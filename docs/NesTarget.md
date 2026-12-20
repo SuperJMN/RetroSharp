@@ -545,7 +545,11 @@ word scratch. When both operands are computed, this holds for the one whose
 call keeps its offset: the other is computed into the scratch first, which
 moves the evaluation of a left operand after its right one only when the right
 one has no side effects. A byte compared with a variable compares with it
-where it lives, `CMP zp`.
+where it lives, `CMP zp`. Word comparisons also use `CMP` directly against
+each available right-hand byte in zero page, absolute memory or at an
+address indexed by X. A high byte that needs widening or a sign-bit flip
+still goes through scratch storage. The low byte can be compared directly
+even for signed ordering.
 
 ## Library RAM Blocks
 

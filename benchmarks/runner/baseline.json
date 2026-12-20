@@ -13,8 +13,8 @@
     },
     "nes": {
       "unit": "cpu-cycles",
-      "meanCycles": 12923.7,
-      "maxCycles": 19935
+      "meanCycles": 12896.9,
+      "maxCycles": 19923
     },
     "sms": {
       "unit": "t-states",

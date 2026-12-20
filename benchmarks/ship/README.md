@@ -24,3 +24,7 @@ cycles (#3477): the HUD ends on row 28 and keeps row 29, which a television may
 crop, blank, so the print's walk over the HUD's kept cells covers 32 more. The
 heaviest step still leaves 158 of 262 lines; the mean dropped from 6,093 to
 5,653 with the shorter playfield, and the baseline keeps that.
+
+Direct word comparisons on NES (#163) reduced the mean and peak.
+The previous limits of 5,653 CPU cycles on average and 11,775 at the
+peak were already sufficient.

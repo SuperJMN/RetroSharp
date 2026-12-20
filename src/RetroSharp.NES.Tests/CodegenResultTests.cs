@@ -22,6 +22,34 @@ public sealed class CodegenResultTests
         CodegenResultCases.Assert(codegenCase, run);
     }
 
+    // Equal high bytes force the low-byte comparison too. Leave room for placement
+    // changes but less than the cost of spilling even one byte (13 cycles).
+    [Theory]
+    [InlineData("u16", 65534, 65535, 45, 54)]
+    [InlineData("i16", 32766, 32767, 62, 71)]
+    public void Word_comparisons_read_both_bytes_within_the_NES_budget(
+        string type, int smaller, int larger, int fixedBudget, int indexedBudget)
+    {
+        var source = CodegenResultCases.Fragment(
+            "",
+            $$"""
+            {{type}} left = {{smaller}};
+            {{type}} right = {{larger}};
+            {{type}} words[2];
+            u8 index = 1;
+            words[0] = left;
+            words[index] = right;
+            u8 hits = 0;
+            """,
+            "if (left < right) { hits += 1; }",
+            "if (left < words[index]) { hits += 2; }");
+        var run = NesCodegenRun.Run(source);
+
+        run.AssertValues("hits=3");
+        run.AssertSpanWithin(fixedBudget, "word comparison with a variable");
+        run.AssertSpanWithin(indexedBudget, "word comparison with an indexed element", from: 3);
+    }
+
     [Fact]
     public void Type_aliases_add_no_bytes_or_cycles()
     {
