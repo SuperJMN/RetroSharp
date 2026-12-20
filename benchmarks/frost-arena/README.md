@@ -75,3 +75,7 @@ back may raise the baselines up to those levels, as an explicit decision it stat
 outside the vertical blank, which every program that streams rows pays, and a vertical blank without a camera edge keeps
 its upload of 6 sprite tiles. The heaviest step leaves 27.4 lines on the Master System and 46.9 on the Game Gear, against
 the 8 it needs, and no step overruns.
+
+Bypassing jump chains in the NES linker (#162) lowered the mean and peak.
+The previous NES limits of 15,276.6 CPU cycles on average and 18,285 at
+the peak were already sufficient.

@@ -41,3 +41,7 @@ this copy `minimumStepsIn60Frames` of 57 on `gb`, `nes`, `sms`, and `gg`.
 
 The baseline's costs, the resets and the unsafe video writes are held as for
 every copy.
+
+Bypassing jump chains in the NES linker (#162) lowered the mean and peak.
+The previous NES limits of 17,114.4 CPU cycles on average and 27,299 at
+the peak were already sufficient.

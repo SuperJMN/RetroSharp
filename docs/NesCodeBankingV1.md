@@ -253,6 +253,10 @@ rules:
 - a local relative branch stays short when its final displacement fits;
 - a long branch expands monotonically to the inverse condition plus an
   absolute jump;
+- after placement, a jump or taken branch in R6 bypasses a chain of
+  unconditional jumps within its bank. The linker keeps the original target
+  for cycles and for short branches that cannot reach the end of the chain.
+  Only relocated operands change. Calls, veneers and code positions stay put.
 - each non-final program segment ends in an absolute fallthrough jump;
 - cross-bank jumps, branches, and fallthroughs target deduplicated 12-byte
   jump veneers, one per far destination;
