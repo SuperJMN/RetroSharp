@@ -227,6 +227,8 @@ internal static class CodegenResultCases
                 bool wlt = wx < Twice16(wx = 5);
                 i16 we = 10;
                 bool weq = we == Twice16(we = 5);
+                u16 counter = 255;
+                u16 difference = (counter += 2) - (counter += 1);
                 u8 sp = 3;
                 u8 spRes = Twice(sp + (sp = 5));
                 u8 a = 0;
@@ -236,7 +238,7 @@ internal static class CodegenResultCases
                 u8 guardedOn = Twice(on ? (a = 9) : 0);
                 u8 guardedOff = Twice(off ? (a = 99) : 0);
                 """),
-            "wlt=0 weq=1 spRes=16 nested=12 wrapped=14 guardedOn=18 guardedOff=0 a=9 b=5",
+            "wlt=0 weq=1 difference=65535 counter=258 spRes=16 nested=12 wrapped=14 guardedOn=18 guardedOff=0 a=9 b=5",
             []),
         // On the Z80 family the second access through actors[i] moves HL from the first one (#1272):
         // the runtime index costs about one index computation over a constant one (about 76 T-cycles

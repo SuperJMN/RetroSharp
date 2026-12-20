@@ -269,13 +269,9 @@ internal sealed partial class NesRuntimeCompiler
             case BinaryExpressionSyntax binary when LanguageFrontend.IsWordArithmeticOrBitwiseOperator(binary.Operator.Symbol):
                 EmitWordArithmeticToStorage(binary, address);
                 return;
-            case BinaryExpressionSyntax { Operator.Symbol: "+" } binary:
+            case BinaryExpressionSyntax { Operator.Symbol: "+" or "-" } binary:
                 EmitWordExpressionToStorage(binary.Left, address, targetType);
-                EmitAddWordIntoStorage(address, binary.Right);
-                return;
-            case BinaryExpressionSyntax { Operator.Symbol: "-" } binary:
-                EmitWordExpressionToStorage(binary.Left, address, targetType);
-                EmitSubtractWordFromStorage(address, binary.Right);
+                EmitWordUpdate(address, binary.Operator.Symbol == "+" ? "+=" : "-=", binary.Right);
                 return;
             default:
                 EmitExpressionToA(expression);
@@ -357,160 +353,96 @@ internal sealed partial class NesRuntimeCompiler
         builder.StoreA(HighAddress(targetAddress));
     }
 
-    private void EmitAddWordIntoStorage(ushort address, ExpressionSyntax right)
+    private void EmitWordUpdate(ushort address, string op, ExpressionSyntax right, bool indexed = false)
     {
         if (operands.TryConstant(right, out var constant))
         {
-            builder.LoadA(address);
-            builder.ClearCarry();
-            builder.AddImmediate(constant & 0xFF);
-            builder.StoreA(address);
-            builder.LoadA(HighAddress(address));
-            builder.AddImmediate((constant >> 8) & 0xFF);
-            builder.StoreA(HighAddress(address));
+            EmitWordUpdateBytes(address, op, indexed, low: null, high: null, constant);
             return;
         }
 
-        if (address == NesRuntimeMemoryLayout.Runtime.IndexScratch)
+        const byte Scratch = NesRuntimeMemoryLayout.Runtime.IndexScratch;
+        var direct = TryDirectStorageExpression(right, out var source, out var type);
+        if (address == Scratch && (!direct || type == "i8"))
         {
-            EmitWordScratchArithmetic(right, subtract: false);
-            return;
-        }
-
-        if (!TryDirectStorageExpression(right, out var rightAddress, out var rightType))
-        {
-            EmitWordExpressionToStorage(right, NesRuntimeMemoryLayout.Runtime.IndexScratch, operands.WordTypeOf(right));
-            rightAddress = NesRuntimeMemoryLayout.Runtime.IndexScratch;
-            rightType = "u16";
-        }
-
-        // Sign-extending an i8 addend clobbers the carry flag. Save the accumulator high byte before
-        // materializing the addend high byte because an indexed assignment uses the same scratch byte
-        // for the destination; PLA restores A without changing the carry from the low-byte add.
-        var hoistI8HighByte = rightType == "i8";
-        if (hoistI8HighByte)
-        {
-            builder.LoadA(HighAddress(address));
+            // Computing or sign-extending the right operand needs the same scratch
+            // word that holds the left. PLA preserves carry between the two bytes.
+            builder.LoadA(HighAddress(Scratch));
             PushTemporaryA();
-            EmitHighByteToScratch(rightAddress, rightType);
-        }
-
-        builder.LoadA(address);
-        builder.ClearCarry();
-        builder.Add(rightAddress);
-        builder.StoreA(address);
-
-        if (hoistI8HighByte)
-        {
+            builder.LoadA(Scratch);
+            PushTemporaryA();
+            EmitWordExpressionToStorage(right, Scratch, operands.WordTypeOf(right));
             PopTemporaryA();
-        }
-        else
-        {
-            EmitHighByteToScratch(rightAddress, rightType);
-            builder.LoadA(HighAddress(address));
-        }
-
-        builder.AddZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
-        builder.StoreA(HighAddress(address));
-    }
-
-    private void EmitSubtractWordFromStorage(ushort address, ExpressionSyntax right)
-    {
-        if (operands.TryConstant(right, out var constant))
-        {
-            builder.LoadA(address);
-            builder.SetCarry();
-            builder.SubtractImmediate(constant & 0xFF);
-            builder.StoreA(address);
-            builder.LoadA(HighAddress(address));
-            builder.SubtractImmediate((constant >> 8) & 0xFF);
-            builder.StoreA(HighAddress(address));
+            EmitWordByteIntoA(op, Scratch, highByte: false);
+            builder.StoreA(Scratch);
+            PopTemporaryA();
+            EmitWordByteIntoA(op, HighAddress(Scratch), highByte: true);
+            builder.StoreA(HighAddress(Scratch));
             return;
         }
 
-        if (address == NesRuntimeMemoryLayout.Runtime.IndexScratch)
+        if (!direct)
         {
-            EmitWordScratchArithmetic(right, subtract: true);
-            return;
+            EmitWordExpressionToStorage(right, Scratch, operands.WordTypeOf(right));
+            source = Scratch;
+            type = "u16";
         }
 
-        if (!TryDirectStorageExpression(right, out var rightAddress, out var rightType))
+        // Sign extension changes carry, so finish it before starting the low byte.
+        if (type == "i8")
         {
-            EmitWordExpressionToStorage(right, NesRuntimeMemoryLayout.Runtime.IndexScratch, operands.WordTypeOf(right));
-            rightAddress = NesRuntimeMemoryLayout.Runtime.IndexScratch;
-            rightType = "u16";
-        }
-
-        // Sign-extending an i8 operand clobbers the carry/borrow flag, so its high byte must be
-        // materialized to scratch before the low-byte subtract. Wider operands load the high byte with
-        // carry-safe loads after the low-byte subtract, leaving their emission unchanged.
-        var hoistI8HighByte = rightType == "i8";
-        if (hoistI8HighByte)
-        {
-            EmitHighByteToScratch(rightAddress, rightType);
-        }
-
-        builder.LoadA(address);
-        builder.SetCarry();
-        builder.Subtract(rightAddress);
-        builder.StoreA(address);
-
-        if (!hoistI8HighByte)
-        {
-            EmitHighByteToScratch(rightAddress, rightType);
-        }
-
-        builder.LoadA(HighAddress(address));
-        builder.SubtractZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
-        builder.StoreA(HighAddress(address));
-    }
-
-    private void EmitWordScratchArithmetic(ExpressionSyntax right, bool subtract)
-    {
-        // IndexScratch and ExpressionScratch form the destination word. Evaluating
-        // the right operand (even its high byte) must not overwrite the left operand.
-        const byte Low = NesRuntimeMemoryLayout.Runtime.IndexScratch;
-        const byte High = NesRuntimeMemoryLayout.Runtime.ExpressionScratch;
-        builder.LoadAZeroPage(High);
-        PushTemporaryA();
-        builder.LoadAZeroPage(Low);
-        PushTemporaryA();
-        EmitWordExpressionToStorage(right, Low, operands.WordTypeOf(right));
-        PopTemporaryA();
-        if (subtract)
-        {
-            builder.SetCarry();
-            builder.SubtractZeroPage(Low);
-        }
-        else
-        {
-            builder.ClearCarry();
-            builder.AddZeroPage(Low);
-        }
-        builder.StoreAZeroPage(Low);
-        PopTemporaryA(); // PLA preserves carry/borrow from the low byte.
-        if (subtract) builder.SubtractZeroPage(High);
-        else builder.AddZeroPage(High);
-        builder.StoreAZeroPage(High);
-    }
-
-    private void EmitHighByteToScratch(ushort address, string type)
-    {
-        if (IsWordBackedType(type))
-        {
-            builder.LoadA(HighAddress(address));
-        }
-        else if (type == "i8")
-        {
-            builder.LoadA(address);
+            builder.LoadA(source);
             EmitSignExtensionFromA();
-        }
-        else
-        {
-            builder.LoadAImmediate(0);
+            builder.StoreAZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
         }
 
-        builder.StoreAZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
+        ushort? high = IsWordBackedType(type) ? HighAddress(source)
+            : type == "i8" ? NesRuntimeMemoryLayout.Runtime.ExpressionScratch : null;
+        EmitWordUpdateBytes(address, op, indexed, source, high);
+    }
+
+    // Each byte with no source address comes from the immediate, including
+    // the zero high byte of an unsigned byte widened to a word.
+    private void EmitWordUpdateBytes(ushort address, string op, bool indexed, ushort? low, ushort? high, int immediate = 0)
+    {
+        UpdateByte(address, low, highByte: false);
+        UpdateByte(HighAddress(address), high, highByte: true);
+
+        void UpdateByte(ushort target, ushort? operand, bool highByte)
+        {
+            if (indexed) builder.LoadAIndexedX(target);
+            else builder.LoadA(target);
+
+            EmitWordByteIntoA(op, operand, highByte, WordByte(immediate, highByte));
+
+            if (indexed) builder.StoreAIndexedX(target);
+            else builder.StoreA(target);
+        }
+    }
+
+    // Initialize carry only for the low byte. The high byte consumes its carry or borrow.
+    private void EmitWordByteIntoA(string op, ushort? source, bool highByte, int immediate = 0)
+    {
+        switch (op)
+        {
+            case "+=":
+                if (!highByte) builder.ClearCarry();
+                if (source is { } addend) builder.Add(addend);
+                else builder.AddImmediate(immediate);
+                break;
+            case "-=":
+                if (!highByte) builder.SetCarry();
+                if (source is { } subtrahend) builder.Subtract(subtrahend);
+                else builder.SubtractImmediate(immediate);
+                break;
+            case "&=" or "|=" or "^=":
+                var bitwise = AssignmentSyntax.BinaryOperatorOf(op)!;
+                if (source is { } mask) EmitBitwise(bitwise, mask);
+                else EmitBitwiseImmediate(bitwise, immediate);
+                break;
+            default:
+                throw new InternalCompilerError($"Unsupported NES 16-bit assignment operator '{op}'.");
+        }
     }
 
     private void EmitHighByteFromLowAToStorage(ushort highAddress, string sourceType)
@@ -952,57 +884,7 @@ internal sealed partial class NesRuntimeCompiler
             return;
         }
 
-        if (operands.TryConstant(assignment.Right, out var constant))
-        {
-            builder.LoadAIndexedX(baseAddress);
-            EmitWordConstantByteIntoA(assignment.OperatorSymbol, constant & 0xFF, highByte: false);
-            builder.StoreAIndexedX(baseAddress);
-            builder.LoadAIndexedX(HighAddress(baseAddress));
-            EmitWordConstantByteIntoA(assignment.OperatorSymbol, (constant >> 8) & 0xFF, highByte: true);
-            builder.StoreAIndexedX(HighAddress(baseAddress));
-            return;
-        }
-
-        if (TryDirectStorageExpression(assignment.Right, out var sourceAddress, out var sourceType) && IsWordBackedType(sourceType))
-        {
-            EmitWordFromStorageIntoIndexedX(baseAddress, assignment.OperatorSymbol, sourceAddress);
-            return;
-        }
-
-        EmitWordExpressionToStorage(assignment.Right, NesRuntimeMemoryLayout.Runtime.IndexScratch, targetType);
-        EmitWordFromStorageIntoIndexedX(baseAddress, assignment.OperatorSymbol, NesRuntimeMemoryLayout.Runtime.IndexScratch);
-    }
-
-    // Applies one byte of a 16-bit constant to A; the high byte of `+=` and `-=` carries the low
-    // byte's carry or borrow.
-    private void EmitWordConstantByteIntoA(string operatorSymbol, int value, bool highByte)
-    {
-        switch (operatorSymbol)
-        {
-            case "+=":
-                if (!highByte)
-                {
-                    builder.ClearCarry();
-                }
-
-                builder.AddImmediate(value);
-                return;
-            case "-=":
-                if (!highByte)
-                {
-                    builder.SetCarry();
-                }
-
-                builder.SubtractImmediate(value);
-                return;
-            case "&=":
-            case "|=":
-            case "^=":
-                EmitBitwiseImmediate(AssignmentSyntax.BinaryOperatorOf(operatorSymbol)!, value);
-                return;
-            default:
-                throw new InternalCompilerError($"Unsupported NES 16-bit assignment operator '{operatorSymbol}'.");
-        }
+        EmitWordUpdate(baseAddress, assignment.OperatorSymbol, assignment.Right, indexed: true);
     }
 
     // Stores or combines the word at `source` into the word at `baseAddress` + X.
@@ -1017,42 +899,7 @@ internal sealed partial class NesRuntimeCompiler
             return;
         }
 
-        builder.LoadAIndexedX(baseAddress);
-        EmitWordSourceByteIntoA(operatorSymbol, source, highByte: false);
-        builder.StoreAIndexedX(baseAddress);
-        builder.LoadAIndexedX(HighAddress(baseAddress));
-        EmitWordSourceByteIntoA(operatorSymbol, HighAddress(source), highByte: true);
-        builder.StoreAIndexedX(HighAddress(baseAddress));
-    }
-
-    private void EmitWordSourceByteIntoA(string operatorSymbol, ushort address, bool highByte)
-    {
-        switch (operatorSymbol)
-        {
-            case "+=":
-                if (!highByte)
-                {
-                    builder.ClearCarry();
-                }
-
-                builder.Add(address);
-                return;
-            case "-=":
-                if (!highByte)
-                {
-                    builder.SetCarry();
-                }
-
-                builder.Subtract(address);
-                return;
-            case "&=":
-            case "|=":
-            case "^=":
-                EmitBitwise(AssignmentSyntax.BinaryOperatorOf(operatorSymbol)!, address);
-                return;
-            default:
-                throw new InternalCompilerError($"Unsupported NES 16-bit assignment operator '{operatorSymbol}'.");
-        }
+        EmitWordUpdateBytes(baseAddress, operatorSymbol, indexed: true, source, HighAddress(source));
     }
 
     private void EmitWordExpressionToIndexedX(ushort baseAddress, ExpressionSyntax expression, string targetType)
@@ -1118,10 +965,8 @@ internal sealed partial class NesRuntimeCompiler
                 EmitWordExpressionToStorage(assignment.Right, address, targetType);
                 return;
             case "+=":
-                EmitAddWordIntoStorage(address, assignment.Right);
-                return;
             case "-=":
-                EmitSubtractWordFromStorage(address, assignment.Right);
+                EmitWordUpdate(address, assignment.OperatorSymbol, assignment.Right);
                 return;
             case "&=":
             case "|=":
