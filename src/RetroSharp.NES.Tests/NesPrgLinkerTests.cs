@@ -674,10 +674,11 @@ public sealed class NesPrgLinkerTests
         var builder = CreateBuilder();
         using (builder.EnterPlacementUnit(TestProgramUnitName, NesPrgResidence.ProgramR6))
         {
-            builder.BranchRelative(0xD0, "switch");
-            builder.Emit(0xEA);
+            builder.JumpAbsolute("local");
             builder.Label("switch");
             builder.JumpAbsolute("far");
+            builder.Label("local");
+            builder.BranchRelative(0xD0, "switch");
             builder.Label("far");
             builder.JumpAbsolute("relay");
             builder.Label("relay");
@@ -686,12 +687,17 @@ public sealed class NesPrgLinkerTests
             builder.Return();
         }
 
-        var result = Link(builder, checked((ushort)builder.CurrentAddress), null, 9, ProgramBank(0), ProgramBank(3));
+        // Eight bytes and a fallthrough jump fill the first bank. Both the
+        // switch and its destination alias a local JMP in the opposite bank.
+        var result = Link(builder, checked((ushort)builder.CurrentAddress), null, 11, ProgramBank(0), ProgramBank(3));
         var bankSwitch = result.Symbols["switch"];
         var relay = result.Symbols["relay"];
         Assert.NotEqual(bankSwitch.PhysicalBank, relay.PhysicalBank);
         Assert.Equal(bankSwitch.CpuAddress, relay.CpuAddress);
-        Assert.Equal([0xD0, 1, 0xEA, 0x4C, 0, 0x80], result.ProgramSegments[0].Bytes[VeneerSize..(VeneerSize + 6)]);
+        Assert.Equal(result.Symbols["far"].CpuAddress, 0x8000 + VeneerSize);
+        var local = result.Symbols["local"].CpuAddress;
+        Assert.Equal([0x4C, Low(local), High(local), 0x4C, 0, 0x80, 0xD0, 0xFB],
+            result.ProgramSegments[0].Bytes[VeneerSize..(VeneerSize + 8)]);
         var end = result.Symbols["end"].CpuAddress;
         Assert.Equal([0x4C, Low(end), High(end)], result.ProgramSegments[1].Bytes[VeneerSize..(VeneerSize + 3)]);
     }
