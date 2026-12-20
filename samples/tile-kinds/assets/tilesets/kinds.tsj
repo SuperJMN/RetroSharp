@@ -1,0 +1,40 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "name": "tile-kinds",
+ "tilewidth": 8,
+ "tileheight": 8,
+ "tilecount": 2,
+ "columns": 2,
+ "image": "../../../shared/managed-world/tiles.png",
+ "imagewidth": 16,
+ "imageheight": 8,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Wind"
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Mud"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  }
+ ]
+}

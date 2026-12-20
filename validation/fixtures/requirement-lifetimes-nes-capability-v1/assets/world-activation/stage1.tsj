@@ -1,0 +1,22 @@
+{
+  "type": "tileset",
+  "name": "world-activation-stage1",
+  "tilewidth": 16,
+  "tileheight": 16,
+  "tilecount": 121,
+  "columns": 11,
+  "image": "../platformer-assets/tilesets/stage1.png",
+  "imagewidth": 176,
+  "imageheight": 176,
+  "tiles": [
+    {
+      "id": 1,
+      "objectgroup": {
+        "draworder": "topdown",
+        "objects": [
+          { "id": 1, "x": 0, "y": 0, "width": 16, "height": 16 }
+        ]
+      }
+    }
+  ]
+}

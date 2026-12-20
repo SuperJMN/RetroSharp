@@ -1,0 +1,42 @@
+import RetroSharp.Portable2D;
+
+// Screen effects with Screen.Play and sprite effects with Sprite.Draw. A starts a screen Flash; B fades
+// the screen out and, when the fade ends, back in. Four faces of one asset show the sprite effects:
+// Blink, Flash (a hit of 8 frames every 64), Glow and None, which keeps its colors.
+SpriteAsset Face = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+SceneAsset Backdrop = Scene.Load("assets/maps/backdrop.tmj");
+
+class EffectsGame : IGame
+{
+    u8 ticks;
+    bool fadingOut;
+
+    void Start()
+    {
+        Screen.Play(Effect.FadeIn, 60);
+    }
+
+    void Update()
+    {
+        ticks = ticks + 1;
+        if (ticks == 64) { ticks = 0; }
+
+        if (Input.WasPressed(Button.A)) { Screen.Play(Effect.Flash, 12); }
+        if (Input.WasPressed(Button.B)) { Screen.Play(Effect.FadeOut, 60); fadingOut = true; }
+        if (fadingOut && !Screen.IsPlaying()) { Screen.Play(Effect.FadeIn, 60); fadingOut = false; }
+    }
+
+    void Draw()
+    {
+        Sprite.Draw(Face, 32, 64, 0, effect: Effect.Blink);
+        Sprite.Draw(Face, 56, 64, 0, effect: ticks < 8 ? Effect.Flash : Effect.None);
+        Sprite.Draw(Face, 80, 64, 0, effect: Effect.Glow);
+        Sprite.Draw(Face, 104, 64, 0, effect: Effect.None);
+    }
+}
+
+void Main()
+{
+    EffectsGame game;
+    Game.Run(ref game);
+}

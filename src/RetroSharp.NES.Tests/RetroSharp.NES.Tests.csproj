@@ -1,0 +1,167 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="coverlet.collector">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.Core\RetroSharp.Core.csproj" />
+    <ProjectReference Include="..\RetroSharp.FunctionalAcceptance\RetroSharp.FunctionalAcceptance.csproj" />
+    <ProjectReference Include="..\RetroSharp.NES\RetroSharp.NES.csproj" Aliases="global,targetNes" />
+    <ProjectReference Include="..\RetroSharp.NES.Testing\RetroSharp.NES.Testing.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.CompilerModel\RetroSharp.Sdk.CompilerModel.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugins.Platformer2D\RetroSharp.Sdk.Plugins.Platformer2D.csproj" />
+    <ProjectReference Include="..\RetroSharp.AI.Host\RetroSharp.AI.Host.csproj" />
+    <ProjectReference Include="..\RetroSharp.AI.Mcp\RetroSharp.AI.Mcp.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugins.AI\RetroSharp.Sdk.Plugins.AI.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugins.Portable2D\RetroSharp.Sdk.Plugins.Portable2D.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Portable2D.NES\RetroSharp.Sdk.Portable2D.NES.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="RetroSharp.NES.Testing" />
+    <Using Include="RetroSharp.TestSupport.ByteSequences" Static="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\RetroSharp.TestSupport\DiagnosticAssert.cs" Link="DiagnosticAssert.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\LibraryRamLookup.cs" Link="LibraryRamLookup.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ExtensionSectionReads.cs" Link="ExtensionSectionReads.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\Portable2DTestLibrary.cs" Link="Portable2DTestLibrary.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\MachineLoweringSeamProbePlugin.cs" Link="MachineLoweringSeamProbePlugin.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ButtonStateScenario.cs" Link="ButtonStateScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\RelationalConditionProgram.cs" Link="RelationalConditionProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\BoolHelperConditionProgram.cs" Link="BoolHelperConditionProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ActorContactProgram.cs" Link="ActorContactProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ActorWindowProgram.cs" Link="ActorWindowProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\EnemyMotionProgram.cs" Link="EnemyMotionProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ActorSlotsBehaviorsObservation.cs" Link="ActorSlotsBehaviorsObservation.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TileKindsSampleObservation.cs" Link="TileKindsSampleObservation.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\EmberwickRoute.cs" Link="EmberwickRoute.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TilePiecesSampleScenario.cs" Link="TilePiecesSampleScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TilePieceRulesProgram.cs" Link="TilePieceRulesProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TileKindPrograms.cs" Link="TileKindPrograms.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\PlatformerTemplateScenario.cs" Link="PlatformerTemplateScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SpriteLineRotationScenario.cs" Link="SpriteLineRotationScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SpriteClippingScenario.cs" Link="SpriteClippingScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\BankReadTests.cs" Link="BankReadTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SpriteTableTests.cs" Link="SpriteTableTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\VBlankScrollTests.cs" Link="VBlankScrollTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\FrameLoopBandScenario.cs" Link="FrameLoopBandScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ActorSpawnProgram.cs" Link="ActorSpawnProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TiledTriggersScenario.cs" Link="TiledTriggersScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\PlatformerShowcaseScenario.cs" Link="PlatformerShowcaseScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\FarEntryScenario.cs" Link="FarEntryScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CameraSpriteScenario.cs" Link="CameraSpriteScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\StepCounterScenario.cs" Link="StepCounterScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CollectiblesSampleScenario.cs" Link="CollectiblesSampleScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\DiagonalCameraWalkProgram.cs" Link="DiagonalCameraWalkProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TileChangeMachine.cs" Link="TileChangeMachine.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\RuntimeTilemapSetCases.cs" Link="RuntimeTilemapSetCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TileSwitchesSampleScenario.cs" Link="TileSwitchesSampleScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TopDownRoomsReference.cs" Link="TopDownRoomsReference.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SetTilePrograms.cs" Link="SetTilePrograms.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CollectiblePrograms.cs" Link="CollectiblePrograms.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ScriptedGame.cs" Link="ScriptedGame.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\GeneratedRomTableLookupProgram.cs" Link="GeneratedRomTableLookupProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ActorSlotsStorageCases.cs" Link="ActorSlotsStorageCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ActorSlotsStorageSample.cs" Link="ActorSlotsStorageSample.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ActorSlotsEmptyingCases.cs" Link="ActorSlotsEmptyingCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CapacityReportTests.cs" Link="CapacityReportTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ProgramCapacityReportTests.cs" Link="ProgramCapacityReportTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TrivialAccessorProgram.cs" Link="TrivialAccessorProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TypeParameterNameProgram.cs" Link="TypeParameterNameProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\BoolValueProgram.cs" Link="BoolValueProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\BoolValueCodegenProgram.cs" Link="BoolValueCodegenProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ElementReceiverCallProgram.cs" Link="ElementReceiverCallProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CameraAabbOverlapProgram.cs" Link="CameraAabbOverlapProgram.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\LongRunningTestFramework.cs" Link="LongRunningTestFramework.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\RuntimeArithmeticCases.cs" Link="RuntimeArithmeticCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\RuntimeArithmeticCostCases.cs" Link="RuntimeArithmeticCostCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\RuntimeIndexedFieldCases.cs" Link="RuntimeIndexedFieldCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ElementCallSelectionCases.cs" Link="ElementCallSelectionCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\LoopShapeCases.cs" Link="LoopShapeCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CodegenRun.cs" Link="CodegenRun.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TargetUnderTest.cs" Link="TargetUnderTest.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\FunctionEntrySymbolTests.cs" Link="FunctionEntrySymbolTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\LanguageTests\*.cs" LinkBase="LanguageTests" />
+    <Compile Include="..\RetroSharp.TestSupport\KinematicControllerScenario.cs" Link="KinematicControllerScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\InputIsDownCases.cs" Link="InputIsDownCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ManagedGameTests.cs" Link="ManagedGameTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SdkSpriteLoweringTests.cs" Link="SdkSpriteLoweringTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ManagedAudioCompileTests.cs" Link="ManagedAudioCompileTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\Portable2DSpriteAssetDiagnosticsTests.cs" Link="Portable2DSpriteAssetDiagnosticsTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ManagedTransitionsTests.cs" Link="ManagedTransitionsTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ScreenEffectTests.cs" Link="ScreenEffectTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\PaletteWriteTests.cs" Link="PaletteWriteTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SceneLoadedTests.cs" Link="SceneLoadedTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SpriteResidencyGuardTests.cs" Link="SpriteResidencyGuardTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\PerSceneSpritesTests.cs" Link="PerSceneSpritesTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\RememberedSpawnTests.cs" Link="RememberedSpawnTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\AIRuntimeTests.cs" Link="AIRuntimeTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\EmberwickAIHeadlessGame.cs" Link="EmberwickAIHeadlessGame.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\EmberwickAIFrameViewTests.cs" Link="EmberwickAIFrameViewTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\EmberwickAIHouseTests.cs" Link="EmberwickAIHouseTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\EmberwickAIBeachTests.cs" Link="EmberwickAIBeachTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\EmberwickAISceneViewTests.cs" Link="EmberwickAISceneViewTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\McpStdioClient.cs" Link="McpStdioClient.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\EmberwickSaveTests.cs" Link="EmberwickSaveTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SpriteEffectTests.cs" Link="SpriteEffectTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\BuildTime.cs" Link="BuildTime.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\OneWayPlatformFunctionalAcceptanceTests.cs" Link="OneWayPlatformFunctionalAcceptanceTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ActorProjectileFunctionalAcceptanceTests.cs" Link="ActorProjectileFunctionalAcceptanceTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CameraFollowTests.cs" Link="CameraFollowTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CameraFollowDynamicPolicyTests.cs" Link="CameraFollowDynamicPolicyTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CameraPlacementTests.cs" Link="CameraPlacementTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\NarrowSceneFollowTests.cs" Link="NarrowSceneFollowTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SceneChangeLengthTests.cs" Link="SceneChangeLengthTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SdkImportAndCallTests.cs" Link="SdkImportAndCallTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CompileTimeOperandTests.cs" Link="CompileTimeOperandTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SdkPluginValueLoweringTests.cs" Link="SdkPluginValueLoweringTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ByteSequences.cs" Link="ByteSequences.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CodegenResultCases.cs" Link="CodegenResultCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\LocalStorageOverlayCases.cs" Link="LocalStorageOverlayCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\AabbQueryConformanceCases.cs" Link="AabbQueryConformanceCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CameraSetupConformanceCases.cs" Link="CameraSetupConformanceCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CameraStartScenario.cs" Link="CameraStartScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ConformanceCase.cs" Link="ConformanceCase.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\SpriteBudgetConformanceCases.cs" Link="SpriteBudgetConformanceCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TestPng.cs" Link="TestPng.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TestTemp.cs" Link="TestTemp.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TileAnimationScenario.cs" Link="TileAnimationScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\WorldRedrawConformanceCases.cs" Link="WorldRedrawConformanceCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\NestedElementCases.cs" Link="NestedElementCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\RandomCases.cs" Link="RandomCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\WorldStripScreen.cs" Link="WorldStripScreen.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\GameplayPerception.cs" Link="GameplayPerception.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\WorldActivationOldSpriteProgram.cs" Link="WorldActivationOldSpriteProgram.cs" />
+    <Compile Include="..\RetroSharp.FrameBudget\InputScript.cs" Link="InputScript.cs" />
+    <Compile Include="..\RetroSharp.Cli.Tests\CameraFollowFixture.cs" Link="CameraFollowFixture.cs" />
+    <Compile Include="..\RetroSharp.Cli.Tests\ManagedGameFixture.cs" Link="ManagedGameFixture.cs" />
+  </ItemGroup>
+
+  <!-- This project no longer references RetroSharp.Cli, which copies the bundled SDK into its
+       output. An incremental build of an older output deletes those files but keeps their
+       folders, and the tests' upward search for sdk/RetroSharp.Portable2D would stop at the
+       empty copy instead of reaching the repository's package. -->
+  <Target Name="RemoveStaleBundledSdk" AfterTargets="Build">
+    <RemoveDir Directories="$(OutDir)sdk" />
+  </Target>
+</Project>

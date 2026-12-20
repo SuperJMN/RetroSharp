@@ -1,0 +1,22 @@
+import RetroSharp.Portable2D;
+
+SpriteAsset Marker = Sprite.Asset("assets/marker.png");
+
+void Main()
+{
+    Video.Init();
+
+    u8 sampledWidth = 0;
+    u8 frameCount = 0;
+    u8 posX = 16;
+    u8 posY = 24;
+
+    sampledWidth = Sprite.Width(Marker);
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        Sprite.Draw(Marker, posX, posY, 0);
+        frameCount += 1;
+    }
+}

@@ -1,0 +1,23 @@
+{
+  "type": "tileset",
+  "name": "requirement-stage-a",
+  "tilewidth": 8,
+  "tileheight": 8,
+  "tilecount": 116,
+  "columns": 116,
+  "image": "stage-a.png",
+  "imagewidth": 928,
+  "imageheight": 8,
+  "tiles": [
+    {
+      "id": 0,
+      "properties": [
+        { "name": "retrosharpCollision", "type": "string", "value": "Hazard" }
+      ],
+      "animation": [
+        { "tileid": 0, "duration": 16 },
+        { "tileid": 1, "duration": 16 }
+      ]
+    }
+  ]
+}

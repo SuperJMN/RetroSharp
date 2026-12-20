@@ -1,0 +1,15 @@
+{
+  "description": "emberwick-ai connected, Lyra following, for tools/perf/frame_budget.py --script: the host serves the game from power-on, connecting once its mailbox is live; the hero walks down and right to (416, 336) in the meadow, the host teleports Lyra to (384, 336) and has her follow; he walks down to (416, 400) and right under the pond, the camera scrolling, for the 96 measured steps, Lyra on his path from the 73rd; a slime further east would hit him.",
+  "warmupSteps": 364,
+  "measuredSteps": 96,
+  "hold": [
+    { "buttons": ["down"], "from": 60, "to": 139 },
+    { "buttons": ["right"], "from": 140, "to": 267 },
+    { "buttons": ["down"], "from": 300, "to": 363 },
+    { "buttons": ["right"], "from": 364, "to": 459 }
+  ],
+  "host": [
+    { "step": 268, "call": "companion_teleport", "arguments": { "room": "World", "targetX": 384, "targetY": 336 } },
+    { "step": 272, "call": "companion_follow" }
+  ]
+}

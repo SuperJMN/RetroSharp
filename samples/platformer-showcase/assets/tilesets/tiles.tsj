@@ -1,0 +1,115 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "name": "platformer-showcase",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "tilecount": 9,
+ "columns": 9,
+ "image": "../../../shared/platformer-showcase/tiles.png",
+ "imagewidth": 144,
+ "imageheight": 16,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "sky"
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Vine"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Vine"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Platform"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Spring"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Spikes"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Platform"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Coin"
+    },
+    {
+     "name": "collected",
+     "type": "string",
+     "value": "sky"
+    }
+   ]
+  }
+ ]
+}

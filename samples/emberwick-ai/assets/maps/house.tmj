@@ -1,0 +1,137 @@
+{
+ "compressionlevel": -1,
+ "height": 8,
+ "infinite": false,
+ "layers": [
+  {
+   "data": [10, 11, 11, 23, 25, 11, 11, 11, 11, 12,
+  13, 9, 21, 24, 26, 9, 9, 9, 31, 14,
+  13, 9, 22, 9, 9, 9, 9, 9, 9, 14,
+  13, 9, 9, 9, 9, 9, 29, 9, 9, 14,
+  13, 9, 9, 9, 9, 27, 28, 9, 9, 14,
+  13, 9, 9, 9, 9, 9, 29, 9, 9, 14,
+  13, 30, 9, 9, 9, 9, 9, 9, 30, 14,
+  15, 16, 16, 16, 18, 19, 20, 16, 16, 17],
+   "height": 8,
+   "id": 1,
+   "name": "scene",
+   "opacity": 1,
+   "type": "tilelayer",
+   "visible": true,
+   "width": 10,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 2,
+   "name": "triggers",
+   "objects": [
+    {
+     "height": 6,
+     "id": 1,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "world/from-house"
+      }
+     ],
+     "rotation": 0,
+     "type": "Door",
+     "visible": true,
+     "width": 6,
+     "x": 85,
+     "y": 117
+    },
+    {
+     "height": 6,
+     "id": 2,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "cellar/from-house"
+      }
+     ],
+     "rotation": 0,
+     "type": "Door",
+     "visible": true,
+     "width": 6,
+     "x": 133,
+     "y": 21
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 3,
+   "name": "places",
+   "objects": [
+    {
+     "height": 0,
+     "id": 100,
+     "name": "from-world",
+     "opacity": 1,
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 80,
+     "y": 96
+    },
+    {
+     "height": 0,
+     "id": 101,
+     "name": "from-cellar",
+     "opacity": 1,
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 128,
+     "y": 32
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "nextlayerid": 4,
+ "nextobjectid": 102,
+ "orientation": "orthogonal",
+ "properties": [
+  {
+   "name": "retrosharpStreamY",
+   "type": "int",
+   "value": 0
+  }
+ ],
+ "renderorder": "right-down",
+ "tiledversion": "1.12.2",
+ "tileheight": 16,
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "source": "../tilesets/house.tsj"
+  }
+ ],
+ "tilewidth": 16,
+ "type": "map",
+ "version": "1.10",
+ "width": 10
+}

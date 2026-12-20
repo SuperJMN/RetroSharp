@@ -1,0 +1,34 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "tiled-tall-gb-functional",
+  "sampleId": "tiled-tall",
+  "target": "gb",
+  "warmUpFrames": 20,
+  "observationFrames": 360,
+  "inputs": [],
+  "checkpoints": [
+    { "id": "forward-past-row-wrap", "frame": 160, "expectedSignals": { "user0": 158, "user1": 1 } },
+    { "id": "reversed-after-vertical-limit", "frame": 200, "expectedSignals": { "user0": 155, "user1": 0 } },
+    { "id": "returned-through-origin", "frame": 360, "expectedSignals": { "user0": 4, "user1": 1 } }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": true,
+    "safeVideoWrites": true
+  },
+  "audio": { "serviceExpectedByDefault": false, "authoredSilence": [] },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "Each Game Boy packed row is prepared outside VBlank and commits no more than 21 tile bytes inside the 70224-cycle frame.",
+    "productionTraceRationale": "The autonomous production path reaches Y=176, reverses, and crosses the 32-row circular buffer and multiple packed chunk rows in this window. At Y=176 the camera streams row 40, past the scene, which the preparation stages blank at once: the camera crosses into it without waiting a frame for a decode, and its commit, run in the same camera application, takes a vertical blank of its own, so the screen shows Y=176 two frames after the camera holds it, on the same frame as when the camera waited for a decoded row (#3644)."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 2,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

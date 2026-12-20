@@ -1,0 +1,15 @@
+{
+  "targets": ["gb", "nes", "sms"],
+  "outputs": {
+    "gb": "bin/runner-projectile.gb",
+    "nes": "bin/runner-projectile.nes",
+    "sms": "bin/runner-projectile.sms"
+  },
+  "rootNamespace": "RunnerProjectile",
+  "sourceRoot": "src",
+  "namespaceMode": "physical",
+  "libraries": ["RetroSharp.Portable2D"],
+  "sources": [
+    "src/main.rcs"
+  ]
+}

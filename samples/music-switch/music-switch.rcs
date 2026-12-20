@@ -1,0 +1,32 @@
+import RetroSharp.Portable2D;
+
+MusicAsset Drift = Music.Asset("assets/music/drift.gb.vgm");
+MusicAsset Relay = Music.Asset("assets/music/relay.gb.vgm");
+
+void Main()
+{
+    Video.Init();
+    Audio.Init();
+    Music.Play(Drift);
+
+    bool onRelay = false;
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        Audio.Update();
+        if (Input.WasPressed(Button.Start))
+        {
+            if (!onRelay)
+            {
+                Music.Play(Relay);
+                onRelay = true;
+            }
+            else
+            {
+                Music.Play(Drift);
+                onRelay = false;
+            }
+        }
+    }
+}

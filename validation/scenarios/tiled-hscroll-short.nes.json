@@ -1,0 +1,35 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "tiled-hscroll-short-nes-functional",
+  "sampleId": "tiled-hscroll-short",
+  "target": "nes",
+  "warmUpFrames": 40,
+  "observationFrames": 1024,
+  "inputs": [],
+  "checkpoints": [
+    { "id": "bottom-aligned-start", "frame": 40, "expectedSignals": { "visibleCameraY": 8 } }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": true,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "NTSC NES provides one physical frame per gameplay tick, while one bounded packed column and its attributes is prepared outside the display-critical phase and committed within its video-write budget.",
+    "productionTraceRationale": "The 1024-frame window first aligns the camera to the bottom, then reaches the authored right edge, reverses, and returns across every packed chunk and circular background column. A 0.99 floor rejects sustained slowdown; the two-frame visibility ceiling covers the scheduler's isolated release-and-replace transition at reversal while the missed-tick streak remains capped at one."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.99,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 2,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

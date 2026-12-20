@@ -1,0 +1,36 @@
+version: 1
+
+nuget:
+  enabled: true
+  source: https://api.nuget.org/v3/index.json
+  apiKey:
+    from: env
+    name: NUGET_API_KEY
+  # Fleet preflight reads this list. DotnetDeployer packs RetroSharp.sln.
+  packages:
+    - project: src/RetroSharp.Cli/RetroSharp.Cli.csproj
+    - project: src/RetroSharp.Sdk.Plugins.Portable2D/RetroSharp.Sdk.Plugins.Portable2D.csproj
+    - project: src/RetroSharp.Sdk.Plugin.Abstractions/RetroSharp.Sdk.Plugin.Abstractions.csproj
+    - project: templates/RetroSharp.Templates/RetroSharp.Templates.csproj
+
+github:
+  enabled: true
+  owner: SuperJMN
+  repo: RetroSharp
+  token:
+    from: env
+    name: GITHUB_TOKEN
+  outputDir: artifacts/standalone-dotnetdeployer
+  packages:
+    - project: src/RetroSharp.Standalone/RetroSharp.Standalone.csproj
+      formats:
+        - type: appimage
+          arch: [x64, arm64]
+        - type: deb
+          arch: [x64, arm64]
+        - type: rpm
+          arch: [x64, arm64]
+        - type: windows-single-file
+          arch: [x64, arm64]
+        - type: dmg
+          arch: [x64, arm64]

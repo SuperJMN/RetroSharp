@@ -1,0 +1,11 @@
+// What the game knows about the player.
+struct Player
+{
+    u8 x;
+    u8 lives;
+}
+
+void Respawn(ref Player player)
+{
+    player.x = 0;
+}

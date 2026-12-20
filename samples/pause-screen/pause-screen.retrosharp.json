@@ -1,0 +1,20 @@
+{
+  "targets": [
+    "gb",
+    "nes",
+    "sms",
+    "gg"
+  ],
+  "outputs": {
+    "gb": "bin/pause-screen.gb",
+    "nes": "bin/pause-screen.nes",
+    "sms": "bin/pause-screen.sms",
+    "gg": "bin/pause-screen.gg"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D"
+  ],
+  "sources": [
+    "src/main.rcs"
+  ]
+}

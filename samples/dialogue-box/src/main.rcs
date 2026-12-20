@@ -1,0 +1,171 @@
+import RetroSharp.Portable2D;
+
+// A dialogue box over a running scene: A covers the bottom two rows of the playfield, right above the HUD, with a box
+// of two lines, while the zone keeps showing above it, and A again gives the map back. The zone scrolls on both axes
+// under a HUD row that counts the talks.
+SceneAsset Zone = Scene.Load("../pause-screen/assets/maps/zone.tmj");
+// The hero's sheet: walk down (0, 1), walk up (2, 3), walk right (4, 5). Facing left is the right-facing frame flipped.
+SpriteAsset Hero = Sprite.Asset("../top-down-rooms/assets/sprites/hero.png", 16, 16);
+SpriteAsset SlimeArt = Sprite.Asset("../shared/emberwick/assets/sprites/slime.png", 16, 16);
+FontAsset Ui = Font.Asset("../shared/emberwick/assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
+
+enum Facing { Down, Up, Right, Left }
+
+// The kinds the zone's tileset names.
+enum TileKind { None, Chest, Bush, Heart, Gem }
+
+static class Box
+{
+    const u8 Rows = 2;
+    // The box's first row of the screen: its rows are the playfield's last.
+    const i16 Top = Viewport.Height / 8 - Rows;
+    // The column its lines start at.
+    const i16 Left = 2;
+}
+
+class Player : ICameraTarget
+{
+    i16 x;
+    i16 y;
+    Facing facing;
+    // Counts the frames walked, for the two walking frames.
+    u8 step;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    pure i16 Width() => 16;
+    pure i16 Height() => 16;
+}
+
+// Paces left and right around the place Tiled gives it.
+class Slime : IActor
+{
+    i16 x;
+    i16 y;
+    i16 originX;
+    i8 speed;
+    u8 tick;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    // Tiled spawns run this last, after setting the authored fields.
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        originX = spawnX;
+        live = true;
+    }
+
+    void Step()
+    {
+        tick += 1;
+        x += speed;
+        if (x >= originX + 24 || x <= originX - 24) { speed = -speed; }
+    }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(SlimeArt, screenX, screenY, (tick >> 3) & 1); }
+}
+
+class TalkGame : IGame
+{
+    const i16 Walk = 2;
+
+    Player player;
+    ActorSlots<Slime, 2> foes;
+    u8 talks;
+
+    void Start()
+    {
+        player.x = 288;
+        player.y = 224;
+        Camera.Follow(player);
+        ShowStatus();
+    }
+
+    // From column 1: the Master System hides the screen's first column under a camera.
+    void ShowStatus() { Hud.Print(Ui, 1, 0, $"TALKS {talks:D2}"); }
+
+    // The box: the page over the playfield's last rows, with a line on each. The lines start at column 2: where the
+    // box's cells are the map's own under the camera, as on the Master System, its text sits up to 7 pixels left of
+    // the cells it names, and that machine hides the screen's first column.
+    void OpenBox()
+    {
+        Scene.Cover(rows: Box.Rows);
+        Text.Print(Ui, Box.Left, Box.Top, "THE CAVE IS NORTH.");
+        Text.Print(Ui, Box.Left, Box.Top + 1, "BEWARE THE SLIME!");
+        talks += 1;
+        ShowStatus();
+    }
+
+    void Update()
+    {
+        // The game waits while the box is open, and A closes it: the map shows again under it.
+        if (Scene.IsCovered())
+        {
+            if (Input.WasPressed(Button.A)) { Scene.Uncover(); }
+            return;
+        }
+
+        if (Input.WasPressed(Button.A))
+        {
+            OpenBox();
+            return;
+        }
+
+        bool walking = false;
+        if (Input.IsDown(Button.Right))
+        {
+            player.facing = Facing.Right;
+            walking = true;
+            if (!Scene.AabbTiles(player.x + Walk, player.y, 16, 16, CollisionFlag.Solid)) { player.x += Walk; }
+        }
+        if (Input.IsDown(Button.Left))
+        {
+            player.facing = Facing.Left;
+            walking = true;
+            if (!Scene.AabbTiles(player.x - Walk, player.y, 16, 16, CollisionFlag.Solid)) { player.x -= Walk; }
+        }
+        if (Input.IsDown(Button.Down))
+        {
+            player.facing = Facing.Down;
+            walking = true;
+            if (!Scene.AabbTiles(player.x, player.y + Walk, 16, 16, CollisionFlag.Solid)) { player.y += Walk; }
+        }
+        if (Input.IsDown(Button.Up))
+        {
+            player.facing = Facing.Up;
+            walking = true;
+            if (!Scene.AabbTiles(player.x, player.y - Walk, 16, 16, CollisionFlag.Solid)) { player.y -= Walk; }
+        }
+        if (walking) { player.step += 1; }
+
+        foes.SpawnLayer(Zone, "foes", Camera.X(), Camera.Y());
+        for (u8 slot in 0..countof(foes.slots))
+        {
+            if (foes.slots[slot].IsActive()) { foes.slots[slot].Step(); }
+        }
+    }
+
+    // The zone's sprites show while the box is open too, as they stood.
+    void Draw()
+    {
+        foes.Draw(Camera.X(), Camera.Y());
+
+        u8 walk = (player.step >> 3) & 1;
+        if (player.facing == Facing.Down) { Sprite.DrawWorld(Hero, player.x, player.y, walk); }
+        else if (player.facing == Facing.Up) { Sprite.DrawWorld(Hero, player.x, player.y, 2 + walk); }
+        else if (player.facing == Facing.Right) { Sprite.DrawWorld(Hero, player.x, player.y, 4 + walk); }
+        else { Sprite.DrawWorld(Hero, player.x, player.y, 4 + walk, true); }
+    }
+}
+
+void Main()
+{
+    TalkGame game;
+    Game.Run(ref game);
+}

@@ -1,0 +1,19 @@
+{
+  "type": "tileset",
+  "name": "world-activation-stage2",
+  "tilewidth": 16,
+  "tileheight": 16,
+  "tilecount": 121,
+  "columns": 11,
+  "image": "../../../../samples/shared/platformer-assets/tilesets/stage1.png",
+  "imagewidth": 176,
+  "imageheight": 176,
+  "tiles": [
+    {
+      "id": 2,
+      "properties": [
+        { "name": "retrosharpCollision", "type": "string", "value": "Hazard" }
+      ]
+    }
+  ]
+}

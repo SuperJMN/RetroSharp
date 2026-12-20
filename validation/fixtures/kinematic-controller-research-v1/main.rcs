@@ -1,0 +1,56 @@
+import RetroSharp.Portable2D;
+import Research.Kinematics;
+
+SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+SceneAsset Room = Scene.Load("assets/room.tmx");
+
+class ResearchGame : IGame
+{
+    KinematicBody body;
+    KinematicRules rules;
+    i16 ticks;
+    i16 completedVelocityX;
+    i16 jumpEdges;
+    i16 ceilingContacts;
+
+    void Start()
+    {
+        body.x = 72;
+        body.y = 272;
+        body.grounded = true;
+        rules.acceleration = 2;
+        rules.braking = 4;
+        rules.friction = 2;
+        rules.walkSpeed = 12;
+        rules.runSpeed = 24;
+        rules.jumpImpulse = 32;
+        rules.heldGravity = 1;
+        rules.releasedGravity = 3;
+        rules.terminalSpeed = 24;
+        Camera.Follow(body);
+    }
+
+    void Update()
+    {
+        i16 axis = 0;
+        if (Input.IsDown(Button.Right)) { axis = 1; }
+        if (Input.IsDown(Button.Left)) { axis = -1; }
+        bool pressed = Input.WasPressed(Button.A);
+        if (pressed) { jumpEdges += 1; }
+        body.Step(rules, axis, Input.IsDown(Button.B), pressed, Input.IsDown(Button.A));
+        if (body.hitCeiling) { ceilingContacts += 1; }
+        completedVelocityX = body.velocityX;
+        ticks += 1;
+    }
+
+    void Draw()
+    {
+        Sprite.DrawWorld(Hero, body.x, body.y, 0);
+    }
+}
+
+void Main()
+{
+    ResearchGame game;
+    Game.Run(ref game);
+}

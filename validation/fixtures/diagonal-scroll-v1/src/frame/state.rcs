@@ -1,0 +1,77 @@
+using Runner.Level;
+using Runner.Motion;
+using Runner.Player;
+
+class FrameState
+{
+    u8 respawnPhase;
+
+    inline void ResolveLanding(ref PlayerState player, Pixel screenX, Pixel previousFootWorldY, Pixel footWorldY)
+    {
+        if (player.velocityY >= 0)
+        {
+            i16 footTile = Camera.AabbHitTop(screenX, footWorldY - CollisionProbe.LandingSearchTopOffset, Sprite.Width(PilotPlayer), CollisionProbe.LandingSearchHeight, CollisionFlag.Landable);
+            if (footTile >= 0 && previousFootWorldY <= footTile && footWorldY >= footTile)
+            {
+                player.Land(footTile - Player.FootOffset);
+            }
+            else
+            {
+                player.grounded = false;
+            }
+        }
+    }
+
+    inline void ResolveFall(PlayerState player, ref HorizontalMotion motion)
+    {
+        if (!player.grounded && player.y >= Player.FallResetY)
+        {
+            respawnPhase = 1;
+            motion.Reset();
+        }
+    }
+
+    inline void ResolveCeilingHit(ref PlayerState player, Pixel screenX, Pixel footWorldY)
+    {
+        if (player.velocityY < 0)
+        {
+            i16 headProbeY = footWorldY - CollisionProbe.CeilingProbeTopOffset;
+            if (Camera.AabbTiles(screenX, headProbeY, Sprite.Width(PilotPlayer), CollisionProbe.CeilingProbeHeight, CollisionFlag.Solid) != 0)
+            {
+                player.BounceDown();
+            }
+        }
+    }
+
+    inline pure bool IsRespawning() => respawnPhase != 0;
+
+    void AdvanceRespawn(ref PlayerState player)
+    {
+        // Recovery moves the target, not the camera. Physics remains paused
+        // while the SDK follows this bounded return to the authored spawn.
+        if (player.x > Player.StartX + 2) { player.x -= 2; }
+        else if (player.x < Player.StartX - 2) { player.x += 2; }
+        else { player.x = Player.StartX; }
+
+        if (player.y > Player.StartY + 2) { player.y -= 2; }
+        else if (player.y < Player.StartY - 2) { player.y += 2; }
+        else { player.y = Player.StartY; }
+
+        if (player.x == Player.StartX && player.y == Player.StartY)
+        {
+            respawnPhase += 1;
+            if (respawnPhase >= 4)
+            {
+                player.displayFrame = 0;
+                player.Land(Player.StartY);
+                respawnPhase = 0;
+            }
+        }
+    }
+
+}
+
+inline void PresentFrame(PlayerState player, u8 screenX, u8 screenY)
+{
+    Sprite.Draw(PilotPlayer, screenX, screenY, player.displayFrame, player.displayFlipX, 0);
+}

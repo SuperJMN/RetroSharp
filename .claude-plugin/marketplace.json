@@ -1,0 +1,15 @@
+{
+  "name": "retrosharp",
+  "description": "Claude Code plugins for developing with RetroSharp.",
+  "owner": {
+    "name": "SuperJMN",
+    "url": "https://github.com/SuperJMN/RetroSharp"
+  },
+  "plugins": [
+    {
+      "name": "retrosharp-lsp",
+      "source": "./tools/claude/retrosharp-lsp",
+      "description": "RetroSharp language server for Claude Code: compiler diagnostics after every edit, go to definition, references, hover and symbols for RetroSharp .rcs sources."
+    }
+  ]
+}

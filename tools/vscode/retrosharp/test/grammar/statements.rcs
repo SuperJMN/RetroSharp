@@ -1,0 +1,46 @@
+// SYNTAX TEST v1 "source.retrosharp" "statements and expressions"
+void Main()
+{
+    // Draw the player.
+//  ^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.retrosharp
+    /* block */ let speed = 0x1Fu8 + 0b1010 + 300i16;
+//  ^^^^^^^^^^^ comment.block.retrosharp
+//              ^^^ storage.type.let.retrosharp
+//                          ^^^^ constant.numeric.hex.retrosharp
+//                              ^^ keyword.other.type.suffix.retrosharp
+//                                   ^^^^^^ constant.numeric.binary.retrosharp
+//                                            ^^^ constant.numeric.decimal.retrosharp
+//                                               ^^^ keyword.other.type.suffix.retrosharp
+    for (u8 i in 0..10)
+//  ^^^ keyword.control.for.retrosharp
+//          ^ ! entity.name.type.retrosharp
+//            ^^ keyword.control.in.retrosharp
+//                ^^ keyword.operator.range.retrosharp
+    {
+        if (done && !paused) { break; } else { continue; }
+//      ^^ keyword.control.if.retrosharp
+//               ^^ keyword.operator.logical.retrosharp
+//                             ^^^^^ keyword.control.break.retrosharp
+//                                      ^^^^ keyword.control.else.retrosharp
+    }
+
+    Video.Init();
+//        ^^^^ entity.name.function.retrosharp
+    Music.Asset("marker.vgz");
+//              ^^^^^^^^^^^^ string.quoted.double.retrosharp
+    char c = 'A';
+//           ^^^ string.quoted.single.retrosharp
+    bool ok = true;
+//  ^^^^ keyword.type.bool.retrosharp
+//            ^^^^ constant.language.boolean.true.retrosharp
+    u8 size = sizeof(Player);
+//            ^^^^^^ keyword.operator.expression.sizeof.retrosharp
+    u8 kind = state switch { Idle => 0, _ => 1 };
+//            ^^^^^ ! entity.name.type.retrosharp
+//                  ^^^^^^ keyword.control.switch.retrosharp
+//                                      ^ variable.language.discard.retrosharp
+    x += 1;
+//    ^^ keyword.operator.assignment.compound.retrosharp
+    return;
+//  ^^^^^^ keyword.control.return.retrosharp
+}

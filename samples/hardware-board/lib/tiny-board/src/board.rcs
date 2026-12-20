@@ -1,0 +1,52 @@
+[intrinsic("vblank_cell_write")]
+extern void Cell(u8 column, u8 row, u8 tile);
+
+[intrinsic("sprite_entry_set")]
+extern void Entry(u8 slot, u8 x, u8 y, u8 tile, u8 attributes);
+
+[intrinsic("pad_read")]
+extern u8 Buttons();
+
+[intrinsic("vblank_wait")]
+extern void Wait();
+
+[intrinsic("vblank_palette_write")]
+extern void Color(u8 entry, u8 color);
+
+[target("gb")] u8 Left() { return 8; }
+[target("nes")] u8 Left() { return 0; }
+[target("sms")] u8 Left() { return 0; }
+[target("gg")] u8 Left() { return 48; }
+
+[target("gb")] u8 Top() { return 16; }
+[target("nes")] u8 Top() { return 255; }
+[target("sms")] u8 Top() { return 255; }
+[target("gg")] u8 Top() { return 23; }
+
+[target("gb")] void Paint() { Color(0, 216); }
+[target("nes")] void Paint() { Color(1, 33); }
+[target("sms")] void Paint() { Color(1, 12); }
+[target("gg")] void Paint() { Color(2, 240); }
+
+class Board
+{
+    static void Draw()
+    {
+        Paint();
+        Cell(10, 10, 1);
+        Cell(11, 10, 2);
+        Cell(10, 11, 2);
+        Cell(11, 11, 1);
+    }
+
+    static void Tick()
+    {
+        u8 x = 32;
+        if ((Buttons() & 16) != 0)
+        {
+            x = 48;
+        }
+        Entry(0, (u8)(x + Left()), (u8)(40 + Top()), 2, 0);
+        Wait();
+    }
+}

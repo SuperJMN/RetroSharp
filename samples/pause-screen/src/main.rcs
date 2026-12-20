@@ -1,0 +1,271 @@
+import RetroSharp.Portable2D;
+
+// A pause screen over a running scene: Start covers the zone with a page that lists two items, the pad moves the
+// cursor, and Start shows the zone again as it was, with its slime mid-walk, its cut bush and the gem the bush
+// dropped. The zone scrolls on both axes under a HUD row.
+SceneAsset Zone = Scene.Load("assets/maps/zone.tmj");
+// The hero's sheet: walk down (0, 1), walk up (2, 3), walk right (4, 5), strike down (6), up (7), right (8).
+// Facing left is the right-facing frame flipped. The sword's: pointing right (0), up (1), down (2).
+SpriteAsset Hero = Sprite.Asset("../top-down-rooms/assets/sprites/hero.png", 16, 16);
+SpriteAsset Sword = Sprite.Asset("../top-down-rooms/assets/sprites/sword.png", 16, 16);
+SpriteAsset SlimeArt = Sprite.Asset("../shared/emberwick/assets/sprites/slime.png", 16, 16);
+SpriteAsset GemArt = Sprite.Asset("../shared/emberwick/assets/sprites/heart.png", 8, 8);
+SpriteAsset Cursor = Sprite.Asset("../shared/four-slot-fixed-collection/slot.png");
+FontAsset Ui = Font.Asset("../shared/emberwick/assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
+
+enum Facing { Down, Up, Right, Left }
+
+enum TileKind { None, Chest, Bush, Heart, Gem }
+
+enum Item { Potion, Wand }
+
+class Player : ICameraTarget
+{
+    i16 x;
+    i16 y;
+    Facing facing;
+
+    // Counts the frames walked, for the two walking frames; and the frames a strike still shows.
+    u8 step;
+    u8 strike;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    pure i16 Width() => 16;
+    pure i16 Height() => 16;
+}
+
+// Paces left and right around the place Tiled gives it.
+class Slime : IActor
+{
+    i16 x;
+    i16 y;
+    i16 originX;
+    i8 speed;
+    u8 tick;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    // Tiled spawns run this last, after setting the authored fields.
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        originX = spawnX;
+        live = true;
+    }
+
+    void Step()
+    {
+        tick += 1;
+        x += speed;
+        if (x >= originX + 24 || x <= originX - 24) { speed = -speed; }
+    }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(SlimeArt, screenX, screenY, (tick >> 3) & 1); }
+}
+
+// What a cut bush leaves, until the hero takes it.
+struct Drop
+{
+    i16 x;
+    i16 y;
+    bool live;
+}
+
+class PauseGame : IGame
+{
+    const i16 Walk = 2;
+    const u8 StrikeFrames = 12;
+
+    Player player;
+    ActorSlots<Slime, 2> foes;
+    Drop drop;
+    u8 gems;
+    Item item;
+    // The page's cursor: the item it points at.
+    u8 choice;
+
+    void Start()
+    {
+        player.x = 288;
+        player.y = 224;
+        Camera.Follow(player);
+        ShowStatus();
+    }
+
+    void ShowStatus()
+    {
+        // A HUD drawn with sprites shows 8 glyphs to a row: the item goes by its initial.
+        if (Hud.UsesSprites)
+        {
+            if (item == Item.Wand) { Hud.Print(Ui, 1, 0, $"GEMS {gems:D2} W"); }
+            else { Hud.Print(Ui, 1, 0, $"GEMS {gems:D2} P"); }
+        }
+        else if (item == Item.Wand) { Hud.Print(Ui, 0, 0, $"GEMS {gems:D2}  WAND  "); }
+        else { Hud.Print(Ui, 0, 0, $"GEMS {gems:D2}  POTION"); }
+    }
+
+    // The pause screen: the scene stops showing, and nothing in it changes.
+    void OpenPage()
+    {
+        choice = item == Item.Wand ? 1 : 0;
+        Scene.Cover();
+        Text.Print(Ui, 2, 2, "PAUSED");
+        Text.Print(Ui, 4, 5, "POTION");
+        Text.Print(Ui, 4, 7, "WAND");
+    }
+
+    void UpdatePage()
+    {
+        // The HUD stays over the page, and names the item as the cursor moves.
+        if (Input.WasPressed(Button.Up) || Input.WasPressed(Button.Down))
+        {
+            choice = 1 - choice;
+            item = choice == 1 ? Item.Wand : Item.Potion;
+            ShowStatus();
+        }
+
+        // The scene shows again, the same moment.
+        if (Input.WasPressed(Button.Start)) { Scene.Uncover(); }
+    }
+
+    void Update()
+    {
+        if (Scene.IsCovered())
+        {
+            UpdatePage();
+            return;
+        }
+
+        if (Input.WasPressed(Button.Start))
+        {
+            OpenPage();
+            return;
+        }
+
+        bool walking = false;
+        if (Input.IsDown(Button.Right))
+        {
+            player.facing = Facing.Right;
+            walking = true;
+            if (!Scene.AabbTiles(player.x + Walk, player.y, 16, 16, CollisionFlag.Solid)) { player.x += Walk; }
+        }
+        if (Input.IsDown(Button.Left))
+        {
+            player.facing = Facing.Left;
+            walking = true;
+            if (!Scene.AabbTiles(player.x - Walk, player.y, 16, 16, CollisionFlag.Solid)) { player.x -= Walk; }
+        }
+        if (Input.IsDown(Button.Down))
+        {
+            player.facing = Facing.Down;
+            walking = true;
+            if (!Scene.AabbTiles(player.x, player.y + Walk, 16, 16, CollisionFlag.Solid)) { player.y += Walk; }
+        }
+        if (Input.IsDown(Button.Up))
+        {
+            player.facing = Facing.Up;
+            walking = true;
+            if (!Scene.AabbTiles(player.x, player.y - Walk, 16, 16, CollisionFlag.Solid)) { player.y -= Walk; }
+        }
+        if (walking) { player.step += 1; }
+
+        // A strikes: the sword shows for a moment in front of the hero.
+        if (player.strike > 0) { player.strike -= 1; }
+        else if (Input.WasPressed(Button.A)) { player.strike = StrikeFrames; }
+
+        // The sword cuts the bush it reaches, which leaves a gem where it stood.
+        if (player.strike > 0)
+        {
+            i16 swordX = player.x;
+            i16 swordY = player.y;
+            if (player.facing == Facing.Down) { swordY += 16; }
+            else if (player.facing == Facing.Up) { swordY -= 16; }
+            else if (player.facing == Facing.Right) { swordX += 16; }
+            else { swordX -= 16; }
+
+            TileTouch cut = Scene.TouchTiles(swordX, swordY, 16, 16);
+            while (cut.Next())
+            {
+                if (cut.kind == TileKind.Bush && Scene.SetTile(cut.contact.column * 8, cut.contact.row * 8, "floor"))
+                {
+                    drop.x = (cut.contact.column >> 1) * 16 + 4;
+                    drop.y = (cut.contact.row >> 1) * 16 + 4;
+                    drop.live = true;
+                }
+            }
+        }
+
+        // Touching a gem that lies in the zone takes it.
+        TileTouch touch = Scene.TouchTiles(player.x, player.y, 16, 16);
+        while (touch.Next())
+        {
+            if (touch.kind == TileKind.Gem)
+            {
+                gems += Scene.Collect(touch.contact.column * 8, touch.contact.row * 8, 8, 8, TileKind.Gem);
+                ShowStatus();
+            }
+        }
+
+        // Walking over the gem the bush dropped takes it.
+        if (drop.live && player.x + 16 > drop.x && player.x < drop.x + 8 && player.y + 16 > drop.y && player.y < drop.y + 8)
+        {
+            drop.live = false;
+            gems += 1;
+            ShowStatus();
+        }
+
+        foes.SpawnLayer(Zone, "foes", Camera.X(), Camera.Y());
+        for (u8 slot in 0..countof(foes.slots))
+        {
+            if (foes.slots[slot].IsActive()) { foes.slots[slot].Step(); }
+        }
+    }
+
+    void Draw()
+    {
+        // Over the page only the cursor shows, beside the item it points at.
+        if (Scene.IsCovered())
+        {
+            Sprite.Draw(Cursor, 16, 40 + choice * 16, 0);
+            return;
+        }
+
+        foes.Draw(Camera.X(), Camera.Y());
+        if (drop.live) { Sprite.DrawWorld(GemArt, drop.x, drop.y, 0); }
+
+        u8 walk = (player.step >> 3) & 1;
+        bool striking = player.strike > 0;
+        if (player.facing == Facing.Down)
+        {
+            Sprite.DrawWorld(Hero, player.x, player.y, striking ? 6 : walk);
+            if (striking) { Sprite.DrawWorld(Sword, player.x, player.y + 16, 2); }
+        }
+        else if (player.facing == Facing.Up)
+        {
+            Sprite.DrawWorld(Hero, player.x, player.y, striking ? 7 : 2 + walk);
+            if (striking) { Sprite.DrawWorld(Sword, player.x, player.y - 16, 1); }
+        }
+        else if (player.facing == Facing.Right)
+        {
+            Sprite.DrawWorld(Hero, player.x, player.y, striking ? 8 : 4 + walk);
+            if (striking) { Sprite.DrawWorld(Sword, player.x + 16, player.y, 0); }
+        }
+        else
+        {
+            Sprite.DrawWorld(Hero, player.x, player.y, striking ? 8 : 4 + walk, true);
+            if (striking) { Sprite.DrawWorld(Sword, player.x - 16, player.y, 0, true); }
+        }
+    }
+}
+
+void Main()
+{
+    PauseGame game;
+    Game.Run(ref game);
+}

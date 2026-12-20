@@ -1,0 +1,30 @@
+{
+  "targets": [
+    "gb",
+    "nes",
+    "sms",
+    "gg"
+  ],
+  "outputs": {
+    "gb": "bin/runner-hud.gb",
+    "nes": "bin/runner-hud.nes",
+    "sms": "bin/runner-hud.sms",
+    "gg": "bin/runner-hud.gg"
+  },
+  "rootNamespace": "Runner",
+  "sourceRoot": "src",
+  "namespaceMode": "physical",
+  "libraries": [
+    "RetroSharp.Portable2D",
+    "RetroSharp.Kinematics",
+    "PilotPlatformer"
+  ],
+  "sources": [
+    "src/level/constants.rcs",
+    "src/main.rcs"
+  ],
+  "libraryPaths": [
+    "../../sdk/RetroSharp.Kinematics",
+    "lib/pilot"
+  ]
+}

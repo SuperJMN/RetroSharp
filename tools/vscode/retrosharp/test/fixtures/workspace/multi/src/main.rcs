@@ -1,0 +1,9 @@
+void Main()
+{
+    Player player;
+    player.lives = Clock.FramesPerSecond();
+    Respawn(ref player);
+    while (true)
+    {
+    }
+}

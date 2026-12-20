@@ -1,0 +1,14 @@
+// The configuration of the service as the manifests run it (docs/AIKubernetes.md), in the format of docs/AIMcpServer.md
+// "The configuration file". The pod mounts it at /etc/retrosharp-ai/service.json, with each user's token file beside it
+// from the Secret retrosharp-ai-users, and its data on the volume mounted at /data.
+{
+  "listen": "0.0.0.0:8080",
+  "data": "/data",
+  "users": [
+    { "name": "owner", "tokenFile": "owner.token" }
+  ],
+  "consoles": [
+    // The fixed IP address of the handheld's RetroArch on your network.
+    { "name": "handheld", "user": "owner", "address": "192.168.1.40" }
+  ]
+}

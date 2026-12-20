@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Reads a file only through RetroSharp.Core.InputFiles (Directory.Build.targets). -->
+    <ReadsThroughInputFiles>true</ReadsThroughInputFiles>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>true</IsPackable>
+    <PackageId>RetroSharp.Portable2D</PackageId>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- ADR 0002: the plugin is loaded explicitly, never exposed as a C# compile asset. -->
+    <NoWarn>$(NoWarn);NU5100</NoWarn>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <Authors>SuperJMN</Authors>
+    <Description>Portable 2D SDK for RetroSharp</Description>
+    <PackageTags>compiler;8bit;gameboy;nes;retro;csharp;sdk;portable2d</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\sdk\RetroSharp.Portable2D\README.md" Pack="true" PackagePath="\" />
+    <None Include="$(IntermediateOutputPath)retrosharp-package.json" Pack="true" PackagePath="/" />
+    <None Include="..\..\sdk\RetroSharp.Portable2D\retrosharp-library.json" Pack="true" PackagePath="retrosharp/" />
+    <None Include="..\..\sdk\RetroSharp.Portable2D\src\**\*.rcs" Pack="true" PackagePath="retrosharp/src/%(RecursiveDir)" />
+    <None Include="$(TargetPath)" Pack="true" PackagePath="plugin/net10.0/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugin.Abstractions\RetroSharp.Sdk.Plugin.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroSharp.Cli.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.GameBoy.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>RetroSharpProductVersion</_Parameter1>
+      <_Parameter2>$(Version)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <Target Name="StampPortable2DPackageDescriptor" BeforeTargets="_GetPackageFiles">
+    <Error Condition="'$(Version)' == ''" Text="A release Version is required to pack Portable2D." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)retrosharp-package.json"
+                      Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/retrosharp-package.json').Replace('&quot;version&quot;: &quot;0.1.0&quot;', '&quot;version&quot;: &quot;$(Version)&quot;'))"
+                      Overwrite="true" />
+  </Target>
+</Project>

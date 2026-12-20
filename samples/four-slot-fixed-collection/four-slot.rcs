@@ -1,0 +1,118 @@
+import RetroSharp.Portable2D;
+
+SpriteAsset MarkerSprite = Sprite.Asset("../shared/four-slot-fixed-collection/slot.png", 8, 8);
+
+// One of four independent actors that the game places itself, with no Tiled spawn: each keeps its own
+// position, state, presentation tick and facing.
+struct FixedSlot : IActor
+{
+    bool live;
+    i16 worldX;
+    i16 worldY;
+    u8 contactGroup;
+    u8 contacts;
+    u8 state;
+    u8 presentationTick;
+    bool facingLeft;
+}
+
+inline pure bool IsActive(this FixedSlot slot) => slot.live;
+inline pure i16 X(this FixedSlot slot) => slot.worldX;
+inline pure i16 Y(this FixedSlot slot) => slot.worldY;
+
+// Shows the marker mirrored while the slot faces left.
+void Draw(this FixedSlot slot, i16 screenX, i16 screenY)
+{
+    Sprite.Draw(MarkerSprite, screenX, screenY, 0, slot.facingLeft);
+}
+
+void InitializeSlot(ref FixedSlot slot, u8 index)
+{
+    slot.live = true;
+    slot.worldX = (i16)(24 + index);
+    slot.worldY = (i16)(32 + index);
+    slot.contactGroup = index & 1;
+    slot.state = index;
+    slot.presentationTick = index;
+    slot.facingLeft = false;
+}
+
+void AdvanceSlot(ref FixedSlot slot)
+{
+    if (slot.contacts != 0)
+    {
+        slot.state += 1;
+        slot.presentationTick += 1;
+        if (slot.facingLeft)
+        {
+            slot.facingLeft = false;
+        }
+        else
+        {
+            slot.facingLeft = true;
+        }
+    }
+}
+
+void Main()
+{
+    Video.Init();
+
+    ActorSlots<FixedSlot, 4> enemies;
+    u8 directedComparisons = 0;
+    u8 completedComparisons = 0;
+    u8 completedContactTotal = 0;
+    u8 completedStateTotal = 0;
+    u8 completedTickTotal = 0;
+    bool initialized = false;
+
+    while (true)
+    {
+        Video.WaitVBlank();
+
+        if (!initialized)
+        {
+            for (u8 initializeIndex = 0; initializeIndex < countof(enemies.slots); initializeIndex += 1)
+            {
+                InitializeSlot(ref enemies.slots[initializeIndex], initializeIndex);
+            }
+
+            initialized = true;
+        }
+
+        directedComparisons = 0;
+        for (u8 pairIndex = 0; pairIndex < countof(enemies.slots); pairIndex += 1)
+        {
+            enemies.slots[pairIndex].contacts = 0;
+            for (u8 otherIndex = 0; otherIndex < countof(enemies.slots); otherIndex += 1)
+            {
+                if (pairIndex != otherIndex)
+                {
+                    directedComparisons += 1;
+                    if (enemies.slots[pairIndex].live && enemies.slots[otherIndex].live && enemies.slots[pairIndex].contactGroup == enemies.slots[otherIndex].contactGroup)
+                    {
+                        enemies.slots[pairIndex].contacts += 1;
+                    }
+                }
+            }
+        }
+
+        for (u8 advanceIndex = 0; advanceIndex < countof(enemies.slots); advanceIndex += 1)
+        {
+            AdvanceSlot(ref enemies.slots[advanceIndex]);
+        }
+
+        completedComparisons = directedComparisons;
+        completedContactTotal = 0;
+        completedStateTotal = 0;
+        completedTickTotal = 0;
+        for (u8 reportIndex = 0; reportIndex < countof(enemies.slots); reportIndex += 1)
+        {
+            completedContactTotal += enemies.slots[reportIndex].contacts;
+            completedStateTotal += enemies.slots[reportIndex].state;
+            completedTickTotal += enemies.slots[reportIndex].presentationTick;
+        }
+
+        enemies.Draw(0, 0);
+    }
+}

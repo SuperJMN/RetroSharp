@@ -1,0 +1,24 @@
+// Geometry for standing on moving supports, such as runner-lift's lifted enemies, used by the VerticalMotion
+// support methods. All values are pixels; the tests are geometric and issue no tile queries. Call
+// SetDefaults, then edit any field. Probe arithmetic must fit i16.
+class SupportRules
+{
+    // Width of the actor's body; 1..255. Default 16.
+    u8 bodyWidth;
+    // Distance from the actor's y down to its foot line; 0..255. Default 31.
+    u8 footOffset;
+    // Width of the support; 1..255. Default 16.
+    u8 supportWidth;
+    // How far below the support top the previous foot Y may be for a downward crossing to still land;
+    // 0..255. Default 8.
+    u8 crossingTolerance;
+
+    // Restores the defaults: a 16-pixel body and support, a 31-pixel foot offset and an 8-pixel tolerance.
+    void SetDefaults()
+    {
+        bodyWidth = 16;
+        footOffset = 31;
+        supportWidth = 16;
+        crossingTolerance = 8;
+    }
+}

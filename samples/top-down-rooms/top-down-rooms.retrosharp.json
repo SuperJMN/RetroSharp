@@ -1,0 +1,20 @@
+{
+  "targets": [
+    "gb",
+    "nes",
+    "sms",
+    "gg"
+  ],
+  "outputs": {
+    "gb": "bin/top-down-rooms.gb",
+    "nes": "bin/top-down-rooms.nes",
+    "sms": "bin/top-down-rooms.sms",
+    "gg": "bin/top-down-rooms.gg"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D"
+  ],
+  "sources": [
+    "src/main.rcs"
+  ]
+}

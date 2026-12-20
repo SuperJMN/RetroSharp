@@ -1,0 +1,34 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "tiled-gb-diagonal-streaming-gb-functional",
+  "sampleId": "tiled-gb-diagonal-streaming",
+  "target": "gb",
+  "warmUpFrames": 20,
+  "observationFrames": 360,
+  "inputs": [],
+  "checkpoints": [
+    { "id": "forward-diagonal-chunk-window", "frame": 160, "expectedSignals": { "user2": 1 } },
+    { "id": "reversed-diagonal-window", "frame": 200, "expectedSignals": { "user2": 0 } },
+    { "id": "origin-crossed-and-forward-again", "frame": 360, "expectedSignals": { "user2": 1 } }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": true,
+    "safeVideoWrites": true
+  },
+  "audio": { "serviceExpectedByDefault": false, "authoredSilence": [] },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "Serialized diagonal preparation keeps each request outside VBlank and each staggered commit within the target's 19-column or 21-row write ceiling. The screen shows a committed camera from the next frame on, so a request is shown up to three frames after it.",
+    "productionTraceRationale": "The production loop reaches the authored diagonal maximum, reverses through both axes, and revisits prior chunk groups without a same-edge decode cascade."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 3,
+    "maximumRequestToVisibleFrames": 3
+  }
+}

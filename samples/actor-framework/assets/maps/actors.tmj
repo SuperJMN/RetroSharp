@@ -1,0 +1,84 @@
+{
+  "type": "map",
+  "orientation": "orthogonal",
+  "infinite": false,
+  "width": 60,
+  "height": 2,
+  "tilewidth": 8,
+  "tileheight": 8,
+  "backgroundcolor": "#ffffff",
+  "properties": [
+    { "name": "retrosharpStreamY", "type": "int", "value": 0 },
+    { "name": "retrosharpSceneY", "type": "int", "value": 0 },
+    { "name": "retrosharpSceneHeight", "type": "int", "value": 2 }
+  ],
+  "tilesets": [
+    {
+      "firstgid": 1,
+      "name": "ground",
+      "tilewidth": 8,
+      "tileheight": 8,
+      "tilecount": 1,
+      "columns": 1,
+      "image": "../tilesets/ground.png",
+      "imagewidth": 8,
+      "imageheight": 8
+    }
+  ],
+  "layers": [
+    {
+      "type": "tilelayer",
+      "name": "scene",
+      "width": 60,
+      "height": 2,
+      "data": [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      ]
+    },
+    {
+      "type": "tilelayer",
+      "name": "collision",
+      "width": 60,
+      "height": 2,
+      "data": [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+      ]
+    },
+    {
+      "type": "objectgroup",
+      "name": "actors",
+      "objects": [
+        { "id": 1, "type": "Crawler", "x": 32, "y": 8, "properties": [
+          { "name": "state", "type": "int", "value": 3 },
+          { "name": "timer", "type": "int", "value": 7 },
+          { "name": "facing", "type": "int", "value": 1 },
+          { "name": "animTick", "type": "int", "value": 9 },
+          { "name": "health", "type": "int", "value": 0 }
+        ] },
+        { "id": 2, "type": "Bat", "x": 168, "y": 8, "properties": [
+          { "name": "health", "type": "int", "value": 1 }
+        ] }
+      ]
+    },
+    {
+      "type": "objectgroup",
+      "name": "consumed",
+      "objects": [
+        { "id": 3, "type": "Drake", "x": 300, "y": 8, "properties": [
+          { "name": "facing", "type": "int", "value": 1 },
+          { "name": "health", "type": "int", "value": 1 }
+        ] }
+      ]
+    }
+  ]
+}

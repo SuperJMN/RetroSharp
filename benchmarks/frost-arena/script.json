@@ -1,0 +1,12 @@
+{
+  "description": "frost-arena benchmark, by game step: idle until the round starts, then right for 100 steps, left for 120 and right again, B every 30 steps and A for 10 steps every 50. 120 warm-up steps, 300 measured.",
+  "warmupSteps": 120,
+  "measuredSteps": 300,
+  "hold": [
+    { "buttons": ["right"], "from": 60, "to": 159 },
+    { "buttons": ["left"], "from": 160, "to": 279 },
+    { "buttons": ["right"], "from": 280, "to": 419 },
+    { "buttons": ["b"], "start": 60, "every": 30, "from": 0, "to": 0 },
+    { "buttons": ["a"], "start": 75, "every": 50, "from": 0, "to": 9 }
+  ]
+}

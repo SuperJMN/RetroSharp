@@ -1,0 +1,226 @@
+import RetroSharp.Portable2D;
+
+// Marker interface for stateless AI actor types whose methods are exposed as host-callable
+// MCP tools. Declare action methods taking `ref Context` (the context type passed to AI.Poll)
+// followed by scalar or enum parameters (`u8`, `i8`, `u16`, `i16`, `bool`, `enum`). Keep all
+// mutable game state inside the context or static fields; IAIActor types hold no instance fields.
+interface IAIActor
+{
+}
+
+// Contiguous 57-byte single-writer-per-byte (SPSC) mailbox shared between the ROM and an
+// external AI host. No byte is mutated by both sides:
+// - Header (magic, protocolVersion, buildId): written once by the ROM on first AI.Poll; read-only for host.
+// - Game status (tick, connected, busy, appliedCmdSeq, cmdResult): written by ROM; read-only for host.
+// - Host control (hostHeartbeat, cmdSeq, cmdActionId, cmdArgs): written by host; read-only for ROM.
+// - Event ring (eventHead, eventBuffer): written by ROM; read-only for host (no host-written tail).
+// - Game mark (hostGame, hostGameEvent): written by host; never touched by the ROM.
+struct AIMailbox
+{
+    // Protocol magic byte (0xA1), written once on startup.
+    u8 magic;
+    // Protocol wire version (1), written once on startup.
+    u8 protocolVersion;
+    // Deterministic 16-bit schema hash repeated in game.ai.json, written once on startup.
+    u16 buildId;
+
+    // Monotonic wrapping frame counter incremented on every AI.Poll call for host resync detection.
+    u16 tick;
+    // Connection state mirror (1 when connected to a host, 0 when offline).
+    u8 connected;
+    // Whether the game is not in play (AI.Poll's busy or Scene.IsCovered(), 1 while not in play, 0 otherwise):
+    // drives the bark row's pause on the ROM and held commands, held barks and perception's pause on the host.
+    u8 busy;
+    // Last command sequence number acknowledged by the ROM.
+    u8 appliedCmdSeq;
+    // Outcome of appliedCmdSeq: 0 = None, 1 = Applied, 2 = RejectedBusy, 3 = RejectedInvalid.
+    u8 cmdResult;
+
+    // Host-incremented heartbeat byte watched by AI.Poll to maintain AI.IsConnected().
+    u8 hostHeartbeat;
+    // Host-incremented command commit sequence number; written last after cmdArgs and cmdActionId.
+    u8 cmdSeq;
+    // Host-selected 1-based action ID matching an IAIActor method in game.ai.json.
+    u8 cmdActionId;
+    // Host-written packed little-endian argument bytes for the pending command (up to 16 bytes).
+    u8 cmdArgs[16];
+
+    // Monotonic wrapping event write counter (0..255); host keeps its own read cursor and detects drops by delta.
+    u8 eventHead;
+    // Fixed 8-entry event ring buffer, 3 bytes per entry: (eventId, arg0, arg1).
+    u8 eventBuffer[24];
+
+    // Host-written number of the game its memory records this playthrough as (0 until a host marks it). A savestate
+    // keeps it and a reset clears it, so a host that finds its game here after a reload begins no game but those after
+    // hostGameEvent.
+    u16 hostGame;
+    // Host-written sequence of the last event the host recorded in hostGame.
+    u8 hostGameEvent;
+}
+
+// Internal static storage owned by RetroSharp.AI; pinned by the plugin via TrackStorage.
+static class __rs_ai_State
+{
+    // Contiguous SPSC mailbox observed by the host through game.ai.json.
+    static AIMailbox mailbox;
+    // Whether the startup header has been written to mailbox.
+    static bool initialized;
+    // Last observed hostHeartbeat value.
+    static u8 lastHeartbeat;
+    // Remaining frames before an idle host heartbeat times out back to offline mode.
+    static u8 heartbeatTimer;
+}
+
+// What the RetroSharp.AI plugin reads as an actor: Portable2D's IActor, named here so that the language binds it. An
+// exposed type that implements IActor is placed by the fields its X(), Y() and IsActive() return (AI.Expose).
+interface __rs_ai_Actor : IActor
+{
+}
+
+// Extension point implemented by the RetroSharp.AI plugin with the deterministic 16-bit schema buildId.
+[extension] pure u16 __rs_ai_BuildId() { return 0; }
+
+// Extension point specialized by the RetroSharp.AI plugin per AI.Poll context type to dispatch IAIActor methods.
+[extension] bool __rs_ai_Dispatch<T>(ref T context, u8 actionId) { return false; }
+
+// Declarative zero-hidden-cost game-side API for AI companions, enemies, and story directors.
+// On unbridged 1989 hardware, AI.IsConnected() stays false so the exact same ROM falls back cleanly.
+static class AI
+{
+    // Protocol magic byte written into AIMailbox.magic on startup.
+    const u8 Magic = 0xA1;
+    // Protocol version written into AIMailbox.protocolVersion on startup.
+    const u8 ProtocolVersion = 1;
+    // Frames without a hostHeartbeat change before AI.IsConnected() returns false (~3 seconds at 60 Hz).
+    const u8 HeartbeatTimeout = 180;
+    // Result code indicating a command was dispatched to its IAIActor method.
+    const u8 ResultApplied = 1;
+    // Result code indicating a command was skipped because the game reported busy = true.
+    const u8 ResultRejectedBusy = 2;
+    // Result code indicating cmdActionId matched no declared IAIActor action.
+    const u8 ResultRejectedInvalid = 3;
+
+    // Returns true while an AI host is actively updating hostHeartbeat; false on unbridged hardware or after timeout.
+    static pure bool IsConnected()
+    {
+        return __rs_ai_State.mailbox.connected != 0;
+    }
+
+    // Compile-time declaration exposing static aggregate storage (struct, class, ActorSlots, or fixed union,
+    // or a non-indexed aggregate field path rooted at a static field) as a read-only resource in game.ai.json.
+    // All nested scalars, enums, structs, fixed arrays, and union cases are walked recursively with zero bytes
+    // of runtime code and zero bytes of extra RAM. An actor in it (a type that implements IActor) whose X(), Y() and
+    // IsActive() each return a field is also placed: the host names each live one at its position in a look's caption.
+    static inline void Expose<T>(string name, T storage)
+    {
+    }
+
+    // Compile-time declaration of where the player is: static fields holding the player's position (u8, i8 or i16) and
+    // room, the SceneAsset the player is in. The host samples them to notice how the player moves around the companion
+    // (standing still, pacing, circling, fleeing, chasing, facing her or turning away) and what terrain of the room's
+    // Tiled map is near the player, with zero bytes of runtime code and zero bytes of extra RAM. Declared once.
+    static inline void ExposePlayer(i16 x, i16 y, SceneAsset room)
+    {
+    }
+
+    // Compile-time declaration of which way the player faces, beside AI.ExposePlayer, which it requires: the static field of
+    // the game's enum that holds it, whose members Up, Down, Left and Right name the directions (another member faces
+    // none), and the player's body's size in pixels, constants, whose top-left corner AI.ExposePlayer's x and y are. The
+    // host takes his facing from it, not from his last step, and tells the companion what lies in front of his body's
+    // centre apart from what lies around him. A game whose hero faces no way leaves it out. Declared once.
+    static inline void ExposePlayerFacing(u8 facing, u8 width, u8 height)
+    {
+    }
+
+    // Compile-time declaration of where the companion is, as AI.ExposePlayer declares the player, whom it requires.
+    static inline void ExposeCompanion(i16 x, i16 y, SceneAsset room)
+    {
+    }
+
+    // Polls the AI mailbox once per frame: writes the startup header on the first call, advances tick,
+    // publishes whether the game is not in play (busy || Scene.IsCovered()), updates the host heartbeat watchdog,
+    // and dispatches one pending IAIActor command when connected. Scene.IsCovered() is included automatically;
+    // pass busy: true for any other non-play state (such as a cutscene or modal without Scene.Cover).
+    static void Poll<T>(ref T context, bool busy = false)
+    {
+        if (!__rs_ai_State.initialized)
+        {
+            __rs_ai_State.mailbox.magic = AI.Magic;
+            __rs_ai_State.mailbox.protocolVersion = AI.ProtocolVersion;
+            __rs_ai_State.mailbox.buildId = __rs_ai_BuildId();
+            __rs_ai_State.initialized = true;
+        }
+
+        __rs_ai_State.mailbox.tick = __rs_ai_State.mailbox.tick + 1;
+        bool notInPlay = busy || Scene.IsCovered();
+        __rs_ai_State.mailbox.busy = notInPlay ? (u8)1 : (u8)0;
+
+        u8 hb = __rs_ai_State.mailbox.hostHeartbeat;
+        if (hb != __rs_ai_State.lastHeartbeat)
+        {
+            __rs_ai_State.lastHeartbeat = hb;
+            __rs_ai_State.heartbeatTimer = AI.HeartbeatTimeout;
+            __rs_ai_State.mailbox.connected = 1;
+        }
+        else if (__rs_ai_State.heartbeatTimer != 0)
+        {
+            __rs_ai_State.heartbeatTimer = (u8)(__rs_ai_State.heartbeatTimer - 1);
+            if (__rs_ai_State.heartbeatTimer == 0)
+            {
+                __rs_ai_State.mailbox.connected = 0;
+            }
+        }
+
+        if (__rs_ai_State.mailbox.connected == 0)
+        {
+            return;
+        }
+
+        u8 seq = __rs_ai_State.mailbox.cmdSeq;
+        if (seq != __rs_ai_State.mailbox.appliedCmdSeq)
+        {
+            if (notInPlay)
+            {
+                __rs_ai_State.mailbox.cmdResult = AI.ResultRejectedBusy;
+                __rs_ai_State.mailbox.appliedCmdSeq = seq;
+            }
+            else
+            {
+                u8 actionId = __rs_ai_State.mailbox.cmdActionId;
+                bool applied = __rs_ai_Dispatch(ref context, actionId);
+                __rs_ai_State.mailbox.cmdResult = applied ? AI.ResultApplied : AI.ResultRejectedInvalid;
+                __rs_ai_State.mailbox.appliedCmdSeq = seq;
+            }
+        }
+    }
+
+    // Appends a gameplay event (a value of the game's one event enum, 0..255, which game.ai.json names) with two optional byte arguments
+    // to the 8-entry SPSC event ring buffer. Overwrites oldest entries cleanly when full without blocking.
+    static void Emit(u8 eventId, u8 arg0 = 0, u8 arg1 = 0)
+    {
+        u8 head = __rs_ai_State.mailbox.eventHead;
+        u8 slot = (u8)(head & 7);
+        u8 offset = (u8)((slot << 1) + slot);
+        __rs_ai_State.mailbox.eventBuffer[offset] = eventId;
+        __rs_ai_State.mailbox.eventBuffer[(u8)(offset + 1)] = arg0;
+        __rs_ai_State.mailbox.eventBuffer[(u8)(offset + 2)] = arg1;
+        __rs_ai_State.mailbox.eventHead = (u8)(head + 1);
+    }
+
+    // Emits an event that starts a new playthrough: the same write as Emit, and game.ai.json lists its id in newGameEvents,
+    // so the host archives episodic memory when it arrives. The id must be known when the game compiles.
+    static inline void EmitNewGame(u8 eventId, u8 arg0 = 0, u8 arg1 = 0)
+    {
+        AI.Emit(eventId, arg0, arg1);
+    }
+
+    // Compile-time metadata attaching inline prompt text for a named AI role to game.ai.json. Zero ROM/RAM cost.
+    static inline void Describe(string role, string prompt)
+    {
+    }
+
+    // Compile-time metadata attaching an external prompt file path for a named AI role to game.ai.json. Zero ROM/RAM cost.
+    static inline void DescribeFile(string role, string path)
+    {
+    }
+}

@@ -1,0 +1,17 @@
+import RetroSharp.Portable2D;
+
+// 28 glyphs of 8x8 in two rows of 14, black with a light gray shadow on a transparent background: A to Z, an
+// exclamation mark and a question mark, in this order.
+FontAsset Ui = Font.Asset("assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?");
+
+void Main()
+{
+    Video.Init();
+    // Drawn with the screen: the font has no space, so a space shows the blank background.
+    Text.Print(Ui, 4, 7, "HELLO WORLD!");
+    Text.Print(Ui, 3, 9, "TEXT ON SCREEN");
+    while (true)
+    {
+        Video.WaitVBlank();
+    }
+}

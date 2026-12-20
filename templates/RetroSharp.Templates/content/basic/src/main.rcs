@@ -1,0 +1,37 @@
+// Assets are top-level, compile-time resources, not objects loaded at run time.
+// The compiler picks the `.gb` or `.nes` variant of a file for each target.
+SpriteAsset PlayerSprite = Sprite.Asset("assets/sprites/player.png", 18, 32);
+MusicAsset AdventureTheme = Music.Asset("assets/music/adventure.vgz");
+SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
+SceneAsset Level1 = Scene.Load("assets/maps/level.tmx");
+
+// A class is fixed storage laid out at compile time: no `new`, no heap.
+class BasicGame : IGame
+{
+    PlayerState player;
+
+    void Start()
+    {
+        player.Reset();
+        Music.Play(AdventureTheme);
+        Camera.Follow(player);
+    }
+
+    void Update()
+    {
+        player.Update();
+    }
+
+    // Called every frame: sprites are drawn again each time, not kept.
+    void Draw()
+    {
+        player.Draw();
+    }
+}
+
+void Main()
+{
+    // A variable, not `new`; `ref` lets Game.Run use it.
+    BasicGame game;
+    Game.Run(ref game);
+}

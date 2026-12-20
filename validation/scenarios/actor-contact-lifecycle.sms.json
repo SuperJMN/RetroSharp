@@ -1,0 +1,51 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "actor-contact-lifecycle-sms-functional",
+  "sampleId": "actor-contact-lifecycle",
+  "target": "sms",
+  "warmUpFrames": 9,
+  "observationFrames": 51,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "one-defeat-three-updates-one-release",
+      "frame": 60,
+      "expectedSignals": {
+        "poolCapacity": 2,
+        "noContactReturnedFalse": 1,
+        "unauthorizedDefeatSkipped": 1,
+        "staleContactReturnedFalse": 1,
+        "defeatSuccessCount": 1,
+        "firstIndexDefeated": 1,
+        "consumedContactReturnedFalse": 1,
+        "behaviorStatePreserved": 1,
+        "defeatedPresentationCount": 3,
+        "lifetimeActiveCount": 3,
+        "releaseObserved": 1,
+        "unexpectedSuccessCount": 0,
+        "displayEnabled": 1
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": false,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank, where the frame wait uploads the SAT shadow. The source captures contacts and draws first in its loop, so the screen shows the state the loop before left one frame after that loop's draw. The first loop draws the crawlers Main set up before it, which no frame boundary samples, so the measurement starts with the second.",
+    "productionTraceRationale": "The exact lifecycle.sms keeps two overlapping crawlers from crawler.nes.png, refuses stale and unauthorized defeats, defeats the first index once, shows its defeated frame for its three steps and then frees its slot, while the second crawler keeps walking."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1
+  }
+}

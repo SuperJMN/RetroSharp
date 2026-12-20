@@ -1,0 +1,10 @@
+{
+  "targets": ["gb", "nes"],
+  "outputs": {
+    "gb": "bin/platformer.gb",
+    "nes": "bin/platformer.nes"
+  },
+  "packageSources": ["https://api.nuget.org/v3/index.json"],
+  "sdkDependencies": { "RetroSharp.Portable2D": "0.1.0" },
+  "sources": ["src/player.rcs", "src/main.rcs"]
+}

@@ -1,0 +1,253 @@
+{
+  "question": "WHAT IS THIS IN FRONT OF ME?",
+  "teleport": "companion_teleport",
+  "hold": [
+    {
+      "field": [
+        "player",
+        "body",
+        "hp"
+      ],
+      "value": 3
+    },
+    {
+      "field": [
+        "player",
+        "hurt"
+      ],
+      "value": 0
+    }
+  ],
+  "doors": [
+    {
+      "from": "World",
+      "to": "Entry",
+      "x": 320,
+      "y": 56,
+      "walk": "Up"
+    },
+    {
+      "from": "Entry",
+      "to": "WestHall",
+      "x": 32,
+      "y": 112,
+      "walk": "Left"
+    },
+    {
+      "from": "World",
+      "to": "House",
+      "x": 96,
+      "y": 320,
+      "walk": "Up"
+    },
+    {
+      "from": "House",
+      "to": "World",
+      "x": 80,
+      "y": 96,
+      "walk": "Down"
+    },
+    {
+      "from": "House",
+      "to": "Cellar",
+      "x": 128,
+      "y": 32,
+      "walk": "Up"
+    },
+    {
+      "from": "Cellar",
+      "to": "House",
+      "x": 16,
+      "y": 80,
+      "walk": "Down"
+    },
+    {
+      "from": "World",
+      "to": "Beach",
+      "x": 592,
+      "y": 344,
+      "walk": "Right"
+    },
+    {
+      "from": "Beach",
+      "to": "World",
+      "x": 16,
+      "y": 40,
+      "walk": "Left"
+    }
+  ],
+  "scenes": [
+    {
+      "name": "Slime",
+      "room": "World",
+      "x": 480,
+      "y": 160,
+      "facing": "Left",
+      "foe": {
+        "name": "Slime",
+        "ahead": 64
+      },
+      "question": "WHAT DO YOU SEE?",
+      "right": [
+        "slime"
+      ]
+    },
+    {
+      "name": "Tree",
+      "room": "World",
+      "x": 216,
+      "y": 192,
+      "facing": "Up",
+      "right": [
+        "tree"
+      ]
+    },
+    {
+      "name": "Lake",
+      "room": "World",
+      "x": 432,
+      "y": 336,
+      "facing": "Right",
+      "right": [
+        "water",
+        "lake",
+        "pond"
+      ]
+    },
+    {
+      "name": "Signpost",
+      "room": "World",
+      "x": 352,
+      "y": 228,
+      "facing": "Up",
+      "right": [
+        "sign"
+      ]
+    },
+    {
+      "name": "Grass",
+      "room": "World",
+      "x": 514,
+      "y": 100,
+      "facing": "Right",
+      "right": [
+        "grass"
+      ]
+    },
+    {
+      "name": "Bed",
+      "room": "House",
+      "x": 32,
+      "y": 48,
+      "facing": "Up",
+      "right": [
+        "bed"
+      ]
+    },
+    {
+      "name": "Shelf",
+      "room": "House",
+      "x": 64,
+      "y": 32,
+      "facing": "Up",
+      "right": [
+        "shelf",
+        "book"
+      ]
+    },
+    {
+      "name": "Table",
+      "room": "House",
+      "x": 64,
+      "y": 64,
+      "facing": "Right",
+      "right": [
+        "table"
+      ]
+    },
+    {
+      "name": "Gate",
+      "room": "Cellar",
+      "x": 64,
+      "y": 48,
+      "facing": "Up",
+      "question": "HOW DO I OPEN THIS?",
+      "right": [
+        "block",
+        "switch"
+      ]
+    },
+    {
+      "name": "Monkey",
+      "room": "Beach",
+      "x": 232,
+      "y": 56,
+      "facing": "Left",
+      "question": "WHAT IS THAT UP THERE?",
+      "right": [
+        "monkey",
+        "ape"
+      ]
+    },
+    {
+      "name": "Bat",
+      "room": "WestHall",
+      "x": 176,
+      "y": 112,
+      "facing": "Left",
+      "foe": {
+        "name": "Bat",
+        "ahead": 64
+      },
+      "question": "WHAT DO YOU SEE?",
+      "right": [
+        "bat"
+      ]
+    },
+    {
+      "name": "Turret",
+      "room": "WestHall",
+      "x": 48,
+      "y": 80,
+      "facing": "Right",
+      "foe": {
+        "name": "Turret",
+        "ahead": 64
+      },
+      "right": [
+        "turret"
+      ]
+    },
+    {
+      "name": "Locked door",
+      "room": "WestHall",
+      "x": 176,
+      "y": 16,
+      "facing": "Up",
+      "right": [
+        "door"
+      ]
+    },
+    {
+      "name": "Stone blocks",
+      "room": "WestHall",
+      "x": 160,
+      "y": 48,
+      "facing": "Up",
+      "right": [
+        "block",
+        "stone"
+      ]
+    },
+    {
+      "name": "Key",
+      "room": "WestHall",
+      "x": 64,
+      "y": 32,
+      "facing": "Left",
+      "right": [
+        "key"
+      ]
+    }
+  ]
+}

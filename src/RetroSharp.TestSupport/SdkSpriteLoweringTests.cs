@@ -1,0 +1,1099 @@
+namespace RetroSharp.TestSupport;
+
+using RetroSharp.Core;
+using RetroSharp.TestFixtures;
+using Xunit;
+
+/// <summary>
+/// How sprite draws lower on one target, the same on every target: where a draw's pieces show, how a
+/// counted loop, an actor pool or a shared helper keeps each draw's pieces in sprites of its own, and
+/// which program an expression argument builds. Each draw is of the shot asset (<see cref="WriteShotPng"/>)
+/// and is read as the 8x8 cells the screen shows (<see cref="ProgramRun.ShownSprites"/>). Each target
+/// project derives a sealed class that names its <see cref="ITargetUnderTest"/>; its machine's own
+/// sprite rules, such as its sprite limits, stay in that class.
+/// </summary>
+[LongRunning]
+public abstract class SdkSpriteLoweringTests
+{
+    protected const string Shot = "SpriteAsset Shot = Sprite.Asset(\"shot.png\", 32, 16, 1, 16, 16, 8, 0);";
+
+    internal abstract ITargetUnderTest Target { get; }
+
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("mixed")]
+    [InlineData("nested")]
+    public void Runtime_sprite_operands_preserve_indices_across_nested_fields(string operands)
+    {
+        var xOperand = operands == "nested" ? "selected.x" : "actors[i].x";
+        var yOperand = operands == "direct" ? "actors[i].y" : "selected.y";
+        var frameOperand = operands == "nested" ? "selected.frame" : "actors[i].frame";
+        var source = $$"""
+            import RetroSharp.Portable2D;
+            {{Shot}}
+            struct Actor { u8 x; u8 y; u8 frame; }
+            struct Position { u8 x; u8 y; u8 frame; u8 padding; }
+            struct Hidden { u8 value; }
+            union Coordinate(Position, Hidden);
+            struct Other { u8 before; Coordinate coordinate; u8 after; }
+            void Main() {
+                Video.Init();
+                Actor actors[2];
+                actors[1].x = 24;
+                actors[1].y = 40;
+                actors[1].frame = 1;
+                Position position = { x: 24, y: 40, frame: 1, padding: 73 };
+                Other others[3];
+                others[2].coordinate = position;
+                u8 i = 1;
+                u8 j = 2;
+                while (true) {
+                    switch (others[j].coordinate) {
+                        case Position selected {
+                            Sprite.Draw(Shot, {{xOperand}}, {{yOperand}}, {{frameOperand}});
+                        }
+                        case Hidden hidden { }
+                    }
+                    Video.WaitVBlank();
+                }
+            }
+            """;
+
+        var run = Target.Run(source, WriteShotPng());
+        run.RunFrames(10);
+
+        Assert.Equal(new[] { (16, 40), (24, 40), (32, 40) }, run.ShownSprites.Select(cell => (cell.X, cell.Y)));
+    }
+
+    // A draw argument that is an expression, passed directly or through a helper's parameter, is stored in a local
+    // of the type of the parameter it is passed to and draws where that local would (#1317): a signed position past
+    // the left edge hides and a u8 sum past 255 stays past the right edge, as an i16 local would (#1523). An (i8) cast
+    // stays on the call, so (i8)(f - 8) is -8 and hides as the cast of a local would.
+    [Theory]
+    [InlineData("Sprite.Draw(Shot, px + 180, py + 4, f + 1);", "32,64 40,64 48,64")]
+    [InlineData("DrawShot(px + 180, py + 4, f, false);", "40,64 40,72")]
+    [InlineData("Sprite.Draw(Shot, px + 40, 64, 0); Sprite.Draw(Shot, px + 180, 64, 0);", "40,64 40,72")]
+    [InlineData("Sprite.Draw(Shot, ux + 10, 64, 0); Sprite.Draw(Shot, ux - 210, 64, 0);", "40,64 40,72")]
+    [InlineData("DrawShot(40, 64, f, facing < 0);", "48,64 48,72 flipped")]
+    [InlineData("Sprite.Draw(Shot, (i8)(f - 8), 64, 0); Sprite.Draw(Shot, (i8)(f + 40), 64, 0);", "40,64 40,72")]
+    [InlineData("DrawShot((i8)(f - 8), 64, f, false); DrawShot(f + 40, 64, f, false);", "40,64 40,72")]
+    public void Expression_draw_arguments_show_where_a_local_of_their_type_would(string draw, string expected)
+    {
+        var run = Target.Run(ExpressionDrawSource(draw), WriteShotPng());
+        run.RunFrames(10);
+
+        var cells = run.ShownSprites;
+        var flipped = cells.Count != 0 && cells.All(cell => cell.FlipX);
+        Assert.Equal(
+            Target.MirrorsSpritesInTable ? expected : expected.Replace(" flipped", ""),
+            string.Join(" ", cells.Select(cell => $"{cell.X},{cell.Y}").Order(StringComparer.Ordinal)) + (flipped ? " flipped" : ""));
+    }
+
+    // An expression argument, given to the draw or handed on by a helper, is stored at its call exactly as the local
+    // a developer would write there by hand.
+    [Theory]
+    [InlineData("i16 x = px + 180; i16 frame = f + 1; Sprite.Draw(Shot, x, 64, frame);", "Sprite.Draw(Shot, px + 180, 64, f + 1);")]
+    [InlineData("u8 c = f - 8; Sprite.Draw(Shot, (i8)c, 64, 0);", "Sprite.Draw(Shot, (i8)(f - 8), 64, 0);")]
+    [InlineData("i16 x = px + 180; i16 y = py + 4; DrawShot(x, y, 0, false);", "DrawShot(px + 180, py + 4, 0, false);")]
+    public void An_expression_draw_argument_builds_the_program_of_its_handwritten_local(string handwritten, string expression)
+    {
+        var baseDirectory = WriteShotPng();
+
+        Assert.Equal(
+            Target.Compile(ExpressionDrawSource(handwritten), baseDirectory),
+            Target.Compile(ExpressionDrawSource(expression), baseDirectory));
+    }
+
+    // Each frame shows only its own pieces, mirrored within the 16x16 logical box whose origin is 8 pixels in, and
+    // a frame past the last one shows nothing.
+    [Fact]
+    public void Explicit_png_layout_selects_frame_local_pieces_mirrors_logical_geometry_and_cleans_its_reservation()
+    {
+        const string source = """
+                              import RetroSharp.Portable2D;
+
+                              SpriteAsset Shot = Sprite.Asset(
+                                  path: "shot.png",
+                                  sourceFrameWidth: 32,
+                                  sourceFrameHeight: 16,
+                                  maxPaletteSlots: 1,
+                                  logicalWidth: 16,
+                                  logicalHeight: 16,
+                                  logicalOriginX: 8,
+                                  logicalOriginY: 0);
+
+                              void Main()
+                              {
+                                  Video.Init();
+                                  u8 phase = 0;
+                                  u8 frame = 0;
+                                  u8 x = (u8)(Sprite.Width(Shot) + 8);
+                                  bool flipX = false;
+                                  bool flipY = false;
+                                  while (true)
+                                  {
+                                      Sprite.DrawTransformed(Shot, x, 40, frame, flipX, flipY);
+                                      Video.WaitVBlank();
+                                      phase = phase + 1;
+                                      if (phase == 1) { frame = 1; }
+                                      if (phase == 2) { flipX = true; }
+                                      if (phase == 3) { flipX = false; flipY = true; }
+                                      if (phase == 4) { flipX = true; }
+                                      if (phase == 5) { frame = 0; flipX = false; flipY = false; }
+                                      if (phase == 6) { frame = 99; }
+                                      if (phase == 7) { phase = 0; frame = 0; }
+                                  }
+                              }
+                              """;
+
+        var run = Target.Run(source, WriteShotPng());
+        run.RunFrames(18);
+
+        var states = run.PublishedSprites
+            .Select(cells => string.Join(" ", cells.Select(cell => $"{cell.X},{cell.Y}{(cell.FlipX ? "x" : "")}{(cell.FlipY ? "y" : "")}")))
+            .ToArray();
+        string[] expected =
+        [
+            "24,40 24,48",
+            "16,40 24,40 32,40",
+            "40,40x 32,40x 24,40x",
+            "16,48y 24,48y 32,48y",
+            "40,48xy 32,48xy 24,48xy",
+            "24,40 24,48",
+            "",
+        ];
+        // A target that mirrors through tile copies shows no flip marks and lists a mirrored row's pieces in screen order.
+        if (!Target.MirrorsSpritesInTable)
+        {
+            expected = [.. expected.Select(state => string.Join(" ", state.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(cell => cell.TrimEnd('x', 'y')).Order(StringComparer.Ordinal)))];
+            states = [.. states.Select(state => string.Join(" ", state.Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)))];
+        }
+
+        Assert.True(
+            Enumerable.Range(0, states.Length - expected.Length + 1).Any(start => expected.SequenceEqual(states.Skip(start).Take(expected.Length))),
+            $"{Target.Name} published {string.Join(" | ", states)}.");
+        run.AssertVideoSafe();
+    }
+
+    [Theory]
+    [InlineData(3, "Sprite.Draw(Shot, x, 40, 0);", new[] { 40, 40, 72, 72, 104, 104 })]
+    // Arms with the same pieces share bands: each pass shows in its own band, whichever arm drew it.
+    [InlineData(3, "if (i == 1) { Sprite.Draw(Shot, x, 40, 0); } else { Sprite.Draw(Shot, x, 80, 0); }", new[] { 40, 40, 72, 72, 104, 104 })]
+    // Mutually exclusive arms inside a counted loop share bands sized to the largest arm regardless of arm order
+    // (#4563, #4544): smaller arms hide their spare pieces, and every pass stays in pass order on every target.
+    [InlineData(2, "if (i == 1) { Sprite.Draw(Shot, x, 40, 1); } else { Sprite.Draw(Shot, x, 80, 0); }", new[] { 40, 40, 64, 72, 80 })]
+    [InlineData(2, "if (i == 1) { Sprite.Draw(Shot, x, 80, 0); } else { Sprite.Draw(Shot, x, 40, 1); }", new[] { 32, 40, 48, 72, 72 })]
+    public void A_draw_in_a_counted_loop_publishes_every_pass_in_a_band_of_its_own(int passes, string draw, int[] expectedX)
+    {
+        var source = $$"""
+                       import RetroSharp.Portable2D;
+                       {{Shot}}
+                       void Main()
+                       {
+                           Video.Init();
+                           while (true)
+                           {
+                               for (u8 i in 0..{{passes}})
+                               {
+                                   u8 x = 40 + i * 32;
+                                   {{draw}}
+                               }
+                               Video.WaitVBlank();
+                           }
+                       }
+                       """;
+
+        var run = Target.Run(source, WriteShotPng());
+        run.RunFrames(12);
+
+        Assert.Equal(expectedX, run.ShownSprites.Select(cell => cell.X));
+    }
+
+    // Mutually exclusive if/else-if/else arms inside a counted loop share bands sized to the largest arm even when
+    // smaller arms come first (#4563, #4544): filling the target's sprite budget leaves no room for separate bands,
+    // and drawing Big on pass 0 before Small on pass 1 catches missing band strides that would overwrite Big.
+    [Fact]
+    public void Counted_loop_if_else_arms_share_bands_when_a_smaller_arm_comes_before_a_larger_arm()
+    {
+        // On GB (8x16 sprites, 40 max), a 16x16 sprite takes 2 pieces and 20 passes fill all 40 sprites.
+        // On NES/SMS/GG (8x8 sprites, 64 max), a 16x16 sprite takes 4 pieces and 16 passes fill all 64 sprites.
+        var passes = Target.Id == "gb" ? 20 : 16;
+        var directory = WritePng("small.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
+        TestPng.WriteFrames(
+            Path.Combine(directory, "big.png"),
+            16,
+            16,
+            [(0, 0, 0, 0), (0xFF, 0xFF, 0xFF, 0xFF)],
+            [[.. Enumerable.Repeat(new string('1', 16), 16)]]);
+
+        var source = $$"""
+            import RetroSharp.Portable2D;
+            SpriteAsset Small = Sprite.Asset("small.png", 8, 8);
+            SpriteAsset Big = Sprite.Asset("big.png", 16, 16);
+
+            void Main()
+            {
+                Video.Init();
+                while (true)
+                {
+                    for (u8 i in 0..{{passes}})
+                    {
+                        u8 x = (i & 1) * 32 + 16;
+                        u8 y = 16 + (i / 2) * 16;
+                        if (i == 1)
+                        {
+                            Sprite.Draw(Small, x, y, 0);
+                        }
+                        else if (i == 0)
+                        {
+                            Sprite.Draw(Big, x, y, 0);
+                        }
+                        else if (i == 2)
+                        {
+                            Sprite.Draw(Small, x, y, 0);
+                        }
+                    }
+                    Video.WaitVBlank();
+                }
+            }
+            """;
+
+        var run = Target.Run(source, directory);
+        run.RunFrames(12);
+
+        // Pass 0 draws Big (2x2 cells at (16, 16)), pass 1 draws Small (1 cell at (48, 16)),
+        // pass 2 draws Small (1 cell at (16, 32)): 4 + 1 + 1 = 6 visible 8x8 cells on every target.
+        var expected = new (int X, int Y)[] { (16, 16), (24, 16), (16, 24), (24, 24), (48, 16), (16, 32) };
+        Assert.Equal(expected.Order(), run.ShownSprites.Select(cell => (cell.X, cell.Y)).Order());
+    }
+
+    // Sequential draws in one arm of a counted loop share bands by size with another arm regardless of draw order
+    // (#4563): Small (1 piece) then Big (4 pieces on 8x8 targets, 2 on GB) in one arm and Big alone in the other
+    // need 50 sprites (30 on GB) across 10 passes, whereas positional pairing would need 80 and overflow 64-sprite targets.
+    [Fact]
+    public void Counted_loop_if_else_arms_share_bands_by_size_when_draw_order_differs()
+    {
+        var directory = WritePng("small.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
+        TestPng.WriteFrames(
+            Path.Combine(directory, "big.png"),
+            16,
+            16,
+            [(0, 0, 0, 0), (0xFF, 0xFF, 0xFF, 0xFF)],
+            [[.. Enumerable.Repeat(new string('1', 16), 16)]]);
+
+        const string source = """
+            import RetroSharp.Portable2D;
+            SpriteAsset Small = Sprite.Asset("small.png", 8, 8);
+            SpriteAsset Big = Sprite.Asset("big.png", 16, 16);
+
+            void Main()
+            {
+                Video.Init();
+                while (true)
+                {
+                    for (u8 i in 0..10)
+                    {
+                        u8 y = 16 + i * 16;
+                        if (i == 0)
+                        {
+                            Sprite.Draw(Small, 16, y, 0);
+                            Sprite.Draw(Big, 40, y, 0);
+                        }
+                        else if (i == 1)
+                        {
+                            Sprite.Draw(Big, 80, y, 0);
+                        }
+                    }
+                    Video.WaitVBlank();
+                }
+            }
+            """;
+
+        var run = Target.Run(source, directory);
+        run.RunFrames(12);
+
+        var expected = new (int X, int Y)[]
+        {
+            (16, 16),
+            (40, 16), (48, 16), (40, 24), (48, 24),
+            (80, 32), (88, 32), (80, 40), (88, 40),
+        };
+        Assert.Equal(expected.Order(), run.ShownSprites.Select(cell => (cell.X, cell.Y)).Order());
+    }
+
+    // A union dispatching to an inherited default interface method expands the same method body at one call span
+    // for every case (#4563): each case's draw gets its own placement site and renders on every target.
+    [Fact]
+    public void Union_default_interface_method_draws_show_for_every_case()
+    {
+        var directory = WritePng("small.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
+        const string source = """
+            import RetroSharp.Portable2D;
+            SpriteAsset Small = Sprite.Asset("small.png", 8, 8);
+
+            interface IShown
+            {
+                void Draw(u8 x, u8 y) { Sprite.Draw(Small, x, y, 0); }
+            }
+
+            class Dot : IShown { u8 a; }
+            class Blob : IShown { u8 b; }
+            union Shape(Dot, Blob) : IShown;
+
+            void Main()
+            {
+                Video.Init();
+                Shape shapes[2];
+                Dot d;
+                Blob b;
+                shapes[0] = d;
+                shapes[1] = b;
+                while (true)
+                {
+                    for (u8 i in 0..2)
+                    {
+                        u8 x = 24 + i * 32;
+                        shapes[i].Draw(x, 32);
+                    }
+                    Video.WaitVBlank();
+                }
+            }
+            """;
+
+        var run = Target.Run(source, directory);
+        run.RunFrames(10);
+
+        Assert.Equal(new[] { (24, 32), (56, 32) }, run.ShownSprites.Select(cell => (cell.X, cell.Y)).Order());
+    }
+
+    // A sprite draw with Effect.Blink expands the sprite-effect helper on every target without shifting the draw's
+    // placement site (#4563): the sprite shows on visible blink frames and hides on off frames.
+    [Fact]
+    public void A_sprite_draw_with_blink_effect_builds_and_blinks_on_every_target()
+    {
+        var directory = WritePng("small.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
+        const string source = """
+            import RetroSharp.Portable2D;
+            SpriteAsset Small = Sprite.Asset("small.png", 8, 8);
+
+            void Main()
+            {
+                Video.Init();
+                while (true)
+                {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Small, 32, 64, 0, effect: Effect.Blink);
+                }
+            }
+            """;
+
+        var run = Target.Run(source, directory);
+        var shownCounts = Enumerable.Range(10, 16)
+            .Select(frame =>
+            {
+                run.RunFrames(frame);
+                return run.ShownSprites.Count;
+            })
+            .ToArray();
+
+        Assert.Contains(1, shownCounts);
+        Assert.Contains(0, shownCounts);
+    }
+
+    // A draw in a loop that cannot band it builds inside a loop that never runs, which no pass of it overwrites
+    // (#3849): the loop is judged with the loops around it, once, where the program is read whole.
+    [Fact]
+    public void A_draw_no_loop_bands_builds_inside_a_loop_that_never_runs()
+    {
+        var source = $$"""
+                       import RetroSharp.Portable2D;
+                       {{Shot}}
+                       void Main()
+                       {
+                           Video.Init();
+                           u8 n = 3;
+                           while (true)
+                           {
+                               for (u8 a in 0..0)
+                               {
+                                   for (u8 i = 0; i < n; i += 1) { Sprite.Draw(Shot, 40, 40, 0); }
+                               }
+                               Video.WaitVBlank();
+                           }
+                       }
+                       """;
+
+        var run = Target.Run(source, WriteShotPng());
+        run.RunFrames(12);
+
+        Assert.Empty(run.ShownSprites);
+    }
+
+    // The band of a draw is that of the loops the target emits it in, which end where the loop does (#3849): a draw
+    // after a counted loop keeps sprites of its own, after the loop's bands, and a draw in a loop that waits for a
+    // frame on every pass keeps one reservation for its hundred passes, which draw in a frame each.
+    [Theory]
+    [InlineData("for (u8 i in 0..2) { u8 x = 40 + i * 32; Sprite.Draw(Shot, x, 40, 0); } Sprite.Draw(Shot, 120, 40, 0); Video.WaitVBlank();", new[] { 40, 40, 72, 72, 120, 120 })]
+    [InlineData("for (u8 t in 0..100) { Sprite.Draw(Shot, 40, 40, 0); Video.WaitVBlank(); }", new[] { 40, 40 })]
+    public void A_draw_takes_the_band_of_the_loops_it_stands_in(string frames, int[] expectedX)
+    {
+        var source = $$"""
+                       import RetroSharp.Portable2D;
+                       {{Shot}}
+                       void Main()
+                       {
+                           Video.Init();
+                           while (true)
+                           {
+                               {{frames}}
+                           }
+                       }
+                       """;
+
+        var run = Target.Run(source, WriteShotPng());
+        run.RunFrames(12);
+
+        Assert.Equal(expectedX, run.ShownSprites.Select(cell => cell.X));
+    }
+
+    [Fact]
+    public void Actor_slots_of_a_union_draw_each_active_case_in_a_band_of_its_own()
+    {
+        // The game's pool keeps a closed union of two actor types, filled with one of each around
+        // an inactive slot: each active slot shows its own case where that case puts it.
+        const string source = $$"""
+                                import RetroSharp.Portable2D;
+                                {{Shot}}
+                                class Crawler : IActor
+                                {
+                                    bool on; i16 x;
+                                    pure bool IsActive() => on;
+                                    pure i16 X() => x;
+                                    pure i16 Y() => 40;
+                                    void Draw(i16 sx, i16 sy) { Sprite.Draw(Shot, sx, sy, 0); }
+                                }
+                                class Bat : IActor
+                                {
+                                    bool on; i16 x;
+                                    pure bool IsActive() => on;
+                                    pure i16 X() => x;
+                                    pure i16 Y() => 80;
+                                    void Draw(i16 sx, i16 sy) { Sprite.Draw(Shot, sx, sy, 0); }
+                                }
+                                union EnemySlot(Crawler, Bat) : IActor;
+                                class Demo : IGame
+                                {
+                                    ActorSlots<EnemySlot, 3> pool;
+                                    void Start()
+                                    {
+                                        Crawler crawler = { on: true, x: 24 };
+                                        Bat bat = { on: true, x: 88 };
+                                        pool.slots[0] = crawler;
+                                        pool.slots[2] = bat;
+                                    }
+                                    void Update() { }
+                                    void Draw() { pool.Draw(0, 0); }
+                                }
+                                void Main()
+                                {
+                                    Demo game;
+                                    Game.Run(ref game);
+                                }
+                                """;
+
+        var run = Target.Run(source, WriteShotPng());
+        run.RunFrames(12);
+
+        var cells = run.ShownSprites;
+        var crawler = cells.Where(cell => cell.Y < 70).ToArray();
+        var bat = cells.Except(crawler).ToArray();
+        int[] Slots(ShownCell[] pieces) => [.. pieces.Select(cell => cell.Slot).Distinct()];
+        var crawlerSlots = Slots(crawler);
+        var batSlots = Slots(bat);
+        var band = crawlerSlots.Length;
+        Assert.True(band > 0, "The active Crawler in slot 0 must show.");
+        // Each active slot fills a whole band, and inactive slot 1 leaves the third hidden. The
+        // passes start one slot later on each frame (#1373), so the bands keep the slot order from
+        // the slot that starts: slot 2's band is two after slot 0's, wrapping.
+        Assert.Equal(Enumerable.Range(crawlerSlots[0], band), crawlerSlots);
+        Assert.Equal(Enumerable.Range(batSlots[0], band), batSlots);
+        Assert.True(
+            crawlerSlots[0] % band == 0 && batSlots[0] % band == 0,
+            $"The pieces start at sprites {crawlerSlots[0]} and {batSlots[0]}, not at bands of {band}.");
+        Assert.Equal(((crawlerSlots[0] / band) + 2) % 3, batSlots[0] / band);
+        // Each case draws at its own Y() and its own x field.
+        Assert.Equal((88 - 24, 80 - 40), (bat[0].X - crawler[0].X, bat[0].Y - crawler[0].Y));
+    }
+
+    [Fact]
+    public void Every_call_of_a_shared_drawing_helper_keeps_its_own_sprites()
+    {
+        // Present is called once per enemy and reaches the draw through a helper of its own, so
+        // each call must draw into sprites of its own instead of overwriting the other's (#1293).
+        const string source = $$"""
+                                import RetroSharp.Portable2D;
+                                {{Shot}}
+                                void DrawEnemy(u8 x, u8 y, u8 frame) {
+                                    Sprite.Draw(Shot, x, y, frame);
+                                }
+                                void Present(u8 x, u8 y) {
+                                    DrawEnemy(x, y, 0);
+                                }
+                                void Main() {
+                                    Video.Init();
+                                    u8 firstX = 40;
+                                    u8 secondX = 110;
+                                    u8 y = 64;
+                                    while (true) {
+                                        DrawEnemy(firstX, y, 0);
+                                        DrawEnemy(secondX, y, 0);
+                                        Present(firstX, 96);
+                                        Present(secondX, 96);
+                                        Video.WaitVBlank();
+                                    }
+                                }
+                                """;
+
+        var run = Target.Run(source, WriteShotPng());
+        run.RunFrames(10);
+
+        Assert.Equal(
+            new HashSet<(int X, int Y)> { (40, 64), (40, 72), (110, 64), (110, 72), (40, 96), (40, 104), (110, 96), (110, 104) },
+            run.ShownSprites.Select(cell => (cell.X, cell.Y)).ToHashSet());
+    }
+
+    // A frame computed at run time past the sprite's last shows nothing, on every target and through every body a
+    // target lowers a draw to (#2005): a draw on its own, two draws of one shape (the NES shares their body) and a
+    // draw in a counted loop. Box has two frames, a full square and then its top left cell alone; Ball, always shown,
+    // is a copy whose tiles follow Box's, which a frame past Box's last would show. Each draw runs twice before the
+    // frame ends, first with frame 0 and then with the second frame, so the second run must also hide the first's.
+    [Theory]
+    [InlineData("alone", 1, "40,64")]
+    [InlineData("alone", 2, "")]
+    [InlineData("twice", 1, "40,64 80,64")]
+    [InlineData("twice", 2, "")]
+    [InlineData("band", 1, "40,64 80,64")]
+    [InlineData("band", 2, "")]
+    [InlineData("band", 200, "")]
+    public void A_runtime_frame_past_the_sprites_last_shows_nothing(string shape, int second, string expected)
+    {
+        var draw = shape switch
+        {
+            "alone" => "Sprite.Draw(Box, 40, 64, f);",
+            "twice" => "Sprite.Draw(Box, 40, 64, f); Sprite.Draw(Box, 80, 64, f);",
+            _ => "for (u8 i in 0..2) { Sprite.Draw(Box, xs[i], 64, f); }",
+        };
+        var source = $$"""
+                       import RetroSharp.Portable2D;
+                       SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+                       SpriteAsset Ball = Sprite.Asset("ball.png", 16, 16);
+                       void Main() {
+                           Video.Init();
+                           u8 xs[2];
+                           xs[0] = 40; xs[1] = 80;
+                           u8 f = 0;
+                           u8 again = 0;
+                           while (true) {
+                               Sprite.Draw(Ball, 120, 120, 0);
+                               {{draw}}
+                               if (again == 0) {
+                                   again = 1;
+                                   f = {{second}};
+                                   continue;
+                               }
+                               again = 0;
+                               f = 0;
+                               Video.WaitVBlank();
+                           }
+                       }
+                       """;
+
+        var directory = WritePng(
+            "box.png",
+            16,
+            16,
+            [.. Enumerable.Repeat(new string('1', 16), 16)],
+            [.. Enumerable.Repeat(new string('1', 8) + new string('0', 8), 8), .. Enumerable.Repeat(new string('0', 16), 8)]);
+        File.Copy(Path.Combine(directory, "box.png"), Path.Combine(directory, "ball.png"));
+        var run = Target.Run(source, directory);
+        run.RunFrames(10);
+
+        Assert.Equal(
+            $"120,120 120,128 128,120 128,128 {expected}".Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal),
+            run.ShownSprites.Select(cell => $"{cell.X},{cell.Y}").Order(StringComparer.Ordinal));
+    }
+
+    // A site that drew in one frame and not in the next leaves the screen, whatever the sites around it do (#4516):
+    // five draws in a column and a sixth beside it, and the game draws both, then only the sixth, then only the
+    // five, then none, 64 frames each from its first wait, a few frames after power-on. So a site stops while one
+    // before it goes on, and while one after it does.
+    [Fact]
+    public void A_site_that_stops_drawing_leaves_the_screen_while_the_others_stay()
+    {
+        const string Source = """
+                              import RetroSharp.Portable2D;
+                              SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+                              void Main() {
+                                  Video.Init();
+                                  u8 frames = 0;
+                                  while (true) {
+                                      u8 phase = frames >> 6;
+                                      if (phase == 0 || phase == 2) {
+                                          Sprite.Draw(Box, 16, 8, 0);
+                                          Sprite.Draw(Box, 16, 32, 0);
+                                          Sprite.Draw(Box, 16, 56, 0);
+                                          Sprite.Draw(Box, 16, 80, 0);
+                                          Sprite.Draw(Box, 16, 104, 0);
+                                      }
+                                      if (phase < 2) { Sprite.Draw(Box, 80, 56, 0); }
+                                      frames += 1;
+                                      Video.WaitVBlank();
+                                  }
+                              }
+                              """;
+        var run = Target.Run(Source, WritePng("box.png", 16, 16, [.. Enumerable.Repeat(new string('1', 16), 16)]));
+        var column = new[] { 8, 32, 56, 80, 104 }.SelectMany(y => Cells(16, y)).Order().ToArray();
+        var alone = Cells(80, 56).Order().ToArray();
+
+        Assert.Equal(column.Concat(alone).Order(), ShownAt(32));
+        Assert.Equal(alone, ShownAt(96));
+        Assert.Equal(column, ShownAt(160));
+        Assert.Empty(ShownAt(224));
+
+        (int X, int Y)[] ShownAt(int frame)
+        {
+            run.RunFrames(frame);
+            return [.. run.ShownSprites.Select(cell => (cell.X, cell.Y)).Order()];
+        }
+
+        static (int X, int Y)[] Cells(int x, int y) => [(x, y), (x + 8, y), (x, y + 8), (x + 8, y + 8)];
+    }
+
+    // A site that draws again long after its last draw shows beside the others (#4516): the first draw runs on the
+    // game's first step and then from its 256th on, as many steps later as the marks of the frames come back after
+    // on the targets that keep one, where the second box moves. So every frame shows the second box alone where it
+    // started, or both boxes with the second where it moved, and none the moved box alone.
+    [Fact]
+    public void A_site_that_draws_again_after_255_frames_shows_beside_the_others()
+    {
+        const string Source = """
+                              import RetroSharp.Portable2D;
+                              SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+                              void Main() {
+                                  Video.Init();
+                                  u16 steps = 0;
+                                  while (true) {
+                                      if (steps < 300) { steps += 1; }
+                                      if (steps == 1 || steps >= 256) { Sprite.Draw(Box, 16, 8, 0); }
+                                      if (steps < 256) { Sprite.Draw(Box, 80, 56, 0); } else { Sprite.Draw(Box, 80, 88, 0); }
+                                      Video.WaitVBlank();
+                                  }
+                              }
+                              """;
+        var run = Target.Run(Source, WritePng("box.png", 16, 16, [.. Enumerable.Repeat(new string('1', 16), 16)]));
+        var pictures = Enumerable.Range(128, 256)
+            .Select(frame =>
+            {
+                run.RunFrames(frame);
+                return string.Join(" ", run.ShownSprites.Select(cell => $"{cell.X},{cell.Y}").Order(StringComparer.Ordinal));
+            })
+            .Distinct()
+            .ToArray();
+
+        Assert.Equal(
+            new[] { "80,56 80,64 88,56 88,64", "16,16 16,8 24,16 24,8 80,88 80,96 88,88 88,96" },
+            pictures);
+    }
+
+    // The arms of an if/else share the sprites they reserve, and a loop that goes round before its frame wait runs
+    // both in one frame: first the dot's arm and two boxes, then the box's arm, which draws over the dot's sprites.
+    // The frame shows the three boxes whole and no dot (#4516), and once the game stops drawing, nothing.
+    [Fact]
+    public void An_arm_that_runs_after_the_other_in_one_frame_draws_over_it_and_leaves_the_other_draws_whole()
+    {
+        const string Source = """
+                              import RetroSharp.Portable2D;
+                              SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+                              SpriteAsset Dot = Sprite.Asset("dot.png", 8, 8);
+                              void Main() {
+                                  Video.Init();
+                                  u8 run = 0;
+                                  u8 frames = 0;
+                                  while (true) {
+                                      if (frames < 60) {
+                                          if (run == 1) { Sprite.Draw(Box, 16, 96, 0); } else { Sprite.Draw(Dot, 96, 120, 0); }
+                                          if (run == 0) {
+                                              Sprite.Draw(Box, 56, 16, 0);
+                                              Sprite.Draw(Box, 96, 16, 0);
+                                              run = 1;
+                                              continue;
+                                          }
+                                          run = 0;
+                                          frames += 1;
+                                      }
+                                      Video.WaitVBlank();
+                                  }
+                              }
+                              """;
+        var directory = WritePng("box.png", 16, 16, [.. Enumerable.Repeat(new string('1', 16), 16)]);
+        File.Copy(Path.Combine(WritePng("dot.png", 8, 8, [.. Enumerable.Repeat(new string('1', 8), 8)]), "dot.png"), Path.Combine(directory, "dot.png"));
+        var run = Target.Run(Source, directory);
+
+        run.RunFrames(30);
+        Assert.Equal(
+            new[] { (16, 96), (56, 16), (96, 16) }.SelectMany(box => new[] { box, (box.Item1 + 8, box.Item2), (box.Item1, box.Item2 + 8), (box.Item1 + 8, box.Item2 + 8) }).Order(),
+            run.ShownSprites.Select(cell => (cell.X, cell.Y)).Order());
+
+        run.RunFrames(150);
+        Assert.Empty(run.ShownSprites);
+    }
+
+    private static string ExpressionDrawSource(string draw) => $$"""
+        import RetroSharp.Portable2D;
+        {{Shot}}
+        void DrawShot(i16 x, i16 y, u8 frame, bool flip) {
+            Sprite.Draw(Shot, x, y, frame, flip);
+        }
+        void Main() {
+            Video.Init();
+            i16 px = -140;
+            i16 py = 60;
+            u8 ux = 250;
+            u8 f = 0;
+            i8 facing = -1;
+            while (true) {
+                {{draw}}
+                Video.WaitVBlank();
+            }
+        }
+        """;
+
+    // A draw in a counted loop writes each pass's pieces where the same draws one after the other would. A 32x64
+    // frame is 16 pieces on the Game Boy (8x16) and 32 on the NES (8x8), more than the band staging held (14 and 9);
+    // a 24-wide one is frost-arena's enemy. Each pass draws an element of an array: thing 1 is mirrored both ways
+    // in frame 1, half past the left edge and half past the bottom one, so its signed X and Y hide pieces of its band.
+    // Every cell of the two frames differs, so the cells' tiles tell which frame each pass shows.
+    [Theory]
+    [InlineData(24)]
+    [InlineData(32)]
+    public void A_draw_in_a_counted_loop_writes_more_pieces_than_the_old_staging_held_into_every_band(int width)
+    {
+        var baseDirectory = WritePng("big.png", width, 64, NumberedCells(width, 64, 0), NumberedCells(width, 64, 1));
+        var bottom = Target.ScreenHeight - 32;
+        string Program(string draws) => $$"""
+            import RetroSharp.Portable2D;
+            SpriteAsset Big = Sprite.Asset("big.png", {{width}}, 64);
+            struct Thing { i16 x; i16 y; u8 frame; bool flipX; bool flipY; }
+            void Main() {
+                Video.Init();
+                Thing things[2];
+                things[0].x = 40; things[0].y = 8; things[0].frame = 0; things[0].flipX = false; things[0].flipY = false;
+                things[1].x = -16; things[1].y = {{bottom}}; things[1].frame = 1; things[1].flipX = true; things[1].flipY = true;
+                while (true) {
+                    {{draws}}
+                    Video.WaitVBlank();
+                }
+            }
+            """;
+        const string draw = "Sprite.DrawTransformed(Big, things[I].x, things[I].y, things[I].frame, things[I].flipX, things[I].flipY, 0);";
+
+        IReadOnlyList<ShownCell> Shown(string source)
+        {
+            var run = Target.Run(source, baseDirectory);
+            run.RunFrames(12);
+            return run.ShownSprites;
+        }
+
+        // The same two draws one after the other, outside any loop, write fixed addresses.
+        var expected = Shown(Program(draw.Replace("[I]", "[0]") + "\n" + draw.Replace("[I]", "[1]")));
+        var banded = Shown(Program("for (u8 i in 0..2) { " + draw.Replace("[I]", "[i]") + " }"));
+
+        var columns = width / 8;
+        var whole = Enumerable.Range(0, columns).SelectMany(column => Enumerable.Range(0, 8).Select(row => (40 + (column * 8), 8 + (row * 8))));
+        var clipped = Enumerable.Range(2, columns - 2).SelectMany(column => Enumerable.Range(0, 4).Select(row => ((column - 2) * 8, bottom + (row * 8))));
+        Assert.True(
+            expected.Select(cell => (cell.X, cell.Y)).ToHashSet().SetEquals(whole.Concat(clipped)),
+            $"The two things no longer show every cell of thing 0 and only the on-screen cells of thing 1 on {Target.Name}: the test no longer draws more pieces than the staging held or clips both axes in a band.");
+        Assert.Equal(expected, banded);
+    }
+
+    public static TheoryData<string, string, HashSet<(int X, int Y)>, HashSet<(int X, int Y)>> ExclusiveArmOrderCases()
+    {
+        static HashSet<(int X, int Y)> Box(int x, int y, int width, int height) =>
+            Enumerable.Range(0, width / 8)
+                .SelectMany(col => Enumerable.Range(0, height / 8).Select(row => (x + col * 8, y + row * 8)))
+                .ToHashSet();
+
+        const string bossArm = "boss.Draw(0, 0);";
+        const string roomArm = """
+            foes.Draw(0, 0);
+            pickups.Draw(0, 0);
+            Sprite.Draw(FoeArt, 80, 48, 0);
+            """;
+        var bossCells = Box(16, 16, 32, 80);
+        var roomCells = Box(16, 16, 16, 16)
+            .Concat(Box(48, 16, 16, 16))
+            .Concat(Box(16, 48, 16, 16))
+            .Concat(Box(80, 48, 16, 16))
+            .ToHashSet();
+
+        return new()
+        {
+            { bossArm, roomArm, bossCells, roomCells },
+            { roomArm, bossArm, roomCells, bossCells },
+        };
+    }
+
+    // Mutually exclusive if/else arms outside a loop share hardware sprites across actor pools with different pass
+    // counts (here 1 pass of 32x80 = 20 sprites on GB / 40 on 8x8 targets vs a 4-slot union pool + 7-slot pool +
+    // unbanded draw = 24 on GB / 48 on 8x8 targets, whose banded sum 42 / 84 exceeds every target's sprite limit).
+    [Theory]
+    [MemberData(nameof(ExclusiveArmOrderCases))]
+    public void Exclusive_if_else_arms_share_hardware_sprites_across_actor_pools_with_different_pass_counts(
+        string thenArm,
+        string elseArm,
+        HashSet<(int X, int Y)> firstExpected,
+        HashSet<(int X, int Y)> secondExpected)
+    {
+        var directory = WritePng("boss.png", 32, 80, [.. Enumerable.Repeat(new string('1', 32), 80)]);
+        TestPng.WriteFrames(
+            Path.Combine(directory, "foe.png"),
+            16,
+            16,
+            [(0, 0, 0, 0), (0xFF, 0xFF, 0xFF, 0xFF)],
+            [[.. Enumerable.Repeat(new string('1', 16), 16)]]);
+
+        var source = $$"""
+            import RetroSharp.Portable2D;
+            SpriteAsset BossArt = Sprite.Asset("boss.png", 32, 80);
+            SpriteAsset FoeArt = Sprite.Asset("foe.png", 16, 16);
+
+            class Boss : IActor
+            {
+                bool on; i16 x; i16 y;
+                pure bool IsActive() => on;
+                pure i16 X() => x;
+                pure i16 Y() => y;
+                void Draw(i16 sx, i16 sy) { Sprite.Draw(BossArt, sx, sy, 0); }
+            }
+
+            class Slime : IActor
+            {
+                bool on; i16 x; i16 y;
+                pure bool IsActive() => on;
+                pure i16 X() => x;
+                pure i16 Y() => y;
+                void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeArt, sx, sy, 0); }
+            }
+
+            class Bat : IActor
+            {
+                bool on; i16 x; i16 y;
+                pure bool IsActive() => on;
+                pure i16 X() => x;
+                pure i16 Y() => y;
+                void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeArt, sx, sy, 0); }
+            }
+
+            union Foe(Slime, Bat) : IActor;
+
+            class Pickup : IActor
+            {
+                bool on; i16 x; i16 y;
+                pure bool IsActive() => on;
+                pure i16 X() => x;
+                pure i16 Y() => y;
+                void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeArt, sx, sy, 0); }
+            }
+
+            class Demo : IGame
+            {
+                ActorSlots<Boss, 1> boss;
+                ActorSlots<Foe, 4> foes;
+                ActorSlots<Pickup, 7> pickups;
+                u8 ticks;
+
+                void Start()
+                {
+                    boss.slots[0].on = true; boss.slots[0].x = 16; boss.slots[0].y = 16;
+                    Slime s; s.on = true; s.x = 16; s.y = 16;
+                    Bat b; b.on = true; b.x = 48; b.y = 16;
+                    foes.slots[0] = s;
+                    foes.slots[1] = b;
+                    pickups.slots[0].on = true; pickups.slots[0].x = 16; pickups.slots[0].y = 48;
+                }
+
+                void Update()
+                {
+                    if (ticks < 30) { ticks += 1; }
+                }
+
+                void Draw()
+                {
+                    if (ticks < 14)
+                    {
+                        {{thenArm}}
+                    }
+                    else
+                    {
+                        {{elseArm}}
+                    }
+                }
+            }
+
+            void Main()
+            {
+                Demo game;
+                Game.Run(ref game);
+            }
+            """;
+
+        var run = Target.Run(source, directory);
+        run.RunFrames(10);
+        var firstShown = run.ShownSprites.Select(cell => (cell.X, cell.Y)).ToHashSet();
+        Assert.Equal(firstExpected, firstShown);
+
+        run.RunFrames(28);
+        var secondShown = run.ShownSprites.Select(cell => (cell.X, cell.Y)).ToHashSet();
+        Assert.Equal(secondExpected, secondShown);
+        run.AssertVideoSafe();
+    }
+
+    [Fact]
+    public void Explicit_png_layout_uses_target_geometry_instead_of_the_legacy_canvas_limit()
+    {
+        var width = Target.ScreenWidth + 8;
+        var baseDirectory = WritePng("wide.png", width, 16, [.. Enumerable.Repeat(new string('1', 8) + new string('0', width - 8), 16)]);
+        var source = $$"""
+            import RetroSharp.Portable2D;
+            SpriteAsset Wide = Sprite.Asset("wide.png", {{width}}, 16, 1, 8, 16, 0, 0);
+            void Main()
+            {
+                Video.Init();
+                while (true)
+                {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Wide, 0, 0, 0);
+                }
+            }
+            """;
+
+        Assert.NotEmpty(Target.Compile(source, baseDirectory));
+    }
+
+    // The slot is checked before the art's palette is derived for it, in the whole-image form and in the sheet form.
+    [Theory]
+    [InlineData("Sprite.Asset(\"hero.png\")")]
+    [InlineData("Sprite.Asset(\"hero.png\", 8, 16)")]
+    public void A_draw_in_a_palette_slot_the_target_lacks_is_rejected(string asset)
+    {
+        var baseDirectory = WritePng("hero.png", 8, 16, [.. Enumerable.Repeat("11223333", 16)]);
+        var slot = Target.SpritePaletteSlots;
+        var source = $$"""
+            SpriteAsset Hero = {{asset}};
+            void Main() {
+                Video.Init();
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Hero, 24, 32, 0, false, {{slot}});
+                }
+            }
+            """;
+
+        var exception = DiagnosticAssert.ThrowsCode(() => Target.Compile(source, baseDirectory), DiagnosticCodes.SdkOperationTarget);
+
+        Assert.Equal($"Target '{Target.Id}' supports sprite palette slots 0..{slot - 1}, but slot {slot} was requested.", exception.Message);
+        var span = exception.Diagnostics[0].Location;
+        Assert.Equal($"Sprite.Draw(Hero, 24, 32, 0, false, {slot})", span.Document!.Text.Substring(span.Start, span.Length));
+    }
+
+    // An undrawn SpriteAsset consumes 0 sprite pattern tiles (and 0 palette entries) on every target
+    // (pruned even when its raw art exceeds every target's tile budget and SMS/GG's 15-color sprite
+    // palette: 560 distinct 8x8 tiles and 16+ opaque colors), while compile-time metadata queries such
+    // as Sprite.Width still resolve from Portable2D.
+    [Fact]
+    public void Undrawn_sprite_asset_consumes_zero_sprite_tiles_and_still_answers_sprite_width()
+    {
+        var directory = WritePng("hero.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
+        TestPng.Write(Path.Combine(directory, "unused.png"), 560 * 8, 8, (x, y) =>
+        {
+            var tile = x / 8;
+            var lx = x % 8;
+            var id = tile + 1;
+            if (lx == 0 && y == 0) return ((byte)0xFF, (byte)0xFF, (byte)0xFF);
+            if (lx == 1 && y == 0) return ((byte)0xAA, (byte)0xAA, (byte)0xAA);
+            if (tile < 16 && lx == 3 && y == 3) return ((byte)((tile % 4) * 85), (byte)((tile / 4) * 85), (byte)0);
+            if (y is 1 or 2)
+            {
+                var bit = ((y - 1) * 8) + lx;
+                return ((id >> bit) & 1) != 0 ? ((byte)0xFF, (byte)0xFF, (byte)0xFF) : null;
+            }
+
+            return null;
+        });
+
+        const string source = """
+            import RetroSharp.Portable2D;
+
+            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8);
+            SpriteAsset Unused = Sprite.Asset("unused.png", 16, 8);
+
+            void Main()
+            {
+                Video.Init();
+                u8 x = (u8)Sprite.Width(Unused);
+                while (true)
+                {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Hero, x, 40, 0);
+                }
+            }
+            """;
+
+        var run = Target.Run(source, directory);
+        run.RunFrames(10);
+
+        Assert.NotEmpty(run.ShownSprites);
+        Assert.Contains((16, 40), run.ShownSprites.Select(cell => (cell.X, cell.Y)));
+        Assert.All(run.ShownSprites, cell => Assert.Equal(16, cell.X));
+    }
+
+    // A frame whose 8x8 cells all differ: cell c has its column c % 8 and its row (c / 8 + frame) % 8 set.
+    protected static string[] NumberedCells(int width, int height, int frame) =>
+        [.. Enumerable.Range(0, height)
+            .Select(y => new string([.. Enumerable.Range(0, width)
+                .Select(x =>
+                {
+                    var cell = ((y / 8) * (width / 8)) + (x / 8);
+                    return x % 8 == cell % 8 || y % 8 == ((cell / 8) + frame) % 8 ? '1' : '0';
+                })]))];
+
+    // Two 32x16 frames: frame 0 is an 8x16 column at x 8, frame 1 a 24x8 row at the top whose lower
+    // half is blank, so it needs fewer pieces than the 16x16 logical box would.
+    protected static string WriteShotPng()
+    {
+        var column = new string('0', 8) + new string('1', 8) + new string('0', 16);
+        var row = new string('1', 24) + new string('0', 8);
+        return WritePng(
+            "shot.png",
+            32,
+            16,
+            [.. Enumerable.Repeat(column, 16)],
+            [.. Enumerable.Repeat(row, 8), .. Enumerable.Repeat(new string('0', 32), 8)]);
+    }
+
+    // A new directory holding one PNG of frames side by side, each row a string of colors from '0', which is clear.
+    private static string WritePng(string fileName, int frameWidth, int frameHeight, params string[][] frames)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sdk-sprite-lowering", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        TestPng.WriteFrames(
+            Path.Combine(directory, fileName),
+            frameWidth,
+            frameHeight,
+            [(0, 0, 0, 0), (0xFF, 0xFF, 0xFF, 0xFF), (0x75, 0x75, 0x75, 0xFF), (0, 0, 0, 0xFF)],
+            frames);
+        return directory;
+    }
+}

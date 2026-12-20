@@ -1,0 +1,59 @@
+import RetroSharp.Portable2D;
+
+// Assets are declared at the top level and are compile-time resources, not
+// objects: nothing is loaded while the game runs. Each target takes the variant
+// of the file that fits it (`hero.gb.png`, `hero.nes.png`) and falls back to this name.
+SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+
+// The game's scene: a Tiled map whose `scene` layer is the background. Every
+// game has one, and the SDK draws it behind the sprites.
+SceneAsset Level = Scene.Load("assets/maps/scene.tmx");
+
+// A class is fixed storage laid out at compile time: no `new`, no heap, no
+// garbage. `IGame` is the contract that `Game.Run` calls.
+class MyGame : IGame
+{
+    // There is no `int`: say how wide a number is. i16 is a signed 16-bit
+    // integer, u8 an unsigned byte.
+    i16 x;
+    i16 y;
+
+    void Start()
+    {
+        x = 96;
+        y = 96;
+    }
+
+    // Once per frame, before Draw. One `if` per direction, so holding two
+    // buttons moves diagonally; the comparisons keep the hero on the screen.
+    void Update()
+    {
+        if (Input.IsDown(Button.Right) && x < Viewport.Width - 16)
+        {
+            x += 1;
+        }
+        if (Input.IsDown(Button.Left) && x > 0)
+        {
+            x -= 1;
+        }
+        if (Input.IsDown(Button.Down) && y < Viewport.Height - 16)
+        {
+            y += 1;
+        }
+        if (Input.IsDown(Button.Up) && y > 0)
+        {
+            y -= 1;
+        }
+    }
+
+    // Also once per frame. A sprite is not an object that stays on the screen:
+    // draw it again every frame, where it is now.
+    void Draw() { Sprite.Draw(Hero, x, y, 0); }
+}
+
+void Main()
+{
+    // The game is a variable, not `new MyGame()`; `ref` lets Game.Run use it.
+    MyGame game;
+    Game.Run(ref game);
+}

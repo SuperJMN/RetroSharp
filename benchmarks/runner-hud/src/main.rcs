@@ -1,0 +1,266 @@
+using Runner.Level;
+
+SpriteAsset PilotPlayer = Sprite.Asset("assets/pilot-player.png", 18, 32);
+AnimationClip PlayerRun = Animation.Clip(1, 48, 48, 48);
+AnimationClip CrawlerWalk = Animation.Clip(0, 16, 16);
+MusicAsset RunnerTheme = Music.Asset("assets/music/runner.vgz");
+SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
+SfxAsset SquishSfx = Sfx.Asset("assets/sfx/squish.vgm");
+SfxAsset CoinSfx = Sfx.Asset("assets/sfx/coin.vgm");
+SceneAsset Stage1 = Scene.Load("assets/maps/stage1.tmx");
+
+SpriteAsset CrawlerSprite = Sprite.Asset("assets/crawler.png", 16, 16);
+
+// The HUD's font: white with a black shadow, and black with a gray one on the Game Boy (font.gb.png).
+FontAsset Ui = Font.Asset("assets/font.png", "0123456789COINS");
+
+// The tile kinds of stage1.tsx: the coin declares kind=Coin.
+enum TileKind { None, Coin }
+
+// A Crawler of the `actors` layer of stage1.tmx. pool.SpawnLayer builds it from its zero value,
+// sets the fields Tiled authors (facing and health) and calls Spawn last.
+class Crawler : IActor
+{
+    PatrolMotion patrol;
+    // Its walk clock, which picks the frame of CrawlerWalk.
+    u8 animationTick;
+    // The steps left before a stomped Crawler leaves its slot; 0 while it walks.
+    u8 defeatedTicks;
+    // Tiled authors 1: it starts walking left.
+    u8 facing;
+    // Tiled authors 1, and the Crawler holds its slot until it drops to 0, Stomp.SquashedSteps after the
+    // stomp that defeats it; its zero value is an empty slot.
+    u8 health;
+
+    pure bool IsActive() => health != 0;
+    pure i16 X() => patrol.x;
+    pure i16 Y() => patrol.y;
+
+    // Whether a walking Crawler takes the stomp of a foot row at footY, across Pilot's width from
+    // reach + Stomp.CrawlerOverlapLeft: the row lies in the Crawler's top rows and Pilot overlaps its
+    // width. One unsigned compare per axis.
+    pure bool TakesStomp(i16 reach, i16 footY) =>
+        health != 0 && (u16)(footY - patrol.y) < Stomp.CrawlerTopRows && defeatedTicks == 0 && (u16)(patrol.x - reach) < Stomp.OverlapSpan;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        patrol.Reset(spawnX, spawnY);
+        patrol.facingLeft = facing != 0;
+    }
+
+    // Shows the squashed frame for Stomp.SquashedSteps before the slot frees.
+    void Squash()
+    {
+        defeatedTicks = Stomp.SquashedSteps;
+    }
+
+    // One pixel the way it faces; it would turn on its 255th step, after it has left the window.
+    void Step()
+    {
+        if (defeatedTicks != 0)
+        {
+            defeatedTicks -= 1;
+            if (defeatedTicks == 0)
+            {
+                health = 0;
+            }
+            return;
+        }
+
+        patrol.Step(1, 255);
+        animationTick += 1;
+    }
+
+    // The walk, or the squashed frame 2 once stomped.
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(CrawlerSprite, screenX, screenY, defeatedTicks == 0 ? Animation.Frame(CrawlerWalk, animationTick) : 2);
+    }
+}
+
+class RunnerGame : IGame
+{
+    Pilot pilot;
+    PlatformerRules rules;
+    ActorSlots<Crawler, 2> enemies;
+    // Crawlers step on its even phases and the layer spawns on phase 1, of a period of 4 frames.
+    Cadence crawlerCadence;
+    bool backgroundAnimationsEnabled;
+    // Coins Pilot has taken, which the HUD shows; it wraps.
+    u8 coins;
+
+    void Start()
+    {
+        Music.Play(RunnerTheme);
+
+        rules.SetDefaults();
+        pilot.Reset(Player.StartX, Player.StartY);
+        backgroundAnimationsEnabled = true;
+        Hud.Print(Ui, 1, 0, "COINS");
+        PrintCoins();
+
+        // The NES's playfield, the only one taller than the Master System's whole screen, uses the wider camera window.
+        if (Viewport.Height > 192)
+        {
+            Camera.SetFollowWindow(112, 128, 48, 88);
+        }
+        else
+        {
+            Camera.SetFollowWindow(70, 80, 29, 53);
+        }
+        Camera.Follow(pilot);
+    }
+
+    void Update()
+    {
+        let cameraX = Camera.X();
+        if (pilot.vertical.velocityY > 0)
+        {
+            StompCrawler();
+        }
+        SimulatePlayer(ref pilot, cameraX, rules);
+        if (!pilot.IsRespawning())
+        {
+            i16 taken = Scene.Collect(pilot.x, pilot.vertical.y, Stomp.PilotWidth, PilotBody.FootOffset + 1, TileKind.Coin);
+            if (taken > 0)
+            {
+                coins += (u8)taken;
+                PrintCoins();
+                Sfx.Play(CoinSfx);
+            }
+        }
+        if (crawlerCadence.Every(2))
+        {
+            if (enemies.slots[0].IsActive())
+            {
+                enemies.slots[0].Step();
+            }
+            if (enemies.slots[1].IsActive())
+            {
+                enemies.slots[1].Step();
+            }
+        }
+        else if (crawlerCadence.phase == 1)
+        {
+            enemies.SpawnLayer(Stage1, "actors", Camera.X(), Camera.Y());
+        }
+        crawlerCadence.Step(4);
+
+        backgroundAnimationsEnabled ^= Input.WasPressed(Button.Select);
+        BackgroundAnimation.SetEnabled(backgroundAnimationsEnabled);
+    }
+
+    void PrintCoins()
+    {
+        Hud.Print(Ui, 7, 0, $"{coins:D3}");
+    }
+
+    void Draw()
+    {
+        u8 playerScreenX = (u8)Camera.ScreenX(pilot.x);
+        u8 playerScreenY = (u8)Camera.ScreenY(pilot.vertical.y);
+        PresentFrame(pilot, playerScreenX, playerScreenY);
+        DrawCrawlers();
+    }
+
+    // Slot 0, then slot 1, after Pilot. SpawnLayer lets a Crawler go once it is 16 px past the
+    // window, so its screen X stays within 48 px of the screen, where Sprite.Draw hides the pieces
+    // past the edge on every target. Its screen Y does not, since the stage is taller than the
+    // screen, so it is tested here: a Game Boy sprite placed further off would wrap onto it.
+    void DrawCrawlers()
+    {
+        for (u8 i in 0..2)
+        {
+            ref Crawler crawler = ref enemies.slots[i];
+            if (crawler.IsActive())
+            {
+                i16 screenY = crawler.Y() - Camera.Y();
+                if ((u16)(screenY + 48) <= (u16)(Viewport.Height + 96))
+                {
+                    crawler.Draw((i16)(crawler.X() - Camera.X()), screenY);
+                }
+            }
+        }
+    }
+
+    // A falling Pilot whose feet land on a walking Crawler's top rows defeats it, slot 0 first,
+    // squishes and bounces: higher while A is held.
+    void StompCrawler()
+    {
+        i16 reach = pilot.x - Stomp.CrawlerOverlapLeft;
+        if (enemies.slots[0].TakesStomp(reach, pilot.FootY()))
+        {
+            enemies.Defeat(0);
+            enemies.slots[0].Squash();
+            Squish();
+        }
+        else if (enemies.slots[1].TakesStomp(reach, pilot.FootY()))
+        {
+            enemies.Defeat(1);
+            enemies.slots[1].Squash();
+            Squish();
+        }
+    }
+
+    void Squish()
+    {
+        Sfx.Play(SquishSfx);
+        pilot.vertical.BounceAfterStomp(rules, Input.IsDown(Button.A));
+    }
+}
+
+void Main()
+{
+    RunnerGame game;
+    Game.Run(ref game);
+}
+
+void PresentFrame(Pilot pilot, u8 screenX, u8 screenY)
+{
+    // Keep the GB shades on slot 0, as on the Game Gear, whose screen is as wide; NES needs room for Pilot's color
+    // overlay.
+    if (Viewport.Width == 160)
+    {
+        Sprite.Draw(PilotPlayer, screenX, screenY, pilot.displayFrame, pilot.displayFlipX, 0);
+    }
+    else
+    {
+        Sprite.Draw(PilotPlayer, screenX, screenY, pilot.displayFrame, pilot.displayFlipX, 1);
+    }
+}
+
+void SimulatePlayer(ref Pilot pilot, Pixel cameraX, PlatformerRules rules)
+{
+    if (pilot.IsRespawning())
+    {
+        pilot.AdvanceRespawn(Player.StartX, Player.StartY);
+    }
+    else
+    {
+        i16 previousFootWorldY = pilot.FootY();
+        pilot.vertical.Advance(rules, Input.IsDown(Button.A));
+
+        let screenX = pilot.x - cameraX;
+
+        pilot.vertical.ResolveTiles(rules, screenX, previousFootWorldY, pilot.FootY(), Sprite.Width(PilotPlayer), PilotBody.FootOffset, true);
+        if (pilot.JumpInput(rules)) { Sfx.Play(JumpSfx); }
+
+        pilot.HandleHorizontalInput(rules, cameraX, Sprite.Width(PilotPlayer), Scene.Width() - Sprite.Width(PilotPlayer));
+        bool moving = pilot.UpdateRunClock(RunAnimation.CycleTicks);
+        SelectDisplayFrame(ref pilot, moving);
+        pilot.ResolveFall(Player.FallResetY);
+    }
+}
+
+void SelectDisplayFrame(ref Pilot pilot, bool moving)
+{
+    pilot.displayFrame = pilot.vertical.grounded switch
+    {
+        false => 4,
+        _ => moving switch
+        {
+            false => 0,
+            _ => Animation.Frame(PlayerRun, pilot.animTick)
+        }
+    };
+}

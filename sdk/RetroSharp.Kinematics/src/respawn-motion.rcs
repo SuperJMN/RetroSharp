@@ -1,0 +1,67 @@
+// Fixed-storage return to a spawn position after falling out of a stage, held in one byte of phase. While it
+// is active the caller pauses ordinary physics and calls AdvanceReturn each frame, which moves the actor with
+// Approach, calls Advance and lands it grounded when the phase clears (Approach and Advance stay available to
+// callers that move differently); the caller then resets its presentation. It does not move the camera.
+class RespawnMotion
+{
+    // Recovery phase: 0 when inactive, 1 while approaching the spawn, counting up while resting there.
+    u8 phase;
+
+    // True while a return to spawn is in progress.
+    pure bool IsActive() => phase != 0;
+
+    // Starts a return to spawn when the actor is airborne and its world Y is at or below fallLimit, and
+    // resets horizontal so no momentum survives the trip. Restarts the phase if called again while active.
+    void BeginIfFallen(bool grounded, i16 y, i16 fallLimit,
+        ref HorizontalMotion horizontal)
+    {
+        if (!grounded && y >= fallLimit)
+        {
+            phase = 1;
+            horizontal.Reset();
+        }
+    }
+
+    // Returns position moved step pixels toward target, or target itself once it is within step. Use it for X
+    // and Y each frame; step must be positive and target plus or minus step must fit i16. Runner and
+    // runner-lift use a step of 2.
+    pure i16 Approach(i16 position, i16 target, i16 step) =>
+        position > target + step ? position - step :
+        position < target - step ? position + step : target;
+
+    // Call after approaching both axes. Each frame that (x, y) equals (spawnX, spawnY) advances the phase,
+    // and reaching finishPhase (at least 2) clears it, so the actor rests at the spawn for finishPhase - 1
+    // frames. Call it only while active: at the spawn it would otherwise start a phase. Runner and
+    // runner-lift use a finish phase of 4.
+    void Advance(i16 x, i16 y, i16 spawnX, i16 spawnY,
+        u8 finishPhase)
+    {
+        if (x == spawnX && y == spawnY)
+        {
+            phase++;
+            if (phase >= finishPhase)
+            {
+                phase = 0;
+            }
+        }
+    }
+
+    // One step of the whole return: moves vertical.y and x step pixels toward (spawnX, spawnY), advances the
+    // phase as Advance does, and on the step that clears it lands vertical at spawnY, grounded. Returns the
+    // new x for the caller to store (a ref parameter cannot be a scalar); IsActive() is false after the final
+    // step, when the caller resets its presentation. Call it only while active; step and finishPhase follow
+    // Approach and Advance. Runner and runner-lift use a step of 2 and a finish phase of 4.
+    i16 AdvanceReturn(i16 x, ref VerticalMotion vertical, i16 spawnX, i16 spawnY, i16 step,
+        u8 finishPhase)
+    {
+        i16 nextX = Approach(x, spawnX, step);
+        vertical.y = Approach(vertical.y, spawnY, step);
+        Advance(nextX, vertical.y, spawnX, spawnY, finishPhase);
+        if (phase == 0)
+        {
+            vertical.Land(spawnY);
+        }
+
+        return nextX;
+    }
+}

@@ -1,0 +1,61 @@
+// Target intrinsic behind Input.Poll: the buttons held now, bit n for the Button n; a button the pad lacks is never
+// held. Games call Input instead.
+[intrinsic("pad_read")]
+extern u8 portable2d_pad_read();
+
+// The buttons of the pad, as the last Input.Poll read them. Game.Run polls once a frame, after the game draws and before
+// it updates; a program with a loop of its own calls Input.Poll once a frame.
+static class Input
+{
+    // The buttons held at the last poll, bit n for the Button n.
+    static u8 held;
+    // The buttons held at the poll before it.
+    static u8 previous;
+    // The polls in a row each button has been held, up to 255, by Button.
+    static u8 holds[8];
+
+    // Reads the pad: what IsDown, WasPressed, WasReleased and HoldTicks answer until the next poll.
+    static void Poll()
+    {
+        previous = held;
+        held = portable2d_pad_read();
+        // One count a button: a constant button reads and writes its count at a fixed address, which a loop over
+        // the buttons would index at run time, several times the cycles of every poll.
+        Input.Count(Button.A);
+        Input.Count(Button.B);
+        Input.Count(Button.Select);
+        Input.Count(Button.Start);
+        Input.Count(Button.Right);
+        Input.Count(Button.Left);
+        Input.Count(Button.Up);
+        Input.Count(Button.Down);
+    }
+
+    // Counts one more poll that button is held, up to 255, or none when it is not.
+    static void Count(Button button)
+    {
+        if ((held & Input.Bit(button)) == 0)
+        {
+            holds[(u8)button] = 0;
+        }
+        else if (holds[(u8)button] != 255)
+        {
+            holds[(u8)button] += 1;
+        }
+    }
+
+    // Whether button is held.
+    static bool IsDown(Button button) { return (held & Input.Bit(button)) != 0; }
+
+    // Whether button is held and was not at the poll before.
+    static bool WasPressed(Button button) { return (held & ~previous & Input.Bit(button)) != 0; }
+
+    // Whether button is not held and was at the poll before.
+    static bool WasReleased(Button button) { return (previous & ~held & Input.Bit(button)) != 0; }
+
+    // The polls in a row button has been held, up to 255; 0 when it is not held.
+    static u8 HoldTicks(Button button) { return holds[(u8)button]; }
+
+    // The bit of button in held and previous.
+    static u8 Bit(Button button) { return (u8)(1 << (u8)button); }
+}

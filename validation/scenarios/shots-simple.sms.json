@@ -1,0 +1,40 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "shots-simple-sms-functional",
+  "sampleId": "shots-simple",
+  "target": "sms",
+  "warmUpFrames": 20,
+  "observationFrames": 240,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "pool-contract",
+      "frame": 260,
+      "expectedSignals": {
+        "poolCapacity": 2
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": false,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank, where the frame wait uploads the SAT shadow. This sample runs shots.Draw() right after the frame wait and then fires into a free slot, so a shot fired in one loop is drawn into the shadow by the next and uploaded in the VBlank after it, the same VBlanks as on Game Boy and NES. This adapter observes each frame at its first active line, after that frame's VBlank upload, so spawn-to-visible is budgeted at two observed frames.",
+    "productionTraceRationale": "The production timer requests a shot every ten ticks; the Master System two-slot ActorSlots pool must preserve the same drop, despawn, reuse, and SAT contract. A frame is observed at the first active line, after that frame's VBlank, so an accepted shot reaches the screen within two observed frames."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumSpawnToVisibleFrames": 2
+  }
+}

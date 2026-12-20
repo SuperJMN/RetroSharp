@@ -1,0 +1,21 @@
+{
+  "type": "tileset",
+  "name": "animated",
+  "tilewidth": 16,
+  "tileheight": 16,
+  "tilecount": 121,
+  "columns": 11,
+  "image": "../../../shared/platformer-assets/tilesets/stage1.png",
+  "imagewidth": 176,
+  "imageheight": 176,
+  "tiles": [
+    {
+      "id": 1,
+      "animation": [
+        { "tileid": 1, "duration": 100 },
+        { "tileid": 3, "duration": 100 },
+        { "tileid": 4, "duration": 100 }
+      ]
+    }
+  ]
+}

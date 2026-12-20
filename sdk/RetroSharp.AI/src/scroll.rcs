@@ -1,0 +1,84 @@
+// Outcome of stepping a horizontal text marquee by one frame.
+enum __rs_ai_TextScrollResult
+{
+    // Holding the current window offset (or text fits without scrolling).
+    Hold = 0,
+    // Window offset advanced by one character (or wrapped to 0 when wrap is true); caller redraws at scroll.offset.
+    Redraw = 1,
+    // Non-wrapping marquee finished its end hold; caller stops stepping and clears the row.
+    Finished = 2
+}
+
+// Horizontal marquee state shared by AIDialogue's focused menu phrase and AIBark's long lines (3 bytes).
+struct __rs_ai_TextScroll
+{
+    // First character offset shown in the visible window (0..end).
+    u8 offset;
+    // Last scroll offset (trimmed length past the visible window, or 0 when text fits).
+    u8 end;
+    // Frame counter within the current start, step, or end hold.
+    u8 tick;
+}
+
+// Stateless horizontal marquee cadence and transitions shared by AIDialogue and AIBark.
+static class __rs_ai_TextScroller
+{
+    // Frames between two steps of one character: 7.5 characters a second, slow enough to follow text that moves.
+    const u8 StepFrames = 8;
+    // Frames a scrolled line holds its end before wrapping (AIDialogue) or clearing (AIBark): a second to read it.
+    const u8 EndFrames = 60;
+
+    // Resets marquee state for text of trimmed length within a window of visibleCols characters.
+    static void Reset(ref __rs_ai_TextScroll scroll, u8 length, u8 visibleCols)
+    {
+        scroll.offset = 0;
+        scroll.end = length > visibleCols ? (u8)(length - visibleCols) : (u8)0;
+        scroll.tick = 0;
+    }
+
+    // Frames a scrolled line holds its first window of visibleCols characters before advancing: as long as those
+    // characters take to scroll past, StepFrames each, so the first window is read at the pace of every character that
+    // scrolls in after it (144 frames on an 18-column row, 240 on a 30-column one; visibleCols <= 30 on every viewport).
+    static pure u8 StartFrames(u8 visibleCols)
+    {
+        return (u8)(visibleCols * __rs_ai_TextScroller.StepFrames);
+    }
+
+    // Advances the marquee of a window of visibleCols characters by one frame. When wrap is true, holding past end wraps
+    // offset back to 0 (Redraw); when wrap is false, holding past end reports Finished so the caller stops stepping and
+    // blanks the row.
+    static __rs_ai_TextScrollResult Step(ref __rs_ai_TextScroll scroll, u8 visibleCols, bool wrap)
+    {
+        u8 end = scroll.end;
+        if (end == 0)
+        {
+            return __rs_ai_TextScrollResult.Hold;
+        }
+
+        u8 offset = scroll.offset;
+        u8 wait = offset == 0 ? __rs_ai_TextScroller.StartFrames(visibleCols)
+            : offset == end ? __rs_ai_TextScroller.EndFrames
+            : __rs_ai_TextScroller.StepFrames;
+        u8 tick = (u8)(scroll.tick + 1);
+        if (tick < wait)
+        {
+            scroll.tick = tick;
+            return __rs_ai_TextScrollResult.Hold;
+        }
+
+        scroll.tick = 0;
+        if (offset == end)
+        {
+            if (wrap)
+            {
+                scroll.offset = 0;
+                return __rs_ai_TextScrollResult.Redraw;
+            }
+
+            return __rs_ai_TextScrollResult.Finished;
+        }
+
+        scroll.offset = (u8)(offset + 1);
+        return __rs_ai_TextScrollResult.Redraw;
+    }
+}

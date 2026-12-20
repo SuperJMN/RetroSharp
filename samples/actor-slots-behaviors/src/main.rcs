@@ -1,0 +1,204 @@
+import RetroSharp.Portable2D;
+import RetroSharp.Kinematics;
+
+// Actors of the game's own types built on RetroSharp.Kinematics pieces. Each Sentry paces on a PatrolMotion
+// and fires on a Cadence into a second pool, whose Drops fall on a FlyerMotion. The Hounds run after
+// the scout on a ChaserMotion. The scout walks the room and back, and the camera follows it.
+
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+SpriteAsset HoundArt = Sprite.Asset("../shared/platformer-assets/sprites/crawler.png", 16, 16);
+SpriteAsset Marker = Sprite.Asset("../shared/four-slot-fixed-collection/slot.png");
+BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
+SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
+
+SceneAsset Room = Scene.Load("../shared/managed-world/room.tmx");
+
+static class Arena
+{
+    // The scout turns back at the ends of its walk, left of the room's inner wall.
+    const i16 FirstX = 16;
+    const i16 LastX = 320;
+    const i16 ScoutY = 64;
+    // A Drop that falls below this line is gone. Every actor stays within the 144 lines that the
+    // Game Boy and the Game Gear show while the camera stays at the top of the room.
+    const i16 FloorY = 120;
+}
+
+// Paces back and forth, 1 px a step, turning round every 64 steps, and fires a Drop every 90 steps.
+class Sentry : IActor
+{
+    PatrolMotion motion;
+    // Due after the step that fires; the game then fills a free slot of the Drops pool.
+    Cadence gun;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => motion.x;
+    pure i16 Y() => motion.y;
+
+    void Place(i16 startX, i16 startY)
+    {
+        motion.Reset(startX, startY);
+        gun.Reset();
+        live = true;
+    }
+
+    void Step()
+    {
+        motion.Step(1, 64);
+        gun.Step(90);
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        bool left = motion.facingLeft;
+        Sprite.Draw(Marker, screenX, screenY, 0, left);
+    }
+}
+
+// Runs after the scout at 1 px a step. The scout walks at 2, so it passes the Hound and the Hound turns.
+class Hound : IActor
+{
+    ChaserMotion motion;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => motion.x;
+    pure i16 Y() => motion.y;
+
+    void Place(i16 startX, i16 startY)
+    {
+        motion.Reset(startX, startY);
+        live = true;
+    }
+
+    void Step(i16 targetX)
+    {
+        motion.FaceToward(targetX);
+        motion.Step(1);
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        bool left = motion.facingLeft;
+        Sprite.Draw(HoundArt, screenX, screenY, 0, left);
+    }
+}
+
+// Falls 2 px a step from the Sentry that fired it. The game retires it past the floor line.
+class Drop : IActor
+{
+    FlyerMotion motion;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => motion.x;
+    pure i16 Y() => motion.y;
+
+    void Fire(i16 fromX, i16 fromY)
+    {
+        motion.Reset(fromX, fromY + 8);
+        live = true;
+    }
+
+    void Step() { motion.Step(2); }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(Marker, screenX, screenY, 0); }
+}
+
+class Scout : ICameraTarget
+{
+    i16 x;
+    i16 y;
+    i16 speed;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    pure i16 Width() => 16;
+    pure i16 Height() => 16;
+}
+
+class BehaviorGame : IGame
+{
+    Scout scout;
+    ActorSlots<Sentry, 2> sentries;
+    ActorSlots<Hound, 2> hounds;
+    ActorSlots<Drop, 2> drops;
+
+    // How many Drops the Sentries fired, for the tests.
+    u8 shots;
+
+    void Start()
+    {
+        scout.x = Arena.FirstX;
+        scout.y = Arena.ScoutY;
+        scout.speed = 2;
+        Camera.Follow(scout);
+
+        sentries.slots[0].Place(48, 24);
+        sentries.slots[1].Place(208, 40);
+        hounds.slots[0].Place(240, 96);
+        hounds.slots[1].Place(96, 112);
+    }
+
+    void Update()
+    {
+        scout.x += scout.speed;
+        if (scout.x >= Arena.LastX || scout.x <= Arena.FirstX)
+        {
+            scout.speed = -scout.speed;
+        }
+
+        for (u8 slot in 0..countof(sentries.slots))
+        {
+            if (sentries.slots[slot].IsActive())
+            {
+                sentries.slots[slot].Step();
+                if (sentries.slots[slot].gun.Due())
+                {
+                    i8 free = drops.FreeSlot();
+                    if (free >= 0)
+                    {
+                        drops.slots[free].Fire(sentries.slots[slot].X(), sentries.slots[slot].Y());
+                        shots += 1;
+                    }
+                }
+            }
+        }
+
+        for (u8 slot in 0..countof(hounds.slots))
+        {
+            if (hounds.slots[slot].IsActive())
+            {
+                hounds.slots[slot].Step(scout.x);
+            }
+        }
+
+        for (u8 slot in 0..countof(drops.slots))
+        {
+            if (drops.slots[slot].IsActive())
+            {
+                drops.slots[slot].Step();
+                if (drops.slots[slot].Y() > Arena.FloorY)
+                {
+                    drops.Retire(slot);
+                }
+            }
+        }
+    }
+
+    void Draw()
+    {
+        Sprite.DrawWorld(Hero, scout.x, scout.y, 0);
+        sentries.Draw(Camera.X(), Camera.Y());
+        hounds.Draw(Camera.X(), Camera.Y());
+        drops.Draw(Camera.X(), Camera.Y());
+    }
+}
+
+void Main()
+{
+    BehaviorGame game;
+    Game.Run(ref game);
+}

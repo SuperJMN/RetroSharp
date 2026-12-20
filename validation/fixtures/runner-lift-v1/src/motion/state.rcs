@@ -1,0 +1,231 @@
+using RunnerLift.Level;
+using RunnerLift.Player;
+
+class HorizontalMotion
+{
+    bool moving;
+    bool blocked;
+    u8 speed;
+    Direction direction;
+    u8 movementRemainder;
+
+    inline void Reset()
+    {
+        moving = false;
+        blocked = false;
+        speed = 0;
+        direction = Direction.None;
+        movementRemainder = 0;
+    }
+
+    inline void BlockStep()
+    {
+        blocked = true;
+        movementRemainder = 0;
+    }
+
+    inline void Stop()
+    {
+        speed = 0;
+        movementRemainder = 0;
+    }
+
+    inline void Accelerate(bool grounded)
+    {
+        if (blocked)
+        {
+            if (grounded)
+            {
+                if (speed <= MotionSpeed.Friction)
+                {
+                    speed = 0;
+                }
+                else
+                {
+                    speed -= MotionSpeed.Friction;
+                }
+            }
+        }
+        else if (Input.IsDown(Button.B))
+        {
+            if (speed < MotionSpeed.RunMax)
+            {
+                speed += MotionSpeed.Acceleration;
+            }
+        }
+        else if (speed < MotionSpeed.Walk)
+        {
+            speed += MotionSpeed.Acceleration;
+        }
+        else if (grounded && speed > MotionSpeed.Walk)
+        {
+            speed -= MotionSpeed.Friction;
+        }
+    }
+
+    inline void ApplySkid(Direction desiredDirection, bool grounded)
+    {
+        if (speed <= MotionSpeed.SkidAcceleration)
+        {
+            if (grounded)
+            {
+                speed = (u8)(MotionSpeed.SkidAcceleration - speed);
+            }
+            else
+            {
+                speed = MotionSpeed.SkidAcceleration;
+            }
+            direction = desiredDirection;
+        }
+        else
+        {
+            speed -= MotionSpeed.SkidAcceleration;
+        }
+    }
+
+    inline void ApplyFriction()
+    {
+        if (speed <= MotionSpeed.Friction)
+        {
+            speed = 0;
+            direction = Direction.None;
+        }
+        else
+        {
+            speed -= MotionSpeed.Friction;
+        }
+    }
+
+    inline void UpdateIntent(Direction desiredDirection, bool grounded)
+    {
+        if (desiredDirection != direction)
+        {
+            blocked = false;
+        }
+
+        if (desiredDirection == Direction.None)
+        {
+            if (grounded)
+            {
+                ApplyFriction();
+            }
+        }
+        else
+        {
+            if (direction == Direction.None)
+            {
+                direction = desiredDirection;
+                if (!grounded)
+                {
+                    speed = MotionSpeed.Walk;
+                }
+            }
+
+            if (direction == desiredDirection)
+            {
+                Accelerate(grounded);
+            }
+            else
+            {
+                ApplySkid(desiredDirection, grounded);
+            }
+        }
+    }
+
+    inline void UpdateFacing(ref PlayerState player, Direction desiredDirection)
+    {
+        if (player.grounded)
+        {
+            if (desiredDirection == Direction.Right)
+            {
+                player.displayFlipX = false;
+            }
+            else if (desiredDirection == Direction.Left)
+            {
+                player.displayFlipX = true;
+            }
+        }
+    }
+
+    inline void MoveRightOnePixel(ref PlayerState player, Pixel wallProbeY, Pixel collisionCameraX)
+    {
+        let screenX = player.x - collisionCameraX;
+        let rightProbeX = screenX + CollisionProbe.RightWallProbeOffset;
+        if (Camera.AabbTiles(rightProbeX, wallProbeY, Sprite.Width(PilotPlayer), CollisionProbe.WallProbeHeight, CollisionFlag.Solid) == 0)
+        {
+            moving = true;
+            blocked = false;
+            player.x += 1;
+        }
+        else
+        {
+            BlockStep();
+        }
+    }
+
+    inline void MoveLeftOnePixel(ref PlayerState player, Pixel wallProbeY, Pixel collisionCameraX)
+    {
+        let screenX = player.x - collisionCameraX;
+        let leftProbeX = screenX - CollisionProbe.LeftWallProbeOffset;
+        if (Camera.AabbTiles(leftProbeX, wallProbeY, Sprite.Width(PilotPlayer), CollisionProbe.WallProbeHeight, CollisionFlag.Solid) == 0)
+        {
+            moving = true;
+            blocked = false;
+            player.x -= 1;
+        }
+        else
+        {
+            BlockStep();
+        }
+    }
+
+    void ApplyStep(ref PlayerState player, Pixel wallProbeY, Pixel collisionCameraX)
+    {
+        if (movementRemainder >= MotionSpeed.Subpixel)
+        {
+            movementRemainder -= MotionSpeed.Subpixel;
+            if (direction == Direction.Right)
+            {
+                MoveRightOnePixel(ref player, wallProbeY, collisionCameraX);
+            }
+            if (direction == Direction.Left)
+            {
+                MoveLeftOnePixel(ref player, wallProbeY, collisionCameraX);
+            }
+        }
+    }
+
+    inline void Apply(ref PlayerState player, Pixel collisionCameraX, Pixel wallProbeY)
+    {
+        moving = false;
+        if (speed != 0)
+        {
+            movementRemainder += speed;
+            u8 steps = 0;
+            while (steps < MotionSpeed.MaxSteps)
+            {
+                ApplyStep(ref player, wallProbeY, collisionCameraX);
+                steps++;
+            }
+        }
+    }
+
+    inline void HandleInput(ref PlayerState player, Pixel collisionCameraX, Pixel footWorldY)
+    {
+        i16 wallProbeY = footWorldY - CollisionProbe.WallProbeHeight;
+        Direction desiredDirection = Direction.None;
+        if (Input.IsDown(Button.Right))
+        {
+            desiredDirection = Direction.Right;
+        }
+
+        if (Input.IsDown(Button.Left))
+        {
+            desiredDirection = Direction.Left;
+        }
+
+        UpdateIntent(desiredDirection, player.grounded);
+        UpdateFacing(ref player, desiredDirection);
+        Apply(ref player, collisionCameraX, wallProbeY);
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "import": "Research.Kinematics",
+  "rootNamespace": "Research.Kinematics",
+  "sourceRoot": "src",
+  "namespaceMode": "physical",
+  "targets": [ "gb", "nes" ],
+  "sources": [ "src/kinematics.rcs" ]
+}

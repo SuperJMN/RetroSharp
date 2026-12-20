@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>AcmeSdk</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>RetroSharp SDK author</Authors>
+    <Description>RetroSharp source and plugin SDK</Description>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RetroSharp.Sdk.Plugin.Abstractions" Version="[0.1.0]" Condition="'$(RetroSharpContractPath)' == ''" />
+    <Reference Include="RetroSharp.Sdk.Plugin.Abstractions" Condition="'$(RetroSharpContractPath)' != ''">
+      <HintPath>$(RetroSharpContractPath)</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <None Include="retrosharp-package.json" Pack="true" PackagePath="/" />
+    <None Include="retrosharp/retrosharp-library.json" Pack="true" PackagePath="retrosharp/" />
+    <None Include="retrosharp/src/api.rcs" Pack="true" PackagePath="retrosharp/src/" />
+    <None Include="plugin/net10.0/AcmeSdk.dll" Pack="true" PackagePath="plugin/net10.0/" />
+  </ItemGroup>
+  <Target Name="RequireRetroSharpContract" BeforeTargets="ResolveReferences">
+    <Error Condition="'$(RetroSharpContractPath)' != '' and !Exists('$(RetroSharpContractPath)')" Text="RetroSharpContractPath must point to a compatible RetroSharp.Sdk.Plugin.Abstractions.dll." />
+  </Target>
+  <Target Name="StageLocalPlugin" AfterTargets="Build">
+    <MakeDir Directories="plugin/net10.0" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="plugin/net10.0/AcmeSdk.dll" />
+  </Target>
+</Project>

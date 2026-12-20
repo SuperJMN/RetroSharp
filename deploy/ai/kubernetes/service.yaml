@@ -1,0 +1,87 @@
+# The RetroSharp.AI service, retrosharp-ai-mcp serve (docs/AIKubernetes.md, docs/AIMcpServer.md "The service").
+# Each user's bearer token is a file of the Secret retrosharp-ai-users, which you create (docs/AIKubernetes.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: retrosharp-ai-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: retrosharp-ai
+  labels:
+    app: retrosharp-ai
+spec:
+  replicas: 1
+  # One host per console: two pods at once would race on its RetroArch's mailbox.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: retrosharp-ai
+  template:
+    metadata:
+      labels:
+        app: retrosharp-ai
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1654
+      # The image deploy/ai/build.sh builds, from the registry of build.yaml: latest is pulled again at each restart.
+      imagePullSecrets:
+        - name: retrosharp-ai-registry
+      containers:
+        - name: service
+          # The image's command: retrosharp-ai-mcp serve /etc/retrosharp-ai/service.json.
+          image: localhost:30500/retrosharp-ai:latest
+          ports:
+            - name: http
+              containerPort: 8080
+          # Every HTTP request needs a user's token: the probes check the port.
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          volumeMounts:
+            - name: config
+              mountPath: /etc/retrosharp-ai
+              readOnly: true
+            - name: data
+              mountPath: /data
+      volumes:
+        # service.json and each user's token file side by side, as the configuration names them.
+        - name: config
+          projected:
+            sources:
+              - configMap:
+                  name: retrosharp-ai-config
+              - secret:
+                  name: retrosharp-ai-users
+        # Each user's games and its consoles' memory, which outlive the pod.
+        - name: data
+          persistentVolumeClaim:
+            claimName: retrosharp-ai-data
+---
+# The service's port on the local network, at the address the cluster's load balancer gives it (kubectl get service).
+apiVersion: v1
+kind: Service
+metadata:
+  name: retrosharp-ai
+spec:
+  type: LoadBalancer
+  selector:
+    app: retrosharp-ai
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

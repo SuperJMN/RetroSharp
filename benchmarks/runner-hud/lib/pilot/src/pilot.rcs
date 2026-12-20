@@ -1,0 +1,157 @@
+import RetroSharp.Kinematics;
+
+// Pilot's measures, the same in every game that shares him.
+static class PilotBody
+{
+    // His sprite's size in pixels, which is also his box.
+    const i16 Width = 16;
+    const i16 Height = 32;
+    // From the top of his sprite to his feet, in pixels.
+    const i16 FootOffset = Height - 1;
+    // Wall probes run this far above the feet, so a step up does not count as a wall.
+    const i16 WallProbeAboveFoot = 8;
+    // The return to spawn after a fall moves this many pixels per axis and frame...
+    const i16 RespawnStep = 2;
+    // ...and rests at the spawn until this phase of RespawnMotion.
+    const u8 RespawnRestPhase = 4;
+}
+
+// Pilot as runner and runner-lift play him: position, vertical and horizontal motion, facing, run clock,
+// jump and run input, and the return to spawn after a fall. The game owns the rules, the spawn, the sprite,
+// the sounds, the display frame it picks and everything Pilot carries or touches.
+class Pilot : ICameraTarget, IClimbBody, IHitBox
+{
+    // World X of his left edge.
+    i16 x;
+    VerticalMotion vertical;
+    HorizontalMotion motion;
+    RespawnMotion respawn;
+    // The frame the game draws; a finished respawn sets 0, the standing frame.
+    u8 displayFrame;
+    bool displayFlipX;
+    // The run clock, advanced by the run speed every other step and wrapped at the game's cycle.
+    u8 animTick;
+    Cadence animationCadence;
+
+    pure i16 X() => x;
+    pure i16 Y() => vertical.y;
+
+    // His box, which Tiled triggers test: his sprite's.
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => vertical.y;
+    pure i16 HitWidth() => PilotBody.Width;
+    pure i16 HitHeight() => PilotBody.Height;
+
+    // What ClimbPiece needs of him: where his feet are, whether he rises, a move without gravity, standing and
+    // a jump (see IClimbBody).
+    pure i16 FootOffset() => PilotBody.FootOffset;
+    pure bool IsRising() => vertical.velocityY < 0;
+
+    // Takes a move without gravity and stops his run; ends standing when it stopped short moving down.
+    bool Moved(i16 toX, i16 toY, i16 dx, i16 dy)
+    {
+        motion.Stop();
+        vertical.velocityY = 0;
+        vertical.verticalSubpixel = 0;
+        x = toX;
+        bool stopped = false;
+        if (dy > 0) { stopped = toY != vertical.y + dy; }
+        vertical.y = toY;
+        vertical.grounded = stopped;
+        return stopped;
+    }
+
+    void Ground()
+    {
+        vertical.Land(vertical.y);
+    }
+
+    // A jump of impulse eighths of a pixel per step, his velocity's sixteenths twice that; the button held
+    // keeps it rising, as in a jump from the ground.
+    void StartJump(i16 impulse)
+    {
+        vertical.velocityY = (i8)(0 - impulse * 2);
+        vertical.grounded = false;
+        vertical.jumping = true;
+        vertical.verticalSubpixel = 0;
+    }
+
+    // World Y of his feet.
+    pure i16 FootY() => vertical.y + PilotBody.FootOffset;
+
+    // Stands still at the spawn.
+    void Reset(i16 spawnX, i16 spawnY)
+    {
+        motion.Reset();
+        x = spawnX;
+        vertical.Land(spawnY);
+    }
+
+    // True when this step's A press started a jump, so the game can play its sound.
+    bool JumpInput(PlatformerRules rules)
+    {
+        return vertical.JumpInput(rules, motion.speed, Input.WasPressed(Button.A), Input.WasReleased(Button.A));
+    }
+
+    // Left wins over Right when both are held. B runs. He turns around only on the ground. width is his
+    // sprite's width, and maxX is the largest world X for his left edge (Scene.Width() - width).
+    void HandleHorizontalInput(PlatformerRules rules, i16 cameraX, i16 width, i16 maxX)
+    {
+        HorizontalDirection direction = Input.IsDown(Button.Left) ? HorizontalDirection.Left
+            : Input.IsDown(Button.Right) ? HorizontalDirection.Right
+            : HorizontalDirection.None;
+
+        if (vertical.grounded && direction != HorizontalDirection.None)
+        {
+            displayFlipX = direction == HorizontalDirection.Left;
+        }
+
+        x = motion.Step(rules, x, direction, vertical.grounded, Input.IsDown(Button.B),
+            cameraX, FootY() - PilotBody.WallProbeAboveFoot, width, maxX);
+    }
+
+    // Advances the run clock every other step by his speed, wrapping at cycleTicks; it restarts when he
+    // stops. Returns whether he is moving. animTick is a u8, so cycleTicks plus his top run speed must not
+    // exceed 255.
+    bool UpdateRunClock(u8 cycleTicks)
+    {
+        if (motion.speed != 0)
+        {
+            if (animationCadence.Due())
+            {
+                animTick += motion.speed;
+                if (animTick >= cycleTicks)
+                {
+                    animTick -= cycleTicks;
+                }
+            }
+            animationCadence.Step(2);
+        }
+        else
+        {
+            animTick = 0;
+            animationCadence.Reset();
+        }
+
+        return motion.speed != 0;
+    }
+
+    // Starts the return to spawn when he falls to fallLimit.
+    void ResolveFall(i16 fallLimit)
+    {
+        respawn.BeginIfFallen(vertical.grounded, vertical.y, fallLimit, ref motion);
+    }
+
+    pure bool IsRespawning() => respawn.IsActive();
+
+    // One step of the return to the spawn; at the end he stands there in the standing frame.
+    void AdvanceRespawn(i16 spawnX, i16 spawnY)
+    {
+        x = respawn.AdvanceReturn(x, ref vertical, spawnX, spawnY,
+            PilotBody.RespawnStep, PilotBody.RespawnRestPhase);
+        if (!respawn.IsActive())
+        {
+            displayFrame = 0;
+        }
+    }
+}

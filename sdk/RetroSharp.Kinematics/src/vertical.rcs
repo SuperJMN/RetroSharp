@@ -1,0 +1,209 @@
+// Sixteenth-pixel vertical motion for the runner and runner-lift profile: gravity, variable jumps, tile
+// landing, ceiling bounces and moving supports, tuned by PlatformerRules. Each tick, in order: save the
+// previous foot Y, Advance, resolve any moving support (ResolveSupport), ResolveTiles, then JumpInput.
+// Velocities are sixteenths of a pixel per tick, negative upward; valid state has velocityY -96..96 and
+// verticalSubpixel 0..15. Positions and probe arithmetic must fit i16, and corrupted state is not repaired.
+class VerticalMotion
+{
+    // World Y of the actor's reference point, in pixels; the foot line is at y plus the foot offset.
+    i16 y;
+    // Vertical speed in sixteenths of a pixel per tick; negative rises, positive falls.
+    i8 velocityY;
+    // True while the actor stands on a tile or support; Advance does not move it.
+    bool grounded;
+    // True from a jump start, or a stomp bounce with the button held, until the button is released, a
+    // landing, or a ceiling bounce; held gravity only applies while it is set.
+    bool jumping;
+    // Vertical sixteenths of a pixel not yet moved, 0..15, kept while rising and falling.
+    i16 verticalSubpixel;
+    // True when the last ResolveTiles hit a Solid ceiling and bounced down.
+    bool hitCeiling;
+    // True when the last ResolveSupport landed on or kept the actor on the support.
+    bool supportContact;
+
+    // Applies one tick of gravity and moves y by whole pixels. While jumping with jumpHeld and rising faster
+    // than heldGravityThreshold it adds heldGravity; otherwise releasedGravity, capped at terminalVelocity.
+    // The fraction of a pixel stays in verticalSubpixel. Does nothing while grounded and checks no collision.
+    void Advance(PlatformerRules rules, bool jumpHeld)
+    {
+        if (!grounded)
+        {
+            if (jumping && jumpHeld && velocityY < rules.heldGravityThreshold)
+            {
+                velocityY += rules.heldGravity;
+            }
+            else
+            {
+                velocityY += rules.releasedGravity;
+                if (velocityY > rules.terminalVelocity)
+                {
+                    velocityY = rules.terminalVelocity;
+                }
+            }
+
+            i16 verticalMotion = verticalSubpixel + velocityY;
+            while (verticalMotion < 0)
+            {
+                y -= 1;
+                verticalMotion += 16;
+            }
+            while (verticalMotion >= 16)
+            {
+                y += 1;
+                verticalMotion -= 16;
+            }
+            verticalSubpixel = verticalMotion;
+        }
+    }
+
+    // Stands the actor at world Y targetY (pass the surface top minus the foot offset), clearing velocity,
+    // jumping and the remainder. Also suits respawn and platforms placed by the game.
+    void Land(i16 targetY)
+    {
+        y = targetY;
+        velocityY = 0;
+        grounded = true;
+        jumping = false;
+        verticalSubpixel = 0;
+    }
+
+    // Sends the actor down at ceilingBounce after hitting a ceiling, ending the jump and clearing the
+    // remainder.
+    void BounceDown(PlatformerRules rules)
+    {
+        velocityY = rules.ceilingBounce;
+        grounded = false;
+        jumping = false;
+        verticalSubpixel = 0;
+    }
+
+    // Bounces the actor up after stomping an enemy: heldStomp when jumpHeld, else shortStomp. A held button
+    // keeps jumping set, so held gravity can lengthen the bounce. Clears the remainder; grounded is
+    // unchanged.
+    void BounceAfterStomp(PlatformerRules rules, bool jumpHeld)
+    {
+        velocityY = rules.shortStomp;
+        if (jumpHeld)
+        {
+            velocityY = rules.heldStomp;
+        }
+        jumping = jumpHeld;
+        verticalSubpixel = 0;
+    }
+
+    // Starts a jump whose impulse depends on horizontalSpeed (sixteenths of a pixel per tick, as in
+    // HorizontalMotion.speed): standingJump at 0, walkingJump at 1..walkSpeed, runningJump above it and
+    // maxSpeedJump at runSpeed or faster. Sets jumping, clears grounded and the remainder; it does not check
+    // grounded.
+    void StartJump(PlatformerRules rules, u8 horizontalSpeed)
+    {
+        velocityY = rules.standingJump;
+        if (horizontalSpeed > 0)
+        {
+            velocityY = rules.walkingJump;
+        }
+        if (horizontalSpeed > rules.walkSpeed)
+        {
+            velocityY = rules.runningJump;
+        }
+        if (horizontalSpeed >= rules.runSpeed)
+        {
+            velocityY = rules.maxSpeedJump;
+        }
+        grounded = false;
+        jumping = true;
+        verticalSubpixel = 0;
+    }
+
+    // Resolves tile contacts after Advance. screenX is the actor's camera-relative X; previousFootY and footY
+    // are the world foot Y before and after Advance; width is the collision width in pixels and footOffset
+    // the distance from y to the foot. With resolveLanding and while not rising, it lands on the highest
+    // Solid or Platform tile top in a width x 9 band from three pixels above the foot when the foot crossed
+    // it, and otherwise clears grounded; pass false while a moving support owns the contact. While rising, a
+    // Solid tile in a width x 4 band 28 pixels above the foot bounces the actor down and sets hitCeiling.
+    // width is a Camera query size, so it must be a compile-time constant. Costs at most two Camera queries.
+    void ResolveTiles(PlatformerRules rules, i16 screenX, i16 previousFootY,
+        i16 footY, i16 width, i16 footOffset, bool resolveLanding)
+    {
+        hitCeiling = false;
+        if (resolveLanding && velocityY >= 0)
+        {
+            i16 landingProbeY = footY - 3;
+            i16 top = Camera.AabbHitTop(screenX, landingProbeY, width, 9, CollisionFlag.Landable);
+            if (top >= 0 && previousFootY <= top && footY >= top) { Land(top - footOffset); }
+            else { grounded = false; }
+        }
+        if (velocityY < 0)
+        {
+            i16 ceilingProbeY = footY - 28;
+            if (Camera.AabbOverlaps(screenX, ceilingProbeY, width, 4, CollisionFlag.Solid))
+            {
+                BounceDown(rules);
+                hitCeiling = true;
+            }
+        }
+    }
+
+    // Handles the jump button for one tick and returns true when a jump started, for sounds or interactions.
+    // pressed while grounded starts a jump through StartJump with horizontalSpeed; released ends jumping, so
+    // released gravity takes over.
+    bool JumpInput(PlatformerRules rules, u8 horizontalSpeed, bool pressed, bool released)
+    {
+        bool started = false;
+        if (pressed && grounded)
+        {
+            StartJump(rules, horizontalSpeed);
+            started = true;
+        }
+        if (jumping && released) { jumping = false; }
+        return started;
+    }
+
+    // True when a body at world X x (bodyWidth wide) and a support at world X supportX (supportWidth wide)
+    // share at least one pixel column.
+    pure bool OverlapsSupport(SupportRules rules, i16 x, i16 supportX) =>
+        x + rules.bodyWidth - 1 >= supportX && x <= supportX + rules.supportWidth - 1;
+
+    // True when the body overlaps the support horizontally and its foot (y + footOffset) lies within above
+    // pixels over and below pixels under the support top supportY. Use it to pick a support for interactions
+    // such as lifting; it changes nothing.
+    pure bool NearSupport(SupportRules rules, i16 x, i16 supportX, i16 supportY, i16 above, i16 below) =>
+        OverlapsSupport(rules, x, supportX) && y + rules.footOffset >= supportY - above && y + rules.footOffset <= supportY + below;
+
+    // Puts the foot on the support top supportY (world Y), sets grounded and stops vertical speed, keeping
+    // jumping and the remainder. For an interaction that already owns the attachment.
+    void PlaceOnSupport(SupportRules rules, i16 supportY)
+    {
+        y = supportY - rules.footOffset;
+        grounded = true;
+        velocityY = 0;
+    }
+
+    // Resolves one moving support after Advance and returns the actor's new world X. x is the actor's scene
+    // X; previousFootY and footY are the foot Y before and after Advance; supportX and supportY are the
+    // support's world X and top; stepX is the pixels the support moved horizontally this tick. Without
+    // horizontal overlap nothing happens. When attached, it keeps the foot on the support and, when carry is
+    // also true, adds stepX to x. Otherwise, while not rising, it lands when the foot crossed the top this
+    // tick (within crossingTolerance), clearing speed, jumping and remainder. Sets supportContact on contact.
+    // The caller owns the support's identity and detaches it on a jump or when it becomes ineligible.
+    i16 ResolveSupport(SupportRules rules, i16 x, i16 previousFootY, i16 footY,
+        i16 supportX, i16 supportY, i8 stepX, bool attached, bool carry)
+    {
+        supportContact = false;
+        if (OverlapsSupport(rules, x, supportX))
+        {
+            if (attached)
+            {
+                PlaceOnSupport(rules, supportY);
+                supportContact = true;
+                if (carry) { x += stepX; }
+            }
+            else if (velocityY >= 0 && previousFootY <= supportY + rules.crossingTolerance && footY >= supportY)
+            {
+                Land(supportY - rules.footOffset);
+                supportContact = true;
+            }
+        }
+        return x;
+    }
+}

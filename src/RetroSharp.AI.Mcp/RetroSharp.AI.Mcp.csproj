@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackAsTool>true</PackAsTool>
+    <IsPackable Condition="'$(BuildingSolutionFile)' == 'true'">false</IsPackable>
+    <ToolCommandName>retrosharp-ai-mcp</ToolCommandName>
+    <PackageId>RetroSharp.AI.Mcp</PackageId>
+    <Authors>SuperJMN</Authors>
+    <Description>Universal .NET 10 MCP server (stdio, and HTTP as a service of several consoles) for RetroSharp.AI 8-bit ROM cartridges</Description>
+    <PackageTags>retrosharp;8bit;gameboy;nes;mastersystem;gamegear;retro;ai;mcp</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Kestrel, the HTTP listener of 'serve' (McpHttpServer). -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.AI.Host\RetroSharp.AI.Host.csproj" />
+  </ItemGroup>
+</Project>

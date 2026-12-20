@@ -1,0 +1,56 @@
+import RetroSharp.Portable2D;
+
+SpriteAsset ShipSprite = Sprite.Asset("assets/sprites/ship.png");
+
+// A corridor drawn 208 pixels wide, with 16-pixel walls, composed for the screen each target has:
+// the left wall, the 8-pixel floor after it repeated across the middle, and the left wall mirrored
+// on the right. The camera climbs one pixel per frame forever, and the ship flies from wall to
+// wall, which it finds from the viewport and the wall width.
+static class Corridor
+{
+    const i16 Wall = 16;
+    const i16 Floor = 8;
+}
+
+static class Ship
+{
+    const i16 Size = 8;
+    const i16 ScreenY = 72;
+    const i16 Left = Viewport.Left + Corridor.Wall;
+    const i16 Right = Viewport.Width - Corridor.Wall - Ship.Size;
+}
+
+void Main()
+{
+    Video.Init();
+
+    Scene.Strip("assets/backgrounds/corridor.png", border: Corridor.Wall, fill: Corridor.Floor);
+
+    i16 cameraY = 0;
+    i16 shipX = Ship.Left;
+    i16 step = 1;
+    bool facingLeft = false;
+
+    while (true)
+    {
+        Camera.SetY(cameraY);
+        Video.WaitVBlank();
+        Camera.Apply();
+
+        Sprite.Draw(ShipSprite, shipX, Ship.ScreenY, 0, facingLeft);
+
+        shipX += step;
+        if (shipX >= Ship.Right)
+        {
+            step = -1;
+            facingLeft = true;
+        }
+        else if (shipX <= Ship.Left)
+        {
+            step = 1;
+            facingLeft = false;
+        }
+
+        cameraY -= 1;
+    }
+}

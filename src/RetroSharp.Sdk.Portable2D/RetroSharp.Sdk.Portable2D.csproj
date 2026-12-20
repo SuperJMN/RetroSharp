@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Reads a file only through RetroSharp.Core.InputFiles (Directory.Build.targets). -->
+    <ReadsThroughInputFiles>true</ReadsThroughInputFiles>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Portable2D's compile-time assembly (ADR 0019 D1): its half of the SDK frontend, over the host's public stages. No
+       project of the language compiler or of the SDK host references it; the targets do until stage D of #3341. -->
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.Sdk.Frontend\RetroSharp.Sdk.Frontend.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SoulConverter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroSharp.GameBoy.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.Architecture.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.Cli.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.CrossTarget.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.NES.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.MasterSystem.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.Sdk.Frontend.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.Z80Family.Tests" />
+  </ItemGroup>
+</Project>

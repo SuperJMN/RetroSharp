@@ -1,0 +1,30 @@
+// Target intrinsic behind Music.Play; call that instead.
+[intrinsic("RetroSharp.Portable2D.MusicPlay")]
+extern void portable2d_music_play(i16 theme);
+
+// Target intrinsic behind Music.Stop; call that instead.
+[intrinsic("RetroSharp.Portable2D.MusicStop")]
+extern void portable2d_music_stop();
+
+// Background music, converted from VGM or VGZ recordings at compile time.
+class Music
+{
+    // Declares a music track at compile time: MusicAsset Theme = Music.Asset("theme.vgz"). A target
+    // variant beside the file, such as theme.gb.vgz, theme.nes.vgz or theme.sms.vgz, replaces it on that
+    // target. The handle is a compile-time value with no runtime storage.
+    static [resource("music_asset")] void Asset(string path)
+    {
+    }
+
+    // Starts the declared track. Audio.Update advances it.
+    static void Play(i16 theme)
+    {
+        portable2d_music_play(theme);
+    }
+
+    // Stops the music.
+    static void Stop()
+    {
+        portable2d_music_stop();
+    }
+}

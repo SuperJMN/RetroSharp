@@ -1,0 +1,127 @@
+using RunnerLift.Level;
+using RunnerLift.Motion;
+
+class PlayerState : ICameraTarget
+{
+    Pixel x;
+    VerticalMotion vertical;
+    u8 displayFrame;
+    bool displayFlipX;
+    u8 animTick;
+    bool animationAdvance;
+    i8 onEnemy;
+    u8 throwTicks;
+    u8 liftTicks;
+    Pixel liftGroundY;
+
+    inline pure i16 X() => x;
+    inline pure i16 Y() => vertical.y;
+
+    inline pure bool IsLifting() => liftTicks > 0;
+
+    inline void ForgetEnemies()
+    {
+        onEnemy = EnemySlot.None;
+        throwTicks = 0;
+        liftTicks = 0;
+        liftGroundY = 0;
+    }
+
+    // Pilot stands on the enemy while he pulls it, then drops to the ground it stood on.
+    inline void StartLift(Pixel enemyY)
+    {
+        liftGroundY = enemyY - (Player.FootOffset - Enemy.Size);
+        onEnemy = EnemySlot.None;
+        throwTicks = 0;
+        liftTicks = Lift.Ticks;
+    }
+
+    inline void StartThrow()
+    {
+        throwTicks = ThrowMotion.PoseTicks;
+    }
+
+    inline void SelectDisplayFrame(bool moving, bool carrying)
+    {
+        if (liftTicks > Lift.RaiseTicks)
+        {
+            displayFrame = PilotFrame.Pull;
+        }
+        else if (liftTicks > 0)
+        {
+            displayFrame = PilotFrame.Jump;
+        }
+        else if (throwTicks > 0)
+        {
+            displayFrame = PilotFrame.Throw;
+        }
+        else if (!vertical.grounded)
+        {
+            displayFrame = PilotFrame.Jump;
+        }
+        else if (carrying)
+        {
+            displayFrame = moving ? (u8)Animation.Frame(PlayerCarry, animTick) : PilotFrame.CarryStand;
+        }
+        else
+        {
+            displayFrame = moving ? (u8)Animation.Frame(PlayerRun, animTick) : PilotFrame.Stand;
+        }
+    }
+
+    inline void HandleJumpInput(PlatformerRules rules, u8 horizontalSpeed)
+    {
+        bool started = vertical.JumpInput(rules, horizontalSpeed, Input.WasPressed(Button.A), Input.WasReleased(Button.A));
+        if (started) { Sfx.Play(JumpSfx); }
+    }
+
+    inline void UpdateRunAnimation(HorizontalMotion motion, bool carrying)
+    {
+        if (motion.speed != 0)
+        {
+            animationAdvance = !animationAdvance;
+            if (animationAdvance)
+            {
+                animTick += motion.speed;
+                if (animTick >= RunAnimation.CycleTicks)
+                {
+                    animTick -= RunAnimation.CycleTicks;
+                }
+            }
+        }
+        else
+        {
+            animTick = 0;
+            animationAdvance = false;
+        }
+
+        SelectDisplayFrame(motion.speed != 0, carrying);
+    }
+
+    inline void AdvancePoseTimers()
+    {
+        if (liftTicks > 0)
+        {
+            // While the enemy rises, Pilot drops 1 px per frame, 2 px on the first.
+            if (liftTicks <= Lift.RaiseTicks && vertical.y < liftGroundY)
+            {
+                vertical.y += 1;
+                if (liftTicks == Lift.RaiseTicks && vertical.y < liftGroundY)
+                {
+                    vertical.y += 1;
+                }
+            }
+
+            liftTicks--;
+            if (liftTicks == 0)
+            {
+                vertical.Land(liftGroundY);
+            }
+        }
+
+        if (throwTicks > 0)
+        {
+            throwTicks--;
+        }
+    }
+}

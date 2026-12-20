@@ -1,0 +1,34 @@
+<Project>
+  <PropertyGroup>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsTestProject)' == 'true'">
+    <!-- Every test project finds the repository checkout through the same helper. -->
+    <Compile Include="$(MSBuildThisFileDirectory)src/RetroSharp.TestSupport/TestRepository.cs" Link="TestRepository.cs" />
+    <Using Include="RetroSharp.TestSupport" />
+    <!-- No test bounds a wait for what must happen by wall clock, nor asserts seconds (#3667): BannedSymbols.txt bans the
+         clock and the timed waits, and Poll.Until waits on a condition with no bound of its own. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" GeneratePathProperty="true" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/RetroSharp.TestSupport/BannedSymbols.txt" />
+    <Compile Include="$(MSBuildThisFileDirectory)src/RetroSharp.TestSupport/Poll.cs" Link="Poll.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ReadsThroughInputFiles)' == 'true'">
+    <!-- A project of the CLI's build reads a file only through RetroSharp.Core.InputFiles, so the record of the files a
+         ROM was built from names it (#4382): BannedSymbols.InputFiles.txt bans every other read, found by its symbol. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/RetroSharp.Core/BannedSymbols.InputFiles.txt" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true' And '$(IncludeAllContentForSelfExtract)' == ''">
+    <!-- The CLI locates itself and the runtime through Assembly.Location (IL3000). A self-extracting bundle keeps those paths real on every single-file target. -->
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Sixty502DotNet.Shared'">
+    <!-- C# 14 changes overload resolution for array Reverse() calls in this submodule. -->
+    <LangVersion>13.0</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

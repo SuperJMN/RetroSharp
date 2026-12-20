@@ -1,0 +1,34 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "deadzone-follow-gb-functional",
+  "sampleId": "deadzone-follow",
+  "target": "gb",
+  "warmUpFrames": 20,
+  "observationFrames": 400,
+  "inputs": [],
+  "checkpoints": [
+    { "id": "forward-deadzone-follow", "frame": 120, "expectedSignals": { "user4": 1, "user5": 1 } },
+    { "id": "reversed-deadzone-follow", "frame": 240, "expectedSignals": { "user4": 255, "user5": 255 } },
+    { "id": "returning-through-chunks", "frame": 400, "expectedSignals": { "user4": 1, "user5": 1 } }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": true,
+    "safeVideoWrites": true
+  },
+  "audio": { "serviceExpectedByDefault": false, "authoredSilence": [] },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "Dead-zone following requests at most one pixel per axis per gameplay tick; packed preparation remains outside VBlank and commits one bounded axis edge at a time.",
+    "productionTraceRationale": "Smooth diagonal streaming prefetches the next column while publishing the camera every frame. On this reversing dead-zone follow, the screen may show a request three frames after it and isolated gameplay misses remain acceptable only while the consecutive-miss streak stays below the perceptible-stall limit. Wider diagonal coverage prevents the background corruption observed during fast irregular motion, so the cadence floor allows its small distributed cost without accepting a visible pause."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.92,
+    "maximumConsecutiveMissedGameplayTicks": 2,
+    "maximumRequestToResidentFrames": 3,
+    "maximumRequestToVisibleFrames": 3
+  }
+}

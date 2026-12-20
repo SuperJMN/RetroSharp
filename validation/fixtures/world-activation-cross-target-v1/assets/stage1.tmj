@@ -1,0 +1,10 @@
+{
+  "type": "map", "orientation": "orthogonal", "infinite": false,
+  "width": 1, "height": 1, "tilewidth": 8, "tileheight": 8,
+  "properties": [{ "name": "retrosharpStreamY", "type": "int", "value": 0 }],
+  "tilesets": [{ "firstgid": 1, "name": "stage1", "tilewidth": 8, "tileheight": 8, "tilecount": 1, "columns": 1, "image": "../../../../samples/shared/platformer-assets/tilesets/stage1.png", "imagewidth": 176, "imageheight": 176 }],
+  "layers": [
+    { "type": "tilelayer", "name": "scene", "width": 1, "height": 1, "data": [1] },
+    { "type": "tilelayer", "name": "collision", "width": 1, "height": 1, "data": [1] }
+  ]
+}

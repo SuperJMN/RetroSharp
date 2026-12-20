@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Reads a file only through RetroSharp.Core.InputFiles (Directory.Build.targets). -->
+    <ReadsThroughInputFiles>true</ReadsThroughInputFiles>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- NES lowering assembly for Portable2D (ADR 0019 D1, ADR 0016 D3.4 NES/Z80 separation).
+       Wired by RetroSharp.Sdk.Bundle and test harnesses; never referenced by any target, Z80Family, or SDK host. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroSharp.NES.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.Architecture.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.CrossTarget.Tests" />
+    <InternalsVisibleTo Include="RetroSharp.Cli.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.NES\RetroSharp.NES.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Portable2D\RetroSharp.Sdk.Portable2D.csproj" />
+  </ItemGroup>
+</Project>

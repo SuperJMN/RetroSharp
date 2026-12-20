@@ -1,0 +1,33 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "tiled-vertical-scroll-gb-cadence-smoke",
+  "sampleId": "tiled-vertical-scroll",
+  "target": "gb",
+  "warmUpFrames": 20,
+  "observationFrames": 70,
+  "inputs": [],
+  "checkpoints": [],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": false,
+    "spriteOam": false,
+    "bankRestoration": false,
+    "safeVideoWrites": false
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "A DMG physical frame is 70224 cycles. Packed preparation may consume one frame, but residency, commit, and visibility must complete within that frame without unsafe retained writes.",
+    "productionTraceRationale": "The focused 90-frame smoke checks forward source/visible progress, bounded sampling pauses and catch-up, ready world-pack state, and one-frame camera lifecycle latency without fixing an incidental absolute frame phase; #339 owns the longer production integrity matrix."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 1,
+    "maximumRequestToVisibleFrames": 1
+  }
+}

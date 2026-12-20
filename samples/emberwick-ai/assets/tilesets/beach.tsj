@@ -1,0 +1,123 @@
+{
+ "columns": 12,
+ "image": "beach.png",
+ "imageheight": 16,
+ "imagewidth": 192,
+ "margin": 0,
+ "name": "beach",
+ "spacing": 0,
+ "tilecount": 12,
+ "tiledversion": "1.12.2",
+ "tileheight": 16,
+ "tiles": [
+  {
+   "id": 0,
+   "type": "sand"
+  },
+  {
+   "animation": [
+    {
+     "duration": 250,
+     "tileid": 1
+    },
+    {
+     "duration": 250,
+     "tileid": 7
+    },
+    {
+     "duration": 250,
+     "tileid": 8
+    },
+    {
+     "duration": 250,
+     "tileid": 7
+    }
+   ],
+   "id": 1,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "water"
+  },
+  {
+   "animation": [
+    {
+     "duration": 250,
+     "tileid": 2
+    },
+    {
+     "duration": 250,
+     "tileid": 9
+    },
+    {
+     "duration": 250,
+     "tileid": 10
+    },
+    {
+     "duration": 250,
+     "tileid": 11
+    }
+   ],
+   "id": 2,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "water"
+  },
+  {
+   "id": 3,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "palm tree"
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "palm tree"
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "palm tree"
+  },
+  {
+   "id": 6,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "palm tree"
+  }
+ ],
+ "tilewidth": 16,
+ "type": "tileset",
+ "version": "1.10"
+}

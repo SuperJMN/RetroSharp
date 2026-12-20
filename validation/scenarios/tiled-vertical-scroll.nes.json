@@ -1,0 +1,34 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "tiled-vertical-scroll-nes-functional",
+  "sampleId": "tiled-vertical-scroll",
+  "target": "nes",
+  "warmUpFrames": 20,
+  "observationFrames": 600,
+  "inputs": [],
+  "checkpoints": [
+    { "id": "holding-at-vertical-limit", "frame": 279, "frameTolerance": 1, "expectedSignals": { "user0": 240, "user1": 1, "user2": 23, "visibleCameraY": 240 } },
+    { "id": "reversed-after-authored-hold", "frame": 319, "frameTolerance": 1, "expectedSignals": { "user0": 209, "user1": 0 } },
+    { "id": "returned-and-forward-again", "frame": 559, "frameTolerance": 1, "expectedSignals": { "user0": 31, "user1": 1 } }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": true,
+    "safeVideoWrites": true
+  },
+  "audio": { "serviceExpectedByDefault": false, "authoredSilence": [] },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "The NTSC four-screen path streams no packed rows (a packed camera that streams rows is refused at compile time), so VBlank publishes only the bounded camera state.",
+    "productionTraceRationale": "The 600-frame production traversal covers downward movement, the authored hold, reversal, four-screen row wrap, and later packed chunks while retaining at least 95 percent gameplay cadence."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 1,
+    "maximumRequestToVisibleFrames": 1
+  }
+}

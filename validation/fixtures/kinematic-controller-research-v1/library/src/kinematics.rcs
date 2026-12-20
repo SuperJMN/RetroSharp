@@ -1,0 +1,157 @@
+import RetroSharp.Portable2D;
+
+// Research prototype. The caller owns input, tuning, drawing, and frame timing.
+class KinematicRules
+{
+    i16 acceleration;
+    i16 braking;
+    i16 friction;
+    i16 walkSpeed;
+    i16 runSpeed;
+    i16 jumpImpulse;
+    i16 heldGravity;
+    i16 releasedGravity;
+    i16 terminalSpeed;
+}
+
+class KinematicBody : ICameraTarget
+{
+    i16 x;
+    i16 y;
+    i16 velocityX;
+    i16 velocityY;
+    i16 remainderX;
+    i16 remainderY;
+    bool grounded;
+    bool hitCeiling;
+    bool hitLeft;
+    bool hitRight;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    inline void Step(KinematicRules rules, i16 axis, bool run, bool jumpPressed, bool jumpHeld)
+    {
+        hitCeiling = false;
+        hitLeft = false;
+        hitRight = false;
+
+        i16 speed = rules.walkSpeed;
+        if (run) { speed = rules.runSpeed; }
+        if (axis > 0)
+        {
+            if (velocityX < 0) { velocityX += rules.braking; }
+            else { velocityX += rules.acceleration; }
+            if (velocityX > speed) { velocityX = speed; }
+        }
+        else if (axis < 0)
+        {
+            if (velocityX > 0) { velocityX -= rules.braking; }
+            else { velocityX -= rules.acceleration; }
+            if (velocityX < 0 - speed) { velocityX = 0 - speed; }
+        }
+        else if (velocityX > 0)
+        {
+            velocityX -= rules.friction;
+            if (velocityX < 0) { velocityX = 0; }
+        }
+        else if (velocityX < 0)
+        {
+            velocityX += rules.friction;
+            if (velocityX > 0) { velocityX = 0; }
+        }
+
+        if (jumpPressed && grounded)
+        {
+            velocityY = 0 - rules.jumpImpulse;
+            remainderY = 0;
+            grounded = false;
+        }
+        if (!grounded)
+        {
+            if (jumpHeld && velocityY < 0) { velocityY += rules.heldGravity; }
+            else { velocityY += rules.releasedGravity; }
+            if (velocityY > rules.terminalSpeed) { velocityY = rules.terminalSpeed; }
+        }
+
+        // A one-to-four pixel swept proposal costs one scene query in free space.
+        // Contact refinement is bounded and only runs at a blocking tile.
+        i16 motionX = remainderX + velocityX;
+        i16 displacementX = 0;
+        while (motionX >= 8 && displacementX < 3) { displacementX += 1; motionX -= 8; }
+        while (motionX <= -8 && displacementX > -3) { displacementX -= 1; motionX += 8; }
+        if (displacementX != 0)
+        {
+            i16 candidateX = x + displacementX;
+            i16 edgeX = candidateX;
+            if (displacementX > 0) { edgeX += 15; }
+            if (!Scene.AabbTiles(edgeX, y, 1, 16, 1)) { x += displacementX; }
+            else
+            {
+                i16 stepX = 1;
+                if (displacementX < 0) { stepX = -1; }
+                i16 remainingX = displacementX;
+                while (remainingX != 0)
+                {
+                    i16 probeX = x + stepX;
+                    if (stepX > 0) { probeX += 15; }
+                    if (Scene.AabbTiles(probeX, y, 1, 16, 1))
+                    {
+                        if (stepX > 0) { hitRight = true; }
+                        else { hitLeft = true; }
+                        velocityX = 0;
+                        motionX = 0;
+                        remainingX = 0;
+                    }
+                    else { x += stepX; remainingX -= stepX; }
+                }
+            }
+        }
+        remainderX = motionX;
+
+        i16 motionY = remainderY + velocityY;
+        i16 displacementY = 0;
+        while (motionY >= 8 && displacementY < 4) { displacementY += 1; motionY -= 8; }
+        while (motionY <= -8 && displacementY > -4) { displacementY -= 1; motionY += 8; }
+        if (displacementY < 0)
+        {
+            i16 candidateY = y + displacementY;
+            if (!Scene.AabbTiles(x, candidateY, 16, 1, 1)) { y += displacementY; }
+            else
+            {
+                while (displacementY < 0)
+                {
+                    if (Scene.AabbTiles(x, y - 1, 16, 1, 1))
+                    {
+                        hitCeiling = true; velocityY = 0; motionY = 0; displacementY = 0;
+                    }
+                    else { y -= 1; displacementY += 1; }
+                }
+            }
+        }
+        else if (displacementY > 0)
+        {
+            i16 candidateY = y + displacementY;
+            i16 footY = candidateY + 15;
+            if (!Scene.AabbTiles(x, footY, 16, 1, 5)) { y += displacementY; }
+            else
+            {
+                while (displacementY > 0)
+                {
+                    i16 probeY = y + 16;
+                    if (Scene.AabbTiles(x, probeY, 16, 1, 5))
+                    {
+                        grounded = true; velocityY = 0; motionY = 0; displacementY = 0;
+                    }
+                    else { y += 1; displacementY -= 1; }
+                }
+            }
+        }
+        remainderY = motionY;
+
+        if (grounded && !Scene.AabbTiles(x, y + 16, 16, 1, 5))
+        {
+            grounded = false;
+        }
+    }
+}

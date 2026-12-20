@@ -1,0 +1,46 @@
+// Stateless whole-pixel physics for 16x16 actors kept in fixed struct arrays, such as Frost Arena's balls
+// and enemies and runner-lift's thrown enemies. The caller keeps position and speed in its own scalar fields,
+// because the current targets require scalar members in fixed struct arrays, and owns support identity,
+// bounces, AI and presentation. Tile probes use Camera queries at a camera-relative X and test Solid or
+// Platform tiles.
+static class PixelPhysics16
+{
+    // Returns world Y y moved by velocityY whole pixels (negative rises).
+    static pure i16 AdvanceY(i16 y, i8 velocityY) => y + velocityY;
+    // Returns velocityY plus one pixel per tick of downward speed when active is true and velocityY is below
+    // terminalVelocity; otherwise velocityY unchanged. The caller sets active on its gravity cadence frames.
+    static pure i8 NextGravity(i8 velocityY, bool active, i8 terminalVelocity) =>
+        active && velocityY < terminalVelocity ? velocityY + 1 : velocityY;
+    // True when the feet crossed a surface top this tick moving down: top is a valid world Y (not the -1 of a
+    // missed query), previousFootY is at or above it and currentFootY at or below it, and velocityY is not
+    // rising. strictDescent also rejects velocityY 0.
+    static pure bool CrossedTop(i16 previousFootY, i16 currentFootY,
+        i8 velocityY, i16 top, bool strictDescent) =>
+        top >= 0 && previousFootY <= top && currentFootY >= top &&
+        velocityY >= 0 && (!strictDescent || velocityY > 0);
+
+    // Returns the world Y of the highest Solid or Platform tile top in a 16x9 band starting three pixels
+    // above the feet (y + 13) of an actor whose top edge is at world Y y, or -1 when none matches. screenX is
+    // the actor's camera-relative X. A standing actor is supported when the result equals y + 16. Costs one
+    // Camera.AabbHitTop query.
+    static i16 SupportTop(i16 screenX, i16 y)
+    {
+        i16 probeX = screenX;
+        i16 probeY = y + 13;
+        probeY = Camera.AabbHitTop(probeX, probeY, 16, 9, CollisionFlag.Landable);
+        return probeY;
+    }
+
+    // Returns the tile top the actor landed on this tick, or -1: SupportTop's result when the feet crossed
+    // it, having been at or above it (previousFootY, world Y) and now reaching it (y + 16). Speed is not
+    // checked; call it while falling. Costs one Camera.AabbHitTop query.
+    static i16 LandingTop(i16 screenX, i16 y, i16 previousFootY)
+    {
+        i16 probeX = screenX;
+        i16 probeY = y + 13;
+        probeY = Camera.AabbHitTop(probeX, probeY, 16, 9, CollisionFlag.Landable);
+        if (probeY < 0 || previousFootY > probeY || y + 16 < probeY) { probeY = -1; }
+        return probeY;
+    }
+
+}

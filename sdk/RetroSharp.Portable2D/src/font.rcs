@@ -1,0 +1,11 @@
+// Fonts of 8x8 glyphs for text on screen.
+class Font
+{
+    // Declares a font at compile time: FontAsset Ui = Font.Asset("font.png", "0123456789ABC"). The PNG is a grid of 8x8
+    // glyphs, read left to right and top to bottom, and characters lists the character of each in the same order, each
+    // once and in Latin-1. A target variant beside the file, such as font.gb.png, font.nes.png or font.sms.png, replaces
+    // it on that target. The handle is a compile-time value with no runtime storage, and a font loads nothing by itself.
+    static [resource("RetroSharp.Portable2D.FontAsset")] void Asset(string path, string characters)
+    {
+    }
+}

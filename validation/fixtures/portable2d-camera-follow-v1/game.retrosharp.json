@@ -1,0 +1,6 @@
+{
+  "targets": ["gb", "nes"],
+  "outputs": { "gb": "bin/staircase.gb", "nes": "bin/staircase.nes" },
+  "libraries": ["RetroSharp.Portable2D"],
+  "sources": ["main.rcs"]
+}

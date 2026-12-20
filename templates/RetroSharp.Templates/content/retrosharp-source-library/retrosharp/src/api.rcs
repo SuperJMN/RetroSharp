@@ -1,0 +1,7 @@
+// The API this library offers games. Editors show the comment above each declaration in hover and
+// completion, so say there what it does, what its parameters mean and what it returns.
+class AcmeSourceApi
+{
+    // The smaller of left and right.
+    static inline pure u8 Min(u8 left, u8 right) => left < right ? left : right;
+}

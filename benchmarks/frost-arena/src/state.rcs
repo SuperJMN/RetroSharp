@@ -1,0 +1,823 @@
+import RetroSharp.Portable2D;
+import RetroSharp.Kinematics;
+
+type Pixel = i16;
+
+static class Stage
+{
+    const Pixel Width = 32;
+    const Pixel Height = 30;
+    const Pixel PixelWidth = 256;
+    const Pixel PixelHeight = 240;
+    const Pixel GroundY = 208;
+    const Pixel HeroStartX = 16;
+    const Pixel HeroStartY = 192;
+}
+
+static class Arena
+{
+    const Pixel CharacterSize = 16;
+    const Pixel ShotSize = 8;
+    const Pixel Left = 0;
+    const Pixel Right = 240;
+}
+
+
+enum CollisionFlag
+{
+    None = 0,
+    Solid = 1,
+    Platform = 4,
+    Landable = 5,
+}
+
+static class Motion
+{
+    const i8 JumpVelocity = -3;
+    const i8 TerminalVelocity = 5;
+    const i8 HeroTerminalVelocity = 3;
+    const u8 GravityCadence = 2;
+    const u8 HeroGravityCadence = 7;
+    const u8 HeroMidSpeedGravityCadence = 6;
+    const u8 HeroApexGravityCadence = 5;
+    const i8 BallLaunchSpeed = 3;
+}
+
+static class HeroAnimation
+{
+    const u8 WalkFrameTicks = 6;
+    const u8 WalkLastFrame = 2;
+    const u8 IdleFrame = 3;
+    const u8 JumpFirstFrame = 4;
+    const u8 JumpLastFrame = 7;
+    const u8 JumpEndpointFrameTicks = 10;
+    const u8 JumpMiddleFrameTicks = 5;
+    const u8 FiringFirstFrame = 8;
+    const u8 FiringLastFrame = 9;
+    const u8 FiringFrameTicks = 3;
+    const u8 FiringFrameStep = 16;
+    const u8 FiringFramesEncoded = 96;
+    const u8 FiringFramesMask = 240;
+    const u8 WalkFrameTickMask = 7;
+}
+
+static class SnowballAnimation
+{
+    const Pixel FrameOffsetX = 4;
+    const Pixel FrameOffsetY = 8;
+    const u8 RollingFirstFrame = 0;
+    const u8 RollingLastFrame = 4;
+    const u8 RollingFrameTicks = 2;
+    const u8 RollingCycleTicks = 10;
+    const u8 SlightlyMeltedTick = 10;
+    const u8 VeryMeltedTick = 11;
+    const u8 SlightlyMeltedFrame = 5;
+    const u8 VeryMeltedFrame = 6;
+}
+
+static class EnemyAnimation
+{
+    const Pixel FrameOffsetX = 4;
+    const Pixel FrameOffsetY = 16;
+    const u8 WalkFirstFrame = 1;
+    const u8 WalkLastFrame = 2;
+    const u8 WalkFrameTicks = 6;
+    const u8 ThawFrame = 5;
+    const u8 ThawFrameTicks = 10;
+    const Pixel ThawDurationTicks = 50;
+}
+
+static class EnemyFlight
+{
+    const u8 Inactive = 255;
+    const u8 DampingDelaySteps = 3;
+    const i8 LaunchVelocityX = 4;
+    const i8 LaunchVelocityY = -10;
+    const i8 TopBounceVelocityY = 0;
+    const i8 BottomBounceVelocityY = -6;
+}
+
+static class EnemyPatrol
+{
+    const i8 JumpVelocity = -6;
+    const u8 ObstaclePauseFrames = 30;
+    const u8 ObstacleClearanceFrames = 3;
+    // With gravity applied every second frame, -6 rises at least 36 pixels.
+    const Pixel GuaranteedJumpRise = 36;
+    // Bit 7 marks the decision, bits 4-6 hold a non-zero seed, and bits 0-3 count patrol cadence ticks.
+    // The maximal seven-state seed cycle is 1, 3, 7, 6, 5, 2, 4, then 1 again.
+    const u8 DecisionPhase = 128;
+    const u8 SeedMask = 112;
+    const u8 RemainingMask = 15;
+    const u8 VerticalActionSeedBit = 16;
+    const u8 DecisionRemaining = 1;
+    const u8 Seed1 = 16;
+    const u8 Seed2 = 32;
+    const u8 Seed3 = 48;
+    const u8 Seed4 = 64;
+    const u8 Seed5 = 80;
+    const u8 Seed6 = 96;
+    const u8 Seed7 = 112;
+    const u8 MovingSeed1 = 24;
+    const u8 MovingSeed2 = 41;
+    const u8 MovingSeed3 = 58;
+    const u8 MovingSeed4 = 75;
+    const u8 MovingSeed5 = 92;
+    const u8 MovingSeed6 = 109;
+    const u8 MovingSeed7 = 126;
+    const u8 DecisionSeed1 = 148;
+    const u8 DecisionSeed2 = 164;
+    const u8 DecisionSeed3 = 180;
+    const u8 DecisionSeed4 = 196;
+    const u8 DecisionSeed5 = 212;
+    const u8 DecisionSeed6 = 228;
+    const u8 DecisionSeed7 = 244;
+}
+
+static class FrameCadence
+{
+    const u8 HalfPeriod = 4;
+    const u8 Period = 8;
+}
+
+static class Snow
+{
+    const u8 FullLayers = 3;
+    const u8 ThawFrames = 90;
+    const u8 FullBallThawFrames = 180;
+    const i8 ShotSpeed = 2;
+    const u8 ShotLifetimeFrames = 25;
+    const i8 ShotLaunchVelocitySubpixelY = -6;
+    const i8 ShotGravitySubpixelY = 1;
+    const u8 MaxBounces = 4;
+}
+
+static class Recovery
+{
+    const u8 InitialLives = 3;
+    const u8 InvulnerabilityFrames = 90;
+}
+
+enum Tile
+{
+    Empty = 0,
+    Floor = 4,
+    Platform = 5,
+    Wall = 6,
+}
+
+enum Surface
+{
+    Grounded = 0,
+    PatrolGrounded = 1,
+    BallBase = 5,
+    Airborne = 255,
+}
+
+enum StatusFrame
+{
+    Life = 0,
+    Clear = 1,
+    GameOver = 2,
+}
+
+interface IRoundPhase
+{
+    pure bool IsPlaying();
+    pure bool NeedsReset();
+}
+
+struct PlayingPhase : IRoundPhase { }
+struct ClearPhase : IRoundPhase { }
+struct GameOverPhase : IRoundPhase { }
+struct ResetPendingPhase : IRoundPhase { }
+
+union RoundPhase(PlayingPhase, ClearPhase, GameOverPhase, ResetPendingPhase) : IRoundPhase;
+
+inline pure bool IsPlaying(this PlayingPhase phase) => true;
+inline pure bool IsPlaying(this ClearPhase phase) => false;
+inline pure bool IsPlaying(this GameOverPhase phase) => false;
+inline pure bool IsPlaying(this ResetPendingPhase phase) => false;
+
+inline pure bool NeedsReset(this PlayingPhase phase) => false;
+inline pure bool NeedsReset(this ClearPhase phase) => false;
+inline pure bool NeedsReset(this GameOverPhase phase) => false;
+inline pure bool NeedsReset(this ResetPendingPhase phase) => true;
+
+interface IHorizontalPosition
+{
+    pure Pixel HorizontalPosition();
+}
+
+interface IVerticalPosition
+{
+    pure Pixel VerticalPosition();
+}
+
+interface IPosition : IHorizontalPosition, IVerticalPosition { }
+
+class HeroState : IPosition, ICameraTarget
+{
+    DiscreteMotion motion;
+    u8 support;
+    u8 walkFrame;
+    u8 walkFrameTick;
+    u8 jumpFrame;
+    u8 jumpFrameTick;
+    bool walkFramesReturning;
+    bool jumpFramesReturning;
+    bool facingRight;
+    bool walking;
+
+    pure i16 X() => motion.x;
+    pure i16 Y() => motion.y;
+
+    void ResetHero()
+    {
+        motion.Reset(Stage.HeroStartX, Stage.HeroStartY);
+        support = Surface.Grounded;
+        walkFrame = 0;
+        walkFrameTick = 0;
+        walkFramesReturning = false;
+        jumpFrame = HeroAnimation.JumpFirstFrame;
+        jumpFrameTick = 0;
+        jumpFramesReturning = false;
+        facingRight = true;
+        walking = false;
+    }
+
+    void StartJump()
+    {
+        motion.StartJump(Motion.JumpVelocity);
+        jumpFrame = HeroAnimation.JumpFirstFrame;
+        jumpFrameTick = 0;
+        jumpFramesReturning = false;
+    }
+
+    void Land(Pixel top, u8 landedSurface)
+    {
+        motion.Land(top);
+        support = landedSurface;
+        jumpFrame = HeroAnimation.JumpFirstFrame;
+        jumpFrameTick = 0;
+        jumpFramesReturning = false;
+    }
+
+    void AdvanceWalkAnimation(bool isWalking)
+    {
+        walking = isWalking;
+        if (!walking)
+        {
+            walkFrame = 0;
+            walkFrameTick &= HeroAnimation.FiringFramesMask;
+            walkFramesReturning = false;
+        }
+        else
+        {
+            walkFrameTick++;
+            if ((walkFrameTick & HeroAnimation.WalkFrameTickMask) == HeroAnimation.WalkFrameTicks)
+            {
+                walkFrameTick &= HeroAnimation.FiringFramesMask;
+                if (!walkFramesReturning)
+                {
+                    if (walkFrame == HeroAnimation.WalkLastFrame)
+                    {
+                        walkFramesReturning = true;
+                        walkFrame--;
+                    }
+                    else
+                    {
+                        walkFrame++;
+                    }
+                }
+                else if (walkFrame == 0)
+                {
+                    walkFramesReturning = false;
+                    walkFrame++;
+                }
+                else
+                {
+                    walkFrame--;
+                }
+            }
+        }
+    }
+
+    void AdvanceJumpAnimation()
+    {
+        if (!motion.grounded)
+        {
+            jumpFrameTick++;
+            if ((jumpFrame == HeroAnimation.JumpFirstFrame &&
+                 jumpFrameTick == HeroAnimation.JumpEndpointFrameTicks) ||
+                (jumpFrame != HeroAnimation.JumpFirstFrame &&
+                 jumpFrameTick == HeroAnimation.JumpMiddleFrameTicks))
+            {
+                jumpFrameTick = 0;
+                if (!jumpFramesReturning)
+                {
+                    if (jumpFrame == HeroAnimation.JumpLastFrame)
+                    {
+                        jumpFramesReturning = true;
+                        jumpFrame--;
+                    }
+                    else
+                    {
+                        jumpFrame++;
+                    }
+                }
+                else if (jumpFrame > HeroAnimation.JumpFirstFrame)
+                {
+                    jumpFrame--;
+                }
+            }
+        }
+    }
+
+    void StartFiringAnimation()
+    {
+        walkFrameTick &= HeroAnimation.WalkFrameTickMask;
+        walkFrameTick |= HeroAnimation.FiringFramesEncoded;
+    }
+
+    void AdvanceFiringAnimation()
+    {
+        if ((walkFrameTick & HeroAnimation.FiringFramesMask) > 0)
+        {
+            walkFrameTick -= HeroAnimation.FiringFrameStep;
+        }
+    }
+
+    bool IsFiring() => (walkFrameTick & HeroAnimation.FiringFramesMask) > 0;
+
+    bool IsFiringSecondFrame() =>
+        (walkFrameTick & HeroAnimation.FiringFramesMask) <=
+        HeroAnimation.FiringFrameTicks * HeroAnimation.FiringFrameStep;
+}
+
+class EnemyState : IPosition, IActor
+{
+    Pixel x;
+    Pixel y;
+    i8 velocityX;
+    i8 velocityY;
+    u8 support;
+    u8 layers;
+    // While uncovered this stores the obstacle-reaction pause or jump-clearance delay.
+    u8 thawTimer;
+    u8 rollTick;
+    bool facingRight;
+    u8 defeatSpin;
+    u8 patrolState;
+    bool obstacleJumpNext;
+    // The animation tick Draw shows, set by UpdatePose: the walk frame of an uncovered enemy, or
+    // the roll or melt tick of a snowball.
+    u8 pose;
+
+    pure bool IsActive() => defeatSpin != EnemyFlight.Inactive;
+    pure Pixel X() => x;
+    pure Pixel Y() => y;
+
+    inline pure bool InDefeatFlight() => (defeatSpin & 7) > 0 && (defeatSpin & 7) < 5;
+
+    // Follows the round's walk clock, which an uncovered enemy shows as its stride unless it is
+    // reacting to an obstacle or tumbling; a snowball shows its roll, or how far it has melted.
+    void UpdatePose(u8 walkTick)
+    {
+        if (layers == 0)
+        {
+            pose = EnemyAnimation.WalkFirstFrame;
+            if (thawTimer == 0 && walkTick >= EnemyAnimation.WalkFrameTicks && !InDefeatFlight())
+            {
+                pose = EnemyAnimation.WalkLastFrame;
+            }
+        }
+        else if (layers == 1)
+        {
+            pose = SnowballAnimation.VeryMeltedTick;
+        }
+        else if (layers == 2)
+        {
+            pose = SnowballAnimation.SlightlyMeltedTick;
+        }
+        else
+        {
+            pose = rollTick;
+        }
+    }
+
+    // An uncovered enemy draws as itself, turning over while it tumbles; a covered one as a
+    // snowball. Each art sits above and left of the enemy's 16-pixel box, and the snowball's
+    // smaller draw shares the enemy's sprites.
+    void Draw(Pixel screenX, Pixel screenY)
+    {
+        if (screenX > -24 && screenX < Viewport.Width &&
+            screenY > -32 && screenY < Viewport.Height)
+        {
+            if (layers == 0)
+            {
+                bool flipX = !facingRight;
+                bool flipY = facingRight ? rollTick >= 4 : rollTick >= 2 && rollTick < 6;
+                if (InDefeatFlight())
+                {
+                    flipX = facingRight ? rollTick >= 2 && rollTick < 6 : rollTick >= 4;
+                }
+                Pixel artX = screenX - EnemyAnimation.FrameOffsetX;
+                Pixel artY = screenY - EnemyAnimation.FrameOffsetY;
+                Sprite.DrawTransformed(
+                    EnemySprite,
+                    artX,
+                    artY,
+                    pose,
+                    flipX,
+                    flipY,
+                    0);
+            }
+            else
+            {
+                Pixel artX = screenX - SnowballAnimation.FrameOffsetX;
+                Pixel artY = screenY - SnowballAnimation.FrameOffsetY;
+                u8 frame = (u8)Animation.Frame(SnowballAppearance, pose);
+                bool rollsLeft = !facingRight;
+                Sprite.Draw(
+                    SnowballSprite,
+                    artX,
+                    artY,
+                    frame,
+                    rollsLeft,
+                    0);
+            }
+        }
+    }
+
+
+    void InitializePatrol(u8 seed)
+    {
+        patrolState = seed;
+        ResetObstacleJumpPhase();
+        RearmPatrol();
+    }
+
+    void ResetObstacleJumpPhase()
+    {
+        if ((patrolState & EnemyPatrol.Seed5) == EnemyPatrol.Seed1 ||
+            (patrolState & EnemyPatrol.Seed5) == EnemyPatrol.Seed4)
+        {
+            obstacleJumpNext = true;
+        }
+        else
+        {
+            obstacleJumpNext = false;
+        }
+    }
+
+    void RearmPatrol()
+    {
+        if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed1)
+        {
+            patrolState = EnemyPatrol.MovingSeed1;
+        }
+        else if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed2)
+        {
+            patrolState = EnemyPatrol.MovingSeed2;
+        }
+        else if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed3)
+        {
+            patrolState = EnemyPatrol.MovingSeed3;
+        }
+        else if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed4)
+        {
+            patrolState = EnemyPatrol.MovingSeed4;
+        }
+        else if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed5)
+        {
+            patrolState = EnemyPatrol.MovingSeed5;
+        }
+        else if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed6)
+        {
+            patrolState = EnemyPatrol.MovingSeed6;
+        }
+        else
+        {
+            patrolState = EnemyPatrol.MovingSeed7;
+        }
+    }
+
+    void AdvancePatrolSeedAndBeginDecision()
+    {
+        if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed1)
+        {
+            patrolState = EnemyPatrol.DecisionSeed3;
+        }
+        else if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed3)
+        {
+            patrolState = EnemyPatrol.DecisionSeed7;
+        }
+        else if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed7)
+        {
+            patrolState = EnemyPatrol.DecisionSeed6;
+        }
+        else if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed6)
+        {
+            patrolState = EnemyPatrol.DecisionSeed5;
+        }
+        else if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed5)
+        {
+            patrolState = EnemyPatrol.DecisionSeed2;
+        }
+        else if ((patrolState & EnemyPatrol.SeedMask) == EnemyPatrol.Seed2)
+        {
+            patrolState = EnemyPatrol.DecisionSeed4;
+        }
+        else
+        {
+            patrolState = EnemyPatrol.DecisionSeed1;
+        }
+    }
+
+    void AddSnow()
+    {
+        if (defeatSpin != EnemyFlight.Inactive && layers < Snow.FullLayers)
+        {
+            layers++;
+            thawTimer = Snow.ThawFrames;
+            velocityX = 0;
+            rollTick = 0;
+            obstacleJumpNext = false;
+            if (layers == Snow.FullLayers)
+            {
+                thawTimer = Snow.FullBallThawFrames;
+                velocityX = 0;
+                velocityY = 0;
+                defeatSpin = 0;
+            }
+        }
+    }
+
+    void HitByShot()
+    {
+        if (layers == Snow.FullLayers)
+        {
+            thawTimer = Snow.FullBallThawFrames;
+        }
+        else
+        {
+            AddSnow();
+        }
+    }
+
+    void Launch(bool launchRight)
+    {
+        if (launchRight)
+        {
+            velocityX = Motion.BallLaunchSpeed;
+            facingRight = true;
+        }
+        else
+        {
+            velocityX = -Motion.BallLaunchSpeed;
+            facingRight = false;
+        }
+        velocityY = 0;
+        defeatSpin = 0;
+        rollTick = 0;
+        obstacleJumpNext = false;
+    }
+
+    void Defeat()
+    {
+        thawTimer = 0;
+        defeatSpin = EnemyFlight.Inactive;
+        velocityX = 0;
+        velocityY = 0;
+        obstacleJumpNext = false;
+    }
+
+    void LaunchDefeated(i8 direction)
+    {
+        layers = 0;
+        thawTimer = 0;
+        if (direction > 0)
+        {
+            velocityX = EnemyFlight.LaunchVelocityX;
+            facingRight = true;
+        }
+        else
+        {
+            velocityX = -EnemyFlight.LaunchVelocityX;
+            facingRight = false;
+        }
+        velocityY = EnemyFlight.LaunchVelocityY;
+        support = Surface.Airborne;
+        defeatSpin = 1;
+        rollTick = 0;
+        obstacleJumpNext = false;
+    }
+
+    void BounceFromBall()
+    {
+        if (facingRight)
+        {
+            velocityX = -Motion.BallLaunchSpeed;
+            facingRight = false;
+        }
+        else
+        {
+            velocityX = Motion.BallLaunchSpeed;
+            facingRight = true;
+        }
+    }
+
+    void Thaw(bool thawFrame)
+    {
+        if (defeatSpin != EnemyFlight.Inactive && layers > 0 && velocityX == 0)
+        {
+            if (thawTimer > 0 && thawFrame)
+            {
+                thawTimer--;
+            }
+
+            if (thawTimer == 0)
+            {
+                layers--;
+                velocityX = 0;
+                velocityY = 0;
+                rollTick = 0;
+                if (layers > 0)
+                {
+                    thawTimer = Snow.ThawFrames;
+                }
+                else
+                {
+                    RearmPatrol();
+                    ResetObstacleJumpPhase();
+                }
+            }
+        }
+    }
+
+    void AdvanceSnowballAnimation()
+    {
+        rollTick++;
+        if (rollTick == SnowballAnimation.RollingCycleTicks)
+        {
+            rollTick = 0;
+        }
+    }
+}
+
+class ScratchState
+{
+    Pixel x;
+    Pixel y;
+}
+
+// A shot's flight is SubpixelShot8's, with its fields kept here: an element of the shots'
+// ActorSlots array cannot hold a nested aggregate yet.
+class ProjectileState : IPosition, IActor
+{
+    Pixel x;
+    Pixel y;
+    // Vertical sixteenths of a pixel not yet moved, within 0..15.
+    i16 verticalSubpixel;
+    i8 velocityX;
+    // Vertical speed in sixteenths of a pixel per frame; negative rises.
+    i8 velocitySubpixelY;
+    u8 age;
+    bool active;
+
+    pure bool IsActive() => active;
+    pure Pixel X() => x;
+    pure Pixel Y() => y;
+
+    // SubpixelShot8.Step: one frame of flight, then gravity sixteenths of a pixel more speed.
+    inline void Step(i8 gravity)
+    {
+        x += velocityX;
+        verticalSubpixel += velocitySubpixelY;
+        while (verticalSubpixel < 0)
+        {
+            y--;
+            verticalSubpixel += 16;
+        }
+        while (verticalSubpixel >= 16)
+        {
+            y++;
+            verticalSubpixel -= 16;
+        }
+        velocitySubpixelY += gravity;
+    }
+
+    // SubpixelShot8.CrossedFloor: a falling or level shot whose bottom crossed the tile top.
+    inline pure bool CrossedFloor(i16 previousBottom, i16 top) =>
+        velocitySubpixelY >= 0 && top >= 0 &&
+        previousBottom <= top && y + Arena.ShotSize >= top;
+
+    // Shown only while the whole shot is on screen, facing the way it flies.
+    void Draw(Pixel screenX, Pixel screenY)
+    {
+        if (screenX >= 0 && screenX <= Viewport.Width - Arena.ShotSize &&
+            screenY >= 0 && screenY <= Viewport.Height)
+        {
+            bool flipX = velocityX < 0;
+            Sprite.Draw(SnowShotSprite, screenX, screenY, 0, flipX, 0);
+        }
+    }
+
+    void ResetShot()
+    {
+        x = 0;
+        y = Stage.PixelHeight;
+        verticalSubpixel = 0;
+        velocityX = 0;
+        velocitySubpixelY = 0;
+        age = 0;
+        active = false;
+    }
+
+    void Fire(HeroState hero)
+    {
+        x = hero.facingRight ? hero.motion.x + Arena.CharacterSize : hero.motion.x - Arena.ShotSize;
+        y = hero.motion.y - 4;
+        verticalSubpixel = 0;
+        velocityX = hero.facingRight ? Snow.ShotSpeed : -Snow.ShotSpeed;
+        velocitySubpixelY = Snow.ShotLaunchVelocitySubpixelY;
+        age = 0;
+        active = true;
+    }
+}
+
+inline pure Pixel HorizontalPosition(this HeroState hero) => hero.motion.x;
+inline pure Pixel VerticalPosition(this HeroState hero) => hero.motion.y;
+inline pure Pixel HorizontalPosition(this EnemyState enemy) => enemy.x;
+inline pure Pixel VerticalPosition(this EnemyState enemy) => enemy.y;
+inline pure Pixel HorizontalPosition(this ProjectileState shot) => shot.x;
+inline pure Pixel VerticalPosition(this ProjectileState shot) => shot.y;
+inline pure bool IsGrounded(this EnemyState enemy) =>
+    enemy.support != Surface.Airborne;
+inline pure bool IsLaunched(this EnemyState enemy) =>
+    enemy.layers == Snow.FullLayers && enemy.velocityX != 0;
+inline pure bool IsRestingSnowball(this EnemyState enemy) =>
+    enemy.defeatSpin != EnemyFlight.Inactive &&
+    enemy.layers == Snow.FullLayers &&
+    enemy.velocityX == 0;
+
+class RoundState
+{
+    u8 lives;
+    u8 invulnerability;
+    RoundPhase phase;
+    u8 cadence;
+    u8 enemyWalkTick;
+
+    void StartPlaying()
+    {
+        PlayingPhase playing;
+        phase = playing;
+    }
+
+    void MarkClear()
+    {
+        ClearPhase clear;
+        phase = clear;
+    }
+
+    void MarkGameOver()
+    {
+        GameOverPhase gameOver;
+        phase = gameOver;
+    }
+
+    void RequestReset()
+    {
+        ResetPendingPhase resetPending;
+        phase = resetPending;
+    }
+
+    void ResetRoundState()
+    {
+        lives = Recovery.InitialLives;
+        invulnerability = 0;
+        StartPlaying();
+        cadence = 0;
+        enemyWalkTick = 0;
+    }
+
+    void AdvanceFrame()
+    {
+        cadence++;
+        if (cadence == FrameCadence.Period)
+        {
+            cadence = 0;
+        }
+        enemyWalkTick++;
+        if (enemyWalkTick == EnemyAnimation.WalkFrameTicks + EnemyAnimation.WalkFrameTicks)
+        {
+            enemyWalkTick = 0;
+        }
+        if (invulnerability > 0)
+        {
+            invulnerability--;
+        }
+    }
+}

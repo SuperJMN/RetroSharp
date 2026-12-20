@@ -1,0 +1,18 @@
+{
+  "targets": [
+    "gb",
+    "nes",
+    "sms"
+  ],
+  "outputs": {
+    "gb": "bin/managed-world.gb",
+    "nes": "bin/managed-world.nes",
+    "sms": "bin/managed-world.sms"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D"
+  ],
+  "sources": [
+    "src/main.rcs"
+  ]
+}

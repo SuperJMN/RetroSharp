@@ -1,0 +1,150 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "name": "world",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "tilecount": 13,
+ "columns": 13,
+ "image": "world.png",
+ "imagewidth": 208,
+ "imageheight": 16,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "grass"
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Bush"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Chest"
+    },
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "chest-open"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Heart"
+    },
+    {
+     "name": "collected",
+     "type": "string",
+     "value": "grass"
+    },
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Gem"
+    },
+    {
+     "name": "collected",
+     "type": "string",
+     "value": "grass"
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  }
+ ]
+}

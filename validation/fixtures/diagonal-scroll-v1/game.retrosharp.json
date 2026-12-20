@@ -1,0 +1,23 @@
+{
+  "targets": [
+    "gb",
+    "nes"
+  ],
+  "outputs": {
+    "gb": "bin/runner.gb",
+    "nes": "bin/runner.nes"
+  },
+  "rootNamespace": "Runner",
+  "sourceRoot": "src",
+  "namespaceMode": "physical",
+  "libraries": [
+    "RetroSharp.Portable2D"
+  ],
+  "sources": [
+    "src/level/constants.rcs",
+    "src/player/state.rcs",
+    "src/motion/state.rcs",
+    "src/frame/state.rcs",
+    "src/main.rcs"
+  ]
+}

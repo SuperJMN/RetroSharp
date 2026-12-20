@@ -1,0 +1,127 @@
+{
+ "columns": 8,
+ "image": "cellar.png",
+ "imageheight": 16,
+ "imagewidth": 128,
+ "margin": 0,
+ "name": "cellar",
+ "spacing": 0,
+ "tilecount": 8,
+ "tiledversion": "1.12.2",
+ "tileheight": 16,
+ "tilewidth": 16,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cellar-floor"
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Block"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Switch"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cellar-3"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cellar-5"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Coffer"
+    },
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cellar-7"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  }
+ ],
+ "type": "tileset",
+ "version": "1.10"
+}

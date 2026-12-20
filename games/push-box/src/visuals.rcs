@@ -1,0 +1,96 @@
+static class View
+{
+    const u8 CameraSpeed = 4;
+
+    // Each board cell is 16 pixels, two tiles. The board is centred where it fits the
+    // viewport and scrolls by its overflow where it does not.
+    const i16 BoardPixelsX = Board.Width * 16;
+    const i16 BoardPixelsY = Board.Height * 16;
+    const u8 OriginTileX = BoardPixelsX < Viewport.Width ? (Viewport.Width - BoardPixelsX) / 16 : 0;
+    const u8 OriginTileY = BoardPixelsY < Viewport.Height ? (Viewport.Height - BoardPixelsY) / 16 : 0;
+    const u8 CameraMaxX = BoardPixelsX > Viewport.Width ? BoardPixelsX - Viewport.Width : 0;
+    const u8 CameraMaxY = BoardPixelsY > Viewport.Height ? BoardPixelsY - Viewport.Height : 0;
+    // A board that fits never scrolls, so text printed beside it stays put.
+    const bool BoardFits = CameraMaxX == 0 && CameraMaxY == 0;
+    // LEVEL and its number, in the row above the board, from its left edge.
+    const u8 LevelX = OriginTileX;
+    const u8 LevelNumberX = OriginTileX + 6;
+    const u8 LevelY = OriginTileY - 1;
+}
+
+enum Tile
+{
+    Floor = 0,
+    Wall = 6,
+    Goal = 14,
+}
+
+enum StageFrame
+{
+    Wall = 0,
+    Box = 1,
+    Goal = 2,
+}
+
+enum HeroFrame
+{
+    Down = 0,
+    Left = 1,
+    Up = 2,
+}
+
+inline void DrawCell(
+    u8 cellX,
+    u8 cellY,
+    u8 tile,
+    u8 topRightOffset,
+    u8 bottomLeftOffset)
+{
+    u8 drawX = cellX;
+    drawX <<= 1;
+    drawX += View.OriginTileX;
+    u8 drawY = cellY;
+    drawY <<= 1;
+    drawY += View.OriginTileY;
+    u8 rightX = drawX + 1;
+    u8 bottomY = drawY + 1;
+    u8 topRight = tile;
+    u8 bottomLeft = tile;
+    u8 bottomRight = tile;
+    if (tile != Tile.Floor)
+    {
+        topRight += topRightOffset;
+        bottomLeft += bottomLeftOffset;
+        bottomRight += 3;
+    }
+
+    Tilemap.Set(drawX, drawY, tile);
+    Tilemap.Set(rightX, drawY, topRight);
+    Tilemap.Set(drawX, bottomY, bottomLeft);
+    Tilemap.Set(rightX, bottomY, bottomRight);
+}
+
+class ScreenPosition
+{
+    u8 x;
+    u8 y;
+
+    void Locate(
+        u8 cellX,
+        u8 cellY,
+        u8 cameraX,
+        u8 cameraY)
+    {
+        x = cellX;
+        x <<= 1;
+        x += View.OriginTileX;
+        x <<= 3;
+        x -= cameraX;
+
+        y = cellY;
+        y <<= 1;
+        y += View.OriginTileY;
+        y <<= 3;
+        y -= cameraY;
+    }
+}

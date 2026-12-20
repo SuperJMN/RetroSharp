@@ -1,0 +1,42 @@
+import RetroSharp.Portable2D;
+
+// A face that walks with Left and Right and blinks every eight frames, beside two still faces
+// that show each frame of the same asset.
+SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+
+void Main()
+{
+    Video.Init();
+    Video.Present();
+    i16 x = 40;
+    i16 y = 80;
+    u8 ticks = 0;
+    u8 blink = 0;
+    u8 frame = 0;
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        ticks = ticks + 1;
+        if (Input.IsDown(Button.Right))
+        {
+            x = x + 1;
+        }
+
+        if (Input.IsDown(Button.Left))
+        {
+            x = x - 1;
+        }
+
+        blink = blink + 1;
+        if (blink == 8)
+        {
+            blink = 0;
+            frame = 1 - frame;
+        }
+
+        Sprite.Draw(Hero, x, y, frame);
+        Sprite.Draw(Hero, 120, 40, 0);
+        Sprite.Draw(Hero, 160, 40, 1);
+    }
+}

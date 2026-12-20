@@ -1,0 +1,72 @@
+// Deterministic pseudo-random numbers over two bytes of game-owned state: the 16-bit xorshift
+// x ^= x << 7; x ^= x >> 9; x ^= x << 8, which visits every non-zero state once in 65,535 draws.
+// The same seed draws the same sequence on every target. Each call expands inline to byte shifts,
+// XORs and stores over the state, with no table or heap; Next(bound) adds one multiplication.
+//
+// inline stays on Random's methods because the compiler cannot infer its documented zero-RAM and
+// per-call cycle contract: even cold draws outside a loop must reserve no shared-body parameter or
+// result slots, and Next(literal bound) must fold its multiplication to shifts and adds instead of
+// sharing a runtime 16-bit multiplication loop.
+class Random
+{
+    // The high byte of the generator state. Seed and Mix set it; drawing reads it.
+    u8 high;
+    // The low byte of the generator state.
+    u8 low;
+
+    // Restarts the sequence. Zero selects the default sequence, as zeroed state never seeded does.
+    inline void Seed(u16 seed)
+    {
+        high = (u8)(seed >> 8);
+        low = (u8)seed;
+    }
+
+    // Folds a byte of entropy the game already has, such as a frame counter or the frame a button
+    // was pressed on, into both bytes of the state. The result stays deterministic for the same
+    // seed and the same mixed bytes.
+    inline void Mix(u8 entropy)
+    {
+        high ^= entropy;
+        low ^= entropy;
+    }
+
+    // Advances the state by one draw. The 16-bit shifts split into byte shifts: x << 7 moves the
+    // low bit of each byte into the top of the byte above it, x >> 9 is the high byte shifted
+    // once into the low byte, and x << 8 is the low byte XORed into the high one.
+    inline void Advance()
+    {
+        if ((high | low) == 0)
+        {
+            high = 0x2A;
+            low = 0x5D;
+        }
+
+        high ^= (high << 7) | (low >> 1);
+        low ^= low << 7;
+        low ^= high >> 1;
+        high ^= low;
+    }
+
+    // The next value in 1..65535 after one draw: the xorshift never reaches a zero state.
+    inline u16 NextWord()
+    {
+        Advance();
+        return (u16)high * 256 + low;
+    }
+
+    // The next value in 0..255 after one draw: the high byte of the state.
+    inline u8 NextByte()
+    {
+        Advance();
+        return high;
+    }
+
+    // A value in 0..bound (bound excluded); 0 when bound is 0. The draw is scaled rather than
+    // reduced modulo bound, so the values a byte cannot split evenly are spread across the range
+    // instead of piling up at its start, and a power-of-two bound is exact.
+    inline u8 Next(u8 bound)
+    {
+        Advance();
+        return (u8)(((u16)high * bound) >> 8);
+    }
+}

@@ -1,0 +1,123 @@
+// Enemy behaviors (walk, fly, patrol, shoot, chase) as pieces a game's own actor embeds as a field and
+// steps from its Update (ADR 0014, decision 6): an ActorSlots actor holds one and forwards X() and Y() to it.
+// Each piece is fixed state and a few inline statements per step, with no allocation and no hidden call.
+// None touches the scene, the camera or the sprites: tile contact, damage, defeat timing, animation and drawing
+// stay with the game. Positions are i16 world pixels; a speed is signed whole pixels per step, which the caller
+// passes on each step so that a constant costs no RAM. Hazard needs no piece: an actor that implements IHitBox
+// and holds a constant contact damage is one.
+
+// Walker: moves along X on every step.
+class WalkerMotion
+{
+    // World X of the actor, in pixels.
+    i16 x;
+    // World Y of the actor, in pixels; Step leaves it alone.
+    i16 y;
+
+    // Places the actor at (startX, startY) in world pixels.
+    void Reset(i16 startX, i16 startY)
+    {
+        x = startX;
+        y = startY;
+    }
+
+    // Moves speed pixels along X: right when positive, left when negative.
+    void Step(i8 speed)
+    {
+        x += speed;
+    }
+}
+
+// Flyer: moves along Y on every step.
+class FlyerMotion
+{
+    // World X of the actor, in pixels; Step leaves it alone.
+    i16 x;
+    // World Y of the actor, in pixels.
+    i16 y;
+
+    // Places the actor at (startX, startY) in world pixels.
+    void Reset(i16 startX, i16 startY)
+    {
+        x = startX;
+        y = startY;
+    }
+
+    // Moves speed pixels along Y: down when positive, up when negative.
+    void Step(i8 speed)
+    {
+        y += speed;
+    }
+}
+
+// Patrol: walks the way it faces and turns round after a fixed number of steps, so it paces back and forth
+// over speed * turnSteps pixels.
+class PatrolMotion
+{
+    // World X of the actor, in pixels.
+    i16 x;
+    // World Y of the actor, in pixels; Step leaves it alone.
+    i16 y;
+    // Steps taken since the last turn.
+    u8 steps;
+    // True while it walks left; it starts walking right.
+    bool facingLeft;
+
+    // Places the actor at (startX, startY) in world pixels, walking right with no steps counted.
+    void Reset(i16 startX, i16 startY)
+    {
+        x = startX;
+        y = startY;
+        steps = 0;
+        facingLeft = false;
+    }
+
+    // Moves speed pixels (0..127) the way it faces, then counts the step: on the turnSteps-th step since the
+    // last turn (1..255) it turns round, so the next step goes the other way.
+    void Step(i8 speed, u8 turnSteps)
+    {
+        if (facingLeft) { x -= speed; }
+        else { x += speed; }
+        steps++;
+        if (steps == turnSteps)
+        {
+            steps = 0;
+            facingLeft = !facingLeft;
+        }
+    }
+}
+
+// Chaser: walks the way it faces, and FaceToward turns it toward a target such as the player.
+class ChaserMotion
+{
+    // World X of the actor, in pixels.
+    i16 x;
+    // World Y of the actor, in pixels; Step leaves it alone.
+    i16 y;
+    // True while it walks left; it starts walking right.
+    bool facingLeft;
+
+    // Places the actor at (startX, startY) in world pixels, walking right.
+    void Reset(i16 startX, i16 startY)
+    {
+        x = startX;
+        y = startY;
+        facingLeft = false;
+    }
+
+    // Faces the world X targetX: left when it lies left of x, right when it lies right of x; a target at x
+    // keeps the facing, so a chaser standing on its target does not turn every step.
+    void FaceToward(i16 targetX)
+    {
+        if (targetX < x) { facingLeft = true; }
+        else if (targetX > x) { facingLeft = false; }
+    }
+
+    // Moves speed pixels (0..127) the way it faces. A speed above 1 can step past the target; the next
+    // FaceToward turns it back.
+    void Step(i8 speed)
+    {
+        if (facingLeft) { x -= speed; }
+        else { x += speed; }
+    }
+}

@@ -1,0 +1,73 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "actor-framework-sms-functional",
+  "sampleId": "actor-framework",
+  "target": "sms",
+  "warmUpFrames": 20,
+  "observationFrames": 401,
+  "inputs": [
+    {
+      "id": "move-right",
+      "startFrame": 21,
+      "durationFrames": 200,
+      "buttons": [
+        "right"
+      ],
+      "responseSignal": "sourceCameraX"
+    },
+    {
+      "id": "reverse-left",
+      "startFrame": 221,
+      "durationFrames": 201,
+      "buttons": [
+        "left"
+      ],
+      "responseSignal": "sourceCameraX"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "returned-after-reverse",
+      "frame": 421,
+      "expectedSignals": {
+        "sourceCameraX": 0,
+        "visibleCameraX": 0,
+        "poolCapacity": 2,
+        "crawlerRestored": 1,
+        "crawlerImmediateRespawn": 0,
+        "crawlerPaced": 1,
+        "enemiesOnGround": 1,
+        "batDefeated": 1,
+        "batRetainedAtMargin": 1,
+        "batDroppedOutsideMargin": 1,
+        "drakeDisabled": 1,
+        "activeBatCount": 0,
+        "activeDrakeCount": 0
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank, where Camera.Apply streams the edge column the step brings into view and the frame wait uploads the SAT shadow the previous loop drew; the fixed-pool activation, simulation and draw continue once per frame without unsafe writes, and the explicitly disabled spawn is never drawn.",
+    "productionTraceRationale": "The exact actors.sms crosses the 256-pixel activation window with i16 world positions, retains actors through the 16-pixel margin, rearms a live spawn only after its authored origin leaves, restores its Tiled fields on return, and keeps defeated or disabled spawns consumed. actor.png has one frame, so the defeated Bat's frame 1 draws nothing on the Master System."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumInputToStateFrames": 1,
+    "maximumRequestToResidentFrames": 1,
+    "maximumRequestToVisibleFrames": 1
+  }
+}

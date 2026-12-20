@@ -1,0 +1,16 @@
+{
+  "targets": [
+    "gb",
+    "nes"
+  ],
+  "outputs": {
+    "gb": "bin/transitions.gb",
+    "nes": "bin/transitions.nes"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D"
+  ],
+  "sources": [
+    "main.rcs"
+  ]
+}

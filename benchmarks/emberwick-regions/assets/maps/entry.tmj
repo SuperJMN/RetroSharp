@@ -1,0 +1,550 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "width": 14,
+ "height": 12,
+ "tilewidth": 16,
+ "tileheight": 16,
+ "nextlayerid": 6,
+ "nextobjectid": 400,
+ "properties": [
+  {
+   "name": "retrosharpStreamY",
+   "type": "int",
+   "value": 0
+  }
+ ],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "source": "../tilesets/cave.tsj"
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "scene",
+   "type": "tilelayer",
+   "width": 14,
+   "height": 12,
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "data": [
+    10,
+    2,
+    2,
+    2,
+    2,
+    2,
+    5,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    11,
+    8,
+    1,
+    1,
+    1,
+    1,
+    4,
+    1,
+    4,
+    1,
+    1,
+    1,
+    1,
+    1,
+    9,
+    8,
+    4,
+    4,
+    1,
+    1,
+    4,
+    6,
+    4,
+    1,
+    1,
+    1,
+    4,
+    4,
+    9,
+    14,
+    1,
+    6,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    6,
+    1,
+    15,
+    8,
+    4,
+    4,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    4,
+    4,
+    9,
+    8,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    9,
+    8,
+    1,
+    1,
+    1,
+    4,
+    1,
+    1,
+    1,
+    1,
+    4,
+    1,
+    4,
+    4,
+    9,
+    14,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    6,
+    1,
+    15,
+    8,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    4,
+    4,
+    9,
+    8,
+    1,
+    1,
+    6,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    6,
+    1,
+    1,
+    9,
+    8,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    9,
+    12,
+    7,
+    7,
+    7,
+    7,
+    7,
+    3,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    13
+   ]
+  },
+  {
+   "id": 2,
+   "name": "triggers",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 1,
+     "name": "",
+     "type": "Door",
+     "x": 101,
+     "y": 181,
+     "width": 6,
+     "height": 6,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "world/from-cave"
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "",
+     "type": "Door",
+     "x": 5,
+     "y": 117,
+     "width": 6,
+     "height": 6,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "west_hall/from-entry"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "",
+     "type": "Door",
+     "x": 5,
+     "y": 53,
+     "width": 6,
+     "height": 6,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "vault/from-entry"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "",
+     "type": "Door",
+     "x": 213,
+     "y": 117,
+     "width": 6,
+     "height": 6,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "hall/from-entry"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "",
+     "type": "Door",
+     "x": 213,
+     "y": 53,
+     "width": 6,
+     "height": 6,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "chasm/from-entry"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "",
+     "type": "Door",
+     "x": 101,
+     "y": 5,
+     "width": 6,
+     "height": 6,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "lair/from-entry"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "places",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 100,
+     "name": "from-world",
+     "x": 96,
+     "y": 144,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 101,
+     "name": "from-west",
+     "x": 32,
+     "y": 112,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 102,
+     "name": "from-vault",
+     "x": 16,
+     "y": 48,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 103,
+     "name": "from-hall",
+     "x": 192,
+     "y": 112,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 104,
+     "name": "from-chasm",
+     "x": 192,
+     "y": 48,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 105,
+     "name": "from-lair",
+     "x": 96,
+     "y": 16,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "foes",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 200,
+     "name": "",
+     "type": "Walker",
+     "x": 112,
+     "y": 160,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "speed",
+       "type": "int",
+       "value": 1
+      },
+      {
+       "name": "style",
+       "type": "int",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "id": 201,
+     "name": "",
+     "type": "Walker",
+     "x": 48,
+     "y": 160,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "speed",
+       "type": "int",
+       "value": -1
+      },
+      {
+       "name": "style",
+       "type": "int",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "id": 202,
+     "name": "",
+     "type": "Flyer",
+     "x": 112,
+     "y": 48,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "style",
+       "type": "int",
+       "value": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "name": "pickups",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 300,
+     "name": "",
+     "type": "Pickup",
+     "x": 68,
+     "y": 144,
+     "width": 8,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "item",
+       "type": "int",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "id": 301,
+     "name": "",
+     "type": "Pickup",
+     "x": 132,
+     "y": 144,
+     "width": 8,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "item",
+       "type": "int",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "id": 302,
+     "name": "",
+     "type": "Pickup",
+     "x": 68,
+     "y": 36,
+     "width": 8,
+     "height": 8,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "item",
+       "type": "int",
+       "value": 3
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

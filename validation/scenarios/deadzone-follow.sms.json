@@ -1,0 +1,61 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "deadzone-follow-sms-functional",
+  "sampleId": "deadzone-follow",
+  "target": "sms",
+  "warmUpFrames": 20,
+  "observationFrames": 400,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "forward-deadzone-follow",
+      "frame": 160,
+      "expectedSignals": {
+        "user4": 1,
+        "user5": 1
+      },
+      "frameTolerance": 1
+    },
+    {
+      "id": "reversed-deadzone-follow",
+      "frame": 240,
+      "expectedSignals": {
+        "user4": 255,
+        "user5": 255
+      },
+      "frameTolerance": 1
+    },
+    {
+      "id": "returning-through-chunks",
+      "frame": 400,
+      "expectedSignals": {
+        "user4": 1,
+        "user5": 1
+      },
+      "frameTolerance": 1
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": true,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank; Camera.Apply writes the edge column and row the camera step brings into view in VBlank, before the active display starts.",
+    "productionTraceRationale": "The exact production ROM loads the 64x60 Tiled scene through the raw Scene.Load route; the source's dead zone moves the camera at most one pixel per axis per tick, so each frame streams at most one edge column and row in VBlank."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 1,
+    "maximumRequestToVisibleFrames": 1
+  }
+}

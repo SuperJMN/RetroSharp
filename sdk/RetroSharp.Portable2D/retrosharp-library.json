@@ -1,0 +1,40 @@
+{
+  "import": "RetroSharp.Portable2D",
+  "rootNamespace": "RetroSharp.Portable2D",
+  "sourceRoot": "src",
+  "namespaceMode": "physical",
+  "targets": [ "gb", "nes", "sms", "gg" ],
+  "requirementEffects": [
+    { "intrinsicId": "RetroSharp.Portable2D.WorldTileFlagsAt", "kind": "immutableAffinity", "bindings": [] },
+    { "intrinsicId": "RetroSharp.Portable2D.MusicPlay", "kind": "persistentStart", "channel": "music", "bindings": [ { "parameter": "theme", "resourceId": "music_asset" } ] },
+    { "intrinsicId": "RetroSharp.Portable2D.MusicStop", "kind": "persistentStop", "channel": "music", "bindings": [] },
+    { "intrinsicId": "RetroSharp.Portable2D.SfxPlay", "kind": "persistentStart", "channel": "sfx.active", "bindings": [ { "parameter": "sound", "resourceId": "sfx_asset" } ] },
+    { "intrinsicId": "RetroSharp.Portable2D.SfxStop", "kind": "persistentStop", "channel": "sfx.active", "bindings": [] },
+    { "intrinsicId": "RetroSharp.Portable2D.WorldBeginActivate", "kind": "persistentStart", "channel": "world", "bindings": [ { "parameter": "scene", "resourceId": "world_load" } ] },
+    { "intrinsicId": "RetroSharp.Portable2D.WorldAdvanceActivation", "kind": "persistentAdvance", "channel": "world", "bindings": [] },
+    { "intrinsicId": "RetroSharp.Portable2D.WorldIsActive", "kind": "persistentActive", "channel": "world", "bindings": [ { "parameter": "scene", "resourceId": "world_load" } ] }
+  ],
+  "sources": [
+    "src/runtime.rcs",
+    "src/input.rcs",
+    "src/camera.rcs",
+    "src/follow.rcs",
+    "src/scene.rcs",
+    "src/music.rcs",
+    "src/sfx.rcs",
+    "src/font.rcs",
+    "src/text.rcs",
+    "src/palette.rcs",
+    "src/animation.rcs",
+    "src/background_animation.rcs",
+    "src/actor-slots.rcs",
+    "src/actor-spawns.rcs",
+    "src/triggers.rcs",
+    "src/tilemap.rcs",
+    "src/hud.rcs",
+    "src/random.rcs",
+    "src/screen.rcs",
+    "src/save.rcs",
+    "src/game.rcs"
+  ]
+}

@@ -1,0 +1,37 @@
+<!-- Template generated code from Antlr4BuildTasks.Template v 8.17 -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+    <!-- Reads a file only through RetroSharp.Core.InputFiles (Directory.Build.targets). -->
+    <ReadsThroughInputFiles>true</ReadsThroughInputFiles>
+		<TargetFramework>net10.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<IsPackable>false</IsPackable>
+		<!-- Force local obj directory to avoid inherited cross-repo IntermediateOutputPath issues -->
+		<BaseIntermediateOutputPath>obj/</BaseIntermediateOutputPath>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Antlr4 Include="RetroSharp.g4">
+			<Package>RetroSharp.Parser.Antlr</Package>
+		</Antlr4>
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Antlr4.Runtime.Standard" />
+		<PackageReference Include="Antlr4BuildTasks" PrivateAssets="all" />
+		<PackageReference Include="CSharpFunctionalExtensions" />
+		<PackageReference Include="Zafiro.Core" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <ProjectReference Include="..\RetroSharp.Core\RetroSharp.Core.csproj" />
+	</ItemGroup>
+
+
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+		<NoWarn>3021;1701;1702</NoWarn>
+	</PropertyGroup>
+
+</Project>

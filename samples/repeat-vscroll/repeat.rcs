@@ -1,0 +1,59 @@
+import RetroSharp.Portable2D;
+
+SpriteAsset ShipSprite = Sprite.Asset("assets/sprites/ship.png");
+
+// An 80-pixel strip that repeats vertically: the camera climbs one pixel per frame forever, and
+// the ship, drawn in world space at a fixed screen height, flips while it is over a rock.
+static class Strip
+{
+    const i16 Width = 8;
+    const i16 StreamY = 0;
+    const i16 Height = 10;
+}
+
+static class Ship
+{
+    const i16 WorldX = 24;
+    const i16 ScreenY = 72;
+    const i16 Size = 8;
+}
+
+void Main()
+{
+    Video.Init();
+
+    Scene.Column(0, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2);
+    Scene.Column(1, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4);
+    Scene.Column(2, 1, 2, 3, 5, 1, 2, 3, 4, 1, 2);
+    Scene.Column(3, 3, 4, 1, 5, 3, 4, 1, 2, 3, 4);
+    Scene.Column(4, 1, 2, 3, 5, 1, 2, 3, 4, 1, 2);
+    Scene.Column(5, 3, 4, 1, 2, 3, 4, 1, 5, 3, 4);
+    Scene.Column(6, 1, 2, 3, 4, 1, 2, 3, 5, 1, 2);
+    Scene.Column(7, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4);
+    Scene.Flags(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    Scene.Flags(1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    Scene.Flags(2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+    Scene.Flags(3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+    Scene.Flags(4, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+    Scene.Flags(5, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0);
+    Scene.Flags(6, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0);
+    Scene.Flags(7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    Scene.Map(Strip.Width, Strip.StreamY, Strip.Height);
+    Scene.RepeatVertically();
+
+    i16 cameraY = 0;
+    bool overRock = false;
+
+    while (true)
+    {
+        Camera.SetY(cameraY);
+        Video.WaitVBlank();
+        Camera.Apply();
+
+        i16 shipY = cameraY + Ship.ScreenY;
+        overRock = Camera.AabbOverlaps(Ship.WorldX - Camera.X(), shipY, Ship.Size, Ship.Size, CollisionFlag.Solid);
+        Sprite.DrawWorld(ShipSprite, Ship.WorldX, shipY, 0, overRock);
+
+        cameraY -= 1;
+    }
+}

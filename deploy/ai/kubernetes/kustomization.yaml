@@ -1,0 +1,15 @@
+# The RetroSharp.AI service (docs/AIKubernetes.md): kubectl apply -k deploy/ai/kubernetes
+# Each console's brain is a file of its own, applied with kubectl apply -f: companion-claude-code.yaml or
+# companion-api-key.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: retrosharp-ai
+resources:
+  - namespace.yaml
+  - build.yaml
+  - service.yaml
+# The service's configuration file, its consoles among it: applied again after an edit, it restarts the service on it.
+configMapGenerator:
+  - name: retrosharp-ai-config
+    files:
+      - service.json

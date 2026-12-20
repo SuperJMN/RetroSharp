@@ -1,0 +1,29 @@
+using RunnerLift.Level;
+using RunnerLift.Motion;
+using RunnerLift.Player;
+
+class FrameState
+{
+    RespawnMotion respawn;
+
+    inline void ResolveFall(PlayerState player, ref HorizontalMotion motion)
+    {
+        respawn.BeginIfFallen(player.vertical.grounded, player.vertical.y,
+            Player.FallResetY, ref motion);
+    }
+
+    inline pure bool IsRespawning() => respawn.IsActive();
+
+    void AdvanceRespawn(ref PlayerState player)
+    {
+        player.x = respawn.Approach(player.x, Player.StartX, 2);
+        player.vertical.y = respawn.Approach(player.vertical.y, Player.StartY, 2);
+        respawn.Advance(player.x, player.vertical.y,
+            Player.StartX, Player.StartY, 4);
+        if (!respawn.IsActive())
+        {
+            player.displayFrame = 0;
+            player.vertical.Land(Player.StartY);
+        }
+    }
+}

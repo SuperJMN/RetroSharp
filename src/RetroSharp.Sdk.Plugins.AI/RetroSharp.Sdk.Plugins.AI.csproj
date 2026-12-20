@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable Condition="'$(BuildingSolutionFile)' == 'true'">false</IsPackable>
+    <PackageId>RetroSharp.AI</PackageId>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- ADR 0002: the plugin is loaded explicitly, never exposed as a C# compile asset. -->
+    <NoWarn>$(NoWarn);NU5100</NoWarn>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <Authors>SuperJMN</Authors>
+    <Description>Declarative zero-hidden-cost AI SDK plugin for RetroSharp</Description>
+    <PackageTags>compiler;8bit;gameboy;nes;mastersystem;retro;csharp;sdk;ai;mcp</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\sdk\RetroSharp.AI\README.md" Pack="true" PackagePath="\" />
+    <None Include="$(IntermediateOutputPath)retrosharp-package.json" Pack="true" PackagePath="/" />
+    <None Include="..\..\sdk\RetroSharp.AI\retrosharp-library.json" Pack="true" PackagePath="retrosharp/" />
+    <None Include="..\..\sdk\RetroSharp.AI\src\**\*.rcs" Pack="true" PackagePath="retrosharp/src/%(RecursiveDir)" />
+    <None Include="$(TargetPath)" Pack="true" PackagePath="plugin/net10.0/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugin.Abstractions\RetroSharp.Sdk.Plugin.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>RetroSharpProductVersion</_Parameter1>
+      <_Parameter2>$(Version)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <Target Name="StampAIPackageDescriptor" BeforeTargets="_GetPackageFiles">
+    <Error Condition="'$(Version)' == ''" Text="A release Version is required to pack RetroSharp.AI." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)retrosharp-package.json"
+                      Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/retrosharp-package.json').Replace('&quot;version&quot;: &quot;0.1.0&quot;', '&quot;version&quot;: &quot;$(Version)&quot;'))"
+                      Overwrite="true" />
+  </Target>
+
+  <!-- Stage the standard local sdk-plugin package layout under $(OutputPath)package/ for local CLI builds. -->
+  <Target Name="StageLocalPackage" AfterTargets="Build">
+    <ItemGroup>
+      <_AILibraryFiles Include="..\..\sdk\RetroSharp.AI\retrosharp-library.json" />
+      <_AILibrarySources Include="..\..\sdk\RetroSharp.AI\src\**\*.rcs" />
+    </ItemGroup>
+    <Copy SourceFiles="retrosharp-package.json" DestinationFiles="$(OutputPath)package\retrosharp-package.json" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(OutputPath)package\plugin\net10.0\$(TargetFileName)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_AILibraryFiles)" DestinationFolder="$(OutputPath)package\retrosharp" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_AILibrarySources)" DestinationFiles="@(_AILibrarySources->'$(OutputPath)package\retrosharp\src\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

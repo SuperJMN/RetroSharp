@@ -1,0 +1,207 @@
+// Plugin intrinsic behind Camera.Init; call that instead.
+[intrinsic("RetroSharp.Portable2D.CameraInit")]
+extern void portable2d_camera_init(i16 mapWidth, i16 streamY, i16 streamHeight);
+
+// Plugin intrinsic behind Camera.SetPosition, Camera.SetX, Camera.SetY and the follow; call those instead. axes names
+// the axes the call sets, as a constant: 1 X, 2 Y, 3 both. within, a constant of the same form or 0 for none, names
+// those on which the call never asks for a position outside the active scene, as the follow does: over a scene no
+// larger than the playfield on such an axis the camera stays at its start (#3654).
+[intrinsic("RetroSharp.Portable2D.CameraSetPosition")]
+extern void portable2d_camera_set_position(i16 x, i16 y, i16 axes, i16 within);
+
+// Plugin intrinsic behind Camera.Apply; call that instead.
+[intrinsic("RetroSharp.Portable2D.CameraApply")]
+extern void portable2d_camera_apply();
+
+// Plugin intrinsic behind Camera.X and Sprite.DrawWorld: the camera's left edge in the active world's pixels; call
+// those instead.
+[intrinsic("RetroSharp.Portable2D.CameraX")]
+extern i16 portable2d_camera_x();
+
+// Plugin intrinsic behind Camera.Y and Sprite.DrawWorld: the camera's top edge in the active world's pixels; call
+// those instead.
+[intrinsic("RetroSharp.Portable2D.CameraY")]
+extern i16 portable2d_camera_y();
+
+// Target intrinsic behind Camera.AabbTiles and Camera.AabbOverlaps; call those instead.
+[intrinsic("RetroSharp.Portable2D.CameraAabbTiles")]
+pure extern u8 portable2d_camera_aabb_tiles(i16 screenX, i16 worldY, i16 width, i16 height, i16 flags);
+
+// Target intrinsic behind Camera.AabbHitTop; call that instead.
+[intrinsic("RetroSharp.Portable2D.CameraAabbHitTop")]
+pure extern i16 portable2d_camera_aabb_hit_top(i16 screenX, i16 worldY, i16 width, i16 height, i16 flags);
+
+// The view of the scene on screen: where it is, how it scrolls, and collision queries relative to it.
+class Camera
+{
+    // Sets up the camera over the active scene as a band: mapWidth columns of 8 pixels, and streamHeight
+    // rows starting at background row streamY, and puts it back at its start: the scene's origin, or left of it
+    // over a scene narrower than the screen, which shows centred (#3524). A program that never
+    // calls it has the camera over the whole scene, as far as the target holds it, so call it only to name a
+    // shorter band, or to start the camera over again. Over a scene that repeats vertically the camera shows
+    // every row from the top, whatever streamY and streamHeight name.
+    static void Init(i16 mapWidth, i16 streamY, i16 streamHeight)
+    {
+        portable2d_camera_init(mapWidth, streamY, streamHeight);
+        if (__rs_follow_PlacedStart()) { __rs_follow_Camera.ClearStage(); }
+    }
+
+    // Requests the camera's top-left corner at world pixel x, y, whether they are written or computed.
+    // Camera.Apply moves the screen there at the next frame boundary; a scene that repeats vertically
+    // takes the shorter way round. While a target is followed it pauses following and the camera
+    // approaches x, y; before Camera.Follow (with no Camera.Init after it and no scene activation) it
+    // places the camera there unseen before the first picture, and the follow then walks from there to
+    // its target while the game runs.
+    static void SetPosition(i16 x, i16 y)
+    {
+        // The condition over a field stands under the constant that selects it, so a program that cannot
+        // pause following keeps no flags for it, and each arm reads x and y once, as the call passes them.
+        if (__rs_follow_Positioned() && __rs_follow_Camera.flags < 0) { __rs_follow_Camera.Place(x, y); }
+        else if (__rs_follow_PlacedStart()) { __rs_follow_Camera.Stage(x, y); }
+        else { portable2d_camera_set_position(x, y, 3, 0); }
+    }
+
+    // Requests the camera's left edge at world pixel x, as Camera.SetPosition does, and leaves its Y where
+    // it is: at its start over a scene no call scrolls vertically.
+    static void SetX(i16 x)
+    {
+        if (__rs_follow_Positioned() && __rs_follow_Camera.flags < 0) { __rs_follow_Camera.PlaceX(x); }
+        else if (__rs_follow_PlacedStart()) { __rs_follow_Camera.StageX(x); }
+        else { portable2d_camera_set_position(x, 0, 1, 0); }
+    }
+
+    // Requests the camera's top edge at world pixel y, as Camera.SetPosition does, and leaves its X where
+    // it is: at its start over a scene no call scrolls horizontally, centred over one narrower than the
+    // screen.
+    static void SetY(i16 y)
+    {
+        if (__rs_follow_Positioned() && __rs_follow_Camera.flags < 0) { __rs_follow_Camera.PlaceY(y); }
+        else if (__rs_follow_PlacedStart()) { __rs_follow_Camera.StageY(y); }
+        else { portable2d_camera_set_position(0, y, 2, 0); }
+    }
+
+    // Follows target, a field of the game that Game.Run runs, conforming to ICameraTarget: from the
+    // next frame the camera keeps it in view within the scene's bounds, under the policy the calls
+    // below set. Register it once, as a statement of the game's Start.
+    static void Follow<T>(T target) where T : ICameraTarget
+    {
+        __rs_follow_Camera.Register(target);
+    }
+
+    // The camera's left edge in world pixels: the followed camera's, or the native camera's without
+    // Camera.Follow, its start while no call sets it: 0, or negative over a scene narrower than the
+    // screen, which shows centred under Camera.Follow or any Master System and Game Gear camera (#3524, #3604).
+    static i16 X() { return __rs_follow_X(); }
+    // The camera's top edge in world pixels, as Camera.X gives the left one.
+    static i16 Y() { return __rs_follow_Y(); }
+
+    // A world pixel column's position on screen.
+    static i16 ScreenX(i16 worldX) { return worldX - Camera.X(); }
+    // A world pixel row's position on screen.
+    static i16 ScreenY(i16 worldY) { return worldY - Camera.Y(); }
+
+    // Pauses following: the camera stays where it is until Camera.ResumeFollow.
+    static void StopFollow() { if (__rs_follow_Follows()) { __rs_follow_Camera.Pause(); } }
+
+    // Resumes following the registered target.
+    static void ResumeFollow() { if (__rs_follow_Follows()) { __rs_follow_Camera.direction = 17; } }
+
+    // The follow policy. Calls that are unconditional statements of Start, with constant arguments,
+    // at most four, are a static policy the build folds into constants; any other call keeps the
+    // policy in fields and applies it when it runs. Each call replaces what it sets of the policy.
+
+    // Leads the target by up to horizontal and vertical pixels (0..a quarter of the viewport) in the
+    // direction it moves, with the default dead zone.
+    static void SetLookahead(i16 horizontal, i16 vertical)
+    {
+        if (__rs_follow_DynamicPolicy())
+        {
+            __rs_follow_Camera.leadX = (i8)__rs_follow_Camera.LookaheadLead(horizontal, Viewport.Width);
+            __rs_follow_Camera.leadY = (i8)__rs_follow_Camera.LookaheadLead(vertical, Viewport.Height);
+            __rs_follow_Camera.thresholdX = (i8)(Viewport.Width / 4);
+            __rs_follow_Camera.thresholdY = (i8)(Viewport.Height / 4);
+            __rs_follow_Camera.ClearPolicy();
+            __rs_follow_Camera.UpdateDirectional();
+        }
+    }
+
+    // Leads the target by horizontalLead and verticalLead pixels, turning once it comes back by the
+    // thresholds (1..127), or keeps an axis centered on it.
+    static void SetFollowProfile(i16 horizontalLead, i16 verticalLead,
+        i16 horizontalThreshold, i16 verticalThreshold, bool centerHorizontal, bool centerVertical)
+    {
+        if (__rs_follow_DynamicPolicy())
+        {
+            __rs_follow_Camera.leadX = (i8)__rs_follow_Camera.ProfileLead(horizontalLead, Viewport.Width);
+            __rs_follow_Camera.leadY = (i8)__rs_follow_Camera.ProfileLead(verticalLead, Viewport.Height);
+            __rs_follow_Camera.thresholdX = (i8)__rs_follow_Camera.ProfileThreshold(horizontalThreshold);
+            __rs_follow_Camera.thresholdY = (i8)__rs_follow_Camera.ProfileThreshold(verticalThreshold);
+            __rs_follow_Camera.ClearPolicy();
+            if (centerHorizontal) { __rs_follow_Camera.centerX = 1; }
+            if (centerVertical) { __rs_follow_Camera.centerY = 1; }
+            __rs_follow_Camera.UpdateDirectional();
+        }
+    }
+
+    // Keeps the target between screen columns left and right and rows top and bottom.
+    static void SetFollowWindow(i16 left, i16 right, i16 top, i16 bottom)
+    {
+        if (__rs_follow_DynamicPolicy()) { __rs_follow_Camera.Window(left, right, top, bottom, true, true); }
+    }
+
+    // Keeps the target between screen columns left and right.
+    static void SetFollowWindowX(i16 left, i16 right)
+    {
+        if (__rs_follow_DynamicPolicy()) { __rs_follow_Camera.Window(left, right, 0, 0, true, false); }
+    }
+
+    // Keeps the target between screen rows top and bottom.
+    static void SetFollowWindowY(i16 top, i16 bottom)
+    {
+        if (__rs_follow_DynamicPolicy()) { __rs_follow_Camera.Window(0, 0, top, bottom, false, true); }
+    }
+
+    // Keeps the camera on the bottom of the scene while enabled, whatever the target does vertically.
+    static void SetFollowBottomLock(bool enabled)
+    {
+        if (__rs_follow_DynamicPolicy()) { __rs_follow_Camera.bottomLock = enabled ? 1 : 0; }
+    }
+
+    // Commits the requested camera position at the frame boundary: call it right after Video.WaitVBlank.
+    // The target scrolls the screen and streams in the tiles it uncovers.
+    static void Apply()
+    {
+        portable2d_camera_apply();
+    }
+
+    // Maximum camera Y (in pixels) the scene can scroll to on this target without exposing area
+    // below the map: worldHeight - screenHeight, clamped to >= 0. Folds to a per-target constant
+    // (e.g. 0 when the scene exactly fills the screen), so callers can clamp their own camera Y and
+    // keep sprite/background alignment consistent.
+    static u8 VerticalScrollMax()
+    {
+        return portable2d_camera_vertical_scroll_max();
+    }
+
+    // 1 when the box overlaps a tile with any of flags, otherwise 0: the u8 form of
+    // Camera.AabbOverlaps, kept for existing code. Takes the box as Camera.AabbOverlaps does.
+    static u8 AabbTiles(i16 screenX, i16 worldY, i16 width, i16 height, i16 flags)
+    {
+        return portable2d_camera_aabb_tiles(screenX, worldY, width, height, flags);
+    }
+
+    // True when the camera-relative box overlaps a tile with any of the requested flags.
+    // screenX is relative to the camera's left edge, negative left of it, and worldY is a world pixel; width and
+    // height are pixels, 0..255. flags selects tile flags to match, CollisionFlag members combined with |.
+    static bool AabbOverlaps(i16 screenX, i16 worldY, i16 width, i16 height, i16 flags)
+    {
+        return portable2d_camera_aabb_tiles(screenX, worldY, width, height, flags) != 0;
+    }
+
+    // The world Y of the top of the highest tile row under the box that has any of flags: a multiple of 8
+    // in 0..32760, or -1 when no tile matches. Takes the box as Camera.AabbOverlaps does.
+    static i16 AabbHitTop(i16 screenX, i16 worldY, i16 width, i16 height, i16 flags)
+    {
+        return portable2d_camera_aabb_hit_top(screenX, worldY, width, height, flags);
+    }
+}

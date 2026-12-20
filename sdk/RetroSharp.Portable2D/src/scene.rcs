@@ -1,0 +1,487 @@
+// Target intrinsic behind Scene.TileFlagsAt; call that instead.
+[target("gb")]
+[intrinsic("RetroSharp.Portable2D.WorldTileFlagsAt")]
+pure extern u8 portable2d_world_tile_flags_at(i16 x, i16 y);
+
+// Target intrinsic behind Scene.TileKindAt and TileTouch.Next; call those instead. Over the box of 8x8 tiles whose
+// first tile lies under world pixel x, y, columns by rows tiles, it answers in the high byte which of the box's first
+// eight rows may hold a tile with a kind, bit 0 for the first, and in the low byte the first of its columns, 0 for the
+// box's first, from which a tile of those rows may hold one (#4773); or, for a box of one tile, that tile's kind in the
+// low byte, and nothing in the high one.
+[intrinsic("RetroSharp.Portable2D.WorldTileKindScan")]
+pure extern i16 portable2d_world_tile_kind_scan(i16 x, i16 y, u8 columns, u8 rows);
+
+// Target intrinsic behind Scene.Collect; call that instead.
+[intrinsic("RetroSharp.Portable2D.WorldCollect")]
+extern u8 portable2d_world_collect(i16 x, i16 y, i16 width, i16 height, i16 kind);
+
+// Target intrinsic behind Scene.SetTile; call that instead.
+[intrinsic("RetroSharp.Portable2D.WorldSetTile")]
+extern u8 portable2d_world_set_tile(i16 x, i16 y, i16 tile);
+
+// The change the active scene's change list holds for the cell under world pixel x, y: its tile number plus 1, or 0
+// when the cell has none or lies outside the active scene. Used by the scenes' memory (#4074).
+[intrinsic("RetroSharp.Portable2D.WorldTileChange")]
+pure extern u8 portable2d_world_tile_change(i16 x, i16 y);
+
+// The target's hardware work: every cell write it has queued for the next vertical blank, written now. Only while a
+// commit holds the display off, as the scenes' memory calls it to draw a remembered cell at once (#3329).
+[intrinsic("vblank_cell_flush")]
+extern void portable2d_cell_flush();
+
+// The scenes' memory (#3329, #3480, #4074), which the game analyzer's memory document implements for a program whose
+// scenes hold remembered cells (Portable2DMemory); these defaults are a program's without one. A scene request, before
+// which the document records the active scene's remembered cells from the change list and collectible bits and holds
+// the display for the commit's restore.
+[extension] void __rs_scene_Hold() { }
+
+// The scenes' memory: Scene.AdvanceActivation's step, after whose commit the document restores the scene's remembered
+// cells in a program that runs its own loop.
+[extension] bool __rs_scene_Advance() { return portable2d_world_advance_activation(); }
+
+// The scenes' memory: Scene.Forget, which the document makes forget every remembered cell.
+[extension] void __rs_scene_Forget() { }
+
+// Target intrinsic behind Scene.AabbTiles; call that instead.
+[intrinsic("RetroSharp.Portable2D.WorldAabbTiles")]
+pure extern u8 portable2d_world_aabb_tiles(i16 x, i16 y, i16 width, i16 height, i16 flags);
+
+// Target intrinsic behind Scene.AabbHitTop; call that instead.
+[intrinsic("RetroSharp.Portable2D.WorldAabbHitTop")]
+pure extern i16 portable2d_world_aabb_hit_top(i16 x, i16 y, i16 width, i16 height, i16 flags);
+
+// Target intrinsic behind Scene.BeginActivate and Scene.Activate; call those instead.
+[intrinsic("RetroSharp.Portable2D.WorldBeginActivate")]
+extern void portable2d_world_begin_activate(i16 scene);
+
+// Target intrinsic behind Scene.AdvanceActivation; call that instead.
+[intrinsic("RetroSharp.Portable2D.WorldAdvanceActivation")]
+extern bool portable2d_world_advance_activation();
+
+// Target intrinsic behind Scene.IsActive; call that instead.
+[intrinsic("RetroSharp.Portable2D.WorldIsActive")]
+pure extern bool portable2d_world_is_active(i16 scene);
+
+// The active scene's width in pixels, behind Scene.Width: the game analyzer writes it from the declared scenes' maps
+// (Portable2DScenes), a literal when every scene is as wide, else a choice by Scene.IsActive.
+[extension] pure i16 __rs_scene_Width() { return 0; }
+// The active scene's height in pixels, behind Scene.Height, as __rs_scene_Width gives its width.
+[extension] pure i16 __rs_scene_Height() { return 0; }
+
+// Target intrinsic behind Scene.IsActivating; call that instead.
+[intrinsic("RetroSharp.Portable2D.WorldIsActivating")]
+pure extern bool portable2d_world_is_activating();
+
+// The operation behind Scene.Cover (#3705); games do not call it. It sets which page the background shows and takes
+// the run-time prints on, the scene's or a blank one, the spare page, above the HUD. state's bit 0: the prints land
+// on the spare page, at the screen cells they name; clearing it drops those still pending. Bit 1: the display shows
+// the spare page from the next frame wait; cleared, the scene shows again, as it was, over the frames its target takes
+// to write what the page covered, with the camera still, and the spare page is blank the next time it shows. A page
+// the prints had left, still shown, that takes them again is blanked where it shows. Bit 2, in a program with a HUD on a target that covers it (Scene.Cover(hud: true)): the
+// page also takes the HUD's rows, which it shows down to the screen's last while bit 1 is set, and a run-time
+// Text.Print at a HUD row lands on it while bit 0 is set; Hud.Print goes on writing the HUD, unseen. row is the first
+// screen row the spare page shows from, the scene showing above it: 0 for the whole of it.
+[intrinsic("RetroSharp.Portable2D.ScenePage")]
+extern void portable2d_scene_page(u8 state, u8 row);
+
+// The cover (#3705), which the game analyzer's document keeps for a program that calls Scene.Cover (Portable2DCover);
+// these defaults are a program's that never does, whose scene is never covered. Whether the scene is covered.
+[extension] bool __rs_scene_Covered() { return false; }
+// The cover: Scene.Collect's collection, which the document refuses while the scene is covered.
+[extension] u8 __rs_scene_Take(i16 x, i16 y, i16 width, i16 height, i16 kind)
+{
+    return portable2d_world_collect(x, y, width, height, kind);
+}
+// The cover: the tile change of Scene.SetTile, which the document refuses while the scene is covered.
+[extension] u8 __rs_scene_Set(i16 x, i16 y, i16 tile) { return portable2d_world_set_tile(x, y, tile); }
+// The cover: Scene.Cover's work, which the document does unless a scene activation is pending.
+[extension] void __rs_scene_Cover(u8 rows, bool hud) { }
+// The cover: Scene.Uncover's work, which the document does for a covered scene.
+[extension] void __rs_scene_Uncover() { }
+
+// Target intrinsic behind Camera.Follow's registration; games do not call it. From the call on, a scene
+// activation leaves the display off when it commits, for portable2d_world_show to turn it on again. It
+// answers whether the display is off now for the follow's first settle to show: in a program whose boot
+// holds the display for its one scene, it turns off a display a frame wait has shown, and from then on no
+// frame wait shows it.
+[intrinsic("RetroSharp.Portable2D.WorldHold")]
+extern bool portable2d_world_hold();
+
+// Target intrinsic behind Camera.Follow's settle after a scene change; games do not call it. It turns
+// the display on again, from the next frame, after a commit that portable2d_world_hold made leave it
+// off, once the camera is on the player.
+[intrinsic("RetroSharp.Portable2D.WorldShow")]
+extern void portable2d_world_show();
+
+// Target intrinsic behind Camera.Follow's settle after a scene change; games do not call it. While a commit
+// that portable2d_world_hold made leave the display off holds it off, it moves the native camera toward the
+// position Camera.SetPosition last asked for without walking: straight there, building the picture there,
+// or to a column from which the rest of the walk there writes every column the picture shows. It answers
+// whether the picture around the camera is complete; the frames the settle waits until it is complete it.
+[intrinsic("RetroSharp.Portable2D.WorldPlace")]
+extern bool portable2d_world_place();
+
+// Target intrinsic behind Camera.Follow's settle after a scene change; games do not call it. Whether the
+// display brings frames to wait for: false while a commit holds the Game Boy's LCD off, when nothing
+// counts frames and video memory takes writes at any time.
+[intrinsic("RetroSharp.Portable2D.WorldDisplayFrames")]
+extern bool portable2d_world_display_frames();
+
+// The side of a body's box a tile touches, as Scene.TouchTiles reports it: Bottom for a tile in the
+// box's bottom row, then Top for one in its top row, Left and Right for one in its first or last
+// column, and Inside for the rest.
+enum TileSide { Inside, Top, Bottom, Left, Right }
+
+// A tile's collision flags, the values of the flags parameter of the Scene and Camera collision queries,
+// which stay i16: a tile of the scene carries the flags its tileset gives it, and a query hits a tile
+// that carries any of the flags it asks for.
+enum CollisionFlag
+{
+    // No flag: a tile that carries none never hits a query.
+    None = 0,
+    // Blocks a body from every side.
+    Solid = 1,
+    // Hurts a body that touches it; the flag the tilesets' hazard tiles carry.
+    Hazard = 2,
+    // Blocks a body only from above, so it can stand on it and pass up through it.
+    Platform = 4,
+    // Solid | Platform: what a landing probe asks for, any tile a falling body can stand on.
+    Landable = 5,
+}
+
+// A tile a body touches, as the walk Scene.TouchTiles answers gives it: the tile's column and row in the
+// scene, and the side of the box passed to Scene.TouchTiles it lies on.
+struct TileContact
+{
+    // The tile's column in the scene, its world pixel X divided by 8.
+    i16 column;
+    // The tile's row in the scene, its world pixel Y divided by 8.
+    i16 row;
+    // The side of the box the tile lies on, by the box's row and column: with a box wider than the body,
+    // a tile beside the body's feet lies in the bottom row and is Bottom.
+    TileSide side;
+}
+
+// A walk over the tiles of a box that have a kind, as Scene.TouchTiles starts it: each Next moves to the next
+// one, row by row from the top, and the game dispatches on its kind:
+//     TileTouch touch = Scene.TouchTiles(x, y, 16, 17);
+//     while (touch.Next()) { if (touch.kind == TileKind.Mud) { Wade(touch.contact); } }
+// After Next answers true, kind and contact are the tile touched; the other fields are the walk's own.
+class TileTouch
+{
+    // The tile's kind, a member of the game's enum TileKind, as Scene.TileKindAt reads it; never None
+    // after Next answers true.
+    i16 kind;
+    // Where the box touches the tile.
+    TileContact contact;
+    // The walk's own: world X of the box's first column.
+    i16 left;
+    // The walk's own: world X of the next tile to read.
+    i16 nextX;
+    // The walk's own: world Y of the next tile to read.
+    i16 nextY;
+    // The walk's own: the box's tiles per row.
+    u8 columns;
+    // The walk's own: the box's rows of tiles.
+    u8 rows;
+    // The walk's own: the tiles left to read in the current row, 0 before a row starts.
+    u8 columnsLeft;
+    // The walk's own: the rows left to read, the current one included.
+    u8 rowsLeft;
+    // The walk's own: which of the next rows may hold a tile with a kind, bit 0 for the current one.
+    u8 rowKinds;
+    // The walk's own: how many of the next rows rowKinds answers for.
+    u8 rowsKnown;
+    // The walk's own: the first column, 0 for the box's first, from which a tile of the rows rowKinds answers for may
+    // hold a kind.
+    u8 firstColumn;
+    // The walk's own: the count of Scene.SetTile calls when rowKinds and firstColumn were read.
+    u8 setsKnown;
+
+    // How many times the game has called Scene.SetTile, which may give a row its first tile with a kind: a walk
+    // that read its rows before a call reads them again.
+    static u8 sets;
+
+    // Moves to the next tile of the box that has a kind, skipping those without one, and answers false
+    // once the box has no more. A handler that changes a cell (Scene.SetTile, Scene.Collect) before the
+    // next call is read with its new kind. At the start of each row, the walk passes the rows the target
+    // says hold no tile with a kind, which it asks for eight rows at a time (#3703), with the first column from
+    // which a tile of those rows may hold one; it reads the tiles of the other rows one at a time from that column,
+    // passing those before it (#4773).
+    bool Next()
+    {
+        while (rowsLeft != 0)
+        {
+            if (columnsLeft == 0)
+            {
+                if (rowsKnown == 0 || setsKnown != sets)
+                {
+                    i16 answer = portable2d_world_tile_kind_scan(left, nextY, columns, rowsLeft);
+                    rowKinds = (u8)(answer >> 8);
+                    firstColumn = (u8)answer;
+                    rowsKnown = 8;
+                    setsKnown = sets;
+                }
+                if ((rowKinds & 1) == 0)
+                {
+                    if (rowKinds != 0)
+                    {
+                        NextRow();
+                    }
+                    else if (rowsLeft <= rowsKnown)
+                    {
+                        // None of the rows left holds a kind.
+                        rowsLeft = 0;
+                    }
+                    else
+                    {
+                        // None of the rows the answer is for holds a kind: past them all.
+                        nextY += rowsKnown * 8;
+                        rowsLeft -= rowsKnown;
+                        rowsKnown = 0;
+                    }
+                    continue;
+                }
+                columnsLeft = columns - firstColumn;
+                nextX = left + ((i16)firstColumn << 3);
+            }
+            u8 found = Scene.TileKindAt(nextX, nextY);
+            if (found != 0)
+            {
+                kind = found;
+                contact.column = nextX >> 3;
+                contact.row = nextY >> 3;
+                contact.side = TileSide.Inside;
+                if (rowsLeft == 1) { contact.side = TileSide.Bottom; }
+                else if (rowsLeft == rows) { contact.side = TileSide.Top; }
+                else if (columnsLeft == columns) { contact.side = TileSide.Left; }
+                else if (columnsLeft == 1) { contact.side = TileSide.Right; }
+            }
+            columnsLeft -= 1;
+            if (columnsLeft == 0)
+            {
+                NextRow();
+            }
+            else
+            {
+                nextX += 8;
+            }
+            if (found != 0) { return true; }
+        }
+        kind = 0;
+        return false;
+    }
+
+    // The walk's own: on to the next row.
+    void NextRow()
+    {
+        nextY += 8;
+        rowsLeft -= 1;
+        rowKinds = rowKinds >> 1;
+        rowsKnown -= 1;
+    }
+}
+
+// The tile scene the camera scrolls over: its declaration, the switch between scenes, and collision
+// queries in world pixels. Tile flags are the CollisionFlag members, combined as bits;
+// queries report them, and what they mean for movement is up to the game.
+class Scene
+{
+    // In a game run by Game.Run, requests the declared scene: the SDK loads it over the next frames and
+    // makes it active at once. Scene.IsActivating and Scene.IsActive follow the request.
+    // A covered scene is uncovered first (Scene.Cover).
+    static void Activate(SceneAsset scene) { __rs_scene_Uncover(); __rs_scene_Hold(); __rs_animation_Restart(); portable2d_world_begin_activate(scene); }
+
+    // Covers the scene with a blank page, for a pause or inventory screen: the page shows in the scene's place, above
+    // the HUD, which stays, and Text.Print at run time writes on the page, at the screen cells it names. The scene
+    // stays the active one and nothing in it changes: its actors, tiles and camera are where they were when
+    // Scene.Uncover shows it again. The game decides what stops meanwhile, by skipping its own update and world draws
+    // while Scene.IsCovered; the sprites it draws show over the page, such as a cursor:
+    //     Scene.Cover(); Text.Print(Ui, 2, 2, "ITEMS");
+    //     if (Scene.IsCovered()) { Sprite.Draw(Cursor, 8, 32 + choice * 16, 0); return; }
+    // The page shows with the first sprites the game draws for it: in a game Game.Run runs, on the second frame after
+    // the Update that covers. While the scene is covered, Scene.SetTile and Scene.Collect change nothing, as while an
+    // activation is pending. Scene.Activate uncovers; while an activation is pending, Scene.Cover does nothing.
+    // With rows, the page covers only the bottom rows of 8 pixels of the playfield, those right above the HUD, and
+    // the scene keeps showing above them: a dialogue box, whose lines the game prints at those rows of the screen.
+    //     Scene.Cover(rows: 2); Text.Print(Ui, 0, Viewport.Height / 8 - 2, "CAVE: NORTH.");
+    // rows counts from 1; with the playfield's rows or more the page covers the whole playfield, as with none. A
+    // print above the box's rows does not show.
+    // With hud: true the page covers the HUD's rows too, below its own, so a box reaches the screen's last row; the
+    // HUD shows again at Scene.Uncover, with what Hud.Print last wrote on it meanwhile. A Text.Print at a HUD row,
+    // Viewport.Height / 8 + y, writes on the page while it shows:
+    //     Scene.Cover(rows: 6 - Hud.Rows, hud: true); Text.Print(Ui, 0, Viewport.Height / 8 + Hud.Rows - 1, "BYE.");
+    // In a program without a HUD, hud changes nothing. Every target that has a HUD covers it: the Game Boy, the Master
+    // System, the Game Gear, and the NES (both in the first name table and under a scrolling camera's split).
+    static void Cover(u8 rows = 0, bool hud = false) { __rs_scene_Cover(rows, hud); }
+
+    // Shows the covered scene again, as it was, with the first sprites the game draws for it. What was printed on
+    // the page is gone: the next Scene.Cover starts from a blank page. Scene.Uncover and Scene.Cover in the same step
+    // turn the page: it stays on screen, and its text goes for what the game prints next.
+    static void Uncover() { __rs_scene_Uncover(); }
+
+    // Whether the scene is covered: from Scene.Cover until Scene.Uncover or Scene.Activate.
+    static bool IsCovered() { return __rs_scene_Covered(); }
+
+    // Whether a requested scene is still loading.
+    static bool IsActivating() { return portable2d_world_is_activating(); }
+    // Whether scene is the active scene, the last one whose activation completed.
+    static pure bool IsActive(i16 scene) { return portable2d_world_is_active(scene); }
+
+    // The active scene's width and height in pixels, from the map of each SceneAsset the game declares, which the build
+    // reads: a constant when every declared scene has that size, else a Scene.IsActive compare per other scene at each
+    // call. Before the first activation completes, the scene the program starts in answers: the one the game's Start
+    // leaves requested, wherever the request is written, else the first declared, as in a game that runs its own loop;
+    // the build warns when Start may leave scenes of different sizes and the game reads the size before Start returns.
+    // A scene that repeats vertically answers its authored height.
+    static pure i16 Width() { return __rs_scene_Width(); }
+    // The active scene's height in pixels, as Scene.Width gives its width.
+    static pure i16 Height() { return __rs_scene_Height(); }
+
+    // True when the box at world pixel x, y, width by height pixels (0..255), overlaps a tile with any of
+    // flags. flags selects tile flags to match, CollisionFlag members combined with |.
+    // It answers the authored scene, even when the scene repeats, where the build warns and names
+    // Camera.AabbOverlaps, which finds what the screen shows.
+    static bool AabbTiles(i16 x, i16 y, i16 width, i16 height, i16 flags)
+    {
+        return portable2d_world_aabb_tiles(x, y, width, height, flags) != 0;
+    }
+
+    // The world Y of the top of the highest tile row under the box that has any of flags: a multiple of 8,
+    // or -1 when no tile matches. Takes the box as Scene.AabbTiles does.
+    static i16 AabbHitTop(i16 x, i16 y, i16 width, i16 height, i16 flags)
+    {
+        return portable2d_world_aabb_hit_top(x, y, width, height, flags);
+    }
+    // Declares column index of a scene written in source: Scene.Column(index, tile0, tile1, ...) lists
+    // its tiles from the top row down. Scene.Map builds the scene from these columns.
+    static [resource("world_column")] void Column()
+    {
+    }
+
+    // Declares the collision flags of column index, one per row from the top, as Scene.Column lists its
+    // tiles: Scene.Flags(index, flags0, flags1, ...).
+    static [resource("world_flags")] void Flags()
+    {
+    }
+
+    // Builds the scene from the declared columns and flags: width columns, and a band of height rows
+    // starting at background row streamY.
+    static [resource("world_map")] void Map(i16 width, i16 streamY, i16 height)
+    {
+    }
+
+    // Imports a finite orthogonal Tiled map, .tmx or .tmj, at compile time:
+    // SceneAsset Level = Scene.Load("level.tmx"). Its tileset PNGs take target variants, such as
+    // tiles.nes.png, as sprites do, and its object layers feed pool.SpawnLayer and Triggers.Update.
+    static [resource("world_load")] void Load(string path)
+    {
+    }
+
+    // The declared scene repeats every height rows: the camera Y runs past its last row, or above
+    // its first, without end, and a Camera.Init shows all its rows from the top. Scene.Strip already
+    // repeats its scene, so it takes no RepeatVertically.
+    static [resource("world_repeat_y")] void RepeatVertically()
+    {
+    }
+
+    // The scene repeats every width columns: the camera X runs past its last column, or left of its first,
+    // without end, under Camera.Follow too. Pass the declared SceneAsset to repeat; leave scene out only in a
+    // program with one unnamed scene (Scene.Map, Scene.Strip or statement-form Scene.Load), which it then
+    // repeats. Scenes that do not declare it show once, with the blank tile beside them.
+    static [resource("world_repeat_x")] void RepeatHorizontally(i16 scene = 0)
+    {
+    }
+
+    // A scene composed from one image for the screen it shows: the image's left border pixels, its
+    // next fill pixels repeated across the middle, and its right end pixels, or the start border
+    // mirrored when end is 0. Borders are solid. The scene is the screen's width and the image's
+    // height, and repeats vertically.
+    static [resource("world_strip")] void Strip(string path, i16 border, i16 fill, i16 end = 0)
+    {
+    }
+
+    // Starts replacing the active scene with scene, without blocking. In a game that runs its own loop,
+    // call Scene.AdvanceActivation once per frame until it returns true.
+    static void BeginActivate(SceneAsset scene)
+    {
+        __rs_scene_Uncover();
+        __rs_scene_Hold();
+        __rs_animation_Restart();
+        portable2d_world_begin_activate(scene);
+    }
+
+    // Performs one bounded step of the activation Scene.BeginActivate started; true once the new scene
+    // has replaced the old one, all at once.
+    static bool AdvanceActivation()
+    {
+        return __rs_screen.Activated(__rs_scene_Advance());
+    }
+
+    // The game's own kind of the tile at world pixel x, y: the position, in the game's enum TileKind, of
+    // the member the tile's 'kind' property names in Tiled, so it compares with TileKind members; 0,
+    // TileKind.None, for a tile without a kind and outside the scene. Takes x, y as Scene.AabbTiles takes
+    // the box's corner.
+    static u8 TileKindAt(i16 x, i16 y)
+    {
+        return (u8)portable2d_world_tile_kind_scan(x, y, 1, 1);
+    }
+
+    // Starts a walk over the tiles the box at world pixel x, y, width by height pixels, covers that have a
+    // kind (TileTouch): the game steps it with Next and calls its own code for each kind, on every frame the
+    // box covers the tile. A box of zero or negative width or height touches nothing, and the walk counts
+    // the tiles it covers, so a box at the far end of the world-pixel range ends too; width and height of up
+    // to 2032 pixels walk every tile: the walk counts at most 255 tiles each way.
+    static TileTouch TouchTiles(i16 x, i16 y, i16 width, i16 height)
+    {
+        TileTouch touch;
+        if (width > 0 && height > 0)
+        {
+            touch.columns = (u8)((((x & 7) + width - 1) >> 3) + 1);
+            touch.rows = (u8)((((y & 7) + height - 1) >> 3) + 1);
+            touch.rowsLeft = touch.rows;
+            touch.left = x & -8;
+            touch.nextY = y & -8;
+        }
+        return touch;
+    }
+
+    // Collects the tiles of kind, a member of the game's enum TileKind, that the box at world pixel x, y,
+    // width by height pixels, covers, and returns how many it took. Each collected cell shows, from then on,
+    // the tile its Tiled 'collected' property names, and reads as that tile's kind, until the scene is
+    // activated again; a cell whose tile the tileset marks with the bool Tiled property 'remembered' stays
+    // taken across activations too (#3480). width and height are constants of 1 to 32 pixels; a tile whose
+    // redraw finds no room this frame stays for a later call. While a scene activation is pending, or the scene is
+    // covered (Scene.Cover), it takes nothing.
+    static u8 Collect(i16 x, i16 y, i16 width, i16 height, i16 kind)
+    {
+        return __rs_scene_Take(x, y, width, height, kind);
+    }
+
+    // Changes the tile at world pixel x, y of the active scene to the tileset tile whose Tiled 'name' property
+    // is tile, a string known when the game is compiled, as Scene.SetTile(x, y, "open-door"). The cell shows the
+    // new tile, at once if the screen shows it and whenever the camera streams it in again, and collides and
+    // reads as that tile's kind, until the scene is activated again; a cell whose tile the tileset marks with the
+    // bool Tiled property 'remembered' keeps the tile across activations too (#3329). Returns false, changing
+    // nothing, when the change list is full, the redraw finds no room this frame, x, y is outside the scene, the
+    // scene has no tile of that name, a scene activation is pending or the scene is covered (Scene.Cover); a cell already changed takes the new tile in
+    // its own entry. [tile_name] has the compiler number the names the program writes in the order it first writes
+    // them (the project's files in the order of the manifest's sources, then the offset in each) and pass each call
+    // its name's number.
+    static bool SetTile(i16 x, i16 y, [tile_name] i16 tile)
+    {
+        TileTouch.sets += 1;
+        return __rs_scene_Set(x, y, tile) != 0;
+    }
+
+    // Forgets what every scene remembers (#3329): each comes back as Tiled drew it on its next activation, the cells
+    // its tileset marks 'remembered' included, changed or collected, as a new game starts. The active scene shows what
+    // it shows until then.
+    static void Forget() { __rs_scene_Forget(); }
+
+    // Game Boy only: the flags of the tile at world pixel x, y, or 0 outside the active map.
+    static [target("gb")] u8 TileFlagsAt(i16 x, i16 y)
+    {
+        return portable2d_world_tile_flags_at(x, y);
+    }
+}

@@ -1,0 +1,107 @@
+import RetroSharp.Portable2D;
+
+SpriteAsset MarkerSprite = Sprite.Asset("assets/sprites/marker.png");
+
+static class Level
+{
+    const i16 Width = 48;
+    const i16 StreamY = 10;
+    const i16 Height = 4;
+}
+
+static class Marker
+{
+    const i16 ScreenX = 72;
+    const i16 ScreenY = 72;
+}
+
+void Main()
+{
+    Video.Init();
+
+    Scene.Column(0, 1, 2, 3, 4);
+    Scene.Column(1, 2, 3, 4, 5);
+    Scene.Column(2, 3, 4, 5, 1);
+    Scene.Column(3, 4, 5, 1, 2);
+    Scene.Column(4, 5, 1, 2, 3);
+    Scene.Column(5, 1, 2, 3, 4);
+    Scene.Column(6, 2, 3, 4, 5);
+    Scene.Column(7, 3, 4, 5, 1);
+    Scene.Column(8, 1, 2, 3, 4);
+    Scene.Column(9, 2, 3, 4, 5);
+    Scene.Column(10, 3, 4, 5, 1);
+    Scene.Column(11, 4, 5, 1, 2);
+    Scene.Column(12, 5, 1, 2, 3);
+    Scene.Column(13, 1, 2, 3, 4);
+    Scene.Column(14, 2, 3, 4, 5);
+    Scene.Column(15, 3, 4, 5, 1);
+    Scene.Column(16, 1, 2, 3, 4);
+    Scene.Column(17, 2, 3, 4, 5);
+    Scene.Column(18, 3, 4, 5, 1);
+    Scene.Column(19, 4, 5, 1, 2);
+    Scene.Column(20, 5, 1, 2, 3);
+    Scene.Column(21, 1, 2, 3, 4);
+    Scene.Column(22, 2, 3, 4, 5);
+    Scene.Column(23, 3, 4, 5, 1);
+    Scene.Column(24, 1, 2, 3, 4);
+    Scene.Column(25, 2, 3, 4, 5);
+    Scene.Column(26, 3, 4, 5, 1);
+    Scene.Column(27, 4, 5, 1, 2);
+    Scene.Column(28, 5, 1, 2, 3);
+    Scene.Column(29, 1, 2, 3, 4);
+    Scene.Column(30, 2, 3, 4, 5);
+    Scene.Column(31, 3, 4, 5, 1);
+    Scene.Column(32, 1, 2, 3, 4);
+    Scene.Column(33, 2, 3, 4, 5);
+    Scene.Column(34, 3, 4, 5, 1);
+    Scene.Column(35, 4, 5, 1, 2);
+    Scene.Column(36, 5, 1, 2, 3);
+    Scene.Column(37, 1, 2, 3, 4);
+    Scene.Column(38, 2, 3, 4, 5);
+    Scene.Column(39, 3, 4, 5, 1);
+    Scene.Column(40, 1, 2, 3, 4);
+    Scene.Column(41, 2, 3, 4, 5);
+    Scene.Column(42, 3, 4, 5, 1);
+    Scene.Column(43, 4, 5, 1, 2);
+    Scene.Column(44, 5, 1, 2, 3);
+    Scene.Column(45, 1, 2, 3, 4);
+    Scene.Column(46, 2, 3, 4, 5);
+    Scene.Column(47, 3, 4, 5, 1);
+    Scene.Flags(0, 0, 0, 1, 1);
+    Scene.Flags(1, 0, 0, 1, 1);
+    Scene.Flags(2, 0, 0, 1, 1);
+    Scene.Flags(3, 0, 0, 1, 1);
+    Scene.Flags(4, 0, 0, 1, 1);
+    Scene.Flags(5, 0, 0, 1, 1);
+    Scene.Flags(6, 0, 0, 1, 1);
+    Scene.Flags(7, 0, 0, 1, 1);
+    Scene.Map(Level.Width, Level.StreamY, Level.Height);
+
+    u8 cameraX = 0;
+
+    while (true)
+    {
+        Camera.SetPosition(cameraX, 0);
+        Video.WaitVBlank();
+        Camera.Apply();
+        u8 frame = 0;
+        bool flipX = false;
+        Sprite.Draw(MarkerSprite, Marker.ScreenX, Marker.ScreenY, frame, flipX, 0);
+
+        Input.Poll();
+        if (Input.IsDown(Button.Right))
+        {
+            if (cameraX < 80)
+            {
+                cameraX += 1;
+            }
+        }
+        else if (Input.IsDown(Button.Left))
+        {
+            if (cameraX > 0)
+            {
+                cameraX -= 1;
+            }
+        }
+    }
+}

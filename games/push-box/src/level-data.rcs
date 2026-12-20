@@ -1,0 +1,64 @@
+// PushBox interprets the project-owned `levels` immutable tables and looks column bits up in a
+// const array; board rules and names remain game-owned.
+
+static class Level
+{
+    const u8 First = 0;
+    const u8 Count = 20;
+}
+
+static class Board
+{
+    const u8 Width = 12;
+    const u8 Height = 10;
+    const u8 NoBox = 255;
+
+    const u8 Bit[12] = [1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8];
+}
+
+class LevelState
+{
+    u8 floorLow1; u8 floorLow2; u8 floorLow3; u8 floorLow4; u8 floorLow5; u8 floorLow6; u8 floorLow7;
+    u8 floorHigh2; u8 floorHigh3; u8 floorHigh4; u8 floorHigh5; u8 floorHigh6;
+    u8 goalLow2; u8 goalLow3; u8 goalLow4; u8 goalLow5; u8 goalLow6; u8 goalHigh3; u8 goalHigh4;
+    u8 playerStartX; u8 playerStartY; u8 boxCount; u8 box0X; u8 box0Y; u8 box1X; u8 box1Y; u8 box2X; u8 box2Y;
+    bool wall; bool goal;
+
+    void Load(u8 level)
+    {
+        u8 selectedLevel = level < Level.Count ? level : Level.Count - 1;
+        floorLow1 = levels_floorLow1(selectedLevel); floorLow2 = levels_floorLow2(selectedLevel); floorLow3 = levels_floorLow3(selectedLevel); floorLow4 = levels_floorLow4(selectedLevel); floorLow5 = levels_floorLow5(selectedLevel); floorLow6 = levels_floorLow6(selectedLevel); floorLow7 = levels_floorLow7(selectedLevel);
+        floorHigh2 = levels_floorHigh2(selectedLevel); floorHigh3 = levels_floorHigh3(selectedLevel); floorHigh4 = levels_floorHigh4(selectedLevel); floorHigh5 = levels_floorHigh5(selectedLevel); floorHigh6 = levels_floorHigh6(selectedLevel);
+        goalLow2 = levels_goalLow2(selectedLevel); goalLow3 = levels_goalLow3(selectedLevel); goalLow4 = levels_goalLow4(selectedLevel); goalLow5 = levels_goalLow5(selectedLevel); goalLow6 = levels_goalLow6(selectedLevel); goalHigh3 = levels_goalHigh3(selectedLevel); goalHigh4 = levels_goalHigh4(selectedLevel);
+        playerStartX = levels_playerStartX(selectedLevel); playerStartY = levels_playerStartY(selectedLevel); boxCount = levels_boxCount(selectedLevel);
+        box0X = levels_box0X(selectedLevel); box0Y = levels_box0Y(selectedLevel); box1X = levels_box1X(selectedLevel); box1Y = levels_box1Y(selectedLevel); box2X = levels_box2X(selectedLevel); box2Y = levels_box2Y(selectedLevel);
+    }
+
+    inline u8 FloorMask(u8 x, u8 y)
+    {
+        if (x < 8)
+        {
+            return y switch { 1 => floorLow1, 2 => floorLow2, 3 => floorLow3, 4 => floorLow4, 5 => floorLow5, 6 => floorLow6, 7 => floorLow7, _ => 0 };
+        }
+        return y switch { 2 => floorHigh2, 3 => floorHigh3, 4 => floorHigh4, 5 => floorHigh5, 6 => floorHigh6, _ => 0 };
+    }
+
+    inline u8 GoalMask(u8 x, u8 y)
+    {
+        if (x < 8)
+        {
+            return y switch { 2 => goalLow2, 3 => goalLow3, 4 => goalLow4, 5 => goalLow5, 6 => goalLow6, _ => 0 };
+        }
+        return y switch { 3 => goalHigh3, 4 => goalHigh4, _ => 0 };
+    }
+
+    inline void Probe(u8 x, u8 y)
+    {
+        u8 selected = FloorMask(x, y);
+        selected &= Board.Bit[x];
+        wall = selected == 0;
+        selected = GoalMask(x, y);
+        selected &= Board.Bit[x];
+        goal = selected != 0;
+    }
+}

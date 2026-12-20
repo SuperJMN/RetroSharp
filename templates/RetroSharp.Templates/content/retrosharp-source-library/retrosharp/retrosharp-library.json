@@ -1,0 +1,5 @@
+{
+  "import": "AcmeSource",
+  "sources": ["src/api.rcs"],
+  "targets": ["gb", "nes"]
+}

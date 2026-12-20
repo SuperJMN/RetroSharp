@@ -1,0 +1,42 @@
+using Runner.Level;
+using Runner.Motion;
+using Runner.Player;
+
+class FrameState
+{
+    RespawnMotion respawn;
+
+    inline void ResolveFall(PlayerState player, ref HorizontalMotion motion)
+    {
+        respawn.BeginIfFallen(player.vertical.grounded, player.vertical.y,
+            Player.FallResetY, ref motion);
+    }
+
+    inline pure bool IsRespawning() => respawn.IsActive();
+
+    void AdvanceRespawn(ref PlayerState player)
+    {
+        player.x = respawn.Approach(player.x, Player.StartX, 2);
+        player.vertical.y = respawn.Approach(player.vertical.y, Player.StartY, 2);
+        respawn.Advance(player.x, player.vertical.y,
+            Player.StartX, Player.StartY, 4);
+        if (!respawn.IsActive())
+        {
+            player.displayFrame = 0;
+            player.vertical.Land(Player.StartY);
+        }
+    }
+}
+
+inline void PresentFrame(PlayerState player, u8 screenX, u8 screenY)
+{
+    // Keep the GB shades on slot 0; NES needs room for Pilot's color overlay.
+    if (Viewport.Height == 144)
+    {
+        Sprite.Draw(PilotPlayer, screenX, screenY, player.displayFrame, player.displayFlipX, 0);
+    }
+    else
+    {
+        Sprite.Draw(PilotPlayer, screenX, screenY, player.displayFrame, player.displayFlipX, 1);
+    }
+}

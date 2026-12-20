@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stands in for the desktop's opener during the integration tests: records the file it was asked to open next to it.
+printf '%s\n' "$1" > "$1.opened"

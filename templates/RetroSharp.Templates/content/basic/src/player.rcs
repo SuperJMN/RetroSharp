@@ -1,0 +1,121 @@
+import RetroSharp.Portable2D;
+
+// A `static class` holds constants and helpers that need no instance storage. There is no `int`: widths are explicit
+// (i16 and i8 are signed 16 and 8 bits, u8 an unsigned byte).
+static class Player
+{
+    const i16 StartX = 72;
+    const i16 StartY = 273;
+    const i16 FootOffset = 31;
+    const i16 FallResetY = 336;
+    const i16 WalkSpeed = 1;
+    const i8 JumpVelocity = -7;
+    const i8 TerminalVelocity = 4;
+    const u8 GravityEveryFrames = 3;
+}
+
+class PlayerState : ICameraTarget
+{
+    i16 x;
+    i16 y;
+    i8 velocityY;
+    u8 gravityTick;
+    bool grounded;
+    bool flipX;
+
+    // `inline` expands the method at each call; `pure` promises it changes nothing.
+    inline pure i16 X() => x;
+    inline pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    inline pure i16 Width() => 18;
+    inline pure i16 Height() => 32;
+
+    inline void Reset()
+    {
+        x = Player.StartX;
+        y = Player.StartY;
+        velocityY = 0;
+        gravityTick = 0;
+        grounded = true;
+        flipX = false;
+    }
+
+    inline void Draw()
+    {
+        u8 frame = grounded ? 0 : 4;
+        Sprite.DrawWorld(PlayerSprite, x, y, frame, flipX);
+    }
+
+    inline void Update()
+    {
+        if (Input.WasPressed(Button.A) && grounded)
+        {
+            velocityY = Player.JumpVelocity;
+            gravityTick = 0;
+            grounded = false;
+            Sfx.Play(JumpSfx);
+        }
+
+        i16 previousFootY = y + Player.FootOffset;
+        AdvanceVertical();
+        i16 footY = y + Player.FootOffset;
+        i16 top = Scene.AabbHitTop(
+            x,
+            footY - 3,
+            Sprite.Width(PlayerSprite),
+            9,
+            CollisionFlag.Landable);
+        if (velocityY >= 0 && top >= 0 && previousFootY <= top && footY >= top)
+        {
+            Land(top);
+        }
+        else if (grounded && top < 0)
+        {
+            grounded = false;
+        }
+
+        if (Input.IsDown(Button.Right))
+        {
+            x += Player.WalkSpeed;
+            flipX = false;
+        }
+        else if (Input.IsDown(Button.Left) && x > 0)
+        {
+            x -= Player.WalkSpeed;
+            flipX = true;
+        }
+
+        if (y >= Player.FallResetY)
+        {
+            Reset();
+        }
+    }
+
+    inline void AdvanceVertical()
+    {
+        if (grounded)
+        {
+            return;
+        }
+
+        y += velocityY;
+        gravityTick += 1;
+        if (gravityTick == Player.GravityEveryFrames)
+        {
+            gravityTick = 0;
+            velocityY += 1;
+            if (velocityY > Player.TerminalVelocity)
+            {
+                velocityY = Player.TerminalVelocity;
+            }
+        }
+    }
+
+    inline void Land(i16 top)
+    {
+        y = top - Player.FootOffset;
+        velocityY = 0;
+        gravityTick = 0;
+        grounded = true;
+    }
+}

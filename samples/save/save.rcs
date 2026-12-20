@@ -1,0 +1,59 @@
+import RetroSharp.Portable2D;
+
+// samples/hud's font: the digits, then L, I, N, E and S.
+FontAsset Ui = Font.Asset("../hud/assets/fonts/font.png", "0123456789LINES");
+
+// What the game keeps while the console is off.
+struct Progress
+{
+    // The coins counted so far, which the screen shows.
+    u8 coins;
+    // How many times the game was saved.
+    u16 saves;
+}
+
+void Main()
+{
+    Video.Init();
+    Progress progress;
+    // A cartridge with a save continues from it; a new one, or one whose save is damaged, starts a new game.
+    if (!Save.Load(ref progress))
+    {
+        progress.coins = 0;
+        progress.saves = 0;
+    }
+
+    u8 shown = progress.coins;
+    Hud.Print(Ui, 1, 0, $"{shown:D3}");
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        // A counts a coin.
+        if (Input.WasPressed(Button.A))
+        {
+            progress.coins += 1;
+        }
+
+        // Start saves: switch the console off and on again and the count is back.
+        if (Input.WasPressed(Button.Start))
+        {
+            progress.saves += 1;
+            Save.Store(progress);
+        }
+
+        // B forgets the save and starts again.
+        if (Input.WasPressed(Button.B))
+        {
+            Save.Erase();
+            progress.coins = 0;
+            progress.saves = 0;
+        }
+
+        if (shown != progress.coins)
+        {
+            shown = progress.coins;
+            Hud.Print(Ui, 1, 0, $"{shown:D3}");
+        }
+    }
+}

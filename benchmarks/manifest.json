@@ -1,0 +1,70 @@
+{
+  "description": "Frozen copies of the reference games, measured by RetroSharp.FrameBudget.Tests on every target with their own input scripts. A benchmark fails when a measured step overruns its frame and when the heaviest step leaves fewer scanlines before its frame ends than minimumMarginLines or, on a target its entry gives minimumStepsIn60Frames for, when any 60 displayed frames of the measured play hold fewer steps than that; when the mean or heaviest work exceeds the baseline by more than costTolerancePercent, on a reset or an unsafe video write, or when its script no longer drives gameplay. See README.md.",
+  "costTolerancePercent": 5,
+  "minimumMarginLines": {
+    "gb": 1,
+    "nes": 8,
+    "sms": 8,
+    "gg": 8
+  },
+  "benchmarks": [
+    {
+      "id": "frost-arena",
+      "path": "benchmarks/frost-arena/frost-arena.retrosharp.json",
+      "readme": "benchmarks/frost-arena/README.md",
+      "script": "benchmarks/frost-arena/script.json",
+      "baseline": "benchmarks/frost-arena/baseline.json",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "runner",
+      "path": "benchmarks/runner/runner.retrosharp.json",
+      "readme": "benchmarks/runner/README.md",
+      "script": "benchmarks/runner/script.json",
+      "baseline": "benchmarks/runner/baseline.json",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "runner-lift",
+      "path": "benchmarks/runner-lift/runner-lift.retrosharp.json",
+      "readme": "benchmarks/runner-lift/README.md",
+      "script": "benchmarks/runner-lift/script.json",
+      "baseline": "benchmarks/runner-lift/baseline.json",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "ship",
+      "path": "benchmarks/ship/ship.retrosharp.json",
+      "readme": "benchmarks/ship/README.md",
+      "script": "benchmarks/ship/script.json",
+      "baseline": "benchmarks/ship/baseline.json",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "runner-hud",
+      "path": "benchmarks/runner-hud/runner-hud.retrosharp.json",
+      "readme": "benchmarks/runner-hud/README.md",
+      "script": "benchmarks/runner-hud/script.json",
+      "baseline": "benchmarks/runner-hud/baseline.json",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "emberwick",
+      "path": "benchmarks/emberwick/emberwick.retrosharp.json",
+      "readme": "benchmarks/emberwick/README.md",
+      "script": "benchmarks/emberwick/script.json",
+      "baseline": "benchmarks/emberwick/baseline.json",
+      "targets": ["gb", "nes", "sms", "gg"],
+      "minimumStepsIn60Frames": { "gb": 57, "nes": 57, "sms": 57, "gg": 57 }
+    },
+    {
+      "id": "emberwick-regions",
+      "path": "benchmarks/emberwick-regions/emberwick-regions.retrosharp.json",
+      "readme": "benchmarks/emberwick-regions/README.md",
+      "script": "benchmarks/emberwick-regions/script.json",
+      "baseline": "benchmarks/emberwick-regions/baseline.json",
+      "targets": ["gb", "nes", "sms", "gg"],
+      "minimumStepsIn60Frames": { "gb": 57, "nes": 57, "sms": 57, "gg": 57 }
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+import RetroSharp.Portable2D;
+
+SceneAsset Stage1 = Scene.Load("assets/stage1.tmj");
+SceneAsset Stage2 = Scene.Load("assets/stage2.tmj");
+
+void Main()
+{
+    Video.Init();
+    Camera.Init(24, 0, 20);
+    i16 stage1Flags = 0;
+    i16 stage2Flags = 0;
+    i16 stage1FlagsAgain = 0;
+    i16 stage2CameraY = 0;
+    i16 frame = 0;
+
+    Scene.BeginActivate(Stage1);
+    while (!Scene.AdvanceActivation()) { }
+    stage1Flags = Scene.TileFlagsAt(0, 0);
+    while (frame < 90)
+    {
+        Video.WaitVBlank();
+        Camera.Apply();
+        Camera.SetPosition(0, 0);
+        frame++;
+    }
+
+    Scene.BeginActivate(Stage2);
+    while (!Scene.AdvanceActivation()) { }
+    stage2Flags = Scene.TileFlagsAt(0, 0);
+    stage2CameraY = Camera.VerticalScrollMax();
+    frame = 0;
+    while (frame < 90)
+    {
+        Video.WaitVBlank();
+        Camera.Apply();
+        Camera.SetPosition(0, stage2CameraY);
+        frame++;
+    }
+
+    Scene.BeginActivate(Stage1);
+    while (!Scene.AdvanceActivation()) { }
+    stage1FlagsAgain = Scene.TileFlagsAt(0, 0);
+    while (true)
+    {
+        Video.WaitVBlank();
+        Camera.Apply();
+        Camera.SetPosition(0, 0);
+    }
+}

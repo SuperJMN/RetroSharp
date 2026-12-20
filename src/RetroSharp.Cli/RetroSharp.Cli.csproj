@@ -1,0 +1,99 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Reads a file only through RetroSharp.Core.InputFiles (Directory.Build.targets). -->
+    <ReadsThroughInputFiles>true</ReadsThroughInputFiles>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    
+    <!-- Configuración como dotnet tool -->
+    <PackAsTool>true</PackAsTool>
+    <!-- The official templates include .gitignore and .template.config files. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <ToolCommandName>retrosharp</ToolCommandName>
+    <PackageId>RetroSharp.Tool</PackageId>
+    <Authors>SuperJMN</Authors>
+    <Description>A modern C#-like language and zero-cost 2D framework for Game Boy, NES, Master System and Game Gear</Description>
+    <PackageTags>compiler;8bit;gameboy;nes;mastersystem;gamegear;retro;csharp;language</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RetroSharpCompilerOnly Condition="'$(RetroSharpCompilerOnly)' == ''">false</RetroSharpCompilerOnly>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RetroSharpCompilerOnly)' == 'true'">
+    <OutputPath>bin\compiler-only\$(Configuration)\</OutputPath>
+    <IntermediateOutputPath>obj\compiler-only\$(Configuration)\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="RetroSharp.Core" />
+  </ItemGroup>
+
+  <!-- Tool packing uses the publish tree; these assets must not also become NuGet content. -->
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <Content Pack="false" Include="..\..\templates\RetroSharp.Templates\content\minimal\**\*" Condition="'$(RetroSharpCompilerOnly)' != 'true'">
+      <Link>templates\minimal\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Pack="false" Include="..\..\templates\RetroSharp.Templates\content\platformer\**\*" Condition="'$(RetroSharpCompilerOnly)' != 'true'">
+      <Link>templates\platformer\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Pack="false" Include="..\..\templates\RetroSharp.Templates\content\basic\**\*" Condition="'$(RetroSharpCompilerOnly)' != 'true'">
+      <Link>templates\basic\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(RetroSharpCompilerOnly)' != 'true'">
+    <Content Pack="false" Include="..\..\sdk\RetroSharp.Portable2D\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>sdk\RetroSharp.Portable2D\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Content>
+    <Content Pack="false" Include="..\RetroSharp.Sdk.Plugins.Portable2D\bin\$(Configuration)\net10.0\RetroSharp.Sdk.Plugins.Portable2D.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>sdk\plugins\RetroSharp.Sdk.Plugins.Portable2D.dll</Link>
+    </Content>
+  </ItemGroup>
+  
+  <!-- The guide (`retrosharp guide`) reads docs/ and the art-free samples verbatim; they travel inside the assembly. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\GettingStarted.md" LogicalName="guide/start.md" />
+    <EmbeddedResource Include="..\..\docs\LanguageReference.md" LogicalName="guide/language.md" />
+    <EmbeddedResource Include="..\..\docs\Portable2DSdk.md" LogicalName="guide/sdk.md" />
+    <EmbeddedResource Include="..\..\docs\GuideExamples.md" LogicalName="guide/examples.md" />
+    <EmbeddedResource Include="..\..\docs\RuntimeDebugging.md" LogicalName="guide/debug.md" />
+    <EmbeddedResource Include="..\..\samples\input-response\input.rcs" LogicalName="guide/samples/input-response/input.rcs" />
+    <EmbeddedResource Include="..\..\samples\source-free-scroll\freescroll.rcs" LogicalName="guide/samples/source-free-scroll/freescroll.rcs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.NES\RetroSharp.NES.csproj" />
+    <ProjectReference Include="..\RetroSharp.GameBoy\RetroSharp.GameBoy.csproj" />
+    <ProjectReference Include="..\RetroSharp.MasterSystem\RetroSharp.MasterSystem.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Bundle\RetroSharp.Sdk.Bundle.csproj" />
+    <ProjectReference Include="..\RetroSharp.Core\RetroSharp.Core.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.CompilerModel\RetroSharp.Sdk.CompilerModel.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugin.Abstractions\RetroSharp.Sdk.Plugin.Abstractions.csproj" />
+    <ProjectReference Include="..\RetroSharp.LanguageServer\RetroSharp.LanguageServer.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugins.Portable2D\RetroSharp.Sdk.Plugins.Portable2D.csproj" ReferenceOutputAssembly="false" Condition="'$(RetroSharpCompilerOnly)' != 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="NuGetSourceLibraryRestore.CompilerOnly.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NuGet.Packaging" />
+    <PackageReference Include="NuGet.Commands" />
+    <!-- Pin the patched 8.0.2 until NuGet.Packaging depends on a fixed version (#1612). -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+</Project>

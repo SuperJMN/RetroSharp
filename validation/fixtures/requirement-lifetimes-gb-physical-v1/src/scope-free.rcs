@@ -1,0 +1,110 @@
+import RetroSharp.Portable2D;
+
+SceneAsset Home = Scene.Load("assets/home.tmj");
+SceneAsset StageA = Scene.Load("assets/stage-a.tmj");
+SceneAsset StageB = Scene.Load("assets/stage-b.tmj");
+SpriteAsset Marker = Sprite.Asset("assets/marker.png", 24, 48);
+
+void DrawMarker()
+{
+    Sprite.Draw(Marker, 8, 16, 0);
+}
+
+void WaitForActivation()
+{
+    while (!Scene.AdvanceActivation())
+    {
+        Video.WaitVBlank();
+    }
+}
+
+void ActivateStageA()
+{
+    Scene.BeginActivate(StageA);
+    WaitForActivation();
+}
+
+void ActivateStageB()
+{
+    Scene.BeginActivate(StageB);
+    WaitForActivation();
+}
+
+void RunStage(u8 number)
+{
+    if (number == 0)
+    {
+        ActivateStageA();
+    }
+    else
+    {
+        ActivateStageB();
+    }
+}
+
+void RunInterlude()
+{
+    Scene.BeginActivate(Home);
+    WaitForActivation();
+}
+
+void Main()
+{
+    Video.Init();
+    u8 phase = 0;
+    u8 stageNumber = 0;
+    bool continueGame = true;
+    i16 homeFlags = 0;
+    i16 stageAFlags = 0;
+    i16 homeAfterAFlags = 0;
+    i16 stageBFlags = 0;
+    i16 homeAfterBFlags = 0;
+    Scene.BeginActivate(Home);
+    WaitForActivation();
+    homeFlags = Scene.TileFlagsAt(0, 0);
+    DrawMarker();
+    Video.WaitVBlank();
+    phase = 1;
+    while (phase == 1) { }
+
+    while (continueGame)
+    {
+        {
+            RunStage(stageNumber);
+            if (stageNumber == 0)
+            {
+                stageAFlags = Scene.TileFlagsAt(0, 0);
+                phase = 2;
+            }
+            else
+            {
+                stageBFlags = Scene.TileFlagsAt(0, 0);
+                phase = 4;
+            }
+            DrawMarker();
+            Video.WaitVBlank();
+            while (phase == 2 || phase == 4) { }
+            stageNumber++;
+            RunInterlude();
+            if (stageNumber == 1)
+            {
+                homeAfterAFlags = Scene.TileFlagsAt(0, 0);
+                phase = 3;
+            }
+            else
+            {
+                homeAfterBFlags = Scene.TileFlagsAt(0, 0);
+                phase = 5;
+            }
+            DrawMarker();
+            Video.WaitVBlank();
+            while (phase == 3 || phase == 5) { }
+        }
+        if (stageNumber == 2)
+        {
+            continueGame = false;
+        }
+    }
+
+    while (true) { }
+}

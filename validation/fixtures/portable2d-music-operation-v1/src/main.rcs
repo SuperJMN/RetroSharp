@@ -1,0 +1,27 @@
+import RetroSharp.Portable2D;
+
+MusicAsset FirstTheme = Music.Asset("../../../samples/shared/platformer-assets/music/runner.vgz");
+MusicAsset ReplacementTheme = Music.Asset("music/level.vgz");
+
+void Main()
+{
+    Video.Init();
+    Audio.Init();
+    Music.Play(FirstTheme);
+
+    u8 frameCount = 0;
+    while (true)
+    {
+        Video.WaitVBlank();
+        Audio.Update();
+        frameCount += 1;
+        if (frameCount == 4)
+        {
+            Music.Play(ReplacementTheme);
+        }
+        if (frameCount == 8)
+        {
+            Music.Stop();
+        }
+    }
+}

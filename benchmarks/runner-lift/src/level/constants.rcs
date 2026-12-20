@@ -1,0 +1,104 @@
+type Pixel = i16;
+
+static class Level
+{
+    const i16 PixelWidth = 2560;
+}
+
+static class Player
+{
+    const i16 StartX = 72;
+    const i16 StartY = 177;
+    const i16 FootOffset = 31;
+    const i16 FallResetY = 224;
+    // Game Boy keeps its shades on sprite palette slot 0; the other targets
+    // need room for Pilot's color overlay.
+    const u8 PaletteSlot = Viewport.Height == 144 ? 0 : 1;
+}
+
+// Centered horizontally. Vertically, Game Boy and Game Gear leave the camera
+// steady through an ordinary jump and follow a sustained climb to higher
+// platforms; the taller screens keep a 40 px lead and reversal threshold.
+static class CameraFollow
+{
+    const i16 VerticalLead = Viewport.Height == 144 ? 12 : 40;
+    const i16 VerticalThreshold = Viewport.Height == 144 ? 64 : 40;
+}
+
+static class PilotFrame
+{
+    const u8 Stand = 0;
+    const u8 CarryStand = 2;
+    const u8 Jump = 3;
+    const u8 Throw = 4;
+    const u8 Pull = 5;
+}
+
+static class RunAnimation
+{
+    const u8 CycleTicks = 96;
+}
+
+static class Enemy
+{
+    const i16 Size = 16;
+    const i16 GroundY = 192;
+    // Enemies simulate within the viewport plus this horizontal margin.
+    const i16 SimulationMargin = 32;
+}
+
+static class EnemySlot
+{
+    const i8 None = -1;
+}
+
+// The lift lasts Ticks frames, counted down by PlayerState.liftTicks: Pilot
+// pulls the enemy out from under his feet, then it flips over and rises above
+// his head while he drops to the ground it stood on.
+static class Lift
+{
+    const u8 Ticks = 45;
+    const u8 PullTicks = 30;
+    const u8 RaiseTicks = 15;
+    const i16 OverheadHeight = 8;
+}
+
+static class ThrowMotion
+{
+    const u8 PoseTicks = 12;
+    const i8 BaseHorizontalSpeed = 2;
+    const i8 LaunchVelocityY = -2;
+    const u8 FirstBounceStrength = 2;
+    const u8 InheritedRunStart = 21;
+    const u8 InheritedRunMax = 32;
+    const u8 GravityInterval = 3;
+    const i8 TerminalVelocity = 6;
+
+    // The thrown actor has integer-pixel horizontal velocity, so Pilot's 4.4
+    // run speed carries over in the nearest whole-pixel tier.
+    static pure i8 InheritedSpeed(u8 runSpeed) =>
+        runSpeed >= ThrowMotion.InheritedRunMax ? 2 : runSpeed >= ThrowMotion.InheritedRunStart ? 1 : 0;
+}
+
+enum CollisionFlag
+{
+    None = 0,
+    Solid = 1,
+    Platform = 4,
+    Landable = 5,
+}
+
+enum EnemyMode
+{
+    Inactive = 0,
+    Walking = 1,
+    Carried = 2,
+    Thrown = 3,
+    Bouncing = 4,
+}
+
+static class CollisionProbe
+{
+    const i16 LandingSearchTopOffset = 3;
+    const i16 LandingSearchHeight = 9;
+}

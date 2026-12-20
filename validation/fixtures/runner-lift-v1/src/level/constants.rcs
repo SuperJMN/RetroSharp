@@ -1,0 +1,89 @@
+type Pixel = i16;
+
+static class Level
+{
+    const i16 PixelWidth = 2496;
+}
+
+static class Player
+{
+    const i16 StartX = 72;
+    const i16 StartY = 273;
+    const i16 FootOffset = 31;
+    const i16 FallResetY = 320;
+}
+
+static class CollisionProbe
+{
+    const i16 LandingSearchTopOffset = 3;
+    const i16 LandingSearchHeight = 9;
+    const i16 LeftWallProbeOffset = 1;
+    const i16 RightWallProbeOffset = 1;
+    const i16 WallProbeHeight = 8;
+    const i16 CeilingProbeTopOffset = 28;
+    const i16 CeilingProbeHeight = 4;
+}
+
+static class Jump
+{
+    const i8 StandingVelocity = -56;
+    const i8 WalkingVelocity = -58;
+    const i8 RunningVelocity = -60;
+    const i8 PSpeedVelocity = -64;
+    const i8 HeldGravityThreshold = -32;
+    const i8 HeldGravity = 1;
+    const i8 ReleasedGravity = 5;
+    const i8 TerminalVelocity = 69;
+    const i8 BounceVelocity = 32;
+    const i16 Subpixel = 16;
+}
+
+enum Direction
+{
+    None = 0,
+    Right = 1,
+    Left = 2
+}
+
+static class MotionSpeed
+{
+    const i16 Walk = 20;
+    const i16 RunMax = 32;
+    const i16 Subpixel = 16;
+    const i16 Acceleration = 1;
+    const i16 Friction = 1;
+    const i16 SkidAcceleration = 2;
+    const u8 MaxSteps = 2;
+}
+
+static class RunAnimation
+{
+    const u8 CycleTicks = 96;
+}
+
+static class ThrowMotion
+{
+    const i8 BaseHorizontalSpeedRight = 2;
+    const i8 BaseHorizontalSpeedLeft = -2;
+    const u8 InheritedRunStart = 21;
+    const u8 InheritedRunMax = 32;
+    const u8 GravityInterval = 3;
+    const i8 TerminalVelocity = 6;
+}
+
+enum CollisionFlag
+{
+    None = 0,
+    Solid = 1,
+    Platform = 4,
+    Landable = 5,
+}
+
+enum EnemyMode
+{
+    Inactive = 0,
+    Walking = 1,
+    Carried = 2,
+    Thrown = 3,
+    Bouncing = 4,
+}

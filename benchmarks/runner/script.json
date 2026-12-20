@@ -1,0 +1,10 @@
+{
+  "description": "runner benchmark, by game step: idle until the game starts, then right with B (running) for 240 steps and left for 120, A for 10 steps every 32. 120 warm-up steps, 300 measured.",
+  "warmupSteps": 120,
+  "measuredSteps": 300,
+  "hold": [
+    { "buttons": ["right", "b"], "from": 60, "to": 299 },
+    { "buttons": ["left"], "from": 300, "to": 419 },
+    { "buttons": ["a"], "start": 60, "every": 32, "from": 0, "to": 9 }
+  ]
+}

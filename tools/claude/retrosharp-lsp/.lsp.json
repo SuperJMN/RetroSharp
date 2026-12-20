@@ -1,0 +1,13 @@
+{
+  "retrosharp": {
+    "command": "retrosharp",
+    "args": ["lsp"],
+    "extensionToLanguage": {
+      ".rcs": "retrosharp"
+    },
+    "initializationOptions": {
+      "defaultTargets": ["gb", "nes"]
+    },
+    "startupTimeout": 30000
+  }
+}

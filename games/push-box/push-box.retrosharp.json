@@ -1,0 +1,22 @@
+{
+  "targets": ["gb", "nes", "sms", "gg"],
+  "outputs": {
+    "gb": "bin/push-box.gb",
+    "nes": "bin/push-box.nes",
+    "sms": "bin/push-box.sms",
+    "gg": "bin/push-box.gg"
+  },
+  "libraries": ["RetroSharp.Portable2D"],
+  "immutableData": [
+    {
+      "name": "levels",
+      "path": "assets/data/levels.immutable.json"
+    }
+  ],
+  "sources": [
+    "src/level-data.rcs",
+    "src/rules.rcs",
+    "src/visuals.rcs",
+    "src/main.rcs"
+  ]
+}

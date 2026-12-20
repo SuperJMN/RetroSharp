@@ -1,0 +1,75 @@
+import RetroSharp.Portable2D;
+
+interface IRoundUpdate
+{
+    void Update();
+}
+
+interface IRoundScore
+{
+    pure u8 Score();
+}
+
+struct PlayingState : IRoundUpdate, IRoundScore
+{
+    u8 frame;
+    u8 score;
+}
+
+struct CompleteState : IRoundUpdate, IRoundScore
+{
+    u8 score;
+}
+
+union RoundState(PlayingState, CompleteState) : IRoundUpdate, IRoundScore;
+
+inline void Update(this PlayingState playing)
+{
+    playing.frame += 1;
+    playing.score += 2;
+}
+
+inline void Update(this CompleteState complete) { complete.score += 0; }
+
+inline pure u8 Score(this PlayingState playing) => playing.score;
+inline pure u8 Score(this CompleteState complete) => complete.score;
+
+inline void TransitionIfComplete(ref RoundState state)
+{
+    switch (state)
+    {
+        case PlayingState playing
+        {
+            if (playing.frame == 60)
+            {
+                CompleteState complete = { score: playing.score };
+                state = complete;
+            }
+        }
+        case CompleteState complete
+        {
+        }
+    }
+}
+
+void Main()
+{
+    Video.Init();
+    PlayingState playing = { frame: 0, score: 1 };
+    CompleteState complete = { score: 7 };
+    RoundState states[2] = [playing, complete];
+    u8 scores[2];
+    u8 score = 0;
+    while (true)
+    {
+        Video.WaitVBlank();
+        for (u8 index in 0..countof(states))
+        {
+            states[index].Update();
+            TransitionIfComplete(ref states[index]);
+            u8 currentScore = states[index].Score();
+            scores[index] = currentScore;
+        }
+        score = scores[0];
+    }
+}

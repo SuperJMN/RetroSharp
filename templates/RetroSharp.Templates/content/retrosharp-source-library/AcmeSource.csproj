@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>AcmeSource</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>RetroSharp SDK author</Authors>
+    <Description>RetroSharp source-only library</Description>
+    <IsPackable>true</IsPackable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="retrosharp-package.json" Pack="true" PackagePath="/" />
+    <None Include="retrosharp/retrosharp-library.json" Pack="true" PackagePath="retrosharp/" />
+    <None Include="retrosharp/src/api.rcs" Pack="true" PackagePath="retrosharp/src/" />
+  </ItemGroup>
+</Project>

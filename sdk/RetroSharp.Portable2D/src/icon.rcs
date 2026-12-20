@@ -1,0 +1,12 @@
+// Icons: small pictures that text shows beside its characters (#3376).
+class Icon
+{
+    // Declares an icon at compile time: IconAsset Face = Icon.Asset("face.png"). The PNG is one 8x8 picture, which a print
+    // shows in one cell as a hole of its text, Hud.Print(Ui, 1, 0, $"{Face} {lives}"), in the PNG's colors as a glyph
+    // keeps its font's. A target variant beside the file, such as face.gb.png, face.nes.png or face.sms.png, replaces it on
+    // that target. The handle is a compile-time value with no runtime storage, and an icon loads nothing by itself: it
+    // loads with the glyphs of the font of each print that shows it.
+    static [resource("RetroSharp.Portable2D.IconAsset")] void Asset(string path)
+    {
+    }
+}

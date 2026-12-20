@@ -1,0 +1,27 @@
+import RetroSharp.Portable2D;
+
+SceneAsset Stage1 = Scene.Load("assets/stage1.tmj");
+SceneAsset Stage2 = Scene.Load("assets/stage2.tmj");
+
+void Main()
+{
+    Video.Init();
+    Camera.Init(1, 0, 1);
+    u8 phase = 0;
+
+    Scene.BeginActivate(Stage1);
+    while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+    Video.WaitVBlank();
+    phase = 1;
+    while (phase == 1) { Video.WaitVBlank(); }
+
+    Scene.BeginActivate(Stage2);
+    while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+    phase = 2;
+    while (phase == 2) { Video.WaitVBlank(); }
+
+    Scene.BeginActivate(Stage1);
+    while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+    phase = 3;
+    while (true) { Video.WaitVBlank(); }
+}

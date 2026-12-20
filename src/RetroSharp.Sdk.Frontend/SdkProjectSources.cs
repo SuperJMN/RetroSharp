@@ -1,0 +1,57 @@
+namespace RetroSharp.Sdk;
+
+using RetroSharp.Core;
+
+/// <summary>
+/// The author's project as the compilation reads it: its files in project order and, for a project whose folders are
+/// namespaces (<c>namespaceMode</c> <c>"physical"</c>), the project as a physical group, whose files the library merge
+/// composes in their namespaces with the libraries' (<see cref="SdkLibrarySource.Merge"/>). A plain project's files share
+/// one scope. A text is a project of one plain file, in a virtual document of its own.
+/// </summary>
+public sealed class SdkProjectSources
+{
+    private SdkProjectSources(IReadOnlyList<PhysicalNamespaceSourceFile> files, PhysicalNamespaceSourceGroup? physical)
+    {
+        Files = files;
+        Physical = physical;
+    }
+
+    /// <summary>The author's files, in project order.</summary>
+    public IReadOnlyList<PhysicalNamespaceSourceFile> Files { get; }
+
+    /// <summary>The project as a physical group, when its folders are namespaces.</summary>
+    public PhysicalNamespaceSourceGroup? Physical { get; }
+
+    /// <summary>A project whose files share one scope.</summary>
+    public static SdkProjectSources Plain(IReadOnlyList<PhysicalNamespaceSourceFile> files) => new(files, null);
+
+    /// <summary>A project each of whose files is in the namespace its folder under <paramref name="sourceRoot"/> gives.</summary>
+    public static SdkProjectSources InNamespaces(IReadOnlyList<PhysicalNamespaceSourceFile> files, string rootNamespace, string sourceRoot) =>
+        new(files, new PhysicalNamespaceSourceGroup(files, rootNamespace, sourceRoot));
+
+    /// <summary>A text: a project of one plain file.</summary>
+    public static implicit operator SdkProjectSources(string source) =>
+        Plain([PhysicalNamespaceSourceFile.OfText("", source, isLibrary: false)]);
+
+    /// <summary>
+    /// The project with each file read once, in its own document; the syntax errors of all of them, lexer ones included,
+    /// are thrown together in project order. A file already read is not read again.
+    /// </summary>
+    public SdkProjectSources Read()
+    {
+        var read = Files.Select(file => file.Read()).ToArray();
+        var syntaxErrors = read.SelectMany(file => file.Tree!.SyntaxErrors).ToArray();
+        if (syntaxErrors.Length > 0)
+        {
+            throw new CompilerDiagnosticException(syntaxErrors);
+        }
+
+        return Physical is { } group ? InNamespaces(read, group.RootNamespace, group.SourceRoot) : Plain(read);
+    }
+
+    /// <summary>The paths the files import, read from their syntax, distinct and in project order.</summary>
+    public IReadOnlyList<string> Imports => Read().Files.SelectMany(file => file.Tree!.Imports).Distinct(StringComparer.Ordinal).ToArray();
+
+    /// <summary>The files' documents, in project order: the order of the bind's errors and of the tile names.</summary>
+    public IReadOnlyList<SourceFile> Documents => Read().Files.Select(file => file.Document).OfType<SourceFile>().ToArray();
+}

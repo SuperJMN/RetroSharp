@@ -1,0 +1,393 @@
+import RetroSharp.Portable2D;
+
+// Tuning for KinematicBody, version 1. Speeds are eighths of a pixel per tick and the other values change a
+// speed by that many eighths per tick. Fields are editable at any time; keeping them in their legal ranges is
+// the caller's precondition, as Step does not check them. The caller owns input, drawing and timing.
+class KinematicRules
+{
+    // Speed gained per tick while input points along the motion or the body is at rest; 1..24.
+    i16 acceleration;
+    // Speed shed per tick while input opposes the current horizontal motion; 1..24.
+    i16 braking;
+    // Speed shed per tick with no horizontal input, on the ground and in the air; 1..24.
+    i16 friction;
+    // Horizontal speed cap without run; 0..24 and at most runSpeed.
+    i16 walkSpeed;
+    // Horizontal speed cap with run; 0..24 (24 is three pixels per tick).
+    i16 runSpeed;
+    // Upward speed a jump starts with; 0..32.
+    i16 jumpImpulse;
+    // Gravity per tick while jump is held and the body rises, for higher held jumps; 1..32, at most
+    // releasedGravity.
+    i16 heldGravity;
+    // Gravity per tick in every other airborne tick; 1..32.
+    i16 releasedGravity;
+    // Maximum falling speed; 0..32 (32 is four pixels per tick).
+    i16 terminalSpeed;
+}
+
+// What ClimbPiece needs of a body: its box, whether it rises, taking a move without gravity, standing and a jump.
+// KinematicBody and the platformer Pilot conform, so one ClimbPiece climbs both; any other
+// 16-pixel-wide body can. A body occupies the rows from Y() to the line Y() + FootOffset(), where it stands.
+interface IClimbBody
+{
+    // World X of the body's left edge; the body is 16 pixels wide.
+    pure i16 X();
+    // World Y of the body's top edge.
+    pure i16 Y();
+    // Pixels from Y() to the line the body stands on: 16 for KinematicBody.
+    pure i16 FootOffset();
+    // True while the body moves up under its own speed, so it does not catch a vine.
+    pure bool IsRising();
+    // Takes the move ClimbPiece found by GravityFreeMove: the body asked to move dx along X, then dy along Y,
+    // and ended with its left edge at toX and its top edge at toY (short of x + dx or y + dy where a Solid
+    // tile or a limit stopped it). Clears the body's speed and returns true when it ended standing, stopped
+    // while moving down.
+    bool Moved(i16 toX, i16 toY, i16 dx, i16 dy);
+    // Marks the body standing where it is, with no vertical speed.
+    void Ground();
+    // Starts a jump of impulse, eighths of a pixel per tick (0..32, KinematicBody.velocityY's unit); a body
+    // that counts in other units converts it.
+    void StartJump(i16 impulse);
+}
+
+// A fixed 16x16 pixel platformer body over Scene.AabbTiles: inertial running, variable-height jumps, swept
+// collision against Solid tiles, one-way Platform tiles and the world limits. All state is public and
+// editable between steps (knockback, bounces, teleports to unoccupied space); Step repairs out-of-range
+// values. It implements ICameraTarget so Camera.Follow can track it, but Step never moves the camera.
+class KinematicBody : ICameraTarget, IClimbBody
+{
+    // World X of the body's left edge, in pixels.
+    i16 x;
+    // World Y of the body's top edge, in pixels; positive Y is down.
+    i16 y;
+    // Horizontal speed in eighths of a pixel per tick, -24..24; positive is right.
+    i16 velocityX;
+    // Vertical speed in eighths of a pixel per tick, -64..32; positive is down. A jump starts at -32 at most;
+    // a faster rise, such as a SpringPiece launch, moves at most four pixels a tick like any other.
+    i16 velocityY;
+    // Horizontal eighths of a pixel carried to the next step, -7..7.
+    i16 remainderX;
+    // Vertical eighths of a pixel carried to the next step, -7..7.
+    i16 remainderY;
+    // True while the body stands on a Solid tile, a Platform top or the bottom world limit.
+    bool grounded;
+    // True when the last Step stopped upward motion at a Solid tile or the top world limit.
+    bool hitCeiling;
+    // True when the last Step stopped leftward motion at a Solid tile or the left world limit.
+    bool hitLeft;
+    // True when the last Step stopped rightward motion at a Solid tile or the right world limit.
+    bool hitRight;
+
+    // World X of the body's left edge, for Camera.Follow.
+    pure i16 X() => x;
+    // World Y of the body's top edge, for Camera.Follow.
+    pure i16 Y() => y;
+    // The body's width, for Camera.Follow, which keeps its centre on screen.
+    pure i16 Width() => 16;
+    // The body's height, for Camera.Follow.
+    pure i16 Height() => 16;
+
+    // Advances the body by one gameplay tick; call it once per tick. axis gives horizontal input by its sign
+    // (negative left, zero none, positive right); run selects runSpeed over walkSpeed; jumpPressed starts a
+    // jump when grounded; jumpHeld selects heldGravity while rising. maxX and maxY are the inclusive limits
+    // of the top-left corner for the active scene, its pixel width and height minus 16, each 0..2032. It
+    // first repairs edited state: position into the limits, velocityX to -24..24, velocityY to -64..32, a
+    // remainder outside -7..7 to 0, and grounded cleared if velocityY is nonzero. It clears the hit flags,
+    // applies acceleration, braking or friction, then the jump and, while airborne, gravity up to
+    // terminalSpeed, and moves X then Y separately by at most three and four pixels. Side and head probes
+    // block on Solid; foot and support probes also count a Platform, but only where the feet reach its top
+    // edge from above, so a body inside a platform falls through. A blocked axis loses its velocity and
+    // remainder and sets its hit flag, or grounded on landing; the world limits stop the body the same way
+    // and the bottom limit acts as ground. A grounded body whose support disappears starts to fall. The body
+    // is never pushed out of an existing overlap. Costs at most ten Scene.AabbTiles queries (thirty tile
+    // samples), with no catch-up loop.
+    void Step(KinematicRules rules, i16 axis, bool run, bool jumpPressed, bool jumpHeld, i16 maxX, i16 maxY)
+    {
+        // Repair edited state before additions. Limits are body top-left world bounds.
+        if (x < 0) { x = 0; }
+        if (x > maxX) { x = maxX; }
+        if (y < 0) { y = 0; }
+        if (y > maxY) { y = maxY; }
+        if (velocityX < -24) { velocityX = -24; }
+        if (velocityX > 24) { velocityX = 24; }
+        if (velocityY < -64) { velocityY = -64; }
+        if (velocityY > 32) { velocityY = 32; }
+        if (remainderX < -7 || remainderX > 7) { remainderX = 0; }
+        if (remainderY < -7 || remainderY > 7) { remainderY = 0; }
+        if (grounded && velocityY != 0) { grounded = false; }
+
+        hitCeiling = false;
+        hitLeft = false;
+        hitRight = false;
+
+        i16 speed = rules.walkSpeed;
+        if (run) { speed = rules.runSpeed; }
+        if (axis > 0)
+        {
+            if (velocityX < 0) { velocityX += rules.braking; }
+            else { velocityX += rules.acceleration; }
+            if (velocityX > speed) { velocityX = speed; }
+        }
+        else if (axis < 0)
+        {
+            if (velocityX > 0) { velocityX -= rules.braking; }
+            else { velocityX -= rules.acceleration; }
+            if (velocityX < 0 - speed) { velocityX = 0 - speed; }
+        }
+        else if (velocityX > 0)
+        {
+            velocityX -= rules.friction;
+            if (velocityX < 0) { velocityX = 0; }
+        }
+        else if (velocityX < 0)
+        {
+            velocityX += rules.friction;
+            if (velocityX > 0) { velocityX = 0; }
+        }
+
+        if (jumpPressed && grounded)
+        {
+            velocityY = 0 - rules.jumpImpulse;
+            remainderY = 0;
+            grounded = false;
+        }
+        if (!grounded)
+        {
+            if (jumpHeld && velocityY < 0) { velocityY += rules.heldGravity; }
+            else { velocityY += rules.releasedGravity; }
+            if (velocityY > rules.terminalSpeed) { velocityY = rules.terminalSpeed; }
+        }
+
+        // A one-to-four pixel swept proposal costs one scene query in free space.
+        // Contact refinement is bounded and only runs at a blocking tile.
+        i16 motionX = remainderX + velocityX;
+        i16 displacementX = 0;
+        while (motionX >= 8 && displacementX < 3) { displacementX += 1; motionX -= 8; }
+        while (motionX <= -8 && displacementX > -3) { displacementX -= 1; motionX += 8; }
+        if (displacementX != 0)
+        {
+            i16 candidateX = x + displacementX;
+            i16 edgeX = candidateX;
+            if (displacementX > 0) { edgeX += 15; }
+            if (!Scene.AabbTiles(edgeX, y, 1, 16, CollisionFlag.Solid)) { x += displacementX; }
+            else
+            {
+                i16 stepX = 1;
+                if (displacementX < 0) { stepX = -1; }
+                i16 remainingX = displacementX;
+                while (remainingX != 0)
+                {
+                    i16 probeX = x + stepX;
+                    if (stepX > 0) { probeX += 15; }
+                    if (Scene.AabbTiles(probeX, y, 1, 16, CollisionFlag.Solid))
+                    {
+                        if (stepX > 0) { hitRight = true; }
+                        else { hitLeft = true; }
+                        velocityX = 0;
+                        motionX = 0;
+                        remainingX = 0;
+                    }
+                    else { x += stepX; remainingX -= stepX; }
+                }
+            }
+        }
+        remainderX = motionX;
+
+        i16 motionY = remainderY + velocityY;
+        i16 displacementY = 0;
+        while (motionY >= 8 && displacementY < 4) { displacementY += 1; motionY -= 8; }
+        while (motionY <= -8 && displacementY > -4) { displacementY -= 1; motionY += 8; }
+        // A rise faster than four pixels a tick drops the rest instead of carrying it.
+        if (motionY < -7) { motionY = 0; }
+        if (displacementY < 0)
+        {
+            i16 candidateY = y + displacementY;
+            if (!Scene.AabbTiles(x, candidateY, 16, 1, CollisionFlag.Solid)) { y += displacementY; }
+            else
+            {
+                while (displacementY < 0)
+                {
+                    if (Scene.AabbTiles(x, y - 1, 16, 1, CollisionFlag.Solid))
+                    {
+                        hitCeiling = true; velocityY = 0; motionY = 0; displacementY = 0;
+                    }
+                    else { y -= 1; displacementY += 1; }
+                }
+            }
+        }
+        else if (displacementY > 0)
+        {
+            i16 candidateY = y + displacementY;
+            i16 footY = candidateY + 15;
+            i16 footPhase = (y + 15) & 7;
+            bool blockedY = false;
+            // A one-way platform only blocks a downward crossing of its top.
+            if (footPhase + displacementY >= 8) { blockedY = Scene.AabbTiles(x, footY, 16, 1, CollisionFlag.Landable); }
+            else { blockedY = Scene.AabbTiles(x, footY, 16, 1, CollisionFlag.Solid); }
+            if (!blockedY) { y += displacementY; }
+            else
+            {
+                while (displacementY > 0)
+                {
+                    i16 probeY = y + 16;
+                    i16 probePhase = probeY & 7;
+                    bool blockedStep = false;
+                    if (probePhase == 0) { blockedStep = Scene.AabbTiles(x, probeY, 16, 1, CollisionFlag.Landable); }
+                    else { blockedStep = Scene.AabbTiles(x, probeY, 16, 1, CollisionFlag.Solid); }
+                    if (blockedStep)
+                    {
+                        grounded = true; velocityY = 0; motionY = 0; displacementY = 0;
+                    }
+                    else { y += 1; displacementY -= 1; }
+                }
+            }
+        }
+        remainderY = motionY;
+
+        if (x < 0) { x = 0; velocityX = 0; remainderX = 0; hitLeft = true; }
+        if (x > maxX) { x = maxX; velocityX = 0; remainderX = 0; hitRight = true; }
+        if (y < 0) { y = 0; velocityY = 0; remainderY = 0; hitCeiling = true; }
+        if (y > maxY) { y = maxY; velocityY = 0; remainderY = 0; grounded = true; }
+
+        if (grounded && y < maxY)
+        {
+            i16 supportY = y + 16;
+            i16 supportPhase = supportY & 7;
+            bool supported = false;
+            if (supportPhase == 0) { supported = Scene.AabbTiles(x, supportY, 16, 1, CollisionFlag.Landable); }
+            else { supported = Scene.AabbTiles(x, supportY, 16, 1, CollisionFlag.Solid); }
+            if (!supported) { grounded = false; }
+        }
+    }
+
+    // What ClimbPiece needs of a body (IClimbBody): the distance from the top edge to the line it stands on,
+    // whether it rises, a move without gravity, standing and a jump.
+    pure i16 FootOffset() => 16;
+    // True while the body moves up (IClimbBody).
+    pure bool IsRising() => velocityY < 0;
+
+    // Takes a move without gravity (IClimbBody): clears velocity, remainders and the hit flags, sets those the
+    // move stopped short of, and returns whether the body ended standing: it stopped moving down.
+    bool Moved(i16 toX, i16 toY, i16 dx, i16 dy)
+    {
+        velocityX = 0;
+        velocityY = 0;
+        remainderX = 0;
+        remainderY = 0;
+        hitRight = false;
+        hitLeft = false;
+        if (dx > 0) { hitRight = toX != x + dx; }
+        if (dx < 0) { hitLeft = toX != x + dx; }
+        x = toX;
+        grounded = false;
+        hitCeiling = false;
+        if (dy > 0) { grounded = toY != y + dy; }
+        if (dy < 0) { hitCeiling = toY != y + dy; }
+        y = toY;
+        return grounded;
+    }
+
+    // Stands the body where it is: grounded, with no vertical speed.
+    void Ground()
+    {
+        grounded = true;
+        velocityY = 0;
+    }
+
+    // Starts a jump of impulse, eighths of a pixel per tick (0..32): velocityY, with no vertical remainder,
+    // ungrounded.
+    void StartJump(i16 impulse)
+    {
+        velocityY = 0 - impulse;
+        remainderY = 0;
+        grounded = false;
+    }
+}
+
+// How a move without gravity asks for the tiles in a box: in world coordinates, with the box's top-left corner
+// at (x, y). SceneTiles reads Scene.AabbTiles; CameraTiles reads Camera.AabbOverlaps.
+interface ITileBoxes
+{
+    // True when the box x, y, width w, height h overlaps a tile with any of the flags.
+    bool Hits(i16 x, i16 y, i16 w, i16 h, CollisionFlag flags);
+}
+
+// Tiles read with Scene.AabbTiles: any body on any scene, on screen or not.
+class SceneTiles : ITileBoxes
+{
+    // True when the box overlaps a tile with any of the flags, read with Scene.AabbTiles.
+    bool Hits(i16 x, i16 y, i16 w, i16 h, CollisionFlag flags) => Scene.AabbTiles(x, y, w, h, flags);
+}
+
+// Tiles read with Camera.AabbOverlaps, which works on scenes wider than 256 tiles but sees only the visible
+// window: the game passes the camera's X (Camera.X()), and the body must be on screen.
+class CameraTiles : ITileBoxes
+{
+    // The camera's X this tick, Camera.X(), set by the game before the move.
+    i16 cameraX;
+
+    // True when the box, converted to camera-relative X, overlaps a tile with any of the flags.
+    bool Hits(i16 x, i16 y, i16 w, i16 h, CollisionFlag flags)
+    {
+        i16 screenX = x - cameraX;
+        return Camera.AabbOverlaps(screenX, y, w, h, flags);
+    }
+}
+
+// Whole-pixel moves without gravity for a box 16 pixels wide whose body occupies the rows from y to the line
+// y + body.FootOffset(), where it stands: the loops of ClimbPiece.Step, shared with every
+// body that it climbs (the platformer Pilot is 31 tall). Each returns the new coordinate; a
+// move that stopped short, against a Solid tile or a world limit, ends before x + dx or y + dy. tiles says
+// how the boxes are read (SceneTiles or CameraTiles).
+static class GravityFreeMove
+{
+    // The body's left edge moved dx pixels along X (-4..4), one probe per pixel; maxX is the largest left edge.
+    static i16 AlongX(IClimbBody body, i16 dx, i16 maxX, ITileBoxes tiles)
+    {
+        i16 y = body.Y();
+        i16 moveX = dx;
+        i16 movedX = body.X();
+        while (moveX > 0)
+        {
+            bool blockedX = movedX >= maxX;
+            if (!blockedX) { blockedX = tiles.Hits(movedX + 16, y, 1, body.FootOffset(), CollisionFlag.Solid); }
+            if (blockedX) { moveX = 0; }
+            else { movedX += 1; moveX -= 1; }
+        }
+        while (moveX < 0)
+        {
+            bool blockedX = movedX <= 0;
+            if (!blockedX) { blockedX = tiles.Hits(movedX - 1, y, 1, body.FootOffset(), CollisionFlag.Solid); }
+            if (blockedX) { moveX = 0; }
+            else { movedX -= 1; moveX += 1; }
+        }
+        return movedX;
+    }
+
+    // The body's top edge moved dy pixels along Y (-4..4), one probe per pixel, with its left edge at x; maxY is
+    // the largest top edge. Downward, a Solid tile under the line the body stands on stops it, and so does a
+    // Platform top where the line reaches it when landOnPlatforms is set.
+    static i16 AlongY(IClimbBody body, i16 x, i16 dy, bool landOnPlatforms, i16 maxY, ITileBoxes tiles)
+    {
+        i16 moveY = dy;
+        i16 movedY = body.Y();
+        while (moveY > 0)
+        {
+            i16 footY = movedY + body.FootOffset();
+            bool blockedY = movedY >= maxY;
+            if (!blockedY && landOnPlatforms && (footY & 7) == 0) { blockedY = tiles.Hits(x, footY, 16, 1, CollisionFlag.Landable); }
+            else if (!blockedY) { blockedY = tiles.Hits(x, footY, 16, 1, CollisionFlag.Solid); }
+            if (blockedY) { moveY = 0; }
+            else { movedY += 1; moveY -= 1; }
+        }
+        while (moveY < 0)
+        {
+            bool blockedY = movedY <= 0;
+            if (!blockedY) { blockedY = tiles.Hits(x, movedY - 1, 16, 1, CollisionFlag.Solid); }
+            if (blockedY) { moveY = 0; }
+            else { movedY -= 1; moveY += 1; }
+        }
+        return movedY;
+    }
+}

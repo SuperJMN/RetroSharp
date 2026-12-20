@@ -1,0 +1,22 @@
+// Starting position of the player.
+const u8 StartX = 16;
+
+struct Player
+{
+    u8 x;
+    u8 y;
+}
+
+void Place(ref Player player, u8 x)
+{
+    player.x = x;
+}
+
+void Main()
+{
+    Player player;
+    Place(ref player, StartX);
+    while (true)
+    {
+    }
+}

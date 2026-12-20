@@ -1,0 +1,148 @@
+import RetroSharp.Portable2D;
+
+// Contiguous single-writer-per-byte (SPSC) mailbox for non-blocking HUD barks (4 + MaxChars = 64 bytes).
+// No RAM byte is mutated by both the ROM and the AI host:
+// - ROM status (appliedBarkSeq, barkFrames): written by ROM; read-only for host.
+// - Host payload (barkSeq, barkDuration, barkText): written by host; read-only for ROM.
+struct AIBarkMailbox
+{
+    // Monotonic acknowledgment of the last host barkSeq applied by the ROM.
+    u8 appliedBarkSeq;
+    // Non-zero while a bark shows (countdown frames for static barks, non-zero until end-hold finishes for scrolling
+    // barks; 0 when idle): host reads this to refuse a new bark as busy while one shows.
+    u8 barkFrames;
+
+    // Host-incremented commit counter written last after barkDuration and barkText.
+    u8 barkSeq;
+    // Host-written display duration in frames for static barks (1..255; 0 blanks immediately).
+    u8 barkDuration;
+    // Fixed ASCII text buffer up to AIBark.MaxChars; lines up to Cols display statically, longer lines scroll horizontally.
+    u8 barkText[AIBark.MaxChars];
+}
+
+// Internal static storage owned by AIBark (4 + MaxChars mailbox + 3 + Cols ROM-owned bytes: 85 on GB/GG,
+// 96 on SMS, 97 on NES).
+// Tracked by the RetroSharp.AI plugin only when AIBark is reached with !Hud.UsesSprites; dead-stripped to 0 bytes otherwise.
+static class __rs_ai_BarkState
+{
+    // Contiguous SPSC bark mailbox observed by the AI host through game.ai.json.
+    static AIBarkMailbox mailbox;
+    // Horizontal marquee state for barks longer than AIBark.Cols (end == 0 for static barks).
+    static __rs_ai_TextScroll scroll;
+    // Visible Cols-wide window copied from mailbox.barkText at scroll.offset and printed via Hud.Print.
+    static u8 window[AIBark.Cols];
+}
+
+// Non-blocking 60 FPS live commentary ("barks") on a dedicated HUD row over Portable2D.
+// Lines up to AIBark.Cols display statically for barkDuration frames; longer lines up to AIBark.MaxChars scroll
+// horizontally across the row using the same marquee cadence as AIDialogue's menu options before clearing.
+// Compiles out completely as a no-op with zero RAM and zero sprite flicker when Hud.UsesSprites is true (SMS/GG scrolling).
+static class AIBark
+{
+    // Left screen column of bark text: 1 on GB/GG/NES, 2 on SMS.
+    const i16 Left = Viewport.Left / 8 + 1;
+    // Characters per bark row between the row's one-cell margins: 18 on Game Boy and Game Gear, 29 on Master System,
+    // 30 on NES. Target viewports yield Cols in 16..30, which ClearRow covers with two overlapping 16-space prints.
+    const u8 Cols = (u8)(Viewport.Width / 8 - Left - 1);
+    // Maximum characters a bark holds in AIBarkMailbox.barkText across every target.
+    const u8 MaxChars = 60;
+
+    // Polls the SPSC bark mailbox and renders/scrolls/auto-clears spontaneous lines on compile-time HUD row HudRow
+    // (1..255) without pausing gameplay or stealing input. Call after AI.Poll so the row sees this frame's
+    // AIMailbox.busy (busy || Scene.IsCovered()): while set, the row waits without taking a new bark or counting/
+    // scrolling a showing one, so a bark finishes cleanly once the game is free. Compiled out as a no-op when
+    // Hud.UsesSprites is true.
+    static void Update<const HudRow>(FontAsset font)
+    {
+        if (!Hud.UsesSprites)
+        {
+            if (__rs_ai_State.mailbox.busy != 0)
+            {
+                return;
+            }
+
+            if (AI.IsConnected())
+            {
+                u8 seq = __rs_ai_BarkState.mailbox.barkSeq;
+                if (seq != __rs_ai_BarkState.mailbox.appliedBarkSeq)
+                {
+                    u8 duration = __rs_ai_BarkState.mailbox.barkDuration;
+                    __rs_ai_BarkState.mailbox.appliedBarkSeq = seq;
+                    __rs_ai_BarkState.mailbox.barkFrames = duration;
+                    if (duration != 0)
+                    {
+                        u8 length = AIBark.TextLength();
+                        __rs_ai_TextScroller.Reset(ref __rs_ai_BarkState.scroll, length, AIBark.Cols);
+                        AIBark.DrawWindow<HudRow>(font, 0);
+                    }
+                    else
+                    {
+                        AIBark.ClearRow<HudRow>(font);
+                    }
+
+                    return;
+                }
+            }
+
+            if (__rs_ai_BarkState.mailbox.barkFrames != 0)
+            {
+                if (__rs_ai_BarkState.scroll.end != 0)
+                {
+                    __rs_ai_TextScrollResult step = __rs_ai_TextScroller.Step(ref __rs_ai_BarkState.scroll, AIBark.Cols, wrap: false);
+                    if (step == __rs_ai_TextScrollResult.Redraw)
+                    {
+                        AIBark.DrawWindow<HudRow>(font, __rs_ai_BarkState.scroll.offset);
+                    }
+                    else if (step == __rs_ai_TextScrollResult.Finished)
+                    {
+                        __rs_ai_BarkState.mailbox.barkFrames = 0;
+                        AIBark.ClearRow<HudRow>(font);
+                    }
+                }
+                else
+                {
+                    __rs_ai_BarkState.mailbox.barkFrames = (u8)(__rs_ai_BarkState.mailbox.barkFrames - 1);
+                    if (__rs_ai_BarkState.mailbox.barkFrames == 0)
+                    {
+                        AIBark.ClearRow<HudRow>(font);
+                    }
+                }
+            }
+        }
+    }
+
+    // Trimmed length of mailbox.barkText without trailing blanks (NUL or ASCII space).
+    static u8 TextLength()
+    {
+        u8 length = 0;
+        for (u8 i in 0..AIBark.MaxChars)
+        {
+            u8 c = __rs_ai_BarkState.mailbox.barkText[i];
+            if (c != 0 && c != 32)
+            {
+                length = (u8)(i + 1);
+            }
+        }
+
+        return length;
+    }
+
+    // Copies AIBark.Cols characters starting at offset from mailbox.barkText into window and prints HUD row HudRow.
+    static void DrawWindow<const HudRow>(FontAsset font, u8 offset)
+    {
+        for (u8 i in 0..AIBark.Cols)
+        {
+            __rs_ai_BarkState.window[i] = __rs_ai_BarkState.mailbox.barkText[(u8)(offset + i)];
+        }
+
+        Hud.Print(font, AIBark.Left, HudRow, $"{__rs_ai_BarkState.window}");
+    }
+
+    // Blanks all AIBark.Cols cells of HUD row HudRow using two overlapping 16-space prints (covers any Cols in 16..32
+    // with zero extra RAM and <= 16 cells per print).
+    static void ClearRow<const HudRow>(FontAsset font)
+    {
+        Hud.Print(font, AIBark.Left, HudRow, "                ");
+        Hud.Print(font, AIBark.Left + AIBark.Cols - 16, HudRow, "                ");
+    }
+}

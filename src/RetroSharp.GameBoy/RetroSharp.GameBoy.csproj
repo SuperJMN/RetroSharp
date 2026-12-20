@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Reads a file only through RetroSharp.Core.InputFiles (Directory.Build.targets). -->
+    <ReadsThroughInputFiles>true</ReadsThroughInputFiles>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.Core\RetroSharp.Core.csproj" />
+    <ProjectReference Include="..\RetroSharp.Language.Frontend\RetroSharp.Language.Frontend.csproj" />
+    <ProjectReference Include="..\RetroSharp.Parser\RetroSharp.Parser.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.CompilerModel\RetroSharp.Sdk.CompilerModel.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Frontend\RetroSharp.Sdk.Frontend.csproj" />
+    <ProjectReference Include="..\RetroSharp.Z80Family\RetroSharp.Z80Family.csproj" />
+  </ItemGroup>
+</Project>

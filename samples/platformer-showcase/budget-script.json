@@ -1,0 +1,17 @@
+{
+  "description": "platformer-showcase, by game step, for tools/perf/frame_budget.py --script: idle while the game starts; right over the ground coins to the vine and Up to its top; right along the ledge over its coins, off its end, over the spikes and up to the spring's block; a jump onto the spring, the launch and the landing on the high ledge; right to the door and Up into the cave; right to the cave's door and Up back to the meadow; left over the coins again. 66 warm-up steps, 834 measured.",
+  "warmupSteps": 66,
+  "measuredSteps": 834,
+  "hold": [
+    { "buttons": ["right"], "from": 60, "to": 119 },
+    { "buttons": ["up"], "from": 120, "to": 209 },
+    { "buttons": ["right"], "from": 210, "to": 359 },
+    { "buttons": ["a", "right"], "from": 360, "to": 365 },
+    { "buttons": ["right"], "from": 366, "to": 395 },
+    { "buttons": ["right"], "from": 436, "to": 462 },
+    { "buttons": ["up"], "from": 463, "to": 464 },
+    { "buttons": ["right"], "from": 560, "to": 599 },
+    { "buttons": ["up"], "from": 620, "to": 621 },
+    { "buttons": ["left"], "from": 750, "to": 849 }
+  ]
+}

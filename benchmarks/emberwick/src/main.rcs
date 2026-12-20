@@ -1,0 +1,810 @@
+import RetroSharp.Portable2D;
+
+// Emberwick: a top-down action adventure: an overworld, a cave of three rooms with a boss,
+// three kinds of enemy, a sword, an item chosen from a pause screen, a sign and a villager that talk, and a HUD.
+SceneAsset World = Scene.Load("world.tmj");
+SceneAsset Entry = Scene.Load("entry.tmj");
+SceneAsset Hall = Scene.Load("hall.tmj");
+SceneAsset Lair = Scene.Load("lair.tmj");
+SceneAsset Bag = Scene.Load("bag.tmj");
+
+SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+SpriteAsset Sword = Sprite.Asset("sword.png", 16, 16);
+SpriteAsset SlimeArt = Sprite.Asset("slime.png", 16, 16);
+SpriteAsset BatArt = Sprite.Asset("bat.png", 16, 16);
+SpriteAsset TurretArt = Sprite.Asset("turret.png", 16, 16);
+SpriteAsset BossArt = Sprite.Asset("boss.png", 32, 32);
+SpriteAsset ShotArt = Sprite.Asset("shot.png", 8, 8);
+SpriteAsset BoltArt = Sprite.Asset("bolt.png", 8, 8);
+SpriteAsset HeartArt = Sprite.Asset("heart.png", 8, 8);
+
+FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
+IconAsset HeartIcon = Icon.Asset("heart-icon.png");
+IconAsset GemIcon = Icon.Asset("gem-icon.png");
+IconAsset KeyIcon = Icon.Asset("key-icon.png");
+
+enum Facing { Down, Up, Right, Left }
+enum TileKind { None, Chest, Bush, Heart, Gem, Key, Lock, Pot }
+enum Item { Potion, Wand }
+enum Mode { Play, Talk, Bag }
+
+static class Talk
+{
+    // The dialogue's row: the one above the HUD's row.
+    const i16 Row = Viewport.Height / 8 - 2;
+}
+
+static class Rules
+{
+    const i16 Walk = 2;
+    const u8 StrikeFrames = 12;
+    const u8 HurtFrames = 60;
+    const u8 KnockFrames = 6;
+    const i8 Knock = 4;
+    const u8 MaxHearts = 5;
+}
+
+// What is pushed back when it is hit: the hero and every enemy.
+class Body
+{
+    i16 x;
+    i16 y;
+    u8 hp;
+    u8 stun;
+    i8 pushX;
+    i8 pushY;
+
+    void Hit(i8 dx, i8 dy)
+    {
+        if (stun > 0) { return; }
+        if (hp > 0) { hp -= 1; }
+        stun = Rules.KnockFrames;
+        pushX = dx;
+        pushY = dy;
+    }
+
+    // One frame of the push, stopped by the walls.
+    void Slide()
+    {
+        if (!Scene.AabbTiles(x + pushX, y, 16, 16, CollisionFlag.Solid)) { x += pushX; }
+        if (!Scene.AabbTiles(x, y + pushY, 16, 16, CollisionFlag.Solid)) { y += pushY; }
+    }
+}
+
+class Player : ICameraTarget, IHitBox
+{
+    Body body;
+    Facing facing;
+    u8 step;
+    u8 strike;
+    u8 hurt;
+    u8 gems;
+    u8 keys;
+    u8 potions;
+    bool hasWand;
+    Item item;
+    u8 talk;
+    SceneAsset scene;
+
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    pure i16 HitLeft() => body.x;
+    pure i16 HitTop() => body.y;
+    pure i16 HitWidth() => 16;
+    pure i16 HitHeight() => 16;
+}
+
+class Door : ITrigger
+{
+    TriggerTarget target;
+
+    void OnEnter(ref Player player)
+    {
+        player.body.x = target.x;
+        player.body.y = target.y;
+        player.scene = target.scene;
+        Scene.Activate(target.scene);
+    }
+}
+
+// A sign or a villager: A beside it shows its message.
+class Sign : ITrigger
+{
+    u8 message;
+
+    void OnInteract(ref Player player) { player.talk = message; }
+}
+
+interface IFoe : IActor, IHitBox
+{
+    void Step(i16 heroX, i16 heroY);
+    void Hit(i8 dx, i8 dy);
+    pure bool Fires();
+    pure i8 FireX();
+    pure i8 FireY();
+    pure u8 Keep();
+    void Remove();
+}
+
+// Paces left and right between the walls.
+class Slime : IFoe
+{
+    Body body;
+    i8 speed;
+    u8 tick;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    pure i16 HitLeft() => body.x + 2;
+    pure i16 HitTop() => body.y + 4;
+    pure i16 HitWidth() => 12;
+    pure i16 HitHeight() => 12;
+    pure bool Fires() => false;
+    pure i8 FireX() => 0;
+    pure i8 FireY() => 0;
+    pure u8 Keep() => 0;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        body.x = spawnX;
+        body.y = spawnY;
+        body.hp = 2;
+        live = true;
+    }
+
+    void Step(i16 heroX, i16 heroY)
+    {
+        tick += 1;
+        if (body.stun > 0)
+        {
+            body.stun -= 1;
+            body.Slide();
+            if (body.stun == 0 && body.hp == 0) { live = false; }
+            return;
+        }
+
+        if ((tick & 1) == 0)
+        {
+            if (Scene.AabbTiles(body.x + speed, body.y, 16, 16, CollisionFlag.Solid)) { speed = -speed; }
+            else { body.x += speed; }
+        }
+    }
+
+    void Hit(i8 dx, i8 dy) { body.Hit(dx, dy); }
+    void Remove() { live = false; }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(SlimeArt, screenX, screenY, (tick >> 4) & 1); }
+}
+
+// Flies toward the hero on both axes, over the walls.
+class Bat : IFoe
+{
+    Body body;
+    u8 tick;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    pure i16 HitLeft() => body.x + 3;
+    pure i16 HitTop() => body.y + 4;
+    pure i16 HitWidth() => 10;
+    pure i16 HitHeight() => 8;
+    pure bool Fires() => false;
+    pure i8 FireX() => 0;
+    pure i8 FireY() => 0;
+    pure u8 Keep() => 0;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        body.x = spawnX;
+        body.y = spawnY;
+        body.hp = 1;
+        live = true;
+    }
+
+    void Step(i16 heroX, i16 heroY)
+    {
+        tick += 1;
+        if (body.stun > 0)
+        {
+            body.stun -= 1;
+            body.x += body.pushX;
+            body.y += body.pushY;
+            if (body.stun == 0 && body.hp == 0) { live = false; }
+            return;
+        }
+
+        if ((tick & 1) == 0)
+        {
+            if (body.x < heroX) { body.x += 1; } else if (body.x > heroX) { body.x -= 1; }
+            if (body.y < heroY) { body.y += 1; } else if (body.y > heroY) { body.y -= 1; }
+        }
+    }
+
+    void Hit(i8 dx, i8 dy) { body.Hit(dx, dy); }
+    void Remove() { live = false; }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(BatArt, screenX, screenY, (tick >> 3) & 1); }
+}
+
+// Stands still and fires the way Tiled points it: 0 down, 1 up, 2 right, 3 left. Tiled numbers the ones that stay
+// defeated ('keep', from 1).
+class Turret : IFoe
+{
+    Body body;
+    u8 dir;
+    u8 keep;
+    u8 tick;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    pure i16 HitLeft() => body.x + 1;
+    pure i16 HitTop() => body.y + 1;
+    pure i16 HitWidth() => 14;
+    pure i16 HitHeight() => 14;
+    pure bool Fires() => tick == 0;
+    pure i8 FireX() => dir == 2 ? 2 : dir == 3 ? -2 : 0;
+    pure i8 FireY() => dir == 0 ? 2 : dir == 1 ? -2 : 0;
+    pure u8 Keep() => keep;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        body.x = spawnX;
+        body.y = spawnY;
+        body.hp = 3;
+        tick = 1;
+        live = true;
+    }
+
+    void Step(i16 heroX, i16 heroY)
+    {
+        tick += 1;
+        if (tick == 90) { tick = 0; }
+        if (body.stun > 0)
+        {
+            body.stun -= 1;
+            if (body.stun == 0 && body.hp == 0) { live = false; }
+        }
+    }
+
+    void Hit(i8 dx, i8 dy) { body.Hit(0, 0); }
+    void Remove() { live = false; }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(TurretArt, screenX, screenY, 0); }
+}
+
+union Foe(Slime, Bat, Turret) : IFoe;
+
+// The cave's keeper: paces up and down, and fires three shots toward the hero's side.
+class Boss : IActor, IHitBox
+{
+    Body body;
+    i8 speed;
+    u8 tick;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    pure i16 HitLeft() => body.x + 2;
+    pure i16 HitTop() => body.y + 6;
+    pure i16 HitWidth() => 28;
+    pure i16 HitHeight() => 24;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        body.x = spawnX;
+        body.y = spawnY;
+        body.hp = 6;
+        speed = 1;
+        live = true;
+    }
+
+    void Step()
+    {
+        tick += 1;
+        if (body.stun > 0) { body.stun -= 1; }
+        if (Scene.AabbTiles(body.x, body.y + speed, 32, 32, CollisionFlag.Solid)) { speed = -speed; }
+        else { body.y += speed; }
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(BossArt, screenX, screenY, (tick >> 4) & 1, effect: body.stun > 0 ? Effect.Blink : Effect.None);
+    }
+}
+
+// An enemy's shot, or the bolt of the hero's wand.
+class Shot : IActor, IHitBox
+{
+    i16 x;
+    i16 y;
+    i8 dx;
+    i8 dy;
+    bool friendly;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x + 1;
+    pure i16 HitTop() => y + 1;
+    pure i16 HitWidth() => 6;
+    pure i16 HitHeight() => 6;
+
+    void Fire(i16 fromX, i16 fromY, i8 stepX, i8 stepY, bool byHero)
+    {
+        x = fromX;
+        y = fromY;
+        dx = stepX;
+        dy = stepY;
+        friendly = byHero;
+        live = true;
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        if (friendly) { Sprite.Draw(BoltArt, screenX, screenY, 0); }
+        else { Sprite.Draw(ShotArt, screenX, screenY, 0); }
+    }
+}
+
+class Emberwick : IGame, ISceneLoaded
+{
+    Player player;
+    ActorSlots<Foe, 5> foes;
+    ActorSlots<Boss, 1> boss;
+    ActorSlots<Shot, 4> shots;
+
+    Mode mode;
+    // The enemies Tiled numbers with 'keep' that the hero defeated, and the boss: they do not come back.
+    bool cleared[4];
+    bool bossDown;
+    u8 choice;
+    // The heart a defeated enemy leaves: a tile cannot be it, since Scene.SetTile refuses a tile the game collects.
+    bool drop;
+    i16 dropX;
+    i16 dropY;
+
+    // A new room starts with no heart on its floor and no shot in flight.
+    void OnSceneLoaded()
+    {
+        drop = false;
+        for (u8 slot in 0..countof(shots.slots)) { shots.Retire(slot); }
+    }
+
+    void Drop(i16 x, i16 y)
+    {
+        drop = true;
+        dropX = x;
+        dropY = y;
+    }
+
+    void TakeDrop()
+    {
+        if (drop && Contact.BoxesOverlap(player.body.x, player.body.y, 16, 16, dropX, dropY, 8, 8))
+        {
+            drop = false;
+            if (player.body.hp < Rules.MaxHearts) { player.body.hp += 1; ShowStatus(); }
+        }
+    }
+
+    void Start()
+    {
+        NewGame();
+        Camera.Follow(player);
+    }
+
+    void NewGame()
+    {
+        player.body.x = 288;
+        player.body.y = 256;
+        player.body.hp = 3;
+        player.facing = Facing.Down;
+        player.gems = 0;
+        player.keys = 0;
+        player.potions = 1;
+        player.hasWand = false;
+        player.item = Item.Potion;
+        player.scene = World;
+        bossDown = false;
+        for (u8 i in 0..countof(cleared)) { cleared[i] = false; }
+        mode = Mode.Play;
+        Scene.Forget();
+        Scene.Activate(World);
+        ShowStatus();
+    }
+
+    void ShowStatus()
+    {
+        Hud.Print(Ui, 0, 0, $"{HeartIcon}{player.body.hp,1} {GemIcon}{player.gems:D2} {KeyIcon}{player.keys,1}");
+        if (player.item == Item.Wand) { Hud.Print(Ui, 14, 0, "B:WAND"); }
+        else { Hud.Print(Ui, 14, 0, $"B:P{player.potions}"); }
+    }
+
+    void Say(u8 message)
+    {
+        if (message == 1) { Text.Print(Ui, 0, Talk.Row, "CAVE: NORTH. BEWARE!"); }
+        else if (message == 2) { Text.Print(Ui, 0, Talk.Row, "A WAND LIES EAST.   "); }
+        else if (message == 3) { Text.Print(Ui, 0, Talk.Row, "WAND! PRESS START.  "); }
+        else { Text.Print(Ui, 0, Talk.Row, "EMBERWICK IS SAFE!  "); }
+        mode = Mode.Talk;
+    }
+
+    void Hush()
+    {
+        Text.Print(Ui, 0, Talk.Row, "                    ");
+        mode = Mode.Play;
+    }
+
+    // The pause screen: its own scene, with the items to choose.
+    void OpenBag()
+    {
+        mode = Mode.Bag;
+        choice = player.item == Item.Wand ? 1 : 0;
+        Scene.Activate(Bag);
+        Text.Print(Ui, 2, 2, "ITEMS");
+        ShowBag();
+    }
+
+    void ShowBag()
+    {
+        if (choice == 0) { Text.Print(Ui, 2, 4, "> POTION"); } else { Text.Print(Ui, 2, 4, "  POTION"); }
+        if (player.hasWand)
+        {
+            if (choice == 1) { Text.Print(Ui, 2, 6, "> WAND"); } else { Text.Print(Ui, 2, 6, "  WAND"); }
+        }
+    }
+
+    void UpdateBag()
+    {
+        if (player.hasWand && (Input.WasPressed(Button.Up) || Input.WasPressed(Button.Down)))
+        {
+            choice = 1 - choice;
+            ShowBag();
+        }
+
+        if (Input.WasPressed(Button.Start))
+        {
+            player.item = choice == 1 ? Item.Wand : Item.Potion;
+            mode = Mode.Play;
+            Scene.Activate(player.scene);
+            ShowStatus();
+        }
+    }
+
+    void Update()
+    {
+        if (mode == Mode.Talk)
+        {
+            if (Input.WasPressed(Button.A)) { Hush(); }
+            return;
+        }
+
+        if (mode == Mode.Bag)
+        {
+            UpdateBag();
+            return;
+        }
+
+        if (Input.WasPressed(Button.Start))
+        {
+            OpenBag();
+            return;
+        }
+
+        MoveHero();
+        UseItem();
+        TouchTiles();
+
+        foes.SpawnLayer(World, "foes", Camera.X(), Camera.Y());
+        foes.SpawnLayer(Entry, "foes", Camera.X(), Camera.Y());
+        foes.SpawnLayer(Hall, "foes", Camera.X(), Camera.Y());
+        boss.SpawnLayer(Lair, "boss", Camera.X(), Camera.Y());
+        StepFoes();
+        StepBoss();
+        StepShots();
+        TakeDrop();
+
+        if (player.body.hp == 0)
+        {
+            NewGame();
+            return;
+        }
+
+        Triggers.Update(ref player, player, interact: Input.WasPressed(Button.A));
+        if (player.talk != 0)
+        {
+            Say(player.talk);
+            player.talk = 0;
+        }
+    }
+
+    void MoveHero()
+    {
+        if (player.hurt > 0) { player.hurt -= 1; }
+        if (player.body.stun > 0)
+        {
+            player.body.stun -= 1;
+            player.body.Slide();
+            return;
+        }
+
+        bool walking = false;
+        if (Input.IsDown(Button.Right))
+        {
+            player.facing = Facing.Right;
+            walking = true;
+            if (!Scene.AabbTiles(player.body.x + Rules.Walk, player.body.y, 16, 16, CollisionFlag.Solid)) { player.body.x += Rules.Walk; }
+        }
+        if (Input.IsDown(Button.Left))
+        {
+            player.facing = Facing.Left;
+            walking = true;
+            if (!Scene.AabbTiles(player.body.x - Rules.Walk, player.body.y, 16, 16, CollisionFlag.Solid)) { player.body.x -= Rules.Walk; }
+        }
+        if (Input.IsDown(Button.Down))
+        {
+            player.facing = Facing.Down;
+            walking = true;
+            if (!Scene.AabbTiles(player.body.x, player.body.y + Rules.Walk, 16, 16, CollisionFlag.Solid)) { player.body.y += Rules.Walk; }
+        }
+        if (Input.IsDown(Button.Up))
+        {
+            player.facing = Facing.Up;
+            walking = true;
+            if (!Scene.AabbTiles(player.body.x, player.body.y - Rules.Walk, 16, 16, CollisionFlag.Solid)) { player.body.y -= Rules.Walk; }
+        }
+        if (walking) { player.step += 1; }
+
+        if (player.strike > 0) { player.strike -= 1; }
+        else if (Input.WasPressed(Button.A)) { player.strike = Rules.StrikeFrames; }
+    }
+
+    pure i8 FaceX() => player.facing == Facing.Right ? 1 : player.facing == Facing.Left ? -1 : 0;
+    pure i8 FaceY() => player.facing == Facing.Down ? 1 : player.facing == Facing.Up ? -1 : 0;
+
+    void UseItem()
+    {
+        if (!Input.WasPressed(Button.B)) { return; }
+        if (player.item == Item.Wand)
+        {
+            i8 free = shots.FreeSlot();
+            if (free >= 0) { shots.slots[free].Fire(player.body.x + 4, player.body.y + 4, FaceX() * 3, FaceY() * 3, true); }
+        }
+        else if (player.potions > 0 && player.body.hp < Rules.MaxHearts)
+        {
+            player.potions -= 1;
+            player.body.hp = Rules.MaxHearts;
+            ShowStatus();
+        }
+    }
+
+    void TouchTiles()
+    {
+        // The sword cuts the bushes and breaks the pots it reaches.
+        if (player.strike > 0)
+        {
+            TileTouch cut = Scene.TouchTiles(player.body.x + FaceX() * 16, player.body.y + FaceY() * 16, 16, 16);
+            while (cut.Next())
+            {
+                if (cut.kind == TileKind.Bush) { Scene.SetTile(cut.contact.column * 8, cut.contact.row * 8, "grass"); }
+                else if (cut.kind == TileKind.Pot) { Scene.SetTile(cut.contact.column * 8, cut.contact.row * 8, "cave-floor"); }
+            }
+        }
+
+        // What the hero touches, one pixel around him so that a solid lock or chest is reached too.
+        TileTouch touch = Scene.TouchTiles(player.body.x - 1, player.body.y - 1, 18, 18);
+        while (touch.Next())
+        {
+            i16 x = touch.contact.column * 8;
+            i16 y = touch.contact.row * 8;
+            if (touch.kind == TileKind.Chest)
+            {
+                if (Scene.SetTile(x, y, "chest-open"))
+                {
+                    player.hasWand = true;
+                    player.talk = 3;
+                }
+            }
+            else if (touch.kind == TileKind.Heart)
+            {
+                if (Scene.Collect(x, y, 8, 8, TileKind.Heart) > 0 && player.body.hp < Rules.MaxHearts) { player.body.hp += 1; ShowStatus(); }
+            }
+            else if (touch.kind == TileKind.Gem)
+            {
+                if (Scene.Collect(x, y, 8, 8, TileKind.Gem) > 0) { player.gems += 1; ShowStatus(); }
+            }
+            else if (touch.kind == TileKind.Key)
+            {
+                if (Scene.Collect(x, y, 8, 8, TileKind.Key) > 0) { player.keys += 1; ShowStatus(); }
+            }
+            else if (touch.kind == TileKind.Lock && player.keys > 0)
+            {
+                if (Scene.SetTile(x, y, "cave-door")) { player.keys -= 1; ShowStatus(); }
+            }
+        }
+    }
+
+    void HurtHero(i16 fromX, i16 fromY)
+    {
+        if (player.hurt > 0) { return; }
+        player.hurt = Rules.HurtFrames;
+        i8 dx = player.body.x < fromX ? -Rules.Knock : Rules.Knock;
+        i8 dy = player.body.y < fromY ? -Rules.Knock : Rules.Knock;
+        player.body.Hit(dx, dy);
+        ShowStatus();
+    }
+
+    void StepFoes()
+    {
+        for (u8 slot in 0..countof(foes.slots))
+        {
+            if (!foes.slots[slot].IsActive()) { continue; }
+
+            // One the hero already defeated for good does not come back with its room.
+            u8 keep = foes.slots[slot].Keep();
+            if (keep > 0 && cleared[keep - 1])
+            {
+                foes.Defeat(slot);
+                foes.slots[slot].Remove();
+                continue;
+            }
+
+            foes.slots[slot].Step(player.body.x, player.body.y);
+            if (!foes.slots[slot].IsActive())
+            {
+                if (keep > 0) { cleared[keep - 1] = true; foes.Defeat(slot); }
+                Drop(foes.slots[slot].X() + 4, foes.slots[slot].Y() + 4);
+                continue;
+            }
+
+            if (foes.slots[slot].Fires())
+            {
+                i8 free = shots.FreeSlot();
+                if (free >= 0)
+                {
+                    shots.slots[free].Fire(foes.slots[slot].X() + 4, foes.slots[slot].Y() + 4, foes.slots[slot].FireX(), foes.slots[slot].FireY(), false);
+                }
+            }
+
+            if (player.strike > 0 && Contact.SlotTouchesBox(foes, slot, player.body.x + FaceX() * 16, player.body.y + FaceY() * 16, 16, 16))
+            {
+                foes.slots[slot].Hit(FaceX() * Rules.Knock, FaceY() * Rules.Knock);
+            }
+            else if (Contact.SlotTouchesBox(foes, slot, player.body.x + 2, player.body.y + 2, 12, 12))
+            {
+                HurtHero(foes.slots[slot].X(), foes.slots[slot].Y());
+            }
+        }
+    }
+
+    void StepBoss()
+    {
+        if (!boss.slots[0].IsActive()) { return; }
+        if (bossDown)
+        {
+            boss.Defeat(0);
+            boss.slots[0].live = false;
+            return;
+        }
+
+        boss.slots[0].Step();
+        if ((boss.slots[0].tick & 63) == 0)
+        {
+            i8 side = player.body.x < boss.slots[0].body.x ? -2 : 2;
+            for (i8 spread in -1..2)
+            {
+                i8 free = shots.FreeSlot();
+                if (free >= 0) { shots.slots[free].Fire(boss.slots[0].body.x + 12, boss.slots[0].body.y + 12, side, spread, false); }
+            }
+        }
+
+        if (player.strike > 0 && Contact.SlotTouchesBox(boss, 0, player.body.x + FaceX() * 16, player.body.y + FaceY() * 16, 16, 16))
+        {
+            HitBoss();
+        }
+        else if (Contact.SlotTouchesBox(boss, 0, player.body.x + 2, player.body.y + 2, 12, 12))
+        {
+            HurtHero(boss.slots[0].body.x + 8, boss.slots[0].body.y + 8);
+        }
+    }
+
+    void HitBoss()
+    {
+        boss.slots[0].body.Hit(0, 0);
+        if (boss.slots[0].body.hp == 0)
+        {
+            bossDown = true;
+            boss.Defeat(0);
+            boss.slots[0].live = false;
+            // The keeper leaves a heart behind.
+            Drop(208, 96);
+            player.talk = 4;
+        }
+    }
+
+    void StepShots()
+    {
+        for (u8 slot in 0..countof(shots.slots))
+        {
+            if (!shots.slots[slot].IsActive()) { continue; }
+            shots.slots[slot].x += shots.slots[slot].dx;
+            shots.slots[slot].y += shots.slots[slot].dy;
+            i16 screenY = shots.slots[slot].y - Camera.Y();
+            if (!shots.InWindow(slot, Camera.X(), 0) || screenY < 0 || screenY > Viewport.Height
+                || Scene.AabbTiles(shots.slots[slot].x, shots.slots[slot].y, 8, 8, CollisionFlag.Solid))
+            {
+                shots.Retire(slot);
+                continue;
+            }
+
+            if (shots.slots[slot].friendly)
+            {
+                for (u8 foe in 0..countof(foes.slots))
+                {
+                    if (Contact.SlotsTouch(shots, slot, foes, foe))
+                    {
+                        foes.slots[foe].Hit(shots.slots[slot].dx, shots.slots[slot].dy);
+                        shots.Retire(slot);
+                    }
+                }
+
+                if (Contact.SlotsTouch(shots, slot, boss, 0))
+                {
+                    HitBoss();
+                    shots.Retire(slot);
+                }
+            }
+            else if (Contact.SlotTouchesBox(shots, slot, player.body.x + 2, player.body.y + 2, 12, 12))
+            {
+                HurtHero(shots.slots[slot].x, shots.slots[slot].y);
+                shots.Retire(slot);
+            }
+        }
+    }
+
+    void Draw()
+    {
+        if (mode == Mode.Bag) { return; }
+
+        u8 walk = (player.step >> 3) & 1;
+        bool striking = player.strike > 0;
+        if (player.facing == Facing.Down)
+        {
+            Sprite.DrawWorld(Hero, player.body.x, player.body.y, striking ? 6 : walk, false, effect: player.hurt > 0 ? Effect.Blink : Effect.None);
+            if (striking) { Sprite.DrawWorld(Sword, player.body.x, player.body.y + 16, 2); }
+        }
+        else if (player.facing == Facing.Up)
+        {
+            Sprite.DrawWorld(Hero, player.body.x, player.body.y, striking ? 7 : 2 + walk, false, effect: player.hurt > 0 ? Effect.Blink : Effect.None);
+            if (striking) { Sprite.DrawWorld(Sword, player.body.x, player.body.y - 16, 1); }
+        }
+        else if (player.facing == Facing.Right)
+        {
+            Sprite.DrawWorld(Hero, player.body.x, player.body.y, striking ? 8 : 4 + walk, false, effect: player.hurt > 0 ? Effect.Blink : Effect.None);
+            if (striking) { Sprite.DrawWorld(Sword, player.body.x + 16, player.body.y, 0); }
+        }
+        else
+        {
+            Sprite.DrawWorld(Hero, player.body.x, player.body.y, striking ? 8 : 4 + walk, true, effect: player.hurt > 0 ? Effect.Blink : Effect.None);
+            if (striking) { Sprite.DrawWorld(Sword, player.body.x - 16, player.body.y, 0, true); }
+        }
+
+        if (drop) { Sprite.DrawWorld(HeartArt, dropX, dropY, 0); }
+        foes.Draw(Camera.X(), Camera.Y());
+        boss.Draw(Camera.X(), Camera.Y());
+        shots.Draw(Camera.X(), Camera.Y());
+    }
+}
+
+void Main()
+{
+    Emberwick game;
+    Game.Run(ref game);
+}

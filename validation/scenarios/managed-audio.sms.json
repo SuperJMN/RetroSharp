@@ -1,0 +1,96 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "managed-audio-sms-functional",
+  "sampleId": "managed-audio",
+  "target": "sms",
+  "warmUpFrames": 30,
+  "observationFrames": 360,
+  "inputs": [
+    {
+      "id": "blip",
+      "startFrame": 61,
+      "durationFrames": 4,
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "id": "stop-blip",
+      "startFrame": 66,
+      "durationFrames": 2,
+      "buttons": [
+        "B"
+      ]
+    },
+    {
+      "id": "blip-again",
+      "startFrame": 151,
+      "durationFrames": 4,
+      "buttons": [
+        "A"
+      ]
+    },
+    {
+      "id": "stop-music",
+      "startFrame": 271,
+      "durationFrames": 2,
+      "buttons": [
+        "START"
+      ]
+    },
+    {
+      "id": "select-has-no-button",
+      "startFrame": 321,
+      "durationFrames": 4,
+      "buttons": [
+        "SELECT"
+      ]
+    }
+  ],
+  "checkpoints": [],
+  "expectedFeatures": {
+    "gameplayTicks": false,
+    "audioService": true,
+    "cameraLifecycle": false,
+    "background": false,
+    "spriteOam": false,
+    "bankRestoration": false,
+    "safeVideoWrites": false,
+    "audioProgress": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": true,
+    "authoredSilence": [
+      {
+        "startFrame": 272,
+        "durationFrames": 119
+      }
+    ],
+    "minimumRegisterEvents": 8,
+    "maximumRegisterEventGapFrames": 32,
+    "minimumSoundEffectStarts": 2,
+    "maximumSoundEffectStarts": 2,
+    "minimumSoundEffectCompletions": 2,
+    "maximumSoundEffectCompletions": 2,
+    "maximumSoundEffectRestarts": 0,
+    "minimumDpcmStarts": 0,
+    "maximumDpcmStarts": 0,
+    "minimumDpcmCompletions": 0,
+    "maximumDpcmCompletions": 0,
+    "maximumDpcmRestarts": 0,
+    "musicActiveAtEnd": false,
+    "soundEffectActiveAtEnd": false,
+    "dpcmActiveAtEnd": false,
+    "maximumRegisterEvents": 11880
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "Game.Run serves audio once per frame after Draw, so every Master System frame is served, also after the music stops. A frame writes at most 33 PSG bytes (the music's 11-byte shadow, an effect's registers and the restore of its channels), so the window allows 33 per frame; a stream that writes at least once every gap budget gives the minimum.",
+    "productionTraceRationale": "A starts the blip and B stops it; a second blip ends by itself; Start (Pause) stops the music, and Select, which the pad lacks, cannot restart it (ADR 0008), so the music stays stopped to the end. The four-note melody writes the PSG at least every 29 frames, its longest note, until Start stops it; the budget allows 32. Select is held as a portable scenario would hold it; the pad lacks it, so it reaches nothing."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0,
+    "maximumConsecutiveMissedGameplayTicks": 0,
+    "maximumUnplannedAudioGapFrames": 0,
+    "maximumAudioDriftTicks": 0
+  }
+}

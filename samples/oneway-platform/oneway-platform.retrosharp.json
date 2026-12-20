@@ -1,0 +1,10 @@
+{
+  "targets": ["gb", "nes", "sms"],
+  "outputs": {
+    "gb": "bin/oneway-platform.gb",
+    "nes": "bin/oneway-platform.nes",
+    "sms": "bin/oneway-platform.sms"
+  },
+  "libraries": ["RetroSharp.Portable2D"],
+  "sources": ["src/main.rcs"]
+}

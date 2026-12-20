@@ -1,0 +1,379 @@
+import RetroSharp.Portable2D;
+
+// This sample deliberately uses a constant horizontal speed. It is intended as
+// a compact starting point, not as a complete platformer movement system.
+type Pixel = i16;
+
+static class Player
+{
+    const i16 StartX = 72;
+    // The first solid row beneath StartX in level.tmx begins at y=272. Keep
+    // the sprite's 31-pixel foot offset above it: 272 - 31 = 241. If you move
+    // this part of the Tiled scene vertically, update this starting Y too.
+    const i16 StartY = 241;
+    const i16 FootOffset = 31;
+    const i16 FallResetY = 336;
+    // Deliberately constant: change this for faster walking, or replace this
+    // with an acceleration model once the basic sample is understood.
+    const i16 WalkSpeed = 1;
+}
+
+static class Jump
+{
+    const i8 TakeoffVelocity = -56;
+    const i8 HeldGravityThreshold = -32;
+    const i8 HeldGravity = 1;
+    const i8 ReleasedGravity = 5;
+    const i8 TerminalVelocity = 69;
+    const i16 Subpixel = 16;
+}
+
+enum CollisionFlag
+{
+    Solid = 1,
+}
+
+// Portable asset names select their .gb or .nes sibling automatically.
+// Sprite dimensions are part of the collision and actor contracts below.
+SpriteAsset PlayerSprite = Sprite.Asset("assets/sprites/player.png", 18, 32);
+BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
+SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
+// Frame zero is idle, frames one through three are the walk cycle, and frame
+// four is the airborne pose. Each walk frame remains visible for six ticks.
+AnimationClip PlayerWalk = Animation.Clip(1, 6, 6, 6);
+AnimationClip WalkerWalk = Animation.Clip(0, 16, 16);
+MusicAsset AdventureTheme = Music.Asset("assets/music/adventure.vgz");
+SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
+SfxAsset StompSfx = Sfx.Asset("assets/sfx/stomp.vgm");
+// This typed declaration makes the sole Tiled scene active at startup.
+SceneAsset Adventure = Scene.Load("assets/maps/level.tmx");
+SpriteAsset WalkerSprite = Sprite.Asset("assets/sprites/walker.png", 16, 16);
+
+// A Walker of the `actors` layer of level.tmx. pool.SpawnLayer builds it from its zero value and
+// calls Spawn. It paces one pixel a step, starting right and turning round on every 255th step,
+// and once stomped shows its frame 1 for 15 steps before it leaves its slot.
+class Walker : IActor
+{
+    Pixel x;
+    Pixel y;
+    // Steps taken since the last turn.
+    u8 timer;
+    bool facingLeft;
+    // Its walk clock, which picks the frame of WalkerWalk.
+    u8 animationTick;
+    // The steps left before a stomped Walker leaves its slot; 0 while it walks.
+    u8 defeatedTicks;
+    // 1 from its spawn until its defeated steps run out; its zero value is an empty slot.
+    u8 health;
+
+    pure bool IsActive() => health != 0;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    // Whether a walking Walker takes the stomp of a foot row at footY, across the player's 18 px
+    // from reach + 15: the row lies in the top 8 of its 16 rows and the player overlaps its 16 px
+    // across. One unsigned compare per axis.
+    inline pure bool TakesStomp(i16 reach, i16 footY) =>
+        health != 0 && (u16)(footY - y) < 8 && defeatedTicks == 0 && (u16)(x - reach) < 33;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        health = 1;
+    }
+
+    void Stomp()
+    {
+        defeatedTicks = 15;
+    }
+
+    void Step()
+    {
+        if (defeatedTicks != 0)
+        {
+            defeatedTicks -= 1;
+            if (defeatedTicks == 0)
+            {
+                health = 0;
+            }
+            return;
+        }
+
+        if (facingLeft) { x -= 1; } else { x += 1; }
+        timer += 1;
+        if (timer == 255)
+        {
+            timer = 0;
+            facingLeft = !facingLeft;
+        }
+        animationTick += 1;
+    }
+
+    // The walk, or the squashed frame 1 once stomped.
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(WalkerSprite, screenX, screenY, defeatedTicks == 0 ? Animation.Frame(WalkerWalk, animationTick) : 1);
+    }
+}
+
+class PlayerState : ICameraTarget
+{
+    Pixel x;
+    Pixel y;
+    i8 velocityY;
+    Pixel verticalSubpixel;
+    bool grounded;
+    bool jumpActive;
+    bool flipX;
+    u8 walkAnimationTick;
+
+    inline pure i16 X() => x;
+    inline pure i16 Y() => y;
+
+    inline void Reset(Pixel cameraX)
+    {
+        x = cameraX + Player.StartX;
+        y = Player.StartY;
+        velocityY = 0;
+        verticalSubpixel = 0;
+        grounded = true;
+        jumpActive = false;
+        flipX = false;
+        walkAnimationTick = 0;
+    }
+
+    inline void StartJump()
+    {
+        velocityY = Jump.TakeoffVelocity;
+        verticalSubpixel = 0;
+        grounded = false;
+        jumpActive = true;
+    }
+
+    inline void Bounce()
+    {
+        velocityY = Jump.TakeoffVelocity;
+        verticalSubpixel = 0;
+        grounded = false;
+        jumpActive = false;
+    }
+
+    inline void ApplyGravity()
+    {
+        if (grounded)
+        {
+            return;
+        }
+
+        if (jumpActive && Input.IsDown(Button.A) && velocityY < Jump.HeldGravityThreshold)
+        {
+            velocityY += Jump.HeldGravity;
+        }
+        else
+        {
+            velocityY += Jump.ReleasedGravity;
+            if (velocityY > Jump.TerminalVelocity)
+            {
+                velocityY = Jump.TerminalVelocity;
+            }
+        }
+
+        // The targets do not need runtime multiplication or division: retain
+        // the fractional remainder and advance whole pixels in bounded loops.
+        Pixel motion = verticalSubpixel + velocityY;
+        while (motion < 0)
+        {
+            y -= 1;
+            motion += Jump.Subpixel;
+        }
+        while (motion >= Jump.Subpixel)
+        {
+            y += 1;
+            motion -= Jump.Subpixel;
+        }
+        verticalSubpixel = motion;
+    }
+
+    inline void Land(Pixel top)
+    {
+        y = top - Player.FootOffset;
+        velocityY = 0;
+        verticalSubpixel = 0;
+        grounded = true;
+        jumpActive = false;
+    }
+
+    inline void UpdateWalkAnimation(bool walking)
+    {
+        if (!grounded || !walking)
+        {
+            walkAnimationTick = 0;
+            return;
+        }
+
+        walkAnimationTick += 1;
+        // The clip has three six-tick frames. Keep its counter bounded so the
+        // same code continues to work on the 8-bit targets indefinitely.
+        if (walkAnimationTick >= 18)
+        {
+            walkAnimationTick = 0;
+        }
+    }
+
+}
+
+void MoveRight(ref PlayerState player, Pixel screenX)
+{
+    // Camera collision takes screen X and world Y. Probe the leading feet
+    // before committing a movement step so walls remain solid.
+    let probeX = screenX + Player.WalkSpeed;
+    let wallProbeY = player.y + Player.FootOffset - 8;
+    if (Camera.AabbTiles(probeX, wallProbeY, Sprite.Width(PlayerSprite), 8, CollisionFlag.Solid) == 0)
+    {
+        player.x += Player.WalkSpeed;
+    }
+    player.flipX = false;
+}
+
+void MoveLeft(ref PlayerState player, Pixel screenX)
+{
+    let probeX = screenX - Player.WalkSpeed;
+    let wallProbeY = player.y + Player.FootOffset - 8;
+    if (Camera.AabbTiles(probeX, wallProbeY, Sprite.Width(PlayerSprite), 8, CollisionFlag.Solid) == 0)
+    {
+        player.x -= Player.WalkSpeed;
+    }
+    player.flipX = true;
+}
+
+void ResolveGround(ref PlayerState player, Pixel screenX, Pixel previousFootY)
+{
+    // A downward crossing of a solid tile top is a landing. Keeping the
+    // previous foot position avoids landing while travelling upward.
+    Pixel footY = player.y + Player.FootOffset;
+    i16 top = Camera.AabbHitTop(screenX, footY - 3, Sprite.Width(PlayerSprite), 9, CollisionFlag.Solid);
+    if (player.velocityY >= 0 && top >= 0 && previousFootY <= top && footY >= top)
+    {
+        player.Land(top);
+    }
+    else if (player.grounded && top < 0)
+    {
+        player.grounded = false;
+    }
+}
+
+// Game.Run initializes video and audio, calls Start once, then each frame waits for VBlank, follows the
+// registered target, calls Draw, services audio and input, and calls Update.
+class StaircaseGame : IGame
+{
+    // The game's own Walkers, two slots filled from the map's actor layer.
+    // Raise the capacity when adding more map enemies.
+    ActorSlots<Walker, 2> enemies;
+    PlayerState player;
+    bool actorUpdate;
+
+    void Start()
+    {
+        // Start the looping music asset.
+        Music.Play(AdventureTheme);
+
+        player.Reset(0);
+        // Register once. The SDK follows both axes at each frame boundary and
+        // obtains scrolling bounds from the active Tiled scene on either console.
+        Camera.Follow(player);
+    }
+
+    // Draw runs after the frame boundary and before Update, so it presents the state prepared by the previous frame.
+    void Draw()
+    {
+        u8 playerFrame = 0;
+        if (!player.grounded)
+        {
+            playerFrame = 4;
+        }
+        else if (player.walkAnimationTick != 0)
+        {
+            playerFrame = Animation.Frame(PlayerWalk, player.walkAnimationTick);
+        }
+        let playerScreenX = Camera.ScreenX(player.x);
+        let playerScreenY = Camera.ScreenY(player.y);
+        Sprite.Draw(PlayerSprite, playerScreenX, playerScreenY, playerFrame, player.flipX, 0);
+        // The pool skips a Walker far off the screen, whose sprite would wrap onto it.
+        enemies.Draw(Camera.X(), Camera.Y());
+    }
+
+    void Update()
+    {
+        // Only a descending hero whose feet reach a Walker's top stomps it,
+        // slot 0 first.
+        if (player.velocityY > 0)
+        {
+            if (enemies.slots[0].TakesStomp(player.x - 15, player.y + Player.FootOffset))
+            {
+                enemies.Defeat(0);
+                enemies.slots[0].Stomp();
+                Sfx.Play(StompSfx);
+                player.Bounce();
+            }
+            else if (enemies.slots[1].TakesStomp(player.x - 15, player.y + Player.FootOffset))
+            {
+                enemies.Defeat(1);
+                enemies.slots[1].Stomp();
+                Sfx.Play(StompSfx);
+                player.Bounce();
+            }
+        }
+
+        if (Input.WasPressed(Button.A) && player.grounded)
+        {
+            player.StartJump();
+            Sfx.Play(JumpSfx);
+        }
+
+        Pixel previousFootY = player.y + Player.FootOffset;
+        player.ApplyGravity();
+        let collisionScreenX = Camera.ScreenX(player.x);
+        ResolveGround(ref player, collisionScreenX, previousFootY);
+
+        if (player.y >= Player.FallResetY)
+        {
+            player.Reset(Camera.X());
+        }
+
+        if (Input.IsDown(Button.Right))
+        {
+            MoveRight(ref player, collisionScreenX);
+        }
+        else if (Input.IsDown(Button.Left))
+        {
+            MoveLeft(ref player, collisionScreenX);
+        }
+
+        // Alternate bounded work: spawn Tiled objects into free pool slots,
+        // then step the active enemies on the next frame.
+        actorUpdate = !actorUpdate;
+        if (actorUpdate)
+        {
+            enemies.SpawnLayer(Adventure, "actors", Camera.X(), Camera.Y());
+        }
+        else
+        {
+            for (u8 i in 0..2)
+            {
+                if (enemies.slots[i].IsActive())
+                {
+                    enemies.slots[i].Step();
+                }
+            }
+        }
+
+        player.UpdateWalkAnimation(Input.IsDown(Button.Left) || Input.IsDown(Button.Right));
+    }
+}
+
+void Main()
+{
+    StaircaseGame game;
+    Game.Run(ref game);
+}

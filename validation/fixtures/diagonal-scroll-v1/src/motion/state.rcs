@@ -1,0 +1,240 @@
+using Runner.Level;
+using Runner.Player;
+
+class HorizontalMotion
+{
+    bool moving;
+    bool blocked;
+    u8 speed;
+    Direction direction;
+    u8 movementRemainder;
+
+    inline void Reset()
+    {
+        moving = false;
+        blocked = false;
+        speed = 0;
+        direction = Direction.None;
+        movementRemainder = 0;
+    }
+
+    // A blocked pixel step only cancels the sub-pixel budget the tick had left. Wiping the
+    // speed meter and the intended direction here is what made a jump that clears an
+    // obstacle crawl forward at a fraction of a pixel per tick. The block is recorded
+    // instead, and it stays recorded until a pixel actually moves or the player asks for a
+    // different direction, so holding into a wall can never feed the speed meter.
+    inline void BlockStep()
+    {
+        blocked = true;
+        movementRemainder = 0;
+    }
+
+    // Airborne motion accelerates too. Freezing the speed meter at take-off leaves a jump
+    // stuck on whatever fraction of a pixel per tick survived the previous ground contact.
+    // Only the run-to-walk decay stays grounded, so releasing the run button in mid-air keeps
+    // the momentum the player already earned.
+    // Pressing into a wall covers no ground, so it must not feed the speed meter: on the
+    // ground the wall bleeds the meter down to a standstill; in the air it is only held.
+    inline void Accelerate(bool grounded)
+    {
+        if (blocked)
+        {
+            if (grounded)
+            {
+                if (speed <= MotionSpeed.Friction)
+                {
+                    speed = 0;
+                }
+                else
+                {
+                    speed -= MotionSpeed.Friction;
+                }
+            }
+        }
+        else if (Input.IsDown(Button.B))
+        {
+            if (speed < MotionSpeed.RunMax)
+            {
+                speed += MotionSpeed.Acceleration;
+            }
+        }
+        else if (speed < MotionSpeed.Walk)
+        {
+            speed += MotionSpeed.Acceleration;
+        }
+        else if (grounded && speed > MotionSpeed.Walk)
+        {
+            speed -= MotionSpeed.Friction;
+        }
+    }
+
+    inline void ApplySkid(Direction desiredDirection, bool grounded)
+    {
+        if (speed <= MotionSpeed.SkidAcceleration)
+        {
+            if (grounded)
+            {
+                speed = (u8)(MotionSpeed.SkidAcceleration - speed);
+            }
+            else
+            {
+                speed = MotionSpeed.SkidAcceleration;
+            }
+            direction = desiredDirection;
+        }
+        else
+        {
+            speed -= MotionSpeed.SkidAcceleration;
+        }
+    }
+
+    inline void ApplyFriction()
+    {
+        if (speed <= MotionSpeed.Friction)
+        {
+            speed = 0;
+            direction = Direction.None;
+        }
+        else
+        {
+            speed -= MotionSpeed.Friction;
+        }
+    }
+
+    inline void UpdateIntent(Direction desiredDirection, bool grounded)
+    {
+        // The block only describes the direction that hit the wall. Releasing or turning
+        // away drops it immediately, so a player pinned at a standstill can always walk
+        // back out instead of being held by a stale flag.
+        if (desiredDirection != direction)
+        {
+            blocked = false;
+        }
+
+        if (desiredDirection == Direction.None)
+        {
+            if (grounded)
+            {
+                ApplyFriction();
+            }
+        }
+        else
+        {
+            if (direction == Direction.None)
+            {
+                direction = desiredDirection;
+                if (!grounded)
+                {
+                    speed = MotionSpeed.Walk;
+                }
+            }
+
+            if (direction == desiredDirection)
+            {
+                Accelerate(grounded);
+            }
+            else
+            {
+                ApplySkid(desiredDirection, grounded);
+            }
+        }
+    }
+
+    inline void UpdateFacing(ref PlayerState player, Direction desiredDirection)
+    {
+        if (player.grounded)
+        {
+            if (desiredDirection == Direction.Right)
+            {
+                player.displayFlipX = false;
+            }
+            else if (desiredDirection == Direction.Left)
+            {
+                player.displayFlipX = true;
+            }
+        }
+    }
+
+    inline void MoveRightOnePixel(ref PlayerState player, Pixel wallProbeY, Pixel collisionCameraX)
+    {
+        let screenX = player.x - collisionCameraX;
+        let rightProbeX = screenX + CollisionProbe.RightWallProbeOffset;
+        if (Camera.AabbTiles(rightProbeX, wallProbeY, Sprite.Width(PilotPlayer), CollisionProbe.WallProbeHeight, CollisionFlag.Solid) == 0)
+        {
+            moving = true;
+            blocked = false;
+            player.x += 1;
+        }
+        else
+        {
+            BlockStep();
+        }
+    }
+
+    inline void MoveLeftOnePixel(ref PlayerState player, Pixel wallProbeY, Pixel collisionCameraX)
+    {
+        let screenX = player.x - collisionCameraX;
+        let leftProbeX = screenX - CollisionProbe.LeftWallProbeOffset;
+        if (Camera.AabbTiles(leftProbeX, wallProbeY, Sprite.Width(PilotPlayer), CollisionProbe.WallProbeHeight, CollisionFlag.Solid) == 0)
+        {
+            moving = true;
+            blocked = false;
+            player.x -= 1;
+        }
+        else
+        {
+            BlockStep();
+        }
+    }
+
+    void ApplyStep(ref PlayerState player, Pixel wallProbeY, Pixel collisionCameraX)
+    {
+        if (movementRemainder >= MotionSpeed.Subpixel)
+        {
+            movementRemainder -= MotionSpeed.Subpixel;
+            if (direction == Direction.Right)
+            {
+                MoveRightOnePixel(ref player, wallProbeY, collisionCameraX);
+            }
+            if (direction == Direction.Left)
+            {
+                MoveLeftOnePixel(ref player, wallProbeY, collisionCameraX);
+            }
+        }
+    }
+
+    inline void Apply(ref PlayerState player, Pixel collisionCameraX, Pixel wallProbeY)
+    {
+        moving = false;
+        // Use the SDK's published position for every collision step in this tick.
+        if (speed != 0)
+        {
+            movementRemainder += speed;
+            u8 steps = 0;
+            while (steps < MotionSpeed.MaxSteps)
+            {
+                ApplyStep(ref player, wallProbeY, collisionCameraX);
+                steps++;
+            }
+        }
+    }
+
+    inline void HandleInput(ref PlayerState player, Pixel collisionCameraX, Pixel footWorldY)
+    {
+        i16 wallProbeY = footWorldY - CollisionProbe.WallProbeHeight;
+        Direction desiredDirection = Direction.None;
+        if (Input.IsDown(Button.Right))
+        {
+            desiredDirection = Direction.Right;
+        }
+
+        if (Input.IsDown(Button.Left))
+        {
+            desiredDirection = Direction.Left;
+        }
+
+        UpdateIntent(desiredDirection, player.grounded);
+        UpdateFacing(ref player, desiredDirection);
+        Apply(ref player, collisionCameraX, wallProbeY);
+    }
+}

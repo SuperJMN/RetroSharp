@@ -1,0 +1,300 @@
+import RetroSharp.Portable2D;
+
+// Tile pieces: climbing, springs and spikes for a KinematicBody, built on the tile kinds a game declares
+// (enum TileKind, Portable2D "Tile kinds"). The game names its kinds and calls a piece with the
+// TileContact of each tile of a kind the walk of Scene.TouchTiles gives, so the library never names the
+// game's enum; ClimbPiece.Probe takes the kind as a number instead (TileKind.Vine). Each piece is fixed
+// state and a few inline statements, and tuning is passed on each call, so a constant costs no RAM and an
+// uncalled piece costs nothing. What a launch, a hurt or a climb means beyond the body's motion (a sound,
+// health, knockback, animation) stays with the game.
+
+// Bits of the sides a TileContact reports, combined into the mask SpikesPiece.Touch takes.
+static class TileSides
+{
+    // A tile inside the box, in neither its outer rows nor its outer columns.
+    const u8 Inside = 1;
+    // A tile in the box's top row: above the body's head only when the box reaches above it, such as
+    // (x - 1, y - 1, 18, 18); a box that starts at the body's top row never touches a solid tile from below.
+    const u8 Top = 2;
+    // A tile in the box's bottom row under the body: the ground it stands on.
+    const u8 Bottom = 4;
+    // A tile in the box's first column, or wholly left of the body.
+    const u8 Left = 8;
+    // A tile in the box's last column, or wholly right of the body.
+    const u8 Right = 16;
+    // Every side.
+    const u8 Any = 31;
+}
+
+// Where a contact's tile lies for a 16-pixel body at bodyX. Scene.TouchTiles names the side by the row and
+// column of the box the tile is in, so a box wider than the body, which reaches the sides of tiles, also
+// reports a tile beside the body as Bottom or Top when it lies in the box's bottom or top row.
+static class BodyContact
+{
+    // Whether the tile shares a column of pixels with the body.
+    static bool UnderBody(i16 bodyX, TileContact contact)
+    {
+        i16 left = contact.column * 8;
+        return left + 8 > bodyX && left < bodyX + 16;
+    }
+
+    // The contact's side, but Left for a tile wholly left of the body and Right for one wholly right of it.
+    static TileSide SideOf(i16 bodyX, TileContact contact)
+    {
+        i16 left = contact.column * 8;
+        TileSide side = contact.side;
+        if (left + 8 <= bodyX) { side = TileSide.Left; }
+        else if (left >= bodyX + 16) { side = TileSide.Right; }
+        return side;
+    }
+}
+
+// Spring: a tile that launches a body landing on it higher than its jump.
+class SpringPiece
+{
+    // Launches the body when the spring lies under its feet (contact side Bottom, in the body's columns) and
+    // the body is not rising: standing on it, landing on it, or falling into it when the spring is not
+    // solid. It sets velocityY to -impulse, eighths of a pixel per tick (1..64: a jump starts with at most
+    // 32), clears the vertical remainder and grounded, and returns true; it returns false and changes
+    // nothing otherwise. The next KinematicBody.Step moves the body up at most four pixels a tick, so a
+    // launch faster than 32 rises at four pixels a tick until gravity brings its speed under 32. Call it
+    // from the game's handler of its spring kind, with the body and the contact the handler receives.
+    static bool Launch(ref KinematicBody body, TileContact contact, i16 impulse)
+    {
+        bool underBody = BodyContact.UnderBody(body.x, contact);
+        bool launched = contact.side == TileSide.Bottom && body.velocityY >= 0 && underBody;
+        if (launched)
+        {
+            body.velocityY = 0 - impulse;
+            body.remainderY = 0;
+            body.grounded = false;
+        }
+        return launched;
+    }
+}
+
+// Spikes: tiles that hurt from some sides, once per cooldown.
+class SpikesPiece
+{
+    // Ticks left before the spikes can hurt again; 0 when they can.
+    u8 cooldown;
+    // True once the spikes have hurt in this tick, until Step: several spike tiles touched in one tick
+    // hurt once even with no cooldown.
+    bool hurtThisTick;
+
+    // Returns the damage a contact deals now: damage, when the contact lies on one of the sides the mask
+    // names (TileSides bits: Bottom alone for spikes that hurt only from above) and no cooldown runs, which
+    // then starts cooldownTicks (0..255) of safety; 0 otherwise. The side is the contact's, but a tile wholly
+    // beside the body counts as Left or Right (BodyContact.SideOf), so a box that reaches past the body's
+    // sides does not take spikes beside its feet for spikes under them. Several spike tiles touched in one
+    // tick hurt once, also with a cooldown of 0. Call it from the game's handler of its spikes kind, with
+    // the body and the contact the handler receives, and apply what it returns: the game decides what
+    // damage does.
+    u8 Touch(KinematicBody body, TileContact contact, u8 sides, u8 damage, u8 cooldownTicks)
+    {
+        TileSide touched = BodyContact.SideOf(body.x, contact);
+        u8 side = TileSides.Inside;
+        if (touched == TileSide.Top) { side = TileSides.Top; }
+        else if (touched == TileSide.Bottom) { side = TileSides.Bottom; }
+        else if (touched == TileSide.Left) { side = TileSides.Left; }
+        else if (touched == TileSide.Right) { side = TileSides.Right; }
+        u8 dealt = 0;
+        if (cooldown == 0 && !hurtThisTick && (sides & side) != 0)
+        {
+            cooldown = cooldownTicks;
+            hurtThisTick = true;
+            dealt = damage;
+        }
+        return dealt;
+    }
+
+    // True while the cooldown runs, so the game can blink the body.
+    pure bool IsCoolingDown() => cooldown != 0;
+
+    // Starts a new tick and counts one tick of the cooldown down; call it once per tick, before
+    // Scene.TouchTiles, so that a body that stays on the spikes is hurt again every cooldownTicks ticks
+    // (every tick with a cooldown of 0).
+    void Step()
+    {
+        hurtThisTick = false;
+        if (cooldown != 0) { cooldown -= 1; }
+    }
+}
+
+// Climb: a vine or a ladder the body climbs up and down without gravity.
+class ClimbPiece
+{
+    // A climbable tile touched the body's box this tick.
+    bool touching;
+    // A climbable tile lay under the body's feet this tick: a contact on side Bottom.
+    bool below;
+    // World Y of the top edge of the highest climbable tile touched this tick.
+    i16 topY;
+    // The body may grab the climbable tile this tick: Touch always allows it; Probe, only when the body's
+    // centre lies within its reach of the middle of the climbable run.
+    bool grabbable;
+    // Pixels the body moves along X to centre itself on the vine when it grabs it; 0 after Touch.
+    i16 centering;
+    // True while the body climbs.
+    bool climbing;
+    // The side, -1 or 1, the body slides toward once Left or Right was pressed while climbing; 0 when it
+    // does not slide.
+    i16 sliding;
+
+    // Records a contact with a climbable tile; call it from the game's handler of its climbable kind, with
+    // the body and the contact the handler receives, before Step in the same tick; the grab does not centre the body. A tile outside the body's
+    // 16 columns does not count.
+    void Touch(IClimbBody body, TileContact contact)
+    {
+        bool underBody = BodyContact.UnderBody(body.X(), contact);
+        if (!underBody) { return; }
+        i16 rowY = contact.row * 8;
+        if (!touching || rowY < topY) { topY = rowY; }
+        touching = true;
+        grabbable = true;
+        centering = 0;
+        if (contact.side == TileSide.Bottom) { below = true; }
+    }
+
+    // Records the climbable tiles in the body's middle column, for a body the game does not pass to
+    // Scene.TouchTiles: kind is the game's climbable kind (TileKind.Vine), read with Scene.TileKindAt at the
+    // body's middle (halfway to its feet line) and at its feet line, the first row under a standing body.
+    // The top of a tile 16 pixels tall counts, so the row above the highest one found is read too. While the
+    // body does not climb, a tile found also decides whether it may grab: in that row the run of climbable
+    // columns that holds the body's centre column is read, that column and one either side, and the body may
+    // grab when its centre lies within reach pixels of the middle of that run (a tuning parameter: 4 lets
+    // it grab within half a tile of the middle); the grab centres it there, whether the run is one column
+    // wide or more. A run wider than three columns counts as three around the centre. Two to four
+    // Scene.TileKindAt reads while climbing, up to ten otherwise next to a vine.
+    void Probe(IClimbBody body, i16 kind, i16 reach)
+    {
+        i16 centreX = body.X() + 8;
+        i16 middleY = body.Y() + body.FootOffset() / 2;
+        i16 footY = body.Y() + body.FootOffset();
+        if (Scene.TileKindAt(centreX, middleY) == kind)
+        {
+            touching = true;
+            topY = middleY & -8;
+            Grab(kind, centreX, middleY, reach);
+        }
+        if (Scene.TileKindAt(centreX, footY) == kind)
+        {
+            if (!touching) { topY = footY & -8; }
+            touching = true;
+            below = true;
+            Grab(kind, centreX, footY, reach);
+        }
+        if (touching && Scene.TileKindAt(centreX, topY - 1) == kind) { topY -= 8; }
+    }
+
+    // Allows a grab when centreX lies within reach pixels of the middle of the climbable run, at worldY, that
+    // holds its column and the columns beside it.
+    void Grab(i16 kind, i16 centreX, i16 worldY, i16 reach)
+    {
+        if (!climbing && !grabbable)
+        {
+            i16 runLeft = centreX & -8;
+            i16 runRight = runLeft + 8;
+            if (Scene.TileKindAt(runLeft - 1, worldY) == kind) { runLeft -= 8; }
+            if (Scene.TileKindAt(runRight, worldY) == kind) { runRight += 8; }
+            i16 offset = (runLeft + runRight) / 2 - centreX;
+            if (offset >= 0 - reach && offset <= reach)
+            {
+                grabbable = true;
+                centering = offset;
+            }
+        }
+    }
+
+    // Climbs for one tick and returns true, or returns false when the body does not climb this tick: then
+    // move the body as usual in the same tick (KinematicBody.Step). Call it once per tick after the contacts
+    // of the tick (Scene.TouchTiles or Probe); it forgets them. vertical gives Up and Down by its sign
+    // (negative up); axis gives Left and Right. The body starts climbing, when it is not rising and the
+    // contacts allow a grab, on Up while a climbable tile overlaps it, or on Down while one lies under its
+    // feet, so it climbs down from the top of a ladder; a grab from Probe centres it on the run. While it
+    // climbs, Up and Down move it speed pixels a tick (1..4) with no gravity. A press of Left or Right
+    // commits it to slide that way, speed pixels a tick (1..4) and no longer up or down, until no climbable
+    // tile touches it, or a Solid tile stops it. It lets go: on jumpPressed, with a jump of jumpImpulse
+    // (0..32); out through the top, where it stops with its feet on the top edge of the highest climbable
+    // tile; when no climbable tile touches it any more, off a side; and when it reaches the ground climbing
+    // down: a Solid tile, or a Platform top that is not climbable. Climbing down stops at each tile edge it
+    // reaches in a tick. Give the top tile of a ladder the Platform flag as well as its kind, so the body
+    // stands on it after climbing out and climbs down through it.
+    bool Step(ref IClimbBody body, i16 axis, i16 vertical, bool jumpPressed, i16 speed, i16 jumpImpulse, i16 maxX, i16 maxY, ITileBoxes tiles)
+    {
+        bool touched = touching;
+        bool under = below;
+        bool grab = grabbable;
+        touching = false;
+        below = false;
+        grabbable = false;
+        i16 foot = 0;
+        bool grabbed = false;
+        if (!touched)
+        {
+            // Off a side, or never on a climbable tile.
+            climbing = false;
+            sliding = 0;
+        }
+        else
+        {
+            foot = body.Y() + body.FootOffset();
+        }
+
+        if (touched && !climbing && grab && !body.IsRising())
+        {
+            if (vertical < 0 && topY < foot) { grabbed = true; }
+            else if (vertical > 0 && under) { grabbed = true; }
+            if (grabbed)
+            {
+                climbing = true;
+                sliding = 0;
+            }
+        }
+
+        bool climbed = false;
+        if (climbing && jumpPressed)
+        {
+            climbing = false;
+            sliding = 0;
+            body.StartJump(jumpImpulse);
+        }
+        else if (climbing)
+        {
+            i16 dx = 0;
+            i16 dy = 0;
+            if (grabbed) { dx = centering; }
+            else if (axis > 0) { sliding = 1; }
+            else if (axis < 0) { sliding = -1; }
+            if (sliding != 0) { dx = sliding * speed; }
+            else if (vertical > 0)
+            {
+                // Down to the next tile edge at most, where the tile under the feet decides: through it while
+                // it is climbable, onto it, standing, when it is a Platform that is not.
+                dy = speed;
+                i16 footPhase = foot & 7;
+                if (footPhase != 0 && dy > 8 - footPhase) { dy = 8 - footPhase; }
+            }
+            else if (vertical < 0)
+            {
+                // Out through the top: the feet stop on the top edge of the highest climbable tile.
+                dy = topY - foot;
+                if (dy < 0 - speed) { dy = 0 - speed; }
+                if (dy > 0) { dy = 0; }
+            }
+            i16 fromX = body.X();
+            i16 toX = GravityFreeMove.AlongX(body, dx, maxX, tiles);
+            i16 toY = GravityFreeMove.AlongY(body, toX, dy, !under, maxY, tiles);
+            bool standing = body.Moved(toX, toY, dx, dy);
+            if (sliding != 0 && body.X() == fromX) { sliding = 0; }
+            if (vertical < 0 && sliding == 0 && body.Y() + body.FootOffset() == topY)
+            {
+                body.Ground();
+                standing = true;
+            }
+            if (standing) { climbing = false; }
+            climbed = true;
+        }
+        return climbed;
+    }
+}

@@ -1,0 +1,24 @@
+{
+  "targets": [
+    "gb",
+    "nes",
+    "sms",
+    "gg"
+  ],
+  "outputs": {
+    "gb": "bin/actor-slots-behaviors.gb",
+    "nes": "bin/actor-slots-behaviors.nes",
+    "sms": "bin/actor-slots-behaviors.sms",
+    "gg": "bin/actor-slots-behaviors.gg"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D",
+    "RetroSharp.Kinematics"
+  ],
+  "libraryPaths": [
+    "../../sdk/RetroSharp.Kinematics"
+  ],
+  "sources": [
+    "src/main.rcs"
+  ]
+}

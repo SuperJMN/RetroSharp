@@ -1,0 +1,87 @@
+import RetroSharp.Portable2D;
+import RetroSharp.Kinematics;
+
+SceneAsset Stage1 = Scene.Load("../shared/world-activation/stage1.tmj");
+SceneAsset Stage2 = Scene.Load("../shared/world-activation/stage2.tmj");
+SpriteAsset CrawlerSprite = Sprite.Asset("../shared/platformer-assets/sprites/crawler.png", 16, 16);
+MusicAsset Theme = Music.Asset("../shared/platformer-assets/music/runner.vgz");
+
+// Stage1's actor: it walks right 1 px a step from where Tiled placed it. Activating a scene empties its
+// slot, so it comes back afresh, where Tiled placed it, each time Stage1 is activated again.
+class Crawler : IActor
+{
+    PatrolMotion motion;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => motion.x;
+    pure i16 Y() => motion.y;
+
+    // Tiled spawns run this last.
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        motion.Reset(spawnX, spawnY);
+        live = true;
+    }
+
+    // It turns round every 255 steps, so it walks right for the whole of a stage.
+    void Step() { motion.Step(1, 255); }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(CrawlerSprite, screenX, screenY, 0); }
+}
+
+// Stage1, then Stage2 and Stage1 again, 120 frames each but the last, which it never leaves. Game.Run
+// loads each scene the game asks for, empties the pool the scenes' Tiled layers fill once the scene
+// is active, and plays the music on every frame, the activations' included.
+class StageGame : IGame
+{
+    ActorSlots<Crawler, 1> enemies;
+    u8 stage;
+    u8 frame;
+
+    void Start()
+    {
+        Music.Play(Theme);
+        Scene.Activate(Stage1);
+        stage = 1;
+    }
+
+    void Update()
+    {
+        // Each call runs only while its scene is active, so Stage2's leaves the pool empty.
+        enemies.SpawnLayer(Stage1, "actors", 0, 0);
+        enemies.SpawnLayer(Stage2, "actors", 0, 0);
+        if (enemies.slots[0].IsActive())
+        {
+            enemies.slots[0].Step();
+        }
+
+        if (stage < 3)
+        {
+            frame += 1;
+            if (frame == 120)
+            {
+                frame = 0;
+                if (stage == 1)
+                {
+                    Scene.Activate(Stage2);
+                    stage = 2;
+                }
+                else
+                {
+                    Scene.Activate(Stage1);
+                    stage = 3;
+                }
+            }
+        }
+    }
+
+    // The camera never moves, but it starts left of a stage narrower than the screen, which shows centred.
+    void Draw() { enemies.Draw(Camera.X(), Camera.Y()); }
+}
+
+void Main()
+{
+    StageGame game;
+    Game.Run(ref game);
+}

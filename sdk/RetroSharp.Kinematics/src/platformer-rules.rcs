@@ -1,0 +1,65 @@
+// Editable tuning for HorizontalMotion and VerticalMotion, the runner and runner-lift physics. Speeds are
+// sixteenths of a pixel per tick, accelerations and gravity are sixteenths per tick added to a speed, and
+// vertical values are negative upward. Call SetDefaults in Start, then edit any field before stepping; each
+// game owns its own copy. Legal ranges are the caller's precondition and are not checked.
+class PlatformerRules
+{
+    // Horizontal speed cap without run; 0..32 and at most runSpeed. Default 20.
+    u8 walkSpeed;
+    // Horizontal speed cap with run; 0..32 (32 is two pixels per tick). Default 32.
+    u8 runSpeed;
+    // Horizontal speed gained per tick toward the cap; 1..32. Default 1.
+    u8 acceleration;
+    // Horizontal speed lost per tick on the ground on release, while blocked, or above walkSpeed without run;
+    // 1..32. Default 1.
+    u8 friction;
+    // Horizontal speed lost per tick while input opposes the motion; a reversal in the air starts at this
+    // speed, and on the ground at what is left of it after stopping. 1..32. Default 2.
+    u8 skidAcceleration;
+    // Jump velocity from a standstill; -96..0. Default -56.
+    i8 standingJump;
+    // Jump velocity at a horizontal speed of 1..walkSpeed; -96..0. Default -58.
+    i8 walkingJump;
+    // Jump velocity above walkSpeed; -96..0. Default -60.
+    i8 runningJump;
+    // Jump velocity at runSpeed or faster; -96..0. Default -64.
+    i8 maxSpeedJump;
+    // Held gravity applies only while the vertical velocity is below this value, rising faster than it;
+    // -96..0. Default -32.
+    i8 heldGravityThreshold;
+    // Gravity per tick while jumping with the button held and rising faster than heldGravityThreshold; 1..16
+    // and at most releasedGravity. Default 1.
+    i8 heldGravity;
+    // Gravity per tick in every other airborne tick; 1..16. Default 5.
+    i8 releasedGravity;
+    // Maximum falling velocity; 0..96. Default 69.
+    i8 terminalVelocity;
+    // Downward velocity after hitting a ceiling; 0..96. Default 32.
+    i8 ceilingBounce;
+    // Velocity of a stomp bounce with the jump button released; -96..0. Default -40.
+    i8 shortStomp;
+    // Velocity of a stomp bounce with the jump button held; -96..0. Default -56.
+    i8 heldStomp;
+
+
+    // Restores the runner physics defaults listed on each field.
+    void SetDefaults()
+    {
+        walkSpeed = 20;
+        runSpeed = 32;
+        acceleration = 1;
+        friction = 1;
+        skidAcceleration = 2;
+        standingJump = -56;
+        walkingJump = -58;
+        runningJump = -60;
+        maxSpeedJump = -64;
+        heldGravityThreshold = -32;
+        heldGravity = 1;
+        releasedGravity = 5;
+        terminalVelocity = 69;
+        ceilingBounce = 32;
+        shortStomp = -40;
+        heldStomp = -56;
+    }
+}

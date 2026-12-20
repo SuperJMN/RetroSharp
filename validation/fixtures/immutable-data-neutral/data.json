@@ -1,0 +1,16 @@
+{
+  "alphabet": ".X",
+  "records": [
+    { "id": "first", "rows": ["X.."] },
+    { "id": "second", "rows": [".X."] },
+    { "id": "third", "rows": ["..X"] }
+  ],
+  "tables": [
+    { "name": "bits", "select": { "operation": "bits", "symbols": "X", "row": 0, "offset": 0 } },
+    { "name": "x", "select": { "operation": "x", "symbols": "X", "occurrence": 0, "default": 99 } },
+    { "name": "y", "select": { "operation": "y", "symbols": "X", "occurrence": 0, "default": 99 } },
+    { "name": "count", "select": { "operation": "count", "symbols": "X" } },
+    { "name": "missing", "select": { "operation": "x", "symbols": "X", "occurrence": 1, "default": 99 } },
+    { "name": "literal", "values": [1, 2, 4] }
+  ]
+}

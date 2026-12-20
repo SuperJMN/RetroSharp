@@ -1,0 +1,25 @@
+import RetroSharp.Portable2D;
+
+// samples/text-print's font: 28 glyphs of 8x8, A to Z, an exclamation mark and a question mark.
+FontAsset Ui = Font.Asset("../text-print/assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?");
+
+void Main()
+{
+    Video.Init();
+    u8 steps = 0;
+    while (true)
+    {
+        // A screen of text printed at run time, 64 cells in one frame: the prints never wait, and the frame boundaries
+        // write the cells over the next frames while the game keeps a step on every frame.
+        if (steps == 60)
+        {
+            Text.Print(Ui, 2, 4, "ABCDEFGHIJKLMNOP");
+            Text.Print(Ui, 2, 6, "QRSTUVWXYZ!?ABCD");
+            Text.Print(Ui, 2, 8, "EFGHIJKLMNOPQRST");
+            Text.Print(Ui, 2, 10, "UVWXYZ!?GAMEOVER");
+        }
+
+        steps += 1;
+        Video.WaitVBlank();
+    }
+}

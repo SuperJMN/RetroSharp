@@ -1,0 +1,24 @@
+{
+  "targets": [
+    "gb",
+    "nes",
+    "sms",
+    "gg"
+  ],
+  "outputs": {
+    "gb": "bin/tile-pieces.gb",
+    "nes": "bin/tile-pieces.nes",
+    "sms": "bin/tile-pieces.sms",
+    "gg": "bin/tile-pieces.gg"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D",
+    "RetroSharp.Kinematics"
+  ],
+  "libraryPaths": [
+    "../../sdk/RetroSharp.Kinematics"
+  ],
+  "sources": [
+    "src/main.rcs"
+  ]
+}

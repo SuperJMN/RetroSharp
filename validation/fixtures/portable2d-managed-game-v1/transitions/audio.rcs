@@ -1,0 +1,79 @@
+import RetroSharp.Portable2D;
+
+SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
+SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
+
+SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
+SceneAsset RoomB = Scene.Load("assets/room-b.tmx");
+
+class Player : ICameraTarget
+{
+    i16 x;
+    i16 y;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+}
+
+MusicAsset Theme = Music.Asset("../audio/assets/theme.vgz");
+SfxAsset Blip = Sfx.Asset("../audio/assets/blip.vgz");
+
+class RoomsGame : IGame
+{
+    Player player;
+
+    void Start()
+    {
+        player.x = 72;
+        player.y = 64;
+        Music.Play(Theme);
+        Scene.Activate(RoomA);
+        Camera.Follow(player);
+    }
+
+    void Update()
+    {
+        if (Input.WasPressed(Button.B)) { Sfx.Play(Blip); }
+        if (Input.WasPressed(Button.Start)) { Music.Stop(); }
+        if (Input.WasPressed(Button.Select)) { Music.Play(Theme); }
+        if (Input.WasPressed(Button.A))
+        {
+            player.x = 72;
+            player.y = 64;
+            if (Scene.IsActive(RoomA))
+            {
+                Scene.Activate(RoomB);
+            }
+            else
+            {
+                Scene.Activate(RoomA);
+            }
+            return;
+        }
+
+        i16 nextX = player.x;
+        i16 nextY = player.y;
+        if (Input.IsDown(Button.Right)) { nextX += 1; }
+        if (Input.IsDown(Button.Left)) { nextX -= 1; }
+        if (Input.IsDown(Button.Down)) { nextY += 1; }
+        if (Input.IsDown(Button.Up)) { nextY -= 1; }
+        if (!Scene.AabbTiles(nextX, nextY, 16, 16, 1))
+        {
+            player.x = nextX;
+            player.y = nextY;
+        }
+    }
+
+    void Draw()
+    {
+        Sprite.DrawWorld(Hero, player.x, player.y, 0);
+        Sprite.Draw(Hero, 8, 8, 0);
+    }
+}
+
+void Main()
+{
+    RoomsGame game;
+    Game.Run(ref game);
+}

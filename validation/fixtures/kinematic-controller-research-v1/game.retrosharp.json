@@ -1,0 +1,7 @@
+{
+  "targets": [ "gb", "nes" ],
+  "outputs": { "gb": "bin/research.gb", "nes": "bin/research.nes" },
+  "libraryPaths": [ "library" ],
+  "libraries": [ "RetroSharp.Portable2D", "Research.Kinematics" ],
+  "sources": [ "main.rcs" ]
+}

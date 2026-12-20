@@ -1,0 +1,16 @@
+{
+  "description": "runner-lift benchmark, by game step: jump onto the first crawler as it walks up (105), lift it (150), carry it right with a jump (205-244), throw it (255), run right with B held and A every 30 steps (265-424), then walk left (425-514). 115 warm-up steps, 400 measured.",
+  "warmupSteps": 115,
+  "measuredSteps": 400,
+  "hold": [
+    { "buttons": ["a"], "from": 105, "to": 116 },
+    { "buttons": ["b"], "from": 150, "to": 150 },
+    { "buttons": ["right"], "from": 205, "to": 244 },
+    { "buttons": ["a"], "from": 215, "to": 226 },
+    { "buttons": ["b"], "from": 255, "to": 255 },
+    { "buttons": ["right"], "from": 265, "to": 424 },
+    { "buttons": ["b"], "from": 285, "to": 424 },
+    { "buttons": ["a"], "start": 265, "every": 30, "from": 0, "to": 9 },
+    { "buttons": ["left"], "from": 425, "to": 514 }
+  ]
+}

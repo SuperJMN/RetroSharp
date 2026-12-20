@@ -1,0 +1,245 @@
+import RetroSharp.Portable2D;
+
+// A stomp, step by step. Two Crawlers overlap at (40, 40), and a probe box, the player's, comes down on
+// them on some frames and stays clear on others. The game captures the first Crawler the probe stomps
+// and decides on its own whether that defeats it. The defeated Crawler shows its defeated frame for
+// three steps and frees its slot; the other keeps walking, its state untouched. Each flag below is 1
+// once the step it names behaved, for the tests.
+
+SpriteAsset CrawlerArt = Sprite.Asset("../shared/platformer-assets/sprites/crawler.png", 16, 16);
+
+// The probe's box: 16 wide and 32 tall. Its feet are the 8 lines above its bottom.
+static class Probe
+{
+    const i16 Width = 16;
+    const i16 Height = 32;
+    const i16 FeetDepth = 8;
+}
+
+class Crawler : IActor, IHitBox
+{
+    i16 x;
+    i16 y;
+    bool live;
+    // 1 until a stomp defeats it.
+    u8 health;
+    // The game's own state for this Crawler, which a defeat leaves as it is.
+    u8 state;
+    // Steps taken since its defeat; at the third it frees its slot.
+    u8 defeatedSteps;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 16;
+    pure i16 HitHeight() => 16;
+
+    void Place(i16 startX, i16 startY, u8 startState)
+    {
+        x = startX;
+        y = startY;
+        health = 1;
+        state = startState;
+        live = true;
+    }
+
+    void Defeat()
+    {
+        health = 0;
+        defeatedSteps = 0;
+    }
+
+    // It stands still. Once defeated it counts its steps and leaves on the third.
+    void Step()
+    {
+        if (health == 0)
+        {
+            defeatedSteps += 1;
+            if (defeatedSteps == 3)
+            {
+                live = false;
+            }
+        }
+    }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(CrawlerArt, screenX, screenY, health == 0 ? 1 : 0); }
+}
+
+// The player's probe and the Crawler it stomped this frame, which the game defeats only if it decides to.
+class Stomp
+{
+    // The first slot whose Crawler the probe's feet came down on, or -1.
+    i8 captured;
+
+    // Captures the first live Crawler whose box the probe at (probeX, probeY) overlaps with its bottom
+    // in the top FeetDepth lines of the Crawler's box: a stomp from above.
+    void Capture(ActorSlots<Crawler, 2> pool, i16 probeX, i16 probeY)
+    {
+        captured = -1;
+        for (u8 slot in 0..countof(pool.slots))
+        {
+            if (captured < 0
+                && Contact.SlotTouchesBox(pool, slot, probeX, probeY, Probe.Width, Probe.Height)
+                && probeY + Probe.Height <= pool.slots[slot].HitTop() + Probe.FeetDepth)
+            {
+                captured = (i8)slot;
+            }
+        }
+    }
+
+    // Defeats the captured Crawler unless it is already defeated, and drops the capture either way, so
+    // a second call in the same frame defeats nothing. Whether it defeated one.
+    inline bool DefeatCaptured(ref ActorSlots<Crawler, 2> pool)
+    {
+        bool defeated = false;
+        if (captured >= 0)
+        {
+            if (pool.slots[captured].IsActive() && pool.slots[captured].health != 0)
+            {
+                pool.slots[captured].Defeat();
+                defeated = true;
+            }
+        }
+
+        captured = -1;
+        return defeated;
+    }
+}
+
+void Main()
+{
+    Video.Init();
+
+    ActorSlots<Crawler, 2> enemies;
+    enemies.slots[0].Place(40, 40, 7);
+    enemies.slots[1].Place(40, 40, 9);
+    Stomp stomp;
+
+    u8 phase = 0;
+    u8 noContactReturnedFalse = 0;
+    u8 unauthorizedDefeatSkipped = 0;
+    u8 staleContactReturnedFalse = 0;
+    u8 defeatSuccessCount = 0;
+    u8 firstIndexDefeated = 0;
+    u8 consumedContactReturnedFalse = 0;
+    u8 behaviorStatePreserved = 0;
+    u8 defeatedPresentationCount = 0;
+    u8 lifetimeActiveCount = 0;
+    u8 releaseObserved = 0;
+    u8 unexpectedSuccessCount = 0;
+
+    while (true)
+    {
+        Video.WaitVBlank();
+
+        // The probe comes down on the Crawlers' top line in phases 1 and 3, and stays clear otherwise.
+        i16 probeX = 0;
+        i16 probeY = 0;
+        if (phase == 1 || phase == 3)
+        {
+            probeX = 40;
+            probeY = 9;
+        }
+
+        stomp.Capture(enemies, probeX, probeY);
+        enemies.Draw(0, 0);
+        if (phase == 0)
+        {
+            bool defeated = stomp.DefeatCaptured(ref enemies);
+            if (defeated)
+            {
+                unexpectedSuccessCount += 1;
+            }
+            else
+            {
+                noContactReturnedFalse = 1;
+            }
+
+            phase = 1;
+        }
+        else if (phase == 1)
+        {
+            // The game decides whether a captured contact defeats, and here it does not: it skips
+            // DefeatCaptured, so nothing changes.
+            if (enemies.slots[0].health == 1 && enemies.slots[1].health == 1)
+            {
+                unauthorizedDefeatSkipped = 1;
+            }
+
+            phase = 2;
+        }
+        else if (phase == 2)
+        {
+            bool defeated = stomp.DefeatCaptured(ref enemies);
+            if (defeated)
+            {
+                unexpectedSuccessCount += 1;
+            }
+            else
+            {
+                staleContactReturnedFalse = 1;
+            }
+
+            phase = 3;
+        }
+        else if (phase == 3)
+        {
+            bool defeated = stomp.DefeatCaptured(ref enemies);
+            if (defeated)
+            {
+                defeatSuccessCount += 1;
+            }
+            else
+            {
+                unexpectedSuccessCount += 1;
+            }
+
+            if (enemies.slots[0].health == 0 && enemies.slots[1].health == 1)
+            {
+                firstIndexDefeated = 1;
+            }
+
+            if (enemies.slots[0].state == 7 && enemies.slots[1].state == 9)
+            {
+                behaviorStatePreserved = 1;
+            }
+
+            bool again = stomp.DefeatCaptured(ref enemies);
+            if (again)
+            {
+                unexpectedSuccessCount += 1;
+            }
+            else
+            {
+                consumedContactReturnedFalse = 1;
+            }
+
+            phase = 4;
+        }
+        else if (phase < 7)
+        {
+            if (enemies.slots[0].IsActive() && enemies.slots[0].health == 0)
+            {
+                defeatedPresentationCount += 1;
+                lifetimeActiveCount += 1;
+            }
+
+            for (u8 slot in 0..countof(enemies.slots))
+            {
+                if (enemies.slots[slot].IsActive())
+                {
+                    enemies.slots[slot].Step();
+                }
+            }
+
+            if (phase == 6 && !enemies.slots[0].IsActive())
+            {
+                releaseObserved = 1;
+            }
+
+            phase += 1;
+        }
+    }
+}

@@ -1,0 +1,149 @@
+import RetroSharp.Portable2D;
+
+// Focused sample: prove that a two-slot pool of shots never shows more than 2
+// shots on screen at once. A fixed-cadence timer stands in for a player mashing
+// the B (fire) button much faster than a shot can leave the screen, so the pool's
+// size - not the fire rate - is what limits the on-screen count.
+
+SpriteAsset PlayerArt = Sprite.Asset("assets/sprites/player.png");
+SpriteAsset ShotArt = Sprite.Asset("assets/sprites/shot.png");
+
+static class Screen
+{
+    // As wide as every target's screen, so that the camera starts at the scene's origin: over a narrower scene it would
+    // start left of it, which shows centred.
+    const i16 Width = 32;
+    const i16 StreamY = 10;
+    const i16 Height = 4;
+
+    // The camera stays at the scene's origin. The shots and the player are sprites, placed in
+    // screen pixels, which are world pixels under this camera; the scene's tiles, though, start at
+    // screen row StreamY.
+    const i16 CameraX = 0;
+    const i16 CameraY = 0;
+}
+
+static class Player
+{
+    const u8 X = 24;
+    const u8 Y = 72;
+    const u8 ShotX = 36;
+    const u8 ShotY = 76;
+}
+
+static class Fire
+{
+    // Simulated B press cadence, in frames. Well below a shot's time on screen,
+    // so without a cap the screen would fill up with shots.
+    const u8 Interval = 10;
+}
+
+static class Flight
+{
+    // Pixels a shot moves right each frame.
+    const i16 Speed = 2;
+
+    // How far past the left or right edge of the screen a shot keeps flying before it frees its
+    // slot: 16 px on the 160-pixel-wide Game Boy screen, and none on the 256-pixel-wide NES and
+    // Master System screens, where a shot that has left frees its slot at once.
+    const i16 MarginX = Viewport.Width < 256 ? 16 : 0;
+}
+
+// A shot flying right at a constant speed. It stays the game's: the pool only keeps the slots and
+// draws the live ones.
+class Shot : IActor
+{
+    bool active;
+    i16 x;
+    i16 y;
+
+    pure bool IsActive() => active;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    inline void Fire(i16 fromX, i16 fromY)
+    {
+        active = true;
+        x = fromX;
+        y = fromY;
+    }
+
+    inline void Step()
+    {
+        x += Flight.Speed;
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(ShotArt, screenX, screenY, 0);
+    }
+}
+
+void SetupVideo()
+{
+    Video.Init();
+    Palette.Background(0, 0, 1, 2, 3);
+    Palette.Sprite(0, 0, 1, 2, 3);
+}
+
+// A blank scene (tile 0 everywhere) keeps the background clean so the demo is
+// only about the shots. The scene just satisfies the camera/streaming runtime.
+void DefineWorld()
+{
+    Scene.Column(0, 0, 0, 0, 0);
+    Scene.Column(1, 0, 0, 0, 0);
+    Scene.Column(2, 0, 0, 0, 0);
+    Scene.Column(3, 0, 0, 0, 0);
+    Scene.Column(4, 0, 0, 0, 0);
+    Scene.Column(5, 0, 0, 0, 0);
+    Scene.Column(6, 0, 0, 0, 0);
+    Scene.Column(7, 0, 0, 0, 0);
+    Scene.Map(Screen.Width, Screen.StreamY, Screen.Height);
+}
+
+void Main()
+{
+    SetupVideo();
+    DefineWorld();
+
+    ActorSlots<Shot, 2> shots;
+    u8 fireTick = 0;
+
+    while (true)
+    {
+        // Present the frame simulated last tick.
+        Video.WaitVBlank();
+        Camera.Apply();
+        Sprite.Draw(PlayerArt, Player.X, Player.Y, 0, false, 0);
+        shots.Draw(Screen.CameraX, Screen.CameraY);
+
+        // Simulate a player pressing B on a fixed cadence. A press while both shots fly is
+        // dropped.
+        fireTick += 1;
+        if (fireTick == Fire.Interval)
+        {
+            fireTick = 0;
+            i8 free = shots.FreeSlot();
+            if (free >= 0)
+            {
+                shots.slots[free].Fire(Player.ShotX, Player.ShotY);
+            }
+        }
+
+        // A shot that left the screen last frame frees its slot; the others fly on.
+        for (u8 slot in 0..countof(shots.slots))
+        {
+            if (shots.slots[slot].IsActive())
+            {
+                if (shots.InWindow(slot, Screen.CameraX, Flight.MarginX))
+                {
+                    shots.slots[slot].Step();
+                }
+                else
+                {
+                    shots.Retire(slot);
+                }
+            }
+        }
+    }
+}

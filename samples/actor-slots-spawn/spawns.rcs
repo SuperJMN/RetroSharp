@@ -1,0 +1,196 @@
+import RetroSharp.Portable2D;
+
+// Enemies placed in Tiled fill a pool of the game's own types. A scout walks the level and back,
+// the camera follows it, and pool.SpawnLayer brings in each enemy when the camera window reaches
+// it. The scout stomps the Walkers it touches, which never come back; the Bats it passes leave once
+// they are out of view and come back each time the scout returns.
+
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+SpriteAsset Marker = Sprite.Asset("../shared/four-slot-fixed-collection/slot.png");
+BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
+SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
+
+SceneAsset Stage = Scene.Load("assets/maps/stage.tmj");
+
+static class Level
+{
+    // The scout turns back at the ends of the 960 px level.
+    const i16 FirstX = 8;
+    const i16 LastX = 930;
+    const i16 GroundY = 192;
+}
+
+// What the scout asks of every enemy, beside what the pool asks (IActor) and the box it touches.
+interface IEnemy : IActor, IHitBox
+{
+    void Step();
+    pure bool Stompable();
+    void Stomp();
+}
+
+// Paces 16 px either side of where Tiled placed it, at the speed its 'speed' property sets.
+class Walker : IEnemy
+{
+    i16 x;
+    i16 y;
+    i16 originX;
+    i8 speed;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 8;
+    pure i16 HitHeight() => 8;
+    pure bool Stompable() => true;
+
+    // Tiled spawns run this last, after setting the authored fields.
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        originX = spawnX;
+        live = true;
+    }
+
+    void Step()
+    {
+        x += speed;
+        if (x > originX + 16 || x < originX - 16)
+        {
+            speed = -speed;
+        }
+    }
+
+    void Stomp() { live = false; }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(Marker, screenX, screenY, 0); }
+}
+
+// Bobs up and down by its 'swing' property, 4 px when Tiled leaves it out.
+class Bat : IEnemy
+{
+    i16 x;
+    i16 y;
+    i16 baseY;
+    u8 swing;
+    u8 phase;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 8;
+    pure i16 HitHeight() => 8;
+    pure bool Stompable() => false;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        baseY = spawnY;
+        if (swing == 0)
+        {
+            swing = 4;
+        }
+
+        live = true;
+    }
+
+    void Step()
+    {
+        phase += 1;
+        y = baseY;
+        if ((phase & 32) != 0)
+        {
+            y = baseY + swing;
+        }
+    }
+
+    void Stomp() { }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(Marker, screenX, screenY, 0, true); }
+}
+
+union Enemy(Walker, Bat) : IEnemy;
+
+class Scout : ICameraTarget
+{
+    i16 x;
+    i16 y;
+    i16 speed;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    pure i16 Width() => 16;
+    pure i16 Height() => 16;
+}
+
+class SpawnGame : IGame
+{
+    Scout scout;
+    ActorSlots<Enemy, 4> enemies;
+
+    // What a player sees: every enemy that came into view, and the Walkers the scout stomped.
+    bool shown[4];
+    u8 appearances;
+    u8 stomps;
+
+    void Start()
+    {
+        scout.x = Level.FirstX;
+        scout.y = Level.GroundY;
+        scout.speed = 2;
+        Camera.Follow(scout);
+    }
+
+    void Update()
+    {
+        scout.x += scout.speed;
+        if (scout.x >= Level.LastX || scout.x <= Level.FirstX)
+        {
+            scout.speed = -scout.speed;
+        }
+
+        enemies.SpawnLayer(Stage, "enemies", Camera.X(), Camera.Y());
+
+        for (u8 slot in 0..countof(enemies.slots))
+        {
+            bool active = enemies.slots[slot].IsActive();
+            if (active && !shown[slot])
+            {
+                appearances += 1;
+            }
+
+            shown[slot] = active;
+            if (active)
+            {
+                enemies.slots[slot].Step();
+                if (enemies.slots[slot].Stompable() && Contact.SlotTouchesBox(enemies, slot, scout.x, scout.y, 16, 16))
+                {
+                    // Defeated: the SDK never brings it back.
+                    enemies.Defeat(slot);
+                    enemies.slots[slot].Stomp();
+                    stomps += 1;
+                }
+            }
+        }
+    }
+
+    void Draw()
+    {
+        enemies.Draw(Camera.X(), Camera.Y());
+        Sprite.DrawWorld(Hero, scout.x, scout.y, 0);
+    }
+}
+
+void Main()
+{
+    SpawnGame game;
+    Game.Run(ref game);
+}

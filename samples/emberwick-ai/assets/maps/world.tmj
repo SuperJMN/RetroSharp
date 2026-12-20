@@ -1,0 +1,486 @@
+{
+ "compressionlevel": -1,
+ "height": 27,
+ "infinite": false,
+ "layers": [
+  {
+   "data": [2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12, 2, 12,
+  13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14,
+  6, 6, 1, 11, 11, 11, 11, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 7, 11, 11, 1, 1, 1, 5, 5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 6, 6,
+  2, 12, 1, 1, 11, 11, 11, 11, 11, 11, 11, 11, 1, 1, 1, 1, 1, 1, 11, 11, 4, 11, 11, 1, 1, 1, 5, 5, 1, 1, 1, 1, 1, 1, 11, 11, 1, 1, 2, 12,
+  13, 14, 1, 1, 11, 1, 11, 11, 11, 11, 1, 1, 1, 1, 1, 1, 11, 11, 1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 2, 12, 1, 11, 11, 11, 11, 1, 1, 1, 13, 14,
+  2, 12, 1, 11, 11, 11, 11, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 13, 14, 1, 11, 11, 1, 9, 11, 11, 1, 2, 12,
+  13, 14, 1, 11, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 11, 11, 11, 5, 5, 11, 11, 11, 11, 1, 1, 13, 14,
+  2, 12, 1, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 11, 1, 1, 1, 1, 1, 1, 1, 5, 5, 11, 11, 11, 11, 1, 1, 2, 12,
+  13, 14, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 11, 1, 4, 1, 1, 1, 1, 6, 1, 1, 1, 1, 1, 1, 5, 5, 1, 1, 1, 1, 13, 14,
+  2, 12, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 11, 1, 4, 1, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 1, 1, 1, 1, 2, 12,
+  13, 14, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 12, 1, 1, 1, 1, 1, 4, 1, 1, 1, 11, 1, 1, 1, 1, 11, 1, 11, 1, 1, 2, 12, 1, 1, 13, 14,
+  2, 12, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 13, 14, 1, 1, 1, 1, 1, 4, 1, 11, 1, 1, 1, 11, 11, 1, 1, 1, 1, 1, 1, 13, 14, 1, 1, 2, 12,
+  13, 14, 1, 1, 1, 1, 1, 1, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 11, 11, 1, 1, 11, 6, 1, 11, 1, 1, 5, 5, 13, 14,
+  2, 12, 1, 1, 1, 1, 11, 11, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 1, 8, 1, 11, 11, 11, 1, 1, 1, 11, 1, 1, 1, 1, 11, 5, 5, 2, 12,
+  13, 14, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 1, 1, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 13, 14,
+  2, 12, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 12,
+  13, 14, 1, 1, 1, 11, 11, 1, 1, 1, 11, 11, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 11, 11, 11, 11, 1, 1, 1, 1, 1, 1, 11, 11, 1, 1, 1, 1, 13, 14,
+  2, 12, 1, 1, 1, 24, 25, 26, 1, 1, 1, 1, 11, 1, 1, 1, 11, 1, 1, 11, 11, 11, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 1, 1, 1, 1, 2, 12,
+  13, 14, 1, 1, 1, 27, 28, 29, 1, 1, 1, 1, 11, 11, 1, 1, 1, 1, 1, 11, 1, 1, 11, 11, 11, 1, 1, 11, 1, 15, 15, 15, 15, 1, 1, 1, 6, 1, 13, 14,
+  2, 12, 1, 1, 1, 30, 31, 30, 1, 6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 1, 11, 11, 1, 19, 3, 3, 3, 3, 20, 1, 1, 1, 1, 2, 12,
+  13, 14, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 17, 3, 3, 3, 3, 3, 3, 18, 11, 1, 1, 13, 14,
+  2, 12, 1, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 17, 3, 3, 3, 3, 3, 3, 18, 11, 1, 1, 1, 1,
+  13, 14, 11, 11, 1, 1, 11, 1, 1, 1, 1, 1, 1, 1, 11, 11, 11, 1, 1, 1, 1, 1, 2, 12, 1, 1, 11, 17, 3, 3, 3, 3, 3, 3, 18, 11, 1, 1, 1, 1,
+  2, 12, 11, 11, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 1, 1, 11, 1, 1, 1, 13, 14, 1, 1, 11, 1, 21, 3, 3, 3, 3, 22, 11, 11, 1, 1, 2, 12,
+  13, 14, 11, 11, 11, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 11, 6, 11, 1, 11, 11, 1, 1, 1, 11, 11, 11, 11, 16, 16, 16, 16, 1, 1, 1, 1, 1, 13, 14,
+  2, 12, 11, 1, 11, 1, 2, 12, 1, 1, 1, 1, 1, 1, 1, 1, 11, 11, 11, 1, 1, 11, 1, 1, 1, 1, 1, 1, 11, 11, 11, 11, 11, 1, 1, 1, 1, 1, 2, 12,
+  13, 14, 6, 6, 6, 6, 13, 14, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 13, 14],
+   "height": 27,
+   "id": 1,
+   "name": "scene",
+   "opacity": 1,
+   "type": "tilelayer",
+   "visible": true,
+   "width": 40,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 2,
+   "name": "triggers",
+   "objects": [
+    {
+     "height": 6,
+     "id": 1,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "entry/from-world"
+      }
+     ],
+     "rotation": 0,
+     "type": "Door",
+     "visible": true,
+     "width": 6,
+     "x": 325,
+     "y": 37
+    },
+    {
+     "height": 36,
+     "id": 2,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "message",
+       "type": "int",
+       "value": 1
+      }
+     ],
+     "rotation": 0,
+     "type": "Sign",
+     "visible": true,
+     "width": 34,
+     "x": 343,
+     "y": 201
+    },
+    {
+     "height": 36,
+     "id": 3,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "message",
+       "type": "int",
+       "value": 2
+      }
+     ],
+     "rotation": 0,
+     "type": "Sign",
+     "visible": true,
+     "width": 34,
+     "x": 247,
+     "y": 263
+    },
+    {
+     "height": 6,
+     "id": 306,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "house/from-world"
+      }
+     ],
+     "rotation": 0,
+     "type": "Door",
+     "visible": true,
+     "width": 6,
+     "x": 101,
+     "y": 309
+    },
+    {
+     "height": 32,
+     "id": 308,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "target",
+       "type": "string",
+       "value": "beach/from-world"
+      }
+     ],
+     "rotation": 0,
+     "type": "Door",
+     "visible": true,
+     "width": 6,
+     "x": 628,
+     "y": 336
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 3,
+   "name": "places",
+   "objects": [
+    {
+     "height": 0,
+     "id": 100,
+     "name": "from-cave",
+     "opacity": 1,
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 320,
+     "y": 52
+    },
+    {
+     "height": 0,
+     "id": 101,
+     "name": "start",
+     "opacity": 1,
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 288,
+     "y": 256
+    },
+    {
+     "height": 0,
+     "id": 307,
+     "name": "from-house",
+     "opacity": 1,
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 96,
+     "y": 320
+    },
+    {
+     "height": 0,
+     "id": 309,
+     "name": "from-beach",
+     "opacity": 1,
+     "point": true,
+     "rotation": 0,
+     "type": "",
+     "visible": true,
+     "width": 0,
+     "x": 592,
+     "y": 344
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 4,
+   "name": "foes",
+   "objects": [
+    {
+     "height": 16,
+     "id": 200,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "speed",
+       "type": "int",
+       "value": 1
+      }
+     ],
+     "rotation": 0,
+     "type": "Slime",
+     "visible": true,
+     "width": 16,
+     "x": 160,
+     "y": 224
+    },
+    {
+     "height": 16,
+     "id": 201,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "speed",
+       "type": "int",
+       "value": -1
+      }
+     ],
+     "rotation": 0,
+     "type": "Slime",
+     "visible": true,
+     "width": 16,
+     "x": 416,
+     "y": 160
+    },
+    {
+     "height": 16,
+     "id": 202,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "speed",
+       "type": "int",
+       "value": 1
+      }
+     ],
+     "rotation": 0,
+     "type": "Slime",
+     "visible": true,
+     "width": 16,
+     "x": 480,
+     "y": 272
+    },
+    {
+     "height": 16,
+     "id": 203,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "speed",
+       "type": "int",
+       "value": 1
+      }
+     ],
+     "rotation": 0,
+     "type": "Slime",
+     "visible": true,
+     "width": 16,
+     "x": 192,
+     "y": 352
+    },
+    {
+     "height": 16,
+     "id": 204,
+     "name": "",
+     "opacity": 1,
+     "rotation": 0,
+     "type": "Bat",
+     "visible": true,
+     "width": 16,
+     "x": 384,
+     "y": 96
+    },
+    {
+     "height": 16,
+     "id": 205,
+     "name": "",
+     "opacity": 1,
+     "rotation": 0,
+     "type": "Bat",
+     "visible": true,
+     "width": 16,
+     "x": 544,
+     "y": 400
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "draworder": "topdown",
+   "id": 5,
+   "name": "pickups",
+   "objects": [
+    {
+     "height": 16,
+     "id": 300,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "item",
+       "type": "int",
+       "value": 1
+      }
+     ],
+     "rotation": 0,
+     "type": "Pickup",
+     "visible": true,
+     "width": 8,
+     "x": 596,
+     "y": 32
+    },
+    {
+     "height": 16,
+     "id": 301,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "item",
+       "type": "int",
+       "value": 1
+      }
+     ],
+     "rotation": 0,
+     "type": "Pickup",
+     "visible": true,
+     "width": 8,
+     "x": 196,
+     "y": 192
+    },
+    {
+     "height": 16,
+     "id": 302,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "item",
+       "type": "int",
+       "value": 1
+      }
+     ],
+     "rotation": 0,
+     "type": "Pickup",
+     "visible": true,
+     "width": 8,
+     "x": 388,
+     "y": 240
+    },
+    {
+     "height": 16,
+     "id": 303,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "item",
+       "type": "int",
+       "value": 1
+      }
+     ],
+     "rotation": 0,
+     "type": "Pickup",
+     "visible": true,
+     "width": 8,
+     "x": 404,
+     "y": 240
+    },
+    {
+     "height": 8,
+     "id": 304,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "item",
+       "type": "int",
+       "value": 3
+      },
+      {
+       "name": "remembered",
+       "type": "bool",
+       "value": true
+      }
+     ],
+     "rotation": 0,
+     "type": "Pickup",
+     "visible": true,
+     "width": 8,
+     "x": 100,
+     "y": 388
+    },
+    {
+     "height": 16,
+     "id": 305,
+     "name": "",
+     "opacity": 1,
+     "properties": [
+      {
+       "name": "item",
+       "type": "int",
+       "value": 1
+      }
+     ],
+     "rotation": 0,
+     "type": "Pickup",
+     "visible": true,
+     "width": 8,
+     "x": 532,
+     "y": 384
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "nextlayerid": 6,
+ "nextobjectid": 310,
+ "orientation": "orthogonal",
+ "properties": [
+  {
+   "name": "retrosharpStreamY",
+   "type": "int",
+   "value": 0
+  }
+ ],
+ "renderorder": "right-down",
+ "tiledversion": "1.12.2",
+ "tileheight": 16,
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "source": "../../../shared/emberwick/assets/tilesets/world.tsj"
+  },
+  {
+   "firstgid": 24,
+   "source": "../tilesets/house.tsj"
+  }
+ ],
+ "tilewidth": 16,
+ "type": "map",
+ "version": "1.10",
+ "width": 40
+}

@@ -1,0 +1,25 @@
+{
+  "description": "Mean and heaviest step work of the frozen ship copy on each target, played with script.json, in the target's own cycles. They are upper bounds within the tolerance of benchmarks/manifest.json, not exact values: lower them when a change makes the copy cheaper on purpose, with `python3 tools/perf/frame_budget.py --benchmarks ship --write-baseline`.",
+  "targets": {
+    "gb": {
+      "unit": "t-cycles",
+      "meanCycles": 12916.4,
+      "maxCycles": 32032
+    },
+    "gg": {
+      "unit": "t-states",
+      "meanCycles": 20052.6,
+      "maxCycles": 28276
+    },
+    "nes": {
+      "unit": "cpu-cycles",
+      "meanCycles": 5653,
+      "maxCycles": 11775
+    },
+    "sms": {
+      "unit": "t-states",
+      "meanCycles": 22979.5,
+      "maxCycles": 30961
+    }
+  }
+}

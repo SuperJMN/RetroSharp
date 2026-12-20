@@ -1,0 +1,175 @@
+// Assets are top-level, compile-time resources, not objects loaded at run time.
+// The compiler picks the `.gb` or `.nes` variant of a file for each target.
+SpriteAsset PlayerSprite = Sprite.Asset("assets/sprites/player.png", 18, 32);
+SpriteAsset WalkerSprite = Sprite.Asset("assets/sprites/walker.png", 16, 16);
+AnimationClip PlayerWalk = Animation.Clip(1, 6, 6, 6);
+AnimationClip WalkerWalk = Animation.Clip(0, 16, 16);
+MusicAsset AdventureTheme = Music.Asset("assets/music/adventure.vgz");
+SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
+SfxAsset StompSfx = Sfx.Asset("assets/sfx/stomp.vgm");
+SceneAsset Adventure = Scene.Load("assets/maps/level.tmx");
+
+static class WalkerRules
+{
+    const i16 Width = 16;
+    const i16 Speed = 1;
+    // A walker turns round after this many steps.
+    const u8 TurnSteps = 255;
+    // How deep into a walker's top the player's feet can land and still stomp it.
+    const i16 StompDepth = 8;
+    // The pose of a stomped walker, and how many steps it holds it before it leaves.
+    const u8 DefeatedFrame = 1;
+    const u8 DefeatedSteps = 15;
+}
+
+// A walker of the `actors` layer: the game owns its state and what it does,
+// the pool keeps it and the SDK brings it in from Tiled.
+class Walker : IActor, IHitBox
+{
+    i16 x;
+    i16 y;
+    u8 steps;
+    bool facingLeft;
+    u8 animationTick;
+    u8 defeatedSteps;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    // The box a stomp lands on: the walker's top rows.
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => WalkerRules.Width;
+    pure i16 HitHeight() => WalkerRules.StompDepth;
+
+    pure bool Stompable() => defeatedSteps == 0;
+
+    // pool.SpawnLayer empties the slot and calls this with the Tiled object's position.
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        live = true;
+    }
+
+    void Stomp()
+    {
+        defeatedSteps = WalkerRules.DefeatedSteps;
+    }
+
+    // One step: a stomped walker holds its pose and then leaves its slot;
+    // otherwise it patrols, as PatrolMotion of RetroSharp.Kinematics does.
+    void Step()
+    {
+        if (defeatedSteps != 0)
+        {
+            defeatedSteps -= 1;
+            if (defeatedSteps == 0)
+            {
+                live = false;
+            }
+            return;
+        }
+
+        if (facingLeft)
+        {
+            x -= WalkerRules.Speed;
+        }
+        else
+        {
+            x += WalkerRules.Speed;
+        }
+
+        steps += 1;
+        if (steps == WalkerRules.TurnSteps)
+        {
+            steps = 0;
+            facingLeft = !facingLeft;
+        }
+
+        animationTick += 1;
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        u8 frame = WalkerRules.DefeatedFrame;
+        if (defeatedSteps == 0)
+        {
+            frame = Animation.Frame(WalkerWalk, animationTick);
+        }
+        Sprite.Draw(WalkerSprite, screenX, screenY, frame);
+    }
+}
+
+class PlatformerGame : IGame
+{
+    PlayerState player;
+    ActorSlots<Walker, 2> enemies;
+    bool enemiesStep;
+
+    void Start()
+    {
+        player.Reset(0);
+        Music.Play(AdventureTheme);
+        Camera.Follow(player);
+    }
+
+    void Draw()
+    {
+        player.Draw();
+        enemies.Draw(Camera.X(), Camera.Y());
+    }
+
+    void Update()
+    {
+        if (player.IsFalling())
+        {
+            Stomp();
+        }
+
+        player.Update(Camera.X());
+
+        enemies.SpawnLayer(Adventure, "actors", Camera.X(), Camera.Y());
+
+        // Walkers step on every other frame: half a pixel a frame.
+        if (enemiesStep)
+        {
+            // `for (u8 i in 0..n)` counts from 0 to n-1; `countof` is a compile-time size.
+            for (u8 slot in 0..countof(enemies.slots))
+            {
+                if (enemies.slots[slot].IsActive())
+                {
+                    enemies.slots[slot].Step();
+                }
+            }
+        }
+        enemiesStep = !enemiesStep;
+    }
+
+    // A falling player whose feet land on a walker's top defeats it and bounces.
+    void Stomp()
+    {
+        for (u8 slot in 0..countof(enemies.slots))
+        {
+            if (enemies.slots[slot].Stompable()
+                && Contact.SlotTouchesBox(enemies, slot, player.x, player.y + Player.FootOffset, Sprite.Width(PlayerSprite), 1))
+            {
+                // The walker never comes back from the map.
+                enemies.Defeat(slot);
+                enemies.slots[slot].Stomp();
+                Sfx.Play(StompSfx);
+                player.Bounce();
+                break;
+            }
+        }
+    }
+}
+
+void Main()
+{
+    // A variable, not `new`; `ref` lets Game.Run use it.
+    PlatformerGame game;
+    Game.Run(ref game);
+}

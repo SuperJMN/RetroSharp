@@ -1,0 +1,126 @@
+import RetroSharp.Portable2D;
+
+type Pixel = i16;
+
+// The corridor is drawn 208 pixels wide with a 16-pixel wall on each side; Scene.Strip lays it
+// across each target's screen, so the walls stand at the screen edges.
+static class Corridor
+{
+    const Pixel Wall = 16;
+    const Pixel Floor = 8;
+    const Pixel Columns = Viewport.Width / 8;
+    const Pixel Rows = 10;
+}
+
+// Screen pixels the ships move between.
+static class Field
+{
+    const Pixel Left = Viewport.Left + Corridor.Wall;
+    const Pixel Right = Viewport.Width - Corridor.Wall;
+    const Pixel Bottom = Viewport.Height;
+}
+
+// Above the HUD's two rows, the playfield is 128 lines on the Game Boy and Game Gear and 176 on the
+// Master System, well short of the original's 240. There the ships fly further apart and the enemy
+// dives and shoots more slowly, so the player keeps about as much time to react as on the original
+// screen.
+static class Screen
+{
+    const bool Compact = Viewport.Height < 192;
+}
+
+static class Player
+{
+    const Pixel Width = 16;
+    const Pixel HitHeight = 14;
+    const Pixel StartX = (Field.Left + Field.Right - Player.Width) / 2;
+    const Pixel HomeY = Screen.Compact ? Viewport.Height - 40 : Viewport.Height - 56;
+    // A new ship flies in from below the screen until it reaches its home row.
+    const Pixel EntryY = Viewport.Height + 10;
+    const Pixel Speed = 2;
+    const Pixel RiseSpeed = 4;
+    const Pixel MinX = Field.Left;
+    const Pixel MaxX = Field.Right - Player.Width;
+    const u8 StartLives = 3;
+    const u8 MaxLives = 9;
+    const u8 InvincibleTicks = 180;
+}
+
+enum EnemyState
+{
+    Patrol,
+    Dive,
+}
+
+static class Enemy
+{
+    const Pixel Width = 16;
+    const Pixel HitTop = 1;
+    const Pixel HitHeight = 14;
+    const Pixel PatrolY = Screen.Compact ? 6 : Viewport.Height / 8;
+    // A new enemy enters from above the screen, already diving.
+    const Pixel EntryY = -20;
+    const Pixel MinX = Field.Left;
+    const Pixel MaxX = Field.Right - Enemy.Width;
+    // Columns a new enemy can enter at, from MinX.
+    const u8 EntryColumns = Enemy.MaxX - Enemy.MinX + 1;
+    const Pixel PatrolSpeed = 1;
+    const Pixel DiveSpeed = Screen.Compact ? 2 : 3;
+    const Pixel ChaseSpeed = 1;
+    const Pixel FleeSpeed = 2;
+    // The diver stops steering toward the player once it is this close.
+    const Pixel ChaseSlack = 2;
+    // Ticks between lining up with the player and starting the dive.
+    const u8 DiveDelay = 15;
+}
+
+static class Laser
+{
+    const Pixel Width = 2;
+    const Pixel Height = 8;
+    const Pixel Speed = 4;
+    const Pixel EnemySpeed = Screen.Compact ? 3 : 4;
+    const Pixel PlayerMuzzleX = Player.Width / 2 - 1;
+    const Pixel PlayerMuzzleY = -4;
+    const Pixel EnemyMuzzleX = Enemy.Width / 2;
+    const Pixel EnemyMuzzleY = 20;
+    const u8 EnemyCooldown = 30;
+}
+
+// The slot of each ship's shot and blast in ShipGame's ActorSlots.
+static class ShipSlot
+{
+    const u8 Player = 0;
+    const u8 Enemy = 1;
+}
+
+static class Blast
+{
+    const u8 Frames = 3;
+    const u8 FrameTicks = 6;
+    // The 24x24 blast centres on a 16-pixel-wide ship's hit box.
+    const Pixel OffsetX = -4;
+    const Pixel OffsetY = -4;
+}
+
+// The score always grows in hundreds, so it is kept in hundreds: 9999 shows as 999900.
+static class Score
+{
+    const u16 MaxHundreds = 9999;
+    const u16 StartHighHundreds = 100;
+    const u16 ExtraLifeHundreds = 50;
+    const u8 ComboTicks = 180;
+    const u8 HitsPerMultiplier = 3;
+    const u8 MaxMultiplier = 50;
+    const u8 MaxStreak = (Score.MaxMultiplier - 1) * Score.HitsPerMultiplier;
+}
+
+static class Look
+{
+    // Bit of the frame counter that alternates the player's thrusters and blinks an invincible ship.
+    const u8 BlinkBit = 4;
+    // The HUD's rows are 9 cells wide, centred on the screen: a label of 2 cells, then a number of 7, a blank and 6
+    // digits.
+    const u8 HudColumn = (Viewport.Width / 8 - 9) / 2;
+    const u8 NumberColumn = Look.HudColumn + 2;
+}

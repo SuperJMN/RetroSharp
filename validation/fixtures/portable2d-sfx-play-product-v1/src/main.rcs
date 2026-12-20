@@ -1,0 +1,15 @@
+import RetroSharp.Portable2D;
+
+SfxAsset Jump = Sfx.Asset("shared/platformer-assets/sfx/jump.vgm");
+
+void Main()
+{
+    Audio.Init();
+    Sfx.Play(Jump);
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        Audio.Update();
+    }
+}

@@ -1,0 +1,100 @@
+using RetroSharp.Core;
+
+namespace RetroSharp.Language.Frontend;
+
+/// <summary>
+/// Holds the value of a statement-bodied value helper in a compiler-owned local wherever a statement uses it other
+/// than as the whole initialiser of a local of its type, the whole value assigned to such a local or a statement of
+/// its own (#1366). The lowering (<see cref="InlineValueStatementLowerer"/>) then fills that local in place or calls
+/// the helper's result form. In a loop position evaluated on each pass after its body (a <c>do</c>-<c>while</c>
+/// condition, a <c>for</c> increment or a range end, #2987), the local is declared inside a
+/// <see cref="BoundArgumentsExpressionSyntax"/> where the call stands, so each pass runs it with no injection.
+/// </summary>
+internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding binding) : ArgumentCapture(program, LocalPrefix, binding)
+{
+    private const string LocalPrefix = "$argument_";
+
+    // The calls of the program that a pass expands by name before this one runs, kept by reference, when it judges
+    // only those and the calls inside their arguments.
+    private readonly HashSet<FunctionCall>? judged;
+
+    private ArgumentEvaluation(ProgramSyntax program, NameBinding binding, IReadOnlySet<FunctionCall> expanded) : this(program, binding)
+    {
+        judged = new HashSet<FunctionCall>(expanded, ReferenceEqualityComparer.Instance);
+        foreach (var call in expanded)
+        {
+            judged.UnionWith(call.Parameters.SelectMany(CallCollector.Collect));
+        }
+    }
+
+    public static ProgramSyntax Evaluate(ProgramSyntax program, NameBinding binding) => new ArgumentEvaluation(program, binding).Run();
+
+    public static ProgramSyntax Evaluate(ProgramSyntax program, NameBinding binding, IReadOnlySet<FunctionCall> expanded) =>
+        new ArgumentEvaluation(program, binding, expanded).Run();
+
+    // The calls the union lowering judges are in every function it lowers, called or not.
+    protected override bool EveryFunction => judged is not null;
+
+    protected override void Arguments(Site site, FunctionCall call, FunctionSyntax? callee, IReadOnlyList<ExpressionSyntax> arguments)
+    {
+        if (judged?.Contains(call) == false || callee is null || callee.IsExtern)
+        {
+            return;
+        }
+
+        var supplied = BoundArguments(callee, arguments).Select(b => b.Slot).ToHashSet();
+        var omitted = callee.Parameters
+            .Select((parameter, slot) => (Parameter: parameter, Slot: slot))
+            .Where(item => !supplied.Contains(item.Slot) && item.Parameter.DefaultValue.HasValue)
+            .ToList();
+        if (omitted.Count == 0 || !omitted.Any(item => CallsStatementHelper(item.Parameter.DefaultValue.Value)))
+        {
+            return;
+        }
+
+        // Supply omitted defaults whose expressions invoke statement-bodied value helpers (and any earlier omitted
+        // defaults so source-order spilling in Site.Order keeps them before later defaults' effects).
+        var current = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
+        foreach (var (slot, _, value) in BoundArguments(callee, arguments))
+        {
+            current[callee.Parameters[slot].Name] = value is RefArgumentSyntax refArg ? refArg.Target : value;
+        }
+
+        foreach (var (parameter, _) in omitted)
+        {
+            var value = ParameterSubstitution.Substitute(parameter.DefaultValue.Value, current, origins: null, Names);
+            current[parameter.Name] = site.Supply(parameter, value);
+        }
+    }
+
+    private bool CallsStatementHelper(ExpressionSyntax expression) =>
+        CallCollector.Collect(expression).Any(call =>
+            Functions.TryGetValue(call.Name, out var target)
+            && InlineValueStatementContract.IsStatementBodiedValueHelper(target, Names));
+
+    protected override ExpressionSyntax Value(Site site, FunctionCall written, FunctionCall call, FunctionSyntax? callee)
+    {
+        if (judged?.Contains(written) == false
+            || callee is null
+            || !InlineValueStatementContract.IsStatementBodiedValueHelper(callee, Names)
+            || InlineValueStatementContract.FillsInPlace(
+                site.Statement,
+                written,
+                call,
+                callee.Type,
+                name => IsLocal(site, name) && site.Scope.TryGet(name, out var local) ? local : null,
+                IsScalar))
+        {
+            return call;
+        }
+
+        var held = callee.Block.Statements.OfType<DeclarationSyntax>().FirstOrDefault(declaration => declaration.CompilerStorage is not null)?.CompilerStorage;
+        var holding = held is null ? "" : $", which holds '{held.Construct}' in a local the compiler declares ({held.Reason})";
+        return site.Store(
+            call,
+            callee.Type,
+            $"'{Quote(written)}' in function '{FunctionSpelling}' computes its value with the statements of helper '{Spelling(callee)}'{holding}, which run before the statement that uses it",
+            written,
+            $"value of {Spelling(callee)}, computed by its statements before the statement that uses it");
+    }
+}

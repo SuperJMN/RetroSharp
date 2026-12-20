@@ -1,0 +1,4 @@
+{
+  "targets": ["gb"],
+  "sources": ["src/main.rcs"]
+}

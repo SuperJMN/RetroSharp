@@ -1,0 +1,12 @@
+{
+  "name": "retrosharp-lsp",
+  "version": "0.2.0",
+  "description": "RetroSharp language server: compiler diagnostics after every edit, go to definition, references, hover and symbols for RetroSharp .rcs sources. Requires the retrosharp CLI on PATH.",
+  "author": {
+    "name": "SuperJMN"
+  },
+  "homepage": "https://github.com/SuperJMN/RetroSharp/blob/master/docs/LanguageServer.md",
+  "repository": "https://github.com/SuperJMN/RetroSharp",
+  "license": "MIT",
+  "keywords": ["retrosharp", "lsp", "gameboy", "nes", "retro"]
+}

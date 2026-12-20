@@ -1,0 +1,19 @@
+using RunnerLift.Level;
+using RunnerLift.Player;
+
+inline void HandleHorizontalInput(ref PlayerState player, ref HorizontalMotion motion, PlatformerRules rules, Pixel cameraX, Pixel footWorldY)
+{
+    HorizontalDirection direction = Input.IsDown(Button.Left) ? HorizontalDirection.Left
+        : Input.IsDown(Button.Right) ? HorizontalDirection.Right
+        : HorizontalDirection.None;
+
+    // Pilot turns around only on the ground.
+    if (player.vertical.grounded && direction != HorizontalDirection.None)
+    {
+        player.displayFlipX = direction == HorizontalDirection.Left;
+    }
+
+    i16 nextX = motion.Step(rules, player.x, direction, player.vertical.grounded, Input.IsDown(Button.B),
+        cameraX, footWorldY - 8, Sprite.Width(PilotPlayer), Scene.Width() - Sprite.Width(PilotPlayer));
+    player.x = nextX;
+}

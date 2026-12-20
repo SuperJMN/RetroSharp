@@ -1,0 +1,27 @@
+import RetroSharp.Portable2D;
+
+MusicAsset RunnerTheme = Music.Asset("../shared/platformer-assets/music/runner.vgz");
+SfxAsset ToneEffect = Sfx.Asset("../shared/platformer-assets/sfx/throw.vgm");
+SfxAsset DpcmEffect = Sfx.Asset("../shared/platformer-assets/sfx/pull.vgm");
+
+void Main()
+{
+    Video.Init();
+    Audio.Init();
+    Music.Play(RunnerTheme);
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        if (Input.WasPressed(Button.A))
+        {
+            Sfx.Play(ToneEffect);
+        }
+        if (Input.WasPressed(Button.B))
+        {
+            Sfx.Play(DpcmEffect);
+        }
+        Audio.Update();
+    }
+}

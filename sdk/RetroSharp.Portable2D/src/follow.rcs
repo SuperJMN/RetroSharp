@@ -1,0 +1,838 @@
+// The follow camera (Camera.Follow and the calls that configure it, camera.rcs): its state in static fields and its
+// work each frame, as SDK source. The game analyzer reads the program and writes a document that implements the
+// extension points below with literals: whether the program follows a target, the modes its calls ask for, its static
+// policy calls and its worlds' sizes (Portable2DCameraFollow). Each branch over one of them is constant, so the build
+// keeps only the code the program's mode and policy select, and only the fields that code names take storage. Without
+// a Camera.Follow the defaults stand: nothing follows, and Camera.X and Camera.Y read the native camera. The document
+// also gives Camera.X and Camera.Y the follow's position.
+
+// Whether the program registers a target with Camera.Follow.
+[extension] bool __rs_follow_Follows() { return false; }
+// Whether the program activates a scene: each commit then gives the bounds of the world it made active.
+[extension] bool __rs_follow_Activation() { return false; }
+// Whether Camera.SetPosition, Camera.SetX or Camera.SetY can run after the registration, where it pauses following.
+[extension] bool __rs_follow_Positioned() { return false; }
+// Whether a Camera.SetPosition, Camera.SetX or Camera.SetY can reach Camera.Follow with no Camera.Init after it, and
+// no scene activates: the camera then settles unseen to that placement, shows it first, and walks to the target while
+// the game runs.
+[extension] bool __rs_follow_PlacedStart() { return false; }
+// Whether the scene repeats vertically (Scene.RepeatVertically): the camera Y then has no bounds.
+[extension] bool __rs_follow_RepeatsY() { return false; }
+// Whether the active scene repeats horizontally (Scene.RepeatHorizontally): the camera X then has no bounds.
+[extension] bool __rs_follow_RepeatsX() { return false; }
+// Whether a scene the program declares is narrower than the screen, so under activation the camera's left bound is a
+// field each commit sets rather than 0: over such a scene, where the commit starts the native camera.
+[extension] bool __rs_follow_Narrows() { return false; }
+// Whether the camera starts above the scene the program starts in, one shorter than the playfield that shows once,
+// centred, so without activation the camera Y's bounds are that centred start (#3635).
+[extension] bool __rs_follow_CentresY() { return false; }
+// Whether a scene the program declares is shorter than the playfield in that way, so under activation the camera's
+// top bound is a field each commit sets rather than 0: where the commit starts the native camera.
+[extension] bool __rs_follow_Shortens() { return false; }
+// Whether the policy calls keep the policy in fields, applied as they run, rather than as constants.
+[extension] bool __rs_follow_DynamicPolicy() { return false; }
+// Whether the program calls a policy setter of a kind: 1 SetLookahead, 2 SetFollowProfile, 3 SetFollowWindowX,
+// 4 SetFollowWindowY, 5 SetFollowWindow, 6 SetFollowBottomLock.
+[extension] bool __rs_follow_Configures(i16 kind) { return false; }
+// A static policy's calls, at most four, in the order they run: the kind of each (0 for none) and its arguments, in
+// parameter order, a bool as 0 or 1.
+[extension] i16 __rs_follow_PolicyKind(i16 call) { return 0; }
+// The arguments of each static policy call, in parameter order, a bool as 0 or 1.
+[extension] i16 __rs_follow_PolicyArgument(i16 call, i16 index) { return 0; }
+// The world the camera starts in: its width in pixels.
+[extension] i16 __rs_follow_WorldWidth() { return 0; }
+// The height in pixels of the world the camera starts in.
+[extension] i16 __rs_follow_WorldHeight() { return 0; }
+// The camera's position Camera.X and Camera.Y read: the native camera's, or the follow's in a program that follows a
+// target, whose read is then a field's, which the language passes and substitutes as it does any field's.
+[extension] i16 __rs_follow_X() { return portable2d_camera_x(); }
+// The camera's top edge, as __rs_follow_X gives its left one.
+[extension] i16 __rs_follow_Y() { return portable2d_camera_y(); }
+
+// The follow camera's state and its work, which Camera.Follow and the calls that configure it reach.
+static class __rs_follow_Camera
+{
+    // The camera position: read from the native camera, then moved toward this frame's request.
+    static i16 x;
+    // The camera Y.
+    static i16 y;
+    // Bits 0..1: X direction; bits 2..3: Y direction. 16 pauses following; 17 follows while awaiting the first target
+    // sample.
+    static i8 direction;
+    // Bit 0: settle on the target (after a world change, or the approach after an authored placement); bit 1: first
+    // settle frame, or hold the placed position on the first unheld frame; bit 2: world transition; bit 3: the boot or
+    // the world's commit holds the display off; bits 4/5: X/Y moved by the last snap (before registration, X/Y staged by
+    // Camera.SetPosition/SetX/SetY); bit 6: the boot's held display shows at the next frame tick; bit 7: registered,
+    // which no mask clears, so Camera.SetPosition and Camera.Init tell a call before the registration from one after it.
+    static i8 flags;
+    // The reversal extreme of each directional axis.
+    static i16 extremeX;
+    // The reversal extreme of a directional Y axis.
+    static i16 extremeY;
+    // The bounds of the active world: the horizontal ones set at each commit, the vertical one read every frame.
+    static i16 maxX;
+    // The left bound of the active world, in a program that declares a scene narrower than the screen (Narrows).
+    static i16 minX;
+    // The vertical bound of the active world, read every frame.
+    static i16 maxY;
+    // The top bound of the active world, in a program that declares a scene shorter than the playfield (Shortens).
+    static i16 minY;
+    // Where Camera.SetPosition asked the camera to go while following is paused.
+    static i16 requestedX;
+    // Where Camera.SetPosition asked the camera Y to go.
+    static i16 requestedY;
+    // The dynamic policy. Window edges are stored relative to the viewport center so they fit i8; switches hold 0 or 1.
+    static i8 leadX;
+    // The dynamic vertical lead, or a vertical window's top edge.
+    static i8 leadY;
+    // The dynamic horizontal reversal threshold, or a horizontal window's right edge.
+    static i8 thresholdX;
+    // The dynamic vertical reversal threshold, or a vertical window's bottom edge.
+    static i8 thresholdY;
+    // Whether the dynamic policy keeps the target centered horizontally.
+    static i8 centerX;
+    // Whether the dynamic policy keeps the target centered vertically.
+    static i8 centerY;
+    // Whether the dynamic policy keeps the target within a horizontal window.
+    static i8 windowX;
+    // Whether the dynamic policy keeps the target within a vertical window.
+    static i8 windowY;
+    // Whether the dynamic policy keeps the camera on the bottom of the scene.
+    static i8 bottomLock;
+    // Whether the dynamic policy makes the X axis directional.
+    static i8 directionalX;
+    // Whether the dynamic policy makes the Y axis directional.
+    static i8 directionalY;
+
+    // The policies the program's calls can select. SetFollowProfile is the only call that can center an axis;
+    // SetLookahead and SetFollowProfile can make an axis directional.
+    static bool Directional() { return __rs_follow_Configures(1) || __rs_follow_Configures(2); }
+    // Whether a call can center an axis.
+    static bool Centers() { return __rs_follow_Configures(2); }
+    // Whether a call can set a horizontal window.
+    static bool WindowsX() { return __rs_follow_Configures(3) || __rs_follow_Configures(5); }
+    // Whether a call can set a vertical window.
+    static bool WindowsY() { return __rs_follow_Configures(4) || __rs_follow_Configures(5); }
+    // Whether a call can lock the camera to the bottom.
+    static bool LocksBottom() { return __rs_follow_Configures(6); }
+
+    // The policy rules, once for the setters that store them and the static policy that folds them.
+    static i16 Clamp(i16 value, i16 low, i16 high) { return value < low ? low : value > high ? high : value; }
+    // SetLookahead's lead on an axis of extent pixels.
+    static i16 LookaheadLead(i16 lead, i16 extent) { return __rs_follow_Camera.Clamp(lead, 0, extent / 4); }
+    // SetFollowProfile's lead on an axis of extent pixels.
+    static i16 ProfileLead(i16 lead, i16 extent) { return __rs_follow_Camera.Clamp(lead, 0, extent / 2 - 1); }
+    // SetFollowProfile's reversal threshold.
+    static i16 ProfileThreshold(i16 threshold) { return __rs_follow_Camera.Clamp(threshold, 1, 127); }
+    // A window's low edge, relative to the viewport center.
+    static i16 WindowLow(i16 low, i16 extent) { return __rs_follow_Camera.Clamp(low, 0, extent - 1) - extent / 2; }
+    // A window's high edge, relative to the viewport center and never below its low edge.
+    static i16 WindowHigh(i16 low, i16 high, i16 extent)
+    {
+        return (__rs_follow_Camera.Clamp(high, 0, extent - 1) < __rs_follow_Camera.Clamp(low, 0, extent - 1)
+            ? __rs_follow_Camera.Clamp(low, 0, extent - 1) : __rs_follow_Camera.Clamp(high, 0, extent - 1)) - extent / 2;
+    }
+
+    // The facets of the policy: 0 LeadX, 1 LeadY, 2 ThresholdX, 3 ThresholdY, 4 CenterX, 5 CenterY, 6 WindowX,
+    // 7 WindowY, 8 BottomLock. Each kind of call writes some of them; one that no call writes keeps its default.
+    static bool Writes(i16 kind, i16 facet)
+    {
+        return kind == 1 || kind == 2 || (kind == 5 && facet < 8) || (kind == 3 && facet < 8 && facet % 2 == 0)
+            || (kind == 4 && facet < 8 && facet % 2 == 1) || (kind == 6 && facet == 8);
+    }
+
+    // The value a call of a kind with arguments a0..a5 gives a facet it writes.
+    static i16 Value(i16 kind, i16 facet, i16 a0, i16 a1, i16 a2, i16 a3, i16 a4, i16 a5)
+    {
+        return facet == 0 ? (kind == 1 ? __rs_follow_Camera.LookaheadLead(a0, Viewport.Width) : kind == 2 ? __rs_follow_Camera.ProfileLead(a0, Viewport.Width) : __rs_follow_Camera.WindowLow(a0, Viewport.Width))
+            : facet == 1 ? (kind == 1 ? __rs_follow_Camera.LookaheadLead(a1, Viewport.Height) : kind == 2 ? __rs_follow_Camera.ProfileLead(a1, Viewport.Height) : kind == 4 ? __rs_follow_Camera.WindowLow(a0, Viewport.Height) : __rs_follow_Camera.WindowLow(a2, Viewport.Height))
+            : facet == 2 ? (kind == 1 ? Viewport.Width / 4 : kind == 2 ? __rs_follow_Camera.ProfileThreshold(a2) : __rs_follow_Camera.WindowHigh(a0, a1, Viewport.Width))
+            : facet == 3 ? (kind == 1 ? Viewport.Height / 4 : kind == 2 ? __rs_follow_Camera.ProfileThreshold(a3) : kind == 4 ? __rs_follow_Camera.WindowHigh(a0, a1, Viewport.Height) : __rs_follow_Camera.WindowHigh(a2, a3, Viewport.Height))
+            : facet == 4 ? (kind == 2 && a4 != 0 ? 1 : 0)
+            : facet == 5 ? (kind == 2 && a5 != 0 ? 1 : 0)
+            : facet == 6 ? (kind == 3 || kind == 5 ? 1 : 0)
+            : facet == 7 ? (kind == 4 || kind == 5 ? 1 : 0)
+            : (kind == 6 && a0 != 0 ? 1 : 0);
+    }
+
+    // The value the static policy's call at a slot gives a facet.
+    static i16 Rule(i16 call, i16 facet)
+    {
+        return __rs_follow_Camera.Value(__rs_follow_PolicyKind(call), facet, __rs_follow_PolicyArgument(call, 0), __rs_follow_PolicyArgument(call, 1),
+            __rs_follow_PolicyArgument(call, 2), __rs_follow_PolicyArgument(call, 3), __rs_follow_PolicyArgument(call, 4), __rs_follow_PolicyArgument(call, 5));
+    }
+
+    // A facet of the static policy: what the last call that writes it gives, else its default.
+    static i16 Facet(i16 facet)
+    {
+        return __rs_follow_Camera.Writes(__rs_follow_PolicyKind(3), facet) ? __rs_follow_Camera.Rule(3, facet)
+            : __rs_follow_Camera.Writes(__rs_follow_PolicyKind(2), facet) ? __rs_follow_Camera.Rule(2, facet)
+            : __rs_follow_Camera.Writes(__rs_follow_PolicyKind(1), facet) ? __rs_follow_Camera.Rule(1, facet)
+            : __rs_follow_Camera.Writes(__rs_follow_PolicyKind(0), facet) ? __rs_follow_Camera.Rule(0, facet)
+            : facet == 2 ? Viewport.Width / 4 : facet == 3 ? Viewport.Height / 4 : 0;
+    }
+
+    // A facet of the policy: its field under a dynamic policy, its constant under a static one.
+    static i16 Policy(i16 facet)
+    {
+        return __rs_follow_DynamicPolicy()
+            ? (facet == 0 ? leadX : facet == 1 ? leadY : facet == 2 ? thresholdX : facet == 3 ? thresholdY : facet == 4 ? centerX
+                : facet == 5 ? centerY : facet == 6 ? windowX : facet == 7 ? windowY : bottomLock)
+            : __rs_follow_Camera.Facet(facet);
+    }
+
+    // The horizontal lead, or a horizontal window's left edge.
+    static i16 LeadX() { return __rs_follow_Camera.Policy(0); }
+    // The vertical lead, or a vertical window's top edge.
+    static i16 LeadY() { return __rs_follow_Camera.Policy(1); }
+    // The horizontal reversal threshold, or a horizontal window's right edge.
+    static i16 ThresholdX() { return __rs_follow_Camera.Policy(2); }
+    // The vertical reversal threshold, or a vertical window's bottom edge.
+    static i16 ThresholdY() { return __rs_follow_Camera.Policy(3); }
+    // Whether the camera keeps the target centered horizontally.
+    static bool CentersX() { return __rs_follow_Camera.Centers() && __rs_follow_Camera.Policy(4) != 0; }
+    // Whether the camera keeps the target centered vertically.
+    static bool CentersY() { return __rs_follow_Camera.Centers() && __rs_follow_Camera.Policy(5) != 0; }
+    // Whether the camera keeps the target within a horizontal window.
+    static bool WindowOnX() { return __rs_follow_Camera.WindowsX() && __rs_follow_Camera.Policy(6) != 0; }
+    // Whether the camera keeps the target within a vertical window.
+    static bool WindowOnY() { return __rs_follow_Camera.WindowsY() && __rs_follow_Camera.Policy(7) != 0; }
+    // Whether the camera stays on the bottom of the scene.
+    static bool BottomLocked() { return __rs_follow_Camera.LocksBottom() && __rs_follow_Camera.Policy(8) != 0; }
+
+    // A directional axis tracks reversal extremes; windows, centering and zero lead do not.
+    static bool DirectionalOnX()
+    {
+        return __rs_follow_Camera.Directional() && (__rs_follow_DynamicPolicy() ? directionalX != 0
+            : __rs_follow_Camera.Facet(6) == 0 && __rs_follow_Camera.Facet(4) == 0 && __rs_follow_Camera.Facet(0) != 0);
+    }
+
+    // Whether the Y axis is directional.
+    static bool DirectionalOnY()
+    {
+        return __rs_follow_Camera.Directional() && (__rs_follow_DynamicPolicy() ? directionalY != 0
+            : __rs_follow_Camera.Facet(7) == 0 && __rs_follow_Camera.Facet(5) == 0 && __rs_follow_Camera.Facet(1) != 0);
+    }
+
+    // The dynamic policy's own state, for the setters (camera.rcs).
+    static void UpdateDirectional()
+    {
+        if (__rs_follow_Camera.Directional())
+        {
+            directionalX = 0;
+            directionalY = 0;
+            if (!__rs_follow_Camera.WindowOnX() && !__rs_follow_Camera.CentersX() && leadX != 0) { directionalX = 1; }
+            if (!__rs_follow_Camera.WindowOnY() && !__rs_follow_Camera.CentersY() && leadY != 0) { directionalY = 1; }
+        }
+    }
+
+    // Clears the switches a policy call replaces.
+    static void ClearPolicy()
+    {
+        if (__rs_follow_Camera.Centers()) { centerX = 0; centerY = 0; }
+        if (__rs_follow_Camera.WindowsX()) { windowX = 0; }
+        if (__rs_follow_Camera.WindowsY()) { windowY = 0; }
+        if (__rs_follow_Camera.LocksBottom()) { bottomLock = 0; }
+    }
+
+    // Sets a window on the axes a window call names.
+    static void Window(i16 left, i16 right, i16 top, i16 bottom, bool horizontal, bool vertical)
+    {
+        if (horizontal)
+        {
+            leadX = (i8)__rs_follow_Camera.WindowLow(left, Viewport.Width);
+            thresholdX = (i8)__rs_follow_Camera.WindowHigh(left, right, Viewport.Width);
+            windowX = 1;
+            if (__rs_follow_Camera.Centers()) { centerX = 0; }
+            __rs_follow_Camera.UpdateDirectional();
+        }
+        if (vertical)
+        {
+            leadY = (i8)__rs_follow_Camera.WindowLow(top, Viewport.Height);
+            thresholdY = (i8)__rs_follow_Camera.WindowHigh(top, bottom, Viewport.Height);
+            windowY = 1;
+            if (__rs_follow_Camera.Centers()) { centerY = 0; }
+            __rs_follow_Camera.UpdateDirectional();
+        }
+    }
+
+    // The value, or 0 when it is negative.
+    static i16 Positive(i16 value) { return value < 0 ? 0 : value; }
+
+    // Where the camera stands on an axis whose world is `limit` pixels longer than the viewport, negative when shorter:
+    // over a shorter world, its centred start, which shows the free pixels half on either side, at the multiple of the
+    // target's cell (__rs_centre_cell, 8 pixels or 16) nearest that half, a tie going to the side before the world, as
+    // SdkCameraStreamPlan.StartColumn places the targets' camera at a world's start (#3524, #3666); else 0, where the
+    // world's first pixel is at the viewport's edge.
+    static i16 Start(i16 limit) { return limit < 0 ? 0 - ((0 - limit + __rs_centre_cell - 8) / (__rs_centre_cell * 2) * __rs_centre_cell) : 0; }
+    // The far bound on such an axis: the world's last viewport, or the centred start over a shorter world.
+    static i16 End(i16 limit) { return limit < 0 ? __rs_follow_Camera.Start(limit) : limit; }
+
+    // Without an activation the bounds are the one world's, constants; under activation they are the active world's.
+    static i16 MinX() { return __rs_follow_Activation() ? (__rs_follow_Narrows() ? minX : 0) : __rs_follow_Camera.Start(__rs_follow_WorldWidth() - Viewport.Width); }
+    // The right bound of the camera X.
+    static i16 MaxX() { return __rs_follow_Activation() ? maxX : __rs_follow_Camera.End(__rs_follow_WorldWidth() - Viewport.Width); }
+    // The top bound of the camera Y: 0, or the target's vertical start over a scene shorter than the playfield (#3635, #3701).
+    static i16 MinY() { return __rs_follow_Activation() ? (__rs_follow_Shortens() ? minY : 0) : (__rs_follow_CentresY() ? portable2d_camera_follow_vertical_limit() : 0); }
+    // The bottom bound of the camera Y; under activation or over a scene shorter than the playfield, the target's vertical limit.
+    static i16 MaxY() { return __rs_follow_Activation() ? maxY : (__rs_follow_CentresY() ? portable2d_camera_follow_vertical_limit() : __rs_follow_Camera.Positive(__rs_follow_WorldHeight() - Viewport.Height)); }
+
+    // Reads the position from the native camera, which every target keeps in the active world's pixels.
+    static void ReadPosition()
+    {
+        x = portable2d_camera_x();
+        y = portable2d_camera_y();
+    }
+
+    // Sets the horizontal bounds from a world's width less the viewport's, which the call computes so that a constant
+    // width gives constant bounds, and settles on the target. Over a world narrower than the viewport the camera stays
+    // where the target starts it, which shows the world centred (#3524): the follow asks for no position the target's
+    // camera does not already hold.
+    static void ResetBounds(i16 limit)
+    {
+        if (__rs_follow_Narrows())
+        {
+            maxX = limit;
+            minX = 0;
+            if (limit < 0) { maxX = portable2d_camera_x(); minX = maxX; }
+        }
+        else
+        {
+            maxX = limit;
+            if (maxX < 0) { maxX = 0; }
+        }
+        // The commit started the native camera at the active world's top bound: above a scene shorter than the playfield,
+        // else 0.
+        if (__rs_follow_Shortens()) { minY = portable2d_camera_y(); }
+        flags = (i8)(flags | 1);
+        if (direction != 16) { direction = 17; }
+        __rs_follow_Camera.ReadPosition();
+    }
+
+    // The boot (#2370) or a commit (#1507) leaves the display off: the settle moves the camera onto the target unseen
+    // and then the world shows.
+    static void Hide() { flags = (i8)((flags & -69) | 8); }
+    // Shows the held display.
+    static void Show()
+    {
+        flags = (i8)(flags & -9);
+        portable2d_world_show();
+    }
+
+    // Whether a scene activation transition is in progress (set by WaitTransition, cleared by Hide at commit).
+    static bool InTransition() { return (flags & 4) != 0; }
+
+    // Waits one frame of a pending scene activation (marking bit 2 so the commit runs once it completes) and ticks
+    // audio if the world committed during that frame's interrupt. Every path waits for a frame boundary.
+    static void WaitTransition()
+    {
+        flags = (i8)(flags | 4);
+        __rs_game_Wait();
+        // The frame waited for, in whose interrupt the world committed.
+        if (!__rs_game_IsActivating()) { __rs_game_AudioTick(); }
+    }
+
+    // The vertical limit of the active world follows the native camera, as a word.
+    static void RefreshBounds()
+    {
+        if (__rs_follow_Activation()) { maxY = portable2d_camera_follow_vertical_limit(); }
+    }
+
+    // Pauses following. A camera that was following holds where it stands until a call requests an axis; one already
+    // paused keeps the position the calls requested, so Camera.SetX and Camera.SetY each keep the other's request.
+    static void Pause()
+    {
+        if (__rs_follow_Positioned())
+        {
+            if (direction != 16)
+            {
+                requestedX = x;
+                requestedY = y;
+            }
+        }
+        direction = 16;
+    }
+
+    // Camera.SetPosition before registration stages the initial placement in x and y until Camera.Follow settles to it.
+    static void Stage(i16 horizontal, i16 vertical)
+    {
+        x = horizontal;
+        y = vertical;
+        flags = (i8)(flags | 48);
+    }
+
+    // Camera.SetX before registration stages the initial X, leaving Y to keep its start or earlier stage.
+    static void StageX(i16 horizontal)
+    {
+        x = horizontal;
+        flags = (i8)(flags | 16);
+    }
+
+    // Camera.SetY before registration stages the initial Y, leaving X to keep its start or earlier stage.
+    static void StageY(i16 vertical)
+    {
+        y = vertical;
+        flags = (i8)(flags | 32);
+    }
+
+    // Camera.Init before registration puts the camera back at its start, clearing any earlier staged placement.
+    static void ClearStage()
+    {
+        if (flags >= 0) { flags = (i8)(flags & -49); }
+    }
+
+    // Camera.SetPosition while registered pauses following and approaches this request.
+    static void Place(i16 horizontal, i16 vertical)
+    {
+        direction = 16;
+        flags = (i8)(flags & -4);
+        requestedX = horizontal;
+        requestedY = vertical;
+    }
+
+    // Camera.SetX while registered pauses following and approaches this X, keeping the Y requested or held.
+    static void PlaceX(i16 horizontal)
+    {
+        __rs_follow_Camera.Pause();
+        flags = (i8)(flags & -4);
+        requestedX = horizontal;
+    }
+
+    // Camera.SetY while registered pauses following and approaches this Y, keeping the X requested or held.
+    static void PlaceY(i16 vertical)
+    {
+        __rs_follow_Camera.Pause();
+        flags = (i8)(flags & -4);
+        requestedY = vertical;
+    }
+
+    // Approaches the position Camera.SetPosition requested while following is paused.
+    static void Hold()
+    {
+        if (__rs_follow_Positioned())
+        {
+            __rs_follow_Camera.MoveX(requestedX);
+            __rs_follow_Camera.MoveY(requestedY);
+        }
+    }
+
+    // At most two pixels per frame toward the requested position.
+    static void StepX(i16 position)
+    {
+        i16 delta = position - x;
+        if (delta > 2) { x += 2; }
+        else if (delta < -2) { x -= 2; }
+        else { x += delta; }
+    }
+
+    // At most two pixels per frame toward the requested Y.
+    static void StepY(i16 position)
+    {
+        i16 delta = position - y;
+        if (delta > 2) { y += 2; }
+        else if (delta < -2) { y -= 2; }
+        else { y += delta; }
+    }
+
+    // Keeps the camera X within the world; scenes that repeat horizontally have no left or right end to keep it within.
+    static void ClampX()
+    {
+        if (!__rs_follow_RepeatsX())
+        {
+            if (x > __rs_follow_Camera.MaxX()) { x = __rs_follow_Camera.MaxX(); }
+            if (x < __rs_follow_Camera.MinX()) { x = __rs_follow_Camera.MinX(); }
+        }
+    }
+
+    // A world that repeats vertically has no top or bottom to keep the camera Y within.
+    static void ClampY()
+    {
+        if (!__rs_follow_RepeatsY())
+        {
+            if (y > __rs_follow_Camera.MaxY()) { y = __rs_follow_Camera.MaxY(); }
+            if (y < __rs_follow_Camera.MinY()) { y = __rs_follow_Camera.MinY(); }
+        }
+    }
+
+    // Steps toward an X and keeps it within the world.
+    static void MoveX(i16 position)
+    {
+        __rs_follow_Camera.StepX(position);
+        __rs_follow_Camera.ClampX();
+    }
+
+    // Steps toward a Y and keeps it within the world.
+    static void MoveY(i16 position)
+    {
+        __rs_follow_Camera.StepY(position);
+        __rs_follow_Camera.ClampY();
+    }
+
+    // Keep the sample between low and high screen pixels from the camera's leading edge.
+    static void KeepX(i16 sample, i16 low, i16 high)
+    {
+        if (sample - x < low) { __rs_follow_Camera.StepX(sample - low); }
+        else if (sample - x > high) { __rs_follow_Camera.StepX(sample - high); }
+        __rs_follow_Camera.ClampX();
+    }
+
+    // Keeps the sample between low and high screen pixels from the camera's top edge.
+    static void KeepY(i16 sample, i16 low, i16 high)
+    {
+        if (sample - y < low) { __rs_follow_Camera.StepY(sample - low); }
+        else if (sample - y > high) { __rs_follow_Camera.StepY(sample - high); }
+        __rs_follow_Camera.ClampY();
+    }
+
+    // A settle moves at most two pixels per frame on each axis, like ordinary follow, so its streaming fits the same
+    // vertical blank. While the display is held off (flag 8), by the boot (#2370) or a commit (#1507), it takes no
+    // two-pixel step: it requests the whole destination at once, clamped first so the step is written once, and the
+    // native camera moves there unseen, placed by WorldPlace rather than walking the whole way (#1509).
+    static void SettleStepX(i16 position)
+    {
+        if ((flags & 8) == 0 && position - x > 2) { x += 2; flags = (i8)(flags | 16); }
+        else if ((flags & 8) == 0 && position - x < -2) { x -= 2; flags = (i8)(flags | 16); }
+        else if (position != x) { x = position; flags = (i8)(flags | 16); }
+    }
+
+    // A settle's step toward a Y.
+    static void SettleStepY(i16 position)
+    {
+        if ((flags & 8) == 0 && position - y > 2) { y += 2; flags = (i8)(flags | 32); }
+        else if ((flags & 8) == 0 && position - y < -2) { y -= 2; flags = (i8)(flags | 32); }
+        else if (position != y) { y = position; flags = (i8)(flags | 32); }
+    }
+
+    // After an authored placement the whole destination is requested and the native camera walks there within its own
+    // per-frame budget; otherwise a settle step.
+    static void JumpX(i16 position)
+    {
+        if (!__rs_follow_RepeatsX())
+        {
+            if (position > __rs_follow_Camera.MaxX()) { position = __rs_follow_Camera.MaxX(); }
+            else if (position < __rs_follow_Camera.MinX()) { position = __rs_follow_Camera.MinX(); }
+        }
+        if (__rs_follow_PlacedStart()) { if (position != x) { x = position; flags = (i8)(flags | 16); } }
+        else { __rs_follow_Camera.SettleStepX(position); }
+    }
+
+    // A settle's or a placed start's move toward a Y.
+    static void JumpY(i16 position)
+    {
+        if (__rs_follow_PlacedStart())
+        {
+            if (position > __rs_follow_Camera.MaxY()) { if (y != __rs_follow_Camera.MaxY()) { y = __rs_follow_Camera.MaxY(); flags = (i8)(flags | 32); } }
+            else if (position < __rs_follow_Camera.MinY()) { if (y != __rs_follow_Camera.MinY()) { y = __rs_follow_Camera.MinY(); flags = (i8)(flags | 32); } }
+            else if (position != y) { y = position; flags = (i8)(flags | 32); }
+        }
+        else
+        {
+            i16 clamped = position;
+            if (clamped > __rs_follow_Camera.MaxY()) { clamped = __rs_follow_Camera.MaxY(); }
+            else if (clamped < __rs_follow_Camera.MinY()) { clamped = __rs_follow_Camera.MinY(); }
+            __rs_follow_Camera.SettleStepY(clamped);
+        }
+    }
+
+    // Every policy keeps the target's centre where it says on the screen (#4163). It samples the target's X() and Y(), its
+    // top-left corner, and moves each screen position it keeps them at by half the target's size, which a target that
+    // declares its size as a constant, or none, makes a constant too: centring costs no work in the frame.
+
+    // Desired camera X for snapping onto the target, whose half width is half.
+    static i16 SnapTargetX(i16 sample, i16 half)
+    {
+        return __rs_follow_Camera.WindowOnX()
+            ? sample - (Viewport.Width / 2 + __rs_follow_Camera.ThresholdX() - half)
+            : sample - (Viewport.Width / 2 - half);
+    }
+
+    // Desired camera Y for snapping onto the target, whose half height is half.
+    static i16 SnapTargetY(i16 sample, i16 half)
+    {
+        return __rs_follow_Camera.BottomLocked()
+            ? __rs_follow_Camera.MaxY()
+            : __rs_follow_Camera.WindowOnY()
+                ? sample - (Viewport.Height / 2 + __rs_follow_Camera.ThresholdY() - half)
+                : sample - (Viewport.Height / 2 - half);
+    }
+
+    // Moves the camera X onto the target, whose half width is half.
+    static void SnapX(i16 sample, i16 half)
+    {
+        __rs_follow_Camera.JumpX(__rs_follow_Camera.SnapTargetX(sample, half));
+    }
+
+    // Moves the camera Y onto the target, whose half height is half.
+    static void SnapY(i16 sample, i16 half)
+    {
+        __rs_follow_Camera.JumpY(__rs_follow_Camera.SnapTargetY(sample, half));
+    }
+
+    // Bits 4/5 report whether the snap still moves each axis.
+    static void Snap<T>(T target) where T : ICameraTarget
+    {
+        flags = (i8)(flags & -49);
+        __rs_follow_Camera.SnapX(target.X(), target.Width() / 2);
+        __rs_follow_Camera.SnapY(target.Y(), target.Height() / 2);
+    }
+
+    // Moves the camera X after the target, whose half width is half, under the policy.
+    static void FollowX(i16 sample, i16 half)
+    {
+        if (__rs_follow_Camera.WindowOnX()) { __rs_follow_Camera.KeepX(sample, Viewport.Width / 2 + __rs_follow_Camera.LeadX() - half, Viewport.Width / 2 + __rs_follow_Camera.ThresholdX() - half); }
+        else if (__rs_follow_Camera.CentersX()) { __rs_follow_Camera.MoveX(sample - (Viewport.Width / 2 - half)); }
+        else if (__rs_follow_Camera.Directional() && __rs_follow_Camera.LeadX() == 0) { __rs_follow_Camera.KeepX(sample, Viewport.Width * 3 / 8 - half, Viewport.Width * 5 / 8 - half); }
+        else if (__rs_follow_Camera.Directional() && (direction & 3) == 2) { __rs_follow_Camera.KeepX(sample, Viewport.Width / 2 + __rs_follow_Camera.LeadX() - half, Viewport.Width * 3 / 4 + __rs_follow_Camera.LeadX() - half); }
+        else if (__rs_follow_Camera.Directional() && (direction & 3) == 1) { __rs_follow_Camera.KeepX(sample, Viewport.Width / 4 - __rs_follow_Camera.LeadX() - half, Viewport.Width / 2 - __rs_follow_Camera.LeadX() - half); }
+        else { __rs_follow_Camera.KeepX(sample, Viewport.Width * 3 / 8 - half, Viewport.Width * 5 / 8 - half); }
+    }
+
+    // Moves the camera Y after the target, whose half height is half, under the policy.
+    static void FollowY(i16 sample, i16 half)
+    {
+        if (__rs_follow_Camera.BottomLocked()) { __rs_follow_Camera.MoveY(__rs_follow_Camera.MaxY()); }
+        else if (__rs_follow_Camera.WindowOnY()) { __rs_follow_Camera.KeepY(sample, Viewport.Height / 2 + __rs_follow_Camera.LeadY() - half, Viewport.Height / 2 + __rs_follow_Camera.ThresholdY() - half); }
+        else if (__rs_follow_Camera.CentersY()) { __rs_follow_Camera.MoveY(sample - (Viewport.Height / 2 - half)); }
+        else if (__rs_follow_Camera.Directional() && __rs_follow_Camera.LeadY() == 0) { __rs_follow_Camera.KeepY(sample, Viewport.Height * 3 / 8 - half, Viewport.Height * 5 / 8 - half); }
+        else if (__rs_follow_Camera.Directional() && (direction & 12) == 8) { __rs_follow_Camera.KeepY(sample, Viewport.Height / 2 + __rs_follow_Camera.LeadY() - half, Viewport.Height * 3 / 4 + __rs_follow_Camera.LeadY() - half); }
+        else if (__rs_follow_Camera.Directional() && (direction & 12) == 4) { __rs_follow_Camera.KeepY(sample, Viewport.Height / 4 - __rs_follow_Camera.LeadY() - half, Viewport.Height / 2 - __rs_follow_Camera.LeadY() - half); }
+        else { __rs_follow_Camera.KeepY(sample, Viewport.Height * 3 / 8 - half, Viewport.Height * 5 / 8 - half); }
+    }
+
+    // A directional axis samples its reversal extreme; any other axis samples the target.
+    static void Follow<T>(T target) where T : ICameraTarget
+    {
+        if (__rs_follow_Camera.DirectionalOnX()) { __rs_follow_Camera.FollowX(extremeX, target.Width() / 2); } else { __rs_follow_Camera.FollowX(target.X(), target.Width() / 2); }
+        if (__rs_follow_Camera.DirectionalOnY()) { __rs_follow_Camera.FollowY(extremeY, target.Height() / 2); } else { __rs_follow_Camera.FollowY(target.Y(), target.Height() / 2); }
+    }
+
+    // Requests the camera position, waits for the frame and reads the position back. The request keeps the camera within
+    // the scene (#3654) on each axis the scene does not repeat on: its X unless the scenes repeat horizontally (ClampX),
+    // its Y unless the scene repeats vertically (ClampY).
+    static void Present()
+    {
+        if (__rs_follow_RepeatsY())
+        {
+            if (__rs_follow_RepeatsX()) { portable2d_camera_set_position(x, y, 3, 0); }
+            else { portable2d_camera_set_position(x, y, 3, 1); }
+        }
+        else if (__rs_follow_RepeatsX()) { portable2d_camera_set_position(x, y, 3, 2); }
+        else { portable2d_camera_set_position(x, y, 3, 3); }
+        __rs_game_Wait();
+        __rs_game_Apply();
+        __rs_follow_Camera.ReadPosition();
+    }
+
+    // A directional axis keeps its last extreme until the target comes back by the reversal threshold; the first
+    // sample after (re)starting is neutral.
+    static void TrackDirection<T>(T target) where T : ICameraTarget
+    {
+        if (__rs_follow_Camera.Directional())
+        {
+            if (direction == 17)
+            {
+                direction = 0;
+                if (__rs_follow_Camera.DirectionalOnX()) { extremeX = target.X(); }
+                if (__rs_follow_Camera.DirectionalOnY()) { extremeY = target.Y(); }
+            }
+            else
+            {
+                // A static axis that is not directional never sets its direction bits.
+                if (!__rs_follow_Camera.DirectionalOnX()) { if (__rs_follow_DynamicPolicy()) { direction = (i8)(direction & 12); } }
+                else if ((direction & 3) == 1)
+                {
+                    if (target.X() > extremeX) { extremeX = target.X(); }
+                    else if (extremeX - target.X() >= __rs_follow_Camera.ThresholdX()) { direction = (i8)((direction & 12) + 2); extremeX = target.X(); }
+                }
+                else if ((direction & 3) == 2)
+                {
+                    if (target.X() < extremeX) { extremeX = target.X(); }
+                    else if (target.X() - extremeX >= __rs_follow_Camera.ThresholdX()) { direction = (i8)((direction & 12) + 1); extremeX = target.X(); }
+                }
+                else if (target.X() - extremeX >= __rs_follow_Camera.ThresholdX()) { direction = (i8)((direction & 12) + 1); extremeX = target.X(); }
+                else if (extremeX - target.X() >= __rs_follow_Camera.ThresholdX()) { direction = (i8)((direction & 12) + 2); extremeX = target.X(); }
+
+                if (!__rs_follow_Camera.DirectionalOnY()) { if (__rs_follow_DynamicPolicy()) { direction = (i8)(direction & 3); } }
+                else if ((direction & 12) == 4)
+                {
+                    if (target.Y() > extremeY) { extremeY = target.Y(); }
+                    else if (extremeY - target.Y() >= __rs_follow_Camera.ThresholdY()) { direction = (i8)((direction & 3) + 8); extremeY = target.Y(); }
+                }
+                else if ((direction & 12) == 8)
+                {
+                    if (target.Y() < extremeY) { extremeY = target.Y(); }
+                    else if (target.Y() - extremeY >= __rs_follow_Camera.ThresholdY()) { direction = (i8)((direction & 3) + 4); extremeY = target.Y(); }
+                }
+                else if (target.Y() - extremeY >= __rs_follow_Camera.ThresholdY()) { direction = (i8)((direction & 3) + 4); extremeY = target.Y(); }
+                else if (extremeY - target.Y() >= __rs_follow_Camera.ThresholdY()) { direction = (i8)((direction & 3) + 8); extremeY = target.Y(); }
+            }
+            if (__rs_follow_Camera.DirectionalOnX()) { if (extremeX < 0) { extremeX = 0; } }
+            if (__rs_follow_Camera.DirectionalOnY()) { if (extremeY < 0) { extremeY = 0; } }
+        }
+    }
+
+    // Registration in a single-scene program centers the target (or the authored placement) and waits, without
+    // gameplay, until the camera has streamed there. The first frame is always presented. While the boot holds the
+    // display off, WorldPlace moves the native camera after each frame's request without walking the whole way (#1509),
+    // and the settle ends once it also answers that the picture is complete. A frame the settle presents ticks the
+    // music, except on Game Boy while the LCD is held off.
+    static void SettleOn<T>(T target, bool placed, i16 placedX, i16 placedY) where T : ICameraTarget
+    {
+        flags = (i8)((flags & -2) | 2);
+        __rs_follow_Camera.RefreshBounds();
+        if (!(__rs_follow_PlacedStart() && placed)) { __rs_follow_Camera.TrackDirection(target); }
+        while (true)
+        {
+            if (__rs_follow_PlacedStart() && placed)
+            {
+                flags = (i8)(flags & -49);
+                __rs_follow_Camera.JumpX(placedX);
+                __rs_follow_Camera.JumpY(placedY);
+            }
+            else { __rs_follow_Camera.Snap(target); }
+            if ((flags & 50) == 0) { if ((flags & 8) == 0) { break; } if (portable2d_world_place()) { break; } }
+            __rs_follow_Camera.Present();
+            if ((flags & 8) != 0) { portable2d_world_place(); }
+            if (portable2d_world_display_frames()) { __rs_game_AudioTick(); }
+            flags = (i8)(flags & -3);
+        }
+    }
+
+    // Registration and a committed world change in a scene-activating program center the target and wait, without
+    // gameplay, until the camera has streamed there. Every loop pass executes Present() before its exit break, so
+    // Game.Run's frame-region analysis sees every exit as wait-dominated without flag heuristics (#4591). The target
+    // does not move while settling, so its clamped destination is computed once before the loop.
+    static void SettleActivation<T>(T target, bool bootstrap) where T : ICameraTarget
+    {
+        flags = (i8)(flags & -2);
+        __rs_follow_Camera.RefreshBounds();
+        __rs_follow_Camera.TrackDirection(target);
+        i16 goalX = __rs_follow_Camera.SnapTargetX(target.X(), target.Width() / 2);
+        if (!__rs_follow_RepeatsX()) { goalX = __rs_follow_Camera.Clamp(goalX, __rs_follow_Camera.MinX(), __rs_follow_Camera.MaxX()); }
+        i16 goalY = __rs_follow_Camera.Clamp(__rs_follow_Camera.SnapTargetY(target.Y(), target.Height() / 2), __rs_follow_Camera.MinY(), __rs_follow_Camera.MaxY());
+        while (true)
+        {
+            if ((flags & 8) != 0) { x = goalX; y = goalY; }
+            else { __rs_follow_Camera.StepX(goalX); __rs_follow_Camera.StepY(goalY); }
+            __rs_follow_Camera.Present();
+            if ((flags & 8) != 0) { portable2d_world_place(); }
+            if (bootstrap && portable2d_world_display_frames()) { __rs_game_AudioTick(); }
+            if (x == goalX && y == goalY) { if ((flags & 8) == 0) { break; } if (portable2d_world_place()) { break; } }
+            if (!bootstrap && portable2d_world_display_frames()) { __rs_game_AudioTick(); }
+        }
+        if ((flags & 8) != 0) { __rs_follow_Camera.Show(); }
+    }
+
+    // Game.Run's frame for a program that follows a target: the document's __rs_game_Frame calls it with the target.
+    // A request made anywhere (the game, a trigger handler, an actor or a helper) is still pending at the next frame,
+    // which comes before Game.Run loads the world.
+    static void Frame<T>(T target) where T : ICameraTarget
+    {
+        if (__rs_follow_Activation())
+        {
+            if (__rs_game_IsActivating())
+            {
+                __rs_follow_Camera.WaitTransition();
+                if (__rs_game_IsActivating()) { return; }
+            }
+            if (__rs_follow_Camera.InTransition())
+            {
+                __rs_follow_Camera.ResetBounds(Scene.Width() - Viewport.Width);
+                __rs_follow_Camera.Hide();
+            }
+            if ((flags & 1) != 0)
+            {
+                if (direction != 16)
+                {
+                    __rs_follow_Camera.SettleActivation(target, false);
+                    return;
+                }
+                flags = (i8)(flags & -2);
+            }
+            // A stopped follow shows the new world where the commit placed the camera.
+            if ((flags & 8) != 0) { __rs_follow_Camera.Show(); }
+        }
+        __rs_follow_Camera.RefreshBounds();
+        if (direction != 16)
+        {
+            if (__rs_follow_PlacedStart())
+            {
+                // Hold the placed position until the boot's first picture has shown (or through the first frame when
+                // unheld), then walk to the target while gameplay runs; direction tracking starts once it has arrived.
+                if ((flags & 8) == 0)
+                {
+                    if ((flags & 2) != 0) { flags = (i8)(flags & -3); }
+                    else
+                    {
+                        if ((flags & 1) != 0)
+                        {
+                            __rs_follow_Camera.Snap(target);
+                            if ((flags & 48) == 0) { flags = (i8)(flags & -2); }
+                        }
+                        if ((flags & 1) == 0)
+                        {
+                            __rs_follow_Camera.TrackDirection(target);
+                            __rs_follow_Camera.Follow(target);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                __rs_follow_Camera.TrackDirection(target);
+                __rs_follow_Camera.Follow(target);
+            }
+        }
+        else { __rs_follow_Camera.Hold(); }
+        __rs_follow_Camera.Present();
+        // The boot held the display for the first settle (#2370). The game draws its first frame after the first tick,
+        // and the next tick presents it: the scene shows then, so the first picture already has the sprites.
+        if (!__rs_follow_Activation())
+        {
+            if ((flags & 8) != 0) { if ((flags & 64) != 0) { __rs_follow_Camera.Show(); } else { flags = (i8)(flags | 64); } }
+        }
+    }
+
+    // Camera.Follow: registration makes every later commit leave the display off, for the settle to show the world once
+    // the camera is on the target (#1507). When the target answers that the display is off now (the boot holds a
+    // program's one scene), the first settle is held the same way: the first picture already has the camera on the
+    // target (#2370), or on the authored placement before walking to the target while gameplay runs (#3013). The setup
+    // runs only when no request is pending. The camera is the one the boot set up, over the scene or as a Camera.Init
+    // names it (#1717).
+    static void Register<T>(T target) where T : ICameraTarget
+    {
+        if (__rs_follow_Activation()) { __rs_follow_Camera.ResetBounds(__rs_follow_WorldWidth() - Viewport.Width); }
+        flags = (i8)(flags | (__rs_follow_Positioned() || __rs_follow_PlacedStart() ? -127 : 1));
+        direction = 17;
+        if (portable2d_world_hold()) { __rs_follow_Camera.Hide(); }
+        if (!__rs_game_IsActivating())
+        {
+            if (__rs_follow_PlacedStart())
+            {
+                bool placed = (flags & 48) != 0;
+                i16 placedX = 0;
+                i16 placedY = 0;
+                if (placed)
+                {
+                    placedX = (flags & 16) != 0 ? x : portable2d_camera_x();
+                    placedY = (flags & 32) != 0 ? y : portable2d_camera_y();
+                }
+                flags = (i8)(flags & -49);
+                __rs_follow_Camera.ReadPosition();
+                __rs_follow_Camera.SettleOn(target, placed, placedX, placedY);
+                if (placed) { flags = (i8)(flags | ((flags & 8) == 0 ? 3 : 1)); }
+            }
+            else if (__rs_follow_Activation())
+            {
+                __rs_follow_Camera.ReadPosition();
+                __rs_follow_Camera.SettleActivation(target, true);
+            }
+            else
+            {
+                __rs_follow_Camera.ReadPosition();
+                __rs_follow_Camera.SettleOn(target, false, 0, 0);
+            }
+        }
+        direction = 17;
+    }
+}

@@ -1,0 +1,204 @@
+// The target's hardware work behind Save; games do not call it. The cartridge's battery-backed RAM keeps its bytes while
+// the console is off, and is open only while one of these calls runs. A place is a byte of that RAM, counted from its
+// first. This one writes the bytes storage holds from the place at on, in the order its type declares them; at is a
+// constant, and bytes that would pass the RAM's end are an error.
+[intrinsic("battery_ram_out")]
+extern void portable2d_battery_ram_out<T>(u16 at, T storage);
+
+// Reads back into storage the bytes portable2d_battery_ram_out wrote from the place at on.
+[intrinsic("battery_ram_in")]
+extern void portable2d_battery_ram_in<T>(u16 at, ref T storage);
+
+// The byte at the place at, which wraps at the RAM's size.
+[intrinsic("battery_ram_read")]
+extern u8 portable2d_battery_ram_read(u16 at);
+
+// Writes value at the place at, which wraps at the RAM's size.
+[intrinsic("battery_ram_write")]
+extern void portable2d_battery_ram_write(u16 at, u8 value);
+
+// The bytes of battery-backed RAM this build's cartridge provides for Save.
+[intrinsic("battery_ram_bytes")]
+pure extern i16 portable2d_battery_ram_bytes();
+
+// The scenes' memory in a save (#3744), which the game analyzer's memory document implements for a program whose scenes
+// hold remembered cells (Portable2DMemory); these defaults are a program's without one, whose save holds the game's
+// value alone. The bytes the scenes' memory adds to a save.
+[extension] u16 __rs_scene_SaveSize() { return 0; }
+
+// The scenes' memory: a store, which the document makes record the active scene's remembered cells and write
+// the memory from the place at on.
+[extension] void __rs_scene_SaveOut(u16 at) { }
+
+// The scenes' memory: a load, which the document makes read the memory back from the place at on.
+[extension] void __rs_scene_SaveIn(u16 at) { }
+
+// What a game keeps while the console is off: one value of a struct or a class the game declares, in the cartridge's
+// battery-backed RAM. A program that calls none of it gets a cartridge without that RAM.
+//
+// The RAM holds two copies of the value. A copy is a mark, a checksum of two bytes, a turn, the value's size in two
+// bytes, and the value's bytes. A store writes over the older copy: it clears that copy's mark, writes the value, the
+// turn after the newer copy's and the size, then the checksum of what the RAM now holds, and the mark last. So a console
+// switched off in the middle of a store leaves a copy without its mark, and the copy stored before it loads whole. A copy
+// counts only with its mark, the size of the value the game loads and the checksum of its bytes: a cartridge never
+// stored to, one whose bytes were damaged and one stored by a build whose value has another size load as no save.
+//
+// In a program whose scenes remember cells (Scene.Forget), the value's bytes are followed by the scenes' memory, a byte
+// a remembered cell, under the same size, which is the sum of both, and the same checksum: one store holds the game's
+// value and its world. A store holds the cells as they are, those of the scene the game is in included; a load puts the
+// memory back, and the scene the game activates next shows it.
+static class Save
+{
+    // A copy's mark once its store is complete.
+    const u8 Whole = 0xA5;
+    // The place within a copy, from its mark, of its checksum's two bytes.
+    const u16 Sum = 1;
+    // The place within a copy of its turn.
+    const u16 Turn = 3;
+    // The place within a copy of the value's size, two bytes.
+    const u16 Size = 4;
+    // The place within a copy of the value's bytes.
+    const u16 Value = 6;
+
+    // The place of the second copy, at half of the cartridge's battery-backed RAM; the first is at 0.
+    static inline u16 Second() => (u16)(portable2d_battery_ram_bytes() >> 1);
+
+    // The first byte of the checksum Check last made: the sum of the bytes.
+    static u8 low;
+    // Its second byte: the sum of what the first held after each byte.
+    static u8 high;
+    // The size of the value whose newest copy is known, since the program's first Load or Store of it; 0 before, and
+    // after an Erase.
+    static u16 known;
+    // Which copy holds the last value of known bytes stored, 1 or 2, or 0 when neither holds one.
+    static u8 newest;
+    // That copy's turn, which the next store follows; 0 with no copy.
+    static u8 turn;
+
+    // Copies the last value stored into value, puts back what the scenes remembered then, and answers true: activate
+    // the scene the game continues in after it, which shows the saved cells. With no save, or only damaged ones, it
+    // leaves value and the scenes' memory as they are and answers false. It reads every byte of the save: some 400 CPU
+    // cycles a byte on the Game Boy.
+    static bool Load<T>(ref T value)
+    {
+        Save.Find(sizeof(T) + __rs_scene_SaveSize());
+        if (newest == 1)
+        {
+            portable2d_battery_ram_in(Save.Value, ref value);
+            __rs_scene_SaveIn(Save.Value + sizeof(T));
+        }
+
+        if (newest == 2)
+        {
+            portable2d_battery_ram_in(Save.Second() + Save.Value, ref value);
+            __rs_scene_SaveIn(Save.Second() + Save.Value + sizeof(T));
+        }
+
+        return newest != 0;
+    }
+
+    // Stores value and what the scenes remember, which the next Load gives back. It reads back every byte it writes,
+    // some 400 CPU cycles a byte on the Game Boy, so a value of some hundred bytes takes most of a frame: call it at a
+    // moment of the game that can lose a frame, not every frame. The program's first Load or Store also reads both
+    // copies.
+    static void Store<T>(T value)
+    {
+        Save.Find(sizeof(T) + __rs_scene_SaveSize());
+        if (newest == 1)
+        {
+            portable2d_battery_ram_write(Save.Second(), 0);
+            portable2d_battery_ram_out(Save.Second() + Save.Value, value);
+            __rs_scene_SaveOut(Save.Second() + Save.Value + sizeof(T));
+            Save.Seal(Save.Second(), sizeof(T) + __rs_scene_SaveSize());
+            newest = 2;
+        }
+        else
+        {
+            portable2d_battery_ram_write(0, 0);
+            portable2d_battery_ram_out(Save.Value, value);
+            __rs_scene_SaveOut(Save.Value + sizeof(T));
+            Save.Seal(0, sizeof(T) + __rs_scene_SaveSize());
+            newest = 1;
+        }
+    }
+
+    // Forgets what was stored: the next Load answers false. It knows no value's size, so it cannot tell the newer copy:
+    // a console switched off between its two writes can leave the save stored before the last one.
+    static void Erase()
+    {
+        portable2d_battery_ram_write(0, 0);
+        portable2d_battery_ram_write(Save.Second(), 0);
+        known = 0;
+    }
+
+    // Finds the newest copy of a value of size bytes, into newest and turn, unless the program already knows it.
+    static void Find(u16 size)
+    {
+        if (known == size)
+        {
+            return;
+        }
+
+        known = size;
+        bool first = Save.Holds(0, size);
+        bool second = Save.Holds(Save.Second(), size);
+        newest = 0;
+        turn = 0;
+        if (second)
+        {
+            newest = 2;
+            turn = portable2d_battery_ram_read(Save.Second() + Save.Turn);
+        }
+
+        // The second copy is the newer one when its turn follows the first's.
+        if (first && (!second || (u8)(turn - portable2d_battery_ram_read(Save.Turn)) != 1))
+        {
+            newest = 1;
+            turn = portable2d_battery_ram_read(Save.Turn);
+        }
+    }
+
+    // Whether the copy at the place copy is a whole store of a value of size bytes.
+    static bool Holds(u16 copy, u16 size)
+    {
+        if (portable2d_battery_ram_read(copy) != Save.Whole
+            || portable2d_battery_ram_read(copy + Save.Size) != (u8)size
+            || portable2d_battery_ram_read(copy + Save.Size + 1) != (u8)(size >> 8))
+        {
+            return false;
+        }
+
+        Save.Check(copy, size);
+        return portable2d_battery_ram_read(copy + Save.Sum) == low && portable2d_battery_ram_read(copy + Save.Sum + 1) == high;
+    }
+
+    // Completes the store of a value of size bytes written to the copy at the place copy, one turn after the newest.
+    static void Seal(u16 copy, u16 size)
+    {
+        turn += 1;
+        portable2d_battery_ram_write(copy + Save.Turn, turn);
+        portable2d_battery_ram_write(copy + Save.Size, (u8)size);
+        portable2d_battery_ram_write(copy + Save.Size + 1, (u8)(size >> 8));
+        Save.Check(copy, size);
+        portable2d_battery_ram_write(copy + Save.Sum, low);
+        portable2d_battery_ram_write(copy + Save.Sum + 1, high);
+        portable2d_battery_ram_write(copy, Save.Whole);
+    }
+
+    // The checksum of the copy at the place copy, into low and high: over its turn, its size and the size bytes of its
+    // value, as the RAM holds them. The second byte sums the first after each byte, so bytes that change places change it.
+    // It starts from the bytes the scenes' memory takes of the size, so a copy of the same size whose value and scenes'
+    // memory share it otherwise does not count.
+    static void Check(u16 copy, u16 size)
+    {
+        low = Save.Whole + (u8)__rs_scene_SaveSize();
+        high = 0;
+        // Counting the place up to an end costs the Game Boy a tenth less a byte than counting the bytes left down.
+        u16 end = copy + Save.Value + size;
+        for (u16 at = copy + Save.Turn; at < end; at += 1)
+        {
+            low += portable2d_battery_ram_read(at);
+            high += low;
+        }
+    }
+}

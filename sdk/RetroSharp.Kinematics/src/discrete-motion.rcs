@@ -1,0 +1,167 @@
+// Whole-pixel motion for a 16x16 actor, the profile Frost Arena uses for its hero: one pixel of horizontal
+// step per tick, a vertical speed in whole pixels and gravity that adds one pixel per tick at a cadence the
+// caller chooses. Tile probes go through Camera queries, so the caller passes the actor's camera-relative X.
+// The caller chooses active supports such as a resting ball and owns input, animation, damage and actor AI.
+class DiscreteMotion
+{
+    // World X of the actor's left edge, in pixels.
+    i16 x;
+    // World Y of the actor's top edge, in pixels; its feet are at y + 16.
+    i16 y;
+    // Vertical speed in whole pixels per tick; negative rises, positive falls.
+    i8 velocityY;
+    // Airborne ticks counted since gravity last changed velocityY; FinishTiles compares it with the cadence.
+    u8 gravityTick;
+    // True while the actor stands on a tile or a support; vertical motion and gravity pause.
+    bool grounded;
+
+    // Places the actor at (startX, startY) in world pixels, standing still on the ground.
+    void Reset(i16 startX, i16 startY)
+    {
+        x = startX;
+        y = startY;
+        velocityY = 0;
+        gravityTick = 0;
+        grounded = true;
+    }
+
+    // Leaves the ground with vertical speed impulse, in whole pixels per tick (negative rises; Frost Arena
+    // uses -3), and restarts the gravity cadence. It does not check grounded: the caller decides.
+    void StartJump(i8 impulse)
+    {
+        velocityY = impulse;
+        gravityTick = 0;
+        grounded = false;
+    }
+
+    // Stands the actor on a surface whose top edge is at world Y top, in pixels: y becomes top - 16, vertical
+    // speed and the gravity cadence clear, and grounded becomes true. Use it for tile tops and for supports.
+    void Land(i16 top)
+    {
+        y = top - 16;
+        velocityY = 0;
+        gravityTick = 0;
+        grounded = true;
+    }
+
+    // Starts a fall from rest: clears grounded, vertical speed and the gravity cadence.
+    void LoseSupport()
+    {
+        grounded = false;
+        velocityY = 0;
+        gravityTick = 0;
+    }
+
+    // Keeps a grounded actor grounded only while a Solid or Platform tile top lies exactly at its feet,
+    // y + 16; otherwise it loses support and starts to fall. screenX is the actor's camera-relative X. Probes
+    // a 16x9 band from three pixels above the feet with one Camera.AabbHitTop; does nothing while airborne.
+    void RefreshTileSupport(i16 screenX)
+    {
+        if (grounded)
+        {
+            i16 probeX = screenX;
+            i16 probeY = y + 13;
+            probeY = Camera.AabbHitTop(probeX, probeY, 16, 9, CollisionFlag.Landable);
+            if (probeY < 0 || probeY != y + 16) { LoseSupport(); }
+        }
+    }
+
+    // True when the actor and a 16-pixel-wide support whose left edge is at world X supportX share at least
+    // one pixel column.
+    pure bool OverlapsSupport(i16 supportX) =>
+        x < supportX + 16 && x + 16 > supportX;
+
+    // Drops a grounded actor's support when the ball it stands on is no longer active or no longer overlaps
+    // it horizontally (supportX is the ball's world X). Call it only while the actor stands on that ball: it
+    // does not know whether a tile holds the actor up instead.
+    void RefreshBallSupport(bool active, i16 supportX)
+    {
+        if (grounded && (!active || !OverlapsSupport(supportX))) { LoseSupport(); }
+    }
+
+    // Moves at most one pixel along the sign of direction (negative left, zero none, positive right). The
+    // step happens only while x stays within the world X limits left..right and a 16x8 Solid probe, one pixel
+    // ahead and starting four pixels below the top, is clear. screenX is the actor's camera-relative X before
+    // the step. Costs at most one Camera.AabbOverlaps query.
+    void StepHorizontal(i8 direction, i16 left, i16 right, i16 screenX)
+    {
+        i16 probeX = screenX;
+        i16 probeY = y + 4;
+        if (direction > 0)
+        {
+            probeX++;
+            if (x < right && !Camera.AabbOverlaps(probeX, probeY, 16, 8, CollisionFlag.Solid)) { x++; }
+        }
+        else if (direction < 0)
+        {
+            probeX--;
+            if (x > left && !Camera.AabbOverlaps(probeX, probeY, 16, 8, CollisionFlag.Solid)) { x--; }
+        }
+    }
+
+    // Moves an airborne actor by its whole-pixel vertical speed; a grounded actor stays put. No collision is
+    // checked here: follow with ResolveCeiling, support landing and FinishTiles.
+    void Advance()
+    {
+        if (!grounded) { y += velocityY; }
+    }
+
+    // Stops a rising actor whose top four pixel rows overlap a Solid tile: vertical speed becomes 0 and the
+    // actor moves one pixel down. The gravity count restarts, so the fall begins on the apex cadence as at the
+    // top of an unobstructed jump. screenX is the actor's camera-relative X. Costs at most one
+    // Camera.AabbOverlaps query and does nothing while the actor is not rising.
+    void ResolveCeiling(i16 screenX)
+    {
+        i16 probeX = screenX;
+        i16 probeY = y;
+        if (velocityY < 0 && Camera.AabbOverlaps(probeX, probeY, 16, 4, CollisionFlag.Solid))
+        {
+            velocityY = 0;
+            gravityTick = 0;
+            y++;
+        }
+    }
+
+    // True when an airborne actor that is not rising crossed the top of a support this tick: its feet were at
+    // or above supportY (previousBottom, world Y before Advance) and are now at or below it, and it overlaps
+    // the 16-pixel support at world X supportX. The caller then calls Land(supportY) and records the support.
+    pure bool CanLandSupport(i16 previousBottom, i16 supportX, i16 supportY) =>
+        !grounded && velocityY >= 0 && previousBottom <= supportY &&
+        y + 16 >= supportY && OverlapsSupport(supportX);
+
+    // Ends an airborne tick. While not rising, it lands on the highest Solid or Platform tile top in a 16x9
+    // band from three pixels above the feet when the feet crossed it this tick (previousBottom is the foot Y
+    // before Advance). If still airborne, it counts one gravity tick, and once every cadence ticks it adds
+    // one pixel per tick of downward speed, up to terminalVelocity. The cadence is apexCadence at speed 0,
+    // midCadence at speed -2 or 2 and normalCadence otherwise (Frost Arena: 5, 6 and 7, terminal 3). screenX
+    // is the camera-relative X. Costs at most one Camera.AabbHitTop query; does nothing while grounded.
+    void FinishTiles(i16 screenX, i16 previousBottom, i8 terminalVelocity,
+        u8 normalCadence, u8 midCadence, u8 apexCadence)
+    {
+        if (!grounded)
+        {
+            if (velocityY >= 0)
+            {
+                i16 probeX = screenX;
+                i16 probeY = y + 13;
+                i16 top = Camera.AabbHitTop(probeX, probeY, 16, 9, CollisionFlag.Landable);
+                if (top >= 0 && previousBottom <= top && y + 16 >= top)
+                {
+                    Land(top);
+                }
+            }
+            if (!grounded)
+            {
+                gravityTick++;
+                u8 cadence = normalCadence;
+                if (velocityY == -2 || velocityY == 2) { cadence = midCadence; }
+                else if (velocityY == 0) { cadence = apexCadence; }
+                if (gravityTick == cadence)
+                {
+                    gravityTick = 0;
+                    if (velocityY < terminalVelocity) { velocityY++; }
+                }
+            }
+        }
+    }
+}

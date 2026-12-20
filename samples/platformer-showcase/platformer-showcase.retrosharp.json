@@ -1,0 +1,24 @@
+{
+  "targets": [
+    "gb",
+    "nes",
+    "sms",
+    "gg"
+  ],
+  "outputs": {
+    "gb": "bin/platformer-showcase.gb",
+    "nes": "bin/platformer-showcase.nes",
+    "sms": "bin/platformer-showcase.sms",
+    "gg": "bin/platformer-showcase.gg"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D",
+    "RetroSharp.Kinematics"
+  ],
+  "libraryPaths": [
+    "../../sdk/RetroSharp.Kinematics"
+  ],
+  "sources": [
+    "src/main.rcs"
+  ]
+}

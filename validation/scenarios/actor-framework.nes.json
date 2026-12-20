@@ -1,0 +1,73 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "actor-framework-nes-functional",
+  "sampleId": "actor-framework",
+  "target": "nes",
+  "warmUpFrames": 20,
+  "observationFrames": 401,
+  "inputs": [
+    {
+      "id": "move-right",
+      "startFrame": 21,
+      "durationFrames": 200,
+      "buttons": [
+        "right"
+      ],
+      "responseSignal": "sourceCameraX"
+    },
+    {
+      "id": "reverse-left",
+      "startFrame": 221,
+      "durationFrames": 201,
+      "buttons": [
+        "left"
+      ],
+      "responseSignal": "sourceCameraX"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "returned-after-reverse",
+      "frame": 421,
+      "expectedSignals": {
+        "sourceCameraX": 0,
+        "visibleCameraX": 0,
+        "poolCapacity": 2,
+        "crawlerRestored": 1,
+        "crawlerImmediateRespawn": 0,
+        "crawlerPaced": 1,
+        "enemiesOnGround": 1,
+        "batDefeated": 1,
+        "batRetainedAtMargin": 1,
+        "batDroppedOutsideMargin": 1,
+        "drakeDisabled": 1,
+        "activeBatCount": 0,
+        "activeDrakeCount": 0
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "The fixed-pool activation, simulation, shadow-OAM projection, and VBlank publication pipeline must continue once per frame without unsafe writes; the explicitly disabled spawn is intentionally never published.",
+    "productionTraceRationale": "The NES actor-framework ROM exercises the native 256-pixel activation window with i16 world positions, the 16-pixel retention margin, live-spawn rearming with Tiled restoration, permanent defeat/disable consumption, and stable hidden OAM on the return trip."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumInputToStateFrames": 1,
+    "maximumRequestToResidentFrames": 1,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

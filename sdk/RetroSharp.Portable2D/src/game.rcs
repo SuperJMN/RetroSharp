@@ -1,0 +1,78 @@
+// What a game implements for Game.Run: Start once before the first frame, then Draw and Update on each
+// frame that loads no scene. A class, a struct or a union of game states may implement it.
+interface IGame
+{
+    // Runs once, before the first frame: the game's setup, where its setup calls and Camera.Follow go.
+    void Start();
+    // Runs once a frame after the frame's input is polled, unless a scene requested in Draw is loading.
+    void Update();
+    // Runs once a frame, before Update, to draw the frame.
+    void Draw();
+}
+
+// What a game Game.Run runs may also implement to be told once each Scene.Activate completes: after the pools Tiled
+// fills are emptied, before the scene's first picture (with a camera that follows a target, before the camera settles
+// on it), so it is where the game places what the new scene starts with. Scene.IsActive tells which scene it is. A
+// request made there loads that scene before any Draw. The scene a game with one scene boots in is no activation.
+interface ISceneLoaded
+{
+    // Runs once each Scene.Activate completes, before the new scene's first picture.
+    void OnSceneLoaded();
+}
+
+// Game.Run's call of a game's OnSceneLoaded, which the game analyzer's document makes once an activation completes for
+// a game that implements ISceneLoaded (Portable2DSceneLoaded).
+void __rs_game_SceneLoaded<G>(ref G game) where G : ISceneLoaded
+{
+    game.OnSceneLoaded();
+}
+
+// The managed game loop.
+static class Game
+{
+    // Runs the game, held in a local, a field or a static field: it sets up the video, input and audio
+    // the program uses, calls game.Start() and then repeats one frame forever. Each frame waits for the
+    // frame boundary and applies the camera, then either advances the scene being loaded, or draws the
+    // game, polls the input and updates it. It is the program's one loop: call it once, as a statement
+    // of Main that no if, loop or switch holds.
+    // The loop's steps are the services of the plugin's source package, extension points whose
+    // defaults the game analyzer replaces for what the program uses (Portable2DManagedGameAnalyzer):
+    // __rs_game_Frame at the frame boundary, which the camera's follow specializes for the game,
+    // __rs_game_Page, after it and before any draw, by which the page that covers a scene shows with the sprites
+    // drawn for it (Portable2DCover), and
+    // __rs_game_Loading and __rs_game_Loaded, which run what the program does once an activation completes
+    // (the Tiled spawns empty their pools, a game that implements ISceneLoaded is told) on the first frame
+    // drawn after it, since a target may complete it outside __rs_game_Load(), as the NES does in its NMI,
+    // and __rs_game_Pending, by which a scene that work requests loads before any Draw. In a program that
+    // follows a target that work runs at the commit instead, in __rs_game_Frame, before the camera settles.
+    static void Run<T>(ref T game) where T : IGame
+    {
+        __rs_game_Init();
+        __rs_game_AudioInit();
+        game.Start();
+        while (true)
+        {
+            __rs_game_Frame(ref game);
+            __rs_game_Page();
+            if (__rs_game_IsActivating())
+            {
+                __rs_game_Loading();
+                __rs_screen.Activated(__rs_game_Load());
+                __rs_game_AudioTick();
+                __rs_game_Poll();
+            }
+            else
+            {
+                __rs_game_Loaded(ref game);
+                if (!__rs_game_Pending())
+                {
+                    __rs_game_Effect();
+                    game.Draw();
+                }
+                __rs_game_AudioTick();
+                __rs_game_Poll();
+                if (!__rs_game_IsActivating()) { game.Update(); }
+            }
+        }
+    }
+}

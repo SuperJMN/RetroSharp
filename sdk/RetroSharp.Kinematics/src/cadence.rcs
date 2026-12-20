@@ -1,0 +1,29 @@
+// A cadence counts steps through a period and says when to act: every N steps, or on one phase of the period.
+// It is one byte of state and a few inline statements, with no allocation and no hidden call.
+class Cadence
+{
+    // Where the step count is in the period: 0 at the start, up to period - 1.
+    u8 phase;
+
+    // Restarts the period, so the next step begins it.
+    void Reset()
+    {
+        phase = 0;
+    }
+
+    // Counts one step of a period of 1..255 steps and wraps to phase 0 when the period ends.
+    void Step(u8 period)
+    {
+        phase++;
+        if (phase == period)
+        {
+            phase = 0;
+        }
+    }
+
+    // True at the start of the period (phase 0).
+    pure bool Due() => phase == 0;
+
+    // True on every steps-th phase of the period (steps 1..255), counting from phase 0.
+    pure bool Every(u8 steps) => phase % steps == 0;
+}

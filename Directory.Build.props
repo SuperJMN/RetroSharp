@@ -1,0 +1,6 @@
+<Project>
+  <!-- One product release version; DotnetDeployer may override it with /p:Version=V. -->
+  <PropertyGroup>
+    <Version Condition="'$(Version)' == ''">0.1.0</Version>
+  </PropertyGroup>
+</Project>

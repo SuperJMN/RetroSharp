@@ -1,0 +1,52 @@
+namespace RetroSharp.GameBoy.Tests;
+
+using Xunit;
+using static RetroSharp.GameBoy.Tests.GameBoySdkOperationBoundaryTests;
+
+public sealed class GameBoySdkAnimationLoweringTests
+{
+    [Fact]
+    public void Animation_frame_maps_constant_ticks_through_looping_clip_data()
+    {
+        const string source = """
+                              AnimationClip Run = Animation.Clip(1, 6, 6, 6);
+                              void Main() {
+                                  Video.Init();
+                                  i16 f0 = Animation.Frame(Run, 0);
+                                  i16 f5 = Animation.Frame(Run, 5);
+                                  i16 f6 = Animation.Frame(Run, 6);
+                                  i16 f17 = Animation.Frame(Run, 17);
+                                  i16 f18 = Animation.Frame(Run, 18);
+                                  while (true) { }
+                              }
+                              """;
+
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source);
+        var cpu = new GameBoyTestCpu(build.Rom);
+        cpu.RunFrames(2);
+        var addresses = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
+
+        // Ticks 0 and 5 are in the first 6-tick frame, 6 in the second, 17 in the third, and 18 loops back.
+        Assert.Equal(new[] { 1, 1, 2, 3, 1 }, new[] { "f0", "f5", "f6", "f17", "f18" }.Select(name => cpu.Wram(addresses[name]) | cpu.Wram((ushort)(addresses[name] + 1)) << 8).ToArray());
+    }
+
+    [Fact]
+    public void Animation_frame_lowers_dynamic_ticks_with_predictable_modulo_and_boundary_checks()
+    {
+        const string source = """
+                              AnimationClip Run = Animation.Clip(1, 6, 6, 6);
+                              void Main() {
+                                  Video.Init();
+                                  i16 tick = 18;
+                                  i16 frame = Animation.Frame(Run, tick);
+                              }
+                              """;
+
+        var rom = GameBoyRomCompiler.CompileSource(source);
+
+        Assert.True(ContainsSequence(rom, [0xD6, 0x12]), "animation_frame should subtract total clip duration while the tick is outside the clip.");
+        Assert.True(ContainsSequence(rom, [0x3E, 0x01]), "animation_frame should be able to return frame 1.");
+        Assert.True(ContainsSequence(rom, [0x3E, 0x02]), "animation_frame should be able to return frame 2.");
+        Assert.True(ContainsSequence(rom, [0x3E, 0x03]), "animation_frame should be able to return frame 3.");
+    }
+}

@@ -1,0 +1,87 @@
+import RetroSharp.Portable2D;
+
+SpriteAsset Marker = Sprite.Asset("assets/marker.png");
+
+void Main()
+{
+    Video.Init();
+    Palette.Background(0, 0, 1, 2, 3);
+    Palette.Sprite(0, 0, 0, 1, 3);
+    Scene.Load("../full-stage1-v1/assets/stage1.tmx");
+    Camera.Init(156, 0, 20);
+
+    i16 cameraX = 0;
+    Camera.SetPosition(cameraX, 0);
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        Camera.Apply();
+        Sprite.Draw(Marker, 8, 16, 0, false, 0);
+        Sprite.Draw(Marker, 32, 16, 0, false, 0);
+        Sprite.Draw(Marker, 56, 16, 0, false, 0);
+        Sprite.Draw(Marker, 80, 16, 0, false, 0);
+        Sprite.Draw(Marker, 104, 16, 0, false, 0);
+        Sprite.Draw(Marker, 128, 16, 0, false, 0);
+        Sprite.Draw(Marker, 152, 16, 0, false, 0);
+        Sprite.Draw(Marker, 176, 16, 0, false, 0);
+        Sprite.Draw(Marker, 8, 40, 0, false, 0);
+        Sprite.Draw(Marker, 32, 40, 0, false, 0);
+        Sprite.Draw(Marker, 56, 40, 0, false, 0);
+        Sprite.Draw(Marker, 80, 40, 0, false, 0);
+        Sprite.Draw(Marker, 104, 40, 0, false, 0);
+        Sprite.Draw(Marker, 128, 40, 0, false, 0);
+        Sprite.Draw(Marker, 152, 40, 0, false, 0);
+        Sprite.Draw(Marker, 176, 40, 0, false, 0);
+        Sprite.Draw(Marker, 8, 64, 0, false, 0);
+        Sprite.Draw(Marker, 32, 64, 0, false, 0);
+        Sprite.Draw(Marker, 56, 64, 0, false, 0);
+        Sprite.Draw(Marker, 80, 64, 0, false, 0);
+        Sprite.Draw(Marker, 104, 64, 0, false, 0);
+        Sprite.Draw(Marker, 128, 64, 0, false, 0);
+        Sprite.Draw(Marker, 152, 64, 0, false, 0);
+        Sprite.Draw(Marker, 176, 64, 0, false, 0);
+        Sprite.Draw(Marker, 8, 88, 0, false, 0);
+        Sprite.Draw(Marker, 32, 88, 0, false, 0);
+        Sprite.Draw(Marker, 56, 88, 0, false, 0);
+        Sprite.Draw(Marker, 80, 88, 0, false, 0);
+        Sprite.Draw(Marker, 104, 88, 0, false, 0);
+        Sprite.Draw(Marker, 128, 88, 0, false, 0);
+        Sprite.Draw(Marker, 152, 88, 0, false, 0);
+        Sprite.Draw(Marker, 176, 88, 0, false, 0);
+        Sprite.Draw(Marker, 8, 112, 0, false, 0);
+        Sprite.Draw(Marker, 32, 112, 0, false, 0);
+        Sprite.Draw(Marker, 56, 112, 0, false, 0);
+        Sprite.Draw(Marker, 80, 112, 0, false, 0);
+        Sprite.Draw(Marker, 104, 112, 0, false, 0);
+        Sprite.Draw(Marker, 128, 112, 0, false, 0);
+        Sprite.Draw(Marker, 152, 112, 0, false, 0);
+        Sprite.Draw(Marker, 176, 112, 0, false, 0);
+        Sprite.Draw(Marker, 8, 136, 0, false, 0);
+        Sprite.Draw(Marker, 32, 136, 0, false, 0);
+        Sprite.Draw(Marker, 56, 136, 0, false, 0);
+        Sprite.Draw(Marker, 80, 136, 0, false, 0);
+        Sprite.Draw(Marker, 104, 136, 0, false, 0);
+        Sprite.Draw(Marker, 128, 136, 0, false, 0);
+        Sprite.Draw(Marker, 152, 136, 0, false, 0);
+        Sprite.Draw(Marker, 176, 136, 0, false, 0);
+        Sprite.Draw(Marker, 8, 160, 0, false, 0);
+        Sprite.Draw(Marker, 32, 160, 0, false, 0);
+        Sprite.Draw(Marker, 56, 160, 0, false, 0);
+        Sprite.Draw(Marker, 80, 160, 0, false, 0);
+        Sprite.Draw(Marker, 104, 160, 0, false, 0);
+        Sprite.Draw(Marker, 128, 160, 0, false, 0);
+        Sprite.Draw(Marker, 152, 160, 0, false, 0);
+        Sprite.Draw(Marker, 176, 160, 0, false, 0);
+        Sprite.Draw(Marker, 8, 184, 0, false, 0);
+        Sprite.Draw(Marker, 32, 184, 0, false, 0);
+        Sprite.Draw(Marker, 56, 184, 0, false, 0);
+        Sprite.Draw(Marker, 80, 184, 0, false, 0);
+        Input.Poll();
+        if (cameraX < 224)
+        {
+            cameraX += 2;
+        }
+        Camera.SetPosition(cameraX, 0);
+    }
+}

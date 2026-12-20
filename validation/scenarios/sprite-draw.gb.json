@@ -1,0 +1,66 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "sprite-draw-gb-functional",
+  "sampleId": "sprite-draw",
+  "target": "gb",
+  "warmUpFrames": 20,
+  "observationFrames": 40,
+  "inputs": [
+    {
+      "id": "walk-right",
+      "startFrame": 21,
+      "durationFrames": 10,
+      "buttons": [
+        "right"
+      ],
+      "responseSignal": "x"
+    },
+    {
+      "id": "walk-left",
+      "startFrame": 41,
+      "durationFrames": 4,
+      "buttons": [
+        "left"
+      ],
+      "responseSignal": "x"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "walked-right",
+      "frame": 31,
+      "expectedSignals": {
+        "x": 50
+      }
+    },
+    {
+      "id": "walked-back",
+      "frame": 45,
+      "expectedSignals": {
+        "x": 46
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": false,
+    "background": false,
+    "spriteOam": false,
+    "bankRestoration": false,
+    "safeVideoWrites": false
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "Each frame runs one source tick: wait for VBlank, poll input, move the face, and draw three metasprites.",
+    "productionTraceRationale": "The sprite-draw sample walks its face one pixel per frame Right or Left is held; the same timeline yields the same position on every target."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 1.0,
+    "maximumConsecutiveMissedGameplayTicks": 0,
+    "maximumInputToStateFrames": 2
+  }
+}

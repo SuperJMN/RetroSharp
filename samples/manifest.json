@@ -1,0 +1,422 @@
+{
+  "samples": [
+    {
+      "id": "managed-audio",
+      "path": "samples/managed-audio/managed-audio.retrosharp.json",
+      "readme": "samples/managed-audio/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "managed-world",
+      "path": "samples/managed-world/managed-world.retrosharp.json",
+      "readme": "samples/managed-world/README.md",
+      "layer": "portable-sdk",
+      "targets": [
+        "gb",
+        "nes",
+        "sms"
+      ]
+    },
+    {
+      "id": "cross-target-camera",
+      "path": "samples/cross-target-camera/camera.rcs",
+      "readme": "samples/cross-target-camera/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "repeat-vscroll",
+      "path": "samples/repeat-vscroll/repeat.rcs",
+      "readme": "samples/repeat-vscroll/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "world-strip",
+      "path": "samples/world-strip/strip.rcs",
+      "readme": "samples/world-strip/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "hardware-board",
+      "path": "samples/hardware-board/board.retrosharp.json",
+      "readme": "samples/hardware-board/README.md",
+      "layer": "target-intrinsic",
+      "targets": ["gb", "nes", "sms", "gg"],
+      "libraryPaths": ["samples/hardware-board/lib"]
+    },
+    {
+      "id": "source-library-package",
+      "path": "samples/source-library-package/source-library.retrosharp.json",
+      "readme": "samples/source-library-package/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes"],
+      "libraryPaths": ["samples/source-library-package/lib"]
+    },
+    {
+      "id": "fixed-union-state",
+      "path": "samples/fixed-union-state/fixed-union-state.rcs",
+      "readme": "samples/fixed-union-state/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes"]
+    },
+    {
+      "id": "actor-framework",
+      "path": "samples/actor-framework/actors.rcs",
+      "readme": "samples/actor-framework/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "actor-slots-spawn",
+      "path": "samples/actor-slots-spawn/spawns.rcs",
+      "readme": "samples/actor-slots-spawn/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "tile-kinds",
+      "path": "samples/tile-kinds/kinds.rcs",
+      "readme": "samples/tile-kinds/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "collectibles",
+      "path": "samples/collectibles/coins.rcs",
+      "readme": "samples/collectibles/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "tile-switches",
+      "path": "samples/tile-switches/gate.rcs",
+      "readme": "samples/tile-switches/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "tile-pieces",
+      "path": "samples/tile-pieces/tile-pieces.retrosharp.json",
+      "readme": "samples/tile-pieces/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "platformer-showcase",
+      "path": "samples/platformer-showcase/platformer-showcase.retrosharp.json",
+      "readme": "samples/platformer-showcase/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "actor-slots-behaviors",
+      "path": "samples/actor-slots-behaviors/actor-slots-behaviors.retrosharp.json",
+      "readme": "samples/actor-slots-behaviors/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "actor-contact-lifecycle",
+      "path": "samples/actor-contact-lifecycle/lifecycle.rcs",
+      "readme": "samples/actor-contact-lifecycle/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "four-slot-fixed-collection",
+      "path": "samples/four-slot-fixed-collection/four-slot.rcs",
+      "readme": "samples/four-slot-fixed-collection/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "executable-banking",
+      "path": "samples/executable-banking/executable-banking.rcs",
+      "readme": "samples/executable-banking/README.md",
+      "layer": "target-acceptance",
+      "targets": ["nes", "sms"]
+    },
+    {
+      "id": "phase-banked-frame",
+      "path": "samples/phase-banked-frame/phase-banked-frame.retrosharp.json",
+      "readme": "samples/phase-banked-frame/README.md",
+      "layer": "target-acceptance",
+      "targets": ["nes"]
+    },
+    {
+      "id": "phase-banked-frame-control",
+      "path": "samples/phase-banked-frame/phase-banked-frame-control.retrosharp.json",
+      "readme": "samples/phase-banked-frame/README.md",
+      "layer": "target-acceptance",
+      "targets": ["nes"]
+    },
+    {
+      "id": "static-drawing",
+      "path": "samples/static-drawing/drawing.rcs",
+      "readme": "samples/static-drawing/README.md",
+      "layer": "target-intrinsic",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "sprite-draw",
+      "path": "samples/sprite-draw/sprite.rcs",
+      "readme": "samples/sprite-draw/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "text-print",
+      "path": "samples/text-print/text.rcs",
+      "readme": "samples/text-print/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "text-runtime",
+      "path": "samples/text-runtime/text.rcs",
+      "readme": "samples/text-runtime/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "hud",
+      "path": "samples/hud/hud.rcs",
+      "readme": "samples/hud/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "save",
+      "path": "samples/save/save.rcs",
+      "readme": "samples/save/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "scrolling-hud",
+      "path": "samples/scrolling-hud/scrolling-hud.rcs",
+      "readme": "samples/scrolling-hud/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "effects",
+      "path": "samples/effects/effects.rcs",
+      "readme": "samples/effects/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "input-response",
+      "path": "samples/input-response/input.rcs",
+      "readme": "samples/input-response/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "music-switch",
+      "path": "samples/music-switch/music-switch.rcs",
+      "readme": "samples/music-switch/README.md",
+      "layer": "target-capability-spike",
+      "targets": ["gb", "sms", "gg"]
+    },
+    {
+      "id": "audio-mixed-load",
+      "path": "samples/audio-mixed-load/audio-mixed-load.retrosharp.json",
+      "readme": "samples/audio-mixed-load/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes"]
+    },
+    {
+      "id": "audio-sfx-priority",
+      "path": "samples/audio-sfx-priority/audio-sfx-priority.retrosharp.json",
+      "readme": "samples/audio-sfx-priority/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "world-activation",
+      "path": "samples/world-activation/world-activation.retrosharp.json",
+      "readme": "samples/world-activation/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "tiled-triggers",
+      "path": "samples/tiled-triggers/tiled-triggers.retrosharp.json",
+      "readme": "samples/tiled-triggers/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "source-vscroll",
+      "path": "samples/source-vscroll/vscroll.rcs",
+      "readme": "samples/source-vscroll/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "sms"]
+    },
+    {
+      "id": "tiled-tall",
+      "path": "samples/tiled-tall/tall.rcs",
+      "readme": "samples/tiled-tall/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "sms"]
+    },
+    {
+      "id": "tiled-hscroll-short",
+      "path": "samples/tiled-hscroll/hscroll-short.rcs",
+      "readme": "samples/tiled-hscroll/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "tiled-animation",
+      "path": "samples/tiled-animation/animation.rcs",
+      "readme": "samples/tiled-animation/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "tiled-hscroll-full",
+      "path": "samples/tiled-hscroll/hscroll-full.rcs",
+      "readme": "samples/tiled-hscroll/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "tiled-hscroll-offset",
+      "path": "samples/tiled-hscroll/hscroll-offset.rcs",
+      "readme": "samples/tiled-hscroll/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "tiled-stage1-diagonal-speed-sweep",
+      "path": "samples/tiled-hscroll/stage1-diagonal-speed-sweep.rcs",
+      "readme": "samples/tiled-hscroll/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "tiled-vertical-scroll",
+      "path": "samples/tiled-vertical-scroll/vertical-scroll.rcs",
+      "readme": "samples/tiled-vertical-scroll/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "tiled-gb-fast-diagonal",
+      "path": "samples/tiled-gb-fast-diagonal/fast-diagonal.rcs",
+      "readme": "samples/tiled-gb-fast-diagonal/README.md",
+      "layer": "target-acceptance",
+      "targets": [
+        "gb"
+      ]
+    },
+    {
+      "id": "tiled-gb-irregular-diagonal",
+      "path": "samples/tiled-gb-irregular-diagonal/irregular-diagonal.rcs",
+      "readme": "samples/tiled-gb-irregular-diagonal/README.md",
+      "layer": "target-acceptance",
+      "targets": [
+        "gb"
+      ]
+    },
+    {
+      "id": "tiled-gb-diagonal-streaming",
+      "path": "samples/tiled-gb-diagonal-streaming/diagonal-streaming.rcs",
+      "readme": "samples/tiled-gb-diagonal-streaming/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb"]
+    },
+    {
+      "id": "tiled-cross-target-2d-scroll",
+      "path": "samples/tiled-cross-target-2d-scroll/cross-target-2d-scroll.rcs",
+      "readme": "samples/tiled-cross-target-2d-scroll/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "deadzone-follow",
+      "path": "samples/deadzone-follow/deadzone.rcs",
+      "readme": "samples/deadzone-follow/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "source-free-scroll",
+      "path": "samples/source-free-scroll/freescroll.rcs",
+      "readme": "samples/source-free-scroll/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "platformer-landing",
+      "path": "samples/platformer-landing/platformer-landing.retrosharp.json",
+      "readme": "samples/platformer-landing/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "oneway-platform",
+      "path": "samples/oneway-platform/oneway-platform.retrosharp.json",
+      "readme": "samples/oneway-platform/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "runner-projectile",
+      "path": "samples/runner-projectile/runner-projectile.retrosharp.json",
+      "readme": "samples/runner-projectile/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "shots-simple",
+      "path": "samples/shots-simple/shots-simple.retrosharp.json",
+      "readme": "samples/shots-simple/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "shots-bouncy",
+      "path": "samples/shots-bouncy/shots-bouncy.retrosharp.json",
+      "readme": "samples/shots-bouncy/README.md",
+      "layer": "target-acceptance",
+      "targets": ["gb", "nes", "sms"]
+    },
+    {
+      "id": "top-down-rooms",
+      "path": "samples/top-down-rooms/top-down-rooms.retrosharp.json",
+      "readme": "samples/top-down-rooms/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "pause-screen",
+      "path": "samples/pause-screen/pause-screen.retrosharp.json",
+      "readme": "samples/pause-screen/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "dialogue-box",
+      "path": "samples/dialogue-box/dialogue-box.retrosharp.json",
+      "readme": "samples/dialogue-box/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"]
+    },
+    {
+      "id": "emberwick-ai-fixture",
+      "path": "samples/emberwick-ai/emberwick-ai.retrosharp.json",
+      "readme": "samples/emberwick-ai/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg"],
+      "libraryPaths": ["sdk/RetroSharp.AI"],
+      "pluginProjects": ["src/RetroSharp.Sdk.Plugins.AI/RetroSharp.Sdk.Plugins.AI.csproj"]
+    }
+  ]
+}

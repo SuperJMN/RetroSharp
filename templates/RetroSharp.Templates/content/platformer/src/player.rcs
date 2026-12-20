@@ -1,0 +1,217 @@
+import RetroSharp.Portable2D;
+
+static class Player
+{
+    const i16 StartX = 72;
+    const i16 StartY = 241;
+    const i16 FootOffset = 31;
+    const i16 FallResetY = 336;
+    const i16 WalkSpeed = 1;
+}
+
+static class Jump
+{
+    const i8 TakeoffVelocity = -56;
+    const i8 HeldGravityThreshold = -32;
+    const i8 HeldGravity = 1;
+    const i8 ReleasedGravity = 5;
+    const i8 TerminalVelocity = 69;
+    const i16 Subpixel = 16;
+}
+
+class PlayerState : ICameraTarget
+{
+    i16 x;
+    i16 y;
+    i16 verticalSubpixel;
+    i8 velocityY;
+    u8 walkAnimationTick;
+    bool grounded;
+    bool jumpActive;
+    bool flipX;
+
+    inline pure i16 X() => x;
+    inline pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    inline pure i16 Width() => 18;
+    inline pure i16 Height() => 32;
+    inline pure bool IsFalling() => velocityY > 0;
+
+    inline void Reset(i16 cameraX)
+    {
+        x = cameraX + Player.StartX;
+        y = Player.StartY;
+        verticalSubpixel = 0;
+        velocityY = 0;
+        walkAnimationTick = 0;
+        grounded = true;
+        jumpActive = false;
+        flipX = false;
+    }
+
+    inline void Draw()
+    {
+        u8 frame = 0;
+        if (!grounded)
+        {
+            frame = 4;
+        }
+        else if (walkAnimationTick != 0)
+        {
+            frame = Animation.Frame(PlayerWalk, walkAnimationTick);
+        }
+        Sprite.DrawWorld(PlayerSprite, x, y, frame, flipX);
+    }
+
+    inline void Update(i16 cameraX)
+    {
+        if (Input.WasPressed(Button.A) && grounded)
+        {
+            StartJump();
+            Sfx.Play(JumpSfx);
+        }
+
+        i16 previousFootY = y + Player.FootOffset;
+        ApplyGravity();
+        ResolveGround(previousFootY);
+
+        if (y >= Player.FallResetY)
+        {
+            Reset(cameraX);
+        }
+
+        bool walking = Move();
+        UpdateWalkAnimation(walking);
+    }
+
+    inline void StartJump()
+    {
+        velocityY = Jump.TakeoffVelocity;
+        verticalSubpixel = 0;
+        grounded = false;
+        jumpActive = true;
+    }
+
+    inline void Bounce()
+    {
+        velocityY = Jump.TakeoffVelocity;
+        verticalSubpixel = 0;
+        grounded = false;
+        jumpActive = false;
+    }
+
+    inline void ApplyGravity()
+    {
+        if (grounded)
+        {
+            return;
+        }
+
+        if (jumpActive && Input.IsDown(Button.A) && velocityY < Jump.HeldGravityThreshold)
+        {
+            velocityY += Jump.HeldGravity;
+        }
+        else
+        {
+            velocityY += Jump.ReleasedGravity;
+            if (velocityY > Jump.TerminalVelocity)
+            {
+                velocityY = Jump.TerminalVelocity;
+            }
+        }
+
+        i16 motion = verticalSubpixel + velocityY;
+        while (motion < 0)
+        {
+            y -= 1;
+            motion += Jump.Subpixel;
+        }
+        while (motion >= Jump.Subpixel)
+        {
+            y += 1;
+            motion -= Jump.Subpixel;
+        }
+        verticalSubpixel = motion;
+    }
+
+    inline void ResolveGround(i16 previousFootY)
+    {
+        i16 footY = y + Player.FootOffset;
+        i16 top = Scene.AabbHitTop(
+            x,
+            footY - 3,
+            Sprite.Width(PlayerSprite),
+            9,
+            CollisionFlag.Landable);
+        if (velocityY >= 0 && top >= 0 && previousFootY <= top && footY >= top)
+        {
+            Land(top);
+        }
+        else if (grounded && top < 0)
+        {
+            grounded = false;
+        }
+    }
+
+    inline void Land(i16 top)
+    {
+        y = top - Player.FootOffset;
+        verticalSubpixel = 0;
+        velocityY = 0;
+        grounded = true;
+        jumpActive = false;
+    }
+
+    inline bool Move()
+    {
+        bool walking = false;
+        if (Input.IsDown(Button.Right))
+        {
+            TryMoveRight();
+            flipX = false;
+            walking = true;
+        }
+        else if (Input.IsDown(Button.Left))
+        {
+            TryMoveLeft();
+            flipX = true;
+            walking = true;
+        }
+        return walking;
+    }
+
+    inline void TryMoveRight()
+    {
+        let probeX = x + Player.WalkSpeed;
+        let probeY = y + Player.FootOffset - 8;
+        if (Scene.AabbTiles(probeX, probeY, Sprite.Width(PlayerSprite), 8, CollisionFlag.Solid) == 0)
+        {
+            x += Player.WalkSpeed;
+        }
+    }
+
+    inline void TryMoveLeft()
+    {
+        let probeX = x - Player.WalkSpeed;
+        let probeY = y + Player.FootOffset - 8;
+        if (Scene.AabbTiles(probeX, probeY, Sprite.Width(PlayerSprite), 8, CollisionFlag.Solid) == 0)
+        {
+            x -= Player.WalkSpeed;
+        }
+    }
+
+    inline void UpdateWalkAnimation(bool walking)
+    {
+        if (!grounded || !walking)
+        {
+            walkAnimationTick = 0;
+            return;
+        }
+
+        walkAnimationTick += 1;
+        if (walkAnimationTick >= 18)
+        {
+            walkAnimationTick = 0;
+        }
+    }
+}

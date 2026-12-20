@@ -1,0 +1,66 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "source-free-scroll-sms-functional",
+  "sampleId": "source-free-scroll",
+  "target": "sms",
+  "warmUpFrames": 20,
+  "observationFrames": 600,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "maximum-requested",
+      "frame": 288,
+      "expectedSignals": {
+        "sourceCameraX": 248,
+        "sourceCameraY": 248
+      }
+    },
+    {
+      "id": "maximum-visible",
+      "frame": 290,
+      "expectedSignals": {
+        "visibleCameraX": 248,
+        "visibleCameraY": 248
+      }
+    },
+    {
+      "id": "origin-requested",
+      "frame": 568,
+      "expectedSignals": {
+        "sourceCameraX": 0,
+        "sourceCameraY": 0
+      }
+    },
+    {
+      "id": "origin-visible",
+      "frame": 570,
+      "expectedSignals": {
+        "visibleCameraX": 0,
+        "visibleCameraY": 0
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "A Master System diagonal camera step writes one 25-row name table column and one 32-entry row in VBlank, then the scroll registers; one source tick per NTSC frame stays the legal cadence. Since #1571 Camera.Apply only steps the camera, and the next frame wait writes the edges that step brought into view with its scroll and the sprites drawn for it, so the background reaches the screen, edges included, a frame after the step.",
+    "productionTraceRationale": "The production source-free-scroll ROM traverses X/Y=0..248 diagonally with its 8-pixel boundary pauses, wrapping the 28-row name table, while every visible world tile stays authored."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.98,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 2,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

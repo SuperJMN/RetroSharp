@@ -1,0 +1,10 @@
+{
+  "import": "PilotPlatformer",
+  "rootNamespace": "PilotPlatformer",
+  "sourceRoot": "src",
+  "namespaceMode": "physical",
+  "targets": [ "gb", "nes", "sms", "gg" ],
+  "sources": [
+    "src/pilot.rcs"
+  ]
+}

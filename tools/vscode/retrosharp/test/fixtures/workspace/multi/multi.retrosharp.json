@@ -1,0 +1,6 @@
+{
+  "targets": ["gb"],
+  "sources": ["src/player.rcs", "src/main.rcs"],
+  "libraryPaths": ["lib"],
+  "libraries": ["Acme.Clock"]
+}

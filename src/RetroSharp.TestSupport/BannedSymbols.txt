@@ -1,0 +1,113 @@
+// What no test project calls (#3667): Directory.Build.targets gives it to Microsoft.CodeAnalysis.BannedApiAnalyzers,
+// which fails their build with RS0030 on each call. A test waits for what must happen with no bound of its own:
+// WaitForExit(), Task.Wait(), Thread.Join(), or Poll.Until(condition) when only looking again shows it; suite.py's
+// --hang-minutes is the one bound, and it names the test that overruns it. A budget a test asserts measures work
+// (instructions, bytes, calls, allocations), not seconds. A site that must read the clock suppresses RS0030 with its reason.
+
+// The clock.
+T:System.Diagnostics.Stopwatch;Assert a budget in work (instructions, bytes, calls, allocations), not seconds
+T:System.TimeProvider;Assert a budget in work (instructions, bytes, calls, allocations), not seconds
+P:System.DateTime.Now;Assert a budget in work, not seconds; a fixed date makes a test repeatable
+P:System.DateTime.UtcNow;Assert a budget in work, not seconds; a fixed date makes a test repeatable
+P:System.DateTimeOffset.Now;Assert a budget in work, not seconds; a fixed date makes a test repeatable
+P:System.DateTimeOffset.UtcNow;Assert a budget in work, not seconds; a fixed date makes a test repeatable
+P:System.Environment.TickCount;Assert a budget in work (instructions, bytes, calls, allocations), not seconds
+P:System.Environment.TickCount64;Assert a budget in work (instructions, bytes, calls, allocations), not seconds
+P:System.Diagnostics.Process.TotalProcessorTime;Assert a budget in work (instructions, bytes, calls, allocations), not seconds
+P:System.Diagnostics.Process.UserProcessorTime;Assert a budget in work (instructions, bytes, calls, allocations), not seconds
+P:System.Diagnostics.Process.PrivilegedProcessorTime;Assert a budget in work (instructions, bytes, calls, allocations), not seconds
+
+// Pauses: a counted poll or a race against a delay bounds a wait by wall clock.
+M:System.Threading.Thread.Sleep(System.Int32);Wait for a condition with Poll.Until, which has no bound of its own
+M:System.Threading.Thread.Sleep(System.TimeSpan);Wait for a condition with Poll.Until, which has no bound of its own
+M:System.Threading.Tasks.Task.Delay(System.Int32);Wait for a condition with Poll.Until, which has no bound of its own
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan);Wait for a condition with Poll.Until, which has no bound of its own
+M:System.Threading.Tasks.Task.Delay(System.Int32,System.Threading.CancellationToken);Wait for a condition with Poll.Until, which has no bound of its own
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.Threading.CancellationToken);Wait for a condition with Poll.Until, which has no bound of its own
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.TimeProvider);Wait for a condition with Poll.Until, which has no bound of its own
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.TimeProvider,System.Threading.CancellationToken);Wait for a condition with Poll.Until, which has no bound of its own
+T:System.Threading.Timer;Wait for a condition with Poll.Until, which has no bound of its own
+T:System.Threading.PeriodicTimer;Wait for a condition with Poll.Until, which has no bound of its own
+T:System.Timers.Timer;Wait for a condition with Poll.Until, which has no bound of its own
+
+// Timed waits.
+M:System.Diagnostics.Process.WaitForExit(System.Int32);Wait with WaitForExit(): suite.py's --hang-minutes names a test that hangs
+M:System.Diagnostics.Process.WaitForExit(System.TimeSpan);Wait with WaitForExit(): suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.Wait(System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.Wait(System.Int32,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.Wait(System.TimeSpan,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.WaitAll(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.WaitAny(System.Threading.Tasks.Task[],System.Int32,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan,System.Threading.CancellationToken);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan,System.TimeProvider);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task.WaitAsync(System.TimeSpan,System.TimeProvider,System.Threading.CancellationToken);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan,System.Threading.CancellationToken);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan,System.TimeProvider);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Tasks.Task`1.WaitAsync(System.TimeSpan,System.TimeProvider,System.Threading.CancellationToken);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Thread.Join(System.Int32);Join with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Thread.Join(System.TimeSpan);Join with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitOne(System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitOne(System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitOne(System.Int32,System.Boolean);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitOne(System.TimeSpan,System.Boolean);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.Int32,System.Boolean);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitAll(System.Threading.WaitHandle[],System.TimeSpan,System.Boolean);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.Int32,System.Boolean);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.WaitAny(System.Threading.WaitHandle[],System.TimeSpan,System.Boolean);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.SignalAndWait(System.Threading.WaitHandle,System.Threading.WaitHandle,System.Int32,System.Boolean);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.WaitHandle.SignalAndWait(System.Threading.WaitHandle,System.Threading.WaitHandle,System.TimeSpan,System.Boolean);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Monitor.Wait(System.Object,System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Monitor.Wait(System.Object,System.Int32,System.Boolean);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Monitor.Wait(System.Object,System.TimeSpan,System.Boolean);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.CountdownEvent.Wait(System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.CountdownEvent.Wait(System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.CountdownEvent.Wait(System.Int32,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.CountdownEvent.Wait(System.TimeSpan,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Barrier.SignalAndWait(System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Barrier.SignalAndWait(System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Barrier.SignalAndWait(System.Int32,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Barrier.SignalAndWait(System.TimeSpan,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.ReaderWriterLockSlim.TryEnterReadLock(System.Int32);Enter with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.ReaderWriterLockSlim.TryEnterReadLock(System.TimeSpan);Enter with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.ReaderWriterLockSlim.TryEnterWriteLock(System.Int32);Enter with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.ReaderWriterLockSlim.TryEnterWriteLock(System.TimeSpan);Enter with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.ReaderWriterLockSlim.TryEnterUpgradeableReadLock(System.Int32);Enter with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.ReaderWriterLockSlim.TryEnterUpgradeableReadLock(System.TimeSpan);Enter with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.SemaphoreSlim.Wait(System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.SemaphoreSlim.Wait(System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.SemaphoreSlim.Wait(System.Int32,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.SemaphoreSlim.Wait(System.TimeSpan,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.SemaphoreSlim.WaitAsync(System.Int32);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.SemaphoreSlim.WaitAsync(System.TimeSpan);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.SemaphoreSlim.WaitAsync(System.Int32,System.Threading.CancellationToken);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.SemaphoreSlim.WaitAsync(System.TimeSpan,System.Threading.CancellationToken);Await with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.ManualResetEventSlim.Wait(System.Int32);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.ManualResetEventSlim.Wait(System.TimeSpan);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.ManualResetEventSlim.Wait(System.Int32,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.ManualResetEventSlim.Wait(System.TimeSpan,System.Threading.CancellationToken);Wait with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Monitor.TryEnter(System.Object,System.Int32);Enter with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Monitor.TryEnter(System.Object,System.TimeSpan);Enter with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Monitor.TryEnter(System.Object,System.Int32,System.Boolean@);Enter with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.Monitor.TryEnter(System.Object,System.TimeSpan,System.Boolean@);Enter with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean},System.Int32);Wait for a condition with Poll.Until, which has no bound of its own
+M:System.Threading.SpinWait.SpinUntil(System.Func{System.Boolean},System.TimeSpan);Wait for a condition with Poll.Until, which has no bound of its own
+M:System.Collections.Concurrent.BlockingCollection`1.TryTake(`0@,System.Int32);Take with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Collections.Concurrent.BlockingCollection`1.TryTake(`0@,System.TimeSpan);Take with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Collections.Concurrent.BlockingCollection`1.TryTake(`0@,System.Int32,System.Threading.CancellationToken);Take with no timeout: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.CancellationTokenSource.#ctor(System.Int32);Cancel on an event, not after a time: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.CancellationTokenSource.#ctor(System.TimeSpan);Cancel on an event, not after a time: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.CancellationTokenSource.#ctor(System.TimeSpan,System.TimeProvider);Cancel on an event, not after a time: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.CancellationTokenSource.CancelAfter(System.Int32);Cancel on an event, not after a time: suite.py's --hang-minutes names a test that hangs
+M:System.Threading.CancellationTokenSource.CancelAfter(System.TimeSpan);Cancel on an event, not after a time: suite.py's --hang-minutes names a test that hangs

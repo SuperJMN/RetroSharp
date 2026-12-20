@@ -1,0 +1,118 @@
+class Boxes
+{
+    u8 x0;
+    u8 y0;
+    u8 x1;
+    u8 y1;
+    u8 x2;
+    u8 y2;
+    u8 count;
+    bool solved;
+
+    void Reset(LevelState level)
+    {
+        x0 = level.box0X;
+        y0 = level.box0Y;
+        x1 = level.box1X;
+        y1 = level.box1Y;
+        x2 = level.box2X;
+        y2 = level.box2Y;
+        count = level.boxCount;
+        solved = false;
+    }
+
+    inline u8 Find(u8 x, u8 y)
+    {
+        if (x0 == x && y0 == y)
+        {
+            return 0;
+        }
+        if (x1 == x && y1 == y)
+        {
+            return 1;
+        }
+        if (count == 3 && x2 == x && y2 == y)
+        {
+            return 2;
+        }
+        return Board.NoBox;
+    }
+
+    void Move(u8 box, u8 x, u8 y)
+    {
+        if (box == 0)
+        {
+            x0 = x;
+            y0 = y;
+        }
+        else if (box == 1)
+        {
+            x1 = x;
+            y1 = y;
+        }
+        else
+        {
+            x2 = x;
+            y2 = y;
+        }
+    }
+
+    void CheckSolved(ref LevelState board)
+    {
+        solved = false;
+        board.Probe(x0, y0);
+        if (board.goal)
+        {
+            board.Probe(x1, y1);
+            if (board.goal)
+            {
+                if (count < 3)
+                {
+                    solved = true;
+                }
+                else
+                {
+                    board.Probe(x2, y2);
+                    if (board.goal)
+                    {
+                        solved = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
+class GameState
+{
+    u8 level;
+    u8 playerX;
+    u8 playerY;
+    u8 redrawX;
+    u8 redrawY;
+    bool redrawing;
+
+    void ResetPlayer(LevelState levelData)
+    {
+        playerX = levelData.playerStartX;
+        playerY = levelData.playerStartY;
+    }
+
+    void BeginRedraw()
+    {
+        redrawX = 0;
+        redrawY = 0;
+        redrawing = true;
+    }
+
+    void AdvanceLevel()
+    {
+        level++;
+        if (level == Level.Count)
+        {
+            level = Level.First;
+        }
+
+        BeginRedraw();
+    }
+}

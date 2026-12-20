@@ -1,0 +1,20 @@
+generated-prefix src/RetroSharp.Cli/GuideCommand.cs GuideCommand.WriteSamples 2 an embedded resource's name is the path the project file gives it: the path is the datum, not a name the compiler generated
+generated-prefix src/RetroSharp.Language.Frontend/Binding/NameBinder.cs NameBinder.JudgeReservedNames 1 rejects an author's name that begins with the prefix only the compiler and the SDK may use
+generated-prefix src/RetroSharp.Language.Frontend/Namespaces/NamespaceCoinage.cs NamespaceCoinage.Collision 1 rejects a namespace that makes an author's compiled name begin with the prefix only the compiler and the SDK may use
+generated-prefix src/RetroSharp.LanguageServer/RetroSharpLanguageServer.cs RetroSharpLanguageServer.Handle 1 the Language Server Protocol names its optional methods by the '$/' prefix: protocol text, not a generated name
+generated-prefix src/RetroSharp.NES/NesVideoProgram.cs NesVideoProgram.ValidateReservedAttributes 1 rejects an author's attribute that begins with the prefix only the compiler may use
+generated-prefix src/RetroSharp.Sdk.Frontend/SdkResourceBinder.cs LexicalResourceRewriter.ValidateSourceIdentifier 1 rejects an identifier that begins with the prefix only the compiler gives a resource symbol, also in an SDK library, which NameBinder.JudgeReservedNames lets declare '__rs_' names
+generic-catch src/RetroSharp.Cli/CheckCommand.cs CheckCommand.Check 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
+generic-catch src/RetroSharp.Cli/CliRunner.cs CliRunner.Build 3 a command's or the server's top-level handler reports the failure and ends the command, request or check
+generic-catch src/RetroSharp.Cli/DependencyCommands.cs DependencyCommands.EditAndRestoreLocked 1 rolls back a half-written dependency edit and rethrows the same exception: it decides nothing
+generic-catch src/RetroSharp.Cli/DependencyCommands.cs DependencyCommands.Run 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
+generic-catch src/RetroSharp.Cli/LanguageServerCommand.cs LanguageServerCommand.PluginSources 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
+generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.CreateDescriptor 1 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
+generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.CreateEntryPoint 1 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
+generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.FindEntryPointType 1 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
+generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.LoadAssembly 1 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
+generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.LoadDescriptor 1 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
+generic-catch src/RetroSharp.Cli/TargetBuildExecutor.cs TargetBuildExecutor.Execute 1 a target's build reports any failure as that target's result, so that the other targets still build
+generic-catch src/RetroSharp.Cli/WorldBudgetReportCommand.cs WorldBudgetReportCommand.Execute 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
+generic-catch src/RetroSharp.LanguageServer/RetroSharpLanguageServer.cs RetroSharpLanguageServer.CheckAsync 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
+generic-catch src/RetroSharp.LanguageServer/RetroSharpLanguageServer.cs RetroSharpLanguageServer.RunAsync 1 a command's or the server's top-level handler reports the failure and ends the command, request or check

@@ -1,0 +1,125 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "name": "cave",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "tilecount": 8,
+ "columns": 8,
+ "image": "cave.png",
+ "imagewidth": 128,
+ "imageheight": 16,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cave-floor"
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cave-door"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Lock"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    },
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Key"
+    },
+    {
+     "name": "collected",
+     "type": "string",
+     "value": "cave-floor"
+    },
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Gem"
+    },
+    {
+     "name": "collected",
+     "type": "string",
+     "value": "cave-floor"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Pot"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,192 @@
+import RetroSharp.Portable2D;
+
+static class Level
+{
+    const i16 Width = 40;
+    const i16 StreamY = 10;
+    const i16 Height = 2;
+    // The tile flag of the ground row.
+    const i16 Solid = 1;
+}
+
+SceneAsset ActorWorld = Scene.Load("assets/actors.tmj");
+SpriteAsset ActorMarker = Sprite.Asset("assets/actor.png");
+AnimationClip ActorWalk = Animation.Clip(0, 16);
+
+// What every kind of the pool does each frame, beside what the pool asks (IActor) and the box the
+// tile checks read.
+interface IEnemy : IActor, IHitBox
+{
+    // One step of its own behavior.
+    void Step();
+
+    // What the tile checks found after its step: whether its box overlaps a solid tile, and the top
+    // of the highest solid row in the 12 lines from 4 above its box, or -1 when there is none. It
+    // stands with its top there.
+    void Settle(bool solid, i16 groundTop);
+}
+
+// Walks right 1 px a step.
+class Crawler : IEnemy
+{
+    i16 x;
+    i16 y;
+    bool live;
+    // 1 while its box overlaps a solid tile.
+    u8 state;
+    // Its walk clock, which picks the frame of ActorWalk.
+    u8 animTick;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 8;
+    pure i16 HitHeight() => 8;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        live = true;
+    }
+
+    void Step()
+    {
+        x += 1;
+        animTick += 1;
+    }
+
+    void Settle(bool solid, i16 groundTop)
+    {
+        state = solid ? 1 : 0;
+        if (groundTop >= 0) { y = groundTop; }
+    }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(ActorMarker, screenX, screenY, Animation.Frame(ActorWalk, animTick)); }
+}
+
+// Flies down 1 px a step.
+class Bat : IEnemy
+{
+    i16 x;
+    i16 y;
+    bool live;
+    u8 state;
+    u8 animTick;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 8;
+    pure i16 HitHeight() => 8;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        live = true;
+    }
+
+    void Step()
+    {
+        y += 1;
+        animTick += 1;
+    }
+
+    void Settle(bool solid, i16 groundTop)
+    {
+        state = solid ? 1 : 0;
+        if (groundTop >= 0) { y = groundTop; }
+    }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(ActorMarker, screenX, screenY, Animation.Frame(ActorWalk, animTick)); }
+}
+
+// Paces 1 px a step the way it faces and turns round on every 24th step.
+class Drake : IEnemy
+{
+    i16 x;
+    i16 y;
+    bool live;
+    u8 state;
+    // Steps since its last turn.
+    u8 timer;
+    // 0 walking right, 1 walking left.
+    u8 facing;
+    u8 animTick;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 8;
+    pure i16 HitHeight() => 8;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        live = true;
+    }
+
+    void Step()
+    {
+        if (facing == 0) { x += 1; }
+        else { x -= 1; }
+        timer += 1;
+        if (timer == 24)
+        {
+            timer = 0;
+            facing ^= 1;
+        }
+
+        animTick += 1;
+    }
+
+    void Settle(bool solid, i16 groundTop)
+    {
+        state = solid ? 1 : 0;
+        if (groundTop >= 0) { y = groundTop; }
+    }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(ActorMarker, screenX, screenY, Animation.Frame(ActorWalk, animTick)); }
+}
+
+union Enemy(Crawler, Bat, Drake) : IEnemy;
+
+void Main()
+{
+    Video.Init();
+    Camera.Init(Level.Width, Level.StreamY, Level.Height);
+
+    ActorSlots<Enemy, 2> enemies;
+    i16 cameraX = 0;
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        Camera.SetPosition(cameraX, 0);
+        Camera.Apply();
+        enemies.SpawnLayer(ActorWorld, "actors", cameraX, 0);
+        for (u8 slot in 0..countof(enemies.slots))
+        {
+            if (enemies.slots[slot].IsActive())
+            {
+                enemies.slots[slot].Step();
+                i16 left = enemies.slots[slot].HitLeft();
+                i16 top = enemies.slots[slot].HitTop();
+                bool solid = Scene.AabbTiles(left, top, 8, 8, Level.Solid);
+                i16 groundTop = Scene.AabbHitTop(left, top - 4, 8, 12, Level.Solid);
+                enemies.slots[slot].Settle(solid, groundTop);
+            }
+        }
+
+        enemies.Draw(cameraX, 0);
+    }
+}

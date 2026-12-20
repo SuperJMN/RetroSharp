@@ -1,0 +1,47 @@
+import RetroSharp.Portable2D;
+
+// The last camera Y that keeps the screen inside the 40 rows: 18 visible rows on Game Boy, 24 on
+// Master System.
+inline pure [target("gb")] u8 MaxCameraY() => 176;
+
+inline pure [target("sms")] u8 MaxCameraY() => 128;
+
+void Main()
+{
+    Video.Init();
+
+    Scene.Load("assets/maps/tall.tmj");
+
+    u8 cameraY = 0;
+    u8 direction = 1;
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        Camera.SetY(cameraY);
+        Camera.Apply();
+
+        if (direction == 1)
+        {
+            if (cameraY < MaxCameraY())
+            {
+                cameraY += 1;
+            }
+            else
+            {
+                direction = 0;
+            }
+        }
+        else
+        {
+            if (cameraY > 0)
+            {
+                cameraY -= 1;
+            }
+            else
+            {
+                direction = 1;
+            }
+        }
+    }
+}

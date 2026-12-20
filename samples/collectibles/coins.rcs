@@ -1,0 +1,82 @@
+import RetroSharp.Portable2D;
+
+// Coins in a level wider than the screen. In Tiled, the coin tile of coins.tsj names its kind with a
+// 'kind' property, Coin, and the tile it leaves behind with a 'collected' property, the 'name' of the
+// sky tile. Scene.Collect takes the coins the runner's box covers: each stays collected while the
+// camera scrolls away and back, and they all come back when the level is activated again.
+
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+
+SceneAsset Level = Scene.Load("assets/maps/level.tmj");
+
+enum TileKind { None, Coin }
+
+static class Track
+{
+    // The runner walks along the ground of the 512 px level.
+    const i16 FirstX = 16;
+    const i16 LastX = 480;
+    const i16 GroundY = 112;
+    const i16 Walk = 2;
+}
+
+class Runner : ICameraTarget
+{
+    i16 x;
+    i16 y;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    pure i16 Width() => 16;
+    pure i16 Height() => 16;
+}
+
+class CoinsGame : IGame
+{
+    Runner runner;
+
+    // The coins collected since the level was last activated.
+    u8 coins;
+
+    void Start()
+    {
+        runner.x = Track.FirstX;
+        runner.y = Track.GroundY;
+        Camera.Follow(runner);
+    }
+
+    void Update()
+    {
+        if (Input.IsDown(Button.Right) && runner.x < Track.LastX)
+        {
+            runner.x += Track.Walk;
+        }
+
+        if (Input.IsDown(Button.Left) && runner.x > Track.FirstX)
+        {
+            runner.x -= Track.Walk;
+        }
+
+        coins += Scene.Collect(runner.x, runner.y, 16, 16, TileKind.Coin);
+
+        // A starts the level again: every coin is back.
+        if (Input.WasPressed(Button.A))
+        {
+            coins = 0;
+            runner.x = Track.FirstX;
+            Scene.Activate(Level);
+        }
+    }
+
+    void Draw()
+    {
+        Sprite.DrawWorld(Hero, runner.x, runner.y, 0);
+    }
+}
+
+void Main()
+{
+    CoinsGame game;
+    Game.Run(ref game);
+}

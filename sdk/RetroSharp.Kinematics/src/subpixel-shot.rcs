@@ -1,0 +1,44 @@
+// Fixed-point flight for an 8-pixel-tall projectile, the Frost Arena shot: whole-pixel horizontal speed and
+// a vertical speed in sixteenths of a pixel under constant gravity. Fixed storage, no allocation and no tile
+// queries; the caller owns activation, lifetime, targets, damage and effects.
+class SubpixelShot8
+{
+    // World X of the shot's left edge, in pixels.
+    i16 x;
+    // World Y of the shot's top edge, in pixels; its bottom is at y + 8.
+    i16 y;
+    // Vertical sixteenths of a pixel not yet moved; initialize it within 0..15 before stepping.
+    i16 verticalSubpixel;
+    // Horizontal speed in whole pixels per frame; positive is right.
+    i8 velocityX;
+    // Vertical speed in sixteenths of a pixel per frame; negative rises, positive falls.
+    i8 velocitySubpixelY;
+
+    // Flies one frame: moves X by velocityX, moves Y by the whole pixels in verticalSubpixel +
+    // velocitySubpixelY keeping the rest in 0..15, then adds gravity sixteenths of a pixel per frame to the
+    // vertical speed (Frost Arena passes 1). There is no terminal speed: the caller's lifetime must end the
+    // flight before velocitySubpixelY overflows its signed byte.
+    void Step(i8 gravity)
+    {
+        x += velocityX;
+        verticalSubpixel += velocitySubpixelY;
+        while (verticalSubpixel < 0)
+        {
+            y--;
+            verticalSubpixel += 16;
+        }
+        while (verticalSubpixel >= 16)
+        {
+            y++;
+            verticalSubpixel -= 16;
+        }
+        velocitySubpixelY += gravity;
+    }
+
+    // True when a falling or level shot crossed a tile top this frame: top is a valid world Y (not the -1 of
+    // a missed query), previousBottom (world Y of the bottom before Step) is at or above it and the current
+    // bottom, y + 8, at or below it. The caller supplies top from its own tile query.
+    pure bool CrossedFloor(i16 previousBottom, i16 top) =>
+        velocitySubpixelY >= 0 && top >= 0 &&
+        previousBottom <= top && y + 8 >= top;
+}

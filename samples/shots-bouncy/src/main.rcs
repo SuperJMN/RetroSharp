@@ -1,0 +1,227 @@
+import RetroSharp.Portable2D;
+
+// Focused sample: same 2-shot cap as shots-simple, but with bouncing shots. Each
+// shot falls under gravity and bounces off a solid floor while it travels right. A
+// fixed-cadence timer stands in for a player mashing the B (fire) button, and the
+// two-slot pool proves that only two bouncing shots are ever live at once no matter
+// how fast the button is pressed.
+
+SpriteAsset PlayerArt = Sprite.Asset("assets/sprites/player.png");
+SpriteAsset ShotArt = Sprite.Asset("assets/sprites/shot.png");
+
+static class Level
+{
+    // 32 columns: the floor runs under the whole 256-pixel screen of NES and Master System.
+    const i16 Width = 32;
+    const i16 StreamY = 0;
+    const i16 Height = 18;
+}
+
+static class Player
+{
+    const u8 X = 16;
+    const u8 Y = 120;
+    const u8 ShotX = 32;
+    const u8 ShotY = 96;
+}
+
+static class Fire
+{
+    // Simulated B press cadence, in frames. Well below a shot's time on screen,
+    // so without a cap the screen would fill up with shots.
+    const u8 Interval = 12;
+}
+
+static class Flight
+{
+    // Pixels a shot moves right each frame.
+    const i16 Speed = 2;
+
+    // The upward speed a bounce gives a shot; gravity then adds 1 px per frame of downward speed.
+    const i8 BounceSpeed = 6;
+
+    // How far past the left or right edge of the screen a shot keeps flying before it frees its
+    // slot: 16 px on the 160-pixel-wide Game Boy screen, and none on the 256-pixel-wide NES and
+    // Master System screens, where a shot that has left frees its slot at once.
+    const i16 MarginX = Viewport.Width < 256 ? 16 : 0;
+
+    // How far past the top or bottom edge of the screen a shot keeps flying before it frees its slot.
+    const i16 MarginY = 16;
+
+    // A shot's box, which bounces off the floor.
+    const i16 Size = 8;
+}
+
+// A shot that flies right, falls under gravity and bounces off the floor.
+class Shot : IActor
+{
+    bool active;
+    i16 x;
+    i16 y;
+    // Vertical speed in pixels per frame; negative rises.
+    i8 vy;
+
+    pure bool IsActive() => active;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    // Whether the shot lies within Flight.MarginY pixels above or below the screen; the pool's
+    // InWindow asks the same of X, with Flight.MarginX.
+    inline pure bool InRows(i16 cameraY) =>
+        y >= cameraY - Flight.MarginY && y <= cameraY + Viewport.Height + Flight.MarginY;
+
+    inline void Fire(i16 fromX, i16 fromY)
+    {
+        active = true;
+        x = fromX;
+        y = fromY;
+        vy = 0;
+    }
+
+    // Moves one frame, then bounces up if the moved box overlaps the floor.
+    inline void Step()
+    {
+        x += Flight.Speed;
+        y += vy;
+        vy += 1;
+        if (Scene.AabbTiles(x, y, Flight.Size, Flight.Size, CollisionFlag.Solid))
+        {
+            vy = -Flight.BounceSpeed;
+        }
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(ShotArt, screenX, screenY, 0);
+    }
+}
+
+void SetupVideo()
+{
+    Video.Init();
+    Palette.Background(0, 0, 1, 2, 3);
+    Palette.Sprite(0, 0, 1, 2, 3);
+}
+
+// A solid floor along the bottom two rows: the tile ids draw a visible floor and
+// the matching Scene.Flags mark those cells Solid (CollisionFlag.Solid) so shots can bounce off it.
+void DefineWorld()
+{
+    Scene.Column(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(23, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(31, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+
+    Scene.Flags(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(23, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(31, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Map(Level.Width, Level.StreamY, Level.Height);
+}
+
+void Main()
+{
+    SetupVideo();
+    DefineWorld();
+
+    ActorSlots<Shot, 2> shots;
+    u8 fireTick = 0;
+
+    while (true)
+    {
+        // Present the frame simulated last tick.
+        Video.WaitVBlank();
+        Camera.Apply();
+        // The camera rests where it starts: at the scene's corner, or above a scene shorter than the screen, which shows
+        // centred on the Master System.
+        i16 cameraX = Camera.X();
+        i16 cameraY = Camera.Y();
+        Sprite.DrawWorld(PlayerArt, Player.X, Player.Y, 0, false, 0);
+        shots.Draw(cameraX, cameraY);
+
+        // Simulate a player pressing B on a fixed cadence. A press while both shots fly is
+        // dropped.
+        fireTick += 1;
+        if (fireTick == Fire.Interval)
+        {
+            fireTick = 0;
+            i8 free = shots.FreeSlot();
+            if (free >= 0)
+            {
+                shots.slots[free].Fire(Player.ShotX, Player.ShotY);
+            }
+        }
+
+        // A shot that left the screen last frame frees its slot; the others fly on.
+        for (u8 slot in 0..countof(shots.slots))
+        {
+            if (shots.slots[slot].IsActive())
+            {
+                if (shots.InWindow(slot, cameraX, Flight.MarginX) && shots.slots[slot].InRows(cameraY))
+                {
+                    shots.slots[slot].Step();
+                }
+                else
+                {
+                    shots.Retire(slot);
+                }
+            }
+        }
+    }
+}

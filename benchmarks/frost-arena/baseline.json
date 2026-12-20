@@ -1,0 +1,25 @@
+{
+  "description": "Mean and heaviest step work of the frozen frost-arena copy on each target, played with script.json, in the target's own cycles. They are upper bounds within the tolerance of benchmarks/manifest.json, not exact values: lower them when a change makes the copy cheaper on purpose, with `python3 tools/perf/frame_budget.py --benchmarks frost-arena --write-baseline`.",
+  "targets": {
+    "gb": {
+      "unit": "t-cycles",
+      "meanCycles": 41145.5,
+      "maxCycles": 54296
+    },
+    "gg": {
+      "unit": "t-states",
+      "meanCycles": 36830.9,
+      "maxCycles": 49033
+    },
+    "nes": {
+      "unit": "cpu-cycles",
+      "meanCycles": 15276.6,
+      "maxCycles": 18285
+    },
+    "sms": {
+      "unit": "t-states",
+      "meanCycles": 37824.7,
+      "maxCycles": 53482
+    }
+  }
+}

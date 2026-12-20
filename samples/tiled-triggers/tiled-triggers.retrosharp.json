@@ -1,0 +1,11 @@
+{
+  "targets": ["gb", "nes", "sms", "gg"],
+  "outputs": {
+    "gb": "bin/tiled-triggers.gb",
+    "nes": "bin/tiled-triggers.nes",
+    "sms": "bin/tiled-triggers.sms",
+    "gg": "bin/tiled-triggers.gg"
+  },
+  "libraries": ["RetroSharp.Portable2D"],
+  "sources": ["src/main.rcs"]
+}

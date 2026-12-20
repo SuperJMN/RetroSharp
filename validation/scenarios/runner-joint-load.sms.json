@@ -1,0 +1,57 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "runner-joint-load-sms-functional",
+  "sampleId": "runner",
+  "target": "sms",
+  "warmUpFrames": 320,
+  "observationFrames": 360,
+  "inputs": [
+    {
+      "id": "run-through-streaming",
+      "startFrame": 321,
+      "durationFrames": 360,
+      "buttons": [
+        "right",
+        "b"
+      ],
+      "responseSignal": "playerX"
+    },
+    {
+      "id": "jump-sfx",
+      "startFrame": 340,
+      "durationFrames": 6,
+      "buttons": [
+        "a"
+      ],
+      "responseSignal": "playerY"
+    }
+  ],
+  "checkpoints": [],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": true,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": true,
+    "safeVideoWrites": true,
+    "audioProgress": false
+  },
+  "audio": {
+    "serviceExpectedByDefault": true,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank, where the managed loop applies the camera, streams the edge column it brings into view and uploads the SAT shadow before the active display starts. The loop then draws, serves the music and updates the game, running into the top of the picture, so each frame is observed at line 200, once the loop is back waiting for the next frame; the test also requires that on every observed frame. minimumGameplayTickRatio=0.95 with maximumConsecutiveMissedGameplayTicks=1: the Master System runs one loop per frame here, so the cadence floor is binding, unlike the Game Boy's catch-up ratio of 0, and a single boundary phase is the most a frame may lag. maximumUnplannedAudioGapFrames=0 and maximumAudioDriftTicks=1: the music is served inside every loop and each loop ends before the observation line, so a frame without a service, or more than one tick of drift over the window, is an audible gap or a doubled tempo. maximumInputToStateFrames=6 is the runner's 4.4 horizontal acceleration reaching its first pixel, as on the Game Boy; maximumRequestToResidentFrames=2 and maximumRequestToVisibleFrames=2 keep the Game Boy rung's ceiling.",
+    "productionTraceRationale": "The frozen runner workload (benchmarks/runner), built for the Master System from the same project as for the other targets, starts the theme while idle, then holds RIGHT+B through camera streaming and collision while A starts the jump SFX. Every frame of the observation window checks the background the follow camera shows against stage1.tmx, Pilot's and the crawlers' sprites against their art where the loop that drew them left them, bank restoration at each frame wait, and the timing of VRAM, CRAM and VDP register writes. It pins no game state: the sprite oracle follows the state the copy holds."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumInputToStateFrames": 6,
+    "maximumRequestToResidentFrames": 2,
+    "maximumRequestToVisibleFrames": 2,
+    "maximumUnplannedAudioGapFrames": 0,
+    "maximumAudioDriftTicks": 1
+  }
+}

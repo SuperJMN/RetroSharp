@@ -1,0 +1,13 @@
+{
+  "import": "RetroSharp.AI",
+  "rootNamespace": "RetroSharp.AI",
+  "sourceRoot": "src",
+  "namespaceMode": "physical",
+  "targets": [ "gb", "nes", "sms", "gg" ],
+  "sources": [
+    "src/ai.rcs",
+    "src/scroll.rcs",
+    "src/dialogue.rcs",
+    "src/bark.rcs"
+  ]
+}

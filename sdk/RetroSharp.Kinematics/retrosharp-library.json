@@ -1,0 +1,26 @@
+{
+  "import": "RetroSharp.Kinematics",
+  "rootNamespace": "RetroSharp.Kinematics",
+  "sourceRoot": "src",
+  "namespaceMode": "physical",
+  "targets": [
+    "gb",
+    "nes",
+    "sms",
+    "gg"
+  ],
+  "sources": [
+    "src/kinematics.rcs",
+    "src/horizontal.rcs",
+    "src/platformer-rules.rcs",
+    "src/vertical.rcs",
+    "src/respawn-motion.rcs",
+    "src/support-rules.rcs",
+    "src/discrete-motion.rcs",
+    "src/pixel-arc.rcs",
+    "src/subpixel-shot.rcs",
+    "src/enemy-motion.rcs",
+    "src/cadence.rcs",
+    "src/tile-pieces.rcs"
+  ]
+}

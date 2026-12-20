@@ -1,0 +1,40 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "shots-bouncy-nes-functional",
+  "sampleId": "shots-bouncy",
+  "target": "nes",
+  "warmUpFrames": 20,
+  "observationFrames": 240,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "pool-contract",
+      "frame": 260,
+      "expectedSignals": {
+        "poolCapacity": 2
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": false,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "An NTSC NES frame publishes retained OAM at Video.WaitVBlank() before this sample runs shots.Draw() and then fires into a free slot. A shot fired after Draw cannot enter shadow OAM until the following Draw and is legally published at the next VBlank, so the retained-OAM contract allows two sampled frames without reordering Draw and firing.",
+    "productionTraceRationale": "The exact NES bouncing-shot ROM preserves the two-slot cap, dropped presses, floor-contact reversals, and retained-OAM visibility. GCP-2.1 records the two-frame draw-before-fire phase contract so target addressing optimizations do not depend on accidental slower timing."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumSpawnToVisibleFrames": 2
+  }
+}

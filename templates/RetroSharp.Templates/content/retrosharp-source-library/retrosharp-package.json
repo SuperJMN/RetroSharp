@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "packageId": "AcmeSource",
+  "version": "1.0.0",
+  "kind": "source-library",
+  "libraryManifest": "retrosharp/retrosharp-library.json"
+}

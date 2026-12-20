@@ -1,0 +1,579 @@
+SpriteAsset ShipThrustHigh = Sprite.Asset("assets/ship1.png");
+SpriteAsset ShipThrustLow = Sprite.Asset("assets/ship2.png");
+SpriteAsset EnemyShip = Sprite.Asset("assets/enemy.png");
+SpriteAsset BlastBurst = Sprite.Asset("assets/boom1.png");
+SpriteAsset BlastDebris = Sprite.Asset("assets/boom2.png");
+SpriteAsset BlastSparks = Sprite.Asset("assets/boom3.png");
+SpriteAsset LaserBolt = Sprite.Asset("assets/laser.png");
+FontAsset Ui = Font.Asset("assets/font.png", "0123456789SCOREHIGAMV");
+
+class Bolt : IActor, IHitBox
+{
+    bool active;
+    Pixel x;
+    Pixel y;
+
+    pure bool IsActive() => active;
+    pure Pixel X() => x;
+    pure Pixel Y() => y;
+
+    // A bolt is hit by the box its art fills, from where it draws.
+    pure Pixel HitLeft() => x;
+    pure Pixel HitTop() => y;
+    pure Pixel HitWidth() => Laser.Width;
+    pure Pixel HitHeight() => Laser.Height;
+
+    inline void Fire(Pixel fromX, Pixel fromY)
+    {
+        active = true;
+        x = fromX;
+        y = fromY;
+    }
+
+    void Draw(Pixel screenX, Pixel screenY)
+    {
+        Sprite.Draw(LaserBolt, screenX, screenY, 0);
+    }
+}
+
+// Three frames of a ship blowing up where it was hit, each held for a few ticks.
+class Explosion : IActor
+{
+    bool active;
+    u8 frame;
+    u8 ticks;
+    Pixel x;
+    Pixel y;
+
+    pure bool IsActive() => active;
+    pure Pixel X() => x;
+    pure Pixel Y() => y;
+
+    // Centres the blast on a ship whose hit box starts at shipX, shipY.
+    inline void Start(Pixel shipX, Pixel shipY)
+    {
+        active = true;
+        frame = 0;
+        ticks = 0;
+        x = shipX + Blast.OffsetX;
+        y = shipY + Blast.OffsetY;
+    }
+
+    inline void Advance()
+    {
+        if (active)
+        {
+            ticks++;
+            if (ticks == Blast.FrameTicks)
+            {
+                ticks = 0;
+                frame++;
+                if (frame == Blast.Frames)
+                {
+                    active = false;
+                }
+            }
+        }
+    }
+
+    void Draw(Pixel screenX, Pixel screenY)
+    {
+        switch (frame)
+        {
+            case 0 { Sprite.Draw(BlastBurst, screenX, screenY, 0); }
+            case 1 { Sprite.Draw(BlastDebris, screenX, screenY, 0); }
+            default { Sprite.Draw(BlastSparks, screenX, screenY, 0); }
+        }
+    }
+}
+
+class ShipGame
+{
+    Random rng;
+    u8 frame;
+
+    Pixel playerX;
+    Pixel playerY;
+    bool playerAlive;
+    bool playerRising;
+    bool invincible;
+    u8 invincibleTicks;
+    u8 lives;
+    // The player's and the enemy's shot and blast, one slot each (ShipSlot).
+    ActorSlots<Bolt, 2> bolts;
+    ActorSlots<Explosion, 2> blasts;
+
+    Pixel enemyX;
+    Pixel enemyY;
+    Pixel enemyStep;
+    Pixel patrolStep;
+    EnemyState enemyState;
+    bool enemyAlive;
+    u8 diveDelay;
+    u8 enemyCooldown;
+
+    u16 scoreHundreds;
+    u16 highHundreds;
+    u16 nextLifeHundreds;
+    u8 streak;
+    u8 multiplier;
+    u8 comboTicks;
+
+    void Start()
+    {
+        rng.Seed(0x5417);
+        playerX = Player.StartX;
+        playerY = Player.HomeY;
+        playerAlive = true;
+        lives = Player.StartLives;
+        patrolStep = Enemy.PatrolSpeed;
+        enemyCooldown = Laser.EnemyCooldown;
+        highHundreds = Score.StartHighHundreds;
+        nextLifeHundreds = Score.ExtraLifeHundreds;
+        multiplier = 1;
+        SpawnEnemy();
+        ShowLabels();
+        ShowScore();
+        ShowHigh();
+    }
+
+    // The HUD's two rows, 9 cells each: the score, then the high score, or GAME OVER once the last ship is gone. A row
+    // shows at most 8 glyphs, the 8 a sprite HUD's line shows: a number has 6 digits, its first cell is blank.
+    void ShowLabels()
+    {
+        Hud.Print(Ui, Look.HudColumn, 0, "SC");
+        Hud.Print(Ui, Look.HudColumn, 1, "HI");
+    }
+
+    // A number prints when it changes, after its label, in at most the 8 cells the NES writes in a frame.
+    void ShowScore()
+    {
+        Hud.Print(Ui, Look.NumberColumn, 0, $"{scoreHundreds,5:D4}00");
+    }
+
+    // With its label, it covers every cell of GAME OVER.
+    void ShowHigh()
+    {
+        Hud.Print(Ui, Look.NumberColumn, 1, $"{highHundreds,5:D4}00");
+    }
+
+    // A new enemy dives in from above the screen at a random column.
+    void SpawnEnemy()
+    {
+        enemyX = Enemy.MinX + rng.Next(Enemy.EntryColumns);
+        enemyY = Enemy.EntryY;
+        enemyState = EnemyState.Dive;
+        enemyAlive = true;
+        diveDelay = 0;
+    }
+
+    void Update()
+    {
+        frame++;
+
+        if (!playerAlive && !blasts.slots[ShipSlot.Player].active && Input.IsDown(Button.A))
+        {
+            Deploy();
+        }
+
+        if (invincible)
+        {
+            invincibleTicks--;
+            if (invincibleTicks == 0)
+            {
+                invincible = false;
+            }
+        }
+
+        if (comboTicks > 0)
+        {
+            comboTicks--;
+        }
+        else
+        {
+            BreakCombo();
+        }
+
+        MovePlayer();
+        MoveShot();
+        MoveEnemy();
+        EnemyShoots();
+        MoveEnemyShot();
+        ShotHitsEnemy();
+
+        ref Explosion enemyBlast = ref blasts.slots[ShipSlot.Enemy];
+        enemyBlast.Advance();
+        if (!enemyAlive && !enemyBlast.active)
+        {
+            SpawnEnemy();
+        }
+
+        ref Explosion playerBlast = ref blasts.slots[ShipSlot.Player];
+        bool exploding = playerBlast.active;
+        playerBlast.Advance();
+        // The last ship's blast ends the game: its laser, still flying, goes with it, so no kill changes the score, the
+        // high score's row or the ships left until A starts a new game.
+        if (exploding && !playerBlast.active && lives == 0)
+        {
+            bolts.slots[ShipSlot.Player].active = false;
+            Hud.Print(Ui, Look.HudColumn, 1, "GAME");
+            Hud.Print(Ui, Look.HudColumn + 4, 1, " OVER");
+        }
+
+        EnemyShotHitsPlayer();
+        ShipsCollide();
+    }
+
+    // A new ship flies in from below, invincible for a while; after the last one, the game restarts.
+    void Deploy()
+    {
+        rng.Mix(frame);
+        if (lives == 0)
+        {
+            lives = Player.StartLives;
+            scoreHundreds = 0;
+            nextLifeHundreds = Score.ExtraLifeHundreds;
+            ShowLabels();
+            ShowScore();
+            ShowHigh();
+        }
+
+        invincibleTicks = Player.InvincibleTicks;
+        invincible = true;
+        playerRising = true;
+        playerAlive = true;
+        playerX = Player.StartX;
+        playerY = Player.EntryY;
+    }
+
+    void MovePlayer()
+    {
+        if (playerAlive)
+        {
+            if (Input.IsDown(Button.Left))
+            {
+                playerX -= Player.Speed;
+            }
+
+            if (Input.IsDown(Button.Right))
+            {
+                playerX += Player.Speed;
+            }
+        }
+
+        if (playerX < Player.MinX)
+        {
+            playerX = Player.MinX;
+        }
+
+        if (playerX > Player.MaxX)
+        {
+            playerX = Player.MaxX;
+        }
+
+        if (playerRising)
+        {
+            playerY -= Player.RiseSpeed;
+            if (playerY <= Player.HomeY)
+            {
+                playerY = Player.HomeY;
+                playerRising = false;
+            }
+        }
+    }
+
+    // One shot on screen at a time; a shot that misses breaks the combo.
+    void MoveShot()
+    {
+        ref Bolt shot = ref bolts.slots[ShipSlot.Player];
+        if (playerAlive && !shot.active && Input.IsDown(Button.A))
+        {
+            shot.Fire(playerX + Laser.PlayerMuzzleX, playerY + Laser.PlayerMuzzleY);
+        }
+
+        if (shot.active)
+        {
+            shot.y -= Laser.Speed;
+            if (shot.y < 0)
+            {
+                shot.active = false;
+                BreakCombo();
+            }
+        }
+    }
+
+    // The enemy patrols the top until it lines up with the player, then dives through the bottom
+    // of the screen, steering toward the player, or away from an invincible one, and wraps back
+    // to the top to patrol again.
+    void MoveEnemy()
+    {
+        if (!enemyAlive)
+        {
+            return;
+        }
+
+        if (enemyState == EnemyState.Patrol)
+        {
+            enemyX += patrolStep;
+            if (enemyX <= Enemy.MinX)
+            {
+                enemyX = Enemy.MinX;
+                patrolStep = Enemy.PatrolSpeed;
+            }
+
+            if (enemyX >= Enemy.MaxX)
+            {
+                enemyX = Enemy.MaxX;
+                patrolStep = -Enemy.PatrolSpeed;
+            }
+
+            if (playerAlive && diveDelay == 0 && enemyX < playerX + Player.Width && enemyX + Enemy.Width > playerX)
+            {
+                diveDelay = Enemy.DiveDelay;
+            }
+
+            if (diveDelay > 0)
+            {
+                diveDelay--;
+                if (diveDelay == 0)
+                {
+                    enemyState = EnemyState.Dive;
+                }
+            }
+
+            return;
+        }
+
+        enemyY += Enemy.DiveSpeed;
+
+        if (playerAlive && !invincible)
+        {
+            if (playerX > enemyX + Enemy.ChaseSlack)
+            {
+                enemyStep = Enemy.ChaseSpeed;
+            }
+            else if (playerX < enemyX - Enemy.ChaseSlack)
+            {
+                enemyStep = -Enemy.ChaseSpeed;
+            }
+            else
+            {
+                enemyStep = 0;
+            }
+        }
+        else if (invincible)
+        {
+            if (playerX < enemyX)
+            {
+                enemyStep = Enemy.FleeSpeed;
+            }
+            else if (playerX > enemyX)
+            {
+                enemyStep = -Enemy.FleeSpeed;
+            }
+        }
+
+        enemyX += enemyStep;
+        if (enemyX <= Enemy.MinX)
+        {
+            enemyX = Enemy.MinX;
+            enemyStep = -enemyStep;
+        }
+
+        if (enemyX >= Enemy.MaxX)
+        {
+            enemyX = Enemy.MaxX;
+            enemyStep = -enemyStep;
+        }
+
+        if (enemyY > Field.Bottom)
+        {
+            enemyY = Enemy.EntryY;
+        }
+
+        if (enemyY >= Enemy.PatrolY && enemyY < Enemy.PatrolY + Enemy.DiveSpeed)
+        {
+            enemyY = Enemy.PatrolY;
+            enemyState = EnemyState.Patrol;
+            diveDelay = 0;
+        }
+    }
+
+    void EnemyShoots()
+    {
+        if (enemyAlive && !bolts.slots[ShipSlot.Enemy].active && playerAlive && !invincible && enemyCooldown == 0)
+        {
+            bolts.slots[ShipSlot.Enemy].Fire(enemyX + Laser.EnemyMuzzleX, enemyY + Laser.EnemyMuzzleY);
+        }
+
+        if (enemyCooldown > 0)
+        {
+            enemyCooldown--;
+        }
+    }
+
+    void MoveEnemyShot()
+    {
+        ref Bolt shot = ref bolts.slots[ShipSlot.Enemy];
+        if (shot.active)
+        {
+            shot.y += Laser.EnemySpeed;
+            if (shot.y > Field.Bottom)
+            {
+                shot.active = false;
+                enemyCooldown = Laser.EnemyCooldown;
+            }
+        }
+    }
+
+    void ShotHitsEnemy()
+    {
+        if (Contact.SlotTouchesBox(bolts, ShipSlot.Player, enemyX, enemyY + Enemy.HitTop, Enemy.Width, Enemy.HitHeight) && enemyAlive)
+        {
+            bolts.slots[ShipSlot.Player].active = false;
+            DestroyEnemy();
+
+            if (streak < Score.MaxStreak)
+            {
+                streak++;
+            }
+
+            comboTicks = Score.ComboTicks;
+            multiplier = 1 + streak / Score.HitsPerMultiplier;
+            Award();
+        }
+    }
+
+    void EnemyShotHitsPlayer()
+    {
+        if (Contact.SlotTouchesBox(bolts, ShipSlot.Enemy, playerX, playerY, Player.Width, Player.HitHeight) && playerAlive && !invincible)
+        {
+            bolts.slots[ShipSlot.Enemy].active = false;
+            BreakCombo();
+            comboTicks = 0;
+            DestroyPlayer();
+        }
+    }
+
+    // Ramming the enemy destroys both ships, unless the player is invincible.
+    void ShipsCollide()
+    {
+        if (!enemyAlive || !playerAlive)
+        {
+            return;
+        }
+
+        Pixel enemyTop = enemyY + Enemy.HitTop;
+        if (Contact.BoxesOverlap(enemyX, enemyTop, Enemy.Width, Enemy.HitHeight, playerX, playerY, Player.Width, Player.HitHeight))
+        {
+            DestroyEnemy();
+            if (invincible)
+            {
+                Award();
+            }
+            else
+            {
+                DestroyPlayer();
+                BreakCombo();
+            }
+        }
+    }
+
+    void DestroyEnemy()
+    {
+        enemyAlive = false;
+        blasts.slots[ShipSlot.Enemy].Start(enemyX, enemyY + Enemy.HitTop);
+    }
+
+    void DestroyPlayer()
+    {
+        playerAlive = false;
+        blasts.slots[ShipSlot.Player].Start(playerX, playerY);
+        if (lives > 0)
+        {
+            lives--;
+        }
+    }
+
+    void BreakCombo()
+    {
+        streak = 0;
+        multiplier = 1;
+    }
+
+    // Each kill scores 100 times the multiplier; every 5000 points bring an extra ship.
+    void Award()
+    {
+        scoreHundreds += multiplier;
+        if (scoreHundreds > Score.MaxHundreds)
+        {
+            scoreHundreds = Score.MaxHundreds;
+        }
+
+        if (scoreHundreds >= nextLifeHundreds)
+        {
+            if (lives < Player.MaxLives)
+            {
+                lives++;
+            }
+
+            nextLifeHundreds += Score.ExtraLifeHundreds;
+        }
+
+        ShowScore();
+        if (scoreHundreds > highHundreds)
+        {
+            highHundreds = scoreHundreds;
+            ShowHigh();
+        }
+    }
+
+    void Draw()
+    {
+        if (enemyAlive)
+        {
+            Sprite.Draw(EnemyShip, enemyX, enemyY, 0);
+        }
+
+        blasts.Draw(0, 0);
+
+        bool thrustHigh = (frame & Look.BlinkBit) != 0;
+        if (playerAlive && (!invincible || thrustHigh))
+        {
+            if (thrustHigh)
+            {
+                Sprite.Draw(ShipThrustHigh, playerX, playerY, 0);
+            }
+            else
+            {
+                Sprite.Draw(ShipThrustLow, playerX, playerY, 0);
+            }
+        }
+
+        bolts.Draw(0, 0);
+    }
+}
+
+void Main()
+{
+    Video.Init();
+    Scene.Strip("assets/bg.png", border: Corridor.Wall, fill: Corridor.Floor);
+    Camera.Init(Corridor.Columns, 0, Corridor.Rows);
+
+    ShipGame game;
+    game.Start();
+
+    // The corridor scrolls down one pixel per frame while the ships fly over it.
+    i16 cameraY = 0;
+    while (true)
+    {
+        Camera.SetPosition(0, cameraY);
+        Video.WaitVBlank();
+        Camera.Apply();
+        game.Draw();
+
+        Input.Poll();
+        game.Update();
+        cameraY -= 1;
+    }
+}

@@ -1,0 +1,16 @@
+{
+  "targets": [
+    "gb",
+    "nes"
+  ],
+  "outputs": {
+    "gb": "bin/world.gb",
+    "nes": "bin/world.nes"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D"
+  ],
+  "sources": [
+    "main.rcs"
+  ]
+}

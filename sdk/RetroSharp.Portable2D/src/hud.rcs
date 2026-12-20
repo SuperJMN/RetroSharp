@@ -1,0 +1,51 @@
+// The HUD: text that stays at the bottom of the screen, in rows the compiler derives from the prints (#3236).
+class Hud
+{
+    // Whether the HUD is drawn with sprites, a compile-time constant of the program and its target (#3375): true on the
+    // Master System and the Game Gear under a camera that scrolls the map, whose background scrolls whole, so the HUD is
+    // sprites there, 8 to a line; false elsewhere. if (Hud.UsesSprites) { ... } else { ... } keeps one arm, and the other
+    // costs no code. The compiler decides it, __rs_hud_sprites, from the program's camera.
+    const bool UsesSprites = __rs_hud_sprites != 0;
+
+    // The HUD's rows, a compile-time constant of the program: the highest row a Hud.Print names, plus one, and 0 in a
+    // program without a HUD. A box that takes the HUD's rows too counts its rows by it on every target:
+    //     Scene.Cover(rows: 6 - Hud.Rows, hud: true);
+    const u8 Rows = __rs_hud_rows;
+
+    // Writes text with font's glyphs from column x of row y of the HUD, 8x8 cells counted from its top-left corner, as
+    // Text.Print writes on the screen: Hud.Print(Ui, 0, 0, "LINES"), Hud.Print(Ui, 6, 0, $"{lines:D3}"). The HUD has as
+    // many rows as the highest row a Hud.Print names, plus one, and sits at the bottom of the screen; a program without
+    // Hud.Print has none. Its row is a constant written at the call, since the HUD's height is fixed at build: print each
+    // row with a call of its own. Its text shows at the next frame boundaries, as a run-time Text.Print's does; the HUD's
+    // rows show whole, the blank background where nothing is printed, from the first frames and again over each scene a
+    // scene activation brings, with what was last printed there.
+    static [resource("RetroSharp.Portable2D.HudPrint")] void Print(i16 font, i16 x, i16 y, [text_sink_args("font", "x", "y")] HudLine text)
+    {
+    }
+}
+
+// The text of a Hud.Print: a Text.Print's (TextLine) from the HUD's row y, the screen's row Viewport.Height / 8 + y, as the HUD
+// starts right below the playfield (#3237).
+[text_sink] class HudLine
+{
+    // The print the HUD's text is written through.
+    TextLine line;
+
+    // Starts the print of font from column x of the HUD's row y.
+    void Begin(i16 font, i16 x, i16 y) { line.Begin(font, x, Viewport.Height / 8 + y); }
+
+    // The print's next cells: constant text.
+    void Text(string text) { line.Text(text); }
+
+    // The print's next cell: an icon, as TextLine writes it.
+    void Value(IconAsset icon) { line.Value(icon); }
+
+    // The print's next N cells: ASCII characters from a fixed u8[N] array, as TextLine writes them (#4211, #4223).
+    void Value<const N>(u8 text[N]) { line.Value(text); }
+
+    // The print's next width cells: an unsigned number, as TextLine writes it.
+    void Unsigned(u16 value, i8 alignment, u8 digits, u8 radix, u8 width) { line.Unsigned(value, alignment, digits, radix, width); }
+
+    // The print's next width cells: a signed number, as TextLine writes it.
+    void Signed(i16 value, i8 alignment, u8 digits, u8 width) { line.Signed(value, alignment, digits, width); }
+}

@@ -1,0 +1,16 @@
+{
+  "description": "emberwick benchmark, by game step: idle for 40 steps, right for 122 and up for 88 to the chest, whose wand opens the dialogue; A closes it, Start opens the bag, Down chooses the wand and Start goes back to the overworld; then down for 66 steps and left and up for 100, pressing B on two steps of every 20 to fire wand bolts. 381 warm-up steps, 60 measured: the diagonal walk from its 26th step on.",
+  "warmupSteps": 381,
+  "measuredSteps": 60,
+  "hold": [
+    { "buttons": ["right"], "from": 40, "to": 161 },
+    { "buttons": ["up"], "from": 162, "to": 249 },
+    { "buttons": ["a"], "from": 254, "to": 255 },
+    { "buttons": ["start"], "from": 260, "to": 261 },
+    { "buttons": ["down"], "from": 270, "to": 271 },
+    { "buttons": ["start"], "from": 276, "to": 277 },
+    { "buttons": ["down"], "from": 290, "to": 355 },
+    { "buttons": ["left", "up"], "from": 356, "to": 455 },
+    { "buttons": ["b"], "start": 356, "every": 20, "from": 16, "to": 17 }
+  ]
+}

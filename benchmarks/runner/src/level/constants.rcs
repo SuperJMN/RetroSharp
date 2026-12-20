@@ -1,0 +1,22 @@
+type Pixel = i16;
+
+static class Player
+{
+    const i16 StartX = 72;
+    const i16 StartY = 273;
+    const i16 FootOffset = 31;
+    const i16 FallResetY = 320;
+}
+
+static class RunAnimation
+{
+    const u8 CycleTicks = 144;
+}
+
+enum CollisionFlag
+{
+    None = 0,
+    Solid = 1,
+    Platform = 4,
+    Landable = 5,
+}

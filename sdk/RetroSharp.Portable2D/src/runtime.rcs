@@ -1,0 +1,101 @@
+// A controller button, as Input.IsDown, Input.WasPressed, Input.WasReleased and Input.HoldTicks read it.
+// The Master System pad has no Select, and its Pause button reads as Start.
+enum Button
+{
+    // The A button.
+    A,
+    // The B button.
+    B,
+    // Select; never held on the Master System, which warns at compile time.
+    Select,
+    // Start; on the Master System, Pause, held for one poll per press.
+    Start,
+    // Right on the directional pad.
+    Right,
+    // Left on the directional pad.
+    Left,
+    // Up on the directional pad.
+    Up,
+    // Down on the directional pad.
+    Down
+}
+
+// Target intrinsic behind Video.WaitVBlank; call that instead.
+[intrinsic("vblank_wait")]
+extern void portable2d_vblank_wait();
+
+// Portable2D operation behind Flash and Glow on a sprite: whether the build shows them in colors of their own, which
+// the program's other sprites leave unused, a constant of the build. Games do not call it.
+[intrinsic("RetroSharp.Portable2D.SpriteEffectPalette")]
+pure extern bool portable2d_sprite_effect_palette();
+
+// Target intrinsic behind Audio.Init; call that instead.
+[intrinsic("RetroSharp.Portable2D.AudioInit")]
+extern void portable2d_audio_init();
+
+// Target intrinsic behind Audio.Update; call that instead.
+[intrinsic("RetroSharp.Portable2D.AudioUpdate")]
+extern void portable2d_audio_update();
+
+// A wrapping byte for sprite effects. Only a draw that can play one needs this clock.
+class __rs_clock
+{
+    // The number of completed video waits, modulo 256.
+    static u8 ticks;
+}
+
+// The sprite effect analyzer supplies the read and increment only for games that use this clock.
+[extension] u8 __rs_clock_Read() { return 0; }
+// Count a completed video wait, excluding camera settlement with the LCD held off.
+[extension] void __rs_clock_Step() { }
+
+// The display: its start-up and the frame boundary every game loop waits on.
+class Video
+{
+    // Starts the screen: it takes the colors the setup loaded as the game's, which fades and sprite effects work from;
+    // the target sets its display up at boot. Call it once at start-up, before the frame loop.
+    static void Init()
+    {
+        __rs_screen.Load();
+    }
+
+    // Waits for the next frame boundary (vertical blank), where the target shows the sprites drawn since
+    // the previous one. Call it once per loop iteration; the work after it belongs to the next frame.
+    static void WaitVBlank()
+    {
+        if (__rs_sprite_palette_effects != 0)
+        {
+            if (portable2d_sprite_effect_asked() != 0) { portable2d_sprite_effect_step(); }
+        }
+
+        // The colors change where a screen effect plays or the sprite effects show in colors of their own.
+        if (__rs_screen_effects != 0 || __rs_sprite_palette_effects != 0 && portable2d_sprite_effect_palette()) { __rs_screen.Repaint(); }
+        __rs_animation_Step();
+        portable2d_vblank_wait();
+        __rs_clock_Step();
+    }
+
+    // Completes the static video setup of a program that draws its screen once with Tilemap.Set and
+    // Tilemap.Fill. Programs with a frame loop call Video.WaitVBlank instead.
+    static void Present()
+    {
+        // Static drawing is installed at boot.
+    }
+}
+
+// The sound hardware that Music and Sfx share.
+class Audio
+{
+    // Initializes the portable audio state. Call it once at start-up, before playing music or effects.
+    static void Init()
+    {
+        portable2d_audio_init();
+    }
+
+    // Advances the music and the current sound effect by one tick; they advance only through it. Call it
+    // once per game tick.
+    static void Update()
+    {
+        portable2d_audio_update();
+    }
+}

@@ -1,0 +1,32 @@
+// The target's hardware work behind Tilemap.SetScroll; games call Tilemap.SetScroll instead.
+[intrinsic("vblank_scroll_set")]
+extern void portable2d_vblank_scroll_set(u8 x, u8 y);
+
+// Cells of the background: a screen drawn once, such as a title or a menu, or the cells of a scene that
+// a game changes. Scrolling games load a scene and change its cells with Scene.SetTile.
+class Tilemap
+{
+    // Sets the tile at column x and row y of the background: static setup with constant arguments, and
+    // with any other a write at the next frame boundary. In a scene with a tileset, tile is the number of
+    // a tile of the scene's tilesets, from 0, as Tiled shows it; without one, the target's own tile. With a
+    // 16x16 or 32x32 tileset, x and y count tiles of that grid and the whole tile shows (#2373).
+    static [resource("tilemap_set")] void Set(i16 x, i16 y, i16 tile)
+    {
+    }
+
+    // Declares a rectangle of the initial background, width columns by height rows from column x and
+    // row y, filled with one tile. Static setup, like Tilemap.Set.
+    static [resource("tilemap_fill")] void Fill(i16 x, i16 y, i16 width, i16 height, i16 tile)
+    {
+    }
+
+    // Sets the raw background scroll to pixel (x, y) for the next frame boundary, published with the
+    // sprites (or safely at once in a program that never waits for a frame). Escape hatch for dynamic
+    // boards drawn with Tilemap.Set without a Scene; scrolling scenes should use Camera instead.
+    // Hardware surfaces differ by target: GB wraps 256x256, SMS/GG wraps 256x224, and NES wraps y mod 240
+    // over a 512 px-wide horizontal nametable pair ($2000 then $2400 under 2-screen vertical mirroring).
+    static void SetScroll(u8 x, u8 y)
+    {
+        portable2d_vblank_scroll_set(x, y);
+    }
+}

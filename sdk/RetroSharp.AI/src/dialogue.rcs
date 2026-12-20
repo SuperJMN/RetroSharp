@@ -1,0 +1,901 @@
+import RetroSharp.Portable2D;
+
+// State of the optional paginated AI dialogue and choice menu overlay.
+enum AIDialogueState
+{
+    // Dialogue box is closed; no cover is owned by AIDialogue.
+    Closed = 0,
+    // Waiting for the AI host to deliver a reply or a local ViewSwap page/menu view.
+    WaitingAI = 1,
+    // Showing a 6-row text page; A goes on to the next page or the menu, or closes after a last page with no phrases; B
+    // closes.
+    ShowingPage = 2,
+    // Showing the menu: up to 3 suggested phrases and ESCRIBIR..., with a movable '>' cursor.
+    ChoosingOption = 3,
+    // Typing on the keyboard over the whole playfield: the D-pad moves, A types, B deletes, A on ENVIAR or Start sends.
+    Typing = 4
+}
+
+// Kind of dialogue request sent from the ROM to the AI host.
+enum AIDialogueRequestKind
+{
+    // No request has been sent yet.
+    None = 0,
+    // Player initiated dialogue via AIDialogue.Open(font, speakerId).
+    Talk = 1,
+    // Player said reqArg characters of said0 and said1: a phrase picked from the menu or text typed on the keyboard.
+    Said = 2,
+    // Player asked with A for the reply's next page (reqArg = 1..pageCount-1) or its choice menu (reqArg = 255).
+    ViewSwap = 3
+}
+
+// Kind of view currently staged in AIDialogueMailbox.row0..row5 by the AI host.
+enum AIDialogueViewKind
+{
+    // Six dialogue text lines rendered without a selection cursor.
+    Page = 0,
+    // Up to three suggested phrases, phrase i in row i and row i + 3, rendered with a '>' cursor prefix and followed by
+    // ESCRIBIR...
+    Menu = 1
+}
+
+// Outcome recorded by the ROM when acknowledging a host-staged proactive dialogue payload.
+enum AIProactiveResult
+{
+    // No proactive payload has been acknowledged yet.
+    None = 0,
+    // Proactive payload opened the dialogue box cleanly.
+    Opened = 1,
+    // Proactive open was refused because Scene.IsCovered() was already active (pause menu, sign, or open box).
+    RejectedBusy = 2,
+    // Pending proactive payload was superseded monotonically by a player Talk open or an arriving reply commit.
+    Superseded = 3
+}
+
+// Discrete UI events returned by AIDialogue.Update so games can trigger optional Sfx.Play without callbacks or hidden cost.
+enum AIDialogueEvent
+{
+    // No transition occurred this frame.
+    None = 0,
+    // Dialogue advanced to a new page, menu view, or host reply.
+    Advanced = 1,
+    // Menu selection cursor moved up or down.
+    CursorMoved = 2,
+    // Player said something: picked a phrase with A or sent the typed text with A on ENVIAR or Start.
+    Said = 3,
+    // Player closed the dialogue cleanly (B on any page, in the menu, or on the keyboard with no text, or A on the last
+    // page of a reply with no phrases).
+    Closed = 4,
+    // Dialogue exited via B cancellation while waiting or because AI.IsConnected() dropped while waiting.
+    Cancelled = 5
+}
+
+// Contiguous single-writer-per-byte (SPSC) mailbox for host-assisted paginated dialogue and choice menus
+// (14 + 8 * Cols bytes: 158 on GB/GG, 246 on SMS, 254 on NES).
+// No RAM byte is mutated by both the ROM and the AI host:
+// - ROM status & requests (state..saidOption, said0, said1): written by ROM; read-only for host.
+// - Host payloads (respSeq..row5): written by host; read-only for ROM.
+struct AIDialogueMailbox
+{
+    // Active AIDialogueState (0=Closed, 1=WaitingAI, 2=ShowingPage, 3=ChoosingOption, 4=Typing).
+    u8 state;
+    // Monotonic wrapping request commit counter incremented last after reqKind, reqArg, and state.
+    u8 reqSeq;
+    // Active AIDialogueRequestKind for reqSeq.
+    u8 reqKind;
+    // Request argument: speakerId (Talk), characters said (Said), or next page / 255 for menu (ViewSwap).
+    u8 reqArg;
+    // Monotonic acknowledgment of the last host respSeq consumed by the ROM.
+    u8 ackRespSeq;
+    // Monotonic acknowledgment of the last host proactiveSeq consumed, refused, or superseded by the ROM.
+    u8 ackProactiveSeq;
+    // Outcome of ackProactiveSeq (AIProactiveResult).
+    u8 proactiveResult;
+    // Which phrase the player picked for a Said request (0..2), or 255 when they typed the text: the host shows the
+    // answer it holds for that phrase, if any, without asking the client.
+    u8 saidOption;
+
+    // Host-written reply sequence echoing the answered reqSeq; written last after viewKind, pageIndex, pageCount, optionCount, and row0..row5.
+    u8 respSeq;
+    // Host-incremented commit counter for a preloaded proactive payload, written last after payload fields.
+    u8 proactiveSeq;
+    // Staged AIDialogueViewKind (0=Page, 1=Menu).
+    u8 viewKind;
+    // Zero-based index of the staged page.
+    u8 pageIndex;
+    // Total pages in the active reply (1..255): whether A shows another page.
+    u8 pageCount;
+    // Number of suggested phrases after the final page (0..3); the menu adds ESCRIBIR... after them.
+    u8 optionCount;
+
+    // Shared display row 0 (ASCII bytes; NUL/0/unmapped bytes render as blank); in the menu view, phrase 0's first Cols
+    // characters.
+    u8 row0[AIDialogue.Cols];
+    // Shared display row 1; in the menu view, phrase 1's first Cols characters.
+    u8 row1[AIDialogue.Cols];
+    // Shared display row 2; in the menu view, phrase 2's first Cols characters.
+    u8 row2[AIDialogue.Cols];
+    // Shared display row 3; in the menu view, the rest of phrase 0.
+    u8 row3[AIDialogue.Cols];
+    // Shared display row 4; in the menu view, the rest of phrase 1.
+    u8 row4[AIDialogue.Cols];
+    // Shared display row 5; in the menu view, the rest of phrase 2.
+    u8 row5[AIDialogue.Cols];
+
+    // What the player said, written by the ROM: the picked phrase, or the typed text's first row.
+    u8 said0[AIDialogue.Cols];
+    // The typed text's second row (blank for a picked phrase).
+    u8 said1[AIDialogue.Cols];
+}
+
+// Internal static storage owned by AIDialogue (14 + 8 * Cols mailbox + 11 + Cols ROM-owned bytes: 187 on GB/GG,
+// 286 on SMS, 295 on NES).
+// Tracked by the RetroSharp.AI plugin only when AIDialogue is reached; dead-stripped to 0 bytes when unused.
+static class __rs_ai_DialogueState
+{
+    // Contiguous SPSC dialogue mailbox observed by the AI host through game.ai.json.
+    static AIDialogueMailbox mailbox;
+    // Active option cursor index (0..2) in ChoosingOption state.
+    static u8 cursor;
+    // Frame counter driving the THINKING... dot animation while WaitingAI and the more-text marker's blink while ShowingPage.
+    static u8 animTick;
+    // Horizontal marquee state for the focused phrase while ChoosingOption.
+    static __rs_ai_TextScroll scroll;
+    // ROM-owned snapshot of the current page index (0..curPageCount-1).
+    static u8 curPage;
+    // ROM-owned snapshot of the current reply's total page count (1..255).
+    static u8 curPageCount;
+    // ROM-owned snapshot of the current reply's option count (0..3).
+    static u8 curOptionCount;
+    // The keyboard's selected key, row * KeyColumns + column: an index into AIDialogue.Keys, or on the send row the
+    // column the cursor came from, where Up goes back.
+    static u8 keyCursor;
+    // Characters typed into said0 and said1 (0..SaidCols).
+    static u8 saidLength;
+    // Frames left in which a box that opened on its own takes no A (AIDialogue.QuietFrames from OpenProactive).
+    static u8 quiet;
+    // A row as printed: a keyboard row, each key after its cursor cell and '>' on the selected key, or a phrase's
+    // OptionCols characters and the cell after them.
+    static u8 line[AIDialogue.Cols];
+}
+
+// Paginated 6-row AI dialogue box and choice menu over Portable2D (Scene.Cover(rows, hud: true) + Text.Print). The box
+// takes the HUD's rows too, so it shows TextRows rows on every target, the HUD's included, and the HUD shows again,
+// with what Hud.Print last wrote on it, when the box closes (#4284). Every row is text: no footer (#4268). Pages only go
+// forward: A shows the next page, then the menu when the reply suggests phrases, or else closes the box (#4340); B
+// closes at once. The menu holds the host's suggested phrases and, always last, ESCRIBIR..., which opens a keyboard over
+// the whole screen (#4264): what the player picks or types reaches the host as a Said request with the words in said0
+// and said1. A talk the host answers with no text opens straight on the menu, so talking again reaches ESCRIBIR... after
+// a reply with no phrases. A phrase longer than its row shows its start and a '>' in the box's right margin; only the one
+// under the cursor scrolls, and it shows its start again when the cursor leaves it (#4408).
+// Shares one 6-row byte display buffer between dialogue pages and menu options with host-assisted ViewSwap paging.
+// The box is covered once when it opens and uncovered once when it closes; between, each view prints over the one
+// before, in place, so the box never shows blank (#4260). Every view writes the cells any view uses: each row from Left
+// to Left + Cols (the menu's cursor and its option, and on the last row the more-text marker's cell). A page never
+// follows the menu directly (the menu leaves by a pick, which shows THINKING, or closes), so a page leaves the cell
+// right of rows 0-4 to the waiting view, which clears the menu's last column.
+static class AIDialogue
+{
+    // Left screen column of dialogue text: 1 on GB/GG/NES, 2 on SMS so scrolling-camera left blanking never clips.
+    const i16 Left = Viewport.Left / 8 + 1;
+    // Characters per dialogue row between the box's one-cell margins: 18 on Game Boy and Game Gear, 29 on Master System,
+    // 30 on NES. Target viewports yield Cols in 16..32, which BlankRow covers with two overlapping 16-space prints.
+    const u8 Cols = (u8)(Viewport.Width / 8 - Left - 1);
+    // Characters of a phrase that its menu row shows, after its cursor cell; the cell after them, the box's right
+    // margin, shows '>' while the phrase goes on past them.
+    const u8 OptionCols = AIDialogue.Cols - 1;
+    // Number of text rows shown per page: the whole box, the HUD's rows included, the same on every target, so the
+    // host's pages are too.
+    const u8 TextRows = 6;
+    // The box's rows above the HUD: the cover's rows, which takes the HUD's (Hud.Rows) below them.
+    const u8 CoverRows = TextRows - Hud.Rows;
+    // Maximum number of selectable options shown in menu view.
+    const u8 MaxOptions = 3;
+    // Frames, half a second, in which a box that opened on its own (OpenProactive) takes no A, so presses the player
+    // meant for the game, such as a mashed attack, do not page it unread.
+    const u8 QuietFrames = 30;
+    // Top screen row of the box, whose last row is the HUD's last, or the playfield's in a program without a HUD.
+    const i16 Top = Viewport.Height / 8 + Hud.Rows - TextRows;
+    // Special reqArg value for RequestViewSwap asking the host to stage the choice menu view.
+    const u8 ViewSwapMenuArg = 255;
+    // Characters the player can type: two rows of the box's width.
+    const u8 SaidCols = AIDialogue.Cols * 2;
+    // Characters a suggested phrase holds, in its menu row and the row MaxOptions below it: as many as the player can say.
+    const u8 OptionChars = AIDialogue.SaidCols;
+    // Keys a keyboard row holds, each after its cursor cell.
+    const u8 KeyColumns = 8;
+    // Rows of character keys.
+    const u8 KeyRows = 4;
+    // Cells per key on a keyboard row: 3 (cursor, key, gap) on wide screens where 8 keys fit with gaps (SMS/NES), else 2
+    // (cursor, key) on narrow 18-col screens (GB/GG).
+    const u8 KeyStep = AIDialogue.Cols >= AIDialogue.KeyColumns * 3 ? (u8)3 : (u8)2;
+    // Leading blank cells before the first key's cursor cell on a keyboard row: 0 on narrow screens, centred on wide ones.
+    const u8 KeyIndent = AIDialogue.KeyStep > 2 ? (u8)((AIDialogue.Cols - (AIDialogue.KeyColumns * 3 - 1)) / 2) : (u8)0;
+    // Leading blank cells before the send key (">ENVIAR", 7 cells): 0 on narrow screens, centred on wide ones.
+    const u8 SendIndent = AIDialogue.KeyStep > 2 ? (u8)((AIDialogue.Cols - 7) / 2) : (u8)0;
+    // The row under the character keys that holds the send key, ENVIAR, a single key as wide as the row.
+    const u8 SendRow = AIDialogue.KeyRows;
+    // Top screen row of the keyboard: two text rows, four rows of keys and the send row, ending on the box's last row.
+    const i16 KeyboardTop = AIDialogue.Top + AIDialogue.TextRows - 7;
+    // The keyboard's keys, row by row (ASCII): A-Z, . , ! ? ' and space.
+    const u8 Keys[] = [65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80,
+        81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 46, 44, 33, 63, 39, 32];
+
+    // Returns true while the AI dialogue is open (WaitingAI, ShowingPage, ChoosingOption, or Typing).
+    static pure bool IsOpen()
+    {
+        return __rs_ai_DialogueState.mailbox.state != (u8)AIDialogueState.Closed;
+    }
+
+    // Returns true while the keyboard covers the whole playfield: the game skips its world draws then, as for a pause
+    // or inventory page, so no actor shows over the keys.
+    static pure bool IsTyping()
+    {
+        return __rs_ai_DialogueState.mailbox.state == (u8)AIDialogueState.Typing;
+    }
+
+    // Opens a player-initiated AI dialogue request for speakerId. Returns false without modifying the screen when
+    // offline, already open, or another Scene.Cover overlay (pause menu, sign, chest) is active.
+    static bool Open(FontAsset font, u8 speakerId = 0)
+    {
+        if (!AI.IsConnected() || AIDialogue.IsOpen() || Scene.IsCovered())
+        {
+            return false;
+        }
+
+        Scene.Cover(rows: AIDialogue.CoverRows, hud: true);
+        if (!Scene.IsCovered())
+        {
+            return false;
+        }
+
+        // The player opened it: what a box that opened on its own left of its quiet frames goes.
+        __rs_ai_DialogueState.quiet = 0;
+        AIDialogue.SupersedeProactive();
+        AIDialogue.SendRequest((u8)AIDialogueRequestKind.Talk, speakerId);
+        AIDialogue.DrawWaiting(font);
+        return true;
+    }
+
+    // Opens a host-preloaded proactive dialogue payload when one is pending. Never clobbers an already-active
+    // Scene.Cover overlay: if a cover is active, or the game says it is busy (such as in a fight), refuses cleanly and
+    // reports AIProactiveResult.RejectedBusy. The box it opens takes no A for AIDialogue.QuietFrames frames.
+    static bool OpenProactive(FontAsset font, bool busy = false)
+    {
+        if (!AI.IsConnected())
+        {
+            return false;
+        }
+
+        u8 pSeq = __rs_ai_DialogueState.mailbox.proactiveSeq;
+        if (pSeq == __rs_ai_DialogueState.mailbox.ackProactiveSeq)
+        {
+            return false;
+        }
+
+        if (busy || AIDialogue.IsOpen() || Scene.IsCovered())
+        {
+            __rs_ai_DialogueState.mailbox.proactiveResult = (u8)AIProactiveResult.RejectedBusy;
+            __rs_ai_DialogueState.mailbox.ackProactiveSeq = pSeq;
+            return false;
+        }
+
+        Scene.Cover(rows: AIDialogue.CoverRows, hud: true);
+        if (!Scene.IsCovered())
+        {
+            __rs_ai_DialogueState.mailbox.proactiveResult = (u8)AIProactiveResult.RejectedBusy;
+            __rs_ai_DialogueState.mailbox.ackProactiveSeq = pSeq;
+            return false;
+        }
+
+        // Snapshot host-written metadata once before acknowledging proactiveSeq.
+        u8 vk = __rs_ai_DialogueState.mailbox.viewKind;
+        u8 pi = __rs_ai_DialogueState.mailbox.pageIndex;
+        u8 pc = __rs_ai_DialogueState.mailbox.pageCount;
+        u8 oc = __rs_ai_DialogueState.mailbox.optionCount;
+        __rs_ai_DialogueState.mailbox.ackRespSeq = __rs_ai_DialogueState.mailbox.respSeq;
+        __rs_ai_DialogueState.mailbox.proactiveResult = (u8)AIProactiveResult.Opened;
+        __rs_ai_DialogueState.mailbox.ackProactiveSeq = pSeq;
+        __rs_ai_DialogueState.quiet = AIDialogue.QuietFrames;
+
+        AIDialogue.ApplyView(font, vk, pi, pc, oc);
+        return true;
+    }
+
+    // Steps the dialogue state machine once per frame while open. Returns an AIDialogueEvent so games can
+    // optionally trigger Sfx.Play without hidden cost.
+    static AIDialogueEvent Update(FontAsset font)
+    {
+        u8 st = __rs_ai_DialogueState.mailbox.state;
+        if (st == (u8)AIDialogueState.Closed)
+        {
+            return AIDialogueEvent.None;
+        }
+
+        if (!Scene.IsCovered())
+        {
+            __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.Closed;
+            return AIDialogueEvent.Closed;
+        }
+
+        // A box that opened on its own takes no A until its quiet frames run out.
+        bool pressedA = __rs_ai_DialogueState.quiet == 0 && Input.WasPressed(Button.A);
+        if (__rs_ai_DialogueState.quiet > 0)
+        {
+            __rs_ai_DialogueState.quiet = (u8)(__rs_ai_DialogueState.quiet - 1);
+        }
+
+        if (st == (u8)AIDialogueState.WaitingAI)
+        {
+            if (!AI.IsConnected() || Input.WasPressed(Button.B))
+            {
+                __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.Closed;
+                Scene.Uncover();
+                return AIDialogueEvent.Cancelled;
+            }
+
+            u8 rSeq = __rs_ai_DialogueState.mailbox.respSeq;
+            if (rSeq != __rs_ai_DialogueState.mailbox.ackRespSeq)
+            {
+                if (rSeq != __rs_ai_DialogueState.mailbox.reqSeq)
+                {
+                    __rs_ai_DialogueState.mailbox.ackRespSeq = rSeq;
+                    return AIDialogueEvent.None;
+                }
+
+                AIDialogue.SupersedeProactive();
+                u8 vk = __rs_ai_DialogueState.mailbox.viewKind;
+                u8 pi = __rs_ai_DialogueState.mailbox.pageIndex;
+                u8 pc = __rs_ai_DialogueState.mailbox.pageCount;
+                u8 oc = __rs_ai_DialogueState.mailbox.optionCount;
+                __rs_ai_DialogueState.mailbox.ackRespSeq = rSeq;
+                AIDialogue.ApplyView(font, vk, pi, pc, oc);
+                return AIDialogueEvent.Advanced;
+            }
+
+            // A page turn keeps the old page on screen until the host's page replaces it: no THINKING dots over it.
+            if (__rs_ai_DialogueState.mailbox.reqKind == (u8)AIDialogueRequestKind.ViewSwap)
+            {
+                return AIDialogueEvent.None;
+            }
+
+            __rs_ai_DialogueState.animTick = (u8)(__rs_ai_DialogueState.animTick + 1);
+            if ((__rs_ai_DialogueState.animTick & 15) == 0)
+            {
+                u8 phase = (u8)((__rs_ai_DialogueState.animTick >> 4) % 3);
+                AIDialogue.DrawThinkingDots(font, phase);
+            }
+
+            return AIDialogueEvent.None;
+        }
+
+        if (st == (u8)AIDialogueState.ShowingPage)
+        {
+            if (pressedA && AIDialogue.LeadsOn())
+            {
+                u8 nextPage = (u8)(__rs_ai_DialogueState.curPage + 1);
+                return AIDialogue.BeginViewSwap(nextPage < __rs_ai_DialogueState.curPageCount ? nextPage : AIDialogue.ViewSwapMenuArg);
+            }
+
+            if (pressedA || Input.WasPressed(Button.B))
+            {
+                __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.Closed;
+                Scene.Uncover();
+                return AIDialogueEvent.Closed;
+            }
+
+            // The more-text marker blinks, 16 frames shown and 16 blank, while A leads on, to a page or the menu.
+            __rs_ai_DialogueState.animTick = (u8)(__rs_ai_DialogueState.animTick + 1);
+            if ((__rs_ai_DialogueState.animTick & 15) == 0)
+            {
+                AIDialogue.DrawMarker(font, AIDialogue.LeadsOn() && (__rs_ai_DialogueState.animTick & 16) == 0);
+            }
+
+            return AIDialogueEvent.None;
+        }
+
+        if (st == (u8)AIDialogueState.ChoosingOption)
+        {
+            // The menu's last item, ESCRIBIR..., follows the host's phrases.
+            u8 last = __rs_ai_DialogueState.curOptionCount;
+            // Up moves the cursor up and Down down, each wrapping; Up wins when both are pressed.
+            bool up = Input.WasPressed(Button.Up);
+            if ((up || Input.WasPressed(Button.Down)) && last > 0)
+            {
+                u8 prev = __rs_ai_DialogueState.cursor;
+                u8 next = up ? (prev == 0 ? last : (u8)(prev - 1)) : (prev == last ? (u8)0 : (u8)(prev + 1));
+                AIDialogue.MoveCursor(font, next);
+                return AIDialogueEvent.CursorMoved;
+            }
+
+            if (pressedA)
+            {
+                if (!AI.IsConnected())
+                {
+                    __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.Closed;
+                    Scene.Uncover();
+                    return AIDialogueEvent.Cancelled;
+                }
+
+                u8 picked = __rs_ai_DialogueState.cursor;
+                if (picked == last)
+                {
+                    return AIDialogue.OpenKeyboard(font);
+                }
+
+                AIDialogue.SupersedeProactive();
+                AIDialogue.SendRequest((u8)AIDialogueRequestKind.Said, AIDialogue.SayPhrase(picked));
+                AIDialogue.DrawWaiting(font);
+                return AIDialogueEvent.Said;
+            }
+
+            if (Input.WasPressed(Button.B))
+            {
+                __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.Closed;
+                Scene.Uncover();
+                return AIDialogueEvent.Closed;
+            }
+
+            AIDialogue.ScrollFocused(font);
+            return AIDialogueEvent.None;
+        }
+
+        if (st == (u8)AIDialogueState.Typing)
+        {
+            return AIDialogue.UpdateKeyboard(font);
+        }
+
+        return AIDialogueEvent.None;
+    }
+
+    // Copies the picked phrase, option of the menu, into said0 and said1, its two rows, records which phrase it is in
+    // saidOption, and returns its length without the trailing blanks. The host writes no row while the menu shows.
+    static u8 SayPhrase(u8 option)
+    {
+        __rs_ai_DialogueState.mailbox.saidOption = option;
+        for (u8 i in 0..AIDialogue.OptionChars)
+        {
+            u8 c = AIDialogue.OptionChar(option, i);
+            if (i < AIDialogue.Cols) { __rs_ai_DialogueState.mailbox.said0[i] = c; }
+            else { __rs_ai_DialogueState.mailbox.said1[i - AIDialogue.Cols] = c; }
+        }
+
+        return AIDialogue.OptionLength(option);
+    }
+
+    // Character index (0..OptionChars-1) of the host's phrase option: its menu row holds the first Cols, and the row
+    // MaxOptions below it the rest.
+    static u8 OptionChar(u8 option, u8 index)
+    {
+        if (index < AIDialogue.Cols)
+        {
+            return option == 0 ? __rs_ai_DialogueState.mailbox.row0[index]
+                : option == 1 ? __rs_ai_DialogueState.mailbox.row1[index]
+                : __rs_ai_DialogueState.mailbox.row2[index];
+        }
+
+        u8 rest = (u8)(index - AIDialogue.Cols);
+        return option == 0 ? __rs_ai_DialogueState.mailbox.row3[rest]
+            : option == 1 ? __rs_ai_DialogueState.mailbox.row4[rest]
+            : __rs_ai_DialogueState.mailbox.row5[rest];
+    }
+
+    // Length of the host's phrase option without its trailing blanks.
+    static u8 OptionLength(u8 option)
+    {
+        u8 length = 0;
+        for (u8 i in 0..AIDialogue.OptionChars)
+        {
+            u8 c = AIDialogue.OptionChar(option, i);
+            if (c != 0 && c != 32)
+            {
+                length = (u8)(i + 1);
+            }
+        }
+
+        return length;
+    }
+
+    // Moves the menu cursor to next: the phrase it leaves shows its start again, and the one it reaches starts its scroll.
+    static void MoveCursor(FontAsset font, u8 next)
+    {
+        u8 prev = __rs_ai_DialogueState.cursor;
+        AIDialogue.DrawCursor(font, prev, false);
+        AIDialogue.DrawCursor(font, next, true);
+        if (__rs_ai_DialogueState.scroll.offset != 0)
+        {
+            AIDialogue.DrawOption(font, prev, 0, true);
+        }
+
+        __rs_ai_DialogueState.cursor = next;
+        AIDialogue.Focus(next);
+    }
+
+    // Starts the scroll of menu row option, which the cursor reaches: its start shows, and it scrolls when it goes on past
+    // its row.
+    static void Focus(u8 option)
+    {
+        u8 length = option < __rs_ai_DialogueState.curOptionCount ? AIDialogue.OptionLength(option) : (u8)0;
+        __rs_ai_TextScroller.Reset(ref __rs_ai_DialogueState.scroll, length, AIDialogue.OptionCols);
+    }
+
+    // One frame of the focused phrase's scroll: its start shows __rs_ai_TextScroller.StartFrames(OptionCols), each step
+    // StepFrames, and its end EndFrames before its start shows again. Only its row prints, once a step.
+    static void ScrollFocused(FontAsset font)
+    {
+        if (__rs_ai_TextScroller.Step(ref __rs_ai_DialogueState.scroll, AIDialogue.OptionCols, wrap: true) == __rs_ai_TextScrollResult.Redraw)
+        {
+            u8 offset = __rs_ai_DialogueState.scroll.offset;
+            AIDialogue.DrawOption(font, __rs_ai_DialogueState.cursor, offset, offset < __rs_ai_DialogueState.scroll.end);
+        }
+    }
+
+    // Turns the box into the keyboard over the whole screen, the HUD's rows included as the box's, with no text and the
+    // cursor on the first key.
+    static AIDialogueEvent OpenKeyboard(FontAsset font)
+    {
+        __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.Typing;
+        __rs_ai_DialogueState.keyCursor = 0;
+        __rs_ai_DialogueState.saidLength = 0;
+        for (u8 i in 0..AIDialogue.Cols)
+        {
+            __rs_ai_DialogueState.mailbox.said0[i] = 0;
+            __rs_ai_DialogueState.mailbox.said1[i] = 0;
+        }
+
+        Scene.Cover(hud: true);
+        Text.Print(font, AIDialogue.Left + AIDialogue.Cols, AIDialogue.Top, " ");
+        Text.Print(font, AIDialogue.Left + AIDialogue.Cols, AIDialogue.Top + 1, " ");
+        Text.Print(font, AIDialogue.Left + AIDialogue.Cols, AIDialogue.Top + 2, " ");
+        Text.Print(font, AIDialogue.Left, AIDialogue.KeyboardTop, $"{__rs_ai_DialogueState.mailbox.said0}");
+        Text.Print(font, AIDialogue.Left, AIDialogue.KeyboardTop + 1, $"{__rs_ai_DialogueState.mailbox.said1}");
+        for (u8 r in 0..AIDialogue.KeyRows)
+        {
+            AIDialogue.DrawKeyRow(font, r);
+        }
+
+        AIDialogue.DrawKeyRow(font, AIDialogue.SendRow);
+
+        return AIDialogueEvent.Advanced;
+    }
+
+    // One frame of the keyboard: the D-pad moves the cursor (wrapping over the rows of keys and the send row), A types the
+    // key, B deletes the last character or, with no text, closes the dialogue, and A on ENVIAR or Start, from any key,
+    // sends the text and goes back to the box to wait for the reply.
+    static AIDialogueEvent UpdateKeyboard(FontAsset font)
+    {
+        if (!AI.IsConnected())
+        {
+            __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.Closed;
+            Scene.Uncover();
+            return AIDialogueEvent.Cancelled;
+        }
+
+        u8 length = __rs_ai_DialogueState.saidLength;
+        u8 key = __rs_ai_DialogueState.keyCursor;
+        u8 before = (u8)(key / AIDialogue.KeyColumns);
+        if (Input.WasPressed(Button.Start) || (before == AIDialogue.SendRow && Input.WasPressed(Button.A)))
+        {
+            if (length == 0)
+            {
+                return AIDialogueEvent.None;
+            }
+
+            Scene.Cover(rows: AIDialogue.CoverRows, hud: true);
+            AIDialogue.SupersedeProactive();
+            __rs_ai_DialogueState.mailbox.saidOption = 255;
+            AIDialogue.SendRequest((u8)AIDialogueRequestKind.Said, length);
+            AIDialogue.DrawWaiting(font);
+            return AIDialogueEvent.Said;
+        }
+
+        if (Input.WasPressed(Button.B))
+        {
+            if (length == 0)
+            {
+                __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.Closed;
+                Scene.Uncover();
+                return AIDialogueEvent.Closed;
+            }
+
+            length = (u8)(length - 1);
+            __rs_ai_DialogueState.saidLength = length;
+            AIDialogue.TypeAt(font, length, 0);
+            return AIDialogueEvent.CursorMoved;
+        }
+
+        if (Input.WasPressed(Button.A))
+        {
+            if (length < AIDialogue.SaidCols)
+            {
+                AIDialogue.TypeAt(font, length, AIDialogue.Keys[key]);
+                __rs_ai_DialogueState.saidLength = (u8)(length + 1);
+            }
+
+            return AIDialogueEvent.CursorMoved;
+        }
+
+        // The send row holds one key: Left and Right do nothing there, and the column stays for Up and Down to go back to.
+        bool keys = before != AIDialogue.SendRow;
+        u8 row = before;
+        u8 column = (u8)(key % AIDialogue.KeyColumns);
+        if (keys && Input.WasPressed(Button.Right)) { column = (u8)(column + 1) == AIDialogue.KeyColumns ? (u8)0 : (u8)(column + 1); }
+        else if (keys && Input.WasPressed(Button.Left)) { column = column == 0 ? (u8)(AIDialogue.KeyColumns - 1) : (u8)(column - 1); }
+        else if (Input.WasPressed(Button.Down)) { row = row == AIDialogue.SendRow ? (u8)0 : (u8)(row + 1); }
+        else if (Input.WasPressed(Button.Up)) { row = row == 0 ? AIDialogue.SendRow : (u8)(row - 1); }
+        else { return AIDialogueEvent.None; }
+
+        __rs_ai_DialogueState.keyCursor = (u8)(row * AIDialogue.KeyColumns + column);
+        AIDialogue.DrawKeyRow(font, before);
+        if (row != before)
+        {
+            AIDialogue.DrawKeyRow(font, row);
+        }
+
+        return AIDialogueEvent.CursorMoved;
+    }
+
+    // Writes character c (0 for none) at index of the typed text and prints the text row that holds it.
+    static void TypeAt(FontAsset font, u8 index, u8 c)
+    {
+        if (index < AIDialogue.Cols)
+        {
+            __rs_ai_DialogueState.mailbox.said0[index] = c;
+            Text.Print(font, AIDialogue.Left, AIDialogue.KeyboardTop, $"{__rs_ai_DialogueState.mailbox.said0}");
+        }
+        else
+        {
+            __rs_ai_DialogueState.mailbox.said1[index - AIDialogue.Cols] = c;
+            Text.Print(font, AIDialogue.Left, AIDialogue.KeyboardTop + 1, $"{__rs_ai_DialogueState.mailbox.said1}");
+        }
+    }
+
+    // Blanks box row (Top + Row1 - 1) across Cols cells from (Left + 1) through the box's right margin (Left + Cols)
+    // using two overlapping 16-space prints (covers any Cols in 16..32 with zero extra RAM and <= 16 cells per print so
+    // GB/GG stay free of RS2012 warnings).
+    static void BlankRow<const Row1>(FontAsset font)
+    {
+        Text.Print(font, AIDialogue.Left + 1, AIDialogue.Top + Row1 - 1, "                ");
+        Text.Print(font, AIDialogue.Left + AIDialogue.Cols - 15, AIDialogue.Top + Row1 - 1, "                ");
+    }
+
+    // Prints keyboard row r: each key after its cursor cell, '>' before the selected one; on the send row, its one key.
+    static void DrawKeyRow(FontAsset font, u8 r)
+    {
+        bool selected = __rs_ai_DialogueState.keyCursor / AIDialogue.KeyColumns == r;
+        if (r == AIDialogue.SendRow)
+        {
+            if (selected) { Text.Print(font, AIDialogue.Left + AIDialogue.SendIndent, AIDialogue.KeyboardTop + 6, ">ENVIAR"); }
+            else { Text.Print(font, AIDialogue.Left + AIDialogue.SendIndent, AIDialogue.KeyboardTop + 6, " ENVIAR"); }
+            return;
+        }
+
+        for (u8 i in 0..AIDialogue.Cols)
+        {
+            __rs_ai_DialogueState.line[i] = 32;
+        }
+
+        for (u8 c in 0..AIDialogue.KeyColumns)
+        {
+            __rs_ai_DialogueState.line[AIDialogue.KeyIndent + c * AIDialogue.KeyStep + 1] = AIDialogue.Keys[r * AIDialogue.KeyColumns + c];
+        }
+
+        if (selected)
+        {
+            __rs_ai_DialogueState.line[AIDialogue.KeyIndent + (__rs_ai_DialogueState.keyCursor % AIDialogue.KeyColumns) * AIDialogue.KeyStep] = 62;
+        }
+
+        if (r == 0) { Text.Print(font, AIDialogue.Left, AIDialogue.KeyboardTop + 2, $"{__rs_ai_DialogueState.line}"); }
+        else if (r == 1) { Text.Print(font, AIDialogue.Left, AIDialogue.KeyboardTop + 3, $"{__rs_ai_DialogueState.line}"); }
+        else if (r == 2) { Text.Print(font, AIDialogue.Left, AIDialogue.KeyboardTop + 4, $"{__rs_ai_DialogueState.line}"); }
+        else { Text.Print(font, AIDialogue.Left, AIDialogue.KeyboardTop + 5, $"{__rs_ai_DialogueState.line}"); }
+    }
+
+    // Transitions into WaitingAI to ask the host for a local page or menu ViewSwap, keeping the current view on screen
+    // until the host's replaces it; exits cleanly if disconnected.
+    static AIDialogueEvent BeginViewSwap(u8 targetArg)
+    {
+        if (!AI.IsConnected())
+        {
+            __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.Closed;
+            Scene.Uncover();
+            return AIDialogueEvent.Cancelled;
+        }
+
+        AIDialogue.SendRequest((u8)AIDialogueRequestKind.ViewSwap, targetArg);
+        return AIDialogueEvent.Advanced;
+    }
+
+    // Monotonically acknowledges and supersedes any pending host proactive payload without dual-written flags.
+    static void SupersedeProactive()
+    {
+        u8 pSeq = __rs_ai_DialogueState.mailbox.proactiveSeq;
+        if (pSeq != __rs_ai_DialogueState.mailbox.ackProactiveSeq)
+        {
+            __rs_ai_DialogueState.mailbox.proactiveResult = (u8)AIProactiveResult.Superseded;
+            __rs_ai_DialogueState.mailbox.ackProactiveSeq = pSeq;
+        }
+    }
+
+    // Stages a dialogue request in the SPSC mailbox and commits reqSeq last after all request metadata.
+    static void SendRequest(u8 kind, u8 arg)
+    {
+        __rs_ai_DialogueState.mailbox.ackRespSeq = __rs_ai_DialogueState.mailbox.respSeq;
+        __rs_ai_DialogueState.mailbox.reqKind = kind;
+        __rs_ai_DialogueState.mailbox.reqArg = arg;
+        __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.WaitingAI;
+        __rs_ai_DialogueState.animTick = 0;
+        __rs_ai_DialogueState.cursor = 0;
+        __rs_ai_DialogueState.mailbox.reqSeq = (u8)(__rs_ai_DialogueState.mailbox.reqSeq + 1);
+    }
+
+    // Clamps host view metadata into ROM-owned state and renders either the page view or choice menu view.
+    static void ApplyView(FontAsset font, u8 vk, u8 pi, u8 pc, u8 oc)
+    {
+        if (pc == 0) { pc = 1; }
+        if (pi >= pc) { pi = (u8)(pc - 1); }
+        if (oc > AIDialogue.MaxOptions) { oc = AIDialogue.MaxOptions; }
+
+        __rs_ai_DialogueState.curPage = pi;
+        __rs_ai_DialogueState.curPageCount = pc;
+        __rs_ai_DialogueState.curOptionCount = oc;
+        __rs_ai_DialogueState.cursor = 0;
+
+        if (vk == (u8)AIDialogueViewKind.Menu)
+        {
+            __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.ChoosingOption;
+            AIDialogue.DrawMenu(font);
+            AIDialogue.Focus(0);
+        }
+        else
+        {
+            __rs_ai_DialogueState.mailbox.state = (u8)AIDialogueState.ShowingPage;
+            AIDialogue.DrawPage(font);
+        }
+    }
+
+    // Renders the WaitingAI view over the whole box: the THINKING status line and five blank rows.
+    static void DrawWaiting(FontAsset font)
+    {
+        AIDialogue.BlankRow<1>(font);
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top, "THINKING.");
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 1, " ");
+        AIDialogue.BlankRow<2>(font);
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 2, " ");
+        AIDialogue.BlankRow<3>(font);
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 3, " ");
+        AIDialogue.BlankRow<4>(font);
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 4, " ");
+        AIDialogue.BlankRow<5>(font);
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 5, " ");
+        AIDialogue.BlankRow<6>(font);
+    }
+
+    // Updates only the 3 trailing dot cells of THINKING... while WaitingAI to stay within VBlank budgets.
+    static void DrawThinkingDots(FontAsset font, u8 phase)
+    {
+        if (phase == 0) { Text.Print(font, AIDialogue.Left + 8, AIDialogue.Top, ".  "); }
+        else if (phase == 1) { Text.Print(font, AIDialogue.Left + 8, AIDialogue.Top, ".. "); }
+        else { Text.Print(font, AIDialogue.Left + 8, AIDialogue.Top, "..."); }
+    }
+
+    // Returns true when A on the page shown leads on: to another page, or to the menu of a reply that suggests phrases.
+    static pure bool LeadsOn()
+    {
+        return (u8)(__rs_ai_DialogueState.curPage + 1) < __rs_ai_DialogueState.curPageCount
+            || __rs_ai_DialogueState.curOptionCount > 0;
+    }
+
+    // Renders all six dialogue rows inside the active cover, and the more-text marker while A leads on, to
+    // another page or to the menu.
+    static void DrawPage(FontAsset font)
+    {
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top, $"{__rs_ai_DialogueState.mailbox.row0}");
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 1, $"{__rs_ai_DialogueState.mailbox.row1}");
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 2, $"{__rs_ai_DialogueState.mailbox.row2}");
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 3, $"{__rs_ai_DialogueState.mailbox.row3}");
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 4, $"{__rs_ai_DialogueState.mailbox.row4}");
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 5, $"{__rs_ai_DialogueState.mailbox.row5}");
+        __rs_ai_DialogueState.animTick = 0;
+        AIDialogue.DrawMarker(font, AIDialogue.LeadsOn());
+    }
+
+    // Updates the more-text marker: '>' or blank in the box's last cell, the right margin of its last row.
+    static void DrawMarker(FontAsset font, bool shown)
+    {
+        if (shown) { Text.Print(font, AIDialogue.Left + AIDialogue.Cols, AIDialogue.Top + AIDialogue.TextRows - 1, ">"); }
+        else { Text.Print(font, AIDialogue.Left + AIDialogue.Cols, AIDialogue.Top + AIDialogue.TextRows - 1, " "); }
+    }
+
+    // Renders the menu over the whole box: the start of each of the host's 0..3 phrases after the cursor column, then
+    // ESCRIBIR..., blank rows past it, and a '>' cursor on row 0. A row prints up to the box's last cell, the more-text
+    // marker's on the last row.
+    static void DrawMenu(FontAsset font)
+    {
+        AIDialogue.DrawCursor(font, 0, true);
+        AIDialogue.DrawCursor(font, 1, false);
+        AIDialogue.DrawCursor(font, 2, false);
+        AIDialogue.DrawCursor(font, 3, false);
+        u8 oc = __rs_ai_DialogueState.curOptionCount;
+        for (u8 option in 0..oc)
+        {
+            AIDialogue.DrawOption(font, option, 0, AIDialogue.OptionLength(option) > AIDialogue.OptionCols);
+        }
+
+        if (oc == 0)
+        {
+            AIDialogue.BlankRow<1>(font);
+            Text.Print(font, AIDialogue.Left + 1, AIDialogue.Top, "ESCRIBIR...");
+        }
+
+        if (oc <= 1)
+        {
+            AIDialogue.BlankRow<2>(font);
+            if (oc == 1) { Text.Print(font, AIDialogue.Left + 1, AIDialogue.Top + 1, "ESCRIBIR..."); }
+        }
+
+        if (oc <= 2)
+        {
+            AIDialogue.BlankRow<3>(font);
+            if (oc == 2) { Text.Print(font, AIDialogue.Left + 1, AIDialogue.Top + 2, "ESCRIBIR..."); }
+        }
+
+        AIDialogue.BlankRow<4>(font);
+        if (oc == 3) { Text.Print(font, AIDialogue.Left + 1, AIDialogue.Top + 3, "ESCRIBIR..."); }
+
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 4, " ");
+        AIDialogue.BlankRow<5>(font);
+        Text.Print(font, AIDialogue.Left, AIDialogue.Top + 5, " ");
+        AIDialogue.BlankRow<6>(font);
+    }
+
+    // Prints the menu row of the host's phrase option: OptionCols of its characters from offset, after the cursor cell,
+    // and in the box's right margin '>' when the phrase goes on past them, or blank. Splits the copy at Cols outside
+    // the loops so scrolling stays within a single Z80 frame on wide targets.
+    static void DrawOption(FontAsset font, u8 option, u8 offset, bool more)
+    {
+        u8 split = offset < AIDialogue.Cols ? (u8)(AIDialogue.Cols - offset) : (u8)0;
+        if (split > AIDialogue.OptionCols) { split = AIDialogue.OptionCols; }
+
+        for (u8 i in 0..split)
+        {
+            u8 idx = (u8)(offset + i);
+            __rs_ai_DialogueState.line[i] = option == 0 ? __rs_ai_DialogueState.mailbox.row0[idx]
+                : option == 1 ? __rs_ai_DialogueState.mailbox.row1[idx]
+                : __rs_ai_DialogueState.mailbox.row2[idx];
+        }
+
+        for (u8 i in split..AIDialogue.OptionCols)
+        {
+            u8 rest = (u8)(offset + i - AIDialogue.Cols);
+            __rs_ai_DialogueState.line[i] = option == 0 ? __rs_ai_DialogueState.mailbox.row3[rest]
+                : option == 1 ? __rs_ai_DialogueState.mailbox.row4[rest]
+                : __rs_ai_DialogueState.mailbox.row5[rest];
+        }
+
+        __rs_ai_DialogueState.line[AIDialogue.OptionCols] = more ? (u8)62 : (u8)32;
+        if (option == 0) { Text.Print(font, AIDialogue.Left + 1, AIDialogue.Top, $"{__rs_ai_DialogueState.line}"); }
+        else if (option == 1) { Text.Print(font, AIDialogue.Left + 1, AIDialogue.Top + 1, $"{__rs_ai_DialogueState.line}"); }
+        else { Text.Print(font, AIDialogue.Left + 1, AIDialogue.Top + 2, $"{__rs_ai_DialogueState.line}"); }
+    }
+
+    // Updates a single menu cursor cell ('>' or ' ') at a compile-time constant row coordinate: one of the menu's rows,
+    // 0..3, the host's phrases and ESCRIBIR...
+    static void DrawCursor(FontAsset font, u8 row, bool selected)
+    {
+        if (selected)
+        {
+            if (row == 0) { Text.Print(font, AIDialogue.Left, AIDialogue.Top, ">"); }
+            else if (row == 1) { Text.Print(font, AIDialogue.Left, AIDialogue.Top + 1, ">"); }
+            else if (row == 2) { Text.Print(font, AIDialogue.Left, AIDialogue.Top + 2, ">"); }
+            else { Text.Print(font, AIDialogue.Left, AIDialogue.Top + 3, ">"); }
+        }
+        else
+        {
+            if (row == 0) { Text.Print(font, AIDialogue.Left, AIDialogue.Top, " "); }
+            else if (row == 1) { Text.Print(font, AIDialogue.Left, AIDialogue.Top + 1, " "); }
+            else if (row == 2) { Text.Print(font, AIDialogue.Left, AIDialogue.Top + 2, " "); }
+            else { Text.Print(font, AIDialogue.Left, AIDialogue.Top + 3, " "); }
+        }
+    }
+}

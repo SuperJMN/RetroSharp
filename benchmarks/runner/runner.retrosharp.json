@@ -1,0 +1,31 @@
+{
+  "targets": [
+    "gb",
+    "nes",
+    "sms",
+    "gg"
+  ],
+  "outputs": {
+    "gb": "bin/runner.gb",
+    "nes": "bin/runner.nes",
+    "sms": "bin/runner.sms",
+    "gg": "bin/runner.gg"
+  },
+  "rootNamespace": "Runner",
+  "sourceRoot": "src",
+  "namespaceMode": "physical",
+  "libraries": [
+    "RetroSharp.Portable2D",
+    "RetroSharp.Kinematics"
+  ],
+  "sources": [
+    "src/level/constants.rcs",
+    "src/player/state.rcs",
+    "src/motion/state.rcs",
+    "src/frame/state.rcs",
+    "src/main.rcs"
+  ],
+  "libraryPaths": [
+    "../../sdk/RetroSharp.Kinematics"
+  ]
+}

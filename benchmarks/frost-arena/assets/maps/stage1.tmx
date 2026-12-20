@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="16" height="15" tilewidth="16" tileheight="16" infinite="0" nextlayerid="2" nextobjectid="1">
+ <properties>
+  <property name="retrosharpStreamY" type="int" value="0"/>
+  <property name="retrosharpSceneY" type="int" value="0"/>
+  <property name="retrosharpSceneHeight" type="int" value="15"/>
+ </properties>
+ <tileset firstgid="1" source="stage1.tsx"/>
+ <layer id="1" name="scene" width="16" height="15">
+  <data encoding="csv">
+1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+2,3,3,3,3,3,3,3,3,3,3,3,3,3,3,4,
+5,6,6,6,6,6,6,6,6,6,6,6,6,6,6,7,
+5,6,6,6,6,6,6,6,6,6,6,6,6,6,6,7,
+5,6,6,6,8,9,9,11,12,9,9,14,6,6,6,7,
+5,6,13,9,15,16,17,18,19,20,16,21,9,10,6,7,
+5,6,3,3,3,3,3,3,3,3,3,3,3,3,6,7,
+13,9,9,9,9,9,10,6,6,13,9,9,9,9,9,9,
+2,3,3,3,3,3,3,6,6,3,3,3,3,3,3,4,
+5,6,6,13,9,9,9,9,9,9,9,9,10,6,6,7,
+5,6,6,3,3,3,3,3,3,3,3,3,3,6,6,7,
+9,9,9,10,6,6,13,9,9,10,6,6,13,9,9,9,
+2,3,3,3,6,6,3,3,3,3,6,6,3,3,3,4,
+9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,
+1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
+</data>
+ </layer>
+</map>

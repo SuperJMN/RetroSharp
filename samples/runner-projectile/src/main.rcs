@@ -1,0 +1,295 @@
+import RetroSharp.Portable2D;
+
+// Pilot stands on a floor and throws fireballs: B to the right and A to the left. Each fireball
+// arcs down, bounces off the floor and burns out, and a muzzle flash sparks where it was thrown.
+// At most two fireballs fly at once; a throw while both fly is dropped.
+
+SpriteAsset PilotArt = Sprite.Asset("../shared/platformer-assets/sprites/pilot-player.png", 18, 32);
+SpriteAsset FireballArt = Sprite.Asset("assets/sprites/pilot-shot.png");
+SpriteAsset FlashArt = Sprite.Asset("assets/sprites/muzzle-flash.png");
+
+static class Level
+{
+    // 32 columns: the floor runs under the whole 256-pixel screen of NES and Master System.
+    const i16 Width = 32;
+    const i16 StreamY = 0;
+    const i16 Height = 18;
+}
+
+static class Pilot
+{
+    const u8 X = 72;
+    const u8 Y = 96;
+    const u8 ShotRightX = 96;
+    const u8 ShotLeftX = 64;
+    const u8 ShotY = 116;
+}
+
+static class Flight
+{
+    // Pixels a fireball moves sideways each frame: right, or left when negative.
+    const i8 Right = 3;
+    const i8 Left = -3;
+
+    // The upward speed a bounce gives a fireball; gravity then adds 1 px per frame of downward speed.
+    const i8 BounceSpeed = 4;
+
+    // Frames a fireball flies before it burns out.
+    const u8 Lifetime = 96;
+
+    // How far past the left or right edge of the screen a fireball keeps flying before it frees its
+    // slot: 16 px on the 160-pixel-wide Game Boy screen, and none on the 256-pixel-wide NES and
+    // Master System screens, where a fireball that has left frees its slot at once.
+    const i16 MarginX = Viewport.Width < 256 ? 16 : 0;
+
+    // How far past the top or bottom edge of the screen a fireball keeps flying before it frees its slot.
+    const i16 MarginY = 16;
+
+    // A fireball's box, which bounces off the floor.
+    const i16 Size = 8;
+}
+
+static class Spark
+{
+    // Frames a muzzle flash lasts, counting the one that throws it, which shows none.
+    const u8 Lifetime = 4;
+}
+
+// A fireball: it flies sideways, falls under gravity, bounces off the floor and burns out.
+class Fireball : IActor
+{
+    bool active;
+    i16 x;
+    i16 y;
+    // Speeds in pixels per frame: vx negative flies left, vy negative rises.
+    i8 vx;
+    i8 vy;
+    // Frames since it was thrown.
+    u8 age;
+
+    pure bool IsActive() => active;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    // Whether the fireball lies within Flight.MarginY pixels above or below the screen; the pool's
+    // InWindow asks the same of X, with Flight.MarginX.
+    inline pure bool InRows(i16 cameraY) =>
+        y >= cameraY - Flight.MarginY && y <= cameraY + Viewport.Height + Flight.MarginY;
+
+    inline void Throw(i16 fromX, i16 fromY, i8 speedX)
+    {
+        active = true;
+        x = fromX;
+        y = fromY;
+        vx = speedX;
+        vy = 0;
+        age = 0;
+    }
+
+    // Moves one frame and burns out at the end of its life; otherwise it bounces up if the moved
+    // box overlaps the floor.
+    inline void Step()
+    {
+        x += vx;
+        y += vy;
+        vy += 1;
+        age += 1;
+        if (age == Flight.Lifetime)
+        {
+            active = false;
+        }
+        else if (Scene.AabbTiles(x, y, Flight.Size, Flight.Size, CollisionFlag.Solid))
+        {
+            vy = -Flight.BounceSpeed;
+        }
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(FireballArt, screenX, screenY, 0);
+    }
+}
+
+// The spark where a fireball was thrown.
+class Flash : IActor
+{
+    bool active;
+    i16 x;
+    i16 y;
+    u8 ticks;
+
+    pure bool IsActive() => active;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    inline void Start(i16 atX, i16 atY)
+    {
+        active = true;
+        x = atX;
+        y = atY;
+        ticks = 0;
+    }
+
+    inline void Step()
+    {
+        ticks += 1;
+        if (ticks == Spark.Lifetime)
+        {
+            active = false;
+        }
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(FlashArt, screenX, screenY, 0);
+    }
+}
+
+// Throws a fireball from fromX, fromY with a muzzle flash there, when a fireball slot is free.
+void Throw(ref ActorSlots<Fireball, 2> shots, ref ActorSlots<Flash, 4> flashes, i16 fromX, i16 fromY, i8 speedX)
+{
+    i8 free = shots.FreeSlot();
+    if (free >= 0)
+    {
+        shots.slots[free].Throw(fromX, fromY, speedX);
+        i8 spark = flashes.FreeSlot();
+        if (spark >= 0)
+        {
+            flashes.slots[spark].Start(fromX, fromY);
+        }
+    }
+}
+
+void SetupVideo()
+{
+    Video.Init();
+    Palette.Background(0, 0, 1, 2, 3);
+    Palette.Sprite(0, 0, 0, 1, 3);
+}
+
+void DefineWorld()
+{
+    Scene.Column(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(23, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+    Scene.Column(31, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 5);
+
+    Scene.Flags(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(23, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(27, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Flags(31, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1);
+    Scene.Map(Level.Width, Level.StreamY, Level.Height);
+}
+
+void Main()
+{
+    SetupVideo();
+    DefineWorld();
+
+    ActorSlots<Fireball, 2> shots;
+    ActorSlots<Flash, 4> flashes;
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        Camera.Apply();
+        // The camera rests where it starts: at the scene's corner, or above a scene shorter than the screen, which shows
+        // centred on the Master System.
+        i16 cameraX = Camera.X();
+        i16 cameraY = Camera.Y();
+        Sprite.DrawWorld(PilotArt, Pilot.X, Pilot.Y, 0, false, 0);
+        shots.Draw(cameraX, cameraY);
+        flashes.Draw(cameraX, cameraY);
+        Input.Poll();
+
+        if (Input.WasPressed(Button.B))
+        {
+            Throw(ref shots, ref flashes, Pilot.ShotRightX, Pilot.ShotY, Flight.Right);
+        }
+
+        if (Input.WasPressed(Button.A))
+        {
+            Throw(ref shots, ref flashes, Pilot.ShotLeftX, Pilot.ShotY, Flight.Left);
+        }
+
+        // A fireball that left the screen last frame frees its slot; the others fly on.
+        for (u8 slot in 0..countof(shots.slots))
+        {
+            if (shots.slots[slot].IsActive())
+            {
+                if (shots.InWindow(slot, cameraX, Flight.MarginX) && shots.slots[slot].InRows(cameraY))
+                {
+                    shots.slots[slot].Step();
+                }
+                else
+                {
+                    shots.Retire(slot);
+                }
+            }
+        }
+
+        for (u8 slot in 0..countof(flashes.slots))
+        {
+            if (flashes.slots[slot].IsActive())
+            {
+                flashes.slots[slot].Step();
+            }
+        }
+    }
+}

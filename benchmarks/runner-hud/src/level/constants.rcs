@@ -1,0 +1,28 @@
+type Pixel = i16;
+
+static class Player
+{
+    const i16 StartX = 72;
+    const i16 StartY = 273;
+    const i16 FallResetY = 320;
+}
+
+static class RunAnimation
+{
+    const u8 CycleTicks = 144;
+}
+
+// Pilot's stomp on a Crawler, from the sprite sizes.
+static class Stomp
+{
+    const i16 PilotWidth = 18;
+    const i16 CrawlerWidth = 16;
+    // Pilot overlaps a Crawler when its left edge is at most this far left of his own...
+    const i16 CrawlerOverlapLeft = Stomp.CrawlerWidth - 1;
+    // ...and the Crawler's left edge lies within this many pixels from there.
+    const i16 OverlapSpan = Stomp.PilotWidth + Stomp.CrawlerWidth - 1;
+    // Only the top rows of the Crawler take a stomp.
+    const i16 CrawlerTopRows = 8;
+    // A stomped Crawler shows its squashed frame this many steps, about half a second, before its slot frees.
+    const u8 SquashedSteps = 15;
+}

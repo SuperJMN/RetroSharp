@@ -1,0 +1,57 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "world-activation-sms-functional",
+  "sampleId": "world-activation",
+  "target": "sms",
+  "warmUpFrames": 12,
+  "observationFrames": 400,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "stage1-with-its-crawler",
+      "frame": 100,
+      "frameTolerance": 2,
+      "expectedSignals": { "activeWorld": 1, "pendingWorld": 0, "stage": 1, "actorActive": 1, "actorY": 96, "musicActive": 1, "displayEnabled": 1 }
+    },
+    {
+      "id": "stage2-without-stage1-actor",
+      "frame": 140,
+      "frameTolerance": 2,
+      "expectedSignals": { "activeWorld": 2, "pendingWorld": 0, "stage": 2, "actorActive": 0, "actorX": 0, "actorY": 0, "actorSteps": 0, "musicActive": 1, "displayEnabled": 1 }
+    },
+    {
+      "id": "stage1-crawler-spawned-afresh",
+      "frame": 263,
+      "frameTolerance": 3,
+      "expectedSignals": { "activeWorld": 1, "stage": 3, "actorActive": 1, "actorX": 33, "actorY": 96, "actorSteps": 1, "musicActive": 1, "displayEnabled": 1 }
+    },
+    {
+      "id": "stage1-keeps-playing",
+      "frame": 412,
+      "expectedSignals": { "activeWorld": 1, "pendingWorld": 0, "stage": 3, "actorActive": 1, "musicActive": 1, "displayEnabled": 1 }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": true,
+    "cameraLifecycle": false,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": true,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank. An activation turns the display off, copies the world's patterns, name table and colors over a few frames, empties the ActorSlots pool its Tiled layers fill and ends the sprite list in the attribute table, then turns the display back on; with the display on, the frame wait uploads the SAT shadow the previous loop drew before the active display starts. maximumUnplannedAudioGapFrames=1 is the first frame of each activation, whose loading step runs past it with the display off; maximumAudioDriftTicks=0 holds the music to one tick a frame over the window.",
+    "productionTraceRationale": "The exact world-activation.sms runs Stage1 with its authored crawler, Stage2 with its own art and no actor, then Stage1 again, where the crawler spawns from its authored position as the first time. Game.Run serves the music on every frame, the activations' included, so the music never pauses; the first loading step of an activation, with the display off, runs past its frame, so that frame's tick comes a frame later (#2791). The activation frames show a blank screen and no sprite."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumUnplannedAudioGapFrames": 1,
+    "maximumAudioDriftTicks": 0
+  }
+}

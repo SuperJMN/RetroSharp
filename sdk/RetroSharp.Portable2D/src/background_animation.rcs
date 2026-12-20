@@ -1,0 +1,75 @@
+// Enqueues a row of background pattern copies from a named ROM table.
+[target("gb")]
+[intrinsic("vblank_tile_upload")]
+extern void portable2d_upload_tiles(string table, u16 offset);
+
+// Freezes or resumes all pending background pattern copies.
+[target("gb")]
+[intrinsic("vblank_tile_upload_hold")]
+extern void portable2d_hold_tiles(bool paused);
+
+// Enqueues a row of background pattern copies from a named ROM table.
+[target("sms")]
+[intrinsic("vblank_tile_upload")]
+extern void portable2d_upload_tiles(string table, u16 offset);
+
+// Freezes or resumes all pending background pattern copies.
+[target("sms")]
+[intrinsic("vblank_tile_upload_hold")]
+extern void portable2d_hold_tiles(bool paused);
+
+// Enqueues a row of background pattern copies from a named ROM table.
+[target("gg")]
+[intrinsic("vblank_tile_upload")]
+extern void portable2d_upload_tiles(string table, u16 offset);
+
+// Freezes or resumes all pending background pattern copies.
+[target("gg")]
+[intrinsic("vblank_tile_upload_hold")]
+extern void portable2d_hold_tiles(bool paused);
+
+// The generated scene document implements these only in a program with animated tiles.
+[extension] void __rs_animation_Step() { }
+// Restarts at the first displayed frame of the new scene.
+[extension] void __rs_animation_Restart() { }
+// Freezes or resumes the active scene's timers and pending uploads.
+[extension] void __rs_animation_Enable(bool enabled) { }
+
+// Only the active scene needs storage. Its first frame is already in video memory at boot and
+// on activation. Each wait takes one tick, including the first after loading the scene.
+static class __rs_animation
+{
+    // Whether the game has frozen the scene's animation.
+    static bool paused;
+    // True after the first timer step since scene activation.
+    static bool started;
+    // A changed frame awaits publication on machines with resident patterns.
+    static bool due;
+    // Current frame index per animation.
+    static u8 frame[__rs_animation_slots];
+    // Time left on the current frame in ticks.
+    static u16 remaining[__rs_animation_slots];
+
+    // Advances one animation and tells the caller when to load its new frame.
+    static bool Tick(u8 slot, u8 last, u16 first)
+    {
+        if (!__rs_animation.started)
+        {
+            __rs_animation.frame[slot] = 0;
+            __rs_animation.remaining[slot] = first;
+        }
+        __rs_animation.remaining[slot] -= 1;
+        if (__rs_animation.remaining[slot] != 0) { return false; }
+        if (__rs_animation.frame[slot] == last) { __rs_animation.frame[slot] = 0; }
+        else { __rs_animation.frame[slot] += 1; }
+        return true;
+    }
+}
+
+// The animated tiles a Tiled scene declares.
+class BackgroundAnimation
+{
+    // Freezes (false) or resumes (true) the scene's tile animations. They start enabled; collision
+    // keeps answering for the authored tiles either way. Harmless when the scene has no animation.
+    static void SetEnabled(bool enabled) { __rs_animation_Enable(enabled); }
+}

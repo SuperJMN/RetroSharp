@@ -1,0 +1,10 @@
+{
+  "targets": ["gb", "nes", "sms"],
+  "outputs": {
+    "gb": "bin/platformer-landing.gb",
+    "nes": "bin/platformer-landing.nes",
+    "sms": "bin/platformer-landing.sms"
+  },
+  "libraries": ["RetroSharp.Portable2D"],
+  "sources": ["src/main.rcs"]
+}

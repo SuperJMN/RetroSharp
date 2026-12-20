@@ -1,0 +1,12 @@
+import RetroSharp.Portable2D;
+import AcmeSdk;
+
+void Main()
+{
+    Video.Init();
+    while (true)
+    {
+        Video.WaitVBlank();
+        AcmeSdkApi.Tick();
+    }
+}

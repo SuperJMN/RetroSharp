@@ -1,0 +1,259 @@
+using RunnerLift.Enemy;
+using RunnerLift.Frame;
+using RunnerLift.Level;
+using RunnerLift.Motion;
+using RunnerLift.Player;
+
+SpriteAsset PilotPlayer = Sprite.Asset("assets/Pilot.png", 16, 32);
+SpriteAsset CrawlerSprite = Sprite.Asset("assets/shared/sprites/crawler.png", 16, 16);
+AnimationClip PlayerRun = Animation.Clip(0, 48, 48);
+AnimationClip PlayerCarry = Animation.Clip(2, 48, 48);
+AnimationClip CrawlerWalk = Animation.Clip(0, 16, 16);
+MusicAsset RunnerTheme = Music.Asset("assets/music/theme.vgz");
+SfxAsset JumpSfx = Sfx.Asset("assets/shared/sfx/jump.vgm");
+SfxAsset PullSfx = Sfx.Asset("assets/shared/sfx/pull.vgm");
+SfxAsset ThrowSfx = Sfx.Asset("assets/shared/sfx/throw.vgm");
+SceneAsset Stage1 = Scene.Load("assets/maps/Part2.tmx");
+
+inline void PresentPilot(PlayerState player, u8 screenX, u8 screenY)
+{
+    Sprite.Draw(PilotPlayer, screenX, screenY, player.displayFrame, player.displayFlipX, Player.PaletteSlot);
+}
+
+class RunnerLiftGame : IGame
+{
+    PlayerState player;
+    HorizontalMotion motion;
+    PlatformerRules rules;
+    SupportRules supportRules;
+    FrameState frame;
+    ActorSlots<EnemyState, 2> enemies;
+
+    i8 carriedEnemy;
+    bool throwArmed;
+    bool backgroundAnimationsEnabled;
+
+    void Start()
+    {
+        Music.Play(RunnerTheme);
+
+        rules.SetDefaults();
+        supportRules.SetDefaults();
+        supportRules.bodyWidth = (u8)Sprite.Width(PilotPlayer);
+        supportRules.footOffset = Player.FootOffset;
+        motion.Reset();
+        player.x = Player.StartX;
+        player.vertical.Land(Player.StartY);
+        player.ForgetEnemies();
+
+        enemies.slots[0].Spawn(144);
+        enemies.slots[1].Spawn(240);
+
+        carriedEnemy = EnemySlot.None;
+        throwArmed = false;
+        backgroundAnimationsEnabled = true;
+
+        Camera.Follow(player);
+        Camera.SetFollowProfile(horizontalLead: 0, verticalLead: CameraFollow.VerticalLead,
+            horizontalThreshold: 1, verticalThreshold: CameraFollow.VerticalThreshold,
+            centerHorizontal: true, centerVertical: false);
+    }
+
+    void Draw()
+    {
+        u8 playerScreenX = (u8)Camera.ScreenX(player.x);
+        u8 playerScreenY = (u8)Camera.ScreenY(player.vertical.y);
+        enemies.Draw(Camera.X(), Camera.Y());
+        PresentPilot(player, playerScreenX, playerScreenY);
+    }
+
+    void Update()
+    {
+        let cameraX = Camera.X();
+
+        if (carriedEnemy == EnemySlot.None)
+        {
+            HandleLiftButton();
+        }
+        else
+        {
+            HandleThrowButton();
+        }
+
+        for (i8 slot in 0..countof(enemies.slots))
+        {
+            if (slot == carriedEnemy) { enemies.slots[slot].FollowCarrier(player); }
+            else { enemies.slots[slot].Update(cameraX); }
+        }
+
+        if (frame.IsRespawning())
+        {
+            Respawn(cameraX);
+        }
+        else
+        {
+            let playerScreenX = Camera.ScreenX(player.x);
+            SimulatePlayer(cameraX, playerScreenX);
+        }
+
+        backgroundAnimationsEnabled ^= Input.WasPressed(Button.Select);
+        BackgroundAnimation.SetEnabled(backgroundAnimationsEnabled);
+    }
+
+    // B lifts the enemy Pilot stands on, or one right under his feet.
+    inline void HandleLiftButton()
+    {
+        throwArmed = false;
+        if (Input.WasPressed(Button.B))
+        {
+            i8 target = player.onEnemy;
+            for (i8 slot in 0..countof(enemies.slots))
+            {
+                if (target == EnemySlot.None && CanLift(enemies.slots[slot])) { target = slot; }
+            }
+
+            if (target != EnemySlot.None)
+            {
+                LiftEnemy(ref enemies.slots[target], target);
+            }
+        }
+    }
+
+    inline bool CanLift(EnemyState enemy) =>
+        enemy.mode == EnemyMode.Walking &&
+        player.vertical.NearSupport(supportRules, player.x, enemy.x, enemy.y, above: 6, below: 8);
+
+    inline void LiftEnemy(ref EnemyState enemy, i8 slot)
+    {
+        player.vertical.PlaceOnSupport(supportRules, enemy.y);
+        player.StartLift(enemy.y);
+        enemy.StartLift(player);
+        carriedEnemy = slot;
+        motion.Stop();
+        Sfx.Play(PullSfx);
+    }
+
+    // The B that started the lift stays the run modifier while held. Releasing
+    // it, during the lift or after, arms a fresh press that throws.
+    inline void HandleThrowButton()
+    {
+        if (!player.IsLifting() && throwArmed && Input.WasPressed(Button.B))
+        {
+            ThrowCarriedEnemy();
+        }
+        else if (!Input.IsDown(Button.B))
+        {
+            throwArmed = true;
+        }
+    }
+
+    inline void ThrowCarriedEnemy()
+    {
+        i8 inheritedSpeed = ThrowMotion.InheritedSpeed(motion.speed);
+        if (carriedEnemy != EnemySlot.None)
+        {
+            enemies.slots[carriedEnemy].Throw(player.displayFlipX, inheritedSpeed);
+        }
+        carriedEnemy = EnemySlot.None;
+        throwArmed = false;
+        player.StartThrow();
+        Sfx.Play(ThrowSfx);
+    }
+
+    // A fall puts the carried enemy back on the ground ahead of the camera.
+    inline void Respawn(Pixel cameraX)
+    {
+        if (carriedEnemy != EnemySlot.None)
+        {
+            Pixel aheadX = carriedEnemy == 0 ? 144 : 200;
+            enemies.slots[carriedEnemy].Spawn(cameraX + aheadX);
+        }
+        carriedEnemy = EnemySlot.None;
+        throwArmed = false;
+        player.ForgetEnemies();
+        frame.AdvanceRespawn(ref player);
+    }
+
+    inline void SimulatePlayer(Pixel cameraX, Pixel screenX)
+    {
+        if (player.IsLifting())
+        {
+            // The lift pins Pilot in place.
+            motion.Stop();
+            player.vertical.grounded = true;
+            player.vertical.velocityY = 0;
+        }
+        else
+        {
+            AdvanceVertical(screenX);
+
+            player.HandleJumpInput(rules, motion.speed);
+            if (player.vertical.jumping)
+            {
+                player.onEnemy = EnemySlot.None;
+            }
+
+            i16 movementFootWorldY = player.vertical.y + Player.FootOffset;
+            HandleHorizontalInput(ref player, ref motion, rules, cameraX, movementFootWorldY);
+        }
+
+        player.UpdateRunAnimation(motion, carriedEnemy != EnemySlot.None);
+        player.AdvancePoseTimers();
+        frame.ResolveFall(player, ref motion);
+    }
+
+    // Gravity first, then enemy tops, then the tiles. Pilot keeps riding the
+    // enemy he stands on before he can land on another one he isn't carrying.
+    inline void AdvanceVertical(Pixel screenX)
+    {
+        i16 previousFootWorldY = player.vertical.y + Player.FootOffset;
+        player.vertical.Advance(rules, Input.IsDown(Button.A));
+
+        i16 footWorldY = player.vertical.y + Player.FootOffset;
+
+        i8 ridden = player.onEnemy;
+        if (ridden != EnemySlot.None)
+        {
+            StandOnEnemy(enemies.slots[ridden], ridden, previousFootWorldY, footWorldY);
+        }
+        for (i8 slot in 0..countof(enemies.slots))
+        {
+            if (player.onEnemy == EnemySlot.None && slot != carriedEnemy)
+            {
+                StandOnEnemy(enemies.slots[slot], slot, previousFootWorldY, footWorldY);
+            }
+        }
+
+        player.vertical.ResolveTiles(rules, screenX, previousFootWorldY, footWorldY, Sprite.Width(PilotPlayer), Player.FootOffset, player.onEnemy == EnemySlot.None);
+        if (player.vertical.hitCeiling)
+        {
+            player.onEnemy = EnemySlot.None;
+        }
+    }
+
+    // Without directional input Pilot rides along with a walking enemy.
+    inline void StandOnEnemy(EnemyState enemy, i8 slot, Pixel previousFootY, Pixel footY)
+    {
+        bool attached = player.onEnemy == slot;
+        if (enemy.mode == EnemyMode.Walking)
+        {
+            bool riding = !Input.IsDown(Button.Left) && !Input.IsDown(Button.Right);
+            i16 nextX = player.vertical.ResolveSupport(supportRules, player.x, previousFootY, footY,
+                enemy.x, enemy.y, enemy.stepX, attached, riding);
+            player.x = nextX;
+            if (player.vertical.supportContact)
+            {
+                player.onEnemy = slot;
+                if (riding) { motion.Stop(); }
+            }
+            else if (attached) { player.onEnemy = EnemySlot.None; }
+        }
+        else if (attached) { player.onEnemy = EnemySlot.None; }
+    }
+}
+
+void Main()
+{
+    RunnerLiftGame game;
+    Game.Run(ref game);
+}

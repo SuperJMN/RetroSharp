@@ -1,0 +1,36 @@
+import RetroSharp.Portable2D;
+
+SceneAsset AnimationWorld = Scene.Load("assets/animated.tmj");
+
+void Main()
+{
+    Video.Init();
+    u8 phase = 0;
+    u8 checkpoint = 0;
+    bool enabled = true;
+    while (true)
+    {
+        Video.WaitVBlank();
+        phase += 1;
+        if (phase == 8)
+        {
+            enabled = false;
+            BackgroundAnimation.SetEnabled(enabled);
+            checkpoint = 1;
+        }
+        if (phase == 15)
+        {
+            checkpoint = 2;
+        }
+        if (phase == 16)
+        {
+            enabled = true;
+            BackgroundAnimation.SetEnabled(enabled);
+            checkpoint = 3;
+        }
+        if (phase == 28)
+        {
+            checkpoint = 4;
+        }
+    }
+}

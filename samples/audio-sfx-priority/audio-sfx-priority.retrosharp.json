@@ -1,0 +1,10 @@
+{
+  "targets": ["gb", "nes", "sms"],
+  "outputs": {
+    "gb": "bin/audio-sfx-priority.gb",
+    "nes": "bin/audio-sfx-priority.nes",
+    "sms": "bin/audio-sfx-priority.sms"
+  },
+  "libraries": ["RetroSharp.Portable2D"],
+  "sources": ["src/main.rcs"]
+}

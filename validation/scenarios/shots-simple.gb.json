@@ -1,0 +1,40 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "shots-simple-gb-functional",
+  "sampleId": "shots-simple",
+  "target": "gb",
+  "warmUpFrames": 20,
+  "observationFrames": 240,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "pool-contract",
+      "frame": 260,
+      "expectedSignals": {
+        "poolCapacity": 2
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": false,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "A 70224-cycle DMG frame permits one complete fixed-pool update plus a VBlank OAM projection. A spawn accepted during a step is drawn by the next step and reaches retained OAM in the DMA that follows it; the observer samples at fixed frame boundaries, so it counts one or two frames depending on whether the accepting step ends before or after a boundary.",
+    "productionTraceRationale": "The production timer requests a shot every ten ticks; the two-slot ActorSlots pool must drop presses while full, despawn offscreen, reuse both slots, and publish each accepted spawn by the DMA after the next step."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumSpawnToVisibleFrames": 2
+  }
+}

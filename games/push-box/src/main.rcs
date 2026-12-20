@@ -1,0 +1,372 @@
+// The Game Boy lays a 16x16 sprite asset out column-major in tile memory, the other
+// targets row-major, so the top-right and bottom-left tiles swap places there.
+inline [target("gb")] u8 CellTopRightOffset() => 2;
+
+inline [target("nes")] u8 CellTopRightOffset() => 1;
+
+inline [target("sms")] u8 CellTopRightOffset() => 1;
+
+inline [target("gg")] u8 CellTopRightOffset() => 1;
+
+inline [target("gb")] u8 CellBottomLeftOffset() => 1;
+
+inline [target("nes")] u8 CellBottomLeftOffset() => 2;
+
+inline [target("sms")] u8 CellBottomLeftOffset() => 2;
+
+inline [target("gg")] u8 CellBottomLeftOffset() => 2;
+
+// Scrolls only where the board overflows the screen (View.BoardFits); the NES and Master System fit it.
+inline void ApplyView(u8 cameraX, u8 cameraY)
+{
+    if (!View.BoardFits)
+    {
+        Tilemap.SetScroll(cameraX, cameraY);
+    }
+}
+
+inline [target("gb")] void SetupNesBackdrop() { }
+
+inline [target("nes")] void SetupNesBackdrop()
+{
+    Palette.Set(0, 0x30);
+    Palette.Set(1, 0x30);
+    Palette.Set(2, 0x08);
+    Palette.Set(3, 0x0F);
+}
+
+inline [target("sms")] void SetupNesBackdrop() { }
+
+inline [target("gg")] void SetupNesBackdrop() { }
+
+// falling-blocks' font: only the glyphs of LEVEL and the digits load.
+FontAsset Ui = Font.Asset("assets/fonts/font.png", "0123456789AEGILMNORSV");
+
+SpriteAsset StageTiles = Sprite.Asset("assets/sprites/stage.png", 16, 16, 1);
+SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16, 1);
+
+MusicAsset LevelTheme = Music.Asset("assets/music/level.vgz");
+SfxAsset MoveSfx = Sfx.Asset("assets/sfx/move.vgm");
+SfxAsset ClearSfx = Sfx.Asset("assets/sfx/clear.vgz");
+
+inline void PlayLevelAudio()
+{
+    Music.Play(LevelTheme);
+}
+
+inline void PlaySolvedAudio()
+{
+    Music.Stop();
+    Sfx.Play(ClearSfx);
+}
+
+class PushBoxGame : IGame
+{
+    Boxes boxes;
+    LevelState board;
+    GameState game;
+    ScreenPosition position;
+    u8 tile;
+    u8 nextX;
+    u8 nextY;
+    u8 beyondX;
+    u8 beyondY;
+    u8 box;
+    u8 direction;
+    u8 playerFacingFrame;
+    u8 cameraX;
+    u8 cameraY;
+    u8 targetCameraX;
+    u8 targetCameraY;
+    bool blocked;
+    bool moving;
+    bool playerFlipX;
+
+    void Start()
+    {
+        SetupNesBackdrop();
+        game.level = Level.First;
+        board.Load(game.level);
+        game.ResetPlayer(board);
+        boxes.Reset(board);
+        game.BeginRedraw();
+        board.Probe(game.redrawX, game.redrawY);
+        tile = board.wall
+            ? Tile.Wall
+            : board.goal ? Tile.Goal : Tile.Floor;
+        PlayLevelAudio();
+        playerFacingFrame = HeroFrame.Down;
+        playerFlipX = false;
+        cameraX = 0;
+        cameraY = 0;
+        // LEVEL and its number show where the board fits the screen: where it scrolls, the text would scroll with it.
+        if (View.BoardFits)
+        {
+            Text.Print(Ui, View.LevelX, View.LevelY, "LEVEL");
+        }
+
+        PrintLevel();
+    }
+
+    // The level's number after LEVEL, from 1: its cells show the new value at the next frame boundary.
+    void PrintLevel()
+    {
+        if (View.BoardFits)
+        {
+            Text.Print(Ui, View.LevelNumberX, View.LevelY, $"{game.level + 1}");
+        }
+    }
+
+    void UpdateCamera()
+    {
+        targetCameraX = 0;
+        targetCameraY = 0;
+        if (View.CameraMaxX > 0)
+        {
+            if (game.playerX == 6)
+            {
+                targetCameraX = 16;
+            }
+            else if (game.playerX >= 7)
+            {
+                targetCameraX = View.CameraMaxX;
+            }
+        }
+
+        if (View.CameraMaxY > 0)
+        {
+            if (game.playerY >= 5)
+            {
+                targetCameraY = View.CameraMaxY;
+            }
+        }
+
+        if (cameraX < targetCameraX)
+        {
+            cameraX += View.CameraSpeed;
+        }
+        else if (cameraX > targetCameraX)
+        {
+            cameraX -= View.CameraSpeed;
+        }
+
+        if (cameraY < targetCameraY)
+        {
+            cameraY += View.CameraSpeed;
+        }
+        else if (cameraY > targetCameraY)
+        {
+            cameraY -= View.CameraSpeed;
+        }
+    }
+
+    void Draw()
+    {
+        if (game.redrawing)
+        {
+            DrawCell(
+                game.redrawX,
+                game.redrawY,
+                tile,
+                CellTopRightOffset(),
+                CellBottomLeftOffset());
+        }
+
+        ApplyView(cameraX, cameraY);
+
+        // A sprite that is not drawn in a tick is hidden, so the board redraw and the absent
+        // third box simply skip their draws.
+        if (!game.redrawing)
+        {
+            position.Locate(game.playerX, game.playerY, cameraX, cameraY);
+            Sprite.Draw(Hero, position.x, position.y, playerFacingFrame, playerFlipX, 0);
+            position.Locate(boxes.x0, boxes.y0, cameraX, cameraY);
+            Sprite.Draw(StageTiles, position.x, position.y, StageFrame.Box, false, 0);
+            position.Locate(boxes.x1, boxes.y1, cameraX, cameraY);
+            Sprite.Draw(StageTiles, position.x, position.y, StageFrame.Box, false, 0);
+            if (boxes.count >= 3)
+            {
+                position.Locate(boxes.x2, boxes.y2, cameraX, cameraY);
+                Sprite.Draw(StageTiles, position.x, position.y, StageFrame.Box, false, 0);
+            }
+        }
+    }
+
+    void Update()
+    {
+        if (game.redrawing)
+        {
+            game.redrawX++;
+            if (game.redrawX == Board.Width)
+            {
+                game.redrawX = 0;
+                game.redrawY++;
+                if (game.redrawY == Board.Height)
+                {
+                    game.redrawing = false;
+                }
+            }
+
+            if (game.redrawing)
+            {
+                board.Probe(game.redrawX, game.redrawY);
+                tile = board.wall
+                    ? Tile.Wall
+                    : board.goal ? Tile.Goal : Tile.Floor;
+            }
+
+            UpdateCamera();
+            return;
+        }
+
+        if (boxes.solved)
+        {
+            if (Input.WasPressed(Button.A) || Input.WasPressed(Button.Start))
+            {
+                game.AdvanceLevel();
+                PrintLevel();
+                board.Load(game.level);
+                game.ResetPlayer(board);
+                boxes.Reset(board);
+                board.Probe(game.redrawX, game.redrawY);
+                tile = board.wall
+                    ? Tile.Wall
+                    : board.goal ? Tile.Goal : Tile.Floor;
+                PlayLevelAudio();
+                playerFacingFrame = HeroFrame.Down;
+                playerFlipX = false;
+            }
+            else if (Input.WasPressed(Button.B))
+            {
+                game.ResetPlayer(board);
+                boxes.Reset(board);
+                PlayLevelAudio();
+                playerFacingFrame = HeroFrame.Down;
+                playerFlipX = false;
+            }
+
+            UpdateCamera();
+            return;
+        }
+
+        if (Input.WasPressed(Button.B) || Input.WasPressed(Button.Start))
+        {
+            game.ResetPlayer(board);
+            boxes.Reset(board);
+            PlayLevelAudio();
+            playerFacingFrame = HeroFrame.Down;
+            playerFlipX = false;
+            UpdateCamera();
+            return;
+        }
+
+        moving = false;
+        direction = 0;
+        nextX = game.playerX;
+        nextY = game.playerY;
+
+        if (Input.WasPressed(Button.Left) && game.playerX > 0)
+        {
+            nextX--;
+            direction = 1;
+            playerFacingFrame = HeroFrame.Left;
+            playerFlipX = false;
+            moving = true;
+        }
+        else if (Input.WasPressed(Button.Right) && game.playerX < Board.Width - 1)
+        {
+            nextX++;
+            direction = 2;
+            playerFacingFrame = HeroFrame.Left;
+            playerFlipX = true;
+            moving = true;
+        }
+        else if (Input.WasPressed(Button.Up) && game.playerY > 0)
+        {
+            nextY--;
+            direction = 3;
+            playerFacingFrame = HeroFrame.Up;
+            playerFlipX = false;
+            moving = true;
+        }
+        else if (Input.WasPressed(Button.Down) && game.playerY < Board.Height - 1)
+        {
+            nextY++;
+            direction = 4;
+            playerFacingFrame = HeroFrame.Down;
+            playerFlipX = false;
+            moving = true;
+        }
+
+        if (!moving)
+        {
+            UpdateCamera();
+            return;
+        }
+
+        board.Probe(nextX, nextY);
+        if (board.wall)
+        {
+            UpdateCamera();
+            return;
+        }
+
+        box = boxes.Find(nextX, nextY);
+        if (box == Board.NoBox)
+        {
+            game.playerX = nextX;
+            game.playerY = nextY;
+            Sfx.Play(MoveSfx);
+            UpdateCamera();
+            return;
+        }
+
+        beyondX = nextX;
+        beyondY = nextY;
+        if (direction == 1 && beyondX > 0)
+        {
+            beyondX--;
+        }
+        else if (direction == 2 && beyondX < Board.Width - 1)
+        {
+            beyondX++;
+        }
+        else if (direction == 3 && beyondY > 0)
+        {
+            beyondY--;
+        }
+        else if (direction == 4 && beyondY < Board.Height - 1)
+        {
+            beyondY++;
+        }
+
+        board.Probe(beyondX, beyondY);
+        blocked = board.wall || boxes.Find(beyondX, beyondY) != Board.NoBox;
+        if (blocked)
+        {
+            UpdateCamera();
+            return;
+        }
+
+        boxes.Move(box, beyondX, beyondY);
+        game.playerX = nextX;
+        game.playerY = nextY;
+        boxes.CheckSolved(ref board);
+        if (boxes.solved)
+        {
+            PlaySolvedAudio();
+        }
+        else
+        {
+            Sfx.Play(MoveSfx);
+        }
+
+        UpdateCamera();
+    }
+}
+
+void Main()
+{
+    PushBoxGame game;
+    Game.Run(ref game);
+}

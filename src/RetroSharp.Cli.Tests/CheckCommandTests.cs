@@ -1,0 +1,428 @@
+namespace RetroSharp.Cli.Tests;
+
+using System.Text.Json;
+using RetroSharp.TestFixtures;
+using Xunit;
+
+/// <summary>
+/// <c>retrosharp check</c> compiles like a build but leaves the workspace untouched, and its JSON report
+/// is what the language server turns into diagnostics.
+/// </summary>
+public sealed class CheckCommandTests : IDisposable
+{
+    private readonly DirectoryInfo workspace = Directory.CreateTempSubdirectory("retrosharp-check-tests-");
+
+    public void Dispose() => workspace.Delete(recursive: true);
+
+    [Fact]
+    public void A_project_that_compiles_reports_every_target_and_writes_nothing()
+    {
+        var project = WriteProject("void Main()\n{\n    u8 x = 1;\n}\n");
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", project], stdout, stderr);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal($"gb: ok{Environment.NewLine}nes: ok{Environment.NewLine}", stdout.ToString());
+        Assert.Equal(["game.retrosharp.json", "main.rcs"], workspace.EnumerateFileSystemInfos().Select(entry => entry.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void The_json_report_carries_each_target_compiler_error()
+    {
+        var project = WriteProject("void Main()\n{\n    u8 x = foo;\n}\n");
+        var stdout = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
+
+        Assert.Equal(1, exitCode);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var targets = report.RootElement.GetProperty("targets").EnumerateArray()
+            .Select(target => (target.GetProperty("target").GetString(), target.GetProperty("diagnostics")[0].GetProperty("code").GetString()));
+        Assert.Equal([("gb", "RS3106"), ("nes", "RS3106")], targets);
+        Assert.Equal(JsonValueKind.Null, report.RootElement.GetProperty("error").ValueKind);
+    }
+
+    // An error that is born as a diagnostic reaches the report with its code and the author's exact range, not as text.
+    [Fact]
+    public void The_json_report_carries_a_diagnostic_with_its_path_and_range()
+    {
+        File.WriteAllText(Path.Combine(workspace.FullName, "one.rcs"), "void Main() { }\nstruct Foo { u8 a; }\n");
+        var two = Path.Combine(workspace.FullName, "two.rcs");
+        File.WriteAllText(two, "\nenum Foo { A }\n");
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, """{ "targets": ["gb"], "sources": ["one.rcs", "two.rcs"], "namespaceMode": "physical", "rootNamespace": "Game", "sourceRoot": "." }""");
+        var stdout = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
+
+        Assert.Equal(1, exitCode);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var diagnostic = DiagnosticLocationGuard.Diagnostics(report.RootElement).Single();
+        Assert.Equal("RS1009", diagnostic.GetProperty("code").GetString());
+        Assert.Equal(two, diagnostic.GetProperty("path").GetString());
+        var range = diagnostic.GetProperty("range");
+        Assert.Equal((1, 0, 1, 8), (
+            range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("column").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("column").GetInt32()));
+    }
+
+    [Fact]
+    public void The_json_report_places_a_program_error_in_the_compiled_file_without_a_range()
+    {
+        var source = Path.Combine(workspace.FullName, "main.rcs");
+        File.WriteAllText(source, "void Helper() { }\n");
+        var stdout = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", "--json", "--target", "gb", source], stdout, new StringWriter());
+
+        Assert.Equal(1, exitCode);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var diagnostic = report.RootElement.GetProperty("targets")[0].GetProperty("diagnostics").EnumerateArray().Single();
+        Assert.Equal(("RS1010", source, false), (diagnostic.GetProperty("code").GetString(), diagnostic.GetProperty("path").GetString(), diagnostic.TryGetProperty("range", out var range) && range.ValueKind != JsonValueKind.Null));
+    }
+
+    // A target limit on a typed SDK declaration is placed on the author's factory call.
+    [Fact]
+    public void The_json_report_places_a_palette_slot_beyond_the_target_on_the_factory_call()
+    {
+        var source = Path.Combine(workspace.FullName, "main.rcs");
+        File.WriteAllText(source, "import RetroSharp.Portable2D;\nBackgroundPalette Background = Palette.Background(1, 0, 1, 2, 3);\nvoid Main() { Video.Init(); }\n");
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, """{ "targets": ["gb"], "sources": ["main.rcs"], "namespaceMode": "physical", "rootNamespace": "Game", "sourceRoot": "." }""");
+        var stdout = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
+
+        Assert.Equal(1, exitCode);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var diagnostic = report.RootElement.GetProperty("targets")[0].GetProperty("diagnostics")[0];
+        Assert.Equal("RS1602", diagnostic.GetProperty("code").GetString());
+        Assert.Equal(source, diagnostic.GetProperty("path").GetString());
+        var range = diagnostic.GetProperty("range");
+        Assert.Equal((1, 31, 1, 64), (
+            range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("column").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("column").GetInt32()));
+    }
+
+    // An error of the language frontend, of a target's plan or of a plugin hook (#2535) is placed on the node that causes it, found by `check`.
+    [Theory]
+    [InlineData("void Main()\n{\n    let speed = 2;\n    speed = 3;\n}\n", "RS3102", "speed")]
+    [InlineData("void Main()\n{\n    u8 done = 0;\n    {\n        u8 gone = 1;\n    }\n    done = gone;\n}\n", "RS3101", "gone")]
+    [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    i16 selectedWorld = 0;\n    Scene.BeginActivate(selectedWorld);\n}\n", "RS1402", "selectedWorld")]
+    [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset b = Sprite.Asset(\"marker.png\");\n    Sprite.Draw(b, 8, 16, 3);\n}\n", "RS1602", "Sprite.Draw(b, 8, 16, 3)")]
+    [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset s = Sprite.Asset(\"missing.png\");\n}\n", "RS1900", "Sprite.Asset(\"missing.png\")")]
+    [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset s = Sprite.Asset(\"marker.png\", 0, 8);\n}\n", "RS1900", "Sprite.Asset(\"marker.png\", 0, 8)")]
+    [InlineData("[intrinsic(\"no_such_intrinsic\")] extern u8 gb_missing(u8 x);\n\nvoid Main()\n{\n    u8 v = gb_missing(1);\n}\n", "RS3103", "[intrinsic(\"no_such_intrinsic\")] extern u8 gb_missing(u8 x);")]
+    public void The_json_report_places_an_error_at_the_node_that_causes_it(string source, string code, string located)
+    {
+        File.Copy(TestRepository.File("samples/cross-target-camera/assets/sprites/marker.png"), Path.Combine(workspace.FullName, "marker.png"));
+        var file = Path.Combine(workspace.FullName, "main.rcs");
+        File.WriteAllText(file, source);
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, """{ "targets": ["gb"], "sources": ["main.rcs"], "namespaceMode": "physical", "rootNamespace": "Game", "sourceRoot": "." }""");
+        var stdout = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
+
+        Assert.Equal(1, exitCode);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var diagnostic = report.RootElement.GetProperty("targets")[0].GetProperty("diagnostics")[0];
+        Assert.Equal(code, diagnostic.GetProperty("code").GetString());
+        Assert.Equal(file, diagnostic.GetProperty("path").GetString());
+        var offset = source.LastIndexOf(located, StringComparison.Ordinal);
+        var line = source[..offset].Count(c => c == '\n');
+        var column = offset - (source.LastIndexOf('\n', offset) + 1);
+        var range = diagnostic.GetProperty("range");
+        Assert.Equal((line, column, line, column + located.Length), (
+            range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("column").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("column").GetInt32()));
+    }
+
+    // An error in a resource file is placed on the file and carries a note at the declaration that names it, which is what the
+    // author reads in the report, the build output and the editor alike.
+    [Fact]
+    public void The_json_report_places_a_resource_error_in_its_file_with_a_note_at_the_declaration()
+    {
+        var source = "import RetroSharp.Portable2D;\nSceneAsset Stage = Scene.Load(\"stage.tmj\");\nvoid Main() { Video.Init(); }\n";
+        var map = Path.Combine(workspace.FullName, "stage.tmj");
+        File.WriteAllText(map, """{ "type": "map", "orientation": "orthogonal", "infinite": false, "width": 1, "height": 1, "tilewidth": 8, "tileheight": 8, "layers": [] }""");
+        var file = Path.Combine(workspace.FullName, "main.rcs");
+        File.WriteAllText(file, source);
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, """{ "targets": ["gb"], "sources": ["main.rcs"], "namespaceMode": "physical", "rootNamespace": "Game", "sourceRoot": "." }""");
+        var stdout = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
+
+        Assert.Equal(1, exitCode);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var diagnostic = report.RootElement.GetProperty("targets")[0].GetProperty("diagnostics")[0];
+        Assert.Equal("RS3301", diagnostic.GetProperty("code").GetString());
+        Assert.Equal(map, diagnostic.GetProperty("path").GetString());
+        var note = diagnostic.GetProperty("notes").EnumerateArray().Single();
+        Assert.Equal(file, note.GetProperty("path").GetString());
+        Assert.Equal("resource 'Stage' declared here", note.GetProperty("message").GetString());
+        var start = note.GetProperty("range").GetProperty("start");
+        Assert.Equal((1, 0), (start.GetProperty("line").GetInt32(), start.GetProperty("column").GetInt32()));
+    }
+
+    // An error of the manifest reaches the report as a diagnostic located in the manifest, which is how the language server shows it.
+    [Fact]
+    public void The_json_report_carries_a_manifest_error_at_its_place_in_the_manifest()
+    {
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, "{ /* é */ \"Target\": \"gb\", \"Sources\": [ \"main.rcs\", \"gone.rcs\" ] }");
+        File.WriteAllText(Path.Combine(workspace.FullName, "main.rcs"), "void Main() { }\n");
+        var stdout = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
+
+        Assert.Equal(1, exitCode);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var diagnostic = DiagnosticLocationGuard.Diagnostics(report.RootElement).Single();
+        Assert.Equal("RS3002", diagnostic.GetProperty("code").GetString());
+        Assert.Equal(project, diagnostic.GetProperty("path").GetString());
+        var range = diagnostic.GetProperty("range");
+        Assert.Equal((0, 51, 0, 61), (
+            range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("column").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("column").GetInt32()));
+    }
+
+    // A build prints a compile error that carries its place at that place, not where the quoted names are found.
+    [Fact]
+    public void A_build_prints_a_diagnostic_where_the_compiler_placed_it()
+    {
+        var source = Path.Combine(workspace.FullName, "main.rcs");
+        File.WriteAllText(source, "void Main() { }\nstatic class Bag { u8 count; }\n");
+        var stderr = new StringWriter();
+
+        var exitCode = CliRunner.Run(["--target", "gb", "--capacity-report", source], new StringWriter(), stderr);
+
+        // The cause comes first, before the note that no capacity report was written.
+        Assert.Equal(1, exitCode);
+        Assert.StartsWith($"{source}:2:1: error: Static class 'Bag' may only declare const members", DiagnosticLocationGuard.WithoutCodes(stderr.ToString()), StringComparison.Ordinal);
+        Assert.Contains("No capacity report: the build failed.", stderr.ToString(), StringComparison.Ordinal);
+    }
+
+    // A syntax error in a library's own source is a diagnostic at that file, for the report and for a build alike.
+    [Fact]
+    public void A_syntax_error_in_a_local_library_is_reported_at_its_file()
+    {
+        var library = Directory.CreateDirectory(Path.Combine(workspace.FullName, "acme")).FullName;
+        File.WriteAllText(Path.Combine(library, "retrosharp-library.json"), "{ \"import\": \"Acme\", \"sources\": [\"acme.rcs\"] }");
+        var acme = Path.Combine(library, "acme.rcs");
+        File.WriteAllText(acme, "class Acme\n{\n    u8 a = ;\n}\n");
+        var source = Path.Combine(workspace.FullName, "main.rcs");
+        File.WriteAllText(source, "import Acme;\nvoid Main() { }\n");
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+
+        var json = CliRunner.Run(["check", "--json", "--target", "gb", "--no-default-libraries", "--lib-path", library, source], stdout, new StringWriter());
+        var build = CliRunner.Run(["--target", "gb", "--no-default-libraries", "--lib-path", library, source], new StringWriter(), stderr);
+
+        Assert.Equal(1, json);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var target = report.RootElement.GetProperty("targets").EnumerateArray().Single();
+        Assert.Equal(0, target.GetProperty("errors").GetArrayLength());
+        var diagnostic = target.GetProperty("diagnostics").EnumerateArray().Single();
+        Assert.Equal("RS1001", diagnostic.GetProperty("code").GetString());
+        Assert.Equal(acme, diagnostic.GetProperty("path").GetString());
+        Assert.Equal((2, 9), (
+            diagnostic.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32(),
+            diagnostic.GetProperty("range").GetProperty("start").GetProperty("column").GetInt32()));
+        Assert.Equal(1, build);
+        Assert.StartsWith($"{acme}:3:10: error: ", DiagnosticLocationGuard.WithoutCodes(stderr.ToString()), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("p = { x: 1 };", "write 'target = T { ... };'")]
+    [InlineData("p += P { x: 1 };", "is not an expression")]
+    [InlineData("u8 q = Id(P { x: 1 });", "is not an expression")]
+    public void A_struct_initializer_written_where_none_fits_says_what_to_write_instead(string statement, string advice)
+    {
+        var project = WriteProject("struct P { u8 x; }\nu8 Id(P p) { return 0; }\nvoid Main()\n{\n    P p;\n    " + statement + "\n}\n");
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", project], stdout, stderr);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains(advice, stdout + stderr.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Output_options_are_rejected_because_check_writes_nothing()
+    {
+        var project = WriteProject("void Main() { }");
+        var stderr = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", project, "--out", Path.Combine(workspace.FullName, "game.gb")], new StringWriter(), stderr);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("check writes no outputs", stderr.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("import RetroSharp.Portable2D;", "")]
+    [InlineData("using RetroSharp.Portable2D;\nimport RetroSharp.Portable2D;", "")]
+    [InlineData("import RetroSharp.Portable2D;", "using RetroSharp.Portable2D;")]
+    public void The_order_of_sources_does_not_change_the_program_that_compiles(string mainHeader, string tilesHeader)
+    {
+        File.WriteAllText(Path.Combine(workspace.FullName, "tiles.rcs"), tilesHeader + "\nconst byte Wall = 3;\nconst byte Floor = 1;\n");
+        File.WriteAllText(Path.Combine(workspace.FullName, "main.rcs"), mainHeader + "\n\nvoid Main()\n{\n    u8 tile = Wall + Floor;\n}\n");
+        var roms = new List<byte[]>();
+
+        foreach (var sources in new[] { """["tiles.rcs", "main.rcs"]""", """["main.rcs", "tiles.rcs"]""" })
+        {
+            var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+            var rom = Path.Combine(workspace.FullName, $"game{roms.Count}.gb");
+            File.WriteAllText(project, $$"""{ "targets": ["gb"], "sources": {{sources}} }""");
+            var stderr = new StringWriter();
+
+            var exitCode = CliRunner.Run([project, "--target", "gb", "--out", rom], new StringWriter(), stderr);
+
+            Assert.True(exitCode == 0, stderr.ToString());
+            roms.Add(File.ReadAllBytes(rom));
+        }
+
+        Assert.Equal(roms[0], roms[1]);
+    }
+
+    [Fact]
+    public void A_later_physical_source_that_uses_a_namespace_before_its_import_compiles()
+    {
+        Directory.CreateDirectory(Path.Combine(workspace.FullName, "src", "level"));
+        File.WriteAllText(Path.Combine(workspace.FullName, "src", "level", "tiles.rcs"), "const byte Wall = 3;\n");
+        File.WriteAllText(Path.Combine(workspace.FullName, "src", "main.rcs"), "using Game.Level;\nimport RetroSharp.Portable2D;\n\nvoid Main()\n{\n    u8 tile = Wall;\n}\n");
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, """{ "targets": ["gb"], "rootNamespace": "Game", "sourceRoot": "src", "namespaceMode": "physical", "sources": ["src/level/tiles.rcs", "src/main.rcs"] }""");
+        var stderr = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", project], new StringWriter(), stderr);
+
+        Assert.True(exitCode == 0, stderr.ToString());
+    }
+
+    // An error the compiler words as text is a string of its target, with no diagnostic, so no path and no range.
+    [Fact]
+    public void An_error_the_compiler_words_as_text_is_reported_without_a_place()
+    {
+        var source = Path.Combine(workspace.FullName, "bad.rcs");
+        File.WriteAllText(source, "[__rs_nes_probe]\nvoid Main() { }\n");
+        var stdout = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", "--json", "--target", "nes", source], stdout, new StringWriter());
+
+        Assert.Equal(1, exitCode);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var target = report.RootElement.GetProperty("targets")[0];
+        Assert.Equal(["NES reserved compiler attribute '[__rs_nes_probe]' cannot be used on user function 'Main'."], target.GetProperty("errors").EnumerateArray().Select(error => error.GetString()));
+        Assert.Empty(DiagnosticLocationGuard.Diagnostics(report.RootElement));
+    }
+
+    // A syntax error is a diagnostic at its file and range in the report, whether the project's sources are composed by
+    // concatenation or into physical namespaces, and whether the parser or the lexer (a stray '$') finds it; a build
+    // prints it at that place; so does a project with an SDK library, whose merge the compiler's own parse does not map back.
+    [Theory]
+    [InlineData("", "    byte tile = ;", 16)]
+    [InlineData("", "    byte tile = 1;$", 18)]
+    [InlineData(""", "libraries": ["RetroSharp.Portable2D"] """, "    byte tile = ;", 16)]
+    [InlineData(""", "libraries": ["RetroSharp.Portable2D"] """, "    Camera.Follow(player, ;", 26)]
+    [InlineData(""", "namespaceMode": "physical", "rootNamespace": "Game", "sourceRoot": "." """, "    byte tile = ;", 16)]
+    [InlineData(""", "namespaceMode": "physical", "rootNamespace": "Game", "sourceRoot": "." """, "    byte tile = 1;$", 18)]
+    public void A_syntax_error_in_a_later_source_is_a_diagnostic_at_that_file_and_line(string composition, string statement, int column)
+    {
+        File.WriteAllText(Path.Combine(workspace.FullName, "tiles.rcs"), "const byte Wall = 3;\n");
+        var main = Path.Combine(workspace.FullName, "main.rcs");
+        File.WriteAllText(main, $"void Main()\n{{\n{statement}\n}}\n");
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, $$"""{ "targets": ["gb"], "sources": ["tiles.rcs", "main.rcs"]{{composition}} }""");
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+
+        var json = CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
+        var build = CliRunner.Run([project], new StringWriter(), stderr);
+
+        Assert.Equal(1, json);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        Assert.Equal(JsonValueKind.Null, report.RootElement.GetProperty("error").ValueKind);
+        var diagnostic = DiagnosticLocationGuard.Diagnostics(report.RootElement).Single();
+        Assert.Equal("RS1001", diagnostic.GetProperty("code").GetString());
+        Assert.Equal(main, diagnostic.GetProperty("path").GetString());
+        Assert.Equal((2, column), (
+            diagnostic.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32(),
+            diagnostic.GetProperty("range").GetProperty("start").GetProperty("column").GetInt32()));
+        Assert.Equal(1, build);
+        Assert.StartsWith($"{main}:3:{column + 1}: error: ", DiagnosticLocationGuard.WithoutCodes(stderr.ToString()), StringComparison.Ordinal);
+    }
+
+    // Every source is read as written before anything is composed, so the syntax errors of all of them come out, each at
+    // its file and line.
+    [Fact]
+    public void Each_source_with_a_syntax_error_is_reported_in_a_physical_namespace_project()
+    {
+        var first = Path.Combine(workspace.FullName, "a.rcs");
+        var second = Path.Combine(workspace.FullName, "b.rcs");
+        File.WriteAllText(first, "void A()\n{\n    byte tile = ;\n}\n");
+        File.WriteAllText(second, "void Main()\n{\n\n    byte tile = ;\n}\n");
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, """{ "targets": ["gb"], "namespaceMode": "physical", "rootNamespace": "Game", "sourceRoot": ".", "sources": ["a.rcs", "b.rcs"] }""");
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+
+        var json = CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
+        var build = CliRunner.Run([project], new StringWriter(), stderr);
+
+        Assert.Equal(1, json);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        Assert.Equal(
+            [(first, 2), (second, 3)],
+            DiagnosticLocationGuard.Diagnostics(report.RootElement).Select(diagnostic => (diagnostic.GetProperty("path").GetString(), diagnostic.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32())));
+        Assert.Equal(1, build);
+        var lines = DiagnosticLocationGuard.WithoutCodes(stderr.ToString()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith($"{first}:3:", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith($"{second}:4:", lines[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_syntax_error_in_a_source_given_by_a_relative_path_is_reported_by_its_full_path()
+    {
+        File.WriteAllText(Path.Combine(workspace.FullName, "main.rcs"), "void Main()\n{\n    byte tile = ;\n}\n");
+        var stdout = new StringWriter();
+        var main = Path.Combine(workspace.FullName, "main.rcs");
+
+        CliRunner.Run(["check", "--json", "--target", "gb", Path.GetRelativePath(Directory.GetCurrentDirectory(), main)], stdout, new StringWriter());
+
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        Assert.Equal(main, DiagnosticLocationGuard.Diagnostics(report.RootElement).Single().GetProperty("path").GetString());
+    }
+
+    [Theory]
+    [InlineData("// the game\nimport RetroSharp.Portable2D;\n\n// more\nusing Game;\nvoid Main()\n{\n    Undeclared value;\n}\n", false, 8)]
+    [InlineData("// the game\n\nimport RetroSharp.Portable2D;\n// more\nimport RetroSharp.Portable2D;\nvoid Main()\n{\n    Undeclared value;\n}\n", true, 8)]
+    public void An_error_in_the_first_source_is_placed_on_the_line_it_has_in_the_file(string main, bool withSecondSource, int line)
+    {
+        File.WriteAllText(Path.Combine(workspace.FullName, "main.rcs"), main);
+        File.WriteAllText(Path.Combine(workspace.FullName, "tiles.rcs"), "import RetroSharp.Portable2D;\nconst byte Wall = 3;\n");
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, $$"""{ "targets": ["gb"], "sources": {{(withSecondSource ? """["main.rcs", "tiles.rcs"]""" : """["main.rcs"]""")}} }""");
+        var stdout = new StringWriter();
+
+        CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
+
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var diagnostic = report.RootElement.GetProperty("targets")[0].GetProperty("diagnostics").EnumerateArray().Single();
+        Assert.Equal(Path.Combine(workspace.FullName, "main.rcs"), diagnostic.GetProperty("path").GetString());
+        Assert.Equal(line - 1, diagnostic.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+    }
+
+    private string WriteProject(string source)
+    {
+        File.WriteAllText(Path.Combine(workspace.FullName, "main.rcs"), source);
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, """{ "targets": ["gb", "nes"], "sources": ["main.rcs"] }""");
+        return project;
+    }
+}

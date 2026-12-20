@@ -1,0 +1,20 @@
+{
+  "targets": [
+    "gb",
+    "nes"
+  ],
+  "outputs": {
+    "gb": "bin/kinematics.gb",
+    "nes": "bin/kinematics.nes"
+  },
+  "libraryPaths": [
+    "../../../sdk/RetroSharp.Kinematics"
+  ],
+  "libraries": [
+    "RetroSharp.Portable2D",
+    "RetroSharp.Kinematics"
+  ],
+  "sources": [
+    "main.rcs"
+  ]
+}

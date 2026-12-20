@@ -1,0 +1,36 @@
+import RetroSharp.Portable2D;
+
+SceneAsset Stage1 = Scene.Load("assets/stage1.tmj");
+
+void Main()
+{
+    Video.Init();
+    Camera.Init(3, 0, 2);
+    while (Camera.X() != 0)
+    {
+        Camera.SetPosition(0, 0);
+        Video.WaitVBlank();
+        Camera.Apply();
+    }
+
+    i16 hit = 257;
+    i16 miss = 257;
+    u8 hitStarted = 0;
+    u8 hitDone = 0;
+    u8 missStarted = 0;
+    u8 missDone = 0;
+    i16 done = 0;
+
+    hitStarted = 1;
+    hit = Camera.AabbTiles(0, 0, 16, 16, 1);
+    hitDone = 1;
+    missStarted = 1;
+    miss = Camera.AabbTiles(0, 0, 16, 16, 2);
+    missDone = 1;
+    done = 1;
+
+    while (true)
+    {
+        Video.WaitVBlank();
+    }
+}

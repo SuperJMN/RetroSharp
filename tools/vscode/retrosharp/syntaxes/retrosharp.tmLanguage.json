@@ -1,0 +1,228 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "RetroSharp",
+  "scopeName": "source.retrosharp",
+  "fileTypes": ["rcs"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#directives" },
+    { "include": "#attributes" },
+    { "include": "#type-declarations" },
+    { "include": "#code" }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#keywords" },
+        { "include": "#types" },
+        { "include": "#functions" },
+        { "include": "#typed-names" },
+        { "include": "#operators" },
+        { "include": "#punctuation" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.retrosharp",
+          "begin": "/\\*",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.retrosharp" } },
+          "end": "\\*/",
+          "endCaptures": { "0": { "name": "punctuation.definition.comment.retrosharp" } }
+        },
+        {
+          "name": "comment.line.double-slash.retrosharp",
+          "begin": "//",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.retrosharp" } },
+          "end": "$"
+        }
+      ]
+    },
+    "directives": {
+      "match": "^\\s*\\b(import|using)\\s+([A-Za-z_]\\w*(?:\\s*\\.\\s*[A-Za-z_]\\w*)*)\\s*(;)",
+      "captures": {
+        "1": { "name": "keyword.other.directive.retrosharp" },
+        "2": { "name": "entity.name.namespace.retrosharp" },
+        "3": { "name": "punctuation.terminator.statement.retrosharp" }
+      }
+    },
+    "attributes": {
+      "begin": "^\\s*(\\[)(?=\\s*[A-Za-z_]\\w*\\s*[\\](])",
+      "beginCaptures": { "1": { "name": "punctuation.squarebracket.open.retrosharp" } },
+      "end": "\\]",
+      "endCaptures": { "0": { "name": "punctuation.squarebracket.close.retrosharp" } },
+      "patterns": [
+        {
+          "match": "\\G\\s*([A-Za-z_]\\w*)",
+          "captures": { "1": { "name": "entity.name.type.attribute.retrosharp" } }
+        },
+        { "include": "#code" }
+      ]
+    },
+    "type-declarations": {
+      "patterns": [
+        {
+          "match": "\\b(class|struct|interface|union|enum)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.$1.retrosharp" },
+            "2": { "name": "entity.name.type.$1.retrosharp" }
+          }
+        },
+        {
+          "match": "^\\s*\\b(type)\\s+([A-Za-z_]\\w*)(?=\\s*=)",
+          "captures": {
+            "1": { "name": "storage.type.alias.retrosharp" },
+            "2": { "name": "entity.name.type.alias.retrosharp" }
+          }
+        },
+        {
+          "match": "\\b(where)\\s+([A-Za-z_]\\w*)\\s*(:)",
+          "captures": {
+            "1": { "name": "storage.modifier.where.retrosharp" },
+            "2": { "name": "entity.name.type.type-parameter.retrosharp" },
+            "3": { "name": "punctuation.separator.colon.retrosharp" }
+          }
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.retrosharp",
+          "begin": "\"",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.retrosharp" } },
+          "end": "\"",
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.retrosharp" } },
+          "patterns": [
+            { "name": "constant.character.escape.retrosharp", "match": "\\\\\"" }
+          ]
+        },
+        {
+          "name": "string.quoted.single.retrosharp",
+          "match": "(')[^'](')",
+          "captures": {
+            "1": { "name": "punctuation.definition.char.begin.retrosharp" },
+            "2": { "name": "punctuation.definition.char.end.retrosharp" }
+          }
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "\\b(true|false)\\b",
+          "name": "constant.language.boolean.$1.retrosharp"
+        },
+        {
+          "match": "\\b(0[xX][0-9a-fA-F][0-9a-fA-F_]*)(u8|i8|u16|i16)?\\b",
+          "captures": {
+            "1": { "name": "constant.numeric.hex.retrosharp" },
+            "2": { "name": "keyword.other.type.suffix.retrosharp" }
+          }
+        },
+        {
+          "match": "\\b(0[bB][01][01_]*)(u8|i8|u16|i16)?\\b",
+          "captures": {
+            "1": { "name": "constant.numeric.binary.retrosharp" },
+            "2": { "name": "keyword.other.type.suffix.retrosharp" }
+          }
+        },
+        {
+          "match": "\\b([0-9][0-9_]*)(u8|i8|u16|i16)?\\b",
+          "captures": {
+            "1": { "name": "constant.numeric.decimal.retrosharp" },
+            "2": { "name": "keyword.other.type.suffix.retrosharp" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(if|else|while|do|for|in|switch|case|default|return|break|continue)\\b",
+          "name": "keyword.control.$1.retrosharp"
+        },
+        {
+          "match": "\\b(static|const|extern|inline|pure|ref)\\b",
+          "name": "storage.modifier.$1.retrosharp"
+        },
+        {
+          "match": "\\b(class|struct|interface|union|enum)\\b",
+          "name": "storage.type.$1.retrosharp"
+        },
+        {
+          "match": "\\blet\\b",
+          "name": "storage.type.let.retrosharp"
+        },
+        {
+          "match": "\\bwhere\\b",
+          "name": "storage.modifier.where.retrosharp"
+        },
+        {
+          "match": "\\b(import|using)\\b",
+          "name": "keyword.other.directive.retrosharp"
+        },
+        {
+          "match": "\\b(sizeof|offsetof|countof)\\b",
+          "name": "keyword.operator.expression.$1.retrosharp"
+        },
+        {
+          "match": "\\bthis\\b",
+          "name": "variable.language.this.retrosharp"
+        },
+        {
+          "match": "(?<![\\w])_(?![\\w])",
+          "name": "variable.language.discard.retrosharp"
+        }
+      ]
+    },
+    "types": {
+      "match": "\\b(void|u8|i8|u16|i16|bool|ptr)\\b",
+      "name": "keyword.type.$1.retrosharp"
+    },
+    "functions": {
+      "match": "\\b([A-Za-z_]\\w*)(?=\\s*(?:<[\\w\\s,<>]*>)?\\s*\\()",
+      "captures": {
+        "1": { "name": "entity.name.function.retrosharp" }
+      }
+    },
+    "typed-names": {
+      "comment": "A name followed by another name is a type in a declaration: `Pixel x`, `PlayerState player`.",
+      "match": "\\b([A-Za-z_]\\w*)(?=\\s*(?:<[\\w\\s,<>]*>)?\\s+(?!(?:in|switch|where)\\b)[A-Za-z_]\\w*)",
+      "captures": {
+        "1": { "name": "entity.name.type.retrosharp" }
+      }
+    },
+    "operators": {
+      "patterns": [
+        { "match": "=>", "name": "keyword.operator.arrow.retrosharp" },
+        { "match": "\\.\\.", "name": "keyword.operator.range.retrosharp" },
+        { "match": "\\+\\+|--", "name": "keyword.operator.increment-decrement.retrosharp" },
+        { "match": "\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|<<=|>>=", "name": "keyword.operator.assignment.compound.retrosharp" },
+        { "match": "==|!=|<=|>=", "name": "keyword.operator.comparison.retrosharp" },
+        { "match": "&&|\\|\\||!", "name": "keyword.operator.logical.retrosharp" },
+        { "match": "<<|&|\\||\\^|~", "name": "keyword.operator.bitwise.retrosharp" },
+        { "match": "=", "name": "keyword.operator.assignment.retrosharp" },
+        { "match": "[+\\-*/%]", "name": "keyword.operator.arithmetic.retrosharp" },
+        { "match": "<|>", "name": "keyword.operator.relational.retrosharp" },
+        { "match": "\\?|:", "name": "keyword.operator.conditional.retrosharp" }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "match": ";", "name": "punctuation.terminator.statement.retrosharp" },
+        { "match": ",", "name": "punctuation.separator.comma.retrosharp" },
+        { "match": "\\.", "name": "punctuation.accessor.retrosharp" },
+        { "match": "\\{", "name": "punctuation.curlybrace.open.retrosharp" },
+        { "match": "\\}", "name": "punctuation.curlybrace.close.retrosharp" },
+        { "match": "\\(", "name": "punctuation.parenthesis.open.retrosharp" },
+        { "match": "\\)", "name": "punctuation.parenthesis.close.retrosharp" },
+        { "match": "\\[", "name": "punctuation.squarebracket.open.retrosharp" },
+        { "match": "\\]", "name": "punctuation.squarebracket.close.retrosharp" }
+      ]
+    }
+  }
+}

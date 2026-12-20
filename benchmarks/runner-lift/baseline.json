@@ -1,0 +1,25 @@
+{
+  "description": "Mean and heaviest step work of the frozen runner-lift copy on each target, played with script.json, in the target's own cycles. They are upper bounds within the tolerance of benchmarks/manifest.json, not exact values: lower them when a change makes the copy cheaper on purpose, with `python3 tools/perf/frame_budget.py --benchmarks runner-lift --write-baseline`.",
+  "targets": {
+    "gb": {
+      "unit": "t-cycles",
+      "meanCycles": 32532.4,
+      "maxCycles": 60444
+    },
+    "gg": {
+      "unit": "t-states",
+      "meanCycles": 21696.5,
+      "maxCycles": 39187
+    },
+    "nes": {
+      "unit": "cpu-cycles",
+      "meanCycles": 12896.1,
+      "maxCycles": 22609
+    },
+    "sms": {
+      "unit": "t-states",
+      "meanCycles": 25267.7,
+      "maxCycles": 40932
+    }
+  }
+}

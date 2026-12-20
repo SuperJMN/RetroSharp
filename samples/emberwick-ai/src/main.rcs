@@ -1,0 +1,2234 @@
+import RetroSharp.Portable2D;
+import RetroSharp.AI;
+
+// Emberwick AI: a top-down action adventure with an optional RetroSharp.AI companion.
+// Connected to RetroSharp.AI.Mcp or RetroSharp.AI.Runner, the villager perceives live
+// world, foe, and boss state, moves across rooms via IAIActor actions, drops non-blocking
+// HUD barks, and holds paginated conversations with choice menus. Disconnected on original
+// hardware (AI.IsConnected() == false), the exact same ROM plays as classic Emberwick.
+// The overworld is classic Emberwick's with a house, whose room nothing in Tiled names: no class, no notable (#4477).
+// Stairs in the house go down to its cellar, a puzzle whose pieces nothing names either: a block to push onto a switch,
+// which lowers the pegs of a gate in front of a chest (#4479). The tiles it draws are named by their number in cellar.tsj
+// (cellar-3 the block on the switch, cellar-5 the lowered pegs, cellar-7 the open chest): the host lists a changed cell
+// by its tile's name.
+// A gap in the overworld's east wall of trees opens onto a beach, where a monkey the game does not expose sits in a palm (#4478).
+SceneAsset World = Scene.Load("assets/maps/world.tmj");
+SceneAsset Entry = Scene.Load("../shared/emberwick/assets/maps/entry.tmj");
+SceneAsset WestHall = Scene.Load("../shared/emberwick/assets/maps/west_hall.tmj");
+SceneAsset Vault = Scene.Load("../shared/emberwick/assets/maps/vault.tmj");
+SceneAsset Hall = Scene.Load("../shared/emberwick/assets/maps/hall.tmj");
+SceneAsset Chasm = Scene.Load("../shared/emberwick/assets/maps/chasm.tmj");
+SceneAsset Lair = Scene.Load("../shared/emberwick/assets/maps/lair.tmj");
+SceneAsset House = Scene.Load("assets/maps/house.tmj");
+SceneAsset Cellar = Scene.Load("assets/maps/cellar.tmj");
+SceneAsset Beach = Scene.Load("assets/maps/beach.tmj");
+
+SpriteAsset Hero = Sprite.Asset("../shared/emberwick/assets/sprites/hero.png", 16, 16);
+SpriteAsset Sword = Sprite.Asset("../shared/emberwick/assets/sprites/sword.png", 16, 16);
+SpriteAsset PotArt = Sprite.Asset("../shared/emberwick/assets/sprites/pot.png", 16, 16);
+SpriteAsset SlimeArt = Sprite.Asset("../shared/emberwick/assets/sprites/slime.png", 16, 16);
+SpriteAsset BatArt = Sprite.Asset("../shared/emberwick/assets/sprites/bat.png", 16, 16);
+SpriteAsset TurretArt = Sprite.Asset("../shared/emberwick/assets/sprites/turret.png", 16, 16);
+SpriteAsset BossArt = Sprite.Asset("../shared/emberwick/assets/sprites/boss.png", 32, 32);
+SpriteAsset ShotArt = Sprite.Asset("../shared/emberwick/assets/sprites/shot.png", 8, 8);
+SpriteAsset BoltArt = Sprite.Asset("../shared/emberwick/assets/sprites/bolt.png", 8, 8);
+SpriteAsset HeartArt = Sprite.Asset("../shared/emberwick/assets/sprites/heart.png", 8, 8);
+SpriteAsset GemArt = Sprite.Asset("../shared/emberwick/assets/sprites/gem.png", 8, 16);
+SpriteAsset KeyArt = Sprite.Asset("../shared/emberwick/assets/sprites/key.png", 8, 16);
+// Lyra's sheet: a front and a back walking frame and the right side's two; the Game Boy keeps no room for more beside
+// the scenes' tiles and the font's, so she has no standing frames and her front and back walk on one frame each.
+SpriteAsset VillagerArt = Sprite.Asset("assets/sprites/villager.png", 16, 16);
+// The beach's monkey, crouching (16x16) and throwing (16x16 body with an 8x8 raised hand above its right shoulder,
+// trimmed per frame via explicit layout), and its 16x16 coconut.
+SpriteAsset MonkeyArt = Sprite.Asset("assets/sprites/monkey.png", 16, 32, 1, 16, 16, 0, 16);
+SpriteAsset CoconutArt = Sprite.Asset("assets/sprites/coconut.png", 16, 16);
+
+FontAsset Ui = Font.Asset("assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>abcdefghijklmnopqrstuvwxyz");
+IconAsset HeartIcon = Icon.Asset("../shared/emberwick/assets/icons/heart-icon.png");
+IconAsset GemIcon = Icon.Asset("../shared/emberwick/assets/icons/gem-icon.png");
+IconAsset KeyIcon = Icon.Asset("../shared/emberwick/assets/icons/key-icon.png");
+
+MusicAsset OverworldTheme = Music.Asset("../shared/emberwick/assets/music/overworld.vgz");
+MusicAsset DungeonTheme = Music.Asset("../shared/emberwick/assets/music/dungeon.vgz");
+SfxAsset SwordSfx = Sfx.Asset("../shared/emberwick/assets/sfx/sword.vgz");
+SfxAsset HitFoeSfx = Sfx.Asset("../shared/emberwick/assets/sfx/hit-foe.vgz");
+SfxAsset DefeatFoeSfx = Sfx.Asset("../shared/emberwick/assets/sfx/defeat-foe.vgz");
+SfxAsset HurtSfx = Sfx.Asset("../shared/emberwick/assets/sfx/hurt.vgz");
+SfxAsset HeartSfx = Sfx.Asset("../shared/emberwick/assets/sfx/heart.vgz");
+SfxAsset PickupSfx = Sfx.Asset("../shared/emberwick/assets/sfx/pickup.vgz");
+SfxAsset TreasureSfx = Sfx.Asset("../shared/emberwick/assets/sfx/treasure.vgz");
+SfxAsset UnlockSfx = Sfx.Asset("../shared/emberwick/assets/sfx/unlock.vgz");
+SfxAsset WandSfx = Sfx.Asset("../shared/emberwick/assets/sfx/wand.vgz");
+SfxAsset PotionSfx = Sfx.Asset("../shared/emberwick/assets/sfx/potion.vgz");
+SfxAsset StairsSfx = Sfx.Asset("../shared/emberwick/assets/sfx/stairs.vgz");
+SfxAsset SelectSfx = Sfx.Asset("../shared/emberwick/assets/sfx/select.vgz");
+SfxAsset BossDownSfx = Sfx.Asset("../shared/emberwick/assets/sfx/boss-down.vgz");
+SfxAsset DieSfx = Sfx.Asset("../shared/emberwick/assets/sfx/die.vgz");
+
+enum Facing { Down, Up, Right, Left }
+enum TileKind { None, Chest, Bush, Lock, GloveChest, Pot, SecretPot, Pit, FloorSwitch, OrbSwitch, Block, Switch, Coffer }
+enum Item { Potion, Wand }
+enum Mode { Play, Talk }
+enum ShotKind { None, Enemy, Bolt, Coconut }
+enum RoomId { World = 0, Entry = 1, Hall = 2, Lair = 3, House = 4, Cellar = 5, Beach = 6, WestHall = 7, Vault = 8, Chasm = 9 }
+enum CompanionMode { Stay = 0, Follow = 1, GoTo = 2, ApproachCall = 3, Lead = 4 }
+// How the companion's last walk ended: the host reads it in villager.goal and the CompanionStopped event.
+enum CompanionGoal { None = 0, Walking = 1, Arrived = 2, Blocked = 3, HeroLeft = 4 }
+
+enum AIEvent
+{
+    None = 0,
+    NewGame = 1,
+    RoomChanged = 2,
+    HeroHurt = 3,
+    HeroDied = 4,
+    BushCut = 5,
+    ChestOpened = 6,
+    LockOpened = 7,
+    KeyCollected = 8,
+    BossDefeated = 9,
+    CompanionStopped = 10
+}
+
+// Static sign and offline villager fallback dialogue box: two rows directly above the HUD, which it hides too (#4284).
+static class Talk
+{
+    const u8 Rows = 2;
+    const i16 Top = Viewport.Height / 8 - Rows;
+    const i16 Left = 2;
+    const u8 CompanionSpeakerId = 1;
+}
+
+// The top line of an open dialogue box, 0 with none: the world's sprites end there while it shows. Sprites show over a
+// box as over the scene, so the world's draws keep off its rows, its text and the HUD under it (#4270).
+static class Stage
+{
+    static i16 boxTop;
+
+    // Whether a world sprite height pixels tall at screen line y shows: with no box, always, and the SDK hides the pieces
+    // below the playfield as ever; under a box, only above its top line, so one that reaches the box is skipped whole.
+    static pure bool Shows(i16 y, i16 height) => Stage.boxTop == 0 || y + height <= Stage.boxTop;
+}
+
+// The cellar's gate, the pegs the block on the switch lowers: Scene.SetTile changes a cell by its place.
+static class CellarGate
+{
+    const i16 X = 64;
+    const i16 Y = 32;
+}
+
+// A push of the cellar's block onto its switch: the frames the hero has leaned on it, and the changes the push still owes,
+// one a frame, since the Game Boy redraws one 16x16 cell a frame in a room as wide as its screen. The block moves only onto
+// the switch, which the lane of pots holding it lies along: in this program a scene's row or column holds at most two
+// changed cells, its remembered ones included, so a block free to wander would soon be refused a cell.
+class BlockPush
+{
+    u8 lean;
+    bool leaving;
+    i16 leftX;
+    i16 leftY;
+    bool gateOpening;
+
+    pure bool Pending() => leaving || gateOpening;
+
+    void Leave(i16 cellX, i16 cellY)
+    {
+        leaving = true;
+        leftX = cellX;
+        leftY = cellY;
+        gateOpening = true;
+    }
+
+    // A room that comes in owes nothing: the cellar comes in as Tiled drew it, but for what it remembers.
+    void Abandon()
+    {
+        lean = 0;
+        leaving = false;
+        gateOpening = false;
+    }
+}
+
+static class Bag
+{
+    const i16 PotionRow = 5;
+    const i16 WandRow = PotionRow + 2;
+    const i16 GloveRow = WandRow + 2;
+}
+
+static class Rules
+{
+    const i16 Walk = 1;
+    const u8 StrikeFrames = 12;
+    const u8 HurtFrames = 60;
+    const u8 KnockFrames = 6;
+    const i8 Knock = 4;
+    const u8 MaxHearts = 5;
+    const u8 MaxGems = 99;
+    const u8 MaxKeys = 9;
+    // The gems the cellar's chest holds.
+    const u8 CofferGems = 10;
+    // Frames the hero leans on a block, a third of a second, before it moves: walking into it pushes nothing at once.
+    const u8 PushFrames = 20;
+    // A held this many polls in the bag, about two seconds, restarts the game.
+    const u8 RestartHoldTicks = 120;
+    // Companion keeps a ~32 px cushion while following so sword swings never collide with talk range: she stops once
+    // she is this near the hero and no more than as many steps of his path behind him.
+    const i16 FollowStopDistance = 32;
+    const u8 FollowSteps = 32;
+    // A hero this near touches her, with no wall between them: she has caught up and his path starts again from here.
+    const i16 CaughtUpDistance = 16;
+    const i16 TalkDistance = 24;
+    // A foe this near the hero's box makes him fight: the sword's reach, 16 px, and the knockback of its hit, 24.
+    const i16 FightReach = 40;
+    const i16 ApproachStopDistance = 24;
+    // Leading, she waits when the hero is farther than this, for as long as he takes to read or decide: no time ends a
+    // lead. He has left her, and she turns back to follow him, once he walks out of the room or farther than
+    // LeadLeftDistance: twice the wait mark, so lagging near it never ends the lead, and past the half width of the Game
+    // Boy's and the Game Gear's screens, out of his view there.
+    const i16 LeadWaitDistance = 48;
+    const i16 LeadLeftDistance = 96;
+    // A route that gets no nearer to its point for this many frames, about four seconds, gives up.
+    const u8 RouteStallFrames = 240;
+    // A talk Lyra starts herself never stops a walking hero: she opens it once he has stood still this many frames,
+    // half a second, since a shorter pause is a step between moves.
+    const u8 TalkStillFrames = 30;
+    // Frames of play, a minute, after a talk she started before she may start another: one she starts sooner is refused
+    // as busy, so a client that preloads one on every wake-up barks instead.
+    const u16 TalkRestFrames = 3600;
+    // The beach's monkey throws at a hero below it and this near across: four cells either side of its palm's middle.
+    const i16 MonkeyReach = 64;
+    // A throw every this many frames while he is near, the monkey's arms up for the last MonkeyWindupFrames of them.
+    const u8 MonkeyThrowFrames = 80;
+    const u8 MonkeyWindupFrames = 20;
+    // Driven off, it leaps up and away for this many frames, off the screen, and is gone.
+    const u8 MonkeyFleeFrames = 32;
+    // Visual elevation (px) of a thrown pot over its 24-frame parabolic flight, starting at Link's raised hands (12 px) and landing at 0.
+    const u8 PotArc[] = [12, 13, 14, 14, 15, 15, 15, 14, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0];
+}
+
+// The four ways a walker turns, clockwise on screen: right, down, left, up.
+static class Dir
+{
+    const i8 X[] = [1, 0, -1, 0];
+    const i8 Y[] = [0, 1, 0, -1];
+
+    static pure i16 Span(i16 d) => d < 0 ? -d : d;
+    static pure i16 Sign(i16 d) => d < 0 ? -1 : d > 0 ? 1 : 0;
+
+    // The way an offset points along its longer axis, x on a tie: the way to a point.
+    static pure u8 Toward(i16 dx, i16 dy) => Dir.Span(dx) >= Dir.Span(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3);
+
+    // The facing of a way.
+    static pure Facing FacingOf(u8 dir) => dir == 0 ? Facing.Right : dir == 1 ? Facing.Down : dir == 2 ? Facing.Left : Facing.Up;
+}
+
+static class Room
+{
+    static pure RoomId FromScene(SceneAsset scene)
+    {
+        if (scene == World) { return RoomId.World; }
+        if (scene == Entry) { return RoomId.Entry; }
+        if (scene == WestHall) { return RoomId.WestHall; }
+        if (scene == Vault) { return RoomId.Vault; }
+        if (scene == Hall) { return RoomId.Hall; }
+        if (scene == Chasm) { return RoomId.Chasm; }
+        if (scene == Lair) { return RoomId.Lair; }
+        if (scene == House) { return RoomId.House; }
+        if (scene == Cellar) { return RoomId.Cellar; }
+        return RoomId.Beach;
+    }
+}
+
+struct Telemetry
+{
+    RoomId room;
+    bool chestOpened;
+    bool lockOpened;
+    bool bossDefeated;
+    u8 deaths;
+}
+
+// The villager companion: stationary and solid offline; autonomous and non-blocking when an AI host is connected.
+class Villager : IHitBox
+{
+    i16 x;
+    i16 y;
+    SceneAsset room;
+    CompanionMode mode;
+    i16 targetX;
+    i16 targetY;
+    bool alert;
+    bool autoTalk;
+    // Frames of play left before she may start a talk again (Rules.TalkRestFrames after one she started opens).
+    u16 talkRest;
+    u8 stepTick;
+    CompanionGoal goal;
+    Facing facing;
+    // The frames she has walked, which pace her walking frames as the hero's step paces his, and whether she has
+    // stepped in this frame.
+    u8 step;
+    bool walking;
+
+    inline pure bool IsActive() => x >= 0;
+    inline pure i16 X() => x;
+    inline pure i16 Y() => y;
+    inline pure i16 HitLeft() => x;
+    inline pure i16 HitTop() => y;
+    inline pure i16 HitWidth() => 16;
+    inline pure i16 HitHeight() => 16;
+
+    inline void Place(i16 spawnX, i16 spawnY, SceneAsset spawnRoom)
+    {
+        x = spawnX;
+        y = spawnY;
+        room = spawnRoom;
+    }
+
+    inline void Hide() { x = -16; }
+
+    // Whether she can stand at (atX, atY): no solid tile covers her there.
+    pure bool Fits(i16 atX, i16 atY) => !Scene.AabbTiles(atX, atY, 16, 16, CollisionFlag.Solid);
+
+    // Non-blocking when AI-controlled, in another room than the walker, or already overlapping (prevents
+    // softlocks on disconnect).
+    inline pure bool Blocks(SceneAsset walkerRoom, i16 curLeft, i16 curTop, i16 nextLeft, i16 nextTop, i16 width, i16 height) =>
+        !AI.IsConnected()
+        && IsActive()
+        && room == walkerRoom
+        && !Contact.BoxesOverlap(HitLeft(), HitTop(), HitWidth(), HitHeight(), curLeft, curTop, width, height)
+        && Contact.BoxesOverlap(HitLeft(), HitTop(), HitWidth(), HitHeight(), nextLeft, nextTop, width, height);
+
+    // One step, unless a solid tile is in the way; she faces the way she walks, and the second step of a frame, as on
+    // a diagonal, does not pace her walking frames again.
+    bool TryStep(i16 dx, i16 dy)
+    {
+        if (!Fits(x + dx, y + dy)) { return false; }
+        x += dx;
+        y += dy;
+        facing = dx > 0 ? Facing.Right : dx < 0 ? Facing.Left : dy < 0 ? Facing.Up : Facing.Down;
+        if (!walking) { step += 1; }
+        walking = true;
+        return true;
+    }
+
+    // She turns to a point along the longer axis of the way to it; on it, she keeps her facing.
+    void FaceToward(i16 otherX, i16 otherY)
+    {
+        i16 dx = otherX - x;
+        i16 dy = otherY - y;
+        if (dx != 0 || dy != 0) { facing = Dir.FacingOf(Dir.Toward(dx, dy)); }
+    }
+
+    // On a walker at (otherX, otherY), she steps off him: one step on each axis away from him where she fits, facing him.
+    void StepAway(i16 otherX, i16 otherY)
+    {
+        i16 sx = Dir.Sign(x - otherX);
+        i16 sy = Dir.Sign(y - otherY);
+        if (sx != 0) { TryStep(sx, 0); }
+        if (sy != 0) { TryStep(0, sy); }
+        FaceToward(otherX, otherY);
+    }
+
+    // Her stride: 0 when she has not stepped in this frame, else 0 or 1 by her step, changing every 8 frames she walks.
+    pure u8 Stride() => walking ? (step >> 3) & 1 : 0;
+
+    // Her frame of the sheet, front, back or side by the way she faces; the side's frame changes with her stride.
+    pure u8 Frame() => facing == Facing.Down ? 0 : facing == Facing.Up ? 1 : 2 + Stride();
+
+    // Whether her frame shows mirrored: the side when she faces left, the front and back on her second stride, so they
+    // walk on one frame each.
+    pure bool Flipped() => facing == Facing.Left || ((facing == Facing.Down || facing == Facing.Up) && Stride() == 1);
+
+    pure i16 Gap(i16 otherX, i16 otherY)
+    {
+        i16 dx = Dir.Span(otherX - x);
+        i16 dy = Dir.Span(otherY - y);
+        return dx > dy ? dx : dy;
+    }
+}
+
+// The hero's recent path in the active room: its oldest point (x, y) and the step from each point to the next, a byte
+// each, so a companion who walks it goes where the hero went. With no steps, the oldest point is the hero's place. It
+// breaks only in OnSceneLoaded, which every door, respawn and new game reaches, and on each order: the hero's walk,
+// glide and knockback move him at most 5 px a frame, so a step fits its nibbles.
+class Trail
+{
+    i16 x;
+    i16 y;
+    i16 lastX;
+    i16 lastY;
+    u8 steps[128];
+    u8 head;
+    u8 count;
+
+    void Reset(i16 heroX, i16 heroY)
+    {
+        x = heroX;
+        y = heroY;
+        lastX = heroX;
+        lastY = heroY;
+        count = 0;
+    }
+
+    void Record(i16 heroX, i16 heroY)
+    {
+        i16 dx = heroX - lastX;
+        i16 dy = heroY - lastY;
+        if (dx == 0 && dy == 0) { return; }
+        if (count == countof(steps)) { Drop(); }
+        steps[(head + count) & 127] = (u8)(((dx + 8) << 4) | (dy + 8));
+        count += 1;
+        lastX = heroX;
+        lastY = heroY;
+    }
+
+    // The oldest point moves one step along the path.
+    void Drop()
+    {
+        u8 step = steps[head];
+        x += (i16)(step >> 4) - 8;
+        y += (i16)(step & 15) - 8;
+        head = (head + 1) & 127;
+        count -= 1;
+    }
+}
+
+// One step a frame toward a point, at the hero's pace: straight on each axis it can, along a wall (Bug2: the wall on
+// one hand, leaving it once a straight step moves again nearer than where it met the wall) when no axis toward the
+// point moves, and giving up when it gets no nearer for Rules.RouteStallFrames frames.
+class Route
+{
+    bool walling;
+    u8 dir;
+    u8 hand;
+    i16 hitDist;
+    i16 bestDist;
+    u8 stall;
+
+    void Start()
+    {
+        walling = false;
+        bestDist = 32767;
+        stall = 0;
+    }
+
+    // False once the route gives up.
+    bool Step(ref Villager villager, i16 tx, i16 ty)
+    {
+        i16 dx = tx - villager.x;
+        i16 dy = ty - villager.y;
+        i16 dist = Dir.Span(dx) + Dir.Span(dy);
+        if (dist < bestDist)
+        {
+            bestDist = dist;
+            stall = 0;
+        }
+        else
+        {
+            stall += 1;
+            if (stall == Rules.RouteStallFrames) { return false; }
+        }
+
+        if (!walling || dist < hitDist)
+        {
+            i16 sx = Dir.Sign(dx);
+            i16 sy = Dir.Sign(dy);
+            bool movedX = sx != 0 && villager.TryStep(sx, 0);
+            bool movedY = sy != 0 && villager.TryStep(0, sy);
+            if (movedX || movedY)
+            {
+                walling = false;
+                return true;
+            }
+            if (!walling)
+            {
+                // The wall lies the way the longer axis points; walk along it toward the point's side on the other axis.
+                u8 wall = Dir.Toward(dx, dy);
+                bool turnClockwise = wall == 0 ? dy >= 0 : wall == 1 ? dx < 0 : wall == 2 ? dy < 0 : dx >= 0;
+                dir = turnClockwise ? (wall + 1) & 3 : (wall + 3) & 3;
+                hand = turnClockwise ? 3 : 1;
+                hitDist = dist;
+                walling = true;
+            }
+        }
+
+        // Turn around the wall's corner when it opens, go along it, or turn away from what blocks the way ahead.
+        u8 next = (dir + hand) & 3;
+        for (u8 turn = 0; turn < 4; turn += 1)
+        {
+            if (villager.TryStep(Dir.X[next], Dir.Y[next]))
+            {
+                dir = next;
+                return true;
+            }
+            next = turn == 0 ? dir : (next + 4 - hand) & 3;
+        }
+        return true;
+    }
+}
+
+// Host-callable companion movement actions exposed as MCP tools via RetroSharp.AI.
+class CompanionActions : IAIActor
+{
+    void Stay(ref Emberwick game) { game.Command(CompanionMode.Stay, false, false); }
+
+    void Follow(ref Emberwick game) { game.Command(CompanionMode.Follow, false, false); }
+
+    // Walks alone to a point of her room, around what blocks the way.
+    void GoTo(ref Emberwick game, i16 targetX, i16 targetY)
+    {
+        game.villager.targetX = targetX;
+        game.villager.targetY = targetY;
+        game.Command(CompanionMode.GoTo, false, false);
+    }
+
+    // Takes the hero to a point of her room: she walks ahead, waits when he lags and follows him once he walks away.
+    void Lead(ref Emberwick game, i16 targetX, i16 targetY)
+    {
+        game.villager.targetX = targetX;
+        game.villager.targetY = targetY;
+        game.Command(CompanionMode.Lead, false, false);
+    }
+
+    void ApproachCall(ref Emberwick game, bool alert, bool autoTalk) { game.Command(CompanionMode.ApproachCall, alert, autoTalk); }
+
+    void Teleport(ref Emberwick game, RoomId room, i16 targetX, i16 targetY)
+    {
+        game.villager.Place(targetX, targetY,
+            room == RoomId.World ? World
+            : room == RoomId.Entry ? Entry
+            : room == RoomId.WestHall ? WestHall
+            : room == RoomId.Vault ? Vault
+            : room == RoomId.Hall ? Hall
+            : room == RoomId.Chasm ? Chasm
+            : room == RoomId.Lair ? Lair
+            : room == RoomId.House ? House
+            : room == RoomId.Cellar ? Cellar
+            : Beach);
+        game.Command(CompanionMode.Stay, false, false);
+    }
+}
+
+class Body
+{
+    i16 x;
+    i16 y;
+    u8 hp;
+    u8 stun;
+    i8 pushX;
+    i8 pushY;
+
+    void Hit(i8 dx, i8 dy)
+    {
+        if (stun > 0) { return; }
+        if (hp > 0) { hp -= 1; }
+        Push(dx, dy);
+    }
+
+    // A knockback with no heart lost: the body moves dx, dy a frame for Rules.KnockFrames frames.
+    void Push(i8 dx, i8 dy)
+    {
+        stun = Rules.KnockFrames;
+        pushX = dx;
+        pushY = dy;
+    }
+
+    void Slide(Villager blocker, SceneAsset room)
+    {
+        Walk(pushX, 0, false, blocker, room);
+        Walk(0, pushY, false, blocker, room);
+    }
+
+    void Walk(i16 dx, i16 dy, bool glide, Villager blocker, SceneAsset room)
+    {
+        if (!Blocked(x + dx, y + dy, blocker, room))
+        {
+            x += dx;
+            y += dy;
+            return;
+        }
+        if (!glide) { return; }
+
+        i16 off = (dx == 0 ? x : y) & 7;
+        if (off == 0) { return; }
+        i16 shift = -off;
+        for (u8 tries = 0; tries < 2; tries += 1)
+        {
+            i16 sx = dx == 0 ? shift : dx;
+            i16 sy = dx == 0 ? dy : shift;
+            if (!Blocked(x + sx, y + sy, blocker, room))
+            {
+                i16 slide = shift < 0 ? -1 : 1;
+                i16 px = dx == 0 ? slide : 0;
+                i16 py = dx == 0 ? 0 : slide;
+                if (!Blocked(x + px, y + py, blocker, room))
+                {
+                    x += px;
+                    y += py;
+                }
+                return;
+            }
+            shift = 8 - off;
+        }
+    }
+
+    pure bool Blocked(i16 left, i16 top, Villager blocker, SceneAsset room) =>
+        blocker.Blocks(room, x, y, left, top, 16, 16) || Scene.AabbTiles(left, top, 16, 16, CollisionFlag.Solid);
+}
+
+class Player : ICameraTarget, IHitBox
+{
+    Body body;
+    Facing facing;
+    u8 step;
+    u8 strike;
+    u8 hurt;
+    u8 gems;
+    u8 keys;
+    u8 potions;
+    bool hasWand;
+    bool hasGlove;
+    bool carrying;
+    u8 lift;
+    Item item;
+    u8 talk;
+    // Frames since he last walked, up to 255, a box's or the bag's included.
+    u8 still;
+    SceneAsset scene;
+
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    inline pure i16 Width() => 16;
+    inline pure i16 Height() => 16;
+    pure i16 HitLeft() => body.x + 7;
+    pure i16 HitTop() => body.y + 7;
+    pure i16 HitWidth() => 2;
+    pure i16 HitHeight() => 2;
+}
+
+// The cave's rooms play the dungeon's theme, the overworld, the house, its cellar and the beach the overworld's.
+static class Theme
+{
+    static pure bool InCave(SceneAsset scene) => scene != World && scene != House && scene != Cellar && scene != Beach;
+
+    static void Play(SceneAsset scene)
+    {
+        if (Theme.InCave(scene)) { Music.Play(DungeonTheme); }
+        else { Music.Play(OverworldTheme); }
+    }
+}
+
+class Door : ITrigger
+{
+    TriggerTarget target;
+
+    void OnEnter(ref Player player)
+    {
+        // A door into another theme plays it; one between rooms of the same theme, the stairs.
+        if (Theme.InCave(target.scene) != Theme.InCave(player.scene)) { Theme.Play(target.scene); }
+        else { Sfx.Play(StairsSfx); }
+        player.body.x = target.x;
+        player.body.y = target.y;
+        player.scene = target.scene;
+        Scene.Activate(target.scene);
+    }
+}
+
+// Road sign trigger; static villager message (2) is handled directly by villager interaction.
+class Sign : ITrigger
+{
+    u8 message;
+
+    void OnInteract(ref Player player)
+    {
+        if (message != 2) { player.talk = message; }
+    }
+}
+
+interface IFoe : IActor, IHitBox
+{
+    void Step(i16 heroX, i16 heroY, Villager blocker, SceneAsset room);
+    void Hit(i8 dx, i8 dy);
+    void Smash(i8 dx, i8 dy);
+    // Moves off the hero it touched, so its hit cannot chain into the next.
+    void Recoil(i8 dx, i8 dy);
+    pure bool Fires();
+    pure i8 FireX();
+    pure i8 FireY();
+}
+
+class Slime : IFoe
+{
+    Body body;
+    i8 speed;
+    u8 tick;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    pure i16 HitLeft() => body.x + 2;
+    pure i16 HitTop() => body.y + 4;
+    pure i16 HitWidth() => 12;
+    pure i16 HitHeight() => 12;
+    pure bool Fires() => false;
+    pure i8 FireX() => 0;
+    pure i8 FireY() => 0;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        body.x = spawnX;
+        body.y = spawnY;
+        body.hp = 2;
+        live = true;
+    }
+
+    void Step(i16 heroX, i16 heroY, Villager blocker, SceneAsset room)
+    {
+        tick += 1;
+        if (body.stun > 0)
+        {
+            body.stun -= 1;
+            body.Slide(blocker, room);
+            if (body.stun == 0 && body.hp == 0) { live = false; }
+            return;
+        }
+
+        if ((tick & 1) == 0)
+        {
+            if (body.Blocked(body.x + speed, body.y, blocker, room)) { speed = -speed; }
+            else { body.x += speed; }
+        }
+    }
+
+    void Hit(i8 dx, i8 dy) { body.Hit(dx, dy); }
+
+    void Smash(i8 dx, i8 dy) { body.hp = 0; body.Push(dx, dy); }
+
+    void Recoil(i8 dx, i8 dy) { body.Push(dx, dy); }
+
+    void Draw(i16 screenX, i16 screenY) { if (Stage.Shows(screenY, 16)) { Sprite.Draw(SlimeArt, screenX, screenY, (tick >> 4) & 1); } }
+}
+
+class Bat : IFoe
+{
+    Body body;
+    u8 tick;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    pure i16 HitLeft() => body.x + 3;
+    pure i16 HitTop() => body.y + 4;
+    pure i16 HitWidth() => 10;
+    pure i16 HitHeight() => 8;
+    pure bool Fires() => false;
+    pure i8 FireX() => 0;
+    pure i8 FireY() => 0;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        body.x = spawnX;
+        body.y = spawnY;
+        body.hp = 1;
+        live = true;
+    }
+
+    void Step(i16 heroX, i16 heroY, Villager blocker, SceneAsset room)
+    {
+        tick += 1;
+        if (body.stun > 0)
+        {
+            body.stun -= 1;
+            body.x += body.pushX;
+            body.y += body.pushY;
+            if (body.stun == 0 && body.hp == 0) { live = false; }
+            return;
+        }
+
+        if ((tick & 1) == 0)
+        {
+            if (body.x < heroX) { body.x += 1; } else if (body.x > heroX) { body.x -= 1; }
+            if (body.y < heroY) { body.y += 1; } else if (body.y > heroY) { body.y -= 1; }
+        }
+    }
+
+    void Hit(i8 dx, i8 dy) { body.Hit(dx, dy); }
+
+    void Smash(i8 dx, i8 dy) { body.hp = 0; body.Push(dx, dy); }
+
+    void Recoil(i8 dx, i8 dy) { body.Push(dx, dy); }
+
+    void Draw(i16 screenX, i16 screenY) { if (Stage.Shows(screenY, 16)) { Sprite.Draw(BatArt, screenX, screenY, (tick >> 3) & 1); } }
+}
+
+class Turret : IFoe
+{
+    Body body;
+    u8 dir;
+    u8 tick;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    pure i16 HitLeft() => body.x + 1;
+    pure i16 HitTop() => body.y + 1;
+    pure i16 HitWidth() => 14;
+    pure i16 HitHeight() => 14;
+    pure bool Fires() => tick == 0;
+    pure i8 FireX() => dir == 2 ? 2 : dir == 3 ? -2 : 0;
+    pure i8 FireY() => dir == 0 ? 2 : dir == 1 ? -2 : 0;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        body.x = spawnX;
+        body.y = spawnY;
+        body.hp = 3;
+        tick = 1;
+        live = true;
+    }
+
+    void Step(i16 heroX, i16 heroY, Villager blocker, SceneAsset room)
+    {
+        tick += 1;
+        if (tick == 90) { tick = 0; }
+        if (body.stun > 0)
+        {
+            body.stun -= 1;
+            if (body.stun == 0 && body.hp == 0) { live = false; }
+        }
+    }
+
+    void Hit(i8 dx, i8 dy) { body.Hit(0, 0); }
+
+    void Smash(i8 dx, i8 dy) { body.hp = 0; body.Push(0, 0); }
+
+    void Recoil(i8 dx, i8 dy) { }
+
+    void Draw(i16 screenX, i16 screenY) { if (Stage.Shows(screenY, 16)) { Sprite.Draw(TurretArt, screenX, screenY, 0); } }
+}
+
+union Foe(Slime, Bat, Turret) : IFoe;
+
+// The monkey of the beach (#4478): it sits in the crown of a palm, throws a coconut at a hero below it and near, and a
+// hit of the sword on its palm drives it off. No foe: the game fills its one slot from code and exposes nothing of it,
+// and no Tiled object names it, so Lyra knows it only by seeing it.
+class Monkey : IActor, IHitBox
+{
+    // Where it sits: centered in the crown of the palm at cells (12-13, 2-3) of beach.tmj, over the crown's solid
+    // cells so the hero never walks over it; its raised throwing hand extends 8 px above into the trees behind.
+    const i16 SeatX = 200;
+    const i16 SeatY = 32;
+
+    i16 x;
+    i16 y;
+    // Frames since its last throw while the hero is near; 1 while he is not.
+    u8 windup;
+    // Frames it has fled, 0 while it sits.
+    u8 flee;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    // Its palm, 32 px square, which a sword reaches from below or beside it.
+    pure i16 HitLeft() => x - 8;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 32;
+    pure i16 HitHeight() => 32;
+    pure bool Fleeing() => flee > 0;
+    pure bool Throws() => windup == 0 && !Fleeing();
+
+    void Sit()
+    {
+        x = Monkey.SeatX;
+        y = Monkey.SeatY;
+        windup = 1;
+        flee = 0;
+        live = true;
+    }
+
+    void DriveOff() { flee = 1; }
+
+    // A frame: fleeing, it leaps up and away; sitting, it winds up while the hero is below it and near.
+    void Step(i16 heroX, i16 heroY)
+    {
+        if (Fleeing())
+        {
+            x += 2;
+            y -= 2;
+            flee += 1;
+            if (flee == Rules.MonkeyFleeFrames) { live = false; }
+            return;
+        }
+
+        // Its x is the hero's when he stands below the palm's middle.
+        if (heroY > y && Dir.Span(heroX - x) <= Rules.MonkeyReach)
+        {
+            windup += 1;
+            if (windup == Rules.MonkeyThrowFrames) { windup = 0; }
+        }
+        else
+        {
+            windup = 1;
+        }
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        if (!Stage.Shows(screenY, 16)) { return; }
+        bool armsUp = Fleeing() || windup == 0 || windup >= Rules.MonkeyThrowFrames - Rules.MonkeyWindupFrames;
+        Sprite.Draw(MonkeyArt, screenX, screenY, armsUp ? 1 : 0);
+    }
+}
+
+class Boss : IActor, IHitBox
+{
+    Body body;
+    i8 speed;
+    u8 tick;
+    u8 guard;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure bool IsVulnerable() => guard > 0;
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    pure i16 HitLeft() => body.x + 2;
+    pure i16 HitTop() => body.y + 6;
+    pure i16 HitWidth() => 28;
+    pure i16 HitHeight() => 24;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        body.x = spawnX;
+        body.y = spawnY;
+        body.hp = 6;
+        speed = 1;
+        guard = 0;
+        live = true;
+    }
+
+    void BreakGuard()
+    {
+        guard = 180;
+        body.Hit(0, 0);
+    }
+
+    void Step()
+    {
+        tick += 1;
+        if (body.stun > 0) { body.stun -= 1; }
+        if (guard > 0)
+        {
+            guard -= 1;
+            return;
+        }
+        i8 step = body.hp <= 3 && (tick & 1) == 0 ? speed * 2 : speed;
+        if (Scene.AabbTiles(body.x + step, body.y, 32, 32, CollisionFlag.Solid)) { speed = -speed; }
+        else { body.x += step; }
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        if (!Stage.Shows(screenY, 32)) { return; }
+        Sprite.Draw(BossArt, screenX, screenY, (tick >> 4) & 1, effect: guard > 0 || body.stun > 0 ? Effect.Blink : Effect.None);
+    }
+}
+
+class Shot : IActor, IHitBox
+{
+    i16 x;
+    i16 y;
+    i8 dx;
+    i8 dy;
+    ShotKind kind;
+
+    pure bool IsActive() => kind != ShotKind.None;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x + (kind == ShotKind.Coconut ? 2 : 1);
+    pure i16 HitTop() => y + (kind == ShotKind.Coconut ? 2 : 1);
+    pure i16 HitWidth() => kind == ShotKind.Coconut ? 12 : 6;
+    pure i16 HitHeight() => kind == ShotKind.Coconut ? 12 : 6;
+
+    void Fire(i16 fromX, i16 fromY, i8 stepX, i8 stepY, ShotKind shotKind)
+    {
+        x = fromX;
+        y = fromY;
+        dx = stepX;
+        dy = stepY;
+        kind = shotKind;
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        if (!Stage.Shows(screenY, kind == ShotKind.Coconut ? 16 : 8)) { return; }
+        // Largest arm first so 8x8 BoltArt and ShotArt share CoconutArt's 16x16 OAM bands inside ActorSlots<Shot, 4> (#4544).
+        if (kind == ShotKind.Coconut) { if (Scene.IsActive(Beach)) { Sprite.Draw(CoconutArt, screenX, screenY, 0); } }
+        else if (kind == ShotKind.Bolt) { Sprite.Draw(BoltArt, screenX, screenY, 0); }
+        else { Sprite.Draw(ShotArt, screenX, screenY, 0); }
+    }
+}
+
+static class PickupItem
+{
+    const u8 Gem = 1;
+    const u8 Key = 2;
+    const u8 Heart = 3;
+}
+
+class Pickup : IActor, IHitBox
+{
+    i16 x;
+    i16 y;
+    u8 item;
+
+    pure bool IsActive() => item != 0;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 8;
+    pure i16 HitHeight() => item == PickupItem.Heart ? 8 : 16;
+
+    void Spawn(i16 spawnX, i16 spawnY) { x = spawnX; y = spawnY; }
+
+    bool Take(ref Player player)
+    {
+        u8 taken = item;
+        item = 0;
+        if (taken == PickupItem.Gem)
+        {
+            Sfx.Play(PickupSfx);
+            if (player.gems < Rules.MaxGems) { player.gems += 1; return true; }
+            return false;
+        }
+        if (taken == PickupItem.Key)
+        {
+            Sfx.Play(PickupSfx);
+            if (player.keys < Rules.MaxKeys) { player.keys += 1; return true; }
+            return false;
+        }
+        Sfx.Play(HeartSfx);
+        if (player.body.hp < Rules.MaxHearts) { player.body.hp += 1; return true; }
+        return false;
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        if (!Stage.Shows(screenY, item == PickupItem.Gem || item == PickupItem.Key ? 16 : 8)) { return; }
+        if (item == PickupItem.Gem) { Sprite.Draw(GemArt, screenX, screenY, 0); }
+        else if (item == PickupItem.Key) { Sprite.Draw(KeyArt, screenX, screenY, 0); }
+        else { Sprite.Draw(HeartArt, screenX, screenY, 0); }
+    }
+}
+
+struct Progress
+{
+    SceneAsset scene;
+    i16 x;
+    i16 y;
+    u8 hearts;
+    u8 gems;
+    u8 keys;
+    u8 potions;
+    bool hasWand;
+    bool hasGlove;
+    Item item;
+    bool chestOpened;
+    bool lockOpened;
+    bool bossDefeated;
+    u8 deaths;
+}
+
+class Emberwick : IGame, ISceneLoaded
+{
+    Player player;
+    Villager villager;
+    Trail trail;
+    Route route;
+    BlockPush push;
+    Telemetry telemetry;
+    ActorSlots<Foe, 4> foes;
+    ActorSlots<Boss, 1> boss;
+    ActorSlots<Shot, 4> shots;
+    ActorSlots<Pickup, 3> pickups;
+    // Filled from code and not exposed: what Lyra knows of it, she sees.
+    ActorSlots<Monkey, 1> monkey;
+
+    Mode mode;
+    u8 choice;
+    // Whether A went down in the open bag: only such a hold restarts the game.
+    bool restartArmed;
+    bool drop;
+    bool bossFell;
+    bool wasConnected;
+    i16 dropX;
+    i16 dropY;
+    u8 potAge;
+    i16 potX;
+    i16 potY;
+    i8 potDx;
+    i8 potDy;
+    u8 chasmStep;
+
+    void OnSceneLoaded()
+    {
+        drop = false;
+        player.carrying = false;
+        player.lift = 0;
+        potAge = 0;
+        chasmStep = 0;
+        push.Abandon();
+        for (u8 slot in 0..countof(shots.slots)) { shots.Retire(slot); }
+        RoomId curRoom = Room.FromScene(player.scene);
+        telemetry.room = curRoom;
+        // The monkey sits in its palm each time the beach comes in, after it was driven off too.
+        if (curRoom == RoomId.Beach) { monkey.slots[0].Sit(); }
+        else { monkey.Retire(0); }
+
+        trail.Reset(player.body.x, player.body.y);
+        // A hero who leaves the room has walked away from her lead: she follows him, through the door too.
+        if (AI.IsConnected() && villager.mode == CompanionMode.Lead) { Stopped(CompanionMode.Follow, CompanionGoal.HeroLeft); }
+        if (AI.IsConnected() && villager.mode == CompanionMode.Follow)
+        {
+            // She arrives touching him from behind, on his side of the door, not on him; on him only where a wall stands
+            // behind him, which no arrival of the maps has.
+            i16 behindX = player.body.x - FaceX() * 16;
+            i16 behindY = player.body.y - FaceY() * 16;
+            if (villager.Fits(behindX, behindY)) { villager.Place(behindX, behindY, player.scene); }
+            else { villager.Place(player.body.x, player.body.y, player.scene); }
+            route.Start();
+        }
+        else if (!AI.IsConnected())
+        {
+            if (curRoom == RoomId.World)
+            {
+                villager.Place(256, 272, World);
+                villager.mode = CompanionMode.Stay;
+            }
+            else
+            {
+                villager.Hide();
+            }
+        }
+    }
+
+    void Drop(i16 x, i16 y)
+    {
+        drop = true;
+        dropX = x;
+        dropY = y;
+    }
+
+    void TakeDrop()
+    {
+        if (drop && Contact.BoxesOverlap(player.body.x, player.body.y, 16, 16, dropX, dropY, 8, 8))
+        {
+            drop = false;
+            Sfx.Play(HeartSfx);
+            if (player.body.hp < Rules.MaxHearts) { player.body.hp += 1; ShowStatus(); }
+        }
+    }
+
+    void TakePickups()
+    {
+        for (u8 slot in 0..countof(pickups.slots))
+        {
+            if (Contact.SlotTouchesBox(pickups, slot, player.body.x, player.body.y, 16, 16))
+            {
+                u8 pickedItem = pickups.slots[slot].item;
+                pickups.Defeat(slot);
+                if (pickups.slots[slot].Take(ref player)) { ShowStatus(); }
+                if (pickedItem == PickupItem.Key) { AI.Emit(AIEvent.KeyCollected, player.keys, (u8)telemetry.room); }
+            }
+        }
+    }
+
+    void Start()
+    {
+        AI.Expose("player", EmberwickState.game.player);
+        AI.Expose("villager", EmberwickState.game.villager);
+        AI.Expose("telemetry", EmberwickState.game.telemetry);
+        AI.Expose("foes", EmberwickState.game.foes);
+        AI.Expose("boss", EmberwickState.game.boss);
+        AI.ExposePlayer(EmberwickState.game.player.body.x, EmberwickState.game.player.body.y, EmberwickState.game.player.scene);
+        AI.ExposePlayerFacing(EmberwickState.game.player.facing, 16, 16);
+        AI.ExposeCompanion(EmberwickState.game.villager.x, EmberwickState.game.villager.y, EmberwickState.game.villager.room);
+        AI.DescribeFile("CompanionActions", "prompts/companion.md");
+
+        villager.Place(256, 272, World);
+        villager.mode = CompanionMode.Stay;
+        Begin();
+        Camera.Follow(player);
+    }
+
+    // At power on, and when the hero falls: the game continues from its save, or starts a new one when there is none.
+    void Begin()
+    {
+        bossFell = false;
+        Progress progress;
+        if (Save.Load(ref progress))
+        {
+            player.body.x = progress.x;
+            player.body.y = progress.y;
+            player.body.hp = progress.hearts;
+            player.gems = progress.gems;
+            player.keys = progress.keys;
+            player.potions = progress.potions;
+            player.hasWand = progress.hasWand;
+            player.hasGlove = progress.hasGlove;
+            player.item = progress.item;
+            player.scene = progress.scene;
+            telemetry.chestOpened = progress.chestOpened;
+            telemetry.lockOpened = progress.lockOpened;
+            telemetry.bossDefeated = progress.bossDefeated;
+            if (progress.deaths > telemetry.deaths) { telemetry.deaths = progress.deaths; }
+            EnterRoom();
+        }
+        else
+        {
+            NewGame();
+        }
+    }
+
+    void Keep()
+    {
+        bossFell = false;
+        Progress progress;
+        progress.scene = player.scene;
+        progress.x = player.body.x;
+        progress.y = player.body.y;
+        progress.hearts = player.body.hp;
+        progress.gems = player.gems;
+        progress.keys = player.keys;
+        progress.potions = player.potions;
+        progress.hasWand = player.hasWand;
+        progress.hasGlove = player.hasGlove;
+        progress.item = player.item;
+        progress.chestOpened = telemetry.chestOpened;
+        progress.lockOpened = telemetry.lockOpened;
+        progress.bossDefeated = telemetry.bossDefeated;
+        progress.deaths = telemetry.deaths;
+        Save.Store(progress);
+    }
+
+    // The hero placed anew, after a fall, at power on or on a restart, stands there: a hit's knockback does not carry over,
+    // though after a fall its invulnerability does.
+    void EnterRoom()
+    {
+        player.body.stun = 0;
+        player.carrying = false;
+        player.lift = 0;
+        player.facing = Facing.Down;
+        mode = Mode.Play;
+        telemetry.room = Room.FromScene(player.scene);
+        Scene.Activate(player.scene);
+        Theme.Play(player.scene);
+        ShowStatus();
+    }
+
+    // A held in the bag: the game forgets its save and starts again from scratch, and NewGame tells the host.
+    void Restart()
+    {
+        Save.Erase();
+        Sfx.Play(StairsSfx);
+        NewGame();
+    }
+
+    void NewGame()
+    {
+        player.scene = World;
+        player.body.x = 288;
+        player.body.y = 256;
+        player.body.hp = 3;
+        player.gems = 0;
+        player.keys = 0;
+        player.potions = 1;
+        player.hasWand = false;
+        player.hasGlove = false;
+        player.carrying = false;
+        player.item = Item.Potion;
+        telemetry.chestOpened = false;
+        telemetry.lockOpened = false;
+        telemetry.bossDefeated = false;
+        telemetry.deaths = 0;
+        villager.Place(256, 272, World);
+        Command(CompanionMode.Stay, false, false);
+        Scene.Forget();
+        AI.EmitNewGame(AIEvent.NewGame);
+        EnterRoom();
+    }
+
+    void ShowStatus()
+    {
+        Hud.Print(Ui, 1, 0, $"{HeartIcon}{player.body.hp % 10} {GemIcon}{player.gems % 100:D2} {KeyIcon}{player.keys % 10}");
+        if (player.item == Item.Wand) { Hud.Print(Ui, 15, 0, "W"); }
+        else if (player.potions > 0) { Hud.Print(Ui, 15, 0, "P"); }
+        else { Hud.Print(Ui, 15, 0, "-"); }
+    }
+
+    void Say(u8 message)
+    {
+        Scene.Cover(rows: Talk.Rows, hud: true);
+        if (!Scene.IsCovered()) { return; }
+        // A line a row, so no print passes the 18 cells the Game Boy, Master System and Game Gear write a frame (RS2012).
+        if (message == 1)
+        {
+            Text.Print(Ui, Talk.Left, Talk.Top, "BEWARE!");
+            Text.Print(Ui, Talk.Left, Talk.Top + 1, "CAVE NORTH");
+        }
+        else if (message == 2)
+        {
+            Text.Print(Ui, Talk.Left, Talk.Top, "A WAND LIES");
+            Text.Print(Ui, Talk.Left, Talk.Top + 1, "EAST.");
+        }
+        else if (message == 3)
+        {
+            Text.Print(Ui, Talk.Left, Talk.Top, "WAND!");
+            Text.Print(Ui, Talk.Left, Talk.Top + 1, "PRESS START.");
+        }
+        else if (message == 5)
+        {
+            Text.Print(Ui, Talk.Left, Talk.Top, "POWER GLOVE!");
+            Text.Print(Ui, Talk.Left, Talk.Top + 1, "A LIFTS POTS.");
+        }
+        else
+        {
+            Text.Print(Ui, Talk.Left, Talk.Top, "EMBERWICK");
+            Text.Print(Ui, Talk.Left, Talk.Top + 1, "IS SAFE!");
+        }
+        mode = Mode.Talk;
+    }
+
+    void Hush()
+    {
+        Scene.Uncover();
+        mode = Mode.Play;
+    }
+
+    void OpenBag()
+    {
+        Scene.Cover(hud: true);
+        if (!Scene.IsCovered()) { return; }
+        choice = player.item == Item.Wand ? 1 : 0;
+        restartArmed = false;
+        Sfx.Play(SelectSfx);
+        Text.Print(Ui, 2, 2, "ITEMS");
+        Text.Print(Ui, 4, Bag.PotionRow, "POTION");
+        if (player.hasWand) { Text.Print(Ui, 4, Bag.WandRow, "WAND"); }
+        if (player.hasGlove) { Text.Print(Ui, 4, Bag.GloveRow, "GLOVE"); }
+    }
+
+    void UpdateBag()
+    {
+        // A hold that began in the bag, once: an A held since before the bag opened counts none of its time, and an A
+        // still held in the new game swings the sword only when pressed again.
+        if (Input.WasPressed(Button.A)) { restartArmed = true; }
+        if (restartArmed && Input.HoldTicks(Button.A) == Rules.RestartHoldTicks)
+        {
+            Restart();
+            return;
+        }
+
+        if (player.hasWand && (Input.WasPressed(Button.Up) || Input.WasPressed(Button.Down)))
+        {
+            Sfx.Play(SelectSfx);
+            choice = 1 - choice;
+        }
+
+        if (Input.WasPressed(Button.Start))
+        {
+            player.item = choice == 1 ? Item.Wand : Item.Potion;
+            Scene.Uncover();
+            ShowStatus();
+        }
+    }
+
+    // Select calls Lyra from anywhere in her room, outside a fight, with no distance: she answers from where she stands,
+    // and the hero keeps facing what he looked at, so a question about what lies in front of him is about that.
+    pure bool CanCallVillager() => villager.IsActive() && villager.room == player.scene && !Fighting();
+
+    // A talks to her when Select would, and only when the hero means it, so sword swings never open the dialogue by
+    // mistake: he faces her at talking distance, that is, she lies the way he faces along the longer axis of the way to
+    // her, and she is off him (both are 16 px boxes). Otherwise A swings, as with her beside him.
+    pure bool TalkByA()
+    {
+        if (!CanCallVillager()) { return false; }
+        i16 gap = villager.Gap(player.body.x, player.body.y);
+        if (gap < 16 || gap > Rules.TalkDistance) { return false; }
+        return Dir.FacingOf(Dir.Toward(villager.X() - player.body.x, villager.Y() - player.body.y)) == player.facing;
+    }
+
+    // The hero fights while he is hurt, or while a foe or the boss is within Rules.FightReach of his box: one he can
+    // strike, or one he has just hit and knocked back. No talk opens then, neither by Select nor by Lyra, and A swings.
+    pure bool Fighting()
+    {
+        if (player.hurt > 0) { return true; }
+        i16 left = player.body.x - Rules.FightReach;
+        i16 top = player.body.y - Rules.FightReach;
+        i16 size = 16 + 2 * Rules.FightReach;
+        for (u8 slot in 0..countof(foes.slots))
+        {
+            if (Contact.SlotTouchesBox(foes, slot, left, top, size, size)) { return true; }
+        }
+        return Contact.SlotTouchesBox(boss, 0, left, top, size, size);
+    }
+    // She turns to the hero as the talk opens; nothing moves her while it lasts, since StepVillager waits for its box.
+    void TalkToCompanion()
+    {
+        villager.FaceToward(player.body.x, player.body.y);
+        if (AI.IsConnected())
+        {
+            bool hadAlert = villager.alert;
+            villager.alert = false;
+            villager.autoTalk = false;
+            if (hadAlert && AIDialogue.OpenProactive(Ui))
+            {
+                Sfx.Play(SelectSfx);
+                return;
+            }
+            if (AIDialogue.Open(Ui, Talk.CompanionSpeakerId))
+            {
+                Sfx.Play(SelectSfx);
+                return;
+            }
+        }
+        Say(2);
+    }
+
+    // A new order: following and approaching walk the hero's path from where he stands now, and each walk starts afresh.
+    void Command(CompanionMode next, bool alert, bool autoTalk)
+    {
+        villager.mode = next;
+        villager.alert = alert;
+        villager.autoTalk = autoTalk;
+        villager.goal = next == CompanionMode.Stay ? CompanionGoal.None : CompanionGoal.Walking;
+        trail.Reset(player.body.x, player.body.y);
+        route.Start();
+    }
+
+    // The walk ends: the host learns how in villager.goal and the CompanionStopped event.
+    void Stopped(CompanionMode next, CompanionGoal goal)
+    {
+        villager.mode = next;
+        villager.goal = goal;
+        AI.Emit(AIEvent.CompanionStopped, (u8)goal);
+    }
+
+    // Walks the hero's path until she is within stopDistance of him and no more than Rules.FollowSteps steps of it
+    // behind; Arrived while she stands there, Blocked once she cannot reach his path. A hero who walks into her, as when
+    // he turns back in a passage, finds her stepping back off him, so she stands on him only in a dead end.
+    CompanionGoal Accompany(i16 gap, i16 stopDistance)
+    {
+        if (gap <= Rules.CaughtUpDistance)
+        {
+            if (gap < Rules.CaughtUpDistance) { villager.StepAway(player.body.x, player.body.y); }
+            trail.Reset(player.body.x, player.body.y);
+            route.Start();
+            return CompanionGoal.Arrived;
+        }
+        if (trail.count <= Rules.FollowSteps && gap <= stopDistance)
+        {
+            route.Start();
+            return CompanionGoal.Arrived;
+        }
+        if (!route.Step(ref villager, trail.x, trail.y)) { return CompanionGoal.Blocked; }
+        if (trail.count > 0 && villager.x == trail.x && villager.y == trail.y)
+        {
+            trail.Drop();
+            route.Start();
+        }
+        return CompanionGoal.Walking;
+    }
+
+    void StepVillager()
+    {
+        trail.Record(player.body.x, player.body.y);
+        if (villager.talkRest > 0) { villager.talkRest -= 1; }
+        if (!AI.IsConnected() || !villager.IsActive() || villager.room != player.scene) { return; }
+
+        villager.stepTick += 1;
+        i16 gap = villager.Gap(player.body.x, player.body.y);
+        if (villager.mode == CompanionMode.Follow)
+        {
+            if (Accompany(gap, Rules.FollowStopDistance) == CompanionGoal.Blocked) { Stopped(CompanionMode.Stay, CompanionGoal.Blocked); }
+        }
+        else if (villager.mode == CompanionMode.ApproachCall)
+        {
+            CompanionGoal approach = Accompany(gap, Rules.ApproachStopDistance);
+            if (approach == CompanionGoal.Blocked) { Stopped(CompanionMode.Stay, CompanionGoal.Blocked); }
+            else if (approach == CompanionGoal.Arrived)
+            {
+                // She opens no talk in a fight or within the rest after her last one: the host learns its preloaded
+                // line was refused as busy. Beside a hero who walks she waits, still approaching, until he stands still.
+                bool busy = villager.autoTalk && (Fighting() || villager.talkRest > 0);
+                if (villager.autoTalk && !busy && player.still < Rules.TalkStillFrames) { return; }
+                Stopped(CompanionMode.Stay, CompanionGoal.Arrived);
+                villager.alert = false;
+                if (villager.autoTalk)
+                {
+                    villager.autoTalk = false;
+                    villager.FaceToward(player.body.x, player.body.y);
+                    if (AIDialogue.OpenProactive(Ui, busy: busy) || (!busy && AIDialogue.Open(Ui, Talk.CompanionSpeakerId)))
+                    {
+                        villager.talkRest = Rules.TalkRestFrames;
+                        Sfx.Play(SelectSfx);
+                    }
+                }
+            }
+        }
+        else if (villager.mode == CompanionMode.GoTo || villager.mode == CompanionMode.Lead)
+        {
+            if (villager.x == villager.targetX && villager.y == villager.targetY)
+            {
+                Stopped(CompanionMode.Stay, CompanionGoal.Arrived);
+                return;
+            }
+            if (villager.mode == CompanionMode.Lead && gap > Rules.LeadWaitDistance)
+            {
+                villager.FaceToward(player.body.x, player.body.y);
+                if (gap > Rules.LeadLeftDistance)
+                {
+                    trail.Reset(player.body.x, player.body.y);
+                    route.Start();
+                    Stopped(CompanionMode.Follow, CompanionGoal.HeroLeft);
+                }
+                return;
+            }
+            if (!route.Step(ref villager, villager.targetX, villager.targetY)) { Stopped(CompanionMode.Stay, CompanionGoal.Blocked); }
+        }
+    }
+
+    void Update()
+    {
+        // She stands still in this frame until a step of hers moves her.
+        villager.walking = false;
+        if (player.still < 255) { player.still += 1; }
+        telemetry.room = Room.FromScene(player.scene);
+        AI.Poll(ref EmberwickState.game);
+        bool connected = AI.IsConnected();
+        if (wasConnected && !connected) { Command(CompanionMode.Stay, false, false); }
+        wasConnected = connected;
+        AIBark.Update<1>(Ui);
+
+        if (AIDialogue.IsOpen())
+        {
+            AIDialogueEvent ev = AIDialogue.Update(Ui);
+            if (ev == AIDialogueEvent.Advanced || ev == AIDialogueEvent.CursorMoved || ev == AIDialogueEvent.Said)
+            {
+                Sfx.Play(SelectSfx);
+            }
+            return;
+        }
+
+        if (mode == Mode.Talk)
+        {
+            if (Input.WasPressed(Button.A)) { Hush(); }
+            return;
+        }
+
+        if (Scene.IsCovered())
+        {
+            UpdateBag();
+            return;
+        }
+
+        if (Input.WasPressed(Button.Start))
+        {
+            OpenBag();
+            return;
+        }
+
+        if ((Input.WasPressed(Button.Select) && CanCallVillager()) || (Input.WasPressed(Button.A) && TalkByA()))
+        {
+            TalkToCompanion();
+            return;
+        }
+
+        bool free = MoveHero();
+        UseItem();
+        TouchTiles();
+        StepVillager();
+        if (AIDialogue.IsOpen() || mode != Mode.Play) { return; }
+
+        // A door or a sign takes the frame: a door's room comes in, which the old room's foes never see and whose camera
+        // moves only once it commits, and a sign's A shows its message and swings no sword.
+        Triggers.Update(ref player, player, interact: Input.WasPressed(Button.A));
+        if (Scene.IsActivating())
+        {
+            RoomId prevRoom = telemetry.room;
+            telemetry.room = Room.FromScene(player.scene);
+            AI.Emit(AIEvent.RoomChanged, (u8)telemetry.room, (u8)prevRoom);
+            Keep();
+            return;
+        }
+        if (Speak()) { return; }
+        if (free) { Act(); }
+
+        foes.SpawnLayer(World, "foes", Camera.X(), Camera.Y());
+        foes.SpawnLayer(Entry, "foes", Camera.X(), Camera.Y());
+        foes.SpawnLayer(WestHall, "foes", Camera.X(), Camera.Y());
+        foes.SpawnLayer(Hall, "foes", Camera.X(), Camera.Y());
+        foes.SpawnLayer(Chasm, "foes", Camera.X(), Camera.Y());
+        pickups.SpawnLayer(World, "pickups", Camera.X(), Camera.Y());
+        pickups.SpawnLayer(Entry, "pickups", Camera.X(), Camera.Y());
+        pickups.SpawnLayer(WestHall, "pickups", Camera.X(), Camera.Y());
+        pickups.SpawnLayer(Hall, "pickups", Camera.X(), Camera.Y());
+        pickups.SpawnLayer(Chasm, "pickups", Camera.X(), Camera.Y());
+        boss.SpawnLayer(Lair, "boss", Camera.X(), Camera.Y());
+        StepFoes();
+        StepMonkey();
+        TakePickups();
+        StepPot();
+        StepChasmBridge();
+        StepShots();
+        StepBoss();
+        TakeDrop();
+
+        if (player.body.hp == 0)
+        {
+            telemetry.deaths += 1;
+            AI.Emit(AIEvent.HeroDied, telemetry.deaths, (u8)telemetry.room);
+            Begin();
+            return;
+        }
+
+        if (bossFell) { Keep(); }
+        Speak();
+    }
+
+    // Shows the message this frame set, a sign's, the chest's or the fallen boss's; true when there was one.
+    bool Speak()
+    {
+        if (player.talk == 0) { return false; }
+        Say(player.talk);
+        player.talk = 0;
+        return true;
+    }
+
+    // Walks the hero; false while a knockback carries him, when he does nothing else.
+    bool MoveHero()
+    {
+        if (player.hurt > 0) { player.hurt -= 1; }
+        if (player.body.stun > 0)
+        {
+            player.body.stun -= 1;
+            player.body.Slide(villager, player.scene);
+            return false;
+        }
+
+        bool sideways = Input.IsDown(Button.Right) || Input.IsDown(Button.Left);
+        bool upDown = Input.IsDown(Button.Down) || Input.IsDown(Button.Up);
+
+        if (Input.IsDown(Button.Right))
+        {
+            player.facing = Facing.Right;
+            player.body.Walk(Rules.Walk, 0, !upDown, villager, player.scene);
+        }
+        if (Input.IsDown(Button.Left))
+        {
+            player.facing = Facing.Left;
+            player.body.Walk(-Rules.Walk, 0, !upDown, villager, player.scene);
+        }
+        if (Input.IsDown(Button.Down))
+        {
+            player.facing = Facing.Down;
+            player.body.Walk(0, Rules.Walk, !sideways, villager, player.scene);
+        }
+        if (Input.IsDown(Button.Up))
+        {
+            player.facing = Facing.Up;
+            player.body.Walk(0, -Rules.Walk, !sideways, villager, player.scene);
+        }
+        if (sideways || upDown)
+        {
+            player.step += 1;
+            player.still = 0;
+        }
+        return true;
+    }
+
+    // Contextual A: throw a carried pot, lift a pot ahead with the Power Glove, or swing the sword.
+    // Ignored while a thrown pot is in flight so the flying pot stays drawn on the shared sprite slot.
+    void Act()
+    {
+        if (player.lift > 0) { player.lift -= 1; }
+        if (player.strike > 0) { player.strike -= 1; return; }
+        if ((potAge > 0 && potAge < 25) || !Input.WasPressed(Button.A)) { return; }
+        if (player.carrying)
+        {
+            ThrowPot();
+            return;
+        }
+        if (player.hasGlove && TryLiftPot()) { return; }
+        player.strike = Rules.StrikeFrames;
+        Sfx.Play(SwordSfx);
+    }
+
+    bool TryLiftPot()
+    {
+        i16 rx = player.body.x + 4 + FaceX() * 10;
+        i16 ry = player.body.y + 4 + FaceY() * 10;
+        TileTouch lift = Scene.TouchTiles(rx, ry, 8, 8);
+        while (lift.Next())
+        {
+            if (lift.kind == TileKind.Pot)
+            {
+                if (Scene.SetTile(lift.contact.column * 8, lift.contact.row * 8, "cave-floor"))
+                {
+                    player.carrying = true;
+                    player.lift = 10;
+                    potAge = 0;
+                    Sfx.Play(PickupSfx);
+                    if (player.scene == Vault && lift.contact.column < 6) { Drop(lift.contact.column * 8 + 4, lift.contact.row * 8 + 4); }
+                    return true;
+                }
+            }
+            else if (lift.kind == TileKind.SecretPot)
+            {
+                if (Scene.SetTile(lift.contact.column * 8, lift.contact.row * 8, "floor-switch"))
+                {
+                    player.carrying = true;
+                    player.lift = 10;
+                    potAge = 0;
+                    Sfx.Play(PickupSfx);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    void ThrowPot()
+    {
+        player.carrying = false;
+        player.lift = 0;
+        potAge = 1;
+        potX = player.body.x;
+        potY = player.body.y;
+        potDx = FaceX() * 3;
+        potDy = FaceY() * 3;
+        Sfx.Play(SwordSfx);
+    }
+
+    pure i8 FaceX() => player.facing == Facing.Right ? 1 : player.facing == Facing.Left ? -1 : 0;
+    pure i8 FaceY() => player.facing == Facing.Down ? 1 : player.facing == Facing.Up ? -1 : 0;
+
+    void UseItem()
+    {
+        if (!Input.WasPressed(Button.B)) { return; }
+        if (player.item == Item.Wand)
+        {
+            i8 free = shots.FreeSlot();
+            if (free >= 0) { shots.slots[free].Fire(player.body.x + 4, player.body.y + 4, FaceX() * 3, FaceY() * 3, ShotKind.Bolt); Sfx.Play(WandSfx); }
+        }
+        else if (player.potions > 0 && player.body.hp < Rules.MaxHearts)
+        {
+            player.potions -= 1;
+            player.body.hp = Rules.MaxHearts;
+            Sfx.Play(PotionSfx);
+            ShowStatus();
+        }
+    }
+
+    void TouchTiles()
+    {
+        if (player.strike > 0)
+        {
+            TileTouch cut = Scene.TouchTiles(player.body.x + FaceX() * 16, player.body.y + FaceY() * 16, 16, 16);
+            while (cut.Next())
+            {
+                if (cut.kind == TileKind.Bush)
+                {
+                    if (Scene.SetTile(cut.contact.column * 8, cut.contact.row * 8, "grass"))
+                    {
+                        AI.Emit(AIEvent.BushCut);
+                    }
+                }
+            }
+        }
+
+        SettlePush();
+        {
+            bool leaning = false;
+            bool status = false;
+            TileTouch touch = Scene.TouchTiles(player.body.x - 1, player.body.y - 1, 18, 18);
+            while (touch.Next())
+            {
+                if (touch.kind == TileKind.Block)
+                {
+                    if (Leans(touch.contact)) { leaning = true; }
+                }
+                else if (touch.kind == TileKind.Coffer)
+                {
+                    if (Scene.SetTile(touch.contact.column * 8, touch.contact.row * 8, "cellar-7"))
+                    {
+                        player.gems = player.gems > Rules.MaxGems - Rules.CofferGems ? Rules.MaxGems : player.gems + Rules.CofferGems;
+                        Sfx.Play(TreasureSfx);
+                        status = true;
+                    }
+                }
+                else if (touch.kind == TileKind.Chest)
+                {
+                    if (Scene.SetTile(touch.contact.column * 8, touch.contact.row * 8, "chest-open"))
+                    {
+                        player.hasWand = true;
+                        telemetry.chestOpened = true;
+                        player.talk = 3;
+                        Sfx.Play(TreasureSfx);
+                        AI.Emit(AIEvent.ChestOpened, (u8)telemetry.room, 0);
+                    }
+                }
+                else if (touch.kind == TileKind.GloveChest)
+                {
+                    if (Scene.SetTile(touch.contact.column * 8, touch.contact.row * 8, "glove-chest-open"))
+                    {
+                        player.hasGlove = true;
+                        player.talk = 5;
+                        Sfx.Play(TreasureSfx);
+                        AI.Emit(AIEvent.ChestOpened, (u8)telemetry.room, 1);
+                    }
+                }
+                else if (touch.kind == TileKind.Lock && player.keys > 0)
+                {
+                    if (Scene.SetTile(touch.contact.column * 8, touch.contact.row * 8, "cave-door-top"))
+                    {
+                        player.keys -= 1;
+                        telemetry.lockOpened = true;
+                        Sfx.Play(UnlockSfx);
+                        status = true;
+                        AI.Emit(AIEvent.LockOpened, (u8)telemetry.room, 0);
+                    }
+                }
+                else if (touch.kind == TileKind.FloorSwitch)
+                {
+                    if (Scene.SetTile(touch.contact.column * 8, touch.contact.row * 8, "floor-switch-down"))
+                    {
+                        // Open Hall's north gate on the next frame so each frame queues at most one 16x16 SetTile.
+                        chasmStep = 6;
+                        Sfx.Play(UnlockSfx);
+                    }
+                }
+            }
+            if (!leaning) { push.lean = 0; }
+            // One call for whatever the walk changed of the HUD: each call of ShowStatus is a copy of its body.
+            if (status) { ShowStatus(); }
+        }
+    }
+
+    pure bool HoldsFacing() =>
+        player.facing == Facing.Right ? Input.IsDown(Button.Right)
+        : player.facing == Facing.Left ? Input.IsDown(Button.Left)
+        : player.facing == Facing.Down ? Input.IsDown(Button.Down)
+        : Input.IsDown(Button.Up);
+
+    // Whether he leans on the block whose 8x8 tile `contact` is: the tile just past his middle the way he faces, while he
+    // holds that way. Leaning on it for Rules.PushFrames frames pushes it.
+    bool Leans(TileContact contact)
+    {
+        i16 aheadX = player.body.x + 8 + FaceX() * 9;
+        i16 aheadY = player.body.y + 8 + FaceY() * 9;
+        if (contact.column != aheadX >> 3 || contact.row != aheadY >> 3 || !HoldsFacing()) { return false; }
+        if (push.lean < Rules.PushFrames) { push.lean += 1; }
+        else if (!push.Pending()) { PushBlock(aheadX, aheadY); }
+        return true;
+    }
+
+    // Moves the block under (fromX, fromY) a cell the way he faces when the switch lies there and Lyra does not: the block
+    // shows sitting in it, has no kind so never moves again, and the gate opens. The block is drawn there now; the cell it
+    // left and the gate change on the next frames (SettlePush).
+    void PushBlock(i16 fromX, i16 fromY)
+    {
+        i16 toX = fromX + FaceX() * 16;
+        i16 toY = fromY + FaceY() * 16;
+        if (Scene.TileKindAt(toX, toY) != TileKind.Switch) { return; }
+        if (villager.room == player.scene && Contact.BoxesOverlap(villager.x, villager.y, 16, 16, toX & -16, toY & -16, 16, 16)) { return; }
+        if (!Scene.SetTile(toX, toY, "cellar-3")) { return; }
+        push.lean = 0;
+        push.Leave(fromX, fromY);
+    }
+
+    // The changes a push still owes, one a frame: the cell the block left shows the floor, then the gate opens.
+    void SettlePush()
+    {
+        if (push.leaving) { push.leaving = !Scene.SetTile(push.leftX, push.leftY, "cellar-floor"); }
+        else if (push.gateOpening) { push.gateOpening = !Scene.SetTile(CellarGate.X, CellarGate.Y, "cellar-5"); }
+    }
+
+    // The push, on one axis, of a knockback from `from`: away from it, and on a tie the same way for both, which the
+    // other then takes negated, so two bodies knocked off each other never move the same way.
+    pure i8 KnockAway(i16 self, i16 from) => self < from ? -Rules.Knock : Rules.Knock;
+
+    void HurtHero(i16 fromX, i16 fromY)
+    {
+        if (player.hurt > 0) { return; }
+        player.hurt = Rules.HurtFrames;
+        player.body.Hit(KnockAway(player.body.x, fromX), KnockAway(player.body.y, fromY));
+        if (player.body.hp == 0)
+        {
+            Sfx.Play(DieSfx);
+        }
+        else
+        {
+            Sfx.Play(HurtSfx);
+            AI.Emit(AIEvent.HeroHurt, player.body.hp, (u8)telemetry.room);
+        }
+        ShowStatus();
+    }
+
+    void StepFoes()
+    {
+        for (u8 slot in 0..countof(foes.slots))
+        {
+            if (!foes.slots[slot].IsActive()) { continue; }
+
+            foes.slots[slot].Step(player.body.x, player.body.y, villager, player.scene);
+            if (!foes.slots[slot].IsActive())
+            {
+                foes.Defeat(slot);
+                Sfx.Play(DefeatFoeSfx);
+                Drop(foes.slots[slot].X() + 4, foes.slots[slot].Y() + 4);
+                continue;
+            }
+
+            if (foes.slots[slot].Fires())
+            {
+                i8 free = shots.FreeSlot();
+                if (free >= 0)
+                {
+                    shots.slots[free].Fire(foes.slots[slot].X() + 4, foes.slots[slot].Y() + 4, foes.slots[slot].FireX(), foes.slots[slot].FireY(), ShotKind.Enemy);
+                }
+            }
+
+            if (player.strike > 0 && Contact.SlotTouchesBox(foes, slot, player.body.x + FaceX() * 16, player.body.y + FaceY() * 16, 16, 16))
+            {
+                foes.slots[slot].Hit(FaceX() * Rules.Knock, FaceY() * Rules.Knock);
+                Sfx.Play(HitFoeSfx);
+            }
+            else if (Contact.SlotTouchesBox(foes, slot, player.body.x + 2, player.body.y + 2, 12, 12))
+            {
+                // The enemy recoils away from the hero as he is knocked away from it, also while he blinks, so it never
+                // stays on him and has to come back to hit him again.
+                foes.slots[slot].Recoil(-KnockAway(player.body.x, foes.slots[slot].X()), -KnockAway(player.body.y, foes.slots[slot].Y()));
+                HurtHero(foes.slots[slot].X(), foes.slots[slot].Y());
+            }
+        }
+    }
+
+    // A step of a coconut along one axis toward the hero, d pixels away: up to 2 px a frame.
+    pure i8 Aim(i16 d) => d > 31 ? 2 : d > 7 ? 1 : d < -31 ? -2 : d < -7 ? -1 : 0;
+
+    // The monkey throws its coconut from its hands at the hero, straight down when he is right below it, and the sword on
+    // its palm drives it off.
+    void StepMonkey()
+    {
+        if (!monkey.slots[0].IsActive()) { return; }
+        monkey.slots[0].Step(player.body.x, player.body.y);
+        if (monkey.slots[0].Throws())
+        {
+            i8 free = shots.FreeSlot();
+            i8 dx = Aim(player.body.x - monkey.slots[0].x);
+            i8 dy = Aim(player.body.y - monkey.slots[0].y);
+            if (free >= 0) { shots.slots[free].Fire(monkey.slots[0].x, monkey.slots[0].y, dx, dx == 0 && dy == 0 ? 2 : dy, ShotKind.Coconut); }
+        }
+
+        if (!monkey.slots[0].Fleeing() && player.strike > 0
+            && Contact.SlotTouchesBox(monkey, 0, player.body.x + FaceX() * 16, player.body.y + FaceY() * 16, 16, 16))
+        {
+            monkey.slots[0].DriveOff();
+            Sfx.Play(HitFoeSfx);
+        }
+    }
+
+    void StepChasmBridge()
+    {
+        if (chasmStep == 0) { return; }
+        if (chasmStep == 6)
+        {
+            if (Scene.SetTile(240, 16, "gate-open")) { chasmStep = 0; }
+            return;
+        }
+        if (chasmStep == 5)
+        {
+            if (Scene.SetTile(32, 48, "gate-open")) { chasmStep = 4; }
+            return;
+        }
+        i16 bx = (chasmStep == 4 || chasmStep == 2) ? 96 : 112;
+        i16 by = chasmStep >= 3 ? 80 : 96;
+        if (Scene.SetTile(bx, by, "bridge")) { chasmStep -= 1; }
+    }
+
+    void BreakPot(bool playHitSfx)
+    {
+        potY -= (i16)Rules.PotArc[potAge - 1];
+        potAge = 25;
+        if (playHitSfx) { Sfx.Play(HitFoeSfx); }
+    }
+
+    void StepPot()
+    {
+        if (potAge == 0) { return; }
+        if (potAge >= 25)
+        {
+            potAge += 1;
+            if (potAge > 30) { potAge = 0; }
+            return;
+        }
+        potX += potDx;
+        potY += potDy;
+        i16 screenX = potX - Camera.X();
+        i16 screenY = potY - Camera.Y();
+        if (screenX < -16 || screenX > Viewport.Width || screenY < -16 || screenY > Viewport.Height)
+        {
+            potAge = 0;
+            return;
+        }
+
+        TileTouch orb = Scene.TouchTiles(potX, potY, 16, 16);
+        while (orb.Next())
+        {
+            if (orb.kind == TileKind.OrbSwitch)
+            {
+                bool lit = Scene.SetTile(orb.contact.column * 8, orb.contact.row * 8, "orb-switch-hit");
+                if (lit)
+                {
+                    chasmStep = 5;
+                    Sfx.Play(UnlockSfx);
+                }
+                BreakPot(!lit);
+                return;
+            }
+        }
+
+        for (u8 foe in 0..countof(foes.slots))
+        {
+            if (Contact.SlotTouchesBox(foes, foe, potX + 1, potY + 1, 14, 14))
+            {
+                foes.slots[foe].Smash(potDx, potDy);
+                BreakPot(true);
+                return;
+            }
+        }
+        if (Contact.SlotTouchesBox(boss, 0, potX + 1, potY + 1, 14, 14))
+        {
+            boss.slots[0].BreakGuard();
+            BreakPot(true);
+            return;
+        }
+
+        if ((Scene.AabbTiles(potX + 7, potY + 7, 2, 2, CollisionFlag.Solid) && Scene.TileKindAt(potX + 8, potY + 8) != TileKind.Pit)
+            || potAge >= 24)
+        {
+            BreakPot(true);
+            return;
+        }
+        potAge += 1;
+    }
+
+    void StepBoss()
+    {
+        if (!boss.slots[0].IsActive()) { return; }
+        boss.slots[0].Step();
+        if (!boss.slots[0].IsVulnerable())
+        {
+            u8 fireMask = boss.slots[0].body.hp <= 3 ? 47 : 63;
+            if ((boss.slots[0].tick & fireMask) == 0)
+            {
+                for (i8 spread in -1..2)
+                {
+                    i8 free = shots.FreeSlot();
+                    if (free >= 0) { shots.slots[free].Fire(boss.slots[0].body.x + 12, boss.slots[0].body.y + 24, spread, 2, ShotKind.Enemy); }
+                }
+            }
+            if ((boss.slots[0].tick & 63) == 0)
+            {
+                u8 corner = boss.slots[0].tick >> 6;
+                i16 px = (corner & 1) == 0 ? 32 : 176;
+                i16 py = corner < 2 ? 48 : 112;
+                if (!Contact.BoxesOverlap(player.body.x, player.body.y, 16, 16, px, py, 16, 16)
+                    && !Contact.BoxesOverlap(boss.slots[0].body.x, boss.slots[0].body.y, 32, 32, px, py, 16, 16)
+                    && Scene.TileKindAt(px + 8, py + 8) == TileKind.None)
+                {
+                    Scene.SetTile(px, py, "pot");
+                }
+            }
+        }
+
+        if (player.strike > 0 && Contact.SlotTouchesBox(boss, 0, player.body.x + FaceX() * 16, player.body.y + FaceY() * 16, 16, 16))
+        {
+            if (boss.slots[0].IsVulnerable()) { HitBoss(); }
+            else { Sfx.Play(SelectSfx); }
+        }
+        else if (Contact.SlotTouchesBox(boss, 0, player.body.x + 2, player.body.y + 2, 12, 12))
+        {
+            HurtHero(boss.slots[0].body.x + 8, boss.slots[0].body.y + 8);
+        }
+
+        if (boss.slots[0].body.hp == 0)
+        {
+            Sfx.Play(BossDownSfx);
+            boss.Defeat(0);
+            boss.slots[0].live = false;
+            bossFell = true;
+            telemetry.bossDefeated = true;
+            Drop(108, 80);
+            player.talk = 4;
+            AI.Emit(AIEvent.BossDefeated, player.body.hp, telemetry.deaths);
+        }
+    }
+
+    void HitBoss()
+    {
+        boss.slots[0].body.Hit(0, 0);
+        Sfx.Play(HitFoeSfx);
+    }
+
+    void StepShots()
+    {
+        for (u8 slot in 0..countof(shots.slots))
+        {
+            if (!shots.slots[slot].IsActive()) { continue; }
+            shots.slots[slot].x += shots.slots[slot].dx;
+            shots.slots[slot].y += shots.slots[slot].dy;
+            i16 screenY = shots.slots[slot].y - Camera.Y();
+            // A thrown coconut flies over what is solid.
+            if (!shots.InWindow(slot, Camera.X(), 0) || screenY < 0 || screenY > Viewport.Height
+                || (shots.slots[slot].kind != ShotKind.Coconut && Scene.AabbTiles(shots.slots[slot].x, shots.slots[slot].y, 8, 8, CollisionFlag.Solid)))
+            {
+                shots.Retire(slot);
+                continue;
+            }
+
+            if (shots.slots[slot].kind == ShotKind.Bolt)
+            {
+                for (u8 foe in 0..countof(foes.slots))
+                {
+                    if (Contact.SlotsTouch(shots, slot, foes, foe))
+                    {
+                        foes.slots[foe].Hit(shots.slots[slot].dx, shots.slots[slot].dy);
+                        Sfx.Play(HitFoeSfx);
+                        shots.Retire(slot);
+                    }
+                }
+
+                if (Contact.SlotsTouch(shots, slot, boss, 0))
+                {
+                    if (boss.slots[0].IsVulnerable()) { HitBoss(); }
+                    else { Sfx.Play(SelectSfx); }
+                    shots.Retire(slot);
+                }
+            }
+            else if (Contact.SlotTouchesBox(shots, slot, player.body.x + 2, player.body.y + 2, 12, 12))
+            {
+                HurtHero(shots.slots[slot].x, shots.slots[slot].y);
+                shots.Retire(slot);
+            }
+        }
+    }
+
+    void Draw()
+    {
+        // The keyboard covers the whole playfield, as the bag does: no actor shows over its keys.
+        if (AIDialogue.IsTyping())
+        {
+            return;
+        }
+
+        if (Scene.IsCovered() && mode == Mode.Play && !AIDialogue.IsOpen())
+        {
+            i16 row = choice == 1 ? Bag.WandRow : Bag.PotionRow;
+            Sprite.Draw(Sword, 12, (row - 1) * 8, 0);
+            return;
+        }
+
+        // The box that shows, the AI's or the sign's, ends the world's sprites at its top line.
+        Stage.boxTop = AIDialogue.IsOpen() ? AIDialogue.Top * 8 : mode == Mode.Talk ? Talk.Top * 8 : 0;
+        DrawHero(player.body.y - Camera.Y());
+        if (drop && Stage.Shows(dropY - Camera.Y(), 8)) { Sprite.DrawWorld(HeartArt, dropX, dropY, 0); }
+        if (player.scene == Lair)
+        {
+            boss.Draw(Camera.X(), Camera.Y());
+        }
+        else if (player.scene == Beach)
+        {
+            if (Scene.IsActive(Beach)) { monkey.Draw(Camera.X(), Camera.Y()); }
+        }
+        else
+        {
+            foes.Draw(Camera.X(), Camera.Y());
+            pickups.Draw(Camera.X(), Camera.Y());
+        }
+
+        if (villager.IsActive() && villager.room == player.scene)
+        {
+            i16 bob = (AI.IsConnected() && villager.alert && ((villager.stepTick >> 3) & 1) != 0) ? -2 : 0;
+            if (Stage.Shows(villager.Y() + bob - Camera.Y(), 16)) { Sprite.DrawWorld(VillagerArt, villager.X(), villager.Y() + bob, villager.Frame(), villager.Flipped()); }
+        }
+
+        shots.Draw(Camera.X(), Camera.Y());
+    }
+
+    // The hero, at screen line heroY, and his sword while he strikes; neither shows under the box, and a sword that
+    // points up or sideways reaches no lower than he does.
+    void DrawHero(i16 heroY)
+    {
+        if (!Stage.Shows(heroY, 16)) { return; }
+        u8 walk = (player.step >> 3) & 1;
+        bool striking = player.strike > 0;
+        bool lifting = player.lift > 0;
+        u8 frame = 0;
+        bool flip = false;
+        if (player.facing == Facing.Down)
+        {
+            frame = striking ? 4 : lifting ? 11 : player.carrying ? 7 : 0;
+            flip = !striking && !lifting && walk != 0;
+        }
+        else if (player.facing == Facing.Up)
+        {
+            frame = striking ? 5 : lifting ? 12 : player.carrying ? 8 : 1;
+            flip = !striking && !lifting && walk != 0;
+        }
+        else
+        {
+            frame = striking ? 6 : lifting ? 13 : player.carrying ? 9 + walk : 2 + walk;
+            flip = player.facing == Facing.Left;
+        }
+        Sprite.DrawWorld(Hero, player.body.x, player.body.y, frame, flip, effect: player.hurt > 0 ? Effect.Blink : Effect.None);
+
+        // Sword and pot share one 16x16 sprite budget band: never drawn on the same frame.
+        if (striking)
+        {
+            i16 sx = player.body.x + FaceX() * 16;
+            i16 sy = player.body.y + FaceY() * 16;
+            u8 sf = player.facing == Facing.Down ? 2 : player.facing == Facing.Up ? 1 : 0;
+            if (Stage.Shows(sy - Camera.Y(), 16))
+            {
+                if (player.facing == Facing.Left) { Sprite.DrawWorld(Sword, sx, sy, 0, true); }
+                else { Sprite.DrawWorld(Sword, sx, sy, sf); }
+            }
+        }
+        else if (player.carrying || potAge > 0)
+        {
+            i16 px = potAge > 0 ? potX : lifting ? player.body.x + FaceX() * (i16)player.lift : player.body.x;
+            i16 liftY = FaceY() < 0 ? -(i16)(player.lift >> 1) : (FaceY() + 1) * (i16)player.lift;
+            i16 py = potAge > 0 ? (potAge < 25 ? potY - (i16)Rules.PotArc[potAge - 1] : potY)
+                : lifting ? player.body.y - 12 + liftY : player.body.y - 12 - walk;
+            u8 pf = potAge < 25 ? 0 : potAge < 28 ? 1 : 2;
+            if (Stage.Shows(py - Camera.Y(), 16)) { Sprite.DrawWorld(PotArt, px, py, pf); }
+        }
+    }
+}
+
+static class EmberwickState
+{
+    static Emberwick game;
+}
+
+void Main()
+{
+    Game.Run(ref EmberwickState.game);
+}

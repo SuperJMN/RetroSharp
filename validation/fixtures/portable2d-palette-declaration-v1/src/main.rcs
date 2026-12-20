@@ -1,0 +1,17 @@
+import RetroSharp.Portable2D;
+
+BackgroundPalette Background = Palette.Background(0, 0, 3, 1, 2);
+SpritePalette Hero = Palette.Sprite(0, 0, 0, 1, 3);
+SpritePalette Enemy = Palette.Sprite(1, 0, 3, 2, 1);
+
+void Main()
+{
+    Video.Init();
+
+    u8 frameCount = 0;
+    while (true)
+    {
+        Video.WaitVBlank();
+        frameCount += 1;
+    }
+}

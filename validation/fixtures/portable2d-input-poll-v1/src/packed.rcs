@@ -1,0 +1,27 @@
+import RetroSharp.Portable2D;
+
+void Main()
+{
+    Video.Init();
+    Scene.Load("assets/stage1.tmx");
+    Camera.Init(156, 0, 20);
+
+    u8 sampledDown = 0;
+    u8 sampledPressed = 0;
+    u8 sampledReleased = 0;
+    u8 sampledHoldTicks = 0;
+    u8 pollCount = 0;
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+
+        sampledDown = Input.IsDown(Button.A);
+        sampledPressed = Input.WasPressed(Button.A);
+        sampledReleased = Input.WasReleased(Button.A);
+        sampledHoldTicks = Input.HoldTicks(Button.A);
+        pollCount += 1;
+        Camera.Apply();
+    }
+}

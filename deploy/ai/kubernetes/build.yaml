@@ -1,0 +1,165 @@
+# The image's build in the cluster (docs/AIKubernetes.md "2. Build the image"): deploy/ai/build.sh runs it.
+# A registry behind a user and password, which the node pulls the image from as localhost:30500, and a rootless
+# BuildKit that builds deploy/ai/Dockerfile on the node's own architecture and pushes to that registry.
+# The Secret retrosharp-ai-registry, which build.sh creates, holds the registry's username and password, and the
+# same login as a Docker config.json (.dockerconfigjson) for BuildKit's pushes and the pods' pulls.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: retrosharp-ai-registry
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: retrosharp-ai-registry
+  labels:
+    app: retrosharp-ai-registry
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: retrosharp-ai-registry
+  template:
+    metadata:
+      labels:
+        app: retrosharp-ai-registry
+    spec:
+      initContainers:
+        # The registry reads its users from an htpasswd file of bcrypt hashes, written here from the Secret.
+        - name: htpasswd
+          image: httpd:2.4-alpine
+          command: ["sh", "-c", 'htpasswd -Bbn "$REGISTRY_USERNAME" "$REGISTRY_PASSWORD" > /auth/htpasswd']
+          env:
+            - name: REGISTRY_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: retrosharp-ai-registry
+                  key: username
+            - name: REGISTRY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: retrosharp-ai-registry
+                  key: password
+          volumeMounts:
+            - name: auth
+              mountPath: /auth
+        # The layers no image uses any more, those of the builds before, leave the volume. The collector must run while
+        # the registry serves nothing, so it runs as the pod starts: build.sh restarts the registry after each push. An
+        # empty volume, before the first push, has nothing to collect, and the collector would fail on it.
+        - name: garbage-collect
+          image: registry:3
+          command:
+            - sh
+            - -c
+            - '[ ! -d /var/lib/registry/docker/registry/v2/repositories ] || exec registry garbage-collect --delete-untagged /etc/distribution/config.yml'
+          env:
+            - name: REGISTRY_LOG_LEVEL
+              value: warn
+          volumeMounts:
+            - name: storage
+              mountPath: /var/lib/registry
+      containers:
+        - name: registry
+          image: registry:3
+          env:
+            - name: REGISTRY_AUTH
+              value: htpasswd
+            - name: REGISTRY_AUTH_HTPASSWD_REALM
+              value: retrosharp-ai
+            - name: REGISTRY_AUTH_HTPASSWD_PATH
+              value: /auth/htpasswd
+          ports:
+            - name: registry
+              containerPort: 5000
+          readinessProbe:
+            tcpSocket:
+              port: registry
+          volumeMounts:
+            - name: auth
+              mountPath: /auth
+              readOnly: true
+            - name: storage
+              mountPath: /var/lib/registry
+      volumes:
+        - name: auth
+          emptyDir: {}
+        - name: storage
+          persistentVolumeClaim:
+            claimName: retrosharp-ai-registry
+---
+# Port 30500 of every node: the node's containerd pulls from localhost:30500 (plain HTTP only for localhost), and
+# BuildKit pushes to retrosharp-ai-registry:5000. The port is open on the local network, hence the login.
+apiVersion: v1
+kind: Service
+metadata:
+  name: retrosharp-ai-registry
+spec:
+  type: NodePort
+  selector:
+    app: retrosharp-ai-registry
+  ports:
+    - name: registry
+      port: 5000
+      targetPort: registry
+      nodePort: 30500
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: retrosharp-ai-buildkit
+  labels:
+    app: retrosharp-ai-buildkit
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: retrosharp-ai-buildkit
+  template:
+    metadata:
+      labels:
+        app: retrosharp-ai-buildkit
+    spec:
+      containers:
+        # Rootless, as BuildKit's own Kubernetes example: no privileges, but its own user namespace, which the
+        # default seccomp and AppArmor profiles refuse.
+        - name: buildkitd
+          image: moby/buildkit:v0.35.1-rootless
+          args: ["--oci-worker-no-process-sandbox"]
+          env:
+            # Where buildctl, run with kubectl exec, finds the registry's login.
+            - name: DOCKER_CONFIG
+              value: /home/user/.docker
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: Unconfined
+            appArmorProfile:
+              type: Unconfined
+          readinessProbe:
+            exec:
+              command: ["buildctl", "debug", "workers"]
+          volumeMounts:
+            - name: cache
+              mountPath: /home/user/.local/share/buildkit
+            - name: login
+              mountPath: /home/user/.docker
+              readOnly: true
+      volumes:
+        - name: cache
+          emptyDir: {}
+        - name: login
+          secret:
+            secretName: retrosharp-ai-registry
+            items:
+              - key: .dockerconfigjson
+                path: config.json

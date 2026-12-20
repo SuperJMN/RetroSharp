@@ -1,0 +1,175 @@
+// What a game's actor type gives ActorSlots: its state stays the game's, in the layout the game
+// chooses, and these requirements tell the slots whether it is active, where it is and how it
+// draws (ADR 0014). Its behavior is the game's own method, which the game calls with whatever
+// context it needs (the player, the camera), since an interface cannot name the game's types.
+interface IActor
+{
+    // Whether the slot holds a live actor; ActorSlots skips the others.
+    pure bool IsActive();
+
+    // World X of the actor's drawing origin, in pixels.
+    pure i16 X();
+
+    // World Y of the actor's drawing origin, in pixels.
+    pure i16 Y();
+
+    // Draws the actor at a signed screen position; pieces past a screen edge are hidden.
+    void Draw(i16 screenX, i16 screenY);
+}
+
+// N slots of a game's actor type T, a single type or a closed union of several, stored inline as
+// T slots[N] beside one byte, the slot Draw starts with, and no handle or dispatch. Every pass of its loops calls T's own methods
+// directly, and a draw in them keeps one band of sprites per pass. The game steps its actors
+// itself: for (u8 i in 0..countof(pool.slots)) { if (pool.slots[i].IsActive()) { ... } }.
+// pool.Retire(slot) frees a slot to T's zero value, which must not be active.
+class ActorSlots<T, const N> where T : IActor
+{
+    // The game's actors, one per slot; the game reads, fills and steps them directly.
+    T slots[N];
+
+    // The slot that Draw draws first, in the first band; it steps one slot per Draw.
+    u8 start;
+
+    // Gives the slot T's zero value, every field zero and a union's first case, so it holds no live actor.
+    void Retire(u8 slot)
+    {
+        __rs_zero(slots[slot]);
+    }
+
+    // The first slot that holds no live actor, or -1 when every slot does; the game fills it.
+    i8 FreeSlot()
+    {
+        i8 found = -1;
+        for (u8 slot in 0..N)
+        {
+            if (found < 0 && !slots[slot].IsActive())
+            {
+                found = (i8)slot;
+            }
+        }
+
+        return found;
+    }
+
+    // Whether the actor in slot lies within the camera window widened by margin pixels on each
+    // side: its X() from cameraX - margin to cameraX + Viewport.Width + margin, both included,
+    // whatever the slot holds. The game passes Camera.X(). One unsigned compare of the distance
+    // from the window's left edge, so it holds near the ends of the i16 range while the actor is
+    // within 32,767 px of the camera and the margin is 0 or more.
+    pure bool InWindow(u8 slot, i16 cameraX, i16 margin) =>
+        (u16)(slots[slot].X() - cameraX + margin) <= (u16)(Viewport.Width + margin + margin);
+
+    // The slot after slot, wrapping to 0 after the last: one mask when N is a power of two.
+    pure u8 NextSlot(u8 slot) => (N & (N - 1)) == 0 ? (slot + 1) & (N - 1) : slot >= N - 1 ? 0 : slot + 1;
+
+    // Draws every active slot at its world position less the camera's (the game passes
+    // Camera.X() and Camera.Y()), as Camera.ScreenX and Camera.ScreenY project it; a slot it
+    // skips is hidden. A piece the actor's Draw places off the screen is hidden on every target,
+    // so the actor needs no screen test of its own. Pass p draws slot start + p, wrapped, into
+    // band p, and start steps one slot per call: a line with more sprites than the hardware draws
+    // drops the last bands, so a different actor drops on each frame instead of the same one
+    // vanishing (ADR 0014).
+    void Draw(i16 cameraX, i16 cameraY)
+    {
+        u8 slot = start;
+        for (u8 pass in 0..N)
+        {
+            if (slots[slot].IsActive())
+            {
+                i16 screenX = slots[slot].X() - cameraX;
+                i16 screenY = slots[slot].Y() - cameraY;
+                slots[slot].Draw(screenX, screenY);
+            }
+
+            slot = NextSlot(slot);
+        }
+
+        start = NextSlot(start);
+    }
+}
+
+// The collision box of an actor or a player, which the contact queries of Contact and
+// Triggers.Update read. It is apart from IActor's X() and Y(), the drawing origin, since the art can
+// sit at another offset from the box (and change it with the actor's form); an actor type that takes
+// part in contacts implements both.
+interface IHitBox
+{
+    // World X of the box's left edge, in pixels.
+    pure i16 HitLeft();
+
+    // World Y of the box's top edge, in pixels.
+    pure i16 HitTop();
+
+    // The box's width in pixels.
+    pure i16 HitWidth();
+
+    // The box's height in pixels.
+    pure i16 HitHeight();
+}
+
+// AABB contact between actors and boxes: the SDK detects contact and the game decides what it
+// does (ADR 0014). Each query is an inline condition about one slot or one pair, so the game keeps
+// its loops, their order and early exits, and a slot named by a constant costs a constant address.
+// Two boxes touch when they overlap by at least one pixel on both axes; boxes that only meet at an
+// edge do not. Positions are signed, so a box may start left of or above the scene's origin.
+class Contact
+{
+    // Whether the box at left, top of width by height overlaps the one at otherLeft, otherTop of
+    // otherWidth by otherHeight.
+    static pure bool BoxesOverlap(
+        i16 left,
+        i16 top,
+        i16 width,
+        i16 height,
+        i16 otherLeft,
+        i16 otherTop,
+        i16 otherWidth,
+        i16 otherHeight) =>
+        left < otherLeft + otherWidth &&
+        left + width > otherLeft &&
+        top < otherTop + otherHeight &&
+        top + height > otherTop;
+
+    // Whether slot `slot` of the pool holds an active actor whose hit box overlaps the box at
+    // left, top of width by height (a player, a ship: anything that is not in the pool).
+    static pure bool SlotTouchesBox<T, const N>(
+        ActorSlots<T, N> pool,
+        u8 slot,
+        i16 left,
+        i16 top,
+        i16 width,
+        i16 height)
+        where T : IActor, IHitBox =>
+        pool.slots[slot].IsActive() &&
+        Contact.BoxesOverlap(
+            pool.slots[slot].HitLeft(),
+            pool.slots[slot].HitTop(),
+            pool.slots[slot].HitWidth(),
+            pool.slots[slot].HitHeight(),
+            left,
+            top,
+            width,
+            height);
+
+    // Whether slot `slot` of the pool and slot `otherSlot` of the other pool both hold active
+    // actors whose hit boxes overlap: shots against enemies. Passing the same pool twice tests a
+    // pair within it; a slot always touches itself, so the game skips equal slots.
+    static pure bool SlotsTouch<T, const N, U, const M>(
+        ActorSlots<T, N> pool,
+        u8 slot,
+        ActorSlots<U, M> other,
+        u8 otherSlot)
+        where T : IActor, IHitBox
+        where U : IActor, IHitBox =>
+        pool.slots[slot].IsActive() &&
+        other.slots[otherSlot].IsActive() &&
+        Contact.BoxesOverlap(
+            pool.slots[slot].HitLeft(),
+            pool.slots[slot].HitTop(),
+            pool.slots[slot].HitWidth(),
+            pool.slots[slot].HitHeight(),
+            other.slots[otherSlot].HitLeft(),
+            other.slots[otherSlot].HitTop(),
+            other.slots[otherSlot].HitWidth(),
+            other.slots[otherSlot].HitHeight());
+}

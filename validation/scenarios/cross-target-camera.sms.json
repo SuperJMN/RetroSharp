@@ -1,0 +1,62 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "cross-target-camera-sms-functional",
+  "sampleId": "cross-target-camera",
+  "target": "sms",
+  "warmUpFrames": 20,
+  "observationFrames": 162,
+  "inputs": [
+    {
+      "id": "move-right",
+      "startFrame": 21,
+      "durationFrames": 80,
+      "buttons": [
+        "right"
+      ],
+      "responseSignal": "sourceCameraX"
+    },
+    {
+      "id": "move-left",
+      "startFrame": 101,
+      "durationFrames": 81,
+      "buttons": [
+        "left"
+      ],
+      "responseSignal": "sourceCameraX"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "returned-to-origin",
+      "frame": 182,
+      "expectedSignals": {
+        "sourceCameraX": 0,
+        "visibleCameraX": 0
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank; Camera.Apply streams the band's edge columns in VBlank, before the active display starts. Since #1571 Camera.Apply only steps the camera, and the next frame wait writes the edges that step brought into view with its scroll and the sprites drawn for it, so the background reaches the screen, edges included, a frame after the step.",
+    "productionTraceRationale": "The exact production ROM advances the portable input/camera loop once per frame for 80 RIGHT ticks and 81 LEFT ticks while drawing the marker through its flip-capable draw site."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.98,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumInputToStateFrames": 1,
+    "maximumRequestToResidentFrames": 2,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

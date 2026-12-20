@@ -1,0 +1,39 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "static-drawing-sms-functional",
+  "sampleId": "static-drawing",
+  "target": "sms",
+  "warmUpFrames": 10,
+  "observationFrames": 60,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "scene-retained",
+      "frame": 70,
+      "expectedSignals": {
+        "displayEnabled": 1
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": false,
+    "audioService": false,
+    "cameraLifecycle": false,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "Master System VRAM and CRAM are written through the VDP ports; the boot uploads the static scene with the display off and never writes video memory afterwards.",
+    "productionTraceRationale": "The production drawing source and tracked 32 KiB ROM keep the authored face and platform in the name table for every observed frame, with no VRAM write after boot."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0,
+    "maximumConsecutiveMissedGameplayTicks": 0
+  }
+}

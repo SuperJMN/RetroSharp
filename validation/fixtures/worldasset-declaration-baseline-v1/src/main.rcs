@@ -1,0 +1,15 @@
+import RetroSharp.Portable2D;
+
+// This fixture deliberately declares one scene and never requests activation.
+SceneAsset Stage1 = Scene.Load("../requirement-lifetimes-nes-capability-v1/assets/world-activation/stage1.tmj");
+
+void Main()
+{
+    Video.Init();
+    i16 frameCount = 0;
+    while (true)
+    {
+        Video.WaitVBlank();
+        frameCount++;
+    }
+}

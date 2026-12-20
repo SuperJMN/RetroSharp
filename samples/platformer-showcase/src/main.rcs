@@ -1,0 +1,206 @@
+import RetroSharp.Portable2D;
+import RetroSharp.Kinematics;
+
+// A small platformer level built in Tiled from the SDK's high-level pieces. The meadow scrolls under a
+// following camera: its coins are collectible tiles, its vine, spring and spikes are tile kinds whose
+// handlers call the RetroSharp.Kinematics tile pieces, and a door on a ledge only the spring reaches leads
+// to the cave, with its own music. The cave's door leads back, and the meadow's coins are there again.
+
+SpriteAsset HeroSprite = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+
+SceneAsset Meadow = Scene.Load("assets/maps/meadow.tmj");
+SceneAsset Cave = Scene.Load("assets/maps/cave.tmj");
+
+MusicAsset MeadowTheme = Music.Asset("../shared/platformer-assets/music/runner.vgz");
+MusicAsset CaveTheme = Music.Asset("../shared/managed-audio/theme.vgz");
+
+// None first, for a tile without a kind; tiles.tsj names the others on its tiles.
+enum TileKind { None, Vine, Spring, Spikes, Coin }
+
+static class Tuning
+{
+    // Both scenes are 32x9 tiles of 16 pixels; the body's top-left corner stays within their pixels minus 16.
+    const i16 MaxX = 496;
+    const i16 MaxY = 128;
+    // The ground's top is at y 128, so a hero standing on it has its top at y 112.
+    const i16 GroundY = 112;
+    // The hero starts at the meadow's left end.
+    const i16 StartX = 32;
+    // Climbing moves one pixel a tick.
+    const i16 ClimbSpeed = 1;
+    // A spring launch starts twice as fast as a jump, and rises four pixels a tick until gravity slows it.
+    const i16 SpringImpulse = 64;
+    // Spikes hurt only from above, one heart, then not again for a second.
+    const u8 SpikeDamage = 1;
+    const u8 SpikeCooldown = 60;
+    // A hurt bounces the hero up, an eighth of a pixel a tick per unit.
+    const i16 HurtBounce = 20;
+    const u8 Hearts = 3;
+}
+
+// What the camera follows and the doors move: the game's own type, which holds the body the kinematics
+// library steps.
+class Hero : ICameraTarget, IHitBox
+{
+    KinematicBody body;
+
+    pure i16 X() => body.x;
+    pure i16 Y() => body.y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    pure i16 Width() => body.Width();
+    pure i16 Height() => body.Height();
+
+    // Its box, which the doors test: its 16 px body.
+    pure i16 HitLeft() => body.x;
+    pure i16 HitTop() => body.y;
+    pure i16 HitWidth() => 16;
+    pure i16 HitHeight() => 16;
+
+    // Stands the hero still on the ground at x.
+    void StandAt(i16 x)
+    {
+        body.x = x;
+        body.y = Tuning.GroundY;
+        body.velocityX = 0;
+        body.velocityY = 0;
+        body.remainderX = 0;
+        body.remainderY = 0;
+        body.grounded = true;
+    }
+}
+
+// A door: Up in front of it stands the hero at the column entry of the scene target, with that scene's
+// music. Each object of class Door in the scenes sets the three fields as properties.
+class Door : ITrigger
+{
+    SceneAsset target;
+    u8 entry;
+    MusicAsset music;
+
+    void OnInteract(ref Hero hero)
+    {
+        i16 x = (i16)entry * 16;
+        hero.StandAt(x);
+        Scene.Activate(target);
+        Music.Play(music);
+    }
+}
+
+class ShowcaseGame : IGame
+{
+    Hero hero;
+    KinematicRules rules;
+    ClimbPiece climb;
+    SpikesPiece spikes;
+
+    // What a player sees: the hearts left, the coins taken, the times the spikes hurt and the spring
+    // launched, and the ticks for the blink.
+    u8 hearts;
+    u8 coins;
+    u8 hurts;
+    u8 launches;
+    u8 ticks;
+
+    void Start()
+    {
+        rules.acceleration = 2;
+        rules.braking = 4;
+        rules.friction = 2;
+        rules.walkSpeed = 12;
+        rules.runSpeed = 20;
+        rules.jumpImpulse = 28;
+        rules.heldGravity = 1;
+        rules.releasedGravity = 2;
+        rules.terminalSpeed = 24;
+        hero.StandAt(Tuning.StartX);
+        hearts = Tuning.Hearts;
+        Music.Play(MeadowTheme);
+        Scene.Activate(Meadow);
+        Camera.Follow(hero);
+    }
+
+    // A vine anywhere in the body's columns can be climbed.
+    void OnTouchVine(TileContact contact)
+    {
+        climb.Touch(hero.body, contact);
+    }
+
+    // A spring under the feet launches the body.
+    void OnTouchSpring(TileContact contact)
+    {
+        bool launched = SpringPiece.Launch(ref hero.body, contact, Tuning.SpringImpulse);
+        if (launched)
+        {
+            launches += 1;
+        }
+    }
+
+    // Spikes hurt from above only: their sides are safe to touch.
+    void OnTouchSpikes(TileContact contact)
+    {
+        u8 damage = spikes.Touch(hero.body, contact, TileSides.Bottom, Tuning.SpikeDamage, Tuning.SpikeCooldown);
+        if (damage != 0)
+        {
+            hearts -= damage;
+            hurts += 1;
+            hero.body.velocityY = 0 - Tuning.HurtBounce;
+        }
+    }
+
+    void Update()
+    {
+        ticks += 1;
+        i16 axis = 0;
+        if (Input.IsDown(Button.Right)) { axis = 1; }
+        if (Input.IsDown(Button.Left)) { axis = -1; }
+        i16 vertical = 0;
+        if (Input.IsDown(Button.Down)) { vertical = 1; }
+        if (Input.IsDown(Button.Up)) { vertical = -1; }
+        bool jumpPressed = Input.WasPressed(Button.A);
+
+        // The tile pieces, then the coins under the hero's box.
+        spikes.Step();
+        TileTouch touch = Scene.TouchTiles(hero.body.x - 1, hero.body.y, 18, 17);
+        while (touch.Next())
+        {
+            if (touch.kind == TileKind.Vine) { OnTouchVine(touch.contact); }
+            else if (touch.kind == TileKind.Spring) { OnTouchSpring(touch.contact); }
+            else if (touch.kind == TileKind.Spikes) { OnTouchSpikes(touch.contact); }
+        }
+        SceneTiles tiles;
+        bool climbed = climb.Step(ref hero.body, axis, vertical, jumpPressed, Tuning.ClimbSpeed, rules.jumpImpulse, Tuning.MaxX, Tuning.MaxY, tiles);
+        if (!climbed)
+        {
+            hero.body.Step(rules, axis, Input.IsDown(Button.B), jumpPressed, Input.IsDown(Button.A), Tuning.MaxX, Tuning.MaxY);
+        }
+
+        coins += Scene.Collect(hero.body.x, hero.body.y, 16, 16, TileKind.Coin);
+
+        // After the last heart the hero starts again at the meadow's left end.
+        if (hearts == 0)
+        {
+            hero.StandAt(Tuning.StartX);
+            hearts = Tuning.Hearts;
+        }
+
+        // The doors last: a door's activation stops the scene's tile queries for the rest of the frame.
+        Triggers.Update(ref hero, hero, interact: Input.WasPressed(Button.Up));
+    }
+
+    void Draw()
+    {
+        // The hero blinks while the spikes cannot hurt it again.
+        if (spikes.IsCoolingDown() && (ticks & 4) != 0)
+        {
+            return;
+        }
+
+        Sprite.DrawWorld(HeroSprite, hero.body.x, hero.body.y, 0);
+    }
+}
+
+void Main()
+{
+    ShowcaseGame game;
+    Game.Run(ref game);
+}

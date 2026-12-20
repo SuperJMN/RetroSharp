@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>RetroSharp.Templates</PackageId>
+    <Authors>RetroSharp contributors</Authors>
+    <Description>Starter projects for RetroSharp.</Description>
+    <PackageTags>retrosharp;templates;gameboy;nes</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageType>Template</PackageType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="content\**\*.cs" />
+    <Content Include="content\**\*" Exclude="content\**\bin\**;content\**\obj\**;content\basic\game.retrosharp.json;content\minimal\game.retrosharp.json;content\platformer\game.retrosharp.json;content\retrosharp-sdk-plugin\AcmeSdk.csproj" Pack="true">
+      <PackagePath>content\%(RecursiveDir)%(Filename)%(Extension)</PackagePath>
+    </Content>
+    <Content Include="$(IntermediateOutputPath)basic.game.retrosharp.json" Pack="true" PackagePath="content/basic/game.retrosharp.json" />
+    <Content Include="$(IntermediateOutputPath)minimal.game.retrosharp.json" Pack="true" PackagePath="content/minimal/game.retrosharp.json" />
+    <Content Include="$(IntermediateOutputPath)platformer.game.retrosharp.json" Pack="true" PackagePath="content/platformer/game.retrosharp.json" />
+    <Content Include="$(IntermediateOutputPath)retrosharp-sdk-plugin.AcmeSdk.csproj" Pack="true" PackagePath="content/retrosharp-sdk-plugin/AcmeSdk.csproj" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <Target Name="StampRetroSharpTemplateDependencies" BeforeTargets="_GetPackageFiles">
+    <Error Condition="'$(Version)' == ''" Text="A release Version is required to pack RetroSharp templates." />
+    <WriteLinesToFile File="$(IntermediateOutputPath)basic.game.retrosharp.json"
+                      Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/content/basic/game.retrosharp.json').Replace('&quot;RetroSharp.Portable2D&quot;: &quot;0.1.0&quot;', '&quot;RetroSharp.Portable2D&quot;: &quot;$(Version)&quot;'))"
+                      Overwrite="true" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)minimal.game.retrosharp.json"
+                      Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/content/minimal/game.retrosharp.json').Replace('&quot;RetroSharp.Portable2D&quot;: &quot;0.1.0&quot;', '&quot;RetroSharp.Portable2D&quot;: &quot;$(Version)&quot;'))"
+                      Overwrite="true" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)platformer.game.retrosharp.json"
+                      Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/content/platformer/game.retrosharp.json').Replace('&quot;RetroSharp.Portable2D&quot;: &quot;0.1.0&quot;', '&quot;RetroSharp.Portable2D&quot;: &quot;$(Version)&quot;'))"
+                      Overwrite="true" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)retrosharp-sdk-plugin.AcmeSdk.csproj"
+                      Lines="$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/content/retrosharp-sdk-plugin/AcmeSdk.csproj').Replace('Version=&quot;[0.1.0]&quot;', 'Version=&quot;[$(Version)]&quot;'))"
+                      Overwrite="true" />
+  </Target>
+</Project>

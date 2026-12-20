@@ -1,0 +1,35 @@
+{
+  "games": [
+    {
+      "id": "push-box",
+      "path": "games/push-box/push-box.retrosharp.json",
+      "readme": "games/push-box/README.md",
+      "targets": [
+        "gb",
+        "nes",
+        "sms",
+        "gg"
+      ]
+    },
+    {
+      "id": "falling-blocks",
+      "path": "games/falling-blocks/falling-blocks.retrosharp.json",
+      "readme": "games/falling-blocks/README.md",
+      "targets": [
+        "gb",
+        "nes"
+      ]
+    },
+    {
+      "id": "ship",
+      "path": "games/ship/ship.retrosharp.json",
+      "readme": "games/ship/README.md",
+      "targets": [
+        "gb",
+        "nes",
+        "sms",
+        "gg"
+      ]
+    }
+  ]
+}

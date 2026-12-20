@@ -1,0 +1,239 @@
+using RunnerLift.Level;
+using RunnerLift.Player;
+
+class EnemyState : IActor
+{
+    Pixel x;
+    Pixel y;
+    i8 velocityX;
+    i8 velocityY;
+    u8 mode;
+    bool facingLeft;
+    bool flipY;
+    u8 animTick;
+    u8 bounceStrength;
+    u8 gravityTicks;
+    i8 stepX;
+
+    // Enemies spawn walking on the ground.
+    void Spawn(Pixel spawnX, bool walkingLeft = true)
+    {
+        x = spawnX;
+        y = Enemy.GroundY;
+        mode = EnemyMode.Walking;
+        facingLeft = walkingLeft;
+        flipY = false;
+        velocityX = walkingLeft ? -1 : 1;
+        velocityY = 0;
+        animTick = 0;
+        bounceStrength = 0;
+        gravityTicks = 0;
+        stepX = 0;
+    }
+
+    inline void StartLift(PlayerState carrier)
+    {
+        mode = EnemyMode.Carried;
+        flipY = false;
+        x = carrier.x;
+        y = carrier.vertical.y + Player.FootOffset;
+        velocityX = 0;
+        velocityY = 0;
+        bounceStrength = 0;
+        gravityTicks = 0;
+        stepX = 0;
+        facingLeft = carrier.displayFlipX;
+    }
+
+    // Pulled out from under Pilot's feet, then flipped over and raised above his head.
+    inline void FollowCarrier(PlayerState carrier)
+    {
+        x = carrier.x;
+        facingLeft = carrier.displayFlipX;
+        flipY = carrier.liftTicks <= Lift.RaiseTicks;
+
+        if (carrier.liftTicks > Lift.PullTicks)
+        {
+            y = carrier.vertical.y + Player.FootOffset;
+        }
+        else if (carrier.liftTicks > Lift.RaiseTicks)
+        {
+            y = carrier.vertical.y + (Player.FootOffset - 1);
+        }
+        else if (carrier.liftTicks == Lift.RaiseTicks)
+        {
+            y = carrier.vertical.y + (Player.FootOffset - 2);
+        }
+        else if (carrier.liftTicks > 0)
+        {
+            // Rise 1 px per frame, 2 px on odd frames.
+            Pixel overheadY = carrier.vertical.y - Lift.OverheadHeight;
+            if (y > overheadY)
+            {
+                y -= 1;
+                if ((carrier.liftTicks & 1) != 0 && y > overheadY)
+                {
+                    y -= 1;
+                }
+            }
+        }
+        else
+        {
+            y = carrier.vertical.y - Lift.OverheadHeight;
+        }
+    }
+
+    inline void Throw(bool towardsLeft, i8 inheritedSpeed)
+    {
+        mode = EnemyMode.Thrown;
+        flipY = true;
+        facingLeft = towardsLeft;
+        velocityX = ThrowMotion.BaseHorizontalSpeed + inheritedSpeed;
+        if (towardsLeft)
+        {
+            velocityX = -velocityX;
+        }
+        velocityY = ThrowMotion.LaunchVelocityY;
+        bounceStrength = ThrowMotion.FirstBounceStrength;
+        gravityTicks = 0;
+        stepX = 0;
+    }
+
+    pure bool IsActive() => mode != EnemyMode.Inactive;
+    pure Pixel X() => x;
+    pure Pixel Y() => y;
+
+    // Hidden past the screen's edges; ActorSlots hides an inactive one.
+    void Draw(Pixel screenX, Pixel screenY)
+    {
+        if (screenX >= -Enemy.Size && screenX <= Viewport.Width &&
+            screenY >= -Enemy.Size && screenY <= Viewport.Height)
+        {
+            u8 frame = mode == EnemyMode.Walking ? (u8)Animation.Frame(CrawlerWalk, animTick) : 0;
+            Sprite.DrawTransformed(CrawlerSprite, screenX, screenY, frame, facingLeft, flipY, 0);
+        }
+    }
+
+    void Update(Pixel cameraX)
+    {
+        stepX = 0;
+        // Walking actors retain their position outside the simulation window. A thrown
+        // actor completes its exit before being retired; carried actors follow Pilot.
+        if (x < cameraX - Enemy.SimulationMargin || x > cameraX + Viewport.Width + Enemy.SimulationMargin)
+        {
+            if (mode == EnemyMode.Thrown || mode == EnemyMode.Bouncing)
+            {
+                mode = EnemyMode.Inactive;
+            }
+            return;
+        }
+
+        switch (mode)
+        {
+            case EnemyMode.Walking { Walk(cameraX); }
+            case EnemyMode.Thrown, EnemyMode.Bouncing { Fly(cameraX); }
+        }
+    }
+
+    // Walkers step one pixel every other frame and turn around at the scene's
+    // edges, at walls and at ledges.
+    inline void Walk(Pixel cameraX)
+    {
+        animTick++;
+        if ((animTick & 1) == 0)
+        {
+            Pixel step = facingLeft ? -1 : 1;
+            x += step;
+            stepX = (i8)step;
+
+            Pixel screenX = x - cameraX;
+            Pixel wallProbeX = facingLeft ? screenX : screenX + 15;
+            Pixel ledgeProbeX = facingLeft ? screenX : screenX + 12;
+            Pixel footY = y + Enemy.Size;
+            if (x < 0 || x > Level.PixelWidth - Enemy.Size || IsWallAt(wallProbeX) || IsLedgeAt(ledgeProbeX, footY))
+            {
+                facingLeft = !facingLeft;
+                x -= step;
+                stepX = 0;
+            }
+        }
+    }
+
+    // Thrown enemies fly in an arc, bounce off walls, and bounce on landing
+    // until they flip upright and walk again.
+    inline void Fly(Pixel cameraX)
+    {
+        animTick++;
+        Pixel previousFootY = y + Enemy.Size;
+
+        x += velocityX;
+
+        Pixel screenX = x - cameraX;
+        if (velocityX != 0)
+        {
+            Pixel wallProbeX = velocityX < 0 ? screenX : screenX + 15;
+            if (IsWallAt(wallProbeX))
+            {
+                velocityX = -velocityX;
+                facingLeft = velocityX < 0;
+            }
+        }
+
+        y = PixelPhysics16.AdvanceY(y, velocityY);
+        // Thrown enemies gain one vertical-speed unit every third frame,
+        // producing a slower, higher arc while retaining the old terminal speed.
+        gravityTicks++;
+        if (gravityTicks >= ThrowMotion.GravityInterval && velocityY < ThrowMotion.TerminalVelocity)
+        {
+            velocityY = PixelPhysics16.NextGravity(velocityY, true, ThrowMotion.TerminalVelocity);
+            gravityTicks = 0;
+        }
+
+        if (velocityY > 0 && screenX >= 0 && screenX <= Viewport.Width - Enemy.Size)
+        {
+            Pixel footY = y + Enemy.Size;
+            i16 floorY = Camera.AabbHitTop(screenX, footY - CollisionProbe.LandingSearchTopOffset, 16, CollisionProbe.LandingSearchHeight, CollisionFlag.Landable);
+            if (PixelPhysics16.CrossedTop(previousFootY, footY, velocityY, floorY, true))
+            {
+                Land(floorY);
+            }
+        }
+
+        if (y >= Player.FallResetY)
+        {
+            Spawn(cameraX + 144);
+        }
+    }
+
+    inline void Land(Pixel floorY)
+    {
+        y = floorY - Enemy.Size;
+        if (bounceStrength > 1)
+        {
+            velocityY = (i8)-bounceStrength;
+            bounceStrength -= 2;
+            mode = EnemyMode.Bouncing;
+            flipY = true;
+            gravityTicks = 0;
+        }
+        else
+        {
+            velocityY = 0;
+            flipY = false;
+            mode = EnemyMode.Walking;
+            facingLeft = velocityX < 0;
+            animTick = 0;
+            bounceStrength = 0;
+        }
+    }
+
+    // Probes outside the query viewport report nothing: a skipped probe is
+    // neither a wall nor a ledge.
+    inline bool IsWallAt(Pixel screenX) =>
+        screenX >= 0 && screenX < Viewport.Width &&
+        Camera.AabbOverlaps(screenX, y + 8, 1, 6, CollisionFlag.Solid);
+
+    inline bool IsLedgeAt(Pixel screenX, Pixel footY) =>
+        screenX >= 0 && screenX <= Viewport.Width - 4 &&
+        Camera.AabbHitTop(screenX, footY - CollisionProbe.LandingSearchTopOffset, 4, CollisionProbe.LandingSearchHeight + 4, CollisionFlag.Landable) < 0;
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "RetroSharp contributors",
+  "classifications": ["Game", "Retro", "Game Boy", "NES"],
+  "identity": "RetroSharp.Templates.Minimal",
+  "name": "RetroSharp minimal game",
+  "description": "One sprite moving in four directions over a one-screen scene, and the managed game cycle.",
+  "shortName": "retrosharp-minimal",
+  "sourceName": "RetroSharpMinimal",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "RetroSharp",
+    "type": "project"
+  }
+}

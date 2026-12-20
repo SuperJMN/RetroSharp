@@ -1,0 +1,10 @@
+**
+!dist/extension.js
+!syntaxes/**
+!language-configuration.json
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE
+!icon.png
+!media/**

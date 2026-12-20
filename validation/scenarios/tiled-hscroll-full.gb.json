@@ -1,0 +1,40 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "tiled-hscroll-full-gb-functional",
+  "sampleId": "tiled-hscroll-full",
+  "target": "gb",
+  "warmUpFrames": 40,
+  "observationFrames": 2584,
+  "inputs": [],
+  "checkpoints": [
+    { "id": "bottom-aligned-start", "frame": 40, "expectedSignals": { "visibleCameraY": 96 } },
+    { "id": "first-horizontal-chunk-window", "frame": 184, "expectedSignals": { "visibleCameraY": 96 } },
+    { "id": "circular-buffer-wrap-window", "frame": 304, "expectedSignals": { "visibleCameraY": 96 } },
+    { "id": "later-horizontal-chunk-window", "frame": 424, "expectedSignals": { "visibleCameraY": 96 } },
+    { "id": "near-right-edge", "frame": 2315, "expectedSignals": { "visibleCameraY": 96 } },
+    { "id": "return-after-reversal", "frame": 2552, "expectedSignals": { "visibleCameraY": 96 } }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": true,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "DMG provides one physical frame per gameplay tick, while one 19-tile packed column is prepared outside the display-critical phase and committed within its video-write budget. The screen shows a committed camera from the next frame on, so the shown camera trails the commit by one frame.",
+    "productionTraceRationale": "The 2584-frame exact-ROM window first aligns the camera to the bottom, then reaches X=2240, reverses, and returns after traversing the complete stage1 row, including chunk, bank, and circular background boundaries. A 0.99 floor rejects sustained slowdown while allowing only isolated startup-independent scheduling variance."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.99,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 2,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

@@ -1,0 +1,27 @@
+# target	case	workload	scale	pool-capacity	object-count	warmup-physical-frames	observed-physical-frames	logical-wait-delta	longest-miss	observation-cycles	cpu-model	selected-profile	rom-bytes	rom-sha256	boot-status	boot-reset-count	reset-reentries	wait-status	declared-hardware-sprites	hardware-sprite-limit	declared-scanline-sprites	scanline-sprite-limit
+gb	wide-spawn-3	wide-spawn	3	2	3	20	100	100	0	7022404	GameBoyTestCpu	gb-rom-only-current	32768	888c97e7cd5f073e000b5b249131e9e85f4bd37cd2958d06547650247fd2bd4e	ok	0	0	ok	2	40	2	10
+gb	wide-spawn-8	wide-spawn	8	2	8	20	100	100	0	7022396	GameBoyTestCpu	gb-rom-only-current	32768	5c73a00d78c1c4e377c2470c0cc351661d287c2fddc87ffb45ac80d8bcd3f329	ok	0	0	ok	2	40	2	10
+gb	wide-spawn-16	wide-spawn	16	2	16	20	100	100	0	7022396	GameBoyTestCpu	gb-rom-only-current	32768	287271830375395ac3f5f2bb966f54b233007a2ba13f3400fe752f8025bfb97b	ok	0	0	ok	2	40	2	10
+gb	wide-spawn-24	wide-spawn	24	2	24	20	100	100	0	7022396	GameBoyTestCpu	gb-rom-only-current	32768	327619a0a9dc98c54d45863ca1541541ec0deac2386c0765bd4dc76653abbdb6	ok	0	0	ok	2	40	2	10
+gb	wide-spawn-32	wide-spawn	32	2	32	20	100	100	0	7022396	GameBoyTestCpu	gb-rom-only-current	32768	4ddd9a1191273f3b71b52a7f9105883a575aca36a0d07e271b6549591e645bad	ok	0	0	ok	2	40	2	10
+gb	wide-spawn-48	wide-spawn	48	2	48	20	100	100	0	7022396	GameBoyTestCpu	gb-rom-only-current	32768	589edf298c081a9e8421108656772ad868ae8534d3613baf9ee42133fa99cfdf	ok	0	0	ok	2	40	2	10
+gb	wide-spawn-64	wide-spawn	64	2	64	20	100	100	0	7022396	GameBoyTestCpu	gb-rom-only-current	32768	7a63c4fccace386ec74da81b5dad6756f672d7030b5ad2acbdcf40f715195c12	ok	0	0	ok	2	40	2	10
+gb	wide-spawn-96	wide-spawn	96	2	96	20	100	100	0	7022396	GameBoyTestCpu	gb-rom-only-current	32768	4f1956d3559579f0ec546a58789b2f99b4ec33415e238f76c892e2abf887192e	ok	0	0	ok	2	40	2	10
+gb	wide-spawn-128	wide-spawn	128	2	128	20	100	100	0	7022396	GameBoyTestCpu	gb-rom-only-current	32768	238a6fff55e55155ad4ebf9de220190966972e06b860aedb454bcf8998c50247	ok	0	0	ok	2	40	2	10
+gb	active-pool-1	active-pool	1	1	1	20	100	100	0	7022400	GameBoyTestCpu	gb-rom-only-current	32768	21b1aee37b80a13ed80566c280d396356b6af46228b245984648289d1bc8cafe	ok	0	0	ok	1	40	1	10
+gb	active-pool-2	active-pool	2	2	2	20	100	100	0	7022400	GameBoyTestCpu	gb-rom-only-current	32768	e1085dbd97a030a40abecfb6725c59062f2a4038c08ba05e50539c10936b3893	ok	0	0	ok	2	40	2	10
+gb	active-pool-4	active-pool	4	4	4	20	100	100	0	7022400	GameBoyTestCpu	gb-rom-only-current	32768	807ce48661a23c1cb56b39078c651f966fe53e046c537e6a1a00c37f648ed340	ok	0	0	ok	4	40	4	10
+gb	active-pool-8	active-pool	8	8	8	20	100	100	0	7022388	GameBoyTestCpu	gb-rom-only-current	32768	6a58ba02396c132a05540ac4d314b471baff607cbd4544be9c3eba471892721a	ok	0	0	ok	8	40	8	10
+nes	wide-spawn-3	wide-spawn	3	2	3	20	100	100	0	2978049	NesTestCpu	nes-mapper-0-current	40976	5e509c4ce49e5f8d20586049a45e5511dce5c65d0982b35f579e2a316748359b	ok	1	0	ok	2	64	2	8
+nes	wide-spawn-8	wide-spawn	8	2	8	20	100	100	0	2978051	NesTestCpu	nes-mapper-0-current	40976	f0476705067b2924ae8bc425fc86d75cd02ee21981d8b116049e03168f32e651	ok	1	0	ok	2	64	2	8
+nes	wide-spawn-16	wide-spawn	16	2	16	20	100	100	0	2978049	NesTestCpu	nes-mapper-0-current	40976	fc8bd4a3f5ebd51122278e8809fa50a99268488f62f6f8e780f97151b63ac25d	ok	1	0	ok	2	64	2	8
+nes	wide-spawn-24	wide-spawn	24	2	24	20	100	100	0	2978050	NesTestCpu	nes-mapper-0-current	40976	7b4dcb3283d64180030d35b0bd7562f6614dd35df3f955ad3c5c20eccc11af34	ok	1	0	ok	2	64	2	8
+nes	wide-spawn-32	wide-spawn	32	2	32	20	100	100	0	2978051	NesTestCpu	nes-mapper-0-current	40976	9c222f4015da1d4d0be41e5265a0f361c9601686cef9b91360355f3dd567a537	ok	1	0	ok	2	64	2	8
+nes	wide-spawn-48	wide-spawn	48	2	48	20	100	100	0	2978052	NesTestCpu	nes-mapper-0-current	40976	a6010fd0ce3e3ce5cab31623ce074604ea74e4ddde94c788735aca098c9abdc3	ok	1	0	ok	2	64	2	8
+nes	wide-spawn-64	wide-spawn	64	2	64	20	100	100	0	2978051	NesTestCpu	nes-mapper-0-current	40976	6745f339a8a49ca7d29bf44b0b77cc4a739a88335f455c6f43a010ef6a4b1085	ok	1	0	ok	2	64	2	8
+nes	wide-spawn-96	wide-spawn	96	2	96	20	100	100	0	2978050	NesTestCpu	nes-mapper-0-current	40976	b527175d6598ec351daf419f2105ac2fe48db3d8182169d6ea902402a3c99423	ok	1	0	ok	2	64	2	8
+nes	wide-spawn-128	wide-spawn	128	2	128	20	100	100	0	2978050	NesTestCpu	nes-mapper-0-current	40976	2c6e9d640bc96f05722bffad173dda62be88da49593799f4fec4e3487f6fdd8b	ok	1	0	ok	2	64	2	8
+nes	active-pool-1	active-pool	1	1	1	20	100	100	0	2978048	NesTestCpu	nes-mapper-0-current	40976	84dcad4264c79216336205c1e2a73ed235c19d843ca3f45cc86c27e77a60813d	ok	1	0	ok	1	64	1	8
+nes	active-pool-2	active-pool	2	2	2	20	100	100	0	2978052	NesTestCpu	nes-mapper-0-current	40976	a4b25433f53ef4bffab66d21faed95f36a120f82f847f4b3bbede4961d115929	ok	1	0	ok	2	64	2	8
+nes	active-pool-4	active-pool	4	4	4	20	100	100	0	2978048	NesTestCpu	nes-mapper-0-current	40976	90ded56904e4635c85cb112fa3d05c772668266beb0e2eb5039eb92772c5f861	ok	1	0	ok	4	64	4	8
+nes	active-pool-8	active-pool	8	8	8	20	100	100	0	2978051	NesTestCpu	nes-mapper-0-current	40976	f6e185e8c7436617155bebb1f7cfb477cac6f945570c745fd405e9e6630f5960	ok	1	0	ok	8	64	8	8

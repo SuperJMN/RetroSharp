@@ -1,0 +1,11 @@
+# The build context of deploy/ai/Dockerfile: the AI tools' projects and the build files they read, nothing else.
+*
+!Directory.Build.props
+!Directory.Build.targets
+!NuGet.Config
+!src/Directory.Packages.props
+!src/RetroSharp.AI.Host/
+!src/RetroSharp.AI.Mcp/
+!src/RetroSharp.AI.Runner/
+**/bin/
+**/obj/

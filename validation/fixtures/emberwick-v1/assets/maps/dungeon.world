@@ -1,0 +1,48 @@
+{
+ "maps": [
+  {
+   "fileName": "entry.tmj",
+   "width": 224,
+   "height": 192,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "fileName": "lair.tmj",
+   "width": 224,
+   "height": 160,
+   "x": 0,
+   "y": -176
+  },
+  {
+   "fileName": "west_hall.tmj",
+   "width": 288,
+   "height": 160,
+   "x": -304,
+   "y": 32
+  },
+  {
+   "fileName": "vault.tmj",
+   "width": 192,
+   "height": 160,
+   "x": -208,
+   "y": -144
+  },
+  {
+   "fileName": "hall.tmj",
+   "width": 320,
+   "height": 160,
+   "x": 240,
+   "y": 32
+  },
+  {
+   "fileName": "chasm.tmj",
+   "width": 224,
+   "height": 192,
+   "x": 240,
+   "y": -176
+  }
+ ],
+ "onlyShowAdjacentMaps": false,
+ "type": "world"
+}

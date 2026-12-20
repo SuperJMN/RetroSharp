@@ -1,0 +1,5 @@
+{
+  "targets": ["gb", "nes"],
+  "sources": ["main.rcs"],
+  "immutableData": [{ "name": "signals", "path": "data.json" }]
+}

@@ -1,0 +1,222 @@
+using Runner.Frame;
+using Runner.Level;
+using Runner.Motion;
+using Runner.Player;
+
+SpriteAsset PilotPlayer = Sprite.Asset("assets/pilot-player.png", 18, 32);
+AnimationClip PlayerRun = Animation.Clip(1, 48, 48, 48);
+AnimationClip CrawlerWalk = Animation.Clip(0, 16, 16);
+MusicAsset RunnerTheme = Music.Asset("assets/music/runner.vgz");
+SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
+SfxAsset SquishSfx = Sfx.Asset("assets/sfx/squish.vgm");
+SceneAsset Stage1 = Scene.Load("assets/maps/stage1.tmx");
+
+SpriteAsset CrawlerSprite = Sprite.Asset("assets/crawler.png", 16, 16);
+
+// A Crawler of the `actors` layer of stage1.tmx. pool.SpawnLayer builds it from its zero value,
+// sets the fields Tiled authors (facing and health) and calls Spawn last.
+class Crawler : IActor
+{
+    PatrolMotion patrol;
+    // Its walk clock, which picks the frame of CrawlerWalk.
+    u8 animationTick;
+    // The steps left before a stomped Crawler leaves its slot; 0 while it walks.
+    u8 defeatedTicks;
+    // Tiled authors 1: it starts walking left.
+    u8 facing;
+    // Tiled authors 1, and the Crawler holds its slot until it drops to 0, 15 steps after the stomp
+    // that defeats it; its zero value is an empty slot.
+    u8 health;
+
+    pure bool IsActive() => health != 0;
+    pure i16 X() => patrol.x;
+    pure i16 Y() => patrol.y;
+
+    // Whether a walking Crawler takes the stomp of a foot row at footY, across the player's 18 px
+    // from reach + 15: the row lies in the top 8 of its 16 rows and the player overlaps its 16 px
+    // across. One unsigned compare per axis.
+    inline pure bool TakesStomp(i16 reach, i16 footY) =>
+        health != 0 && (u16)(footY - patrol.y) < 8 && defeatedTicks == 0 && (u16)(patrol.x - reach) < 33;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        patrol.Reset(spawnX, spawnY);
+        patrol.facingLeft = facing != 0;
+    }
+
+    // Shows the squashed frame for 15 steps, about half a second, before the slot frees.
+    void Stomp()
+    {
+        defeatedTicks = 15;
+    }
+
+    // One pixel the way it faces; it would turn on its 255th step, after it has left the window.
+    void Step()
+    {
+        if (defeatedTicks != 0)
+        {
+            defeatedTicks -= 1;
+            if (defeatedTicks == 0)
+            {
+                health = 0;
+            }
+            return;
+        }
+
+        patrol.Step(1, 255);
+        animationTick += 1;
+    }
+
+    // The walk, or the squashed frame 2 once stomped.
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(CrawlerSprite, screenX, screenY, defeatedTicks == 0 ? (u8)Animation.Frame(CrawlerWalk, animationTick) : 2);
+    }
+}
+
+class RunnerGame : IGame
+{
+    PlayerState player;
+    HorizontalMotion motion;
+    PlatformerRules rules;
+    FrameState frame;
+    ActorSlots<Crawler, 2> enemies;
+    bool crawlerAdvance;
+    bool crawlerSpawnAdvance;
+    bool backgroundAnimationsEnabled;
+
+    void Start()
+    {
+        Music.Play(RunnerTheme);
+
+        rules.SetDefaults();
+        motion.Reset();
+        player.x = Player.StartX;
+        player.vertical.Land(Player.StartY);
+        backgroundAnimationsEnabled = true;
+
+        if (Viewport.Height == 240)
+        {
+            Camera.SetFollowWindow(112, 128, 48, 88);
+        }
+        else
+        {
+            Camera.SetFollowWindow(70, 80, 29, 53);
+        }
+        Camera.Follow(player);
+    }
+
+    void Update()
+    {
+        let cameraX = Camera.X();
+        if (player.vertical.velocityY > 0)
+        {
+            StompCrawler();
+        }
+        SimulatePlayer(ref player, cameraX, ref motion, ref frame, rules);
+        crawlerAdvance = !crawlerAdvance;
+        if (crawlerAdvance)
+        {
+            if (enemies.slots[0].IsActive())
+            {
+                enemies.slots[0].Step();
+            }
+            if (enemies.slots[1].IsActive())
+            {
+                enemies.slots[1].Step();
+            }
+        }
+        else
+        {
+            crawlerSpawnAdvance = !crawlerSpawnAdvance;
+            if (crawlerSpawnAdvance)
+            {
+                enemies.SpawnLayer(Stage1, "actors", Camera.X(), Camera.Y());
+            }
+        }
+
+        backgroundAnimationsEnabled ^= Input.WasPressed(Button.Select);
+        BackgroundAnimation.SetEnabled(backgroundAnimationsEnabled);
+    }
+
+    void Draw()
+    {
+        u8 playerScreenX = (u8)Camera.ScreenX(player.x);
+        u8 playerScreenY = (u8)Camera.ScreenY(player.vertical.y);
+        PresentFrame(player, playerScreenX, playerScreenY);
+        DrawCrawlers();
+    }
+
+    // Slot 0, then slot 1, after Pilot. SpawnLayer lets a Crawler go once it is 16 px past the
+    // window, so its screen X stays within 48 px of the screen, where Sprite.Draw hides the pieces
+    // past the edge on every target. Its screen Y does not, since the stage is taller than the
+    // screen, so it is tested here: a Game Boy sprite placed further off would wrap onto it.
+    inline void DrawCrawlers()
+    {
+        for (u8 i in 0..2)
+        {
+            if (enemies.slots[i].IsActive())
+            {
+                i16 screenY = enemies.slots[i].Y() - Camera.Y();
+                if ((u16)(screenY + 48) <= (u16)(Viewport.Height + 96))
+                {
+                    enemies.slots[i].Draw((i16)(enemies.slots[i].X() - Camera.X()), screenY);
+                }
+            }
+        }
+    }
+
+    // A falling Pilot whose feet land on a walking Crawler's top 8 rows defeats it, slot 0 first,
+    // squishes and bounces: higher while A is held.
+    inline void StompCrawler()
+    {
+        if (enemies.slots[0].TakesStomp((i16)(player.x - 15), (i16)(player.vertical.y + Player.FootOffset)))
+        {
+            enemies.Defeat(0);
+            enemies.slots[0].Stomp();
+            Squish();
+        }
+        else if (enemies.slots[1].TakesStomp((i16)(player.x - 15), (i16)(player.vertical.y + Player.FootOffset)))
+        {
+            enemies.Defeat(1);
+            enemies.slots[1].Stomp();
+            Squish();
+        }
+    }
+
+    inline void Squish()
+    {
+        Sfx.Play(SquishSfx);
+        player.vertical.BounceAfterStomp(rules, Input.IsDown(Button.A));
+    }
+}
+
+void Main()
+{
+    RunnerGame game;
+    Game.Run(ref game);
+}
+
+inline void SimulatePlayer(ref PlayerState player, Pixel cameraX, ref HorizontalMotion motion, ref FrameState frame, PlatformerRules rules)
+{
+    if (frame.IsRespawning())
+    {
+        frame.AdvanceRespawn(ref player);
+    }
+    else
+    {
+        i16 previousFootWorldY = player.vertical.y + Player.FootOffset;
+        player.vertical.Advance(rules, Input.IsDown(Button.A));
+
+        i16 footWorldY = player.vertical.y + Player.FootOffset;
+        let screenX = player.x - cameraX;
+
+        player.vertical.ResolveTiles(rules, screenX, previousFootWorldY, footWorldY, Sprite.Width(PilotPlayer), Player.FootOffset, true);
+        player.HandleJumpInput(rules, motion.speed);
+
+        i16 movementFootWorldY = player.vertical.y + Player.FootOffset;
+        HandleHorizontalInput(ref player, ref motion, rules, cameraX, movementFootWorldY);
+        player.UpdateRunAnimation(motion);
+        frame.ResolveFall(player, ref motion);
+    }
+}

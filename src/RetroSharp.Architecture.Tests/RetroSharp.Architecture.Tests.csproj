@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="coverlet.collector">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- TestWaitTests runs the analyzer that Directory.Build.targets gives every test project. -->
+    <Reference Include="$(PkgMicrosoft_CodeAnalysis_BannedApiAnalyzers)/analyzers/dotnet/cs/Microsoft.CodeAnalysis.BannedApiAnalyzers.dll" />
+    <Reference Include="$(PkgMicrosoft_CodeAnalysis_BannedApiAnalyzers)/analyzers/dotnet/cs/Microsoft.CodeAnalysis.CSharp.BannedApiAnalyzers.dll" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../RetroSharp.Cli/RetroSharp.Cli.csproj" />
+    <ProjectReference Include="../RetroSharp.Core/RetroSharp.Core.csproj" />
+    <ProjectReference Include="../RetroSharp.GameBoy/RetroSharp.GameBoy.csproj" />
+    <ProjectReference Include="../RetroSharp.GameBoy.Tests/RetroSharp.GameBoy.Tests.csproj" />
+    <ProjectReference Include="../RetroSharp.Language.Frontend/RetroSharp.Language.Frontend.csproj" />
+    <ProjectReference Include="../RetroSharp.MasterSystem/RetroSharp.MasterSystem.csproj" />
+    <ProjectReference Include="../RetroSharp.NES/RetroSharp.NES.csproj" />
+    <ProjectReference Include="../RetroSharp.NES.Tests/RetroSharp.NES.Tests.csproj" />
+    <ProjectReference Include="../RetroSharp.Parser/RetroSharp.Parser.csproj" />
+    <ProjectReference Include="../RetroSharp.Sdk.CompilerModel/RetroSharp.Sdk.CompilerModel.csproj" />
+    <ProjectReference Include="../RetroSharp.Sdk.Frontend/RetroSharp.Sdk.Frontend.csproj" />
+    <ProjectReference Include="../RetroSharp.Sdk.Plugins.AI/RetroSharp.Sdk.Plugins.AI.csproj" />
+    <ProjectReference Include="../RetroSharp.Sdk.Plugins.Platformer2D/RetroSharp.Sdk.Plugins.Platformer2D.csproj" />
+    <ProjectReference Include="../RetroSharp.Sdk.Plugins.Portable2D/RetroSharp.Sdk.Plugins.Portable2D.csproj" />
+    <ProjectReference Include="../RetroSharp.Z80Family/RetroSharp.Z80Family.csproj" />
+  </ItemGroup>
+</Project>

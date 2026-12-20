@@ -1,0 +1,5 @@
+# The namespace of the RetroSharp.AI service and its companions (docs/AIKubernetes.md).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: retrosharp-ai

@@ -1,0 +1,11 @@
+{
+  "import": "Acme.Timing",
+  "rootNamespace": "Acme.Timing",
+  "sourceRoot": "src",
+  "namespaceMode": "physical",
+  "sources": [
+    "src/frame/rules.rcs",
+    "src/api.rcs"
+  ],
+  "targets": [ "gb", "nes" ]
+}

@@ -1,0 +1,5 @@
+{
+  "import": "Acme.Clock",
+  "sources": ["src/clock.rcs"],
+  "targets": ["gb"]
+}

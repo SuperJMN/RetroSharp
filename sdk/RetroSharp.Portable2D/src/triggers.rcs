@@ -1,0 +1,58 @@
+// Tiled triggers (#1445): doors, signs, traps and any other object a game places in a Tiled object
+// layer and programs itself. The game declares a class or struct for each kind of object, conforming
+// to ITrigger, whose fields the object's Tiled properties set and whose handlers say what it does:
+//
+//     class Door : ITrigger
+//     {
+//         TriggerTarget target;
+//         void OnInteract(ref Player player)
+//         {
+//             player.x = target.x;
+//             Scene.Activate(target.scene);
+//         }
+//     }
+//
+// In Tiled, an object is a trigger of that type when its class (its type in older Tiled) names it, in
+// any object layer of any scene the game declares. A handler is void OnEnter(ref P player), void
+// OnExit(ref P player) or void OnInteract(ref P player), each optional, where P is the type of the
+// player the game passes; the handlers of one type take one P. Each frame the game calls
+// Triggers.Update(ref player, body, interact: Input.WasPressed(Button.Up)) once per player: body is
+// what the player's box is read from (IHitBox, in world pixels), often the player itself, and interact
+// says whether it interacts. The call runs the triggers of the active scene whose handlers take that
+// player: OnEnter when the box starts overlapping the object, OnExit when it stops, and OnInteract on a
+// frame it overlaps and interact holds. The SDK reads the maps when the game compiles into ROM columns
+// and one loop per scene that tests the box against each object, in Tiled object id order, and calls
+// its type's handlers directly; once a handler requests a scene, the objects after it wait for the next
+// frame. A trigger's fields are read-only constants, rebuilt from its Tiled properties for each call; a
+// handler keeps what it changes in the player or the game. No dispatch table or storage exists beyond
+// one bit per object whose type has OnEnter or OnExit, which the SDK keeps for each scene and player
+// type, so two calls of one player type share it.
+//
+// An object whose class names no trigger type does nothing, and when no SpawnLayer or SpawnWindow
+// reads its layer the build warns about it: a typo, or a type that forgets ': ITrigger'.
+//
+// A field of an integer, bool or asset type takes the value of the Tiled property of the same name. A
+// field of type TriggerTarget takes the object a string property names, written <map>/<object>: the
+// map's file name without .tmx or .tmj, which a SceneAsset of the game loads, and the object's Name in
+// Tiled, in any of its object layers; the object's Name alone names an object of the trigger's own
+// map. The SDK resolves it when the game compiles, to the scene the map is and the object's top-left
+// corner in world pixels, so a door says which door it leads to and no coordinate is kept in two
+// places. TriggerTarget is declared by the Portable2D plugin (Portable2DPlugin.cs), which also
+// declares SceneAsset.
+interface ITrigger
+{
+}
+
+// Triggers.Update's work, an extension point whose default does nothing: the game analyzer specializes
+// it for each player type the program passes, with a block per scene (Portable2DTriggers).
+[extension] void __rs_triggers_Update<P>(ref P player, i16 x, i16 y, i16 width, i16 height, bool interact) { }
+
+// The Tiled triggers of the active scene, which a game runs once per frame and player.
+static class Triggers
+{
+    // Runs the active scene's triggers for the player, whose box body gives; once per frame.
+    static void Update<P, B>(ref P player, B body, bool interact) where B : IHitBox
+    {
+        __rs_triggers_Update(ref player, body.HitLeft(), body.HitTop(), body.HitWidth(), body.HitHeight(), interact);
+    }
+}

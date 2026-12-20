@@ -1,0 +1,32 @@
+// Target intrinsic behind Sfx.Play; call that instead.
+[intrinsic("RetroSharp.Portable2D.SfxPlay")]
+extern void portable2d_sfx_play(i16 sound);
+
+// Target intrinsic behind Sfx.Stop; call that instead.
+[intrinsic("RetroSharp.Portable2D.SfxStop")]
+extern void portable2d_sfx_stop();
+
+// One-shot sound effects, converted from VGM or VGZ recordings at compile time. One effect plays at a
+// time: a later one replaces it.
+class Sfx
+{
+    // Declares a sound effect at compile time, at the top level, from one literal path:
+    // SfxAsset Jump = Sfx.Asset("jump.vgz"). Target variants beside the file replace it on that target.
+    // The handle is a compile-time value with no runtime storage.
+    static [resource("sfx_asset")] void Asset(string path)
+    {
+    }
+
+    // Starts the declared effect, or restarts it, replacing any effect playing. Audio.Update advances it.
+    static void Play(i16 sound)
+    {
+        portable2d_sfx_play(sound);
+    }
+
+    // Ends the current effect; nothing happens when none plays. A replaced or stopped effect never
+    // resumes.
+    static void Stop()
+    {
+        portable2d_sfx_stop();
+    }
+}

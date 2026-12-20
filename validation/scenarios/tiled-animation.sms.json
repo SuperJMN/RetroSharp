@@ -1,0 +1,33 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "tiled-animation-sms-functional",
+  "sampleId": "tiled-animation",
+  "target": "sms",
+  "warmUpFrames": 40,
+  "observationFrames": 600,
+  "inputs": [],
+  "checkpoints": [],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": true,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank: the frame wait uploads the sprites and the animated tile whose frame changed, and Camera.Apply writes the edge the camera step brings into view, all before the active display starts. Since #1571 Camera.Apply only steps the camera, and the next frame wait writes the edges that step brought into view with its scroll and the sprites drawn for it, so the background reaches the screen, edges included, a frame after the step.",
+    "productionTraceRationale": "The exact production ROM loads the animated Tiled scene through the raw Scene.Load route and scrolls it back and forth with the same source camera loop as Game Boy and NES, one camera tick per frame, while the animated tile cycles its three frames."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.99,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 2,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

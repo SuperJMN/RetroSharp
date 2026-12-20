@@ -1,0 +1,20 @@
+{
+  "targets": [
+    "gb",
+    "sms",
+    "gg",
+    "nes"
+  ],
+  "outputs": {
+    "gb": "bin/dialogue-box.gb",
+    "sms": "bin/dialogue-box.sms",
+    "gg": "bin/dialogue-box.gg",
+    "nes": "bin/dialogue-box.nes"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D"
+  ],
+  "sources": [
+    "src/main.rcs"
+  ]
+}

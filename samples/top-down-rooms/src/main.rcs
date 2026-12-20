@@ -1,0 +1,164 @@
+import RetroSharp.Portable2D;
+
+// A top-down probe: three rooms joined by doors, and a chest. The hall is one Game Boy screen, the field
+// scrolls on both axes, and the tower is taller than every target's screen.
+SceneAsset Hall = Scene.Load("assets/maps/hall.tmj");
+SceneAsset Field = Scene.Load("assets/maps/field.tmj");
+SceneAsset Tower = Scene.Load("assets/maps/tower.tmj");
+// The hero's sheet: walk down (0, 1), walk up (2, 3), walk right (4, 5), strike down (6), up (7), right (8).
+// Facing left is the right-facing frame flipped. The sword's: pointing right (0), up (1), down (2).
+SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+SpriteAsset Sword = Sprite.Asset("assets/sprites/sword.png", 16, 16);
+
+enum Facing { Down, Up, Right, Left }
+
+enum TileKind { None, Chest, Bush, Heart, Gem }
+
+class Player : ICameraTarget, IHitBox
+{
+    i16 x;
+    i16 y;
+    Facing facing;
+
+    // Counts the frames walked, for the two walking frames; and the frames a strike still shows.
+    u8 step;
+    u8 strike;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    pure i16 Width() => 16;
+    pure i16 Height() => 16;
+
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 16;
+    pure i16 HitHeight() => 16;
+}
+
+// Walking into a door takes the player to the place its target names, in the other room.
+class Door : ITrigger
+{
+    TriggerTarget target;
+
+    void OnEnter(ref Player player)
+    {
+        player.x = target.x;
+        player.y = target.y;
+        Scene.Activate(target.scene);
+    }
+}
+
+class RoomsGame : IGame
+{
+    const i16 Walk = 2;
+    const u8 StrikeFrames = 12;
+
+    Player player;
+
+    void Start()
+    {
+        player.x = 32;
+        player.y = 64;
+        Scene.Activate(Hall);
+        Camera.Follow(player);
+    }
+
+    void Update()
+    {
+        bool walking = false;
+        if (Input.IsDown(Button.Right))
+        {
+            player.facing = Facing.Right;
+            walking = true;
+            if (!Scene.AabbTiles(player.x + Walk, player.y, 16, 16, CollisionFlag.Solid)) { player.x += Walk; }
+        }
+        if (Input.IsDown(Button.Left))
+        {
+            player.facing = Facing.Left;
+            walking = true;
+            if (!Scene.AabbTiles(player.x - Walk, player.y, 16, 16, CollisionFlag.Solid)) { player.x -= Walk; }
+        }
+        if (Input.IsDown(Button.Down))
+        {
+            player.facing = Facing.Down;
+            walking = true;
+            if (!Scene.AabbTiles(player.x, player.y + Walk, 16, 16, CollisionFlag.Solid)) { player.y += Walk; }
+        }
+        if (Input.IsDown(Button.Up))
+        {
+            player.facing = Facing.Up;
+            walking = true;
+            if (!Scene.AabbTiles(player.x, player.y - Walk, 16, 16, CollisionFlag.Solid)) { player.y -= Walk; }
+        }
+        if (walking) { player.step += 1; }
+
+        // A strikes: the sword shows for a moment in front of the hero.
+        if (player.strike > 0) { player.strike -= 1; }
+        else if (Input.WasPressed(Button.A)) { player.strike = StrikeFrames; }
+
+        // The sword cuts the bushes it reaches; a cut bush grows back when its room is entered again.
+        if (player.strike > 0)
+        {
+            i16 swordX = player.x;
+            i16 swordY = player.y;
+            if (player.facing == Facing.Down) { swordY += 16; }
+            else if (player.facing == Facing.Up) { swordY -= 16; }
+            else if (player.facing == Facing.Right) { swordX += 16; }
+            else { swordX -= 16; }
+
+            TileTouch cut = Scene.TouchTiles(swordX, swordY, 16, 16);
+            while (cut.Next())
+            {
+                if (cut.kind == TileKind.Bush) { Scene.SetTile(cut.contact.column * 8, cut.contact.row * 8, "floor"); }
+            }
+        }
+
+        // Touching the chest opens it, and it stays open: rooms.tsj marks the chest remembered. Touching a heart or a
+        // gem takes it: the heart, marked remembered too, stays taken, and the gems are back when the field is
+        // entered again.
+        TileTouch touch = Scene.TouchTiles(player.x, player.y, 16, 16);
+        while (touch.Next())
+        {
+            i16 x = touch.contact.column * 8;
+            i16 y = touch.contact.row * 8;
+            if (touch.kind == TileKind.Chest) { Scene.SetTile(x, y, "chest-open"); }
+            else if (touch.kind == TileKind.Heart) { Scene.Collect(x, y, 8, 8, TileKind.Heart); }
+            else if (touch.kind == TileKind.Gem) { Scene.Collect(x, y, 8, 8, TileKind.Gem); }
+        }
+
+        Triggers.Update(ref player, player, interact: false);
+    }
+
+    void Draw()
+    {
+        u8 walk = (player.step >> 3) & 1;
+        bool striking = player.strike > 0;
+        if (player.facing == Facing.Down)
+        {
+            Sprite.DrawWorld(Hero, player.x, player.y, striking ? 6 : walk);
+            if (striking) { Sprite.DrawWorld(Sword, player.x, player.y + 16, 2); }
+        }
+        else if (player.facing == Facing.Up)
+        {
+            Sprite.DrawWorld(Hero, player.x, player.y, striking ? 7 : 2 + walk);
+            if (striking) { Sprite.DrawWorld(Sword, player.x, player.y - 16, 1); }
+        }
+        else if (player.facing == Facing.Right)
+        {
+            Sprite.DrawWorld(Hero, player.x, player.y, striking ? 8 : 4 + walk);
+            if (striking) { Sprite.DrawWorld(Sword, player.x + 16, player.y, 0); }
+        }
+        else
+        {
+            Sprite.DrawWorld(Hero, player.x, player.y, striking ? 8 : 4 + walk, true);
+            if (striking) { Sprite.DrawWorld(Sword, player.x - 16, player.y, 0, true); }
+        }
+    }
+}
+
+void Main()
+{
+    RoomsGame game;
+    Game.Run(ref game);
+}

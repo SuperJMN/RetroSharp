@@ -1,0 +1,11 @@
+{
+  "targets": ["gb", "nes", "sms"],
+  "outputs": {
+    "gb": "bin/world-activation.gb",
+    "nes": "bin/world-activation.nes",
+    "sms": "bin/world-activation.sms"
+  },
+  "libraries": ["RetroSharp.Portable2D", "RetroSharp.Kinematics"],
+  "libraryPaths": ["../../sdk/RetroSharp.Kinematics"],
+  "sources": ["src/main.rcs"]
+}

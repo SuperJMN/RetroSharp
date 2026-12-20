@@ -1,0 +1,26 @@
+// Colors of the background and the sprites, declared at compile time.
+class Palette
+{
+    // Writes one entry of the target's own palette, a raw escape hatch that is not portable: on the Game
+    // Boy, background shade index 0..3 gets shade color 0..3; on the NES, palette entry 0..31 gets
+    // hardware color 0..63; on the Master System, CRAM entry 0..31 (16..31 for sprites) gets RGB222
+    // color 0..63. It wins over the colors the target plans from art. Prefer Palette.Background and
+    // Palette.Sprite.
+    static [resource("palette_set")] void Set(i16 index, i16 color)
+    {
+    }
+
+    // Declares background palette slot as four logical tones, lightest first, each 0..3:
+    // BackgroundPalette Sky = Palette.Background(0, 0, 1, 2, 3). Each target projects the tones onto its
+    // colors and checks the slot: the Game Boy has slot 0, the NES and the Master System 0..3.
+    static [resource("palette_background")] void Background(i16 slot, i16 c0, i16 c1, i16 c2, i16 c3)
+    {
+    }
+
+    // Declares sprite palette slot as four logical tones, lightest first, each 0..3; tone 0 is
+    // transparent. The Game Boy has slots 0..1, the NES and the Master System 0..3. Sprite.Draw selects
+    // the slot.
+    static [resource("palette_sprite")] void Sprite(i16 slot, i16 c0, i16 c1, i16 c2, i16 c3)
+    {
+    }
+}

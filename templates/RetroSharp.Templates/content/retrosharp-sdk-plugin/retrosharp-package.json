@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "packageId": "AcmeSdk",
+  "version": "1.0.0",
+  "kind": "sdk-plugin",
+  "libraryManifest": "retrosharp/retrosharp-library.json",
+  "plugin": {
+    "assembly": "plugin/net10.0/AcmeSdk.dll",
+    "dependencies": [],
+    "requiredContractVersion": "0.5.0-preview.1",
+    "requiredCompilerAbi": "sdk-plugin-static-v2",
+    "targetFramework": "net10.0",
+    "entryPoint": "AcmeSdkEntryPoint"
+  }
+}

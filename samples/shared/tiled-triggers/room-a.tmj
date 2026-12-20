@@ -1,0 +1,66 @@
+{
+  "type": "map",
+  "orientation": "orthogonal",
+  "infinite": false,
+  "width": 32,
+  "height": 9,
+  "tilewidth": 16,
+  "tileheight": 16,
+  "properties": [
+    { "name": "retrosharpStreamY", "type": "int", "value": 0 }
+  ],
+  "tilesets": [
+    { "firstgid": 1, "source": "../world-activation/stage1.tsj" }
+  ],
+  "layers": [
+    {
+      "type": "tilelayer",
+      "name": "scene",
+      "width": 32,
+      "height": 9,
+      "data": [
+        2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
+        2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
+        2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
+        2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
+        2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
+        2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
+        2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
+        1,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,
+        1,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2
+      ]
+    },
+    {
+      "type": "objectgroup",
+      "name": "triggers",
+      "objects": [
+        {
+          "id": 1, "type": "Door", "x": 448, "y": 112, "width": 16, "height": 16,
+          "properties": [
+            { "name": "target", "type": "string", "value": "room-b/middle" },
+            { "name": "music", "type": "string", "value": "ThemeB" }
+          ]
+        },
+        {
+          "id": 2, "type": "Sign", "x": 224, "y": 112, "width": 16, "height": 16,
+          "properties": [
+            { "name": "message", "type": "int", "value": 1 }
+          ]
+        },
+        {
+          "id": 3, "type": "Sign", "x": 288, "y": 112, "width": 16, "height": 16,
+          "properties": [
+            { "name": "message", "type": "int", "value": 3 }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "objectgroup",
+      "name": "places",
+      "objects": [
+        { "id": 4, "name": "middle", "x": 256, "y": 112, "width": 0, "height": 0, "point": true }
+      ]
+    }
+  ]
+}

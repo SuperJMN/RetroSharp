@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ReadsThroughInputFiles>true</ReadsThroughInputFiles>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.Sdk.CompilerModel\RetroSharp.Sdk.CompilerModel.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Portable2D.GameBoy\RetroSharp.Sdk.Portable2D.GameBoy.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Portable2D.MasterSystem\RetroSharp.Sdk.Portable2D.MasterSystem.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Portable2D.NES\RetroSharp.Sdk.Portable2D.NES.csproj" />
+  </ItemGroup>
+</Project>

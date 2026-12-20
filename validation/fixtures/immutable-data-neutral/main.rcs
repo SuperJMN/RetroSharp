@@ -1,0 +1,25 @@
+void Main()
+{
+    u8 index = 0;
+    bool failed = false;
+    u8 done = 0;
+
+    // A lookup reads its index before the assignment stores into the variable the index names.
+    i16 word = 2;
+    word = 100 + signals_literal((u8)word);
+    if (word != 104) { failed = true; }
+
+    while (true)
+    {
+        u8 selected = index < 3 ? index : 2;
+        u8 expected = selected == 0 ? 1 : selected == 1 ? 2 : 4;
+        if (signals_bits(selected) != expected) { failed = true; }
+        if (signals_x(selected) != selected) { failed = true; }
+        if (signals_y(selected) != 0) { failed = true; }
+        if (signals_count(selected) != 1) { failed = true; }
+        if (signals_missing(selected) != 99) { failed = true; }
+        if (signals_literal(selected) != expected) { failed = true; }
+        if (index == 255) { done = 1; while (true) { } }
+        index++;
+    }
+}

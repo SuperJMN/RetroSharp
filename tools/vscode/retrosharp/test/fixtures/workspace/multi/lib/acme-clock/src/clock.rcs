@@ -1,0 +1,5 @@
+static class Clock
+{
+    // Frames in one second.
+    static inline u8 FramesPerSecond() => 60;
+}

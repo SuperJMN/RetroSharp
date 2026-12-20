@@ -1,0 +1,43 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "platformer-landing-sms-functional",
+  "sampleId": "platformer-landing",
+  "target": "sms",
+  "warmUpFrames": 160,
+  "observationFrames": 1080,
+  "inputs": [
+    { "id": "approach-wall", "startFrame": 161, "durationFrames": 400, "buttons": ["RIGHT"], "responseSignal": "playerX" },
+    { "id": "return-from-wall", "startFrame": 561, "durationFrames": 266, "buttons": ["LEFT"], "responseSignal": "playerX" },
+    { "id": "full-jump", "startFrame": 847, "durationFrames": 40, "buttons": ["A"], "responseSignal": "jumpCount" },
+    { "id": "authored-fall", "startFrame": 997, "durationFrames": 159, "buttons": ["LEFT"], "responseSignal": "playerX" }
+  ],
+  "checkpoints": [
+    { "id": "spawn-grounded", "frame": 160, "expectedSignals": { "playerX": 72, "playerY": 273, "worldFootY": 304, "grounded": 1, "jumpCount": 0, "landingCount": 0, "gameplayResetCount": 0, "supportProbeCount": 1, "wallContactCount": 0, "sourceCameraX": 0, "visibleCameraX": 0, "sourceCameraY": 128, "visibleCameraY": 128, "displayEnabled": 1 } },
+    { "id": "wall-after-column-and-chunk-boundaries", "frame": 560, "expectedSignals": { "playerX": 366, "playerY": 273, "worldFootY": 304, "grounded": 1, "gameplayResetCount": 0, "wallContactCount": 106, "sourceCameraX": 270, "visibleCameraX": 270, "displayEnabled": 1 } },
+    { "id": "returned-without-reset", "frame": 827, "frameTolerance": 1, "expectedSignals": { "playerX": 100, "playerY": 273, "grounded": 1, "gameplayResetCount": 0, "sourceCameraX": 36, "visibleCameraX": 36 } },
+    { "id": "jump-apex", "frame": 875, "expectedSignals": { "playerX": 100, "playerY": 202, "grounded": 0, "jumpCount": 1, "landingCount": 0, "gameplayResetCount": 0, "sourceCameraX": 36, "visibleCameraX": 36 } },
+    { "id": "apex-and-landing-complete", "frame": 996, "expectedSignals": { "playerX": 100, "playerY": 273, "worldFootY": 304, "grounded": 1, "jumpCount": 1, "landingCount": 1, "gameplayResetCount": 0, "sourceCameraX": 36, "visibleCameraX": 36 } },
+    { "id": "one-authored-fall-reset", "frame": 1240, "expectedSignals": { "playerX": 72, "playerY": 273, "worldFootY": 304, "grounded": 1, "jumpCount": 1, "landingCount": 1, "gameplayResetCount": 1, "sourceCameraX": 0, "visibleCameraX": 0, "sourceCameraY": 128, "visibleCameraY": 128, "displayEnabled": 1 } }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": true,
+    "safeVideoWrites": true
+  },
+  "audio": { "serviceExpectedByDefault": false, "authoredSilence": [] },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "The shared platformer requests at most one horizontal camera pixel per gameplay tick. One frame interrupt per frame gives one VBlank, where Camera.Apply streams the edge column the step brings into view and the frame wait uploads the SAT shadow of the player's 8x8 pieces, before the active display starts. Since #1571 Camera.Apply only steps the camera, and the next frame wait writes the edges that step brought into view with its scroll and the sprites drawn for it, so the background reaches the screen, edges included, a frame after the step.",
+    "productionTraceRationale": "The exact platformer-landing.sms runs the shared wall, return, full-jump, landing, and authored-fall timeline through word-wide Y=304 ground over the 64x40 Tiled scene, with the camera at the bottom of the world (Y=128 on the 192-line screen). Each frame is observed at line 200, once the loop has gone back to wait, so an observation does not depend on how far the loop has run; the walking checkpoint still accepts the neighbouring frame, where a decelerating walk takes its last subpixel step. The budgets keep the 95 percent cadence floor, one missed-tick ceiling, one-frame input response, and two-frame camera publication ceiling of the NES rung."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumInputToStateFrames": 1,
+    "maximumRequestToResidentFrames": 2,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

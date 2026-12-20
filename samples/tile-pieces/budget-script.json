@@ -1,0 +1,12 @@
+{
+  "description": "tile-pieces, by game step, for tools/perf/frame_budget.py --script: idle while the game starts; left to the side of the spikes, a jump onto them and three hurts on them until the game sends the hero back to the start; left to the vine and Up to its top; right along the ledge, off its end onto the spring, and on through the launch. 66 warm-up steps, 624 measured.",
+  "warmupSteps": 66,
+  "measuredSteps": 624,
+  "hold": [
+    { "buttons": ["left"], "from": 60, "to": 149 },
+    { "buttons": ["a", "left"], "from": 150, "to": 158 },
+    { "buttons": ["left"], "from": 310, "to": 369 },
+    { "buttons": ["up"], "from": 380, "to": 489 },
+    { "buttons": ["right"], "from": 490, "to": 689 }
+  ]
+}

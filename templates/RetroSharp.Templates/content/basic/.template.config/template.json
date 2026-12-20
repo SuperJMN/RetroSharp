@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "RetroSharp contributors",
+  "classifications": ["Game", "Retro", "Game Boy", "NES", "Platformer"],
+  "identity": "RetroSharp.Templates.Basic",
+  "name": "RetroSharp scrolling game",
+  "description": "Editable jump and landing with managed scene scrolling and audio.",
+  "shortName": "retrosharp-scrolling",
+  "sourceName": "RetroSharpBasic",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "RetroSharp",
+    "type": "project"
+  }
+}

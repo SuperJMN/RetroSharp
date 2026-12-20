@@ -1,0 +1,10 @@
+{
+  "description": "ship benchmark, by game step: right for 30 steps and back left for 30, then still in the middle of the corridor, with A held throughout, so the laser fires whenever it is free and hits the enemy as it patrols above: the score's HUD row prints several times in the measured steps. 120 warm-up steps, 300 measured.",
+  "warmupSteps": 120,
+  "measuredSteps": 300,
+  "hold": [
+    { "buttons": ["right"], "from": 0, "to": 29 },
+    { "buttons": ["left"], "from": 30, "to": 59 },
+    { "buttons": ["a"], "from": 0, "to": 419 }
+  ]
+}

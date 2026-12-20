@@ -1,0 +1,118 @@
+import RetroSharp.Portable2D;
+
+static class Level
+{
+    const i16 Width = 80;
+    const i16 StreamY = 0;
+    const i16 StreamHeight = 4;
+}
+
+SpriteAsset PlayerSprite = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.png", 18, 32);
+SpriteAsset CrawlerSprite = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/crawler.png", 16, 16);
+AnimationClip CrawlerWalk = Animation.Clip(0, 16, 16);
+MusicAsset Theme = Music.Asset("../../../samples/shared/platformer-assets/music/runner.vgz");
+// The program's one scene, active before Main runs.
+SceneAsset World = Scene.Load("assets/world.tmx");
+
+// The Crawler of the scene's `actors` layer: it paces one pixel a step, starting right and turning
+// round on every 255th step, and settles on the tiles under it.
+class Crawler : IActor
+{
+    i16 x;
+    i16 y;
+    // Steps taken since the last turn.
+    u8 timer;
+    bool facingLeft;
+    // Its walk clock, which picks the frame of CrawlerWalk.
+    u8 animationTick;
+    // Set while its box overlaps a solid tile. It keeps the tile test of V1's TouchTiles in the
+    // frame's work and is intentionally never read.
+    bool touching;
+    bool live;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        live = true;
+    }
+
+    void Step()
+    {
+        if (facingLeft) { x -= 1; } else { x += 1; }
+        timer += 1;
+        if (timer == 255)
+        {
+            timer = 0;
+            facingLeft = !facingLeft;
+        }
+        animationTick += 1;
+    }
+
+    // Tests its 16 x 16 box against the solid tiles, and lands on the top of a solid tile found
+    // from 8 rows above it to 8 rows into it.
+    void Settle(i16 screenX)
+    {
+        touching = Camera.AabbTiles(screenX, y, 16, 16, 1) != 0;
+        i16 top = Camera.AabbHitTop(screenX, y - 8, 16, 16, 1);
+        if (top >= 0)
+        {
+            y = top;
+        }
+    }
+
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(CrawlerSprite, screenX, screenY, Animation.Frame(CrawlerWalk, animationTick));
+    }
+}
+
+void Main()
+{
+    Video.Init();
+    Palette.Background(0, 0, 1, 2, 3);
+    Palette.Sprite(0, 0, 0, 1, 3);
+    Audio.Init();
+    Music.Play(Theme);
+    Camera.Init(Level.Width, Level.StreamY, Level.StreamHeight);
+    ActorSlots<Crawler, 1> enemies;
+
+    i16 cameraX = 0;
+    u8 collisionWork;
+    bool actorAdvance;
+    Camera.SetPosition(cameraX, 0);
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        Camera.Apply();
+        // The camera position this frame shows, which the actors are drawn, spawned and settled against.
+        i16 shownX = cameraX;
+        Sprite.Draw(PlayerSprite, 72, 0, 0, false, 0);
+        enemies.Draw(shownX, 0);
+        Audio.Update();
+        Input.Poll();
+
+        if (Input.IsDown(Button.Right) && Input.IsDown(Button.B) && cameraX < 224)
+        {
+            cameraX += 2;
+        }
+
+        enemies.SpawnLayer(World, "actors", shownX, 0);
+        actorAdvance = !actorAdvance;
+        if (actorAdvance && enemies.slots[0].IsActive())
+        {
+            enemies.slots[0].Step();
+            i16 crawlerScreenX = enemies.slots[0].X() - shownX;
+            enemies.slots[0].Settle(crawlerScreenX);
+        }
+
+        collisionWork = Camera.AabbTiles(56, 0, Sprite.Width(PlayerSprite), 8, 1);
+        collisionWork |= Camera.AabbTiles(88, 0, Sprite.Width(PlayerSprite), 8, 1);
+        Camera.SetPosition(cameraX, 0);
+    }
+}

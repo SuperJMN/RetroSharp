@@ -1,0 +1,110 @@
+import RetroSharp.Portable2D;
+
+// A switch that opens a gate in a level wider than the screen. In Tiled, the switch tile of switches.tsj
+// names its kind with a 'kind' property, Switch, and the sky and the pressed switch name themselves with
+// a 'name' property. Touching the switch turns the gate, far away to the right, into sky with
+// Scene.SetTile, and the switch into a pressed one: the runner then walks through where the gate stood.
+// Both changes stay while the camera scrolls away and back, until the level is activated again.
+
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+
+SceneAsset Level = Scene.Load("assets/maps/level.tmj");
+
+enum TileKind { None, Switch }
+
+static class Track
+{
+    // The runner walks along the ground of the 512 px level, from the switch near its start to its end.
+    const i16 StartX = 96;
+    const i16 FirstX = 16;
+    const i16 LastX = 464;
+    const i16 GroundY = 112;
+    const i16 Walk = 2;
+}
+
+static class Gate
+{
+    // The gate stands on the ground at column 20 of the level.
+    const i16 X = 320;
+    const i16 Y = 112;
+}
+
+class Runner : ICameraTarget
+{
+    i16 x;
+    i16 y;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    pure i16 Width() => 16;
+    pure i16 Height() => 16;
+}
+
+class GateGame : IGame
+{
+    Runner runner;
+
+    void Start()
+    {
+        runner.x = Track.StartX;
+        runner.y = Track.GroundY;
+        Camera.Follow(runner);
+    }
+
+    // The switch opens the gate, then shows itself pressed: once the gate's cell is sky it no longer
+    // collides, and a pressed switch has no kind, so the runner stops touching it. A change that finds no
+    // room this frame returns false and changes nothing; the runner still touches the switch the next
+    // frame, and it tries again.
+    void OnTouchSwitch(TileContact contact)
+    {
+        if (Scene.AabbTiles(Gate.X, Gate.Y, 16, 16, CollisionFlag.Solid))
+        {
+            Scene.SetTile(Gate.X, Gate.Y, "sky");
+        }
+        else
+        {
+            Scene.SetTile(contact.column * 8, contact.row * 8, "switch-on");
+        }
+    }
+
+    void Update()
+    {
+        // A Solid tile, the gate while it stands, stops the runner.
+        if (Input.IsDown(Button.Right) && runner.x < Track.LastX
+            && !Scene.AabbTiles(runner.x + Track.Walk, runner.y, 16, 16, CollisionFlag.Solid))
+        {
+            runner.x += Track.Walk;
+        }
+
+        if (Input.IsDown(Button.Left) && runner.x > Track.FirstX
+            && !Scene.AabbTiles(runner.x - Track.Walk, runner.y, 16, 16, CollisionFlag.Solid))
+        {
+            runner.x -= Track.Walk;
+        }
+
+        TileTouch touch = Scene.TouchTiles(runner.x, runner.y, 16, 16);
+        while (touch.Next())
+        {
+            if (touch.kind == TileKind.Switch) { OnTouchSwitch(touch.contact); }
+        }
+
+        // A starts the level again: the gate stands and the switch is off.
+        if (Input.WasPressed(Button.A))
+        {
+            runner.x = Track.StartX;
+            Scene.Activate(Level);
+        }
+    }
+
+    void Draw()
+    {
+        Sprite.DrawWorld(Hero, runner.x, runner.y, 0);
+    }
+}
+
+void Main()
+{
+    GateGame game;
+    Game.Run(ref game);
+}

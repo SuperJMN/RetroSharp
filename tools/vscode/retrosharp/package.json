@@ -1,0 +1,314 @@
+{
+  "name": "retrosharp",
+  "displayName": "RetroSharp",
+  "description": "RetroSharp (.rcs) language support: highlighting, diagnostics, go to definition, references, hover and symbols.",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#24264D",
+    "theme": "dark"
+  },
+  "version": "0.0.0",
+  "publisher": "SuperJMN",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SuperJMN/RetroSharp",
+    "directory": "tools/vscode/retrosharp"
+  },
+  "bugs": {
+    "url": "https://github.com/SuperJMN/RetroSharp/issues"
+  },
+  "homepage": "https://github.com/SuperJMN/RetroSharp/blob/master/docs/LanguageServer.md",
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "keywords": [
+    "retrosharp",
+    "game boy",
+    "nes",
+    "master system",
+    "retro"
+  ],
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/retrosharp.json",
+    "workspaceContains:**/*.retrosharp.json",
+    "onDebugResolve:retrosharp",
+    "onDebugDynamicConfigurations:retrosharp",
+    "onDebugInitialConfigurations"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "retrosharp",
+        "aliases": [
+          "RetroSharp",
+          "retrosharp"
+        ],
+        "extensions": [
+          ".rcs"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "retrosharp",
+        "scopeName": "source.retrosharp",
+        "path": "./syntaxes/retrosharp.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "retrosharp.restartServer",
+        "title": "Restart Language Server",
+        "category": "RetroSharp"
+      },
+      {
+        "command": "retrosharp.installCli",
+        "title": "Install CLI",
+        "category": "RetroSharp"
+      },
+      {
+        "command": "retrosharp.updateCli",
+        "title": "Update CLI",
+        "category": "RetroSharp"
+      },
+      {
+        "command": "retrosharp.newGame",
+        "title": "New Game from Template",
+        "category": "RetroSharp"
+      }
+    ],
+    "configuration": {
+      "title": "RetroSharp",
+      "properties": {
+        "retrosharp.server.path": {
+          "type": "string",
+          "default": "retrosharp",
+          "markdownDescription": "The `retrosharp` command that serves the language server, as a name on `PATH` or a path to the executable.",
+          "scope": "machine-overridable"
+        },
+        "retrosharp.defaultTargets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "gb",
+              "nes",
+              "sms"
+            ]
+          },
+          "default": [
+            "gb",
+            "nes"
+          ],
+          "markdownDescription": "The targets a source outside any project is checked for. Projects check the targets they declare."
+        },
+        "retrosharp.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Traces the messages between VS Code and the language server in the RetroSharp output."
+        },
+        "retrosharp.emulators.gb": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The command that runs a Game Boy ROM, with `${rom}` where the ROM goes (otherwise it goes last), for example `mgba-qt ${rom}`. Empty finds a known emulator on `PATH`."
+        },
+        "retrosharp.emulators.nes": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The command that runs a NES ROM, with `${rom}` where the ROM goes (otherwise it goes last), for example `mgba-qt ${rom}`. Empty finds a known emulator on `PATH`."
+        },
+        "retrosharp.emulators.sms": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The command that runs a Master System ROM, with `${rom}` where the ROM goes (otherwise it goes last), for example `mgba-qt ${rom}`. Empty finds a known emulator on `PATH`."
+        },
+        "retrosharp.emulators.gg": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The command that runs a Game Gear ROM, with `${rom}` where the ROM goes (otherwise it goes last), for example `mgba-qt ${rom}`. Empty finds a known emulator on `PATH`."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[retrosharp]": {
+        "editor.semanticHighlighting.enabled": true
+      }
+    },
+    "taskDefinitions": [
+      {
+        "type": "retrosharp",
+        "required": [
+          "project"
+        ],
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "The project manifest (retrosharp.json or *.retrosharp.json) or the standalone source to build."
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "gb",
+              "nes",
+              "sms",
+              "gg"
+            ],
+            "description": "Builds only this target. Omit it to build every target the project declares."
+          }
+        }
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "retrosharp",
+        "label": "RetroSharp",
+        "languages": [
+          "retrosharp"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "project"
+            ],
+            "properties": {
+              "project": {
+                "type": "string",
+                "description": "The project manifest or standalone source to build.",
+                "default": "${workspaceFolder}/game.retrosharp.json"
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "gb",
+                  "nes",
+                  "sms",
+                  "gg"
+                ],
+                "description": "The target to build and run. Omit it to choose among the targets the project declares."
+              },
+              "emulator": {
+                "type": "string",
+                "description": "The command that runs the ROM for this configuration, with ${rom} where the ROM goes. It replaces retrosharp.emulators.<target>."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "retrosharp",
+            "request": "launch",
+            "name": "Run",
+            "project": "${workspaceFolder}/game.retrosharp.json"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "RetroSharp: Run",
+            "description": "Build a project for one target and run it in an emulator.",
+            "body": {
+              "type": "retrosharp",
+              "request": "launch",
+              "name": "Run ${1:game}",
+              "project": "^\"\\${workspaceFolder}/${2:game.retrosharp.json}\"",
+              "target": "${3:gb}"
+            }
+          }
+        ]
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get started with RetroSharp",
+        "description": "Install RetroSharp, create a game, build it and run it.",
+        "steps": [
+          {
+            "id": "install",
+            "title": "Install RetroSharp",
+            "description": "The CLI compiles games and powers the language features.\n[Install RetroSharp](command:retrosharp.installCli)",
+            "media": {
+              "markdown": "media/walkthrough/install.md"
+            },
+            "completionEvents": [
+              "onCommand:retrosharp.installCli"
+            ]
+          },
+          {
+            "id": "create",
+            "title": "Create a game",
+            "description": "Start from one of the templates.\n[Create a Game](command:retrosharp.newGame)",
+            "media": {
+              "markdown": "media/walkthrough/create.md"
+            },
+            "completionEvents": [
+              "onCommand:retrosharp.newGame"
+            ]
+          },
+          {
+            "id": "build",
+            "title": "Build it",
+            "description": "Build the ROMs of every target, or of one.\n[Build](command:workbench.action.tasks.build)",
+            "media": {
+              "markdown": "media/walkthrough/build.md"
+            },
+            "completionEvents": [
+              "onCommand:workbench.action.tasks.build"
+            ]
+          },
+          {
+            "id": "run",
+            "title": "Run it",
+            "description": "Build for a target and play it in your emulator.\n[Run](command:workbench.action.debug.start)",
+            "media": {
+              "markdown": "media/walkthrough/run.md"
+            },
+            "completionEvents": [
+              "onCommand:workbench.action.debug.start"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "bundle": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.js --minify",
+    "vscode:prepublish": "npm run bundle",
+    "package": "vsce package --out retrosharp.vsix",
+    "test": "npm run compile && npm run test:unit && npm run test:grammar",
+    "test:unit": "node --test \"out/test/unit/**/*.test.js\"",
+    "test:grammar": "textmate-grammar-test \"test/grammar/*.rcs\"",
+    "test:integration": "npm run compile && npm run bundle && vscode-test"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^12.0.0"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.91.0",
+    "@vscode/test-cli": "^0.0.16",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.0.0",
+    "esbuild": "^0.28.2",
+    "ovsx": "^1.5.0",
+    "textmate-grammar-test": "^0.7.1",
+    "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "glob": "^15.0.3",
+    "minimatch": "^11.0.12"
+  }
+}

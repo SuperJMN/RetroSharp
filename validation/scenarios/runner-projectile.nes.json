@@ -1,0 +1,101 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "runner-projectile-nes-functional",
+  "sampleId": "runner-projectile",
+  "target": "nes",
+  "warmUpFrames": 20,
+  "observationFrames": 240,
+  "inputs": [
+    {
+      "id": "fire-right",
+      "startFrame": 21,
+      "durationFrames": 1,
+      "buttons": [
+        "b"
+      ],
+      "responseSignal": "visibleProjectileCount"
+    },
+    {
+      "id": "fire-left",
+      "startFrame": 27,
+      "durationFrames": 1,
+      "buttons": [
+        "a"
+      ],
+      "responseSignal": "visibleProjectileCount"
+    },
+    {
+      "id": "drop-right-under-load",
+      "startFrame": 35,
+      "durationFrames": 1,
+      "buttons": [
+        "b"
+      ]
+    },
+    {
+      "id": "drop-left-under-load",
+      "startFrame": 37,
+      "durationFrames": 1,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "id": "reuse-right",
+      "startFrame": 81,
+      "durationFrames": 1,
+      "buttons": [
+        "b"
+      ]
+    },
+    {
+      "id": "refill-left",
+      "startFrame": 150,
+      "durationFrames": 1,
+      "buttons": [
+        "a"
+      ]
+    },
+    {
+      "id": "refill-right",
+      "startFrame": 152,
+      "durationFrames": 1,
+      "buttons": [
+        "b"
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "pool-contract",
+      "frame": 260,
+      "expectedSignals": {
+        "poolCapacity": 2,
+        "effectCapacity": 4
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": false,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "An NTSC NES frame permits one complete fixed-pool update plus VBlank OAM publication; accepted logical spawns must reach retained OAM by the following frame. The controller poll follows the VBlank work and lands a few scanlines before or after the frame boundary, so a button that changes at the boundary is read in that frame or the next: input reaches the screen within two frames.",
+    "productionTraceRationale": "The exact NES runner-projectile ROM keeps Pilot ahead of the fireball and muzzle-flash bands in OAM while exercising accepted, dropped, expired, and reused ActorSlots state."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumInputToStateFrames": 2,
+    "maximumSpawnToVisibleFrames": 1
+  }
+}

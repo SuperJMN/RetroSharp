@@ -1,0 +1,25 @@
+import RetroSharp.Portable2D;
+
+void Main()
+{
+    Video.Init();
+    Scene.Column(0, 0);
+    Scene.Flags(0, 0);
+    Scene.Map(1, 0, 1);
+    Camera.Init(1, 0, 1);
+
+    i16 observed = -1;
+    u8 queryStarted = 0;
+    u8 queryDone = 0;
+    u8 done = 0;
+
+    queryStarted = 1;
+    observed = Camera.VerticalScrollMax();
+    queryDone = 1;
+    done = 1;
+
+    while (true)
+    {
+        Video.WaitVBlank();
+    }
+}

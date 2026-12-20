@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="coverlet.collector">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\RetroSharp.TestSupport\LongRunningTestFramework.cs" Link="LongRunningTestFramework.cs" />
+    <Compile Include="..\RetroSharp.AI.Host.Tests\InMemoryEmulatorTransport.cs" Link="Shared\InMemoryEmulatorTransport.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\RuntimeArithmeticCostCases.cs" Link="RuntimeArithmeticCostCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\Portable2DTestLibrary.cs" Link="Portable2DTestLibrary.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\FrozenSdkConsumerScenario.cs" Link="FrozenSdkConsumerScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ActorSlotsStorageSample.cs" Link="ActorSlotsStorageSample.cs" />
+    <Compile Include="..\RetroSharp.NES.Tests\ExplicitLibraryTestCompilerProxy.cs" Link="ExplicitLibraryTestCompilerProxy.cs" />
+    <Compile Include="..\RetroSharp.NES.Tests\NesSampleCatalog.cs" Link="NesSampleCatalog.cs" />
+    <Compile Include="..\RetroSharp.NES.Tests\NesTestAssets.cs" Link="NesTestAssets.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TestPng.cs" Link="TestPng.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TileAnimationScenario.cs" Link="TileAnimationScenario.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\GameBoyTileVramAssert.cs" Link="GameBoyTileVramAssert.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\GameBoySafetyLoopRom.cs" Link="GameBoySafetyLoopRom.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\MasterSystemSafetyLoopRom.cs" Link="MasterSystemSafetyLoopRom.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\ScriptedGame.cs" Link="ScriptedGame.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\DiagnosticAssert.cs" Link="DiagnosticAssert.cs" />
+    <Compile Include="..\RetroSharp.NES.Tests\NesVideoSafeObserver.cs" Link="NesVideoSafeObserver.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.AI.Host\RetroSharp.AI.Host.csproj" />
+    <ProjectReference Include="..\RetroSharp.Cli\RetroSharp.Cli.csproj" />
+    <ProjectReference Include="..\RetroSharp.GameBoy.Testing\RetroSharp.GameBoy.Testing.csproj" />
+    <ProjectReference Include="..\RetroSharp.MasterSystem.Testing\RetroSharp.MasterSystem.Testing.csproj" />
+    <ProjectReference Include="..\RetroSharp.NES\RetroSharp.NES.csproj" Aliases="global,targetNes" />
+    <ProjectReference Include="..\RetroSharp.NES.Testing\RetroSharp.NES.Testing.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugins.AI\RetroSharp.Sdk.Plugins.AI.csproj" />
+    <ProjectReference Include="..\RetroSharp.Timeline\RetroSharp.Timeline.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugins.Platformer2D\RetroSharp.Sdk.Plugins.Platformer2D.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugins.Portable2D\RetroSharp.Sdk.Plugins.Portable2D.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugin.TestFixture\RetroSharp.Sdk.Plugin.TestFixture.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugin.TestFixture.Multiple\RetroSharp.Sdk.Plugin.TestFixture.Multiple.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="RetroSharp.GameBoy.Testing" />
+    <Using Include="RetroSharp.NES.Testing" />
+  </ItemGroup>
+</Project>

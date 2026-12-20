@@ -1,0 +1,135 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "input-response-nes-functional",
+  "sampleId": "input-response",
+  "target": "nes",
+  "warmUpFrames": 20,
+  "observationFrames": 60,
+  "inputs": [
+    {
+      "id": "hold-right",
+      "startFrame": 21,
+      "durationFrames": 10,
+      "buttons": [
+        "right"
+      ],
+      "responseSignal": "rightFrames"
+    },
+    {
+      "id": "hold-a",
+      "startFrame": 41,
+      "durationFrames": 10,
+      "buttons": [
+        "a"
+      ],
+      "responseSignal": "aPresses"
+    },
+    {
+      "id": "tap-b",
+      "startFrame": 61,
+      "durationFrames": 3,
+      "buttons": [
+        "b"
+      ],
+      "responseSignal": "bPresses"
+    },
+    {
+      "id": "hold-left",
+      "startFrame": 66,
+      "durationFrames": 2,
+      "buttons": [
+        "left"
+      ],
+      "responseSignal": "otherDirectionFrames"
+    },
+    {
+      "id": "hold-up",
+      "startFrame": 68,
+      "durationFrames": 2,
+      "buttons": [
+        "up"
+      ]
+    },
+    {
+      "id": "hold-down",
+      "startFrame": 70,
+      "durationFrames": 2,
+      "buttons": [
+        "down"
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "right-counted",
+      "frame": 31,
+      "expectedSignals": {
+        "rightFrames": 10,
+        "aPresses": 0
+      }
+    },
+    {
+      "id": "a-held-five-polls",
+      "frame": 45,
+      "expectedSignals": {
+        "aPresses": 1,
+        "aReleases": 0,
+        "aHeld": 5
+      }
+    },
+    {
+      "id": "a-held-ten-polls",
+      "frame": 50,
+      "expectedSignals": {
+        "aHeld": 10,
+        "aReleases": 0
+      }
+    },
+    {
+      "id": "a-released-once",
+      "frame": 51,
+      "expectedSignals": {
+        "aPresses": 1,
+        "aReleases": 1,
+        "aHeld": 0
+      }
+    },
+    {
+      "id": "b-pressed-once",
+      "frame": 63,
+      "expectedSignals": {
+        "bPresses": 1
+      }
+    },
+    {
+      "id": "directions-counted",
+      "frame": 72,
+      "expectedSignals": {
+        "otherDirectionFrames": 6,
+        "rightFrames": 10
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": false,
+    "background": false,
+    "spriteOam": false,
+    "bankRestoration": false,
+    "safeVideoWrites": false
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "An NTSC frame runs one source tick: wait for VBlank, poll the controller once, update the counters.",
+    "productionTraceRationale": "The input-response sample counts the frames Right is held, the presses, releases and hold polls of A, the presses of B, and the frames Left, Up or Down is held; the same input timeline yields the same counters on the same frames on every target."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 1.0,
+    "maximumConsecutiveMissedGameplayTicks": 0,
+    "maximumInputToStateFrames": 2
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "tiled-stage1-diagonal-speed-sweep-sms-functional",
+  "sampleId": "tiled-stage1-diagonal-speed-sweep",
+  "target": "sms",
+  "warmUpFrames": 840,
+  "observationFrames": 80,
+  "inputs": [],
+  "checkpoints": [],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": true,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank; Camera.Apply writes the edge column and row the camera step brings into view in VBlank, before the active display starts. Since #1571 Camera.Apply only steps the camera, and the next frame wait writes the edges that step brought into view with its scroll and the sprites drawn for it, so the background reaches the screen, edges included, a frame after the step.",
+    "productionTraceRationale": "The exact production ROM loads stage1.tmx through the raw Scene.Load route and sweeps the camera diagonally at the sample's speeds, one camera tick per frame."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.99,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 2,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

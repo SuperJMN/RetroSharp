@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "RetroSharp contributors",
+  "classifications": ["RetroSharp", "SDK", "Plugin"],
+  "identity": "RetroSharp.Templates.SdkPlugin",
+  "name": "RetroSharp SDK plugin",
+  "shortName": "retrosharp-sdk-plugin",
+  "sourceName": "AcmeSdk",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "project" }
+}

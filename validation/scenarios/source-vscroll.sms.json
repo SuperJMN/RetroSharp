@@ -1,0 +1,62 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "source-vscroll-sms-functional",
+  "sampleId": "source-vscroll",
+  "target": "sms",
+  "warmUpFrames": 20,
+  "observationFrames": 260,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "maximum-requested",
+      "frame": 129,
+      "expectedSignals": {
+        "sourceCameraY": 120
+      }
+    },
+    {
+      "id": "maximum-visible",
+      "frame": 131,
+      "expectedSignals": {
+        "visibleCameraY": 120
+      }
+    },
+    {
+      "id": "origin-requested",
+      "frame": 251,
+      "expectedSignals": {
+        "sourceCameraY": 0
+      }
+    },
+    {
+      "id": "origin-visible",
+      "frame": 253,
+      "expectedSignals": {
+        "visibleCameraY": 0
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "A Master System source row commit writes 32 name table entries during VBlank and must not add a second frame wait; one movement tick per physical frame remains the legal cadence. Since #1571 Camera.Apply only steps the camera, and the next frame wait writes the edges that step brought into view with its scroll and the sprites drawn for it, so the background reaches the screen, edges included, a frame after the step.",
+    "productionTraceRationale": "The production source-vscroll ROM traverses Y=0..120 and back, including every 8-pixel row boundary and the 224-line vertical wrap, while every visible world tile stays authored."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.98,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumRequestToResidentFrames": 2,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

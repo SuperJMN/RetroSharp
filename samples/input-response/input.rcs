@@ -1,0 +1,47 @@
+import RetroSharp.Portable2D;
+
+// Counts how the pad answers, once per frame: the frames Right is held, the presses and releases
+// of A, how many polls A has been held, the presses of B, and the frames Left, Up or Down is held.
+void Main()
+{
+    Video.Init();
+    Video.Present();
+    u8 ticks = 0;
+    u8 rightFrames = 0;
+    u8 aPresses = 0;
+    u8 aReleases = 0;
+    u8 aHeld = 0;
+    u8 bPresses = 0;
+    u8 otherDirectionFrames = 0;
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        ticks = ticks + 1;
+        if (Input.IsDown(Button.Right))
+        {
+            rightFrames = rightFrames + 1;
+        }
+
+        if (Input.WasPressed(Button.A))
+        {
+            aPresses = aPresses + 1;
+        }
+
+        if (Input.WasReleased(Button.A))
+        {
+            aReleases = aReleases + 1;
+        }
+
+        aHeld = Input.HoldTicks(Button.A);
+        if (Input.WasPressed(Button.B))
+        {
+            bPresses = bPresses + 1;
+        }
+
+        if (Input.IsDown(Button.Left) || Input.IsDown(Button.Up) || Input.IsDown(Button.Down))
+        {
+            otherDirectionFrames = otherDirectionFrames + 1;
+        }
+    }
+}

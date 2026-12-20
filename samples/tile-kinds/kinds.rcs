@@ -1,0 +1,111 @@
+import RetroSharp.Portable2D;
+
+// The game invents its own tile kinds and says what touching each one does. In Tiled, a tile of
+// kinds.tsj names its kind with a 'kind' property: the mud patch in the ground slows the runner down,
+// and an invisible gust of wind above the ground speeds it up. Scene.TouchTiles walks the tiles with a
+// kind the runner's box touches, every frame, and the game calls its own code for each kind.
+
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
+SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
+
+SceneAsset Level = Scene.Load("assets/maps/level.tmj");
+
+// None first, for a tile without a kind; Tiled names the others.
+enum TileKind { None, Mud, Wind }
+
+static class Track
+{
+    // The runner goes right along the ground of the 512 px level, and starts again at its end.
+    const i16 FirstX = 8;
+    const i16 LastX = 480;
+    const i16 GroundY = 192;
+    const i16 Walk = 2;
+}
+
+class Runner : ICameraTarget
+{
+    i16 x;
+    i16 y;
+    i16 speed;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    pure i16 Width() => 16;
+    pure i16 Height() => 16;
+}
+
+class KindsGame : IGame
+{
+    Runner runner;
+
+    // What a player sees: how many frames the runner waded through mud and rode the wind, and
+    // whether the ground under its middle is mud.
+    u8 mudFrames;
+    u8 windFrames;
+    bool onMud;
+
+    void Start()
+    {
+        runner.x = Track.FirstX;
+        runner.y = Track.GroundY;
+        Camera.Follow(runner);
+    }
+
+    // Mud under the runner's feet, the bottom row of its box, halves its pace.
+    void OnTouchMud(ref Runner body, TileContact contact)
+    {
+        if (contact.side == TileSide.Bottom)
+        {
+            body.speed = Track.Walk / 2;
+        }
+    }
+
+    // Wind anywhere in its box pushes it on.
+    void OnTouchWind(ref Runner body, TileContact contact)
+    {
+        body.speed = Track.Walk + 1;
+    }
+
+    void Update()
+    {
+        runner.speed = Track.Walk;
+
+        // The box reaches one pixel below the feet, into the ground the runner stands on.
+        TileTouch touch = Scene.TouchTiles(runner.x, runner.y, 16, 17);
+        while (touch.Next())
+        {
+            if (touch.kind == TileKind.Mud) { OnTouchMud(ref runner, touch.contact); }
+            else if (touch.kind == TileKind.Wind) { OnTouchWind(ref runner, touch.contact); }
+        }
+        if (runner.speed < Track.Walk)
+        {
+            mudFrames += 1;
+        }
+
+        if (runner.speed > Track.Walk)
+        {
+            windFrames += 1;
+        }
+
+        runner.x += runner.speed;
+        if (runner.x >= Track.LastX)
+        {
+            runner.x = Track.FirstX;
+        }
+
+        onMud = Scene.TileKindAt(runner.x + 8, runner.y + 16) == TileKind.Mud;
+    }
+
+    void Draw()
+    {
+        Sprite.DrawWorld(Hero, runner.x, runner.y, 0);
+    }
+}
+
+void Main()
+{
+    KindsGame game;
+    Game.Run(ref game);
+}

@@ -1,0 +1,268 @@
+// Direction of horizontal intent or travel for HorizontalMotion.
+enum HorizontalDirection
+{
+    // No direction: no input, or no motion.
+    None = 0,
+    // Toward increasing world X.
+    Right = 1,
+    // Toward decreasing world X.
+    Left = 2
+}
+
+// Inertial horizontal motion, the profile runner and runner-lift use: speed and remainder in sixteenths of a
+// pixel, acceleration toward a walk or run cap, skidding when input reverses, ground friction on release and
+// wall blocking through camera-relative Camera.AabbOverlaps probes within [0, maxX]. Tuning comes from
+// PlatformerRules. The caller owns X, input sampling, facing, the camera and animation. Valid state has speed
+// 0..32 and remainder 0..15; change it with Reset or Stop rather than writing out-of-range values. Positions
+// and probe arithmetic must fit i16; maxX is the inclusive right limit of the body's left edge (Scene.Width() -
+// width, at least 0). This profile does not resolve an initial tile overlap.
+class HorizontalMotion
+{
+    // True when the last Step advanced at least one pixel.
+    bool moving;
+    // True after a step hit a wall; it clears on a successful step, a change of input direction, or a retry
+    // probe that finds the way clear.
+    bool blocked;
+    // Speed in sixteenths of a pixel per tick, 0..32.
+    u8 speed;
+    // Direction of travel; it can differ from the input while skidding.
+    HorizontalDirection direction;
+    // Accumulated sixteenths of a pixel not yet moved, 0..15 between steps.
+    u8 movementRemainder;
+
+    // Clears all motion state: not moving, not blocked, no speed, no direction and no remainder.
+    void Reset()
+    {
+        moving = false;
+        blocked = false;
+        speed = 0;
+        direction = HorizontalDirection.None;
+        movementRemainder = 0;
+    }
+
+    // Records a blocked pixel step: sets blocked and discards speed and remainder.
+    void BlockStep()
+    {
+        blocked = true;
+        speed = 0;
+        movementRemainder = 0;
+    }
+
+    // Clears speed and remainder while keeping direction and blocked, as a moving-support interaction needs.
+    void Stop()
+    {
+        speed = 0;
+        movementRemainder = 0;
+    }
+
+    // Speeds up toward the cap for input held in the current direction: runSpeed when run, else walkSpeed,
+    // adding acceleration per tick without passing the cap. On the ground, a speed above walkSpeed without
+    // run decays by friction down to walkSpeed. While blocked, it only applies ground friction. Called by
+    // UpdateIntent.
+    void Accelerate(PlatformerRules rules, bool grounded, bool run)
+    {
+        if (blocked)
+        {
+            if (grounded)
+            {
+                if (speed <= rules.friction)
+                {
+                    speed = 0;
+                }
+                else
+                {
+                    speed -= rules.friction;
+                }
+            }
+        }
+        else if (run)
+        {
+            if (speed < rules.runSpeed)
+            {
+                speed += rules.acceleration;
+                if (speed > rules.runSpeed) { speed = rules.runSpeed; }
+            }
+        }
+        else if (speed < rules.walkSpeed)
+        {
+            speed += rules.acceleration;
+            if (speed > rules.walkSpeed) { speed = rules.walkSpeed; }
+        }
+        else if (grounded && speed > rules.walkSpeed)
+        {
+            if (speed - rules.walkSpeed <= rules.friction) { speed = rules.walkSpeed; }
+            else { speed -= rules.friction; }
+        }
+    }
+
+    // Brakes by skidAcceleration for input opposite to the current direction. When the speed would reach
+    // zero, the motion turns to desiredDirection with the leftover skidAcceleration - speed on the ground, or
+    // with the full skidAcceleration in the air. Called by UpdateIntent.
+    void ApplySkid(PlatformerRules rules, HorizontalDirection desiredDirection, bool grounded)
+    {
+        if (speed <= rules.skidAcceleration)
+        {
+            if (grounded)
+            {
+                speed = rules.skidAcceleration - speed;
+            }
+            else
+            {
+                speed = rules.skidAcceleration;
+            }
+            direction = desiredDirection;
+        }
+        else
+        {
+            speed -= rules.skidAcceleration;
+        }
+    }
+
+    // Slows by friction for released input; reaching zero speed also clears the direction. Called by
+    // UpdateIntent on the ground only.
+    void ApplyFriction(PlatformerRules rules)
+    {
+        if (speed <= rules.friction)
+        {
+            speed = 0;
+            direction = HorizontalDirection.None;
+        }
+        else
+        {
+            speed -= rules.friction;
+        }
+    }
+
+    // Updates speed and direction for one tick of input without moving. A change of input clears blocked.
+    // Released input applies friction on the ground and keeps momentum in the air. Input from rest takes that
+    // direction, starting at walkSpeed in the air; input along the direction accelerates and opposite input
+    // skids. Called by Step.
+    void UpdateIntent(PlatformerRules rules, HorizontalDirection desiredDirection, bool grounded, bool run)
+    {
+        if (desiredDirection != direction)
+        {
+            blocked = false;
+        }
+
+        if (desiredDirection == HorizontalDirection.None)
+        {
+            if (grounded)
+            {
+                ApplyFriction(rules);
+            }
+        }
+        else
+        {
+            if (direction == HorizontalDirection.None)
+            {
+                direction = desiredDirection;
+                if (!grounded)
+                {
+                    speed = rules.walkSpeed;
+                }
+            }
+
+            if (direction == desiredDirection)
+            {
+                Accelerate(rules, grounded, run);
+            }
+            else
+            {
+                ApplySkid(rules, desiredDirection, grounded);
+            }
+        }
+    }
+
+    // Spends 16 sixteenths of the remainder on one pixel step in the current direction and returns the new
+    // world X. x is the world X; collisionCameraX is the camera X published for this tick; wallProbeY is the
+    // world Y of the top of the eight-pixel-tall side probe; width is the collision width in pixels; maxX is
+    // the inclusive upper bound of the body's left edge (Scene.Width() - width). Leaving [0, maxX] or meeting
+    // a Solid tile one pixel ahead blocks the step through BlockStep. Costs at most one Camera.AabbOverlaps
+    // query and returns x unchanged when less than a pixel has accumulated. Called twice by Step.
+    i16 ApplyStep(PlatformerRules rules, i16 x, i16 wallProbeY, i16 collisionCameraX, i16 width, i16 maxX)
+    {
+        if (movementRemainder >= 16)
+        {
+            movementRemainder -= 16;
+            if (direction == HorizontalDirection.Right)
+            {
+                if (x < maxX)
+                {
+                    i16 probeX = x - collisionCameraX + 1;
+                    if (!Camera.AabbOverlaps(probeX, wallProbeY, width, 8, CollisionFlag.Solid))
+                    {
+                        moving = true;
+                        blocked = false;
+                        x += 1;
+                    }
+                    else { BlockStep(); }
+                }
+                else { BlockStep(); }
+            }
+            else if (direction == HorizontalDirection.Left)
+            {
+                if (x > 0)
+                {
+                    i16 probeX = x - collisionCameraX - 1;
+                    if (!Camera.AabbOverlaps(probeX, wallProbeY, width, 8, CollisionFlag.Solid))
+                    {
+                        moving = true;
+                        blocked = false;
+                        x -= 1;
+                    }
+                    else { BlockStep(); }
+                }
+                else { BlockStep(); }
+            }
+        }
+        return x;
+    }
+
+    // Runs one gameplay tick and returns the new world X within [0, maxX]; call it once per tick. x is the
+    // world X; desiredDirection is the input; grounded and run are the caller's state for this tick;
+    // collisionCameraX is the camera X published for this tick; wallProbeY is the world Y of the top of the
+    // eight-pixel-tall side probe; width is the collision width in pixels; maxX is the inclusive upper bound
+    // of the body's left edge (Scene.Width() - width). Clamps an out-of-range x into [0, maxX] before probing.
+    // While blocked and still holding into the wall or world edge, it first retries one pixel ahead and, when
+    // within [0, maxX] and clear, unblocks (resuming at walkSpeed in the air from rest). It then updates speed
+    // through UpdateIntent, adds speed to the remainder and moves at most two pixels. Sets moving; costs at
+    // most three Camera.AabbOverlaps queries.
+    i16 Step(PlatformerRules rules, i16 x, HorizontalDirection desiredDirection, bool grounded, bool run,
+        i16 collisionCameraX, i16 wallProbeY, i16 width, i16 maxX)
+    {
+        i16 position = x;
+        if ((u16)position > (u16)maxX)
+        {
+            if (position < 0) { position = 0; }
+            else { position = maxX; }
+        }
+        if (blocked && desiredDirection == direction && desiredDirection != HorizontalDirection.None)
+        {
+            i16 nextX = position;
+            if (direction == HorizontalDirection.Right) { nextX += 1; }
+            else { nextX -= 1; }
+            if ((u16)nextX <= (u16)maxX)
+            {
+                i16 probeX = nextX - collisionCameraX;
+                if (!Camera.AabbOverlaps(probeX, wallProbeY, width, 8, CollisionFlag.Solid))
+                {
+                    blocked = false;
+                    if (!grounded && speed == 0) { speed = rules.walkSpeed; }
+                }
+            }
+        }
+        UpdateIntent(rules, desiredDirection, grounded, run);
+        moving = false;
+        if (speed != 0)
+        {
+            movementRemainder += speed;
+            u8 steps = 0;
+            while (steps < 2)
+            {
+                position = ApplyStep(rules, position, wallProbeY, collisionCameraX, width, maxX);
+                steps++;
+            }
+        }
+        return position;
+    }
+}

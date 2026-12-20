@@ -1,0 +1,200 @@
+using Runner.Frame;
+using Runner.Level;
+using Runner.Motion;
+using Runner.Player;
+
+SpriteAsset PilotPlayer = Sprite.Asset("assets/pilot-player.png", 18, 32);
+BackgroundPalette RunnerBackgroundPalette = Palette.Background(0, 0, 1, 2, 3);
+SpritePalette RunnerSpritePalette = Palette.Sprite(0, 0, 0, 1, 3);
+AnimationClip PlayerRun = Animation.Clip(1, 48, 48, 48);
+AnimationClip CrawlerWalk = Animation.Clip(0, 16, 16);
+MusicAsset RunnerTheme = Music.Asset("assets/music/runner.vgz");
+SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
+SfxAsset SquishSfx = Sfx.Asset("assets/sfx/squish.vgm");
+SceneAsset Stage1 = Scene.Load("assets/maps/stage1.tmx");
+SpriteAsset CrawlerSprite = Sprite.Asset("assets/crawler.png", 16, 16);
+
+// A Crawler of the `actors` layer of stage1.tmx. pool.SpawnLayer builds it from its zero value,
+// sets the fields Tiled authors (facing and health) and calls Spawn last. It paces one pixel a
+// step the way Tiled faces it, turning round on every 255th step, and once stomped shows its
+// frame 2 for 15 steps before it leaves its slot.
+class Crawler : IActor
+{
+    Pixel x;
+    Pixel y;
+    // Tiled authors 1: it starts walking left.
+    u8 facing;
+    // Tiled authors 1, and the Crawler holds its slot until it drops to 0; its zero value is an
+    // empty slot.
+    u8 health;
+    // Steps taken since the last turn.
+    u8 timer;
+    bool facingLeft;
+    // Its walk clock, which picks the frame of CrawlerWalk.
+    u8 animationTick;
+    // The steps left before a stomped Crawler leaves its slot; 0 while it walks.
+    u8 defeatedTicks;
+
+    pure bool IsActive() => health != 0;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+
+    // Whether a walking Crawler takes the stomp of a foot row at footY, across the player's 18 px
+    // from reach + 15: the row lies in the top 8 of its 16 rows and the player overlaps its 16 px
+    // across. One unsigned compare per axis.
+    inline pure bool TakesStomp(i16 reach, i16 footY) =>
+        health != 0 && (u16)(footY - y) < 8 && defeatedTicks == 0 && (u16)(x - reach) < 33;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        facingLeft = facing != 0;
+    }
+
+    void Stomp()
+    {
+        defeatedTicks = 15;
+    }
+
+    void Step()
+    {
+        if (defeatedTicks != 0)
+        {
+            defeatedTicks -= 1;
+            if (defeatedTicks == 0)
+            {
+                health = 0;
+            }
+            return;
+        }
+
+        if (facingLeft) { x -= 1; } else { x += 1; }
+        timer += 1;
+        if (timer == 255)
+        {
+            timer = 0;
+            facingLeft = !facingLeft;
+        }
+        animationTick += 1;
+    }
+
+    // The walk, or the squashed frame 2 once stomped.
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(CrawlerSprite, screenX, screenY, defeatedTicks == 0 ? (u8)Animation.Frame(CrawlerWalk, animationTick) : 2);
+    }
+}
+
+// Game.Run initializes video and audio, calls Start once, then each frame waits for VBlank, follows the
+// registered target, calls Draw, services audio and input, and calls Update.
+class RunnerGame : IGame
+{
+    ActorSlots<Crawler, 2> enemies;
+    PlayerState player;
+    HorizontalMotion motion;
+    FrameState frame;
+    bool crawlerAdvance;
+    bool crawlerSpawnAdvance;
+    bool backgroundAnimationsEnabled;
+
+    void Start()
+    {
+        Music.Play(RunnerTheme);
+
+        motion.Reset();
+        player.x = Player.StartX;
+        player.Land(Player.StartY);
+        backgroundAnimationsEnabled = true;
+
+        // Register once; the SDK owns follow, bounds, and frame publication.
+        Camera.Follow(player);
+    }
+
+    // The SDK publishes follow at VBlank, before Draw: project after that boundary and present the
+    // previous simulation tick.
+    void Draw()
+    {
+        u8 playerScreenX = (u8)Camera.ScreenX(player.x);
+        u8 playerScreenY = (u8)Camera.ScreenY(player.y);
+        PresentFrame(player, playerScreenX, playerScreenY);
+        enemies.Draw(Camera.X(), Camera.Y());
+    }
+
+    void Update()
+    {
+        let cameraX = Camera.X();
+        if (player.velocityY > 0)
+        {
+            // A falling player whose feet reach a walking Crawler's top 8 rows stomps it, slot 0 first.
+            if (enemies.slots[0].TakesStomp(player.x - 15, player.y + Player.FootOffset))
+            {
+                enemies.Defeat(0);
+                enemies.slots[0].Stomp();
+                Sfx.Play(SquishSfx);
+                player.BounceAfterStomp(Input.IsDown(Button.A));
+            }
+            else if (enemies.slots[1].TakesStomp(player.x - 15, player.y + Player.FootOffset))
+            {
+                enemies.Defeat(1);
+                enemies.slots[1].Stomp();
+                Sfx.Play(SquishSfx);
+                player.BounceAfterStomp(Input.IsDown(Button.A));
+            }
+        }
+        SimulatePlayer(ref player, cameraX, ref motion, ref frame);
+        crawlerAdvance = !crawlerAdvance;
+        if (crawlerAdvance)
+        {
+            for (u8 i in 0..2)
+            {
+                if (enemies.slots[i].IsActive())
+                {
+                    enemies.slots[i].Step();
+                }
+            }
+        }
+        else
+        {
+            crawlerSpawnAdvance = !crawlerSpawnAdvance;
+            if (crawlerSpawnAdvance)
+            {
+                enemies.SpawnLayer(Stage1, "actors", Camera.X(), Camera.Y());
+            }
+        }
+
+        backgroundAnimationsEnabled ^= Input.WasPressed(Button.Select);
+        BackgroundAnimation.SetEnabled(backgroundAnimationsEnabled);
+    }
+}
+
+void Main()
+{
+    RunnerGame game;
+    Game.Run(ref game);
+}
+
+inline void SimulatePlayer(ref PlayerState player, Pixel cameraX, ref HorizontalMotion motion, ref FrameState frame)
+{
+    if (frame.IsRespawning())
+    {
+        frame.AdvanceRespawn(ref player);
+    }
+    else
+    {
+        i16 previousFootWorldY = player.y + Player.FootOffset;
+        player.ApplyGravity();
+
+        i16 footWorldY = player.y + Player.FootOffset;
+        let screenX = player.x - cameraX;
+
+        frame.ResolveLanding(ref player, screenX, previousFootWorldY, footWorldY);
+        frame.ResolveCeilingHit(ref player, screenX, footWorldY);
+        player.HandleJumpInput(motion.speed);
+
+        i16 movementFootWorldY = player.y + Player.FootOffset;
+        motion.HandleInput(ref player, cameraX, movementFootWorldY);
+        player.UpdateRunAnimation(motion);
+        frame.ResolveFall(player, ref motion);
+    }
+}

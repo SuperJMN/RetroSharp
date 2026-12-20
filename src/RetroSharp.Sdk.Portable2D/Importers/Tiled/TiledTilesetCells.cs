@@ -1,0 +1,55 @@
+using RetroSharp.Core;
+using RetroSharp.Core.Imaging;
+using RetroSharp.Sdk.CompilerModel;
+
+namespace RetroSharp.Sdk.Portable2D.Tiled;
+
+// A tileset's image for one target, its .<platform>.png variant when there is one, mirrored as the tileset says, and the
+// canonical 8x8 cells of each of its tiles at a map's scale (CanonicalTileGenerator), which every target's importer
+// encodes and its palette plan reads (TiledPaletteContacts).
+public sealed class TiledTilesetCells
+{
+    private readonly Dictionary<(uint Gid, int TilesWide, int TilesHigh), IReadOnlyList<int[]>> cells = [];
+
+    public TiledTilesetCells(LogicalTileset logical, string platform)
+    {
+        Logical = logical;
+        if (logical.ImagePath is not null)
+        {
+            var resolved = PlatformAssetPathResolver.ResolvePng(logical.ImagePath, platform);
+            var image = logical.Explain(() => PngImage.Read(resolved.Path));
+            Image = logical.MirrorsImageX ? image.MirroredX() : image;
+            IsPlatformVariant = resolved.IsPlatformVariant;
+        }
+    }
+
+    public LogicalTileset Logical { get; }
+
+    /// <summary>The image, or null for a tileset with none.</summary>
+    public PngImage? Image { get; }
+
+    /// <summary>Whether the image is the tileset's variant for the platform.</summary>
+    public bool IsPlatformVariant { get; }
+
+    /// <summary>The tilesWide x tilesHigh cells of the tileset's tile gid, row by row; a tileset with no image is an error.</summary>
+    public IReadOnlyList<int[]> Cells(uint gid, int tilesWide, int tilesHigh, string context)
+    {
+        var key = (gid, tilesWide, tilesHigh);
+        if (!cells.TryGetValue(key, out var built))
+        {
+            built = Logical.Explain(() => CanonicalTileGenerator.BuildTiles(
+                Image ?? throw Logical.Error(Logical.ImageLocation, DiagnosticCodes.ResourceContentInvalid, $"{context} references tileset '{Logical.Name}', but it has no image source."),
+                checked((int)gid - Logical.FirstGid),
+                Logical.TileCount,
+                Logical.Columns,
+                Logical.TileWidth,
+                Logical.TileHeight,
+                tilesWide,
+                tilesHigh,
+                Logical.Location));
+            cells.Add(key, built);
+        }
+
+        return built;
+    }
+}

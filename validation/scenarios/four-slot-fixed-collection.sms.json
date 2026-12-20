@@ -1,0 +1,54 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "four-slot-fixed-collection-sms-functional",
+  "sampleId": "four-slot-fixed-collection",
+  "target": "sms",
+  "warmUpFrames": 20,
+  "observationFrames": 240,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "first-complete-pass",
+      "frame": 9,
+      "frameTolerance": 3,
+      "expectedSignals": {
+        "poolCapacity": 4,
+        "completedComparisons": 12,
+        "completedContactTotal": 4,
+        "completedStateTotal": 10,
+        "completedTickTotal": 10
+      }
+    },
+    {
+      "id": "independent-slots-keep-their-contacts",
+      "frame": 260,
+      "expectedSignals": {
+        "poolCapacity": 4,
+        "completedComparisons": 12,
+        "completedContactTotal": 4,
+        "displayEnabled": 1
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": false,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank, where the frame wait uploads the SAT shadow the previous loop drew: the four-slot pass, its twelve directed comparisons and four placements fit in one frame.",
+    "productionTraceRationale": "The exact four-slot.sms places four independent actors from a fixed collection every frame; the first complete pass reports twelve comparisons, four contacts and the authored state and tick totals, and every later frame shows the four markers where the source placed them."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1
+  }
+}

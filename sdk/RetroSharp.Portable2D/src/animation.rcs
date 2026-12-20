@@ -1,0 +1,51 @@
+// Target intrinsic behind Animation.Frame; call that instead.
+[intrinsic("RetroSharp.Portable2D.AnimationFrame")]
+extern u8 portable2d_animation_frame(i16 name, i16 tick);
+
+// Target intrinsic behind Animation.Advance; call that instead.
+[intrinsic("RetroSharp.Portable2D.AnimationAdvance")]
+extern u8 portable2d_animation_advance(i16 name, i16 tick);
+
+// How an Animation.Clip goes on once its frames have all been shown.
+enum AnimationRepeat
+{
+    // Starts over from the first frame.
+    Loop,
+    // Walks back to the first frame without showing either end twice (0, 1, 2, 1, 0, 1, 2, ...), each frame
+    // for its own duration both ways, and goes on.
+    PingPong,
+    // Stops on the last frame and holds it.
+    Once,
+    // Walks back as PingPong does, then holds the first frame.
+    PingPongOnce,
+}
+
+// Frame sequences of a sprite sheet, resolved from a tick counter the game keeps.
+class Animation
+{
+    // Declares a clip at compile time: AnimationClip Run = Animation.Clip(firstFrame, d0, d1, ...)
+    // shows frame firstFrame for d0 ticks, the next frame for d1 ticks, and so on, then starts over.
+    // Each duration is 1..255 ticks and they add up to at most 255; the frames are 0..255.
+    // A leading AnimationRepeat member, as in Animation.Clip(AnimationRepeat.PingPong, firstFrame, d0, d1, ...),
+    // says how the clip goes on after its last frame instead. The
+    // limits then apply to the whole sequence: a ping-pong clip counts the way back too, and PingPongOnce
+    // one more tick for the first frame it holds.
+    static [resource("RetroSharp.Portable2D.AnimationClip")] void Clip(i16 name, i16 firstFrame, i16 duration)
+    {
+    }
+
+    // The frame of the clip shown at tick. A looping clip wraps around its total duration; a one-pass clip
+    // shows its held frame from its end on. A constant tick folds to a constant frame.
+    static u8 Frame(i16 name, i16 tick)
+    {
+        return portable2d_animation_frame(name, tick);
+    }
+
+    // The tick after tick, for a counter the game keeps in a byte: tick + 1, except at the clip's last tick,
+    // where a looping clip starts over at 0 and a one-pass clip stays. A looping clip's counter therefore
+    // never jumps phase at 256, and a one-pass clip's never wraps around and replays.
+    static u8 Advance(i16 name, i16 tick)
+    {
+        return portable2d_animation_advance(name, tick);
+    }
+}

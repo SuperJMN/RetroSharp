@@ -1,0 +1,557 @@
+// Tiled spawns for ActorSlots (ADR 0014, decision 7). A game calls pool.SpawnLayer(scene,
+// "layer", Camera.X(), Camera.Y()) every frame; the SDK reads the layer when it compiles, generates
+// the data and the code that turns a spawn into the game's own actor, and runs the lifecycle below:
+// a spawn comes in when the camera window reaches it, its actor stays in its slot while the window
+// shows the spawn, and leaves it a call after neither the window shows the spawn nor the actor lies
+// within the layer's retention margin on both axes, and it comes in again the next time the window
+// reaches it, until the game signals with pool.Defeat(slot) that the actor was defeated. Then it does not come back until its scene is
+// activated again, nor then when Tiled marks it 'remembered' (Portable2DSpawns keeps those in the scenes' memory).
+// The window is Viewport.Height tall; in a scene no taller than that, every row lies in it, so the
+// lifecycle reads only X (Axes 1).
+
+// One Tiled object layer that fills a pool, which the SDK generates from the map. The
+// spawns of the layers that fill one pool are numbered one after another, and within a layer in
+// world X order, so a scan stops at the first spawn past the window. Where the target's window is
+// short, a layer whose spawns lie in more than one band of 256 rows (world Y / 256) orders them by
+// band first (Bands > 1), so a scan reads only the bands the window's rows reach. The layer's place
+// among them reaches the lifecycle as constant generic arguments, so each test of it is a compare
+// with a constant.
+interface IActorSpawnLayer
+{
+    // Where the scan of a band starts, by group of pages of X: entry band * Cells + group is the
+    // first spawn of the band whose X / 256 is the group's first page or more, and entry
+    // band * Cells + Cells - 1 the band's end, for the Bands bands from 0 (Scan's constants).
+    u8 Start(u8 at);
+
+    // The spawn's world X / 256.
+    u8 SpawnPage(u8 spawn);
+
+    // The spawn's world X % 256.
+    u8 SpawnOffset(u8 spawn);
+
+    // The spawn's world Y, which a layer of one band reads.
+    i16 SpawnY(u8 spawn);
+
+    // The spawn's world Y % 256, its row in its band, which a layer of several bands reads.
+    u8 SpawnRow(u8 spawn);
+
+    // The world Y of the window's first row, which the generated code stores in a static of the pool
+    // type before each call's lifecycle. The store and every read lie in branches on Axes, so a layer
+    // whose scene is no taller than Viewport.Height never reaches that static.
+    i16 WindowY();
+}
+
+// What a pool of N slots filled from S spawns keeps for their lifecycle, with R ranges of spawns
+// that the last scans reached: one for each layer of one band, two for each layer of several. The
+// SDK declares one per pool type that Tiled fills, in a static field; the game never names it. It
+// costs N + S + 2 * R + 2 bytes.
+class ActorSpawns<const N, const S, const R>
+{
+    // 1 + the spawn whose actor each slot holds, 0 when the slot holds none of them, or 255 while
+    // the slot waits for the generated code to empty it (a pool has at most 254 spawns).
+    u8 origin[N];
+
+    // Each spawn's stage: 0 armed (comes in when the window reaches it), 1 waiting (its actor left;
+    // it comes in again once the window has left it), 2 asked (live, its actor lies past the margins,
+    // and the next scan says whether the window shows it), 3 claimed (its actor is being placed), 4
+    // defeated (does not come in again) or 5 live (its actor is in a slot). A scan looks only at the
+    // first three.
+    u8 state[S];
+
+    // The first spawn of each range the last scan looked at; the ones of its band before it lay
+    // left of the camera window then. A layer of several bands keeps one range for each of the two
+    // bands its last scan read.
+    u8 low[R];
+
+    // One past the last spawn of each range the last scan looked at; the ones of its band from it on
+    // lay right of the camera window then.
+    u8 high[R];
+
+    // Spawns the last scan claimed and the generated code has not placed yet.
+    u8 claimed;
+
+    // Slots the last release marked 255 and the generated code has not emptied yet.
+    u8 emptying;
+}
+
+// The lifecycle of Tiled spawns in ActorSlots, which the code the SDK generates for pool.SpawnLayer,
+// pool.SpawnWindow and pool.Defeat calls; a game calls those instead. A layer's Count spawns are
+// FirstOrigin - 1 to FirstOrigin + Count - 2, so a slot holding one of them has an origin from
+// FirstOrigin to FirstOrigin + Count - 1, and its Ranges ranges are Range - 1 and on (constant
+// generic arguments take values from 1). Axes is 2 when the layer's scene is taller than Viewport.Height, so
+// the window's rows decide too, and 1 otherwise, whose branches leave every test of Y out. Each
+// search stops at what it looks for, and a slot that holds none of the layer's spawns costs one
+// compare.
+class ActorSpawning
+{
+    // The first half of a layer's frame, for a window of world X from windowX and world Y from
+    // layer.WindowY(): a slot the game made inactive or retired (pool.Retire) frees its spawn, and so
+    // does an actor more than MarginX px outside the window's columns or MarginY px outside its rows
+    // whose spawn the last scan did not find in the window, whose slot it marks for the generated code
+    // to empty. While the window shows its spawn an actor stays wherever it is, so it comes back
+    // instead of coming in again at its spawn. The scan, which decides whether the window shows a
+    // spawn, runs after the release and looks only at the spawns the release asks it about, those of
+    // actors past the margins, so such an actor stays for the call that asks and leaves at the next
+    // one unless the window showed its spawn. A spawn that was not defeated waits to come in again.
+    // A layer's margins are the size of its largest Tiled object and at least 16 px, so an actor
+    // drawn from its X() and Y() leaves once none of it shows. The generated code passes the camera's
+    // X plus the window's left offset as windowX, and the window's width plus both margins as
+    // retainedWidth, folded when the width is a constant.
+    static void Release<T, const N, const S, const R, const FirstOrigin, const Count, const Axes, const MarginX, const MarginY, Y>(
+        ref ActorSlots<T, N> pool,
+        ref ActorSpawns<N, S, R> spawns,
+        Y layer,
+        i16 windowX,
+        i16 retainedWidth)
+        where T : IActor
+        where Y : IActorSpawnLayer
+    {
+        i16 edge = windowX - MarginX;
+        if (N <= 2)
+        {
+            ActorSpawning.ReleaseSlot<T, N, S, R, FirstOrigin, Count, Axes, MarginY, Y>(ref pool, ref spawns, layer, 0, edge, retainedWidth);
+            if (N > 1)
+            {
+                ActorSpawning.ReleaseSlot<T, N, S, R, FirstOrigin, Count, Axes, MarginY, Y>(ref pool, ref spawns, layer, 1, edge, retainedWidth);
+            }
+        }
+        else
+        {
+            for (u8 slot in 0..N)
+            {
+                ActorSpawning.ReleaseSlot<T, N, S, R, FirstOrigin, Count, Axes, MarginY, Y>(ref pool, ref spawns, layer, slot, edge, retainedWidth);
+            }
+        }
+    }
+
+    // Release for one slot: a slot that holds none of the layer's spawns costs one compare. An actor is
+    // kept while its X lies from edge to edge + retainedWidth, the end excluded, in one unsigned
+    // compare of its distance from the start, as pool.InWindow measures it, and, with two axes, its Y
+    // from WindowY() - MarginY to WindowY() + Viewport.Height + MarginY in the same way. Past them, a
+    // live one stays, asked (stage 2), for this call's scan to say whether the window shows its spawn,
+    // which makes it live again; an asked one the scan did not find in the window leaves.
+    static void ReleaseSlot<T, const N, const S, const R, const FirstOrigin, const Count, const Axes, const MarginY, Y>(
+        ref ActorSlots<T, N> pool,
+        ref ActorSpawns<N, S, R> spawns,
+        Y layer,
+        u8 slot,
+        i16 edge,
+        i16 retainedWidth)
+        where T : IActor
+        where Y : IActorSpawnLayer
+    {
+        // One unsigned compare: a slot no spawn of this layer filled wraps past its count. The test of
+        // Y is a branch of its own on Axes, which the language leaves out when Axes is 1; an operand of
+        // || or && it would keep. The two branches become one once the language folds it (#3931).
+        if ((u8)(spawns.origin[slot] - FirstOrigin) < Count)
+        {
+            bool leaves = !pool.slots[slot].IsActive();
+            if (!leaves)
+            {
+                if (Axes > 1)
+                {
+                    leaves = (u16)(pool.slots[slot].X() - edge) >= (u16)retainedWidth
+                        || (u16)(pool.slots[slot].Y() - layer.WindowY() + MarginY) >= (u16)(Viewport.Height + MarginY + MarginY);
+                }
+                else
+                {
+                    leaves = (u16)(pool.slots[slot].X() - edge) >= (u16)retainedWidth;
+                }
+
+                u8 spawn = spawns.origin[slot] - 1;
+                if (leaves && spawns.state[spawn] == 5)
+                {
+                    spawns.state[spawn] = 2;
+                    leaves = false;
+                }
+            }
+
+            if (leaves)
+            {
+                ActorSpawning.Free<T, N, S, R>(ref pool, ref spawns, slot);
+            }
+        }
+    }
+
+    // Frees the slot's spawn, which waits to come in again unless it was defeated, and marks a slot
+    // whose actor is still active for the generated code to empty.
+    static void Free<T, const N, const S, const R>(ref ActorSlots<T, N> pool, ref ActorSpawns<N, S, R> spawns, u8 slot)
+        where T : IActor
+    {
+        if (spawns.state[spawns.origin[slot] - 1] != 4)
+        {
+            spawns.state[spawns.origin[slot] - 1] = 1;
+        }
+
+        spawns.origin[slot] = 0;
+        if (pool.slots[slot].IsActive())
+        {
+            spawns.origin[slot] = 255;
+            spawns.emptying += 1;
+        }
+    }
+
+    // The second half of a layer's frame, after the generated code emptied the released slots:
+    // claims a free slot for each armed spawn the window reaches, and makes live again each asked one
+    // it reaches, whose actor the next release keeps, from the first spawn of the window's page up to
+    // the first one past its right edge. The generated code then places the claimed spawns
+    // (TakeClaim). A spawn's X runs from 0 to 32767, so the scan compares its page
+    // (X / 256) and offset (X % 256) with the window's edges, each clamped to 0 when it lies left of
+    // the scene, one byte at a time, and reads the offset only when the page does not decide. With
+    // two axes and one band, a spawn in the window's columns is in the window when its Y lies from
+    // WindowY() to WindowY() + Viewport.Height, the end excluded, in one unsigned compare of its
+    // distance. A layer of several bands (Ranges 2) is scanned in each band of 256 rows the window's
+    // rows reach, the band of its first row and the next one, and a spawn of a band it reads is in
+    // the window when its row in the band lies `count` rows from `from`, the band's rows the window
+    // holds, in one unsigned compare of a byte; a spawn of another band costs the scan nothing.
+    // Bands, Cells and Pages give the layer's starts (IActorSpawnLayer.Start): its bands, the entries
+    // of each, and the pages of X of a group, a power of 2. End is one past the layer's last spawn.
+    static void Scan<T, const N, const S, const R, const Range, const Ranges, const Axes, const Bands, const Cells, const Pages, const End, Y>(
+        ref ActorSlots<T, N> pool,
+        ref ActorSpawns<N, S, R> spawns,
+        Y layer,
+        i16 windowX,
+        u8 widthPage,
+        u8 widthOffset)
+        where T : IActor
+        where Y : IActorSpawnLayer
+    {
+        // The right edge is windowX + width, added a byte at a time with the carry, before the left
+        // edge is clamped; a page of 128 or more is a negative edge.
+        u8 leftPage = (u8)((u16)windowX >> 8);
+        u8 leftOffset = (u8)windowX;
+        u8 rightPage = leftPage + widthPage;
+        u8 rightOffset = leftOffset + widthOffset;
+        if (widthOffset != 0)
+        {
+            if (rightOffset < leftOffset)
+            {
+                rightPage += 1;
+            }
+        }
+
+        if (rightPage >= 128)
+        {
+            rightPage = 0;
+            rightOffset = 0;
+        }
+
+        if (leftPage >= 128)
+        {
+            leftPage = 0;
+            leftOffset = 0;
+        }
+
+        // The group of pages each band's scan starts at; past the last, the band's end.
+        u8 group = leftPage / Pages;
+        if (group > Cells - 1)
+        {
+            group = Cells - 1;
+        }
+
+        // The branches on Ranges and Axes differ by the bands and the test of rows: the language
+        // leaves out the ones the layer does not take, while it would keep an operand of || or a
+        // helper's copy of stage, so a layer of one band compiles to the scan it had before bands.
+        // The three copies of the step that arms or claims a spawn become one once the language
+        // folds those operands (#3931). The layer's second range, Range, is indexed
+        // Range + Ranges - 2, which the language checks in the branch it leaves out too, where the
+        // layer has one range.
+        if (Ranges > 1)
+        {
+            // The window's rows are `count` rows from row `from` of its first row's band and, when
+            // they pass that band's end, `rest` rows from the top of the next one (Viewport.Height is
+            // below 256 on every target), which a second pass reads. A window whose first row lies
+            // above the scene starts in band 255, which holds no spawn, and its next band is band 0.
+            u8 band = (u8)((u16)layer.WindowY() >> 8);
+            u8 from = (u8)layer.WindowY();
+            u8 count = (u8)Viewport.Height;
+            u8 rest = 0;
+            if (from > (u8)(256 - Viewport.Height))
+            {
+                count = (u8)(0 - from);
+                rest = from + (u8)Viewport.Height;
+            }
+
+            // The ranges this scan reaches, from scanned to spawn for the pass that ends last and
+            // from low1 to high1 for the one before it, empty with one pass, which the layer keeps
+            // once it has read them: the spawns of each band lie apart, so a spawn the last scan
+            // reached lies in one of its two ranges, whichever bands it read. A band the scan does
+            // not read, or with no spawn, gives an empty range.
+            u8 spawn = 0;
+            u8 scanned = 0;
+            u8 low1 = 0;
+            u8 high1 = 0;
+            while (true)
+            {
+                spawn = 0;
+                u8 end = 0;
+                if (band < Bands)
+                {
+                    u8 at = (u8)(band * Cells);
+                    spawn = layer.Start(at + group);
+                    end = layer.Start(at + Cells - 1);
+                }
+
+                scanned = spawn;
+                while (spawn < end)
+                {
+                    u8 stage = spawns.state[spawn];
+                    if (stage < 3)
+                    {
+                        u8 page = layer.SpawnPage(spawn);
+                        if (page > rightPage)
+                        {
+                            break;
+                        }
+
+                        u8 offset = layer.SpawnOffset(spawn);
+                        if (page == rightPage && offset >= rightOffset)
+                        {
+                            break;
+                        }
+
+                        // A waiting spawn arms once the window has left it: now, when it lies left of
+                        // the window or above or below it, or at the last scan, when that scan did not
+                        // reach it. Only an armed spawn in the window claims a slot, and an asked one in
+                        // it is live again.
+                        if (page < leftPage || (page == leftPage && offset < leftOffset)
+                            || (u8)(layer.SpawnRow(spawn) - from) >= count)
+                        {
+                            if (stage == 1)
+                            {
+                                spawns.state[spawn] = 0;
+                            }
+                        }
+                        else if (stage == 2)
+                        {
+                            spawns.state[spawn] = 5;
+                        }
+                        else
+                        {
+                            if (stage != 0
+                                && (spawn < spawns.low[Range - 1] || spawn >= spawns.high[Range - 1])
+                                && (spawn < spawns.low[Range + Ranges - 2] || spawn >= spawns.high[Range + Ranges - 2]))
+                            {
+                                stage = 0;
+                                spawns.state[spawn] = 0;
+                            }
+
+                            if (stage == 0)
+                            {
+                                i8 free = ActorSpawning.FreeSlot<T, N, S, R>(pool, spawns);
+                                if (free >= 0)
+                                {
+                                    spawns.origin[free] = spawn + 1;
+                                    spawns.claimed += 1;
+                                    spawns.state[spawn] = 3;
+                                }
+                            }
+                        }
+                    }
+
+                    spawn += 1;
+                }
+
+                if (rest == 0)
+                {
+                    break;
+                }
+
+                low1 = scanned;
+                high1 = spawn;
+                band += 1;
+                from = 0;
+                count = rest;
+                rest = 0;
+            }
+
+            spawns.low[Range - 1] = scanned;
+            spawns.high[Range - 1] = spawn;
+            spawns.low[Range + Ranges - 2] = low1;
+            spawns.high[Range + Ranges - 2] = high1;
+        }
+        else
+        {
+            // Every spawn of a layer of one band lies in band 0, from Start(group) to the layer's End.
+            u8 spawn = layer.Start(group);
+            u8 scanned = spawn;
+            while (spawn < End)
+            {
+                u8 stage = spawns.state[spawn];
+                if (stage < 3)
+                {
+                    u8 page = layer.SpawnPage(spawn);
+                    if (page > rightPage)
+                    {
+                        break;
+                    }
+
+                    u8 offset = layer.SpawnOffset(spawn);
+                    if (page == rightPage && offset >= rightOffset)
+                    {
+                        break;
+                    }
+
+                    // A waiting spawn arms once the window has left it: now, when it lies left of the
+                    // window or above or below it, or at the last scan, when that scan did not reach
+                    // it. Only an armed spawn in the window claims a slot, and an asked one in it is
+                    // live again.
+                    if (Axes > 1)
+                    {
+                        if (page < leftPage || (page == leftPage && offset < leftOffset)
+                            || (u16)(layer.SpawnY(spawn) - layer.WindowY()) >= (u16)Viewport.Height)
+                        {
+                            if (stage == 1)
+                            {
+                                spawns.state[spawn] = 0;
+                            }
+                        }
+                        else if (stage == 2)
+                        {
+                            spawns.state[spawn] = 5;
+                        }
+                        else
+                        {
+                            if (stage != 0 && (spawn < spawns.low[Range - 1] || spawn >= spawns.high[Range - 1]))
+                            {
+                                stage = 0;
+                                spawns.state[spawn] = 0;
+                            }
+
+                            if (stage == 0)
+                            {
+                                i8 free = ActorSpawning.FreeSlot<T, N, S, R>(pool, spawns);
+                                if (free >= 0)
+                                {
+                                    spawns.origin[free] = spawn + 1;
+                                    spawns.claimed += 1;
+                                    spawns.state[spawn] = 3;
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        if (page < leftPage || (page == leftPage && offset < leftOffset))
+                        {
+                            if (stage == 1)
+                            {
+                                spawns.state[spawn] = 0;
+                            }
+                        }
+                        else if (stage == 2)
+                        {
+                            spawns.state[spawn] = 5;
+                        }
+                        else
+                        {
+                            if (stage != 0 && (spawn < spawns.low[Range - 1] || spawn >= spawns.high[Range - 1]))
+                            {
+                                stage = 0;
+                                spawns.state[spawn] = 0;
+                            }
+
+                            if (stage == 0)
+                            {
+                                i8 free = ActorSpawning.FreeSlot<T, N, S, R>(pool, spawns);
+                                if (free >= 0)
+                                {
+                                    spawns.origin[free] = spawn + 1;
+                                    spawns.claimed += 1;
+                                    spawns.state[spawn] = 3;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                spawn += 1;
+            }
+
+            spawns.low[Range - 1] = scanned;
+            spawns.high[Range - 1] = spawn;
+        }
+    }
+
+    // The first slot that holds no live actor and no spawn's, or -1.
+    static i8 FreeSlot<T, const N, const S, const R>(ActorSlots<T, N> pool, ActorSpawns<N, S, R> spawns)
+        where T : IActor
+    {
+        i8 found = -1;
+        for (u8 slot in 0..N)
+        {
+            if (spawns.origin[slot] == 0 && !pool.slots[slot].IsActive())
+            {
+                found = (i8)slot;
+                break;
+            }
+        }
+
+        return found;
+    }
+
+    // The slot of the next claimed spawn, which becomes live, or -1 when none is left; the generated
+    // code places the actor of spawns.origin[slot] - 1 in it.
+    static i8 TakeClaim<const N, const S, const R>(ref ActorSpawns<N, S, R> spawns)
+    {
+        i8 found = -1;
+        for (u8 slot in 0..N)
+        {
+            u8 origin = spawns.origin[slot];
+            if (origin != 0 && spawns.state[origin - 1] == 3)
+            {
+                spawns.state[origin - 1] = 5;
+                spawns.claimed -= 1;
+                found = (i8)slot;
+                break;
+            }
+        }
+
+        return found;
+    }
+
+    // Marks the spawn whose actor slot holds as defeated: when the slot frees, it never comes in
+    // again. A slot no spawn filled is left as it is.
+    static void Defeat<const N, const S, const R>(ref ActorSpawns<N, S, R> spawns, u8 slot)
+    {
+        u8 origin = spawns.origin[slot];
+        if (origin != 0)
+        {
+            spawns.state[origin - 1] = 4;
+        }
+    }
+
+    // Returns the spawns to the map's state when a scene is activated, once the generated code has
+    // emptied every slot: no slot holds a spawn's actor, every spawn is armed, defeated ones too, and
+    // no scan is remembered. The generated code then marks defeated again the spawns marked 'remembered' that the
+    // game defeated. One counter serves every loop, since each one costs RAM. The generated
+    // code stores zero over a small spawn state directly instead, which takes less code than these
+    // loops, and calls this for a larger one.
+    static void Reset<const N, const S, const R>(ref ActorSpawns<N, S, R> spawns)
+    {
+        u8 index = 0;
+        while (index < N)
+        {
+            spawns.origin[index] = 0;
+            index += 1;
+        }
+
+        index = 0;
+        while (index < S)
+        {
+            spawns.state[index] = 0;
+            index += 1;
+        }
+
+        index = 0;
+        while (index < R)
+        {
+            spawns.low[index] = 0;
+            spawns.high[index] = 0;
+            index += 1;
+        }
+
+        spawns.claimed = 0;
+        spawns.emptying = 0;
+    }
+}

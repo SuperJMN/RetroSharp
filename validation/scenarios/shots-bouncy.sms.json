@@ -1,0 +1,40 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "shots-bouncy-sms-functional",
+  "sampleId": "shots-bouncy",
+  "target": "sms",
+  "warmUpFrames": 20,
+  "observationFrames": 242,
+  "inputs": [],
+  "checkpoints": [
+    {
+      "id": "pool-contract",
+      "frame": 262,
+      "expectedSignals": {
+        "poolCapacity": 2
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": false,
+    "background": true,
+    "spriteOam": true,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One frame interrupt per frame gives one VBlank, where the frame wait uploads the SAT shadow. This sample runs shots.Draw() right after the frame wait and then fires into a free slot, so a shot fired in one loop is drawn into the shadow by the next and uploaded in the VBlank after it, the same VBlanks as on Game Boy and NES. This adapter observes each frame at its first active line, after that frame's VBlank upload, so spawn-to-visible is budgeted at two observed frames.",
+    "productionTraceRationale": "The exact shots-bouncy.sms preserves the two-slot cap, dropped presses, floor-contact reversals, and SAT visibility. A frame is observed at the first active line, after that frame's VBlank, so an accepted shot reaches the screen within two observed frames. The pool accepts a shot on frame 260 that shows on frame 262, so the run observes two frames more than on NES."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.95,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumSpawnToVisibleFrames": 2
+  }
+}

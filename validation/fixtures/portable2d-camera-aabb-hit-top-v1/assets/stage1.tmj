@@ -1,0 +1,34 @@
+{
+  "type": "map", "orientation": "orthogonal", "infinite": false,
+  "width": 3, "height": 33, "tilewidth": 8, "tileheight": 8,
+  "properties": [{ "name": "retrosharpStreamY", "type": "int", "value": 0 }],
+  "tilesets": [{ "firstgid": 1, "name": "camera-aabb-hit-top-stage1", "tilewidth": 8, "tileheight": 8, "tilecount": 1, "columns": 1, "image": "../../../../samples/shared/platformer-assets/tilesets/stage1.png", "imagewidth": 176, "imageheight": 176 }],
+  "layers": [
+    { "type": "tilelayer", "name": "scene", "width": 3, "height": 33, "data": [
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1
+    ] },
+    { "type": "tilelayer", "name": "collision", "width": 3, "height": 33, "data": [
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 1, 0, 2
+    ] }
+  ]
+}

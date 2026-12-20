@@ -1,0 +1,60 @@
+import RetroSharp.Portable2D;
+
+SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
+SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
+
+SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
+SceneAsset RoomB = Scene.Load("assets/room-b.tmx");
+
+class Player : ICameraTarget
+{
+    i16 x;
+    i16 y;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+}
+
+class RoomsGame : IGame
+{
+    Player player;
+
+    void Start()
+    {
+        player.x = 72;
+        player.y = 64;
+        Scene.Activate(RoomA);
+        Camera.Follow(player);
+    }
+
+    void Update()
+    {
+        if (Input.WasPressed(Button.A))
+        {
+            if (Scene.IsActive(RoomA))
+            {
+                Scene.Activate(RoomB);
+            }
+            else
+            {
+                Scene.Activate(RoomA);
+            }
+            return;
+        }
+
+        if (Input.IsDown(Button.Right)) { player.x += 1; }
+        if (Input.IsDown(Button.Left)) { player.x -= 1; }
+    }
+
+    void Draw()
+    {
+        Sprite.DrawWorld(Hero, player.x, player.y, 0);
+    }
+}
+
+void Main()
+{
+    RoomsGame game;
+    Game.Run(ref game);
+}

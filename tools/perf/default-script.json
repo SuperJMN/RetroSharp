@@ -1,0 +1,11 @@
+{
+  "description": "Generic gameplay pad, by game step: 150 warm-up steps, then 150 measured steps. Left from step 61 for the first 101 steps of every 200, right for the other 99, A on every 37th step and B on three steps of every 23. No game knowledge: a game that needs another pad to reach gameplay gets its own script with --script.",
+  "warmupSteps": 150,
+  "measuredSteps": 150,
+  "hold": [
+    { "buttons": ["left"], "start": 61, "every": 200, "from": 0, "to": 100 },
+    { "buttons": ["right"], "every": 200, "from": 101, "to": 199 },
+    { "buttons": ["a"], "every": 37, "from": 0, "to": 0 },
+    { "buttons": ["b"], "every": 23, "from": 0, "to": 2 }
+  ]
+}

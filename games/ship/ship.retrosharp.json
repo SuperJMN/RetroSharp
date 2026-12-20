@@ -1,0 +1,14 @@
+{
+  "targets": ["gb", "nes", "sms", "gg"],
+  "outputs": {
+    "gb": "bin/ship.gb",
+    "nes": "bin/ship.nes",
+    "sms": "bin/ship.sms",
+    "gg": "bin/ship.gg"
+  },
+  "libraries": ["RetroSharp.Portable2D"],
+  "sources": [
+    "src/rules.rcs",
+    "src/main.rcs"
+  ]
+}

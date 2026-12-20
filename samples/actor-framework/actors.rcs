@@ -1,0 +1,232 @@
+import RetroSharp.Portable2D;
+
+// Enemies placed in Tiled fill a two-slot pool of the game's own union while the camera scrolls right
+// to 200 and back. pool.SpawnLayer brings each enemy in when the camera window reaches it and lets
+// it go 16 px past the window once the window no longer shows where it came in. The Crawler paces on the ground row and comes back afresh, with every
+// field Tiled authored, once the camera returns; the game defeats the Bat, which stays until it leaves
+// the window and never comes back; and it disables the Drake of the second layer the moment it comes in.
+
+SceneAsset ActorWorld = Scene.Load("assets/maps/actors.tmj");
+// One 8x8 frame. A defeated Bat draws frame 1, past the sheet's only frame, as the sample always has.
+SpriteAsset ActorMarker = Sprite.Asset("assets/sprites/actor.png");
+AnimationClip ActorWalk = Animation.Clip(0, 16);
+
+// What the walk asks of every enemy, beside what the pool asks (IActor) and the box its tile checks read.
+interface IEnemy : IActor, IHitBox
+{
+    // One step of its own behavior.
+    void Step();
+
+    // What the tile checks found after its step: whether its box overlaps a solid tile, and the top of
+    // the highest solid row in the 12 lines from 4 above its box, or -1 when there is none. It stands
+    // with its top there.
+    void Settle(bool solid, i16 groundTop);
+}
+
+// Paces 1 px a step the way it faces and turns round on the 255th step since its last turn. Tiled sets
+// the fields it names (state, timer, facing, animTick and health); the rest start at zero.
+class Crawler : IEnemy
+{
+    i16 x;
+    i16 y;
+    bool live;
+    // 1 while its box overlaps solid ground, 0 in the air. Tiled authors 3, which its first step replaces.
+    u8 state;
+    // Steps since its last turn.
+    u8 timer;
+    // 0 walking right, 1 walking left.
+    u8 facing;
+    // Its walk clock, which picks the frame of ActorWalk.
+    u8 animTick;
+    // Tiled authors 0. The game never defeats a Crawler, so 0 is just its value.
+    u8 health;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 8;
+    pure i16 HitHeight() => 8;
+
+    // Tiled spawns run this last, after setting the authored fields.
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        live = true;
+    }
+
+    void Step()
+    {
+        if (facing == 0) { x += 1; }
+        else { x -= 1; }
+        timer += 1;
+        if (timer == 255)
+        {
+            timer = 0;
+            facing ^= 1;
+        }
+
+        animTick += 1;
+    }
+
+    void Settle(bool solid, i16 groundTop)
+    {
+        state = solid ? 1 : 0;
+        if (groundTop >= 0) { y = groundTop; }
+    }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(ActorMarker, screenX, screenY, Animation.Frame(ActorWalk, animTick)); }
+}
+
+// A hazard: it stays where Tiled placed it, and a player who touched its box would lose ContactDamage().
+class Bat : IEnemy
+{
+    i16 x;
+    i16 y;
+    bool live;
+    // 1 while its box overlaps solid ground, 0 in the air.
+    u8 state;
+    // Tiled authors 1. The game sets 0 when it defeats the Bat, which then draws frame 1.
+    u8 health;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 8;
+    pure i16 HitHeight() => 8;
+    pure u8 ContactDamage() => 1;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        live = true;
+    }
+
+    void Step() { }
+
+    void Settle(bool solid, i16 groundTop)
+    {
+        state = solid ? 1 : 0;
+        if (groundTop >= 0) { y = groundTop; }
+    }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(ActorMarker, screenX, screenY, health == 0 ? 1 : 0); }
+}
+
+// Placed on the second layer, past the first screen. The game disables it the frame it comes in, so it
+// never takes a step or shows.
+class Drake : IEnemy
+{
+    i16 x;
+    i16 y;
+    bool live;
+    u8 facing;
+    u8 health;
+
+    pure bool IsActive() => live;
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 8;
+    pure i16 HitHeight() => 8;
+
+    void Spawn(i16 spawnX, i16 spawnY)
+    {
+        x = spawnX;
+        y = spawnY;
+        live = true;
+    }
+
+    void Step() { }
+
+    void Settle(bool solid, i16 groundTop) { }
+
+    void Draw(i16 screenX, i16 screenY) { Sprite.Draw(ActorMarker, screenX, screenY, 0); }
+}
+
+union Enemy(Crawler, Bat, Drake) : IEnemy;
+
+void Main()
+{
+    Video.Init();
+
+    ActorSlots<Enemy, 2> enemies;
+    i16 cameraX = 0;
+    // For the tests: how many times a Crawler came in holding every field Tiled authored, which only its
+    // first step changes. 1 at the start, 2 once the camera has brought it back.
+    u8 authoredCrawlers = 0;
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        if (Input.IsDown(Button.Right) && cameraX < 200)
+        {
+            cameraX += 1;
+        }
+        else if (Input.IsDown(Button.Left) && cameraX > 0)
+        {
+            cameraX -= 1;
+        }
+
+        Camera.SetX(cameraX);
+        // Apply presentation immediately after the frame boundary, before actor simulation work.
+        Camera.Apply();
+        // The camera keeps its Y where it starts: at the band's top, or above the two rows, which show centred on the
+        // Master System.
+        i16 cameraY = Camera.Y();
+        enemies.SpawnLayer(ActorWorld, "actors", cameraX, cameraY);
+        enemies.SpawnLayer(ActorWorld, "consumed", cameraX, cameraY);
+
+        for (u8 slot in 0..countof(enemies.slots))
+        {
+            if (enemies.slots[slot].IsActive())
+            {
+                switch (enemies.slots[slot])
+                {
+                    case Crawler crawler
+                    {
+                        if (crawler.x == 32 && crawler.state == 3 && crawler.timer == 7 && crawler.facing == 1 && crawler.animTick == 9 && crawler.health == 0)
+                        {
+                            authoredCrawlers += 1;
+                        }
+                    }
+                    case Bat bat
+                    {
+                        if (bat.health != 0 && cameraX >= 80)
+                        {
+                            // Defeated: it stays, in its defeated frame, until it leaves the window, and
+                            // the SDK never brings it back.
+                            bat.health = 0;
+                            enemies.Defeat(slot);
+                        }
+                    }
+                    case Drake drake
+                    {
+                        // Disabled for good: its slot frees, and the SDK never brings it back.
+                        drake.live = false;
+                        enemies.Defeat(slot);
+                    }
+                }
+
+                if (enemies.slots[slot].IsActive())
+                {
+                    enemies.slots[slot].Step();
+                    i16 left = enemies.slots[slot].HitLeft();
+                    i16 top = enemies.slots[slot].HitTop();
+                    bool solid = Scene.AabbTiles(left, top, 8, 8, CollisionFlag.Solid);
+                    i16 groundTop = Scene.AabbHitTop(left, top - 4, 8, 12, CollisionFlag.Solid);
+                    enemies.slots[slot].Settle(solid, groundTop);
+                }
+            }
+        }
+
+        enemies.Draw(cameraX, cameraY);
+    }
+}

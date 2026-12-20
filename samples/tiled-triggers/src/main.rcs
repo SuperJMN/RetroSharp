@@ -1,0 +1,99 @@
+import RetroSharp.Portable2D;
+
+// Two rooms joined by doors placed in Tiled, each room with its own music. The rooms are wider than
+// the screen, and the camera follows the player.
+SceneAsset RoomA = Scene.Load("../shared/tiled-triggers/room-a.tmj");
+SceneAsset RoomB = Scene.Load("../shared/tiled-triggers/room-b.tmj");
+MusicAsset ThemeA = Music.Asset("../shared/platformer-assets/music/runner.vgz");
+MusicAsset ThemeB = Music.Asset("../shared/managed-audio/theme.vgz");
+SpriteAsset Hero = Sprite.Asset("../shared/managed-audio/hero.png", 16, 16);
+
+class Player : ICameraTarget, IHitBox
+{
+    i16 x;
+    i16 y;
+
+    // The message of the sign the player stands by, 0 when it stands by none.
+    u8 message;
+
+    pure i16 X() => x;
+    pure i16 Y() => y;
+    // The sprite's size: Camera.Follow keeps its centre in the middle of the screen.
+    pure i16 Width() => 16;
+    pure i16 Height() => 16;
+
+    // Its box, which the triggers test: its 16 px sprite.
+    pure i16 HitLeft() => x;
+    pure i16 HitTop() => y;
+    pure i16 HitWidth() => 16;
+    pure i16 HitHeight() => 16;
+}
+
+// A door: pressing Up in front of it takes the player to the object its target property names, written
+// <map>/<object> ("room-b/middle" is the object named middle in room-b.tmj), with that scene's music,
+// and the camera starts there on the player. The SDK resolves the name when the game compiles into the
+// scene and the object's position, so no coordinate is kept in two places. Each object of class Door in
+// the rooms sets the two fields as properties.
+class Door : ITrigger
+{
+    TriggerTarget target;
+    MusicAsset music;
+
+    void OnInteract(ref Player player)
+    {
+        player.x = target.x;
+        player.y = target.y;
+        Scene.Activate(target.scene);
+        Music.Play(music);
+    }
+}
+
+// A sign: its message shows while the player stands by it.
+class Sign : ITrigger
+{
+    u8 message;
+
+    void OnEnter(ref Player player) { player.message = message; }
+
+    void OnExit(ref Player player) { player.message = 0; }
+}
+
+class TriggersGame : IGame
+{
+    Player player;
+
+    void Start()
+    {
+        player.x = 24;
+        player.y = 112;
+        Music.Play(ThemeA);
+        Scene.Activate(RoomA);
+        Camera.Follow(player);
+    }
+
+    void Update()
+    {
+        if (Input.IsDown(Button.Right) && player.x < 496) { player.x += 2; }
+        if (Input.IsDown(Button.Left) && player.x > 0) { player.x -= 2; }
+
+        // The doors and signs of the active room.
+        Triggers.Update(ref player, player, interact: Input.WasPressed(Button.Up));
+    }
+
+    void Draw()
+    {
+        Sprite.DrawWorld(Hero, player.x, player.y, 0);
+
+        // The sign's message: one hero per message number at the top of the screen.
+        if (player.message >= 1) { Sprite.Draw(Hero, 16, 16, 0); }
+        if (player.message >= 2) { Sprite.Draw(Hero, 40, 16, 0); }
+        if (player.message >= 3) { Sprite.Draw(Hero, 64, 16, 0); }
+        if (player.message >= 4) { Sprite.Draw(Hero, 88, 16, 0); }
+    }
+}
+
+void Main()
+{
+    TriggersGame game;
+    Game.Run(ref game);
+}

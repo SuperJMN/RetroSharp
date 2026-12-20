@@ -1,0 +1,29 @@
+import RetroSharp.Portable2D;
+
+SpriteAsset Hero = Sprite.Asset("../shared/managed-audio/hero.png", 16, 16);
+BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
+SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
+
+MusicAsset Theme = Music.Asset("../shared/managed-audio/theme.vgz");
+SfxAsset Blip = Sfx.Asset("../shared/managed-audio/blip.vgz");
+
+class AudioGame : IGame
+{
+    void Start() { Music.Play(Theme); }
+
+    void Update()
+    {
+        if (Input.WasPressed(Button.A)) { Sfx.Play(Blip); }
+        if (Input.WasPressed(Button.B)) { Sfx.Stop(); }
+        if (Input.WasPressed(Button.Start)) { Music.Stop(); }
+        if (Input.WasPressed(Button.Select)) { Music.Play(Theme); }
+    }
+
+    void Draw() { Sprite.Draw(Hero, 72, 64, 0); }
+}
+
+void Main()
+{
+    AudioGame game;
+    Game.Run(ref game);
+}

@@ -1,0 +1,49 @@
+import RetroSharp.Portable2D;
+
+static class Level
+{
+    const i16 MaxCameraX = 128;
+}
+
+void Main()
+{
+    Video.Init();
+    Scene.Load("assets/maps/animated.tmj");
+
+    i16 cameraX = 0;
+    u8 direction = 1;
+    bool animationsEnabled = true;
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        if (Input.WasPressed(Button.Select))
+        {
+            animationsEnabled = !animationsEnabled;
+            BackgroundAnimation.SetEnabled(animationsEnabled);
+        }
+
+        Camera.Apply();
+        Camera.SetPosition(cameraX, 0);
+
+        if (direction == 1)
+        {
+            if (cameraX < Level.MaxCameraX)
+            {
+                cameraX++;
+            }
+            else
+            {
+                direction = 0;
+            }
+        }
+        else if (cameraX > 0)
+        {
+            cameraX--;
+        }
+        else
+        {
+            direction = 1;
+        }
+    }
+}

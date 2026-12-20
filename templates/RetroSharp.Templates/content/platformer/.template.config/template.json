@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "RetroSharp contributors",
+  "classifications": ["Game", "Retro", "Game Boy", "NES", "Platformer"],
+  "identity": "RetroSharp.Templates.Platformer",
+  "name": "RetroSharp platformer",
+  "description": "Variable jump, animation, enemies, and managed scene scrolling.",
+  "shortName": "retrosharp-platformer",
+  "sourceName": "RetroSharpPlatformer",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "RetroSharp",
+    "type": "project"
+  }
+}

@@ -1,0 +1,201 @@
+{
+  "date": "2026-09-14",
+  "observers": {
+    "gb": "SameBoy DMG",
+    "nes": "AprNes"
+  },
+  "cases": {
+    "gb": {
+      "frames": 928,
+      "checkpoints": [
+        {
+          "frame": 150,
+          "playerBytes": "48 00 F1 00 00 00 00 01",
+          "scrollY": "0xA9",
+          "cycles": 10533600
+        },
+        {
+          "frame": 240,
+          "playerBytes": "90 00 F1 00 00 00 00 01",
+          "scrollY": "0xA9",
+          "cycles": 16853760
+        },
+        {
+          "frame": 278,
+          "playerBytes": "A7 00 B1 00 DF 0C 00 00",
+          "scrollY": "0x93",
+          "cycles": 19522272
+        },
+        {
+          "frame": 293,
+          "playerBytes": "B0 00 AD 00 0C 04 00 00",
+          "scrollY": "0x87",
+          "cycles": 20575632
+        },
+        {
+          "frame": 321,
+          "playerBytes": "C3 00 EC 00 45 0A 00 00",
+          "scrollY": "0x93",
+          "cycles": 22541904
+        },
+        {
+          "frame": 371,
+          "playerBytes": "E9 00 F1 00 00 00 00 01",
+          "scrollY": "0xA9",
+          "cycles": 26053104
+        },
+        {
+          "frame": 396,
+          "playerBytes": "FD 00 F1 00 00 00 00 01",
+          "scrollY": "0xA9",
+          "cycles": 27808704
+        },
+        {
+          "frame": 546,
+          "playerBytes": "73 01 F1 00 00 00 00 01",
+          "scrollY": "0xA9",
+          "cycles": 38342304
+        },
+        {
+          "frame": 606,
+          "playerBytes": "74 01 F1 00 00 00 00 01",
+          "scrollY": "0xA9",
+          "cycles": 42555744
+        },
+        {
+          "frame": 664,
+          "playerBytes": "A1 01 F1 00 00 00 00 01",
+          "scrollY": "0xA9",
+          "cycles": 46628736
+        },
+        {
+          "frame": 729,
+          "playerBytes": "A2 01 B1 00 00 00 00 01",
+          "scrollY": "0x86",
+          "cycles": 51193296
+        },
+        {
+          "frame": 749,
+          "playerBytes": "A2 01 B1 00 00 00 00 01",
+          "scrollY": "0x86",
+          "cycles": 52597776
+        },
+        {
+          "frame": 799,
+          "playerBytes": "7F 01 70 00 1C 02 00 00",
+          "scrollY": "0x48",
+          "cycles": 56108976
+        },
+        {
+          "frame": 829,
+          "playerBytes": "7E 01 71 00 00 00 00 01",
+          "scrollY": "0x48",
+          "cycles": 58215696
+        },
+        {
+          "frame": 893,
+          "playerBytes": "5A 01 32 00 21 03 00 00",
+          "scrollY": "0x08",
+          "cycles": 62710032
+        },
+        {
+          "frame": 928,
+          "playerBytes": "59 01 31 00 00 00 00 01",
+          "scrollY": "0x08",
+          "cycles": 65167872
+        }
+      ],
+      "ascentVideoTrace": {
+        "frames": 179,
+        "events": 22141,
+        "unsafe": 0,
+        "truncated": false
+      }
+    },
+    "nes": {
+      "frames": 778,
+      "checkpoints": [
+        {
+          "frame": 150,
+          "playerBytes": "48 00 F1 00 00 00 00 01",
+          "ppuTemporaryAddress": "0x0140",
+          "cycles": 4464577
+        },
+        {
+          "frame": 240,
+          "playerBytes": "A2 00 F1 00 00 00 00 01",
+          "ppuTemporaryAddress": "0x0144",
+          "cycles": 7144820
+        },
+        {
+          "frame": 278,
+          "playerBytes": "C8 00 B4 00 26 09 00 00",
+          "ppuTemporaryAddress": "0x0148",
+          "cycles": 8276479
+        },
+        {
+          "frame": 293,
+          "playerBytes": "D7 00 F0 00 45 03 00 00",
+          "ppuTemporaryAddress": "0x014A",
+          "cycles": 8723186
+        },
+        {
+          "frame": 488,
+          "playerBytes": "9A 01 F1 00 00 00 00 01",
+          "ppuTemporaryAddress": "0x0540",
+          "cycles": 14530386
+        },
+        {
+          "frame": 548,
+          "playerBytes": "9A 01 F1 00 00 00 00 01",
+          "ppuTemporaryAddress": "0x0540",
+          "cycles": 16317214
+        },
+        {
+          "frame": 613,
+          "playerBytes": "9A 01 B1 00 00 00 00 01",
+          "ppuTemporaryAddress": "0x0540",
+          "cycles": 18252946
+        },
+        {
+          "frame": 633,
+          "playerBytes": "9A 01 B1 00 00 00 00 01",
+          "ppuTemporaryAddress": "0x0540",
+          "cycles": 18848557
+        },
+        {
+          "frame": 673,
+          "playerBytes": "77 01 71 00 00 00 00 01",
+          "ppuTemporaryAddress": "0x64A0",
+          "cycles": 20039778
+        },
+        {
+          "frame": 703,
+          "playerBytes": "77 01 71 00 00 00 00 01",
+          "ppuTemporaryAddress": "0x64A0",
+          "cycles": 20933192
+        },
+        {
+          "frame": 743,
+          "playerBytes": "4F 01 31 00 00 00 00 01",
+          "ppuTemporaryAddress": "0x0400",
+          "cycles": 22124413
+        },
+        {
+          "frame": 778,
+          "playerBytes": "4F 01 31 00 00 00 00 01",
+          "ppuTemporaryAddress": "0x0400",
+          "cycles": 23166729
+        }
+      ],
+      "ascentVideoTrace": {
+        "frames": 145,
+        "observed": 435,
+        "unsafe": 0,
+        "truncated": false,
+        "minLine": 242,
+        "maxLine": 243
+      }
+    }
+  }
+}

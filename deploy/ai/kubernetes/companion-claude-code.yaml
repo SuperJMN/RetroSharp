@@ -1,0 +1,58 @@
+# The brain of one console on your Claude subscription: the runner with Claude Code (docs/AIKubernetes.md,
+# docs/AIRunner.md "Your subscription"). One file per console: name the console in metadata.name, the console labels and --mcp.
+# The token `claude setup-token` prints is in the Secret retrosharp-ai-claude-code, the user's in retrosharp-ai-users.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: retrosharp-ai-companion-handheld
+  namespace: retrosharp-ai
+  labels:
+    app: retrosharp-ai-companion
+spec:
+  replicas: 1
+  # One companion per console: two at once would both answer the player.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: retrosharp-ai-companion
+      console: handheld
+  template:
+    metadata:
+      labels:
+        app: retrosharp-ai-companion
+        console: handheld
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      # The image deploy/ai/build.sh builds, from the registry of build.yaml: latest is pulled again at each restart.
+      imagePullSecrets:
+        - name: retrosharp-ai-registry
+      containers:
+        - name: runner
+          image: localhost:30500/retrosharp-ai:latest
+          command:
+            - retrosharp-ai-runner
+            - --mcp
+            - http://retrosharp-ai:8080/consoles/handheld/mcp?role=CompanionActions
+            - --token-file
+            - /etc/retrosharp-ai/owner.token
+            - --provider
+            - claude-code
+          env:
+            - name: CLAUDE_CODE_OAUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: retrosharp-ai-claude-code
+                  key: oauth-token
+          volumeMounts:
+            - name: token
+              mountPath: /etc/retrosharp-ai
+              readOnly: true
+      volumes:
+        - name: token
+          secret:
+            secretName: retrosharp-ai-users
+            items:
+              - key: owner.token
+                path: owner.token

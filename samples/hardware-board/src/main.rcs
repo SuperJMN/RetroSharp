@@ -1,0 +1,8 @@
+void Main()
+{
+    Board.Draw();
+    while (true)
+    {
+        Board.Tick();
+    }
+}

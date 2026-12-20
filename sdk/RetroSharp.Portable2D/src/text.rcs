@@ -1,0 +1,179 @@
+// Text on the background, in the glyphs of a font.
+class Text
+{
+    // Writes text with font's glyphs from column x of row y of the screen, 8x8 cells counted from its top-left corner,
+    // one cell a character: Text.Print(Ui, 4, 7, "HELLO"), with numbers, Text.Print(Ui, 4, 9, $"STAGE {stage}"), or
+    // with a dynamic ASCII byte array (u8 row[N]), Text.Print(Ui, 1, 14, $"{row0}"), in a program without a scene. A
+    // number takes the cells of its widest form, from its proven value range when tighter than its type (or 3 digits
+    // for a u8, 4 for an i8, 5 for a u16 and 6 for an i16), or its alignment or padding when wider, and blanks those
+    // its value does not fill. A u8[N] prints all N bytes in order, clamping 0, out-of-range, and unmapped bytes to
+    // blank, and loads all declared ASCII glyphs of the font. In setup, at the top level of Main or Start with constant
+    // coordinates, constant text is drawn with the screen; anywhere else, and text with numbers or dynamic buffers,
+    // shows at the next frame boundaries, at most a vertical blank's writes a frame, while the game goes on: print a
+    // number or buffer when it changes, not on every frame. A coordinate that is not a constant keeps every cell the
+    // text may reach, and the build warns with their bytes; its text has at most 255 characters. Only the glyphs the
+    // program's texts use load, and the digits and signs its numbers can show (or all declared ASCII glyphs of a font
+    // used with a u8[N]). A character the font lacks is a compile error in constant text, but a space the font lacks
+    // draws the blank background; cells past the screen's edge do not show, and the build warns.
+    static [resource("RetroSharp.Portable2D.TextPrint")] void Print(i16 font, i16 x, i16 y, [text_sink_args("font", "x", "y")] TextLine text)
+    {
+    }
+}
+
+// The text of a Text.Print, written part by part where the print is called (#3235): the call that passes the text keeps
+// its start and each part, which a print in that call prints (#3404). A number's digits are worked out here, by
+// subtracting powers of ten (or of sixteen), and each cell of its widest form gets its glyph: a blank, '-', a padding zero
+// or a digit.
+[text_sink] class TextLine
+{
+    // The number's own digits, most significant first, as 0 to 15.
+    u8 shown[5];
+    // How many digits shown holds.
+    u8 count;
+    // The blanks before the number that a positive width leaves.
+    u8 pad;
+    // 1 when a '-' comes first, else 0.
+    u8 sign;
+    // The padding zeros after the sign.
+    u8 zeros;
+    // What is left of the value while Layout takes its digits.
+    u16 rest;
+
+    // Starts the print of font from column x of row y.
+    void Begin(i16 font, i16 x, i16 y) { TextLine.__rs_begin(font, x, y); }
+
+    // The print's next cells: constant text.
+    void Text(string text) { TextLine.__rs_cells(text); }
+
+    // The print's next cell: an icon, a hole of the text whose value is a declared icon (#3376).
+    void Value(IconAsset icon) { TextLine.__rs_icon(icon); }
+
+    // The print's next N cells: ASCII characters from a fixed u8[N] array (#4211, #4223).
+    void Value<const N>(u8 text[N])
+    {
+        TextLine.__rs_number(N, 0, false);
+        for (u8 cell = 0; cell < N; cell += 1)
+        {
+            TextLine.__rs_digit(cell, text[cell]);
+        }
+    }
+
+    // The print's next width cells: value in radix, aligned to alignment with at least digits digits.
+    void Unsigned(u16 value, i8 alignment, u8 digits, u8 radix, u8 width)
+    {
+        TextLine.__rs_number(width, radix, false);
+        Layout(value, 0, alignment, digits, radix);
+        for (u8 cell = 0; cell < width; cell += 1)
+        {
+            TextLine.__rs_digit(cell, Code(cell));
+        }
+    }
+
+    // The print's next width cells: value in decimal, '-' first when negative, aligned to alignment with at least digits
+    // digits.
+    void Signed(i16 value, i8 alignment, u8 digits, u8 width)
+    {
+        TextLine.__rs_number(width, 10, true);
+        u8 negative = value < 0 ? 1 : 0;
+        Layout(negative == 1 ? (u16)0 - (u16)value : (u16)value, negative, alignment, digits, 10);
+        for (u8 cell = 0; cell < width; cell += 1)
+        {
+            TextLine.__rs_digit(cell, Code(cell));
+        }
+    }
+
+    // The digits of value in radix, and the cells before and between them.
+    void Layout(u16 value, u8 negative, i8 alignment, u8 digits, u8 radix)
+    {
+        count = 0;
+        rest = value;
+        if (radix == 16)
+        {
+            Place(4096);
+            Place(256);
+            Place(16);
+        }
+        else
+        {
+            Place(10000);
+            Place(1000);
+            Place(100);
+            Place(10);
+        }
+
+        shown[count] = (u8)rest;
+        count += 1;
+        sign = negative;
+        zeros = digits > count ? digits - count : 0;
+        u8 length = sign + zeros + count;
+        pad = alignment > 0 && (u8)alignment > length ? (u8)alignment - length : 0;
+    }
+
+    // The digit of power in rest, by subtraction, after the first that is not 0.
+    void Place(u16 power)
+    {
+        u8 digit = 0;
+        while (rest >= power)
+        {
+            rest -= power;
+            digit += 1;
+        }
+
+        if (digit != 0 || count != 0)
+        {
+            shown[count] = digit;
+            count += 1;
+        }
+    }
+
+    // The glyph of cell: 0 to 15 a digit, 16 '-', 17 a blank.
+    u8 Code(u8 cell)
+    {
+        u8 code = 17;
+        u8 at = cell - pad;
+        if (cell < pad)
+        {
+            code = 17;
+        }
+        else if (at < sign)
+        {
+            code = 16;
+        }
+        else if (at - sign < zeros)
+        {
+            code = 0;
+        }
+        else if (at - sign - zeros < count)
+        {
+            code = shown[at - sign - zeros];
+        }
+
+        return code;
+    }
+
+    // Starts a print of font from column x of row y.
+    static [resource("RetroSharp.Portable2D.TextBegin")] void __rs_begin(i16 font, i16 x, i16 y)
+    {
+    }
+
+    // Constant text, the print's next cells.
+    static [resource("RetroSharp.Portable2D.TextCells")] void __rs_cells(string text)
+    {
+    }
+
+    // A dynamic cell run, the print's next width cells: numeric digits in radix (10 or 16, showing '-' when signed),
+    // or font ASCII characters when radix is 0.
+    static [resource("RetroSharp.Portable2D.TextNumber")] void __rs_number(u8 width, u8 radix, bool signed)
+    {
+    }
+
+    // An icon, the print's next cell.
+    static [resource("RetroSharp.Portable2D.TextIcon")] void __rs_icon(IconAsset icon)
+    {
+    }
+
+    // Writes code's glyph (numeric code 0..17, or ASCII byte when the run's radix is 0) in cell cell of the run before it.
+    static [resource("RetroSharp.Portable2D.TextDigit")] void __rs_digit(u8 cell, u8 code)
+    {
+    }
+}

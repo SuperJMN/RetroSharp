@@ -1,0 +1,20 @@
+{
+  "type": "map",
+  "orientation": "orthogonal",
+  "infinite": false,
+  "width": 10,
+  "height": 1,
+  "tilewidth": 8,
+  "tileheight": 8,
+  "properties": [ { "name": "retrosharpStreamY", "type": "int", "value": 0 } ],
+  "tilesets": [ { "firstgid": 1, "source": "home.tsj" } ],
+  "layers": [
+    {
+      "type": "tilelayer",
+      "name": "scene",
+      "width": 10,
+      "height": 1,
+      "data": [1,2,3,4,5,6,7,8,9,10]
+    }
+  ]
+}

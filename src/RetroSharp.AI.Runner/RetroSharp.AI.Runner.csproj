@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackAsTool>true</PackAsTool>
+    <IsPackable Condition="'$(BuildingSolutionFile)' == 'true'">false</IsPackable>
+    <ToolCommandName>retrosharp-ai-runner</ToolCommandName>
+    <PackageId>RetroSharp.AI.Runner</PackageId>
+    <Authors>SuperJMN</Authors>
+    <Description>The automatic companion of a RetroSharp.AI game: an LLM that plays a console through MCP, on a local retrosharp-ai-mcp it starts or on the RetroSharp.AI service</Description>
+    <PackageTags>retrosharp;8bit;gameboy;nes;mastersystem;gamegear;retro;ai;llm;runner</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

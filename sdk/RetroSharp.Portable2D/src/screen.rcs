@@ -1,0 +1,610 @@
+// A visual effect, for the whole screen with Screen.Play or for one sprite with the effect: argument of
+// Sprite.Draw. Blink and Glow are sprite effects: written in Screen.Play they fail the build, and a value
+// computed at run time that is one of them acts as None. FadeOut and FadeIn are screen effects: a constant
+// one in Sprite.Draw fails the build, and one computed at run time draws the sprite as None.
+enum Effect
+{
+    // No effect: Screen.Play(Effect.None, ...) ends the running effect and shows the game's colors.
+    None,
+    // A sprite effect (4 frames shown, 4 hidden); not a screen effect.
+    Blink,
+    // The screen shows white for the effect's frames, then the game's colors come back. A sprite is
+    // shown white, in colors no other draw uses (a sprite palette on the Game Boy and the NES, sprite
+    // palette entries on the Master System and the Game Gear), and drawn as Blink where none is left.
+    Flash,
+    // A sprite effect: the sprite's colors lighten and darken again, in colors no other draw uses, as
+    // Flash, and it is drawn as Blink where none is left; not a screen effect.
+    Glow,
+    // The screen darkens to black over the effect's frames and stays black, scene changes included,
+    // until another effect.
+    FadeOut,
+    // The screen starts black and returns to the game's colors over the effect's frames.
+    FadeIn
+}
+
+// Target intrinsic: the byte of the machine's palette that entry shows from the next frame boundary. On the Game Boy
+// entries 0, 1 and 2 are BGP, OBP0 and OBP1. Games do not call it.
+[intrinsic("vblank_palette_read")]
+extern u8 portable2d_palette_read(u8 entry);
+// Target intrinsic: entry of the machine's palette shows color from the next frame boundary. Games do not call it.
+[intrinsic("vblank_palette_write")]
+extern void portable2d_palette_write(u8 entry, u8 color);
+// Portable2D operation: on the Master System and the Game Gear, once a scene's activation is done, the bytes of CRAM it
+// wrote, from the first. Games do not call it.
+[intrinsic("RetroSharp.Portable2D.WorldActivatedColors")]
+extern u8 portable2d_world_activated_colors();
+// Portable2D operation: on the NES, whether a scene's activation prepared its commit, which waits for
+// portable2d_world_commit; games do not call it.
+[intrinsic("RetroSharp.Portable2D.WorldPrepared")]
+extern bool portable2d_world_prepared();
+// Portable2D operation: on the NES, the prepared scene shows from the next frame boundary, in the colors written since
+// it was prepared; games do not call it.
+[intrinsic("RetroSharp.Portable2D.WorldCommit")]
+extern void portable2d_world_commit();
+
+// The screen effect's state, which Screen.Play and portable2d_screen_step keep; games do not name it.
+static class __rs_screen
+{
+    // The effect playing, None once its last frame is reached.
+    static Effect effect;
+    // The frames the effect has left.
+    static u8 remaining;
+    // The frames the effect lasts in all.
+    static u8 duration;
+    // The fade's accumulator: the levels to black it has added and not yet taken.
+    static u8 accumulator;
+    // The level the screen shows from the next frame boundary.
+    static u8 level;
+    // The level of white, which Screen.Play's Flash shows.
+    const u8 White = 0x80;
+
+    // The game's colors, one byte of each of the machine's palette entries (vblank_palette_write's), which the screen
+    // shows darkened by level: on the Game Boy BGP, OBP0 and OBP1, and on the NES its 32 palette bytes, as the scene
+    // loaded them, but the sprite effects' palette, which they write (Write); on the Master System and the Game Gear
+    // every byte of CRAM, as the scene loaded it, the sprite effects' entries included, which show lightened by
+    // lightened (Lighten).
+    static u8 colors[__rs_screen_colors];
+    // The colors a Glow lightens: those of the sprite palette of the draws that can glow, as the scene loaded them, which
+    // may be the sprite effects' own palette; on the Game Boy the first holds the palette, on the NES each of its three
+    // colors.
+    static u8 glow[3];
+    // The level the sprite effects' entries show lightened by on the Master System and the Game Gear (Lighten).
+    static u8 lightened;
+    // Whether colors and glow hold the scene's (Load): a program of its own loop that never calls Video.Init takes
+    // them at its first sprite effect (Write, Lighten).
+    static bool taken;
+    // Whether level or colors changed since the palette was last written at level (Repaint).
+    static bool stale;
+
+    // The screen shows level from the next frame boundary, written once by the frame wait (Repaint) however many
+    // times a frame asks; games do not call it.
+    static void Show(u8 level)
+    {
+        __rs_screen.level = level;
+        __rs_screen.stale = true;
+    }
+
+    // The frame wait's work, after the sprite effects' step: writes the palette at the screen's level (Paint) when a
+    // Show asked for it since the last; games do not call it.
+    static void Repaint()
+    {
+        if (__rs_screen.stale)
+        {
+            __rs_screen.stale = false;
+            __rs_screen.Paint();
+        }
+    }
+
+    // The Game Boy writes the game's colors at the screen's level; games do not call it.
+    static [target("gb")] void Paint() { __rs_screen.ShowColors(__rs_screen.level); }
+
+    // The NES writes the game's colors at the screen's level.
+    static [target("nes")] void Paint() { __rs_screen.ShowColors(__rs_screen.level); }
+
+    // The Master System writes the game's colors at the screen's level, the sprite effects' entries lightened.
+    static [target("sms")] void Paint()
+    {
+        __rs_screen.ShowColors(__rs_screen.level);
+        __rs_screen.ShowLightened();
+    }
+
+    // The Game Gear writes the game's colors at the screen's level, the sprite effects' entries lightened.
+    static [target("gg")] void Paint()
+    {
+        __rs_screen.ShowColors(__rs_screen.level);
+        __rs_screen.ShowLightened();
+    }
+
+    // Every byte of the palette shows the game's color at level from the next frame boundary; games do not call it.
+    static [target("gb")] void ShowColors(u8 level) { __rs_screen.ShowEach(level); }
+
+    // The NES writes each byte (ShowEach).
+    static [target("nes")] void ShowColors(u8 level) { __rs_screen.ShowEach(level); }
+
+    // ShowColors' work, a byte at a time; games do not call it.
+    static void ShowEach(u8 level)
+    {
+        for (u8 entry in 0..__rs_screen_colors)
+        {
+            __rs_screen.WriteEntry(entry, level);
+        }
+    }
+
+    // The entry shows the game's color at level from the next frame boundary, the color itself in a program that plays
+    // no screen effect; games do not call it.
+    static void WriteEntry(u8 entry, u8 level)
+    {
+        u8 color = __rs_screen.colors[entry];
+        if (__rs_screen_effects != 0) { color = __rs_screen.Darken(color, level); }
+        portable2d_palette_write(entry, color);
+    }
+
+    // The Master System darkens each byte with one look in Darker, its row worked out once.
+    static [target("sms")] void ShowColors(u8 level)
+    {
+        if (level == __rs_screen.White)
+        {
+            __rs_screen.ShowWhite();
+            return;
+        }
+
+        u8 row = level << 6;
+        u8 entry = 0;
+        while (entry < (u8)__rs_screen_colors)
+        {
+            portable2d_palette_write(entry, __rs_screen.Darker[row | (__rs_screen.colors[entry] & 63)]);
+            entry += 1;
+        }
+    }
+
+    // The Game Gear darkens each color's red and green byte with a look in Less and one in More, and its blue byte
+    // with one in Less, Less's row worked out once.
+    static [target("gg")] void ShowColors(u8 level)
+    {
+        if (level == __rs_screen.White)
+        {
+            __rs_screen.ShowWhite();
+            return;
+        }
+
+        u8 row = level << 4;
+        u8 entry = 0;
+        while (entry < (u8)__rs_screen_colors)
+        {
+            u8 color = __rs_screen.colors[entry];
+            portable2d_palette_write(entry, __rs_screen.Less[row | (color & 15)] | __rs_screen.More[(color & 0xF0) | level]);
+            entry += 1;
+            portable2d_palette_write(entry, __rs_screen.Less[row | (__rs_screen.colors[entry] & 15)]);
+            entry += 1;
+        }
+    }
+
+    // Every byte of the palette shows white from the next frame boundary; games do not call it.
+    static void ShowWhite()
+    {
+        u8 entry = 0;
+        while (entry < (u8)__rs_screen_colors)
+        {
+            portable2d_palette_write(entry, 0xFF);
+            entry += 1;
+        }
+    }
+
+    // The entry's colors become color, which the screen shows at its level from the next frame boundary: written at
+    // once, unless the frame wait repaints the palette; games do not call it.
+    static void Write(u8 entry, u8 color)
+    {
+        if (!__rs_screen.taken) { __rs_screen.Load(); }
+        if (__rs_screen.colors[entry] == color) { return; }
+        __rs_screen.colors[entry] = color;
+        if (!__rs_screen.stale) { __rs_screen.WriteEntry(entry, __rs_screen.level); }
+    }
+
+    // The sprite effects' entries show their game's colors lightened by level (0 to 2, and 3 for white) from the next
+    // frame boundary, at the screen's level; games do not call it.
+    static void Lighten(u8 level)
+    {
+        if (!__rs_screen.taken) { __rs_screen.Load(); }
+        if (level == __rs_screen.lightened) { return; }
+        __rs_screen.lightened = level;
+        if (!__rs_screen.stale) { __rs_screen.WriteLightened(); }
+    }
+
+    // The sprite effects' entries, once they show lightened, after Show wrote their game's colors; games do not call it.
+    static void ShowLightened()
+    {
+        if (__rs_sprite_palette_effects != 0)
+        {
+            if (__rs_screen.lightened != 0) { __rs_screen.WriteLightened(); }
+        }
+    }
+
+    // Each byte of the sprite effects' entries (the sprite palette's 16 entries after the background's) shows its game's
+    // color lightened by lightened, each component a third of its range nearer white a level, at the screen's level;
+    // games do not call it.
+    static void WriteLightened()
+    {
+        i16 entries = portable2d_sprite_effect_entries();
+        __rs_screen.LightenEntries((u8)(entries >> 8), (u8)__rs_screen_colors);
+        __rs_screen.LightenEntries((u8)entries, (u8)(__rs_screen_colors * 3 / 4));
+    }
+
+    // WriteLightened's work for 8 entries of the sprite palette, bit 7 of bits the highest, whose bytes end before byte
+    // end: from the highest down, so it stops past the lowest whose bit is set; games do not call it.
+    static void LightenEntries(u8 bits, u8 end)
+    {
+        u8 bytes = (u8)(__rs_screen_colors / 32);
+        u8 steps = (u8)(__rs_screen.lightened * (__rs_screen_levels / 3));
+        u8 level = __rs_screen.level;
+        u8 at = end;
+        while (bits != 0)
+        {
+            at -= bytes;
+            if ((bits & 0x80) != 0)
+            {
+                u8 each = at;
+                while (each != at + bytes)
+                {
+                    u8 color = ~__rs_screen.Darken(~__rs_screen.colors[each], steps);
+                    if (level != 0) { color = __rs_screen.Darken(color, level); }
+                    portable2d_palette_write(each, color);
+                    each += 1;
+                }
+            }
+
+            bits = bits << 1;
+        }
+    }
+
+    // color, a Game Boy palette of four 2-bit shades, at level: white at White, else each shade darkened by level, up to
+    // the darkest, 3. A step darkens every shade (high bit h, low bit l) at once: it becomes h | l, h | ~l.
+    static [target("gb")] u8 Darken(u8 color, u8 level)
+    {
+        if (level == __rs_screen.White) { return 0; }
+        while (level != 0)
+        {
+            color = ((color | (color << 1)) & 0xAA) | (((color >> 1) | ~color) & 0x55);
+            level -= 1;
+        }
+
+        return color;
+    }
+
+    // color, a NES palette byte (a luminance row in its high nibble, a hue in its low one), at level: white ($30) at
+    // White, else level rows darker, black ($0F) past the darkest row; $0D, which some televisions take for a sync
+    // pulse, shows as black too.
+    static [target("nes")] u8 Darken(u8 color, u8 level)
+    {
+        if (level == __rs_screen.White) { return 0x30; }
+        u8 rows = level << 4;
+        if (color < rows) { return 0x0F; }
+        color -= rows;
+        if (color == 0x0D) { return 0x0F; }
+        return color;
+    }
+
+    // color, a NES palette byte, steps luminance rows lighter: white ($30) past the lightest row; a black or a grey of
+    // hues $0D to $0F lightens from the grey of row 0, $00, which it reaches at the first step.
+    static [target("nes")] u8 Lighter(u8 color, u8 steps)
+    {
+        if (steps == 0) { return color; }
+        u8 hue = color & 15;
+        u8 row = (color >> 4) + steps;
+        if (hue >= 13)
+        {
+            hue = 0;
+            row = steps - 1;
+        }
+
+        if (row > 3) { return 0x30; }
+        return (row << 4) | hue;
+    }
+
+    // color, a Master System CRAM byte of three 2-bit components (%00BBGGRR), at level: white at White, else each
+    // component less level, down to 0 (Darker).
+    static [target("sms")] u8 Darken(u8 color, u8 level)
+    {
+        if (level == __rs_screen.White) { return 0xFF; }
+        return __rs_screen.Darker[(level << 6) | (color & 63)];
+    }
+
+    // color, one of a Game Gear color's two CRAM bytes (%GGGGRRRR, then %0000BBBB), at level: white at White, else each
+    // 4-bit component less level, down to 0 (Less, More).
+    static [target("gg")] u8 Darken(u8 color, u8 level)
+    {
+        if (level == __rs_screen.White) { return 0xFF; }
+        return __rs_screen.Less[(level << 4) | (color & 15)] | __rs_screen.More[(color & 0xF0) | level];
+    }
+
+    // The Master System's darkened colors, 64 a level from 0 to 3: color c at level l is entry l * 64 + c, each of its
+    // three components less l, down to 0; a table, as working each component out would take a fade's frame.
+    const u8 Darker[] = [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+        32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+        48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63,
+        0, 0, 1, 2, 0, 0, 1, 2, 4, 4, 5, 6, 8, 8, 9, 10,
+        0, 0, 1, 2, 0, 0, 1, 2, 4, 4, 5, 6, 8, 8, 9, 10,
+        16, 16, 17, 18, 16, 16, 17, 18, 20, 20, 21, 22, 24, 24, 25, 26,
+        32, 32, 33, 34, 32, 32, 33, 34, 36, 36, 37, 38, 40, 40, 41, 42,
+        0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 4, 4, 5,
+        0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 4, 4, 5,
+        0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 4, 4, 5,
+        16, 16, 16, 17, 16, 16, 16, 17, 16, 16, 16, 17, 20, 20, 20, 21,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    // A Game Gear component less a level, 16 a level from 0 to 15: component n at level l is entry l * 16 + n, n - l,
+    // down to 0.
+    const u8 Less[] = [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+        0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+        0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+        0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+        0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+        0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    // A Game Gear high component less a level, 16 a component from 0 to 15: the high nibble n at level l is entry n * 16
+    // + l, (n - l) * 16, down to 0, so a byte's high component takes no shift.
+    const u8 More[] = [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        32, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        48, 32, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        64, 48, 32, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        80, 64, 48, 32, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        96, 80, 64, 48, 32, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        112, 96, 80, 64, 48, 32, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        128, 112, 96, 80, 64, 48, 32, 16, 0, 0, 0, 0, 0, 0, 0, 0,
+        144, 128, 112, 96, 80, 64, 48, 32, 16, 0, 0, 0, 0, 0, 0, 0,
+        160, 144, 128, 112, 96, 80, 64, 48, 32, 16, 0, 0, 0, 0, 0, 0,
+        176, 160, 144, 128, 112, 96, 80, 64, 48, 32, 16, 0, 0, 0, 0, 0,
+        192, 176, 160, 144, 128, 112, 96, 80, 64, 48, 32, 16, 0, 0, 0, 0,
+        208, 192, 176, 160, 144, 128, 112, 96, 80, 64, 48, 32, 16, 0, 0, 0,
+        224, 208, 192, 176, 160, 144, 128, 112, 96, 80, 64, 48, 32, 16, 0, 0,
+        240, 224, 208, 192, 176, 160, 144, 128, 112, 96, 80, 64, 48, 32, 16, 0];
+
+    // Takes the colors of the scene just loaded, which a frame boundary has not shown yet, as the game's (at boot, or
+    // at the first sprite effect of a program that never calls Video.Init, and after each scene's activation), and the
+    // colors a Glow lightens, and shows them at the screen's level, so a faded screen stays black; no sprite shows the
+    // sprite effects' palette before their step writes it. Only a program that plays a screen effect or shows sprite
+    // effects in a palette of their own does; games do not call it.
+    static [target("gb")] void Load()
+    {
+        __rs_screen.LoadColors(__rs_screen_colors);
+        if (__rs_sprite_palette_effects != 0)
+        {
+            if (portable2d_sprite_effect_palette())
+            {
+                __rs_screen.glow[0] = __rs_screen.colors[portable2d_sprite_effect_base_entry()];
+            }
+        }
+    }
+
+    // The NES takes the colors (LoadColors) and the three a Glow lightens.
+    static [target("nes")] void Load()
+    {
+        __rs_screen.LoadColors(__rs_screen_colors);
+        if (__rs_sprite_palette_effects != 0)
+        {
+            if (portable2d_sprite_effect_palette())
+            {
+                u8 glow = portable2d_sprite_effect_base_entry();
+                for (u8 each in 0..3) { __rs_screen.glow[each] = __rs_screen.colors[glow + each]; }
+            }
+        }
+    }
+
+    // The Master System takes the colors (LoadColors).
+    static [target("sms")] void Load() { __rs_screen.LoadColors(__rs_screen_colors); }
+
+    // The Game Gear takes the colors (LoadColors).
+    static [target("gg")] void Load() { __rs_screen.LoadColors(__rs_screen_colors); }
+
+    // Takes the first bytes of the palette as the game's colors, the rest keeping theirs, and writes them at the screen's
+    // level at once (Load), not at the next frame wait: a scene's activation may show the scene before it, as a camera
+    // that stopped following does. Games do not call it.
+    static void LoadColors(u8 bytes)
+    {
+        if (__rs_screen_effects != 0 || __rs_sprite_palette_effects != 0 && portable2d_sprite_effect_palette())
+        {
+            for (u8 entry in 0..bytes)
+            {
+                __rs_screen.colors[entry] = portable2d_palette_read(entry);
+            }
+
+            __rs_screen.taken = true;
+            __rs_screen.stale = false;
+            __rs_screen.Paint();
+        }
+    }
+
+    // Takes the colors of the scene (Load) once its activation is done, and answers done, which Scene.AdvanceActivation
+    // passes on: a call that keeps no value of its own, so it costs nothing where it takes no colors. Games do not call
+    // it.
+    static [target("gb")] bool Activated(bool done)
+    {
+        if (__rs_screen_effects != 0 || __rs_sprite_palette_effects != 0)
+        {
+            if (done) { __rs_screen.Load(); }
+        }
+
+        return done;
+    }
+
+    // The NES prepares a scene's commit before its frame boundary shows the scene (portable2d_world_prepared): it takes
+    // the colors then, so the commit shows them at the screen's level and a faded screen stays black, and asks for the
+    // commit, which every activation needs.
+    static [target("nes")] bool Activated(bool done)
+    {
+        if (portable2d_world_prepared())
+        {
+            __rs_screen.Load();
+            portable2d_world_commit();
+        }
+
+        return done;
+    }
+
+    // The Master System takes the colors the scene wrote (TakeWritten).
+    static [target("sms")] bool Activated(bool done) { return __rs_screen.TakeWritten(done); }
+
+    // The Game Gear takes the colors the scene wrote (TakeWritten).
+    static [target("gg")] bool Activated(bool done) { return __rs_screen.TakeWritten(done); }
+
+    // Activated's colors on the Master System and the Game Gear: once done, the bytes of CRAM the scene's activation
+    // wrote, its colors transfer's; the rest, which a scene of fewer sprite colors leaves, keep the game's colors they
+    // had, as CRAM does. Games do not call it.
+    static bool TakeWritten(bool done)
+    {
+        if (__rs_screen_effects != 0 || __rs_sprite_palette_effects != 0)
+        {
+            if (done) { __rs_screen.LoadColors(portable2d_world_activated_colors()); }
+        }
+
+        return done;
+    }
+}
+
+// One frame of the screen effect, which Game.Run's loop makes once a frame, except while a scene loads; games do
+// not call it. The last frame shows the end level (black after FadeOut, the game's colors after FadeIn and Flash)
+// and ends the effect; each other frame of a fade adds the levels to black to the accumulator and takes a level for
+// each duration it holds, so the levels spread evenly over the frames and the last one reaches the end exactly.
+void portable2d_screen_step()
+{
+    Effect effect = __rs_screen.effect;
+    if (effect == Effect.None) { return; }
+    u8 remaining = __rs_screen.remaining - 1;
+    __rs_screen.remaining = remaining;
+    if (remaining == 0)
+    {
+        __rs_screen.effect = Effect.None;
+        if (effect == Effect.FadeOut) { __rs_screen.Show(__rs_screen_levels); } else { __rs_screen.Show(0); }
+        return;
+    }
+
+    if (effect == Effect.Flash) { return; }
+    i16 accumulator = __rs_screen.accumulator + __rs_screen_levels;
+    i16 duration = __rs_screen.duration;
+    u8 level = __rs_screen.level;
+    while (accumulator >= duration)
+    {
+        accumulator -= duration;
+        if (effect == Effect.FadeOut) { level += 1; } else { level -= 1; }
+    }
+
+    __rs_screen.accumulator = (u8)accumulator;
+    if (level != __rs_screen.level) { __rs_screen.Show(level); }
+}
+
+// Portable2D operation: what the sprite effects' palette asks of the next frame wait, as bits set since it last showed a
+// level: 1 while that level is not 0, 2 when a draw asked for Glow, 4 when a draw asked for Flash; 0 when it asks
+// nothing. Games do not call it.
+[intrinsic("RetroSharp.Portable2D.SpriteEffectAsked")]
+extern u8 portable2d_sprite_effect_asked();
+// Portable2D operation: the sprite effects' palette shows level, 0 to 2 lighten the colors that much and 3 is white, from
+// the next frame boundary, at the screen effect's level, which ends what it asked. It keeps only what the palette asks,
+// and source writes the colors (portable2d_sprite_effect_colors). Games do not call it.
+[intrinsic("RetroSharp.Portable2D.SpriteEffectShowLevel")]
+extern void portable2d_sprite_effect_show_level(u8 level);
+// Portable2D operation: on the Game Boy and the NES, the palette entry (vblank_palette_write's) of the sprite palette
+// the draws that ask for Flash or Glow use, its first color's on the NES. Games do not call it.
+[intrinsic("RetroSharp.Portable2D.SpriteEffectEntry")]
+pure extern u8 portable2d_sprite_effect_entry();
+// Portable2D operation: on the Game Boy and the NES, the palette entry of the sprite palette of the draws that can glow,
+// whose colors a Glow lightens, its first color's on the NES. Games do not call it.
+[intrinsic("RetroSharp.Portable2D.SpriteEffectBaseEntry")]
+pure extern u8 portable2d_sprite_effect_base_entry();
+// Portable2D operation: on the Master System and the Game Gear, the entries of the sprite palette the draws that ask
+// for Flash or Glow use, bit e for entry e (CRAM entry 16 + e); 0 where they draw as Blink. Games do not call it.
+[intrinsic("RetroSharp.Portable2D.SpriteEffectEntries")]
+pure extern i16 portable2d_sprite_effect_entries();
+
+// One frame of that palette, which a frame wait (Video.WaitVBlank) makes after the frame's draws when the palette asks
+// for one (portable2d_sprite_effect_asked), so a program pays for it only in the frames that draw with Flash or Glow
+// and the one after; games do not call it. A Flash drawn in the frame wins it; else a Glow lightens by 0, 1, 2 and 1
+// levels, 4 frames each; else the palette gets back its colors.
+void portable2d_sprite_effect_step()
+{
+    u8 asked = portable2d_sprite_effect_asked();
+    u8 level = 0;
+    if ((asked & 4) != 0) { level = 3; }
+    else if ((asked & 2) != 0)
+    {
+        level = (__rs_clock_Read() >> 2) & 3;
+        if (level == 3) { level = 1; }
+    }
+
+    portable2d_sprite_effect_show_level(level);
+    portable2d_sprite_effect_colors(level);
+}
+
+// The colors of the sprite effects' palette at level, written through the screen effect so they show at its level: the
+// Glow's colors lightened by level, each shade that much nearer white, all white at 3. Games do not call it.
+[target("gb")]
+void portable2d_sprite_effect_colors(u8 level)
+{
+    __rs_screen.Write(portable2d_sprite_effect_entry(), ~__rs_screen.Darken(~__rs_screen.glow[0], level));
+}
+
+// The NES writes the sprite effects' palette's three colors: the Glow's lightened by level luminance rows, white past
+// the lightest row and at 3.
+[target("nes")]
+void portable2d_sprite_effect_colors(u8 level)
+{
+    u8 entry = portable2d_sprite_effect_entry();
+    for (u8 each in 0..3)
+    {
+        u8 color = 0x30;
+        if (level != 3) { color = __rs_screen.Lighter(__rs_screen.glow[each], level); }
+        __rs_screen.Write(entry + each, color);
+    }
+}
+
+// The Master System lightens the sprite effects' entries, which only the draws that ask for Flash or Glow use.
+[target("sms")]
+void portable2d_sprite_effect_colors(u8 level) { __rs_screen.Lighten(level); }
+
+// The Game Gear lightens the sprite effects' entries, which only the draws that ask for Flash or Glow use.
+[target("gg")]
+void portable2d_sprite_effect_colors(u8 level) { __rs_screen.Lighten(level); }
+
+// Effects over the whole screen, which Game.Run plays without stopping the game: Start, Update and
+// their helpers keep running while the effect plays.
+class Screen
+{
+    // Plays effect over frames frames (1 to 255; 0 counts as 1), from the next frame, replacing the
+    // effect that is playing. FadeOut, FadeIn and Flash change the colors the screen shows, never the
+    // colors of the game's art; Effect.None, or a sprite effect computed at run time, ends the effect.
+    static void Play(Effect effect, u8 frames)
+    {
+        if (frames == 0) { frames = 1; }
+        __rs_screen.remaining = frames;
+        __rs_screen.duration = frames;
+        __rs_screen.accumulator = 0;
+        u8 level = 0;
+        if (effect == Effect.Flash) { level = __rs_screen.White; }
+        else if (effect == Effect.FadeIn) { level = __rs_screen_levels; }
+        else if (effect != Effect.FadeOut) { effect = Effect.None; }
+        __rs_screen.effect = effect;
+        __rs_screen.Show(level);
+    }
+
+    // Whether an effect is still playing: false once its last frame is reached and after Effect.None.
+    static bool IsPlaying()
+    {
+        return __rs_screen.effect != Effect.None;
+    }
+}

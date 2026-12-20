@@ -1,0 +1,400 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "name": "cave",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "tilecount": 28,
+ "columns": 28,
+ "image": "cave.png",
+ "imagewidth": 448,
+ "imageheight": 16,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cave-floor"
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "type": "doorway"
+  },
+  {
+   "id": 3,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "stone block"
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Lock"
+    },
+    {
+     "name": "notable",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    },
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    }
+   ],
+   "type": "locked door"
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Pot"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "value": "pot"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "pot"
+  },
+  {
+   "id": 6,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "type": "doorway"
+  },
+  {
+   "id": 14,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cave-door"
+    }
+   ],
+   "type": "doorway"
+  },
+  {
+   "id": 15,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "cave-door-top"
+    }
+   ],
+   "type": "doorway"
+  },
+  {
+   "id": 16,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "GloveChest"
+    },
+    {
+     "name": "notable",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    },
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    }
+   ],
+   "type": "chest"
+  },
+  {
+   "id": 17,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "glove-chest-open"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "open chest"
+  },
+  {
+   "id": 18,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Pit"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "pit"
+  },
+  {
+   "id": 19,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "bridge"
+    }
+   ],
+   "type": "bridge"
+  },
+  {
+   "id": 20,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Pit"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    },
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    }
+   ],
+   "type": "pit"
+  },
+  {
+   "id": 21,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "FloorSwitch"
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "value": "floor-switch"
+    }
+   ],
+   "type": "floor switch"
+  },
+  {
+   "id": 22,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "floor-switch-down"
+    }
+   ],
+   "type": "pressed switch"
+  },
+  {
+   "id": 23,
+   "properties": [
+    {
+     "name": "notable",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    },
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    }
+   ],
+   "type": "gate"
+  },
+  {
+   "id": 24,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "gate-open"
+    }
+   ],
+   "type": "open gate"
+  },
+  {
+   "id": 25,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "SecretPot"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "pot"
+  },
+  {
+   "id": 26,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "OrbSwitch"
+    },
+    {
+     "name": "notable",
+     "type": "bool",
+     "value": true
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    },
+    {
+     "name": "remembered",
+     "type": "bool",
+     "value": true
+    }
+   ],
+   "type": "orb switch"
+  },
+  {
+   "id": 27,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "orb-switch-hit"
+    },
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ],
+   "type": "activated switch"
+  }
+ ]
+}

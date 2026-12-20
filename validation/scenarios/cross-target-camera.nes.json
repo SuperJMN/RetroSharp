@@ -1,0 +1,58 @@
+{
+  "$schema": "functional-scenario.schema.json",
+  "id": "cross-target-camera-nes-functional",
+  "sampleId": "cross-target-camera",
+  "target": "nes",
+  "warmUpFrames": 20,
+  "observationFrames": 162,
+  "inputs": [
+    {
+      "id": "move-right",
+      "startFrame": 21,
+      "durationFrames": 80,
+      "buttons": ["right"],
+      "responseSignal": "sourceCameraX"
+    },
+    {
+      "id": "move-left",
+      "startFrame": 101,
+      "durationFrames": 81,
+      "buttons": ["left"],
+      "responseSignal": "sourceCameraX"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "returned-to-origin",
+      "frame": 182,
+      "expectedSignals": {
+        "sourceCameraX": 0,
+        "visibleCameraX": 0
+      }
+    }
+  ],
+  "expectedFeatures": {
+    "gameplayTicks": true,
+    "audioService": false,
+    "cameraLifecycle": true,
+    "background": true,
+    "spriteOam": false,
+    "bankRestoration": false,
+    "safeVideoWrites": true
+  },
+  "audio": {
+    "serviceExpectedByDefault": false,
+    "authoredSilence": []
+  },
+  "budgetEvidence": {
+    "hardwareTimingRationale": "One NTSC frame provides one complete VBlank/NMI boundary; raw nametable edge writes must finish before visible scanlines resume. Since #1566 a frame wait shows the camera's scroll with the sprites drawn for it, one frame after Camera.Apply commits it, so the background reaches the screen a frame later than the commit.",
+    "productionTraceRationale": "The exact production NROM advances the portable input/camera loop once per frame for 80 RIGHT ticks and 81 LEFT ticks while preserving both nametables."
+  },
+  "budgets": {
+    "minimumGameplayTickRatio": 0.98,
+    "maximumConsecutiveMissedGameplayTicks": 1,
+    "maximumInputToStateFrames": 1,
+    "maximumRequestToResidentFrames": 1,
+    "maximumRequestToVisibleFrames": 2
+  }
+}

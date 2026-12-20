@@ -1,0 +1,28 @@
+import RetroSharp.Portable2D;
+
+// 15 glyphs of 8x8, black with a light gray shadow on a transparent background: the digits, then L, I, N, E and S.
+FontAsset Ui = Font.Asset("assets/fonts/font.png", "0123456789LINES");
+// A face of 8x8 in the font's colors, which the HUD shows beside its count.
+IconAsset Face = Icon.Asset("assets/icons/face.png");
+
+void Main()
+{
+    Video.Init();
+    u8 count = 0;
+    u8 frames = 0;
+    // One HUD row, the screen's last (on the NES the last above row 29, which a television may crop): the face, then a
+    // count it shows from 000.
+    Hud.Print(Ui, 1, 0, $"{Face} {count:D3}");
+    while (true)
+    {
+        Video.WaitVBlank();
+        frames += 1;
+        // The count goes up every half second: the row shows its new value at the next frame boundary.
+        if (frames == 30)
+        {
+            frames = 0;
+            count += 1;
+            Hud.Print(Ui, 1, 0, $"{Face} {count:D3}");
+        }
+    }
+}

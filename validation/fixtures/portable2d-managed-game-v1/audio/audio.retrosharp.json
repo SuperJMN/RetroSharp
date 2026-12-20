@@ -1,0 +1,16 @@
+{
+  "targets": [
+    "gb",
+    "nes"
+  ],
+  "outputs": {
+    "gb": "bin/audio.gb",
+    "nes": "bin/audio.nes"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D"
+  ],
+  "sources": [
+    "main.rcs"
+  ]
+}

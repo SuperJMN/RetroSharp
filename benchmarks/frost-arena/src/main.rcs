@@ -1,0 +1,1416 @@
+MusicAsset FrostArenaTheme = Music.Asset("assets/music/stage1.vgz");
+SceneAsset Stage1 = Scene.Load("assets/maps/stage1.tmx");
+AnimationClip SnowballAppearance = Animation.Clip(0, 2, 2, 2, 2, 2, 1, 1);
+
+SpriteAsset HeroSprite = Sprite.Asset("assets/hero.png", 24, 32, 1, 16, 16, 0, 16);
+SpriteAsset SnowShotSprite = Sprite.Asset("assets/shot.png", 8, 16, 1);
+SpriteAsset EnemySprite = Sprite.Asset("assets/demon.png", 24, 32, 1);
+SpriteAsset SnowballSprite = Sprite.Asset("assets/snowball.png", 24, 24, 1);
+SpriteAsset StatusSprite = Sprite.Asset("assets/status.png", 8, 8);
+
+inline pure bool CharactersOverlapHorizontally<TSubject, TTarget>(TSubject subject, TTarget target)
+    where TSubject : IHorizontalPosition
+    where TTarget : IHorizontalPosition =>
+    subject.HorizontalPosition() < target.HorizontalPosition() + Arena.CharacterSize &&
+    subject.HorizontalPosition() + Arena.CharacterSize > target.HorizontalPosition();
+
+inline pure bool CharactersOverlapVertically<TSubject, TTarget>(TSubject subject, TTarget target)
+    where TSubject : IVerticalPosition
+    where TTarget : IVerticalPosition =>
+    subject.VerticalPosition() < target.VerticalPosition() + Arena.CharacterSize &&
+    subject.VerticalPosition() + Arena.CharacterSize > target.VerticalPosition();
+
+pure bool CharacterBoundsOverlap(
+    Pixel ax,
+    Pixel ay,
+    Pixel bx,
+    Pixel by) =>
+    ax < bx + Arena.CharacterSize &&
+    ax + Arena.CharacterSize > bx &&
+    ay < by + Arena.CharacterSize &&
+    ay + Arena.CharacterSize > by;
+
+inline pure bool ProjectedCharacterOverlaps<TSubject, TTarget>(
+    Pixel projectedX,
+    TSubject subject,
+    TTarget target)
+    where TSubject : IVerticalPosition
+    where TTarget : IPosition =>
+    projectedX < target.HorizontalPosition() + Arena.CharacterSize &&
+    projectedX + Arena.CharacterSize > target.HorizontalPosition() &&
+    CharactersOverlapVertically(subject, target);
+
+inline pure bool ShotHitsCharacter(ProjectileState shot, EnemyState character) =>
+    shot.HorizontalPosition() < character.HorizontalPosition() + Arena.CharacterSize &&
+    shot.HorizontalPosition() + Arena.ShotSize > character.HorizontalPosition() &&
+    shot.VerticalPosition() < character.VerticalPosition() + Arena.CharacterSize &&
+    shot.VerticalPosition() + Arena.ShotSize > character.VerticalPosition();
+
+
+void ResetEnemyFromSpawn(
+    ref EnemyState enemy,
+    Pixel spawnX,
+    Pixel spawnY,
+    bool facingRight,
+    u8 patrolSeed)
+{
+    enemy.x = spawnX;
+    enemy.y = spawnY;
+    enemy.facingRight = facingRight;
+    enemy.support = Surface.Grounded;
+    enemy.velocityX = 0;
+    enemy.velocityY = 0;
+    enemy.layers = 0;
+    enemy.thawTimer = 0;
+    enemy.rollTick = 0;
+    enemy.defeatSpin = 0;
+    enemy.pose = EnemyAnimation.WalkFirstFrame;
+    enemy.InitializePatrol(patrolSeed);
+}
+
+void TryLandHeroOnBall(ref HeroState hero, EnemyState enemy, u8 enemyIndex, Pixel previousBottom)
+{
+    if (enemy.IsRestingSnowball() &&
+        hero.motion.CanLandSupport(previousBottom, enemy.x, enemy.y))
+    {
+        hero.Land(enemy.y, (u8)(Surface.BallBase + enemyIndex));
+    }
+}
+
+void RefreshBallSupport(ref EnemyState enemy, Pixel screenX)
+{
+    if (enemy.IsGrounded())
+    {
+        i16 top = PixelPhysics16.SupportTop(screenX, enemy.y);
+        if (top < 0 || top != enemy.y + Arena.CharacterSize)
+        {
+            enemy.support = Surface.Airborne;
+            enemy.velocityY = 0;
+        }
+    }
+}
+
+void UpdateBallVertical(ref EnemyState enemy, bool gravityFrame, Pixel screenX,
+    ref ScratchState scratch)
+{
+    if (!enemy.IsGrounded())
+    {
+        scratch.x = enemy.y + Arena.CharacterSize;
+        scratch.y = PixelPhysics16.AdvanceY(enemy.y, enemy.velocityY);
+        enemy.y = scratch.y;
+        i16 landedTop = -1;
+        if (enemy.velocityY >= 0)
+        {
+            landedTop = PixelPhysics16.LandingTop(screenX, enemy.y, scratch.x);
+        }
+        if (landedTop >= 0)
+        {
+            enemy.y = landedTop - Arena.CharacterSize;
+            enemy.velocityY = 0;
+            enemy.support = Surface.Grounded;
+        }
+        if (!enemy.IsGrounded())
+        {
+            scratch.y = PixelPhysics16.NextGravity(
+                enemy.velocityY, gravityFrame, Motion.TerminalVelocity);
+            enemy.velocityY = (i8)scratch.y;
+        }
+    }
+}
+
+void RegisterWallBounce(ref EnemyState enemy)
+{
+    enemy.defeatSpin += 8;
+    if (enemy.defeatSpin >= 32)
+    {
+        enemy.Defeat();
+    }
+}
+
+void UpdateDefeatedEnemy(
+    ref EnemyState enemy,
+    Pixel cameraX,
+    ref ScratchState scratch)
+{
+    enemy.rollTick++;
+    if (enemy.rollTick == 8)
+    {
+        enemy.rollTick = 0;
+    }
+    if (enemy.rollTick == 0 || enemy.rollTick == 2 ||
+        enemy.rollTick == 4 || enemy.rollTick == 6)
+    {
+        i16 probeX = 0;
+        i16 probeY = 0;
+        bool bouncedFromWall = false;
+        probeX = enemy.velocityX;
+        scratch.x = enemy.x + probeX;
+        if (scratch.x < Arena.Left)
+        {
+            enemy.x = Arena.Left;
+            if (probeX <= -3)
+            {
+                enemy.velocityX = 3;
+            }
+            else if (probeX == -2)
+            {
+                enemy.velocityX = 2;
+            }
+            else
+            {
+                enemy.velocityX = 1;
+            }
+            enemy.facingRight = true;
+            enemy.defeatSpin += 8;
+            enemy.thawTimer = EnemyFlight.DampingDelaySteps;
+            bouncedFromWall = true;
+        }
+        else if (scratch.x > Arena.Right)
+        {
+            enemy.x = Arena.Right;
+            if (probeX >= 3)
+            {
+                enemy.velocityX = -3;
+            }
+            else if (probeX == 2)
+            {
+                enemy.velocityX = -2;
+            }
+            else
+            {
+                enemy.velocityX = -1;
+            }
+            enemy.facingRight = false;
+            enemy.defeatSpin += 8;
+            enemy.thawTimer = EnemyFlight.DampingDelaySteps;
+            bouncedFromWall = true;
+        }
+        else
+        {
+            enemy.x = scratch.x;
+        }
+
+        probeY = enemy.velocityY;
+        scratch.y = enemy.y + probeY;
+        if (scratch.y < 0)
+        {
+            enemy.y = 0;
+            enemy.velocityY = EnemyFlight.TopBounceVelocityY;
+        }
+        else
+        {
+            probeX = enemy.velocityX;
+            if (probeY > 0 && probeX == 0)
+            {
+                scratch.x = enemy.y + Arena.CharacterSize;
+                probeX = enemy.x - cameraX;
+                probeY = scratch.y + Arena.CharacterSize - 3;
+                probeX = Camera.AabbHitTop(
+                    probeX,
+                    probeY,
+                    Arena.CharacterSize,
+                    9,
+                    CollisionFlag.Landable);
+                if (PixelPhysics16.CrossedTop(
+                    scratch.x, scratch.y + Arena.CharacterSize, enemy.velocityY, probeX, true))
+                {
+                    enemy.y = probeX - Arena.CharacterSize;
+                    enemy.Defeat();
+                }
+            }
+
+            if (enemy.IsActive())
+            {
+                if (scratch.y > Stage.PixelHeight - Arena.CharacterSize)
+                {
+                    enemy.y = Stage.PixelHeight - Arena.CharacterSize;
+                    enemy.velocityY = EnemyFlight.BottomBounceVelocityY;
+                }
+                else
+                {
+                    enemy.y = scratch.y;
+                }
+            }
+        }
+
+        if (enemy.IsActive() && enemy.rollTick == 2)
+        {
+            if (enemy.defeatSpin >= 8 && !bouncedFromWall)
+            {
+                if (enemy.thawTimer > 0)
+                {
+                    enemy.thawTimer--;
+                }
+                else
+                {
+                    probeX = enemy.velocityX;
+                    if (probeX == EnemyFlight.LaunchVelocityX)
+                    {
+                        enemy.velocityX = 3;
+                    }
+                    else if (probeX == 3)
+                    {
+                        enemy.velocityX = 2;
+                    }
+                    else if (probeX == 2)
+                    {
+                        enemy.velocityX = 1;
+                    }
+                    else if (probeX == 1)
+                    {
+                        enemy.velocityX = 0;
+                    }
+                    else if (probeX == -EnemyFlight.LaunchVelocityX)
+                    {
+                        enemy.velocityX = -3;
+                    }
+                    else if (probeX == -3)
+                    {
+                        enemy.velocityX = -2;
+                    }
+                    else if (probeX == -2)
+                    {
+                        enemy.velocityX = -1;
+                    }
+                    else if (probeX == -1)
+                    {
+                        enemy.velocityX = 0;
+                    }
+                }
+            }
+
+            probeY = enemy.velocityY;
+            if (probeY < Motion.TerminalVelocity)
+            {
+                enemy.velocityY++;
+            }
+        }
+    }
+}
+
+void PatrolEnemy(
+    ref EnemyState enemy,
+    Pixel heroBottom,
+    Pixel cameraX,
+    ref ScratchState scratch)
+{
+    i16 probeX = 0;
+    i16 probeY = enemy.y + 4;
+    scratch.x = enemy.x;
+    scratch.y = enemy.x;
+    if (enemy.facingRight)
+    {
+        scratch.x++;
+        probeX = scratch.x - cameraX;
+        if (scratch.x > Arena.Right ||
+            Camera.AabbOverlaps(
+                probeX,
+                probeY,
+                Arena.CharacterSize,
+                8,
+                CollisionFlag.Solid))
+        {
+            enemy.thawTimer = EnemyPatrol.ObstaclePauseFrames;
+        }
+        else
+        {
+            scratch.y = scratch.x + Arena.CharacterSize - 1;
+            probeX = scratch.y - cameraX;
+            if ((scratch.y & 7) == 0)
+            {
+                probeY = enemy.y + Arena.CharacterSize - 3;
+                scratch.y = Camera.AabbHitTop(
+                    probeX,
+                    probeY,
+                    1,
+                    9,
+                    CollisionFlag.Landable);
+                if (scratch.y < 0 || scratch.y != enemy.y + Arena.CharacterSize)
+                {
+                    if (heroBottom > enemy.y + Arena.CharacterSize &&
+                        (enemy.patrolState & EnemyPatrol.VerticalActionSeedBit) != 0)
+                    {
+                        enemy.x = scratch.x;
+                        enemy.velocityX = 1;
+                    }
+                    else
+                    {
+                        enemy.facingRight = false;
+                    }
+                }
+                else
+                {
+                    enemy.x = scratch.x;
+                }
+            }
+            else
+            {
+                enemy.x = scratch.x;
+            }
+        }
+    }
+    else
+    {
+        scratch.x--;
+        probeX = scratch.x - cameraX;
+        if (scratch.x < Arena.Left ||
+            Camera.AabbOverlaps(
+                probeX,
+                probeY,
+                Arena.CharacterSize,
+                8,
+                CollisionFlag.Solid))
+        {
+            enemy.thawTimer = EnemyPatrol.ObstaclePauseFrames;
+        }
+        else
+        {
+            if ((scratch.x & 7) == 7)
+            {
+                probeY = enemy.y + Arena.CharacterSize - 3;
+                scratch.y = Camera.AabbHitTop(
+                    probeX,
+                    probeY,
+                    1,
+                    9,
+                    CollisionFlag.Landable);
+                if (scratch.y < 0 || scratch.y != enemy.y + Arena.CharacterSize)
+                {
+                    if (heroBottom > enemy.y + Arena.CharacterSize &&
+                        (enemy.patrolState & EnemyPatrol.VerticalActionSeedBit) != 0)
+                    {
+                        enemy.x = scratch.x;
+                        enemy.velocityX = -1;
+                    }
+                    else
+                    {
+                        enemy.facingRight = true;
+                    }
+                }
+                else
+                {
+                    enemy.x = scratch.x;
+                }
+            }
+            else
+            {
+                enemy.x = scratch.x;
+            }
+        }
+    }
+}
+
+void TurnEnemyFromObstacle(ref EnemyState enemy)
+{
+    enemy.velocityX = 0;
+    if (enemy.facingRight)
+    {
+        enemy.facingRight = false;
+    }
+    else
+    {
+        enemy.facingRight = true;
+    }
+}
+
+void DecideEnemyObstacleReaction(
+    ref EnemyState enemy,
+    Pixel cameraX,
+    ref ScratchState scratch)
+{
+    if (enemy.patrolState < EnemyPatrol.DecisionPhase)
+    {
+        enemy.AdvancePatrolSeedAndBeginDecision();
+    }
+    if (enemy.obstacleJumpNext)
+    {
+        enemy.obstacleJumpNext = false;
+        enemy.RearmPatrol();
+        scratch.x = enemy.x;
+        if (enemy.facingRight)
+        {
+            scratch.x += Arena.CharacterSize;
+        }
+        else
+        {
+            scratch.x -= Arena.CharacterSize;
+        }
+
+        if (scratch.x >= Arena.Left && scratch.x <= Arena.Right)
+        {
+            scratch.y = scratch.x - cameraX;
+            if (Camera.AabbOverlaps(
+                    scratch.y,
+                    enemy.y,
+                    Arena.CharacterSize,
+                    1,
+                    CollisionFlag.Solid) &&
+                !Camera.AabbOverlaps(
+                    scratch.y,
+                    enemy.y - 1,
+                    Arena.CharacterSize,
+                    1,
+                    CollisionFlag.Solid) &&
+                !Camera.AabbOverlaps(
+                    scratch.y,
+                    enemy.y - Arena.CharacterSize,
+                    Arena.CharacterSize,
+                    Arena.CharacterSize,
+                    CollisionFlag.Solid))
+            {
+                if (enemy.facingRight)
+                {
+                    enemy.velocityX = 1;
+                }
+                else
+                {
+                    enemy.velocityX = -1;
+                }
+                enemy.velocityY = EnemyPatrol.JumpVelocity;
+                enemy.support = Surface.Airborne;
+                enemy.thawTimer = EnemyPatrol.ObstacleClearanceFrames;
+            }
+            else
+            {
+                TurnEnemyFromObstacle(ref enemy);
+            }
+        }
+        else
+        {
+            TurnEnemyFromObstacle(ref enemy);
+        }
+    }
+    else
+    {
+        enemy.obstacleJumpNext = true;
+        enemy.RearmPatrol();
+        TurnEnemyFromObstacle(ref enemy);
+    }
+}
+
+void ContinueEnemyObstacleJump(
+    ref EnemyState enemy,
+    Pixel cameraX,
+    ref ScratchState scratch)
+{
+    if (enemy.IsGrounded())
+    {
+        enemy.velocityX = 0;
+        enemy.thawTimer = 0;
+    }
+    else
+    {
+        if (enemy.thawTimer > 0)
+        {
+            enemy.thawTimer--;
+        }
+        if (enemy.thawTimer == 0)
+        {
+            scratch.x = enemy.x;
+            if (enemy.velocityX > 0)
+            {
+                scratch.x++;
+                scratch.y = scratch.x - cameraX;
+                scratch.y += Arena.CharacterSize - 1;
+            }
+            else
+            {
+                scratch.x--;
+                scratch.y = scratch.x - cameraX;
+            }
+            if (scratch.x >= Arena.Left && scratch.x <= Arena.Right)
+            {
+                scratch.x = enemy.y;
+                if (!Camera.AabbOverlaps(
+                        scratch.y,
+                        scratch.x,
+                        1,
+                        1,
+                        CollisionFlag.Solid))
+                {
+                    scratch.x += Arena.CharacterSize - 1;
+                    if (!Camera.AabbOverlaps(
+                            scratch.y,
+                            scratch.x,
+                            1,
+                            1,
+                            CollisionFlag.Solid))
+                    {
+                        scratch.x = enemy.x;
+                        if (enemy.velocityX > 0)
+                        {
+                            scratch.x++;
+                        }
+                        else
+                        {
+                            scratch.x--;
+                        }
+                        enemy.x = scratch.x;
+                    }
+                }
+            }
+        }
+    }
+}
+
+void ContinueEnemyPastEdge(
+    ref EnemyState enemy,
+    Pixel cameraX,
+    ref ScratchState scratch)
+{
+    scratch.x = enemy.x;
+    if (enemy.velocityX > 0)
+    {
+        scratch.x++;
+    }
+    else
+    {
+        scratch.x--;
+    }
+    enemy.x = scratch.x;
+    scratch.x = scratch.x - cameraX;
+    scratch.y = enemy.y + Arena.CharacterSize - 3;
+    scratch.y = Camera.AabbHitTop(
+        scratch.x,
+        scratch.y,
+        Arena.CharacterSize,
+        9,
+        CollisionFlag.Landable);
+    if (scratch.y < 0 || scratch.y != enemy.y + Arena.CharacterSize)
+    {
+        enemy.velocityX = 0;
+        enemy.velocityY = 0;
+        enemy.support = Surface.Airborne;
+    }
+}
+
+void DecideEnemyPatrol(
+    ref EnemyState enemy,
+    Pixel heroBottom,
+    Pixel cameraX,
+    ref ScratchState scratch)
+{
+    i16 probeX = 0;
+    i16 probeY = 0;
+    if ((enemy.patrolState & EnemyPatrol.VerticalActionSeedBit) != 0 &&
+        heroBottom <= enemy.y)
+    {
+        enemy.RearmPatrol();
+        probeX = enemy.x - cameraX;
+        scratch.x = enemy.y + Arena.CharacterSize;
+        probeY = scratch.x - EnemyPatrol.GuaranteedJumpRise;
+        scratch.y = Camera.AabbHitTop(
+            probeX,
+            probeY,
+            Arena.CharacterSize,
+            EnemyPatrol.GuaranteedJumpRise,
+            CollisionFlag.Platform);
+        if (scratch.y >= probeY && scratch.y < scratch.x)
+        {
+            enemy.velocityY = EnemyPatrol.JumpVelocity;
+            enemy.support = Surface.Airborne;
+        }
+    }
+    else
+    {
+        enemy.RearmPatrol();
+    }
+}
+
+void UpdateEnemyPatrol(
+    ref EnemyState enemy,
+    u8 patrolCadence,
+    Pixel heroBottom,
+    Pixel cameraX,
+    ref ScratchState scratch)
+{
+    if (enemy.velocityX != 0)
+    {
+        ContinueEnemyPastEdge(ref enemy, cameraX, ref scratch);
+    }
+    else
+    {
+        if (enemy.thawTimer > 0)
+        {
+            enemy.thawTimer--;
+            if (enemy.thawTimer == 0)
+            {
+                DecideEnemyObstacleReaction(
+                    ref enemy,
+                    cameraX,
+                    ref scratch);
+            }
+        }
+        else
+        {
+            if (enemy.patrolState >= EnemyPatrol.DecisionPhase)
+            {
+                if ((enemy.patrolState & EnemyPatrol.RemainingMask) == EnemyPatrol.DecisionRemaining)
+                {
+                    if (patrolCadence == 0 || patrolCadence == FrameCadence.HalfPeriod)
+                    {
+                        DecideEnemyPatrol(
+                            ref enemy,
+                            heroBottom,
+                            cameraX,
+                            ref scratch);
+                    }
+                }
+                else if (patrolCadence == 0 || patrolCadence == FrameCadence.HalfPeriod)
+                {
+                    enemy.patrolState--;
+                }
+            }
+            else if ((enemy.patrolState & EnemyPatrol.RemainingMask) > 0)
+            {
+                if (patrolCadence == 0 || patrolCadence == FrameCadence.HalfPeriod)
+                {
+                    enemy.patrolState--;
+                }
+            }
+            else
+            {
+                enemy.AdvancePatrolSeedAndBeginDecision();
+            }
+            PatrolEnemy(ref enemy, heroBottom, cameraX, ref scratch);
+        }
+    }
+}
+
+void UpdateEnemy(
+    ref EnemyState enemy,
+    bool ballGravityFrame,
+    u8 patrolCadence,
+    Pixel heroBottom,
+    Pixel cameraX,
+    ref ScratchState scratch)
+{
+    i16 probeX = 0;
+    i16 probeY = enemy.y + 4;
+    if (enemy.IsActive())
+    {
+        if (enemy.InDefeatFlight())
+        {
+            UpdateDefeatedEnemy(
+                ref enemy,
+                cameraX,
+                ref scratch);
+        }
+        else if (enemy.layers == 0)
+        {
+            probeX = enemy.x - cameraX;
+            if (enemy.support == Surface.Grounded)
+            {
+                probeY = enemy.y + Arena.CharacterSize - 3;
+                scratch.y = Camera.AabbHitTop(
+                    probeX,
+                    probeY,
+                    Arena.CharacterSize,
+                    9,
+                    CollisionFlag.Landable);
+                if (scratch.y < 0 || scratch.y != enemy.y + Arena.CharacterSize)
+                {
+                    enemy.thawTimer = 0;
+                    enemy.support = Surface.Airborne;
+                    enemy.velocityY = 0;
+                }
+                else
+                {
+                    enemy.support = Surface.PatrolGrounded;
+                }
+            }
+            if (enemy.IsGrounded())
+            {
+                UpdateEnemyPatrol(
+                    ref enemy,
+                    patrolCadence,
+                    heroBottom,
+                    cameraX,
+                    ref scratch);
+            }
+            else
+            {
+                UpdateBallVertical(
+                    ref enemy,
+                    ballGravityFrame,
+                    probeX,
+                    ref scratch);
+                if (enemy.velocityX != 0)
+                {
+                    ContinueEnemyObstacleJump(
+                        ref enemy,
+                        cameraX,
+                        ref scratch);
+                }
+            }
+        }
+        else if (enemy.layers == Snow.FullLayers)
+        {
+            if (enemy.IsLaunched())
+            {
+                scratch.x = enemy.x + enemy.velocityX;
+                probeX = scratch.x - cameraX;
+                enemy.AdvanceSnowballAnimation();
+                if (scratch.x < Arena.Left)
+                {
+                    enemy.x = Arena.Left;
+                    enemy.velocityX = Motion.BallLaunchSpeed;
+                    enemy.facingRight = true;
+                    RegisterWallBounce(ref enemy);
+                }
+                else if (scratch.x > Arena.Right)
+                {
+                    enemy.x = Arena.Right;
+                    enemy.velocityX = -Motion.BallLaunchSpeed;
+                    enemy.facingRight = false;
+                    RegisterWallBounce(ref enemy);
+                }
+                else if (Camera.AabbOverlaps(
+                             probeX,
+                             probeY,
+                             Arena.CharacterSize,
+                             8,
+                             CollisionFlag.Solid))
+                {
+                    if (enemy.velocityX > 0)
+                    {
+                        enemy.velocityX = -Motion.BallLaunchSpeed;
+                    }
+                    else
+                    {
+                        enemy.velocityX = Motion.BallLaunchSpeed;
+                    }
+                    if (enemy.facingRight)
+                    {
+                        enemy.facingRight = false;
+                    }
+                    else
+                    {
+                        enemy.facingRight = true;
+                    }
+                    RegisterWallBounce(ref enemy);
+                }
+                else
+                {
+                    enemy.x = scratch.x;
+                }
+            }
+
+            if (enemy.IsActive())
+            {
+                RefreshBallSupport(
+                    ref enemy,
+                    probeX);
+                probeX = enemy.x - cameraX;
+                UpdateBallVertical(
+                    ref enemy,
+                    ballGravityFrame,
+                    probeX,
+                    ref scratch);
+            }
+        }
+
+        if (enemy.defeatSpin == 0)
+        {
+            enemy.Thaw(ballGravityFrame);
+        }
+    }
+}
+
+// Draws an active enemy where ActorSlots.Draw would; each call keeps sprites of its own.
+inline void DrawEnemy(EnemyState enemy, Pixel cameraX, Pixel cameraY)
+{
+    if (enemy.IsActive())
+    {
+        enemy.Draw(enemy.x - cameraX, enemy.y - cameraY);
+    }
+}
+
+void ResolveBallPush(
+    ref HeroState hero,
+    ref EnemyState ball,
+    Pixel previousHeroX,
+    i8 direction,
+    bool pushFrame,
+    bool blockedByEnemy,
+    Pixel cameraX,
+    ref ScratchState scratch)
+{
+    i16 probeX = 0;
+    i16 probeY = ball.y + 4;
+    if (ball.IsRestingSnowball())
+    {
+        if ((direction > 0 && ball.x > previousHeroX) ||
+            (direction < 0 && ball.x < previousHeroX))
+        {
+            if (CharacterBoundsOverlap(hero.motion.x, hero.motion.y, ball.x, ball.y))
+            {
+                if (pushFrame)
+                {
+                    scratch.x = ball.x;
+                    ball.x = scratch.x + direction;
+                    probeX = ball.x - cameraX;
+                    if (blockedByEnemy ||
+                        ball.x < Arena.Left ||
+                        ball.x > Arena.Right ||
+                        Camera.AabbOverlaps(
+                            probeX,
+                            probeY,
+                            Arena.CharacterSize,
+                            8,
+                            CollisionFlag.Solid))
+                    {
+                        ball.x = scratch.x;
+                    }
+
+                    if (ball.x == scratch.x)
+                    {
+                        hero.motion.x = previousHeroX;
+                    }
+                    else
+                    {
+                        ball.facingRight = direction > 0;
+                        ball.AdvanceSnowballAnimation();
+                    }
+                }
+                else
+                {
+                    hero.motion.x = previousHeroX;
+                }
+            }
+        }
+    }
+}
+
+inline bool TryStrikeBall(
+    HeroState hero,
+    ref EnemyState ball)
+{
+    bool actionConsumed = false;
+    if (ball.IsRestingSnowball() &&
+        CharactersOverlapVertically(ball, hero))
+    {
+        if (hero.facingRight)
+        {
+            if (ball.x > hero.motion.x &&
+                ball.x <= hero.motion.x + Arena.CharacterSize + 8)
+            {
+                ball.Launch(true);
+                actionConsumed = true;
+            }
+        }
+        else
+        {
+            if (ball.x < hero.motion.x &&
+                ball.x + Arena.CharacterSize + 8 >= hero.motion.x)
+            {
+                ball.Launch(false);
+                actionConsumed = true;
+            }
+        }
+    }
+
+    return actionConsumed;
+}
+
+void UpdateShot(
+    ref ProjectileState shot,
+    Pixel cameraX,
+    ref ScratchState scratch)
+{
+    i16 probeX = 0;
+    i16 probeY = 0;
+    if (shot.active)
+    {
+        scratch.x = shot.y + Arena.ShotSize;
+        shot.Step(Snow.ShotGravitySubpixelY);
+        shot.age++;
+
+        if (shot.velocitySubpixelY >= 0)
+        {
+            probeX = shot.x - cameraX;
+            probeY = shot.y + Arena.ShotSize - 3;
+            scratch.y = Camera.AabbHitTop(
+                    probeX,
+                    probeY,
+                    Arena.ShotSize,
+                    9,
+                    CollisionFlag.Landable);
+            if (shot.CrossedFloor(scratch.x, scratch.y))
+            {
+                shot.active = false;
+            }
+        }
+
+        if (shot.age >= Snow.ShotLifetimeFrames)
+        {
+            shot.active = false;
+        }
+    }
+}
+
+void TryHitEnemyByShot(ref ProjectileState shot, ref EnemyState enemy)
+{
+    if (shot.active && enemy.IsActive())
+    {
+        if (ShotHitsCharacter(shot, enemy))
+        {
+            enemy.HitByShot();
+            shot.active = false;
+        }
+    }
+}
+
+void ResolveLaunchedBallContacts(
+    ref EnemyState firstEnemy,
+    ref EnemyState secondEnemy,
+    ref ScratchState scratch)
+{
+    if (firstEnemy.IsActive() &&
+        secondEnemy.IsActive() &&
+        CharacterBoundsOverlap(
+            firstEnemy.x,
+            firstEnemy.y,
+            secondEnemy.x,
+            secondEnemy.y))
+    {
+        if (firstEnemy.layers == Snow.FullLayers &&
+            secondEnemy.layers == Snow.FullLayers)
+        {
+            if (firstEnemy.IsLaunched())
+            {
+                scratch.x = secondEnemy.x;
+                if (firstEnemy.facingRight)
+                {
+                    scratch.x -= Arena.CharacterSize;
+                }
+                else
+                {
+                    scratch.x += Arena.CharacterSize;
+                }
+                firstEnemy.x = scratch.x;
+
+                if (secondEnemy.IsLaunched())
+                {
+                    firstEnemy.BounceFromBall();
+                    secondEnemy.BounceFromBall();
+                }
+                else
+                {
+                    if (firstEnemy.facingRight)
+                    {
+                        secondEnemy.Launch(true);
+                    }
+                    else
+                    {
+                        secondEnemy.Launch(false);
+                    }
+                    firstEnemy.BounceFromBall();
+                }
+            }
+            else if (secondEnemy.IsLaunched())
+            {
+                scratch.x = firstEnemy.x;
+                if (secondEnemy.facingRight)
+                {
+                    scratch.x -= Arena.CharacterSize;
+                    firstEnemy.Launch(true);
+                }
+                else
+                {
+                    scratch.x += Arena.CharacterSize;
+                    firstEnemy.Launch(false);
+                }
+                secondEnemy.x = scratch.x;
+                secondEnemy.BounceFromBall();
+            }
+        }
+        else
+        {
+            if (firstEnemy.IsLaunched() && secondEnemy.defeatSpin == 0)
+            {
+                secondEnemy.LaunchDefeated(firstEnemy.velocityX);
+            }
+
+            if (secondEnemy.IsLaunched() && firstEnemy.defeatSpin == 0)
+            {
+                firstEnemy.LaunchDefeated(secondEnemy.velocityX);
+            }
+        }
+    }
+}
+
+inline pure bool EnemyHurtsHero(HeroState hero, EnemyState enemy) =>
+    enemy.IsActive() &&
+    enemy.defeatSpin == 0 &&
+    enemy.layers == 0 &&
+    CharacterBoundsOverlap(hero.motion.x, hero.motion.y, enemy.x, enemy.y);
+
+void ApplyHeroDamage(ref RoundState round, ref HeroState hero)
+{
+    if (round.invulnerability == 0)
+    {
+        round.lives--;
+        if (round.lives == 0)
+        {
+            round.MarkGameOver();
+        }
+        else
+        {
+            hero.ResetHero();
+            round.invulnerability = Recovery.InvulnerabilityFrames;
+        }
+    }
+}
+
+class FrostArenaGame : IGame
+{
+    RoundState round;
+    HeroState hero;
+    ActorSlots<EnemyState, 2> enemies;
+    ActorSlots<ProjectileState, 2> shots;
+    ScratchState scratch;
+    u8 enemyIndex;
+    u8 otherIndex;
+    i8 direction;
+    i16 scratchX;
+    bool phaseFlag;
+
+    void Start()
+    {
+        Music.Play(FrostArenaTheme);
+        Camera.Init(Stage.Width, 0, Stage.Height);
+        ResetStage();
+        Camera.SetPosition(0, Stage.PixelHeight - Viewport.Height);
+        Camera.Follow(hero);
+        if (Viewport.Height == 144)
+        {
+            Camera.SetFollowProfile(0, 36, 1, 36, true, false);
+        }
+        else
+        {
+            Camera.SetFollowProfile(0, 40, 1, 40, true, false);
+        }
+    }
+
+    void ResetStage()
+    {
+        round.ResetRoundState();
+        hero.ResetHero();
+        for (u8 shot in 0..countof(shots.slots))
+        {
+            shots.slots[shot].ResetShot();
+        }
+        ResetEnemyFromSpawn(
+            ref enemies.slots[0],
+            64,
+            Stage.GroundY - Arena.CharacterSize,
+            true,
+            EnemyPatrol.Seed1);
+        ResetEnemyFromSpawn(
+            ref enemies.slots[1],
+            128,
+            Stage.GroundY - Arena.CharacterSize,
+            false,
+            EnemyPatrol.Seed4);
+    }
+
+    void Draw()
+    {
+        scratchX = Camera.ScreenX(hero.motion.x);
+        scratch.y = Camera.ScreenY(hero.motion.y);
+        phaseFlag = round.phase.IsPlaying() &&
+                    (round.invulnerability == 0 || (round.cadence & 1) == 0);
+        if (scratchX < -16 || scratchX > Viewport.Width ||
+            scratch.y < -32 || scratch.y > Viewport.Height)
+        {
+            phaseFlag = false;
+        }
+        if (phaseFlag)
+        {
+            otherIndex = HeroAnimation.IdleFrame;
+            if (!hero.motion.grounded)
+            {
+                otherIndex = hero.jumpFrame;
+            }
+            else if (hero.walking)
+            {
+                otherIndex = hero.walkFrame;
+            }
+            if (hero.IsFiring())
+            {
+                otherIndex = HeroAnimation.FiringFirstFrame;
+                if (hero.IsFiringSecondFrame())
+                {
+                    otherIndex = HeroAnimation.FiringLastFrame;
+                }
+            }
+            phaseFlag = !hero.facingRight;
+            Sprite.Draw(HeroSprite, scratchX, scratch.y, otherIndex, phaseFlag, 0);
+        }
+
+        shots.Draw(Camera.X(), Camera.Y());
+
+        for (u8 life in 0..Recovery.InitialLives)
+        {
+            if (life < round.lives)
+            {
+                u8 lifeX = 8 + (life << 3);
+                Sprite.Draw(StatusSprite, lifeX, 8, StatusFrame.Life, false, 0);
+            }
+        }
+
+        scratch.y = round.phase.IsPlaying() ? Viewport.Height : Viewport.Height / 2 - 4;
+        otherIndex = round.phase switch
+        {
+            PlayingPhase playing => StatusFrame.GameOver,
+            ClearPhase clear => StatusFrame.Clear,
+            GameOverPhase gameOver => StatusFrame.GameOver,
+            ResetPendingPhase resetPending => StatusFrame.GameOver,
+        };
+        Sprite.Draw(StatusSprite, Viewport.Width / 2 - 4, scratch.y, otherIndex, false, 0);
+
+        // The enemy's art takes 12 NES sprites, more than a draw in a loop may keep there (9), so
+        // each slot keeps a draw of its own instead of enemies.Draw.
+        DrawEnemy(enemies.slots[0], Camera.X(), Camera.Y());
+        DrawEnemy(enemies.slots[1], Camera.X(), Camera.Y());
+    }
+
+    void Update()
+    {
+        if (round.phase.NeedsReset())
+        {
+            ResetStage();
+        }
+
+        if (!round.phase.IsPlaying())
+        {
+            if (Input.WasPressed(Button.Start))
+            {
+                round.RequestReset();
+            }
+        }
+        else
+        {
+            round.AdvanceFrame();
+
+            if (Input.WasPressed(Button.A) && hero.motion.grounded)
+            {
+                hero.StartJump();
+            }
+
+            direction = 0;
+            if (Input.IsDown(Button.Right) && !Input.IsDown(Button.Left))
+            {
+                direction = 1;
+                hero.facingRight = true;
+            }
+            else if (Input.IsDown(Button.Left) && !Input.IsDown(Button.Right))
+            {
+                direction = -1;
+                hero.facingRight = false;
+            }
+
+            scratchX = hero.motion.x;
+            if (direction != 0)
+            {
+                hero.motion.StepHorizontal(direction, Arena.Left, Arena.Right,
+                    Camera.ScreenX(hero.motion.x));
+
+                enemyIndex = 0;
+                while (enemyIndex < countof(enemies.slots))
+                {
+                    phaseFlag = false;
+                    scratch.y = enemies.slots[enemyIndex].x;
+                    if (hero.facingRight)
+                    {
+                        scratch.y++;
+                    }
+                    else
+                    {
+                        scratch.y--;
+                    }
+                    otherIndex = 0;
+                    while (otherIndex < countof(enemies.slots))
+                    {
+                        if (enemyIndex != otherIndex)
+                        {
+                            if (enemies.slots[enemyIndex].IsRestingSnowball() &&
+                                enemies.slots[otherIndex].IsActive())
+                            {
+                                if (ProjectedCharacterOverlaps(
+                                    scratch.y,
+                                    enemies.slots[enemyIndex],
+                                    enemies.slots[otherIndex]))
+                                {
+                                    phaseFlag = true;
+                                }
+                            }
+                        }
+                        otherIndex++;
+                    }
+
+                    ResolveBallPush(
+                        ref hero,
+                        ref enemies.slots[enemyIndex],
+                        scratchX,
+                        direction,
+                        (round.cadence & 1) == 0,
+                        phaseFlag,
+                        Camera.X(),
+                        ref scratch);
+                    enemyIndex++;
+                }
+            }
+
+            hero.motion.RefreshTileSupport(Camera.ScreenX(hero.motion.x));
+            enemyIndex = 0;
+            while (enemyIndex < countof(enemies.slots))
+            {
+                if (hero.motion.grounded &&
+                    hero.support == (u8)(Surface.BallBase + enemyIndex))
+                {
+                    hero.motion.RefreshBallSupport(
+                        enemies.slots[enemyIndex].IsRestingSnowball(),
+                        enemies.slots[enemyIndex].x);
+                }
+                enemyIndex++;
+            }
+
+            scratch.y = hero.motion.y + Arena.CharacterSize;
+            hero.motion.Advance();
+            hero.motion.ResolveCeiling(Camera.ScreenX(hero.motion.x));
+            enemyIndex = 0;
+            while (enemyIndex < countof(enemies.slots))
+            {
+                TryLandHeroOnBall(
+                    ref hero,
+                    enemies.slots[enemyIndex],
+                    enemyIndex,
+                    scratch.y);
+                enemyIndex++;
+            }
+            phaseFlag = !hero.motion.grounded;
+            hero.motion.FinishTiles(Camera.ScreenX(hero.motion.x), scratch.y,
+                Motion.HeroTerminalVelocity, Motion.HeroGravityCadence,
+                Motion.HeroMidSpeedGravityCadence, Motion.HeroApexGravityCadence);
+            if (phaseFlag && hero.motion.grounded)
+            {
+                hero.Land(hero.motion.y + Arena.CharacterSize, Surface.Grounded);
+            }
+            hero.AdvanceWalkAnimation(
+                direction != 0 && hero.motion.grounded && hero.motion.x != scratchX);
+            hero.AdvanceJumpAnimation();
+            hero.AdvanceFiringAnimation();
+
+            if (Input.WasPressed(Button.B))
+            {
+                bool ballStruck = false;
+                enemyIndex = 0;
+                while (enemyIndex < countof(enemies.slots))
+                {
+                    if (!ballStruck)
+                    {
+                        ballStruck = TryStrikeBall(
+                            hero,
+                            ref enemies.slots[enemyIndex]);
+                    }
+                    enemyIndex++;
+                }
+
+                if (!ballStruck)
+                {
+                    i8 freeShot = shots.FreeSlot();
+                    if (freeShot >= 0)
+                    {
+                        shots.slots[freeShot].Fire(hero);
+                        hero.StartFiringAnimation();
+                    }
+                }
+            }
+
+            // One call per shot, with a constant slot: their bodies touch many fields of a shot in
+            // flight, and through a run-time index that took a few percent of the frame (more
+            // two-frame steps on Game Boy and Master System).
+            UpdateShot(ref shots.slots[0], Camera.X(), ref scratch);
+            UpdateShot(ref shots.slots[1], Camera.X(), ref scratch);
+            enemyIndex = 0;
+            while (enemyIndex < countof(enemies.slots))
+            {
+                TryHitEnemyByShot(ref shots.slots[0], ref enemies.slots[enemyIndex]);
+                TryHitEnemyByShot(ref shots.slots[1], ref enemies.slots[enemyIndex]);
+                enemyIndex++;
+            }
+
+            enemyIndex = 0;
+            scratchX = hero.motion.y + Arena.CharacterSize;
+            while (enemyIndex < countof(enemies.slots))
+            {
+                UpdateEnemy(
+                    ref enemies.slots[enemyIndex],
+                    (round.cadence & 1) == 0,
+                    round.cadence,
+                    scratchX,
+                    Camera.X(),
+                    ref scratch);
+                enemyIndex++;
+            }
+
+            enemyIndex = 0;
+            while (enemyIndex < countof(enemies.slots))
+            {
+                otherIndex = enemyIndex;
+                otherIndex++;
+                while (otherIndex < countof(enemies.slots))
+                {
+                    ResolveLaunchedBallContacts(
+                        ref enemies.slots[enemyIndex],
+                        ref enemies.slots[otherIndex],
+                        ref scratch);
+                    otherIndex++;
+                }
+                enemyIndex++;
+            }
+
+            phaseFlag = false;
+            enemyIndex = 0;
+            while (enemyIndex < countof(enemies.slots))
+            {
+                if (!phaseFlag)
+                {
+                    if (EnemyHurtsHero(hero, enemies.slots[enemyIndex]))
+                    {
+                        phaseFlag = true;
+                    }
+                }
+                enemyIndex++;
+            }
+            if (phaseFlag)
+            {
+                ApplyHeroDamage(ref round, ref hero);
+            }
+
+            phaseFlag = false;
+            enemyIndex = 0;
+            while (enemyIndex < countof(enemies.slots))
+            {
+                if (enemies.slots[enemyIndex].IsActive())
+                {
+                    phaseFlag = true;
+                }
+                enemies.slots[enemyIndex].UpdatePose(round.enemyWalkTick);
+                enemyIndex++;
+            }
+            if (!phaseFlag)
+            {
+                round.MarkClear();
+            }
+        }
+    }
+}
+
+void Main()
+{
+    FrostArenaGame game;
+    Game.Run(ref game);
+}

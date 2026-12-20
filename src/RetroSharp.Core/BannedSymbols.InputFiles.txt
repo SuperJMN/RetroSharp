@@ -1,0 +1,67 @@
+// What no project of the CLI's build calls (#4382): Directory.Build.targets gives it to
+// Microsoft.CodeAnalysis.BannedApiAnalyzers for each project that sets ReadsThroughInputFiles, which fails its build
+// with RS0030 on each call. Such a project reads a file only through RetroSharp.Core.InputFiles, which notes it in the
+// record --inputs-out writes; a read past it would leave the file out, and a tool that trusts the record would miss the
+// ROMs a change to that file changes. InputFiles suppresses RS0030 at its own reads. The analyzer bans one signature per
+// line, so each overload that opens or reads a file by its path is listed, for the types listed below (File, FileInfo,
+// FileStream, StreamReader, ZipFile, XDocument, XElement, XmlReader, NuGet's PackageArchiveReader); a reader of another
+// type (XmlDocument.Load, XPathDocument, ZipFile.ExtractToDirectory) adds its overloads here before the build uses it.
+// Opening a file to write it is not banned, nor File.Copy: a copy feeds the build only when the build reads it, through
+// InputFiles, which then names the copy and not its source, so the build reads the source too (the staged NuGet lock is
+// copied from the lock, which the restore reads through InputFiles).
+
+M:System.IO.File.Open(System.String,System.IO.FileMode);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.Open(System.String,System.IO.FileMode,System.IO.FileAccess);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.Open(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.Open(System.String,System.IO.FileStreamOptions);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.OpenHandle(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare,System.IO.FileOptions,System.Int64);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.OpenRead(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.OpenText(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadAllBytes(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadAllBytesAsync(System.String,System.Threading.CancellationToken);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadAllLines(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadAllLines(System.String,System.Text.Encoding);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadAllLinesAsync(System.String,System.Text.Encoding,System.Threading.CancellationToken);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadAllLinesAsync(System.String,System.Threading.CancellationToken);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadAllText(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadAllText(System.String,System.Text.Encoding);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadAllTextAsync(System.String,System.Text.Encoding,System.Threading.CancellationToken);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadAllTextAsync(System.String,System.Threading.CancellationToken);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadLines(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadLines(System.String,System.Text.Encoding);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadLinesAsync(System.String,System.Text.Encoding,System.Threading.CancellationToken);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.File.ReadLinesAsync(System.String,System.Threading.CancellationToken);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileInfo.Open(System.IO.FileMode);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileInfo.Open(System.IO.FileMode,System.IO.FileAccess);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileInfo.Open(System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileInfo.Open(System.IO.FileStreamOptions);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileInfo.OpenRead;Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileInfo.OpenText;Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare,System.Int32);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare,System.Int32,System.Boolean);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare,System.Int32,System.IO.FileOptions);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.FileStream.#ctor(System.String,System.IO.FileStreamOptions);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.StreamReader.#ctor(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.StreamReader.#ctor(System.String,System.Boolean);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.StreamReader.#ctor(System.String,System.IO.FileStreamOptions);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.StreamReader.#ctor(System.String,System.Text.Encoding);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.StreamReader.#ctor(System.String,System.Text.Encoding,System.Boolean);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.StreamReader.#ctor(System.String,System.Text.Encoding,System.Boolean,System.IO.FileStreamOptions);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.StreamReader.#ctor(System.String,System.Text.Encoding,System.Boolean,System.Int32);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.Compression.ZipFile.Open(System.String,System.IO.Compression.ZipArchiveMode);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.Compression.ZipFile.Open(System.String,System.IO.Compression.ZipArchiveMode,System.Text.Encoding);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.Compression.ZipFile.OpenAsync(System.String,System.IO.Compression.ZipArchiveMode,System.Text.Encoding,System.Threading.CancellationToken);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.Compression.ZipFile.OpenAsync(System.String,System.IO.Compression.ZipArchiveMode,System.Threading.CancellationToken);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.Compression.ZipFile.OpenRead(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.IO.Compression.ZipFile.OpenReadAsync(System.String,System.Threading.CancellationToken);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.Xml.Linq.XDocument.Load(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.Xml.Linq.XDocument.Load(System.String,System.Xml.Linq.LoadOptions);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.Xml.Linq.XElement.Load(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.Xml.Linq.XElement.Load(System.String,System.Xml.Linq.LoadOptions);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.Xml.XmlReader.Create(System.String);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.Xml.XmlReader.Create(System.String,System.Xml.XmlReaderSettings);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:System.Xml.XmlReader.Create(System.String,System.Xml.XmlReaderSettings,System.Xml.XmlParserContext);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file
+M:NuGet.Packaging.PackageArchiveReader.#ctor(System.String,NuGet.Frameworks.IFrameworkNameProvider,NuGet.Frameworks.IFrameworkCompatibilityProvider);Read through RetroSharp.Core.InputFiles, so the record of the files a ROM was built from names the file

@@ -1,0 +1,21 @@
+{
+  "targets": [
+    "gb",
+    "nes",
+    "sms",
+    "gg"
+  ],
+  "outputs": {
+    "gb": "bin/emberwick-ai.gb",
+    "nes": "bin/emberwick-ai.nes",
+    "sms": "bin/emberwick-ai.sms",
+    "gg": "bin/emberwick-ai.gg"
+  },
+  "libraries": [
+    "RetroSharp.Portable2D",
+    "RetroSharp.AI"
+  ],
+  "sources": [
+    "src/main.rcs"
+  ]
+}

@@ -1,0 +1,57 @@
+using Runner.Level;
+using Runner.Motion;
+
+class PlayerState : ICameraTarget
+{
+    Pixel x;
+    VerticalMotion vertical;
+    Pixel displayFrame;
+    bool displayFlipX;
+    Pixel animTick;
+    bool animationAdvance;
+
+    inline pure i16 X() => x;
+    inline pure i16 Y() => vertical.y;
+
+    inline void SelectDisplayFrame(bool moving)
+    {
+        displayFrame = vertical.grounded switch
+        {
+            false => 4,
+            _ => moving switch
+            {
+                false => 0,
+                _ => Animation.Frame(PlayerRun, animTick)
+            }
+        };
+    }
+
+    inline void HandleJumpInput(PlatformerRules rules, u8 horizontalSpeed)
+    {
+        bool started = vertical.JumpInput(rules, horizontalSpeed, Input.WasPressed(Button.A), Input.WasReleased(Button.A));
+        if (started) { Sfx.Play(JumpSfx); }
+    }
+
+    inline void UpdateRunAnimation(HorizontalMotion motion)
+    {
+        if (motion.speed != 0)
+        {
+            animationAdvance = !animationAdvance;
+            if (animationAdvance)
+            {
+                animTick += motion.speed;
+                if (animTick >= RunAnimation.CycleTicks)
+                {
+                    animTick -= RunAnimation.CycleTicks;
+                }
+            }
+        }
+        else
+        {
+            animTick = 0;
+            animationAdvance = false;
+        }
+
+        SelectDisplayFrame(motion.speed != 0);
+    }
+}

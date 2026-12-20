@@ -1,0 +1,18 @@
+import RetroSharp.Portable2D;
+
+AnimationClip Loop = Animation.Clip(1, 2, 3, 4);
+
+void Main()
+{
+    Video.Init();
+
+    u8 sampledFrame = 0;
+    u8 step = 0;
+
+    while (true)
+    {
+        Video.WaitVBlank();
+        sampledFrame = Animation.Frame(Loop, step);
+        step += 1;
+    }
+}

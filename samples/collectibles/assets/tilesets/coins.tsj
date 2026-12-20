@@ -1,0 +1,50 @@
+{
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2",
+ "name": "coins",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "tilecount": 3,
+ "columns": 3,
+ "image": "../../../shared/collectibles/tiles.png",
+ "imagewidth": 48,
+ "imageheight": 16,
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "name",
+     "type": "string",
+     "value": "sky"
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "retrosharpCollision",
+     "type": "string",
+     "value": "Solid"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "properties": [
+    {
+     "name": "kind",
+     "type": "string",
+     "value": "Coin"
+    },
+    {
+     "name": "collected",
+     "type": "string",
+     "value": "sky"
+    }
+   ]
+  }
+ ]
+}

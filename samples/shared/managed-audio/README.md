@@ -1,0 +1,1 @@
+Original synthetic audio fixtures: a C-E-G-E pulse melody looping every two seconds and a short high pulse blip. theme.gb.vgz/theme.nes.vgz and blip.gb.vgz/blip.nes.vgz contain supported VGM register writes at 60 Hz. No recording or third-party game music is embedded. hero.png is the existing geometric managed sprite.

@@ -1,0 +1,54 @@
+// SYNTAX TEST v1 "source.retrosharp" "declarations"
+import RetroSharp.Portable2D;
+// <------ keyword.other.directive.retrosharp
+//     ^^^^^^^^^^^^^^^^^^^^^ entity.name.namespace.retrosharp
+
+static class Level
+// <------ storage.modifier.static.retrosharp
+//     ^^^^^ storage.type.class.retrosharp
+//           ^^^^^ entity.name.type.class.retrosharp
+{
+    const i16 Width = 64;
+//  ^^^^^ storage.modifier.const.retrosharp
+//        ^^^ keyword.type.i16.retrosharp
+//                    ^^ constant.numeric.decimal.retrosharp
+}
+
+struct Player<T> : Actor where T : Shape
+//^^^^ storage.type.struct.retrosharp
+//     ^^^^^^ entity.name.type.struct.retrosharp
+//                       ^^^^^ storage.modifier.where.retrosharp
+//                             ^ entity.name.type.type-parameter.retrosharp
+{
+    ptr<u8> data;
+//  ^^^ keyword.type.ptr.retrosharp
+//      ^^ keyword.type.u8.retrosharp
+    Pixel x;
+//  ^^^^^ entity.name.type.retrosharp
+//        ^ ! entity.name.type.retrosharp
+}
+
+enum Facing { Left, Right = 2 }
+// <---- storage.type.enum.retrosharp
+//   ^^^^^^ entity.name.type.enum.retrosharp
+
+type Pixel = i16;
+// <---- storage.type.alias.retrosharp
+//   ^^^^^ entity.name.type.alias.retrosharp
+
+[Bank(2)]
+// <- punctuation.squarebracket.open.retrosharp
+//^^^ entity.name.type.attribute.retrosharp
+//    ^ constant.numeric.decimal.retrosharp
+inline pure Pixel ScreenX(this PlayerState player) => player.x - 8;
+// <------ storage.modifier.inline.retrosharp
+//     ^^^^ storage.modifier.pure.retrosharp
+//          ^^^^^ entity.name.type.retrosharp
+//                ^^^^^^^ entity.name.function.retrosharp
+//                        ^^^^ variable.language.this.retrosharp
+//                                                 ^^ keyword.operator.arrow.retrosharp
+
+extern void Halt();
+// <------ storage.modifier.extern.retrosharp
+//     ^^^^ keyword.type.void.retrosharp
+//          ^^^^ entity.name.function.retrosharp

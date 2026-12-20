@@ -1,0 +1,19 @@
+{
+  "type": "tileset",
+  "name": "requirement-home",
+  "tilewidth": 8,
+  "tileheight": 8,
+  "tilecount": 10,
+  "columns": 10,
+  "image": "home.png",
+  "imagewidth": 80,
+  "imageheight": 8,
+  "tiles": [
+    {
+      "id": 0,
+      "properties": [
+        { "name": "retrosharpCollision", "type": "string", "value": "Solid" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+// The API this SDK offers games. Editors show the comment above each declaration in hover and
+// completion, so say there what it does, what its parameters mean and what it returns.
+class AcmeSdkApi
+{
+    // Runs the acme_sdk_tick intrinsic, which the plugin lowers per target; the sample counts the calls
+    // in one byte of RAM.
+    static inline void Tick()
+    {
+        acme_sdk_tick();
+    }
+}

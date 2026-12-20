@@ -1,0 +1,24 @@
+{
+  "type": "map",
+  "orientation": "orthogonal",
+  "infinite": false,
+  "width": 10,
+  "height": 9,
+  "tilewidth": 16,
+  "tileheight": 16,
+  "properties": [
+    { "name": "retrosharpStreamY", "type": "int", "value": 0 }
+  ],
+  "tilesets": [
+    { "firstgid": 1, "source": "stage1.tsj" }
+  ],
+  "layers": [
+    {
+      "type": "tilelayer",
+      "name": "scene",
+      "width": 10,
+      "height": 9,
+      "data": [2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2]
+    }
+  ]
+}

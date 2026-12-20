@@ -1,0 +1,30 @@
+import RetroSharp.Portable2D;
+
+SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+
+class MyGame : IGame
+{
+    i16 x;
+
+    void Start() { x = 72; }
+
+    void Update()
+    {
+        if (Input.IsDown(Button.Right) && x < Viewport.Width - 16)
+        {
+            x += 1;
+        }
+        if (Input.IsDown(Button.Left) && x > 0)
+        {
+            x -= 1;
+        }
+    }
+
+    void Draw() { Sprite.Draw(Hero, x, 64, 0); }
+}
+
+void Main()
+{
+    MyGame game;
+    Game.Run(ref game);
+}
