@@ -45,3 +45,7 @@ every copy.
 Bypassing jump chains in the NES linker (#162) lowered the mean and peak.
 The previous NES limits of 17,114.4 CPU cycles on average and 27,299 at
 the peak were already sufficient.
+
+Direct word comparisons on NES (#163) reduced the mean and peak.
+The previous limits of 16,586.1 CPU cycles on average and 25,141 at the
+peak were already sufficient.

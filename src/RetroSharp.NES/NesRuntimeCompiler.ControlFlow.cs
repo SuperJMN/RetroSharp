@@ -201,7 +201,20 @@ internal sealed partial class NesRuntimeCompiler
         IndexedX,
     }
 
-    internal readonly record struct WordComparand(WordComparandKind Kind, int Constant = 0, ushort Address = 0, string Type = "u16");
+    internal readonly record struct WordComparand(WordComparandKind Kind, int Constant = 0, ushort Address = 0, string Type = "u16")
+    {
+        // A widened byte has no high byte in memory.
+        internal ushort? StoredByteAddress(bool highByte)
+        {
+            if (Kind is not (WordComparandKind.Storage or WordComparandKind.IndexedX) ||
+                (highByte && !IsWordBackedType(Type)))
+            {
+                return null;
+            }
+
+            return highByte ? HighAddress(Address) : Address;
+        }
+    }
 
     private (WordComparand Left, WordComparand Right) EmitWordComparands(BinaryExpressionSyntax comparison)
     {
@@ -294,10 +307,8 @@ internal sealed partial class NesRuntimeCompiler
     private bool IsComputedWordComparand(ExpressionSyntax expression) =>
         !operands.TryConstant(expression, out _) && !TryDirectStorageExpression(expression, out _, out _);
 
-    // A computed operand stays in the word scratch, whose high byte is also the scratch the right
-    // byte of each comparison goes through. The high bytes are compared first and the low bytes
-    // last, and each byte is read before that scratch is written, so the operand survives until
-    // its last read.
+    // A computed operand stays in the word scratch. Comparing high bytes first lets
+    // sign adjustment reuse its high byte after reading it, leaving the low byte intact.
     private WordComparand EmitWordComparand(ExpressionSyntax expression, bool allowIndexedX)
     {
         if (allowIndexedX && TryRuntimeIndexedWordComparand(expression, out var indexedBase, out var indexedType, out var emitIndexToX))
@@ -330,6 +341,20 @@ internal sealed partial class NesRuntimeCompiler
             return;
         }
 
+        if (!signedHighByte && right.StoredByteAddress(highByte) is { } address)
+        {
+            if (right.Kind == WordComparandKind.IndexedX)
+            {
+                builder.CompareAbsoluteX(address);
+            }
+            else
+            {
+                builder.Compare(address);
+            }
+
+            return;
+        }
+
         PushTemporaryA();
         EmitLoadWordByteToA(right, highByte, signedHighByte);
         builder.StoreAZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
@@ -351,21 +376,15 @@ internal sealed partial class NesRuntimeCompiler
             case WordComparandKind.IndexRegisters:
                 builder.TransferXToA();
                 break;
-            case WordComparandKind.IndexedX when !highByte:
-                builder.LoadAIndexedX(operand.Address);
-                break;
-            case WordComparandKind.IndexedX when IsWordBackedType(operand.Type):
-                builder.LoadAIndexedX(HighAddress(operand.Address));
+            case WordComparandKind.IndexedX when operand.StoredByteAddress(highByte) is { } indexed:
+                builder.LoadAIndexedX(indexed);
                 break;
             case WordComparandKind.IndexedX when operand.Type == "i8":
                 builder.LoadAIndexedX(operand.Address);
                 EmitSignExtensionFromA();
                 break;
-            case WordComparandKind.Storage when !highByte:
-                builder.LoadA(operand.Address);
-                break;
-            case WordComparandKind.Storage when IsWordBackedType(operand.Type):
-                builder.LoadA(HighAddress(operand.Address));
+            case WordComparandKind.Storage when operand.StoredByteAddress(highByte) is { } address:
+                builder.LoadA(address);
                 break;
             case WordComparandKind.Storage when operand.Type == "i8":
                 builder.LoadA(operand.Address);
