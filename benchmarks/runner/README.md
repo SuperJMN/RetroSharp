@@ -86,3 +86,7 @@ instead of 16. The previous level was already sufficient for the game: a mean of
 34,227.7 and a heaviest step of 46,876 T-cycles (now 32,128.5 and 45,868). A change
 that loses the saving back may raise the baseline up to that level, as an explicit
 decision it states.
+
+Bypassing jump chains in the NES linker (#162) lowered the mean and peak.
+The previous NES limits of 12,997.2 CPU cycles on average and 20,322 at
+the peak were already sufficient.

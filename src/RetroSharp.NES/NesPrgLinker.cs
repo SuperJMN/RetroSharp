@@ -183,7 +183,10 @@ internal static class NesPrgLinker
         MutableProgramAtom Atom,
         int BankIndex,
         int Offset,
-        int Length);
+        int Length)
+    {
+        internal int OperandOffset(NesPrgRelocation relocation) => Offset + relocation.Offset - Atom.Source.Offset;
+    }
 
     private sealed record PlacedFixedAtom(MutableAtom Atom, int Offset, int Length);
 
@@ -849,8 +852,10 @@ internal static class NesPrgLinker
             _ => false,
         };
         var delta = target.CpuAddress - branch.BranchFrom;
-        return targetSharesResidence && delta is >= -128 and <= 127;
+        return targetSharesResidence && FitsBranch(delta);
     }
+
+    private static bool FitsBranch(int delta) => delta is >= sbyte.MinValue and <= sbyte.MaxValue;
 
     private static ProgramPlacement PlaceProgram(IReadOnlyList<MutablePlacementUnit> units, int bankBytes, IReadOnlyList<int> veneerTableBytes)
     {
@@ -1296,6 +1301,49 @@ internal static class NesPrgLinker
         byte[] pinnedR7Bytes)
     {
         var index = new PlacedAtomIndex(placement);
+        // Only a JMP at the exact destination can be bypassed. JumpIf also has an
+        // AbsoluteJump relocation, but its atom starts with a conditional branch.
+        var jumps = new Dictionary<(int Bank, int Address), ResolvedSymbol>();
+        foreach (var relocation in emission.Relocations)
+        {
+            if (relocation.Kind is not NesPrgRelocationKind.AbsoluteJump ||
+                relocation.PlacementUnitName is null || residentUnitNames.Contains(relocation.PlacementUnitName))
+            {
+                continue;
+            }
+
+            var placed = FindPlacedAtom(index, relocation);
+            var target = ResolveTarget(symbols, relocation);
+            if (target.Residence is NesPrgResidence.ProgramR6 && target.BankIndex == placed.BankIndex)
+            {
+                var address = ProgramCpuBaseAddress + placed.OperandOffset(relocation) - 1;
+                jumps.Add((placed.BankIndex, address), target);
+            }
+        }
+
+        var visited = new HashSet<ushort>();
+        ResolvedSymbol Forward(PlacedAtom placed, ResolvedSymbol original)
+        {
+            if (original.Residence is not NesPrgResidence.ProgramR6 || original.BankIndex != placed.BankIndex)
+            {
+                return original;
+            }
+
+            visited.Clear();
+            var target = original;
+            while (jumps.TryGetValue((placed.BankIndex, target.CpuAddress), out var next))
+            {
+                if (!visited.Add(target.CpuAddress))
+                {
+                    return original;
+                }
+
+                target = next;
+            }
+
+            return target;
+        }
+
         var residentAtoms = residentPlacement.Atoms
             .GroupBy(placed => placed.Atom.Unit.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
@@ -1337,36 +1385,39 @@ internal static class NesPrgLinker
             var destination = programBuffers[placed.BankIndex];
             if (relocation.Kind is NesPrgRelocationKind.RelativeBranch)
             {
+                var forwarded = Forward(placed, target);
                 if (placed.Atom.Expanded)
                 {
-                    var jumpTarget = ResolveControlTarget(placed.BankIndex, target, veneerAddresses);
+                    var jumpTarget = ResolveControlTarget(placed.BankIndex, forwarded, veneerAddresses);
                     WriteAddress(destination, placed.Offset + 3, jumpTarget);
                 }
                 else
                 {
-                    var delta = target.CpuAddress - (ProgramCpuBaseAddress + placed.Offset + 2);
+                    var from = ProgramCpuBaseAddress + placed.Offset + 2;
+                    var delta = target.CpuAddress - from;
                     if (target.Residence is not NesPrgResidence.ProgramR6 ||
                         target.BankIndex != placed.BankIndex ||
-                        delta is < -128 or > 127)
+                        !FitsBranch(delta))
                     {
                         throw new InternalCompilerError(
                             $"NES banked branch to '{relocation.Label}' was not relaxed before relocation.");
                     }
 
-                    destination[placed.Offset + 1] = unchecked((byte)(sbyte)delta);
+                    var direct = forwarded.CpuAddress - from;
+                    destination[placed.Offset + 1] = unchecked((byte)(FitsBranch(direct) ? direct : delta));
                 }
 
                 continue;
             }
 
-            var operandOffset = placed.Offset + relocation.Offset - placed.Atom.Source.Offset;
+            var operandOffset = placed.OperandOffset(relocation);
             switch (relocation.Kind)
             {
                 case NesPrgRelocationKind.AbsoluteJump:
                     WriteAddress(
                         destination,
                         operandOffset,
-                        ResolveControlTarget(placed.BankIndex, target, veneerAddresses));
+                        ResolveControlTarget(placed.BankIndex, Forward(placed, target), veneerAddresses));
                     break;
                 case NesPrgRelocationKind.AbsoluteCall:
                     WriteAddress(
@@ -1442,7 +1493,7 @@ internal static class NesPrgLinker
                 }
 
                 var delta = target.CpuAddress - (fixedBaseAddress + placedOffset + 2);
-                if (delta is < -128 or > 127)
+                if (!FitsBranch(delta))
                 {
                     throw new BranchOutOfRangeException(relocation.Label, delta);
                 }

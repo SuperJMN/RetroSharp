@@ -595,6 +595,114 @@ public sealed class NesPrgLinkerTests
     }
 
     [Fact]
+    public void Local_jumps_and_expanded_branches_bypass_a_chain_without_skipping_a_condition_or_retargeting_a_call()
+    {
+        var builder = CreateBuilder();
+        using (builder.EnterPlacementUnit(TestProgramUnitName, NesPrgResidence.ProgramR6))
+        {
+            builder.BranchRelative(0xD0, "relay");
+            builder.JumpAbsolute("relay");
+            builder.CallSubroutine("relay");
+            builder.Emit(Enumerable.Repeat((byte)0xEA, 130).ToArray());
+            builder.Label("relay");
+            builder.JumpAbsolute("next");
+            builder.Label("next");
+            builder.JumpAbsolute("condition");
+            builder.Label("condition");
+            builder.JumpIf(0xF0, "done");
+            builder.Emit(0xEA);
+            builder.Label("done");
+            builder.Return();
+        }
+
+        var result = Link(builder, checked((ushort)builder.CurrentAddress), ProgramBank(0));
+        var condition = result.Symbols["condition"].CpuAddress;
+        var bytes = result.ProgramSegments.Single().Bytes.AsSpan(NesPrgLinker.CallVeneerSize);
+        Assert.Equal([0xF0, 0x03, 0x4C, Low(condition), High(condition)], bytes[..5].ToArray());
+        Assert.Equal([0x4C, Low(condition), High(condition)], bytes[5..8].ToArray());
+        Assert.Equal(result.Symbols["relay"].Location, Assert.Single(result.VeneerCallTargets).Value.Target);
+        Assert.Equal([0x20, 0x00, 0x80], bytes[8..11].ToArray());
+    }
+
+    [Theory]
+    [InlineData(126, 121, -128, 127)]
+    [InlineData(127, 122, 2, 3)]
+    public void Short_branches_bypass_a_jump_only_within_signed_byte_reach(
+        int before, int after, int backward, int forward)
+    {
+        var builder = CreateBuilder();
+        using (builder.EnterPlacementUnit(TestProgramUnitName, NesPrgResidence.ProgramR6))
+        {
+            builder.Label("start");
+            builder.Emit(Enumerable.Repeat((byte)0xEA, before).ToArray());
+            builder.BranchRelative(0xD0, "back");
+            builder.BranchRelative(0xF0, "ahead");
+            builder.Label("back");
+            builder.JumpAbsolute("start");
+            builder.Label("ahead");
+            builder.JumpAbsolute("end");
+            builder.Emit(Enumerable.Repeat((byte)0xEA, after).ToArray());
+            builder.Label("end");
+            builder.Return();
+        }
+
+        var result = Link(builder, checked((ushort)builder.CurrentAddress), ProgramBank(0));
+        var bytes = result.ProgramSegments.Single().Bytes;
+        Assert.Equal([0xD0, unchecked((byte)backward), 0xF0, (byte)forward], bytes[before..(before + 4)]);
+    }
+
+    [Fact]
+    public void A_jump_into_a_cycle_keeps_its_entry_and_both_loop_edges()
+    {
+        var builder = CreateBuilder();
+        using (builder.EnterPlacementUnit(TestProgramUnitName, NesPrgResidence.ProgramR6))
+        {
+            builder.JumpAbsolute("a");
+            builder.Label("a");
+            builder.JumpAbsolute("b");
+            builder.Label("b");
+            builder.JumpAbsolute("a");
+        }
+
+        var result = Link(builder, checked((ushort)builder.CurrentAddress), ProgramBank(0));
+        Assert.Equal([0x4C, 3, 0x80, 0x4C, 6, 0x80, 0x4C, 3, 0x80], result.ProgramSegments.Single().Bytes);
+    }
+
+    [Fact]
+    public void A_branch_to_a_bank_switch_cannot_follow_a_local_jump_at_the_same_address_in_another_bank()
+    {
+        var builder = CreateBuilder();
+        using (builder.EnterPlacementUnit(TestProgramUnitName, NesPrgResidence.ProgramR6))
+        {
+            builder.JumpAbsolute("local");
+            builder.Label("switch");
+            builder.JumpAbsolute("far");
+            builder.Label("local");
+            builder.BranchRelative(0xD0, "switch");
+            builder.Label("far");
+            builder.JumpAbsolute("relay");
+            builder.Label("relay");
+            builder.JumpAbsolute("end");
+            builder.Label("end");
+            builder.Return();
+        }
+
+        // Eight bytes and a fallthrough jump fill the first bank. Both the
+        // switch and its destination alias a local JMP in the opposite bank.
+        var result = Link(builder, checked((ushort)builder.CurrentAddress), null, 11, ProgramBank(0), ProgramBank(3));
+        var bankSwitch = result.Symbols["switch"];
+        var relay = result.Symbols["relay"];
+        Assert.NotEqual(bankSwitch.PhysicalBank, relay.PhysicalBank);
+        Assert.Equal(bankSwitch.CpuAddress, relay.CpuAddress);
+        Assert.Equal(result.Symbols["far"].CpuAddress, 0x8000 + VeneerSize);
+        var local = result.Symbols["local"].CpuAddress;
+        Assert.Equal([0x4C, Low(local), High(local), 0x4C, 0, 0x80, 0xD0, 0xFB],
+            result.ProgramSegments[0].Bytes[VeneerSize..(VeneerSize + 8)]);
+        var end = result.Symbols["end"].CpuAddress;
+        Assert.Equal([0x4C, Low(end), High(end)], result.ProgramSegments[1].Bytes[VeneerSize..(VeneerSize + 3)]);
+    }
+
+    [Fact]
     public void Long_forward_branch_relaxes_to_inverse_branch_plus_absolute_jump()
     {
         var builder = CreateBuilder();
@@ -829,6 +937,14 @@ public sealed class NesPrgLinkerTests
         PrgBuilder builder,
         ushort fixedPayloadEndAddress,
         NesPinnedR7Room? pinnedR7Room,
+        params NesPrgSectionLayout[] programBanks) =>
+        Link(builder, fixedPayloadEndAddress, pinnedR7Room, ProgramBankSize, programBanks);
+
+    private static NesPrgLinkResult Link(
+        PrgBuilder builder,
+        ushort fixedPayloadEndAddress,
+        NesPinnedR7Room? pinnedR7Room,
+        int bankBytes,
         params NesPrgSectionLayout[] programBanks)
     {
         builder.PadToAddress(FixedTrailerStartAddress);
@@ -842,6 +958,7 @@ public sealed class NesPrgLinkerTests
                 SelectR6HelperLabel)
             {
                 PinnedR7Room = pinnedR7Room,
+                ProgramBankBytes = bankBytes,
             });
     }
 

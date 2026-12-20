@@ -66,3 +66,7 @@ decision it states.
 
 The baseline's costs, the resets and the unsafe video writes are held as for
 every copy.
+
+Bypassing jump chains in the NES linker (#162) lowered the peak.
+The previous NES limits of 24,937.9 CPU cycles on average and 34,987 at
+the peak were already sufficient. The mean limit stays unchanged.
