@@ -551,6 +551,16 @@ address indexed by X. A high byte that needs widening or a sign-bit flip
 still goes through scratch storage. The low byte can be compared directly
 even for signed ordering.
 
+## Word addition and subtraction
+
+The NES applies each stored byte of a right operand directly with `ADC` or
+`SBC`. A `u8` supplies an immediate zero for the high byte. An `i8` needs
+its sign extended before the low-byte operation so the carry or borrow
+survives. If that extension or a nested expression needs the scratch word
+that holds the left operand, the compiler saves the left operand on the
+stack. An assignment that reads its destination on the right computes
+the result separately before overwriting it.
+
 ## Library RAM Blocks
 
 `NesRuntimeMemoryLayout` declares the RAM the target's own runtime fixes. A

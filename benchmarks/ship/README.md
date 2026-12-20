@@ -28,3 +28,7 @@ heaviest step still leaves 158 of 262 lines; the mean dropped from 6,093 to
 Direct word comparisons on NES (#163) reduced the mean and peak.
 The previous limits of 5,653 CPU cycles on average and 11,775 at the
 peak were already sufficient.
+
+Direct word addition and subtraction on NES (#164) lowered the mean and peak.
+The previous limits of 5,355.6 CPU cycles on average and 11,393 at the
+peak were already sufficient.

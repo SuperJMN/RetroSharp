@@ -83,3 +83,7 @@ the peak were already sufficient.
 Direct word comparisons on NES (#163) reduced the mean and peak.
 The previous limits of 14,760 CPU cycles on average and 16,493 at the
 peak were already sufficient.
+
+Direct word addition and subtraction on NES (#164) lowered the mean and peak.
+The previous limits of 14,650.2 CPU cycles on average and 16,371 at the
+peak were already sufficient.

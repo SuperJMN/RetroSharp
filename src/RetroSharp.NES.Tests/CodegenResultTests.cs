@@ -51,6 +51,48 @@ public sealed class CodegenResultTests
     }
 
     [Fact]
+    public void Word_updates_carry_and_borrow_directly_from_stored_operands()
+    {
+        var source = CodegenResultCases.Fragment(
+            "",
+            """
+            u16 value = 65535;
+            u16 delta = 257;
+            u8 step = 255;
+            u16 other = 256;
+            """,
+            "value += delta; other -= step;",
+            "delta = other - delta; other = value + step;");
+        var run = NesCodegenRun.Run(source);
+
+        run.AssertValues("value=256 delta=65280 other=511");
+        // Allow a few cycles of placement variation, less than a round trip
+        // through a temporary for the high byte.
+        run.AssertSpanWithin(48, "compound word updates");
+        run.AssertSpanWithin(84, "word arithmetic with a destination read on the right", from: 3);
+    }
+
+    [Fact]
+    public void Indexed_word_updates_widen_the_byte_operand_and_keep_the_index()
+    {
+        var source = CodegenResultCases.Fragment(
+            "",
+            """
+            u16 words[2] = [7, 257];
+            u8 index = 1;
+            i8 step = -1;
+            u8 width = 255;
+            """,
+            "words[index] += step;",
+            "words[index] -= width;");
+        var run = NesCodegenRun.Run(source);
+
+        run.AssertValues("words[0]=7 words[1]=1");
+        run.AssertSpanWithin(55, "adding a signed byte to an indexed word");
+        run.AssertSpanWithin(39, "subtracting an unsigned byte from an indexed word", from: 3);
+    }
+
+    [Fact]
     public void Type_aliases_add_no_bytes_or_cycles()
     {
         var (aliased, plain, longer) = CodegenResultCases.AliasPrograms;
