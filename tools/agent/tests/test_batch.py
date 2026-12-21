@@ -501,6 +501,40 @@ class IdleTests(unittest.TestCase):
 class DesignReviewTests(unittest.TestCase):
     """Periodic reviews, trajectory alarms holding lanes, and roadmap closing check."""
 
+    def test_repeated_splits_without_a_merge_do_not_escape_all_review(self) -> None:
+        cycles = {n: [{"status": "split", "newIssues": [n + 1, 200 + n], "pieces": [n + 1, 200 + n]}] for n in range(1, 13)}
+        picks_growing = [{"issue": n, "open": 5 + n} for n in range(1, 13)]
+        r = run_batch({"args": {"roadmap": ROADMAP, "lanes": 1}, "picks": {"own": picks_growing}, "cycles": cycles})
+        self.assertEqual([r.of("Issue")[i]["end"] for i in (5, 11)], [review["start"] for review in r.of("Design")])
+        self.assertEqual(["no progress", "no progress"], [alarm.partition(":")[0] for alarm in r.result["alarms"]])
+
+    def test_a_merge_between_short_split_runs_breaks_the_streak(self) -> None:
+        cycles = {n: [{"status": "split", "pieces": [100 + n]}] for n in (1, 2, 3, 5, 6, 7)}
+        r = run_batch({"args": {"lanes": 1}, "picks": {"own": picks(*range(1, 8))}, "cycles": cycles})
+        self.assertEqual([], r.result["alarms"])
+
+    def test_an_updated_checkpoint_cannot_reopen_an_already_reviewed_merge(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / ".git").mkdir()
+
+        def take():
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                issue.carry(root)
+            return json.loads(out.getvalue())
+
+        take()
+        now = time.time() + 1
+        first = {"issue": 1, "pr": 11, "status": "merged"}
+        second = {"issue": 2, "pr": 12, "status": "merged"}
+        active = batch.write_run_record(root, {"results": [first], "designs": []}, now)
+        taken = take()
+        self.assertEqual([1], [m["issue"] for m in taken["merges"]])
+        batch.write_run_record(root, {"results": [], "designs": [{"issues": [1], "verdict": "continue"}],
+                                      "carry": {"token": taken["token"], "issues": [1]}}, now + 1)
+        batch.write_run_record(root, {"results": [first, second], "designs": []}, now + 2, active)
+        self.assertEqual([2], [m["issue"] for m in take()["merges"]])
+
     def assert_held(self, r: RunRecord, after_cycle: int) -> dict:
         [review] = r.of("Design")
         self.assertEqual(r.of("Issue")[after_cycle - 1]["end"], review["start"])

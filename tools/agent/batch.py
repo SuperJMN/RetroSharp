@@ -271,11 +271,10 @@ async def check_github_merged(run_command: Callable[[list[str], Path], Awaitable
 
 
 def write_run_record(root: Path, result: dict, now: float, path: Path | None = None) -> Path:
-    """Write the run's record at path, replacing the one it wrote after its last cycle or design review: `issue.py carry` reads
-    the merges of a run that never ends, and the take of earlier runs' merges, which only the final record holds, stays held."""
+    """Keep the first publication time so a checkpoint cannot sort after a run that reviewed it."""
     directory = root / ".git" / issue.BATCH_RESULTS
     directory.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z")
+    stamp = json.loads(path.read_text(encoding="utf-8"))["timestamp"] if path else datetime.fromtimestamp(now, timezone.utc).isoformat()
     path = path or directory / f"{uuid.uuid4().hex}.json"
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps({"timestamp": stamp, "result": result}), encoding="utf-8")
@@ -323,7 +322,7 @@ class BatchRunner:
         self.results: list[dict] = []
         self.resumable: list[dict] = []
         self.stops: list[str] = []
-        self.merged = self.backlog_merged = self.finished = self.clock = self.roadmap_merges_since = 0
+        self.merged = self.backlog_merged = self.finished = self.clock = self.roadmap_merges_since = self.split_streak = 0
         self.roadmap_done = self.exhausted = self.design_holds = False
         self.idle: list[dict] = []
         self.idle_open: dict[int, dict] = {}
@@ -385,6 +384,9 @@ class BatchRunner:
         if roadmap_merge:
             self.roadmap_merges_since += 1
         raised: list[str] = []
+        self.split_streak = self.split_streak + 1 if r.get("status") == "split" else 0
+        if self.split_streak >= 6:
+            raised.append("no progress: six consecutive issue splits without a merge")
         if found and issue_num in self.opened_by:
             chain = [issue_num]
             while chain[0] in self.opened_by and self.opened_by[chain[0]] not in chain:
@@ -408,7 +410,8 @@ class BatchRunner:
             return
         window = {"merged": [*self.carried, *self.unreviewed], "opened": [{"issue": n, "by": self.opened_by.get(n), "piece": n in self.pieces} for n in self.opened_since], "alarms": list(self.pending_alarms)}
         self.carried, self.unreviewed, self.opened_since, self.found_since, self.pending_alarms = [], [], [], [], []
-        self.roadmap_merges_since, self.open_at_review, self.design_holds = 0, self.open_now, bool(window["alarms"])
+        self.split_streak = self.roadmap_merges_since = 0
+        self.open_at_review, self.design_holds = self.open_now, bool(window["alarms"])
         model = "opus" if 2 * sum(1 for m in window["merged"] if m.get("fable")) > len(window["merged"]) else "fable"
         names, session_id = issue_list([m["issue"] for m in window["merged"]]), self.deps.new_session_id()
         cmd = build_claude_cmd(design_prompt(self.roadmap, window, self.designs), DESIGN_SCHEMA, model=model, session_id=session_id)
