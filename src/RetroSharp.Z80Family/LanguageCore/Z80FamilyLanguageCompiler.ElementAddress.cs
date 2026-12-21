@@ -5,9 +5,7 @@ using static RetroSharp.Sdk.LocalStorageTypes;
 namespace RetroSharp.Z80Family;
 
 // Element address reuse (#1166, #1272). Every access to an element an index selects at run time
-// goes through HL: LD A,(index), the stride multiply (LD B,A and an ADD per step), then
-// LD HL,base; LD E,A; LD D,0; ADD HL,DE, 45 T-states and 10 bytes on the Z80 (48 cycles on the
-// SM83) before the multiply. The builder's Z80FamilyElementAddresses follows which address HL holds,
+// goes through HL. The builder's Z80FamilyElementAddresses follows which address HL holds,
 // on both CPUs, and an access through the same index and stride, to any field of the element or the
 // same field of another array, moves HL there instead: nothing when it is the same byte, INC HL or
 // DEC HL (6 T-states, 8 cycles on the SM83, and a byte each) up to three bytes away,
@@ -141,12 +139,27 @@ internal sealed partial class Z80FamilyLanguageCompiler
     private void EmitElementAddressToHl(Z80FamilyElementAddress address)
     {
         builder.LoadA(address.IndexAddress);
-        EmitMultiplyA(address.Stride);
-        builder.LoadHl(address.FieldBase);
+        EmitElementAddressFromAToHl(address.FieldBase, address.Stride);
+        builder.ElementAddresses.HoldHl(address);
+    }
+
+    // Word arrays can span more than 256 bytes. Add the zero-extended index twice in HL
+    // so the ninth bit survives. Larger strides belong to struct arrays, limited to 255 bytes.
+    private void EmitElementAddressFromAToHl(ushort fieldBase, int stride)
+    {
+        if (stride > 2)
+        {
+            EmitMultiplyA(stride);
+        }
+
+        builder.LoadHl(fieldBase);
         builder.LoadEFromA();
         builder.LoadDImmediate(0);
         builder.AddHlDe();
-        builder.ElementAddresses.HoldHl(address);
+        if (stride == 2)
+        {
+            builder.AddHlDe();
+        }
     }
 
     private void HoldElementAddress(Z80FamilyElementAddress? address)

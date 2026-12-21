@@ -208,11 +208,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var baseAddress = VariableAddress(LocalDeclarations.IndexedElementName(baseIdentifier, 0));
         var elementSize = StorageSize(scopes.VariableStorageType(LocalDeclarations.IndexedElementName(baseIdentifier, 0)));
         EmitExpressionToA(index);
-        EmitMultiplyA(elementSize);
-        builder.LoadHl(baseAddress);
-        builder.LoadEFromA();
-        builder.LoadDImmediate(0);
-        builder.AddHlDe();
+        EmitElementAddressFromAToHl(baseAddress, elementSize);
         HoldElementAddress(element);
     }
 
@@ -228,11 +224,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         _ = layout.FieldOffsets[fieldName];
         var baseAddress = VariableAddress(LocalDeclarations.IndexedMemberName(LocalDeclarations.StorageName(indexExpression.Base), 0, fieldName));
         EmitExpressionToA(indexExpression.Index);
-        EmitMultiplyA(layout.Stride);
-        builder.LoadHl(baseAddress);
-        builder.LoadEFromA();
-        builder.LoadDImmediate(0);
-        builder.AddHlDe();
+        EmitElementAddressFromAToHl(baseAddress, layout.Stride);
         HoldElementAddress(element);
     }
 
@@ -263,11 +255,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
 
         EmitSdkByteExpressionToA(runtime.Index);
-        EmitMultiplyA(layout.Stride);
-        builder.LoadHl(baseAddress);
-        builder.LoadEFromA();
-        builder.LoadDImmediate(0);
-        builder.AddHlDe();
+        EmitElementAddressFromAToHl(baseAddress, layout.Stride);
         if (keepDe)
         {
             PopTemporaryDe();

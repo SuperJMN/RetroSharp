@@ -45,6 +45,11 @@ public sealed class GameBoyRelationalConditionTests : RelationalConditionTests
     internal override ITargetUnderTest Target => GameBoyUnderTest.Instance;
 }
 
+public sealed class GameBoyRuntimeIndexedArrayTests : RuntimeIndexedArrayTests
+{
+    internal override ITargetUnderTest Target => GameBoyUnderTest.Instance;
+}
+
 public sealed class GameBoyRuntimeIndexedFieldTests : RuntimeIndexedFieldTests
 {
     internal override ITargetUnderTest Target => GameBoyUnderTest.Instance;
