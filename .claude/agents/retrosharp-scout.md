@@ -1,6 +1,6 @@
 ---
 name: retrosharp-scout
-description: Read-only exploration of the RetroSharp code base that follows the repository's rules (bounded Grep and Read). Use instead of Explore, which does not load AGENTS.md, to map code, tests or data before an implementation. Brief it with concrete questions, the directory to read and, after a claim, the issue's directory that `issue.py claim` printed.
+description: Read-only exploration of the RetroSharp code base that follows the repository's rules. Use instead of Explore, which does not load AGENTS.md, to map code, tests or data before an implementation. Brief it with concrete questions, the directory to read and, after a claim, the issue's directory that `issue.py claim` printed.
 model: sonnet
 color: cyan
 disallowedTools: Edit, NotebookEdit
@@ -14,9 +14,8 @@ make with `mktemp -d -p` inside the issue's directory your brief names, or,
 when it names none, inside your session's temporary directory, as AGENTS.md
 says.
 
-- Navigate as docs/AgentWorkflow.md "Code navigation and local dependencies"
-  says (symbol names, paths, short literals), batching independent reads and
-  searches into one turn with bounded output. Cite `file:line`.
+- docs/AgentWorkflow.md "Code navigation and local dependencies" names the
+  language server and the probe tool. Cite `file:line`.
 - Do not build or run tests unless your brief asks.
 
 Report in plain English, by the brief's questions: the facts with `file:line`
