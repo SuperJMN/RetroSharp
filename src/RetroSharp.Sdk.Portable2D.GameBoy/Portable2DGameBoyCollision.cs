@@ -752,8 +752,11 @@ internal sealed partial class Portable2DGameBoyCollision
         var columnWrap = CameraColumnWrap;
         builder.Label(CameraWordColumnLabel);
         builder.LoadA(cam.FineX);
-        builder.Emit(0x83); // ADD A,E: the largest screen offset plus fine X fits a byte (159 + 7).
+        builder.Emit(0x83); // ADD A,E: a sprite's last pixel plus fine X can exceed 255.
         builder.LoadEFromA();
+        builder.LoadAFromD();
+        builder.AdcAImmediate(0);
+        builder.LoadDFromA();
         Portable2DZ80FamilyLowering.EmitCameraColumn(builder);
 
         builder.Emit(0x54); // LD D,H
