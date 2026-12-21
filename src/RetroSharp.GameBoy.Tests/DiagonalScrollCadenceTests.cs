@@ -13,6 +13,7 @@ public sealed class DiagonalScrollCadenceTests
         var result = DiagonalScrollCadenceFixture.CompileGameBoy();
         var cpu = new GameBoyTestCpu(result.Rom)
         {
+            Marks = result.Report.CodeMarks,
             CycleAccurateLy = true,
             EnforceVblankVramWrites = true,
         };
@@ -26,16 +27,16 @@ public sealed class DiagonalScrollCadenceTests
         cpu.Held.Add("a");
         // Measured under Game.Run (Nov 2026), as in the fixture's former own loop: one source tick on each of the 60
         // frames while the camera moves from SCX 17, SCY 176 to SCX 137, SCY 146.
-        var previousTick = cpu.SourceWaitCompletions;
+        var previousTick = cpu.VBlankWaitCompletions;
         var startScx = cpu.IoRegister(0xFF43);
         var startScy = cpu.IoRegister(0xFF42);
         for (var frame = 1; frame <= 60; frame++)
         {
             cpu.RunPhysicalFrame();
             Assert.True(
-                cpu.SourceWaitCompletions == previousTick + 1,
+                cpu.VBlankWaitCompletions == previousTick + 1,
                 $"Rendered frame {frame} repeated source tick {previousTick}.");
-            previousTick = cpu.SourceWaitCompletions;
+            previousTick = cpu.VBlankWaitCompletions;
         }
 
         Assert.NotEqual(startScx, cpu.IoRegister(0xFF43));

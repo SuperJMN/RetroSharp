@@ -49,11 +49,10 @@ internal sealed partial class Portable2DGameBoyCamera
 
     // A bound of the commit's entry, from the admission's read of LY to the publication, on its slower path, the
     // admitted one: CP n and the JP C that falls through, CP n and the JP NC that falls through, then JR (52 T,
-    // GameBoyRomBuilder.EmitEnterVBlank). It keeps the 116 T the entry cost when the commit tracked the frame wait's
+    // GameBoyRomBuilder.EmitEnterVBlank). It keeps the margin of the old 116 T bound for the frame wait's
     // yield (#2089), which the animated tiles' figures per vertical blank were measured with (ADR 0017, CommitReadLine),
-    // and which also covers the return to the frame wait (RET and LD B,B, 20 T) before its jobs; it goes down only
-    // with a measurement that those figures hold.
-    internal const int PackedCommitVBlankEntryTCycles = 116;
+    // less the retired four-cycle test marker. This covers the return to the frame wait (RET, 16 T) before its jobs.
+    internal const int PackedCommitVBlankEntryTCycles = 112;
 
     // EmitCopyPreparedPackedEdge up to its last tilemap write: the three POPs, LD A,B/OR A and the JP Z that falls
     // through (56), then the copy.

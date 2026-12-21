@@ -35,8 +35,23 @@ public sealed class GameBoyVBlankScrollTests : VBlankScrollTests
                               """;
         var build = Portable2DCompiler.CompileSourceWithReport(source);
         var camera = build.Report.UserVariables.Single(variable => variable.Name == "camera").Address;
-        var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true };
+        var cpu = new GameBoyTestCpu(build.Rom) { Marks = build.Report.CodeMarks, CycleAccurateLy = true };
         cpu.RunFrames(4);
+        cpu.RunUntilVBlankWaitCompletions(cpu.VBlankWaitCompletions + 1);
+        var entries = 0;
+        cpu.OnStep = _ =>
+        {
+            if (cpu.AtFrameWaitEntry)
+            {
+                entries++;
+            }
+        };
+        cpu.RunUntilVBlankWaitCompletions(cpu.VBlankWaitCompletions + 3);
+        Assert.Equal(3, entries);
+        cpu.OnStep = null;
+        // Completion exposes the published scroll before the next update changes the camera.
+        Assert.Equal((byte)(cpu.Wram(camera) - 1), cpu.IoRegister(Scx));
+        Assert.Equal(3, cpu.IoRegister(Scy));
 
         var shown = new HashSet<int>();
         for (var frame = 0; frame < 300; frame++)

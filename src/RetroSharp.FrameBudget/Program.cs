@@ -17,8 +17,8 @@ const string Usage = """
     the first --profile-steps measured steps (all of them by default) to the label before it in
     the build report: the report has each owner's cycles over those steps, and in each of them
     (a step's owners). A script with a host plays it with the RetroSharp.AI manifest of the
-    catalog beside the ROM. A Game Boy ROM needs its build report, whose marks name the LY reads
-    of its frame waits. Prints the report as JSON. The report lists the steps of the script (the
+    catalog beside the ROM. A Game Boy ROM needs its build report, whose marks identify
+    its frame waits. Prints the report as JSON. The report lists the steps of the script (the
     warm-up's first) whose frame wait did not wait (lateSteps): they ran past their frame, so the
     next step began late in its own.
     Exit codes: 0 measured, 2 bad arguments, 3 the program could not be measured.

@@ -4,14 +4,9 @@ using RetroSharp.GameBoy;
 using RetroSharp.GameBoy.Testing;
 
 /// <summary>
-/// The Game Boy, on <see cref="GameBoyTestCpu"/> with the LY register driven by cycles. Its runtime
-/// waits for a frame by polling LY until it reaches the vertical blank (line 144). A ROM is measured
-/// with its build report, whose marks the machine is given: it decides from them where each frame wait
-/// ends (<see cref="GameBoyTestCpu.VBlankWaitCompletions"/>), and the polls it names
-/// (<see cref="GameBoyTestCpu.FrameWaitPollMark"/>) are the frame signal's reads. Other reads of LY, such
-/// as a step's wait out of a vertical blank its work ran into, are work. A packed commit's entry into
-/// the vertical blank it finds, without polling, that ends a wait ends a step as a wait that found its
-/// frame begun. Cycles are T-cycles. The machine drops a VRAM write
+/// The Game Boy, with LY driven by cycles. Capture the picture and apply the next input at the
+/// accepting LY read or direct admission, before publication changes OAM and VRAM. Publication
+/// is work of the new step. The machine counts the completed wait on return from publication. Cycles are T-cycles. The machine drops a VRAM write
 /// while the LCD draws the picture, as the hardware does, and stops on code that runs in another ROM
 /// bank than the program selected; a VRAM write it dropped and an OAM write before line 144 with
 /// the LCD on are unsafe video writes. LCDC's enable bit, read after each instruction, is the display's state.
@@ -133,13 +128,14 @@ internal sealed class GameBoyFrameTarget : FrameTarget
         if (owners is null)
         {
             throw new InvalidDataException(
-                "A Game Boy ROM is measured with its build report, whose code owners and marks name the LY reads of its frame waits: pass the build report the compiler wrote for it (--build-report).");
+                "A Game Boy ROM is measured with its build report, whose marks identify frame waits: pass the build report the compiler wrote for it (--build-report).");
         }
 
-        if (!owners.Marks.Any(mark => mark.Kind == GameBoyTestCpu.FrameWaitPollMark))
+        if (!owners.Marks.Any(mark => mark.Kind is GameBoyTestCpu.FrameVBlankPollMark or GameBoyTestCpu.CommitAdmittedMark) ||
+            !owners.Marks.Any(mark => mark.Kind == GameBoyTestCpu.FrameWaitEndMark))
         {
             throw new InvalidDataException(
-                $"The build report marks no LY read of a frame wait ({GameBoyTestCpu.FrameWaitPollMark}): build the ROM with a compiler that marks them.");
+                "The build report lacks frame wait marks. Rebuild the ROM and its report together.");
         }
 
         var cpu = new GameBoyTestCpu(rom)
@@ -151,37 +147,31 @@ internal sealed class GameBoyFrameTarget : FrameTarget
             // 0x4000 window always shows the second 16 KiB, which the runtime never selects.
             EnforceProgramBankCoherence = rom.Length > CartridgeTypeAddress && rom[CartridgeTypeAddress] != RomOnly,
         };
-        // A poll's value says whether the machine ended a frame wait on it, and the machine says which poll starts a run.
-        var detector = new FramePollDetector(recorder, (_, read) => read.Value != 0, LineAt, owners);
+        var detector = new FramePollDetector(recorder, (_, read) => read.Value != 0, LineAt, owners, marked: true);
         GameBoyCpuStep? last = null;
-        var lastInHandler = false;
         var lastWaits = 0;
         var lastWaitCycle = 0L;
-        var framePolls = 0L;
-        var frameWaitRuns = 0L;
-        var frameWaits = 0L;
         cpu.OnStep = step =>
         {
             if (last is { } instruction)
             {
                 var bank = instruction.ProgramCounter is >= 0x4000 and < 0x8000 ? instruction.RomBank : (int?)null;
-                var ended = cpu.VBlankWaitCompletions != frameWaits;
-                FramePoll? poll = cpu.FrameWaitPolls != framePolls ? new FramePoll(0, ended ? 1 : 0, cpu.FrameWaitRuns != frameWaitRuns) : null;
-                if (ended && poll is null)
+                FramePoll? poll = cpu.LastFrameSignal switch
+                {
+                    GameBoyTestCpu.FrameSignal.Poll => new FramePoll(0, 0),
+                    GameBoyTestCpu.FrameSignal.Ready => new FramePoll(0, 1),
+                    _ => null,
+                };
+                if (cpu.LastFrameSignal == GameBoyTestCpu.FrameSignal.Admitted)
                 {
                     detector.FrameEntered(instruction.Cycle);
                 }
 
-                framePolls = cpu.FrameWaitPolls;
-                frameWaitRuns = cpu.FrameWaitRuns;
-                frameWaits = cpu.VBlankWaitCompletions;
-
                 recorder.Display((cpu.IoRegister(Lcdc) & LcdEnable) != 0);
-                detector.Instruction(instruction.Cycle, step.Cycle, instruction.ProgramCounter, bank, poll, mainLine: !lastInHandler);
+                detector.Instruction(instruction.Cycle, step.Cycle, instruction.ProgramCounter, bank, poll, mainLine: true);
             }
 
             last = step;
-            lastInHandler = cpu.InInterruptHandler;
         };
         recorder.SetPicture(() => Picture(cpu.Vram, cpu.Oam, cpu.IoRegister, cpu.ShownLines));
         recorder.SetHold(held =>

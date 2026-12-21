@@ -97,21 +97,21 @@ public sealed class GameBoyCameraSpriteTests
     // The pan of the loop in the second test repeats every 160 frames; a wait that slipped by a frame is made up within it.
     private static void AssertRunsOnceAFrame(string source, int frames)
     {
-        var rom = ExplicitPortable2DTestHost.GameBoy.CompileSource(source, TestRepository.Path(CameraSpriteScenario.BaseDirectory));
-        var cpu = new GameBoyTestCpu(rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true, LyReadsZeroWhileLcdOff = true };
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, TestRepository.Path(CameraSpriteScenario.BaseDirectory));
+        var cpu = new GameBoyTestCpu(build.Rom) { Marks = build.Report.CodeMarks, CycleAccurateLy = true, EnforceVblankVramWrites = true, LyReadsZeroWhileLcdOff = true };
         cpu.SetIoRegister(0xFF40, 0x91);
         for (var frame = 0; frame < 140; frame++)
         {
             cpu.RunPhysicalFrame();
         }
 
-        var completions = cpu.SourceWaitCompletions;
+        var completions = cpu.VBlankWaitCompletions;
         for (var frame = 0; frame < frames; frame++)
         {
             cpu.RunPhysicalFrame();
         }
 
-        Assert.Equal(frames, cpu.SourceWaitCompletions - completions);
+        Assert.Equal(frames, cpu.VBlankWaitCompletions - completions);
     }
 
     // A world's commit resets the camera, and the frames after it show the new world's camera; the Game
