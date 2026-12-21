@@ -261,15 +261,18 @@ public sealed class Z80FamilyTileChanges
         target.EmitWordExpressionToDe(y, yOffset);
         EmitJumpUnlessChangeInRange(Layout.ChangeTopLow, ChangeBottomLow, probes.Height - 1, world);
         Builder.StoreDeAbsolute(Layout.CornerYLow);
-        target.EmitCameraLeftToHl();
-        Builder.LoadDeFromHl();
-        target.EmitWordExpressionToHl(screenX, keepDe: true);
-        Builder.AddHlDe();
-        Builder.LoadDeFromHl();
-        if (!round)
+        if (round)
         {
-            // A camera box whose columns count round the scene's (`round`) wraps its pixel span inside settile_box
-            // before testing changed columns, because wrapped columns may fall on either side of the scene's seam.
+            // Keep the signed pixel until settile_box can add the camera in full precision.
+            target.EmitWordExpressionToDe(screenX);
+        }
+        else
+        {
+            target.EmitCameraLeftToHl();
+            Builder.LoadDeFromHl();
+            target.EmitWordExpressionToHl(screenX, keepDe: true);
+            Builder.AddHlDe();
+            Builder.LoadDeFromHl();
             EmitJumpUnlessChangeInRange(ChangeLeftLow, ChangeRightLow, probes.Width - 1, world);
         }
 
@@ -1275,7 +1278,23 @@ public sealed class Z80FamilyTileChanges
         Builder.LoadA(Layout.Mode);
         Builder.AndImmediate(~BoxRoundMode & 0xFF);
         Builder.StoreA(Layout.Mode);
-        target.EmitWrapCornerXAndPixelWidthToDe(unwrapped);
+        target.EmitCameraLeftToHl();
+        Builder.LoadDeAbsolute(Layout.CornerXLow);
+        Portable2DZ80FamilyLowering.EmitCameraColumn(Builder, unwrapped is null ? null : Layout.CornerXLow);
+        Builder.LoadAFromD();
+        Builder.AndImmediate(7);
+        Builder.LoadBFromA();
+        target.EmitWrapColumnAndWidthToDe(unwrapped);
+        Builder.Emit(0x29, 0x29, 0x29); // ADD HL,HL three times: the column's pixel
+        Builder.LoadAFromL();
+        Builder.Emit(0xB0); // OR B: restore the pixel within the column
+        Builder.LoadLFromA();
+        Builder.StoreHlAbsolute(Layout.CornerXLow);
+        Builder.PushHl();
+        Builder.Emit(0x62, 0x6B); // LD H,D / LD L,E
+        Builder.Emit(0x29, 0x29, 0x29); // ADD HL,HL three times: the period in pixels
+        Builder.LoadDeFromHl();
+        Builder.PopHl();
 
         // HL = xStart in [0, P - 1] (stored in CornerXLow), DE = P (activeWidth * 8).
         Builder.PushDe(); // save P

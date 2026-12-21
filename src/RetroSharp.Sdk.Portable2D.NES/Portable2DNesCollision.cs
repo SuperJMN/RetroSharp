@@ -171,9 +171,10 @@ internal sealed partial class Portable2DNesCollision
             });
     }
 
-    internal void EmitCallScrollWordColumn(NesLoweringContext context)
+    internal void EmitCallScrollWordColumn(NesLoweringContext context, int probeOffset = 0)
     {
         cameraWordColumnSubroutineReferenced = true;
+        context.Builder.LoadAImmediate(probeOffset);
         context.Builder.CallSubroutine(CameraWordColumnSubroutineLabel);
     }
 
@@ -571,32 +572,20 @@ internal sealed partial class Portable2DNesCollision
         var builder = context.Builder;
         if (screenPixelX.ConstantValue is { } constant)
         {
-            var pixel = constant + screenPixelXOffset;
-            builder.LoadAImmediate(pixel & 0xFF);
+            builder.LoadAImmediate(constant & 0xFF);
             builder.StoreAAbsolute(CellQuery.HardwareXLow);
-            builder.LoadAImmediate((pixel >> 8) & 0xFF);
+            builder.LoadAImmediate((constant >> 8) & 0xFF);
             builder.StoreAAbsolute(CellQuery.HardwareXHigh);
         }
         else
         {
-            // The high byte first: its read may shift, which would lose the low byte's carry.
             EmitCameraAabbScreenXHighToA(context, screenPixelX);
             builder.StoreAAbsolute(CellQuery.HardwareXHigh);
             EmitCameraAabbScreenXToA(context, screenPixelX.LowByte);
-            if (screenPixelXOffset != 0)
-            {
-                var noCarry = builder.CreateLabel("camera_pixel_word_no_carry");
-                builder.ClearCarry();
-                builder.AddImmediate(screenPixelXOffset);
-                builder.BranchRelative(0x90, noCarry); // BCC
-                builder.IncrementAbsolute(CellQuery.HardwareXHigh);
-                builder.Label(noCarry);
-            }
-
             builder.StoreAAbsolute(CellQuery.HardwareXLow);
         }
 
-        EmitCallScrollWordColumn(context);
+        EmitCallScrollWordColumn(context, screenPixelXOffset);
         if (WordBoxesLeaveTheScenes(config, columnWrap))
         {
             builder.JumpIf(0xB0, RequiredOutside(outsideLabel)); // BCS: outside the scenes
@@ -610,7 +599,7 @@ internal sealed partial class Portable2DNesCollision
 
     /// <summary>
     /// The single NES camera column step, serving both <c>nes_camera_word_column</c> (signed pixel in
-    /// <c>HardwareXLow/High</c>) and the measured byte shortcut <c>nes_camera_box_column</c> (unsigned byte tile
+    /// <c>HardwareXLow/High</c> and probe offset in A) and the measured byte shortcut <c>nes_camera_box_column</c> (unsigned byte tile
     /// offset in A), both sharing one <c>camera_column_wrap</c> governed by <see cref="SdkAabbColumnWrap"/> (#4820).
     /// </summary>
     private void EmitCameraColumnSubroutine(NesLoweringContext context, Portable2DNesCamera activeCamera, NesCameraConfig config)
@@ -627,16 +616,29 @@ internal sealed partial class Portable2DNesCollision
         if (cameraWordColumnSubroutineReferenced)
         {
             builder.Label(CameraWordColumnSubroutineLabel);
-            builder.LoadAZeroPage(CameraRam.X);
-            builder.AndImmediate(0x07);
+            // Add the probe offset and fine scroll while keeping the original sign in memory.
             builder.ClearCarry();
             builder.AddAbsolute(CellQuery.HardwareXLow);
             builder.StoreAAbsolute(CellQuery.HardwareXLow);
             builder.LoadAAbsolute(CellQuery.HardwareXHigh);
             builder.AddImmediate(0);
+            builder.TransferAToX();
+            builder.LoadAZeroPage(CameraRam.X);
+            builder.AndImmediate(0x07);
+            builder.ClearCarry();
+            builder.AddAbsolute(CellQuery.HardwareXLow);
+            builder.StoreAAbsolute(CellQuery.HardwareXLow);
+            builder.TransferXToA();
+            builder.AddImmediate(0);
+            // A nonnegative pixel stays nonnegative, with carry clear even past $7fff.
+            // Only a negative pixel needs its new sign checked before the first rotation.
+            var shiftHigh = builder.CreateLabel("camera_pixel_shift");
+            builder.BitAbsolute(CellQuery.HardwareXHigh);
+            builder.BranchRelative(0x10, shiftHigh); // BPL
             for (var shift = 0; shift < 3; shift++)
             {
                 builder.CompareImmediate(0x80); // carry = the sign
+                if (shift == 0) builder.Label(shiftHigh);
                 builder.RotateRightA();
                 builder.RotateRightAbsolute(CellQuery.HardwareXLow);
             }

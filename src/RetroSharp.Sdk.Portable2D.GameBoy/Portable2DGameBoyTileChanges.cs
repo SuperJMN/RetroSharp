@@ -634,7 +634,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
 
         public SdkAabbColumnWrap BoxColumnWrap => owner.collision?.BoxColumnWrap ?? SdkAabbColumnWrap.Bounded;
 
-        public void EmitWrapCornerXAndPixelWidthToDe(string? unwrappedLabel)
+        public void EmitWrapColumnAndWidthToDe(string? unwrappedLabel)
         {
             var builder = owner.Builder;
             if (unwrappedLabel is not null)
@@ -642,34 +642,19 @@ internal sealed partial class Portable2DGameBoyTileChanges
                 owner.camera.EmitJumpIfActiveSceneShowsOnce(unwrappedLabel);
             }
 
-            if (owner.CameraSetup.MultiMap is { } multiMap)
+            if (owner.camera.CameraWalksActiveWorld)
             {
-                var activation = owner.ram.WorldActivation.Required();
-                var active = builder.CreateLabel("settile_round_width_active");
-                builder.LoadA(activation.WidthLow);
-                builder.LoadLFromA();
-                builder.LoadA(activation.WidthHigh);
-                builder.LoadHFromA();
-                builder.Emit(0xB5); // OR L
-                builder.JumpRelative(0x20, active); // JR NZ: a world is active
-                builder.LoadHl(checked((ushort)multiMap.CompositeWidth));
-                builder.Label(active);
-            }
-            else
-            {
-                builder.LoadA(Col.MapWidthLow);
-                builder.LoadLFromA();
-                builder.LoadA(Col.MapWidthHigh);
-                builder.LoadHFromA();
+                owner.camera.EmitCallActiveWorldLocalColumn();
+                return;
             }
 
-            builder.Emit(0x29, 0x29, 0x29); // ADD HL,HL three times: P = width * 8
-            builder.Emit(0x54, 0x5D); // LD D,H; LD E,L -> DE = P
-            builder.LoadHlAbsolute(Tc.CornerXLow);
+            builder.LoadA(Col.MapWidthLow);
+            builder.LoadEFromA();
+            builder.LoadA(Col.MapWidthHigh);
+            builder.LoadDFromA();
             owner.camera.EmitWrapSignedHlByDe(
                 builder.CreateLabel("settile_round_x_below"),
                 builder.CreateLabel("settile_round_x_above"));
-            builder.StoreHlAbsolute(Tc.CornerXLow);
         }
     }
 }

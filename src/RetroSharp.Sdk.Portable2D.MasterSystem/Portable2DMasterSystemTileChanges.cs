@@ -283,10 +283,7 @@ internal sealed partial class Portable2DMasterSystemTileChanges
 
         public SdkAabbColumnWrap BoxColumnWrap => owner.BoxColumnWrap;
 
-        // Wraps signed CornerXLow into [0, activeWidth * 8 - 1], stores it back into CornerXLow, and leaves HL = wrapped
-        // CornerX and DE = activeWidth * 8 (pixel width). In a mixed program (unwrappedLabel != null), a shown-once
-        // scene jumps to unwrappedLabel.
-        public void EmitWrapCornerXAndPixelWidthToDe(string? unwrappedLabel)
+        public void EmitWrapColumnAndWidthToDe(string? unwrappedLabel)
         {
             if (unwrappedLabel is not null)
             {
@@ -294,39 +291,10 @@ internal sealed partial class Portable2DMasterSystemTileChanges
                 Builder.JumpAbsolute(0xD2, unwrappedLabel); // JP NC
             }
 
-            Builder.LoadHlAbsolute(Scratch.CornerXLow);
-            Builder.LoadAFromL();
-            Builder.AndImmediate(7);
-            Builder.LoadBFromA();
-            for (var shift = 0; shift < 3; shift++)
-            {
-                Builder.Emit(0xCB, 0x2C); // SRA H
-                Builder.Emit(0xCB, 0x1D); // RR L
-            }
-
             owner.Context.Hardware.EmitHlModulo(
                 owner.singleOrFirstMap!.Width,
                 owner.background.WorldSizes is not null ? Activation.WidthLow : null,
                 signed: true);
-            Builder.Emit(0x29, 0x29, 0x29); // ADD HL,HL three times: the column's pixel
-            Builder.LoadAFromL();
-            Builder.Emit(0xB0); // OR B
-            Builder.LoadLFromA();
-            Builder.StoreHlAbsolute(Scratch.CornerXLow);
-
-            Builder.PushHl();
-            if (owner.background.WorldSizes is null)
-            {
-                Builder.LoadHl(checked((ushort)(owner.singleOrFirstMap!.Width * 8)));
-            }
-            else
-            {
-                Builder.LoadHlAbsolute(Activation.WidthLow);
-                Builder.Emit(0x29, 0x29, 0x29); // ADD HL,HL three times
-            }
-
-            Builder.LoadDeFromHl();
-            Builder.PopHl();
         }
 
         // The camera queues one column at a time and commits it at the next frame wait, before it queues another, so
