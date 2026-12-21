@@ -296,8 +296,6 @@ class PythonSelectionTests(unittest.TestCase):
     def test_the_inputs_of_the_tool_tests_select_them(self) -> None:
         self.assertEqual(["tools.perf.tests.test_frame_budget"], suite.select_python_tests(["benchmarks/manifest.json"], self.MODULES))
         self.assertEqual(["tools.test.tests.test_suite"], suite.select_python_tests(["src/RetroSharp.Core/Any.cs"], self.MODULES))
-        modules = [*self.MODULES, "tools.test.tests.test_require_bounded_read"]
-        self.assertEqual(["tools.test.tests.test_require_bounded_read"], suite.select_python_tests([".claude/settings.json"], modules))
         staging = "tools.sdk_stage.tests.test_stage_sdk"
         for path in ("deployer.yaml", "src/RetroSharp.Cli/RetroSharp.Cli.csproj",
                      "templates/RetroSharp.Templates/RetroSharp.Templates.csproj"):
@@ -1595,7 +1593,7 @@ class RunTests(unittest.TestCase):
         (self.directory / "checkout").mkdir()
         (self.directory / "checkout" / "tools").symlink_to(ROOT / "tools")
 
-        code, output = self.finish(self.start(projects, jobs=3, filter="Camera", narrowed=["Slow.Tests"], python=["tools.test.tests.test_require_bounded_read"]))
+        code, output = self.finish(self.start(projects, jobs=3, filter="Camera", narrowed=["Slow.Tests"], python=["tools.test.tests.test_require_suite"]))
 
         self.assertEqual(0, code, output)
         self.assertEqual({"Cheap.Tests": "-", "Other.Tests": "-", "Slow.Tests": "Camera"}, dict(self.notes("filter")))

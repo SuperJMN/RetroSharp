@@ -193,7 +193,7 @@ internal sealed partial class NesRuntimeCompiler
 
         if (expression is AssignmentSyntax assignmentExpr)
         {
-            EmitWordAssignmentValueToStorage(assignmentExpr, address, targetType);
+            EmitWordAssignmentValueToStorage(assignmentExpr, address);
             return;
         }
 
@@ -230,8 +230,8 @@ internal sealed partial class NesRuntimeCompiler
                 EmitRuntimeStorageFromIndexedXToWordStorage(RuntimeIndexedMemberBaseAddress(indexedBase, fieldName), scopes.VariableStorageType(LocalDeclarations.IndexedMemberName(LocalDeclarations.StorageName(indexedBase.Base), 0, fieldName)), address);
                 return;
             case IndexExpressionSyntax indexExpression:
-                EmitRuntimeIndexToX(LocalDeclarations.StorageName(indexExpression.Base), indexExpression.Index);
-                EmitRuntimeStorageFromIndexedXToWordStorage(ArrayBaseAddress(LocalDeclarations.StorageName(indexExpression.Base)), scopes.VariableStorageType(LocalDeclarations.IndexedElementName(LocalDeclarations.StorageName(indexExpression.Base), 0)), address);
+                EmitRuntimeArrayRead(LocalDeclarations.StorageName(indexExpression.Base), indexExpression.Index,
+                    (page, type) => EmitRuntimeStorageFromIndexedXToWordStorage(page, type, address));
                 return;
             case FunctionCall call:
                 if (TryEmitWordValueFunctionToStorage(call, address, targetType))
@@ -554,78 +554,38 @@ internal sealed partial class NesRuntimeCompiler
         }
     }
 
-    public void EmitAssignmentValueToA(AssignmentSyntax assignment)
-    {
-        EmitAssignment(assignment);
-        if (assignment.Left is IndexLValue indexed && !operands.TryConstant(indexed.Index, out _))
+    public void EmitAssignmentValueToA(AssignmentSyntax assignment) =>
+        EmitAssignment(assignment, (address, type, indexed) =>
         {
-            var arrayName = LocalDeclarations.StorageName(indexed.Base);
-            if (IsWordBackedType(scopes.VariableStorageType(LocalDeclarations.IndexedElementName(arrayName, 0))))
+            if (IsWordBackedType(type))
             {
-                builder.LoadAIndexedX(ArrayBaseAddress(arrayName));
+                if (indexed) builder.LoadAIndexedX(address);
+                else builder.LoadA(address);
             }
+        });
 
-            return;
-        }
-
-        if (assignment.Left is MemberAccessLValue member && storageAccess.TryRuntimeIndexedMemberAccess(member.MemberAccess, out var indexedBase, out var fieldName))
+    private void EmitWordAssignmentValueToStorage(AssignmentSyntax assignment, ushort address) =>
+        EmitAssignment(assignment, (source, type, indexed) =>
         {
-            var arrayName = LocalDeclarations.StorageName(indexedBase.Base);
-            if (IsWordBackedType(scopes.VariableStorageType(LocalDeclarations.IndexedMemberName(arrayName, 0, fieldName))))
-            {
-                builder.LoadAIndexedX(RuntimeIndexedMemberBaseAddress(indexedBase, fieldName));
-            }
+            if (indexed) EmitRuntimeStorageFromIndexedXToWordStorage(source, type, address);
+            else EmitCopyToWordStorage(source, type, address);
+        });
 
-            return;
-        }
-
-        var (storageAddress, targetType) = storageAccess.ResolveLValue(assignment.Left);
-        if (IsWordBackedType(targetType))
-        {
-            builder.LoadA(EmitAddress(storageAddress));
-        }
-    }
-
-    private void EmitWordAssignmentValueToStorage(AssignmentSyntax assignment, ushort address, string targetType)
-    {
-        EmitAssignment(assignment);
-        if (assignment.Left is IndexLValue indexed && !operands.TryConstant(indexed.Index, out _))
-        {
-            var arrayName = LocalDeclarations.StorageName(indexed.Base);
-            EmitRuntimeStorageFromIndexedXToWordStorage(
-                ArrayBaseAddress(arrayName),
-                scopes.VariableStorageType(LocalDeclarations.IndexedElementName(arrayName, 0)),
-                address);
-            return;
-        }
-
-        if (assignment.Left is MemberAccessLValue member && storageAccess.TryRuntimeIndexedMemberAccess(member.MemberAccess, out var indexedBase, out var fieldName))
-        {
-            var arrayName = LocalDeclarations.StorageName(indexedBase.Base);
-            EmitRuntimeStorageFromIndexedXToWordStorage(
-                RuntimeIndexedMemberBaseAddress(indexedBase, fieldName),
-                scopes.VariableStorageType(LocalDeclarations.IndexedMemberName(arrayName, 0, fieldName)),
-                address);
-            return;
-        }
-
-        var (storageAddress, sourceType) = storageAccess.ResolveLValue(assignment.Left);
-        EmitCopyToWordStorage(EmitAddress(storageAddress), sourceType, address);
-    }
-
-    private void EmitAssignment(AssignmentSyntax assignment)
+    // An assignment expression reads its result with the same address (including the page)
+    // the store selected. A statement needs no read back.
+    private void EmitAssignment(AssignmentSyntax assignment, Action<ushort, string, bool>? readBack = null)
     {
         RequireMutableAssignmentTarget(assignment.Left);
 
         if (assignment.Left is IndexLValue indexLValue && !operands.TryConstant(indexLValue.Index, out _))
         {
-            EmitRuntimeIndexedAssignment(indexLValue, assignment);
+            EmitRuntimeIndexedAssignment(indexLValue, assignment, readBack);
             return;
         }
 
         if (assignment.Left is MemberAccessLValue memberLValue && storageAccess.TryRuntimeIndexedMemberAccess(memberLValue.MemberAccess, out var indexedBase, out var fieldName))
         {
-            EmitRuntimeIndexedMemberAssignment(indexedBase, fieldName, assignment);
+            EmitRuntimeIndexedMemberAssignment(indexedBase, fieldName, assignment, readBack);
             return;
         }
 
@@ -634,12 +594,15 @@ internal sealed partial class NesRuntimeCompiler
         if (IsWordBackedType(targetType))
         {
             EmitWordAssignment(assignment, address, targetType);
-            return;
+        }
+        else
+        {
+            ValidateNarrowing(assignment.Right, targetType);
+            EmitAssignmentRightToA(assignment);
+            builder.StoreA(address);
         }
 
-        ValidateNarrowing(assignment.Right, targetType);
-        EmitAssignmentRightToA(assignment);
-        builder.StoreA(address);
+        readBack?.Invoke(address, targetType, false);
     }
 
     private void RequireMutableAssignmentTarget(LValue lValue)
@@ -650,24 +613,43 @@ internal sealed partial class NesRuntimeCompiler
         }
     }
 
-    private void EmitRuntimeIndexedAssignment(IndexLValue indexLValue, AssignmentSyntax assignment)
+    private void EmitRuntimeIndexedAssignment(IndexLValue target, AssignmentSyntax assignment, Action<ushort, string, bool>? readBack)
     {
-        var baseAddress = ArrayBaseAddress(LocalDeclarations.StorageName(indexLValue.Base));
-        var elementType = scopes.VariableStorageType(LocalDeclarations.IndexedElementName(LocalDeclarations.StorageName(indexLValue.Base), 0));
+        var array = LocalDeclarations.StorageName(target.Base);
+        var baseAddress = ArrayBaseAddress(array);
+        var elementType = scopes.VariableStorageType(LocalDeclarations.IndexedElementName(array, 0));
+        if (NeedsWideOffset(array, elementType))
+        {
+            // Save the unscaled index across a computed right side, then scale it once.
+            EmitExpressionToA(target.Index);
+            var direct = operands.TryConstant(assignment.Right, out _) || TryDirectStorageExpression(assignment.Right, out _, out _);
+            const byte Scratch = NesRuntimeMemoryLayout.Runtime.IndexScratch;
+            if (!direct)
+            {
+                PushTemporaryA();
+                EmitWordExpressionToStorage(assignment.Right, Scratch, elementType);
+                PopTemporaryA();
+            }
+
+            EmitWideWordAccess(baseAddress, page =>
+            {
+                if (direct) EmitRuntimeIndexedWordAssignment(page, assignment, elementType);
+                else EmitWordFromStorageIntoIndexedX(page, assignment.OperatorSymbol, Scratch);
+                readBack?.Invoke(page, elementType, true);
+            });
+            return;
+        }
+
         if (!IsWordBackedType(elementType))
         {
             ValidateNarrowing(assignment.Right, elementType);
         }
 
-        EmitRuntimeIndexedStore(
-            baseAddress,
-            indexLValue.Index,
-            () => EmitRuntimeIndexToX(LocalDeclarations.StorageName(indexLValue.Base), indexLValue.Index),
-            assignment,
-            elementType);
+        EmitRuntimeIndexedStore(baseAddress, target.Index, () => EmitRuntimeIndexToX(target.Index, StorageSize(elementType)), assignment, elementType);
+        readBack?.Invoke(baseAddress, elementType, true);
     }
 
-    private void EmitRuntimeIndexedMemberAssignment(IndexExpressionSyntax indexExpression, string fieldName, AssignmentSyntax assignment)
+    private void EmitRuntimeIndexedMemberAssignment(IndexExpressionSyntax indexExpression, string fieldName, AssignmentSyntax assignment, Action<ushort, string, bool>? readBack)
     {
         var baseAddress = RuntimeIndexedMemberBaseAddress(indexExpression, fieldName);
         var fieldType = scopes.VariableStorageType(LocalDeclarations.IndexedMemberName(LocalDeclarations.StorageName(indexExpression.Base), 0, fieldName));
@@ -684,15 +666,18 @@ internal sealed partial class NesRuntimeCompiler
             EmitRuntimeMemberIndexToX(indexExpression);
             PopTemporaryA();
             builder.StoreAIndexedX(baseAddress);
-            return;
+        }
+        else
+        {
+            EmitRuntimeIndexedStore(
+                baseAddress,
+                indexExpression.Index,
+                () => EmitRuntimeMemberIndexToX(indexExpression),
+                assignment,
+                fieldType);
         }
 
-        EmitRuntimeIndexedStore(
-            baseAddress,
-            indexExpression.Index,
-            () => EmitRuntimeMemberIndexToX(indexExpression),
-            assignment,
-            fieldType);
+        readBack?.Invoke(baseAddress, fieldType, true);
     }
 
     // Stores into the element at `baseAddress` + X, where `emitIndexToX` loads X. A right side that

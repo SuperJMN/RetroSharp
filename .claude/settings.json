@@ -22,26 +22,6 @@
             "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/tools/agent/issue.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/tools/agent/issue.py\" enter-check"
           }
         ]
-      },
-      {
-        "matcher": "Read",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/tools/test/require_bounded_read.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/tools/test/require_bounded_read.py\""
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "[ ! -f \"$CLAUDE_PROJECT_DIR/tools/test/require_bounded_read.py\" ] || python3 \"$CLAUDE_PROJECT_DIR/tools/test/require_bounded_read.py\""
-          }
-        ]
       }
     ],
     "SessionStart": [

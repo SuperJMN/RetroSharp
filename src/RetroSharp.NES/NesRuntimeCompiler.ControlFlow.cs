@@ -273,10 +273,13 @@ internal sealed partial class NesRuntimeCompiler
                 emitIndexToX = () => EmitRuntimeMemberIndexToX(indexedBase);
                 return IsByteBackedType(type);
             case IndexExpressionSyntax indexExpression when !operands.TryConstant(indexExpression.Index, out _):
-                type = scopes.VariableStorageType(LocalDeclarations.IndexedElementName(LocalDeclarations.StorageName(indexExpression.Base), 0));
-                baseAddress = ArrayBaseAddress(LocalDeclarations.StorageName(indexExpression.Base));
-                emitIndexToX = () => EmitRuntimeIndexToX(LocalDeclarations.StorageName(indexExpression.Base), indexExpression.Index);
-                return IsByteBackedType(type);
+                var array = LocalDeclarations.StorageName(indexExpression.Base);
+                type = scopes.VariableStorageType(LocalDeclarations.IndexedElementName(array, 0));
+                baseAddress = ArrayBaseAddress(array);
+                var stride = StorageSize(type);
+                emitIndexToX = () => EmitRuntimeIndexToX(indexExpression.Index, stride);
+                // A single Address,X operand cannot represent both pages. Read the word once into scratch.
+                return IsByteBackedType(type) && !NeedsWideOffset(array, type);
             default:
                 baseAddress = 0;
                 type = string.Empty;
@@ -502,8 +505,7 @@ internal sealed partial class NesRuntimeCompiler
 
     void IExpressionPort<WordComparand>.EmitLoadAFromRuntimeIndex(string baseIdentifier, ExpressionSyntax index)
     {
-        EmitRuntimeIndexToX(baseIdentifier, index);
-        builder.LoadAIndexedX(ArrayBaseAddress(baseIdentifier));
+        EmitRuntimeArrayRead(baseIdentifier, index, (address, _) => builder.LoadAIndexedX(address));
     }
 
 }
