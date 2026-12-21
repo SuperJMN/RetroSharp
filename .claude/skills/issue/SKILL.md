@@ -14,7 +14,7 @@ says).
 
 Prefer parallel native `Grep`, `Read` (`offset`/`limit`) and `Edit` calls in one
 turn over sequential `Bash` `sed`/`grep` calls. After compaction, reread
-`git diff --merge-base origin/master` and `git status`.
+`git diff --merge-base origin/<base>` and `git status`. Read `<base>` from `$TMP/base-branch`.
 
 ## 1. Claim
 
@@ -27,7 +27,7 @@ turn over sequential `Bash` `sed`/`grep` calls. After compaction, reread
 
 ## 2. Understand
 
-- Reproduce bugs on current `master` first (test, ROM/frame, or cited code
+- Reproduce bugs on the current destination first (test, ROM/frame, or cited code
   path). If it does not reproduce, write the evidence to a file, leave the
   worktree (`ExitWorktree keep`), and run `python3 $TMP/issue.py cleanup <n>
   --release --met <file>` from the main checkout once no subagent runs there.
@@ -124,6 +124,9 @@ subagent's message is never the user's approval.
   publish` (pass `--meets <n> <note file>` for any blocked issue whose
   acceptance the tests satisfy). Fix any failed gate yourself, commit via
   `submit -m`, and send the fix to the reviewer before publishing again.
+- For a supervised merge notice, follow Claiming.md “Publication”. After
+  merge, rerun only `python3 $TMP/issue.py publish <options>` with the same
+  options before cleanup. Each `start` job needs a fresh name.
 - Once no subagent works in the worktree, update the parent roadmap, leave the
   worktree (`ExitWorktree keep`), run `issue.py cleanup <n>` from the main
   checkout, and report per `docs/AgentWorkflow.md` "Reporting".

@@ -19,8 +19,9 @@ python3 tools/test/suite.py focus --project tools/test             # Python test
 ```
 
 `focus` selects the test projects and tool packages reached by changes against
-the merge base with `origin/master` (paths tests read at run time, including C#
-source read as text, belong in `RUNTIME_DATA` in `suite.py`). Paths under
+the merge base with `--base origin/<base>` (defaults to `origin/master`, use
+`$TMP/base-branch` for a claim). Paths tests read at run time, including C#
+source read as text, belong in `RUNTIME_DATA` in `suite.py`. Paths under
 `samples/` and `benchmarks/` are narrowed by `samples/manifest.json` and
 `benchmarks/manifest.json` to only the target test projects their entry lists
 (plus `CrossTarget` when 2+ target projects apply; shared/unregistered paths
@@ -41,11 +42,12 @@ projects, so affected slow suites can be verified before publishing). With
 `--filter` and no `--project`, cheap projects (under 60 s) and tool tests run
 whole while slow projects run narrowed plus any applicable `GUARDS`.
 
-The merge gate, `focus --gate`, runs on the code merged with `origin/master`,
+The merge gate, `focus --gate`, runs on the code merged with the recorded base,
 serialized across checkouts for slow projects: `issue.py submit` starts it for
 each version (`gate-<v>`), so its failures reach the author and the reviewer in
 the same round, and `issue.py publish` runs it again only when HEAD or
-`origin/master` changed what it passed on. When a gate fails, nothing is
+the base changed what it passed on. An advancing integration branch
+invalidates the prior combined run. When a gate fails, nothing is
 pushed; commit the fix with `submit -m` and send it to the reviewer before
 publishing again.
 
