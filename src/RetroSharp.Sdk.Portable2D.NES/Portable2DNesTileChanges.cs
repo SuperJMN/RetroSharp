@@ -1043,20 +1043,11 @@ internal sealed partial class Portable2DNesTileChanges
         builder.StoreAAbsolute(Tcs.BandEndLow);
         builder.LoadAAbsolute(Tcs.BandTopHigh);
         builder.StoreAAbsolute(Tcs.BandEndHigh);
-        builder.LoadAAbsolute(Tcs.EndYLow);
-        builder.CompareAbsolute(Tcs.BandEndLow);
-        builder.LoadAAbsolute(Tcs.EndYHigh);
-        builder.SubtractAbsolute(Tcs.BandEndHigh);
+        EmitCompareWord(Tcs.EndYLow, Tcs.EndYHigh, Tcs.BandEndLow, Tcs.BandEndHigh);
         builder.BranchRelative(0xB0, endKept); // BCS: EndY >= BandEnd
-        builder.LoadAAbsolute(Tcs.EndYLow);
-        builder.StoreAAbsolute(Tcs.BandEndLow);
-        builder.LoadAAbsolute(Tcs.EndYHigh);
-        builder.StoreAAbsolute(Tcs.BandEndHigh);
+        EmitCopyWord(Tcs.EndYLow, Tcs.EndYHigh, Tcs.BandEndLow, Tcs.BandEndHigh);
         builder.Label(endKept);
-        builder.LoadAAbsolute(Tcs.CornerXLow);
-        builder.StoreAAbsolute(Tcs.PartXLow);
-        builder.LoadAAbsolute(Tcs.CornerXHigh);
-        builder.StoreAAbsolute(Tcs.PartXHigh);
+        EmitCopyWord(Tcs.CornerXLow, Tcs.CornerXHigh, Tcs.PartXLow, Tcs.PartXHigh);
         builder.LoadXAbsolute(Tc.PartChange);
 
         // Scan changes until Tc.Row.
@@ -1085,10 +1076,7 @@ internal sealed partial class Portable2DNesTileChanges
         EmitByteShiftedLeftToWord(3 + ChangeShiftX, Tcs.CellLeftLow, Tcs.CellLeftHigh);
 
         // If PartX < CellLeft, query the unchanged run [PartX .. CellLeft - 1].
-        builder.LoadAAbsolute(Tcs.PartXLow);
-        builder.CompareAbsolute(Tcs.CellLeftLow);
-        builder.LoadAAbsolute(Tcs.PartXHigh);
-        builder.SubtractAbsolute(Tcs.CellLeftHigh);
+        EmitCompareWord(Tcs.PartXLow, Tcs.PartXHigh, Tcs.CellLeftLow, Tcs.CellLeftHigh);
         builder.BranchRelative(0xB0, changed); // BCS: PartX >= CellLeft
         builder.LoadAAbsolute(Tcs.CellLeftLow);
         builder.BranchRelative(0xD0, decOk); // BNE
@@ -1120,28 +1108,13 @@ internal sealed partial class Portable2DNesTileChanges
         builder.BranchRelative(0xD0, notAtRight); // BNE: prevCol < BoxRight
         builder.CompareYImmediate(0xFF);
         builder.JumpIf(0xD0, nextBand); // BNE: BoxRight < 255 -> exact end of band
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.ClearCarry();
-        builder.AddImmediate(cellWidth & 0xFF);
-        builder.StoreAAbsolute(Tcs.CellLeftLow);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.AddImmediate(cellWidth >> 8);
-        builder.StoreAAbsolute(Tcs.CellLeftHigh);
-        builder.LoadAAbsolute(Tcs.EndXLow);
-        builder.CompareAbsolute(Tcs.CellLeftLow);
-        builder.LoadAAbsolute(Tcs.EndXHigh);
-        builder.SubtractAbsolute(Tcs.CellLeftHigh);
+        EmitAdvanceCell();
+        EmitCompareWord(Tcs.EndXLow, Tcs.EndXHigh, Tcs.CellLeftLow, Tcs.CellLeftHigh);
         builder.JumpIf(0x90, nextBand); // BCC: past EndX
         builder.JumpAbsolute(restFromCellLeft);
 
         builder.Label(notAtRight);
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.ClearCarry();
-        builder.AddImmediate(cellWidth & 0xFF);
-        builder.StoreAAbsolute(Tcs.CellLeftLow);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.AddImmediate(cellWidth >> 8);
-        builder.StoreAAbsolute(Tcs.CellLeftHigh);
+        EmitAdvanceCell();
         builder.LoadXAbsolute(Tc.PartChange);
         builder.CompareXAbsolute(Tcs.ListEnd);
         builder.BranchRelative(0xF0, restFromCellLeft); // BEQ: list end
@@ -1152,17 +1125,11 @@ internal sealed partial class Portable2DNesTileChanges
         builder.TransferYToA();
         builder.CompareAbsoluteX(Tc.Entries);
         builder.JumpIf(0xF0, changedFromList); // BEQ: adjacent changed cell!
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.StoreAAbsolute(Tcs.PartXLow);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.StoreAAbsolute(Tcs.PartXHigh);
+        EmitCopyWord(Tcs.CellLeftLow, Tcs.CellLeftHigh, Tcs.PartXLow, Tcs.PartXHigh);
         builder.JumpAbsolute(cell);
 
         builder.Label(restFromCellLeft);
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.StoreAAbsolute(Tcs.PartXLow);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.StoreAAbsolute(Tcs.PartXHigh);
+        EmitCopyWord(Tcs.CellLeftLow, Tcs.CellLeftHigh, Tcs.PartXLow, Tcs.PartXHigh);
         builder.JumpAbsolute(restAfterSave);
 
         builder.Label(next);
@@ -1174,22 +1141,18 @@ internal sealed partial class Portable2DNesTileChanges
         builder.LoadAAbsolute(Tcs.SplitMode);
         builder.BranchRelative(0xD0, notAny); // BNE
         builder.LoadAImmediate(1);
-        builder.ClearCarry();
-        builder.Return();
+        EmitSplitAnswer();
         builder.Label(notAny);
         builder.CompareImmediate(BoxHitTopMode);
         builder.BranchRelative(0xD0, fill); // BNE: BoxRowsMode
         builder.LoadXAbsolute(Tcs.BandTopHigh);
         builder.LoadAAbsolute(Tcs.BandTopLow);
         builder.AndImmediate(0xF8);
-        builder.ClearCarry();
-        builder.Return();
+        EmitSplitAnswer();
 
         // BoxRowsMode: mark the band's 8x8 rows relative to CornerYLow into Found, then advance to nextBand.
         builder.Label(fill);
-        builder.LoadAAbsolute(Tcs.BandEndLow);
-        builder.SetCarry();
-        builder.SubtractAbsolute(Tcs.BandTopLow);
+        EmitDifference(Tcs.BandEndLow, Tcs.BandTopLow);
         builder.ClearCarry();
         builder.AddImmediate(1);
         builder.ShiftRightA();
@@ -1203,9 +1166,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.DecrementX();
         builder.BranchRelative(0xD0, fillBit); // BNE
         builder.TransferAToY(); // Y = band bits
-        builder.LoadAAbsolute(Tcs.BandTopLow);
-        builder.SetCarry();
-        builder.SubtractAbsolute(Tcs.CornerYLow);
+        EmitDifference(Tcs.BandTopLow, Tcs.CornerYLow);
         builder.ShiftRightA();
         builder.ShiftRightA();
         builder.ShiftRightA();
@@ -1226,15 +1187,9 @@ internal sealed partial class Portable2DNesTileChanges
         builder.Label(rest);
         builder.StoreXAbsolute(Tc.PartChange);
         builder.Label(restAfterSave);
-        builder.LoadAAbsolute(Tcs.EndXLow);
-        builder.CompareAbsolute(Tcs.PartXLow);
-        builder.LoadAAbsolute(Tcs.EndXHigh);
-        builder.SubtractAbsolute(Tcs.PartXHigh);
+        EmitCompareWord(Tcs.EndXLow, Tcs.EndXHigh, Tcs.PartXLow, Tcs.PartXHigh);
         builder.BranchRelative(0x90, nextBand); // BCC: none left
-        builder.LoadAAbsolute(Tcs.EndXLow);
-        builder.StoreAAbsolute(Tcs.CellLeftLow);
-        builder.LoadAAbsolute(Tcs.EndXHigh);
-        builder.StoreAAbsolute(Tcs.CellLeftHigh);
+        EmitCopyWord(Tcs.EndXLow, Tcs.EndXHigh, Tcs.CellLeftLow, Tcs.CellLeftHigh);
         builder.CallSubroutine(world);
         builder.JumpIf(0xB0, hit); // BCS: world hit
 
@@ -1246,18 +1201,12 @@ internal sealed partial class Portable2DNesTileChanges
         builder.CompareImmediate(0xFF);
         builder.BranchRelative(0xD0, bandsDone); // BNE: BoxBottom < 255 -> done
         builder.Label(nextBandCont);
-        builder.LoadAAbsolute(Tcs.BandEndLow);
-        builder.StoreAAbsolute(Tcs.BandTopLow);
-        builder.LoadAAbsolute(Tcs.BandEndHigh);
-        builder.StoreAAbsolute(Tcs.BandTopHigh);
+        EmitCopyWord(Tcs.BandEndLow, Tcs.BandEndHigh, Tcs.BandTopLow, Tcs.BandTopHigh);
         builder.IncrementAbsolute(Tcs.BandTopLow);
         builder.BranchRelative(0xD0, sameBandHigh); // BNE
         builder.IncrementAbsolute(Tcs.BandTopHigh);
         builder.Label(sameBandHigh);
-        builder.LoadAAbsolute(Tcs.EndYLow);
-        builder.CompareAbsolute(Tcs.BandTopLow);
-        builder.LoadAAbsolute(Tcs.EndYHigh);
-        builder.SubtractAbsolute(Tcs.BandTopHigh);
+        EmitCompareWord(Tcs.EndYLow, Tcs.EndYHigh, Tcs.BandTopLow, Tcs.BandTopHigh);
         builder.BranchRelative(0x90, bandsDone); // BCC: past EndY
         builder.IncrementAbsolute(Tc.Row);
         builder.BranchRelative(0xD0, bandRowReady); // BNE: still <= 255
@@ -1270,59 +1219,32 @@ internal sealed partial class Portable2DNesTileChanges
         builder.Label(bandsDone);
         builder.LoadAAbsolute(Tcs.SplitMode);
         builder.BranchRelative(0xD0, notAnyMiss); // BNE
-        builder.ClearCarry();
-        builder.Return(); // A = 0
+        EmitSplitAnswer(); // A = 0
         builder.Label(notAnyMiss);
         builder.CompareImmediate(BoxHitTopMode);
         builder.BranchRelative(0xD0, rowsDone); // BNE
         builder.LoadAImmediate(0xFF);
         builder.TransferAToX();
-        builder.ClearCarry();
-        builder.Return();
+        EmitSplitAnswer();
         builder.Label(rowsDone);
         builder.LoadXAbsolute(Tcs.Found);
         builder.LoadAImmediate(0); // conservative first column 0
-        builder.ClearCarry();
-        builder.Return();
+        EmitSplitAnswer();
 
         // Part routine: queries [PartX .. CellLeft] x [BandTop .. BandEnd] through RowsRead.BoxEntry, 256 px at a time.
         // Returns carry set on hit.
         builder.Label(world);
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.SetCarry();
-        builder.SubtractAbsolute(Tcs.PartXLow);
+        EmitDifference(Tcs.CellLeftLow, Tcs.PartXLow);
         builder.StoreAAbsolute(box.Columns);
         builder.LoadAAbsolute(Tcs.CellLeftHigh);
         builder.SubtractAbsolute(Tcs.PartXHigh);
         builder.BranchRelative(0xD0, wide); // BNE: wider than 256 pixels
-        builder.LoadAAbsolute(Tcs.PartXLow);
-        builder.StoreAAbsolute(box.ColumnLow);
-        builder.LoadAAbsolute(Tcs.PartXHigh);
-        builder.StoreAAbsolute(box.ColumnHigh);
-        builder.LoadAAbsolute(Tcs.BandTopLow);
-        builder.StoreAAbsolute(box.RowLow);
-        builder.LoadAAbsolute(Tcs.BandTopHigh);
-        builder.StoreAAbsolute(box.RowHigh);
-        builder.LoadAAbsolute(Tcs.BandEndLow);
-        builder.SetCarry();
-        builder.SubtractAbsolute(Tcs.BandTopLow);
-        builder.StoreAAbsolute(box.Rows);
+        EmitBandBox();
         builder.LoadAAbsolute(Tcs.SplitMask);
         builder.JumpAbsolute(boxEntry);
 
         builder.Label(wide);
-        builder.LoadAAbsolute(Tcs.PartXLow);
-        builder.StoreAAbsolute(box.ColumnLow);
-        builder.LoadAAbsolute(Tcs.PartXHigh);
-        builder.StoreAAbsolute(box.ColumnHigh);
-        builder.LoadAAbsolute(Tcs.BandTopLow);
-        builder.StoreAAbsolute(box.RowLow);
-        builder.LoadAAbsolute(Tcs.BandTopHigh);
-        builder.StoreAAbsolute(box.RowHigh);
-        builder.LoadAAbsolute(Tcs.BandEndLow);
-        builder.SetCarry();
-        builder.SubtractAbsolute(Tcs.BandTopLow);
-        builder.StoreAAbsolute(box.Rows);
+        EmitBandBox();
         builder.LoadAImmediate(0xFF);
         builder.StoreAAbsolute(box.Columns);
         builder.LoadAAbsolute(Tcs.SplitMask);
@@ -1331,6 +1253,55 @@ internal sealed partial class Portable2DNesTileChanges
         builder.IncrementAbsolute(Tcs.PartXHigh);
         builder.JumpAbsolute(world);
         builder.Label(wideHit);
+        builder.Return();
+
+        void EmitAdvanceCell()
+        {
+            builder.LoadAAbsolute(Tcs.CellLeftLow);
+            builder.ClearCarry();
+            builder.AddImmediate(cellWidth & 0xFF);
+            builder.StoreAAbsolute(Tcs.CellLeftLow);
+            builder.LoadAAbsolute(Tcs.CellLeftHigh);
+            builder.AddImmediate(cellWidth >> 8);
+            builder.StoreAAbsolute(Tcs.CellLeftHigh);
+        }
+
+        void EmitBandBox()
+        {
+            EmitCopyWord(Tcs.PartXLow, Tcs.PartXHigh, box.ColumnLow, box.ColumnHigh);
+            EmitCopyWord(Tcs.BandTopLow, Tcs.BandTopHigh, box.RowLow, box.RowHigh);
+            EmitDifference(Tcs.BandEndLow, Tcs.BandTopLow);
+            builder.StoreAAbsolute(box.Rows);
+        }
+    }
+
+    private void EmitCopyWord(ushort low, ushort high, ushort toLow, ushort toHigh)
+    {
+        builder.LoadAAbsolute(low);
+        builder.StoreAAbsolute(toLow);
+        builder.LoadAAbsolute(high);
+        builder.StoreAAbsolute(toHigh);
+    }
+
+    // Carry set when the first unsigned word is at least the second.
+    private void EmitCompareWord(ushort low, ushort high, ushort otherLow, ushort otherHigh)
+    {
+        builder.LoadAAbsolute(low);
+        builder.CompareAbsolute(otherLow);
+        builder.LoadAAbsolute(high);
+        builder.SubtractAbsolute(otherHigh);
+    }
+
+    private void EmitDifference(ushort end, ushort start)
+    {
+        builder.LoadAAbsolute(end);
+        builder.SetCarry();
+        builder.SubtractAbsolute(start);
+    }
+
+    private void EmitSplitAnswer()
+    {
+        builder.ClearCarry();
         builder.Return();
     }
 
@@ -1347,17 +1318,9 @@ internal sealed partial class Portable2DNesTileChanges
         var endYNonNeg = builder.CreateLabel("nes_settile_round_endy_ok");
         var yReady = builder.CreateLabel("nes_settile_round_y_ready");
         var p1NoChange = builder.CreateLabel("nes_settile_round_p1_none");
-        var p1HitTop = builder.CreateLabel("nes_settile_round_p1_top");
-        var p1AnyMiss = builder.CreateLabel("nes_settile_round_p1_any_miss");
-        var p1TopNotFirst = builder.CreateLabel("nes_settile_round_p1_top_not_first");
-        var p1TopUncapped = builder.CreateLabel("nes_settile_round_p1_top_uncapped");
         var p2TopWorld = builder.CreateLabel("nes_settile_round_p2_top_world");
         var p2TopCheck = builder.CreateLabel("nes_settile_round_p2_top_check");
         var p2HadChange = builder.CreateLabel("nes_settile_round_p2_change");
-        var p2HitTop = builder.CreateLabel("nes_settile_round_p2_top");
-        var p2AnyMiss = builder.CreateLabel("nes_settile_round_p2_any_miss");
-        var p2TopNotFirst = builder.CreateLabel("nes_settile_round_p2_top_not_first");
-        var p2TopUncapped = builder.CreateLabel("nes_settile_round_p2_top_uncapped");
         var returnSavedHit = builder.CreateLabel("nes_settile_round_ret_saved");
         var returnCellLeft = builder.CreateLabel("nes_settile_round_ret_cellleft");
         var evalWorldHitTop = builder.CreateLabel("nes_settile_round_world_top");
@@ -1453,9 +1416,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.SubtractImmediate(0);
         builder.StoreAAbsolute(Tcs.EndXHigh);
 
-        builder.LoadAAbsolute(Tcs.EndXLow);
-        builder.SetCarry();
-        builder.SubtractAbsolute(Tcs.CornerXLow);
+        EmitDifference(Tcs.EndXLow, Tcs.CornerXLow);
         builder.PushA(); // width1Less1
         builder.LoadAAbsolute(Tcs.CornerXHigh);
         builder.PushA(); // xStartHigh
@@ -1471,52 +1432,12 @@ internal sealed partial class Portable2DNesTileChanges
         // Case A: Piece 1 had a change under it; answer is in (X, A).
         builder.StoreAAbsolute(Tcs.CellLeftLow);
         builder.StoreXAbsolute(Tcs.CellLeftHigh);
-        builder.PullA(); // wrapEnd
-        builder.StoreAAbsolute(Tcs.EndXLow);
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(Tcs.EndXHigh);
-        builder.StoreAAbsolute(Tcs.CornerXLow);
-        builder.StoreAAbsolute(Tcs.CornerXHigh);
+        EmitSecondPiece();
         builder.PullA(); // discard xStartLow
         builder.PullA(); // discard xStartHigh
         builder.PullA(); // discard width1Less1
 
-        builder.LoadAAbsolute(Tcs.SplitMode);
-        builder.JumpIf(0xD0, p1HitTop); // BNE: BoxHitTopMode
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.BranchRelative(0xF0, p1AnyMiss); // BEQ: Piece 1 missed
-        builder.LoadAImmediate(1);
-        builder.ClearCarry();
-        builder.Return();
-        builder.Label(p1AnyMiss);
-        builder.CallSubroutine(SetTileSplitLabel); // Piece 2: [0 .. wrapEnd]
-        builder.JumpIf(0xB0, evalWorldAny); // BCS: Piece 2 unchanged -> query world box
-        builder.Return(); // carry clear, A = 0 or 1
-
-        // Case A HitTop: Piece 1 returned hit1 in CellLeftLow/High.
-        builder.Label(p1HitTop);
-        builder.LoadAAbsolute(Tcs.CornerYLow);
-        builder.AndImmediate(0xF8);
-        builder.CompareAbsolute(Tcs.CellLeftLow);
-        builder.BranchRelative(0xD0, p1TopNotFirst); // BNE
-        builder.LoadAAbsolute(Tcs.CornerYHigh);
-        builder.CompareAbsolute(Tcs.CellLeftHigh);
-        builder.JumpIf(0xF0, returnCellLeft); // BEQ: hit on box's top row -> cannot be beaten
-        builder.Label(p1TopNotFirst);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.BranchRelative(0x30, p1TopUncapped); // BMI: hit1 == 0xFFFF (miss)
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.SetCarry();
-        builder.SubtractImmediate(1);
-        builder.StoreAAbsolute(Tcs.EndYLow);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.SubtractImmediate(0);
-        builder.StoreAAbsolute(Tcs.EndYHigh);
-        builder.Label(p1TopUncapped);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.PushA();
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.PushA();
+        EmitChangedPiece(first: true);
         builder.CallSubroutine(SetTileSplitLabel); // Piece 2: [0 .. wrapEnd]
         builder.JumpIf(0xB0, p2TopWorld); // BCS: Piece 2 unchanged -> query world box
         // Piece 2 answered hit2 in (X, A); if hit2 == 0xFFFF keep hit1, else return hit2.
@@ -1529,29 +1450,17 @@ internal sealed partial class Portable2DNesTileChanges
         builder.PullA(); // discard hit1Low
         builder.PullA(); // discard hit1High
         builder.TransferYToA();
-        builder.ClearCarry();
-        builder.Return();
+        EmitSplitAnswer();
         builder.Label(returnSavedHit);
         builder.PullA(); // discard hit2Low
-        builder.PullA(); // hit1Low
-        builder.TransferAToY();
-        builder.PullA(); // hit1High
-        builder.TransferAToX();
-        builder.TransferYToA();
-        builder.ClearCarry();
-        builder.Return();
+        EmitSavedHit();
 
         builder.Label(p2TopWorld);
         builder.JumpAbsolute(evalWorldHitTop);
 
         // Case B: Piece 1 had no change under it; stack holds [width1Less1, xStartHigh, xStartLow, wrapEnd].
         builder.Label(p1NoChange);
-        builder.PullA(); // wrapEnd
-        builder.StoreAAbsolute(Tcs.EndXLow);
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(Tcs.EndXHigh);
-        builder.StoreAAbsolute(Tcs.CornerXLow);
-        builder.StoreAAbsolute(Tcs.CornerXHigh);
+        EmitSecondPiece();
         builder.CallSubroutine(SetTileSplitLabel); // Piece 2: [0 .. wrapEnd]
         builder.BranchRelative(0x90, p2HadChange); // BCC: Piece 2 had a change
         builder.PullA(); // discard xStartLow
@@ -1573,58 +1482,14 @@ internal sealed partial class Portable2DNesTileChanges
         builder.AddAbsolute(Tcs.CornerXLow);
         builder.StoreAAbsolute(Tcs.EndXLow);
 
-        builder.LoadAAbsolute(Tcs.SplitMode);
-        builder.BranchRelative(0xD0, p2HitTop); // BNE: BoxHitTopMode
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.BranchRelative(0xF0, p2AnyMiss); // BEQ: Piece 2 missed -> check Piece 1 via world box
-        builder.LoadAImmediate(1);
-        builder.ClearCarry();
-        builder.Return();
-        builder.Label(p2AnyMiss);
-        builder.Label(evalWorldAny);
-        builder.CallSubroutine(callWorldBoxPiece);
-        builder.LoadAImmediate(0);
-        builder.RotateLeftA(); // carry -> 0 or 1
-        builder.ClearCarry();
-        builder.Return();
-
-        // Case B HitTop: Piece 2 returned hit2 in CellLeftLow/High; check Piece 1 via world box.
-        builder.Label(p2HitTop);
-        builder.LoadAAbsolute(Tcs.CornerYLow);
-        builder.AndImmediate(0xF8);
-        builder.CompareAbsolute(Tcs.CellLeftLow);
-        builder.BranchRelative(0xD0, p2TopNotFirst); // BNE
-        builder.LoadAAbsolute(Tcs.CornerYHigh);
-        builder.CompareAbsolute(Tcs.CellLeftHigh);
-        builder.BranchRelative(0xF0, returnCellLeft); // BEQ: hit on box's top row -> cannot be beaten
-        builder.Label(p2TopNotFirst);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.BranchRelative(0x30, p2TopUncapped); // BMI: hit2 == 0xFFFF (miss)
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.SetCarry();
-        builder.SubtractImmediate(1);
-        builder.StoreAAbsolute(Tcs.EndYLow);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.SubtractImmediate(0);
-        builder.StoreAAbsolute(Tcs.EndYHigh);
-        builder.Label(p2TopUncapped);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.PushA();
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.PushA();
+        EmitChangedPiece(first: false);
 
         // Shared world-box HitTop fallback: stack holds [savedHitHigh, savedHitLow]; Piece in CornerX/EndX x CornerY/EndY.
         builder.Label(evalWorldHitTop);
         builder.CallSubroutine(callWorldBoxPiece);
         var worldHit = builder.CreateLabel("nes_settile_round_world_hit");
         builder.BranchRelative(0xB0, worldHit); // BCS: world box hit strictly above savedHit
-        builder.PullA(); // savedHitLow
-        builder.TransferAToY();
-        builder.PullA(); // savedHitHigh
-        builder.TransferAToX();
-        builder.TransferYToA();
-        builder.ClearCarry();
-        builder.Return();
+        EmitSavedHit();
         builder.Label(worldHit);
         builder.PullA(); // discard savedHitLow
         builder.PullA(); // discard savedHitHigh
@@ -1638,35 +1503,101 @@ internal sealed partial class Portable2DNesTileChanges
         }
 
         builder.LoadXZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
-        builder.ClearCarry();
-        builder.Return();
+        EmitSplitAnswer();
 
         builder.Label(returnCellLeft);
         builder.LoadXAbsolute(Tcs.CellLeftHigh);
         builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.ClearCarry();
-        builder.Return();
+        EmitSplitAnswer();
 
         // Helper: queries [CornerX .. EndX] (width <= 255) x [CornerY .. EndY] (height <= 255) via boxEntry.
         builder.Label(callWorldBoxPiece);
-        builder.LoadAAbsolute(Tcs.CornerXLow);
-        builder.StoreAAbsolute(box.ColumnLow);
-        builder.LoadAAbsolute(Tcs.CornerXHigh);
-        builder.StoreAAbsolute(box.ColumnHigh);
-        builder.LoadAAbsolute(Tcs.CornerYLow);
-        builder.StoreAAbsolute(box.RowLow);
-        builder.LoadAAbsolute(Tcs.CornerYHigh);
-        builder.StoreAAbsolute(box.RowHigh);
-        builder.LoadAAbsolute(Tcs.EndXLow);
-        builder.SetCarry();
-        builder.SubtractAbsolute(Tcs.CornerXLow);
+        EmitCopyWord(Tcs.CornerXLow, Tcs.CornerXHigh, box.ColumnLow, box.ColumnHigh);
+        EmitCopyWord(Tcs.CornerYLow, Tcs.CornerYHigh, box.RowLow, box.RowHigh);
+        EmitDifference(Tcs.EndXLow, Tcs.CornerXLow);
         builder.StoreAAbsolute(box.Columns);
-        builder.LoadAAbsolute(Tcs.EndYLow);
-        builder.SetCarry();
-        builder.SubtractAbsolute(Tcs.CornerYLow);
+        EmitDifference(Tcs.EndYLow, Tcs.CornerYLow);
         builder.StoreAAbsolute(box.Rows);
         builder.LoadAAbsolute(Tcs.SplitMask);
         builder.JumpAbsolute(boxEntry);
+
+        void EmitSecondPiece()
+        {
+            builder.PullA(); // wrapEnd
+            builder.StoreAAbsolute(Tcs.EndXLow);
+            builder.LoadAImmediate(0);
+            builder.StoreAAbsolute(Tcs.EndXHigh);
+            builder.StoreAAbsolute(Tcs.CornerXLow);
+            builder.StoreAAbsolute(Tcs.CornerXHigh);
+        }
+
+        // CellLeft holds one answer. A positive Any or a top-row hit wins immediately.
+        // Otherwise test the other piece, capping it above the saved hit if there was one.
+        void EmitChangedPiece(bool first)
+        {
+            var prefix = first ? "nes_settile_round_p1_" : "nes_settile_round_p2_";
+            var hitTop = builder.CreateLabel(prefix + "top");
+            var anyMiss = builder.CreateLabel(prefix + "any_miss");
+            var notFirstRow = builder.CreateLabel(prefix + "top_not_first");
+            var uncapped = builder.CreateLabel(prefix + "top_uncapped");
+            Action<byte, string> branch = first ? builder.JumpIf : builder.BranchRelative;
+
+            builder.LoadAAbsolute(Tcs.SplitMode);
+            branch(0xD0, hitTop); // BNE: BoxHitTopMode
+            builder.LoadAAbsolute(Tcs.CellLeftLow);
+            builder.BranchRelative(0xF0, anyMiss); // BEQ
+            builder.LoadAImmediate(1);
+            EmitSplitAnswer();
+            builder.Label(anyMiss);
+            if (first)
+            {
+                builder.CallSubroutine(SetTileSplitLabel); // Piece 2: [0 .. wrapEnd]
+                builder.JumpIf(0xB0, evalWorldAny); // BCS: Piece 2 unchanged -> query world box
+                builder.Return(); // carry clear, A = 0 or 1
+            }
+            else
+            {
+                builder.Label(evalWorldAny);
+                builder.CallSubroutine(callWorldBoxPiece);
+                builder.LoadAImmediate(0);
+                builder.RotateLeftA(); // carry -> 0 or 1
+                EmitSplitAnswer();
+            }
+
+            builder.Label(hitTop);
+            builder.LoadAAbsolute(Tcs.CornerYLow);
+            builder.AndImmediate(0xF8);
+            builder.CompareAbsolute(Tcs.CellLeftLow);
+            builder.BranchRelative(0xD0, notFirstRow); // BNE
+            builder.LoadAAbsolute(Tcs.CornerYHigh);
+            builder.CompareAbsolute(Tcs.CellLeftHigh);
+            branch(0xF0, returnCellLeft); // BEQ: hit on box's top row -> cannot be beaten
+            builder.Label(notFirstRow);
+            builder.LoadAAbsolute(Tcs.CellLeftHigh);
+            builder.BranchRelative(0x30, uncapped); // BMI: hit == 0xFFFF (miss)
+            builder.LoadAAbsolute(Tcs.CellLeftLow);
+            builder.SetCarry();
+            builder.SubtractImmediate(1);
+            builder.StoreAAbsolute(Tcs.EndYLow);
+            builder.LoadAAbsolute(Tcs.CellLeftHigh);
+            builder.SubtractImmediate(0);
+            builder.StoreAAbsolute(Tcs.EndYHigh);
+            builder.Label(uncapped);
+            builder.LoadAAbsolute(Tcs.CellLeftHigh);
+            builder.PushA();
+            builder.LoadAAbsolute(Tcs.CellLeftLow);
+            builder.PushA();
+        }
+
+        void EmitSavedHit()
+        {
+            builder.PullA(); // savedHitLow
+            builder.TransferAToY();
+            builder.PullA(); // savedHitHigh
+            builder.TransferAToX();
+            builder.TransferYToA();
+            EmitSplitAnswer();
+        }
     }
 
     // sumLow/High = wordLow/High + byteAtOffset.
