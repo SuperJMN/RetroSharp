@@ -34,6 +34,8 @@ public sealed class GameBoyCameraCommitVBlankTests
     private static readonly Lazy<GameBoyRomBuildResult> SeparateAxes = new(() => Compile("Camera.SetX(cameraX); Camera.SetY(cameraY);", MapHeight));
     private static readonly Lazy<GameBoyRomBuildResult> WideDiagonal = new(() => Compile("Camera.SetPosition(cameraX, cameraY);", WideMapHeight, mapWidth: WideMapWidth, mapHeight: WideMapHeight));
     private static readonly Lazy<GameBoyRomBuildResult> DiagonalWithoutFrameWaits = new(() => Compile("Camera.SetPosition(cameraX, cameraY);", MapHeight, waitsFrames: false));
+    private static readonly Lazy<GameBoyRomBuildResult> PackedHorizontal = new(() => CompilePackedWalk("Camera.SetPosition(cameraX, 0);", 18));
+    private static readonly Lazy<GameBoyRomBuildResult> PackedDiagonal = new(() => CompilePackedWalk("Camera.SetPosition(cameraX, cameraY);", 30));
 
     public enum Walk
     {
@@ -352,8 +354,7 @@ public sealed class GameBoyCameraCommitVBlankTests
     [InlineData(false)]
     public void When_camera_apply_is_the_frame_wait_it_completes_after_the_scroll_and_edges_are_visible(bool packed)
     {
-        const string move = "Camera.SetPosition(cameraX, 0);";
-        var build = packed ? CompilePackedWalk(move, 18) : Compile("cameraX += 8; " + move, 32, waitsFrames: false);
+        var build = packed ? PackedHorizontal.Value : Compile("cameraX += 8; Camera.SetPosition(cameraX, 0);", 32, waitsFrames: false);
         var cpu = new GameBoyTestCpu(build.Rom) { Marks = build.Report.CodeMarks, CycleAccurateLy = true };
         cpu.RunUntilVBlankWaitCompletions(1); // boot
         for (var frame = 1; frame <= 8; frame++)
@@ -374,13 +375,13 @@ public sealed class GameBoyCameraCommitVBlankTests
     // No tile reaches VRAM while the LCD draws, and a commit read on the line it starts on after the
     // frame wait still writes its edge in that vertical blank.
     [Theory]
-    [InlineData("Camera.SetPosition(cameraX, cameraY);", 30)]
-    [InlineData("Camera.SetPosition(cameraX, 0);", 18)]
-    public void A_packed_camera_commit_read_at_the_end_of_any_vertical_blank_line_writes_no_tile_while_the_lcd_draws(string setPosition, int cameraHeight)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_packed_camera_commit_read_at_the_end_of_any_vertical_blank_line_writes_no_tile_while_the_lcd_draws(bool diagonal)
     {
         const int frameCycles = 154 * 456;
         int[] readLines = [144, 145, CommitStartLine, 147, 148];
-        var build = CompilePackedWalk(setPosition, cameraHeight);
+        var build = (diagonal ? PackedDiagonal : PackedHorizontal).Value;
         var entries = build.Report.CodeSymbols
             .Where(symbol => symbol.Name.StartsWith(GameBoyRomBuilder.CommitAdmissionLabel, StringComparison.Ordinal))
             .Select(symbol => symbol.Address)
