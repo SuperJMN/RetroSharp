@@ -849,19 +849,13 @@ public sealed class Portable2DMasterSystemCollision
         builder.LoadHImmediate(0);
         builder.PushDe();
         builder.LoadDeAbsolute(box.OriginXLow);
-        builder.AddHlDe();
+        Portable2DZ80FamilyLowering.EmitCameraColumn(builder);
+        builder.LoadAFromD();
         builder.PopDe();
-        builder.LoadAFromL();
         builder.AndImmediate(TileSize - 1);
         builder.Emit(0x83); // ADD A,E
         EmitTilesCoveredFromSum(builder);
         builder.StoreA(box.ColumnCount);
-        for (var shift = 0; shift < 3; shift++)
-        {
-            builder.Emit(0xCB, 0x2C); // SRA H
-            builder.Emit(0xCB, 0x1D); // RR L
-        }
-
         if (camera.IsUsed)
         {
             builder.LoadDeAbsolute(camera.Ram.CameraEdges.Required().LeftSource);

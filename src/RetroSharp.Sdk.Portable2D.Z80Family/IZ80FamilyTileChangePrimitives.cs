@@ -245,12 +245,8 @@ public interface IZ80FamilyTileChangePrimitives
     SdkAabbColumnWrap BoxColumnWrap { get; }
 
     /// <summary>
-    /// For camera boxes whose <see cref="SdkAabbBoxCoordinates.CountsColumnsRound"/> is set: when
-    /// <paramref name="unwrappedLabel"/> is non-null (<see cref="SdkAabbBoxCoordinates.MixesColumnWrap"/>), jumps to
-    /// <paramref name="unwrappedLabel"/> leaving <c>CornerXLow</c> untouched if the active scene shows once at run
-    /// time; otherwise wraps the signed world pixel at <c>CornerXLow</c> into <c>[0, activeWidth * 8 - 1]</c>, stores
-    /// the wrapped start back into <c>CornerXLow</c>, and returns <c>HL = wrappedStart</c> and
-    /// <c>DE = activeWidth * 8</c> (pixel width). May clobber every register.
+    /// Wraps the signed column in HL by the active width in columns, leaving the width in DE and keeping B.
+    /// In a mixed program jumps to <paramref name="unwrappedLabel"/> when the active scene shows once.
     /// </summary>
-    void EmitWrapCornerXAndPixelWidthToDe(string? unwrappedLabel);
+    void EmitWrapColumnAndWidthToDe(string? unwrappedLabel);
 }

@@ -4,6 +4,7 @@ using RetroSharp.Core;
 using RetroSharp.GameBoy.Lowering;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
+using RetroSharp.Sdk.Portable2D.Z80Family;
 using RetroSharp.Z80Family.Lowering;
 using Rt = RetroSharp.GameBoy.Lowering.GameBoyLoweringMemory.Runtime;
 
@@ -719,7 +720,8 @@ internal sealed partial class Portable2DGameBoyCollision
         string? outsideScene)
     {
         var builder = context.Builder;
-        context.Expressions.EmitWordExpressionToHl(screenPixelX, screenPixelXOffset);
+        context.Expressions.EmitWordExpressionToHl(screenPixelX, 0);
+        builder.LoadDe(checked((ushort)screenPixelXOffset));
         if (!UsesCameraWordColumnRoutine)
         {
             throw new InternalCompilerError("Game Boy camera: a camera box at a word screen X in a program that emits no camera_word_pixel_column.");
@@ -734,7 +736,7 @@ internal sealed partial class Portable2DGameBoyCollision
 
     /// <summary>
     /// camera_word_pixel_column, of the program's one camera (SetupCamera), for a camera box at a word screen X (#4030):
-    /// A = the source column of HL, a signed screen pixel, plus the camera's fine X, shifted right arithmetically to its
+    /// A = the source column of HL, a signed screen pixel, plus the probe offset in DE and the camera's fine X, shifted right arithmetically to its
     /// tile offset and added to the camera's left column through the shared <see cref="EmitAddCameraLeftColumnWord"/> step.
     /// Carry is set for a column outside a bounded scene, clear otherwise. Keeps BC.
     /// </summary>
@@ -750,14 +752,9 @@ internal sealed partial class Portable2DGameBoyCollision
         var columnWrap = CameraColumnWrap;
         builder.Label(CameraWordColumnLabel);
         builder.LoadA(cam.FineX);
+        builder.Emit(0x83); // ADD A,E: the largest screen offset plus fine X fits a byte (159 + 7).
         builder.LoadEFromA();
-        builder.Emit(0x16, 0x00); // LD D,0
-        builder.AddHlDe();
-        for (var shift = 0; shift < 3; shift++)
-        {
-            builder.Emit(0xCB, 0x2C); // SRA H
-            builder.Emit(0xCB, 0x1D); // RR L
-        }
+        Portable2DZ80FamilyLowering.EmitCameraColumn(builder);
 
         builder.Emit(0x54); // LD D,H
         builder.Emit(0x5D); // LD E,L

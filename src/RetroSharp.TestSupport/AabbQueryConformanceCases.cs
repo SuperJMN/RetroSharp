@@ -855,6 +855,33 @@ internal static class AabbQueryConformanceCases
         {
             Worlds = SignedScreenWorld,
         },
+        // Both sums are 32960, a multiple of the 320-pixel period. Truncating to i16 would read pixel 64.
+        new(
+            "repeating camera boxes keep the carry past the signed pixel limit",
+            """
+            SceneAsset Level = Scene.Load("level.tmj");
+            void Main()
+            {
+                Video.Init();
+                Scene.RepeatHorizontally(Level);
+                Camera.Init(40, 0, 30);
+                u16 frames = 0;
+                while (Camera.X() != 193 && frames < 400) { Camera.SetPosition(193, 0); Video.WaitVBlank(); Camera.Apply(); frames += 1; }
+                i16 camera = Camera.X();
+                i16 x = 32767;
+                u8 hit = Camera.AabbTiles(x, 16, 1, 1, 1);
+                i16 top = Camera.AabbHitTop(x, 16, 1, 1, 1);
+                i16 lastColumn = Camera.AabbHitTop(x, 32, 9, 1, 2);
+                i16 negative = -193;
+                i16 left = Camera.AabbHitTop(negative, 16, 1, 1, 1);
+                u8 done = 1;
+                while (true) { }
+            }
+            """,
+            ConformanceOutcome.Leaves("camera=193 hit=1 top=16 lastColumn=32 left=16"))
+        {
+            Worlds = RepeatingChangedWorld,
+        },
         // Repeating camera boxes with Scene.SetTile changes use the unified 1-or-2-piece changed-cell split across the
         // wrap seam (emberwick cut field pattern): opened cells on piece 1, unmodified solids on piece 2, piece 2 higher
         // than piece 1, piece 1 higher than piece 2, and negative signed screen X wrapping across column 0.
@@ -873,6 +900,11 @@ internal static class AabbQueryConformanceCases
                 Scene.SetTile(0, 8, "wall");
                 Scene.SetTile(304, 8, "sky");
                 Video.WaitVBlank();
+                i16 camera = Camera.X();
+                i16 far = 32656;
+                i16 farEdge = 32655;
+                u8 farHit = Camera.AabbTiles(far, 8, 1, 1, 1);
+                i16 farTop = Camera.AabbHitTop(farEdge, 8, 2, 1, 1);
                 i16 sx8 = 8;
                 u8 openedPiece1 = (u8)Camera.AabbTiles(sx8, 24, 8, 8, 1);
                 u8 seamMiss = (u8)Camera.AabbTiles(sx8, 24, 16, 8, 1);
@@ -897,7 +929,7 @@ internal static class AabbQueryConformanceCases
                 while (true) { }
             }
             """,
-            ConformanceOutcome.Leaves("openedPiece1=0 seamMiss=0 seamPiece2Hit=1 p2WorldTop=16 p2WorldHazardTop=32 seamTop=8 bothPiecesTop=8 piece1HigherTop=0 negWrapHit=1 negWrapTop=8 negOpened=0"))
+            ConformanceOutcome.Leaves("camera=304 farHit=1 farTop=8 openedPiece1=0 seamMiss=0 seamPiece2Hit=1 p2WorldTop=16 p2WorldHazardTop=32 seamTop=8 bothPiecesTop=8 piece1HigherTop=0 negWrapHit=1 negWrapTop=8 negOpened=0"))
         {
             Worlds = RepeatingChangedWorld,
         },

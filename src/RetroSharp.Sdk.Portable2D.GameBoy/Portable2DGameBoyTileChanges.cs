@@ -634,7 +634,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
 
         public SdkAabbColumnWrap BoxColumnWrap => owner.collision?.BoxColumnWrap ?? SdkAabbColumnWrap.Bounded;
 
-        public void EmitWrapCornerXAndPixelWidthToDe(string? unwrappedLabel)
+        public void EmitWrapColumnAndWidthToDe(string? unwrappedLabel)
         {
             var builder = owner.Builder;
             if (unwrappedLabel is not null)
@@ -642,6 +642,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
                 owner.camera.EmitJumpIfActiveSceneShowsOnce(unwrappedLabel);
             }
 
+            builder.PushHl();
             if (owner.CameraSetup.MultiMap is { } multiMap)
             {
                 var activation = owner.ram.WorldActivation.Required();
@@ -663,13 +664,11 @@ internal sealed partial class Portable2DGameBoyTileChanges
                 builder.LoadHFromA();
             }
 
-            builder.Emit(0x29, 0x29, 0x29); // ADD HL,HL three times: P = width * 8
-            builder.Emit(0x54, 0x5D); // LD D,H; LD E,L -> DE = P
-            builder.LoadHlAbsolute(Tc.CornerXLow);
+            builder.LoadDeFromHl();
+            builder.PopHl();
             owner.camera.EmitWrapSignedHlByDe(
                 builder.CreateLabel("settile_round_x_below"),
                 builder.CreateLabel("settile_round_x_above"));
-            builder.StoreHlAbsolute(Tc.CornerXLow);
         }
     }
 }

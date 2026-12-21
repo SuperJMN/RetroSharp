@@ -24,6 +24,7 @@ public sealed class MasterSystemAabbQueryConformanceTests
     [InlineData("a box past the active scene's edges finds no tile, though another activatable scene has one there")]
     [InlineData("a box past the active scene's right edge counts round to that scene unless it is narrower than the screen")]
     [InlineData("camera boxes read negative signed screen X with and without changed cells")]
+    [InlineData("repeating camera boxes keep the carry past the signed pixel limit")]
     [InlineData("repeating camera boxes split changed cells across the wrap seam")]
     [InlineData("mixed repeating and shown-once scenes switch changed-cell wrapping on activation")]
     public void A_box_past_the_active_world_of_a_game_gear_program_has_its_conformant_outcome(string name) =>

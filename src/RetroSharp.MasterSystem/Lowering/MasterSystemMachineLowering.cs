@@ -184,7 +184,7 @@ public interface IMasterSystemHardwarePrimitives
     /// <summary>With A = background tile index, computes its VDP name-table attribute byte in A.</summary>
     void EmitTileAttributeToA();
 
-    /// <summary>Computes HL = HL mod <paramref name="cells"/> (or word at <paramref name="size"/>), floored from 0 when <paramref name="signed"/>. Keeps BC.</summary>
+    /// <summary>Computes HL = HL mod <paramref name="cells"/> (or word at <paramref name="size"/>), floored from 0 when <paramref name="signed"/>. Keeps BC and leaves the modulus in DE.</summary>
     void EmitHlModulo(int cells, ushort? size, bool signed = false);
 
     /// <summary>Charge one transfer slot for each nonzero RAM byte before admitting optional transfers.</summary>
