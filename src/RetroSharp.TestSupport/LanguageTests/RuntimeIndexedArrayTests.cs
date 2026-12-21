@@ -30,6 +30,31 @@ public abstract class RuntimeIndexedArrayTests
     }
 
     [Fact]
+    public void Updating_words_across_127_and_128_returns_the_stored_values_and_preserves_zero()
+    {
+        var run = Target.RunToDone("""
+            void Main() {
+                u16 data[130];
+                data[0] = 0x1234;
+                data[127] = 0x00FF;
+                data[128] = 0xABCD;
+                data[129] = 0x0102;
+                u8 source = 129;
+                u16 result = 0;
+                for (u8 i = 127; i < 129; i += 1) {
+                    result = (data[i] += data[source]);
+                }
+                u8 low = (u8)data[source];
+                u8 updated = (u8)(data[source] -= 3);
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+
+        run.AssertValues($"data[0]={0x1234} data[127]={0x0201} data[128]={0xACCF} result={0xACCF} low=2 updated=255 data[129]=255");
+    }
+
+    [Fact]
     public void A_loop_testing_word_elements_passes_127_and_128_before_the_sentinel()
     {
         var run = Target.RunToDone("""

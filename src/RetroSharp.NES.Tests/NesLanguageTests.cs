@@ -52,6 +52,11 @@ public sealed class NesRelationalConditionTests : RelationalConditionTests
     internal override ITargetUnderTest Target => NesUnderTest.Instance;
 }
 
+public sealed class NesRuntimeIndexedArrayTests : RuntimeIndexedArrayTests
+{
+    internal override ITargetUnderTest Target => NesUnderTest.Instance;
+}
+
 public sealed class NesRuntimeIndexedFieldTests : RuntimeIndexedFieldTests
 {
     internal override ITargetUnderTest Target => NesUnderTest.Instance;
