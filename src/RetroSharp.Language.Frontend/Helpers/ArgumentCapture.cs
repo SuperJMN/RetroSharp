@@ -902,7 +902,7 @@ internal abstract class ArgumentCapture
                         argument = owner.Argument(this, node, callee, slot, position, argument);
                     }
 
-                    var receiver = bound && callee!.Parameters[slot] is { IsReceiver: true } parameter && !owner.IsScalar(parameter.Type) && PathOf(argument) is not null;
+                    var receiver = bound && callee?.Parameters[slot] is { IsReceiver: true } parameter && !owner.IsScalar(parameter.Type) && PathOf(argument) is not null;
                     frame.Add(new Entry(argument, place, Storage: receiver || Unnamed(argument) is RefArgumentSyntax));
                 }
 
