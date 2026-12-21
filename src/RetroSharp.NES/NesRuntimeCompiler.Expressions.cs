@@ -200,30 +200,57 @@ internal sealed partial class NesRuntimeCompiler
         }
     }
 
-    private void EmitRuntimeIndexToX(string baseIdentifier, ExpressionSyntax index)
+    // Element 128 is the first word whose byte offset does not fit in X.
+    private bool NeedsWideOffset(string array, string type) =>
+        IsWordBackedType(type) && variables.ContainsKey(LocalDeclarations.IndexedElementName(scopes.ScopedVariableName(array), 128));
+
+    private void EmitRuntimeArrayRead(string array, ExpressionSyntax index, Action<ushort, string> read)
     {
-        var elementSize = StorageSize(scopes.VariableStorageType(LocalDeclarations.IndexedElementName(baseIdentifier, 0)));
-        if (TryLoadHeldElementOffsetToX(index, elementSize))
+        var type = scopes.VariableStorageType(LocalDeclarations.IndexedElementName(array, 0));
+        var address = ArrayBaseAddress(array);
+        if (NeedsWideOffset(array, type))
+        {
+            EmitExpressionToA(index);
+            EmitWideWordAccess(address, page => read(page, type));
+            return;
+        }
+
+        EmitRuntimeIndexToX(index, StorageSize(type));
+        read(address, type);
+    }
+
+    // A holds the original byte index. ASL leaves bit 8 of the offset in carry,
+    // which TAX preserves. Only the final memory operation depends on the page.
+    private void EmitWideWordAccess(ushort address, Action<ushort> access)
+    {
+        var upper = builder.CreateLabel("word_upper");
+        var end = builder.CreateLabel("word_end");
+        builder.ShiftLeftA();
+        builder.TransferAToX();
+        builder.BranchRelative(0xB0, upper); // BCS
+        access(address);
+        builder.JumpAbsolute(end);
+        builder.Label(upper);
+        access(checked((ushort)(address + 256)));
+        builder.Label(end);
+    }
+
+    private void EmitRuntimeIndexToX(ExpressionSyntax index, int stride)
+    {
+        if (TryLoadHeldElementOffsetToX(index, stride))
         {
             return;
         }
 
         EmitExpressionToA(index);
-        EmitMultiplyA(elementSize);
+        EmitMultiplyA(stride);
         builder.TransferAToX();
     }
 
     private void EmitRuntimeMemberIndexToX(IndexExpressionSyntax indexExpression)
     {
         var layout = storageAccess.StructArrayLayoutFor(LocalDeclarations.StorageName(indexExpression.Base));
-        if (TryLoadHeldElementOffsetToX(indexExpression.Index, layout.Stride))
-        {
-            return;
-        }
-
-        EmitExpressionToA(indexExpression.Index);
-        EmitMultiplyA(layout.Stride);
-        builder.TransferAToX();
+        EmitRuntimeIndexToX(indexExpression.Index, layout.Stride);
     }
 
     private void EmitRuntimeMemberIndexToX(string baseIdentifier, SdkByteExpression index)
