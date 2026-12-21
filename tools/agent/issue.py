@@ -2288,15 +2288,15 @@ def carry(root: Path) -> int:
 
 
 def batch_results(records: Path, since: float) -> list[dict]:
-    """The results of the batch runs recorded in `records` that ended at or after since, in the order of their ends."""
-    ended = []
+    """Runs first recorded at or after since, in publication order, including incomplete runs."""
+    published = []
     for path in records.glob("*.json"):
         with contextlib.suppress(ValueError, OSError, KeyError):
             record = json.loads(path.read_text(encoding="utf-8"))
-            end = datetime.fromisoformat(record["timestamp"].replace("Z", "+00:00")).timestamp()
-            if isinstance(record.get("result"), dict) and end >= since:
-                ended.append((end, record["result"]))
-    return [result for _, result in sorted(ended, key=lambda entry: entry[0])]
+            first = datetime.fromisoformat(record["timestamp"].replace("Z", "+00:00")).timestamp()
+            if isinstance(record.get("result"), dict) and first >= since:
+                published.append((first, record["result"]))
+    return [result for _, result in sorted(published, key=lambda entry: entry[0])]
 
 
 def in_checkout(root: Path, path: Path) -> Path:
