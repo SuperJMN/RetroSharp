@@ -159,7 +159,6 @@ PYTHON_DATA = {
     "validation/": ["assets"],
     "src/": ["test"],
     "deployer.yaml": ["sdk_stage"],
-    ".claude/settings.json": ["tools.test.tests.test_require_bounded_read"],
     SOLUTION: ["test"],
 }
 

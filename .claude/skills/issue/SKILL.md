@@ -12,9 +12,8 @@ use `issue.py <command> --help` for command behaviour. Read the issue once with
 `issue.py read <n>` in a call of its own (and its parent roadmap as "Roadmaps"
 says).
 
-Prefer parallel native `Grep`, `Read` (`offset`/`limit`) and `Edit` calls in one
-turn over sequential `Bash` `sed`/`grep` calls. After compaction, reread
-`git diff --merge-base origin/<base>` and `git status`. Read `<base>` from `$TMP/base-branch`.
+After compaction, read `<base>` from `$TMP/base-branch`, then rerun
+`git diff --merge-base origin/<base>` and `git status`.
 
 ## 1. Claim
 
