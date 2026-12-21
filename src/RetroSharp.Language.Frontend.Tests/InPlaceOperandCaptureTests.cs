@@ -85,6 +85,8 @@ public sealed class InPlaceOperandCaptureTests
     [InlineData("hits = Add(Bump() * 2, probe(g * 2, a));", "i16 $in_place_operand_0 = Bump() * 2 | i16 $in_place_operand_1 = g * 2 | hits = Add($in_place_operand_0, probe($in_place_operand_1, a))")]
     [InlineData("hits = (i16)(b = 2) + probe(a + b, a);", "i16 $in_place_operand_0 = (i16)(b = 2) | i16 $in_place_operand_1 = a + b | hits = $in_place_operand_0 + probe($in_place_operand_1, a)")]
     [InlineData("hits = (gs[g] = Bump()) + probe(g * 2, a);", "i16 $in_place_operand_0 = gs[g] = Bump() | i16 $in_place_operand_1 = g * 2 | hits = $in_place_operand_0 + probe($in_place_operand_1, a)")]
+    [InlineData("gs[Bump()] = probe(g * 2, a);", "i16 $in_place_operand_0 = Bump() | i16 $in_place_operand_1 = g * 2 | gs[$in_place_operand_0] = probe($in_place_operand_1, a)")]
+    [InlineData("gs[(g = g + 1)] = probe(g * 2, a);", "i16 $in_place_operand_0 = g = g + 1 | i16 $in_place_operand_1 = g * 2 | gs[$in_place_operand_0] = probe($in_place_operand_1, a)")]
     [InlineData("hits = Add(Add(g = 2, 1), probe(g * 2, a));", "i16 $in_place_operand_0 = Add(g = 2, 1) | i16 $in_place_operand_1 = g * 2 | hits = Add($in_place_operand_0, probe($in_place_operand_1, a))")]
     public void A_write_the_statement_makes_before_a_stored_argument_is_stored_before_it(string statement, string expected)
     {
@@ -100,20 +102,6 @@ public sealed class InPlaceOperandCaptureTests
 
         RenderMain(LanguageFrontend.CaptureInPlaceOperands(finalized, Policy)).Should().Be(
             "i16 a = 4 | i16 b = 6 | i16 hits = 0 | u8 $in_place_operand_0 = Low() | i16 $in_place_operand_1 = g * 2 | hits = $in_place_operand_0 + probe($in_place_operand_1, a)");
-    }
-
-    // The index of the element an assignment writes is evaluated before its value but is not a value of its own, so a
-    // call or a write there that the stored argument reads cannot be ordered and is reported with what to write instead.
-    [Theory]
-    [InlineData("gs[Bump()] = probe(g * 2, a);", "'Bump()' before it, which the compiler cannot store ahead of it; store 'Bump()' in a local before the statement.", DiagnosticCodes.ArgumentEvaluationOrder, "Bump()")]
-    [InlineData("gs[(g = g + 1)] = probe(g * 2, a);", "'g = g + 1' before it, a write whose value the compiler cannot hold ahead of it; make 'g = g + 1' a statement of its own before this one.", DiagnosticCodes.ArgumentEvaluationOrder, "g = g + 1")]
-    public void A_write_the_compiler_cannot_store_ahead_of_a_stored_argument_is_reported(string statement, string reason, string code, string located)
-    {
-        var source = Source(statement, Writers);
-
-        var error = DiagnosticAssert.Throws(() => CaptureSource(source), code, source, located);
-
-        error.Message.Should().Be($"'g * 2' needs a local of its own to reach probe parameter x, but the statement evaluates {reason}");
     }
 
     // A write through a pointer before a stored argument has no local type to be held at, so it is reported as a write,
@@ -177,7 +165,7 @@ public sealed class InPlaceOperandCaptureTests
     // member as V.s.
     [Theory]
     [InlineData("hits = Doubled();", DiagnosticCodes.ArgumentNotStorableFirst, "V.s * 2", "'V.s * 2' needs a local of its own to reach offset parameter x, but it is written in the body of value helper 'Doubled'")]
-    [InlineData("gs[V.Next()] = probe(g * 2, a);", DiagnosticCodes.ArgumentEvaluationOrder, "V.Next()", "'g * 2' needs a local of its own to reach probe parameter x, but the statement evaluates 'V.Next()' before it")]
+    [InlineData("gs[V.Next()] += probe(g * 2, a);", DiagnosticCodes.ArgumentEvaluationOrder, "gs[V.Next()]", "'g * 2' needs a local of its own to reach probe parameter x, but the statement evaluates 'gs[V.Next()]' before it")]
     [InlineData("hits = Scaled(V.s);", DiagnosticCodes.InPlaceCapture, "V.s * p", "'V.s * p' needs a local of its own to reach offset parameter x, but it is written in the body of value helper 'Scaled', which is one expression, and the call 'Scaled(V.s)' makes it 'V.s * V.s'")]
     public void A_report_spells_a_class_member_as_written(string statement, string code, string located, string message)
     {

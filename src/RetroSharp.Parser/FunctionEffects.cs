@@ -677,16 +677,6 @@ public sealed class Access(bool paths = false)
     // Whether evaluating the two in either order may give a different result.
     public bool Meets(Access other) => Disturbs(other) || other.Disturbs(this);
 
-    // Both, as roots: no path, nor what either says of its own locals.
-    public Access With(Access other) => new()
-    {
-        Reads = [.. Reads, .. other.Reads],
-        Writes = [.. Writes, .. other.Writes],
-        WritesAny = WritesAny || other.WritesAny,
-        ReadsTarget = ReadsTarget || other.ReadsTarget,
-        WritesTarget = WritesTarget || other.WritesTarget,
-    };
-
     // Another body's reads and writes; its site, its locals and what it takes by ref are in that body, so the caller
     // names its own.
     public void Add(Access other)

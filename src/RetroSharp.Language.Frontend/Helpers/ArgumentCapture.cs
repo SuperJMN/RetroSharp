@@ -18,6 +18,8 @@ internal abstract class ArgumentCapture
     private ExpressionTypes? types;
     private StaticMethodSpellings? spellings;
     private TypeScope? globalScope;
+    private Dictionary<string, StructSyntax>? structs;
+    private Dictionary<string, string>? globalTypes;
     private readonly HashSet<string> declared;
     private int next;
     private bool changed;
@@ -48,6 +50,12 @@ internal abstract class ArgumentCapture
     protected ProgramSyntax Program { get; }
 
     protected ExpressionTypes Types => types!;
+
+    private Dictionary<string, StructSyntax> Structs =>
+        structs ??= Program.Structs.GroupBy(type => type.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+
+    private Dictionary<string, string> GlobalTypes =>
+        globalTypes ??= Program.TopLevelDeclarations.GroupBy(global => global.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Type, StringComparer.Ordinal);
 
     // The leaves of a constant expression the capture reads: the bind's while the program is not folded (#4048), none
     // once it is, where each constant is its literal.
@@ -173,9 +181,32 @@ internal abstract class ArgumentCapture
     // Whether evaluating an expression writes a variable, through the helpers it calls included.
     protected bool WritesStorage(ExpressionSyntax expression) => AccessOf(expression).WritesStorage;
 
-    // Whether evaluating the two expressions in either order may give a different result: one writes what the other
-    // reads or writes, the target's state included.
-    protected bool Meets(ExpressionSyntax first, ExpressionSyntax second) => AccessOf(first).Meets(AccessOf(second));
+    // Whether evaluating the two expressions, written out, in either order may give a different result: one writes what
+    // the other reads or writes, the target's state included, by its name or through a parameter that may name it.
+    private bool Meets(TypeScope scope, ExpressionSyntax first, ExpressionSyntax second)
+    {
+        var (one, other) = (AccessOf(first), AccessOf(second));
+        if (one.Meets(other))
+        {
+            return true;
+        }
+
+        if ((!one.WritesStorage && !other.WritesStorage)
+            || ParameterStorage.Of(function!, name => IsLocal(scope, name) && !IsAliased(scope, name), Structs, GlobalTypes, effects) is not { } parameters)
+        {
+            return false;
+        }
+
+        (one, other) = (effects.PathsOf(first), effects.PathsOf(second));
+        return Disturbs(one, other) || Disturbs(other, one);
+
+        bool Disturbs(Access writer, Access reader)
+        {
+            var written = writer.WritePaths.ToList();
+            return parameters.MayMeet(writer.Writes, written, reader.Reads, reader.ReadPaths.ToList())
+                || parameters.MayMeet(writer.Writes, written, reader.Writes, reader.WritePaths.ToList());
+        }
+    }
 
     // The path of the variable, field or element a value is stored in, if it names one.
     protected static IReadOnlyList<string>? PathOf(ISyntax value) => StoragePath.OfTarget(value);
@@ -628,17 +659,39 @@ internal abstract class ArgumentCapture
 
         protected override AssignmentSyntax RewriteAssignment(AssignmentSyntax node)
         {
-            // The target's indexes are evaluated before the value, and a compound assignment reads the target too.
+            // The target's index is evaluated before the value, and a compound assignment reads the target too.
             var left = (LValue)Rewrite(node.Left);
             var frame = Open();
             try
             {
-                frame.AddRange((node.OperatorSymbol != "=" ? Read(left) : Indexes(left)).Select(read => new Entry(read, default, Fixed: true)));
+                var index = Indexes(left).FirstOrDefault();
+                if (index is not null)
+                {
+                    frame.Add(new Entry(index, ExpressionWidths.Index));
+                }
+
+                var read = node.OperatorSymbol == "=" ? null : left.Reading();
+                if (read is not null)
+                {
+                    // Storing the read apart from the target would evaluate an index with effects twice.
+                    frame.Add(new Entry(read, default, Fixed: index is not null && !owner.effects.WritesNothing(index)));
+                }
 
                 var right = (ExpressionSyntax)Rewrite(node.Right);
-                return ReferenceEquals(left, node.Left) && ReferenceEquals(right, node.Right)
-                    ? node
-                    : new AssignmentSyntax(left, node.OperatorSymbol, right);
+                if (index is not null && !ReferenceEquals(frame[0].Value, index))
+                {
+                    left = (LValue)AtIndex(left, frame[0].Value);
+                }
+
+                if (ReferenceEquals(left, node.Left) && ReferenceEquals(right, node.Right))
+                {
+                    return node;
+                }
+
+                var assignment = new AssignmentSyntax(left, node.OperatorSymbol, right);
+                return read is null || ReferenceEquals(frame[^1].Value, read)
+                    ? assignment
+                    : new AssignmentSyntax(left, "=", assignment.From(node).LongForm()!.With(frame[^1].Value, right));
             }
             finally
             {
@@ -676,7 +729,7 @@ internal abstract class ArgumentCapture
             var frame = Open();
             try
             {
-                frame.Add(new Entry((ExpressionSyntax)Rewrite(node.Left), PlaceOf(node.Left), Fixed: false));
+                frame.Add(new Entry((ExpressionSyntax)Rewrite(node.Left), PlaceOf(node.Left)));
                 var right = (ExpressionSyntax)Rewrite(node.Right);
                 var left = frame[0].Value;
                 return ReferenceEquals(left, node.Left) && ReferenceEquals(right, node.Right)
@@ -849,7 +902,8 @@ internal abstract class ArgumentCapture
                         argument = owner.Argument(this, node, callee, slot, position, argument);
                     }
 
-                    frame.Add(new Entry(argument, place, Fixed: Unnamed(argument) is RefArgumentSyntax));
+                    var receiver = bound && callee!.Parameters[slot] is { IsReceiver: true } parameter && !owner.IsScalar(parameter.Type) && PathOf(argument) is not null;
+                    frame.Add(new Entry(argument, place, Storage: receiver || Unnamed(argument) is RefArgumentSyntax));
                 }
 
                 owner.Arguments(this, node, callee, frame.Select(entry => entry.Value).ToList());
@@ -872,7 +926,7 @@ internal abstract class ArgumentCapture
         {
             var place = Widths.For(parameter.Type);
             var rewritten = At(value, place);
-            frames.Peek().Add(new Entry(new NamedArgumentSyntax(parameter.Name, rewritten), place, Fixed: false));
+            frames.Peek().Add(new Entry(new NamedArgumentSyntax(parameter.Name, rewritten), place));
             return rewritten;
         }
 
@@ -883,9 +937,6 @@ internal abstract class ArgumentCapture
             return frame;
         }
 
-        // What a value of the statement reads and writes, the storage its ref locals and designations name included.
-        private Access AccessAt(ExpressionSyntax value) => owner.AccessOf(owner.WrittenOut(Scope, value));
-
         // The build report places a local at the value it holds.
         private CompilerStorageOrigin Origin(ExpressionSyntax written, string reason) =>
             new(owner.Quote(written), reason, written.Span);
@@ -895,18 +946,18 @@ internal abstract class ArgumentCapture
         // before position. An entry left where it is must not meet the value or any entry stored after it.
         private void Order(ExpressionSyntax value, int position, string need)
         {
-            var moved = AccessAt(value);
+            var later = new List<ExpressionSyntax> { owner.WrittenOut(Scope, value) };
             var stored = new List<(Frame Frame, int Index)>();
             var limit = position;
             foreach (var frame in frames)
             {
                 for (var index = Math.Min(limit, frame.Count) - 1; index >= 0; index--)
                 {
-                    // A reference is read where the call uses it, so only the indexes it names are evaluated first.
-                    var access = Unnamed(frame[index].Value) is RefArgumentSyntax reference
-                        ? Indexes(reference.Target).Select(AccessAt).Aggregate(new Access(), (all, one) => all.With(one))
-                        : AccessAt(frame[index].Value);
-                    if (!access.Meets(moved))
+                    // Storage is read where the call uses it, so only the index it names is evaluated first.
+                    var earlier = (frame[index].Storage ? Indexes(NamedPlace(frame[index].Value)) : [frame[index].Value])
+                        .Select(evaluated => owner.WrittenOut(Scope, evaluated))
+                        .ToList();
+                    if (!earlier.Any(one => later.Any(other => owner.Meets(Scope, one, other))))
                     {
                         continue;
                     }
@@ -918,7 +969,7 @@ internal abstract class ArgumentCapture
 
                     stored.Add((frame, index));
                     frame.Stores.Need ??= need;
-                    moved = moved.With(access);
+                    later.AddRange(earlier);
                 }
 
                 limit = int.MaxValue;
@@ -927,7 +978,13 @@ internal abstract class ArgumentCapture
             var reason = $"evaluated before '{owner.Quote(value)}', stored first to keep source order";
             foreach (var (frame, index) in Enumerable.Reverse(stored))
             {
-                frame[index] = frame[index] with { Value = Spill(frame[index].Value, frame[index].Place, need, reason, frame.Stores) };
+                var entry = frame[index];
+                frame[index] = entry with
+                {
+                    Value = entry.Storage
+                        ? (ExpressionSyntax)AtIndex(entry.Value, Spill(Indexes(NamedPlace(entry.Value)).Single(), ExpressionWidths.Index, need, reason, frame.Stores))
+                        : Spill(entry.Value, entry.Place, need, reason, frame.Stores),
+                };
             }
         }
 
@@ -1007,7 +1064,9 @@ internal abstract class ArgumentCapture
                 $"make '{text}' a statement of its own before this one.");
         }
 
-        private sealed record Entry(ExpressionSyntax Value, ValuePlace Place, bool Fixed);
+        // Storage is an argument that names a place, a receiver or a ref, of which only the index is evaluated before
+        // the call; Fixed is a value that cannot be stored first.
+        private sealed record Entry(ExpressionSyntax Value, ValuePlace Place, bool Fixed = false, bool Storage = false);
 
         // What the statement evaluates within one call, operator or capture, in order, and where an entry stored
         // first goes: where the site was storing when the statement began to evaluate them.
@@ -1030,17 +1089,23 @@ internal abstract class ArgumentCapture
         }
     }
 
-    // What a compound assignment reads of its target.
-    private static IEnumerable<ExpressionSyntax> Read(LValue target) => target switch
+    private static IEnumerable<ExpressionSyntax> Indexes(ISyntax target) => FunctionEffects.Indexes(target);
+
+    // The same target or storage with index as the one Indexes gives of it.
+    private static ISyntax AtIndex(ISyntax target, ExpressionSyntax index) => target switch
     {
-        IdentifierLValue identifier => [new IdentifierSyntax(identifier.Identifier)],
-        IndexLValue indexed => [indexed.Read()],
-        MemberAccessLValue member => [member.MemberAccess],
-        PointerDerefLValue pointer => [pointer.Expression],
-        _ => [],
+        IndexLValue element => element.WithIndex(index).From(element),
+        MemberAccessLValue member => new MemberAccessLValue((MemberAccessSyntax)AtIndex(member.MemberAccess, index)).From(member),
+        PointerDerefLValue pointer => new PointerDerefLValue(index).From(pointer),
+        IndexExpressionSyntax element => element.WithIndex(index).From(element),
+        MemberAccessSyntax member => member.With((ExpressionSyntax)AtIndex(member.Target, index)).From(member),
+        RefArgumentSyntax reference => new RefArgumentSyntax((ExpressionSyntax)AtIndex(reference.Target, index)).From(reference),
+        NamedArgumentSyntax named => new NamedArgumentSyntax(named.Name, (ExpressionSyntax)AtIndex(named.Expression, index)).From(named),
+        _ => target,
     };
 
-    private static IEnumerable<ExpressionSyntax> Indexes(ISyntax target) => FunctionEffects.Indexes(target);
+    // The storage an argument names, taken by ref or not.
+    private static ExpressionSyntax NamedPlace(ExpressionSyntax argument) => Unnamed(argument) is RefArgumentSyntax reference ? reference.Target : Unnamed(argument);
 
     // The expression an argument passes, without its name.
     private static ExpressionSyntax Unnamed(ExpressionSyntax argument) => argument is NamedArgumentSyntax named ? named.Expression : argument;
