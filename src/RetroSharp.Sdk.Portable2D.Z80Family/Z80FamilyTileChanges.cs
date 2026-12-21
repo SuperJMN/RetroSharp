@@ -945,10 +945,7 @@ public sealed class Z80FamilyTileChanges
         Builder.OrImmediate(bandHeight);
         Builder.LoadLFromA();
         Builder.LoadDeAbsolute(EndYLow);
-        Builder.LoadAFromE();
-        Builder.Emit(0x95); // SUB L
-        Builder.LoadAFromD();
-        Builder.Emit(0x9C); // SBC A,H
+        EmitCompareDeHl();
         Builder.JumpRelative(0x30, endKept); // JR NC: the box goes on past the authored row
         Builder.Emit(0x62, 0x6B); // LD H,D; LD L,E
         Builder.Label(endKept);
@@ -1038,10 +1035,7 @@ public sealed class Z80FamilyTileChanges
         Builder.LoadHl(cellWidth);
         Builder.AddHlDe();
         Builder.LoadDeAbsolute(EndXLow);
-        Builder.LoadAFromE();
-        Builder.Emit(0x95); // SUB L
-        Builder.LoadAFromD();
-        Builder.Emit(0x9C); // SBC A,H
+        EmitCompareDeHl();
         Builder.JumpAbsolute(0xDA, nextBand); // JP C: past the box's last column
         Builder.Emit(0x54, 0x5D); // LD D,H; LD E,L
         Builder.JumpRelative(0x18, restNoSave); // prevCol == 255 cannot have another entry on the same row
@@ -1146,10 +1140,7 @@ public sealed class Z80FamilyTileChanges
         Builder.Label(restAfterSave);
         Builder.LoadDeAbsolute(EndXLow);
         Builder.LoadHlAbsolute(PartXLow);
-        Builder.LoadAFromE();
-        Builder.Emit(0x95); // SUB L
-        Builder.LoadAFromD();
-        Builder.Emit(0x9C); // SBC A,H
+        EmitCompareDeHl();
         Builder.JumpRelative(0x38, nextBand); // JR C: none left
         Builder.JumpAbsolute(0xCD, world); // CALL: carry on hit
         Builder.JumpAbsolute(0xDA, hit); // JP C: a flag asked
@@ -1168,10 +1159,7 @@ public sealed class Z80FamilyTileChanges
         Builder.IncrementHl();
         Builder.StoreHlAbsolute(BandTopLow);
         Builder.LoadDeAbsolute(EndYLow);
-        Builder.LoadAFromE();
-        Builder.Emit(0x95); // SUB L
-        Builder.LoadAFromD();
-        Builder.Emit(0x9C); // SBC A,H
+        EmitCompareDeHl();
         Builder.JumpRelative(0x38, bandsDone); // JR C: past the box's last row
         Builder.LoadA(Layout.Row);
         Builder.IncrementA();
@@ -1207,10 +1195,7 @@ public sealed class Z80FamilyTileChanges
         Builder.LoadAFromD();
         Builder.Emit(0x9C); // SBC A,H
         Builder.JumpRelative(0x20, wide); // JR NZ: wider than 256 pixels
-        Builder.LoadDeAbsolute(BandTopLow);
-        Builder.LoadA(BandEndLow);
-        Builder.Emit(0x93); // SUB E
-        Builder.LoadCFromA(); // C = height less one
+        EmitWorldRows(BandTopLow, BandEndLow);
         Builder.LoadA(Layout.Mask);
         target.EmitCallWorldBox();
         Builder.Emit(0xC9); // RET: carry from world box
@@ -1218,10 +1203,7 @@ public sealed class Z80FamilyTileChanges
         Builder.Label(wide);
         Builder.StoreHlAbsolute(Layout.XLow);
         Builder.PushDe();
-        Builder.LoadDeAbsolute(BandTopLow);
-        Builder.LoadA(BandEndLow);
-        Builder.Emit(0x93); // SUB E
-        Builder.LoadCFromA(); // C = height less one
+        EmitWorldRows(BandTopLow, BandEndLow);
         Builder.Emit(0x06, 0xFF); // LD B,255: 256 pixels
         Builder.LoadA(Layout.Mask);
         target.EmitCallWorldBox();
@@ -1230,6 +1212,23 @@ public sealed class Z80FamilyTileChanges
         Builder.LoadHlAbsolute(Layout.XLow);
         Builder.Emit(0x24); // INC H: 256 pixels on
         Builder.JumpRelative(0x18, world); // JR: handle the rest
+    }
+
+    // Carry set when DE < HL (unsigned).
+    private void EmitCompareDeHl()
+    {
+        Builder.LoadAFromE();
+        Builder.Emit(0x95); // SUB L
+        Builder.LoadAFromD();
+        Builder.Emit(0x9C); // SBC A,H
+    }
+
+    private void EmitWorldRows(ushort top, ushort bottom)
+    {
+        Builder.LoadDeAbsolute(top);
+        Builder.LoadA(bottom);
+        Builder.Emit(0x93); // SUB E
+        Builder.LoadCFromA(); // C = height less one
     }
 
     // HL = the change at PartChange, in the list's page.
@@ -1261,19 +1260,11 @@ public sealed class Z80FamilyTileChanges
         var clampY = Builder.CreateLabel("settile_round_clamp_y");
         var yReady = Builder.CreateLabel("settile_round_y_ready");
         var p1NoChange = Builder.CreateLabel("settile_round_p1_none");
-        var p1HitTop = Builder.CreateLabel("settile_round_p1_top");
-        var p1AnyMiss = Builder.CreateLabel("settile_round_p1_any_miss");
-        var p1NeedP2Top = Builder.CreateLabel("settile_round_p1_need_p2_top");
-        var p2TopUncapped = Builder.CreateLabel("settile_round_p2_top_uncapped");
         var p2TopWorld = Builder.CreateLabel("settile_round_p2_top_world");
         var returnHlNc = Builder.CreateLabel("settile_round_ret_hl");
         var returnDeNc = Builder.CreateLabel("settile_round_ret_de");
         var p2HadChange = Builder.CreateLabel("settile_round_p2_change");
-        var p2HitTop = Builder.CreateLabel("settile_round_p2_top");
-        var p2AnyMiss = Builder.CreateLabel("settile_round_p2_any_miss");
         var p1WorldAnyDone = Builder.CreateLabel("settile_round_p1_world_any_done");
-        var p2NeedP1Top = Builder.CreateLabel("settile_round_p2_need_p1_top");
-        var p1TopUncapped = Builder.CreateLabel("settile_round_p1_top_uncapped");
         var evalP2Any = Builder.CreateLabel("settile_round_eval_p2_any");
         var evalP2AnyDone = Builder.CreateLabel("settile_round_eval_p2_any_done");
         var callWorldBoxPiece = Builder.CreateLabel("settile_round_world_box");
@@ -1340,56 +1331,8 @@ public sealed class Z80FamilyTileChanges
         Builder.JumpAbsolute(0xCD, SplitLabel); // CALL
         Builder.JumpAbsolute(0xDA, p1NoChange); // JP C: no change under Piece 1
 
-        // Piece 1 had a change (carry clear).
-        Builder.LoadBFromA();
-        Builder.LoadA(Layout.Mode);
-        Builder.Emit(0xB7); // OR A
-        Builder.JumpRelative(0x20, p1HitTop); // JR NZ: BoxHitTopMode
-
-        Builder.LoadAFromB();
-        Builder.Emit(0xB7); // OR A
-        Builder.JumpRelative(0x28, p1AnyMiss); // JR Z: Piece 1 missed, check Piece 2
-        Builder.PopBc();
-        Builder.PopDe();
-        Builder.PopHl();
-        Builder.Emit(0xB7); // OR A: A = 1, carry clear
-        Builder.Emit(0xC9); // RET
-
-        Builder.Label(p1AnyMiss);
-        Builder.PopBc(); // C = wrapEnd
-        Builder.PopDe();
-        Builder.PopHl();
-        Builder.JumpAbsolute(evalP2Any);
-
-        Builder.Label(p1HitTop);
-        Builder.JumpAbsolute(0xCD, isTopRowHit); // CALL
-        Builder.JumpRelative(0x20, p1NeedP2Top); // JR NZ
-        Builder.PopDe();
-        Builder.PopDe();
-        Builder.PopDe(); // clean stack keeping HL
-        Builder.Emit(0xB7); // OR A: clear carry
-        Builder.Emit(0xC9); // RET
-
-        Builder.Label(p1NeedP2Top);
-        Builder.PopBc(); // C = wrapEnd
-        Builder.PopDe();
-        Builder.PopDe();
-        Builder.PushHl(); // save hitTop1
-        Builder.Emit(0xCB, 0x7C); // BIT 7,H
-        Builder.JumpRelative(0x20, p2TopUncapped); // JR NZ: hitTop1 == 0xFFFF
-        Builder.DecrementHl();
-        Builder.StoreHlAbsolute(EndYLow);
-        Builder.Label(p2TopUncapped);
-        Builder.XorA();
-        Builder.StoreA(Layout.CornerXLow);
-        Builder.StoreA((ushort)(Layout.CornerXLow + 1));
-        Builder.LoadAFromC();
-        Builder.StoreA(EndXLow);
-        Builder.XorA();
-        Builder.StoreA((ushort)(EndXLow + 1));
-        Builder.PushBc(); // save C = wrapEnd
-        Builder.JumpAbsolute(0xCD, SplitLabel); // CALL
-        Builder.PopBc(); // keeps flags
+        EmitChangedPiece(first: true);
+        EmitSplitSecondPiece();
         Builder.JumpRelative(0x38, p2TopWorld); // JR C: Piece 2 had no change -> world_box
         Builder.PopDe(); // DE = hitTop1
         Builder.Emit(0xCB, 0x7C); // BIT 7,H
@@ -1403,121 +1346,38 @@ public sealed class Z80FamilyTileChanges
         Builder.Label(p2TopWorld);
         Builder.LoadHl(0);
         Builder.Emit(0x41); // LD B,C
-        Builder.JumpAbsolute(0xCD, callWorldBoxPiece); // CALL
-        Builder.PopDe(); // DE = hitTop1 (keeps carry)
-        Builder.JumpRelative(0x30, returnDeNc); // JR NC: Piece 2 world_box missed
-        Builder.JumpAbsolute(0xCD, worldBoxRowToHl); // CALL
-        Builder.Emit(0xB7); // OR A: clear carry
-        Builder.Emit(0xC9); // RET
+        EmitWorldTop(Builder.JumpRelative, 0x30); // JR NC
 
         // Piece 1 had no change; test Piece 2 [0 .. wrapEnd].
         Builder.Label(p1NoChange);
         Builder.PopBc(); // C = wrapEnd
         Builder.PushBc();
-        Builder.XorA();
-        Builder.StoreA(Layout.CornerXLow);
-        Builder.StoreA((ushort)(Layout.CornerXLow + 1));
-        Builder.LoadAFromC();
-        Builder.StoreA(EndXLow);
-        Builder.XorA();
-        Builder.StoreA((ushort)(EndXLow + 1));
+        EmitSecondPiece();
         Builder.JumpAbsolute(0xCD, SplitLabel); // CALL
         Builder.JumpRelative(0x30, p2HadChange); // JR NC: Piece 2 had a change
-        Builder.PopBc();
-        Builder.PopDe();
-        Builder.PopHl();
+        EmitPopPieces();
         Builder.Emit(0x37); // SCF: neither piece had a change
         Builder.Emit(0xC9); // RET
 
         Builder.Label(p2HadChange);
-        Builder.LoadBFromA();
-        Builder.LoadA(Layout.Mode);
-        Builder.Emit(0xB7); // OR A
-        Builder.JumpRelative(0x20, p2HitTop); // JR NZ: BoxHitTopMode
-
-        Builder.LoadAFromB();
-        Builder.Emit(0xB7); // OR A
-        Builder.JumpRelative(0x28, p2AnyMiss); // JR Z: Piece 2 missed, check Piece 1 in world
-        Builder.PopBc();
-        Builder.PopDe();
-        Builder.PopHl();
-        Builder.Emit(0xB7); // OR A: A = 1, carry clear
-        Builder.Emit(0xC9); // RET
-
-        Builder.Label(p2AnyMiss);
-        Builder.PopBc(); // discard wrapEnd
-        Builder.PopDe(); // DE = P - 1
-        Builder.PopHl(); // HL = xStart
-        Builder.LoadAFromE();
-        Builder.Emit(0x95); // SUB L
-        Builder.LoadBFromA(); // B = (P - 1) - xStart
-        Builder.JumpAbsolute(0xCD, callWorldBoxPiece); // CALL
-        Builder.LoadAImmediate(0);
-        Builder.JumpRelative(0x30, p1WorldAnyDone); // JR NC
-        Builder.LoadAImmediate(1);
-        Builder.Label(p1WorldAnyDone);
-        Builder.Emit(0xB7); // OR A: clear carry
-        Builder.Emit(0xC9); // RET
-
-        Builder.Label(p2HitTop);
-        Builder.JumpAbsolute(0xCD, isTopRowHit); // CALL
-        Builder.JumpRelative(0x20, p2NeedP1Top); // JR NZ
-        Builder.PopDe();
-        Builder.PopDe();
-        Builder.PopDe(); // clean stack keeping HL
-        Builder.Emit(0xB7); // OR A: clear carry
-        Builder.Emit(0xC9); // RET
-
-        Builder.Label(p2NeedP1Top);
-        Builder.PopDe(); // discard wrapEnd
-        Builder.PopBc(); // BC = P - 1
-        Builder.PopDe(); // DE = xStart
-        Builder.PushHl(); // save hitTop2
-        Builder.Emit(0xCB, 0x7C); // BIT 7,H
-        Builder.JumpRelative(0x20, p1TopUncapped); // JR NZ: hitTop2 == 0xFFFF
-        Builder.DecrementHl();
-        Builder.StoreHlAbsolute(EndYLow);
-        Builder.Label(p1TopUncapped);
+        EmitChangedPiece(first: false);
         Builder.LoadAFromC();
         Builder.Emit(0x93); // SUB E
         Builder.LoadBFromA(); // B = (P - 1) - xStart
         Builder.Emit(0x62, 0x6B); // LD H,D; LD L,E (xStart)
-        Builder.JumpAbsolute(0xCD, callWorldBoxPiece); // CALL
-        Builder.PopDe(); // DE = hitTop2 (keeps carry)
-        Builder.JumpAbsolute(0xD2, returnDeNc); // JP NC: Piece 1 missed
-        Builder.JumpAbsolute(0xCD, worldBoxRowToHl); // CALL
-        Builder.Emit(0xB7); // OR A: clear carry
-        Builder.Emit(0xC9); // RET
+        EmitWorldTop(Builder.JumpAbsolute, 0xD2); // JP NC
 
         // Helper: C = wrapEnd: evaluates Piece 2 [0 .. wrapEnd] in BoxAnyMode via split or world_box.
         Builder.Label(evalP2Any);
-        Builder.XorA();
-        Builder.StoreA(Layout.CornerXLow);
-        Builder.StoreA((ushort)(Layout.CornerXLow + 1));
-        Builder.LoadAFromC();
-        Builder.StoreA(EndXLow);
-        Builder.XorA();
-        Builder.StoreA((ushort)(EndXLow + 1));
-        Builder.PushBc();
-        Builder.JumpAbsolute(0xCD, SplitLabel); // CALL
-        Builder.PopBc(); // keeps A and carry
+        EmitSplitSecondPiece();
         Builder.Emit(0xD0); // RET NC
         Builder.LoadHl(0);
         Builder.Emit(0x41); // LD B,C
-        Builder.JumpAbsolute(0xCD, callWorldBoxPiece); // CALL
-        Builder.LoadAImmediate(0);
-        Builder.JumpRelative(0x30, evalP2AnyDone); // JR NC
-        Builder.LoadAImmediate(1);
-        Builder.Label(evalP2AnyDone);
-        Builder.Emit(0xB7); // OR A: clear carry
-        Builder.Emit(0xC9); // RET
+        EmitWorldAny(evalP2AnyDone);
 
         // Helper: HL = piece X, B = piece width - 1 -> calls target world_box on [CornerY .. EndY].
         Builder.Label(callWorldBoxPiece);
-        Builder.LoadDeAbsolute(Layout.CornerYLow);
-        Builder.LoadA(EndYLow);
-        Builder.Emit(0x93); // SUB E
-        Builder.LoadCFromA();
+        EmitWorldRows(Layout.CornerYLow, EndYLow);
         Builder.LoadA(Layout.Mask);
         target.EmitCallWorldBox();
         Builder.Emit(0xC9); // RET
@@ -1547,6 +1407,121 @@ public sealed class Z80FamilyTileChanges
         }
 
         Builder.Emit(0xC9); // RET
+
+        void EmitPopPieces()
+        {
+            Builder.PopBc(); // C = wrapEnd
+            Builder.PopDe(); // DE = P - 1
+            Builder.PopHl(); // HL = xStart
+        }
+
+        // C = wrapEnd. Prepare [0 .. wrapEnd] for split.
+        void EmitSecondPiece()
+        {
+            Builder.XorA();
+            Builder.StoreA(Layout.CornerXLow);
+            Builder.StoreA((ushort)(Layout.CornerXLow + 1));
+            Builder.LoadAFromC();
+            Builder.StoreA(EndXLow);
+            Builder.XorA();
+            Builder.StoreA((ushort)(EndXLow + 1));
+        }
+
+        void EmitSplitSecondPiece()
+        {
+            EmitSecondPiece();
+            Builder.PushBc(); // save C = wrapEnd
+            Builder.JumpAbsolute(0xCD, SplitLabel); // CALL
+            Builder.PopBc(); // keeps flags
+        }
+
+        // A positive Any or a top-row hit wins immediately. Otherwise the other piece
+        // can still win, but only above a saved hit. Piece 1 is known unchanged when
+        // starting here with Piece 2's answer.
+        void EmitChangedPiece(bool first)
+        {
+            var prefix = first ? "settile_round_p1_" : "settile_round_p2_";
+            var hitTop = Builder.CreateLabel(prefix + "top");
+            var anyMiss = Builder.CreateLabel(prefix + "any_miss");
+            var needTop = Builder.CreateLabel(prefix + (first ? "need_p2_top" : "need_p1_top"));
+            var uncapped = Builder.CreateLabel(first ? "settile_round_p2_top_uncapped" : "settile_round_p1_top_uncapped");
+
+            Builder.LoadBFromA();
+            Builder.LoadA(Layout.Mode);
+            Builder.Emit(0xB7); // OR A
+            Builder.JumpRelative(0x20, hitTop); // JR NZ: BoxHitTopMode
+
+            Builder.LoadAFromB();
+            Builder.Emit(0xB7); // OR A
+            Builder.JumpRelative(0x28, anyMiss); // JR Z: check the other piece
+            EmitPopPieces();
+            Builder.Emit(0xB7); // OR A: A = 1, carry clear
+            Builder.Emit(0xC9); // RET
+
+            Builder.Label(anyMiss);
+            EmitPopPieces();
+            if (first)
+            {
+                Builder.JumpAbsolute(evalP2Any);
+            }
+            else
+            {
+                Builder.LoadAFromE();
+                Builder.Emit(0x95); // SUB L
+                Builder.LoadBFromA(); // B = (P - 1) - xStart
+                EmitWorldAny(p1WorldAnyDone);
+            }
+
+            Builder.Label(hitTop);
+            Builder.JumpAbsolute(0xCD, isTopRowHit); // CALL
+            Builder.JumpRelative(0x20, needTop); // JR NZ
+            Builder.PopDe();
+            Builder.PopDe();
+            Builder.PopDe(); // clean stack keeping HL
+            Builder.Emit(0xB7); // OR A: clear carry
+            Builder.Emit(0xC9); // RET
+
+            Builder.Label(needTop);
+            if (first)
+            {
+                Builder.PopBc(); // C = wrapEnd
+                Builder.PopDe();
+            }
+            else
+            {
+                Builder.PopDe(); // discard wrapEnd
+                Builder.PopBc(); // BC = P - 1
+            }
+
+            Builder.PopDe(); // DE = xStart
+            Builder.PushHl(); // save current hit top
+            Builder.Emit(0xCB, 0x7C); // BIT 7,H
+            Builder.JumpRelative(0x20, uncapped); // JR NZ: saved hit == 0xFFFF
+            Builder.DecrementHl();
+            Builder.StoreHlAbsolute(EndYLow);
+            Builder.Label(uncapped);
+        }
+
+        void EmitWorldAny(string done)
+        {
+            Builder.JumpAbsolute(0xCD, callWorldBoxPiece); // CALL
+            Builder.LoadAImmediate(0);
+            Builder.JumpRelative(0x30, done); // JR NC
+            Builder.LoadAImmediate(1);
+            Builder.Label(done);
+            Builder.Emit(0xB7); // OR A: clear carry
+            Builder.Emit(0xC9); // RET
+        }
+
+        void EmitWorldTop(Action<byte, string> branch, byte noCarry)
+        {
+            Builder.JumpAbsolute(0xCD, callWorldBoxPiece); // CALL
+            Builder.PopDe(); // saved hit top (keeps carry)
+            branch(noCarry, returnDeNc); // world_box missed
+            Builder.JumpAbsolute(0xCD, worldBoxRowToHl); // CALL
+            Builder.Emit(0xB7); // OR A: clear carry
+            Builder.Emit(0xC9); // RET
+        }
     }
 
     // The authored cells a box covers on one axis, from the word at `start` to the word at `end`, as EmitCellRange
