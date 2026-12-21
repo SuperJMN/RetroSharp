@@ -161,7 +161,7 @@ sys.exit(issue.main(sys.argv[1:]))
 # Sandbox's GitHub, as the gh program: the repository o/r, whose issues, comments, sub-issues, dependencies and pull
 # requests it keeps in github.json, with every call it got, and whose branches are the bare origin's. Like gh, it fails
 # in a directory that is no checkout unless GH_REPO names the repository; its merge squashes the pushed branch onto
-# origin's master, at the commit it is told to match, and closes the issues the pull request's body closes. faults gives,
+# the requested base on origin, at the commit it is told to match, and closes the issues the pull request's body closes. faults gives,
 # for each of the next pr merge and pr view calls, the error it fails with (a merge that GitHub completes and still
 # fails is "merged") or the fields a view answers instead; listed, the fields an issue has in GitHub's lists only, as
 # they can lag behind the issue.
@@ -202,19 +202,24 @@ def answer():
         return json.dumps({"state": entry["state"].upper(), "labels": entry["labels"]})
     if arguments[0] == "pr":
         if arguments[1] == "list":
-            return json.dumps([pull for pull in pulls if (pull["head"], pull["state"]) == (option("--head"), option("--state").upper())])
+            return json.dumps([pull for pull in pulls if (pull["head"], pull["state"]) == (option("--head"), option("--state").upper())
+                               and ("--base" not in arguments or pull["baseRefName"] == option("--base"))])
         if arguments[1] == "create":
-            pulls.append({"number": 7001 + len(pulls), "head": option("--head"), "state": "OPEN", "title": option("--title"), "body": option("--body")})
+            pulls.append({"number": 7001 + len(pulls), "head": option("--head"), "baseRefName": option("--base"), "state": "OPEN", "title": option("--title"), "body": option("--body")})
             return f"https://github.com/o/r/pull/{pulls[-1]['number']}"
         pull = next(pull for pull in pulls if str(pull["number"]) == arguments[2])
         if pull["state"] == "OPEN":
             pull["headRefOid"] = origin("rev-parse", f"refs/heads/{pull['head']}")
+        base_ref = "refs/heads/" + pull["baseRefName"]
+        if arguments[1] == "view" and option("--json").startswith("baseRefName,baseRefOid"):
+            return json.dumps({**pull, "baseRefOid": origin("rev-parse", base_ref),
+                               **(state["faults"].get("before_merge") or [{}]).pop(0)})
         fault = (state["faults"].get(arguments[1]) or [{}]).pop(0)
         if arguments[1] == "merge":
             if pull["headRefOid"] != option("--match-head-commit"):
                 sys.exit("GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)")
             if fault.pop("merged", "error" not in fault):
-                origin("update-ref", "refs/heads/master", origin("commit-tree", pull["headRefOid"] + "^{tree}", "-p", "refs/heads/master", "-m", pull["title"]))
+                origin("update-ref", base_ref, origin("commit-tree", pull["headRefOid"] + "^{tree}", "-p", base_ref, "-m", pull["title"]))
                 pull["state"] = "MERGED"
                 for closed in re.findall(r"Closes #(\d+)", pull["body"]):
                     issues[closed]["state"] = "closed"
@@ -354,13 +359,13 @@ class Sandbox:
         self.test.assertEqual(code, ended, f"{' '.join(command)}\n{output}")
         return output
 
-    def claim(self, slug: str = "rehearsal", code: int = 0) -> str:
+    def claim(self, slug: str = "rehearsal", code: int = 0, *options: str) -> str:
         """A session's first steps, from the main checkout: master's issue.py put in the issue's directory, where earlier
         work on the issue left a stale record, and the claim of #1570 run with it; returns what the claim printed."""
         self.directory.mkdir()
         (self.directory / "issue.py").write_text(issue.git(self.root, "show", "origin/master:tools/agent/issue.py") + "\n")
         (self.directory / "submit.json").write_text("{}")
-        return self.ran(self.root, "claim", "1570", slug, code=code)
+        return self.ran(self.root, "claim", "1570", slug, *options, code=code)
 
     def change(self, change: Callable[[dict], object]) -> None:
         """Changes what GitHub holds."""
@@ -539,6 +544,117 @@ class ArgumentTests(unittest.TestCase):
         self.assertEqual("Part of #1302.", issue.with_closing_reference("Part of #1302.", None))
 
 
+class IntegrationBaseTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.s = Sandbox(self)
+        self.target = "integration/compiler-architecture"
+        self.root = self.s.root
+        self.master = issue.git(self.root, "rev-parse", "master")
+        issue.git(self.root, "switch", "-q", "-c", self.target)
+        (self.root / "integration.txt").write_text("only on integration")
+        (self.root / "tools/agent/issue.py").write_text("raise SystemExit('old publisher')\n")
+        issue.git(self.root, "add", "integration.txt", "tools/agent/issue.py")
+        issue.git(self.root, "commit", "-qm", "integration")
+        issue.git(self.root, "push", "-q", "origin", self.target)
+        issue.git(self.root, "switch", "-q", "master")
+        self.body = self.s.file("body.md", "Part of the integration work.")
+        self.publish = ("publish", "--title", "Test", "--body-file", str(self.body))
+
+    def roadmap(self) -> None:
+        def link(state):
+            parent = state["issues"]["179"] = state["issues"].pop("1354")
+            parent.update(number=179, url="https://api.github.com/repos/o/r/issues/179")
+            state["issues"]["1570"]["parent_issue_url"] = parent["url"]
+            state["sub_issues"]["179"] = state["sub_issues"].pop("1354")
+        self.s.change(link)
+
+    def test_roadmap_claim_gate_publication_and_cleanup_stay_on_the_integration_branch(self) -> None:
+        self.roadmap()
+        self.s.claim()
+        self.assertEqual("only on integration", (self.s.worktree / "integration.txt").read_text())
+        self.s.commit("class Change {}")
+        self.s.ran(self.s.worktree, "checks")
+        self.s.ran(self.s.worktree, *self.publish)
+        self.s.ran(self.root, "cleanup", "1570")
+        [pull] = self.s.github["pulls"]
+        self.assertEqual((self.target, "MERGED"), (pull["baseRefName"], pull["state"]))
+        for kind in ("gate", "diff_roms", "probe"):
+            self.assertIn("origin/" + self.target, self.s.runs(kind)[0]["arguments"])
+        self.assertEqual("class Change {}", issue.git(self.root, "show", "origin/" + self.target + ":src/A.cs"))
+        self.assertEqual(self.master, issue.git(self.root, "rev-parse", "origin/master"))
+
+    def test_an_explicit_master_cannot_redirect_a_roadmap_claim(self) -> None:
+        self.roadmap()
+        self.assertIn(self.target, self.s.claim("rehearsal", 2, "--base", "master"))
+        self.assertEqual([], ClaimTests.writes(self.s))
+
+    def test_a_completed_merge_survives_a_failed_status_read_without_a_second_merge(self) -> None:
+        self.roadmap()
+        self.s.claim()
+        self.s.commit("class Change {}")
+        self.s.change(lambda gh: gh.update(faults={"view": [{"error": "HTTP 502: Bad Gateway"}]}))
+        self.s.ran(self.s.worktree, *self.publish)
+        self.assertEqual(1, len([c for c in self.s.github["calls"] if c[:2] == ["pr", "merge"]]))
+        self.assertEqual(self.master, issue.git(self.root, "rev-parse", "origin/master"))
+
+    def test_an_existing_pr_to_another_base_stops_before_pushing(self) -> None:
+        self.s.claim("rehearsal", 0, "--base", self.target)
+        self.s.commit("class Change {}")
+        self.s.gh("pr", "create", "--base", "master", "--head", "agent/1570-rehearsal", "--title", "Wrong", "--body", "No")
+        self.assertIn("expected " + self.target, self.s.ran(self.s.worktree, *self.publish, code=2))
+        self.assertFalse(issue.git(self.root, "ls-remote", "--heads", "origin", "agent/1570-rehearsal"))
+        self.assertEqual("Wrong", self.s.github["pulls"][0]["title"])
+
+    def test_a_retarget_or_base_move_after_creation_prevents_the_merge(self) -> None:
+        self.roadmap()
+        self.s.claim()
+        self.s.commit("class Change {}")
+        self.s.change(lambda gh: gh.update(faults={"before_merge": [{"baseRefName": "master"}, {"baseRefOid": self.master}]}))
+        self.assertIn("expected " + self.target, self.s.ran(self.s.worktree, *self.publish, code=2))
+        self.assertIn("moved after the gate", self.s.ran(self.s.worktree, *self.publish, code=2))
+        self.assertFalse([c for c in self.s.github["calls"] if c[:2] == ["pr", "merge"]])
+
+    def test_integration_advancing_during_validation_requires_a_second_gate(self) -> None:
+        self.roadmap()
+        self.s.claim()
+        self.s.commit("class Change {}")
+        self.s.steps(gate=[{"hold": True}])
+        publish = self.s.start(self.s.worktree, *self.publish)
+        waits.until(lambda: self.s.runs("gate"), publish, "the start of the merge gate")
+        issue.git(self.root, "switch", "-q", self.target)
+        (self.root / "integration.txt").write_text("next change")
+        issue.git(self.root, "commit", "-qam", "advance integration")
+        issue.git(self.root, "push", "-q", "origin", self.target)
+        self.s.release()
+        code, output = self.s.ended(publish)
+        self.assertEqual(0, code, output)
+        self.assertEqual(2, len(self.s.runs("gate")))
+        self.assertNotIn("--since", self.s.runs("gate")[1]["arguments"])
+        self.assertEqual("next change", (self.s.worktree / "integration.txt").read_text())
+        self.assertEqual(self.master, issue.git(self.root, "rev-parse", "origin/master"))
+
+    def test_reclaiming_kept_work_remembers_the_selected_base(self) -> None:
+        self.s.claim("rehearsal", 0, "--base", self.target)
+        self.s.commit("class Change {}")
+        self.s.ran(self.root, "cleanup", "1570", "--release")
+        self.s.ran(self.root, "claim", "1570", "rehearsal", "--base", "master", code=2)
+        self.s.ran(self.root, "claim", "1570", "rehearsal")
+        self.s.ran(self.s.worktree, *self.publish)
+        self.assertEqual(self.target, self.s.github["pulls"][0]["baseRefName"])
+
+    def test_an_unknown_destination_refuses_the_claim_before_labeling(self) -> None:
+        self.s.claim("rehearsal", 1, "--base", "integration/unknown")
+        self.assertEqual([], ClaimTests.writes(self.s))
+
+    def test_lost_base_record_never_falls_back_to_master(self) -> None:
+        self.roadmap()
+        self.s.claim()
+        self.s.commit("class Change {}")
+        (self.s.directory / issue.BASE_FILE).unlink()
+        self.assertIn("No recorded base", self.s.ran(self.s.worktree, *self.publish, code=2))
+        self.assertFalse(self.s.github["pulls"])
+
+
 class PublishTests(unittest.TestCase):
     """publish of #1570 on a Sandbox, after its claim and one commit: its merge gate is the sandbox's suite.py, and
     GitHub squash-merges the pull request unless a test gives it faults."""
@@ -645,7 +761,7 @@ class PublishTests(unittest.TestCase):
         # The pull request closed #1572 as it merged; #1573, not in its body, publish closes.
         self.assertEqual({"1572": ["From #1570:\n\nHeld by A."], "1573": ["From #1570:\n\nHeld by B.", "Closed by #7001."]}, self.notes())
         self.assertEqual(["closed"] * 3, [self.sandbox.github["issues"][number]["state"] for number in ("1570", "1572", "1573")])
-        self.assertEqual([(self.first, "focus", "--gate")], self.gates())
+        self.assertEqual([(self.first, "focus", "--gate", "--base", "origin/master")], self.gates())
 
     def test_a_met_issue_that_another_session_claims_while_the_gate_runs_keeps_that_claim(self) -> None:
         self.blocks(1572)
@@ -705,7 +821,7 @@ class PublishTests(unittest.TestCase):
 
         # The version's gate tests HEAD merged with master, as publish would, and leaves the worktree as it was.
         [(tested, *arguments)] = self.gates()
-        self.assertEqual((["focus", "--gate"], [self.first, moved], self.first),
+        self.assertEqual((["focus", "--gate", "--base", "origin/master"], [self.first, moved], self.first),
                          (arguments, issue.git(self.sandbox.worktree, "rev-parse", f"{tested}^1", f"{tested}^2").split(), self.head()), output)
         self.assertEqual(0, self.publish()[0])
         self.assertEqual(1, len(self.gates()))
@@ -719,7 +835,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(1, code, output)
         self.assertIn("The merge gate failed", output)
         self.assertEqual(0, self.publish()[0])
-        self.assertEqual([(self.first, "focus", "--gate")] * 2, self.gates())
+        self.assertEqual([(self.first, "focus", "--gate", "--base", "origin/master")] * 2, self.gates())
 
     def test_nothing_is_pushed_when_the_gate_fails(self) -> None:
         self.sandbox.steps(gate=[{"code": 1}])
@@ -738,7 +854,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(0, code, output)
         merge = self.head()
         self.assertEqual([self.first, moved], issue.git(self.sandbox.worktree, "rev-parse", "HEAD^1", "HEAD^2").split())
-        self.assertEqual([(self.first, "focus", "--gate"), (merge, "focus", "--gate", "--since", self.tree(self.first))], self.gates())
+        self.assertEqual([(self.first, "focus", "--gate", "--base", "origin/master"), (merge, "focus", "--gate", "--base", "origin/master", "--since", self.tree(self.first))], self.gates())
         self.assertEqual(merge, self.merged_at())
 
     def test_a_commit_during_the_gate_stops_the_publication(self) -> None:
@@ -812,12 +928,12 @@ class PublishTests(unittest.TestCase):
     def test_a_publish_again_after_a_gate_that_passed_gates_again_only_since_master_moved_and_since_the_tree_that_passed(self) -> None:
         self.unmerged_publish()
         self.unmerged_publish()
-        self.assertEqual([(self.first, "focus", "--gate")], self.gates())
+        self.assertEqual([(self.first, "focus", "--gate", "--base", "origin/master")], self.gates())
 
         self.sandbox.move_master()
         self.assertEqual(0, self.publish()[0])
 
-        self.assertEqual([(self.first, "focus", "--gate"), (self.head(), "focus", "--gate", "--since", self.tree(self.first))], self.gates())
+        self.assertEqual([(self.first, "focus", "--gate", "--base", "origin/master"), (self.head(), "focus", "--gate", "--base", "origin/master", "--since", self.tree(self.first))], self.gates())
 
     def test_a_commit_that_reaches_no_test_after_a_passing_gate_publishes_without_a_new_gate(self) -> None:
         self.unmerged_publish()
@@ -829,7 +945,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(0, code, output)
         self.assertIn("its pass covers", output)
         self.assertEqual([["reach", self.tree(self.first), second]], [run["arguments"] for run in self.sandbox.runs("reach")])
-        self.assertEqual([(self.first, "focus", "--gate")], self.gates())
+        self.assertEqual([(self.first, "focus", "--gate", "--base", "origin/master")], self.gates())
         self.assertEqual(second, self.merged_at())
 
     def test_a_commit_that_reaches_a_test_or_a_tool_test_after_a_passing_gate_runs_the_gate_since_the_tree_that_passed(self) -> None:
@@ -842,8 +958,8 @@ class PublishTests(unittest.TestCase):
 
         self.assertEqual(0, self.publish()[0])
 
-        self.assertEqual([(self.first, "focus", "--gate"), (second, "focus", "--gate", "--since", self.tree(self.first)),
-                          (third, "focus", "--gate", "--since", self.tree(second))], self.gates())
+        self.assertEqual([(self.first, "focus", "--gate", "--base", "origin/master"), (second, "focus", "--gate", "--base", "origin/master", "--since", self.tree(self.first)),
+                          (third, "focus", "--gate", "--base", "origin/master", "--since", self.tree(second))], self.gates())
 
     def test_a_pass_does_not_cover_code_a_gate_failed_on_since(self) -> None:
         self.unmerged_publish()
@@ -855,7 +971,7 @@ class PublishTests(unittest.TestCase):
 
         self.assertEqual(0, self.publish()[0])
 
-        self.assertEqual([(second, "focus", "--gate", "--since", self.tree(self.first))] * 2, self.gates()[1:])
+        self.assertEqual([(second, "focus", "--gate", "--base", "origin/master", "--since", self.tree(self.first))] * 2, self.gates()[1:])
 
     def test_a_gate_whose_build_failed_runs_nothing_on_master_and_leaves_no_pass_for_the_next_publish(self) -> None:
         self.sandbox.steps(gate=[{"code": 2, "files": {"summary.json": json.dumps({"build_errors": ["a.cs(1,1): error CS1002"], "projects": []})}}])
@@ -864,7 +980,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(0, self.publish()[0])
 
         self.assertEqual([], self.master_runs())
-        self.assertEqual([(self.first, "focus", "--gate")] * 2, self.gates())
+        self.assertEqual([(self.first, "focus", "--gate", "--base", "origin/master")] * 2, self.gates())
 
     def test_a_failed_gates_results_are_kept_past_the_gates_that_follow_until_another_failure_replaces_them(self) -> None:
         kept = self.sandbox.directory / "gate-failed-results" / "summary.txt"
@@ -900,10 +1016,10 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertEqual([(master, "focus", "--project", "RetroSharp.NES.Tests", "--filter",
                            "RetroSharp.NES.Tests.CompileCostBudgetTests+Nes.Stays_within_budget")], self.master_runs())
-        self.assertIn(f"{budget} fails on master too", output.splitlines()[-2])
+        self.assertIn(f"{budget} fails on the base too", output.splitlines()[-2])
         code, output = self.publish()
         self.assertEqual((1, 1), (code, len(self.gates())), output)
-        self.assertIn(f"{budget} fails on master too", output)
+        self.assertIn(f"{budget} fails on the base too", output)
         self.assertFalse(self.sandbox.pushed())
 
         # New code on that master runs the gate, which fails as before; so does the same code with a newer master.
@@ -912,7 +1028,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(1, self.publish()[0])
         self.sandbox.move_master()
         self.assertEqual(0, self.publish()[0])
-        self.assertEqual([(commit, "focus", "--gate") for commit in (self.first, second, self.head())], self.gates())
+        self.assertEqual([(commit, "focus", "--gate", "--base", "origin/master") for commit in (self.first, second, self.head())], self.gates())
 
     def test_a_failed_gates_tests_that_pass_on_master_are_said_so_and_publish_runs_the_gate_again(self) -> None:
         own = "tools.agent.tests.test_issue.PublishTests.test_x (case=1)"
@@ -927,7 +1043,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual([(issue.git(self.sandbox.root, "rev-parse", "origin/master"), "focus", "--project", "RetroSharp.Core.Tests", "--project", "tools/agent",
                            "--filter", f"{hung}|tools.agent.tests.test_issue.PublishTests.test_x")], self.master_runs())
         # The project that passed in the gate is none of its failing tests.
-        self.assertTrue(output.splitlines()[-2].endswith(f"Its failing tests on master: {hung} fails on master too; {own} passes on master."),
+        self.assertTrue(output.splitlines()[-2].endswith(f"Its failing tests on the base: {hung} fails on the base too; {own} passes on the base."),
                         output)
         self.assertEqual(0, self.publish()[0])
         self.assertEqual(2, len(self.gates()))
@@ -945,7 +1061,7 @@ class PublishTests(unittest.TestCase):
                      summary(("RetroSharp.NES.Tests", "hung", [], []), ("RetroSharp.Core.Tests", "no tests", [], []), ("Python tests of tools/", "passed", [], [])))
         self.sandbox.steps(gate=[{"code": 1, "files": {"summary.json": json.dumps(gate)}}] * 2,
                            suite=[{"files": {"summary.json": json.dumps(run)}} for run in on_master])
-        said = [f"{name} did not run on master" for name in (test, new, broken, position, "RetroSharp.GameBoy.Tests as a whole (empty)")]
+        said = [f"{name} did not run on the base" for name in (test, new, broken, position, "RetroSharp.GameBoy.Tests as a whole (empty)")]
 
         for _ in on_master:
             code, output = self.publish()
@@ -1165,7 +1281,7 @@ class CleanupTests(unittest.TestCase):
         sandbox.claim()
         issue.git(sandbox.worktree, "commit", "-q", "--allow-empty", "-m", "The change")
         issue.git(sandbox.worktree, "push", "-q", "origin", "HEAD")
-        sandbox.gh("pr", "create", "--head", "agent/1570-rehearsal", "--title", "The change", "--body", "Closes #1570.")
+        sandbox.gh("pr", "create", "--base", "master", "--head", "agent/1570-rehearsal", "--title", "The change", "--body", "Closes #1570.")
         sandbox.gh("pr", "merge", "7001", "--match-head-commit", issue.git(sandbox.worktree, "rev-parse", "HEAD"))
         return sandbox
 
@@ -1269,6 +1385,7 @@ class ReleaseTests(unittest.TestCase):
         self.run_git(self.root, "worktree", "add", "-q", "--no-track", "-b", "agent/1570-x", str(self.worktree), "origin/master")
         self.issue_directory = base / "retrosharp-1570-x"
         self.issue_directory.mkdir()
+        (self.issue_directory / issue.BASE_FILE).write_text("master")
         self.label_edits: list[tuple[str, ...]] = []
         # The issue's state on GitHub, and each close of it with whether its worktree still stood then.
         self.state = "OPEN"
@@ -2178,6 +2295,7 @@ class SubmitTests(unittest.TestCase):
         self.with_origin()
         self.directory = self.root / "retrosharp-1298-bank-crossing"
         self.directory.mkdir()
+        (self.directory / issue.BASE_FILE).write_text("master")
         # The issue's spec: a version with one has a mutation run, mut-<v>.
         (self.directory / "mutations.json").write_text("[]")
         wait_for_jobs_at_cleanup(self, self.directory)
@@ -2241,7 +2359,8 @@ class SubmitTests(unittest.TestCase):
     def publish_gated(self, *codes: int) -> int:
         gates = list(codes)
         answers = {("pr", "list"): [], ("pr", "create"): "https://github.com/o/r/pull/7", ("pr", "merge"): "",
-                   ("pr", "view"): {"state": "OPEN", "mergeStateStatus": "BLOCKED", "headRefOid": ""}}
+                   ("pr", "view"): {"state": "OPEN", "mergeStateStatus": "BLOCKED", "headRefOid": "",
+                                    "baseRefName": "master", "baseRefOid": self.git("rev-parse", "origin/master")}}
 
         def gh(directory: Path, *arguments: str) -> str:
             answer = answers[arguments[:2]]
@@ -2466,10 +2585,10 @@ class SubmitTests(unittest.TestCase):
 
         # on_master verdicts are included while owed.
         (self.directory / "gate-failed.json").write_text(json.dumps({
-            "commit": self.git("rev-parse", "HEAD"), "on_master": {"NesTests.Budget": "fails on master too"}}))
+            "commit": self.git("rev-parse", "HEAD"), "on_base": {"NesTests.Budget": "fails on the base too"}}))
         code, output = self.submit()
         self.assertEqual(1, code, output)
-        self.assertIn("NesTests.Budget fails on master too", output)
+        self.assertIn("NesTests.Budget fails on the base too", output)
 
         self.edit("a.txt", "fix gate\n")
         code, output = self.submit("-m", "Fix the gate")
@@ -2875,7 +2994,7 @@ class RehearsalTests(unittest.TestCase):
 
         self.assertIn(f"Worktree: {worktree}\nBranch:   agent/1570-rehearsal\nDirectory: {directory}", claimed)
         # The directory is made afresh: the earlier work's report is gone, and the copy is master's.
-        self.assertEqual({"issue.py": Path(issue.__file__).read_text(), "repository": "o/r\n", "worktree": f"{worktree}\n"},
+        self.assertEqual({"issue.py": Path(issue.__file__).read_text(), issue.BASE_FILE: "master\n", "repository": "o/r\n", "worktree": f"{worktree}\n"},
                          {entry.name: entry.read_text() for entry in directory.iterdir()})
         self.assertEqual("agent/1570-rehearsal", issue.git(worktree, "branch", "--show-current"))
         self.assertIn("agent:claimed", issue.label_names(sandbox.github["issues"]["1570"]))
@@ -2891,10 +3010,10 @@ class RehearsalTests(unittest.TestCase):
 
         self.assertIn("Checks job to wait for: checks-1\nGate job to wait for: gate-1\n", opened)
         # The version's merge gate runs on the commit publish merges, squashed onto master by GitHub.
-        self.assertIn(f"{head} focus --gate --out {directory / 'gate-results'}", gated)
+        self.assertIn(f"{head} focus --gate --base origin/master --out {directory / 'gate-results'}", gated)
         # Each check ran on the version's commit in a checkout of its own, gone since, the probes with the issue's directory.
         roms, probe = ((directory / "checks" / name).read_text().split() for name in ("roms.txt", "probe.txt"))
-        self.assertEqual(([head], [head, "--base", str(directory), "--out", str(directory / "checks" / "probe")]), (roms[1:], probe[1:]))
+        self.assertEqual(([head, "--base", "origin/master"], [head, "--base", str(directory), "--ref", "origin/master", "--out", str(directory / "checks" / "probe")]), (roms[1:], probe[1:]))
         self.assertEqual((2, [False, False]), (len({roms[0], probe[0]}), [Path(where).exists() for where in (roms[0], probe[0])]))
 
         self.assertIn("checks-1 exited with 0.", sandbox.ran(worktree, "submit"))
@@ -2905,7 +3024,7 @@ class RehearsalTests(unittest.TestCase):
         # #1570 blocked only the issue it met, so publish names no other.
         self.assertNotIn("was blocking", published)
         # Publish takes the version's gate, which passed on that code with that master.
-        self.assertIn("The merge gate already passed on this code with this master", published)
+        self.assertIn("The merge gate already passed on this code with this base", published)
         self.assertEqual(1, len(sandbox.runs("gate")))
         github = sandbox.github
         [pull] = github["pulls"]

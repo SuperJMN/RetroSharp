@@ -6,16 +6,22 @@ How to choose, claim, publish and clean up an issue, and its labels.
 
 Several sessions share this machine and repository. `tools/agent/issue.py`
 claims, publishes and cleans up an issue's work (run `issue.py <command> --help`
-for command details). Because the main checkout can be behind, run the copy on
-`origin/master` from `/tmp/retrosharp-<issue>-<slug>` (`$TMP`), which `claim`
-creates afresh and prints:
+for command details). Choose the destination before starting. Roadmap #179 and
+its direct sub-issues require `integration/compiler-architecture`. Other work
+defaults to `master` and can select another branch with `claim --base`.
+Use the tool from the intended branch. For example, for #179:
 
 ```bash
 git fetch -q origin
 mkdir -p /tmp/retrosharp-<issue>-<slug>
-git show origin/master:tools/agent/issue.py > /tmp/retrosharp-<issue>-<slug>/issue.py
-python3 /tmp/retrosharp-<issue>-<slug>/issue.py claim <issue> <slug>
+git show origin/integration/compiler-architecture:tools/agent/issue.py > /tmp/retrosharp-<issue>-<slug>/issue.py
+python3 /tmp/retrosharp-<issue>-<slug>/issue.py claim <issue> <slug> --base integration/compiler-architecture
 ```
+
+For ordinary work use `origin/master` in the same steps and omit `--base`.
+`claim` recreates the temporary directory (`$TMP`) and saves the running tool
+and the destination there. Use that copy throughout. Kept work retains its
+destination on reclaim. If the record is missing, publication stops.
 
 When GitHub cannot be reached, claim by hand:
 
@@ -24,10 +30,10 @@ When GitHub cannot be reached, claim by hand:
    `git branch -a`).
 2. Label the issue `agent:claimed` and comment with the branch and worktree.
    Abandoned work loses its label, worktree, branches and `$TMP` via
-   `issue.py cleanup <issue> --release` (add `--met <file>` when `master`
+   `issue.py cleanup <issue> --release` (add `--met <file>` when the destination
    already satisfies the issue).
 3. Work in `.claude/worktrees/<issue>-<slug>` on `agent/<issue>-<slug>`, from a
-   freshly fetched `origin/master`. Never edit, move or remove another
+   freshly fetched destination branch. Never edit, move or remove another
    session's worktree or branch.
 
 Priority decides: `priority:high`, then `medium`, then `low`; within one
@@ -44,14 +50,15 @@ dependencies with `python3 $TMP/issue.py block <n> --by <blocker>` (adding
 
 Run `issue.py publish --title <title> --body-file <file>` inside the worktree
 on committed work (pass `--meets <n> <note file>` for any open blocked issue
-whose acceptance the change's tests satisfy). It merges `origin/master`, runs
-the serialized merge gate unless the version's `gate-<v>` passed on that code
-with that master, pushes, adds net production lines to the PR body,
-squash-merges, and closes the issue. Never merge by hand.
+whose acceptance the change's tests satisfy). It merges the recorded base,
+runs the serialized merge gate unless already covered, pushes, adds net
+production lines to the PR body, squash-merges into that base and closes
+the issue. An open PR targeting a different branch blocks publication.
+If the base advances after validation, run `publish` again. Never merge by hand.
 
 Once no subagent works in the worktree, run `issue.py cleanup <issue>` from
-outside the worktree to remove the worktree, branches and `$TMP`, and
-fast-forward the main checkout.
+outside the worktree to remove the worktree, branches and `$TMP`. Only work
+targeting `master` can fast-forward the main checkout.
 
 - An issue with tests (documentation alone has none), a passing gate and a
   clean independent review is merged without asking again. The review is
@@ -97,7 +104,7 @@ a done condition). `batch.py` carries one with `--roadmap <n>`.
   per roadmap, continuing in a successor roadmap if full). An issue belongs to
   one roadmap; cross-roadmap waits use `blocked_by`. Read the roadmap's body,
   sub-issues, and state comment with `python3 $TMP/issue.py roadmap-state
-  <roadmap>`, and confirm against `master` what the state comment says of your
+  <roadmap>`, and confirm against the roadmap's branch what the state comment says of your
   area.
 - The next sub-issue is the first open one by priority and roadmap order with
   no open blocker. Skip any sub-issue held by another session and what it
@@ -116,7 +123,7 @@ a done condition). `batch.py` carries one with `--roadmap <n>`.
   Add joining issues with `python3 $TMP/issue.py roadmap-add <roadmap> <issue>
   --after <m>`, never by hand; a part of a split goes right after the sub-issue
   it came from, with that sub-issue's priority. A follow-up whose cause a
-  planned sub-issue removes is blocked by it, and first checks whether `master`
+  planned sub-issue removes is blocked by it, and first checks whether the destination
   already meets its acceptance.
 - After each merge or split of a sub-issue, update the state comment with
   `roadmap-state <roadmap> --body-file <file>` (writing the full updated body
