@@ -201,6 +201,8 @@ def run_batch(case: dict, root: Path | None = None) -> RunRecord:
             spec = q.pop(0) if q else {}
             call = {"kind": "Issue", "start": now, "issue": issue_num, "model": model, "resume": resume, "session_id": session_id}
             calls.append(call)
+            if case.get("on_issue"):
+                case["on_issue"](issue_num)
             if spec is None:
                 return await schedule(TOOK["Issue"], batch.ClaudeOutcome(1, json.dumps({"is_error": True, "api_error_status": 429, "result": "You've hit your weekly limit · resets Dec 9, 11pm"}), "", False), call)
             took = spec.get("took", TOOK["Issue"])
@@ -225,6 +227,7 @@ def run_batch(case: dict, root: Path | None = None) -> RunRecord:
                 "pr": spec.get("pr", issue_num if spec.get("status", "merged") == "merged" else 0),
                 "summary": spec.get("summary", ""),
                 "newIssues": spec.get("newIssues", []),
+                **({"pieces": spec["pieces"]} if "pieces" in spec else {}),
                 **({"question": spec["question"]} if "question" in spec else {}),
             }
             return await schedule(took, batch.ClaudeOutcome(0, json.dumps({"structured_output": structured}), "", started), call)
@@ -546,6 +549,22 @@ class DesignReviewTests(unittest.TestCase):
         self.assert_held(r, 5)
         self.assertEqual(1, len(r.result["alarms"]))
 
+    def test_the_pieces_of_a_split_raise_no_alarm(self) -> None:
+        for name, cycles, issues in (
+            ("chain", {1: [{"status": "split", "newIssues": [2], "pieces": [2]}], 2: [{"newIssues": [3], "pieces": [3]}]}, (1, 2, 3)),
+            ("growth", {n: [{"newIssues": [100 + n], "pieces": [100 + n]}] for n in range(1, 6)}, tuple(range(1, 6))),
+        ):
+            with self.subTest(name):
+                r = run_batch({"args": {"lanes": 1}, "picks": {"own": picks(*issues)}, "cycles": cycles})
+                self.assertEqual([], r.result["alarms"])
+                self.assertEqual([], [d for d in r.of("Design") if d["start"] < r.of("Issue")[-1]["end"]])
+
+    def test_an_issue_a_piece_finds_raises_the_chain_alarm(self) -> None:
+        r = run_batch({"args": {"lanes": 1}, "picks": {"own": picks(1, 2)},
+                       "cycles": {1: [{"newIssues": [2], "pieces": [2]}], 2: [{"newIssues": [3]}]}})
+        self.assert_held(r, 2)
+        self.assertEqual(1, len(r.result["alarms"]))
+
     def test_the_design_review_prompt_does_not_ask_to_label_alarm_pieces_model_fable(self) -> None:
         scenarios = (
             ("chain", {"args": {"lanes": 1}, "picks": {"own": picks(1, 2)}, "cycles": {1: [{"newIssues": [2]}], 2: [{"newIssues": [3]}]}}),
@@ -621,6 +640,22 @@ class CarryTests(unittest.TestCase):
                 r = run_batch({"args": {"lanes": 1, "max": 4}, "carry": answer, "picks": {"own": picks(1, 2, 3, 4)}})
                 self.assertEqual([1, 2, 3, 4], r.result["designs"][0]["issues"])
                 self.assertIsNone(r.result["carry"])
+
+    def test_the_merges_of_a_run_that_never_ends_are_read_by_issue_carry(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / ".git").mkdir()
+        taken: dict[int, list] = {}
+
+        def take(issue_num: int) -> None:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(0, issue.carry(root))
+            taken[issue_num] = json.loads(out.getvalue())["merges"]
+
+        run_batch({"now": time.time() + 10, "args": {"lanes": 1, "max": 2}, "picks": {"own": picks(10, 11)}, "on_issue": take}, root=root)
+        self.assertEqual([], taken[10])
+        self.assertEqual([{"issue": 10, "pr": 10, "fable": False}], taken[11])
+        self.assertEqual(1, len(list((root / ".git" / issue.BATCH_RESULTS).glob("*.json"))))
 
     def test_completed_run_record_is_read_by_issue_carry(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

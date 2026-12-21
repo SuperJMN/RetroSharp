@@ -44,7 +44,7 @@ def _obj(properties: dict, required: list[str] | None = None) -> dict:
 
 _INT, _STR, _BOOL, _INTS = {"type": "integer"}, {"type": "string"}, {"type": "boolean"}, {"type": "array", "items": {"type": "integer"}}
 JUDGE_SCHEMA = _obj({"issue": _INT, "reason": _STR, "skipped": {"type": "array", "items": _obj({"issue": _INT, "why": _STR, "owner": _BOOL})}}, ["issue", "skipped"])
-CYCLE_SCHEMA = _obj({"status": {"type": "string", "enum": ["merged", "split", "closed", "owner", "failed", "stopped"]}, "pr": _INT, "summary": _STR, "question": _STR, "newIssues": _INTS}, ["status", "pr", "summary", "newIssues"])
+CYCLE_SCHEMA = _obj({"status": {"type": "string", "enum": ["merged", "split", "closed", "owner", "failed", "stopped"]}, "pr": _INT, "summary": _STR, "question": _STR, "newIssues": _INTS, "pieces": _INTS}, ["status", "pr", "summary", "newIssues"])
 DESIGN_SCHEMA = _obj({"verdict": {"type": "string", "enum": ["continue", "stop"]}, "filed": _INTS, "blocked": _INTS, "closed": _INTS, "notice": _STR})
 CLOSE_SCHEMA = _obj({"summary": _STR, "newIssues": _INTS})
 
@@ -84,6 +84,7 @@ def cycle_rules(roadmap: int | None, fable: bool) -> str:
         "- When the work needs an owner's decision, ask it in a comment on the issue, stop, keeping the claim and the worktree, and return it.",
         "- Where /issue says to claim or choose another issue, return instead: the batch run picks the next one.",
         *([f"- The issue is a sub-issue of roadmap #{roadmap}: carry it and update its state comment as {ROADMAPS_DOC} says."] if roadmap else []),
+        "- List every issue you filed in newIssues, and in pieces those of them that carry part of this issue's own scope (a split, or what narrowing it left); a follow-up or a defect you found is no piece.",
         "\nStatus: merged (a pull request merged and cleaned up, even after narrowing the issue), split (closed into new issues without a merge), "
         "closed (closed without a merge, such as a bug that does not reproduce), owner (with the question), failed (the publish gate failed twice after fixes, "
         "or another stop; the summary says where the work is), stopped (`claim` exited 3, or /issue step 3 blocked the issue on another; list a blocker you opened in newIssues).",
@@ -93,7 +94,7 @@ def cycle_rules(roadmap: int | None, fable: bool) -> str:
 
 def design_prompt(roadmap: int | None, window: dict, earlier: list[dict]) -> str:
     merged_text = ", ".join(f"#{m['issue']} (PR #{m['pr']}{', an earlier run' if m.get('carried') else ''})" for m in window["merged"]) or "none"
-    opened_text = ", ".join(f"#{o['issue']} (by #{o['by']})" for o in window["opened"]) or "none"
+    opened_text = ", ".join(f"#{o['issue']} ({'a piece of' if o.get('piece') else 'by'} #{o['by']})" for o in window["opened"]) or "none"
     alarms_block = ("The run's trajectory raised an alarm, and its lanes pick nothing until you return:\n" + "\n".join(f"- {a}" for a in window["alarms"]) + "\n\n") if window["alarms"] else ""
     earlier_block = ("Earlier design reviews of this run, in order:\n" + "\n".join(
         f"- of {issue_list(d['issues'])}: {d['verdict']}; filed {issue_list(d['filed'])}, blocked {issue_list(d['blocked'])}, closed {issue_list(d['closed'])}: {d['notice']}"
@@ -269,11 +270,13 @@ async def check_github_merged(run_command: Callable[[list[str], Path], Awaitable
     return None
 
 
-def write_run_record(root: Path, result: dict, now: float) -> Path:
+def write_run_record(root: Path, result: dict, now: float, path: Path | None = None) -> Path:
+    """Write the run's record at path, replacing the one it wrote after its last cycle or design review: `issue.py carry` reads
+    the merges of a run that never ends, and the take of earlier runs' merges, which only the final record holds, stays held."""
     directory = root / ".git" / issue.BATCH_RESULTS
     directory.mkdir(parents=True, exist_ok=True)
     stamp = datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z")
-    path = directory / f"{uuid.uuid4().hex}.json"
+    path = path or directory / f"{uuid.uuid4().hex}.json"
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps({"timestamp": stamp, "result": result}), encoding="utf-8")
     tmp.replace(path)
@@ -329,6 +332,7 @@ class BatchRunner:
         self.unreviewed: list[dict] = []
         self.carried: list[dict] = []
         self.opened_since: list[int] = []
+        self.found_since, self.pieces, self.record = [], set(), None  # issues a cycle found, split pieces, the run's record
         self.pending_alarms: list[str] = []
         self.open_at_review = self.open_now = None
         self.design_task: asyncio.Task | None = None
@@ -368,22 +372,26 @@ class BatchRunner:
         self.start_design_if_due(final=False)
 
     def note_trajectory(self, issue_num: int, r: dict, roadmap_merge: bool, fable: bool) -> None:
-        fresh = [n for n in (r.get("newIssues") or []) if n != issue_num and n not in self.opened_by]
+        pieces = set(r.get("pieces") or [])
+        fresh = list(dict.fromkeys(n for n in [*(r.get("newIssues") or []), *pieces] if n != issue_num and n not in self.opened_by))
         for n in fresh:
             self.opened_by[n] = issue_num
         self.opened_since.extend(fresh)
+        self.pieces.update(n for n in fresh if n in pieces)
+        found = [n for n in fresh if n not in pieces]
+        self.found_since.extend(found)
         if r.get("status") == "merged":
             self.unreviewed.append({"issue": issue_num, "pr": r.get("pr", 0), "fable": fable})
         if roadmap_merge:
             self.roadmap_merges_since += 1
         raised: list[str] = []
-        if fresh and issue_num in self.opened_by:
+        if found and issue_num in self.opened_by:
             chain = [issue_num]
             while chain[0] in self.opened_by and self.opened_by[chain[0]] not in chain:
                 chain.insert(0, self.opened_by[chain[0]])
-            raised.append(f"chain: {' → '.join(f'#{n}' for n in chain)} → {', '.join(f'#{n}' for n in fresh)}, each opened by the cycle of the one before")
-        if len(self.unreviewed) >= 5 and len(self.opened_since) / len(self.unreviewed) > 0.7:
-            raised.append(f"growth: {len(self.opened_since)} new issues for {len(self.unreviewed)} merges since the last design review ({', '.join(f'#{n}' for n in self.opened_since)})")
+            raised.append(f"chain: {' → '.join(f'#{n}' for n in chain)} → {', '.join(f'#{n}' for n in found)}, each opened by the cycle of the one before")
+        if len(self.unreviewed) >= 5 and len(self.found_since) / len(self.unreviewed) > 0.7:
+            raised.append(f"growth: {len(self.found_since)} new issues for {len(self.unreviewed)} merges since the last design review ({', '.join(f'#{n}' for n in self.found_since)})")
         if self.roadmap and self.roadmap_merges_since >= 6 and self.open_at_review is not None and self.open_now is not None and self.open_now >= self.open_at_review:
             raised.append(f"no progress: #{self.roadmap} had {self.open_at_review} open sub-issues at the last design review and {self.open_now} at the last pick, after {self.roadmap_merges_since} merges")
         waiting = {a.split(":", 1)[0] for a in self.pending_alarms}
@@ -398,8 +406,8 @@ class BatchRunner:
             return
         if not self.pending_alarms and len(self.carried) + len(self.unreviewed) < (DESIGN_EVERY // 2 if final else DESIGN_EVERY):
             return
-        window = {"merged": [*self.carried, *self.unreviewed], "opened": [{"issue": n, "by": self.opened_by.get(n)} for n in self.opened_since], "alarms": list(self.pending_alarms)}
-        self.carried, self.unreviewed, self.opened_since, self.pending_alarms = [], [], [], []
+        window = {"merged": [*self.carried, *self.unreviewed], "opened": [{"issue": n, "by": self.opened_by.get(n), "piece": n in self.pieces} for n in self.opened_since], "alarms": list(self.pending_alarms)}
+        self.carried, self.unreviewed, self.opened_since, self.found_since, self.pending_alarms = [], [], [], [], []
         self.roadmap_merges_since, self.open_at_review, self.design_holds = 0, self.open_now, bool(window["alarms"])
         model = "opus" if 2 * sum(1 for m in window["merged"] if m.get("fable")) > len(window["merged"]) else "fable"
         names, session_id = issue_list([m["issue"] for m in window["merged"]]), self.deps.new_session_id()
@@ -420,6 +428,7 @@ class BatchRunner:
                 self.deps.log(f"design review of {names}: {r['verdict']}; filed {issue_list(r['filed'])}, blocked {issue_list(r['blocked'])}, closed {issue_list(r['closed'])}; {r['notice']}")
                 if r.get("verdict") == "stop":
                     self.stops.append(f"design review: {r['notice']}")
+            self.record = write_run_record(self.root, {"results": self.results, "designs": self.designs}, self.deps.now(), self.record)
             self.design_task, self.design_holds = None, False
             self.start_design_if_due(final=final)
 
@@ -608,6 +617,7 @@ class BatchRunner:
                 else:
                     self.merged += 1
             self.note_trajectory(issue_num, r, r.get("status") == "merged" and not backlog, fable)
+            self.record = write_run_record(self.root, {"results": self.results, "designs": self.designs}, self.deps.now(), self.record)
             if r.get("status") == "failed" or (self.roadmap and not backlog and r.get("status") == "owner"):
                 self.stops.append(f"#{issue_num}: {r['status']}")
                 return
@@ -652,7 +662,7 @@ class BatchRunner:
             "skipped": list(self.skipped.values()), "designs": self.designs, "carry": self.carry_info,
             "idle": [{**s, "hours": round((s["to"] - s["from"]) / 3600, 1)} for s in self.idle], "closing": closing,
         }
-        write_run_record(self.root, result, self.deps.now())
+        write_run_record(self.root, result, self.deps.now(), self.record)
         return result
 
 
