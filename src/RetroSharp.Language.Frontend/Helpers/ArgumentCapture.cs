@@ -93,6 +93,16 @@ internal abstract class ArgumentCapture
     // those Main reaches (Reachable).
     protected virtual bool EveryFunction => false;
 
+    // Whether a struct, a class or a union can be held in a local: until the lowerings that copy one have run.
+    protected virtual bool HoldsAggregates => true;
+
+    // Whether a local can hold a value of type: a string has no storage, and only a flat struct or class can be copied.
+    private bool CanHold(string type) =>
+        IsScalar(type)
+        || (HoldsAggregates
+            && type != ExpressionTypes.StringType
+            && !(Structs.TryGetValue(type, out var structure) && structure.Fields.Any(field => field.ArrayLength.HasValue || !IsScalar(field.Type))));
+
     // Whether a selection (?: or switch expression) of type is lowered to a local assigned in each branch (#3843).
     protected virtual bool LowersSelection(string type) => false;
 
@@ -181,32 +191,10 @@ internal abstract class ArgumentCapture
     // Whether evaluating an expression writes a variable, through the helpers it calls included.
     protected bool WritesStorage(ExpressionSyntax expression) => AccessOf(expression).WritesStorage;
 
-    // Whether evaluating the two expressions, written out, in either order may give a different result: one writes what
-    // the other reads or writes, the target's state included, by its name or through a parameter that may name it.
-    private bool Meets(TypeScope scope, ExpressionSyntax first, ExpressionSyntax second)
-    {
-        var (one, other) = (AccessOf(first), AccessOf(second));
-        if (one.Meets(other))
-        {
-            return true;
-        }
-
-        if ((!one.WritesStorage && !other.WritesStorage)
-            || ParameterStorage.Of(function!, name => IsLocal(scope, name) && !IsAliased(scope, name), Structs, GlobalTypes, effects) is not { } parameters)
-        {
-            return false;
-        }
-
-        (one, other) = (effects.PathsOf(first), effects.PathsOf(second));
-        return Disturbs(one, other) || Disturbs(other, one);
-
-        bool Disturbs(Access writer, Access reader)
-        {
-            var written = writer.WritePaths.ToList();
-            return parameters.MayMeet(writer.Writes, written, reader.Reads, reader.ReadPaths.ToList())
-                || parameters.MayMeet(writer.Writes, written, reader.Writes, reader.WritePaths.ToList());
-        }
-    }
+    // Whether evaluating the two expressions, written out, in either order may give a different result.
+    private bool Meets(TypeScope scope, ExpressionSyntax first, ExpressionSyntax second) =>
+        ParameterStorage.Of(function, name => IsLocal(scope, name) && !IsAliased(scope, name), Structs, GlobalTypes, effects)
+            .Meets(first, second, AccessOf);
 
     // The path of the variable, field or element a value is stored in, if it names one.
     protected static IReadOnlyList<string>? PathOf(ISyntax value) => StoragePath.OfTarget(value);
@@ -673,22 +661,25 @@ internal abstract class ArgumentCapture
                 var read = node.OperatorSymbol == "=" ? null : left.Reading();
                 if (read is not null)
                 {
-                    // Storing the read apart from the target would evaluate an index with effects twice.
-                    frame.Add(new Entry(read, default, Fixed: index is not null && !owner.effects.WritesNothing(index)));
+                    frame.Add(new Entry(read, default, AtFirst: index is not null));
                 }
 
+                // The targets compute the value and then the index and what the target holds, so what a value left in the
+                // statement may write is stored first too.
                 var right = (ExpressionSyntax)Rewrite(node.Right);
+                if (frame.Count != 0)
+                {
+                    Order(right, frame.Count, $"'{owner.Quote(node)}' in function '{owner.FunctionSpelling}' reads its target before a value that may write it");
+                }
+
                 if (index is not null && !ReferenceEquals(frame[0].Value, index))
                 {
                     left = (LValue)AtIndex(left, frame[0].Value);
                 }
 
-                if (ReferenceEquals(left, node.Left) && ReferenceEquals(right, node.Right))
-                {
-                    return node;
-                }
-
-                var assignment = new AssignmentSyntax(left, node.OperatorSymbol, right);
+                var assignment = ReferenceEquals(left, node.Left) && ReferenceEquals(right, node.Right)
+                    ? node
+                    : new AssignmentSyntax(left, node.OperatorSymbol, right);
                 return read is null || ReferenceEquals(frame[^1].Value, read)
                     ? assignment
                     : new AssignmentSyntax(left, "=", assignment.From(node).LongForm()!.With(frame[^1].Value, right));
@@ -902,8 +893,11 @@ internal abstract class ArgumentCapture
                         argument = owner.Argument(this, node, callee, slot, position, argument);
                     }
 
-                    var receiver = bound && callee?.Parameters[slot] is { IsReceiver: true } parameter && !owner.IsScalar(parameter.Type) && PathOf(argument) is not null;
-                    frame.Add(new Entry(argument, place, Storage: receiver || Unnamed(argument) is RefArgumentSyntax));
+                    var parameter = bound ? callee?.Parameters[slot] : null;
+                    var names = parameter?.ArrayLength.HasValue == true
+                        || (parameter is { IsReceiver: true } && !owner.IsScalar(parameter.Type) && PathOf(argument) is not null)
+                        || Unnamed(argument) is RefArgumentSyntax;
+                    frame.Add(new Entry(argument, place, Storage: names));
                 }
 
                 owner.Arguments(this, node, callee, frame.Select(entry => entry.Value).ToList());
@@ -983,7 +977,7 @@ internal abstract class ArgumentCapture
                 {
                     Value = entry.Storage
                         ? (ExpressionSyntax)AtIndex(entry.Value, Spill(Indexes(NamedPlace(entry.Value)).Single(), ExpressionWidths.Index, need, reason, frame.Stores))
-                        : Spill(entry.Value, entry.Place, need, reason, frame.Stores),
+                        : Spill(entry.AtFirst ? (ExpressionSyntax)AtIndex(entry.Value, frame[0].Value) : entry.Value, entry.Place, need, reason, frame.Stores),
                 };
             }
         }
@@ -1002,12 +996,14 @@ internal abstract class ArgumentCapture
                 return value;
             }
 
-            if (TypeAt(value, place) is not { } local || !owner.IsScalar(local))
+            if (TypeAt(value, place) is not { } local || !owner.CanHold(local))
             {
                 throw value is AssignmentSyntax ? Unwritten(value, need) : Unordered(value, need);
             }
 
-            return Declare(value, local, Origin(value, reason), into);
+            // A declaration takes no other struct, class or union as its value, so one is declared and then assigned.
+            var origin = Origin(value, reason);
+            return owner.IsScalar(local) ? Declare(value, local, origin, into) : Assign(value, local, origin, into);
         }
 
         // The type let gives value, or null with why it cannot.
@@ -1029,6 +1025,11 @@ internal abstract class ArgumentCapture
                 return Local(type, origin, value);
             }
 
+            return Assign(value, type, origin, into);
+        }
+
+        private IdentifierSyntax Assign(ExpressionSyntax value, string type, CompilerStorageOrigin origin, Region into)
+        {
             var assigned = Local(type, origin);
             into.Statements.Add(new ExpressionStatementSyntax(new AssignmentSyntax(new IdentifierLValue(assigned.Identifier), "=", value)));
             return assigned;
@@ -1064,9 +1065,10 @@ internal abstract class ArgumentCapture
                 $"make '{text}' a statement of its own before this one.");
         }
 
-        // Storage is an argument that names a place, a receiver or a ref, of which only the index is evaluated before
-        // the call; Fixed is a value that cannot be stored first.
-        private sealed record Entry(ExpressionSyntax Value, ValuePlace Place, bool Fixed = false, bool Storage = false);
+        // Storage is an argument that names a place, a receiver, an array or a ref, of which only the index is evaluated
+        // before the call; Fixed is a value that cannot be stored first; AtFirst is a read of the element whose index is the
+        // frame's first entry, which is stored before it when both are, so the index is evaluated once.
+        private sealed record Entry(ExpressionSyntax Value, ValuePlace Place, bool Fixed = false, bool Storage = false, bool AtFirst = false);
 
         // What the statement evaluates within one call, operator or capture, in order, and where an entry stored
         // first goes: where the site was storing when the statement began to evaluate them.

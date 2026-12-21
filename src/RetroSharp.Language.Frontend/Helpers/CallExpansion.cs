@@ -176,7 +176,7 @@ internal static class CallExpansion
         var effectful = candidates.Where(c => c.HasEffects).ToList();
         var inPlace = effectful is [var single]
             && !single.WritesParameter
-            && candidates.All(other => ReferenceEquals(other, single) || !AccessOf(other.Argument, plan).Meets(AccessOf(single.Argument, plan)))
+            && candidates.All(other => ReferenceEquals(other, single) || !Meets(other.Argument, single.Argument, plan))
             && !candidates.Any(other => other.IsDefault && ReadCount.Mentions(other.Argument, single.Placeholder))
             && IsReadInPlace(body, single.Placeholder, single.Argument, plan) ? single : null;
 
@@ -186,13 +186,9 @@ internal static class CallExpansion
                 || (bodyWrites && !c.HasEffects && !IsConstantValue(c.Argument) && ReadsAfterChange(body, c.Placeholder, c.Argument, plan)))
                 c.KeepAtCall = true;
 
-        var keptAfter = new Access();
         for (var i = candidates.Count - 1; i >= 0; i--)
-        {
-            var access = AccessOf(candidates[i].Argument, plan);
-            if (!candidates[i].KeepAtCall && access.Meets(keptAfter)) candidates[i].KeepAtCall = true;
-            if (candidates[i].KeepAtCall) keptAfter.Add(access);
-        }
+            if (!candidates[i].KeepAtCall && candidates.Skip(i + 1).Any(after => after.KeepAtCall && Meets(candidates[i].Argument, after.Argument, plan)))
+                candidates[i].KeepAtCall = true;
 
         void Apply(Dictionary<string, ExpressionSyntax> map, IEnumerable<Candidate> targets)
         {
@@ -374,7 +370,7 @@ internal static class CallExpansion
                     if (next is not null || conditional) return false;
                     next = operand;
                 }
-                else if (!effects.WritesNothing(operand) || (next is null && AccessOf(operand, plan).Meets(AccessOf(argument, plan))))
+                else if (!effects.WritesNothing(operand) || (next is null && Meets(operand, argument, plan)))
                 {
                     return false;
                 }
@@ -395,9 +391,8 @@ internal static class CallExpansion
         IReadOnlySet<string>? bodyLocals = null;
         IReadOnlySet<string> BodyLocals() => bodyLocals ??= body is BlockSyntax block ? DeclaredNames.VariablesIn(block) : new HashSet<string>(StringComparer.Ordinal);
         var aliases = plan.CallerAliases;
-        var parameters = plan.Caller is { } caller
-            ? ParameterStorage.Of(caller, name => plan.CallerLocals.Contains(name) || BodyLocals().Contains(name), plan.Program.Structs, plan.Program.Globals, effects)
-            : null;
+        var parameters = ParameterStorage.Of(
+            plan.Caller, name => plan.CallerLocals.Contains(name) || BodyLocals().Contains(name), plan.Program.Structs, plan.Program.Globals, effects);
 
         bool AliasesOverlap(string a, string b)
         {
@@ -411,9 +406,9 @@ internal static class CallExpansion
         {
             var access = AccessOf(node, plan);
             if (access.WritesAny || (access.WritesTarget && argAccess.ReadsTarget)) return true;
-            if (access.Writes.Count == 0 || (parameters is null && !access.Writes.Overlaps(argAccess.Reads))) return false;
+            if (access.Writes.Count == 0 || (parameters.IsEmpty && !access.Writes.Overlaps(argAccess.Reads))) return false;
             var writePaths = effects.PathsOf(node).WritePaths.ToList();
-            if (parameters?.MayMeet(access.Writes, writePaths, argAccess.Reads, ReadPaths()) == true) return true;
+            if (!parameters.IsEmpty && parameters.MayMeet(access.Writes, writePaths, argAccess.Reads, ReadPaths())) return true;
             if (!access.Writes.Overlaps(argAccess.Reads)) return false;
             // In this last test, what a function reads for the argument, or writes of its own for the node, is judged
             // by the variable alone. By its paths the argument would be read in place more often, between the body's
@@ -459,6 +454,8 @@ internal static class CallExpansion
             return found;
         }
     }
+
+    private static bool Meets(ISyntax first, ISyntax second, BindingPlan plan) => plan.CallerStorage.Meets(first, second, node => AccessOf(node, plan));
 
     private static Access AccessOf(ISyntax node, BindingPlan plan)
     {
@@ -530,6 +527,9 @@ internal static class CallExpansion
         FunctionSyntax? Caller, IReadOnlyDictionary<string, HashSet<string>>? CallerAliases)
     {
         private HashSet<string>? callerLocals;
+        private ParameterStorage? callerStorage;
+
+        public ParameterStorage CallerStorage => callerStorage ??= ParameterStorage.Of(Caller, name => CallerLocals.Contains(name), Program.Structs, Program.Globals, Effects);
 
         // The locals of the caller that are not another name for some storage.
         public IReadOnlySet<string> CallerLocals => callerLocals ??= DeclaredNames.VariablesIn(Caller!.Block)

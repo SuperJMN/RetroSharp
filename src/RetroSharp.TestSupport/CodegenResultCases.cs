@@ -118,6 +118,10 @@ internal static class CodegenResultCases
     public const string TargetReadBeforeItsValue = "an assignment reads its target and its index before its value, and a receiver is the place it names";
 
     private const string ReceiverOrderDeclarations = """
+        struct Part { u8 kind; u16 size; }
+        struct Dot { u8 r; u16 w; }
+        struct Box { u8 s; }
+        union Shape(Dot, Box);
         class Cell
         {
             u16 value;
@@ -136,26 +140,49 @@ internal static class CodegenResultCases
             void PutHere() { Put(Store.Replace()); }
             void StoreWord() { Store.words[slot] = Store.Move(); }
             void PutElement() { Store.cells[slot].Put(Store.Move()); }
+            u16 Late() => Twice(value, Store.Leave());
+            u16 LateRead() => Flipped(value, Store.Leave());
+            inline u16 Plus(u16 v) { u16 r = value + v; return r; }
+            u16 PlusLeft() => Plus(Store.Leave());
+            u16 LateWrite() => Twice(value, (Store.cell.value = 5));
+            u16 LateAssigned() { u16 r = 0; r = Twice(value, Store.Leave()); return r; }
+            void AddLeft() { value += Store.Leave(); }
+            void StoreLeft() { Store.words[slot] = Store.MoveOn(); }
+            void AddAtNext() { Store.words[(slot = slot + 1)] += Store.Replace(); }
         }
-        class Outer { u8 pad; Cell inner; bool Less() => inner.value < Store.ReplaceNested(); u16 Sum() => inner.value + Store.ReplaceNested(); }
+        class Outer { u8 pad; Cell inner; Part part; u16 PartPassed() => PartOf(part, Store.ReplacePart()); bool Less() => inner.value < Store.ReplaceNested(); u16 Sum() => inner.value + Store.ReplaceNested(); }
         static class Store
         {
-            static Cell cell; static Cell cells[3]; static Outer outer; static u16 words[3]; static u8 at; static u8 calls;
+            static Cell cell; static Cell cells[3]; static Outer outer; static Cell other; static Shape shape; static u16 words[4]; static u8 bytes[2]; static u8 at; static u8 calls;
             static void Reset()
             {
                 calls = 0; at = 1; cell.value = 267; cell.slot = 1; outer.inner.value = 267;
-                cells[0].value = 1; cells[1].value = 267; cells[2].value = 1; words[1] = 10; words[2] = 20;
+                cells[0].value = 1; cells[1].value = 267; cells[2].value = 1; words[1] = 10; words[2] = 20; words[3] = 30;
+                outer.part.size = 300; bytes[1] = 5; other.value = 267; shape = Dot { r: 4, w: 267 };
             }
             static u16 Replace() { calls += 1; cell.value = 999; return 268; }
             static u16 Low() { calls += 1; cell.value = 100; return 200; }
             static u16 ReplaceElement() { calls += 1; cells[at].value = 999; return 268; }
             static u16 ReplaceNested() { calls += 1; outer.inner.value = 999; return 268; }
             static u16 Move() { calls += 1; cell.slot = 2; return 268; }
+            static u16 Leave() => (cell.value = 999);
+            static u8 MoveOn() => (cell.slot = 3);
+            static u16 ReplacePart() { calls += 1; outer.part.size = 999; return 268; }
+            static u8 Fill() { calls += 1; bytes[1] = 200; return 4; }
+            static u16 Smash() { calls += 1; shape = Dot { r: 9, w: 999 }; return 268; }
         }
         inline u16 Pair(u16 a, u16 b) => a + b;
         u16 ByRef(ref Cell c) => c.value + Store.Replace();
         u16 Two(ref Cell a, ref Cell b) => a.value + b.Own();
         u16 ByValue(Cell c) => c.value + Store.Replace();
+        inline u16 Flipped(u16 a, u16 b) { u16 r = b; r += a; return r; }
+        inline u16 Twice(u16 a, u16 b) { u16 r = b; r += b; r += a; return r; }
+        u16 CellOf(Cell c, u16 v) => c.value + v;
+        u16 PartOf(Part p, u16 v) => p.size + v;
+        u16 ShapeOf(Shape s, u16 v) => s switch { Dot d => d.w + v, Box b => 0 };
+        u16 SecondOf(u8 xs[2], u8 v) => xs[1] + v;
+        u16 Listed(u8 xs[2]) => SecondOf(xs, Store.Fill());
+        u16 Copied(ref Cell c) => CellOf(c, Store.Replace());
         """;
 
     private static CodegenSpanBudget Span(int gameBoy, int nes, int masterSystem, string what = "the fragment") =>
@@ -287,8 +314,9 @@ internal static class CodegenResultCases
             []),
         // #181: inside a method or a helper a field is read through a receiver, a ref or an aggregate parameter, which the
         // call to its right may name as a variable of its own. The left side is read first all the same: 267 against 268
-        // is less and adds to 535, though the call has left 999 there. Low returns 200, for the branch
-        // not taken.
+        // is less and adds to 535, though the call has left 999 there. Low returns 200, for the branch not taken. Twice
+        // and Flipped read their first parameter last and Leave is one expression, so all are expanded in place. A struct
+        // or a union passed by value is copied before the call too.
         new(
             FieldReadThroughAParameter,
             Fragment(
@@ -309,12 +337,21 @@ internal static class CodegenResultCases
                 Store.Reset(); u16 byValue = ByValue(Store.cell);
                 Store.Reset(); u16 overwritten = Store.cell.Overwritten(); u16 last = Store.cell.value;
                 Store.Reset(); u8 passes = Store.cell.Passes(); u8 passCalls = Store.calls;
+                Store.Reset(); u16 late = Store.cell.Late();
+                Store.Reset(); u16 lateRead = Store.cell.LateRead();
+                Store.Reset(); u16 lateWrite = Store.cell.LateWrite();
+                Store.Reset(); u16 lateAssigned = Store.cell.LateAssigned();
+                Store.Reset(); u16 copied = Copied(ref Store.cell);
+                Store.Reset(); u16 copiedApart = Copied(ref Store.other);
+                Store.Reset(); u16 part = Store.outer.PartPassed();
+                Store.Reset(); u16 shape = ShapeOf(Store.shape, Store.Smash());
                 """),
             "less=1 written=999 calls=1 low=0 lowCalls=1 sum=535 returned=535 passed=535 element=535 elementWritten=999 selected=535 "
-            + "nestedLess=1 nestedWritten=999 nested=535 byRef=535 two=535 twoCalls=1 byValue=535 overwritten=273 last=999 passes=1 passCalls=2",
+            + "nestedLess=1 nestedWritten=999 nested=535 byRef=535 two=535 twoCalls=1 byValue=535 overwritten=273 last=999 passes=1 passCalls=2 "
+            + "late=2265 lateRead=1266 lateWrite=277 lateAssigned=2265 copied=535 copiedApart=535 part=568 shape=535",
             []),
         // The same call to the right of an assignment: what a compound assignment reads of its target and the index of its
-        // element are read before it, and a receiver is a place, whose method sees what the call wrote. Each is written
+        // element are read before it, and a receiver or an array is a place, whose method or helper sees what the call wrote. Each is written
         // over the variable itself and through a receiver.
         new(
             TargetReadBeforeItsValue,
@@ -329,10 +366,18 @@ internal static class CodegenResultCases
                 Store.Reset(); Store.words[Store.cell.slot] += Store.Move(); u16 both = Store.words[1]; u16 moved = Store.words[2];
                 Store.Reset(); Store.cell.Put(Store.Replace()); u16 put = Store.cell.value;
                 Store.Reset(); Store.cell.PutHere(); u16 putThrough = Store.cell.value;
+                Store.Reset(); u16 plusLeft = Store.cell.PlusLeft();
                 Store.Reset(); Store.cells[Store.cell.slot].Put(Store.Move()); u16 placed = Store.cells[1].value;
                 Store.Reset(); Store.cell.PutElement(); u16 placedThrough = Store.cells[1].value;
+                Store.Reset(); Store.cell.value += Store.Leave(); u16 left = Store.cell.value;
+                Store.Reset(); Store.cell.AddLeft(); u16 leftThrough = Store.cell.value;
+                Store.Reset(); Store.words[Store.cell.slot] = Store.MoveOn(); u16 on = Store.words[1]; u16 past = Store.words[3];
+                Store.Reset(); Store.cell.StoreLeft(); u16 onThrough = Store.words[1]; u16 pastThrough = Store.words[3];
+                Store.Reset(); u16 listed = SecondOf(Store.bytes, Store.Fill()); Store.Reset(); u16 listedThrough = Listed(Store.bytes);
+                Store.Reset(); Store.cell.AddAtNext(); u16 next = Store.words[2]; u8 nextSlot = Store.cell.slot;
                 """),
-            "added=535 addedThrough=535 stored=268 storedThrough=268 both=278 moved=20 put=1267 putThrough=1267 placed=535 placedThrough=535",
+            "added=535 addedThrough=535 stored=268 storedThrough=268 both=278 moved=20 put=1267 putThrough=1267 plusLeft=1998 placed=535 placedThrough=535 "
+            + "left=1266 leftThrough=1266 on=3 past=30 onThrough=3 pastThrough=30 listed=204 listedThrough=204 next=288 nextSlot=2",
             []),
         // On the Z80 family the second access through actors[i] moves HL from the first one (#1272):
         // the runtime index costs about one index computation over a constant one (about 76 T-cycles

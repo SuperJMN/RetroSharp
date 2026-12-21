@@ -84,8 +84,9 @@ public sealed class InPlaceOperandCaptureTests
     [InlineData("hits = Add((b = 2) * 3, probe(a + b, a));", "i16 $in_place_operand_0 = (b = 2) * 3 | i16 $in_place_operand_1 = a + b | hits = Add($in_place_operand_0, probe($in_place_operand_1, a))")]
     [InlineData("hits = Add(Bump() * 2, probe(g * 2, a));", "i16 $in_place_operand_0 = Bump() * 2 | i16 $in_place_operand_1 = g * 2 | hits = Add($in_place_operand_0, probe($in_place_operand_1, a))")]
     [InlineData("hits = (i16)(b = 2) + probe(a + b, a);", "i16 $in_place_operand_0 = (i16)(b = 2) | i16 $in_place_operand_1 = a + b | hits = $in_place_operand_0 + probe($in_place_operand_1, a)")]
-    [InlineData("hits = (gs[g] = Bump()) + probe(g * 2, a);", "i16 $in_place_operand_0 = gs[g] = Bump() | i16 $in_place_operand_1 = g * 2 | hits = $in_place_operand_0 + probe($in_place_operand_1, a)")]
+    [InlineData("hits = (gs[g] = Bump()) + probe(g * 2, a);", "i16 $in_place_operand_0 = g | i16 $in_place_operand_1 = gs[$in_place_operand_0] = Bump() | i16 $in_place_operand_2 = g * 2 | hits = $in_place_operand_1 + probe($in_place_operand_2, a)")]
     [InlineData("gs[Bump()] = probe(g * 2, a);", "i16 $in_place_operand_0 = Bump() | i16 $in_place_operand_1 = g * 2 | gs[$in_place_operand_0] = probe($in_place_operand_1, a)")]
+    [InlineData("gs[Bump()] += probe(g * 2, a);", "i16 $in_place_operand_0 = Bump() | i16 $in_place_operand_1 = gs[$in_place_operand_0] | i16 $in_place_operand_2 = g * 2 | gs[$in_place_operand_0] = $in_place_operand_1 += probe($in_place_operand_2, a)")]
     [InlineData("gs[(g = g + 1)] = probe(g * 2, a);", "i16 $in_place_operand_0 = g = g + 1 | i16 $in_place_operand_1 = g * 2 | gs[$in_place_operand_0] = probe($in_place_operand_1, a)")]
     [InlineData("hits = Add(Add(g = 2, 1), probe(g * 2, a));", "i16 $in_place_operand_0 = Add(g = 2, 1) | i16 $in_place_operand_1 = g * 2 | hits = Add($in_place_operand_0, probe($in_place_operand_1, a))")]
     public void A_write_the_statement_makes_before_a_stored_argument_is_stored_before_it(string statement, string expected)
@@ -165,7 +166,6 @@ public sealed class InPlaceOperandCaptureTests
     // member as V.s.
     [Theory]
     [InlineData("hits = Doubled();", DiagnosticCodes.ArgumentNotStorableFirst, "V.s * 2", "'V.s * 2' needs a local of its own to reach offset parameter x, but it is written in the body of value helper 'Doubled'")]
-    [InlineData("gs[V.Next()] += probe(g * 2, a);", DiagnosticCodes.ArgumentEvaluationOrder, "gs[V.Next()]", "'g * 2' needs a local of its own to reach probe parameter x, but the statement evaluates 'gs[V.Next()]' before it")]
     [InlineData("hits = Scaled(V.s);", DiagnosticCodes.InPlaceCapture, "V.s * p", "'V.s * p' needs a local of its own to reach offset parameter x, but it is written in the body of value helper 'Scaled', which is one expression, and the call 'Scaled(V.s)' makes it 'V.s * V.s'")]
     public void A_report_spells_a_class_member_as_written(string statement, string code, string located, string message)
     {

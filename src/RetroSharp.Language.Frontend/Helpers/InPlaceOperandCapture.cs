@@ -49,6 +49,8 @@ internal sealed class InPlaceOperandCapture : ArgumentCapture
         : base(program, CapturePrefix, binding: null) =>
         operands = new InPlaceOperands(Functions, policy);
 
+    protected override bool HoldsAggregates => false;
+
     public static ProgramSyntax Capture(
         ProgramSyntax program,
         Func<string, FunctionSyntax, int, Func<ExpressionSyntax, bool>?> policy) =>

@@ -412,13 +412,15 @@ call. Compilation fails, naming the argument and asking for it to be stored in
 a local first, where evaluating it before the statement would change how often
 it runs or what it sees: in a `do`-`while` condition, a `for` increment or a
 range end (a `while` or `for` condition evaluates it at the top of each pass), in the one expression of a value
-helper, or after an operand the compiler cannot store ahead of it, such as a
-struct passed by value that the argument may change. A field a method reads
-through its receiver, or a helper through a parameter, is one the argument could
-change when the argument writes a variable that holds its type: in `Cell`,
-`value < Store.Replace()` compares the value from before the call though
-`Replace` writes that cell. A receiver and a `ref` argument name storage, so only
-their index is evaluated before the call. On the right of `&&` or `||`, in a
+helper, or after a struct passed by value that the argument could change and the
+compiler cannot copy, one with an array or another struct inside. A field a
+method reads through its receiver, or a helper through a parameter, is one the
+argument could change when it writes a variable that holds a value of the same
+type: in `Cell`, `value < Store.Replace()` compares the value from before the
+call though `Replace` writes that cell. A receiver, an array and a `ref`
+argument name storage, so only their index is evaluated before the call. The
+index an assignment writes at, and what `+=` and its kind read of their target,
+are evaluated before the value assigned. On the right of `&&` or `||`, in a
 branch of `?:` or in a switch arm it is evaluated only when that side, branch
 or arm is: the `&&`, `||`, `?:` or `switch` becomes a fixed local that an `if`
 or a `switch` statement assigns in each branch. A default value a call leaves out
