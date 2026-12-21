@@ -202,6 +202,8 @@ def answer():
         return json.dumps({"state": entry["state"].upper(), "labels": entry["labels"]})
     if arguments[0] == "pr":
         if arguments[1] == "list":
+            if arguments[arguments.index("--state") + 1] == "open" and state.get("change_after_gate") and (base / "runs.jsonl").exists():
+                subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "unvalidated"], check=True)
             return json.dumps([pull for pull in pulls if (pull["head"], pull["state"]) == (option("--head"), option("--state").upper())
                                and ("--base" not in arguments or pull["baseRefName"] == option("--base"))])
         if arguments[1] == "create":
@@ -574,6 +576,10 @@ class IntegrationBaseTests(unittest.TestCase):
         self.assertEqual("only on integration", (self.s.worktree / "integration.txt").read_text())
         self.s.commit("class Change {}")
         self.s.ran(self.s.worktree, "checks")
+        self.assertIn("supervised merge", self.s.ran(self.s.worktree, *self.publish, code=2))
+        self.assertEqual("OPEN", self.s.github["pulls"][0]["state"])
+        self.assertFalse([c for c in self.s.github["calls"] if c[:2] == ["pr", "merge"]])
+        self.s.gh("pr", "merge", "7001", "--match-head-commit", issue.git(self.s.worktree, "rev-parse", "HEAD"))
         self.s.ran(self.s.worktree, *self.publish)
         self.s.ran(self.root, "cleanup", "1570")
         [pull] = self.s.github["pulls"]
@@ -588,14 +594,20 @@ class IntegrationBaseTests(unittest.TestCase):
         self.assertIn(self.target, self.s.claim("rehearsal", 2, "--base", "master"))
         self.assertEqual([], ClaimTests.writes(self.s))
 
-    def test_a_completed_merge_survives_a_failed_status_read_without_a_second_merge(self) -> None:
-        self.roadmap()
+    def test_joining_the_roadmap_after_claim_blocks_publication_to_master(self) -> None:
         self.s.claim()
         self.s.commit("class Change {}")
-        self.s.change(lambda gh: gh.update(faults={"view": [{"error": "HTTP 502: Bad Gateway"}]}))
-        self.s.ran(self.s.worktree, *self.publish)
-        self.assertEqual(1, len([c for c in self.s.github["calls"] if c[:2] == ["pr", "merge"]]))
-        self.assertEqual(self.master, issue.git(self.root, "rev-parse", "origin/master"))
+        self.roadmap()
+        self.assertIn("now requires " + self.target, self.s.ran(self.s.worktree, *self.publish, code=2))
+        self.assertFalse(self.s.pushed())
+        self.assertFalse(self.s.github["pulls"])
+
+    def test_edits_to_the_record_cannot_redirect_a_claim(self) -> None:
+        self.s.claim("rehearsal", 0, "--base", self.target)
+        self.s.commit("class Change {}")
+        (self.s.directory / issue.BASE_FILE).write_text("master")
+        self.assertIn("changed since claim", self.s.ran(self.s.worktree, *self.publish, code=2))
+        self.assertFalse(self.s.pushed())
 
     def test_an_existing_pr_to_another_base_stops_before_pushing(self) -> None:
         self.s.claim("rehearsal", 0, "--base", self.target)
@@ -604,6 +616,15 @@ class IntegrationBaseTests(unittest.TestCase):
         self.assertIn("expected " + self.target, self.s.ran(self.s.worktree, *self.publish, code=2))
         self.assertFalse(issue.git(self.root, "ls-remote", "--heads", "origin", "agent/1570-rehearsal"))
         self.assertEqual("Wrong", self.s.github["pulls"][0]["title"])
+
+    def test_a_commit_during_the_final_pr_lookup_is_not_pushed(self) -> None:
+        self.roadmap()
+        self.s.claim()
+        self.s.commit("class Change {}")
+        self.s.change(lambda gh: gh.update(change_after_gate=True))
+        self.assertIn("changed after the gate", self.s.ran(self.s.worktree, *self.publish, code=2))
+        self.assertFalse(self.s.pushed())
+        self.assertFalse(self.s.github["pulls"])
 
     def test_a_retarget_or_base_move_after_creation_prevents_the_merge(self) -> None:
         self.roadmap()
@@ -627,7 +648,8 @@ class IntegrationBaseTests(unittest.TestCase):
         issue.git(self.root, "push", "-q", "origin", self.target)
         self.s.release()
         code, output = self.s.ended(publish)
-        self.assertEqual(0, code, output)
+        self.assertEqual(2, code, output)
+        self.assertIn("supervised merge", output)
         self.assertEqual(2, len(self.s.runs("gate")))
         self.assertNotIn("--since", self.s.runs("gate")[1]["arguments"])
         self.assertEqual("next change", (self.s.worktree / "integration.txt").read_text())
@@ -636,10 +658,11 @@ class IntegrationBaseTests(unittest.TestCase):
     def test_reclaiming_kept_work_remembers_the_selected_base(self) -> None:
         self.s.claim("rehearsal", 0, "--base", self.target)
         self.s.commit("class Change {}")
+        (self.s.directory / issue.BASE_FILE).unlink()
         self.s.ran(self.root, "cleanup", "1570", "--release")
         self.s.ran(self.root, "claim", "1570", "rehearsal", "--base", "master", code=2)
         self.s.ran(self.root, "claim", "1570", "rehearsal")
-        self.s.ran(self.s.worktree, *self.publish)
+        self.assertIn("supervised merge", self.s.ran(self.s.worktree, *self.publish, code=2))
         self.assertEqual(self.target, self.s.github["pulls"][0]["baseRefName"])
 
     def test_an_unknown_destination_refuses_the_claim_before_labeling(self) -> None:
@@ -889,6 +912,11 @@ class PublishTests(unittest.TestCase):
 
         self.assertEqual([{"stopped": "gate", "checkout": True}], [run for run in self.sandbox.runs() if "stopped" in run])
         self.assertFalse(Path(self.sandbox.runs("gate")[0]["where"]).exists())
+
+    def test_a_failed_status_read_after_merge_does_not_repeat_the_merge(self) -> None:
+        self.faults(view=[{"error": "HTTP 502: Bad Gateway"}])
+        self.assertEqual(0, self.publish()[0])
+        self.assertEqual((1, self.first), (self.merges(), self.merged_at()))
 
     def test_a_merge_that_github_completed_before_failing_counts(self) -> None:
         self.faults(merge=[{"error": "GraphQL: Pull request is already merged", "merged": True}])
@@ -2345,7 +2373,7 @@ class SubmitTests(unittest.TestCase):
         body.write_text("Part of #2276.")
         head = self.git("rev-parse", "HEAD")
         merged = {("pr", "list"): '[{"number": 7, "headRefOid": "%s"}]' % head, ("issue", "view"): '{"state": "CLOSED", "labels": []}',
-                  ("api", "--paginate"): ""}
+                  ("api", "--paginate"): "", ("api", "repos/{owner}/{repo}/issues/1298"): "{}"}
         with mock.patch.object(issue, "gh", side_effect=lambda directory, *arguments: merged[arguments[:2]]), \
                 mock.patch.object(issue.time, "sleep"), contextlib.redirect_stdout(io.StringIO()):
             return issue.publish_locked(self.worktree, "Title", body)
@@ -2358,7 +2386,7 @@ class SubmitTests(unittest.TestCase):
 
     def publish_gated(self, *codes: int) -> int:
         gates = list(codes)
-        answers = {("pr", "list"): [], ("pr", "create"): "https://github.com/o/r/pull/7", ("pr", "merge"): "",
+        answers = {("api", "repos/{owner}/{repo}/issues/1298"): {}, ("pr", "list"): [], ("pr", "create"): "https://github.com/o/r/pull/7", ("pr", "merge"): "",
                    ("pr", "view"): {"state": "OPEN", "mergeStateStatus": "BLOCKED", "headRefOid": "",
                                     "baseRefName": "master", "baseRefOid": self.git("rev-parse", "origin/master")}}
 
@@ -2808,6 +2836,7 @@ class PickTests(unittest.TestCase):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         gh = lambda _, *arguments: json.dumps(self.issues[number]) if arguments == ("api", f"repos/{{owner}}/{{repo}}/issues/{number}") else ""
         with (mock.patch.object(issue, "gh", side_effect=gh), mock.patch.object(issue, "ISSUE_DIRECTORIES", directory),
+              mock.patch.object(issue, "base_backup", return_value=directory / "base-backup"),
               mock.patch.object(issue, "CLAIM_LOCK", directory / "lock"), contextlib.redirect_stdout(io.StringIO()),
               contextlib.redirect_stderr(io.StringIO()) as said):
             return issue.main(["claim", str(number), "work"]), said.getvalue()

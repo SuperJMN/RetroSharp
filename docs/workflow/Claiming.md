@@ -21,20 +21,14 @@ python3 /tmp/retrosharp-<issue>-<slug>/issue.py claim <issue> <slug> --base inte
 For ordinary work use `origin/master` in the same steps and omit `--base`.
 `claim` recreates the temporary directory (`$TMP`) and saves the running tool
 and the destination there. Use that copy throughout. Kept work retains its
-destination on reclaim. If the record is missing, publication stops.
+destination on reclaim. Publication stops if the temporary base record is
+missing or disagrees with the copy in the shared Git directory. To recover
+lost temporary state, use the tool from the intended branch to run
+`cleanup <issue> --release` and reclaim retained work. Check the worktree
+and saved files first. A release discards work already merged.
 
-When GitHub cannot be reached, claim by hand:
-
-1. Skip any issue labelled `agent:claimed`, or with an existing worktree or
-   branch of its number (`git fetch --prune`, `git worktree list`,
-   `git branch -a`).
-2. Label the issue `agent:claimed` and comment with the branch and worktree.
-   Abandoned work loses its label, worktree, branches and `$TMP` via
-   `issue.py cleanup <issue> --release` (add `--met <file>` when the destination
-   already satisfies the issue).
-3. Work in `.claude/worktrees/<issue>-<slug>` on `agent/<issue>-<slug>`, from a
-   freshly fetched destination branch. Never edit, move or remove another
-   session's worktree or branch.
+If GitHub is unreachable, wait to claim until it can confirm ownership and
+the roadmap. Never edit, move or remove another session's worktree or branch.
 
 Priority decides: `priority:high`, then `medium`, then `low`; within one
 priority, bugs before features. Within a `roadmap`, follow its order, which
@@ -52,9 +46,17 @@ Run `issue.py publish --title <title> --body-file <file>` inside the worktree
 on committed work (pass `--meets <n> <note file>` for any open blocked issue
 whose acceptance the change's tests satisfy). It merges the recorded base,
 runs the serialized merge gate unless already covered, pushes, adds net
-production lines to the PR body, squash-merges into that base and closes
-the issue. An open PR targeting a different branch blocks publication.
-If the base advances after validation, run `publish` again. Never merge by hand.
+production lines to the PR body and verifies the PR destination. An open
+PR targeting a different branch blocks publication. If the base advances
+after validation, run `publish` again.
+
+For `master`, the tool squash-merges and closes the issue. For other branches
+it leaves the PR open and stops with a supervised merge notice. Keep #179
+out of batch. After independent review and a passing gate, check the actual
+PR head and base against the reviewed branch and tested destination. If
+either changed, stop and revalidate. Supervise the squash merge on GitHub
+and repeat the same `publish` command to finish the issue. Keep the worktree
+and its records until that succeeds.
 
 Once no subagent works in the worktree, run `issue.py cleanup <issue>` from
 outside the worktree to remove the worktree, branches and `$TMP`. Only work

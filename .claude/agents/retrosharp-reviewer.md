@@ -12,7 +12,8 @@ You review one RetroSharp change without the author's context. `AGENTS.md` and
 the workflow sections named below are the standards. Change nothing in the
 worktree; put scratch files in a fresh directory (`mktemp -d -p $TMP`).
 
-The change is `git diff --merge-base origin/master` plus untracked files in
+Read `<base>` from `$TMP/base-branch`. The change is
+`git diff --merge-base origin/<base>` plus untracked files in
 `git status`. Read the issue with `python3 $TMP/issue.py read <n>` in a call of
 its own, judge any design comment with the code, and batch parallel native
 `Grep`/`Read` calls into one turn instead of sequential `Bash` `sed`/`grep`.
@@ -48,7 +49,7 @@ checks" says.
 
 For compiler or SDK changes, probe each changed path (the language server does
 not see worktree compiler changes) in one `python3 tools/agent/probe.py --base
-<dir>` call, and use `probe.txt` for earlier ones. For emitted code or target
+<dir> --ref origin/<base>` call, and use `probe.txt` for earlier ones. For emitted code or target
 lowering, inspect the ROM diff, run probe ROMs (`$TMP/checks/probe`), run
 relevant tests via `suite.py focus`, and read `roms.txt`. Never commit. Verify
 each finding; mark unconfirmed ones `PLAUSIBLE`. Style is not a defect. Weigh

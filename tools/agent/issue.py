@@ -72,7 +72,7 @@ Writes mutate.txt and mutate/ under $TMP; exits 2 if the worktree has uncommitte
 With --only NAME..., runs a trial on the current working tree into mutate-try.txt / mutate-try/ without affecting submit/publish.
 """,
     "publish": """\
-Merge the selected base if needed (exit 4 on conflict), run the merge gate (`suite.py focus --gate`), push, open/reuse PR, and squash-merge.
+Merge the selected base if needed (exit 4 on conflict), run the merge gate (`suite.py focus --gate`), push and open/reuse a PR. Non-default destinations require supervised merge.
 Skips or narrows the gate using gate-passed.json, written by the version's gate-<v> or an earlier publish (`--since <tree>`); records failures in gate-failed.json without pushing.
 Refuses commits since the last submit, changed mutations.json, or unfinished/failed checks, gate or mutate jobs; retries GitHub merge for ~15 min.
 With --meets ISSUE NOTE, closes blocked issues whose acceptance the tests satisfy and posts the note after merge.
@@ -137,11 +137,8 @@ PUBLISH_LOCK = Path("/tmp/retrosharp-publish.lock")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 ISSUE_BRANCH = re.compile(r"agent/(\d+)-")
 ISSUE_DIRECTORIES = Path("/tmp")
-# The directory of this copy of issue.py: for the copy claim makes, the issue's directory, which holds its records.
 TOOL_PATH = Path(__file__).resolve()
 COPY_DIRECTORY = TOOL_PATH.parent
-# The files of the issue's directory, beside its issue.py, that hold the repository's owner/name and the path of the
-# issue's worktree.
 REPOSITORY_FILE = "repository"
 WORKTREE_FILE = "worktree"
 JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -189,64 +186,39 @@ READ_CAP = 25_000
 GITHUB_ATTEMPTS = 5
 GITHUB_PAUSE_SECONDS = 20
 GATE_ROUNDS = 3
-# In the issue's directory: submit's record of the versions and reviewer session id.
 SUBMIT_RECORD = "submit.json"
-# In the issue's directory: the tree and base of the last gate that passed, the commit, tree and base of the last
-# gate that failed when none passed since, with what each of its failing tests did on that base, and the results of
-# the gate's runs.
 GATE_RECORD = "gate-passed.json"
 GATE_FAILED = "gate-failed.json"
 GATE_RESULTS = "gate-results"
-# The results of the last gate that failed, kept until another fails: every gate of the issue writes GATE_RESULTS anew.
 GATE_FAILED_RESULTS = "gate-failed-results"
 GATE_LOCK = "gate.lock"
-# In the issue's directory: the record of the issue's gate that runs (running_gate), whose modification time is its
-# start, what wait told of its failed tests (tell_gate_failures), and the lock of a version's gate (gate).
 GATE_STARTED = "gate-started.json"
 GATE_TOLD = "gate-told.json"
-# A failed test in a test project's test.log, as dotnet test's console logger writes it when the test ends, and how many
-# lines of the log, from it, tell its failure.
 FAILED_TEST = re.compile(r"  Failed (?P<test>.+) \[[^\]]*\]")
 FAILURE_LINES = 12
-# In the issue's directory: the output and results of the run of a failed gate's tests on its base.
 BASE_RUN = "gate-base.txt"
 BASE_RESULTS = "gate-base-results"
-# What a failing test of a gate did on its base.
 FAILS_ON_BASE = "fails on the base too"
 PASSES_ON_BASE = "passes on the base"
 NOT_RUN_ON_BASE = "did not run on the base"
-# suite.py's outcome of a run, as data, under its results directory, and the name of its Python tests of tools/ in it.
 SUITE_SUMMARY = "summary.json"
 PYTHON_TESTS = "Python tests of tools/"
-# The exit code of a command refused since merging the selected base conflicts (merge_with_base): submit's, gate's and publish's.
 MERGE_CONFLICTS = 4
-# In the issue's directory: the reports of the last checks run, its lock, and the mutation spec of a version's mut run.
 CHECKS_RESULTS = "checks"
 CHECKS_LOCK = "checks.lock"
 MUTATIONS_SPEC = "mutations.json"
-# In a mutate run's directory (the issue's by default): its report, its lock, and the directory of its logs.
 MUTATE_REPORT = "mutate.txt"
 MUTATE_LOCK = "mutate.lock"
 MUTATE_LOGS = "mutate"
-# In the issue's directory: the same three of an author's trial of named mutations, which submit and publish never read.
 MUTATE_TRY_REPORT = "mutate-try.txt"
 MUTATE_TRY_LOCK = "mutate-try.lock"
 MUTATE_TRY_LOGS = "mutate-try"
-# In the directory of mutate.py's logs (its --out): what the run leaves to settle, how many of each label, once it
-# judged every mutation.
 MUTATE_OWED = "owed.json"
-# The exit code of a tool of checks that found nothing to check, which its report says why: probe.py's (its NO_PROGRAM)
-# when the paths it is given hold no program, tools/roms/diff_roms.py's when the change touches no file a ROM is built
-# from.
 NOTHING_TO_CHECK = 3
-# publish tries a merge GitHub has not done yet this many times, this far apart (about 15 min), while the pull request's
-# state lets it merge; these merge states mean it cannot.
 MERGE_TRIES = 30
 MERGE_PAUSE_SECONDS = 30
 CLOSE_PAUSE_SECONDS = 3
 MERGE_BLOCKED = ("BEHIND", "BLOCKED", "DIRTY", "DRAFT")
-# carry's ledger of takes and batch run records, in the main checkout's git directory, and how long a take whose run
-# wrote no record holds its merges: the longest batch run recorded took 31 h.
 CARRY_LEDGER = "retrosharp-carry.jsonl"
 BATCH_RESULTS = "retrosharp-batch-results"
 TAKE_HOURS = 72
@@ -434,7 +406,7 @@ def claim_locked(root: Path, issue: int, slug: str, base: str | None) -> None:
                           f"{ROADMAP_CLAIMS} at once; pick another issue or wait for one to end.", 3)
 
     required = ROADMAP_BASES.get(parent.get("number")) or ROADMAP_BASES.get(issue)
-    saved = claimed_base(branch) if kept else None
+    saved = claimed_base(branch, root) if kept else None
     target = base if base is not None else required or saved or DEFAULT_BASE
     if (required and target != required) or (saved and target != saved):
         raise Refused(f"Cannot change the destination of #{issue} to {target}. Required base: {required or saved}.")
@@ -455,6 +427,7 @@ def claim_locked(root: Path, issue: int, slug: str, base: str | None) -> None:
         gh(root, "issue", "edit", str(issue), "--remove-label", CLAIM_LABEL)
         raise
     taking_up = ", taking up the work kept at its release" if kept is not None else ""
+    base_backup(root, branch).write_text(target + "\n")
     gh(root, "issue", "comment", str(issue), "--body",
        f"{CLAIM_MARKER}\nClaimed: branch `{branch}`, worktree `{in_checkout(root, worktree)}`{taking_up}.")
     print(f"Claimed #{issue}: {details['title']}")
@@ -510,8 +483,14 @@ def refuse_other_agents(issue: int, labels: list[str]) -> None:
                       "claims, carries or releases it. Leave it as it is.", 3)
 
 
-def claimed_base(branch: str) -> str:
+def base_backup(root: Path, branch: str) -> Path:
+    return main_checkout(root) / ".git" / ("retrosharp-base-" + branch.replace("/", "-"))
+
+
+def claimed_base(branch: str, recover: Path | None = None) -> str:
     path = issue_directory(branch) / BASE_FILE
+    if recover and (backup := base_backup(recover, branch)).is_file():
+        path = backup
     if not path.is_file() or not (target := path.read_text().strip()):
         raise Refused(f"No recorded base for {branch}. Claim the issue before publishing.")
     return target
@@ -587,12 +566,23 @@ def publish(worktree: Path, title: str, body_file: Path, meets: Sequence[tuple[i
         return publish_locked(worktree, title, body_file, meets)
 
 
+def verify_destination(root: Path, issue: int | None, target: str) -> None:
+    if issue is not None:
+        details = json.loads(gh(root, "api", f"repos/{{owner}}/{{repo}}/issues/{issue}"))
+        required = ROADMAP_BASES.get(parent_issue(root, details).get("number")) or ROADMAP_BASES.get(issue)
+        if required and target != required:
+            raise Refused(f"#{issue} now requires {required}. Refusing publication to {target}.")
+
+
 def publish_locked(worktree: Path, title: str, body_file: Path, meets: Sequence[tuple[int, Path]] = ()) -> int:
     root, branch = committed_branch(worktree, "Publish")
     if refusal := unsettled_version(root, branch):
         raise Refused(refusal)
     target = claimed_base(branch)
     issue = issue_of(branch)
+    verify_destination(root, issue, target)
+    if claimed_base(branch, root) != target:
+        raise Refused("The recorded destination changed since claim.")
     body = body_file.read_text(encoding="utf-8")
 
     merged = merged_pull_request(root, branch, target, git(root, "rev-parse", "HEAD"))
@@ -609,10 +599,13 @@ def publish_locked(worktree: Path, title: str, body_file: Path, meets: Sequence[
         return 1
     tested, base = result
     existing = open_pr(root, branch, target)
-    with_retries(lambda: git(root, "push", "--quiet", "-u", "origin", "HEAD"))
+    verify_destination(root, issue, target)
+    if committed_branch(root, "Push")[1] != branch or git(root, "rev-parse", "HEAD") != tested:
+        raise Refused("The branch changed after the gate. Publish again.")
+    with_retries(lambda: git(root, "push", "--quiet", "origin", f"{tested}:refs/heads/{branch}"))
     body = f"{body.rstrip()}\n\n{production_lines(root)}"
     number = open_pull_request(root, branch, title, body, target, existing)
-    merge_pull_request(root, number, tested, target, base)
+    merge_pull_request(root, number, tested, target, base, issue)
     return finish(root, issue, branch, number, notes)
 
 
@@ -1195,7 +1188,7 @@ def open_pull_request(root: Path, branch: str, title: str, body: str, target: st
     return int(url.rstrip("/").rsplit("/", 1)[1])
 
 
-def merge_pull_request(root: Path, number: int, tested: str, target: str, base: str) -> None:
+def merge_pull_request(root: Path, number: int, tested: str, target: str, base: str, issue: int | None) -> None:
     """Squash-merges the pull request at the tested commit. GitHub can fail a merge call and still be merging (a server
     error, then "Merge already in progress" until its lock clears), so the pull request's state decides, never the
     call's error: the call is made again while the pull request is open at the tested commit and nothing blocks it."""
@@ -1203,6 +1196,7 @@ def merge_pull_request(root: Path, number: int, tested: str, target: str, base: 
         if attempt > 1:
             time.sleep(MERGE_PAUSE_SECONDS)
         failure = ""
+        verify_destination(root, issue, target)
         current = json.loads(gh(root, "pr", "view", str(number), "--json", "baseRefName,baseRefOid,state,headRefOid"))
         check_base(current, target)
         if current["state"] == "MERGED" and current["headRefOid"] == tested:
@@ -1211,6 +1205,8 @@ def merge_pull_request(root: Path, number: int, tested: str, target: str, base: 
             raise Refused(f"#{number} is no longer open at the tested head.", 1)
         if current["baseRefOid"] != base:
             raise Refused(f"{target} moved after the gate. Publish again.")
+        if target != DEFAULT_BASE:
+            raise Refused(f"#{number} awaits a supervised merge into {target}. Verify both branches, then rerun publish after merge.")
         try:
             gh(root, "pr", "merge", str(number), "--squash", "--match-head-commit", tested)
         except subprocess.CalledProcessError as error:
@@ -1318,8 +1314,9 @@ def cleanup(root: Path, target: str, release: bool = False, met: Path | None = N
         work = f"{worktree} has uncommitted changes; look at them before removing it."
     if work is not None and not release:
         raise Refused(work)
-    destination = claimed_base(branch)
+    destination = claimed_base(branch, root)
     if met is not None:
+        verify_destination(root, issue, destination)
         # Before anything is removed: a run that fails at GitHub can be run again, since the branch still names the issue.
         close_met(root, issue, met)
 
@@ -1360,6 +1357,7 @@ def cleanup(root: Path, target: str, release: bool = False, met: Path | None = N
     if issue is not None and directory.exists():
         shutil.rmtree(directory)
         print(f"Removed {directory}")
+    base_backup(root, branch).unlink(missing_ok=True)
     if destination == DEFAULT_BASE:
         fast_forward_main(root)
     return 0
