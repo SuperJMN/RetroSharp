@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import contextlib
 import json
 import os
@@ -250,16 +251,31 @@ class PluginTests(unittest.TestCase):
         def detached_checkout(repo, commit):
             yield self.base
 
+        def build_tool(checkout, *args):
+            tool = checkout / "measure.py"
+            tool.write_text("from pathlib import Path\nprint(Path(__file__).parent.name)\n")
+            return [sys.executable, str(tool)]
+
         measurement = frame_budget.Measurement(game="sample", target="gb")
         with mock.patch.object(frame_budget.build_all, "compile_rom", compile_rom), \
                 mock.patch.object(frame_budget.build_all, "build_cli", lambda checkout: ["cli"]), \
+                mock.patch.object(frame_budget.build_all, "build_assembly", build_tool), \
                 mock.patch.object(frame_budget.build_all, "build_plugins", build_plugins), \
                 mock.patch.object(frame_budget.build_all, "detached_checkout", detached_checkout), \
                 mock.patch.object(frame_budget.suite, "changed_paths", lambda repo, reference: list(changed)), \
                 mock.patch.object(frame_budget.build_all, "supported_options", lambda repo: set()):
-            status = frame_budget.build_sides(self.repo, ["cli"], self.repo / "work", [self.build], [measurement], "base", 1)
-        self.assertEqual(0, status)
+            args = argparse.Namespace(jobs=1, profile=False, profile_steps=None, no_input_check=False)
+            tool = frame_budget.build_and_measure(self.repo, ["cli"], self.repo / "work", [self.build], [measurement], "base", args)
+        self.assertIsNotNone(tool)
         return measurement
+
+    def test_each_side_reads_its_rom_with_the_meter_that_understands_its_marks(self) -> None:
+        measurement = self.sides()
+
+        self.assertIsNone(measurement.head.error)
+        self.assertIsNone(measurement.base.error)
+        self.assertEqual("repo\n", measurement.head.report.read_text())
+        self.assertEqual("base\n", measurement.base.report.read_text())
 
     def test_each_side_compiles_the_sample_with_its_own_build_of_the_plugin(self) -> None:
         measurement = self.sides()

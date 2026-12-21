@@ -452,6 +452,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
         private readonly GameBoyTestCpu cpu = new(exactRom)
         {
             AudioUpdateAddress = romBuild.AudioUpdateAddress(),
+            Marks = romBuild.Report.CodeMarks,
             CycleAccurateLy = true,
             EnforceVblankVramWrites = true,
         };
@@ -557,7 +558,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             var audioProgress = CaptureAudioProgress();
             return new FunctionalFrameObservation(
                 frame,
-                isAudioMixedLoad ? gameplaySequence : cpu.SourceWaitCompletions,
+                isAudioMixedLoad ? gameplaySequence : cpu.VBlankWaitCompletions,
                 isAudioMixedLoad ? audioServiceSequence : cpu.AudioUpdateCalls,
                 cpu.ResetCount,
                 state,

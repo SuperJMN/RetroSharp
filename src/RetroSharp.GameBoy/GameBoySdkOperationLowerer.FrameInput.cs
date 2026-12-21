@@ -5,9 +5,6 @@ using RetroSharp.Z80Family;
 
 internal sealed partial class GameBoySdkOperationLowerer
 {
-    /// <summary>The label at the start of each frame wait, before its vertical blank.</summary>
-    internal const string FrameWaitLabel = "frame_wait_entry";
-
     /// <summary>Library-neutral VBlank hook supplied by machine extensions.</summary>
     internal Action? OnVBlankWork { get; set; }
 
@@ -70,23 +67,18 @@ internal sealed partial class GameBoySdkOperationLowerer
 
     private void EmitWaitFrameBody()
     {
-        builder.Label(builder.CreateLabel(FrameWaitLabel));
+        GameBoyRomBuilder.MarkHere(builder, GameBoyRomBuilder.FrameWaitEntryMark);
         OnFrameWaitPreparation?.Invoke();
         var wait = builder.CreateLabel("wait_vblank");
-        GameBoyRomBuilder.EmitWaitForPicture(builder, wait, frameBoundary: true);
-        var published = framePlan.PendingTransfer is null ? null : builder.CreateLabel("frame_wait_published");
+        // With transfer preparation between the loops, the picture check and preparation are work.
+        // Only the final loop (here or in the transfer) is idle, even if its first read finds line 144.
+        GameBoyRomBuilder.EmitWaitForPicture(builder, wait, frameBoundary: framePlan.PendingTransfer is null);
+        var published = builder.CreateLabel("frame_wait_published");
         framePlan.PendingTransfer?.Invoke(Context, published);
         GameBoyRomBuilder.EmitWaitForVBlankStart(builder, wait, frameBoundary: true);
         EmitFrameWaitPublication();
-        if (published is not null)
-        {
-            builder.Label(published);
-        }
-
-        if (framePlan.CountsSteps)
-        {
-            builder.Emit(0x40); // LD B,B marks the end of publication for tools
-        }
+        builder.Mark(GameBoyRomBuilder.FrameWaitEndMark, published);
+        builder.Label(published);
 
         framePlan.AfterPublication?.Invoke(Context);
         EmitVBlankJobs();

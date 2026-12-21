@@ -260,6 +260,7 @@ public sealed class FunctionalProductionRomAcceptanceTests
             cpu = new GameBoyTestCpu(exactRom)
             {
                 AudioUpdateAddress = build.AudioUpdateAddress(),
+                Marks = build.Report.CodeMarks,
                 CycleAccurateLy = true,
                 EnforceVblankVramWrites = true,
             };
@@ -304,7 +305,7 @@ public sealed class FunctionalProductionRomAcceptanceTests
 
             return new FunctionalFrameObservation(
                 frame,
-                cpu.SourceWaitCompletions,
+                cpu.VBlankWaitCompletions,
                 cpu.AudioUpdateCalls,
                 cpu.ResetCount,
                 signals,

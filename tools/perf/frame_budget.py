@@ -18,7 +18,9 @@ alone; with --compare, the owners whose cycles changed most on the mean, each
 side's heaviest step's owners, and the owners that changed most on the working
 tree's heaviest step against the base's same step.
 
---compare REF uses the merge base with REF. If a public game's inputs
+--compare REF uses the merge base with REF. Each side measures its ROM
+with its own frame budget tool, which understands that build's marks.
+The working tree compares the resulting reports. If a public game's inputs
 changed or the base compiler rejects it, the base uses its own game and says
 so. The comparison checks the picture after each step, including warm-up.
 It reports the first difference and late steps. If pictures differ, use the
@@ -176,16 +178,9 @@ def main(argv: list[str]) -> int:
     prepare_work(work)
     measurements = [Measurement(build.id, build.target.id, script=script_for(repo, build, args.script)) for build in builds]
     with stdout_to_stderr():
-        status = build_sides(repo, head_cli, work, builds, measurements, merge_base, args.jobs)
-        tool = build_all.build_assembly(repo, TOOL_PROJECT, "RetroSharp.FrameBudget", "The frame budget tool") if status == 0 else None
+        tool = build_and_measure(repo, head_cli, work, builds, measurements, merge_base, args)
     if tool is None:
         return 2
-
-    sides = [(measurement, side) for measurement in measurements for side in (measurement.head, measurement.base) if side]
-    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        list(pool.map(lambda pair: measure(
-            tool, pair[0].target, pair[1],
-            tool_options(pair[0].script, args.profile, args.profile_steps, args.no_input_check)), sides))
 
     plan = work / "plan.json"
     plan.write_text(json.dumps(plan_of(repo, measurements, args.compare, args.script, args.benchmarks), indent=2),
@@ -210,26 +205,46 @@ def stdout_to_stderr() -> Iterator[None]:
         os.close(saved)
 
 
-def build_sides(
+def build_and_measure(
     repo: Path,
     head_cli: list[str],
     work: Path,
     builds: list[build_all.RomBuild],
     measurements: list[Measurement],
     merge_base: str | None,
-    jobs: int,
-) -> int:
+    args: argparse.Namespace,
+) -> list[str] | None:
+    """Keep the base checkout alive until its meter has read its compiler's marks."""
     head_plugins = build_all.build_plugins(repo, builds)
     if head_plugins is None:
-        return 2
-    with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+        return None
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
         heads = list(pool.map(lambda build: compile_side(repo, head_cli, work / "head", build, None, head_plugins), builds))
     for measurement, head in zip(measurements, heads):
         measurement.head = head
-    if merge_base is None:
-        return 0
-    print("Building the merge base.", file=sys.stderr, flush=True)
-    return compile_base(repo, merge_base, work / "base", builds, measurements, jobs)
+
+    def meter(checkout: Path) -> list[str] | None:
+        return build_all.build_assembly(checkout, TOOL_PROJECT, "RetroSharp.FrameBudget", "The frame budget tool")
+
+    tool = meter(repo)
+    if tool is None:
+        return None
+    with contextlib.ExitStack() as stack:
+        sides = [(tool, m, m.head) for m in measurements]
+        if merge_base is not None:
+            print("Building the merge base.", file=sys.stderr, flush=True)
+            checkout = stack.enter_context(build_all.detached_checkout(repo, merge_base))
+            compile_base(repo, checkout, merge_base, work / "base", builds, measurements, args.jobs)
+            base_tool = meter(checkout)
+            if base_tool is None:
+                return None
+            sides.extend((base_tool, m, m.base) for m in measurements if m.base is not None)
+
+        with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+            list(pool.map(lambda item: measure(
+                item[0], item[1].target, item[2],
+                tool_options(item[1].script, args.profile, args.profile_steps, args.no_input_check)), sides))
+    return tool
 
 
 def prepare_work(work: Path) -> None:
@@ -303,31 +318,30 @@ def compile_side(
 
 def compile_base(
     repo: Path,
+    checkout: Path,
     commit: str,
     out: Path,
     builds: list[build_all.RomBuild],
     measurements: list[Measurement],
     jobs: int,
-) -> int:
+) -> None:
     """Builds every ROM with the base compiler, from the working tree's game source when the working tree does not
     change the game and it compiles."""
-    with build_all.detached_checkout(repo, commit) as checkout:
-        cli = build_all.build_cli(checkout)
-        # The game's SDK libraries and plugins as the base has them.
-        builds = [in_checkout(build, checkout, repo) for build in builds]
-        plugins = build_all.build_plugins(checkout, builds) if cli is not None else None
-        if cli is None or plugins is None:
-            # The working tree's numbers still stand on their own.
-            bases = [Side(error="the base compiler or its SDK plugins do not build") for _ in builds]
-        else:
-            changed = set(suite.changed_paths(repo, commit))
-            with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-                bases = list(pool.map(
-                    lambda pair: compile_base_side(checkout, cli, out, pair[0], repo, plugins, pair[1].head.inputs, changed),
-                    zip(builds, measurements)))
+    cli = build_all.build_cli(checkout)
+    # The game's SDK libraries and plugins as the base has them.
+    builds = [in_checkout(build, checkout, repo) for build in builds]
+    plugins = build_all.build_plugins(checkout, builds) if cli is not None else None
+    if cli is None or plugins is None:
+        # The working tree's numbers still stand on their own.
+        bases = [Side(error="the base compiler or its SDK plugins do not build") for _ in builds]
+    else:
+        changed = set(suite.changed_paths(repo, commit))
+        with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+            bases = list(pool.map(
+                lambda pair: compile_base_side(checkout, cli, out, pair[0], repo, plugins, pair[1].head.inputs, changed),
+                zip(builds, measurements)))
     for measurement, base in zip(measurements, bases):
         measurement.base = base
-    return 0
 
 
 def compile_base_side(

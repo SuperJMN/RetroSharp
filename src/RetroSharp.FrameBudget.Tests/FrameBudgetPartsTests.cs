@@ -334,47 +334,6 @@ public sealed class FrameBudgetPartsTests
     }
 
     [Fact]
-    public void A_target_that_groups_its_polls_into_runs_keeps_a_run_across_more_main_line_instructions_than_the_gap()
-    {
-        // The target's machine says which poll starts a run (the Game Boy's): six instructions between two polls of one
-        // run leave the wait starting at its first poll, so they are idle time, not the step's work; and a poll it starts
-        // a run with, one instruction after another poll, makes that poll and instruction work.
-        var script = InputScript.Parse("""{ "warmupSteps": 0, "measuredSteps": 2 }""", "script");
-        var recorder = new StepRecorder(script, applyInput: false, profiledSteps: 0);
-        var detector = new FramePollDetector(recorder, (_, read) => read.Value != 0, cycle => (int)(cycle / 100), owners: null);
-        var cycle = 0L;
-        recorder.SetVBlanks(() => cycle / 1_000);
-        void Run(int? polled, bool startsRun = false, int cycles = 4)
-        {
-            detector.Instruction(cycle, cycle + cycles, 0x8000, null, polled is { } value ? new FramePoll(0, value, startsRun) : null, mainLine: true);
-            cycle += cycles;
-        }
-
-        void Wait()
-        {
-            Run(0, startsRun: true);
-            for (var instruction = 0; instruction < FramePollDetector.MaximumGap * 2; instruction++)
-            {
-                Run(null);
-            }
-
-            Run(1);
-        }
-
-        Run(null, cycles: 1_000);
-        Wait();
-        Run(null, cycles: 2_000);
-        Wait();
-        Run(null, cycles: 1_000);
-        Run(0, startsRun: true);
-        Run(null);
-        Wait();
-
-        Assert.True(recorder.Done);
-        Assert.Equal([2_000L, 1_000L + 4 + 4], recorder.Measured.Select(step => step.Cycles));
-    }
-
-    [Fact]
     public void A_frame_entered_without_polling_ends_a_step()
     {
         // Frames of 1,000 cycles. A commit that enters the frame it finds reads no polled signal, so its entry

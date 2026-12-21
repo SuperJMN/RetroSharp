@@ -1271,6 +1271,22 @@ copies or more, one shared body or a copy at each call with the reason
 (`sharedBodies`), what each function emitted costs, its copies and their
 bytes (`functions`), and each code-bank cut's banks, address, function, crossing jump counts and unused padding (`bankCuts`). It is a diagnostic, not a contract.
 
+A frame wait has two boundaries in `marks`. The test CPU counts one completion
+at `frame-wait-end` after publication, whether the camera entered VBlank
+directly or waited for it. `frame-wait-entry` identifies the source wait
+before preparation. The boot and camera waits that replace a source wait
+also count. A wait skipped while the display is held off counts nothing.
+
+The frame budget tool takes the picture and applies the next input before
+publication, at the successful `frame-vblank-poll` read of LY or at
+`commit-admitted`. It excludes only idle polling, starting at the first
+`frame-wait-poll` or `frame-vblank-poll`. A `commit-probe` on a visible
+line starts polling too. In VBlank the admission decision is work, even
+when too little time remains. If the camera prepares a transfer between
+the picture check and the wait for VBlank, the step pays for the picture
+check and preparation. A first poll that already sees VBlank advances
+the script once and reports a late step.
+
 `--capacity-report` prints `GameBoyCapacityReportProjection`'s
 `retrosharp.gb-capacity/v1` JSON to stdout (see `README.md`). It reports both
 WRAM user regions — `locals` (`user-locals`, 224 bytes) and `userStorage`

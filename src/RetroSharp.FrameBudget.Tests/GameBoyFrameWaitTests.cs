@@ -8,12 +8,13 @@ using Xunit;
 /// Where the Game Boy target ends a step: at the frame waits the build report marks, whatever else
 /// in a step reads LY and whatever interrupt handler runs between a wait's reads (#4659). Each test
 /// plays a hand-assembled loop: a frame wait as the runtime's (wait for the picture, then for the
-/// vertical blank), whose two LY reads the report marks, then a step that counts. The test machine counts the same
+/// vertical blank), whose idle polls and completion the report marks, then a step that counts. The test machine counts the same
 /// frame waits from the same marks, which every test that counts frames reads (#4665).
 /// </summary>
 public sealed class GameBoyFrameWaitTests
 {
-    private static readonly InputScript Script = InputScript.Parse("""{ "warmupSteps": 5, "measuredSteps": 30 }""", "frame wait script");
+    private static readonly InputScript Script = InputScript.Parse(
+        """{ "warmupSteps": 5, "measuredSteps": 30, "hold": [{ "buttons": ["a"], "every": 2 }] }""", "frame wait script");
 
     [Fact]
     public void A_step_that_waits_through_a_vertical_blank_with_reads_no_mark_names_is_one_step_that_overruns()
@@ -61,41 +62,81 @@ public sealed class GameBoyFrameWaitTests
     }
 
     [Fact]
-    public void A_frame_waits_polls_that_the_steps_work_separates_are_two_runs_and_end_one_frame_wait_a_pass()
+    public void Work_between_wait_phases_leaves_one_completed_wait_per_pass()
     {
-        // The frame wait's last read of the picture and its next read, of the vertical blank the work ran into, are
-        // far apart: that read ends nothing, and the wait ends on the next vertical blank.
+        // Work that runs through an entire picture before waiting again contributes no completion.
         Assert.Equal(10, FrameWaitsOverTenPasses(GameBoyStepLoopRom.Build(stall: false, vblankHandler: false, workInWait: true)));
     }
 
     [Fact]
-    public void A_frame_waits_polls_that_the_steps_work_separates_leave_that_work_and_the_polls_before_it_in_the_step()
+    public void A_step_pays_for_transfer_preparation_and_the_check_that_rejects_a_late_commit()
     {
-        // Each step polls through a vertical blank, works through a picture and waits from the next vertical blank: the
-        // wait starts at its second run, so the step's work is about a frame, not the few instructions after the wait.
-        var report = Measure(GameBoyStepLoopRom.Build(stall: false, vblankHandler: false, workInWait: true));
+        // The transfer reaches line 148 and is refused. The wait begins after the admission check,
+        // at the first poll for the picture. The same check with no mark is ordinary work.
+        var loop = GameBoyStepLoopRom.Build(stall: false, vblankHandler: false, workInWait: true);
+        var report = Measure(loop);
+        var unmarked = Measure(loop with { Marks = [.. loop.Marks.Where(mark => mark.Kind != GameBoyTestCpu.CommitProbeMark)] });
 
-        Assert.All(report.Steps, step => Assert.True(step.Cycles > GameBoyTestCpu.DmgCyclesPerFrame / 2, $"A step's work is {step.Cycles} cycles."));
+        Assert.All(report.Steps, step => Assert.True(step.Cycles > GameBoyTestCpu.DmgCyclesPerFrame, $"A step's work is {step.Cycles} cycles."));
+        Assert.Equal(unmarked.Steps, report.Steps);
     }
 
     [Fact]
-    public void A_commit_entry_into_a_later_frame_ends_a_frame_wait_and_one_into_the_frame_a_wait_ended_in_does_not()
+    public void A_direct_admission_and_an_admission_after_polling_each_complete_one_wait()
     {
-        // Where its work runs into the vertical blank in place of the wait for it, each pass enters a frame after the one
-        // it entered last. Right after a frame wait, the entry is in the frame that wait ended in.
+        // The publication has one exit, even if a commit follows a successful poll.
         var instead = FrameWaitsOverTenPasses(GameBoyStepLoopRom.Build(stall: false, vblankHandler: false, admission: GameBoyStepLoopRom.Admission.InsteadOfWaitForVBlank));
         var after = FrameWaitsOverTenPasses(GameBoyStepLoopRom.Build(stall: false, vblankHandler: false, admission: GameBoyStepLoopRom.Admission.AfterWait));
 
         Assert.Equal((10, 10), (instead, after));
     }
 
-    [Fact]
-    public void A_commit_entry_into_the_vertical_blank_its_work_ran_into_ends_each_step()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Admission_advances_the_script_once_and_only_direct_admission_is_late(bool late)
     {
-        // No poll of the loop ends a frame wait: only its entries into the vertical blank end its steps.
-        var report = Measure(GameBoyStepLoopRom.Build(stall: false, vblankHandler: false, admission: GameBoyStepLoopRom.Admission.InsteadOfWaitForVBlank));
+        var admission = late ? GameBoyStepLoopRom.Admission.InsteadOfWaitForVBlank : GameBoyStepLoopRom.Admission.AfterWait;
+        var report = Measure(GameBoyStepLoopRom.Build(stall: false, vblankHandler: false, admission: admission));
 
-        Assert.Equal(Script.MeasuredSteps, report.Steps.Count);
+        Assert.Equal(late ? Script.TotalSteps : 0, report.LateSteps.Count);
+        Assert.All(report.Steps.Zip(report.Steps.Skip(1)), pair =>
+        {
+            // With no idle interval, even the admission check is work.
+            var elapsed = pair.Second.Start - pair.First.Start;
+            Assert.Equal(late, pair.First.Cycles == elapsed);
+        });
+    }
+
+    [Fact]
+    public void Transfer_preparation_crossing_from_line_143_to_144_keeps_its_cost_and_advances_input_once()
+    {
+        var loop = GameBoyStepLoopRom.Build(stall: false, vblankHandler: false, crossDuringTransfer: true);
+        var cpu = new GameBoyTestCpu(loop.Rom) { CycleAccurateLy = true, Marks = loop.Marks, TraceIoReads = true };
+        cpu.RunUntilWramEquals(GameBoyStepLoopRom.Passes, 2);
+        var (first, last) = (cpu.IoReads[^2].Cycle, cpu.IoReads[^1].Cycle);
+        Assert.True(first / 456 % 154 == 143 && last / 456 % 154 == 144 && last - first == 96,
+            "The transfer no longer crosses into VBlank between its two LY reads.");
+        Assert.Equal(2, cpu.VBlankWaitCompletions);
+
+        var target = new GameBoyFrameTarget
+        {
+            StepObserver = (machine, step) =>
+            {
+                Assert.Equal(step.Step + 1, machine.Wram(GameBoyStepLoopRom.Passes));
+                Assert.Equal(step.Step + 1, machine.VBlankWaitCompletions);
+                Assert.Equal(step.Step % 2 == 0, machine.Held.Contains("a"));
+            },
+        };
+        var report = Measure(loop, target, profile: true);
+
+        Assert.Equal(Script.TotalSteps, report.LateSteps.Count);
+        Assert.All(report.Steps.Zip(report.Steps.Skip(1)), pair =>
+        {
+            // The final LDH (12 T) finds VBlank immediately. All earlier instructions are work.
+            Assert.Equal(pair.Second.Start - pair.First.Start - 12, pair.First.Cycles);
+            Assert.Equal(pair.First.Cycles, Assert.Single(pair.First.Owners!).Cycles);
+        });
     }
 
     [Fact]
@@ -232,15 +273,15 @@ public sealed class GameBoyFrameWaitTests
         var withoutMarks = Assert.Throws<InvalidDataException>(() => Measure(rom with { Marks = [] }));
 
         Assert.Contains("--build-report", withoutReport.Message, StringComparison.Ordinal);
-        Assert.Contains("marks no LY read of a frame wait", withoutMarks.Message, StringComparison.Ordinal);
+        Assert.Contains("frame wait marks", withoutMarks.Message, StringComparison.Ordinal);
     }
 
-    private static FrameBudgetReport Measure(GameBoyStepLoopRom.Loop rom, FrameTarget? target = null)
+    private static FrameBudgetReport Measure(GameBoyStepLoopRom.Loop rom, FrameTarget? target = null, bool profile = false)
     {
         var buildReport = GameBoyBuildReports.WithMarks(rom.Marks);
         try
         {
-            return FrameBudgetMeasurement.Measure(target ?? FrameTarget.Create("gb", runtimeAbiPath: null), rom.Rom, buildReport, Script, 0, checkInput: false);
+            return FrameBudgetMeasurement.Measure(target ?? FrameTarget.Create("gb", runtimeAbiPath: null), rom.Rom, buildReport, Script, profile ? Script.MeasuredSteps : 0, checkInput: false);
         }
         finally
         {
@@ -294,7 +335,8 @@ internal static class GameBoyStepLoopRom
         ushort start = 0x0150,
         ScrollSplit split = ScrollSplit.None,
         Admission admission = Admission.None,
-        bool workInWait = false)
+        bool workInWait = false,
+        bool crossDuringTransfer = false)
     {
         var rom = new byte[0x8000];
         byte[] entry = [0x00, 0xC3, (byte)start, (byte)(start >> 8)];    // nop; jp start
@@ -318,21 +360,50 @@ internal static class GameBoyStepLoopRom
 
         var marks = new List<BuildReportMark>();
         void Mark(string kind) => marks.Add(new BuildReportMark(kind, null, (ushort)(start + code.Count)));
-        Mark(GameBoyTestCpu.FrameWaitPollMark);
+        if (crossDuringTransfer)
+        {
+            // Start the step's wait near the end of line 143 on every pass.
+            code.AddRange([.. waitPicture, 0xF0, 0x44, 0xFE, 143, 0x38, 0xFA, .. new byte[84]]);
+        }
+
+        Mark(GameBoyTestCpu.FrameWaitEntryMark);
+        if (!workInWait && !crossDuringTransfer && admission == Admission.None)
+        {
+            Mark(GameBoyTestCpu.FrameWaitPollMark);
+        }
+
         code.AddRange(waitPicture);
+        if (crossDuringTransfer)
+        {
+            code.AddRange(new byte[17]); // 68 T of transfer preparation after the 28 T picture check.
+        }
+
         if (workInWait)
         {
-            code.AddRange(waitVblank);
+            code.AddRange([0xF0, 0x44, 0xFE, 148, 0x38, 0xFA]); // work up to line 148
+            Mark(GameBoyTestCpu.CommitProbeMark);
+            code.AddRange([0xF0, 0x44, 0xFE, 144, 0x38, 0x0A, 0xFE, 148, 0x30, 0x00]); // too late
             Mark(GameBoyTestCpu.FrameWaitPollMark);
             code.AddRange(waitPicture);
         }
 
+        if (admission == Admission.AfterWait)
+        {
+            Mark(GameBoyTestCpu.CommitProbeMark);
+            code.AddRange([0xF0, 0x44, 0xFE, 144, 0x38, 0x00]); // a visible line starts polling
+        }
+
         if (admission != Admission.InsteadOfWaitForVBlank)
         {
-            Mark(GameBoyTestCpu.FrameWaitPollMark);
+            Mark(GameBoyTestCpu.FrameVBlankPollMark);
         }
 
         code.AddRange(waitVblank);
+        if (admission == Admission.InsteadOfWaitForVBlank)
+        {
+            Mark(GameBoyTestCpu.CommitProbeMark);
+            code.AddRange([0xF0, 0x44, 0xFE, 144, 0x38, 0x00]); // already in VBlank
+        }
 
         if (admission != Admission.None)
         {
@@ -340,6 +411,7 @@ internal static class GameBoyStepLoopRom
             code.Add(0x00);                                             // nop
         }
 
+        Mark(GameBoyTestCpu.FrameWaitEndMark);
         if (split == ScrollSplit.HandlerAfterWaitEnds)
         {
             code.Add(0xFB);                                             // ei
@@ -356,7 +428,7 @@ internal static class GameBoyStepLoopRom
         }
 
         code.AddRange([0x21, 0x00, 0xC0, 0x34]);                       // ld hl,$C000; inc (hl)
-        code.AddRange([0x18, (byte)(loop - (code.Count + 2))]);          // jr loop
+        code.AddRange([0xC3, (byte)(start + loop), (byte)((start + loop) >> 8)]); // jp loop
         code.ToArray().CopyTo(rom, start);
         return new Loop(rom, marks);
     }

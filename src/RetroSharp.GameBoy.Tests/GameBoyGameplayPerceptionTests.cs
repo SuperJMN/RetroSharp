@@ -60,8 +60,8 @@ public sealed class GameBoyGameplayPerceptionTests(ITestOutputHelper output)
     // last finished step left them (FinishedSteps).
     private static PerceptionMachine Machine(GameBoyRomBuildResult build)
     {
-        var machine = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
-        var state = new FinishedSteps(machine, build);
+        var machine = new GameBoyTestCpu(build.Rom) { Marks = build.Report.CodeMarks, CycleAccurateLy = true, EnforceVblankVramWrites = true };
+        var state = new FinishedSteps(machine);
         var variables = new GameVariables(
             build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => (int)variable.Address, StringComparer.Ordinal),
             state.Read,
@@ -92,7 +92,7 @@ public sealed class GameBoyGameplayPerceptionTests(ITestOutputHelper output)
     /// <summary>
     /// The work RAM as the game's last finished step left it (<see cref="FinishedStepRam"/>). A step
     /// begins when the frame boundary before it counts it, last, and finishes where it enters its
-    /// next frame wait (<see cref="GameBoySdkOperationLowerer.FrameWaitLabel"/>), which every frame
+    /// next frame wait (<see cref="GameBoyTestCpu.AtFrameWaitEntry"/>), which every frame
     /// wait passes, even one whose packed camera commit enters a vertical blank already begun and so
     /// skips its loops on LY.
     /// </summary>
@@ -102,11 +102,10 @@ public sealed class GameBoyGameplayPerceptionTests(ITestOutputHelper output)
         private const int WorkRamBytes = 0x2000;
         private readonly GameBoyTestCpu cpu;
         private readonly FinishedStepRam ram;
-        private readonly HashSet<(ushort Address, int? Bank)> boundaries;
         private byte ticks;
         private bool stepRunning;
 
-        public FinishedSteps(GameBoyTestCpu cpu, GameBoyRomBuildResult build)
+        public FinishedSteps(GameBoyTestCpu cpu)
         {
             this.cpu = cpu;
             ram = new FinishedStepRam(
@@ -115,13 +114,6 @@ public sealed class GameBoyGameplayPerceptionTests(ITestOutputHelper output)
                 address => cpu.Wram((ushort)address),
                 (address, value) => cpu.SetWram((ushort)address, value),
                 () => stepRunning);
-            boundaries = build.Report.CodeSymbols
-                .Where(symbol => symbol.Name.StartsWith(GameBoySdkOperationLowerer.FrameWaitLabel, StringComparison.Ordinal))
-                .Select(symbol => (symbol.Address, symbol.Bank))
-                .ToHashSet();
-            Assert.True(
-                boundaries.Count > 0,
-                "The game's frame wait no longer carries the labels the test knows, so it cannot tell a finished step from one still running.");
             ticks = cpu.Wram(GameBoyRuntimeMemoryLayout.Runtime.GameplayTickCount);
             cpu.OnStep = Observe;
         }
@@ -130,7 +122,7 @@ public sealed class GameBoyGameplayPerceptionTests(ITestOutputHelper output)
 
         public void Write(int address, byte value) => ram.Write(address, value);
 
-        private void Observe(GameBoyCpuStep step)
+        private void Observe(GameBoyCpuStep _)
         {
             var now = cpu.Wram(GameBoyRuntimeMemoryLayout.Runtime.GameplayTickCount);
             if (now != ticks)
@@ -139,7 +131,7 @@ public sealed class GameBoyGameplayPerceptionTests(ITestOutputHelper output)
                 ram.Keep();
                 stepRunning = true;
             }
-            else if (stepRunning && boundaries.Contains((step.ProgramCounter, step.ProgramCounter >= 0x4000 ? (int?)step.RomBank : null)))
+            else if (stepRunning && cpu.AtFrameWaitEntry)
             {
                 stepRunning = false;
             }

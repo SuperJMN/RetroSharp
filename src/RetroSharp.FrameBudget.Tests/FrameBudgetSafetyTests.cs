@@ -140,7 +140,10 @@ public sealed class FrameBudgetSafetyTests
                 reset: loop == Loop.Reset,
                 MasterSystemFrameTarget.FramePending),
         };
-        var buildReport = target == "gb" ? GameBoyBuildReports.WithMarks([new(GameBoyTestCpu.FrameWaitPollMark, null, GameBoySafetyLoopRom.FrameWaitPoll)]) : null;
+        var buildReport = target == "gb" ? GameBoyBuildReports.WithMarks([
+            new(GameBoyTestCpu.FrameVBlankPollMark, null, GameBoySafetyLoopRom.FrameWaitPoll),
+            new(GameBoyTestCpu.FrameWaitEndMark, null, GameBoySafetyLoopRom.FrameWaitEnd),
+        ]) : null;
         try
         {
             var report = FrameBudgetMeasurement.Measure(FrameTarget.Create(target, runtimeAbiPath: null), rom, buildReport, Script, 0, checkInput: false);

@@ -1216,22 +1216,34 @@ internal static class GameBoyRomBuilder
         GameBoyMbc1Banking.EmitSelectBankFromA(builder);
     }
 
-    // The kind of the mark in the build report on each LY read of a wait that every pass of the program makes at a
-    // frame boundary: the frame budget tool ends a step only at such a wait (#4659).
+    // A source wait starts before preparation and completes after publication. The budget tool also
+    // needs the shorter idle interval: from the first marked poll through the read that sees VBlank.
+    internal const string FrameWaitEntryMark = "frame-wait-entry";
+    internal const string FrameWaitEndMark = "frame-wait-end";
     internal const string FrameWaitPollMark = "frame-wait-poll";
+    internal const string FrameVBlankPollMark = "frame-vblank-poll";
 
-    // A wait for the start of the next vertical blank: one that starts inside a vertical blank waits for the picture first.
-    // A frameBoundary wait is one that every pass of the program makes at a frame boundary, whose LY reads the build
-    // report marks (FrameWaitPollMark); a wait that a step makes only when its work runs late in the frame is not.
+    internal static void MarkHere(GbBuilder builder, string kind)
+    {
+        var label = builder.CreateLabel("frame_wait_boundary");
+        builder.Mark(kind, label);
+        builder.Label(label);
+    }
+
+    // Only the boot and camera waits that stand in for a frame wait are boundaries.
     internal static void EmitWaitVBlank(GbBuilder builder, string label, bool frameBoundary)
     {
         EmitWaitForPicture(builder, label, frameBoundary);
         EmitWaitForVBlankStart(builder, label, frameBoundary);
+        if (frameBoundary)
+        {
+            MarkHere(builder, FrameWaitEndMark);
+        }
     }
 
     internal static void EmitWaitForPicture(GbBuilder builder, string label, bool frameBoundary)
     {
-        EmitPollLabel(builder, $"{label}_wait_visible", frameBoundary);
+        EmitPollLabel(builder, $"{label}_wait_visible", frameBoundary ? FrameWaitPollMark : null);
         builder.LoadHighRamA(0x44); // LDH A,($44)
         builder.Emit(0xFE, 0x90);                   // CP $90
         builder.JumpRelative(0x30, $"{label}_wait_visible"); // JR NC,label
@@ -1239,18 +1251,18 @@ internal static class GameBoyRomBuilder
 
     internal static void EmitWaitForVBlankStart(GbBuilder builder, string label, bool frameBoundary)
     {
-        EmitPollLabel(builder, $"{label}_wait_vblank", frameBoundary);
+        EmitPollLabel(builder, $"{label}_wait_vblank", frameBoundary ? FrameVBlankPollMark : null);
         builder.LoadHighRamA(0x44); // LDH A,($44)
         builder.Emit(0xFE, 0x90);                   // CP $90
         builder.JumpRelative(0x38, $"{label}_wait_vblank"); // JR C,label
     }
 
     // The label of an LY read, marked as a frame wait's poll when the wait is at a frame boundary.
-    private static void EmitPollLabel(GbBuilder builder, string label, bool frameBoundary)
+    private static void EmitPollLabel(GbBuilder builder, string label, string? kind)
     {
-        if (frameBoundary)
+        if (kind is not null)
         {
-            builder.Mark(FrameWaitPollMark, label);
+            builder.Mark(kind, label);
         }
 
         builder.Label(label);
@@ -1360,8 +1372,8 @@ internal static class GameBoyRomBuilder
     // The LY read of a packed commit's entry into the vertical blank.
     internal const string CommitAdmissionLabel = "packed_column_vblank_admission";
 
-    // The kind of the mark in the build report where a packed commit enters the vertical blank it
-    // found, without polling LY.
+    // A visible line starts a wait. In VBlank the commit checks the remaining room instead.
+    internal const string CommitProbeMark = "commit-probe";
     internal const string CommitAdmittedMark = "commit-admitted";
 
     // A packed commit enters the vertical blank it finds while LY is at most lastAdmittedLine, the last
@@ -1385,7 +1397,7 @@ internal static class GameBoyRomBuilder
 
         // Every read of LY here is a frame wait's: only a frame boundary enters a commit.
         builder.RequireOneBank("a packed column transfer's entry into the vertical blank");
-        EmitPollLabel(builder, builder.CreateLabel(CommitAdmissionLabel), frameBoundary: true);
+        EmitPollLabel(builder, builder.CreateLabel(CommitAdmissionLabel), lastAdmittedLine >= 144 ? CommitProbeMark : FrameWaitPollMark);
         builder.LoadHighRamA(0x44); // LDH A,($44)
         builder.Emit(0xFE, 0x90);                   // CP $90
         builder.JumpAbsolute(0xDA, waitForVBlank);  // JP C,waitForVBlank
@@ -1400,18 +1412,27 @@ internal static class GameBoyRomBuilder
             builder.JumpRelative(0x18, entered); // JR entered
         }
 
-        EmitPollLabel(builder, waitForVisible, frameBoundary: true);
+        EmitPollLabel(builder, waitForVisible, FrameWaitPollMark);
         builder.LoadHighRamA(0x44); // LDH A,($44)
         builder.Emit(0xFE, 0x90);                   // CP $90
         builder.JumpAbsolute(0xD2, waitForVisible); // JP NC,waitForVisible
 
-        EmitPollLabel(builder, waitForVBlank, frameBoundary: true);
+        EmitPollLabel(builder, waitForVBlank, FrameVBlankPollMark);
         builder.LoadHighRamA(0x44); // LDH A,($44)
         builder.Emit(0xFE, 0x90);                   // CP $90
         builder.JumpAbsolute(0xDA, waitForVBlank);  // JP C,waitForVBlank
 
         builder.Label(entered);
-        publish?.Invoke();
+        if (publish is null)
+        {
+            // A standalone camera application has no enclosing frame wait to return to.
+            MarkHere(builder, FrameWaitEndMark);
+        }
+        else
+        {
+            publish();
+        }
+
         builder.Label(safe);
     }
 

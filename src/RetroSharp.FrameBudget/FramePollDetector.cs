@@ -1,40 +1,35 @@
 namespace RetroSharp.FrameBudget;
 
-/// <summary>
-/// A read of a frame signal: which one (<paramref name="Channel"/>) and the value read. A target whose machine decides
-/// its frame waits' runs of polls says whether this read starts one (<paramref name="StartsRun"/>); otherwise the
-/// detector decides.
-/// </summary>
-internal readonly record struct FramePoll(int Channel, int Value, bool? StartsRun = null);
+/// <summary>A read of a frame signal and the value read.</summary>
+internal readonly record struct FramePoll(int Channel, int Value);
 
 /// <summary>
 /// Finds a program's frame waits from the reads of its frame signal, one instruction at a time, on a
 /// CPU without a halt-based wait. A wait is a run of polls of one signal, at most
-/// <see cref="MaximumGap"/> main-line instructions apart (interrupt handlers do not count), or as the
-/// target's machine groups them (<see cref="FramePoll.StartsRun"/>), that ends with a read the
+/// <see cref="MaximumGap"/> main-line instructions apart unless the compiler marks the wait's polls
+/// (interrupt handlers do not count), that ends with a read the
 /// signal's <c>ready</c> rule accepts. The wait starts with the run's first poll and
 /// ends after the accepting one; a run that never accepts is ordinary work. A read that also writes
 /// the signal (a decrement that acknowledges a pending flag) is not a poll: the target passes none.
 /// <para>
 /// Every instruction's cycles (to the next instruction's start) go to the label it runs under, while
 /// a profiled step is open. The instructions of a run are held back until the run is known: a wait
-/// drops them, a run that breaks charges them (a run the machine groups breaks at the poll that
-/// starts the next one, or at a frame entered without polling). So a profiled step's label cycles add up to its work.
+/// drops them, a run that breaks or ends in direct admission charges them.
 /// </para>
 /// </summary>
 internal sealed class FramePollDetector(
     StepRecorder recorder,
     Func<FramePoll?, FramePoll, bool> ready,
     Func<long, int> scanlineAt,
-    CodeOwners? owners)
+    CodeOwners? owners,
+    bool marked = false)
 {
-    internal const int MaximumGap = 3;
+    private const int MaximumGap = 3;
 
     private readonly List<(string Label, long Cycles)> held = [];
     private bool inRun;
     private long runStart;
     private int gap;
-    private bool runFromTarget;
     private FramePoll? previous;
 
     /// <summary>
@@ -48,13 +43,12 @@ internal sealed class FramePollDetector(
         var label = recorder.Profiling && owners is not null ? owners.At(address, bank) : null;
         if (poll is { } read && mainLine)
         {
-            if (!inRun || (read.StartsRun ?? (gap > MaximumGap || previous is not { } last || last.Channel != read.Channel)))
+            if (!inRun || previous?.Channel != read.Channel)
             {
                 Release();
                 inRun = true;
                 runStart = start;
                 previous = null;
-                runFromTarget = read.StartsRun is not null;
             }
 
             Hold(label, end - start);
@@ -77,7 +71,7 @@ internal sealed class FramePollDetector(
 
         if (inRun)
         {
-            if (mainLine && !runFromTarget && ++gap > MaximumGap)
+            if (mainLine && !marked && ++gap > MaximumGap)
             {
                 Release();
                 Charge(label, end - start);

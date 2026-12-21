@@ -1557,7 +1557,7 @@ public sealed class GameBoyWorldActivationTests
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
         Assert.Contains(build.Report.CodeSymbols, symbol => symbol.Name == GameBoyWorldPackRuntimeEmitter.WorldPackPrepareEdgeLabel);
         var phase = build.Report.UserVariables.Single(variable => variable.Name == "phase").Address;
-        var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
+        var cpu = new GameBoyTestCpu(build.Rom) { Marks = build.Report.CodeMarks, CycleAccurateLy = true, EnforceVblankVramWrites = true };
         // A row copies from the guard that lets it start in the active display to the end of its preparation: it must
         // end well before the commit window, from the last line the guard admits (a late start is the worst case).
         var guardDone = build.Report.CodeSymbols.Single(symbol => symbol.Name.StartsWith("packed_world_row_plane_guard_done_", StringComparison.Ordinal)).Address;
@@ -1580,11 +1580,11 @@ public sealed class GameBoyWorldActivationTests
         };
         var repeated = new List<int>();
         var panFrames = 0;
-        var lastTick = cpu.SourceWaitCompletions;
+        var lastTick = cpu.VBlankWaitCompletions;
         for (var frame = 0; frame < 6_000 && cpu.Wram(phase) != 2; frame++)
         {
             cpu.RunPhysicalFrame();
-            var tick = cpu.SourceWaitCompletions;
+            var tick = cpu.VBlankWaitCompletions;
             if (cpu.Wram(phase) == 1)
             {
                 if (tick == lastTick)

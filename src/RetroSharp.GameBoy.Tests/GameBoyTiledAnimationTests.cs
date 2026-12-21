@@ -573,13 +573,15 @@ public sealed class GameBoyTiledAnimationTests
                 }
             }
             """;
-        var cpu = new GameBoyTestCpu(GameBoyRomCompiler.CompileSource(source, directory))
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
+        var cpu = new GameBoyTestCpu(build.Rom)
         {
+            Marks = build.Report.CodeMarks,
             CycleAccurateLy = true,
             EnforceVblankVramWrites = true,
         };
 
-        cpu.RunUntilSourceWaitCompletions(100);
+        cpu.RunUntilVBlankWaitCompletions(1 + 100); // Boot, then 100 publications.
 
         // The blinking sprite advances one pixel per tick, so every visible publication must
         // show a pose drawn after the previously published one.
@@ -661,10 +663,9 @@ public sealed class GameBoyTiledAnimationTests
                 sdkLibraryImports: [Portable2DTestLibrary.Import]);
             Assert.Equal(animated, GameBoyTiledMapImporter.CompileWorldPack(
                 Path.Combine(directory, "strip.tmj"), GameBoyBackgroundImage.FirstTile).Animations.Definitions.Count > 0);
-            var waitEntry = build.Report.CodeSymbols.Single(symbol => symbol.Name.StartsWith(GameBoySdkOperationLowerer.FrameWaitLabel, StringComparison.Ordinal)).Address;
             var commitEntry = build.Report.CodeSymbols.Single(symbol => symbol.Name == Portable2DGameBoyCamera.PackedCommitLabel).Address;
             var tileAddress = build.Report.UserVariables.Single(variable => variable.Name == "tile").Address;
-            var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
+            var cpu = new GameBoyTestCpu(build.Rom) { Marks = build.Report.CodeMarks, CycleAccurateLy = true, EnforceVblankVramWrites = true };
             // The line each frame wait's commit of the camera's edge starts on.
             var commitLines = new List<int>();
             // At each frame wait, how many sets ago the shown tile was set: 0 when the last set is written, 1 when the
@@ -689,7 +690,7 @@ public sealed class GameBoyTiledAnimationTests
                     commitLines.Add(now);
                 }
 
-                if (step.ProgramCounter == waitEntry)
+                if (cpu.AtFrameWaitEntry)
                 {
                     strip ??= StripTiles(cpu);
                     var last = cpu.Wram(tileAddress) - 1;
@@ -697,7 +698,7 @@ public sealed class GameBoyTiledAnimationTests
                     setsBehind.Add(Enumerable.Range(0, 4).FirstOrDefault(behind => strip[(last - behind) & 3] == shown, 4));
                 }
             };
-            cpu.RunUntilSourceWaitCompletions(1500);
+            cpu.RunUntilVBlankWaitCompletions(1 + 1500); // Boot, then 1500 publications.
 
             Assert.True(
                 commitLines.Count >= 100 && commitLines.Distinct().Count() >= 50,
@@ -751,12 +752,11 @@ public sealed class GameBoyTiledAnimationTests
                 directory,
                 sdkLibraryImports: [Portable2DTestLibrary.Import]);
             var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
-            var waitEntry = build.Report.CodeSymbols.Single(symbol => symbol.Name.StartsWith(GameBoySdkOperationLowerer.FrameWaitLabel, StringComparison.Ordinal)).Address;
-            var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
+            var cpu = new GameBoyTestCpu(build.Rom) { Marks = build.Report.CodeMarks, CycleAccurateLy = true, EnforceVblankVramWrites = true };
             var waitsWithEdge = 0;
             cpu.OnStep = step =>
             {
-                if (step.ProgramCounter == waitEntry && cpu.Wram(build.RamAddress("camera.PendingDiagonalColumnKind")) != 0)
+                if (cpu.AtFrameWaitEntry && cpu.Wram(build.RamAddress("camera.PendingDiagonalColumnKind")) != 0)
                 {
                     waitsWithEdge++;
                 }
@@ -766,7 +766,7 @@ public sealed class GameBoyTiledAnimationTests
             byte[]? strip = null;
             for (var wait = 1; wait <= 40; wait++)
             {
-                cpu.RunUntilSourceWaitCompletions(wait);
+                cpu.RunUntilVBlankWaitCompletions(wait + 1); // The boot waits once before the loop.
                 strip ??= StripTiles(cpu);
                 waits.Add((
                     cpu.Wram(variables["column"]),

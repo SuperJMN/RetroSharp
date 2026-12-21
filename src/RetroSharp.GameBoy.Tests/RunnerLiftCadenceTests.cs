@@ -39,7 +39,7 @@ public sealed class RunnerLiftCadenceTests
         Assert.True(Word("player.x") + 15 < Word("enemies.slots[0].x"));
         AssertSafe(cpu);
 
-        void Advance(int frames) => cpu.RunUntilSourceWaitCompletions(cpu.SourceWaitCompletions + frames);
+        void Advance(int frames) => cpu.RunUntilVBlankWaitCompletions(cpu.VBlankWaitCompletions + frames);
         int Word(string name) => cpu.Wram(Var(variables, name)) | (cpu.Wram((ushort)(Var(variables, name) + 1)) << 8);
     }
 
@@ -52,9 +52,9 @@ public sealed class RunnerLiftCadenceTests
         cpu.SetWram(Var(variables, "player.vertical.grounded"), 0);
         var audio = cpu.AudioUpdateCalls;
 
-        cpu.RunUntilSourceWaitCompletions(cpu.SourceWaitCompletions + 3);
+        cpu.RunUntilVBlankWaitCompletions(cpu.VBlankWaitCompletions + 3);
         Assert.NotEqual(0, cpu.Wram(Var(variables, "frame.respawn.phase")));
-        cpu.RunUntilSourceWaitCompletions(cpu.SourceWaitCompletions + 220);
+        cpu.RunUntilVBlankWaitCompletions(cpu.VBlankWaitCompletions + 220);
 
         Assert.Equal(0, cpu.Wram(Var(variables, "frame.respawn.phase")));
         Assert.Equal(386, Word("player.x"));
@@ -89,14 +89,15 @@ public sealed class RunnerLiftCadenceTests
         var cpu = new GameBoyTestCpu(build.Rom)
         {
             AudioUpdateAddress = build.AudioUpdateAddress(),
+            Marks = build.Report.CodeMarks,
             CycleAccurateLy = true,
             EnforceVblankVramWrites = true,
             EnforceProgramBankCoherence = true,
         };
-        cpu.RunUntilSourceWaitCompletions(3);
+        cpu.RunUntilVBlankWaitCompletions(3);
         SetWord(cpu, variables, "enemies.slots[0].x", firstX);
         SetWord(cpu, variables, "enemies.slots[1].x", secondX);
-        cpu.RunUntilSourceWaitCompletions(200);
+        cpu.RunUntilVBlankWaitCompletions(200);
         Assert.Equal(0, cpu.Wram(Var(variables, "frame.respawn.phase")));
         var playerY = Var(variables, "player.vertical.y");
         Assert.Equal(177, cpu.Wram(playerY) | cpu.Wram((ushort)(playerY + 1)) << 8);

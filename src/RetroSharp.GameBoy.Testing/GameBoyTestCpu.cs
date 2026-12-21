@@ -61,7 +61,6 @@ public sealed class GameBoyTestCpu
     private readonly List<GameBoyProgramBankIncoherence> programBankIncoherences = [];
     private readonly List<long> audioUpdateCycles = [];
     private readonly List<AudioUpdateTrace> audioUpdateTrace = [];
-    private readonly List<long> sourceWaitCycles = [];
     private readonly List<WramWordWrite> wramWordWrites = [];
     private readonly List<WramByteWrite> wramByteWrites = [];
     private readonly Queue<FarReadInjection> farReadInjections = [];
@@ -73,13 +72,13 @@ public sealed class GameBoyTestCpu
     private long instructions;
     private long cycles;
 
-    // The frame waits (#4665): the marked points of the program, the last LY read of the current run of a frame wait's
-    // polls, the main-line instructions run since its last poll, and the cycle and count of the frame waits ended.
-    private HashSet<(ushort Address, int? Bank)>? framePolls;
+    private HashSet<(ushort Address, int? Bank)> frameEntries = [];
+    private HashSet<(ushort Address, int? Bank)> frameEnds = [];
+    private HashSet<(ushort Address, int? Bank)> framePolls = [];
+    private HashSet<(ushort Address, int? Bank)> vblankPolls = [];
+    private HashSet<(ushort Address, int? Bank)> commitProbes = [];
     private HashSet<(ushort Address, int? Bank)> commitEntries = [];
-    private byte? runPoll;
-    private int sincePoll;
-    private long lastWaitEnd;
+    private bool publishing;
     private long frameWaits;
     private long? oamDmaEndCycle;
 
@@ -124,55 +123,47 @@ public sealed class GameBoyTestCpu
     public IReadOnlyList<AudioUpdateTrace> AudioUpdateTrace => audioUpdateTrace;
     public long Cycles => cycles;
 
-    /// <summary>The kind of the build report's mark on each LY read of a frame wait.</summary>
+    public const string FrameWaitEntryMark = GameBoyRomBuilder.FrameWaitEntryMark;
+    public const string FrameWaitEndMark = GameBoyRomBuilder.FrameWaitEndMark;
     public const string FrameWaitPollMark = GameBoyRomBuilder.FrameWaitPollMark;
-
-    /// <summary>The kind of the build report's mark where a packed commit enters the vertical blank it found, without polling LY.</summary>
+    public const string FrameVBlankPollMark = GameBoyRomBuilder.FrameVBlankPollMark;
+    public const string CommitProbeMark = GameBoyRomBuilder.CommitProbeMark;
     public const string CommitAdmittedMark = GameBoyRomBuilder.CommitAdmittedMark;
 
-    // A run of a frame wait's polls: marked LY reads at most this many main-line instructions apart.
-    private const int MaximumPollGap = 3;
-
-    /// <summary>
-    /// The build report's marks of the program (<see cref="GameBoyRomBuildReport.CodeMarks"/>, or the <c>marks</c> of the
-    /// report the CLI writes, <see cref="BuildReportProjection.ReadMarks"/>): where its frame waits read LY and where a
-    /// packed commit enters a vertical blank. A mark names an address and, in the switchable window, the bank there; one
-    /// without a bank names its address in any bank, as a cartridge without banks reports its second window. The machine
-    /// knows its frame waits only from them (<see cref="VBlankWaitCompletions"/>).
-    /// </summary>
+    /// <summary>The build report's marks of the program (<see cref="GameBoyRomBuildReport.CodeMarks"/>).</summary>
     public IReadOnlyList<BuildReportMark>? Marks
     {
         get;
         init
         {
             field = value;
-            framePolls = value?.Where(mark => mark.Kind == FrameWaitPollMark).Select(mark => (mark.Address, mark.Bank)).ToHashSet();
-            commitEntries = value?.Where(mark => mark.Kind == CommitAdmittedMark).Select(mark => (mark.Address, mark.Bank)).ToHashSet() ?? [];
+            HashSet<(ushort, int?)> Points(string kind) =>
+                value?.Where(mark => mark.Kind == kind).Select(mark => (mark.Address, mark.Bank)).ToHashSet() ?? [];
+            frameEntries = Points(FrameWaitEntryMark);
+            frameEnds = Points(FrameWaitEndMark);
+            framePolls = Points(FrameWaitPollMark);
+            vblankPolls = Points(FrameVBlankPollMark);
+            commitProbes = Points(CommitProbeMark);
+            commitEntries = Points(CommitAdmittedMark);
         }
     }
 
+    /// <summary>True at the source wait's entry, before preparation or publication.</summary>
+    public bool AtFrameWaitEntry => interruptDepth == 0 && MarkedAt(frameEntries, pc);
+
     /// <summary>
-    /// The frame waits the program has ended, where the frame budget tool ends its steps. A run of a frame wait's polls
-    /// is the LY reads the <see cref="Marks"/> name, at most three main-line instructions apart (an interrupt handler's
-    /// instructions do not count); a wait ends on the read of line 144 or later after a read of an earlier line in its run,
-    /// which ends the run. A packed commit's entry into a vertical blank also ends one, when its frame (from power-on,
-    /// starting at line 0) is later than the frame the last wait ended in. Any other LY read, such as a step's wait out of
-    /// a vertical blank, is the program's work; no mark names an instruction of an interrupt handler. It throws for a
-    /// machine given no marks.
+    /// Frame waits completed, including the boot wait. Both paths through a frame wait reach its end
+    /// after publication. A branch around the wait while the display is held never publishes.
     /// </summary>
-    public long VBlankWaitCompletions => framePolls is null
+    public long VBlankWaitCompletions => Marks is null
         ? throw new InvalidOperationException(
             "The machine knows a program's frame waits only from its build report's marks: give it the build's marks (Marks).")
         : frameWaits;
 
-    /// <summary>The LY reads the <see cref="Marks"/> name as a frame wait's polls.</summary>
-    public long FrameWaitPolls { get; private set; }
+    /// <summary>What the last instruction did at a marked wait, for measuring its idle time before publication.</summary>
+    public enum FrameSignal { None, Poll, Ready, Admitted }
 
-    /// <summary>The runs of a frame wait's polls begun: the polls that start one (<see cref="VBlankWaitCompletions"/>).</summary>
-    public long FrameWaitRuns { get; private set; }
-
-    /// <summary>Whether the instruction about to run belongs to an interrupt handler: one was entered and has not returned with RETI.</summary>
-    public bool InInterruptHandler => interruptDepth > 0;
+    public FrameSignal LastFrameSignal { get; private set; }
 
     /// <summary>Called before each instruction with its address, the cycle it starts on and the visible ROM bank.</summary>
     public Action<GameBoyCpuStep>? OnStep { get; set; }
@@ -193,10 +184,6 @@ public sealed class GameBoyTestCpu
 
     /// <summary>The lowest the stack pointer has been: the deepest the stack has grown.</summary>
     public ushort LowestStackPointer { get; private set; } = GameBoyRuntimeMemoryLayout.InitialStackPointer;
-
-    public long SourceWaitCompletions { get; private set; }
-
-    public IReadOnlyList<long> SourceWaitCycles => sourceWaitCycles;
 
     public HashSet<ushort> TracedWramWords { get; } = [];
 
@@ -617,15 +604,15 @@ public sealed class GameBoyTestCpu
         }
     }
 
-    public void RunUntilSourceWaitCompletions(long expected, long maxInstructions = 50_000_000)
+    public void RunUntilVBlankWaitCompletions(long expected, long maxInstructions = 50_000_000)
     {
         var startInstructions = instructions;
-        while (SourceWaitCompletions < expected)
+        while (VBlankWaitCompletions < expected)
         {
             if (instructions - startInstructions >= maxInstructions)
             {
                 throw new InvalidOperationException(
-                    $"CPU executed {instructions - startInstructions} instructions but observed {SourceWaitCompletions} source waits instead of {expected}.");
+                    $"CPU executed {instructions - startInstructions} instructions but observed {VBlankWaitCompletions} frame waits instead of {expected}.");
             }
 
             Step();
@@ -864,54 +851,21 @@ public sealed class GameBoyTestCpu
     private byte ReadLy()
     {
         var ly = Ly;
-        if (framePolls is not null && MarkedAt(framePolls, instructionPc))
+        if (Marks is not null && interruptDepth == 0 && !publishing)
         {
-            Poll(ly);
+            if (MarkedAt(vblankPolls, instructionPc))
+            {
+                publishing = ly >= 144;
+                LastFrameSignal = publishing ? FrameSignal.Ready : FrameSignal.Poll;
+            }
+            else if (MarkedAt(framePolls, instructionPc) || (ly < 144 && MarkedAt(commitProbes, instructionPc)))
+            {
+                // In VBlank, deciding whether the transfer fits is work even when admission fails.
+                LastFrameSignal = FrameSignal.Poll;
+            }
         }
 
         return ly;
-    }
-
-    // A frame wait's poll read LY: sincePoll counts this instruction too.
-    private void Poll(byte ly)
-    {
-        FrameWaitPolls++;
-        if (sincePoll - 1 > MaximumPollGap)
-        {
-            runPoll = null;
-        }
-
-        sincePoll = 0;
-        if (runPoll is null)
-        {
-            FrameWaitRuns++;
-        }
-
-        if (runPoll is < 144 && ly >= 144)
-        {
-            EndFrameWait(cycles);
-            return;
-        }
-
-        runPoll = ly;
-    }
-
-    // A main-line instruction starts: one at a packed commit's entry into a vertical blank ends a frame wait when its frame
-    // is later than the last wait's.
-    private void StartMainLineInstruction()
-    {
-        sincePoll++;
-        if (MarkedAt(commitEntries, pc) && cycles / DmgCyclesPerFrame > lastWaitEnd / DmgCyclesPerFrame)
-        {
-            EndFrameWait(cycles);
-        }
-    }
-
-    private void EndFrameWait(long cycle)
-    {
-        frameWaits++;
-        lastWaitEnd = cycle;
-        runPoll = null;
     }
 
     // Whether a mark names the instruction at an address, with the bank the switchable window holds.
@@ -1142,9 +1096,11 @@ public sealed class GameBoyTestCpu
         StartLines();
         ServeInterrupt();
         OnStep?.Invoke(new GameBoyCpuStep(pc, cycles, (byte)romBank));
-        if (framePolls is not null && interruptDepth == 0)
+        LastFrameSignal = FrameSignal.None;
+        if (Marks is not null && interruptDepth == 0 && !publishing && MarkedAt(commitEntries, pc))
         {
-            StartMainLineInstruction();
+            LastFrameSignal = FrameSignal.Admitted;
+            publishing = true;
         }
 
         instructions++;
@@ -1154,10 +1110,6 @@ public sealed class GameBoyTestCpu
         switch (opcode)
         {
             case 0x00: break;                                   // NOP
-            case 0x40:                                        // LD B,B; compiler source-tick marker
-                SourceWaitCompletions++;
-                sourceWaitCycles.Add(cycles);
-                break;
             case 0xF3: interruptsEnabled = false; break;        // DI
             case 0xFB: interruptsEnabled = true; break;         // EI
             case 0xD9: pc = PopWord(); interruptsEnabled = true; interruptDepth = Math.Max(0, interruptDepth - 1); break; // RETI
@@ -1348,6 +1300,13 @@ public sealed class GameBoyTestCpu
                 break;
             default:
                 throw new GameBoyFaultException($"Unsupported SM83 opcode 0x{opcode:X2} at 0x{(ushort)(pc - 1):X4}.");
+        }
+
+        // Count on arrival, before any job or the first instruction of the next step can run.
+        if (publishing && interruptDepth == 0 && MarkedAt(frameEnds, pc))
+        {
+            frameWaits++;
+            publishing = false;
         }
     }
 
