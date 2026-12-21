@@ -860,6 +860,7 @@ internal static class GameBoyRomBuilder
         EmitClearRam(builder, GameBoyRuntimeMemoryLayout.ClearedWramEnd(storagePlan, ramAllocator.StorageEndExclusive));
 
         EmitWaitVBlank(builder, "startup_wait_vblank", frameBoundary: true);
+        GameBoySdkOperationLowerer.MarkFrameWaitEnd(builder);
 
         builder.Emit(0xAF);                         // XOR A
         builder.StoreHighRamA(0x40); // LDH ($40),A
@@ -1216,29 +1217,16 @@ internal static class GameBoyRomBuilder
         GameBoyMbc1Banking.EmitSelectBankFromA(builder);
     }
 
-    // A source wait starts before preparation and completes after publication. The budget tool also
-    // needs the shorter idle interval: from the first marked poll through the read that sees VBlank.
-    internal const string FrameWaitEntryMark = "frame-wait-entry";
-    internal const string FrameWaitEndMark = "frame-wait-end";
+    // The budget tool needs the idle interval before publication, from the first marked poll
+    // through the read that sees VBlank.
     internal const string FrameWaitPollMark = "frame-wait-poll";
     internal const string FrameVBlankPollMark = "frame-vblank-poll";
-
-    internal static void MarkHere(GbBuilder builder, string kind)
-    {
-        var label = builder.CreateLabel("frame_wait_boundary");
-        builder.Mark(kind, label);
-        builder.Label(label);
-    }
 
     // Only the boot and camera waits that stand in for a frame wait are boundaries.
     internal static void EmitWaitVBlank(GbBuilder builder, string label, bool frameBoundary)
     {
         EmitWaitForPicture(builder, label, frameBoundary);
         EmitWaitForVBlankStart(builder, label, frameBoundary);
-        if (frameBoundary)
-        {
-            MarkHere(builder, FrameWaitEndMark);
-        }
     }
 
     internal static void EmitWaitForPicture(GbBuilder builder, string label, bool frameBoundary)
@@ -1423,16 +1411,7 @@ internal static class GameBoyRomBuilder
         builder.JumpAbsolute(0xDA, waitForVBlank);  // JP C,waitForVBlank
 
         builder.Label(entered);
-        if (publish is null)
-        {
-            // A standalone camera application has no enclosing frame wait to return to.
-            MarkHere(builder, FrameWaitEndMark);
-        }
-        else
-        {
-            publish();
-        }
-
+        publish?.Invoke();
         builder.Label(safe);
     }
 

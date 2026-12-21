@@ -233,7 +233,7 @@ class PluginTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.directory.cleanup()
 
-    def sides(self, changed: tuple[str, ...] = ()) -> frame_budget.Measurement:
+    def sides(self, changed: tuple[str, ...] = (), *, broken_meter: Path | None = None) -> frame_budget.Measurement:
         """Builds both sides, the working tree changing the `changed` paths since the base."""
         def compile_rom(repo, cli, out, build, options, plugin_manifests=None):
             self.manifests.append(plugin_manifests)
@@ -252,6 +252,8 @@ class PluginTests(unittest.TestCase):
             yield self.base
 
         def build_tool(checkout, *args):
+            if checkout == broken_meter:
+                return None
             tool = checkout / "measure.py"
             tool.write_text("from pathlib import Path\nprint(Path(__file__).parent.name)\n")
             return [sys.executable, str(tool)]
@@ -276,6 +278,13 @@ class PluginTests(unittest.TestCase):
         self.assertIsNone(measurement.base.error)
         self.assertEqual("repo\n", measurement.head.report.read_text())
         self.assertEqual("base\n", measurement.base.report.read_text())
+
+    def test_a_base_meter_that_does_not_build_leaves_the_working_tree_measurement(self) -> None:
+        measurement = self.sides(broken_meter=self.base)
+
+        self.assertIn("frame budget tool", measurement.base.error)
+        self.assertIsNone(measurement.base.report)
+        self.assertEqual("repo\n", measurement.head.report.read_text())
 
     def test_each_side_compiles_the_sample_with_its_own_build_of_the_plugin(self) -> None:
         measurement = self.sides()

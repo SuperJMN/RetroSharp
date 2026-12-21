@@ -78,6 +78,7 @@ public sealed class GameBoyTestCpu
     private HashSet<(ushort Address, int? Bank)> vblankPolls = [];
     private HashSet<(ushort Address, int? Bank)> commitProbes = [];
     private HashSet<(ushort Address, int? Bank)> commitEntries = [];
+    private bool enteredFrameWait;
     private bool publishing;
     private long frameWaits;
     private long? oamDmaEndCycle;
@@ -123,8 +124,8 @@ public sealed class GameBoyTestCpu
     public IReadOnlyList<AudioUpdateTrace> AudioUpdateTrace => audioUpdateTrace;
     public long Cycles => cycles;
 
-    public const string FrameWaitEntryMark = GameBoyRomBuilder.FrameWaitEntryMark;
-    public const string FrameWaitEndMark = GameBoyRomBuilder.FrameWaitEndMark;
+    public const string FrameWaitEntryMark = GameBoySdkOperationLowerer.FrameWaitEntryMark;
+    public const string FrameWaitEndMark = GameBoySdkOperationLowerer.FrameWaitEndMark;
     public const string FrameWaitPollMark = GameBoyRomBuilder.FrameWaitPollMark;
     public const string FrameVBlankPollMark = GameBoyRomBuilder.FrameVBlankPollMark;
     public const string CommitProbeMark = GameBoyRomBuilder.CommitProbeMark;
@@ -149,7 +150,7 @@ public sealed class GameBoyTestCpu
     }
 
     /// <summary>True at the source wait's entry, before preparation or publication.</summary>
-    public bool AtFrameWaitEntry => interruptDepth == 0 && MarkedAt(frameEntries, pc);
+    public bool AtFrameWaitEntry => !enteredFrameWait && interruptDepth == 0 && MarkedAt(frameEntries, pc);
 
     /// <summary>
     /// Frame waits completed, including the boot wait. Both paths through a frame wait reach its end
@@ -1096,6 +1097,12 @@ public sealed class GameBoyTestCpu
         StartLines();
         ServeInterrupt();
         OnStep?.Invoke(new GameBoyCpuStep(pc, cycles, (byte)romBank));
+        // With no preparation, the entry also labels the picture loop. Only the first visit enters.
+        if (Marks is not null && AtFrameWaitEntry)
+        {
+            enteredFrameWait = true;
+        }
+
         LastFrameSignal = FrameSignal.None;
         if (Marks is not null && interruptDepth == 0 && !publishing && MarkedAt(commitEntries, pc))
         {
@@ -1306,6 +1313,7 @@ public sealed class GameBoyTestCpu
         if (publishing && interruptDepth == 0 && MarkedAt(frameEnds, pc))
         {
             frameWaits++;
+            enteredFrameWait = false;
             publishing = false;
         }
     }

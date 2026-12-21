@@ -347,6 +347,25 @@ public sealed class GameBoyCameraCommitVBlankTests
             cpu.Wram(build.RamAddress("camera.PendingDiagonalColumnKind")) == 0 && cpu.Wram(build.RamAddress("camera.PendingDiagonalRowKind")) == 0;
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void When_camera_apply_is_the_frame_wait_it_completes_after_the_scroll_and_edges_are_visible(bool packed)
+    {
+        const string move = "Camera.SetPosition(cameraX, 0);";
+        var build = packed ? CompilePackedWalk(move, 18) : Compile("cameraX += 8; " + move, 32, waitsFrames: false);
+        var cpu = new GameBoyTestCpu(build.Rom) { Marks = build.Report.CodeMarks, CycleAccurateLy = true };
+        cpu.RunUntilVBlankWaitCompletions(1); // boot
+        for (var frame = 1; frame <= 8; frame++)
+        {
+            cpu.RunUntilVBlankWaitCompletions(frame + 1);
+            Assert.Equal(8 * frame, cpu.IoRegister(0xFF43));
+            var writes = cpu.VramWrites.Count;
+            cpu.RunUntilLy(0);
+            Assert.Equal(writes, cpu.VramWrites.Count);
+        }
+    }
+
     // The packed camera walks a Tiled world 312 columns wide a tile a frame, so every Apply
     // commits an edge. Each time its commit reads LY to enter the vertical blank, the test makes that
     // read fall on the last cycle of a line, from the frame wait's line to past the window in which a

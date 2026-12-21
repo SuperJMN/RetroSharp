@@ -5,6 +5,19 @@ using RetroSharp.Z80Family;
 
 internal sealed partial class GameBoySdkOperationLowerer
 {
+    internal const string FrameWaitEntryMark = "frame-wait-entry";
+    internal const string FrameWaitEndMark = "frame-wait-end";
+
+    internal static void MarkFrameWaitEnd(GbBuilder builder, string? published = null) =>
+        MarkBoundary(builder, FrameWaitEndMark, published);
+
+    private static void MarkBoundary(GbBuilder builder, string kind, string? label = null)
+    {
+        label ??= builder.CreateLabel("frame_wait_boundary");
+        builder.Mark(kind, label);
+        builder.Label(label);
+    }
+
     /// <summary>Library-neutral VBlank hook supplied by machine extensions.</summary>
     internal Action? OnVBlankWork { get; set; }
 
@@ -67,7 +80,7 @@ internal sealed partial class GameBoySdkOperationLowerer
 
     private void EmitWaitFrameBody()
     {
-        GameBoyRomBuilder.MarkHere(builder, GameBoyRomBuilder.FrameWaitEntryMark);
+        MarkBoundary(builder, FrameWaitEntryMark);
         OnFrameWaitPreparation?.Invoke();
         var wait = builder.CreateLabel("wait_vblank");
         // With transfer preparation between the loops, the picture check and preparation are work.
@@ -77,8 +90,7 @@ internal sealed partial class GameBoySdkOperationLowerer
         framePlan.PendingTransfer?.Invoke(Context, published);
         GameBoyRomBuilder.EmitWaitForVBlankStart(builder, wait, frameBoundary: true);
         EmitFrameWaitPublication();
-        builder.Mark(GameBoyRomBuilder.FrameWaitEndMark, published);
-        builder.Label(published);
+        MarkFrameWaitEnd(builder, published);
 
         framePlan.AfterPublication?.Invoke(Context);
         EmitVBlankJobs();
@@ -107,6 +119,13 @@ internal sealed partial class GameBoySdkOperationLowerer
     // Shared by the wait and any transfer that enters its own blank. Each drain admits itself from LY (ADR 0017).
     internal void EmitVBlankJobs()
     {
+        // With no explicit waits the transfer itself owns the boundary. All its publication
+        // paths rejoin here, including one that entered an already open vertical blank.
+        if (!framePlan.WaitsForFrames)
+        {
+            MarkFrameWaitEnd(builder);
+        }
+
         if (framePlan.PublishesPalette)
         {
             GameBoyPaletteWrites.EmitJobCall(builder);

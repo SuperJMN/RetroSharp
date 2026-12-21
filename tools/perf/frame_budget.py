@@ -205,45 +205,43 @@ def stdout_to_stderr() -> Iterator[None]:
         os.close(saved)
 
 
-def build_and_measure(
-    repo: Path,
-    head_cli: list[str],
-    work: Path,
-    builds: list[build_all.RomBuild],
-    measurements: list[Measurement],
-    merge_base: str | None,
-    args: argparse.Namespace,
-) -> list[str] | None:
+def build_and_measure(repo: Path, head_cli: list[str], work: Path, builds: list[build_all.RomBuild],
+                      measurements: list[Measurement], merge_base: str | None, args: argparse.Namespace) -> list[str] | None:
     """Keep the base checkout alive until its meter has read its compiler's marks."""
-    head_plugins = build_all.build_plugins(repo, builds)
-    if head_plugins is None:
-        return None
-    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-        heads = list(pool.map(lambda build: compile_side(repo, head_cli, work / "head", build, None, head_plugins), builds))
-    for measurement, head in zip(measurements, heads):
-        measurement.head = head
-
     def meter(checkout: Path) -> list[str] | None:
         return build_all.build_assembly(checkout, TOOL_PROJECT, "RetroSharp.FrameBudget", "The frame budget tool")
 
-    tool = meter(repo)
-    if tool is None:
+    plugins = build_all.build_plugins(repo, builds)
+    if plugins is None or (tool := meter(repo)) is None:
         return None
-    with contextlib.ExitStack() as stack:
+    with contextlib.ExitStack() as stack, ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        heads = pool.map(lambda build: compile_side(repo, head_cli, work / "head", build, None, plugins), builds)
+        for measurement, head in zip(measurements, heads):
+            measurement.head = head
         sides = [(tool, m, m.head) for m in measurements]
         if merge_base is not None:
             print("Building the merge base.", file=sys.stderr, flush=True)
             checkout = stack.enter_context(build_all.detached_checkout(repo, merge_base))
-            compile_base(repo, checkout, merge_base, work / "base", builds, measurements, args.jobs)
-            base_tool = meter(checkout)
+            cli = build_all.build_cli(checkout)
+            base_builds = [in_checkout(build, checkout, repo) for build in builds]
+            base_plugins = build_all.build_plugins(checkout, base_builds) if cli is not None else None
+            base_tool = meter(checkout) if base_plugins is not None else None
             if base_tool is None:
-                return None
-            sides.extend((base_tool, m, m.base) for m in measurements if m.base is not None)
+                for m in measurements:
+                    m.base = Side(error="the base compiler, SDK plugins or frame budget tool did not build")
+            else:
+                changed = set(suite.changed_paths(repo, merge_base))
+                bases = pool.map(lambda build, m: compile_base_side(
+                    checkout, cli, work / "base", build, repo, base_plugins, m.head.inputs, changed), base_builds, measurements)
+                for m, base in zip(measurements, bases):
+                    m.base = base
+                    sides.append((base_tool, m, base))
 
-        with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-            list(pool.map(lambda item: measure(
-                item[0], item[1].target, item[2],
-                tool_options(item[1].script, args.profile, args.profile_steps, args.no_input_check)), sides))
+        def run(item: tuple[list[str], Measurement, Side]) -> None:
+            command, m, side = item
+            measure(command, m.target, side, tool_options(m.script, args.profile, args.profile_steps, args.no_input_check))
+
+        list(pool.map(run, sides))
     return tool
 
 
@@ -314,34 +312,6 @@ def compile_side(
     side.runtime_abi = build.runtime_abi(out) if build.runtime_abi(out).exists() else None
     side.inputs = build.inputs(out) if build.inputs(out).exists() else None
     return side
-
-
-def compile_base(
-    repo: Path,
-    checkout: Path,
-    commit: str,
-    out: Path,
-    builds: list[build_all.RomBuild],
-    measurements: list[Measurement],
-    jobs: int,
-) -> None:
-    """Builds every ROM with the base compiler, from the working tree's game source when the working tree does not
-    change the game and it compiles."""
-    cli = build_all.build_cli(checkout)
-    # The game's SDK libraries and plugins as the base has them.
-    builds = [in_checkout(build, checkout, repo) for build in builds]
-    plugins = build_all.build_plugins(checkout, builds) if cli is not None else None
-    if cli is None or plugins is None:
-        # The working tree's numbers still stand on their own.
-        bases = [Side(error="the base compiler or its SDK plugins do not build") for _ in builds]
-    else:
-        changed = set(suite.changed_paths(repo, commit))
-        with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-            bases = list(pool.map(
-                lambda pair: compile_base_side(checkout, cli, out, pair[0], repo, plugins, pair[1].head.inputs, changed),
-                zip(builds, measurements)))
-    for measurement, base in zip(measurements, bases):
-        measurement.base = base
 
 
 def compile_base_side(
