@@ -127,6 +127,16 @@ public sealed class MasterSystemRuntimeArithmeticTests : RuntimeArithmeticTests
     protected override int?[] WordDivideLoop => [0xF5, 0xCB, 0x23, 0xCB, 0x12, 0xCB, 0x15, 0xCB, 0x14];
 }
 
+public sealed class MasterSystemRuntimeIndexedArrayTests : RuntimeIndexedArrayTests
+{
+    internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
+}
+
+public sealed class GameGearRuntimeIndexedArrayTests : RuntimeIndexedArrayTests
+{
+    internal override ITargetUnderTest Target => MasterSystemUnderTest.GameGear;
+}
+
 public sealed class MasterSystemRuntimeIndexedFieldTests : RuntimeIndexedFieldTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;

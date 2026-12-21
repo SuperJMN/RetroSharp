@@ -5,7 +5,7 @@ namespace RetroSharp.Z80Family;
 
 /// <summary>
 /// An address HL may hold: the byte of the array whose element 0 has it at <see cref="FieldBase"/>
-/// that the byte at <see cref="IndexAddress"/> selects, <c>FieldBase + (index * Stride) mod 256</c>,
+/// that the byte at <see cref="IndexAddress"/> selects, <c>FieldBase + index * Stride</c>,
 /// as the language core computes it. Another field of the same element, or the same field of
 /// another array with the same stride and index, is a fixed distance from it.
 /// </summary>

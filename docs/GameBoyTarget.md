@@ -119,9 +119,11 @@ cycle totals, and historical cadence measurements are diagnostics kept under
 
 The Game Boy shares the Z80-family language core with the Master System
 (`MasterSystemTarget.md`, Array Element Access): an element selected at run
-time is reached through HL, `LD A,(nn)`, the multiply, `LD HL,nn`, `LD E,A`,
-`LD D,0` and `ADD HL,DE`, 48 cycles and 10 bytes before the multiply (`LD B,A`
-and one `ADD A,A` or `ADD A,B` per step, 4 cycles and a byte each). Since
+time is reached through HL. For byte elements, `LD A,(nn)`, `LD HL,nn`, `LD E,A`,
+`LD D,0` and `ADD HL,DE` cost 48 cycles and 10 bytes. Two-byte elements take a
+second `ADD HL,DE` (8 cycles and 1 byte) to keep all nine bits of the offset.
+Larger elements multiply the index in A first with `LD B,A` and one
+`ADD A,A` or `ADD A,B` per step, 4 cycles and a byte each. Since
 #1272 the core follows the element address HL holds here too, so a later
 access through the same index moves HL instead: nothing for the same byte,
 `INC HL` or `DEC HL`, 8 cycles and a byte each, up to three bytes away, and

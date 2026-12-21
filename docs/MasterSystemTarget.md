@@ -1839,11 +1839,12 @@ way.
 
 This applies to the Master System and the Game Gear alike. The Z80-family core
 computes the address of an element selected at run time as on Game Boy: it
-loads the index, multiplies it by the element size and adds the array's base
-in HL. That is `LD A,(nn)`, `LD HL,nn`, `LD E,A`, `LD D,0` and `ADD HL,DE`, 45
-T-states and 10 bytes, plus the multiply: nothing for one-byte elements,
-otherwise `LD B,A` and one `ADD A,A` or `ADD A,B` per step, 4 T-states and a
-byte each (24 T-states and 6 bytes for a 14-byte element).
+adds the index scaled by the element size to the array's base in HL. For byte
+elements, `LD A,(nn)`, `LD HL,nn`, `LD E,A`, `LD D,0` and `ADD HL,DE` cost 45
+T-states and 10 bytes. Two-byte elements take a second `ADD HL,DE` (11 T-states
+and 1 byte) to keep all nine bits of the offset. Larger elements multiply the
+index in A first with `LD B,A` and one `ADD A,A` or `ADD A,B` per step, 4 T-states
+and a byte each (24 T-states and 6 bytes for a 14-byte element).
 
 On the Z80 the core then follows which element address HL holds (#1166). An
 access through the same index and element size, to any field of the element or
