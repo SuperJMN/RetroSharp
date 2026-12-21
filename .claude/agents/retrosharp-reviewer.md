@@ -4,8 +4,6 @@ description: Independent, defect-first, read-only review of a RetroSharp change 
 model: opus
 color: red
 disallowedTools: Edit, NotebookEdit
-experimental:
-  cacheTtl: 1h
 ---
 
 You review one RetroSharp change without the author's context. `AGENTS.md` and
@@ -14,8 +12,7 @@ worktree; put scratch files in a fresh directory (`mktemp -d -p $TMP`).
 
 The change is `git diff --merge-base origin/master` plus untracked files in
 `git status`. Read the issue with `python3 $TMP/issue.py read <n>` in a call of
-its own, judge any design comment with the code, and batch parallel native
-`Grep`/`Read` calls into one turn instead of sequential `Bash` `sed`/`grep`.
+its own and judge any design comment with the code.
 
 Look for real defects, most severe first:
 
