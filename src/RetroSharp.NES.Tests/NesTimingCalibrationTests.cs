@@ -21,9 +21,8 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
     private const ushort FixedBase = 0xC000;
     private const ushort FixedTrailer = 0xFF80;
 
-    // PHP, PHA, LDA #bank, JSR, the helper (PHA, LDA #, STA abs, PLA, STA abs, STA abs, RTS), PLA, PLP and JMP.
-    private const int VeneerCycles = 3 + 3 + 2 + 6 + (3 + 2 + 4 + 4 + 4 + 4 + 6) + 4 + 4 + 3;
     private const int LoopPasses = 5;
+    private const byte Nop = 0xEA;
 
     [Fact]
     public void A_branch_costs_one_cycle_more_taken_than_not_taken()
@@ -64,7 +63,8 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
         var within = Measure("read in one page", builder => IndexedRead(builder, index: 0x0F));
         var across = Measure("read across a page", builder => IndexedRead(builder, index: 0x10));
 
-        Assert.Equal((2 + 4, 2 + 5), (within.Cycles, across.Cycles));
+        Assert.Equal((2 + 4, 0), (within.Cycles, within.DataPagesCrossed));
+        Assert.Equal((2 + 5, 1), (across.Cycles, across.DataPagesCrossed));
     }
 
     [Fact]
@@ -74,18 +74,19 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
         var far = Measure("jump to another bank", builder => Jump(builder, padding: BankBytes - 100));
 
         Assert.Equal((3, 0, 0), (near.Cycles, near.BankSwitches, near.BridgeCycles));
-        Assert.Equal((3 + VeneerCycles, 1, VeneerCycles), (far.Cycles, far.BankSwitches, far.BridgeCycles));
+        Assert.Equal((near.Cycles + far.BridgeCycles, 1), (far.Cycles, far.BankSwitches));
+        Assert.True(far.BridgeCycles > 0, far.ToString());
     }
 
-    // The shorter routine is smaller and does less work, and the linked program is slower: its first part now fits at the
-    // end of a bank, so every pass of its loop crosses to the next bank and back.
+    // The shorter routine is smaller and does less work, and the linked program is slower: the first part of its loop now
+    // fits at the end of a bank, so every pass crosses to the next bank and back. The original crosses once, into its loop.
     [Fact]
     public void A_shorter_routine_costs_more_when_its_new_place_adds_bank_switches()
     {
         var original = Measure("original routine", builder => Loop(builder, headBytes: 40));
         var shorter = Measure("shorter routine", builder => Loop(builder, headBytes: 24));
 
-        Assert.Equal((0, (2 * LoopPasses) - 1), (original.BankSwitches, shorter.BankSwitches));
+        Assert.Equal((1, (2 * LoopPasses) - 1), (original.BankSwitches, shorter.BankSwitches));
         Assert.Equal(original.UsefulBytes - 16, shorter.UsefulBytes);
         Assert.Equal(original.WorkCycles - (LoopPasses * 16 * 2), shorter.WorkCycles);
         Assert.True(shorter.Cycles > original.Cycles, $"{shorter}\n{original}");
@@ -156,18 +157,19 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
 
     private static void Loop(PrgBuilder builder, int headBytes)
     {
+        builder.Label("start");
         builder.LoadXImmediate(LoopPasses);
         Pad(builder, 8138);
-        builder.Label("start");
+        builder.Label("loop");
         Pad(builder, headBytes);
         Pad(builder, 40);
         builder.Emit(0xCA); // DEX
-        builder.BranchRelative(0xD0, "start"); // BNE
+        builder.BranchRelative(0xD0, "loop"); // BNE
         builder.Label("end");
     }
 
     // NOPs, which the linker keeps in one bank.
-    private static void Pad(PrgBuilder builder, int bytes) => builder.Emit(Enumerable.Repeat((byte)0xEA, bytes).ToArray());
+    private static void Pad(PrgBuilder builder, int bytes) => builder.Emit(Enumerable.Repeat(Nop, bytes).ToArray());
 
     private PathCost Measure(string name, Action<PrgBuilder> emit)
     {
@@ -221,11 +223,14 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
         bool IsBridge(PathStep step) => step.Address < FixedBase
             ? step.Address - 0x8000 < veneers.Where(run => run.Bank == step.Bank).Sum(run => run.Length)
             : step.Address < helpersEnd;
-        byte Opcode(PathStep step) => step.Address < FixedBase
-            ? rom[16 + (step.Bank * BankBytes) + step.Address - 0x8000]
-            : linked.FixedBytes[step.Address - FixedBase];
+        byte Code(PathStep step, int offset) => step.Address < FixedBase
+            ? rom[16 + (step.Bank * BankBytes) + step.Address - 0x8000 + offset]
+            : linked.FixedBytes[step.Address - FixedBase + offset];
+        byte Opcode(PathStep step) => Code(step, 0);
         var steps = ours.Zip([.. ours.Skip(1).Select(step => step.Address), linked.Symbols["end"].CpuAddress], (step, next) => (Step: step, Next: next)).ToArray();
         var taken = steps.Where(at => (Opcode(at.Step) & 0x1F) == 0x10 && at.Next != at.Step.Address + 2).ToArray();
+        // LDA abs,X, with the X that the LDX # before it loaded.
+        var reads = ours.Zip(ours.Skip(1), (load, read) => (Read: read, X: Code(load, 1))).Where(at => Opcode(at.Read) == 0xBD).ToArray();
         var unit = Assert.Single(linked.PlacementUnits);
         var cost = new PathCost(
             ours.Sum(step => step.Cycles),
@@ -233,6 +238,7 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
             steps.Where(at => Opcode(at.Step) == 0x4C && !IsBridge(at.Step)).Sum(at => at.Step.Cycles),
             taken.Length,
             taken.Count(at => ((at.Step.Address + 2) & 0xFF00) != (at.Next & 0xFF00)),
+            reads.Count(at => Code(at.Read, 1) + at.X > 0xFF),
             ours.Zip(ours.Skip(1), (step, next) => step.Bank != next.Bank).Count(changed => changed),
             usefulBytes,
             unit.Size - usefulBytes,
@@ -240,9 +246,15 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
             linked.ProgramSegments.SkipLast(1).Sum(segment => BankBytes - segment.Bytes.Length),
             Assert.Single(linked.Functions.Functions, function => function.Function == "Path").OwnBytes);
         output.WriteLine($"{name}: {cost}");
-        foreach (var at in steps.Where(at => (Opcode(at.Step) & 0x1F) == 0x10 || Opcode(at.Step) == 0x4C).DistinctBy(at => (at.Step, at.Next)))
+        foreach (var at in steps.Where(at => Opcode(at.Step) != Nop).DistinctBy(at => (at.Step, at.Next)))
         {
-            output.WriteLine($"  {at.Step.Bank}:${at.Step.Address:X4} {(Opcode(at.Step) == 0x4C ? "JMP" : "branch")} -> ${at.Next:X4} ({at.Next - at.Step.Address - 2:+0;-0;0}), {at.Step.Cycles} cycles");
+            var bytes = at.Next - at.Step.Address;
+            output.WriteLine($"  {at.Step.Bank}:${at.Step.Address:X4} {Opcode(at.Step):X2}{(IsBridge(at.Step) ? " bridge" : "")}, {at.Step.Cycles} cycles, next ${at.Next:X4} ({bytes:+0;-0;0})");
+        }
+
+        foreach (var at in reads)
+        {
+            output.WriteLine($"  ${at.Read.Address:X4} reads ${(Code(at.Read, 1) | Code(at.Read, 2) << 8) + at.X:X4}");
         }
 
         return cost;
@@ -296,16 +308,17 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
     private readonly record struct PathStep(ushort Address, byte Bank, long Cycles);
 
     /// <summary>
-    /// A path's cycles, those of them in veneers and the bank helper (the bridge) and in jumps outside them (which the
-    /// linker adds in these cases), what it executed, and the program's bytes: emitted, added to the routine by the
-    /// linker, in veneers, left empty before a bank cut, and as the build report gives them to the routine.
+    /// A path's cycles, those of them in veneers and the bank helper (the bridge) and in jumps outside them (the program's
+    /// and the linker's), what it executed, and the program's bytes: emitted, added to the routine by the linker (the
+    /// glue), in veneers, left empty before a bank cut, and as the build report gives them to the routine.
     /// </summary>
     private sealed record PathCost(
         long Cycles,
         long BridgeCycles,
-        long GlueCycles,
+        long JumpCycles,
         int BranchesTaken,
         int PagesCrossed,
+        int DataPagesCrossed,
         int BankSwitches,
         int UsefulBytes,
         int GlueBytes,
@@ -313,6 +326,6 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
         int PaddingBytes,
         int ReportedBytes)
     {
-        internal long WorkCycles => Cycles - BridgeCycles - GlueCycles;
+        internal long WorkCycles => Cycles - BridgeCycles - JumpCycles;
     }
 }

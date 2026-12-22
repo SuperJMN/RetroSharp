@@ -111,8 +111,9 @@ python3 tools/test/suite.py focus --project NES --project FrameBudget --filter N
   page, jumps to another bank, and a shorter routine that costs more because its
   loop then spans two banks. Both emulators must run the same path with the same
   cycles in every instruction, equal to the 6502's documented ones. Each case
-  prints addresses, branch reach, bank switches and the cycles of the bridge
-  between banks, and the bytes of code, linker jumps, veneers and padding apart.
+  prints its instructions but the padding `NOP`s, with address, cost and how far
+  the next one is; page crossings, bank switches and the cycles of the bridge
+  between banks; and the bytes of code, linker jumps, veneers and padding apart.
 - In `RetroSharp.FrameBudget.Tests`, frozen copies played with their script. The
   steps are aligned by the same rule for a frame wait, warm-up included, and the
   RAM must be equal at the end of every one. A step's cycles run from the end of
