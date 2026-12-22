@@ -115,27 +115,40 @@ internal sealed class StructAssignmentLowerer : SyntaxRewriter
     protected override ForSyntax RewriteFor(ForSyntax node) => InChildScope(() => base.RewriteFor(node));
 
     protected override BlockSyntax RewriteBlock(BlockSyntax node) =>
+        InChildScope(() => Statements(node.Statements) is { } statements ? node.WithStatements(statements) : node);
+
+    // The bindings an expression holds are statements as a block's are: a copy among them is expanded alike.
+    protected override BoundArgumentsExpressionSyntax RewriteBoundArgumentsExpression(BoundArgumentsExpressionSyntax node) =>
         InChildScope(() =>
         {
-            var statements = new List<StatementSyntax>();
-            var changed = false;
-            foreach (var statement in node.Statements)
-            {
-                if (statement is ExpressionStatementSyntax { Expression: AssignmentSyntax assignment }
-                    && TryExpand(assignment) is { } expanded)
-                {
-                    statements.AddRange(expanded);
-                    changed = true;
-                    continue;
-                }
+            var bindings = Statements(node.Bindings);
+            var expression = (ExpressionSyntax)Rewrite(node.Expression);
+            return bindings is null && ReferenceEquals(expression, node.Expression)
+                ? node
+                : new BoundArgumentsExpressionSyntax(bindings ?? node.Bindings, expression);
+        });
 
-                var rewritten = (StatementSyntax)Rewrite(statement);
-                changed |= !ReferenceEquals(rewritten, statement);
-                statements.Add(rewritten);
+    private List<StatementSyntax>? Statements(IReadOnlyList<StatementSyntax> written)
+    {
+        var statements = new List<StatementSyntax>();
+        var changed = false;
+        foreach (var statement in written)
+        {
+            if (statement is ExpressionStatementSyntax { Expression: AssignmentSyntax assignment }
+                && TryExpand(assignment) is { } expanded)
+            {
+                statements.AddRange(expanded);
+                changed = true;
+                continue;
             }
 
-            return changed ? node.WithStatements(statements) : node;
-        });
+            var rewritten = (StatementSyntax)Rewrite(statement);
+            changed |= !ReferenceEquals(rewritten, statement);
+            statements.Add(rewritten);
+        }
+
+        return changed ? statements : null;
+    }
 
     private T InChildScope<T>(Func<T> rewrite)
     {

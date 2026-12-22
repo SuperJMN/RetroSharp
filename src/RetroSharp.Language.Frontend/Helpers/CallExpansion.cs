@@ -164,20 +164,7 @@ internal static class CallExpansion
             return null;
 
         var callerAliases = caller is null ? null : CollectCallerAliases(caller.Block);
-        IReadOnlyDictionary<string, string>? callerAliased = null;
-        IReadOnlySet<string>? callerUnaliased = null;
-        if (caller is { Parameters.Count: > 0 }
-            && caller.Parameters.Where(p => p.IsRef || p.IsReceiver || p.ArrayLength.HasValue || !effects.IsScalar(p.Type))
-                .ToDictionary(p => p.Name, p => p.Type, StringComparer.Ordinal) is { Count: > 0 } aliased)
-        {
-            callerAliased = aliased;
-            var unaliased = new HashSet<string>(DeclaredNames.VariablesIn(caller.Block), StringComparer.Ordinal);
-            if (callerAliases is not null) unaliased.ExceptWith(callerAliases.Keys);
-            foreach (var p in caller.Parameters.Where(p => !aliased.ContainsKey(p.Name))) unaliased.Add(p.Name);
-            callerUnaliased = unaliased;
-        }
-
-        return new BindingPlan(candidates, program, usedNames!, callSiteOrdinal, callerAliased, callerUnaliased, callerAliases);
+        return new BindingPlan(candidates, program, usedNames!, callSiteOrdinal, caller, callerAliases);
     }
 
     private static (List<Candidate> Kept, List<Candidate> Sinkable, ISyntax Body) Decide(ISyntax body, BindingPlan plan)
@@ -189,7 +176,7 @@ internal static class CallExpansion
         var effectful = candidates.Where(c => c.HasEffects).ToList();
         var inPlace = effectful is [var single]
             && !single.WritesParameter
-            && candidates.All(other => ReferenceEquals(other, single) || !AccessOf(other.Argument, plan).Meets(AccessOf(single.Argument, plan)))
+            && candidates.All(other => ReferenceEquals(other, single) || !Meets(other.Argument, single.Argument, plan))
             && !candidates.Any(other => other.IsDefault && ReadCount.Mentions(other.Argument, single.Placeholder))
             && IsReadInPlace(body, single.Placeholder, single.Argument, plan) ? single : null;
 
@@ -199,13 +186,9 @@ internal static class CallExpansion
                 || (bodyWrites && !c.HasEffects && !IsConstantValue(c.Argument) && ReadsAfterChange(body, c.Placeholder, c.Argument, plan)))
                 c.KeepAtCall = true;
 
-        var keptAfter = new Access();
         for (var i = candidates.Count - 1; i >= 0; i--)
-        {
-            var access = AccessOf(candidates[i].Argument, plan);
-            if (!candidates[i].KeepAtCall && access.Meets(keptAfter)) candidates[i].KeepAtCall = true;
-            if (candidates[i].KeepAtCall) keptAfter.Add(access);
-        }
+            if (!candidates[i].KeepAtCall && candidates.Skip(i + 1).Any(after => after.KeepAtCall && Meets(candidates[i].Argument, after.Argument, plan)))
+                candidates[i].KeepAtCall = true;
 
         void Apply(Dictionary<string, ExpressionSyntax> map, IEnumerable<Candidate> targets)
         {
@@ -387,7 +370,7 @@ internal static class CallExpansion
                     if (next is not null || conditional) return false;
                     next = operand;
                 }
-                else if (!effects.WritesNothing(operand) || (next is null && AccessOf(operand, plan).Meets(AccessOf(argument, plan))))
+                else if (!effects.WritesNothing(operand) || (next is null && Meets(operand, argument, plan)))
                 {
                     return false;
                 }
@@ -405,32 +388,11 @@ internal static class CallExpansion
 
         List<IReadOnlyList<string>>? argumentPaths = null;
         List<IReadOnlyList<string>> ReadPaths() => argumentPaths ??= effects.PathsOf(argument).ReadPaths.ToList();
-        var aliased = plan.CallerAliased;
         IReadOnlySet<string>? bodyLocals = null;
         IReadOnlySet<string> BodyLocals() => bodyLocals ??= body is BlockSyntax block ? DeclaredNames.VariablesIn(block) : new HashSet<string>(StringComparer.Ordinal);
-        var unaliased = plan.CallerUnaliased;
         var aliases = plan.CallerAliases;
-        var program = plan.Program;
-
-        // A root the access names with no path of its own, as the target of a caller's alias, is read or written whole.
-        bool PathsReach(string rootType, IEnumerable<IReadOnlyList<string>> paths, string root, string targetType)
-        {
-            var matching = paths.Where(p => p[0] == root).ToList();
-            return matching.Count == 0
-                ? ContainsType(rootType, targetType, program.Structs, effects)
-                : matching.Any(p => PathReachesType(rootType, p, targetType, program.Structs, effects));
-        }
-
-        bool MayAlias(string aliasedRoot, IEnumerable<IReadOnlyList<string>> aliasedPaths, string other, IEnumerable<IReadOnlyList<string>> otherPaths)
-        {
-            if (aliasedRoot == other || BodyLocals().Contains(other) || unaliased!.Contains(other)) return false;
-            var aliasedType = aliased![aliasedRoot];
-            if (aliased.TryGetValue(other, out var otherType))
-                return PathsReach(aliasedType, aliasedPaths, aliasedRoot, otherType)
-                    || PathsReach(otherType, otherPaths, other, aliasedType);
-            return !program.Globals.TryGetValue(other, out var globalType)
-                || PathsReach(globalType, otherPaths, other, aliasedType);
-        }
+        var parameters = ParameterStorage.Of(
+            plan.Caller, name => plan.CallerLocals.Contains(name) || BodyLocals().Contains(name), plan.Program.Structs, plan.Program.Globals, effects);
 
         bool AliasesOverlap(string a, string b)
         {
@@ -444,12 +406,9 @@ internal static class CallExpansion
         {
             var access = AccessOf(node, plan);
             if (access.WritesAny || (access.WritesTarget && argAccess.ReadsTarget)) return true;
-            if (access.Writes.Count == 0 || (aliased is null && !access.Writes.Overlaps(argAccess.Reads))) return false;
+            if (access.Writes.Count == 0 || (parameters.IsEmpty && !access.Writes.Overlaps(argAccess.Reads))) return false;
             var writePaths = effects.PathsOf(node).WritePaths.ToList();
-            if (aliased is not null
-                && ((argAccess.Reads.Any(r => aliased.ContainsKey(r) && access.Writes.Any(w => MayAlias(r, ReadPaths(), w, writePaths))))
-                    || (access.Writes.Any(w => aliased.ContainsKey(w) && argAccess.Reads.Any(r => MayAlias(w, writePaths, r, ReadPaths()))))))
-                return true;
+            if (!parameters.IsEmpty && parameters.MayMeet(access.Writes, writePaths, argAccess.Reads, ReadPaths())) return true;
             if (!access.Writes.Overlaps(argAccess.Reads)) return false;
             // In this last test, what a function reads for the argument, or writes of its own for the node, is judged
             // by the variable alone. By its paths the argument would be read in place more often, between the body's
@@ -495,6 +454,8 @@ internal static class CallExpansion
             return found;
         }
     }
+
+    private static bool Meets(ISyntax first, ISyntax second, BindingPlan plan) => plan.CallerStorage.Meets(first, second, node => AccessOf(node, plan));
 
     private static Access AccessOf(ISyntax node, BindingPlan plan)
     {
@@ -561,27 +522,19 @@ internal static class CallExpansion
         return $"{candidate}_{suffix}";
     }
 
-    private static bool PathReachesType(string rootType, IReadOnlyList<string> path, string targetType, IReadOnlyDictionary<string, StructSyntax> structs, FunctionEffects effects)
-    {
-        var cur = rootType;
-        if (cur == targetType) return true;
-        for (var i = 1; i < path.Count; i++)
-        {
-            if (!structs.TryGetValue(cur, out var s)) return !effects.IsScalar(cur);
-            if (s.Fields.FirstOrDefault(f => f.Name == path[i]) is not { } field) return true;
-            cur = field.Type;
-            if (cur == targetType) return true;
-        }
-        return ContainsType(cur, targetType, structs, effects);
-    }
-
-    private static bool ContainsType(string container, string inner, IReadOnlyDictionary<string, StructSyntax> structs, FunctionEffects effects, int depth = 8) =>
-        container == inner || (structs.TryGetValue(container, out var s) ? depth > 0 && s.Fields.Any(f => ContainsType(f.Type, inner, structs, effects, depth - 1)) : !effects.IsScalar(container));
-
     private sealed record BindingPlan(
         List<Candidate> Candidates, ProgramFunctions Program, HashSet<string> UsedNames, int? CallSiteOrdinal,
-        IReadOnlyDictionary<string, string>? CallerAliased, IReadOnlySet<string>? CallerUnaliased, IReadOnlyDictionary<string, HashSet<string>>? CallerAliases)
+        FunctionSyntax? Caller, IReadOnlyDictionary<string, HashSet<string>>? CallerAliases)
     {
+        private HashSet<string>? callerLocals;
+        private ParameterStorage? callerStorage;
+
+        public ParameterStorage CallerStorage => callerStorage ??= ParameterStorage.Of(Caller, name => CallerLocals.Contains(name), Program.Structs, Program.Globals, Effects);
+
+        // The locals of the caller that are not another name for some storage.
+        public IReadOnlySet<string> CallerLocals => callerLocals ??= DeclaredNames.VariablesIn(Caller!.Block)
+            .Where(name => CallerAliases?.ContainsKey(name) != true).ToHashSet(StringComparer.Ordinal);
+
         public FunctionEffects Effects => Program.Effects;
 
         public Dictionary<ISyntax, Access> AccessCache { get; } = new(ReferenceEqualityComparer.Instance);

@@ -93,6 +93,13 @@ public sealed class CodegenResultTests
     }
 
     [Fact]
+    public void A_field_read_before_a_call_is_held_only_when_the_call_may_write_it()
+    {
+        var (direct, byHand, values, what) = CodegenResultCases.ReceiverReadPrograms;
+        CodegenResultCases.AssertCostsWhatWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what);
+    }
+
+    [Fact]
     public void Type_aliases_add_no_bytes_or_cycles()
     {
         var (aliased, plain, longer) = CodegenResultCases.AliasPrograms;

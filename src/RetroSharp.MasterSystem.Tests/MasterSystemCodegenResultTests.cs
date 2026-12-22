@@ -1,5 +1,6 @@
 namespace RetroSharp.MasterSystem.Tests;
 
+using RetroSharp.MasterSystem;
 using RetroSharp.TestSupport;
 using Xunit;
 
@@ -18,6 +19,22 @@ public sealed class MasterSystemCodegenResultTests
         var codegenCase = CodegenResultCases.Named(name);
         var run = MasterSystemCodegenRun.Run(codegenCase.Source);
         CodegenResultCases.Assert(codegenCase, run);
+    }
+
+    [Theory]
+    [InlineData(CodegenResultCases.FieldReadThroughAParameter)]
+    [InlineData(CodegenResultCases.TargetReadBeforeItsValue)]
+    public void A_fragment_leaves_its_values_on_the_Game_Gear(string name)
+    {
+        var codegenCase = CodegenResultCases.Named(name);
+        CodegenResultCases.Assert(codegenCase, MasterSystemCodegenRun.Run(MasterSystemCodegenRun.Compile(codegenCase.Source, MasterSystemProfile.GameGear), gameGear: true));
+    }
+
+    [Fact]
+    public void A_field_read_before_a_call_is_held_only_when_the_call_may_write_it()
+    {
+        var (direct, byHand, values, what) = CodegenResultCases.ReceiverReadPrograms;
+        CodegenResultCases.AssertCostsWhatWrittenByHand(MasterSystemCodegenRun.Run(direct), MasterSystemCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]

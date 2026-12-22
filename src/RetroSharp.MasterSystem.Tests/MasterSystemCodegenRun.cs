@@ -19,12 +19,15 @@ internal static class MasterSystemCodegenRun
     private const int HeaderOffset = 0x7FF0;
 
     public static CodegenRun<MasterSystemTestMachine> Run(string source, int maxFrames = 12) =>
-        Run(
-            MasterSystemRomCompiler.CompileSourceWithReport(
-                source,
-                sdkLibraryRegistry: Portable2DTestLibrary.Registry,
-                sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create())),
-            maxFrames);
+        Run(Compile(source), maxFrames);
+
+    /// <summary>Builds a program for the Master System, or for the machine of <paramref name="profile"/>.</summary>
+    public static MasterSystemCompileResult Compile(string source, MasterSystemProfile? profile = null) =>
+        MasterSystemRomCompiler.CompileSourceWithReport(
+            source,
+            sdkLibraryRegistry: Portable2DTestLibrary.Registry,
+            sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()),
+            profile: profile);
 
     /// <summary>
     /// Runs a build until it sets <c>done</c>, on a Game Gear when <paramref name="gameGear"/>, and with
