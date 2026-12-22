@@ -350,11 +350,7 @@ public sealed class Z80FamilyCollectibles
         Builder.LoadAFromHl();
         Builder.StoreA(Layout.End);
         Builder.LoadA(Cells.LocatedRow);
-        for (var shift = 0; shift < world.Collectibles.ShiftY; shift++)
-        {
-            Builder.ShiftRightLogicalA();
-        }
-
+        Builder.ShiftARight(world.Collectibles.ShiftY);
         Builder.LoadBFromA(); // its authored row
         Builder.LoadHl($"{prefix}_rows");
         Builder.AddHlDe();

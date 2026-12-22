@@ -569,11 +569,7 @@ internal sealed partial class Portable2DNesTileChanges
 
         builder.StoreAAbsolute(high);
         builder.PullA();
-        for (var step = 0; step < shift; step++)
-        {
-            builder.ShiftLeftA();
-        }
-
+        EmitScaleA(shift);
         if (x != 0)
         {
             builder.OrImmediate(x);
@@ -1503,11 +1499,7 @@ internal sealed partial class Portable2DNesTileChanges
         }
 
         builder.AndImmediate(0x07);
-        for (var shift = 0; shift < 5; shift++)
-        {
-            builder.ShiftLeftA();
-        }
-
+        EmitScaleA(5);
         builder.StoreAAbsolute(Col.VramLow);
         builder.LoadAAbsolute(Col.TargetColumn);
         builder.AndImmediate(0x1F);
@@ -1702,19 +1694,12 @@ internal sealed partial class Portable2DNesTileChanges
         builder.JumpIf(0xF0, next); // BEQ: still there
         builder.LoadXAbsolute(Col.Index);
         builder.LdaAbsoluteX($"{world.Prefix}_rows");
-        for (var shift = 0; shift < collectibles.ShiftY; shift++)
-        {
-            builder.ShiftLeftA();
-        }
-
+        EmitScaleA(collectibles.ShiftY);
         builder.StoreAAbsolute(Col.Row);
         if (collectibles.Kinds.Count > 1)
         {
             builder.LdaAbsoluteX($"{world.Prefix}_kinds");
-            for (var shift = 0; shift < collectibles.ShiftX + collectibles.ShiftY; shift++)
-            {
-                builder.ShiftLeftA();
-            }
+            EmitScaleA(collectibles.ShiftX + collectibles.ShiftY);
         }
         else
         {

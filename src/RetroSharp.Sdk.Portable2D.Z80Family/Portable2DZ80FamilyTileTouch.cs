@@ -159,11 +159,7 @@ public sealed class Portable2DZ80FamilyTileTouch(IPortable2DZ80FamilyTileTouchPr
 
         Builder.Label(world);
         Builder.Call(WorldFlagsLabel);
-        for (var shift = 0; shift < WorldTileKinds.Shift; shift++)
-        {
-            Builder.ShiftRightLogicalA();
-        }
-
+        Builder.ShiftARight(WorldTileKinds.Shift);
         if (target.KindFixupLabel is { } fixup)
         {
             Builder.Call(fixup);

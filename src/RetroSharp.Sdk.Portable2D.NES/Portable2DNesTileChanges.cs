@@ -1883,10 +1883,10 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         builder.StoreAZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
     }
 
-    // A = A shifted left by `shift`, plus `add`: from a cell to one of its 8x8 tiles.
+    // A = A shifted left by `shift`, plus `add`, which takes no code when 0.
     private void EmitScaleA(int shift, int add = 0)
     {
-        for (var step = 0; step < shift; step++)
+        for (; shift > 0; shift--)
         {
             builder.ShiftLeftA();
         }
@@ -2338,21 +2338,13 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         builder.CompareAbsolute(Tc.Column);
         builder.JumpIf(0xD0, next); // BNE: another column
         builder.LoadAAbsoluteX((ushort)(Tc.Entries + 1));
-        for (var shift = 0; shift < ChangeShiftY; shift++)
-        {
-            builder.ShiftLeftA();
-        }
-
+        EmitScaleA(ChangeShiftY);
         builder.StoreAAbsolute(Col.CellRow);
 
         // The tile of the column's first row: the tile's number times its cells, plus the column within it, after
         // the world's availability bytes.
         builder.LoadAAbsoluteX((ushort)(Tc.Entries + 2));
-        for (var shift = 0; shift < ChangeShiftX + ChangeShiftY; shift++)
-        {
-            builder.ShiftLeftA();
-        }
-
+        EmitScaleA(ChangeShiftX + ChangeShiftY);
         builder.ClearCarry();
         builder.AddAbsolute(Col.SubColumn);
         builder.ClearCarry();
@@ -2362,12 +2354,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         {
             var skip = builder.CreateLabel("nes_settile_patch_skip");
             builder.LoadAAbsolute(Col.CellRow);
-            if (y != 0)
-            {
-                builder.ClearCarry();
-                builder.AddImmediate(y);
-            }
-
+            EmitScaleA(0, y);
             builder.CompareImmediate(CollectRows);
             builder.JumpIf(0xB0, skip); // BCS: a row the band does not hold
             builder.CompareAbsolute(Col.PatchRows);
@@ -2376,12 +2363,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
             builder.AddAbsolute(Col.PatchBase);
             builder.StoreAAbsolute(Col.Temp2);
             builder.LoadAAbsolute(Col.TileIndex);
-            if (y != 0)
-            {
-                builder.ClearCarry();
-                builder.AddImmediate(y * ChangeCellWidth);
-            }
-
+            EmitScaleA(0, y * ChangeCellWidth);
             builder.TransferAToY();
             builder.LoadAIndirectY(NesLoweringMemory.Runtime.IndexScratch);
             builder.LoadYAbsolute(Col.Temp2);

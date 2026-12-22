@@ -344,11 +344,7 @@ internal sealed partial class Portable2DMasterSystemTileChanges
 
                 Builder.LoadLFromA();
                 Builder.LoadHImmediate(0);
-                for (var shift = 0; shift < 6; shift++)
-                {
-                    Builder.Emit(0x29); // ADD HL,HL
-                }
-
+                Builder.ShiftHlLeft(6);
                 Builder.LoadA(ColumnList.TargetColumn);
                 Builder.AddAFromA();
                 Builder.Emit(0x85); // ADD A,L

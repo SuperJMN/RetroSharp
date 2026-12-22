@@ -359,11 +359,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
             builder.Label(CollectVramLabel);
             builder.Emit(0x6B); // LD L,E
             builder.LoadHImmediate(0);
-            for (var shift = 0; shift < 5; shift++)
-            {
-                builder.Emit(0x29); // ADD HL,HL
-            }
-
+            builder.ShiftHlLeft(5);
             builder.LoadA(Col.TargetColumn);
             builder.Emit(0xB5); // OR L
             builder.LoadLFromA();

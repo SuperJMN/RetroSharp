@@ -541,11 +541,7 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
         Builder.LoadAFromL(); // an authored column inside the world, below 256
         Builder.StoreA(Layout.Column);
         Builder.LoadA(Layout.LocatedRow);
-        for (var shift = 0; shift < plan.ShiftY; shift++)
-        {
-            Builder.ShiftRightLogicalA();
-        }
-
+        Builder.ShiftARight(plan.ShiftY);
         Builder.StoreA(Layout.Row);
         Builder.Emit(0xB7); // OR A: clears carry
         Builder.Emit(0xC9); // RET
@@ -751,10 +747,7 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
     /// <summary>A = the kind a flags byte in A holds.</summary>
     public void EmitKindFromFlags()
     {
-        for (var shift = 0; shift < WorldTileKinds.Shift; shift++)
-        {
-            Builder.ShiftRightLogicalA();
-        }
+        Builder.ShiftARight(WorldTileKinds.Shift);
     }
 
     // The corner in CornerXLow and CornerYLow, B = the box's width less one, C = its height less one, D = the flags
@@ -985,7 +978,7 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
         Builder.StoreA(PartChange);
         Builder.Emit(0x69); // LD L,C
         Builder.LoadHImmediate(0);
-        EmitShiftHlLeft(3 + plan.ShiftX);
+        Builder.ShiftHlLeft(3 + plan.ShiftX);
         Builder.Emit(0x54, 0x5D); // LD D,H; LD E,L
         Builder.LoadHlAbsolute(PartXLow);
         Builder.LoadAFromL();
@@ -1237,14 +1230,6 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
     }
 
     /// <summary>HL = HL shifted left <paramref name="shift"/> times.</summary>
-    private void EmitShiftHlLeft(int shift)
-    {
-        for (var step = 0; step < shift; step++)
-        {
-            Builder.Emit(0x29); // ADD HL,HL
-        }
-    }
-
     // Unified changed-cell split for a repeating-scene camera box (#4820): wraps CornerX once into [0, P - 1]
     // (falling back to unwrapped settile_split when a mixed program's active scene shows once). If the wrapped span
     // fits within [0, P - 1] (or covers the whole scene width P), answers through a single settile_split call. If it
@@ -1409,7 +1394,7 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
         Builder.Label(worldBoxRowToHl);
         Builder.LoadLFromA();
         Builder.LoadHImmediate(0);
-        EmitShiftHlLeft(3);
+        Builder.ShiftHlLeft(3);
         if (target.WorldBoxReturnsRelativeRow)
         {
             Builder.LoadDeAbsolute(Layout.CornerYLow);
@@ -1644,11 +1629,7 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
         Builder.LoadA(cellCoord);
         Builder.LoadLFromA();
         Builder.LoadHImmediate(0);
-        for (var step = 0; step < 3 + shift; step++)
-        {
-            Builder.Emit(0x29); // ADD HL,HL
-        }
-
+        Builder.ShiftHlLeft(3 + shift);
         Builder.LoadDeAbsolute(minLow);
         Builder.LoadAFromL();
         Builder.Emit(0x93); // SUB E
@@ -1771,19 +1752,19 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
     void IWorldTileChangePort.EmitRedraw(int x, int y)
     {
         Builder.LoadA(Layout.Tile);
-        EmitScaleA(plan.ShiftX + plan.ShiftY, y * plan.CellWidth + x);
+        Builder.ShiftALeft(plan.ShiftX + plan.ShiftY, y * plan.CellWidth + x);
         Builder.LoadEFromA();
         Builder.LoadDImmediate(0);
         Builder.LoadHlAbsolute(Layout.TilesLow);
         Builder.AddHlDe();
         Builder.Emit(0x4E); // LD C,(HL)
         Builder.LoadA(Layout.Row);
-        EmitScaleA(plan.ShiftY, y);
+        Builder.ShiftALeft(plan.ShiftY, y);
         Builder.LoadEFromA();
         Builder.LoadA(Layout.Column);
         Builder.LoadLFromA();
         Builder.LoadHImmediate(0);
-        EmitShiftHlLeft(plan.ShiftX);
+        Builder.ShiftHlLeft(plan.ShiftX);
         if (x != 0)
         {
             // The cell's first column leaves its low bits clear, so adding x never carries.
@@ -1807,19 +1788,5 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
         }
 
         Builder.Emit(0xC9); // RET
-    }
-
-    /// <summary>A = A shifted left by <paramref name="shift"/>, plus <paramref name="add"/>: from a cell to one of its 8x8 tiles.</summary>
-    public void EmitScaleA(int shift, int add = 0)
-    {
-        for (var step = 0; step < shift; step++)
-        {
-            Builder.AddAFromA();
-        }
-
-        if (add != 0)
-        {
-            Builder.AddAImmediate(add);
-        }
     }
 }
