@@ -442,32 +442,23 @@ public sealed class FunctionEffects
         // The paths of a function the walked code calls, those of a parameter being the argument's.
         private void AddPaths(Access called, FunctionSyntax callee, IReadOnlyList<(int Slot, ExpressionSyntax Value)> arguments, Syntax call)
         {
-            foreach (var use in called.ReadUses)
+            Each(called.ReadUses, access.Read, Read);
+            Each(called.WriteUses, access.Write, storage => Write(storage, call));
+
+            void Each(IEnumerable<StorageUse> uses, Action<StorageUse> own, Action<StorageUse> passed)
             {
-                if (use.Parameter is null)
+                foreach (var use in uses)
                 {
-                    access.Read(use);
-                }
-                else if (Argument(use) is { } argument)
-                {
-                    Read(use.Through(argument));
+                    if (use.Parameter is null)
+                    {
+                        own(use);
+                    }
+                    else if (arguments.FirstOrDefault(bound => callee.Parameters[bound.Slot] == use.Parameter && StoragePath.Root(bound.Value) is not null).Value is { } argument)
+                    {
+                        passed(use.Through(argument));
+                    }
                 }
             }
-
-            foreach (var use in called.WriteUses)
-            {
-                if (use.Parameter is null)
-                {
-                    access.Write(use);
-                }
-                else if (Argument(use) is { } argument)
-                {
-                    Write(use.Through(argument), call);
-                }
-            }
-
-            ISyntax? Argument(StorageUse use) =>
-                arguments.Where(bound => callee.Parameters[bound.Slot] == use.Parameter && StoragePath.Root(bound.Value) is not null).Select(bound => bound.Value).FirstOrDefault();
         }
 
         // A default the call leaves out is evaluated there, after the arguments it writes (#3199), in the callee's scope.
