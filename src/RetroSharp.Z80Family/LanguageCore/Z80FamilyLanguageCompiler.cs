@@ -94,7 +94,7 @@ internal sealed partial class Z80FamilyLanguageCompiler : IStatementPort<Z80Fami
         Operands = new OperandTypes(OperandLeafType, declarations.RequireByteBackedCast, program.Enums.Values);
         storageAccess = new LocalStorageAccess(this, scopes, declarations, Operands);
         transientCaptures = new TransientCaptures(this);
-        conditionJumps = new ConditionJumps<WordComparand>(this);
+        conditionJumps = new ConditionJumps<WordComparand>(this, storageAccess);
         expressions = new Expressions<WordComparand>(this, storageAccess, declarations, transientCaptures, conditionJumps);
         statementEmitter = new Statements<WordComparand, Z80FamilyLoopAssumption?>(this, scopes, declarations, transientCaptures, conditionJumps);
         if (storagePlan is not null)

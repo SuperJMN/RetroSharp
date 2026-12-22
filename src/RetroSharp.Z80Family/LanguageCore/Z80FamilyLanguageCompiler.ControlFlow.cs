@@ -210,56 +210,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     internal readonly record struct WordComparand(WordComparandKind Kind, int Constant = 0, ushort Address = 0, string Type = "u16");
 
-    private (WordComparand Left, WordComparand Right) EmitWordComparands(BinaryExpressionSyntax comparison)
-    {
-        var left = Operands.ByteComparand(comparison, comparison.Left);
-        var right = Operands.ByteComparand(comparison, comparison.Right);
-        if (IsComputedWordComparand(right)
-            && (IsComputedWordComparand(left) || (!Operands.TryConstant(left, out _) && !storageAccess.IsSideEffectFree(right))))
-        {
-            if (IsComputedWordComparand(left))
-            {
-                // A runtime-indexed element is read through HL into DE without the word scratch, so the
-                // other operand is computed into the scratch first and neither waits on the stack. The
-                // left operand is computed after the right one only when the right one has no effects.
-                if (IsRuntimeIndexedWordOperand(right))
-                {
-                    var computedLeft = EmitWordComparand(left, inDe: false);
-                    return (computedLeft, EmitWordComparand(right, inDe: true));
-                }
+    // Read through HL into DE.
+    bool IConditionJumpPort<WordComparand>.ReadsBesideWordScratch(ExpressionSyntax operand) => IsRuntimeIndexedWordOperand(operand);
 
-                if (IsRuntimeIndexedWordOperand(left) && storageAccess.IsSideEffectFree(right))
-                {
-                    var computedRight = EmitWordComparand(right, inDe: false);
-                    return (EmitWordComparand(left, inDe: true), computedRight);
-                }
-            }
-
-            // Otherwise both are computed through the word scratch, so the left one waits in DE
-            // while the right one is evaluated.
-            EmitWordOperandToDe(left);
-            PushTemporaryDe();
-            var rightComparand = EmitWordComparand(right, inDe: false);
-            PopTemporaryDe();
-            return (new WordComparand(WordComparandKind.De), rightComparand);
-        }
-
-        // At most one operand is computed, and the other is a constant or fixed storage that is
-        // read without DE, so a runtime-indexed operand can wait in DE.
-        var leftComparand = EmitWordComparand(left, inDe: true);
-        return (leftComparand, EmitWordComparand(right, inDe: true));
-    }
-
-    private bool IsComputedWordComparand(ExpressionSyntax expression)
+    WordComparand IConditionJumpPort<WordComparand>.EmitWordComparand(ExpressionSyntax expression, bool inRegisters)
     {
         var unwrapped = UnwrapWordCast(expression);
-        return !Operands.TryConstant(unwrapped, out _) && !TryDirectStorageExpression(unwrapped, out _, out _);
-    }
-
-    private WordComparand EmitWordComparand(ExpressionSyntax expression, bool inDe)
-    {
-        var unwrapped = UnwrapWordCast(expression);
-        if (inDe && TryEmitRuntimeIndexedWordToDe(unwrapped))
+        if (inRegisters && TryEmitRuntimeIndexedWordToDe(unwrapped))
         {
             return new WordComparand(WordComparandKind.De);
         }
@@ -269,13 +226,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
             return new WordComparand(WordComparandKind.Constant, Constant: constant);
         }
 
-        if (inDe && unwrapped is BinaryExpressionSyntax sum && IsSimpleWordSum(sum))
+        if (inRegisters && unwrapped is BinaryExpressionSyntax sum && IsSimpleWordSum(sum))
         {
             EmitSimpleWordSumToDe(sum);
             return new WordComparand(WordComparandKind.De);
         }
 
-        if (inDe && unwrapped is BinaryExpressionSyntax arith && LanguageFrontend.IsWordArithmeticOrBitwiseOperator(arith.Operator.Symbol))
+        if (inRegisters && unwrapped is BinaryExpressionSyntax arith && LanguageFrontend.IsWordArithmeticOrBitwiseOperator(arith.Operator.Symbol))
         {
             EmitWordArithmeticToDe(arith);
             return new WordComparand(WordComparandKind.De);
@@ -288,6 +245,18 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         EmitWordExpressionToStorage(expression, storageLayout.WordScratchLow, Operands.WordTypeOf(expression));
         return new WordComparand(WordComparandKind.Storage, Address: storageLayout.WordScratchLow);
+    }
+
+    void IConditionJumpPort<WordComparand>.HoldWord(ExpressionSyntax operand)
+    {
+        EmitWordOperandToDe(operand);
+        PushTemporaryDe();
+    }
+
+    WordComparand IConditionJumpPort<WordComparand>.TakeHeldWord()
+    {
+        PopTemporaryDe();
+        return new WordComparand(WordComparandKind.De);
     }
 
     private void EmitCompareWordByte(WordComparand left, WordComparand right, bool highByte, bool signedHighByte)
@@ -428,8 +397,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
     void IConditionJumpPort<WordComparand>.EmitCompareWithConstant(ExpressionSyntax operand, int constant, bool signed) => EmitCompareWithConstant(operand, constant, signed);
 
     void IConditionJumpPort<WordComparand>.EmitRelationalCompare(ExpressionSyntax left, ExpressionSyntax right, bool signed) => EmitRelationalCompare(left, right, signed);
-
-    (WordComparand Left, WordComparand Right) IConditionJumpPort<WordComparand>.EmitWordComparands(BinaryExpressionSyntax comparison) => EmitWordComparands(comparison);
 
     void IConditionJumpPort<WordComparand>.EmitCompareWordByte(WordComparand left, WordComparand right, bool highByte, bool signedHighByte) =>
         EmitCompareWordByte(left, right, highByte, signedHighByte);

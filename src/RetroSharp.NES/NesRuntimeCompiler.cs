@@ -107,7 +107,7 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
         operands = new OperandTypes(OperandLeafType, declarations.RequireByteBackedCast, program.Enums.Values);
         storageAccess = new LocalStorageAccess(this, scopes, declarations, operands);
         transientCaptures = new TransientCaptures(this);
-        conditionJumps = new ConditionJumps<WordComparand>(this);
+        conditionJumps = new ConditionJumps<WordComparand>(this, storageAccess);
         expressions = new Expressions<WordComparand>(this, storageAccess, declarations, transientCaptures, conditionJumps);
         statementEmitter = new Statements<WordComparand, int>(this, scopes, declarations, transientCaptures, conditionJumps);
         var spell = LanguageFrontend.FunctionSpelling(program.Functions.Values, program.Structs.Values, program.Declarations);
