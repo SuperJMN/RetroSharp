@@ -533,6 +533,26 @@ public sealed class NesPrgLinkerTests
         Assert.True(exception.PayloadBytes > exception.AvailableBytes);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Aligned_data_moves_to_the_next_aligned_address_when_the_link_grows_past_its_own(int room)
+    {
+        var builder = CreateBuilder();
+        builder.BranchRelative(0xD0, "after_long_branch");
+        builder.Emit(new byte[0xC0C0 - builder.CurrentAddress - room]);
+        builder.Label("after_long_branch");
+        builder.PadToAddress(0xC0C0, alignment: 64);
+        builder.Label("aligned");
+        builder.Emit(0xAA);
+
+        var result = Link(builder, checked((ushort)builder.CurrentAddress));
+
+        Assert.Equal(3, result.FixedBranchExpansionBytes);
+        Assert.Equal(0xC100, result.Symbols["aligned"].CpuAddress);
+        Assert.Equal(0xAA, result.FixedBytes[0x100]);
+    }
+
     [Fact]
     public void Fixed_headroom_uses_the_post_relaxation_payload_end_when_padding_absorbs_growth()
     {

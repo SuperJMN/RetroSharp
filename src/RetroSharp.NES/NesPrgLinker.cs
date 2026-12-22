@@ -898,6 +898,11 @@ internal static class NesPrgLinker
             int length;
             if (atom.Source.PadToOffset is { } targetOffset)
             {
+                if (atom.Source.Alignment is { } alignment && offset > targetOffset)
+                {
+                    targetOffset = (offset + alignment - 1) / alignment * alignment;
+                }
+
                 length = targetOffset - offset;
                 if (length < 0)
                 {
@@ -1087,7 +1092,8 @@ internal static class NesPrgLinker
         NesPrgSectionEmission source,
         int sourceOffset)
     {
-        var placed = placement.Atoms.FirstOrDefault(atom => atom.Atom.Source.Offset == sourceOffset);
+        // Empty padding shares its offset with the bytes it aligns, which are the ones a label there names.
+        var placed = placement.Atoms.LastOrDefault(atom => atom.Atom.Source.Offset == sourceOffset);
         if (placed is not null)
         {
             return placed.Offset;

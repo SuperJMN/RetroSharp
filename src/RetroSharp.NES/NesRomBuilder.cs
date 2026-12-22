@@ -806,9 +806,9 @@ internal static class NesRomBuilder
 
     /// <summary>
     /// The mapper 0 fixed PRG holds every ROM data blob in submission order: pinned and bankable R7 data as fixed data,
-    /// and the DPCM samples at the next 64-byte-aligned address at or above <c>$C000</c>, which padding holds there
-    /// whatever the link adds before them. A layout pass places the samples before the other blobs are reserved;
-    /// those are built after the link (<see cref="BuildFixedBlobs"/>), so they read the samples' addresses.
+    /// and each DPCM sample at the next 64-byte-aligned address at or above <c>$C000</c>. The link may lengthen what
+    /// comes before, and moves a sample on to the next aligned address when it must, so
+    /// <see cref="BuildFixedBlobs"/> builds every blob after it, once the samples have their addresses.
     /// </summary>
     private static void EmitMapper0Data(PrgBuilder builder, NesRomDataAllocator romData, NesCartridgeLayout layout)
     {
@@ -830,7 +830,6 @@ internal static class NesRomBuilder
                     throw Mapper0DpcmOverflow(blobs, i, cursor, bankableBytes);
                 }
 
-                romData.RecordPlacement(blob.Label, -1, checked((ushort)address));
                 addresses[i] = address;
                 cursor = address + blob.Length;
             }
@@ -856,19 +855,17 @@ internal static class NesRomBuilder
         {
             if (blobs[i].Placement is NesRomDataPlacementKind.DpcmSample)
             {
-                EmitDpcmSample(builder, blobs[i], checked((ushort)addresses[i]));
+                builder.PadToAddress(checked((ushort)addresses[i]), NesRomLayoutPlanner.DpcmSampleAlignment);
             }
-            else
-            {
-                ReserveFixedBlob(builder, blobs[i]);
-            }
+
+            ReserveFixedBlob(builder, blobs[i]);
         }
     }
 
     // The blobs fixed PRG holds that are built after the link, in submission order.
     private static IEnumerable<NesRomDataBlob> FixedPrgBlobs(NesPrgEmission emission) =>
         emission.RomDataAllocator.Blobs.Where(blob => blob.Placement is NesRomDataPlacementKind.Fixed
-            || (!emission.Plan.IsMmc3 && blob.Placement is NesRomDataPlacementKind.PinnedR7 or NesRomDataPlacementKind.BankableR7));
+            || (!emission.Plan.IsMmc3 && blob.Placement is NesRomDataPlacementKind.PinnedR7 or NesRomDataPlacementKind.BankableR7 or NesRomDataPlacementKind.DpcmSample));
 
     /// <summary>
     /// Reserves a blob's bytes in fixed PRG with its labels, which the link places: the link may still lengthen the
@@ -895,10 +892,20 @@ internal static class NesRomBuilder
     /// <summary>Builds each blob fixed PRG holds at the address the link gave it, into the linked fixed bytes.</summary>
     private static void BuildFixedBlobs(NesPrgEmission emission, NesPrgLinkResult linkedPrg)
     {
-        foreach (var blob in FixedPrgBlobs(emission))
+        ushort LinkedAddress(NesRomDataBlob blob)
         {
             var (label, offset) = FixedBlobLabels(blob).First();
-            var address = checked((ushort)(linkedPrg.Symbols[label].CpuAddress - offset));
+            return checked((ushort)(linkedPrg.Symbols[label].CpuAddress - offset));
+        }
+
+        foreach (var sample in FixedPrgBlobs(emission).Where(blob => blob.Placement is NesRomDataPlacementKind.DpcmSample))
+        {
+            emission.RomDataAllocator.RecordPlacement(sample.Label, -1, LinkedAddress(sample));
+        }
+
+        foreach (var blob in FixedPrgBlobs(emission))
+        {
+            var address = LinkedAddress(blob);
             var data = blob.Build(address);
             if (data.Length != blob.Length)
             {

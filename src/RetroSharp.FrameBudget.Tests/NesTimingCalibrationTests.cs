@@ -26,12 +26,13 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
     [Theory]
     [InlineData("emberwick", false)]
     [InlineData("runner-hud", true)]
+    [InlineData("platformer-showcase", true)]
     public void Another_emulator_reports_the_same_steps(string id, bool playsSamples)
     {
         var root = TestRepository.Root();
-        var benchmark = BenchmarkManifest.Load(root).Benchmarks.Single(entry => entry.Id == id);
-        var script = InputScript.Load(Path.Combine(root, benchmark.Script));
-        var build = FrameBudgetBuilds.Project(benchmark.Project, "nes");
+        var benchmark = BenchmarkManifest.Load(root).Benchmarks.SingleOrDefault(entry => entry.Id == id);
+        var script = InputScript.Load(Path.Combine(root, benchmark?.Script ?? $"samples/{id}/budget-script.json"));
+        var build = benchmark is null ? FrameBudgetBuilds.Sample(id, "nes") : FrameBudgetBuilds.Project(benchmark.Project, "nes");
         List<string> states = [];
         List<string> otherStates = [];
 
@@ -45,12 +46,20 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
         Assert.Equal(
             (measured.Summary.Overruns, measured.Summary.FewestStepsIn60Frames),
             (other.Summary.Overruns, other.Summary.FewestStepsIn60Frames));
-        Assert.All(measured.Steps.Zip(other.Steps), step =>
+        // The cycles each step costs more than its sprite DMA and the bytes of its samples explain: another read of the pad.
+        var unexplained = measured.Steps.Zip(other.Steps, (ours, theirs) =>
         {
-            var (ours, theirs) = (step.First.Cycles, step.Second.Cycles);
-            var samples = playsSamples ? ((theirs / SampleBytePeriod) + 1) * SampleByteCycles + PadReadAgain : 0;
-            Assert.InRange(theirs - ours, 0, DmaAlignment + samples);
-        });
+            Assert.True(theirs.Cycles >= ours.Cycles, $"NesTestCpu counts {ours.Cycles} cycles in a step of {theirs.Cycles}.");
+            var samples = playsSamples ? ((theirs.Cycles / SampleBytePeriod) + 1) * SampleByteCycles : 0;
+            return theirs.Cycles - ours.Cycles - DmaAlignment - samples;
+        }).ToArray();
+        Assert.All(unexplained, cycles => Assert.InRange(cycles, long.MinValue, playsSamples ? PadReadAgain : 0));
+        // Equal RAM proves nothing about a spoiled read unless there was one.
+        Assert.True(
+            playsSamples == unexplained.Any(cycles => cycles > 0),
+            playsSamples
+                ? "No fetch spoiled a pad read, so this run no longer exercises the protection."
+                : "A run without samples read the pad again.");
 
         FrameBudgetReport Measure(FrameTarget played) =>
             FrameBudgetMeasurement.Measure(played, build.Rom, buildReportPath: null, script, profiledSteps: 0, checkInput: false);
