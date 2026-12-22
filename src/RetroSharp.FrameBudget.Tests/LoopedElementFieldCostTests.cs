@@ -22,8 +22,8 @@ public sealed class LoopedElementFieldCostTests(ITestOutputHelper output)
     // shot and the Game Boy about 588 cycles more; now about 258 and 156: computing the element's
     // address once per pass, the loop's own counting, and reads through HL where the named slots read
     // fixed addresses. The NES, whose code #1374 left as it was, spends about 99. A saving in both
-    // programs can widen the difference: the low byte a comparison with 0 leaves unread (#186) is
-    // dearer at a fixed address than through HL.
+    // programs can widen the difference: the low byte a comparison with 0 no longer needs (#186)
+    // costs the named slots a load from a fixed address, and the loop only one from E.
     private static readonly Dictionary<string, int> MaxExtraPerShot = new()
     {
         ["gb"] = 230,
