@@ -26,6 +26,9 @@ public sealed class MasterSystemCodegenResultTests
     [InlineData(CodegenResultCases.FieldReadThroughAParameter)]
     [InlineData(CodegenResultCases.TargetReadBeforeItsValue)]
     [InlineData(CodegenResultCases.PartPassedBesideAWrite)]
+    [InlineData(CodegenResultCases.WordAgainstAHighByteBoundary)]
+    [InlineData(CodegenResultCases.SignedWordAgainstAHighByteBoundary)]
+    [InlineData(CodegenResultCases.EqualHighBytes)]
     public void A_fragment_leaves_its_values_on_the_Game_Gear(string name)
     {
         var codegenCase = CodegenResultCases.Named(name);

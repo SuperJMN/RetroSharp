@@ -369,7 +369,18 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
         var (less, notLess) = symbol is "<" or "<=" ? (trueLabel, falseLabel) : (falseLabel, trueLabel);
         port.EmitCompareWordByte(left, right, highByte: true, signedHighByte: port.Operands.IsSignedComparison(binary));
         port.JumpIfLess(less);
-        port.JumpIfNotEqual(notLess);
+        if (symbol is "<" or ">=" && port.Operands.TryConstant(binary.Right, out var limit) && (limit & 0xFF) == 0)
+        {
+            // No low byte is below $00, so equal high bytes already answer. This jump is as long as the one it replaces and
+            // the compare of the low bytes stays, never reached: without it the code after it moves, which can cost more
+            // bank switches than the compare.
+            port.JumpIfNotLess(notLess);
+        }
+        else
+        {
+            port.JumpIfNotEqual(notLess);
+        }
+
         port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
         if (jumpWhenTrue)
         {
