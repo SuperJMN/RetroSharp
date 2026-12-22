@@ -122,7 +122,7 @@ internal static class CodegenResultCases
     private const string ReceiverOrderDeclarations = """
         struct Part { u8 kind; u16 size; }
         struct Dot { u8 r; u16 w; }
-        struct Box { u8 s; }
+        struct Box { u16 s; u8 t; }
         union Shape(Dot, Box);
         class Cell
         {
@@ -161,6 +161,7 @@ internal static class CodegenResultCases
         {
             u16 value; Shape shape;
             u16 Read() => ShapeRead(shape);
+            void Rebox() { shape = Box { s: 999, t: 9 }; }
             u16 ReadNamed() { ref u16 named = ref value; u16 r = 0; switch (shape) { case Dot d { r = Late(d, named, (Store.holder.value = 5)); } case Box b { } } return r; }
             u16 WriteNamed() { ref u16 named = ref value; u16 r = 0; switch (shape) { case Dot d { r = Late(d, Store.holder.value, (named = 5)); } case Box b { } } return r; }
         }
@@ -201,6 +202,10 @@ internal static class CodegenResultCases
         u16 PartOf(Part p, u16 v) => p.size + v;
         u16 ShapeOf(Shape s, u16 v) => s switch { Dot d => d.w + v, Box b => 0 };
         u16 Late(Dot d, u16 a, u16 b) => b + b + a + d.r;
+        void Rebox(ref Shape s) { s = Box { s: 999, t: 9 }; }
+        u16 AfterCall(ref Shape s, u16 v) { Rebox(ref s); return v + 70; }
+        u16 AfterWrite(ref Shape s, u16 v) { s = Box { s: 999, t: 9 }; return v + 70; }
+        u16 AfterMethod(ref Holder h, u16 v) { h.Rebox(); return v + 70; }
         u16 ShapeRead(Shape s) => s switch { Dot d => d.w + Store.SmashHeld(), Box b => 0 };
         u16 SecondOf(u8 xs[2], u8 v) => xs[1] + v;
         u16 Listed(u8 xs[2]) => SecondOf(xs, Store.Fill());
@@ -377,13 +382,16 @@ internal static class CodegenResultCases
                 Store.Reset(); u16 part = Store.outer.PartPassed();
                 Store.Reset(); u16 shape = ShapeOf(Store.shape, Store.Smash());
                 Store.Reset(); u16 heldShape = Store.holder.Read();
+                Store.Reset(); u16 afterCall = 0; switch (Store.shape) { case Dot d { afterCall = AfterCall(ref Store.shape, d.w); } case Box b { } }
+                Store.Reset(); u16 afterWrite = 0; switch (Store.shape) { case Dot d { afterWrite = AfterWrite(ref Store.shape, d.w); } case Box b { } }
+                Store.Reset(); u16 afterMethod = 0; switch (Store.holder.shape) { case Dot d { afterMethod = AfterMethod(ref Store.holder, d.w); } case Box b { } }
                 Store.Reset(); u16 readBack = Store.cell.ReadBack();
                 Store.Reset(); u16 readAtNext = Store.cell.ReadAtNext();
                 Store.Reset(); u16 beforeDefault = Store.cell.BeforeDefault();
                 """),
             "less=1 written=999 calls=1 low=0 lowCalls=1 sum=535 returned=535 passed=535 element=535 elementWritten=999 selected=535 "
             + "nestedLess=1 nestedWritten=999 nested=535 byRef=535 two=535 twoCalls=1 inside=535 around=535 byValue=535 overwritten=273 last=999 passes=1 passCalls=2 "
-            + "late=2265 lateRead=1266 lateWrite=277 lateNamed=281 lateWriteNamed=281 lateAssigned=2265 copied=535 copiedApart=535 copiedInDo=2 copiedInFor=1802 shapeInDo=2 part=568 shape=535 heldShape=535 readBack=10 readAtNext=3 beforeDefault=535",
+            + "late=2265 lateRead=1266 lateWrite=277 lateNamed=281 lateWriteNamed=281 lateAssigned=2265 copied=535 copiedApart=535 copiedInDo=2 copiedInFor=1802 shapeInDo=2 part=568 shape=535 heldShape=535 afterCall=337 afterWrite=337 afterMethod=337 readBack=10 readAtNext=3 beforeDefault=535",
             []),
         // The same call to the right of an assignment: what a compound assignment reads of its target and the index of its
         // element are read before it, and a receiver or an array is a place, whose method or helper sees what the call wrote. Each is written

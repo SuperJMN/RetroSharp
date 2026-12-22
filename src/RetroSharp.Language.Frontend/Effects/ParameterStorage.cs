@@ -128,18 +128,17 @@ internal sealed class ParameterStorage
             || fields.Any(field => field.Union is not null || MayHold(field.Type, rest, inner, innerPath, depth - 1));
     }
 
-    // Whether two paths into one value of a type may name the same bytes: unless they part at two fields, which share
-    // none but in the layout of a union.
+    // Whether two paths into one value of a type may name the same bytes: unless they part at two fields. A path into a
+    // union names the whole union (StorageUse.Path).
     private bool Overlap(string type, string[] one, string[] other)
     {
         if (one.Length == 0 || other.Length == 0 || !structs.TryGetValue(type, out var aggregate)
-            || FieldsAt(aggregate, one[0]) is not [var first, ..] || FieldsAt(aggregate, other[0]).Count == 0
-            || first.Union is { SpreadFrom: null })
+            || FieldsAt(aggregate, one[0]) is not [var first, ..] || FieldsAt(aggregate, other[0]).Count == 0)
         {
             return true;
         }
 
-        return one[0] == other[0] && (first.Union is not null || Overlap(first.Type, one[1..], other[1..]));
+        return one[0] == other[0] && Overlap(first.Type, one[1..], other[1..]);
     }
 
     // The fields a name reaches in an aggregate: one, those of the union spread into it as that field, or none.

@@ -235,6 +235,21 @@ public sealed class SelectedElementTests
         written.MayWrite(["slot"]).Should().BeFalse();
     }
 
+    // The cases of a union share their bytes, whoever writes one: an assignment, or a call that takes it by ref (#181).
+    [Fact]
+    public void A_write_of_one_case_of_a_union_writes_the_others()
+    {
+        var functions = Functions("void Set(ref u8 value) { value = 1; } void Look(ref u8 value) { u8 copy = value; }");
+        MemberAccessSyntax Case(string field) => new(new IdentifierSyntax("mode"), field) { Union = new UnionLayoutMember(field, IsCaseField: true) };
+        StatementSyntax Call(string function) => new ExpressionStatementSyntax(new FunctionCall(function, [new RefArgumentSyntax(Case("other"))]));
+        StatementSyntax written = new ExpressionStatementSyntax(new AssignmentSyntax(new MemberAccessLValue(Case("other")), "=", new ConstantSyntax("1")));
+        var capture = new DeclarationSyntax("u8", "index", CSharpFunctionalExtensions.Maybe.From<ExpressionSyntax>(Case("slot")));
+
+        LanguageFrontend.InPlaceElementIndex(capture, [written], functions).Should().BeNull();
+        LanguageFrontend.InPlaceElementIndex(capture, [Call("Set")], functions).Should().BeNull();
+        LanguageFrontend.InPlaceElementIndex(capture, [Call("Look")], functions).Should().Be("mode.slot");
+    }
+
     [Fact]
     public void A_call_on_a_receiver_writes_it_when_its_method_does()
     {

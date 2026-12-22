@@ -312,7 +312,7 @@ public sealed class FunctionEffects
             base.VisitDeclaration(node);
             var type = node.Type == DeclarationSyntax.InferredTypeName ? null : node.Type;
             Declare(node.Name, node is { IsRefLocal: true, Initialization.Value: RefArgumentSyntax reference }
-                ? new Local(StoragePath.OfTarget(reference.Target), IsRef: true, type, node)
+                ? new Local(StoragePath.Root(reference.Target) is null ? null : reference.Target, IsRef: true, type, node)
                 : new Local(null, IsRef: false, type, node));
         }
 
@@ -448,9 +448,9 @@ public sealed class FunctionEffects
                 {
                     access.Read(use);
                 }
-                else if (Argument(use) is { } path)
+                else if (Argument(use) is { } argument)
                 {
-                    Read(use.Through(path));
+                    Read(use.Through(argument));
                 }
             }
 
@@ -460,14 +460,14 @@ public sealed class FunctionEffects
                 {
                     access.Write(use);
                 }
-                else if (Argument(use) is { } path)
+                else if (Argument(use) is { } argument)
                 {
-                    Write(use.Through(path), call);
+                    Write(use.Through(argument), call);
                 }
             }
 
-            IReadOnlyList<string>? Argument(StorageUse use) =>
-                arguments.Where(argument => callee.Parameters[argument.Slot] == use.Parameter).Select(argument => StoragePath.OfTarget(argument.Value)).FirstOrDefault();
+            ISyntax? Argument(StorageUse use) =>
+                arguments.Where(bound => callee.Parameters[bound.Slot] == use.Parameter && StoragePath.Root(bound.Value) is not null).Select(bound => bound.Value).FirstOrDefault();
         }
 
         // A default the call leaves out is evaluated there, after the arguments it writes (#3199), in the callee's scope.
@@ -571,7 +571,7 @@ public sealed class FunctionEffects
             {
                 if (local.IsRef)
                 {
-                    Forward(local.Target?[0], how);
+                    Forward(local.Target is null ? null : StoragePath.Root(local.Target), how);
                 }
 
                 return;
@@ -648,9 +648,9 @@ public sealed class FunctionEffects
             : ParameterSlot(name) is >= 0 and var slot ? new NameType(parameters[slot].Type)
             : null;
 
-        // A local of the body, with the node that declares it: a ref local names the path of the storage it aliases,
+        // A local of the body, with the node that declares it: a ref local names the storage it aliases,
         // null when no name identifies it. Its type is null when it is inferred.
-        private sealed record Local(IReadOnlyList<string>? Target, bool IsRef, string? Type, Syntax Declaration);
+        private sealed record Local(ISyntax? Target, bool IsRef, string? Type, Syntax Declaration);
     }
 }
 
@@ -746,11 +746,9 @@ public sealed class Access(bool paths = false)
     public bool MayWrite(string name) => WritesAny || Writes.Contains(name);
 
     /// <summary>
-    /// Whether it may write the storage at a path: a write of it or of what holds it, or of storage no name identifies;
-    /// with <paramref name="within"/>, also a write of a part of it.
+    /// Whether it may write the storage at a path: a write of it or of what holds it, or of storage no name identifies.
     /// </summary>
-    public bool MayWrite(IReadOnlyList<string> path, bool within = false) =>
-        WritesAny || WritePaths.Any(written => StoragePath.Under(path, written) || (within && StoragePath.Under(written, path)));
+    public bool MayWrite(IReadOnlyList<string> path) => WritesAny || WritePaths.Any(written => StoragePath.Under(path, written));
 
     // Whether evaluating the two in either order may give a different result.
     public bool Meets(Access other) => Disturbs(other) || other.Disturbs(this);
@@ -810,8 +808,8 @@ public sealed class Access(bool paths = false)
 }
 
 /// <summary>
-/// Storage as the walk meets it: the chain of fields and elements that names it, or the path a ref local resolves it
-/// to; neither when no name identifies it. The path is built only when it is read.
+/// Storage as the walk meets it: the chain of fields and elements that names it, the whole union for a part of one, or
+/// the path a ref local resolves it to; neither when no name identifies it. The path is built only when it is read.
 /// </summary>
 /// <param name="Passed">Whether it is an argument, whose paths come from the function that takes it.</param>
 /// <param name="Parameter">The parameter of the walked function that roots it, when one does.</param>
@@ -819,8 +817,13 @@ internal readonly record struct StorageUse(ISyntax? Chain, IReadOnlyList<string>
 {
     public string? Root => Resolved is not null ? Resolved[0] : Chain is null ? null : StoragePath.Root(Chain);
 
-    public IReadOnlyList<string> Path => Resolved ?? StoragePath.OfTarget(Chain!)!;
+    public IReadOnlyList<string> Path => Resolved ?? StoragePath.OfTarget(StoragePath.UnionOf(Chain!) ?? Chain!)!;
 
-    /// <summary>The same storage read through a ref local: the path of the local's target, then what is read of it.</summary>
-    public StorageUse Through(IReadOnlyList<string> target) => new(null, [.. target, .. Path.Skip(1)], Passed);
+    /// <summary>
+    /// The same storage read through another name of <paramref name="target"/>, a ref local or a parameter: the target's
+    /// path, then what is read of it; of a part of a union, the union.
+    /// </summary>
+    public StorageUse Through(ISyntax target) => StoragePath.UnionOf(target) is { } union
+        ? new(union, Passed: Passed)
+        : new(null, [.. StoragePath.OfTarget(target)!, .. Path.Skip(1)], Passed);
 }
