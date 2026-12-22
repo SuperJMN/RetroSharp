@@ -144,7 +144,7 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
 
         if (condition is ConditionalExpressionSyntax conditional)
         {
-            EmitConditional(conditional, label, jumpWhenTrue);
+            EmitSelection(conditional, "cond", value => Emit(value, label, jumpWhenTrue));
             return;
         }
 
@@ -170,21 +170,28 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
         }
     }
 
-    private void EmitConditional(ConditionalExpressionSyntax conditional, string targetLabel, bool jumpWhenTrue)
+    /// <summary>
+    /// Emits the value the condition of a <c>?:</c> selects, each with <paramref name="emitValue"/>, under labels that
+    /// <paramref name="name"/> begins.
+    /// </summary>
+    public void EmitSelection(ConditionalExpressionSyntax conditional, string name, Action<ExpressionSyntax> emitValue)
     {
+        // A selection the fold keeps for its type names the arm its constant condition selects, computed as the
+        // selection's value: the other arm is only its type and holds no code (ConditionalExpressionSyntax.Selects).
         if (conditional.Selects is { } selectsTrue)
         {
-            Emit(selectsTrue ? conditional.WhenTrue : conditional.WhenFalse, targetLabel, jumpWhenTrue);
+            emitValue(selectsTrue ? conditional.WhenTrue : conditional.WhenFalse);
             return;
         }
 
-        var whenFalseLabel = port.CreateLabel("cond_false");
-        var endLabel = port.CreateLabel("cond_end");
-        Emit(conditional.Condition, whenFalseLabel, jumpWhenTrue: false);
-        Emit(conditional.WhenTrue, targetLabel, jumpWhenTrue);
+        var falseLabel = port.CreateLabel($"{name}_false");
+        var endLabel = port.CreateLabel($"{name}_end");
+
+        Emit(conditional.Condition, falseLabel, jumpWhenTrue: false);
+        emitValue(conditional.WhenTrue);
         port.Jump(endLabel);
-        port.Place(whenFalseLabel);
-        Emit(conditional.WhenFalse, targetLabel, jumpWhenTrue);
+        port.Place(falseLabel);
+        emitValue(conditional.WhenFalse);
         port.Place(endLabel);
     }
 

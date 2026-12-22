@@ -337,7 +337,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 builder.StoreA(HighAddress(address));
                 return;
             case ConditionalExpressionSyntax conditional:
-                EmitWordConditionalExpressionToStorage(conditional, address, targetType);
+                conditionJumps.EmitSelection(conditional, "word_conditional", value => EmitWordExpressionToStorage(value, address, targetType));
                 return;
             case UnaryExpressionSyntax unary when expressions.IsBooleanValue(unary):
                 expressions.EmitBoolean(unary);
@@ -408,27 +408,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
 
         builder.StoreA(HighAddress(address));
-    }
-
-    private void EmitWordConditionalExpressionToStorage(ConditionalExpressionSyntax conditional, ushort address, string targetType)
-    {
-        // A selection the fold keeps for its type names the arm its constant condition selects, computed as the
-        // selection's value: the other arm is only its type and holds no code (ConditionalExpressionSyntax.Selects).
-        if (conditional.Selects is { } selectsTrue)
-        {
-            EmitWordExpressionToStorage(selectsTrue ? conditional.WhenTrue : conditional.WhenFalse, address, targetType);
-            return;
-        }
-
-        var falseLabel = builder.CreateLabel("word_conditional_false");
-        var endLabel = builder.CreateLabel("word_conditional_end");
-
-        conditionJumps.Emit(conditional.Condition, falseLabel, jumpWhenTrue: false);
-        EmitWordExpressionToStorage(conditional.WhenTrue, address, targetType);
-        builder.JumpAbsolute(endLabel);
-        builder.Label(falseLabel);
-        EmitWordExpressionToStorage(conditional.WhenFalse, address, targetType);
-        builder.Label(endLabel);
     }
 
     // Dialect cycle comparisons that decide whether 16-bit pair transfers/arithmetic beat byte-by-byte sequences.
