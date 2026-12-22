@@ -39,7 +39,7 @@ updates this table.
 | Sprites | 64 total, 8 per scanline; 8x8 and 8x16 hardware modes |
 | Palettes | Four logical background and four logical sprite slots on two 16-color hardware palettes |
 | Colors | 16 RGB 2-2-2 entries per palette, 4bpp tiles; sprites share a palette with the background; a sprite asset may span four palette slots |
-| Sprite transforms | None |
+| Sprite transforms | Horizontal and vertical |
 | Collision | Scene AABB plus camera-relative AABB/hit-top queries |
 | HUD | `Hud.Print` in the screen's last background rows under a camera that does not scroll the map, and with sprites, 8 a row, under one that does (see HUD) |
 | BGM and SFX | VGM logs for the SN76489 PSG |
@@ -715,21 +715,13 @@ same code.
 with `Sprite.Draw` and `Sprite.DrawTransformed`, whose sprites count against the
 64 hardware sprites in the pool's bands like any other draw in a counted loop.
 
-The target declares `ClipsSpritesAtLeftEdge`: a sprite draw takes a signed X
-and hides the pieces left of the screen. So a pool's `Place` keeps a position
-left of the scene's start on the page before it (`xHi` 255), instead of wrapping
-it to the right end of the first page, and its `Draw` passes a signed X. It
-still draws an actor that starts up to 64 pixels left of the camera, and shows
-the pieces of it that reach the screen, where a byte X would have shown it at
-the right edge (#1167). `DrawAndTouchPlayerTop` and `DrawAndCapturePlayerTop`
-draw in the same way, and test the player's top contact with the same signed
-X, so an actor partly shown at the left edge is stomped as it is seen (#1178).
-On the Game Gear the draw moves that X into the LCD window; the VDP image has
-48 pixels left of the window, so a piece can start there and the columns of an
-actor at window X -1 to -15 that cross into the window show. The other pool operations, such as `TouchPlayer`,
-`TouchTiles` and `LandOnTiles`, keep the byte X, so they skip an actor that
-starts left of the camera: it neither touches nor lands. Game Boy and NES draw
-a byte X, so their pools do not change.
+A sprite draw takes a signed X and hides the pieces left of the screen
+(`ClipsSpritesAtLeftEdge`). `ActorSlots.Draw` gives each actor its signed 16-bit
+screen position, so an actor that starts left of the camera shows the pieces of
+it that reach the screen. On the Game Gear the draw moves that X into the LCD
+window; the VDP image has 48 pixels left of the window, so a piece can start
+there and the columns of an actor at window X -1 to -15 that cross into the
+window show.
 
 ## Static Drawing
 
@@ -1587,7 +1579,7 @@ per vertical blank: the scene's own cells, the cells `Scene.Collect` took and
 
 `Scene.AabbTiles`, `Scene.AabbHitTop`, `Camera.AabbOverlaps` and `Camera.AabbHitTop`
 query the `Scene.Flags`
-of a `Scene.Map` scene (`MasterSystemCollision`). A query sets where its box
+of a `Scene.Map` scene (`Portable2DMasterSystemCollision`). A query sets where its box
 starts in the `collision` block and calls the fixed-region query routine of its
 kind with its box's size and flags. The routine reads the tiles the points of the
 shared `SdkAabbProbePlan` fall in, each once, row by row, top to bottom and left
@@ -2035,7 +2027,7 @@ variables, and the SHA-256 of the exact ROM. Address aliases and runtime regions
 are present and empty. User variables must lie inside the user-local range.
 The CLI writes debugger symbol files for Master System and Game Gear via
 `--symbols-out` (`MasterSystemSymbolFileProjection`, matching the `AAAA name`
-and `BB:AAAA name` format consumed by `sms_debug`'s `load_symbols` /
+and `BB:AAAA name` format consumed by `sms-debug`'s `load_symbols` /
 `read_symbol`; where `Main` and each copy of a function begin, `Name()`,
 `Name()~2`... as `README.md` says, with the bank slot 2 must hold for code in a
 bank), and still
@@ -2049,8 +2041,7 @@ none: the target inlines user functions into their callers), which `tools/perf/f
 runtime multiply, divide and shift loops of each function priced in T-states
 (`RetroSharp.Language.md` §5), the locals the compiler declares
 (`compilerStorage`), what each function emitted costs, its copies and
-their bytes (`functions`), and each code-bank cut's banks, address, function, crossing jump counts and unused padding (`bankCuts`), until the backend reports its segments and frame
-cost.
+their bytes (`functions`), and each code-bank cut's banks, address, function, crossing jump counts and unused padding (`bankCuts`), but not the frame cost.
 
 ## Testing
 

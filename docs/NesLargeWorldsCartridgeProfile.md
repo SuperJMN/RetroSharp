@@ -210,7 +210,7 @@ shared pinned R7 bank rather than cloning an 8 KiB bank per extra scene: shared
 uniform `WorldPack` lookup tables, resident audio, and resident routines stay
 once in bank 1, while each scene's variable column attributes, straddling visual
 plane copies, and column animation tables are bin-packed into shared R6 banks
-alongside activation descriptors (`Portable2DNesWorldActivationPlacement`). Activation
+alongside activation descriptors. Activation
 updates the active scene's pack-bank table and table pointers in RAM without
 switching R7.
 

@@ -5,7 +5,8 @@ report projection by GCP-3.1 / GitHub #402 on 2026-07-17.**
 
 Acceptance policy: the CPU-work figures in this contract are diagnostic budgets
 and upper bounds, not byte-exact or cycle-exact gates. Acceptance is judged by
-observable gameplay fluidity. See the Acceptance Policy in `AGENTS.md`.
+observable gameplay fluidity. See "Gameplay
+acceptance" in `docs/workflow/Gameplay.md`.
 
 This document fixes the v1 contract for classifying compiler-known CPU work on
 the Game Boy and NES targets. GCP-3.1 implements the first build-report
@@ -481,7 +482,7 @@ therefore fit this contract per execution and not per tick:
   every branch the loop can take, because a taken branch that crosses a page
   costs one more cycle and the linker decides which ones do; the Z80-family
   relative jumps have no such penalty.
-- Each target's `RuntimeArithmeticCostTests` measures every price on the
+- Each target's `*RuntimeArithmeticCostTests` measures every price on the
   target test CPU, running each operation with the operands that drive its
   longest path, and requires the price to bound every measurement and to stay
   within 5% (or 10 units) of the slowest one plus the NES branch allowance. A

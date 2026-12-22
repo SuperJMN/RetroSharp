@@ -143,9 +143,8 @@ writes the game's RAM even while a breakpoint holds the game.
    gameboy-debug`, `codex mcp remove gameboy-debug`, or its entry in
    `.cursor/mcp.json`) and run `retrosharp debug install` again.
 3. Start the host on that port. `retrosharp-ai-mcp` is the `RetroSharp.AI.Mcp`
-   .NET tool (`dotnet tool install --global RetroSharp.AI.Mcp`;
-   `dnx RetroSharp.AI.Mcp --yes -- <options>` runs it without installing
-   it). The server's addresses are the CPU's bus addresses, so give
+   .NET tool, not on NuGet yet: a checkout of the RetroSharp repository runs
+   it with `dotnet run --project src/RetroSharp.AI.Mcp -- <options>`. The server's addresses are the CPU's bus addresses, so give
    `--addressing bus`:
 
    ```sh

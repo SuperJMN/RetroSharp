@@ -4,7 +4,7 @@
 [Language reference](LanguageReference.md) · [Examples](GuideExamples.md)
 
 This is the current public contract for game-facing concepts shared by the Game
-Boy and NES targets. Portability is capability-based: a call is accepted only
+Boy, NES, Master System and Game Gear targets. Portability is capability-based: a call is accepted only
 when the selected target can support its mode, budget, and asset shape.
 
 A game keeps its enemies, shots and effects in `ActorSlots` pools of its own
@@ -3439,12 +3439,13 @@ branch ran together.
 | Tiled triggers (`Triggers.Update`) | Supported. | Supported; a door's scene switch keeps the NES limits on activated scenes, such as a background of at most 256 tiles per scene and at most 255 scenes. |
 | Collectibles (`Scene.Collect`) | Supported, plain or packed, also in scenes whose rows the camera streams, and in scenes wider than 256 columns of 8x8 cells; a scene at most 256 tiles tall, as on every target (#2294, #1691). | Supported in scenes the camera scrolls sideways, plain or packed, wider than 256 columns of 8x8 cells too; also in a scene the camera scrolls vertically, within the camera's own limit on the scene's height (#1520). |
 | Changing tiles (`Scene.SetTile`) | Supported, plain or packed, also in scenes whose rows the camera streams; a scene at most 256 tiles tall, as on every target (#1691). | Supported in scenes the camera scrolls sideways, plain or packed, or fixed scenes, without an animation that rewrites runs, and with several background palettes on 16x16 cells on the attribute grid over every kind of scene (#3709, #3996); also in a scene the camera scrolls vertically, within the camera's own limit on the scene's height (#1520). |
-| Generic `Scene.TileFlagsAt` / scene AABB | Supported. | Not supported. |
+| Scene AABB (`Scene.AabbTiles`, `Scene.AabbHitTop`) | Supported. | Supported. |
+| Generic `Scene.TileFlagsAt` | Supported. | Not supported. |
 | Covering the scene (`Scene.Cover`) | Supported, with no frame without a picture. | Supported over every kind of scene, with at most 4 and 15 frames without a picture (#3747, #3974). The Master System and Game Gear cover a scene, with at most 4 and 10 frames without a picture (#3746, #3942). |
 | A dialogue box (`Scene.Cover(rows)`) | Supported, above the HUD, with no frame without a picture (#3704). | Supported over every kind of scene, on the scene's cell grid, a column a frame, with no frame without a picture (#4013, #3996). The Master System and Game Gear build it over every kind of scene, on the scene's cell grid, a row a frame, with no frame without a picture (#4012, #3996). |
 | Camera-relative collision | Supported. | Supported. |
 | Vertical repeat (`Scene.RepeatVertically`) | Supported on the raw camera path. | Supported when the height divides 60 rows, through the four-screen nametables. |
-| HUD (`Hud.Print`) | The window layer, under any camera. | The screen's last background rows, under a camera that does not scroll the map; a split of the screen under one that does is #1226. |
+| HUD (`Hud.Print`) | The window layer, under any camera. | The screen's last background rows, under a camera that does not scroll the map; a split of the screen, on an MMC3 cartridge, under one that does. |
 | Screen effects (`Screen.Play`) | Supported, three levels to black. | Supported, four levels to black. |
 | Sprite effects (`effect:` of `Sprite.Draw`) | `Blink`, `Flash` and `Glow`, in the sprite palette no draw uses; without one, `Flash` and `Glow` draw as `Blink`. | `Blink`, `Flash` and `Glow`, in the sprite palette the placed draws leave unused; without one, `Flash` and `Glow` draw as `Blink`. |
 | `Random` | Supported. | Supported. |

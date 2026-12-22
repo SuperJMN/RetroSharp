@@ -176,7 +176,7 @@ The adapters deliberately do not introduce target-specific acceptance rules:
   needs background or video-write observations supplies a target-test machine
   built on the same session, as `MasterSystemStaticDrawingTests` does for
   `static-drawing.sms.json`. Its `Debugger` exposes the same breakpoint,
-  watchpoint, disassembly, and sprite/tilemap operations as the `sms_debug` MCP
+  watchpoint, disassembly, and sprite/tilemap operations as the `sms-debug` MCP
   server.
 - Given the Master System audio runtime's music flag and effect channel mask,
   the same functional machine reports audio service and progress without runtime

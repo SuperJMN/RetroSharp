@@ -38,8 +38,8 @@ RetroSharp has three layers that should stay separate:
   control flow, and zero-cost source ergonomics.
 - **Portable 2D SDK**: capability-checked game APIs for frames, input, scenes,
   cameras, sprites, palettes, music, animation, and actors.
-- **Target intrinsics and lowering**: Game Boy, NES, and future
-  hardware-specific behavior.
+- **Target intrinsics and lowering**: the hardware-specific behavior of the
+  Game Boy, the NES, the Master System and the Game Gear.
 
 The language should not know what a sprite, camera, tilemap, joypad, or palette
 register is. Those concepts belong in the SDK or in explicit target intrinsics.
@@ -47,15 +47,27 @@ register is. Those concepts belong in the SDK or in explicit target intrinsics.
 ## Compilation paths
 
 RetroSharp parses and prepares source through a shared target-neutral frontend,
-then lowers it directly through one of three cartridge targets. The CLI requires
-an explicit `--target` for standalone source files and manifests that do not
+then lowers it directly for one of four targets (the Game Gear is a profile of
+the Master System backend). The CLI requires an explicit `--target` for standalone source files and manifests that do not
 declare `target` or `targets`:
 
-- `--target nes`: emits an iNES mapper 0 ROM for static background/tile drawing plus tick-based input, logical sprites, horizontal camera streaming, four-screen 2-axis camera movement, Tiled `Scene.Load(...)`, runtime animation helpers, camera-relative runner collision, and VGM/VGZ-sourced 2A03 BGM playback. HUD and generic world-space collision are still not implemented.
-- `--target gb`: emits a 32 KiB ROM-only Game Boy cartridge when the program fits, or an MBC1 banked ROM when large music assets need more space. It supports static background/map setup and a first runtime sprite loop subset with local byte-backed variables, assignment, `if`/`else if`/`else`, `while`, `for`, half-open range `for`, `Video.WaitVBlank()`, tick-based input polling, `Scroll.Set(...)`, position-based camera X/Y scrolling with runtime row/column streaming, `Sprite.Set(...)`, simple source-map tile queries for collision, joypad button queries, and VGM/VGZ-sourced DMG music playback through a compact on-ROM stream. Bank selection for banked BGM data is emitted by the runtime; source code keeps using `Music.Asset(...)`, `Music.Play(...)`, and `Audio.Update()`.
+- `--target nes`: emits an iNES mapper 0 ROM when the program fits, or an MMC3
+  one when it needs more space, a HUD over a scrolling camera or saved
+  progress. See [`docs/NesTarget.md`](docs/NesTarget.md).
+- `--target gb`: emits a 32 KiB ROM-only Game Boy cartridge when the program
+  fits, or an MBC1 one when its code, data or music need more space or the game
+  saves progress. The generated runtime selects the banks; source code never
+  does. See [`docs/GameBoyTarget.md`](docs/GameBoyTarget.md).
+- `--target sms`: in development. Emits a 32 KiB Master System ROM when the
+  program fits, or a larger one with the Sega mapper. See
+  [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md).
+- `--target gg`: in development. Builds the Master System target for the Game
+  Gear and writes a `.gg` ROM: the program sees the 160x144 LCD window, colours
+  are 12-bit, and Start is a held button. The camera scrolls inside the window.
+  See [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md) (Game Gear).
 
-- `--target sms`: in development. Emits a 32 KiB Master System ROM for pure-language programs with static background drawing (`Palette.Set`, `Tilemap.Set`, `Tilemap.Fill`), sprites (`Sprite.Asset`, `Sprite.Draw`), `Scene.Map` scenes with `Camera.*` scrolling on both axes, music and sound effects from SN76489 VGM logs, or transcoded from NES and Game Boy ones (`Music.*`, `Sfx.*`, `Audio.*`), `Video.Init()`, `Video.Present()`, `Video.WaitVBlank()` and portable `Input.*` on the two-button pad; every other SDK operation fails with a capability diagnostic. See [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md).
-- `--target gg`: in development. Builds the Master System target for the Game Gear and writes a `.gg` ROM: the program sees the 160x144 LCD window, colours are 12-bit, and Start is a held button. The camera scrolls inside the window. See [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md) (Game Gear).
+An SDK operation the selected target does not support fails with a capability
+diagnostic.
 
 The NES and Game Boy targets accept `--runtime-abi-out <path>` for a deterministic,
 versioned JSON projection of their target-owned runtime layout and compiled
@@ -86,16 +98,14 @@ every runtime multiply, divide and shift loop per function with its worst-case
 cost in the target's CPU unit (`docs/RetroSharp.Language.md` §5), and, in
 `compilerStorage`, every local the compiler declares to hold a construct, with
 its function, bytes, address, source position and reason, and, in
-`sharedBodies` on the Game Boy, the Master System and the Game Gear, what the
-compiler chose for each `void` function with two copies or more
+`sharedBodies`, what the compiler chose for each `void` function with two copies or more
 (`docs/RetroSharp.Language.md` §6), and, in `functions`, what each function
 the program emits costs: its copies (one at each call it is expanded at, or
 its one shared body) and their bytes as placed, with and without the copies of
 the functions nested in them, `Main` included, beside the code no function
 owns (`runtimeBytes`), the two summing to the program's code (`codeBytes`).
-The Master System and Game Gear reports carry only the ROM size and hash, the
-code labels and owners, the runtime arithmetic, the compiler storage, the
-shared bodies and the functions so far. The report is a
+The Master System and Game Gear reports leave out the static per-frame CPU
+estimate so far. The report is a
 diagnostic for comparing two builds with `tools/roms/diff_roms.py`, not a
 stable contract, and it requires a single target.
 
@@ -441,7 +451,7 @@ budgets without building or writing a ROM by opting into
 dotnet run --no-launch-profile --project src/RetroSharp.Cli/RetroSharp.Cli.csproj -- \
   --target gb \
   --world-budget-report \
-  samples/tiled-cross-target-2d-scroll/cross-target-2d-scroll.tmj
+  samples/tiled-cross-target-2d-scroll/assets/maps/cross-target-2d-scroll.tmj
 ```
 
 The option accepts one importer-ready `.tmx` or `.tmj`, requires `--target gb` or
@@ -463,13 +473,13 @@ and accepted-future profiles but never selects a banker or mapper.
 
 `stagingRam.usedBytes` is the pack's actual fixed-slot shape;
 `stagingRam.limitBytes` is the accepted WorldPack v1 maximum (554 bytes on GB,
-594 on NES), while `physicalRamCapacityBytes` separately names the machine's
+616 on NES), while `physicalRamCapacityBytes` separately names the machine's
 total RAM capacity. Addressing permits a 32,768-pixel extent because its last
 coordinate is 32,767.
 
-NES keeps `nes-mapper-0-current` separate from the accepted but unimplemented
-`nes-mmc3-tvrom-v1-accepted-future` requirements. The report likewise keeps
-`currentPhysicalChrCapacityBytes`,
+NES keeps the requirements of `nes-mapper-0-current` separate from those of
+`nes-mmc3-tvrom-v1-accepted-future`, the report's name for the MMC3 board. The
+report likewise keeps `currentPhysicalChrCapacityBytes`,
 `acceptedFuturePhysicalChrCapacityBytes`, the 8 KiB resident CHR limit, and the
 256-entry tile-index budget as separate facts. Game Boy
 `cartridge.romPrgBytesUsed` is measured content; `allocatedRomBytes` stays
@@ -501,17 +511,17 @@ setup position, compare the reports of the two builds.
 
 Every report leads with `bindingConstraint`, the scarce resource currently
 closest to its own capacity, and shares `locals`, `userStorage` and `resources`.
-`locals` measures the `user-locals` reserve (on NES, the 248 zero-page bytes at `$0000-$00F7` less the zero-page blocks a library reserves, such as the camera's 8 or the audio's 8; 224 WRAM bytes on Game Boy, 224 RAM bytes
+`locals` measures the `user-locals` reserve (on NES, the 248 zero-page bytes at `$0000-$00F7` less the zero-page blocks a library reserves, such as the camera's 8 or the audio's 8; 224 WRAM bytes on Game Boy, 256 RAM bytes
 on Master System and Game Gear) and `userStorage` measures the second user RAM
-region `user-storage` (on Game Boy, what the library's blocks, listed in `libraryRam`, leave of the 6,936 WRAM bytes at `$C3E8-$DEFF`;
-on Master System and Game Gear, what they leave of the 6,345 RAM bytes at `$C637-$DEFF`; and 111 page-1 bytes at
-`$0151-$01BF` on NES, leaving 64 bytes at `$01C0-$01FF` for the hardware stack): `usedBytes`, `capacityBytes`,
+region `user-storage` (on Game Boy, what the library's blocks, listed in `libraryRam`, leave of the 7,113 WRAM bytes at `$C337-$DEFF`;
+on Master System and Game Gear, what they leave of the 7,369 RAM bytes at `$C237-$DEFF`; and 185 page-1 bytes at
+`$0107-$01BF` on NES, leaving 64 bytes at `$01C0-$01FF` for the hardware stack): `usedBytes`, `capacityBytes`,
 `headroomBytes`, the bytes covered by named variables, and the unnamed rest,
 such as the seven bytes NES arithmetic loops reserve the first time a program
 needs them. On two-region targets, whole-program arrays, `ActorSlots` pools and
 SDK/library state go to `user-storage` first, whole-program game scalars go to
 `user-locals` first (spilling to `user-storage`), and scoped/inlined temporaries
-stay in `user-locals`; on Game Boy they take the high RAM bytes the library leaves free (23 to 84) first, which the
+stay in `user-locals`; on Game Boy they take the high RAM bytes the library leaves free (107 at most) first, which the
 Game Boy report shows as `fastLocals`, a region like the others but no resource, since a local that finds no
 room there takes `user-locals`. Each region's `breakdown` groups its bytes by what they are for:
 in `pools`, each pool of a group a library declares, such as an `ActorSlots`

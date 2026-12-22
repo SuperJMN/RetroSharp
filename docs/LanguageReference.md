@@ -3,8 +3,8 @@
 [Getting started](GettingStarted.md) ·
 [Portable2D SDK reference](Portable2DSdk.md)
 
-This is the everyday programming reference for the language shared by the Game
-Boy and NES targets. Exact layout, type propagation, lowering, and advanced
+This is the everyday programming reference for the language shared by every
+target. Exact layout, type propagation, lowering, and advanced
 generic or union rules are not covered here.
 
 RetroSharp deliberately exposes fixed storage and predictable work. It has no

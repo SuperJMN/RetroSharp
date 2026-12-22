@@ -26,7 +26,6 @@ Begin every debugging pass from the repository root:
 
 ```bash
 git status --short --branch
-git submodule status --recursive
 ```
 
 Build the runner benchmark directly from the project manifest.
@@ -76,7 +75,7 @@ Use original DMG hardware reports as backend evidence, not as sample quirks. Inp
 When the shared runner fails only on NES, reproduce it first with the in-process
 behavioral simulation (`NesTestCpu`) on a freshly compiled ROM. If independent
 emulator evidence would help isolate physical PPU/OAM timing, drive the ROM
-through the `nes_debug` MCP and inspect retained OAM, sensitive `$2000-$2007`
+through the `nes-debug` MCP and inspect retained OAM, sensitive `$2000-$2007`
 writes, PPU address/data order, and nametable state. Independent-emulator
 evidence is a forensic diagnostic; it is not a sample closeout gate and does not
 replace in-process gameplay acceptance. The closed multi-emulator #327
@@ -106,14 +105,14 @@ Use this table to avoid fixing the wrong layer:
 | Symptom | Start with |
 | --- | --- |
 | Blank or white screen | LCD state, startup code, tilemap setup, emulator/debug bridge. |
-| Scroll or player movement stutters/judders — motion is jerky though the pixels themselves are clean | Frame-pacing/cadence, not a VRAM glitch. This is usually a **confirmed report** (see the Acceptance Policy in `AGENTS.md`): reproduce it on physical playback (PyBoy/RetroArch/hardware) and treat that scene as the acceptance observer even if the in-process cadence harness reports clean deltas. Check that camera scroll advances a **fixed** pixels-per-displayed-frame: variable per-frame work (row/column streaming, collision, audio service) that overruns VBlank drops or duplicates displayed frames; confirm `Input.Poll()` and the game tick run exactly once per frame, that each frame wait writes the `SCX`/`SCY` that `Camera.Apply()` kept, right after the OAM DMA (#1566), and that scroll velocity plus streaming amortize evenly rather than bursting on tile-boundary frames. Isolate with `02-flat-ground-camera` (camera cadence alone) before blaming full-scene load in `04`. |
+| Scroll or player movement stutters/judders — motion is jerky though the pixels themselves are clean | Frame-pacing/cadence, not a VRAM glitch. This is usually a **confirmed report** (see "Gameplay acceptance" in `docs/workflow/Gameplay.md`): reproduce it on physical playback (PyBoy/RetroArch/hardware) and treat that scene as the acceptance observer even if the in-process cadence harness reports clean deltas. Check that camera scroll advances a **fixed** pixels-per-displayed-frame: variable per-frame work (row/column streaming, collision, audio service) that overruns VBlank drops or duplicates displayed frames; confirm `Input.Poll()` and the game tick run exactly once per frame, that each frame wait writes the `SCX`/`SCY` that `Camera.Apply()` kept, right after the OAM DMA (#1566), and that scroll velocity plus streaming amortize evenly rather than bursting on tile-boundary frames. Isolate camera cadence alone, with a program that only moves the camera over flat ground, before blaming the full scene's load. |
 | Background shifted or missing under terrain | `GameBoyTiledMapImporter`, `GameBoyRomCompiler` initial tilemap fill, `retrosharpSceneY`, `retrosharpStreamY`. |
-| Background decorations above the band ghost/repeat every ~32 tiles while scrolling | Background-row streaming in `GameBoyRomBuilder` camera right/left steps and `PopulateBackgroundStreamRows`. |
+| Background decorations above the band ghost/repeat every ~32 tiles while scrolling | Background-row streaming in the camera's steps (`Portable2DGameBoyCamera`) and `PopulateBackgroundStreamRows` in `GameBoyBackgroundWorld`. |
 | Background blocks tear/glitch only while crossing a tile boundary (especially on heavy frames such as jumping or landing on a platform) | Camera tile streaming writing VRAM during active display, starting too late in the current VBlank, or writing the wrong visible edge for the current `SCX`/`SCY`; confirm `Camera.Apply()` runs after a fresh VBlank edge and compare the 20x18 visible tile projection against the imported scene map. Read `0xFF44` directly for `LY`; some debug bridges report a stale `LY` in compact PPU state. |
 | Player sprite pieces flicker, appear at fixed screen positions, or remain as non-scrolling "stickers" | Treat these as OAM/sprite artifacts first, not background tiles. Logical `Sprite.Draw(...)` must update the `$C200` shadow and publish one `$FF46` DMA at the frame's accepted VBlank boundary; check the DMA source page, physical OAM slot order, and that CPU fetch remains in HRAM during transfer. |
 | Collision does not match visible tiles | Scene flags, tileset `objectgroup`, explicit collision layer, `Camera.AabbOverlaps(...)` vs `Scene.AabbTiles(...)`, actor camera/world coordinates. |
 | Player cannot jump in one zone | Frame order, reset before input, collision state clearing, `Input.WasPressed(...)`. |
-| Jump apex is not about 21/71/85/100 px for tap/standing/run/maximum-speed input | Inspect the 4.4 velocity of `game.player.vertical` plus subpixel remainder, the `-$38/-$3A/-$3C/-$40` takeoff tier selected from `HorizontalMotion.speed`, and whether held A receives `+1` gravity only below `-$20`; release or velocity `>= -$20` must use `+5` without clamping. Use the exact CPU tests in `GameBoyRunnerLandingTests` / `NesRunnerLandingTests` rather than inferring height from OAM Y while the vertical camera is following. |
+| Jump apex is not about 21/71/85/100 px for tap/standing/run/maximum-speed input | Inspect the 4.4 velocity of `game.player.vertical` plus subpixel remainder, the `-$38/-$3A/-$3C/-$40` takeoff tier selected from `HorizontalMotion.speed`, and whether held A receives `+1` gravity only below `-$20`; release or velocity `>= -$20` must use `+5` without clamping. Use the CPU tests in `KinematicControllerTests` rather than inferring height from OAM Y while the vertical camera is following. |
 | Player walks into a pipe and snaps onto its top | Horizontal movement is missing or bypassing a lower-body wall probe; block camera motion before vertical landing resolution can reinterpret the side overlap as floor. |
 | Player passes up through a solid block / lands on top from below | Missing ceiling response and/or a landing search window that reaches above the feet. Add a head probe (`Camera.AabbOverlaps(...)` above the head while rising) that bounces the actor down, and keep the landing search window feet-relative so descent cannot magnetise the actor up onto a block it just hit. |
 | Player snaps to platform while rising | Landing/support should be gated to non-rising motion, for example `player.velocityY >= 0` (signed `i8`; positive means falling, zero checks grounded support). |

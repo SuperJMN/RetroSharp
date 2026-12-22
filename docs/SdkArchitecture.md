@@ -154,7 +154,7 @@ Without a library, each backend detects hardware queue use directly.
 
 `SdkDirectCallTraversal` is the one direct-call walker shared by legacy handle
 discovery and static setup planning. It intentionally visits only
-`ExpressionStatement(FunctionCall)` in `Main` and directly expanded helpers;
+`ExpressionStatementSyntax` over a `FunctionCall` in `Main` and directly expanded helpers;
 it does not add branch, loop, switch, reachability, or general call-graph
 analysis. Both consumers expand every non-extern helper; static setup also
 stops at its leaf calls. The resource binder runs before the language frontend refuses
@@ -538,7 +538,7 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   else every frame, in each mirrored set the draw may ask for), and each
   scanline the most sprites one of those frames puts on it; an actor in a pool
   takes the widest frame of the asset, and its busiest line is checked the
-  same way (`ActorMetaspriteGeometry`). Optional pieces, the NES overlay layer
+  same way. Optional pieces, the NES overlay layer
   drawn with a second palette slot, take hardware sprites in the frame like
   any other, since each fills an OAM entry, but do not count on a scanline:
   the hardware may drop one on a busy line while the base layer shows. The
