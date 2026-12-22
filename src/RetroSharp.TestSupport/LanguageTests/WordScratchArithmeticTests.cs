@@ -34,17 +34,20 @@ public abstract class WordScratchArithmeticTests
 
     // Where each operand of a comparison lives: fixed storage, an element at a runtime index, a field of the element the
     // method runs on (whose offset the NES holds), the word scratch, or a call. Peek changes nothing; Take overwrites the
-    // left operand wherever it lives, and the index, after the left one was read.
+    // left operand wherever it lives, and the index, after the left one was read. The compiler copies what a call may
+    // write before the call, so an assignment inside the right operand does the same where nothing is copied.
     public static TheoryData<string, string> ComparandShapes => new()
     {
         { "Store.left", "Store.right" },
         { "Store.left", "Store.lefts[Store.at + 1]" },
         { "Store.left", "Store.right + zero" },
         { "Store.left", "Store.Take()" },
+        { "Store.left", "(Store.left = 999) - 999 + Store.right" },
         { "Store.lefts[Store.at]", "Store.rights[Store.at]" },
         { "Store.lefts[Store.at]", "Store.right + zero" },
         { "Store.lefts[Store.at]", "Store.Peek()" },
         { "Store.lefts[Store.at]", "Store.Take()" },
+        { "Store.lefts[Store.at]", "(Store.lefts[1] = 999) - 999 + Store.right" },
         { "Store.left + zero", "Store.rights[Store.at]" },
         { "Store.left + zero", "Store.cells[Store.at].right" },
         { "Store.left + zero", "Store.right + zero" },
@@ -54,6 +57,7 @@ public abstract class WordScratchArithmeticTests
         { "left", "right + zero" },
         { "left", "Store.Peek()" },
         { "left", "Store.Take()" },
+        { "left", "(left = 999) - 999 + Store.right" },
         { "left + zero", "right" },
         { "Store.Read()", "right" },
     };
