@@ -2,7 +2,8 @@
 
 This directory records external calibration evidence for the in-process
 `NesTestCpu` adapter. The values below were captured on 2026-07-19 with
-`Nes.Mcp` 0.0.7.0 backed by AprNes.
+`Nes.Mcp` 0.0.7.0 backed by AprNes. The repeatable check against that emulator is in
+[`benchmarks/README.md`](../../benchmarks/README.md#nes-cycles-against-another-emulator).
 
 ## Retained-OAM publisher
 
