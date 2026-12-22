@@ -218,6 +218,7 @@ internal static class CodegenResultCases
     public const string WordAgainstAHighByteBoundary = "an unsigned word against a constant at or beside a multiple of 256 compares both values";
 
     public const string SignedWordAgainstAHighByteBoundary = "a signed word against a multiple of 256 compares both values";
+
     public const string EqualHighBytes = "a word with the high byte of a multiple of 256 is ordered without its low byte";
 
     private static readonly (string Name, string Condition, int Holds)[] HighByteBoundaries =
