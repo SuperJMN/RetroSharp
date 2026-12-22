@@ -147,7 +147,8 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
                 () => ForEachExtension((extension, context) => extension.EmitVBlankWork(context)),
                 () => ForEachExtension((extension, context) => extension.EmitAfterVBlank(context)),
                 () => ForEachExtension((extension, context) => extension.EmitPaletteRoutines(context))),
-            firstNameTableShownFlag: firstNameTableShown);
+            firstNameTableShownFlag: firstNameTableShown,
+            playsDpcmSamples: romDataAllocator?.Blobs.Any(blob => blob.Placement is NesRomDataPlacementKind.DpcmSample) ?? false);
         var setup = new NesVideoSetup(program.ObjectPatterns,
             frameScheduler.UseFourScreenNametables, usePackedColumns, usesSeparateTables,
             hasStraddlingVisualPlanes, emitsColumnAnimationTables, packedPlaced,

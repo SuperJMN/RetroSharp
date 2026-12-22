@@ -114,19 +114,22 @@ python3 tools/test/suite.py focus --project NES --project FrameBudget --filter N
   prints its instructions but the padding `NOP`s, with address, cost and how far
   the next one is; page crossings, bank switches and the cycles of the bridge
   between banks; and the bytes of code, linker jumps, veneers and padding apart.
-- In `RetroSharp.FrameBudget.Tests`, frozen copies played with their script. The
-  steps are aligned by the same rule for a frame wait, warm-up included, and the
-  RAM must be equal at the end of every one. A step's cycles run from the end of
-  one frame wait to the start of the next. To compare another copy, add its line.
+- In `RetroSharp.FrameBudget.Tests`, frozen copies and a sample played with their
+  script: without sound samples, with them, and with them in scenes that do not
+  stream packed columns. The steps are aligned by the same rule for a frame wait,
+  warm-up included, and the RAM must be equal at the end of every one. A step's
+  cycles run from the end of one frame wait to the start of the next. To compare
+  another copy or sample, add its line.
 
 `NesTestCpu` leaves out two things, so a step of a real console may cost more:
 
 - one cycle when the sprite DMA starts on an odd cycle (514, not 513);
 - the cycles the sound's sample channel takes from the CPU while it plays, at
   most 4 for each byte, up to one byte every 432 cycles. If one lands on a pad
-  read, it spoils it and the runtime reads the pad again, some 230 cycles more.
-  The heaviest difference seen is 411 cycles in a step of `runner-hud`, 1.4% of a
-  frame.
+  read, it spoils it and the runtime reads the pad again, some 230 cycles more,
+  and once again at most if four or more buttons are held. The heaviest
+  difference seen in these copies is 411 cycles in a step of `runner-hud`, 1.4% of
+  a frame.
 
 ## Test media measurements
 
