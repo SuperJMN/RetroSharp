@@ -7,42 +7,14 @@ namespace RetroSharp.Language.Frontend;
 /// function, or one it calls, names on its own. Two names may meet when one's type is or holds the other's, and then only
 /// where the fields they name share bytes; a local of the function is its own.
 /// </summary>
-internal sealed class ParameterStorage
+/// <param name="function">The function whose body the rule is for; null for code of no function, which has no parameter.</param>
+/// <param name="isLocal">Whether a name is a local of the body that is not another name for some storage.</param>
+internal sealed class ParameterStorage(FunctionSyntax? function, Func<string, bool> isLocal, ProgramFunctions program)
 {
-    private readonly IReadOnlyDictionary<string, string> reaching;
-    private readonly Func<string, bool> isOwn;
-    private readonly IReadOnlyDictionary<string, StructSyntax> structs;
-    private readonly IReadOnlyDictionary<string, string> globals;
-    private readonly FunctionEffects effects;
-
-    private ParameterStorage(
-        IReadOnlyDictionary<string, string> reaching,
-        Func<string, bool> isOwn,
-        IReadOnlyDictionary<string, StructSyntax> structs,
-        IReadOnlyDictionary<string, string> globals,
-        FunctionEffects effects)
-    {
-        this.reaching = reaching;
-        this.isOwn = isOwn;
-        this.structs = structs;
-        this.globals = globals;
-        this.effects = effects;
-    }
-
-    /// <summary>The rule for the body of <paramref name="function"/>, or for code of no function, which has no parameter.</summary>
-    /// <param name="isLocal">Whether a name is a local of the body that is not another name for some storage.</param>
-    public static ParameterStorage Of(
-        FunctionSyntax? function,
-        Func<string, bool> isLocal,
-        IReadOnlyDictionary<string, StructSyntax> structs,
-        IReadOnlyDictionary<string, string> globals,
-        FunctionEffects effects)
-    {
-        var parameters = function?.Parameters ?? [];
-        var reaching = parameters.Where(effects.Reaches).ToDictionary(parameter => parameter.Name, parameter => parameter.Type, StringComparer.Ordinal);
-        var copies = parameters.Select(parameter => parameter.Name).Where(name => !reaching.ContainsKey(name)).ToHashSet(StringComparer.Ordinal);
-        return new ParameterStorage(reaching, name => copies.Contains(name) || isLocal(name), structs, globals, effects);
-    }
+    // The type of each parameter that names its caller's storage; any other is the body's own copy.
+    private readonly Dictionary<string, string> reaching = (function?.Parameters ?? [])
+        .Where(program.Effects.Reaches)
+        .ToDictionary(parameter => parameter.Name, parameter => parameter.Type, StringComparer.Ordinal);
 
     /// <summary>Whether no parameter of the function names its caller's storage, so its names alone tell what meets.</summary>
     public bool IsEmpty => reaching.Count == 0;
@@ -86,7 +58,7 @@ internal sealed class ParameterStorage
     // Whether the storage at a path of a parameter may be, or share bytes with, that at another name's path.
     private bool MayName(IReadOnlyList<string> path, IReadOnlyList<string> other)
     {
-        if (path[0] == other[0] || isOwn(other[0]))
+        if (path[0] == other[0] || IsOwn(other[0]))
         {
             return false;
         }
@@ -97,8 +69,11 @@ internal sealed class ParameterStorage
             return MayHold(type, fields, otherType, otherFields) || MayHold(otherType, otherFields, type, fields);
         }
 
-        return !globals.TryGetValue(other[0], out var globalType) || MayHold(globalType, otherFields, type, fields);
+        return !program.Globals.TryGetValue(other[0], out var globalType) || MayHold(globalType, otherFields, type, fields);
     }
+
+    private bool IsOwn(string name) =>
+        isLocal(name) || (!reaching.ContainsKey(name) && function?.Parameters.Any(parameter => parameter.Name == name) == true);
 
     // The fields a path names after its root. Any element of an array may be any other, so an index tells nothing apart.
     private static string[] FieldsOf(IReadOnlyList<string> path) => path.Skip(1).Where(name => name != StoragePath.AnyElement).ToArray();
@@ -112,12 +87,12 @@ internal sealed class ParameterStorage
             return Overlap(outer, outerPath, innerPath);
         }
 
-        if (effects.IsScalar(outer))
+        if (program.Effects.IsScalar(outer))
         {
             return false;
         }
 
-        if (depth == 0 || !structs.TryGetValue(outer, out var aggregate))
+        if (depth == 0 || !program.Structs.TryGetValue(outer, out var aggregate))
         {
             return true;
         }
@@ -132,7 +107,7 @@ internal sealed class ParameterStorage
     // union names the whole union (StorageUse.Path).
     private bool Overlap(string type, string[] one, string[] other)
     {
-        if (one.Length == 0 || other.Length == 0 || !structs.TryGetValue(type, out var aggregate)
+        if (one.Length == 0 || other.Length == 0 || !program.Structs.TryGetValue(type, out var aggregate)
             || FieldsAt(aggregate, one[0]) is not [var first, ..] || FieldsAt(aggregate, other[0]).Count == 0)
         {
             return true;

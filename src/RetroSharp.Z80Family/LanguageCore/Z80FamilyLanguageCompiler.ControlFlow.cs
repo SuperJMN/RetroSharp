@@ -62,7 +62,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     }
 
     void IStatementPort<WordComparand, Z80FamilyLoopAssumption?>.EmitIfFalse(ExpressionSyntax condition, string falseLabel) =>
-        conditionJumps.EmitFalse(condition, falseLabel);
+        conditionJumps.Emit(condition, falseLabel, jumpWhenTrue: false);
 
     // The head keeps the element address HL holds on entry only when the condition reuses it, and
     // each jump back then holds it again (#1374). Otherwise the head assumes nothing.
@@ -259,7 +259,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         return new WordComparand(WordComparandKind.De);
     }
 
-    private void EmitCompareWordByte(WordComparand left, WordComparand right, bool highByte, bool signedHighByte)
+    public void EmitCompareWordByte(WordComparand left, WordComparand right, bool highByte, bool signedHighByte)
     {
         if (right.Kind == WordComparandKind.Constant)
         {
@@ -327,7 +327,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     }
 
     // Loads the operand, maps it to unsigned order when signed and compares it with the constant.
-    private void EmitCompareWithConstant(ExpressionSyntax operand, int constant, bool signed)
+    public void EmitCompareWithConstant(ExpressionSyntax operand, int constant, bool signed)
     {
         EmitExpressionToA(operand);
         if (signed)
@@ -342,7 +342,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     // Signed relational comparison reuses the unsigned CP path after flipping both operands' sign bit
     // (XOR 0x80), which maps signed [-128,127] onto unsigned [0,255] while preserving order.
-    private void EmitRelationalCompare(ExpressionSyntax left, ExpressionSyntax right, bool signed)
+    public void EmitRelationalCompare(ExpressionSyntax left, ExpressionSyntax right, bool signed)
     {
         if (!signed)
         {
@@ -388,18 +388,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
         EmitZeroTestOfA(expression);
     }
 
-    void IConditionJumpPort<WordComparand>.EmitBoundArguments(BoundArgumentsExpressionSyntax bound, Action<ExpressionSyntax> emitValue) =>
-        EmitBoundArguments(bound, emitValue);
-
-    private void EmitBoundArguments(BoundArgumentsExpressionSyntax bound, Action<ExpressionSyntax> emitValue) =>
+    public void EmitBoundArguments(BoundArgumentsExpressionSyntax bound, Action<ExpressionSyntax> emitValue) =>
         statementEmitter.EmitBoundArguments(bound, emitValue);
-
-    void IConditionJumpPort<WordComparand>.EmitCompareWithConstant(ExpressionSyntax operand, int constant, bool signed) => EmitCompareWithConstant(operand, constant, signed);
-
-    void IConditionJumpPort<WordComparand>.EmitRelationalCompare(ExpressionSyntax left, ExpressionSyntax right, bool signed) => EmitRelationalCompare(left, right, signed);
-
-    void IConditionJumpPort<WordComparand>.EmitCompareWordByte(WordComparand left, WordComparand right, bool highByte, bool signedHighByte) =>
-        EmitCompareWordByte(left, right, highByte, signedHighByte);
 
     // The high byte against 0 in signed order: less when its sign bit is set.
     void IConditionJumpPort<WordComparand>.EmitWordSignTest(WordComparand operand) =>

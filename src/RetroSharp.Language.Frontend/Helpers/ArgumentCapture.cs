@@ -14,12 +14,10 @@ internal abstract class ArgumentCapture
 {
     private readonly string prefix;
     private readonly NameBinding? binding;
-    private readonly FunctionEffects effects;
+    private readonly ProgramFunctions functions;
     private ExpressionTypes? types;
     private StaticMethodSpellings? spellings;
     private TypeScope? globalScope;
-    private Dictionary<string, StructSyntax>? structs;
-    private Dictionary<string, string>? globalTypes;
     private readonly HashSet<string> declared;
     private int next;
     private bool changed;
@@ -36,7 +34,7 @@ internal abstract class ArgumentCapture
         Program = program;
         this.prefix = prefix;
         this.binding = binding;
-        effects = ProgramEffects.Of(program, binding);
+        functions = ProgramFunctions.Of(program, binding);
         Names = binding?.Names ?? ConstantNames.None;
         var collector = new LocalNames();
         foreach (var function in program.Functions)
@@ -51,20 +49,14 @@ internal abstract class ArgumentCapture
 
     protected ExpressionTypes Types => types!;
 
-    private Dictionary<string, StructSyntax> Structs =>
-        structs ??= Program.Structs.GroupBy(type => type.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-
-    private Dictionary<string, string> GlobalTypes =>
-        globalTypes ??= Program.TopLevelDeclarations.GroupBy(global => global.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First().Type, StringComparer.Ordinal);
-
     // The leaves of a constant expression the capture reads: the bind's while the program is not folded (#4048), none
     // once it is, where each constant is its literal.
     protected ConstantNames Names { get; }
 
-    protected IReadOnlyDictionary<string, FunctionSyntax> Functions => effects.Functions;
+    protected IReadOnlyDictionary<string, FunctionSyntax> Functions => functions;
 
     // What each function of the program reads and writes.
-    protected FunctionEffects Effects => effects;
+    protected FunctionEffects Effects => functions.Effects;
 
     // The function being rewritten when it is a value helper, whose body stays one expression, and its parameters.
     protected FunctionSyntax? ValueHelper { get; private set; }
@@ -101,7 +93,7 @@ internal abstract class ArgumentCapture
         IsScalar(type)
         || (HoldsAggregates
             && type != ExpressionTypes.StringType
-            && !(Structs.TryGetValue(type, out var structure) && structure.Fields.Any(field => field.ArrayLength.HasValue || !IsScalar(field.Type))));
+            && !(functions.Structs.TryGetValue(type, out var structure) && structure.Fields.Any(field => field.ArrayLength.HasValue || !IsScalar(field.Type))));
 
     // Whether a selection (?: or switch expression) of type is lowered to a local assigned in each branch (#3843).
     protected virtual bool LowersSelection(string type) => false;
@@ -193,13 +185,13 @@ internal abstract class ArgumentCapture
 
     // Whether evaluating the two expressions, written out, in either order may give a different result.
     private bool Meets(TypeScope scope, ExpressionSyntax first, ExpressionSyntax second) =>
-        ParameterStorage.Of(function, name => IsLocal(scope, name) && !IsAliased(scope, name), Structs, GlobalTypes, effects)
-            .Meets(first, second, effects.AccessOf, effects.PathsOf);
+        new ParameterStorage(function, name => IsLocal(scope, name) && !IsAliased(scope, name), functions)
+            .Meets(first, second, Effects.AccessOf, Effects.PathsOf);
 
     // The path of the variable, field or element a value is stored in, if it names one.
     protected static IReadOnlyList<string>? PathOf(ISyntax value) => StoragePath.OfTarget(value);
 
-    protected bool IsScalar(string type) => effects.IsScalar(type);
+    protected bool IsScalar(string type) => Effects.IsScalar(type);
 
     // The functions the entry function Main calls, directly or through others, or every function of a program
     // without one, both arms of each branch: folding has not decided them yet. A function nothing calls is left as
@@ -474,7 +466,7 @@ internal abstract class ArgumentCapture
         return rewritten;
     }
 
-    private Access AccessOf(ISyntax expression) => effects.AccessOf(expression);
+    private Access AccessOf(ISyntax expression) => Effects.AccessOf(expression);
 
     // Rewrites the calls in one expression, keeping
     // what each call stores in source order and under the conditions that decide whether the call runs.

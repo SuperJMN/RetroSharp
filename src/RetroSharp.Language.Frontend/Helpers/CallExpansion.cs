@@ -389,8 +389,8 @@ internal static class CallExpansion
         Access? argumentPaths = null;
         IReadOnlySet<string>? bodyLocals = null;
         IReadOnlySet<string> BodyLocals() => bodyLocals ??= body is BlockSyntax block ? DeclaredNames.VariablesIn(block) : new HashSet<string>(StringComparer.Ordinal);
-        var parameters = ParameterStorage.Of(
-            plan.Caller, name => plan.CallerLocals.Contains(name) || BodyLocals().Contains(name), plan.Program.Structs, plan.Program.Globals, effects);
+        var parameters = new ParameterStorage(
+            plan.Caller, name => plan.CallerLocals.Contains(name) || BodyLocals().Contains(name), plan.Program);
 
         bool Disturbs(ISyntax node)
         {
@@ -526,7 +526,7 @@ internal static class CallExpansion
         private HashSet<string>? callerLocals;
         private ParameterStorage? callerStorage;
 
-        public ParameterStorage CallerStorage => callerStorage ??= ParameterStorage.Of(Caller, name => CallerLocals.Contains(name), Program.Structs, Program.Globals, Effects);
+        public ParameterStorage CallerStorage => callerStorage ??= new ParameterStorage(Caller, name => CallerLocals.Contains(name), Program);
 
         // The locals of the caller that are not another name for some storage.
         public IReadOnlySet<string> CallerLocals => callerLocals ??= DeclaredNames.VariablesIn(Caller!.Block)

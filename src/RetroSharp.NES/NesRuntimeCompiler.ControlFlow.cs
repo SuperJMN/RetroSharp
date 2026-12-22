@@ -55,7 +55,7 @@ internal sealed partial class NesRuntimeCompiler
         // A 6502 conditional branch reaches only 127 bytes, so the false path leaves through a jump.
         var trueLabel = builder.CreateLabel("if_true");
         var trampolineLabel = builder.CreateLabel("if_false_trampoline");
-        conditionJumps.EmitFalse(condition, trampolineLabel);
+        conditionJumps.Emit(condition, trampolineLabel, jumpWhenTrue: false);
         builder.JumpAbsolute(trueLabel);
         builder.Label(trampolineLabel);
         builder.JumpAbsolute(falseLabel);
@@ -143,7 +143,7 @@ internal sealed partial class NesRuntimeCompiler
 
     // The compare behind `==` and `!=`, which read only Z: an operand whose load or bitwise operation
     // already set Z from A needs no CMP #0.
-    private void EmitEqualityCompare(ExpressionSyntax left, ExpressionSyntax right)
+    public void EmitEqualityCompare(ExpressionSyntax left, ExpressionSyntax right)
     {
         if (operands.TryConstant(right, out var rightConstant) && rightConstant == 0)
         {
@@ -294,7 +294,7 @@ internal sealed partial class NesRuntimeCompiler
         return new WordComparand(WordComparandKind.IndexRegisters);
     }
 
-    private void EmitCompareWordByte(WordComparand left, WordComparand right, bool highByte, bool signedHighByte)
+    public void EmitCompareWordByte(WordComparand left, WordComparand right, bool highByte, bool signedHighByte)
     {
         EmitLoadWordByteToA(left, highByte, signedHighByte);
         if (right.Kind == WordComparandKind.Constant)
@@ -370,7 +370,7 @@ internal sealed partial class NesRuntimeCompiler
     }
 
     // Loads the operand, maps it to unsigned order when signed and compares it with the constant.
-    private void EmitCompareWithConstant(ExpressionSyntax operand, int constant, bool signed)
+    public void EmitCompareWithConstant(ExpressionSyntax operand, int constant, bool signed)
     {
         EmitExpressionToA(operand);
         if (signed)
@@ -383,7 +383,7 @@ internal sealed partial class NesRuntimeCompiler
 
     // Signed relational comparison reuses the unsigned CMP path after flipping both operands' sign bit
     // (EOR #$80), which maps signed [-128,127] onto unsigned [0,255] while preserving order.
-    private void EmitRelationalCompare(ExpressionSyntax left, ExpressionSyntax right, bool signed)
+    public void EmitRelationalCompare(ExpressionSyntax left, ExpressionSyntax right, bool signed)
     {
         if (!signed)
         {
@@ -421,26 +421,14 @@ internal sealed partial class NesRuntimeCompiler
 
     void IConditionJumpPort<WordComparand>.JumpIfNotLess(string label) => builder.BranchRelative(0xB0, label); // BCS
 
-    void IConditionJumpPort<WordComparand>.EmitEqualityCompare(ExpressionSyntax left, ExpressionSyntax right) => EmitEqualityCompare(left, right);
-
     void IConditionJumpPort<WordComparand>.EmitTruthTest(ExpressionSyntax expression)
     {
         EmitExpressionToA(expression);
         EmitZeroTestOfA(expression);
     }
 
-    void IConditionJumpPort<WordComparand>.EmitBoundArguments(BoundArgumentsExpressionSyntax bound, Action<ExpressionSyntax> emitValue) =>
-        EmitBoundArguments(bound, emitValue);
-
-    private void EmitBoundArguments(BoundArgumentsExpressionSyntax bound, Action<ExpressionSyntax> emitValue) =>
+    public void EmitBoundArguments(BoundArgumentsExpressionSyntax bound, Action<ExpressionSyntax> emitValue) =>
         statementEmitter.EmitBoundArguments(bound, emitValue);
-
-    void IConditionJumpPort<WordComparand>.EmitCompareWithConstant(ExpressionSyntax operand, int constant, bool signed) => EmitCompareWithConstant(operand, constant, signed);
-
-    void IConditionJumpPort<WordComparand>.EmitRelationalCompare(ExpressionSyntax left, ExpressionSyntax right, bool signed) => EmitRelationalCompare(left, right, signed);
-
-    void IConditionJumpPort<WordComparand>.EmitCompareWordByte(WordComparand left, WordComparand right, bool highByte, bool signedHighByte) =>
-        EmitCompareWordByte(left, right, highByte, signedHighByte);
 
     // The high byte against 0 in signed order: less when its sign bit is set.
     void IConditionJumpPort<WordComparand>.EmitWordSignTest(WordComparand operand) =>

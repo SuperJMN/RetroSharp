@@ -109,7 +109,7 @@ internal sealed class Expressions<TWord>(
                 port.EmitAssignmentValueToA(assignment);
                 break;
             case ConditionalExpressionSyntax conditional:
-                EmitConditional(conditional);
+                conditionJumps.EmitSelection(conditional, "conditional", EmitToA);
                 break;
             case var boolean when IsBooleanValue(boolean):
                 EmitBoolean(boolean);
@@ -142,34 +142,13 @@ internal sealed class Expressions<TWord>(
         EmitBranchingBoolean(expression);
     }
 
-    private void EmitConditional(ConditionalExpressionSyntax conditional)
-    {
-        // A selection the fold keeps for its type names the arm its constant condition selects, computed as the
-        // selection's value: the other arm is only its type and holds no code (ConditionalExpressionSyntax.Selects).
-        if (conditional.Selects is { } selectsTrue)
-        {
-            EmitToA(selectsTrue ? conditional.WhenTrue : conditional.WhenFalse);
-            return;
-        }
-
-        var falseLabel = port.CreateLabel("conditional_false");
-        var endLabel = port.CreateLabel("conditional_end");
-
-        conditionJumps.EmitFalse(conditional.Condition, falseLabel);
-        EmitToA(conditional.WhenTrue);
-        port.Jump(endLabel);
-        port.Place(falseLabel);
-        EmitToA(conditional.WhenFalse);
-        port.Place(endLabel);
-    }
-
     // Materializes 0/1 with a branch on each outcome: the form for every shape that has no shorter one.
     private void EmitBranchingBoolean(ExpressionSyntax expression)
     {
         var falseLabel = port.CreateLabel("bool_false");
         var endLabel = port.CreateLabel("bool_end");
 
-        conditionJumps.EmitFalse(expression, falseLabel);
+        conditionJumps.Emit(expression, falseLabel, jumpWhenTrue: false);
         port.EmitLoadAImmediate(1);
         port.Jump(endLabel);
         port.Place(falseLabel);

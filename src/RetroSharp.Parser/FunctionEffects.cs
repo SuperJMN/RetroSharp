@@ -442,27 +442,21 @@ public sealed class FunctionEffects
         // The paths of a function the walked code calls, those of a parameter being the argument's.
         private void AddPaths(Access called, FunctionSyntax callee, IReadOnlyList<(int Slot, ExpressionSyntax Value)> arguments, Syntax call)
         {
-            foreach (var use in called.ReadUses)
-            {
-                if (use.Parameter is null)
-                {
-                    access.Read(use);
-                }
-                else if (Argument(use) is { } argument)
-                {
-                    Read(use.Through(argument));
-                }
-            }
+            Each(called.ReadUses, access.Read, Read);
+            Each(called.WriteUses, access.Write, storage => Write(storage, call));
 
-            foreach (var use in called.WriteUses)
+            void Each(IEnumerable<StorageUse> uses, Action<StorageUse> own, Action<StorageUse> passed)
             {
-                if (use.Parameter is null)
+                foreach (var use in uses)
                 {
-                    access.Write(use);
-                }
-                else if (Argument(use) is { } argument)
-                {
-                    Write(use.Through(argument), call);
+                    if (use.Parameter is null)
+                    {
+                        own(use);
+                    }
+                    else if (Argument(use) is { } argument)
+                    {
+                        passed(use.Through(argument));
+                    }
                 }
             }
 
