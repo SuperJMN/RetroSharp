@@ -2041,7 +2041,8 @@ none: the target inlines user functions into their callers), which `tools/perf/f
 runtime multiply, divide and shift loops of each function priced in T-states
 (`RetroSharp.Language.md` §5), the locals the compiler declares
 (`compilerStorage`), what each function emitted costs, its copies and
-their bytes (`functions`), and each code-bank cut's banks, address, function, crossing jump counts and unused padding (`bankCuts`), but not the frame cost.
+their bytes (`functions`), and each code-bank cut's banks, address, function, crossing jump counts and unused padding (`bankCuts`), but not its segments or the
+frame cost.
 
 ## Testing
 

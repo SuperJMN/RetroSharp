@@ -91,7 +91,7 @@ symbol file describes one target build, the option requires a single target
 and cannot be combined with `--world-budget-report`.
 
 Every target accepts `--build-report-out <path>` for a deterministic JSON
-build report (`retrosharp.build-report` v1): the ROM size and SHA-256, the
+build report (`retrosharp.build-report` v3): the ROM size and SHA-256, the
 bytes each owner placed in each bank, the code and data labels with their bank
 and address, the static per-frame CPU estimate, and, in `runtimeArithmetic`,
 every runtime multiply, divide and shift loop per function with its worst-case
@@ -104,8 +104,8 @@ the program emits costs: its copies (one at each call it is expanded at, or
 its one shared body) and their bytes as placed, with and without the copies of
 the functions nested in them, `Main` included, beside the code no function
 owns (`runtimeBytes`), the two summing to the program's code (`codeBytes`).
-The Master System and Game Gear reports leave out the static per-frame CPU
-estimate so far. The report is a
+The Master System and Game Gear reports leave out the bytes placed in each bank
+(`segments` is empty) and the static per-frame CPU estimate so far. The report is a
 diagnostic for comparing two builds with `tools/roms/diff_roms.py`, not a
 stable contract, and it requires a single target.
 
