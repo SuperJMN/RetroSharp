@@ -1229,7 +1229,6 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
         Builder.LoadHImmediate(Layout.Entries >> 8);
     }
 
-    /// <summary>HL = HL shifted left <paramref name="shift"/> times.</summary>
     // Unified changed-cell split for a repeating-scene camera box (#4820): wraps CornerX once into [0, P - 1]
     // (falling back to unwrapped settile_split when a mixed program's active scene shows once). If the wrapped span
     // fits within [0, P - 1] (or covers the whole scene width P), answers through a single settile_split call. If it

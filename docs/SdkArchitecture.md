@@ -521,6 +521,10 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   targets only encode.
   `AabbQueryConformanceCases` in `RetroSharp.TestSupport` runs the same
   programs on the three targets, so a divergence fails there.
+- `WorldTileChangePlan.EmitSet` writes once the order in which `Scene.SetTile`
+  refuses, looks up, replaces, inserts and redraws a changed cell, over the
+  operations each CPU implements (`IWorldTileChangePort`), whose contract says
+  which of them keep the place a lookup found.
 - `SdkCameraInit` owns the camera a program sets up (`Setup`): its first
   `Camera.Init`, or, in a program that uses the camera and names none, the
   camera over its scene (`World`, #1717), and the argument rules and
