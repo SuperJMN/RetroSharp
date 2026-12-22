@@ -1340,10 +1340,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.AndImmediate(0x07);
         builder.PushA();
 
-        builder.LoadAAbsolute(Tcs.CornerXLow);
-        builder.StoreAAbsolute(Collision.CellQuery.HardwareXLow);
-        builder.LoadAAbsolute(Tcs.CornerXHigh);
-        builder.StoreAAbsolute(Collision.CellQuery.HardwareXHigh);
+        EmitCopyWord(Tcs.CornerXLow, Tcs.CornerXHigh, Collision.CellQuery.HardwareXLow, Collision.CellQuery.HardwareXHigh);
         Collision.EmitCallScrollWordColumn(Context);
 
         // Reconstruct CornerX = (HardwareX << 3) | subPixel in Tcs.CornerXLow/High.
@@ -1658,10 +1655,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.BranchRelative(0x10, started); // BPL
         builder.JumpAbsolute(none); // the box ends before the world
         builder.Label(started);
-        builder.LoadAAbsolute(startLow);
-        builder.StoreAAbsolute(Tc.ProbeX);
-        builder.LoadAAbsolute(startHigh);
-        builder.StoreAAbsolute(Tc.ProbeY);
+        EmitCopyWord(startLow, startHigh, Tc.ProbeX, Tc.ProbeY);
         builder.BranchRelative(0x10, positive); // BPL
         builder.LoadAImmediate(0);
         builder.StoreAAbsolute(Tc.ProbeX);
@@ -1707,10 +1701,7 @@ internal sealed partial class Portable2DNesTileChanges
             return;
         }
 
-        builder.LoadAAbsolute(endLow);
-        builder.StoreAAbsolute(Col.Temp);
-        builder.LoadAAbsolute(endHigh);
-        builder.StoreAAbsolute(Col.Temp2);
+        EmitCopyWord(endLow, endHigh, Col.Temp, Col.Temp2);
         for (var step = 0; step < shift; step++)
         {
             builder.ShiftRightAbsolute(Tc.ProbeY);
@@ -1818,10 +1809,7 @@ internal sealed partial class Portable2DNesTileChanges
             {
                 if (y == 0 && x == 0)
                 {
-                    builder.LoadAAbsolute(Col.VramLow);
-                    builder.StoreAAbsolute(Col.SourceLow);
-                    builder.LoadAAbsolute(Col.VramHigh);
-                    builder.StoreAAbsolute(Col.TileIndex);
+                    EmitCopyWord(Col.VramLow, Col.VramHigh, Col.SourceLow, Col.TileIndex);
                 }
 
                 builder.LoadAAbsolute(Col.SourceLow);
@@ -2060,10 +2048,7 @@ internal sealed partial class Portable2DNesTileChanges
         var afterRight = builder.CreateLabel("nes_cell_split_after_right");
         // Safe to stage through CommitWorldEdge*/CommitTarget here: nes_collect_patch_slots runs synchronously on the
         // main thread after prepare, and nothing reads those request fields until the next fill or stage sets them.
-        builder.LoadAAbsolute((ushort)(metadata + slotLayout.WorldEdgeLowOffset));
-        builder.StoreAAbsolute(Packed.CommitWorldEdgeLow);
-        builder.LoadAAbsolute((ushort)(metadata + slotLayout.WorldEdgeHighOffset));
-        builder.StoreAAbsolute(Packed.CommitWorldEdgeHigh);
+        EmitCopyWord((ushort)(metadata + slotLayout.WorldEdgeLowOffset), (ushort)(metadata + slotLayout.WorldEdgeHighOffset), Packed.CommitWorldEdgeLow, Packed.CommitWorldEdgeHigh);
         builder.LoadAAbsolute((ushort)(metadata + slotLayout.TargetOffset));
         builder.StoreAAbsolute(Packed.CommitTarget);
         builder.CallSubroutine(slotLayout.WrappedBlockHalvesLabel);
@@ -2209,9 +2194,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.PullA();
         builder.TransferAToX();
         builder.Label(next);
-        builder.IncrementX();
-        builder.IncrementX();
-        builder.IncrementX();
+        EmitNextChange();
         builder.DecrementAbsolute(Col.Left);
         builder.JumpIf(0xD0, loop); // BNE
     }
@@ -2314,30 +2297,18 @@ internal sealed partial class Portable2DNesTileChanges
         var maxKept = builder.CreateLabel("nes_settile_bounds_max_kept");
         builder.LoadAAbsolute(cellCoord);
         EmitByteShiftedLeftToWord(3 + shift, Col.Temp, Col.Temp2);
-        builder.LoadAAbsolute(Col.Temp);
-        builder.CompareAbsolute(minLow);
-        builder.LoadAAbsolute(Col.Temp2);
-        builder.SubtractAbsolute(minHigh);
+        EmitCompareWord(Col.Temp, Col.Temp2, minLow, minHigh);
         builder.BranchRelative(0xB0, minKept); // BCS: at or past min
-        builder.LoadAAbsolute(Col.Temp);
-        builder.StoreAAbsolute(minLow);
-        builder.LoadAAbsolute(Col.Temp2);
-        builder.StoreAAbsolute(minHigh);
+        EmitCopyWord(Col.Temp, Col.Temp2, minLow, minHigh);
         builder.Label(minKept);
 
         // Its last pixel on this axis: the cell starts on a multiple of its span.
         builder.LoadAAbsolute(Col.Temp);
         builder.OrImmediate((8 << shift) - 1);
         builder.StoreAAbsolute(Col.Temp);
-        builder.LoadAAbsolute(maxLow);
-        builder.CompareAbsolute(Col.Temp);
-        builder.LoadAAbsolute(maxHigh);
-        builder.SubtractAbsolute(Col.Temp2);
+        EmitCompareWord(maxLow, maxHigh, Col.Temp, Col.Temp2);
         builder.BranchRelative(0xB0, maxKept); // BCS: at or before max
-        builder.LoadAAbsolute(Col.Temp);
-        builder.StoreAAbsolute(maxLow);
-        builder.LoadAAbsolute(Col.Temp2);
-        builder.StoreAAbsolute(maxHigh);
+        EmitCopyWord(Col.Temp, Col.Temp2, maxLow, maxHigh);
         builder.Label(maxKept);
     }
 

@@ -1022,10 +1022,7 @@ internal sealed partial class Portable2DNesTileChanges
             builder.ClearCarry();
             builder.AddImmediate(CollectStreamY);
             builder.StoreAAbsolute(Col.NameRow);
-            builder.LoadAAbsolute(Col.EnqueueColumn);
-            builder.StoreAAbsolute(Col.SourceLow);
-            builder.LoadAAbsolute(Col.EnqueueColumnHigh);
-            builder.StoreAAbsolute(Col.SourceHigh);
+            EmitCopyWord(Col.EnqueueColumn, Col.EnqueueColumnHigh, Col.SourceLow, Col.SourceHigh);
             if (!CollectStreamsColumns)
             {
                 return;
@@ -1586,10 +1583,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.Label(CollectEdgeListLabel);
         if (setup.UsePacked)
         {
-            builder.LoadAAbsolute(Packed.CommitWorldEdgeLow);
-            builder.StoreAAbsolute(Col.SourceLow);
-            builder.LoadAAbsolute(Packed.CommitWorldEdgeHigh);
-            builder.StoreAAbsolute(Col.SourceHigh);
+            EmitCopyWord(Packed.CommitWorldEdgeLow, Packed.CommitWorldEdgeHigh, Col.SourceLow, Col.SourceHigh);
             builder.LoadAAbsolute(Packed.CommitTarget);
             builder.StoreAAbsolute(Col.TargetColumn);
         }
@@ -1668,10 +1662,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.StoreAAbsoluteX((ushort)(Redraws.EdgeList0 + 2));
         builder.LoadAImmediate(0);
         builder.StoreAAbsoluteX((ushort)(Redraws.EdgeList0 + 3));
-        builder.LoadAAbsolute(Col.SourceLow);
-        builder.StoreAAbsolute(Col.Column);
-        builder.LoadAAbsolute(Col.SourceHigh);
-        builder.StoreAAbsolute(Col.ColumnHigh);
+        EmitCopyWord(Col.SourceLow, Col.SourceHigh, Col.Column, Col.ColumnHigh);
         if (EdgeFillLabel is { } fill)
         {
             builder.JumpAbsolute(fill);
@@ -1832,10 +1823,7 @@ internal sealed partial class Portable2DNesTileChanges
 
                 if (PatchesChangedColumns)
                 {
-                    builder.LoadAAbsolute(listBase);
-                    builder.StoreAAbsolute(Col.Column);
-                    builder.LoadAAbsolute((ushort)(listBase + 1));
-                    builder.StoreAAbsolute(Col.ColumnHigh);
+                    EmitCopyWord(listBase, (ushort)(listBase + 1), Col.Column, Col.ColumnHigh);
                     builder.LoadAImmediate(checked((byte)(slots[slot] - camera.SingleSceneSlotStart)));
                     builder.StoreAAbsolute(Col.PatchBase);
                     builder.LoadAAbsolute((ushort)(metadata + slotLayout.PayloadLengthOffset));
