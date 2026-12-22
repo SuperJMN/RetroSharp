@@ -215,6 +215,24 @@ internal static class CodegenResultCases
         u8 ShapeInDo(ref Shape s) { u8 n = 0; do { n += 1; } while (ShapeOf(s, Store.Smash()) < 1000 && n < 5); return n; }
         """;
 
+    public const string WordAgainstAHighByteBoundary = "an unsigned word against a constant at or beside a multiple of 256 compares both values";
+
+    public const string SignedWordAgainstAHighByteBoundary = "a signed word against a multiple of 256 compares both values";
+
+    public const string EqualHighBytes = "a word with the high byte of a multiple of 256 is ordered without its low byte";
+
+    private static readonly (string Name, string Condition, int Holds)[] HighByteBoundaries =
+    [
+        ("below256", "w < 256", 3), ("from256", "w >= 256", 252), ("upTo255", "w <= 255", 3), ("above255", "w > 255", 252),
+        ("below255", "w < 255", 1), ("from255", "w >= 255", 254), ("below257", "w < 257", 7), ("from257", "w >= 257", 248),
+        ("upTo256", "w <= 256", 7), ("above256", "w > 256", 248), ("above254", "w > 254", 254), ("equal256", "w == 256", 4), ("not256", "w != 256", 251),
+        ("above256Left", "256 < w", 248), ("upTo256Left", "256 >= w", 7), ("below256Left", "256 > w", 3), ("from256Left", "256 <= w", 252),
+        ("above255Left", "255 < w", 252), ("upTo255Left", "255 >= w", 3),
+        ("below65280", "w < 65280", 127), ("above65279", "w > 65279", 128), ("above65534", "w > 65534", 128), ("upTo65535", "w <= 65535", 255), ("above65535", "w > 65535", 0),
+        ("below0", "w < 0", 0), ("from0", "w >= 0", 255),
+        ("element", "Store.words[i] >= 512", 224), ("elementUpTo", "Store.words[i] <= 511", 31), ("sum", "w + 1 > 511", 112), ("call", "Store.Next(i) >= 256", 252),
+    ];
+
     private static CodegenSpanBudget Span(int gameBoy, int nes, int masterSystem, string what = "the fragment") =>
         new(what, 1, gameBoy, nes, masterSystem);
 
@@ -1646,6 +1664,69 @@ internal static class CodegenResultCases
                 """),
             "holds=255 more=127 none=0 eq=5 left=255 leftNone=0 below=1 same=0",
             [Span(7_340, 2_665, 6_365)]),
+        // Bit i of each value is the comparison's answer for words[i], so `w < 256` holds for the first two alone. A word
+        // against 256 with `<` or `>=` needs only its high byte; against 255 or 257 it needs both, and 256 and 257 tell a
+        // low byte left out from one compared. Read from a variable, an element, a sum or a call that counts itself;
+        // `...Or` puts the comparison on the left of `||`, where it jumps when true.
+        new(
+            WordAgainstAHighByteBoundary,
+            Fragment(
+                "static class Store { static u16 words[8]; static u8 calls; static u16 last; static u16 Next(u8 i) { calls += 1; last = words[i]; return last; } }",
+                "Store.calls = 0; Store.words[0] = 0; Store.words[1] = 255; Store.words[2] = 256; Store.words[3] = 257; Store.words[4] = 511; Store.words[5] = 512; Store.words[6] = 65279; Store.words[7] = 65535; bool no = false;",
+                $$"""
+                {{string.Concat(HighByteBoundaries.Select(test => $"u8 {test.Name} = 0; u8 {test.Name}Or = 0; "))}}
+                u8 bit = 1;
+                for (u8 i = 0; i < 8; i++)
+                {
+                    u16 w = Store.words[i];
+                    {{string.Concat(HighByteBoundaries.Select(test => $"if ({test.Condition}) {{ {test.Name} |= bit; }} if ({test.Condition} || no) {{ {test.Name}Or |= bit; }} "))}}
+                    bit = bit << 1;
+                }
+                u8 calls = Store.calls;
+                """),
+            string.Join(" ", HighByteBoundaries.Select(test => $"{test.Name}={test.Holds} {test.Name}Or={test.Holds}")) + " calls=16",
+            [Span(200_000, 60_000, 160_000)]),
+        // The same constants against signed words, whose order is not that of their high bytes read unsigned, and a
+        // signed word against a `u16`, whose sign is tested first.
+        new(
+            SignedWordAgainstAHighByteBoundary,
+            Fragment(
+                "",
+                "i16 words[6]; words[0] = -32768; words[1] = -257; words[2] = -256; words[3] = 255; words[4] = 256; words[5] = 32767; u16 limit = 256;",
+                """
+                u8 below = 0; u8 upTo = 0; u8 above = 0; u8 from = 0; u8 belowMinus = 0; u8 aboveMinus = 0; u8 belowZero = 0; u8 fromZero = 0; u8 fromMinusOr = 0; u8 belowMinusOne = 0; u8 belowLeast = 0; u8 belowWord = 0; bool no = false;
+                u8 bit = 1;
+                for (u8 i = 0; i < 6; i++)
+                {
+                    i16 n = words[i];
+                    if (n < 256) { below |= bit; }
+                    if (n <= 255) { upTo |= bit; }
+                    if (n > 255) { above |= bit; }
+                    if (words[i] >= 256) { from |= bit; }
+                    if (n < -256) { belowMinus |= bit; }
+                    if (n > -257) { aboveMinus |= bit; }
+                    if (n < 0) { belowZero |= bit; }
+                    if (n >= 0) { fromZero |= bit; }
+                    if (n >= -256 || no) { fromMinusOr |= bit; }
+                    if (n < -1) { belowMinusOne |= bit; }
+                    if (n < -32512) { belowLeast |= bit; }
+                    if (n < limit) { belowWord |= bit; }
+                    bit = bit << 1;
+                }
+                """),
+            "below=15 upTo=15 above=48 from=48 belowMinus=3 aboveMinus=60 belowZero=7 fromZero=56 fromMinusOr=60 belowMinusOne=7 belowLeast=1 belowWord=15",
+            [Span(40_000, 14_000, 32_000)]),
+        // 300 has the high byte of 256 and of 257, so both spans answer the same and take the same path but for the low
+        // bytes, which only 257 needs.
+        new(
+            EqualHighBytes,
+            Fragment(
+                "static class Store { static u16 word; static i16 signed; }",
+                "Store.word = 300; Store.signed = 300; u8 boundary = 0; u8 beside = 0;",
+                "for (u8 i = 0; i < 8; i++) { if (Store.word < 256) { boundary += 1; } if (Store.signed >= 256) { boundary += 1; } }",
+                "for (u8 i = 0; i < 8; i++) { if (Store.word < 257) { beside += 1; } if (Store.signed >= 257) { beside += 1; } }"),
+            "boundary=8 beside=8",
+            [new("comparing with 256 over comparing with 257", 1, -480, -110, -400, RelativeTo: 3)]),
         // No 16-bit comparison holds a signed value and a constant only a u16 holds (above 32767) either, so an i16
         // against 40000 has a fixed answer too: `<`, `<=` and `!=` are true and `>`, `>=` and `==` false, whatever the
         // i16 holds. Bits 1, 2 and 4 of `minus` (-1) and `plus` (32767) are the true ones; bits 8, 16 and 32 must stay

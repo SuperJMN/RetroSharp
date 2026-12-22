@@ -19,15 +19,17 @@ public sealed class LoopedElementFieldCostTests(ITestOutputHelper output)
 
     // The extra work per shot and step the loop may cost over the named slots, in each target's
     // cycles. Before #1374 the Master System and the Game Gear spent about 585 T-states more per
-    // shot and the Game Boy about 588 cycles more; after it about 222 and 201: computing the
-    // element's address once per pass, the loop's own counting, and reads through HL where the named
-    // slots read fixed addresses. The NES, whose code #1374 left as it was, spends about 115.
+    // shot and the Game Boy about 588 cycles more; now about 258 and 156: computing the element's
+    // address once per pass, the loop's own counting, and reads through HL where the named slots read
+    // fixed addresses. The NES, whose code #1374 left as it was, spends about 99. A saving in both
+    // programs can widen the difference: the low byte a comparison with 0 no longer needs (#186)
+    // costs the named slots a load from a fixed address, and the loop only one from E.
     private static readonly Dictionary<string, int> MaxExtraPerShot = new()
     {
         ["gb"] = 230,
         ["nes"] = 130,
-        ["sms"] = 250,
-        ["gg"] = 250,
+        ["sms"] = 260,
+        ["gg"] = 260,
     };
 
     private static readonly InputScript Idle = InputScript.Parse(
