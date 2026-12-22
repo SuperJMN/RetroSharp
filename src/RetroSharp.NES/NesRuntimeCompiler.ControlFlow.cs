@@ -216,107 +216,47 @@ internal sealed partial class NesRuntimeCompiler
         }
     }
 
-    private (WordComparand Left, WordComparand Right) EmitWordComparands(BinaryExpressionSyntax comparison)
-    {
-        var left = operands.ByteComparand(comparison, comparison.Left);
-        var right = operands.ByteComparand(comparison, comparison.Right);
-        if (IsComputedWordComparand(right)
-            && (IsComputedWordComparand(left) || (!operands.TryConstant(left, out _) && !storageAccess.IsSideEffectFree(right))))
-        {
-            if (IsComputedWordComparand(left))
-            {
-                // A runtime-indexed operand whose call holds its element offset loads X without the
-                // word scratch, so it can be read at its address,X after the other operand is in the
-                // scratch: the right one in order, the left one when the right one has no side effects.
-                if (TryHeldIndexedWordComparand(right, out _))
-                {
-                    var computedLeft = EmitWordComparand(left, allowIndexedX: false);
-                    return (computedLeft, EmitWordComparand(right, allowIndexedX: true));
-                }
-
-                if (TryHeldIndexedWordComparand(left, out _) && storageAccess.IsSideEffectFree(right))
-                {
-                    var computedRight = EmitWordComparand(right, allowIndexedX: false);
-                    return (EmitWordComparand(left, allowIndexedX: true), computedRight);
-                }
-            }
-
-            // Both operands are computed through the word scratch, so the left one waits on the
-            // stack while the right one is evaluated, then in X (low byte) and Y (high byte),
-            // which comparing bytes leaves untouched.
-            EmitWordExpressionToStorage(left, NesRuntimeMemoryLayout.Runtime.IndexScratch, operands.WordTypeOf(left));
-            builder.LoadAZeroPage(NesRuntimeMemoryLayout.Runtime.IndexScratch);
-            PushTemporaryA();
-            builder.LoadAZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
-            PushTemporaryA();
-            var rightComparand = EmitWordComparand(right, allowIndexedX: false);
-            PopTemporaryA();
-            builder.TransferAToY();
-            PopTemporaryA();
-            builder.TransferAToX();
-            return (new WordComparand(WordComparandKind.IndexRegisters), rightComparand);
-        }
-
-        // The other operand is a constant or direct storage, read without X.
-        var leftComparand = EmitWordComparand(left, allowIndexedX: true);
-        return (leftComparand, EmitWordComparand(right, allowIndexedX: true));
-    }
-
-    // A runtime-indexed element or field of a byte-backed type, with the base its bytes are read at.
-    private bool TryRuntimeIndexedWordComparand(ExpressionSyntax expression, out ushort baseAddress, out string type, out Action emitIndexToX)
+    // A runtime-indexed element or field of a byte-backed type, with the base its bytes are read at and the index and
+    // stride that X holds the product of.
+    private bool TryRuntimeIndexedWordComparand(ExpressionSyntax expression, out ushort baseAddress, out string type, out ExpressionSyntax index, out int stride)
     {
         switch (expression)
         {
             case MemberAccessSyntax memberAccess when storageAccess.TryRuntimeIndexedMemberAccess(memberAccess, out var indexedBase, out var fieldName):
-                type = scopes.VariableStorageType(LocalDeclarations.IndexedMemberName(LocalDeclarations.StorageName(indexedBase.Base), 0, fieldName));
+                var elements = LocalDeclarations.StorageName(indexedBase.Base);
+                type = scopes.VariableStorageType(LocalDeclarations.IndexedMemberName(elements, 0, fieldName));
                 baseAddress = RuntimeIndexedMemberBaseAddress(indexedBase, fieldName);
-                emitIndexToX = () => EmitRuntimeMemberIndexToX(indexedBase);
+                index = indexedBase.Index;
+                stride = storageAccess.StructArrayLayoutFor(elements).Stride;
                 return IsByteBackedType(type);
             case IndexExpressionSyntax indexExpression when !operands.TryConstant(indexExpression.Index, out _):
                 var array = LocalDeclarations.StorageName(indexExpression.Base);
                 type = scopes.VariableStorageType(LocalDeclarations.IndexedElementName(array, 0));
                 baseAddress = ArrayBaseAddress(array);
-                var stride = StorageSize(type);
-                emitIndexToX = () => EmitRuntimeIndexToX(indexExpression.Index, stride);
+                index = indexExpression.Index;
+                stride = StorageSize(type);
                 // A single Address,X operand cannot represent both pages. Read the word once into scratch.
                 return IsByteBackedType(type) && !NeedsWideOffset(array, type);
             default:
                 baseAddress = 0;
                 type = string.Empty;
-                emitIndexToX = null!;
+                index = null!;
+                stride = 0;
                 return false;
         }
     }
 
-    // A runtime-indexed operand whose element offset the call holds, so loading X touches no scratch.
-    private bool TryHeldIndexedWordComparand(ExpressionSyntax expression, out ushort baseAddress)
-    {
-        baseAddress = 0;
-        if (!TryRuntimeIndexedWordComparand(expression, out baseAddress, out _, out _))
-        {
-            return false;
-        }
-
-        return expression switch
-        {
-            MemberAccessSyntax memberAccess when storageAccess.TryRuntimeIndexedMemberAccess(memberAccess, out var indexedBase, out _) =>
-                HoldsElementOffset(indexedBase.Index, storageAccess.StructArrayLayoutFor(LocalDeclarations.StorageName(indexedBase.Base)).Stride),
-            IndexExpressionSyntax indexExpression =>
-                HoldsElementOffset(indexExpression.Index, StorageSize(scopes.VariableStorageType(LocalDeclarations.IndexedElementName(LocalDeclarations.StorageName(indexExpression.Base), 0)))),
-            _ => false,
-        };
-    }
-
-    private bool IsComputedWordComparand(ExpressionSyntax expression) =>
-        !operands.TryConstant(expression, out _) && !TryDirectStorageExpression(expression, out _, out _);
+    // The call holds the element offset of the operand, so loading X touches no scratch.
+    bool IConditionJumpPort<WordComparand>.ReadsBesideWordScratch(ExpressionSyntax operand) =>
+        TryRuntimeIndexedWordComparand(operand, out _, out _, out var index, out var stride) && HoldsElementOffset(index, stride);
 
     // A computed operand stays in the word scratch. Comparing high bytes first lets
     // sign adjustment reuse its high byte after reading it, leaving the low byte intact.
-    private WordComparand EmitWordComparand(ExpressionSyntax expression, bool allowIndexedX)
+    WordComparand IConditionJumpPort<WordComparand>.EmitWordComparand(ExpressionSyntax expression, bool inRegisters)
     {
-        if (allowIndexedX && TryRuntimeIndexedWordComparand(expression, out var indexedBase, out var indexedType, out var emitIndexToX))
+        if (inRegisters && TryRuntimeIndexedWordComparand(expression, out var indexedBase, out var indexedType, out var index, out var stride))
         {
-            emitIndexToX();
+            EmitRuntimeIndexToX(index, stride);
             return new WordComparand(WordComparandKind.IndexedX, Address: indexedBase, Type: indexedType);
         }
 
@@ -332,6 +272,26 @@ internal sealed partial class NesRuntimeCompiler
 
         EmitWordExpressionToStorage(expression, NesRuntimeMemoryLayout.Runtime.IndexScratch, operands.WordTypeOf(expression));
         return new WordComparand(WordComparandKind.Storage, Address: NesRuntimeMemoryLayout.Runtime.IndexScratch);
+    }
+
+    // The word scratch holds one value, so this one waits on the stack.
+    void IConditionJumpPort<WordComparand>.HoldWord(ExpressionSyntax operand)
+    {
+        EmitWordExpressionToStorage(operand, NesRuntimeMemoryLayout.Runtime.IndexScratch, operands.WordTypeOf(operand));
+        builder.LoadAZeroPage(NesRuntimeMemoryLayout.Runtime.IndexScratch);
+        PushTemporaryA();
+        builder.LoadAZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
+        PushTemporaryA();
+    }
+
+    // Comparing bytes leaves X (low byte) and Y (high byte) untouched.
+    WordComparand IConditionJumpPort<WordComparand>.TakeHeldWord()
+    {
+        PopTemporaryA();
+        builder.TransferAToY();
+        PopTemporaryA();
+        builder.TransferAToX();
+        return new WordComparand(WordComparandKind.IndexRegisters);
     }
 
     private void EmitCompareWordByte(WordComparand left, WordComparand right, bool highByte, bool signedHighByte)
@@ -478,8 +438,6 @@ internal sealed partial class NesRuntimeCompiler
     void IConditionJumpPort<WordComparand>.EmitCompareWithConstant(ExpressionSyntax operand, int constant, bool signed) => EmitCompareWithConstant(operand, constant, signed);
 
     void IConditionJumpPort<WordComparand>.EmitRelationalCompare(ExpressionSyntax left, ExpressionSyntax right, bool signed) => EmitRelationalCompare(left, right, signed);
-
-    (WordComparand Left, WordComparand Right) IConditionJumpPort<WordComparand>.EmitWordComparands(BinaryExpressionSyntax comparison) => EmitWordComparands(comparison);
 
     void IConditionJumpPort<WordComparand>.EmitCompareWordByte(WordComparand left, WordComparand right, bool highByte, bool signedHighByte) =>
         EmitCompareWordByte(left, right, highByte, signedHighByte);

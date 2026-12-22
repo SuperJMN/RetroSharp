@@ -7,7 +7,7 @@ using RetroSharp.Sdk.CompilerModel;
 /// What a backend lends <see cref="ConditionJumps{TWord}"/>: the jumps by meaning (the flags a compare
 /// leaves read as equal, not equal, less or not less on either CPU), the compares that set them and the
 /// call accounting of an expanded <c>bool</c> helper. <typeparamref name="TWord"/> is the backend's
-/// operand of a word comparison, which only its own two methods read.
+/// operand of a word comparison, which only its own methods read.
 /// </summary>
 internal interface IConditionJumpPort<TWord> : ILocalDeclarationPort
 {
@@ -49,7 +49,25 @@ internal interface IConditionJumpPort<TWord> : ILocalDeclarationPort
     /// <summary>Compares two bytes in the order of their signedness, with neither a constant.</summary>
     void EmitRelationalCompare(ExpressionSyntax left, ExpressionSyntax right, bool signed);
 
-    (TWord Left, TWord Right) EmitWordComparands(BinaryExpressionSyntax comparison);
+    /// <summary>
+    /// Whether the word operand is a read at a runtime index that has no side effects and leaves the word scratch as it
+    /// was, so <see cref="EmitWordComparand"/> may read it in registers while the scratch holds the other operand.
+    /// </summary>
+    bool ReadsBesideWordScratch(ExpressionSyntax operand);
+
+    /// <summary>
+    /// Evaluates a word operand once and returns where its bytes are read: a constant and fixed storage where they live,
+    /// and any other in the word scratch or, only when <paramref name="inRegisters"/>, through registers. Comparing the low
+    /// bytes and testing the sign keep them; comparing the high bytes may overwrite a high byte in the word scratch, so
+    /// they are compared only once.
+    /// </summary>
+    TWord EmitWordComparand(ExpressionSyntax operand, bool inRegisters);
+
+    /// <summary>Evaluates a word operand and keeps its value while another is evaluated, which may overwrite the word scratch and every register.</summary>
+    void HoldWord(ExpressionSyntax operand);
+
+    /// <summary>Takes back the value <see cref="HoldWord"/> kept, in registers and leaving the word scratch as it was.</summary>
+    TWord TakeHeldWord();
 
     void EmitCompareWordByte(TWord left, TWord right, bool highByte, bool signedHighByte);
 
@@ -68,7 +86,7 @@ internal interface IConditionJumpPort<TWord> : ILocalDeclarationPort
 /// <c>!</c> as branches, byte and word comparisons, and a <c>bool</c> helper branched on where it is
 /// called. Both CPUs emit the same jumps for the same condition; only the opcodes behind the port differ.
 /// </summary>
-internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port)
+internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, LocalStorageAccess storageAccess)
 {
     public void EmitFalse(ExpressionSyntax condition, string falseLabel)
     {
@@ -314,7 +332,7 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port)
     // comparison, and one of 0 or more compares with the u16 unsigned.
     private void EmitWordComparison(BinaryExpressionSyntax binary, string label, bool jumpWhenTrue)
     {
-        var (left, right) = port.EmitWordComparands(binary);
+        var (left, right) = EmitWordComparands(binary);
         var symbol = binary.Operator.Symbol;
         string? answered = null;
         if (port.Operands.SignedWordOperand(binary) is { } signedLeft)
@@ -338,15 +356,7 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port)
                 JumpIfWordBytesEqual(left, right, label);
                 break;
             default:
-                if (jumpWhenTrue)
-                {
-                    EmitWordRelationalTrue(binary, left, right, label);
-                }
-                else
-                {
-                    EmitWordRelationalFalse(binary, left, right, label);
-                }
-
+                EmitWordRelational(binary, left, right, label, jumpWhenTrue);
                 break;
         }
 
@@ -355,6 +365,48 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port)
             port.Place(answered);
         }
     }
+
+    // Evaluates the operands of a word comparison, each once and as if the left one came first. The right one goes first
+    // only when it has no side effects and the left one can then be read without the word scratch, which saves holding it.
+    private (TWord Left, TWord Right) EmitWordComparands(BinaryExpressionSyntax comparison)
+    {
+        var left = port.Operands.ByteComparand(comparison, comparison.Left);
+        var right = port.Operands.ByteComparand(comparison, comparison.Right);
+        TWord leftComparand;
+        TWord rightComparand;
+        var leftComputed = IsComputedWord(left);
+        if (!IsComputedWord(right)
+            || port.Operands.TryConstant(left, out _)
+            || (!leftComputed && storageAccess.IsSideEffectFree(right)))
+        {
+            // At most one is computed. A left one may change the right one, which is read after it; a right one changes no
+            // left one.
+            leftComparand = port.EmitWordComparand(left, inRegisters: true);
+            rightComparand = port.EmitWordComparand(right, inRegisters: true);
+        }
+        else if (leftComputed && port.ReadsBesideWordScratch(right))
+        {
+            leftComparand = port.EmitWordComparand(left, inRegisters: false);
+            rightComparand = port.EmitWordComparand(right, inRegisters: true);
+        }
+        else if (port.ReadsBesideWordScratch(left) && storageAccess.IsSideEffectFree(right))
+        {
+            rightComparand = port.EmitWordComparand(right, inRegisters: false);
+            leftComparand = port.EmitWordComparand(left, inRegisters: true);
+        }
+        else
+        {
+            port.HoldWord(left);
+            rightComparand = port.EmitWordComparand(right, inRegisters: false);
+            leftComparand = port.TakeHeldWord();
+        }
+
+        return (leftComparand, rightComparand);
+    }
+
+    // Neither a constant nor fixed storage, which a compare reads where they live.
+    private bool IsComputedWord(ExpressionSyntax operand) =>
+        !port.Operands.TryConstant(operand, out _) && !storageAccess.TryDirectStorageExpression(operand, out _, out _);
 
     // Jumps when either byte of the two word comparands differs, the high byte first.
     private void JumpIfWordBytesDiffer(TWord left, TWord right, string label)
@@ -376,81 +428,35 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port)
         port.Place(differLabel);
     }
 
-    private void EmitWordRelationalFalse(BinaryExpressionSyntax binary, TWord left, TWord right, string falseLabel)
+    // The high bytes decide unless they are equal; then the unsigned low bytes do. The answer that does not jump to
+    // the label falls through, so only a jump when false needs a closing one.
+    private void EmitWordRelational(BinaryExpressionSyntax binary, TWord left, TWord right, string label, bool jumpWhenTrue)
     {
-        var trueLabel = port.CreateLabel("word_rel_true");
-        var localFalseLabel = port.CreateLabel("word_rel_false");
-        var signed = port.Operands.IsSignedComparison(binary);
-        port.EmitCompareWordByte(left, right, highByte: true, signedHighByte: signed);
-
-        switch (binary.Operator.Symbol)
-        {
-            case "<":
-                port.JumpIfLess(trueLabel);
-                port.JumpIfNotEqual(localFalseLabel);
-                port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
-                port.JumpIfLess(trueLabel);
-                port.Jump(localFalseLabel);
-                break;
-            case "<=":
-                port.JumpIfLess(trueLabel);
-                port.JumpIfNotEqual(localFalseLabel);
-                port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
-                port.JumpIfLess(trueLabel);
-                port.JumpIfEqual(trueLabel);
-                port.Jump(localFalseLabel);
-                break;
-            case ">":
-                port.JumpIfLess(localFalseLabel);
-                port.JumpIfNotEqual(trueLabel);
-                port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
-                port.JumpIfLess(localFalseLabel);
-                port.JumpIfEqual(localFalseLabel);
-                port.Jump(trueLabel);
-                break;
-            case ">=":
-                port.JumpIfLess(localFalseLabel);
-                port.JumpIfNotEqual(trueLabel);
-                port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
-                port.JumpIfLess(localFalseLabel);
-                port.Jump(trueLabel);
-                break;
-            default:
-                throw Unsupported(binary.Operator.Symbol);
-        }
-
-        port.Place(localFalseLabel);
-        port.Jump(falseLabel);
-        port.Place(trueLabel);
-    }
-
-    // The high bytes decide unless they are equal; then the unsigned low bytes do. A false result
-    // falls through, so no closing jump is needed.
-    private void EmitWordRelationalTrue(BinaryExpressionSyntax binary, TWord left, TWord right, string trueLabel)
-    {
-        var signed = port.Operands.IsSignedComparison(binary);
+        var symbol = binary.Operator.Symbol;
+        var trueLabel = jumpWhenTrue ? label : port.CreateLabel("word_rel_true");
         var falseLabel = port.CreateLabel("word_rel_false");
-        port.EmitCompareWordByte(left, right, highByte: true, signedHighByte: signed);
-
-        switch (binary.Operator.Symbol)
+        var (less, notLess) = symbol is "<" or "<=" ? (trueLabel, falseLabel) : (falseLabel, trueLabel);
+        port.EmitCompareWordByte(left, right, highByte: true, signedHighByte: port.Operands.IsSignedComparison(binary));
+        port.JumpIfLess(less);
+        port.JumpIfNotEqual(notLess);
+        port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
+        if (jumpWhenTrue)
         {
-            case "<":
-            case "<=":
-                port.JumpIfLess(trueLabel);
-                port.JumpIfNotEqual(falseLabel);
-                break;
-            case ">":
-            case ">=":
-                port.JumpIfLess(falseLabel);
-                port.JumpIfNotEqual(trueLabel);
-                break;
-            default:
-                throw Unsupported(binary.Operator.Symbol);
+            EmitRelationalTrue(symbol, trueLabel);
+            port.Place(falseLabel);
+            return;
         }
 
-        port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
-        EmitRelationalTrue(binary.Operator.Symbol, trueLabel);
+        port.JumpIfLess(less);
+        if (symbol is "<=" or ">")
+        {
+            port.JumpIfEqual(less);
+        }
+
+        port.Jump(notLess);
         port.Place(falseLabel);
+        port.Jump(label);
+        port.Place(trueLabel);
     }
 
     private void EmitRelationalFalse(string op, string falseLabel)
