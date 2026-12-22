@@ -32,6 +32,105 @@ public abstract class WordScratchArithmeticTests
         AssertPassed(Program($"{expected} <= {expression} && {expected} >= {expression} && {expected ^ 0x100} != {expression}"));
     }
 
+    // Where each operand of a comparison lives: fixed storage, an element at a runtime index, a field of the element the
+    // method runs on (whose offset the NES holds), the word scratch, or a call. Peek changes nothing; Take overwrites the
+    // left operand wherever it lives, and the index, after the left one was read.
+    public static TheoryData<string, string> ComparandShapes => new()
+    {
+        { "Store.left", "Store.right" },
+        { "Store.left", "Store.lefts[Store.at + 1]" },
+        { "Store.left", "Store.right + zero" },
+        { "Store.left", "Store.Take()" },
+        { "Store.lefts[Store.at]", "Store.rights[Store.at]" },
+        { "Store.lefts[Store.at]", "Store.right + zero" },
+        { "Store.lefts[Store.at]", "Store.Peek()" },
+        { "Store.lefts[Store.at]", "Store.Take()" },
+        { "Store.left + zero", "Store.rights[Store.at]" },
+        { "Store.left + zero", "Store.cells[Store.at].right" },
+        { "Store.left + zero", "Store.right + zero" },
+        { "Store.left + zero", "Store.Take()" },
+        { "Store.Read()", "Store.Take()" },
+        { "left", "right" },
+        { "left", "right + zero" },
+        { "left", "Store.Peek()" },
+        { "left", "Store.Take()" },
+        { "left + zero", "right" },
+        { "Store.Read()", "right" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ComparandShapes))]
+    public void A_word_comparison_reads_the_left_operand_first_wherever_the_operands_live(string left, string right)
+    {
+        AssertPassed(ComparandProgram("u16", left, right, [(255, 256), (256, 255), (256, 256), (257, 256), (0, 65535), (65535, 0), (32767, 32768)]));
+        AssertPassed(ComparandProgram("i16", left, right, [(255, 256), (256, 255), (256, 256), (257, 256), (-32768, 32767), (32767, -32768), (-1, 0), (0, -1)]));
+    }
+
+    // Each pair of values answers the six relations twice, once where a false answer jumps and once, on the left of `||`,
+    // where a true one does. Each relation has its bit in the answers.
+    private static string ComparandProgram(string type, string left, string right, (int Left, int Right)[] pairs)
+    {
+        (string Symbol, Func<int, bool> Holds)[] relations =
+        [
+            ("<", order => order < 0), ("<=", order => order <= 0), (">", order => order > 0),
+            (">=", order => order >= 0), ("==", order => order == 0), ("!=", order => order != 0),
+        ];
+        var checks = string.Join("\n        ", relations.SelectMany((relation, bit) => new[]
+        {
+            $"Set(); if ({left} {relation.Symbol} {right}) {{ whenFalse += {1 << bit}; }}",
+            $"Set(); if ({left} {relation.Symbol} {right} || zero != 0) {{ whenTrue += {1 << bit}; }}",
+        }));
+        var answers = pairs.Select(pair =>
+            relations.Select((relation, bit) => relation.Holds(pair.Left.CompareTo(pair.Right)) ? 1 << bit : 0).Sum());
+        return $$"""
+            class Cell
+            {
+                u8 tag;
+                {{type}} left;
+                {{type}} right;
+                void Set()
+                {
+                    left = Store.first; right = Store.second; Store.left = Store.first; Store.right = Store.second;
+                    Store.at = 1; Store.lefts[1] = Store.first; Store.rights[1] = Store.second; Store.lefts[2] = Store.second;
+                }
+                void Check(u8 zero, u8 answers)
+                {
+                    u8 whenFalse = 0;
+                    u8 whenTrue = 0;
+                    {{checks}}
+                    if (whenFalse != answers) { Store.failed += 1; }
+                    if (whenTrue != answers) { Store.failed += 1; }
+                    Store.checked += 1;
+                }
+            }
+            static class Store
+            {
+                static {{type}} first; static {{type}} second; static {{type}} left; static {{type}} right;
+                static {{type}} lefts[3]; static {{type}} rights[3]; static Cell cells[2];
+                static u8 at; static u8 failed; static u8 checked;
+                static {{type}} Read() { return left; }
+                static {{type}} Peek() { return right; }
+                static {{type}} Take() { left = 999; lefts[1] = 999; cells[1].left = 999; at = 0; return second; }
+            }
+            void Main() {
+                u8 zero = 0;
+                u8 at = 1;
+                u8 passed = 0;
+                u8 done = 0;
+                {{type}} firsts[{{pairs.Length}}] = [{{string.Join(", ", pairs.Select(pair => pair.Left))}}];
+                {{type}} seconds[{{pairs.Length}}] = [{{string.Join(", ", pairs.Select(pair => pair.Right))}}];
+                u8 answers[{{pairs.Length}}] = [{{string.Join(", ", answers)}}];
+                for (u8 pair = 0; pair < {{pairs.Length}}; pair++) {
+                    Store.first = firsts[pair]; Store.second = seconds[pair];
+                    Store.cells[at].Check(zero, answers[pair]);
+                }
+                if (Store.failed == 0 && Store.checked == {{pairs.Length}}) { passed = 1; }
+                done = 1;
+                while (true) { Video.WaitVBlank(); }
+            }
+            """;
+    }
+
     // The operands are values the program holds at run time, so the sums and differences are computed
     // by the target. Carries and borrows cross the byte boundary and the results wrap at 16 bits.
     public static TheoryData<string, int, int, int> WordOperands => new()

@@ -373,14 +373,16 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
         var right = port.Operands.ByteComparand(comparison, comparison.Right);
         TWord leftComparand;
         TWord rightComparand;
+        var leftComputed = IsComputedWord(left);
         if (!IsComputedWord(right)
-            || (!IsComputedWord(left) && (port.Operands.TryConstant(left, out _) || storageAccess.IsSideEffectFree(right))))
+            || port.Operands.TryConstant(left, out _)
+            || (!leftComputed && storageAccess.IsSideEffectFree(right)))
         {
             // At most one is computed, and nothing it does changes the other, read where it lives.
             leftComparand = port.EmitWordComparand(left, inRegisters: true);
             rightComparand = port.EmitWordComparand(right, inRegisters: true);
         }
-        else if (port.ReadsBesideWordScratch(right))
+        else if (leftComputed && port.ReadsBesideWordScratch(right))
         {
             leftComparand = port.EmitWordComparand(left, inRegisters: false);
             rightComparand = port.EmitWordComparand(right, inRegisters: true);
