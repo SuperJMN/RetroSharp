@@ -453,12 +453,15 @@ public sealed class FunctionEffects
                     {
                         own(use);
                     }
-                    else if (arguments.FirstOrDefault(bound => callee.Parameters[bound.Slot] == use.Parameter && StoragePath.Root(bound.Value) is not null).Value is { } argument)
+                    else if (Argument(use) is { } argument)
                     {
                         passed(use.Through(argument));
                     }
                 }
             }
+
+            ISyntax? Argument(StorageUse use) =>
+                arguments.Where(bound => callee.Parameters[bound.Slot] == use.Parameter && StoragePath.Root(bound.Value) is not null).Select(bound => bound.Value).FirstOrDefault();
         }
 
         // A default the call leaves out is evaluated there, after the arguments it writes (#3199), in the callee's scope.

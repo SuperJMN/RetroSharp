@@ -1,5 +1,6 @@
 namespace RetroSharp.Sdk;
 
+using RetroSharp.Core;
 using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
 
@@ -421,7 +422,7 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
                 port.Place(falseLabel);
                 return;
             default:
-                throw new InvalidOperationException($"Unsupported {port.TargetName} relational operator '{op}'.");
+                throw new InternalCompilerError($"Unsupported {port.TargetName} relational operator '{op}'.");
         }
     }
 }
