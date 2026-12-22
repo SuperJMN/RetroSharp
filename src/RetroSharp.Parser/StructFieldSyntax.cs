@@ -44,5 +44,7 @@ public class StructFieldSyntax : Syntax, IWrittenType
 /// A field of a union's layout, which the fixed-union lowering declares: the tag, a payload byte, or a case's field
 /// (<paramref name="IsCaseField"/>), which shares the payload's bytes with the other cases' fields. A single union field of
 /// an aggregate is spread into the aggregate's own layout (<paramref name="SpreadFrom"/>, the union field's name).
+/// <paramref name="HeldAs"/> is the type of the value the field is a part of, which no field of the layout has: its case's,
+/// or, spread, the union's; null for the tag and the payload bytes of a layout on its own.
 /// </summary>
-public sealed record UnionLayoutMember(string Member, bool IsCaseField, string? SpreadFrom = null);
+public sealed record UnionLayoutMember(string Member, bool IsCaseField, string? SpreadFrom = null, string? HeldAs = null);

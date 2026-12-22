@@ -4,8 +4,8 @@ namespace RetroSharp.Language.Frontend;
 /// The one rule for what a pass over a function's body, which does not know the arguments, may reorder: what two
 /// expressions read and write by name, and whether a parameter that names its caller's storage
 /// (<see cref="FunctionEffects.Reaches"/>) may name the same storage as another such parameter or as a variable the
-/// function, or one it calls, names on its own. Two names may meet when the type of one is, holds or is held by what the
-/// other names, by its fields' types; a local of the function is its own.
+/// function, or one it calls, names on its own. Two names may meet when one's type is or holds the other's, and then only
+/// where the fields they name share bytes; a local of the function is its own.
 /// </summary>
 internal sealed class ParameterStorage
 {
@@ -52,7 +52,8 @@ internal sealed class ParameterStorage
     /// writes, the target's state included, by its name or through a parameter that may name it.
     /// </summary>
     /// <param name="accessOf">What a node reads and writes, by its pass, which adds what its own aliases name.</param>
-    public bool Meets(ISyntax first, ISyntax second, Func<ISyntax, Access> accessOf)
+    /// <param name="pathsOf">The same with its storage paths (<see cref="FunctionEffects.PathsOf(ISyntax)"/>).</param>
+    public bool Meets(ISyntax first, ISyntax second, Func<ISyntax, Access> accessOf, Func<ISyntax, Access> pathsOf)
     {
         var (one, other) = (accessOf(first), accessOf(second));
         if (one.Meets(other))
@@ -60,91 +61,87 @@ internal sealed class ParameterStorage
             return true;
         }
 
-        return !IsEmpty && (Disturbs(first, one, second, other) || Disturbs(second, other, first, one));
-    }
-
-    private bool Disturbs(ISyntax writer, Access writes, ISyntax reader, Access reads)
-    {
-        if (writes.Writes.Count == 0)
+        if (IsEmpty || (one.Writes.Count == 0 && other.Writes.Count == 0))
         {
             return false;
         }
 
-        var written = effects.PathsOf(writer).WritePaths.ToList();
-        var paths = effects.PathsOf(reader);
-        return MayMeet(writes.Writes, written, reads.Reads, paths.ReadPaths.ToList())
-            || MayMeet(writes.Writes, written, reads.Writes, paths.WritePaths.ToList());
+        (one, other) = (pathsOf(first), pathsOf(second));
+        return MayWrite(one, other) || MayWrite(other, one);
     }
 
     /// <summary>
-    /// Whether one of the variables <paramref name="first"/> may be, through a parameter, one of <paramref name="second"/>,
-    /// each with the storage paths the code names of them.
+    /// Whether <paramref name="writer"/> may write, through a parameter, storage <paramref name="other"/> reads or writes,
+    /// both walked with their storage paths.
     /// </summary>
-    public bool MayMeet(
-        IReadOnlySet<string> first, IReadOnlyList<IReadOnlyList<string>> firstPaths,
-        IReadOnlySet<string> second, IReadOnlyList<IReadOnlyList<string>> secondPaths) =>
-        first.Any(one => second.Any(other =>
-            reaching.ContainsKey(one) ? MayName(one, firstPaths, other, secondPaths)
-            : reaching.ContainsKey(other) && MayName(other, secondPaths, one, firstPaths)));
-
-    private bool MayName(string parameter, IReadOnlyList<IReadOnlyList<string>> paths, string other, IReadOnlyList<IReadOnlyList<string>> otherPaths)
+    public bool MayWrite(Access writer, Access other)
     {
-        if (parameter == other || isOwn(other))
+        var written = writer.WritePaths.ToList();
+        return written.Count != 0 && other.ReadPaths.Concat(other.WritePaths).Any(path => written.Any(write => MayMeet(write, path)));
+    }
+
+    private bool MayMeet(IReadOnlyList<string> one, IReadOnlyList<string> other) =>
+        reaching.ContainsKey(one[0]) ? MayName(one, other) : reaching.ContainsKey(other[0]) && MayName(other, one);
+
+    // Whether the storage at a path of a parameter may be, or share bytes with, that at another name's path.
+    private bool MayName(IReadOnlyList<string> path, IReadOnlyList<string> other)
+    {
+        if (path[0] == other[0] || isOwn(other[0]))
         {
             return false;
         }
 
-        var type = reaching[parameter];
-        if (reaching.TryGetValue(other, out var otherType))
+        var (type, fields, otherFields) = (reaching[path[0]], FieldsOf(path), FieldsOf(other));
+        if (reaching.TryGetValue(other[0], out var otherType))
         {
-            return PathsReach(type, paths, parameter, otherType) || PathsReach(otherType, otherPaths, other, type);
+            return MayHold(type, fields, otherType, otherFields) || MayHold(otherType, otherFields, type, fields);
         }
 
-        return !globals.TryGetValue(other, out var globalType) || PathsReach(globalType, otherPaths, other, type);
+        return !globals.TryGetValue(other[0], out var globalType) || MayHold(globalType, otherFields, type, fields);
     }
 
-    // A root the access names with no path of its own, as the target of an alias, is read or written whole.
-    private bool PathsReach(string rootType, IReadOnlyList<IReadOnlyList<string>> paths, string root, string targetType)
-    {
-        var matching = paths.Where(path => path[0] == root).ToList();
-        return matching.Count == 0
-            ? ContainsType(rootType, targetType)
-            : matching.Any(path => PathReachesType(rootType, path, targetType));
-    }
+    // The fields a path names after its root. Any element of an array may be any other, so an index tells nothing apart.
+    private static string[] FieldsOf(IReadOnlyList<string> path) => path.Skip(1).Where(name => name != StoragePath.AnyElement).ToArray();
 
-    private bool PathReachesType(string rootType, IReadOnlyList<string> path, string targetType)
+    // Whether the storage at outerPath of a value of type outer may share bytes with that at innerPath of a value of type
+    // inner that outer is, or holds in a field, a union in its cases. What the program does not declare may hold anything.
+    private bool MayHold(string outer, string[] outerPath, string inner, string[] innerPath, int depth = 8)
     {
-        var current = rootType;
-        if (current == targetType)
+        if (outer == inner)
+        {
+            return Overlap(outer, outerPath, innerPath);
+        }
+
+        if (effects.IsScalar(outer))
+        {
+            return false;
+        }
+
+        if (depth == 0 || !structs.TryGetValue(outer, out var aggregate))
         {
             return true;
         }
 
-        for (var i = 1; i < path.Count; i++)
-        {
-            if (!structs.TryGetValue(current, out var aggregate))
-            {
-                return !effects.IsScalar(current);
-            }
-
-            if (aggregate.Fields.FirstOrDefault(field => field.Name == path[i]) is not { } field)
-            {
-                return true;
-            }
-
-            current = field.Type;
-            if (current == targetType)
-            {
-                return true;
-            }
-        }
-
-        return ContainsType(current, targetType);
+        var (fields, rest) = outerPath is [var name, ..] ? (FieldsAt(aggregate, name), outerPath[1..]) : (aggregate.Fields, []);
+        return (outerPath.Length != 0 && fields.Count == 0)
+            || fields.Any(field => (field.Union is { } member ? member.HeldAs : field.Type) is { } held
+                                   && MayHold(held, rest, inner, innerPath, depth - 1));
     }
 
-    private bool ContainsType(string container, string inner, int depth = 8) =>
-        container == inner
-        || (structs.TryGetValue(container, out var aggregate)
-            ? depth > 0 && aggregate.Fields.Any(field => ContainsType(field.Type, inner, depth - 1))
-            : !effects.IsScalar(container));
+    // Whether two paths into one value of a type may name the same bytes: unless they part at two fields. A path into a
+    // union names the whole union (StorageUse.Path).
+    private bool Overlap(string type, string[] one, string[] other)
+    {
+        if (one.Length == 0 || other.Length == 0 || !structs.TryGetValue(type, out var aggregate)
+            || FieldsAt(aggregate, one[0]) is not [var first, ..] || FieldsAt(aggregate, other[0]).Count == 0)
+        {
+            return true;
+        }
+
+        return one[0] == other[0] && Overlap(first.Type, one[1..], other[1..]);
+    }
+
+    // The fields a name reaches in an aggregate: one, those of the union spread into it as that field, or none.
+    private static IList<StructFieldSyntax> FieldsAt(StructSyntax aggregate, string name) =>
+        aggregate.Fields.Where(field => field.Path[0] == name).ToList();
 }

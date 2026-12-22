@@ -57,20 +57,9 @@ internal static class SelectedElementAnalysis
             return null;
         }
 
-        var union = UnionStorageOf(capture.Initialization.Value);
-        return effects.PathsOf(block).MayWrite(union ?? path, within: union is not null) ? null : string.Join('.', path);
+        var written = StoragePath.UnionOf(StorageOf(capture.Initialization.Value)) is { } union ? StoragePath.Of(union)! : path;
+        return effects.PathsOf(block).MayWrite(written) ? null : string.Join('.', path);
     }
-
-    // The fixed union a lowered index reads through, by its path: `mode` for `mode.__rs_union_case_0_slot`, the target of
-    // the access nearest the root that reads a member of a union's layout (MemberAccessSyntax.Union).
-    private static IReadOnlyList<string>? UnionStorageOf(ISyntax value) => value switch
-    {
-        CastSyntax cast => UnionStorageOf(cast.Expression),
-        RefArgumentSyntax reference => UnionStorageOf(reference.Target),
-        NamedArgumentSyntax named => UnionStorageOf(named.Expression),
-        MemberAccessSyntax member => UnionStorageOf(member.Target) ?? (member.Union is null ? null : StoragePath.Of(member.Target)),
-        _ => null,
-    };
 
     public static IReadOnlyList<SelectedArrayElement> Find(IReadOnlyList<StatementSyntax> statements)
     {
@@ -94,13 +83,16 @@ internal static class SelectedElementAnalysis
     private static (string Base, string Capture) ElementOf(ExpressionSyntax arrayBase, string capture) => (NamePath.Text(arrayBase), capture);
 
     // The names along the storage a value, an assigned place or an argument names, through a cast too: `slot`,
-    // `game.carried` (StoragePath.OfTarget). It unwraps `ref` and named arguments itself to reach a cast under them.
-    private static IReadOnlyList<string>? PathOf(ISyntax value) => value switch
+    // `game.carried` (StoragePath.OfTarget).
+    private static IReadOnlyList<string>? PathOf(ISyntax value) => StoragePath.OfTarget(StorageOf(value));
+
+    // What a value reads under its casts, `ref` and argument name.
+    private static ISyntax StorageOf(ISyntax value) => value switch
     {
-        CastSyntax cast => PathOf(cast.Expression),
-        RefArgumentSyntax reference => PathOf(reference.Target),
-        NamedArgumentSyntax named => PathOf(named.Expression),
-        _ => StoragePath.OfTarget(value),
+        CastSyntax cast => StorageOf(cast.Expression),
+        RefArgumentSyntax reference => StorageOf(reference.Target),
+        NamedArgumentSyntax named => StorageOf(named.Expression),
+        _ => value,
     };
 
     private sealed class AccessCounter : SyntaxWalker

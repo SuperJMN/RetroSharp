@@ -221,14 +221,33 @@ public sealed class SelectedElementTests
         LanguageFrontend.InPlaceElementIndex(Capture(path), Statements(statements), functions).Should().Be(written ? null : path);
     }
 
-    // A function that writes a variable on its own, not through a parameter, writes the whole of it for its caller.
-    [Fact]
-    public void A_call_writes_the_whole_of_a_variable_its_function_writes_on_its_own()
+    // Through a parameter, a ref local and a further call too (#181).
+    [Theory]
+    [InlineData("void Poke() { game.slot = 3; }")]
+    [InlineData("void Set(ref u8 to) { to = 3; } void Poke() { ref u8 alias = ref game.slot; Set(ref alias); }")]
+    [InlineData("void Set(ref Game to) { to.slot = 3; } void Pass(ref Game to) { Set(ref to); } void Poke() { Pass(ref game); }")]
+    public void A_call_writes_the_storage_its_function_names(string functions)
     {
-        var written = new FunctionEffects(Functions("void Poke() { game.slot = 3; }"), _ => true).PathsOf(Statements("Poke();").Single());
+        var written = new FunctionEffects(Functions(functions), type => type != "Game").PathsOf(Statements("Poke();").Single());
 
-        written.MayWrite(["game", "other"]).Should().BeTrue();
+        written.MayWrite(["game", "slot"]).Should().BeTrue();
+        written.MayWrite(["game", "other"]).Should().BeFalse();
         written.MayWrite(["slot"]).Should().BeFalse();
+    }
+
+    // The cases of a union share their bytes, whoever writes one: an assignment, or a call that takes it by ref (#181).
+    [Fact]
+    public void A_write_of_one_case_of_a_union_writes_the_others()
+    {
+        var functions = Functions("void Set(ref u8 value) { value = 1; } void Look(ref u8 value) { u8 copy = value; }");
+        MemberAccessSyntax Case(string field) => new(new IdentifierSyntax("mode"), field) { Union = new UnionLayoutMember(field, IsCaseField: true) };
+        StatementSyntax Call(string function) => new ExpressionStatementSyntax(new FunctionCall(function, [new RefArgumentSyntax(Case("other"))]));
+        StatementSyntax written = new ExpressionStatementSyntax(new AssignmentSyntax(new MemberAccessLValue(Case("other")), "=", new ConstantSyntax("1")));
+        var capture = new DeclarationSyntax("u8", "index", CSharpFunctionalExtensions.Maybe.From<ExpressionSyntax>(Case("slot")));
+
+        LanguageFrontend.InPlaceElementIndex(capture, [written], functions).Should().BeNull();
+        LanguageFrontend.InPlaceElementIndex(capture, [Call("Set")], functions).Should().BeNull();
+        LanguageFrontend.InPlaceElementIndex(capture, [Call("Look")], functions).Should().Be("mode.slot");
     }
 
     [Fact]

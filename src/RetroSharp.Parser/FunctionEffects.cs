@@ -18,6 +18,7 @@ namespace RetroSharp.Parser;
 public sealed class FunctionEffects
 {
     private readonly Dictionary<FunctionSyntax, FunctionAccess> facts = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<FunctionSyntax, Access> pathFacts = new(ReferenceEqualityComparer.Instance);
     private readonly Func<string, bool> isScalar;
 
     // The functions a call runs: by default the one of its name in Functions.
@@ -107,6 +108,21 @@ public sealed class FunctionEffects
         new AccessWalker(this, fact.Access, new HashSet<string>(), function.Parameters, written, forwarded).Visit(function.Block);
         facts[function] = fact;
         return fact;
+    }
+
+    // The storage paths the function's body reads and writes outside its own locals, those of its parameters that name the
+    // caller's storage among them. Only a walk made for paths asks for them.
+    private Access PathsOf(FunctionSyntax function)
+    {
+        if (!pathFacts.TryGetValue(function, out var paths))
+        {
+            pathFacts[function] = new Access(paths: true);
+            paths = Walked(function.Block, true, EmptyLocals, function.Parameters, []);
+            paths.DropRepeatedPaths();
+            pathFacts[function] = paths;
+        }
+
+        return paths;
     }
 
     private static readonly HashSet<string> EmptyLocals = new(StringComparer.Ordinal);
@@ -210,6 +226,9 @@ public sealed class FunctionEffects
         // The locals in scope, innermost block last: each name to the storage a ref local names, or to itself.
         private readonly List<Dictionary<string, Local>> scopes = [];
 
+        // Whether the storage the walk reads next is an argument whose paths the function that takes it gives.
+        private bool passed;
+
         public void VisitSequence(IEnumerable<ISyntax> sequence) => InScope(() =>
         {
             foreach (var node in sequence)
@@ -255,7 +274,8 @@ public sealed class FunctionEffects
                 return owner.IsConstant(chain);
             }
 
-            Read(new StorageUse(chain));
+            Read(new StorageUse(chain, Passed: passed));
+            passed = false;
             foreach (var index in Indexes(chain))
             {
                 Visit(index);
@@ -292,7 +312,7 @@ public sealed class FunctionEffects
             base.VisitDeclaration(node);
             var type = node.Type == DeclarationSyntax.InferredTypeName ? null : node.Type;
             Declare(node.Name, node is { IsRefLocal: true, Initialization.Value: RefArgumentSyntax reference }
-                ? new Local(StoragePath.OfTarget(reference.Target), IsRef: true, type, node)
+                ? new Local(StoragePath.Root(reference.Target) is null ? null : reference.Target, IsRef: true, type, node)
                 : new Local(null, IsRef: false, type, node));
         }
 
@@ -335,14 +355,27 @@ public sealed class FunctionEffects
 
         protected override void VisitFunctionCall(FunctionCall node)
         {
-            base.VisitFunctionCall(node);
             var targets = owner.calls(node, TypeOf);
+            foreach (var argument in node.Parameters)
+            {
+                passed = access.HoldsPaths && StoragePath.Root(argument) is not null && targets.Count != 0 && targets.All(target => GivesPaths(target, argument));
+                Visit(argument);
+            }
+
             if (targets.Count == 0)
             {
                 Unknown(node, node.Parameters);
             }
 
             Run(node, targets);
+        }
+
+        // Whether the function's own paths say what it reads and writes of the storage an argument names.
+        private bool GivesPaths(CallTarget target, ExpressionSyntax argument)
+        {
+            var value = argument is NamedArgumentSyntax named ? named.Expression : argument;
+            var slots = target.Arguments.Where(bound => ReferenceEquals(bound.Value, value)).ToList();
+            return !target.Function.IsExtern && slots.Count != 0 && slots.All(bound => owner.Reaches(target.Function.Parameters[bound.Slot]));
         }
 
         private void Unknown(Syntax call, IEnumerable<ExpressionSyntax> arguments)
@@ -377,7 +410,7 @@ public sealed class FunctionEffects
                 else
                 {
                     fact = owner.Of(callee);
-                    access.Add(fact.Access);
+                    access.AddNames(fact.Access);
                     if (fact.Access.WritesAnything)
                     {
                         access.CallWrites = true;
@@ -390,14 +423,51 @@ public sealed class FunctionEffects
                     var parameter = callee.Parameters[slot];
                     if (fact is null ? parameter.IsRef && !callee.IsPure : fact.Written.ContainsKey(slot) && owner.Reaches(parameter))
                     {
-                        Write(new StorageUse(value), call, new ParameterWrite(call, callee, slot));
+                        var given = access.HoldsPaths && StoragePath.Root(value) is not null && fact is not null;
+                        Write(new StorageUse(value, Passed: given), call, new ParameterWrite(call, callee, slot));
                     }
                     else if (parameter.IsRef)
                     {
                         Forward(StoragePath.Root(value), new ParameterWrite(call, callee, slot));
                     }
                 }
+
+                if (access.HoldsPaths && fact is not null)
+                {
+                    AddPaths(owner.PathsOf(callee), callee, arguments, call);
+                }
             }
+        }
+
+        // The paths of a function the walked code calls, those of a parameter being the argument's.
+        private void AddPaths(Access called, FunctionSyntax callee, IReadOnlyList<(int Slot, ExpressionSyntax Value)> arguments, Syntax call)
+        {
+            foreach (var use in called.ReadUses)
+            {
+                if (use.Parameter is null)
+                {
+                    access.Read(use);
+                }
+                else if (Argument(use) is { } argument)
+                {
+                    Read(use.Through(argument));
+                }
+            }
+
+            foreach (var use in called.WriteUses)
+            {
+                if (use.Parameter is null)
+                {
+                    access.Write(use);
+                }
+                else if (Argument(use) is { } argument)
+                {
+                    Write(use.Through(argument), call);
+                }
+            }
+
+            ISyntax? Argument(StorageUse use) =>
+                arguments.Where(bound => callee.Parameters[bound.Slot] == use.Parameter && StoragePath.Root(bound.Value) is not null).Select(bound => bound.Value).FirstOrDefault();
         }
 
         // A default the call leaves out is evaluated there, after the arguments it writes (#3199), in the callee's scope.
@@ -417,8 +487,9 @@ public sealed class FunctionEffects
                     continue;
                 }
 
-                var effect = owner.Walked(value.Value, false, new HashSet<string>(), callee.Parameters, new Dictionary<int, ParameterWrite>());
-                access.Add(effect);
+                var effect = owner.Walked(value.Value, access.HoldsPaths, new HashSet<string>(), callee.Parameters, new Dictionary<int, ParameterWrite>());
+                access.AddNames(effect);
+                AddPaths(effect, callee, arguments, call);
                 if (effect.WritesAnything)
                 {
                     Visible(call);
@@ -437,8 +508,14 @@ public sealed class FunctionEffects
                     Read(storage.Through(target));
                 }
             }
-            else if (!locals.Contains(root) && ParameterSlot(root) < 0 && !NamesConstant(storage.Chain))
+            else if (!locals.Contains(root) && !NamesConstant(storage.Chain))
             {
+                if (ParameterSlot(root) is >= 0 and var slot)
+                {
+                    access.Read(storage with { Parameter = parameters[slot] });
+                    return;
+                }
+
                 access.Reads.Add(root);
                 access.Read(storage);
             }
@@ -475,6 +552,7 @@ public sealed class FunctionEffects
 
                 if (owner.Reaches(parameters[parameter]))
                 {
+                    access.Write(storage with { Parameter = parameters[parameter] });
                     Visible(site);
                 }
             }
@@ -493,7 +571,7 @@ public sealed class FunctionEffects
             {
                 if (local.IsRef)
                 {
-                    Forward(local.Target?[0], how);
+                    Forward(local.Target is null ? null : StoragePath.Root(local.Target), how);
                 }
 
                 return;
@@ -570,9 +648,9 @@ public sealed class FunctionEffects
             : ParameterSlot(name) is >= 0 and var slot ? new NameType(parameters[slot].Type)
             : null;
 
-        // A local of the body, with the node that declares it: a ref local names the path of the storage it aliases,
+        // A local of the body, with the node that declares it: a ref local names the storage it aliases,
         // null when no name identifies it. Its type is null when it is inferred.
-        private sealed record Local(IReadOnlyList<string>? Target, bool IsRef, string? Type, Syntax Declaration);
+        private sealed record Local(ISyntax? Target, bool IsRef, string? Type, Syntax Declaration);
     }
 }
 
@@ -619,14 +697,14 @@ public sealed class Access(bool paths = false)
 
     public HashSet<string> Writes { get; init; } = new(StringComparer.Ordinal);
 
-    // What the walked code reads and writes of storage, held as it is found, by a walk made for paths, and read into
-    // paths only when asked. Of what a function it calls reads and writes on its own, the whole variable.
+    // What the walked code, and what it calls, reads and writes of storage, held as it is found, by a walk made for paths,
+    // and read into paths only when asked.
     private List<StorageUse>? read;
     private List<StorageUse>? written;
     private HashSet<Syntax>? localWrites;
     private HashSet<string>? referenced;
 
-    /// <summary>The storage paths it reads, the variables the functions it calls read as whole ones; a path may come more than once.</summary>
+    /// <summary>The storage paths it reads, itself or through a call; a path may come more than once.</summary>
     public IEnumerable<IReadOnlyList<string>> ReadPaths => Paths(read);
 
     /// <summary>The storage paths it writes, as <see cref="ReadPaths"/> gives those it reads.</summary>
@@ -668,35 +746,55 @@ public sealed class Access(bool paths = false)
     public bool MayWrite(string name) => WritesAny || Writes.Contains(name);
 
     /// <summary>
-    /// Whether it may write the storage at a path: a write of it or of what holds it, or of storage no name identifies;
-    /// with <paramref name="within"/>, also a write of a part of it.
+    /// Whether it may write the storage at a path: a write of it or of what holds it, or of storage no name identifies.
     /// </summary>
-    public bool MayWrite(IReadOnlyList<string> path, bool within = false) =>
-        WritesAny || WritePaths.Any(written => StoragePath.Under(path, written) || (within && StoragePath.Under(written, path)));
+    public bool MayWrite(IReadOnlyList<string> path) => WritesAny || WritePaths.Any(written => StoragePath.Under(path, written));
 
     // Whether evaluating the two in either order may give a different result.
     public bool Meets(Access other) => Disturbs(other) || other.Disturbs(this);
 
-    // Another body's reads and writes; its site, its locals and what it takes by ref are in that body, so the caller
-    // names its own.
-    public void Add(Access other)
+    /// <summary>Adds variables read and written as whole ones.</summary>
+    public void AddWhole(IReadOnlySet<string> reads, IReadOnlySet<string> writes)
+    {
+        Reads.UnionWith(reads);
+        Writes.UnionWith(writes);
+        foreach (var root in reads)
+        {
+            Read(new StorageUse(null, [root]));
+        }
+
+        foreach (var root in writes)
+        {
+            Write(new StorageUse(null, [root]));
+        }
+    }
+
+    internal bool HoldsPaths => paths;
+
+    internal IEnumerable<StorageUse> ReadUses => read ?? [];
+
+    internal IEnumerable<StorageUse> WriteUses => written ?? [];
+
+    internal void DropRepeatedPaths()
+    {
+        read = read?.DistinctBy(use => (use.Parameter, string.Join('.', use.Path))).ToList();
+        written = written?.DistinctBy(use => (use.Parameter, string.Join('.', use.Path))).ToList();
+    }
+
+    // Another body's reads and writes, but for their paths; its site, its locals and what it takes by ref are in that
+    // body, so the caller names its own.
+    internal void AddNames(Access other)
     {
         Reads.UnionWith(other.Reads);
         Writes.UnionWith(other.Writes);
-        if (paths)
-        {
-            (read ??= []).AddRange(other.Reads.Select(root => new StorageUse(null, [root])));
-            (written ??= []).AddRange(other.Writes.Select(root => new StorageUse(null, [root])));
-        }
-
         WritesAny |= other.WritesAny;
         ReadsTarget |= other.ReadsTarget;
         WritesTarget |= other.WritesTarget;
     }
 
-    internal void Read(StorageUse storage) => (paths ? read ??= [] : null)?.Add(storage);
+    internal void Read(StorageUse storage) => (paths && !storage.Passed ? read ??= [] : null)?.Add(storage);
 
-    internal void Write(StorageUse storage) => (paths ? written ??= [] : null)?.Add(storage);
+    internal void Write(StorageUse storage) => (paths && !storage.Passed ? written ??= [] : null)?.Add(storage);
 
     private IEnumerable<IReadOnlyList<string>> Paths(List<StorageUse>? uses) => paths
         ? (uses ?? []).Select(use => use.Path)
@@ -710,15 +808,22 @@ public sealed class Access(bool paths = false)
 }
 
 /// <summary>
-/// Storage as the walk meets it: the chain of fields and elements that names it, or the path a ref local resolves it
-/// to; neither when no name identifies it. The path is built only when it is read.
+/// Storage as the walk meets it: the chain of fields and elements that names it, the whole union for a part of one, or
+/// the path a ref local resolves it to; neither when no name identifies it. The path is built only when it is read.
 /// </summary>
-internal readonly record struct StorageUse(ISyntax? Chain, IReadOnlyList<string>? Resolved = null)
+/// <param name="Passed">Whether it is an argument, whose paths come from the function that takes it.</param>
+/// <param name="Parameter">The parameter of the walked function that roots it, when one does.</param>
+internal readonly record struct StorageUse(ISyntax? Chain, IReadOnlyList<string>? Resolved = null, bool Passed = false, ParameterSyntax? Parameter = null)
 {
     public string? Root => Resolved is not null ? Resolved[0] : Chain is null ? null : StoragePath.Root(Chain);
 
-    public IReadOnlyList<string> Path => Resolved ?? StoragePath.OfTarget(Chain!)!;
+    public IReadOnlyList<string> Path => Resolved ?? StoragePath.OfTarget(StoragePath.UnionOf(Chain!) ?? Chain!)!;
 
-    /// <summary>The same storage read through a ref local: the path of the local's target, then what is read of it.</summary>
-    public StorageUse Through(IReadOnlyList<string> target) => new(null, [.. target, .. Path.Skip(1)]);
+    /// <summary>
+    /// The same storage read through another name of <paramref name="target"/>, a ref local or a parameter: the target's
+    /// path, then what is read of it; of a part of a union, the union.
+    /// </summary>
+    public StorageUse Through(ISyntax target) => StoragePath.UnionOf(target) is { } union
+        ? new(union, Passed: Passed)
+        : new(null, [.. StoragePath.OfTarget(target)!, .. Path.Skip(1)], Passed);
 }

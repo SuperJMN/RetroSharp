@@ -386,35 +386,26 @@ internal static class CallExpansion
         var argAccess = AccessOf(argument, plan);
         if (!argAccess.ReadsTarget && argAccess.Reads.Count == 0 && !argAccess.WritesAny) return false;
 
-        List<IReadOnlyList<string>>? argumentPaths = null;
-        List<IReadOnlyList<string>> ReadPaths() => argumentPaths ??= effects.PathsOf(argument).ReadPaths.ToList();
+        Access? argumentPaths = null;
         IReadOnlySet<string>? bodyLocals = null;
         IReadOnlySet<string> BodyLocals() => bodyLocals ??= body is BlockSyntax block ? DeclaredNames.VariablesIn(block) : new HashSet<string>(StringComparer.Ordinal);
-        var aliases = plan.CallerAliases;
         var parameters = ParameterStorage.Of(
             plan.Caller, name => plan.CallerLocals.Contains(name) || BodyLocals().Contains(name), plan.Program.Structs, plan.Program.Globals, effects);
-
-        bool AliasesOverlap(string a, string b)
-        {
-            if (aliases is null) return false;
-            var hasA = aliases.TryGetValue(a, out var at);
-            var hasB = aliases.TryGetValue(b, out var bt);
-            return (hasA && at!.Contains(b)) || (hasB && bt!.Contains(a)) || (hasA && hasB && at!.Overlaps(bt!));
-        }
 
         bool Disturbs(ISyntax node)
         {
             var access = AccessOf(node, plan);
             if (access.WritesAny || (access.WritesTarget && argAccess.ReadsTarget)) return true;
             if (access.Writes.Count == 0 || (parameters.IsEmpty && !access.Writes.Overlaps(argAccess.Reads))) return false;
-            var writePaths = effects.PathsOf(node).WritePaths.ToList();
-            if (!parameters.IsEmpty && parameters.MayMeet(access.Writes, writePaths, argAccess.Reads, ReadPaths())) return true;
+            var written = PathsOf(node, plan);
+            argumentPaths ??= PathsOf(argument, plan);
+            if (!parameters.IsEmpty && parameters.MayWrite(written, argumentPaths)) return true;
             if (!access.Writes.Overlaps(argAccess.Reads)) return false;
             // In this last test, what a function reads for the argument, or writes of its own for the node, is judged
             // by the variable alone. By its paths the argument would be read in place more often, between the body's
             // stores, which took a frozen benchmark over its frame budget (#4656).
-            return access.CallWrites || argAccess.Calls || writePaths.Any(w => ReadPaths().Any(r =>
-                StoragePath.Under(w, r) || StoragePath.Under(r, w) || AliasesOverlap(w[0], r[0])));
+            return access.CallWrites || argAccess.Calls || written.WritePaths.Any(w => argumentPaths.ReadPaths.Any(r =>
+                StoragePath.Under(w, r) || StoragePath.Under(r, w)));
         }
 
         var disturbed = false;
@@ -455,7 +446,7 @@ internal static class CallExpansion
         }
     }
 
-    private static bool Meets(ISyntax first, ISyntax second, BindingPlan plan) => plan.CallerStorage.Meets(first, second, node => AccessOf(node, plan));
+    private static bool Meets(ISyntax first, ISyntax second, BindingPlan plan) => plan.CallerStorage.Meets(first, second, node => AccessOf(node, plan), node => PathsOf(node, plan));
 
     private static Access AccessOf(ISyntax node, BindingPlan plan)
     {
@@ -464,14 +455,20 @@ internal static class CallExpansion
             return cached;
         }
 
-        var access = plan.Effects.AccessOf(node);
+        return plan.AccessCache[node] = WithAliases(plan.Effects.AccessOf(node), plan);
+    }
+
+    private static Access PathsOf(ISyntax node, BindingPlan plan) => WithAliases(plan.Effects.PathsOf(node), plan);
+
+    // With the whole of what the caller's own aliases among its names stand for.
+    private static Access WithAliases(Access access, BindingPlan plan)
+    {
         if (plan.CallerAliases is { } aliases)
         {
-            foreach (var r in access.Reads.ToList()) if (aliases.TryGetValue(r, out var targets)) access.Reads.UnionWith(targets);
-            foreach (var w in access.Writes.ToList()) if (aliases.TryGetValue(w, out var targets)) access.Writes.UnionWith(targets);
+            HashSet<string> Targets(HashSet<string> names) => names.Where(aliases.ContainsKey).SelectMany(name => aliases[name]).ToHashSet(StringComparer.Ordinal);
+            access.AddWhole(Targets(access.Reads), Targets(access.Writes));
         }
 
-        plan.AccessCache[node] = access;
         return access;
     }
 
