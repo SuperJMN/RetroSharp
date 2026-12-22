@@ -57,8 +57,9 @@ internal interface IConditionJumpPort<TWord> : ILocalDeclarationPort
 
     /// <summary>
     /// Evaluates a word operand once and returns where its bytes are read: a constant and fixed storage where they live,
-    /// and any other in the word scratch or, only when <paramref name="inRegisters"/>, through registers. Comparing bytes
-    /// keeps them all.
+    /// and any other in the word scratch or, only when <paramref name="inRegisters"/>, through registers. Comparing the low
+    /// bytes and testing the sign keep them; comparing the high bytes may overwrite a high byte in the word scratch, so
+    /// they are compared only once.
     /// </summary>
     TWord EmitWordComparand(ExpressionSyntax operand, bool inRegisters);
 
@@ -378,7 +379,8 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
             || port.Operands.TryConstant(left, out _)
             || (!leftComputed && storageAccess.IsSideEffectFree(right)))
         {
-            // At most one is computed, and nothing it does changes the other, read where it lives.
+            // At most one is computed. A left one may change the right one, which is read after it; a right one changes no
+            // left one.
             leftComparand = port.EmitWordComparand(left, inRegisters: true);
             rightComparand = port.EmitWordComparand(right, inRegisters: true);
         }
