@@ -183,6 +183,9 @@ internal static class CodegenResultCases
         u16 SecondOf(u8 xs[2], u8 v) => xs[1] + v;
         u16 Listed(u8 xs[2]) => SecondOf(xs, Store.Fill());
         u16 Copied(ref Cell c) => CellOf(c, Store.Replace());
+        u8 CopiedInDo(ref Cell c) { u8 n = 0; do { n += 1; } while (CellOf(c, Store.Replace()) < 1000 && n < 5); return n; }
+        u16 CopiedInFor(ref Cell c) { u16 t = 0; for (u8 i = 0; i < 2; t += CellOf(c, Store.Replace())) { i += 1; } return t; }
+        u8 ShapeInDo(ref Shape s) { u8 n = 0; do { n += 1; } while (ShapeOf(s, Store.Smash()) < 1000 && n < 5); return n; }
         """;
 
     private static CodegenSpanBudget Span(int gameBoy, int nes, int masterSystem, string what = "the fragment") =>
@@ -316,7 +319,7 @@ internal static class CodegenResultCases
         // call to its right may name as a variable of its own. The left side is read first all the same: 267 against 268
         // is less and adds to 535, though the call has left 999 there. Low returns 200, for the branch not taken. Twice
         // and Flipped read their first parameter last and Leave is one expression, so all are expanded in place. A struct
-        // or a union passed by value is copied before the call too.
+        // or a union passed by value is copied before the call too, on each pass where a loop evaluates it after its body.
         new(
             FieldReadThroughAParameter,
             Fragment(
@@ -343,12 +346,15 @@ internal static class CodegenResultCases
                 Store.Reset(); u16 lateAssigned = Store.cell.LateAssigned();
                 Store.Reset(); u16 copied = Copied(ref Store.cell);
                 Store.Reset(); u16 copiedApart = Copied(ref Store.other);
+                Store.Reset(); u8 copiedInDo = CopiedInDo(ref Store.cell);
+                Store.Reset(); u16 copiedInFor = CopiedInFor(ref Store.cell);
+                Store.Reset(); u8 shapeInDo = ShapeInDo(ref Store.shape);
                 Store.Reset(); u16 part = Store.outer.PartPassed();
                 Store.Reset(); u16 shape = ShapeOf(Store.shape, Store.Smash());
                 """),
             "less=1 written=999 calls=1 low=0 lowCalls=1 sum=535 returned=535 passed=535 element=535 elementWritten=999 selected=535 "
             + "nestedLess=1 nestedWritten=999 nested=535 byRef=535 two=535 twoCalls=1 byValue=535 overwritten=273 last=999 passes=1 passCalls=2 "
-            + "late=2265 lateRead=1266 lateWrite=277 lateAssigned=2265 copied=535 copiedApart=535 part=568 shape=535",
+            + "late=2265 lateRead=1266 lateWrite=277 lateAssigned=2265 copied=535 copiedApart=535 copiedInDo=2 copiedInFor=1802 shapeInDo=2 part=568 shape=535",
             []),
         // The same call to the right of an assignment: what a compound assignment reads of its target and the index of its
         // element are read before it, and a receiver or an array is a place, whose method or helper sees what the call wrote. Each is written
