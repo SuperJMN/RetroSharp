@@ -181,7 +181,7 @@ internal sealed class NesFrameTarget(string? runtimeAbiPath) : FrameTarget
             stackLowWaterAddress);
     }
 
-    private ushort FramePendingAddress()
+    internal ushort FramePendingAddress()
     {
         if (runtimeAbiPath is not null && File.Exists(runtimeAbiPath))
         {
