@@ -104,8 +104,7 @@ internal sealed class ParameterStorage
     private static string[] FieldsOf(IReadOnlyList<string> path) => path.Skip(1).Where(name => name != StoragePath.AnyElement).ToArray();
 
     // Whether the storage at outerPath of a value of type outer may share bytes with that at innerPath of a value of type
-    // inner that outer is, or holds in a field. What the program does not declare, or a union's layout has flattened, may
-    // hold anything.
+    // inner that outer is, or holds in a field, a union in its cases. What the program does not declare may hold anything.
     private bool MayHold(string outer, string[] outerPath, string inner, string[] innerPath, int depth = 8)
     {
         if (outer == inner)
@@ -125,7 +124,8 @@ internal sealed class ParameterStorage
 
         var (fields, rest) = outerPath is [var name, ..] ? (FieldsAt(aggregate, name), outerPath[1..]) : (aggregate.Fields, []);
         return (outerPath.Length != 0 && fields.Count == 0)
-            || fields.Any(field => field.Union is not null || MayHold(field.Type, rest, inner, innerPath, depth - 1));
+            || fields.Any(field => (field.Union is { } member ? member.HeldAs : field.Type) is { } held
+                                   && MayHold(held, rest, inner, innerPath, depth - 1));
     }
 
     // Whether two paths into one value of a type may name the same bytes: unless they part at two fields. A path into a

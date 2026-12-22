@@ -435,13 +435,22 @@ internal static class CodegenResultCases
                 u16 M() => Weigh(left, Store.Grow());
                 u16 ByMethod() => Weigh(left, Store.GrowByMethod());
                 u16 ByRef() => Weigh(left, Store.GrowByRef());
+                u16 BesideAUnion() => Weigh(left, Store.Calm());
             }
+            struct Walk { u8 n; u16 w; }
+            struct Rest { u16 s; }
+            union Mode(Walk, Rest);
+            class Foe { u16 hp; Mode mode; u16 Step() { u16 to = 0; switch (mode) { case Walk k { to = k.w + Store.CalmOther(); } case Rest r { } } return to; } }
+            union Outfit(Point, Rest);
+            class Friend { u16 hp; Outfit outfit; }
             static class Store
             {
-                static Pair pair; static u8 calls;
+                static Pair pair; static u8 calls; static Foe foe; static Friend friend;
                 static u16 Grow() { calls += 1; pair.right.mass = 999; return 268; }
                 static u16 GrowByMethod() { calls += 1; pair.right.Grow(998); return 268; }
                 static u16 GrowByRef() { calls += 1; Enlarge(ref pair.right); return pair.left.Weight(); }
+                static u16 Calm() { foe.mode = Rest { s: 5 }; return 268; }
+                static u16 CalmOther() { friend.outfit = Rest { s: 6 }; return 268; }
             }
             void Enlarge(ref Body body) { body.mass = 997; }
             u16 Weigh(Body b, u16 v) => b.mass + v;
@@ -451,11 +460,12 @@ internal static class CodegenResultCases
                 u16 result = Store.pair.M();
                 u16 written = Store.pair.right.mass; u8 calls = Store.calls;
                 u16 byMethod = Store.pair.ByMethod(); u16 byMethodWritten = Store.pair.right.mass;
+                u16 besideAUnion = Store.pair.BesideAUnion(); Store.foe.mode = Walk { n: 1, w: 267 }; u16 step = Store.foe.Step();
                 u16 byRef = Store.pair.ByRef(); u16 byRefWritten = Store.pair.right.mass;
                 u8 done = 1; while (true) { }
             }
             """,
-            "result=535 written=999 calls=1 byMethod=535 byMethodWritten=998 byRef=534 byRefWritten=997",
+            "result=535 written=999 calls=1 byMethod=535 byMethodWritten=998 besideAUnion=535 step=535 byRef=534 byRefWritten=997",
             []),
         // On the Z80 family the second access through actors[i] moves HL from the first one (#1272):
         // the runtime index costs about one index computation over a constant one (about 76 T-cycles
@@ -2958,7 +2968,7 @@ internal static class CodegenResultCases
         ReceiverReadProgram(call => $"u16 r = {call.Read} + {call.Call}; return r;"),
         ReceiverReadProgram(call => (call.Held ? $"u16 held = {call.Read}; " : "") + $"u16 call = {call.Call}; u16 r = {(call.Held ? "held" : call.Read)} + call; return r;"),
         "apart=535 ticks=1 held=535 still=535 local=535 sibling=535 slot=9 byMethod=535 slotByMethod=8 readBeside=275 element=535 elementSlot=7 "
-        + "nested=535 far=999 besideUnion=535 reshaped=999 shared=535 written=999 sharedElement=535",
+        + "nested=535 far=999 besideUnion=535 reshaped=999 anotherUnion=535 shared=535 written=999 sharedElement=535",
         "fields read before a call");
 
     private static string ReceiverReadProgram(Func<(string Read, string Call, bool Held), string> body) => $$"""
@@ -2973,6 +2983,7 @@ internal static class CodegenResultCases
             u8 Slot() { return slot; }
             u16 Apart() { {{body(("value", "Store.Tick()", false))}} }
             u16 Held() { {{body(("value", "Store.TickBeside()", false))}} }
+            u16 BesideAnotherUnion() { {{body(("value", "Store.Reshape()", false))}} }
             u16 Pure() { {{body(("value", "Store.Peek()", false))}} }
             u16 Local() { Cell mine; mine.value = 267; {{body(("mine.value", "Own()", false))}} }
             u16 Sibling() { {{body(("value", "Store.Mark()", false))}} }
@@ -3031,6 +3042,7 @@ internal static class CodegenResultCases
             u16 far = Store.cell.far.w;
             u16 besideUnion = Store.morph.BesideUnion();
             u16 reshaped = Store.morph.shape switch { Dot d => d.w, Box b => 0 };
+            u16 anotherUnion = Store.cell.BesideAnotherUnion();
             u16 shared = Store.cell.Shared();
             u16 written = Store.cell.value;
             u16 sharedElement = Store.cells[Store.at].SharedElement();

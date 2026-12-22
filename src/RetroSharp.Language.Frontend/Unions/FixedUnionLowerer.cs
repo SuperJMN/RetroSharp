@@ -273,7 +273,7 @@ internal static class FixedUnionLowerer
                         FlattenedName(field.Name, physical.Name),
                         offset + physical.StorageOffset!.Value)
                     {
-                        Union = physical.Union! with { SpreadFrom = field.Name },
+                        Union = physical.Union! with { SpreadFrom = field.Name, HeldAs = field.Type },
                     }));
                 }
                 else
@@ -321,7 +321,7 @@ internal static class FixedUnionLowerer
                     .Select(index => LayoutMember("u8", PayloadName(index), StructElementLayout.UnionTagBytes + index, isCaseField: false))
                     .ToList();
                 fields.AddRange(cases.SelectMany(@case => @case.Fields.Select(field =>
-                    LayoutMember(field.Type, field.PhysicalName, StructElementLayout.UnionTagBytes + field.Offset, isCaseField: true))));
+                    LayoutMember(field.Type, field.PhysicalName, StructElementLayout.UnionTagBytes + field.Offset, isCaseField: true, @case.Type))));
                 fields.Add(LayoutMember("u8", TagFieldName, 0, isCaseField: false));
                 var physical = new StructSyntax(
                     union.Name,
@@ -2110,8 +2110,8 @@ internal static class FixedUnionLowerer
         private static string PayloadName(int index) => $"{PayloadFieldPrefix}{index}";
 
         // A field of a union's layout, which says what it is (StructFieldSyntax.Union).
-        private static StructFieldSyntax LayoutMember(string type, string name, int offset, bool isCaseField) =>
-            new(type, name, offset) { Union = new UnionLayoutMember(name, isCaseField) };
+        private static StructFieldSyntax LayoutMember(string type, string name, int offset, bool isCaseField, string? heldAs = null) =>
+            new(type, name, offset) { Union = new UnionLayoutMember(name, isCaseField, HeldAs: heldAs) };
 
         // The name of a field of a union's physical layout spread into an aggregate's own layout (FlattenUnionFields).
         private static string FlattenedName(string unionField, string physicalField) => $"{unionField}.{physicalField}";
