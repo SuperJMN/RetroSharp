@@ -44,27 +44,53 @@ internal static class NesMusicAssetCompiler
         ?? throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, "NES VGM trace must contain at least one supported 2A03 register write.");
 
     internal static NesCompiledMusicAsset? TryCompileStream(string name, string path, VgmFrameStream stream) =>
-        TryCompileVgmTrace(name, path, WithApuIrqsOff(stream), triggerHydrationMask: 0);
+        TryCompileVgmTrace(name, path, AsPlayed(stream), triggerHydrationMask: 0);
 
     /// <summary>
     /// A 2A03 VGM log as the NES plays it, music or effect: every <c>$4017</c> write keeps the frame IRQ
     /// inhibited (bit 6) and every <c>$4010</c> write the DMC IRQ off (bit 7), since an MMC3 program runs with
-    /// interrupts enabled and only the mapper may raise one. Neither bit changes the sound.
+    /// interrupts enabled and only the mapper may raise one. Neither bit changes the sound. A log that sets up no
+    /// sample starts none (bit 4 of <c>$4015</c>): the DMC would fetch whatever lies at <c>$C000</c>, and a fetch can
+    /// corrupt a pad read, which a program without samples does not guard.
     /// </summary>
-    internal static VgmFrameStream WithApuIrqsOff(VgmFrameStream stream) =>
-        stream with
+    internal static VgmFrameStream AsPlayed(VgmFrameStream stream)
+    {
+        var channels = HasConfiguredDpcmTrigger(stream.Frames) ? 0xFF : 0xEF;
+        return stream with
         {
             Frames = stream.Frames
-                .Select(frame => frame with { Writes = frame.Writes.Select(WithApuIrqsOff).ToArray() })
+                .Select(frame => frame with { Writes = frame.Writes.Select(write => AsPlayed(write, channels)).ToArray() })
                 .ToArray(),
         };
+    }
 
-    private static VgmRegisterWrite WithApuIrqsOff(VgmRegisterWrite write) => write.Address switch
+    private static VgmRegisterWrite AsPlayed(VgmRegisterWrite write, int channels) => write.Address switch
     {
         0x4017 => write with { Value = (byte)(write.Value | 0x40) },
         0x4010 => write with { Value = (byte)(write.Value & 0x7F) },
+        0x4015 => write with { Value = (byte)(write.Value & channels) },
         _ => write,
     };
+
+    internal static bool HasConfiguredDpcmTrigger(IReadOnlyList<VgmFrame> frames)
+    {
+        var addressConfigured = false;
+        var lengthConfigured = false;
+        foreach (var write in frames.SelectMany(frame => frame.Writes))
+        {
+            addressConfigured |= write.Address == 0x4012;
+            lengthConfigured |= write.Address == 0x4013;
+            if (write.Address == 0x4015 &&
+                (write.Value & 0x10) != 0 &&
+                addressConfigured &&
+                lengthConfigured)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     internal static NesCompiledMusicAsset WithTriggerHydration(NesCompiledMusicAsset asset, byte channelMask) =>
         channelMask == 0
@@ -432,7 +458,7 @@ internal static class NesSoundEffectAssetCompiler
 
     internal static NesCompiledSoundEffectAsset? TryCompileStream(string name, string path, VgmFrameStream rawStream)
     {
-        var stream = NesMusicAssetCompiler.WithApuIrqsOff(rawStream);
+        var stream = NesMusicAssetCompiler.AsPlayed(rawStream);
         var channelMask = SfxChannelMask(stream.Frames, out var lastSoundFrame);
         if (lastSoundFrame < 0)
         {
@@ -475,7 +501,7 @@ internal static class NesSoundEffectAssetCompiler
         byte triggered = 0;
         byte controlMuted = 0;
         lastSoundFrame = -1;
-        var usesDpcm = HasConfiguredDpcmTrigger(frames);
+        var usesDpcm = NesMusicAssetCompiler.HasConfiguredDpcmTrigger(frames);
         foreach (var write in frames.SelectMany(frame => frame.Writes))
         {
             if (NesMusicAssetCompiler.IsToneLengthRegister(write.Address))
@@ -544,26 +570,6 @@ internal static class NesSoundEffectAssetCompiler
     }
 
     private static byte ToneChannelBit(ushort address) => checked((byte)(1 << ((address - 0x4000) / 4)));
-
-    private static bool HasConfiguredDpcmTrigger(IReadOnlyList<VgmFrame> frames)
-    {
-        var addressConfigured = false;
-        var lengthConfigured = false;
-        foreach (var write in frames.SelectMany(frame => frame.Writes))
-        {
-            addressConfigured |= write.Address == 0x4012;
-            lengthConfigured |= write.Address == 0x4013;
-            if (write.Address == 0x4015 &&
-                (write.Value & 0x10) != 0 &&
-                addressConfigured &&
-                lengthConfigured)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     // Include the first authored channel-disable after the last tone/noise register write. It owns
     // the ring-out duration, so no synthetic linger is needed when it exists.

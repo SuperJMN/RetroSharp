@@ -127,9 +127,8 @@ python3 tools/test/suite.py focus --project NES --project FrameBudget --filter N
 - the cycles the sound's sample channel takes from the CPU while it plays, at
   most 4 for each byte, up to one byte every 432 cycles. If one lands on a pad
   read, it spoils it and the runtime reads the pad again, some 230 cycles more,
-  and once again at most if four or more buttons are held. The heaviest
-  difference seen in these copies is 411 cycles in a step of `runner-hud`, 1.4% of
-  a frame.
+  and at most once more, when several buttons are held. The heaviest difference
+  seen in these copies is 411 cycles in a step of `runner-hud`, 1.4% of a frame.
 
 ## Test media measurements
 

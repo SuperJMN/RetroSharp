@@ -1024,6 +1024,29 @@ public sealed class NesMusicTests
     }
 
     [Fact]
+    public void Music_that_sets_up_no_sample_never_starts_the_sample_channel()
+    {
+        var directory = CreateTempDirectory();
+        var path = Path.Combine(directory, "theme.nes.vgz");
+        WriteVgmGzipFrames(path, [[[0x10, 0x0F], [0x15, 0x1F], [0x00, 0xBF], [0x02, 0x80], [0x03, 0x01]]]);
+        const string source = """
+                              MusicAsset Theme = Music.Asset("theme.vgz");
+                              void Main() {
+                                  Audio.Init();
+                                  Music.Play(Theme);
+                                  Audio.Update();
+                                  while (true) { }
+                              }
+                              """;
+
+        var cpu = new NesTestCpu(ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, directory).Rom);
+        cpu.RunFrames(4);
+
+        Assert.Contains(cpu.ApuWrites, write => write.Register == 0x4015 && write.Value == 0x0F);
+        Assert.DoesNotContain(cpu.ApuWrites, write => write.Register == 0x4015 && (write.Value & 0x10) != 0);
+    }
+
+    [Fact]
     public void Mapper0_dpcm_sfx_places_relocates_plays_and_clears_its_sample()
     {
         var directory = CreateTempDirectory();

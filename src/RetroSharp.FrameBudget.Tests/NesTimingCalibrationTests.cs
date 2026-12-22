@@ -55,7 +55,11 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
         }).ToArray();
         Assert.All(unexplained, cycles => Assert.InRange(cycles, long.MinValue, playsSamples ? PadReadAgain : 0));
         // Equal RAM proves nothing about a spoiled read unless there was one.
-        Assert.Equal(playsSamples, unexplained.Any(cycles => cycles > 0));
+        Assert.True(
+            playsSamples == unexplained.Any(cycles => cycles > 0),
+            playsSamples
+                ? "No fetch spoiled a pad read, so this run no longer exercises the protection."
+                : "A run without samples read the pad again.");
 
         FrameBudgetReport Measure(FrameTarget played) =>
             FrameBudgetMeasurement.Measure(played, build.Rom, buildReportPath: null, script, profiledSteps: 0, checkInput: false);
