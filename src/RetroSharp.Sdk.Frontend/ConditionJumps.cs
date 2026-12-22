@@ -338,15 +338,7 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port)
                 JumpIfWordBytesEqual(left, right, label);
                 break;
             default:
-                if (jumpWhenTrue)
-                {
-                    EmitWordRelationalTrue(binary, left, right, label);
-                }
-                else
-                {
-                    EmitWordRelationalFalse(binary, left, right, label);
-                }
-
+                EmitWordRelational(binary, left, right, label, jumpWhenTrue);
                 break;
         }
 
@@ -376,81 +368,35 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port)
         port.Place(differLabel);
     }
 
-    private void EmitWordRelationalFalse(BinaryExpressionSyntax binary, TWord left, TWord right, string falseLabel)
+    // The high bytes decide unless they are equal; then the unsigned low bytes do. The answer that does not jump to
+    // the label falls through, so only a jump when false needs a closing one.
+    private void EmitWordRelational(BinaryExpressionSyntax binary, TWord left, TWord right, string label, bool jumpWhenTrue)
     {
-        var trueLabel = port.CreateLabel("word_rel_true");
-        var localFalseLabel = port.CreateLabel("word_rel_false");
-        var signed = port.Operands.IsSignedComparison(binary);
-        port.EmitCompareWordByte(left, right, highByte: true, signedHighByte: signed);
-
-        switch (binary.Operator.Symbol)
-        {
-            case "<":
-                port.JumpIfLess(trueLabel);
-                port.JumpIfNotEqual(localFalseLabel);
-                port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
-                port.JumpIfLess(trueLabel);
-                port.Jump(localFalseLabel);
-                break;
-            case "<=":
-                port.JumpIfLess(trueLabel);
-                port.JumpIfNotEqual(localFalseLabel);
-                port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
-                port.JumpIfLess(trueLabel);
-                port.JumpIfEqual(trueLabel);
-                port.Jump(localFalseLabel);
-                break;
-            case ">":
-                port.JumpIfLess(localFalseLabel);
-                port.JumpIfNotEqual(trueLabel);
-                port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
-                port.JumpIfLess(localFalseLabel);
-                port.JumpIfEqual(localFalseLabel);
-                port.Jump(trueLabel);
-                break;
-            case ">=":
-                port.JumpIfLess(localFalseLabel);
-                port.JumpIfNotEqual(trueLabel);
-                port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
-                port.JumpIfLess(localFalseLabel);
-                port.Jump(trueLabel);
-                break;
-            default:
-                throw Unsupported(binary.Operator.Symbol);
-        }
-
-        port.Place(localFalseLabel);
-        port.Jump(falseLabel);
-        port.Place(trueLabel);
-    }
-
-    // The high bytes decide unless they are equal; then the unsigned low bytes do. A false result
-    // falls through, so no closing jump is needed.
-    private void EmitWordRelationalTrue(BinaryExpressionSyntax binary, TWord left, TWord right, string trueLabel)
-    {
-        var signed = port.Operands.IsSignedComparison(binary);
+        var symbol = binary.Operator.Symbol;
+        var trueLabel = jumpWhenTrue ? label : port.CreateLabel("word_rel_true");
         var falseLabel = port.CreateLabel("word_rel_false");
-        port.EmitCompareWordByte(left, right, highByte: true, signedHighByte: signed);
-
-        switch (binary.Operator.Symbol)
+        var (less, notLess) = symbol is "<" or "<=" ? (trueLabel, falseLabel) : (falseLabel, trueLabel);
+        port.EmitCompareWordByte(left, right, highByte: true, signedHighByte: port.Operands.IsSignedComparison(binary));
+        port.JumpIfLess(less);
+        port.JumpIfNotEqual(notLess);
+        port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
+        if (jumpWhenTrue)
         {
-            case "<":
-            case "<=":
-                port.JumpIfLess(trueLabel);
-                port.JumpIfNotEqual(falseLabel);
-                break;
-            case ">":
-            case ">=":
-                port.JumpIfLess(falseLabel);
-                port.JumpIfNotEqual(trueLabel);
-                break;
-            default:
-                throw Unsupported(binary.Operator.Symbol);
+            EmitRelationalTrue(symbol, trueLabel);
+            port.Place(falseLabel);
+            return;
         }
 
-        port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
-        EmitRelationalTrue(binary.Operator.Symbol, trueLabel);
+        port.JumpIfLess(less);
+        if (symbol is "<=" or ">")
+        {
+            port.JumpIfEqual(less);
+        }
+
+        port.Jump(notLess);
         port.Place(falseLabel);
+        port.Jump(label);
+        port.Place(trueLabel);
     }
 
     private void EmitRelationalFalse(string op, string falseLabel)
