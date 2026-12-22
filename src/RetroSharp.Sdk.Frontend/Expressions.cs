@@ -155,7 +155,7 @@ internal sealed class Expressions<TWord>(
         var falseLabel = port.CreateLabel("conditional_false");
         var endLabel = port.CreateLabel("conditional_end");
 
-        conditionJumps.EmitFalse(conditional.Condition, falseLabel);
+        conditionJumps.Emit(conditional.Condition, falseLabel, jumpWhenTrue: false);
         EmitToA(conditional.WhenTrue);
         port.Jump(endLabel);
         port.Place(falseLabel);
@@ -169,7 +169,7 @@ internal sealed class Expressions<TWord>(
         var falseLabel = port.CreateLabel("bool_false");
         var endLabel = port.CreateLabel("bool_end");
 
-        conditionJumps.EmitFalse(expression, falseLabel);
+        conditionJumps.Emit(expression, falseLabel, jumpWhenTrue: false);
         port.EmitLoadAImmediate(1);
         port.Jump(endLabel);
         port.Place(falseLabel);

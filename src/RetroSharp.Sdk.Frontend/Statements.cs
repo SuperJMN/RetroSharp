@@ -371,7 +371,7 @@ internal sealed class Statements<TWord, TLoop>(
         var startLabel = port.CreateLabel("while_start");
         var endLabel = port.CreateLabel("while_end");
         var loop = port.BeginLoop(startLabel, testsAtHead: true);
-        conditionJumps.EmitFalse(whileSyntax.Condition, endLabel);
+        conditionJumps.Emit(whileSyntax.Condition, endLabel, jumpWhenTrue: false);
         loop = port.SettleLoopHead(loop);
         if (plan is not null)
         {
@@ -428,7 +428,7 @@ internal sealed class Statements<TWord, TLoop>(
         }
 
         port.Place(continueLabel);
-        conditionJumps.EmitFalse(doWhileSyntax.Condition, endLabel);
+        conditionJumps.Emit(doWhileSyntax.Condition, endLabel, jumpWhenTrue: false);
         port.Jump(startLabel);
         port.EndLoop(loop);
         port.Place(endLabel);
@@ -502,7 +502,7 @@ internal sealed class Statements<TWord, TLoop>(
 
             if (forSyntax.Condition.HasValue)
             {
-                conditionJumps.EmitTrue(forSyntax.Condition.Value, startLabel);
+                conditionJumps.Emit(forSyntax.Condition.Value, startLabel, jumpWhenTrue: true);
             }
             else
             {

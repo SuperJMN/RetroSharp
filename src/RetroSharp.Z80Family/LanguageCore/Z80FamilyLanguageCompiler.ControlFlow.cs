@@ -62,7 +62,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     }
 
     void IStatementPort<WordComparand, Z80FamilyLoopAssumption?>.EmitIfFalse(ExpressionSyntax condition, string falseLabel) =>
-        conditionJumps.EmitFalse(condition, falseLabel);
+        conditionJumps.Emit(condition, falseLabel, jumpWhenTrue: false);
 
     // The head keeps the element address HL holds on entry only when the condition reuses it, and
     // each jump back then holds it again (#1374). Otherwise the head assumes nothing.

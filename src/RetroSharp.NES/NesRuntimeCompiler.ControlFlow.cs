@@ -55,7 +55,7 @@ internal sealed partial class NesRuntimeCompiler
         // A 6502 conditional branch reaches only 127 bytes, so the false path leaves through a jump.
         var trueLabel = builder.CreateLabel("if_true");
         var trampolineLabel = builder.CreateLabel("if_false_trampoline");
-        conditionJumps.EmitFalse(condition, trampolineLabel);
+        conditionJumps.Emit(condition, trampolineLabel, jumpWhenTrue: false);
         builder.JumpAbsolute(trueLabel);
         builder.Label(trampolineLabel);
         builder.JumpAbsolute(falseLabel);

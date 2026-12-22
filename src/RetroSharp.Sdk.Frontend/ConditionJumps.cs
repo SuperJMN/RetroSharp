@@ -88,19 +88,20 @@ internal interface IConditionJumpPort<TWord> : ILocalDeclarationPort
 /// </summary>
 internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, LocalStorageAccess storageAccess)
 {
-    public void EmitFalse(ExpressionSyntax condition, string falseLabel)
+    /// <summary>Jumps to <paramref name="label"/> when the condition answers <paramref name="jumpWhenTrue"/>, and falls through otherwise.</summary>
+    public void Emit(ExpressionSyntax condition, string label, bool jumpWhenTrue)
     {
         if (condition is BoundArgumentsExpressionSyntax bound)
         {
-            port.EmitBoundArguments(bound, expr => EmitFalse(expr, falseLabel));
+            port.EmitBoundArguments(bound, expr => Emit(expr, label, jumpWhenTrue));
             return;
         }
 
         if (port.Operands.TryConstant(condition, out var constant))
         {
-            if (constant == 0)
+            if ((constant != 0) == jumpWhenTrue)
             {
-                port.Jump(falseLabel);
+                port.Jump(label);
             }
 
             return;
@@ -110,152 +111,81 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
         {
             switch (binary.Operator.Symbol)
             {
-                case "&&":
-                    EmitFalse(binary.Left, falseLabel);
-                    EmitFalse(binary.Right, falseLabel);
+                // The answer one operand alone gives: either operand that has it jumps.
+                case "&&" or "||" when (binary.Operator.Symbol == "||") == jumpWhenTrue:
+                    Emit(binary.Left, label, jumpWhenTrue);
+                    Emit(binary.Right, label, jumpWhenTrue);
                     return;
-                case "||":
-                    var trueLabel = port.CreateLabel("or_true");
-                    EmitTrue(binary.Left, trueLabel);
-                    EmitFalse(binary.Right, falseLabel);
-                    port.Place(trueLabel);
+                // The answer that needs both operands: a left one without it leaves past the right one.
+                case "&&" or "||":
+                    var pastLabel = port.CreateLabel(jumpWhenTrue ? "and_false" : "or_true");
+                    Emit(binary.Left, pastLabel, !jumpWhenTrue);
+                    Emit(binary.Right, label, jumpWhenTrue);
+                    port.Place(pastLabel);
                     return;
                 case "==" or "!=" or "<" or "<=" or ">" or ">=" when port.Operands.IsWordComparison(binary):
-                    EmitWordComparison(binary, falseLabel, jumpWhenTrue: false);
+                    EmitWordComparison(binary, label, jumpWhenTrue);
                     return;
-                case "==":
+                case "==" or "!=":
                     port.EmitEqualityCompare(binary.Left, binary.Right);
-                    port.JumpIfNotEqual(falseLabel);
-                    return;
-                case "!=":
-                    port.EmitEqualityCompare(binary.Left, binary.Right);
-                    port.JumpIfEqual(falseLabel);
+                    JumpOnEqual(label, (binary.Operator.Symbol == "==") == jumpWhenTrue);
                     return;
                 case "<" or "<=" or ">" or ">=":
-                    EmitRelationalFalse(EmitByteRelationalCompare(binary), falseLabel);
+                    EmitRelational(EmitByteRelationalCompare(binary), label, jumpWhenTrue);
                     return;
             }
         }
 
         if (condition is UnaryExpressionSyntax { OperatorSymbol: "!" } unary)
         {
-            EmitTrue(unary.Operand, falseLabel);
+            Emit(unary.Operand, label, !jumpWhenTrue);
             return;
         }
 
         if (condition is ConditionalExpressionSyntax conditional)
         {
-            EmitConditional(conditional, falseLabel, jumpWhenTrue: false);
+            EmitConditional(conditional, label, jumpWhenTrue);
             return;
         }
 
-        if (TryEmitBoolHelper(condition, falseLabel, jumpWhenTrue: false))
+        if (TryEmitBoolHelper(condition, label, jumpWhenTrue))
         {
             return;
         }
 
         port.EmitTruthTest(condition);
-        port.JumpIfEqual(falseLabel);
+        JumpOnEqual(label, !jumpWhenTrue);
     }
 
-    public void EmitTrue(ExpressionSyntax condition, string trueLabel)
+    // Jumps on the equal flag, which a truth test sets when the value is zero.
+    private void JumpOnEqual(string label, bool equal)
     {
-        if (condition is BoundArgumentsExpressionSyntax bound)
+        if (equal)
         {
-            port.EmitBoundArguments(bound, expr => EmitTrue(expr, trueLabel));
-            return;
+            port.JumpIfEqual(label);
         }
-
-        if (port.Operands.TryConstant(condition, out var constant))
+        else
         {
-            if (constant != 0)
-            {
-                port.Jump(trueLabel);
-            }
-
-            return;
+            port.JumpIfNotEqual(label);
         }
-
-        if (port.Operands.WithFixedAnswer(condition) is BinaryExpressionSyntax binary)
-        {
-            switch (binary.Operator.Symbol)
-            {
-                case "&&":
-                    var falseLabel = port.CreateLabel("and_false");
-                    EmitFalse(binary.Left, falseLabel);
-                    EmitTrue(binary.Right, trueLabel);
-                    port.Place(falseLabel);
-                    return;
-                case "||":
-                    EmitTrue(binary.Left, trueLabel);
-                    EmitTrue(binary.Right, trueLabel);
-                    return;
-                case "==" or "!=" or "<" or "<=" or ">" or ">=" when port.Operands.IsWordComparison(binary):
-                    EmitWordComparison(binary, trueLabel, jumpWhenTrue: true);
-                    return;
-                case "==":
-                    port.EmitEqualityCompare(binary.Left, binary.Right);
-                    port.JumpIfEqual(trueLabel);
-                    return;
-                case "!=":
-                    port.EmitEqualityCompare(binary.Left, binary.Right);
-                    port.JumpIfNotEqual(trueLabel);
-                    return;
-                case "<" or "<=" or ">" or ">=":
-                    EmitRelationalTrue(EmitByteRelationalCompare(binary), trueLabel);
-                    return;
-            }
-        }
-
-        if (condition is UnaryExpressionSyntax { OperatorSymbol: "!" } unary)
-        {
-            EmitFalse(unary.Operand, trueLabel);
-            return;
-        }
-
-        if (condition is ConditionalExpressionSyntax conditional)
-        {
-            EmitConditional(conditional, trueLabel, jumpWhenTrue: true);
-            return;
-        }
-
-        if (TryEmitBoolHelper(condition, trueLabel, jumpWhenTrue: true))
-        {
-            return;
-        }
-
-        port.EmitTruthTest(condition);
-        port.JumpIfNotEqual(trueLabel);
     }
 
     private void EmitConditional(ConditionalExpressionSyntax conditional, string targetLabel, bool jumpWhenTrue)
     {
         if (conditional.Selects is { } selectsTrue)
         {
-            EmitBranch(selectsTrue ? conditional.WhenTrue : conditional.WhenFalse, targetLabel, jumpWhenTrue);
+            Emit(selectsTrue ? conditional.WhenTrue : conditional.WhenFalse, targetLabel, jumpWhenTrue);
             return;
         }
 
         var whenFalseLabel = port.CreateLabel("cond_false");
         var endLabel = port.CreateLabel("cond_end");
-        EmitFalse(conditional.Condition, whenFalseLabel);
-        EmitBranch(conditional.WhenTrue, targetLabel, jumpWhenTrue);
+        Emit(conditional.Condition, whenFalseLabel, jumpWhenTrue: false);
+        Emit(conditional.WhenTrue, targetLabel, jumpWhenTrue);
         port.Jump(endLabel);
         port.Place(whenFalseLabel);
-        EmitBranch(conditional.WhenFalse, targetLabel, jumpWhenTrue);
+        Emit(conditional.WhenFalse, targetLabel, jumpWhenTrue);
         port.Place(endLabel);
-    }
-
-    private void EmitBranch(ExpressionSyntax condition, string targetLabel, bool jumpWhenTrue)
-    {
-        if (jumpWhenTrue)
-        {
-            EmitTrue(condition, targetLabel);
-        }
-        else
-        {
-            EmitFalse(condition, targetLabel);
-        }
     }
 
     /// <summary>
@@ -286,14 +216,7 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
                     call,
                     port.Functions,
                     port.StorageRecorder.Spell);
-                if (jumpWhenTrue)
-                {
-                    EmitTrue(returned, label);
-                }
-                else
-                {
-                    EmitFalse(returned, label);
-                }
+                Emit(returned, label, jumpWhenTrue);
             }
         }
         finally
@@ -442,7 +365,7 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
         port.EmitCompareWordByte(left, right, highByte: false, signedHighByte: false);
         if (jumpWhenTrue)
         {
-            EmitRelationalTrue(symbol, trueLabel);
+            EmitRelational(symbol, label, jumpWhenTrue);
             port.Place(falseLabel);
             return;
         }
@@ -459,57 +382,39 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
         port.Place(trueLabel);
     }
 
-    private void EmitRelationalFalse(string op, string falseLabel)
+    // Jumps on the flags of a byte compare. No single flag tells `<=` from `>`: the answer that includes equal jumps on
+    // either flag, and the other one leaves past its jump.
+    private void EmitRelational(string op, string label, bool jumpWhenTrue)
     {
         switch (op)
         {
-            case "<":
-                port.JumpIfNotLess(falseLabel);
+            case "<" when jumpWhenTrue:
+            case ">=" when !jumpWhenTrue:
+                port.JumpIfLess(label);
+                return;
+            case "<" or ">=":
+                port.JumpIfNotLess(label);
+                return;
+            case "<=" when jumpWhenTrue:
+            case ">" when !jumpWhenTrue:
+                port.JumpIfLess(label);
+                port.JumpIfEqual(label);
                 return;
             case "<=":
                 var trueLabel = port.CreateLabel("rel_true");
                 port.JumpIfLess(trueLabel);
                 port.JumpIfEqual(trueLabel);
-                port.Jump(falseLabel);
+                port.Jump(label);
                 port.Place(trueLabel);
-                return;
-            case ">":
-                port.JumpIfLess(falseLabel);
-                port.JumpIfEqual(falseLabel);
-                return;
-            case ">=":
-                port.JumpIfLess(falseLabel);
-                return;
-            default:
-                throw Unsupported(op);
-        }
-    }
-
-    private void EmitRelationalTrue(string op, string trueLabel)
-    {
-        switch (op)
-        {
-            case "<":
-                port.JumpIfLess(trueLabel);
-                return;
-            case "<=":
-                port.JumpIfLess(trueLabel);
-                port.JumpIfEqual(trueLabel);
                 return;
             case ">":
                 var falseLabel = port.CreateLabel("rel_false");
                 port.JumpIfLess(falseLabel);
-                port.JumpIfNotEqual(trueLabel);
+                port.JumpIfNotEqual(label);
                 port.Place(falseLabel);
                 return;
-            case ">=":
-                port.JumpIfNotLess(trueLabel);
-                return;
             default:
-                throw Unsupported(op);
+                throw new InvalidOperationException($"Unsupported {port.TargetName} relational operator '{op}'.");
         }
     }
-
-    private InvalidOperationException Unsupported(string op) =>
-        new($"Unsupported {port.TargetName} relational operator '{op}'.");
 }

@@ -423,7 +423,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var falseLabel = builder.CreateLabel("word_conditional_false");
         var endLabel = builder.CreateLabel("word_conditional_end");
 
-        conditionJumps.EmitFalse(conditional.Condition, falseLabel);
+        conditionJumps.Emit(conditional.Condition, falseLabel, jumpWhenTrue: false);
         EmitWordExpressionToStorage(conditional.WhenTrue, address, targetType);
         builder.JumpAbsolute(endLabel);
         builder.Label(falseLabel);
