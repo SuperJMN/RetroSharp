@@ -194,7 +194,7 @@ internal abstract class ArgumentCapture
     // Whether evaluating the two expressions, written out, in either order may give a different result.
     private bool Meets(TypeScope scope, ExpressionSyntax first, ExpressionSyntax second) =>
         ParameterStorage.Of(function, name => IsLocal(scope, name) && !IsAliased(scope, name), Structs, GlobalTypes, effects)
-            .Meets(first, second, AccessOf);
+            .Meets(first, second, effects.AccessOf, effects.PathsOf);
 
     // The path of the variable, field or element a value is stored in, if it names one.
     protected static IReadOnlyList<string>? PathOf(ISyntax value) => StoragePath.OfTarget(value);

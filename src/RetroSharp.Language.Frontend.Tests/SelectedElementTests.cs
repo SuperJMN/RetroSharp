@@ -221,13 +221,17 @@ public sealed class SelectedElementTests
         LanguageFrontend.InPlaceElementIndex(Capture(path), Statements(statements), functions).Should().Be(written ? null : path);
     }
 
-    // A function that writes a variable on its own, not through a parameter, writes the whole of it for its caller.
-    [Fact]
-    public void A_call_writes_the_whole_of_a_variable_its_function_writes_on_its_own()
+    // Through a parameter, a ref local and a further call too (#181).
+    [Theory]
+    [InlineData("void Poke() { game.slot = 3; }")]
+    [InlineData("void Set(ref u8 to) { to = 3; } void Poke() { ref u8 alias = ref game.slot; Set(ref alias); }")]
+    [InlineData("void Set(ref Game to) { to.slot = 3; } void Pass(ref Game to) { Set(ref to); } void Poke() { Pass(ref game); }")]
+    public void A_call_writes_the_storage_its_function_names(string functions)
     {
-        var written = new FunctionEffects(Functions("void Poke() { game.slot = 3; }"), _ => true).PathsOf(Statements("Poke();").Single());
+        var written = new FunctionEffects(Functions(functions), type => type != "Game").PathsOf(Statements("Poke();").Single());
 
-        written.MayWrite(["game", "other"]).Should().BeTrue();
+        written.MayWrite(["game", "slot"]).Should().BeTrue();
+        written.MayWrite(["game", "other"]).Should().BeFalse();
         written.MayWrite(["slot"]).Should().BeFalse();
     }
 
