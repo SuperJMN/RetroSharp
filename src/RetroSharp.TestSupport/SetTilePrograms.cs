@@ -1642,6 +1642,113 @@ internal static class SetTilePrograms
         }
     }
 
+    // The changes ListProgram asks for, by authored cell of the queue world: into the empty list, last, first and between
+    // others until 25 are kept, some changed again on the way; then new cells at every place of the full list, the kept
+    // ones again, both ways, and cells outside the world.
+    private static readonly (int Column, int Row, string Tile)[] ListChanges = CreateListChanges();
+
+    private static (int Column, int Row, string Tile)[] CreateListChanges()
+    {
+        int[] cells = [14, 29, 1, .. Enumerable.Range(1, 29).Select(step => (14 + (step * 7)) % 30).Except([29, 1])];
+        (int, int, string) At(int cell, string tile) => (cell % 10, cell / 10, tile);
+        return
+        [
+            .. cells.Take(3).Select(cell => At(cell, "ground")),
+            .. cells.Take(3).Select(cell => At(cell, "coin")),
+            .. cells.Take(3).Select(cell => At(cell, "ground")),
+            .. cells.Skip(3).Take(22).Select(cell => At(cell, "ground")),
+            .. cells.Skip(25).Select(cell => At(cell, "ground")),
+            .. cells.Take(25).Select(cell => At(cell, "sky")),
+            .. cells.Skip(25).Select(cell => At(cell, "ground")),
+            At(cells[0], "ground"),
+            At(cells[24], "coin"),
+            (16, 1, "ground"),
+            (3, 4, "ground"),
+        ];
+    }
+
+    /// <summary>
+    /// A program over the queue world that asks for one change every four frames, first, last and between the ones it
+    /// keeps, past the end of its change list and again in the cells it keeps, and reads each cell's collision
+    /// (<see cref="AssertList"/>).
+    /// </summary>
+    public static string ListProgram { get; } = $$"""
+        import RetroSharp.Portable2D;
+
+        void Main()
+        {
+            u8 step = 0;
+            u8 taken = 0;
+            i16 solid = 0;
+            Scene.Load("{{MapFileName}}");
+            Video.WaitVBlank();
+            {{string.Join("\n    ", ListChanges.Select(change => $$"""
+                if (Scene.SetTile({{change.Column * 16}}, {{change.Row * 16}}, "{{change.Tile}}")) { taken += 1; }
+                solid = Scene.AabbTiles({{change.Column * 16}}, {{change.Row * 16}}, 16, 16, 1);
+                step += 1;
+                Video.WaitVBlank(); Video.WaitVBlank(); Video.WaitVBlank(); Video.WaitVBlank();
+                """))}}
+            while (true) { Video.WaitVBlank(); }
+        }
+        """;
+
+    /// <summary>
+    /// The list program on a target, against a model of its own: a map of at most 25 changed cells, which takes a new
+    /// tile for a cell it holds even when full. After every change the game has taken as many as the model, the cell
+    /// collides as the model's tile, and every cell of the first three rows shows it, with every frame safe.
+    /// </summary>
+    public static void AssertList(TileChangeMachine machine)
+    {
+        var frame = 0;
+        string Picture(int column, int row) =>
+            string.Join(",", Enumerable.Range(0, 4).Select(tile => machine.ShownTile((column * 2) + (tile % 2), (row * 2) + (tile / 2))));
+        void RunTo(int step)
+        {
+            for (var i = 0; i < 60 && machine.Byte("step") < step; i++)
+            {
+                machine.Frame($"frame {++frame} (change {step})");
+            }
+
+            machine.Frame($"frame {++frame} (change {step} redrawn)");
+            Xunit.Assert.Equal(step, machine.Byte("step"));
+        }
+
+        RunTo(1);
+        var pictures = new Dictionary<string, string> { ["sky"] = Picture(0, 0), ["coin"] = Picture(7, 0), ["ground"] = Picture(0, 3) };
+        Xunit.Assert.Equal(3, pictures.Values.Distinct().Count());
+
+        var changed = new Dictionary<(int Column, int Row), string>();
+        var taken = 0;
+        for (var step = 1; step <= ListChanges.Length; step++)
+        {
+            if (step > 1)
+            {
+                RunTo(step);
+            }
+
+            var (column, row, tile) = ListChanges[step - 1];
+            var inside = column < 16 && row < 4;
+            if (inside && (changed.ContainsKey((column, row)) || changed.Count < 25))
+            {
+                changed[(column, row)] = tile;
+                taken++;
+            }
+
+            var what = $"change {step}, '{tile}' at ({column}, {row}), {changed.Count} kept";
+            Xunit.Assert.True(machine.Byte("taken") == taken, $"{what}: the game has taken {machine.Byte("taken")} changes, not {taken}.");
+            var solid = changed.GetValueOrDefault((column, row)) == "ground" ? 1 : 0;
+            Xunit.Assert.True(!inside || machine.Word("solid") == solid, $"{what}: the cell reads solid {machine.Word("solid")}, not {solid}.");
+            for (var cell = 0; cell < 16 * 3; cell++)
+            {
+                var (x, y) = (cell % 16, cell / 16);
+                var expected = pictures[changed.GetValueOrDefault((x, y), (x, y) == (7, 0) ? "coin" : "sky")];
+                Xunit.Assert.True(Picture(x, y) == expected, $"{what}: cell ({x}, {y}) shows {Picture(x, y)}, not {expected}.");
+            }
+        }
+
+        Xunit.Assert.Equal(25, changed.Count);
+    }
+
     /// <summary>
     /// A game over the drop world (#3710) that, on its tenth frame, draws a coin with Scene.SetTile in the sky cell the
     /// screen shows at authored column 1 of row 1, as an enemy leaves a heart, and on its twentieth and the next takes

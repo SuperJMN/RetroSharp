@@ -882,6 +882,16 @@ public sealed class MasterSystemSetTileTests
         SetTilePrograms.AssertQueue(new Machine(NewMachine(compiled, gameGear), compiled, Variables(compiled)), changesPerFrame: 2);
     }
 
+    // Every place of the change list, against an independent model (#184).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_change_list_keeps_replaces_refuses_and_redraws_as_its_model(bool gameGear)
+    {
+        var compiled = Compile(SetTilePrograms.ListProgram, SetTilePrograms.QueueWorldDirectory, gameGear);
+        SetTilePrograms.AssertList(new Machine(NewMachine(compiled, gameGear), compiled, Variables(compiled)));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
