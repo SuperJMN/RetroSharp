@@ -1,4 +1,5 @@
 using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
 
 namespace RetroSharp.Sdk.Portable2D;
 
@@ -25,6 +26,41 @@ public sealed record WorldTileChangeSource(int Id, WorldTileChanges Changes, IRe
     /// a change writes.
     /// </summary>
     public IReadOnlyDictionary<uint, byte>? Attributes { get; init; }
+}
+
+/// <summary>
+/// The operations a machine lends <see cref="WorldTileChangePlan.EmitSet"/>, on the cell under the pixel in its scratch.
+/// The cursor is a place in the change list, held in registers: a lookup sets it, and only the operations that say so
+/// keep it.
+/// </summary>
+public interface IWorldTileChangePort
+{
+    /// <summary>Jumps unless the active world has the cell and the tile and, where the plan refuses it, no activation is pending.</summary>
+    void EmitJumpUnlessDrawable(string refused);
+
+    /// <summary>Jumps unless the redraw of every 8x8 tile of the cell has room this frame.</summary>
+    void EmitJumpUnlessRedrawFits(string refused);
+
+    /// <summary>The cursor = the cell's change, going on at <paramref name="found"/>, or else the place one of the cell takes.</summary>
+    void EmitLookup(string? found = null);
+
+    /// <summary>Jumps when the list holds at least <paramref name="count"/> changes. Keeps the cursor.</summary>
+    void EmitJumpIfCountAtLeast(int count, string label);
+
+    /// <summary>The bounds of the changed cells take in the cell: its own when the list is empty.</summary>
+    void EmitWidenBounds();
+
+    /// <summary>The changes from the cursor on move one place, the cell's takes the cursor's and counts, and the code goes on at <paramref name="next"/>.</summary>
+    void EmitInsert(string next);
+
+    /// <summary>The change at the cursor takes the tile.</summary>
+    void EmitReplace();
+
+    /// <summary>Queues the redraw of the 8x8 tile at a column and row of the cell; the last one ends the cell's redraw.</summary>
+    void EmitRedraw(int x, int y);
+
+    /// <summary>Returns 1 when the cell changed, else 0.</summary>
+    void EmitReturn(bool changed);
 }
 
 /// <summary>
@@ -156,6 +192,37 @@ public sealed class WorldTileChangePlan
         }
 
         return plan;
+    }
+
+    /// <summary>
+    /// The routine at <paramref name="label"/>: the cell under a pixel takes a tile. The list keeps one change a cell, in
+    /// order of row, then column (#4071), so a cell that has one takes the tile in place, also when the list is full. A
+    /// refused change leaves the list, its bounds and the picture as they were.
+    /// </summary>
+    public void EmitSet(string label, ICodeLabels code, IWorldTileChangePort port)
+    {
+        var refused = code.CreateLabel("settile_set_refused");
+        var found = code.CreateLabel("settile_set_found");
+        var draw = code.CreateLabel("settile_set_draw");
+        code.Label(label);
+        port.EmitJumpUnlessDrawable(refused);
+        port.EmitJumpUnlessRedrawFits(refused);
+        port.EmitLookup(found);
+        port.EmitJumpIfCountAtLeast(WorldTileChanges.Capacity, refused);
+        port.EmitWidenBounds();
+        port.EmitLookup(); // widening the bounds lost the cursor
+        port.EmitInsert(next: draw);
+        code.Label(found);
+        port.EmitReplace();
+        code.Label(draw);
+        for (var cell = 0; cell < Cells; cell++)
+        {
+            port.EmitRedraw(cell % CellWidth, cell / CellWidth);
+        }
+
+        port.EmitReturn(changed: true);
+        code.Label(refused);
+        port.EmitReturn(changed: false);
     }
 
     /// <summary>Invariant: every emitted constant SetTile index was numbered by the tile-name binder (<paramref name="names"/>).</summary>

@@ -34,7 +34,7 @@ using RetroSharp.Sdk.Portable2D;
 /// its change. Activating a world empties the list.
 /// </para>
 /// </remarks>
-internal sealed partial class Portable2DNesTileChanges
+internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
 {
     private readonly Sdk2DProgram operations;
     private readonly NesCellRedrawSetup setup;
@@ -564,7 +564,7 @@ internal sealed partial class Portable2DNesTileChanges
             }
         }
 
-        EmitSetTileSetRoutine();
+        ChangePlan.EmitSet(SetTileLabel, builder, this);
         if (PatchesChangedColumns)
         {
             EmitSetTilePatchRoutine();
@@ -667,13 +667,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.BranchRelative(0xB0, rowRet); // BCS: entry[0].row >= Tc.Row
 
         // Invariant: entry[X].row < Tc.Row and X < Tcs.ListEnd. Advance X by powers-of-two multiples of 3.
-        var stepEntries = 1;
-        while (stepEntries * 2 < WorldTileChanges.Capacity)
-        {
-            stepEntries *= 2;
-        }
-
-        for (; stepEntries >= 1; stepEntries >>= 1)
+        foreach (var stepEntries in WorldTileChanges.SearchSteps)
         {
             var skip = builder.CreateLabel($"nes_settile_lookup_step_{stepEntries}");
             var stepBytes = checked((byte)(stepEntries * 3));
@@ -1340,10 +1334,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.AndImmediate(0x07);
         builder.PushA();
 
-        builder.LoadAAbsolute(Tcs.CornerXLow);
-        builder.StoreAAbsolute(Collision.CellQuery.HardwareXLow);
-        builder.LoadAAbsolute(Tcs.CornerXHigh);
-        builder.StoreAAbsolute(Collision.CellQuery.HardwareXHigh);
+        EmitCopyWord(Tcs.CornerXLow, Tcs.CornerXHigh, Collision.CellQuery.HardwareXLow, Collision.CellQuery.HardwareXHigh);
         Collision.EmitCallScrollWordColumn(Context);
 
         // Reconstruct CornerX = (HardwareX << 3) | subPixel in Tcs.CornerXLow/High.
@@ -1658,10 +1649,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.BranchRelative(0x10, started); // BPL
         builder.JumpAbsolute(none); // the box ends before the world
         builder.Label(started);
-        builder.LoadAAbsolute(startLow);
-        builder.StoreAAbsolute(Tc.ProbeX);
-        builder.LoadAAbsolute(startHigh);
-        builder.StoreAAbsolute(Tc.ProbeY);
+        EmitCopyWord(startLow, startHigh, Tc.ProbeX, Tc.ProbeY);
         builder.BranchRelative(0x10, positive); // BPL
         builder.LoadAImmediate(0);
         builder.StoreAAbsolute(Tc.ProbeX);
@@ -1707,10 +1695,7 @@ internal sealed partial class Portable2DNesTileChanges
             return;
         }
 
-        builder.LoadAAbsolute(endLow);
-        builder.StoreAAbsolute(Col.Temp);
-        builder.LoadAAbsolute(endHigh);
-        builder.StoreAAbsolute(Col.Temp2);
+        EmitCopyWord(endLow, endHigh, Col.Temp, Col.Temp2);
         for (var step = 0; step < shift; step++)
         {
             builder.ShiftRightAbsolute(Tc.ProbeY);
@@ -1731,22 +1716,14 @@ internal sealed partial class Portable2DNesTileChanges
         builder.StoreAAbsolute(last);
     }
 
-    // SetTile with the corner in the change scratch and Tc.Tile = the tile's number: A = 1 after the cell takes
-    // the tile and its redraw is queued, or 0, changing nothing, when the pixel is outside the world, the world lacks
-    // the tile, the queue has no room or the list is full.
-    private void EmitSetTileSetRoutine()
+    // The corner in the change scratch and Tc.Tile = the tile's number, on entry to nes_settile_set: Col.VramLow/High =
+    // the world's first picture.
+    void IWorldTileChangePort.EmitJumpUnlessDrawable(string refused)
     {
-        var zero = builder.CreateLabel("nes_settile_set_zero");
-        var found = builder.CreateLabel("nes_settile_set_found");
-        var draw = builder.CreateLabel("nes_settile_set_draw");
-        var move = builder.CreateLabel("nes_settile_set_move");
-        var put = builder.CreateLabel("nes_settile_set_put");
-        var cells = ChangeCellWidth * ChangeCellHeight;
-        builder.Label(SetTileLabel);
         builder.LoadXImmediate(0);
         builder.LoadYImmediate(0);
         builder.CallSubroutine(SetTileCellLabel);
-        builder.JumpIf(0xB0, zero); // BCS: outside the world
+        builder.JumpIf(0xB0, refused); // BCS: outside the world
         builder.Label(SetTileFoundCellLabel);
         if (ChangePlan.RefusedWhileActivating)
         {
@@ -1755,15 +1732,15 @@ internal sealed partial class Portable2DNesTileChanges
             // outlive the activation.
             builder.LoadAAbsolute(camera.Activation.NextNameTableChunk);
             builder.CompareImmediate(NesMapActivationRam.NoNameTableChunk);
-            builder.JumpIf(0xD0, zero); // BNE: an activation is pending
+            builder.JumpIf(0xD0, refused); // BNE: an activation is pending
         }
 
-        EmitJumpUnlessCellInActiveWorld(zero);
+        EmitJumpUnlessCellInActiveWorld(refused);
         builder.CallSubroutine(SetTileWorldLabel);
-        builder.JumpIf(0xB0, zero); // BCS: the world has no tile SetTile draws
+        builder.JumpIf(0xB0, refused); // BCS: the world has no tile SetTile draws
         builder.LoadYAbsolute(Tc.Tile);
         builder.LoadAIndirectY(NesLoweringMemory.Runtime.IndexScratch);
-        builder.JumpIf(0xF0, zero); // BEQ: not this one
+        builder.JumpIf(0xF0, refused); // BEQ: not this one
         builder.LoadAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
         builder.ClearCarry();
         builder.AddImmediate(SetTileNames.Count);
@@ -1771,23 +1748,39 @@ internal sealed partial class Portable2DNesTileChanges
         builder.LoadAZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
         builder.AddImmediate(0);
         builder.StoreAAbsolute(Col.VramHigh);
+    }
+
+    void IWorldTileChangePort.EmitJumpUnlessRedrawFits(string refused)
+    {
         builder.LoadAAbsolute(Redraws.QueueCount);
-        builder.CompareImmediate(Portable2DNesRam.RedrawQueueBlock.QueueTiles - cells + 1);
-        builder.JumpIf(0xB0, zero); // BCS: no room for its redraw this frame, its tiles and the attribute beside them
+        builder.CompareImmediate(Portable2DNesRam.RedrawQueueBlock.QueueTiles - ChangePlan.Cells + 1);
+        builder.JumpIf(0xB0, refused); // BCS: no room for its redraw this frame, its tiles and the attribute beside them
+    }
+
+    // The cursor is X, with Tcs.ListEnd = the list's end.
+    void IWorldTileChangePort.EmitLookup(string? found)
+    {
         builder.CallSubroutine(SetTileLookupLabel);
-        builder.JumpIf(0x90, found); // BCC: the cell changed already
+        if (found is not null)
+        {
+            builder.JumpIf(0x90, found); // BCC
+        }
+    }
 
+    void IWorldTileChangePort.EmitJumpIfCountAtLeast(int count, string label)
+    {
         builder.LoadAAbsolute(Tc.Count);
-        builder.CompareImmediate(WorldTileChanges.Capacity);
-        builder.JumpIf(0xB0, zero); // BCS: the list is full
+        builder.CompareImmediate(count);
+        builder.JumpIf(0xB0, label); // BCS
+    }
 
-        // A new change in its place in the list's order (#4125), on rows and columns the changes then cover (#4285):
-        // the changes past it move one place on, from the last.
-        EmitWidenChangeBounds();
-        builder.CallSubroutine(SetTileLookupLabel); // X = its place, Tcs.ListEnd = the list's end
+    void IWorldTileChangePort.EmitInsert(string next)
+    {
+        var move = builder.CreateLabel("nes_settile_set_move");
+        var put = builder.CreateLabel("nes_settile_set_put");
         builder.StoreXAbsolute(Col.Temp);
         builder.LoadYAbsolute(Tcs.ListEnd);
-        builder.Label(move);
+        builder.Label(move); // from the last byte
         builder.CompareYAbsolute(Col.Temp);
         builder.BranchRelative(0xF0, put); // BEQ: the bytes past its place have moved
         builder.LoadAAbsoluteY((ushort)(Tc.Entries - 1));
@@ -1802,114 +1795,107 @@ internal sealed partial class Portable2DNesTileChanges
         builder.LoadAAbsolute(Tc.Tile);
         builder.StoreAAbsoluteX((ushort)(Tc.Entries + 2));
         builder.IncrementAbsolute(Tc.Count);
-        builder.JumpAbsolute(draw);
+        builder.JumpAbsolute(next);
+    }
 
-        builder.Label(found);
+    void IWorldTileChangePort.EmitReplace()
+    {
         builder.LoadAAbsolute(Tc.Tile);
         builder.StoreAAbsoluteX((ushort)(Tc.Entries + 2));
+    }
 
-        // Each 8x8 tile of the cell, through Scene.Collect's enqueue, by the entry that joins no edge list: a prepared
-        // column takes its changes from the list of changes. The tiles' table is in VramLow/High, which the
-        // enqueue overwrites, so it moves to the pointer scratch first.
-        builder.Label(draw);
-        for (var y = 0; y < ChangeCellHeight; y++)
+    // Through Scene.Collect's enqueue, by the entry that joins no edge list: a prepared column takes its changes from the
+    // list of changes. The tiles' table is in VramLow/High, which the enqueue overwrites, so it moves to the pointer
+    // scratch first.
+    void IWorldTileChangePort.EmitRedraw(int x, int y)
+    {
+        if (y == 0 && x == 0)
         {
-            for (var x = 0; x < ChangeCellWidth; x++)
-            {
-                if (y == 0 && x == 0)
-                {
-                    builder.LoadAAbsolute(Col.VramLow);
-                    builder.StoreAAbsolute(Col.SourceLow);
-                    builder.LoadAAbsolute(Col.VramHigh);
-                    builder.StoreAAbsolute(Col.TileIndex);
-                }
+            EmitCopyWord(Col.VramLow, Col.VramHigh, Col.SourceLow, Col.TileIndex);
+        }
 
-                builder.LoadAAbsolute(Col.SourceLow);
-                builder.StoreAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
-                builder.LoadAAbsolute(Col.TileIndex);
-                builder.StoreAZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
-                builder.LoadAAbsolute(Tc.Tile);
-                for (var shift = 0; shift < ChangeShiftX + ChangeShiftY; shift++)
-                {
-                    builder.ShiftLeftA();
-                }
+        EmitPicturesPointer();
+        builder.LoadAAbsolute(Tc.Tile);
+        EmitScaleA(ChangeShiftX + ChangeShiftY, y * ChangeCellWidth + x);
+        builder.TransferAToY();
+        builder.LoadAIndirectY(NesLoweringMemory.Runtime.IndexScratch);
+        builder.StoreAAbsolute(Col.Tile);
+        builder.LoadAAbsolute(Tc.Row);
+        EmitScaleA(ChangeShiftY, y);
+        builder.StoreAAbsolute(Col.EnqueueRow);
+        builder.LoadAAbsolute(Tc.Column);
+        EmitCellColumnFromAuthored(ChangeShiftX, x, Col.EnqueueColumn, Col.EnqueueColumnHigh);
+        builder.LoadAAbsolute(Col.SourceLow);
+        builder.PushA();
+        builder.LoadAAbsolute(Col.TileIndex);
+        builder.PushA();
+        var last = SetsCellPalettes && y == ChangeCellHeight - 1 && x == ChangeCellWidth - 1;
+        if (last)
+        {
+            builder.LoadAAbsolute(Redraws.QueueCount);
+            builder.PushA();
+        }
 
-                if (y * ChangeCellWidth + x != 0)
-                {
-                    builder.ClearCarry();
-                    builder.AddImmediate(y * ChangeCellWidth + x);
-                }
+        builder.CallSubroutine(SetTileEnqueueLabel);
+        if (last)
+        {
+            builder.PullA();
+            builder.StoreAAbsolute(Col.Temp2);
+        }
 
-                builder.TransferAToY();
-                builder.LoadAIndirectY(NesLoweringMemory.Runtime.IndexScratch);
-                builder.StoreAAbsolute(Col.Tile);
-                builder.LoadAAbsolute(Tc.Row);
-                for (var shift = 0; shift < ChangeShiftY; shift++)
-                {
-                    builder.ShiftLeftA();
-                }
-
-                if (y != 0)
-                {
-                    builder.ClearCarry();
-                    builder.AddImmediate(y);
-                }
-
-                builder.StoreAAbsolute(Col.EnqueueRow);
-                builder.LoadAAbsolute(Tc.Column);
-                EmitCellColumnFromAuthored(ChangeShiftX, x, Col.EnqueueColumn, Col.EnqueueColumnHigh);
-                builder.LoadAAbsolute(Col.SourceLow);
-                builder.PushA();
-                builder.LoadAAbsolute(Col.TileIndex);
-                builder.PushA();
-                var last = SetsCellPalettes && y == ChangeCellHeight - 1 && x == ChangeCellWidth - 1;
-                if (last)
-                {
-                    builder.LoadAAbsolute(Redraws.QueueCount);
-                    builder.PushA();
-                }
-
-                builder.CallSubroutine(SetTileEnqueueLabel);
-                if (last)
-                {
-                    builder.PullA();
-                    builder.StoreAAbsolute(Col.Temp2);
-                }
-
-                builder.PullA();
-                builder.StoreAAbsolute(Col.TileIndex);
-                builder.PullA();
-                builder.StoreAAbsolute(Col.SourceLow);
-            }
+        builder.PullA();
+        builder.StoreAAbsolute(Col.TileIndex);
+        builder.PullA();
+        builder.StoreAAbsolute(Col.SourceLow);
+        if (!last)
+        {
+            return;
         }
 
         // The cell's attribute follows its last tile into the queue (#3709); a cell whose tiles a column's commit
         // writes takes its palette there (EmitCellPaletteStaging). Its palette follows the pictures in the world's table.
-        if (SetsCellPalettes)
+        var drawn = builder.CreateLabel("nes_settile_set_drawn");
+        builder.LoadAAbsolute(Col.Temp2);
+        builder.CompareAbsolute(Redraws.QueueCount);
+        builder.JumpIf(0xF0, drawn); // BEQ: its last tile did not join the queue
+        EmitPicturesPointer();
+        builder.LoadAAbsolute(Tc.Tile);
+        EmitScaleA(0, SetTilePaletteOffset);
+        builder.TransferAToY();
+        builder.LoadAIndirectY(NesLoweringMemory.Runtime.IndexScratch);
+        builder.StoreAAbsolute(Col.Tile);
+        builder.CallSubroutine(CellAttributeLabel);
+        builder.Label(drawn);
+    }
+
+    void IWorldTileChangePort.EmitReturn(bool changed)
+    {
+        builder.LoadAImmediate(changed ? 1 : 0);
+        builder.Return();
+    }
+
+    // The pointer scratch = the pictures EmitRedraw keeps in SourceLow and TileIndex.
+    private void EmitPicturesPointer()
+    {
+        builder.LoadAAbsolute(Col.SourceLow);
+        builder.StoreAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
+        builder.LoadAAbsolute(Col.TileIndex);
+        builder.StoreAZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
+    }
+
+    // A = A shifted left by `shift`, plus `add`, which takes no code when 0.
+    private void EmitScaleA(int shift, int add = 0)
+    {
+        for (; shift > 0; shift--)
         {
-            var drawn = builder.CreateLabel("nes_settile_set_drawn");
-            builder.LoadAAbsolute(Col.Temp2);
-            builder.CompareAbsolute(Redraws.QueueCount);
-            builder.JumpIf(0xF0, drawn); // BEQ: its last tile did not join the queue
-            builder.LoadAAbsolute(Col.SourceLow);
-            builder.StoreAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
-            builder.LoadAAbsolute(Col.TileIndex);
-            builder.StoreAZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
-            builder.LoadAAbsolute(Tc.Tile);
-            builder.ClearCarry();
-            builder.AddImmediate(SetTilePaletteOffset);
-            builder.TransferAToY();
-            builder.LoadAIndirectY(NesLoweringMemory.Runtime.IndexScratch);
-            builder.StoreAAbsolute(Col.Tile);
-            builder.CallSubroutine(CellAttributeLabel);
-            builder.Label(drawn);
+            builder.ShiftLeftA();
         }
 
-        builder.LoadAImmediate(1);
-        builder.Return();
-        builder.Label(zero);
-        builder.LoadAImmediate(0);
-        builder.Return();
+        if (add != 0)
+        {
+            builder.ClearCarry();
+            builder.AddImmediate(add);
+        }
     }
 
     private const string CellAttributeLabel = "nes_cell_attribute";
@@ -2060,10 +2046,7 @@ internal sealed partial class Portable2DNesTileChanges
         var afterRight = builder.CreateLabel("nes_cell_split_after_right");
         // Safe to stage through CommitWorldEdge*/CommitTarget here: nes_collect_patch_slots runs synchronously on the
         // main thread after prepare, and nothing reads those request fields until the next fill or stage sets them.
-        builder.LoadAAbsolute((ushort)(metadata + slotLayout.WorldEdgeLowOffset));
-        builder.StoreAAbsolute(Packed.CommitWorldEdgeLow);
-        builder.LoadAAbsolute((ushort)(metadata + slotLayout.WorldEdgeHighOffset));
-        builder.StoreAAbsolute(Packed.CommitWorldEdgeHigh);
+        EmitCopyWord((ushort)(metadata + slotLayout.WorldEdgeLowOffset), (ushort)(metadata + slotLayout.WorldEdgeHighOffset), Packed.CommitWorldEdgeLow, Packed.CommitWorldEdgeHigh);
         builder.LoadAAbsolute((ushort)(metadata + slotLayout.TargetOffset));
         builder.StoreAAbsolute(Packed.CommitTarget);
         builder.CallSubroutine(slotLayout.WrappedBlockHalvesLabel);
@@ -2209,9 +2192,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.PullA();
         builder.TransferAToX();
         builder.Label(next);
-        builder.IncrementX();
-        builder.IncrementX();
-        builder.IncrementX();
+        EmitNextChange();
         builder.DecrementAbsolute(Col.Left);
         builder.JumpIf(0xD0, loop); // BNE
     }
@@ -2287,7 +2268,7 @@ internal sealed partial class Portable2DNesTileChanges
 
     // The inclusive world-pixel Y and X bounds of the changed cells take in (Tc.Column, Tc.Row): those of the cell
     // alone for the list's first change (#3933, #4285). Uses Col.Temp and Col.Temp2.
-    private void EmitWidenChangeBounds()
+    void IWorldTileChangePort.EmitWidenBounds()
     {
         var count = builder.CreateLabel("nes_settile_bounds_count");
         builder.LoadAAbsolute(Tc.Count);
@@ -2314,30 +2295,18 @@ internal sealed partial class Portable2DNesTileChanges
         var maxKept = builder.CreateLabel("nes_settile_bounds_max_kept");
         builder.LoadAAbsolute(cellCoord);
         EmitByteShiftedLeftToWord(3 + shift, Col.Temp, Col.Temp2);
-        builder.LoadAAbsolute(Col.Temp);
-        builder.CompareAbsolute(minLow);
-        builder.LoadAAbsolute(Col.Temp2);
-        builder.SubtractAbsolute(minHigh);
+        EmitCompareWord(Col.Temp, Col.Temp2, minLow, minHigh);
         builder.BranchRelative(0xB0, minKept); // BCS: at or past min
-        builder.LoadAAbsolute(Col.Temp);
-        builder.StoreAAbsolute(minLow);
-        builder.LoadAAbsolute(Col.Temp2);
-        builder.StoreAAbsolute(minHigh);
+        EmitCopyWord(Col.Temp, Col.Temp2, minLow, minHigh);
         builder.Label(minKept);
 
         // Its last pixel on this axis: the cell starts on a multiple of its span.
         builder.LoadAAbsolute(Col.Temp);
         builder.OrImmediate((8 << shift) - 1);
         builder.StoreAAbsolute(Col.Temp);
-        builder.LoadAAbsolute(maxLow);
-        builder.CompareAbsolute(Col.Temp);
-        builder.LoadAAbsolute(maxHigh);
-        builder.SubtractAbsolute(Col.Temp2);
+        EmitCompareWord(maxLow, maxHigh, Col.Temp, Col.Temp2);
         builder.BranchRelative(0xB0, maxKept); // BCS: at or before max
-        builder.LoadAAbsolute(Col.Temp);
-        builder.StoreAAbsolute(maxLow);
-        builder.LoadAAbsolute(Col.Temp2);
-        builder.StoreAAbsolute(maxHigh);
+        EmitCopyWord(Col.Temp, Col.Temp2, maxLow, maxHigh);
         builder.Label(maxKept);
     }
 
@@ -2369,21 +2338,13 @@ internal sealed partial class Portable2DNesTileChanges
         builder.CompareAbsolute(Tc.Column);
         builder.JumpIf(0xD0, next); // BNE: another column
         builder.LoadAAbsoluteX((ushort)(Tc.Entries + 1));
-        for (var shift = 0; shift < ChangeShiftY; shift++)
-        {
-            builder.ShiftLeftA();
-        }
-
+        EmitScaleA(ChangeShiftY);
         builder.StoreAAbsolute(Col.CellRow);
 
         // The tile of the column's first row: the tile's number times its cells, plus the column within it, after
         // the world's availability bytes.
         builder.LoadAAbsoluteX((ushort)(Tc.Entries + 2));
-        for (var shift = 0; shift < ChangeShiftX + ChangeShiftY; shift++)
-        {
-            builder.ShiftLeftA();
-        }
-
+        EmitScaleA(ChangeShiftX + ChangeShiftY);
         builder.ClearCarry();
         builder.AddAbsolute(Col.SubColumn);
         builder.ClearCarry();
@@ -2393,12 +2354,7 @@ internal sealed partial class Portable2DNesTileChanges
         {
             var skip = builder.CreateLabel("nes_settile_patch_skip");
             builder.LoadAAbsolute(Col.CellRow);
-            if (y != 0)
-            {
-                builder.ClearCarry();
-                builder.AddImmediate(y);
-            }
-
+            EmitScaleA(0, y);
             builder.CompareImmediate(CollectRows);
             builder.JumpIf(0xB0, skip); // BCS: a row the band does not hold
             builder.CompareAbsolute(Col.PatchRows);
@@ -2407,12 +2363,7 @@ internal sealed partial class Portable2DNesTileChanges
             builder.AddAbsolute(Col.PatchBase);
             builder.StoreAAbsolute(Col.Temp2);
             builder.LoadAAbsolute(Col.TileIndex);
-            if (y != 0)
-            {
-                builder.ClearCarry();
-                builder.AddImmediate(y * ChangeCellWidth);
-            }
-
+            EmitScaleA(0, y * ChangeCellWidth);
             builder.TransferAToY();
             builder.LoadAIndirectY(NesLoweringMemory.Runtime.IndexScratch);
             builder.LoadYAbsolute(Col.Temp2);

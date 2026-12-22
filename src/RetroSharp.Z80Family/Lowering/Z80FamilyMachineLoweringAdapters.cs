@@ -683,6 +683,36 @@ public static class Z80FamilyCodeBuilderExtensions
 
     public static void AddAImmediate(this IZ80FamilyCodeBuilder builder, int value) => builder.AddAImmediate((byte)value);
 
+    /// <summary>A = A shifted left by <paramref name="shift"/>, plus <paramref name="add"/>, which takes no code when 0.</summary>
+    public static void ShiftALeft(this IZ80FamilyCodeBuilder builder, int shift, int add = 0)
+    {
+        for (; shift > 0; shift--)
+        {
+            builder.AddAFromA();
+        }
+
+        if (add != 0)
+        {
+            builder.AddAImmediate(add);
+        }
+    }
+
+    public static void ShiftHlLeft(this IZ80FamilyCodeBuilder builder, int shift)
+    {
+        for (; shift > 0; shift--)
+        {
+            builder.Emit(0x29); // ADD HL,HL
+        }
+    }
+
+    public static void ShiftARight(this IZ80FamilyCodeBuilder builder, int shift)
+    {
+        for (; shift > 0; shift--)
+        {
+            builder.ShiftRightLogicalA();
+        }
+    }
+
     public static void AdcAImmediate(this IZ80FamilyCodeBuilder builder, int value) => builder.AdcAImmediate((byte)value);
 
     public static void SubtractAImmediate(this IZ80FamilyCodeBuilder builder, int value) => builder.SubtractAImmediate((byte)value);

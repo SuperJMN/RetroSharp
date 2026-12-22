@@ -66,6 +66,9 @@ public sealed class WorldTileChanges
     /// <summary>The changes a program keeps at once: the length of its change list.</summary>
     public const int Capacity = 25;
 
+    /// <summary>The changes each step of a binary search of the list passes, from the longest: powers of two below its length.</summary>
+    public static IEnumerable<int> SearchSteps => Enumerable.Range(0, int.Log2(Capacity - 1) + 1).Reverse().Select(bit => 1 << bit);
+
     /// <summary>The bytes of one change: the authored column, the authored row and the tile's number.</summary>
     public const int EntryBytes = 3;
 

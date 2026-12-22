@@ -27,7 +27,7 @@ using RetroSharp.Z80Family.Lowering;
 /// world pixel row and column the changed cells cover, and a box query or a walk's rows read the list only while a
 /// change lies in those bounds (#3933, #4161); a read of one cell reads it while it holds a change.
 /// </remarks>
-public sealed class Z80FamilyTileChanges
+public sealed class Z80FamilyTileChanges : IWorldTileChangePort
 {
     public const string SetLabel = "settile_set";
     public const string ChangeLabel = "settile_change";
@@ -357,7 +357,7 @@ public sealed class Z80FamilyTileChanges
             }
         }
 
-        Builder.BankedRoutine(EmitSetRoutine); // on a change
+        Builder.BankedRoutine(() => plan.EmitSet(SetLabel, Builder, this)); // on a change
     }
 
     /// <summary>
@@ -541,11 +541,7 @@ public sealed class Z80FamilyTileChanges
         Builder.LoadAFromL(); // an authored column inside the world, below 256
         Builder.StoreA(Layout.Column);
         Builder.LoadA(Layout.LocatedRow);
-        for (var shift = 0; shift < plan.ShiftY; shift++)
-        {
-            Builder.ShiftRightLogicalA();
-        }
-
+        Builder.ShiftARight(plan.ShiftY);
         Builder.StoreA(Layout.Row);
         Builder.Emit(0xB7); // OR A: clears carry
         Builder.Emit(0xC9); // RET
@@ -592,13 +588,7 @@ public sealed class Z80FamilyTileChanges
         Builder.Emit(0xD0); // RET NC: entry[0].row >= D
 
         // Invariant: entry(L).row < D and L < E. Advance L by powers-of-two multiples of 3 while staying < E and < D.
-        var stepEntries = 1;
-        while (stepEntries * 2 < WorldTileChanges.Capacity)
-        {
-            stepEntries *= 2;
-        }
-
-        for (; stepEntries >= 1; stepEntries >>= 1)
+        foreach (var stepEntries in WorldTileChanges.SearchSteps)
         {
             var skip = Builder.CreateLabel($"settile_lookup_step_{stepEntries}");
             var stepBytes = checked((byte)(stepEntries * 3));
@@ -757,10 +747,7 @@ public sealed class Z80FamilyTileChanges
     /// <summary>A = the kind a flags byte in A holds.</summary>
     public void EmitKindFromFlags()
     {
-        for (var shift = 0; shift < WorldTileKinds.Shift; shift++)
-        {
-            Builder.ShiftRightLogicalA();
-        }
+        Builder.ShiftARight(WorldTileKinds.Shift);
     }
 
     // The corner in CornerXLow and CornerYLow, B = the box's width less one, C = its height less one, D = the flags
@@ -991,7 +978,7 @@ public sealed class Z80FamilyTileChanges
         Builder.StoreA(PartChange);
         Builder.Emit(0x69); // LD L,C
         Builder.LoadHImmediate(0);
-        EmitShiftHlLeft(3 + plan.ShiftX);
+        Builder.ShiftHlLeft(3 + plan.ShiftX);
         Builder.Emit(0x54, 0x5D); // LD D,H; LD E,L
         Builder.LoadHlAbsolute(PartXLow);
         Builder.LoadAFromL();
@@ -1242,15 +1229,6 @@ public sealed class Z80FamilyTileChanges
         Builder.LoadHImmediate(Layout.Entries >> 8);
     }
 
-    /// <summary>HL = HL shifted left <paramref name="shift"/> times.</summary>
-    private void EmitShiftHlLeft(int shift)
-    {
-        for (var step = 0; step < shift; step++)
-        {
-            Builder.Emit(0x29); // ADD HL,HL
-        }
-    }
-
     // Unified changed-cell split for a repeating-scene camera box (#4820): wraps CornerX once into [0, P - 1]
     // (falling back to unwrapped settile_split when a mixed program's active scene shows once). If the wrapped span
     // fits within [0, P - 1] (or covers the whole scene width P), answers through a single settile_split call. If it
@@ -1415,7 +1393,7 @@ public sealed class Z80FamilyTileChanges
         Builder.Label(worldBoxRowToHl);
         Builder.LoadLFromA();
         Builder.LoadHImmediate(0);
-        EmitShiftHlLeft(3);
+        Builder.ShiftHlLeft(3);
         if (target.WorldBoxReturnsRelativeRow)
         {
             Builder.LoadDeAbsolute(Layout.CornerYLow);
@@ -1619,7 +1597,7 @@ public sealed class Z80FamilyTileChanges
 
     // The inclusive world-pixel Y and X bounds of the changed cells take in the cell at (Column, Row): those of the
     // cell alone for the list's first change (#3933, #4161). Clobbers A, DE and HL.
-    private void EmitWidenChangeBounds()
+    void IWorldTileChangePort.EmitWidenBounds()
     {
         var count = Builder.CreateLabel("settile_bounds_count");
         Builder.LoadA(Layout.Count);
@@ -1650,11 +1628,7 @@ public sealed class Z80FamilyTileChanges
         Builder.LoadA(cellCoord);
         Builder.LoadLFromA();
         Builder.LoadHImmediate(0);
-        for (var step = 0; step < 3 + shift; step++)
-        {
-            Builder.Emit(0x29); // ADD HL,HL
-        }
-
+        Builder.ShiftHlLeft(3 + shift);
         Builder.LoadDeAbsolute(minLow);
         Builder.LoadAFromL();
         Builder.Emit(0x93); // SUB E
@@ -1676,29 +1650,20 @@ public sealed class Z80FamilyTileChanges
         Builder.Label(maxKept);
     }
 
-    // The change with the pixel in XLow, YLow and Tile = the tile's number: A = 1 after the cell takes the tile and
-    // its redraw is queued, or 0, changing nothing, when a world activation is pending (where the plan refuses it), the
-    // pixel is outside the active world, the world lacks the tile, the queue, the list or a streamed edge has no room,
-    // or the list is full.
-    private void EmitSetRoutine()
+    // XLow, YLow = the pixel and Tile = the tile's number, on entry to settile_set: TilesLow = the world's first picture.
+    void IWorldTileChangePort.EmitJumpUnlessDrawable(string refused)
     {
-        var zero = Builder.CreateLabel("settile_set_zero");
-        var found = Builder.CreateLabel("settile_set_found");
-        var draw = Builder.CreateLabel("settile_set_draw");
-        var move = Builder.CreateLabel("settile_set_move");
-        var put = Builder.CreateLabel("settile_set_put");
-        Builder.Label(SetLabel);
         if (plan.RefusedWhileActivating)
         {
             Builder.LoadA(Layout.PendingWorld);
             Builder.Emit(0xB7); // OR A
-            Builder.JumpAbsolute(0xC2, zero); // JP NZ: an activation is pending
+            Builder.JumpAbsolute(0xC2, refused); // JP NZ: an activation is pending
         }
 
         Builder.JumpAbsolute(0xCD, CellLabel); // CALL
-        Builder.JumpAbsolute(0xDA, zero); // JP C: outside the world
+        Builder.JumpAbsolute(0xDA, refused); // JP C: outside the world
         Builder.JumpAbsolute(0xCD, WorldLabel); // CALL
-        Builder.JumpAbsolute(0xDA, zero); // JP C: the world has no tile the program draws
+        Builder.JumpAbsolute(0xDA, refused); // JP C: the world has no tile the program draws
         Builder.LoadA(Layout.Tile);
         Builder.LoadEFromA();
         Builder.LoadDImmediate(0);
@@ -1707,11 +1672,15 @@ public sealed class Z80FamilyTileChanges
         Builder.LoadAFromHl();
         Builder.PopHl();
         Builder.Emit(0xB7); // OR A
-        Builder.JumpAbsolute(0xCA, zero); // JP Z: not this one
+        Builder.JumpAbsolute(0xCA, refused); // JP Z: not this one
         Builder.LoadDe(checked((ushort)tileNames));
         Builder.AddHlDe();
         Builder.StoreHlAbsolute(Layout.TilesLow);
-        Z80FamilyRedrawQueue.EmitJumpUnlessRoom(target, plan.Cells, zero);
+    }
+
+    void IWorldTileChangePort.EmitJumpUnlessRedrawFits(string refused)
+    {
+        Z80FamilyRedrawQueue.EmitJumpUnlessRoom(target, plan.Cells, refused);
         if (target.RoomLabel is { } room)
         {
             // Mask = 0 when the cell changed already, which the room check reads (box queries own the byte otherwise).
@@ -1719,29 +1688,41 @@ public sealed class Z80FamilyTileChanges
             Builder.Emit(0x9F); // SBC A,A: 0 when found
             Builder.StoreA(Layout.Mask);
             Builder.JumpAbsolute(0xCD, room); // CALL
-            Builder.JumpAbsolute(0xDA, zero); // JP C: a streamed edge has no room for it
+            Builder.JumpAbsolute(0xDA, refused); // JP C: a streamed edge has no room for it
         }
+    }
 
+    // The cursor is HL, with E = the list's end.
+    void IWorldTileChangePort.EmitLookup(string? found)
+    {
         Builder.JumpAbsolute(0xCD, LookupLabel); // CALL
-        Builder.JumpAbsolute(0xD2, found); // JP NC: the cell changed already
-        Builder.LoadA(Layout.Count);
-        Builder.CompareImmediate(WorldTileChanges.Capacity);
-        Builder.JumpAbsolute(0xD2, zero); // JP NC: the list is full
+        if (found is not null)
+        {
+            Builder.JumpAbsolute(0xD2, found); // JP NC
+        }
+    }
 
-        // A new change in its place in the list's order (#4071), on rows and columns the changes then cover: the
-        // changes past it move one place on, from the last.
-        EmitWidenChangeBounds();
-        Builder.JumpAbsolute(0xCD, LookupLabel); // CALL: HL = its place, E = the list's end
+    void IWorldTileChangePort.EmitJumpIfCountAtLeast(int count, string label)
+    {
+        Builder.LoadA(Layout.Count);
+        Builder.CompareImmediate(checked((byte)count));
+        Builder.JumpAbsolute(0xD2, label); // JP NC
+    }
+
+    void IWorldTileChangePort.EmitInsert(string next)
+    {
+        var move = Builder.CreateLabel("settile_set_move");
+        var put = Builder.CreateLabel("settile_set_put");
         Builder.LoadAFromE();
         Builder.Emit(0x95); // SUB L: the bytes past its place
         Builder.JumpRelative(0x28, put); // JR Z: at the end
         Builder.LoadBFromA();
         Builder.PushHl();
         Builder.Emit(0x6B); // LD L,E
-        Builder.Label(move);
+        Builder.Label(move); // from the last byte
         Builder.Emit(0x2D); // DEC L
         Builder.LoadAFromHl();
-        Builder.Emit(0x2C, 0x2C, 0x2C); // INC L x3
+        EmitNextChange();
         Builder.StoreHlA();
         Builder.Emit(0x2D, 0x2D, 0x2D); // DEC L x3
         Builder.DecrementBJumpIfNotZero(move);
@@ -1755,72 +1736,56 @@ public sealed class Z80FamilyTileChanges
         Builder.StoreHlA();
         Builder.LoadHl(Layout.Count);
         Builder.Emit(0x34); // INC (HL)
-        Builder.JumpRelative(0x18, draw);
+        Builder.JumpRelative(0x18, next);
+    }
 
-        Builder.Label(found);
+    void IWorldTileChangePort.EmitReplace()
+    {
         Builder.IncrementHl();
         Builder.IncrementHl();
         Builder.LoadA(Layout.Tile);
         Builder.StoreHlA();
+    }
 
-        // Each 8x8 tile of the cell, through the shared enqueue: HL = its local column, E = its row, C = the tile.
-        Builder.Label(draw);
-        for (var y = 0; y < plan.CellHeight; y++)
+    // Through the shared enqueue: HL = the 8x8 tile's local column, E = its row, C = the target's tile.
+    void IWorldTileChangePort.EmitRedraw(int x, int y)
+    {
+        Builder.LoadA(Layout.Tile);
+        Builder.ShiftALeft(plan.ShiftX + plan.ShiftY, y * plan.CellWidth + x);
+        Builder.LoadEFromA();
+        Builder.LoadDImmediate(0);
+        Builder.LoadHlAbsolute(Layout.TilesLow);
+        Builder.AddHlDe();
+        Builder.Emit(0x4E); // LD C,(HL)
+        Builder.LoadA(Layout.Row);
+        Builder.ShiftALeft(plan.ShiftY, y);
+        Builder.LoadEFromA();
+        Builder.LoadA(Layout.Column);
+        Builder.LoadLFromA();
+        Builder.LoadHImmediate(0);
+        Builder.ShiftHlLeft(plan.ShiftX);
+        if (x != 0)
         {
-            for (var x = 0; x < plan.CellWidth; x++)
-            {
-                Builder.LoadA(Layout.Tile);
-                for (var shift = 0; shift < plan.ShiftX + plan.ShiftY; shift++)
-                {
-                    Builder.AddAFromA();
-                }
-
-                if (y * plan.CellWidth + x != 0)
-                {
-                    Builder.AddAImmediate(y * plan.CellWidth + x);
-                }
-
-                Builder.LoadEFromA();
-                Builder.LoadDImmediate(0);
-                Builder.LoadHlAbsolute(Layout.TilesLow);
-                Builder.AddHlDe();
-                Builder.Emit(0x4E); // LD C,(HL)
-                Builder.LoadA(Layout.Row);
-                for (var shift = 0; shift < plan.ShiftY; shift++)
-                {
-                    Builder.AddAFromA();
-                }
-
-                if (y != 0)
-                {
-                    Builder.AddAImmediate(y);
-                }
-
-                Builder.LoadEFromA();
-                Builder.LoadA(Layout.Column);
-                Builder.LoadLFromA();
-                Builder.LoadHImmediate(0);
-                for (var shift = 0; shift < plan.ShiftX; shift++)
-                {
-                    Builder.Emit(0x29); // ADD HL,HL
-                }
-
-                if (x != 0)
-                {
-                    // The cell's first column leaves its low bits clear, so adding x never carries.
-                    Builder.LoadAFromL();
-                    Builder.AddAImmediate(x);
-                    Builder.LoadLFromA();
-                }
-
-                Builder.JumpAbsolute(0xCD, Z80FamilyRedrawQueue.EnqueueLabel); // CALL
-            }
+            // The cell's first column leaves its low bits clear, so adding x never carries.
+            Builder.LoadAFromL();
+            Builder.AddAImmediate(x);
+            Builder.LoadLFromA();
         }
 
-        Builder.LoadAImmediate(1);
-        Builder.Emit(0xC9); // RET
-        Builder.Label(zero);
-        Builder.XorA();
+        Builder.JumpAbsolute(0xCD, Z80FamilyRedrawQueue.EnqueueLabel); // CALL
+    }
+
+    void IWorldTileChangePort.EmitReturn(bool changed)
+    {
+        if (changed)
+        {
+            Builder.LoadAImmediate(1);
+        }
+        else
+        {
+            Builder.XorA();
+        }
+
         Builder.Emit(0xC9); // RET
     }
 }

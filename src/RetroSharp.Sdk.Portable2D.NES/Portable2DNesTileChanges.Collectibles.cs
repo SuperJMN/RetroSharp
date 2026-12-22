@@ -569,11 +569,7 @@ internal sealed partial class Portable2DNesTileChanges
 
         builder.StoreAAbsolute(high);
         builder.PullA();
-        for (var step = 0; step < shift; step++)
-        {
-            builder.ShiftLeftA();
-        }
-
+        EmitScaleA(shift);
         if (x != 0)
         {
             builder.OrImmediate(x);
@@ -1022,10 +1018,7 @@ internal sealed partial class Portable2DNesTileChanges
             builder.ClearCarry();
             builder.AddImmediate(CollectStreamY);
             builder.StoreAAbsolute(Col.NameRow);
-            builder.LoadAAbsolute(Col.EnqueueColumn);
-            builder.StoreAAbsolute(Col.SourceLow);
-            builder.LoadAAbsolute(Col.EnqueueColumnHigh);
-            builder.StoreAAbsolute(Col.SourceHigh);
+            EmitCopyWord(Col.EnqueueColumn, Col.EnqueueColumnHigh, Col.SourceLow, Col.SourceHigh);
             if (!CollectStreamsColumns)
             {
                 return;
@@ -1506,11 +1499,7 @@ internal sealed partial class Portable2DNesTileChanges
         }
 
         builder.AndImmediate(0x07);
-        for (var shift = 0; shift < 5; shift++)
-        {
-            builder.ShiftLeftA();
-        }
-
+        EmitScaleA(5);
         builder.StoreAAbsolute(Col.VramLow);
         builder.LoadAAbsolute(Col.TargetColumn);
         builder.AndImmediate(0x1F);
@@ -1586,10 +1575,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.Label(CollectEdgeListLabel);
         if (setup.UsePacked)
         {
-            builder.LoadAAbsolute(Packed.CommitWorldEdgeLow);
-            builder.StoreAAbsolute(Col.SourceLow);
-            builder.LoadAAbsolute(Packed.CommitWorldEdgeHigh);
-            builder.StoreAAbsolute(Col.SourceHigh);
+            EmitCopyWord(Packed.CommitWorldEdgeLow, Packed.CommitWorldEdgeHigh, Col.SourceLow, Col.SourceHigh);
             builder.LoadAAbsolute(Packed.CommitTarget);
             builder.StoreAAbsolute(Col.TargetColumn);
         }
@@ -1668,10 +1654,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.StoreAAbsoluteX((ushort)(Redraws.EdgeList0 + 2));
         builder.LoadAImmediate(0);
         builder.StoreAAbsoluteX((ushort)(Redraws.EdgeList0 + 3));
-        builder.LoadAAbsolute(Col.SourceLow);
-        builder.StoreAAbsolute(Col.Column);
-        builder.LoadAAbsolute(Col.SourceHigh);
-        builder.StoreAAbsolute(Col.ColumnHigh);
+        EmitCopyWord(Col.SourceLow, Col.SourceHigh, Col.Column, Col.ColumnHigh);
         if (EdgeFillLabel is { } fill)
         {
             builder.JumpAbsolute(fill);
@@ -1711,19 +1694,12 @@ internal sealed partial class Portable2DNesTileChanges
         builder.JumpIf(0xF0, next); // BEQ: still there
         builder.LoadXAbsolute(Col.Index);
         builder.LdaAbsoluteX($"{world.Prefix}_rows");
-        for (var shift = 0; shift < collectibles.ShiftY; shift++)
-        {
-            builder.ShiftLeftA();
-        }
-
+        EmitScaleA(collectibles.ShiftY);
         builder.StoreAAbsolute(Col.Row);
         if (collectibles.Kinds.Count > 1)
         {
             builder.LdaAbsoluteX($"{world.Prefix}_kinds");
-            for (var shift = 0; shift < collectibles.ShiftX + collectibles.ShiftY; shift++)
-            {
-                builder.ShiftLeftA();
-            }
+            EmitScaleA(collectibles.ShiftX + collectibles.ShiftY);
         }
         else
         {
@@ -1832,10 +1808,7 @@ internal sealed partial class Portable2DNesTileChanges
 
                 if (PatchesChangedColumns)
                 {
-                    builder.LoadAAbsolute(listBase);
-                    builder.StoreAAbsolute(Col.Column);
-                    builder.LoadAAbsolute((ushort)(listBase + 1));
-                    builder.StoreAAbsolute(Col.ColumnHigh);
+                    EmitCopyWord(listBase, (ushort)(listBase + 1), Col.Column, Col.ColumnHigh);
                     builder.LoadAImmediate(checked((byte)(slots[slot] - camera.SingleSceneSlotStart)));
                     builder.StoreAAbsolute(Col.PatchBase);
                     builder.LoadAAbsolute((ushort)(metadata + slotLayout.PayloadLengthOffset));

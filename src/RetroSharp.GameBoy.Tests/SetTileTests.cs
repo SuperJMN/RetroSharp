@@ -365,6 +365,11 @@ public sealed class SetTileTests
     public void Changes_past_what_one_vertical_blank_redraws_are_refused_until_the_queue_drains() =>
         SetTilePrograms.AssertQueue(new Machine(Compile(SetTilePrograms.QueueGame, SetTilePrograms.QueueWorldDirectory)) { StreamY = 5 }, changesPerFrame: 2);
 
+    // Every place of the change list, against an independent model (#184).
+    [Fact]
+    public void A_change_list_keeps_replaces_refuses_and_redraws_as_its_model() =>
+        SetTilePrograms.AssertList(new Machine(Compile(SetTilePrograms.ListProgram, SetTilePrograms.QueueWorldDirectory)) { StreamY = 5 });
+
     [Fact]
     public void A_coin_set_tile_draws_shows_and_once_collected_shows_its_collected_tile() =>
         SetTilePrograms.AssertDrop(new Machine(Compile(SetTilePrograms.DropGame, SetTilePrograms.DropWorldDirectory)) { StreamY = 5 });
