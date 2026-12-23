@@ -21,6 +21,7 @@ internal sealed class Z80FamilyLayout
     private readonly bool[] relative;
     private readonly bool[] far;
     private readonly Dictionary<int, int> pads;
+    private HashSet<int>? omitted;
 
     public Z80FamilyLayout(Z80FamilyBuilder builder)
     {
@@ -69,7 +70,8 @@ internal sealed class Z80FamilyLayout
     /// <summary>The smallest an emission can be: a jump in its relative form.</summary>
     public int SmallestSize(int item) => jumpAt[item] >= 0 ? 2 : starts[item + 1] - starts[item];
 
-    public int Size(int item) => jumpAt[item] is >= 0 and var jump ? (relative[jump] ? 2 : 3) : starts[item + 1] - starts[item];
+    public int Size(int item) => omitted?.Contains(item) == true ? 0
+        : jumpAt[item] is >= 0 and var jump ? (relative[jump] ? 2 : 3) : starts[item + 1] - starts[item];
 
     /// <summary>Whether the emission is, as last placed, a jump through its bank's far transfer.</summary>
     public bool IsFar(int item) => jumpAt[item] is >= 0 and var jump && far[jump];
@@ -148,6 +150,16 @@ internal sealed class Z80FamilyLayout
                 }
             }
 
+            // Only after the original fits. Keep each jump's form: relaxing a JP to JR
+            // can cost two T-states. Past the last pad all internal distances only shrink.
+            if (!grew && omitted is null && placed[to] <= builder.FlatLimit && builder.UnreachableJumps.Count != 0
+                && builder.UnreachableJumps.Min() >= pads.Keys.DefaultIfEmpty().Max()
+                && targets.All(t => t.Item >= 0) && builder.RelativeFixups.All(f => builder.Labels.ContainsKey(f.Label)))
+            {
+                omitted = builder.UnreachableJumps;
+                continue;
+            }
+
             if (!grew)
             {
                 return placed[to];
@@ -191,6 +203,7 @@ internal sealed class Z80FamilyLayout
         var image = new byte[placed[Count]];
         for (var item = 0; item < Count; item++)
         {
+            if (omitted?.Contains(item) == true) continue;
             if (jumpAt[item] is >= 0 and var jump && relative[jump])
             {
                 image[placed[item]] = Z80FamilyBuilder.RelativeJumpOpcode(builder.Bytes[starts[item]])!.Value;
@@ -211,6 +224,7 @@ internal sealed class Z80FamilyLayout
         for (var jump = 0; jump < targets.Length; jump++)
         {
             var (item, label, _, unit) = builder.Jumps[jump];
+            if (omitted?.Contains(item) == true) continue;
             if (relative[jump])
             {
                 builder.RelativeFixups.Add(new Z80FamilyRelativeFixup(placed[item] + 1, label, item, unit));

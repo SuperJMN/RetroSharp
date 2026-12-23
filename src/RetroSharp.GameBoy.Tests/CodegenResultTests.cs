@@ -14,6 +14,17 @@ public sealed class CodegenResultTests
 {
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
+    [Fact]
+    public void A_word_boundary_keeps_the_same_size_and_timing_on_Game_Boy()
+    {
+        var adjacent = GameBoyCodegenRun.Run(CodegenResultCases.PositionScan(6142));
+        var boundary = GameBoyCodegenRun.Run(CodegenResultCases.PositionScan(6143));
+        adjacent.AssertValues("hits=2");
+        boundary.AssertValues("hits=2");
+        Assert.Equal(adjacent.ProgramBytes, boundary.ProgramBytes);
+        Assert.Equal(adjacent.SpanCycles(), boundary.SpanCycles());
+    }
+
     [Theory]
     [MemberData(nameof(Cases))]
     public void A_fragment_leaves_its_values_within_its_budget(string name)

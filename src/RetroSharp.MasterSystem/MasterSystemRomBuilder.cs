@@ -320,6 +320,11 @@ internal static class MasterSystemRomBuilder
 
         if (builder.SegaMapper is not { } mapper)
         {
+            if (program.Functions.Effects.AccessOf(main) is { ReadsTarget: false, WritesTarget: false })
+            {
+                builder.FlatLimit = capacity.UnbankedBytes(HeaderOffset);
+            }
+
             EmitMain(builder, runtime, main);
             EmitSharedBodies(builder, runtime);
             EmitFixedData(builder, program, background, objectPatterns, runtime, data, romDataAllocator, bankReadWork);

@@ -119,6 +119,19 @@ internal static class CodegenResultCases
 
     public const string PartPassedBesideAWrite = "a part passed by value stays where it is when the call to its right writes a part beside it";
 
+    // Both 6142 and 6143 split these positions alike and take the same paths,
+    // even at 6141 where the high bytes tie. Only 6143 permits dropping a jump.
+    public static string PositionScan(int bound, string op = ">", string declarations = "", string after = "") => KeepFragmentExpectedAlive(Fragment(
+        declarations,
+        """
+        u16 positions[6];
+        positions[0] = 0; positions[1] = 255; positions[2] = 256;
+        positions[3] = 6141; positions[4] = 6144; positions[5] = 65535;
+        u8 hits = 0;
+        """,
+        $"for (u8 i = 0; i < 6; i++) {{ if (positions[i] {op} {bound}) {{ hits += 1; }} }}",
+        after), "hits");
+
     private const string ReceiverOrderDeclarations = """
         struct Part { u8 kind; u16 size; }
         struct Dot { u8 r; u16 w; }
@@ -220,6 +233,84 @@ internal static class CodegenResultCases
 
     public static IReadOnlyList<CodegenCase> All { get; } =
     [
+        new(
+            "equal high bytes decide at 256 but still need the low byte at 257",
+            Fragment(
+                "",
+                "u16 a = 255; u16 b = 256; u16 c = 257; u16 d = 258; u8 zero = 0;",
+                """
+                u8 below = 0;
+                if (a < 256) { below += 1; }
+                if (b < 256) { below += 2; }
+                if (c < 256) { below += 4; }
+                if (b < 257) { below += 8; }
+                if (c < 257) { below += 16; }
+                if (d < 257) { below += 32; }
+                u8 above = 0;
+                if (a >= 256 || zero != 0) { above += 1; }
+                if (b >= 256 || zero != 0) { above += 2; }
+                if (c >= 256 || zero != 0) { above += 4; }
+                if (b >= 257 || zero != 0) { above += 8; }
+                if (c >= 257 || zero != 0) { above += 16; }
+                if (d >= 257 || zero != 0) { above += 32; }
+                bool equal = b <= 256; bool past = c > 256;
+                u16 prior = 6142; u16 last = 6143; u16 next = 6144;
+                bool under = prior <= 6143; bool over = prior > 6143;
+                bool edge = last > 6143; bool beyond = next > 6143;
+                bool through = last <= 6143; bool after = next <= 6143;
+                u8 live = 0;
+                if (last > 6142) { live += 1; }
+                if (last <= 6142) { live += 2; }
+                if (c >= 257) { live += 4; }
+                if (c < 257) { live += 8; }
+                """),
+            "below=9 above=54 equal=1 past=1 under=1 over=0 edge=0 beyond=1 through=1 after=0 live=5",
+            []),
+        new(
+            "word boundaries leave signed ordering and calls through aliases intact",
+            Fragment(
+                "struct Pos { u16 x; } u16 Next(ref Pos p) { u16 old = p.x; p.x += 1; return old; }",
+                "i16 min = -32768; i16 max = 32767; Pos pos; pos.x = 255; ref Pos alias = ref pos;",
+                """
+                bool low = min < 256;
+                bool high = max >= 256;
+                bool before = Next(ref alias) < 256;
+                bool at = Next(ref alias) >= 256;
+                bool same = pos.x <= Next(ref alias);
+                bool within = Next(ref alias) <= 511;
+                """),
+            "low=1 high=1 before=1 at=1 same=1 within=1 pos.x=259",
+            []),
+        new(
+            "word comparisons either side of a full low byte keep both answers",
+            Fragment(
+                "",
+                """
+                u16 first = 0; u16 a = 254; u16 b = 255; u16 c = 256;
+                u16 d = 510; u16 e = 511; u16 f = 512; u16 last = 65535;
+                """,
+                """
+                u8 upto = 0;
+                if (first <= 255) { upto += 1; }
+                if (a <= 255) { upto += 2; }
+                if (b <= 255) { upto += 4; }
+                if (c <= 255) { upto += 8; }
+                if (d <= 511) { upto += 16; }
+                if (e <= 511) { upto += 32; }
+                if (f <= 511) { upto += 64; }
+                if (last <= 511) { upto += 128; }
+                u8 over = 0;
+                if (first > 255) { over += 1; }
+                if (a > 255) { over += 2; }
+                if (b > 255) { over += 4; }
+                if (c > 255) { over += 8; }
+                if (d > 511) { over += 16; }
+                if (e > 511) { over += 32; }
+                if (f > 511) { over += 64; }
+                if (last > 511) { over += 128; }
+                """),
+            "upto=55 over=200",
+            []),
         new(
             "a ping-pong and a one-pass animation clip answer their frames and next ticks at run time",
             Fragment(

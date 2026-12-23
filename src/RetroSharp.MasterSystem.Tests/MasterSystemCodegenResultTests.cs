@@ -35,6 +35,74 @@ public sealed class MasterSystemCodegenResultTests
     private static CodegenRun<MasterSystemTestMachine> RunOnGameGear(string source) =>
         MasterSystemCodegenRun.Run(MasterSystemCodegenRun.Compile(source, MasterSystemProfile.GameGear), gameGear: true);
 
+    [Theory]
+    [InlineData(">", 2)]
+    [InlineData("<=", 4)]
+    public void The_last_word_on_a_page_needs_less_space_without_changing_the_scan_time(string op, int hits)
+    {
+        var adjacent = CodegenResultCases.PositionScan(6142, op);
+        var boundary = CodegenResultCases.PositionScan(6143, op);
+        Check(MasterSystemCodegenRun.Run(adjacent), MasterSystemCodegenRun.Run(boundary));
+        Check(RunOnGameGear(adjacent), RunOnGameGear(boundary));
+
+        void Check(CodegenRun<MasterSystemTestMachine> original, CodegenRun<MasterSystemTestMachine> shorter)
+        {
+            original.AssertValues($"hits={hits}");
+            shorter.AssertValues($"hits={hits}");
+            Assert.True(shorter.ProgramBytes < original.ProgramBytes);
+            Assert.Equal(original.SpanCycles(), shorter.SpanCycles());
+        }
+    }
+
+    [Fact]
+    public void A_frame_wait_through_two_calls_keeps_the_original_layout()
+    {
+        static string Source(int bound) => CodegenResultCases.PositionScan(bound, declarations:
+            "import RetroSharp.Portable2D; void Wait() { Video.WaitVBlank(); } void Present() { Wait(); }", after: "Present();");
+        var adjacent = MasterSystemCodegenRun.Run(Source(6142));
+        var boundary = MasterSystemCodegenRun.Run(Source(6143));
+        adjacent.AssertValues("hits=2");
+        boundary.AssertValues("hits=2");
+        Assert.Equal(adjacent.ProgramBytes, boundary.ProgramBytes);
+        Assert.Equal(adjacent.Cycles, boundary.Cycles);
+    }
+
+    [Fact]
+    public void A_program_that_only_fits_after_shortening_stays_banked()
+    {
+        var source = CodegenResultCases.PositionScan(6143);
+        var flat = MasterSystemCodegenRun.Compile(source);
+        var limit = flat.CodeMap!.OwnerRuns.Max(run => run.Start + run.Length);
+        var capacity = MasterSystemBankCrossing.MainInCodeBank with { UnbankedProgramBytes = limit };
+        var banked = MasterSystemBankCrossing.Compile(source, capacity: capacity);
+        MasterSystemBankCrossing.AssertMainInCodeBank(banked);
+        MasterSystemCodegenRun.Run(banked).AssertValues("hits=2");
+    }
+
+    // Shortening the inner comparison would bring the outer jump just inside JR
+    // reach, where taking it costs two T-states more than the original JP.
+    [Fact]
+    public void Shrinking_a_skipped_block_preserves_the_time_to_jump_across_it()
+    {
+        static string Source(int bound, int additions) => CodegenResultCases.Fragment(
+            "", "u16 w = 6143; u8 skip = 1; u8 a = 0; u8 b = 1;",
+            $$"""
+            if (skip == 0)
+            {
+                if (w > {{bound}}) { a += 1; }
+                {{string.Join(" ", Enumerable.Repeat("a += b;", additions))}}
+            }
+            """);
+        var shortJump = MasterSystemCodegenRun.Run(Source(6142, 8));
+        var adjacent = MasterSystemCodegenRun.Run(Source(6142, 9));
+        var boundary = MasterSystemCodegenRun.Run(Source(6143, 9));
+        Assert.True(shortJump.SpanCycles() > adjacent.SpanCycles(), "The skipped block no longer straddles the JR range.");
+        adjacent.AssertValues("a=0");
+        boundary.AssertValues("a=0");
+        Assert.True(boundary.ProgramBytes < adjacent.ProgramBytes);
+        Assert.Equal(adjacent.SpanCycles(), boundary.SpanCycles());
+    }
+
     [Fact]
     public void A_field_read_before_a_call_is_held_only_when_the_call_may_write_it()
     {

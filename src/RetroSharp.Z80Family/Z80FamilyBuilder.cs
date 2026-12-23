@@ -163,6 +163,9 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
 
     internal List<Z80FamilyJump> Jumps { get; } = [];
 
+    internal int FlatLimit { get; set; }
+    internal HashSet<int> UnreachableJumps { get; } = [];
+
     // The address the emission with the given index starts at, which the placement pads up to.
     internal List<(int Item, int Address)> Pads { get; } = [];
 
