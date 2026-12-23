@@ -24,7 +24,10 @@ internal static class FrameBudgetBuilds
     /// Compiles <paramref name="source"/>, a one-file program named <paramref name="name"/>, for
     /// <paramref name="target"/>, beside copies of the repository files <paramref name="assets"/> names.
     /// </summary>
-    internal static Build Program(string name, string source, string target, params string[] assets) => Compile($"program:{name}", name, target, directory =>
+    internal static Build Program(string name, string source, string target, params string[] assets) =>
+        Program(name, source, target, assets, null);
+
+    internal static Build Program(string name, string source, string target, string[] assets, Action<string>? prepareAssets) => Compile($"program:{name}", name, target, directory =>
     {
         foreach (var asset in assets)
         {
@@ -36,6 +39,7 @@ internal static class FrameBudgetBuilds
             File.Copy(sourcePath, destination, overwrite: true);
         }
 
+        prepareAssets?.Invoke(directory);
         var path = Path.Combine(directory, $"{name}.rcs");
         File.WriteAllText(path, source);
         return path;
