@@ -278,8 +278,11 @@ internal static class CodegenResultCases
                 bool at = Next(ref alias) >= 256;
                 bool same = pos.x <= Next(ref alias);
                 bool within = Next(ref alias) <= 511;
+                u16 afterCalls = pos.x;
+                u8 earlier = 0;
+                if (pos.x < (alias.x = 511)) { earlier = 1; }
                 """),
-            "low=1 high=1 before=1 at=1 same=1 within=1 pos.x=259",
+            "low=1 high=1 before=1 at=1 same=1 within=1 afterCalls=259 earlier=1 pos.x=511",
             []),
         new(
             "word comparisons either side of a full low byte keep both answers",

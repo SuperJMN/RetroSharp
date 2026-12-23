@@ -108,9 +108,9 @@ internal sealed class Z80FamilyLayout
     /// <summary>
     /// Places the emissions from <paramref name="from"/> up to <paramref name="to"/> from <paramref name="position"/>
     /// on, with <paramref name="gap"/> bytes of room before the emission <paramref name="gapAt"/>, and returns where
-    /// they end. Every jump among them starts in its relative form and takes three bytes when its target is out of
-    /// reach or is not one <paramref name="direct"/> reaches without changing bank; inside the range distances only
-    /// grow with sizes, so a jump that grew stays out of reach and none is absolute where the relative form reaches.
+    /// they end. Before removing unreachable jumps, every jump that <paramref name="direct"/> can reach in relative
+    /// range stays relative. Others take three bytes. In flat SMS/GG code without hardware access, removal preserves
+    /// every surviving jump's form because taking a JR instead of a JP would cost two more T-states.
     /// </summary>
     public int Place(int from, int to, int position, Func<int, bool> direct, int gapAt = -1, int gap = 0)
     {

@@ -99,23 +99,24 @@ pointers in section 6 when extending that landed design.
   most emissions that fit it with their jumps in the forms that range gives them, its continuation
   stub and its veneers. Which jumps of a bank cross depends only on where the bank starts and
   ends, so each end is evaluated exactly, the banks before it never change, and nothing is learned
-  from one build for the next: the forms and the cuts of a program come from its final layout
-  alone, and a change that only removes code never leaves a `JP` where a `JR` reaches or room for a
-  transfer nothing uses (#3045, #3890). An emission is never split; one longer than a bank's
-  payload inside banked code fails the build.
+  from one build for the next. In banked code, removing code leaves neither a direct `JP` where
+  a `JR` reaches nor room for an unused transfer (#3045, #3890). Each emission must fit in one
+  bank's payload or the build fails.
 - **Multi-bank main-flow continuations:** a switchable program bank the flow runs past ends with a
   small stub, right after its last instruction, that loads the next program bank and jumps to a
   bank-0 continuation helper (the windowed banking model, with the MBC1 subclass
   `GameBoyMbc1Banking`). The helper updates `ProgramCurrentBankAddress`, selects the
   next MBC1 bank, and jumps to `$4000`, so linear fall-through continues without source-level bank
   calls. The rest of the bank, after the stub and the veneers, never runs.
-- **Relative direct jumps (#1477):** every direct `JP` and `JP cc` that both CPUs have takes its
-  relative `JR` form, a byte shorter, where its target is in reach (-128 to +127 bytes) in the
-  placed program, and its absolute form where it is not. Inside one bank every jump starts
-  relative and grows only when its target is out of reach with the sizes the others take, until
-  none changes, as an assembler relaxes branches. Calls, `JP (HL)`, and the jumps of continuation
-  stubs and bank transfers keep their absolute forms. On the SM83 `JR` also runs faster (12 or 8
-  cycles against 16 or 12); on the Z80 a taken `JR` costs 12 T-states against 10, an untaken one 7.
+- **Relative direct jumps (#1477):** before removing unreachable jumps, every direct `JP` and
+  `JP cc` shared by both CPUs uses the shorter `JR` form wherever it reaches (-128 to +127 bytes
+  in the same bank). Each jump starts relative and grows only when its target falls out of reach.
+  Placement repeats until no jump grows. Calls, `JP (HL)`, continuation stubs and bank transfers
+  keep their absolute forms. On the SM83, `JR` costs 12 or 8 cycles against 16 or 12 for `JP`.
+  On the Z80, a taken `JR` costs 12 T-states against 10 for `JP`, and an untaken `JR` costs 7.
+  In a flat Master System or Game Gear program without hardware access, the linker can then
+  remove unreachable jumps (#186). It keeps every surviving jump's form, even when the shorter
+  layout brings a target into `JR` range, to avoid those two extra T-states.
 - **Main-flow jumps across banks:** a structural jump whose target lands in another switchable
   program bank is a `JP`/`JP cc` to a veneer in its own bank, after that bank's continuation stub
   (after the code, in the last bank of code): the transfer through the bank-0 `program_bank_jump`
