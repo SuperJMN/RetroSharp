@@ -372,6 +372,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     void IConditionJumpPort<WordComparand>.Jump(string label) => builder.JumpAbsolute(label);
 
+    void IConditionJumpPort<WordComparand>.MarkUnreachableJump()
+    {
+        if (builder.FlatLimit > 0) builder.UnreachableJumps.Add(builder.Jumps[^1].Item);
+    }
+
     void IConditionJumpPort<WordComparand>.JumpIfEqual(string label) => builder.JumpAbsolute(0xCA, label); // JP Z
 
     void IConditionJumpPort<WordComparand>.JumpIfNotEqual(string label) => builder.JumpAbsolute(0xC2, label); // JP NZ

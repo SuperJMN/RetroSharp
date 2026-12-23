@@ -24,6 +24,9 @@ internal interface IConditionJumpPort<TWord> : ILocalDeclarationPort
 
     void Jump(string label);
 
+    /// <summary>The jump just emitted cannot be taken. Its placement may still matter.</summary>
+    void MarkUnreachableJump() { }
+
     void JumpIfEqual(string label);
 
     void JumpIfNotEqual(string label);
@@ -385,6 +388,15 @@ internal sealed class ConditionJumps<TWord>(IConditionJumpPort<TWord> port, Loca
         }
 
         port.Jump(notLess);
+        // When the high bytes tie, every low byte is less than or equal to $FF.
+        // Both preceding branches together exhaust the possibilities. Keep even a
+        // never-taken conditional (e.g. low < 0): testing it still costs time.
+        if (symbol is ">" or "<=" && !port.Operands.IsSignedComparison(binary)
+            && port.Operands.TryConstant(binary.Right, out var bound) && (bound & 255) == 255)
+        {
+            port.MarkUnreachableJump();
+        }
+
         port.Place(falseLabel);
         port.Jump(label);
         port.Place(trueLabel);
