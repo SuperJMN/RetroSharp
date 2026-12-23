@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 /// only in the query, and the test holds what the changes add to the query to a bound on each target.
 /// </summary>
 [LongRunning]
-public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
+public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
 {
     private static readonly string[] World =
     [
@@ -214,8 +214,8 @@ public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
         return (asked.Summary.MeanCycles - empty.Summary.MeanCycles, empty.Steps[^1].Picture);
     }
 
-    // The hero's box covers the 16x16 cells of columns 18..19 and rows 16..17 (the walk's, one pixel around it,
-    // rows 15..17). One change lies below it, in cell (1, 25); more lie above it, on the diagonal from cell (1, 1). A
+    // Both the hero's box and the walk one pixel around it cover columns 18..19 and rows 16..17.
+    // One change lies below it, in cell (1, 25); more lie above it, on the diagonal from cell (1, 1). A
     // marker shows once every one is made.
     private static string Source(string query, int changes, bool marksChanges = true, string? rows = null, string column = "at", string tile = "chest-open") =>
         $$"""

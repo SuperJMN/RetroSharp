@@ -30,6 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\RetroSharp.TestSupport\TestPng.cs" Link="TestPng.cs" />
     <Compile Include="..\RetroSharp.TestSupport\AprNesMachine.cs" Link="AprNesMachine.cs" />
     <Compile Include="..\RetroSharp.TestSupport\LongRunningTestFramework.cs" Link="LongRunningTestFramework.cs" />
     <Compile Include="..\RetroSharp.TestSupport\GameBoySafetyLoopRom.cs" Link="GameBoySafetyLoopRom.cs" />

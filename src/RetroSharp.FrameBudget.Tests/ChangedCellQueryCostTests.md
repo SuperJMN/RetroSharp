@@ -1,0 +1,61 @@
+# Changed-cell query sweep
+
+Run from the repository root with private inputs unset. The test writes JSON
+only when `RETROSHARP_SWEEP_DIR` is set. Use a fresh directory on every run
+so an interrupted run leaves a visible gap.
+
+```bash
+export RETROSHARP_SWEEP_DIR=$(mktemp -d)
+python3 tools/test/suite.py focus --base origin/integration/compiler-architecture --project FrameBudget --filter ChangedCellQueryCostTests
+jq -s '[.[] as $g | $g.positions[] | [$g.target, $g.query, $g.location, .actualPosition]] | {count:length, distinct:(unique|length)}' "$RETROSHARP_SWEEP_DIR"/native-*.json
+```
+
+Expect 400 keys and 400 distinct keys. Each of 16 `native-*.json` files
+covers one target (nes, gb, sms, gg), query (aabb, touch) and location
+(beside, inside). `positions` contains 25 rows. `position` and the slot
+observed in RAM, `actualPosition`, both run from 1 through 25.
+
+Each pair plays the same Emberwick scene with idle input, 40 warm-up steps
+and 30 measured steps. The box at (291, 259) measures 16 by 16 pixels and
+the walk adds one pixel on each side. The last write is always on row 16,
+column 25 beside the box or 18 inside. Of the 24 other writes in columns
+1 through 24, the first `position - 1` go on rows 1 through 12 and the rest
+on rows 18 through 28. Both programs report their successful writes in
+`made`. The emulator reads `counts` and sorted `entries` from the linked
+change list. Each program names just one tile, so its tile index is zero.
+The test checks the list throughout measurement and records the stable
+entries once. `hits` gives the answer at each measured step.
+
+`one` is the pair with just the relevant write. Each row has a `full` pair.
+In both pairs, `asked` and `empty` report the work with and without the
+query in the machine's cycle unit, including `cycles` for every measured step, `mean`
+and `peak`. Subtract the empty mean from the asked mean for `q`. Subtract
+the one-change Q from the full-list Q for `growth`. `growthFromNative` always
+subtracts the native one-change Q for the same target, query and location.
+Both must stay within `limit` at **every** position, even when the frame
+has time left. For #188 run the same fixtures, inputs and controls under
+one compiler, giving `Compare` the candidate pairs and that native pair.
+
+## Controls outside the 400
+
+The original 32 tests keep their empty, distant, same-row and full-list
+guards. The new `controls-*.json` files cover 56 full lists. At positions
+1, 13 and 25 the test gives the existing solid Chest tile the name `probe`
+in a temporary tileset. Only a change inside the box produces a hit.
+At position 13 inside, an extra solid open chest without a kind must
+produce a hit for AabbTiles and a miss for TouchTiles. Expect 28 hits and
+28 misses.
+
+The 32 `geometry_*.json` files check all four combinations of 8- and
+16-pixel cell widths and heights at opposite corners on each machine.
+`setup` records the camera and writes. `answers` records twelve 8-by-8
+boxes with the marked tile and again after replacing it, including
+the signed 16-bit coordinate limits. Across 768 boxes each scene query
+has 96 hits and 672 misses. This separate correctness run uses 90 warm-up
+steps to settle the camera and fill the list, then 30 steps. The scene
+queries clip to the authored world at both borders, including when
+the camera shows another copy of the map. Only the camera query
+(`wrapped`) follows horizontal repetition past the left and right edges.
+[Portable2D](../../docs/Portable2DSdk.md#changing-tiles) disallows
+`Scene.SetTile` with vertical repetition, so neither the native nor the
+candidate changed-cell run can exercise vertical wrap.
