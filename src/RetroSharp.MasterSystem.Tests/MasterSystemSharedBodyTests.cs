@@ -21,6 +21,17 @@ public sealed class MasterSystemSharedBodyTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void A_nested_default_reads_the_outer_argument_and_casts_keep_their_width(bool gameGear)
+    {
+        var compiled = Compile(LanguageFunctionTests.NestedDefault, gameGear);
+        AssertShared(compiled, gameGear, "Collect");
+        AssertShared(compiled, gameGear, "Mix");
+        MasterSystemCodegenRun.Run(compiled, gameGear: gameGear).AssertValues("total=148 pad=180 converted=255");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void A_function_the_decision_shares_is_one_body_that_keeps_two_calls_arguments_apart(bool gameGear)
     {
         var compiled = Compile(LanguageFunctionTests.TwoCallsOfOneFunction, gameGear);

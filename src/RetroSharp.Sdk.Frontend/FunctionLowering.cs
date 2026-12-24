@@ -70,16 +70,24 @@ internal sealed class FunctionLowering(
     private bool Invoke(FunctionCall call, SharedBody body)
     {
         var frame = new Dictionary<string, ScalarValue>(StringComparer.Ordinal);
-        arguments.Push(frame);
         var stores = new List<Instruction.Write>();
-        foreach (var (slot, type, expression, _) in body.Arguments(call))
+        foreach (var (slot, type, expression, isDefault) in body.OrderedArguments(call))
         {
             if (!IsWordBackedType(type))
             {
                 validateNarrowing(expression, type);
             }
 
-            if (Value(expression, type) is not { } value)
+            if (isDefault)
+            {
+                arguments.Push(frame);
+            }
+            var value = Value(expression, type);
+            if (isDefault)
+            {
+                arguments.Pop();
+            }
+            if (value is null)
             {
                 return false;
             }
@@ -88,7 +96,6 @@ internal sealed class FunctionLowering(
             stores.Add(new Instruction.Write(Location(slot), value));
         }
 
-        arguments.Pop();
         code.AddRange(stores);
         code.Add(new Instruction.Invoke(body));
         return true;
@@ -109,7 +116,7 @@ internal sealed class FunctionLowering(
 
     private ScalarValue? Value(ExpressionSyntax expression, string type)
     {
-        if (operands.TryConstant(expression, out var number))
+        if (expression is not CastSyntax && operands.TryConstant(expression, out var number))
         {
             return new ScalarValue(type, number);
         }

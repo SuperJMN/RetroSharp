@@ -134,6 +134,17 @@ public sealed class SharedBody
     /// </summary>
     public IEnumerable<(string Slot, string Type, ExpressionSyntax Value, bool Kept)> Arguments(FunctionCall call)
     {
+        var ordered = OrderedArguments(call);
+        return ordered.Select((argument, at) => (
+            argument.Slot,
+            argument.Type,
+            argument.Value,
+            Function.Type != "void" && ordered.Skip(at + 1).Any(later => callsBody(later.Value))));
+    }
+
+    // Supplied expressions belong to the caller. Only a default sees this invocation's earlier arguments.
+    public IReadOnlyList<(string Slot, string Type, ExpressionSyntax Value, bool IsDefault)> OrderedArguments(FunctionCall call)
+    {
         var parameters = Function.Parameters.ToList();
         var supplied = ParameterSubstitution.BindSuppliedArguments(Function, call);
         var slotSubs = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
@@ -142,7 +153,7 @@ public sealed class SharedBody
             slotSubs[parameter.Name] = Argument(parameter) is RefArgumentSyntax byRef ? byRef.Target : Argument(parameter);
         }
 
-        var ordered = new List<(string Slot, string Type, ExpressionSyntax Value)>();
+        var ordered = new List<(string Slot, string Type, ExpressionSyntax Value, bool IsDefault)>();
         foreach (var (slot, _, _) in ArgumentBinding.Slots(parameters.Select(p => p.Name).ToArray(), call.Parameters.ToList()).OrderBy(b => b.Position))
         {
             var parameter = parameters[slot];
@@ -154,7 +165,7 @@ public sealed class SharedBody
             var value = elements.Contains(parameter.Name)
                 ? ElementAtRunTime(supplied[parameter.Name])!.Value.Element.Index
                 : supplied[parameter.Name];
-            ordered.Add((SlotName(Name, parameter.Name), SlotType(parameter), value));
+            ordered.Add((SlotName(Name, parameter.Name), SlotType(parameter), value, false));
         }
 
         for (var slot = 0; slot < parameters.Count; slot++)
@@ -166,14 +177,10 @@ public sealed class SharedBody
             }
 
             var defaultValue = ParameterSubstitution.SubstituteDefault(parameter, slot, parameters, call, slotSubs, spell: null, ConstantNames.None);
-            ordered.Add((SlotName(Name, parameter.Name), SlotType(parameter), defaultValue));
+            ordered.Add((SlotName(Name, parameter.Name), SlotType(parameter), defaultValue, true));
         }
 
-        return ordered.Select((argument, at) => (
-            argument.Slot,
-            argument.Type,
-            argument.Value,
-            Function.Type != "void" && ordered.Skip(at + 1).Any(later => callsBody(later.Value))));
+        return ordered;
     }
 
     public bool CallsBody(ExpressionSyntax value) => callsBody(value);
