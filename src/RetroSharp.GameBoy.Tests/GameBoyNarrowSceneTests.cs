@@ -1028,6 +1028,7 @@ public sealed class GameBoyNarrowSceneTests
     [InlineData("wide.tmj", true, 2, new[] { -10, -6, 310, 158 }, new[] { 0, 1, 0, 1 }, 144, false)]
     [InlineData("wide.tmj", true, 2, new[] { -6, 158, -10, 250 }, new[] { 1, 0, 1, 0 }, 0, false)]
     [InlineData("wide.tmj", true, 2, new[] { 126, -6, -10, -26 }, new[] { 0, 0, 0, 0 }, 0, false, "Camera.Init(16, 0, 18);")]
+    [InlineData("wide.tmj", true, 2, new[] { -10, -6, -26, -42 }, new[] { 1, 1, 0, 0 }, 0, true, "Camera.Init(16, 0, 18);")]
     [InlineData("towerwide.tmj", true, 2, new[] { -10, -6, 2238, -26 }, new[] { 1, 1, 0, 0 }, 0, false)]
     [InlineData("towerwide.tmj", true, 2, new[] { -10, -6, 2222, 2238 }, new[] { 0, 1, 0, 1 }, 2224, false)]
     [InlineData("wide.tmj", true, 2, new[] { -6, -10, -26, -42 }, new[] { 1, 0, 0, 0 }, -1, false, "Camera.Init(16, 0, 18);")]
