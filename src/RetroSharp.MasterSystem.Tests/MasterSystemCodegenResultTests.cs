@@ -42,6 +42,8 @@ public sealed class MasterSystemCodegenResultTests
     }
 
     [Theory]
+    [InlineData(CodegenResultCases.ReusedArrayName)]
+    [InlineData(CodegenResultCases.ShadowedArray)]
     [InlineData(CodegenResultCases.FieldReadThroughAParameter)]
     [InlineData(CodegenResultCases.TargetReadBeforeItsValue)]
     [InlineData(CodegenResultCases.PartPassedBesideAWrite)]

@@ -105,20 +105,25 @@ internal sealed partial class FunctionLowering
         }
         locals.Peek().Add(declaration.Name, location);
 
-        void Fields(string name, string fieldType, Maybe<ExpressionSyntax> length)
+        void Fields(string name, string fieldType, Maybe<ExpressionSyntax> length, StructArrayLayout? arrayLayout = null)
         {
             if (length.HasValue)
             {
                 var count = declarations.ArrayLength(length.Value, name);
+                if (declarations.Structs.TryGetValue(fieldType, out var item))
+                {
+                    var itemLayout = declarations.ElementLayout(item);
+                    arrayLayout = new StructArrayLayout(itemLayout.Stride, itemLayout.Offsets);
+                }
                 for (var index = 0; index < count; ++index)
                 {
-                    Fields(LocalDeclarations.IndexedElementName(name, index), fieldType, Maybe<ExpressionSyntax>.None);
+                    Fields(LocalDeclarations.IndexedElementName(name, index), fieldType, Maybe<ExpressionSyntax>.None, arrayLayout);
                 }
                 return;
             }
             if (LocalStorageTypes.IsByteBackedLocalType(fieldType, enums))
             {
-                locations.Add(name, new ScalarLocation(null, fieldType));
+                locations.Add(name, new ScalarLocation(null, fieldType, arrayLayout));
                 return;
             }
             if (!declarations.Structs.TryGetValue(fieldType, out var aggregate))
@@ -127,7 +132,7 @@ internal sealed partial class FunctionLowering
             }
             foreach (var field in aggregate.Fields)
             {
-                Fields(name + "." + string.Join('.', field.Path), field.Type, field.ArrayLength);
+                Fields(name + "." + string.Join('.', field.Path), field.Type, field.ArrayLength, arrayLayout);
             }
         }
     }

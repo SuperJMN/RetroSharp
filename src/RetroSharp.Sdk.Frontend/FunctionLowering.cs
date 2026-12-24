@@ -200,7 +200,10 @@ internal sealed partial class FunctionLowering(
             return null;
         }
         var first = LocalNamed(element.First) ?? storage.ResolveStorage(element.First);
-        return new Instruction.Element(first, element.Aggregate, Value(element.Index, "u8"));
+        var layout = element.Aggregate is { } name
+            ? first.ArrayLayout ?? storage.StructArrayLayoutFor(name)
+            : null;
+        return new Instruction.Element(first, layout, Value(element.Index, "u8"));
     }
 
     private ScalarValue ReadElement(Instruction.Element source)
