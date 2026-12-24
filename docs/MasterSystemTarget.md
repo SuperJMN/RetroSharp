@@ -1837,6 +1837,12 @@ way.
 
 ## Array Element Access
 
+The optimizing path evaluates the index once and keeps the selected value
+through calls. It uses HL for the address and can recompute it from the saved
+index before a store. DE is preserved when a live operand needs it. The
+address reuse and cost figures below describe functions still using direct
+emission during #211.
+
 This applies to the Master System and the Game Gear alike. The Z80-family core
 computes the address of an element selected at run time as on Game Boy: it
 adds the index scaled by the element size to the array's base in HL. For byte

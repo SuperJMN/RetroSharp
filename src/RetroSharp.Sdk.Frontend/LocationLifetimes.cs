@@ -41,6 +41,12 @@ internal sealed class LocationLifetimes
                     case Instruction.Write write:
                         Use(write.Destination, i);
                         break;
+                    case Instruction.LoadElement load:
+                        Use(load.Source.First, i);
+                        break;
+                    case Instruction.StoreElement store:
+                        Use(store.Destination.First, i);
+                        break;
                     case Instruction.Call call:
                         foreach (var reference in call.References)
                         {

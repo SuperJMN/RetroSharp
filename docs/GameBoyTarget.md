@@ -117,6 +117,12 @@ cycle totals, and historical cadence measurements are diagnostics kept under
 
 ## Array Element Access
 
+The optimizing path evaluates the index once and keeps the selected value
+through calls. It uses HL for the address and can recompute it from the saved
+index before a store. DE is preserved when a live operand needs it. The
+address reuse and cost figures below describe functions still using direct
+emission during #211.
+
 The Game Boy shares the Z80-family language core with the Master System
 (`MasterSystemTarget.md`, Array Element Access): an element selected at run
 time is reached through HL. For byte elements, `LD A,(nn)`, `LD HL,nn`, `LD E,A`,

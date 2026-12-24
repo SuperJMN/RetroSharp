@@ -726,7 +726,7 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
     }
 
     // The array is named as its author spells it, a local named apart (DeclarationKind.Local) included.
-    private int ArrayLength(ExpressionSyntax length, string name) =>
+    internal int ArrayLength(ExpressionSyntax length, string name) =>
         SdkCallReader.ConstRange(length, 1, 255, $"{scopes.Spell(name)} array length");
 
     // One layout for every back end (StructElementLayout): an aggregate field of the element is flattened

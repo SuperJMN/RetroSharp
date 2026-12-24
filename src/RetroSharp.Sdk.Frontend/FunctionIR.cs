@@ -37,11 +37,18 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record ValidateNarrowing(ExpressionSyntax Expression, string DestinationType)
         : Instruction(InstructionEffects.Control, null);
     internal sealed record OpenScope(ForSyntax? Loop = null) : Instruction(InstructionEffects.Control, null);
+    internal sealed record Alias(string Name, string Source) : Instruction(InstructionEffects.Control, null);
     internal sealed record Declare(DeclarationSyntax Local, IReadOnlyDictionary<string, ScalarLocation> Locations)
         : Instruction(InstructionEffects.Control | InstructionEffects.Write, null);
     internal sealed record Jump(BlockLabel Target) : Instruction(InstructionEffects.Control, null);
     internal sealed record Branch(ScalarValue Left, Relation Test, ScalarValue Right, bool When, BlockLabel Target)
         : Instruction(InstructionEffects.Control, null, Left, Right);
+
+    // Each incoming edge supplies one value. The join is the single definition
+    // seen by the continuation, regardless of which edge reached it.
+    internal sealed record Supply(ScalarValue Input, ScalarValue Joined)
+        : Instruction(InstructionEffects.Control, null, Input);
+    internal sealed record Join(ScalarValue Value) : Instruction(InstructionEffects.Control, Value);
 
     internal sealed record Enter(FunctionCall Site, FunctionSyntax Function, bool Statement)
         : Instruction(InstructionEffects.Control, null);
@@ -54,10 +61,21 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record Write(ScalarLocation Destination, ScalarValue Value, LValue? Target = null)
         : Instruction(InstructionEffects.Write, null, Value);
 
+    internal sealed record Element(ScalarLocation First, string? Aggregate, ScalarValue Index);
+
+    internal sealed record LoadElement(Element Source, ScalarValue Value)
+        : Instruction(InstructionEffects.Read, Value, Source.Index);
+
+    internal sealed record StoreElement(Element Destination, ScalarValue Value, LValue Target)
+        : Instruction(InstructionEffects.Write, null, Destination.Index, Value);
+
     internal sealed record Convert(ScalarValue Value, ScalarValue To)
         : Instruction(InstructionEffects.None, To, Value);
 
     internal sealed record Binary(string Operator, ScalarValue Left, ScalarValue Right, ScalarValue To)
+        : Instruction(InstructionEffects.None, To, Left, Right);
+
+    internal sealed record Arithmetic(string Operator, ScalarValue Left, ScalarValue Right, ScalarValue To)
         : Instruction(InstructionEffects.None, To, Left, Right);
 
     // Assume all effects until a call has a narrower contract. The linker decides whether

@@ -73,6 +73,15 @@ internal sealed class FunctionOptimization
                             replacements.Add(cast.To, Convert(source, cast.To));
                         }
                         break;
+                    case Instruction.Arithmetic arithmetic:
+                        var first = Resolve(arithmetic.Left);
+                        var second = Resolve(arithmetic.Right);
+                        if (arithmetic.Operator == "*" && first.Constant.HasValue)
+                        {
+                            (first, second) = (second, first);
+                        }
+                        result.Add(new Instruction.Arithmetic(arithmetic.Operator, first, second, arithmetic.To));
+                        break;
                     case Instruction.Binary binary:
                         replacements.Add(binary.To, Binary(binary.Operator, Resolve(binary.Left), Resolve(binary.Right), binary.To));
                         break;
@@ -80,11 +89,22 @@ internal sealed class FunctionOptimization
                         result.Add(new Instruction.Primitive(call.Site, call.Value, call.Arguments.Select(
                             argument => new Instruction.Operand(argument.Slot, Resolve(argument.Value))).ToArray(), call.References));
                         break;
+                    case Instruction.LoadElement load:
+                        result.Add(new Instruction.LoadElement(
+                            load.Source with { Index = Resolve(load.Source.Index) }, load.Value));
+                        break;
+                    case Instruction.StoreElement store:
+                        result.Add(new Instruction.StoreElement(
+                            store.Destination with { Index = Resolve(store.Destination.Index) }, Resolve(store.Value), store.Target));
+                        break;
                     case Instruction.TableRead table:
                         result.Add(new Instruction.TableRead(table.Table, Resolve(table.Index), table.Value));
                         break;
+                    case Instruction.Supply edge:
+                        result.Add(new Instruction.Supply(Resolve(edge.Input), edge.Joined));
+                        break;
                     case Instruction.Branch branch:
-                        result.Add(new Instruction.Branch(Resolve(branch.Left), branch.Test, Resolve(branch.Right), branch.When, branch.Target));
+                        result.Add(Compare(branch));
                         break;
                     default:
                         result.Add(instruction);
@@ -110,6 +130,20 @@ internal sealed class FunctionOptimization
     }
 
     private readonly HashSet<int> removed = [];
+
+    private Instruction.Branch Compare(Instruction.Branch branch)
+    {
+        var left = Resolve(branch.Left);
+        var right = Resolve(branch.Right);
+        // k < x is the complement of x < k + 1 in the same integer domain.
+        // Keep the original direction at the maximum and for mixed signs.
+        if (branch.Test == Relation.Less && left.Constant is { } bits && right.Constant is null &&
+            left.Signed == right.Signed && bits != (left.Word ? 65535 : 255) >> (left.Signed ? 1 : 0))
+        {
+            return new Instruction.Branch(right, Relation.Less, Constant(left, bits + 1), !branch.When, branch.Target);
+        }
+        return new Instruction.Branch(left, branch.Test, right, branch.When, branch.Target);
+    }
 
     private ScalarValue Resolve(ScalarValue value) => value.Constant is { } number
         ? Constant(value, number)

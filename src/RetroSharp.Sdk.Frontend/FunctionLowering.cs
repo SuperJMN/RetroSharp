@@ -22,16 +22,45 @@ internal sealed partial class FunctionLowering(
     private readonly Stack<Dictionary<string, ScalarLocation>> locals = [];
     private OperandTypes? types;
     private OperandTypes Operands => types ??= new OperandTypes(
-        e => Local(e)?.Type ?? leafType(e), declarations.RequireByteBackedCast, enums.Values);
+        e => Argument(e)?.Type ?? Local(e)?.Type ?? leafType(e), declarations.RequireByteBackedCast, enums.Values);
+
+    private ScalarValue? Argument(ExpressionSyntax expression)
+    {
+        if (expression is IdentifierSyntax id)
+        {
+            foreach (var frame in arguments)
+            {
+                if (frame.TryGetValue(id.Identifier, out var value))
+                {
+                    return value;
+                }
+            }
+        }
+        return null;
+    }
 
     private ScalarLocation? Local(ExpressionSyntax expression)
     {
-        if (expression is not (IdentifierSyntax or MemberAccessSyntax)
-            || expression is MemberAccessSyntax member && LocalStorageAccess.TryFlattenIndexedMember(member, out _, out _))
+        if (expression is not (IdentifierSyntax or MemberAccessSyntax or IndexExpressionSyntax))
         {
             return null;
         }
-        var name = LocalDeclarations.StorageName(expression);
+        return LocalNamed(Element(expression) is { } element && !Operands.TryConstant(element.Index, out _)
+            ? element.First : LocalDeclarations.StorageName(expression));
+    }
+
+    private static (string First, ExpressionSyntax Index, string? Aggregate)? Element(ExpressionSyntax expression) =>
+        expression switch
+        {
+            IndexExpressionSyntax index =>
+                (LocalDeclarations.IndexedElementName(LocalDeclarations.StorageName(index.Base), 0), index.Index, null),
+            MemberAccessSyntax member when LocalStorageAccess.TryFlattenIndexedMember(member, out var index, out var field) =>
+                (LocalDeclarations.IndexedMemberName(LocalDeclarations.StorageName(index.Base), 0, field), index.Index, LocalDeclarations.StorageName(index.Base)),
+            _ => null,
+        };
+
+    private ScalarLocation? LocalNamed(string name)
+    {
         foreach (var frame in locals)
         {
             if (frame.TryGetValue(name, out var location))
@@ -44,6 +73,10 @@ internal sealed partial class FunctionLowering(
 
     private ScalarLocation? Storage(ExpressionSyntax expression)
     {
+        if (Element(expression) is { } element && !Operands.TryConstant(element.Index, out _))
+        {
+            return null;
+        }
         if (Local(expression) is { } location)
         {
             return location;
@@ -85,7 +118,7 @@ internal sealed partial class FunctionLowering(
             }
             if (function.IsExtern)
             {
-                return function.Type == "void" && Primitive(call, function, null);
+                return function.Type == "void" ? Primitive(call, function, null) : Value(call, function.Type) is not null;
             }
             if (shared.Of(function, call) is { } body)
             {
@@ -93,7 +126,7 @@ internal sealed partial class FunctionLowering(
             }
             if (function.Type != "void")
             {
-                return false;
+                return Value(call, function.Type) is not null;
             }
             code.Add(new Instruction.Enter(call, function, true));
             var enclosingExit = exit;
@@ -108,23 +141,52 @@ internal sealed partial class FunctionLowering(
             return true;
         }
 
-        if (expression is not AssignmentSyntax assignment ||
-            Storage(assignment.Left.Reading()) is not { } target)
+        if (expression is not AssignmentSyntax assignment)
+        {
+            return false;
+        }
+        var left = assignment.Left.Reading();
+        var element = Indexed(left);
+        var target = element?.First ?? Storage(left);
+        if (target is null)
         {
             return false;
         }
 
+        // Capture the index before the right side. A compound assignment reads
+        // through that index once and writes through it even if a call changed it.
         var type = target.Type;
         ValidateNarrowing(assignment.Right, type);
-
-        var source = assignment.LongForm() ?? assignment.Right;
-        if (Value(source, type) is not { } value)
+        var value = assignment.LongForm() is { } binary
+            ? Binary(binary, type, element is null ? null : ReadElement(element))
+            : Value(assignment.Right, type);
+        if (value is null)
         {
             return false;
         }
 
-        code.Add(new Instruction.Write(target, value, assignment.Left));
+        code.Add(element is null
+            ? new Instruction.Write(target, value, assignment.Left)
+            : new Instruction.StoreElement(element, value, assignment.Left));
         return true;
+    }
+
+    private Instruction.Element? Indexed(ExpressionSyntax expression)
+    {
+        if (Element(expression) is not { } element || Operands.TryConstant(element.Index, out _))
+        {
+            return null;
+        }
+        var first = LocalNamed(element.First) ?? Location(element.First);
+        return Value(element.Index, "u8") is { } index
+            ? new Instruction.Element(first, element.Aggregate, index) : null;
+    }
+
+    private ScalarValue ReadElement(Instruction.Element source)
+    {
+        var result = new ScalarValue(source.First.Type);
+        code.Add(new Instruction.LoadElement(source, result));
+        return result;
     }
 
     private bool Primitive(FunctionCall call, FunctionSyntax function, ScalarValue? result)
@@ -148,7 +210,11 @@ internal sealed partial class FunctionLowering(
             var kind = kinds[slot];
             if (kind == OperandKind.Storage)
             {
-                paths.Add(LocalDeclarations.StorageName(expression is RefArgumentSyntax byRef ? byRef.Target : expression));
+                var target = expression is RefArgumentSyntax byRef ? byRef.Target : expression;
+                // A runtime index cannot identify fixed storage. Keep the owner live
+                // and let the target report the operand error at the original call.
+                paths.Add(Element(target) is { } element && !Operands.TryConstant(element.Index, out _)
+                    ? element.First : LocalDeclarations.StorageName(target));
             }
             else if (parameter.IsRef)
             {
@@ -215,7 +281,8 @@ internal sealed partial class FunctionLowering(
             {
                 foreach (var (name, location) in scope)
                 {
-                    if (name == path || name.StartsWith(path + ".", StringComparison.Ordinal))
+                    if (name == path || name.StartsWith(path + ".", StringComparison.Ordinal) ||
+                        name.StartsWith(path + "[", StringComparison.Ordinal))
                     {
                         references.Add(location);
                     }
@@ -281,6 +348,12 @@ internal sealed partial class FunctionLowering(
         {
             case ConditionalExpressionSyntax { Selects: { } takeTrue } selection:
                 return Value(takeTrue ? selection.WhenTrue : selection.WhenFalse, type);
+            case ConditionalExpressionSyntax selection:
+                return Select(selection.Condition, selection.WhenTrue, selection.WhenFalse, type);
+            case UnaryExpressionSyntax { OperatorSymbol: "!" }:
+            case BinaryExpressionSyntax boolean when boolean.Operator.Symbol is "&&" or "||" ||
+                LanguageFrontend.IsComparisonOperator(boolean.Operator.Symbol):
+                return Select(expression, new ConstantSyntax("1"), new ConstantSyntax("0"), type);
             case BoundArgumentsExpressionSyntax bound:
                 return Captured(bound.Bindings, bound.Expression, type);
             case TransientCaptureExpressionSyntax transient:
@@ -289,15 +362,8 @@ internal sealed partial class FunctionLowering(
                 return Convert(Value(cast.Expression, cast.Type), type);
             case CastSyntax:
                 return null;
-            case IdentifierSyntax id:
-                foreach (var frame in arguments)
-                {
-                    if (frame.TryGetValue(id.Identifier, out var argument))
-                    {
-                        return Convert(argument, type);
-                    }
-                }
-                break;
+            case IdentifierSyntax id when Argument(id) is { } argument:
+                return Convert(argument, type);
             case FunctionCall call when tableLabel(call.Name) is { } table:
                 if (!functions.TryGetValue(call.Name, out var lookup) || call.Parameters.Count() != 1)
                 {
@@ -324,19 +390,54 @@ internal sealed partial class FunctionLowering(
                 var expanded = Value(LanguageFrontend.ExpandValueHelper(function, call, functions, spell), function.Type);
                 code.Add(new Instruction.Leave());
                 return Convert(expanded, type);
-            case BinaryExpressionSyntax binary when binary.Operator.Symbol is "+" or "-" or "&" or "|" or "^":
-                if (Value(binary.Left, type) is { } left && Value(binary.Right, type) is { } right)
-                {
-                    var value = new ScalarValue(type);
-                    code.Add(new Instruction.Binary(binary.Operator.Symbol, left, right, value));
-                    return value;
-                }
-                return null;
+            case BinaryExpressionSyntax binary:
+                return Binary(binary, type);
         }
 
+        if (Indexed(expression) is { } elementLocation)
+        {
+            return Convert(ReadElement(elementLocation), type);
+        }
         return Storage(expression) is { } location
             ? Convert(Read(location), type)
             : null;
+    }
+
+    private ScalarValue? Binary(BinaryExpressionSyntax binary, string type, ScalarValue? loaded = null)
+    {
+        if (binary.Operator.Symbol is "*" or "/" or "%" or "<<" or ">>")
+        {
+            return Arithmetic(binary, type, loaded);
+        }
+        if (binary.Operator.Symbol is "+" or "-" or "&" or "|" or "^" &&
+            (loaded ?? Value(binary.Left, type)) is { } left && Value(binary.Right, type) is { } right)
+        {
+            var value = new ScalarValue(type);
+            code.Add(new Instruction.Binary(binary.Operator.Symbol, left, right, value));
+            return value;
+        }
+        return null;
+    }
+
+    private ScalarValue? Arithmetic(BinaryExpressionSyntax binary, string type, ScalarValue? loaded)
+    {
+        var op = binary.Operator.Symbol;
+        var word = Operands.ComputesAtWord(binary, binary.Left, IsWordBackedType(type));
+        var signed = op switch
+        {
+            ">>" => Operands.IsArithmeticShift(binary),
+            "/" or "%" => Operands.IsSignedArithmetic(binary.Left) || Operands.IsSignedArithmetic(binary.Right),
+            _ => false,
+        };
+        var width = word ? signed ? "i16" : "u16" : signed ? "i8" : "u8";
+        var left = loaded is null ? Value(binary.Left, width) : Convert(loaded, width);
+        if (left is null || Value(binary.Right, width) is not { } right)
+        {
+            return null;
+        }
+        var result = new ScalarValue(width);
+        code.Add(new Instruction.Arithmetic(op, left, right, result));
+        return Convert(result, type);
     }
 
     private ScalarValue? Convert(ScalarValue? source, string type)

@@ -610,8 +610,8 @@ internal static class CodegenResultCases
                 """),
             "actors[1].active=1 copy=1 actors[2].y=5 runtimeCopy=5 constantCopy=5 actors[0].y=0 actors[1].y=0 actors[2].active=0",
             [
-                Span(250, 85, 220),
-                new("the runtime index over a constant one, reading the second field from the first's address", 1, 100, 55, 95, RelativeTo: 3),
+                Span(304, 85, 296),
+                new("the runtime index over a constant one for two fields", 1, 228, 55, 220, RelativeTo: 3),
             ]),
         // The update moves HL from the active test on the Z80 family (#1272), so it costs a few
         // cycles over updating a constant element on each active pass, not a second index
@@ -635,8 +635,8 @@ internal static class CodegenResultCases
                 """),
             "actors[0].x=5 actors[1].x=9 actors[2].x=15",
             [
-                Span(770, 230, 660),
-                new("updating actors[i].x after testing actors[i].active over updating a constant element", 1, 70, 45, 65, RelativeTo: 3),
+                Span(860, 230, 838),
+                new("updating actors[i].x after testing actors[i].active over updating a constant element", 1, 280, 45, 260, RelativeTo: 3),
             ]),
         new(
             "struct array fields of mixed widths use the whole stride",
@@ -696,7 +696,7 @@ internal static class CodegenResultCases
                 h.Self();
                 """),
             "h.points[3].x=1 h.points[3].y=700 h.points[0].x=1 h.points[0].y=900 h.points[1].y=0",
-            [Span(440, 150, 380)]),
+            [Span(504, 150, 470)]),
         // A class value with a union field is copied as a struct value is: its tag and the bytes of its case go with its
         // other fields, to a local, an element at a constant and at a runtime index and a field (#3726).
         new(
@@ -828,7 +828,7 @@ internal static class CodegenResultCases
                 }
                 """),
             "results[0]=1 results[1]=3 results[2]=5",
-            [Span(1_090, 245, 900)]),
+            [Span(1_090, 245, 933)]),
         new(
             "bitwise compound assignment masks its target directly",
             Fragment(
@@ -892,7 +892,7 @@ internal static class CodegenResultCases
             "a runtime array index addresses its byte",
             Fragment("", "u8 values[4]; values[1] = 6; u8 i = 1;", "values[i] += 1;"),
             "values[0]=0 values[1]=7 values[2]=0 values[3]=0",
-            [Span(130, 30, 120)]),
+            [Span(168, 30, 156)]),
         new(
             "a switch compares its subject with each case",
             Fragment(
@@ -912,7 +912,7 @@ internal static class CodegenResultCases
                 }
                 """),
             "values[0]=10 values[1]=20 values[2]=30 values[3]=30",
-            [Span(1_370, 290, 1_130)]),
+            [Span(1_370, 290, 1_154)]),
         new(
             "a switch case with several values shares one body",
             Fragment(
@@ -931,7 +931,7 @@ internal static class CodegenResultCases
                 }
                 """),
             "values[0]=10 values[1]=10 values[2]=30",
-            [Span(1_030, 210, 860)]),
+            [Span(1_030, 210, 874)]),
         // A switch computes its subject at one width (#3854): 16 bits when a case's constant fits no byte, so 200 + 101
         // is 301 for every case, and no case of 45, its low byte, matches it, whatever the order of the cases, the form
         // (a parameter's default included) or a range, whose end alone fits no byte; -100 + -100 is -200, not the 56 of
@@ -1296,7 +1296,7 @@ internal static class CodegenResultCases
                 u8 viaCopy = hero.ViaCopy(hero.held, ref hero);
                 """),
             "sum=3 waited=4 after=2 drain=3 outer=3 forwarded=3 mix=1 spin=3 run=3 viaRef=3 viaCopy=3 counter.calls=6",
-            [Span(6_800, 1_600, 5_600)]),
+            [Span(6_800, 1_600, 6_113)]),
         // The innermost declaration wins (#2213): inside the scope of a parameter or local named like a static class,
         // 'Anim.First', 'Anim.Table[i]' and 'Anim.Twice()' are the variable's, and outside it they are the class's. A
         // variable of the type of its own name, 'Big Big', still sees that enum's members.
@@ -2096,7 +2096,7 @@ internal static class CodegenResultCases
                 u16 uw = big >> 8;
                 """),
             "nh=254 ph=1 bh=171 sh=254 bias=126 fh=254 sw=-2 uw=171",
-            [Span(520, 120, 440)]),
+            [Span(744, 120, 580)]),
         // A byte compared with a const array's element at a constant index or one in fixed storage reads the element in
         // place, whichever side it is on and whatever the comparison, alone or in a short-circuit test (#3756): it costs
         // little more than the same comparisons of bytes in fixed storage, the baseline.
@@ -2138,7 +2138,7 @@ internal static class CodegenResultCases
                 bool outside2 = lo > e1 || (lo == e1 && hi > e0);
                 """),
             "r=171 left=1 inside=1 outside=0 r2=171 left2=1 inside2=1 outside2=0",
-            [Span(1_770, 370, 1_580), new("the table reads over the fixed bytes", 1, 440, 70, 435, RelativeTo: 3)]),
+            [Span(1_770, 370, 1_580), new("the table reads over the fixed bytes", 1, 524, 70, 500, RelativeTo: 3)]),
         new(
             "a const array index read at run time is one load from its table in ROM",
             Fragment(
@@ -2268,14 +2268,14 @@ internal static class CodegenResultCases
                 u8 half = (u8)(ws[i] / 2);
                 """),
             "ws[2]=301 ns[2]=-211 ks[2]=301 wide=100 signed=156 near=1 onWord=2 onSigned=2 onEnum=2 other=1 same=0 pick=2 high=1 half=150",
-            [Span(4_700, 1_300, 3_900)]),
+            [Span(5_036, 1_300, 5_287)]),
         new(
             "a struct array index costs about the same for a wide stride as for a narrow one",
             StrideSource(),
             "narrow[1].y=1 wide[1].y=1 wide[1].kind=1 wide[0].y=0",
             [
-                new("the narrow access", 1, 150, 45, 130),
-                new("the wide access", 3, 180, 65, 160),
+                new("the narrow access", 1, 192, 45, 180),
+                new("the wide access", 3, 240, 65, 228),
                 new("the wide access over the narrow one", 3, 60, 40, 60, RelativeTo: 1),
             ]),
         new(

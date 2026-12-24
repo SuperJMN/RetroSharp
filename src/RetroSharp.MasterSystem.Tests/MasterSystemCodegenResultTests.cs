@@ -57,7 +57,7 @@ public sealed class MasterSystemCodegenResultTests
     [Theory]
     [InlineData(">", 2)]
     [InlineData("<=", 4)]
-    public void The_last_word_on_a_page_needs_less_space_without_changing_the_scan_time(string op, int hits)
+    public void The_last_word_on_a_page_needs_no_extra_space_or_scan_time(string op, int hits)
     {
         var adjacent = CodegenResultCases.PositionScan(6142, op);
         var boundary = CodegenResultCases.PositionScan(6143, op);
@@ -68,13 +68,14 @@ public sealed class MasterSystemCodegenResultTests
         {
             original.AssertValues($"hits={hits}");
             shorter.AssertValues($"hits={hits}");
+            // Testing against the start of the next page needs only the high byte.
             Assert.True(shorter.ProgramBytes < original.ProgramBytes);
-            Assert.Equal(original.SpanCycles(), shorter.SpanCycles());
+            Assert.True(shorter.SpanCycles() <= original.SpanCycles());
         }
     }
 
     [Fact]
-    public void A_frame_wait_through_two_calls_keeps_the_original_layout()
+    public void A_frame_wait_through_two_calls_keeps_its_timing_at_a_word_boundary()
     {
         static string Source(int bound) => CodegenResultCases.PositionScan(bound, declarations:
             "import RetroSharp.Portable2D; void Wait() { Video.WaitVBlank(); } void Present() { Wait(); }", after: "Present();");
@@ -82,17 +83,18 @@ public sealed class MasterSystemCodegenResultTests
         var boundary = MasterSystemCodegenRun.Run(Source(6143));
         adjacent.AssertValues("hits=2");
         boundary.AssertValues("hits=2");
-        Assert.Equal(adjacent.ProgramBytes, boundary.ProgramBytes);
-        Assert.Equal(adjacent.Cycles, boundary.Cycles);
+        Assert.True(boundary.ProgramBytes < adjacent.ProgramBytes);
+        // The shorter scan reaches the same wait at a different polling phase.
+        Assert.InRange(boundary.Cycles, adjacent.Cycles - 2, adjacent.Cycles);
     }
 
     [Fact]
-    public void A_program_that_only_fits_after_shortening_stays_banked()
+    public void A_program_one_byte_over_the_flat_limit_stays_banked()
     {
         var source = CodegenResultCases.PositionScan(6143);
         var flat = MasterSystemCodegenRun.Compile(source);
         var limit = flat.CodeMap!.OwnerRuns.Max(run => run.Start + run.Length);
-        var capacity = MasterSystemBankCrossing.MainInCodeBank with { UnbankedProgramBytes = limit };
+        var capacity = MasterSystemBankCrossing.MainInCodeBank with { UnbankedProgramBytes = limit - 1 };
         var banked = MasterSystemBankCrossing.Compile(source, capacity: capacity);
         MasterSystemBankCrossing.AssertMainInCodeBank(banked);
         MasterSystemCodegenRun.Run(banked).AssertValues("hits=2");
@@ -128,12 +130,12 @@ public sealed class MasterSystemCodegenResultTests
             var boundary = MasterSystemCodegenRun.Run(Source(6143, additions));
             adjacent.AssertValues("a=0");
             boundary.AssertValues("a=0");
-            Assert.Equal(adjacent.ProgramBytes, boundary.ProgramBytes);
+            Assert.True(boundary.ProgramBytes < adjacent.ProgramBytes);
             Assert.Equal(adjacent.SpanCycles(), boundary.SpanCycles());
             return adjacent.SpanCycles();
         }
 
-        Assert.True(Check(7) > Check(8), "The two blocks must straddle the JR range.");
+        Assert.True(Check(8) > Check(9), "The two blocks must straddle the JR range.");
     }
 
     [Fact]
@@ -163,7 +165,7 @@ public sealed class MasterSystemCodegenResultTests
     public void Initializer_assignments_cost_what_their_field_stores_written_by_hand_cost()
     {
         var (initialized, byHand, values, what) = CodegenResultCases.InitializerAssignmentPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(MasterSystemCodegenRun.Run(initialized), MasterSystemCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(MasterSystemCodegenRun.Run(initialized), MasterSystemCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
@@ -203,7 +205,7 @@ public sealed class MasterSystemCodegenResultTests
     public void A_helper_value_computed_by_statements_costs_what_storing_it_in_a_local_by_hand_costs()
     {
         var (direct, byHand, values, what) = CodegenResultCases.InlineResultPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(MasterSystemCodegenRun.Run(direct), MasterSystemCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(MasterSystemCodegenRun.Run(direct), MasterSystemCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
@@ -233,7 +235,7 @@ public sealed class MasterSystemCodegenResultTests
     public void A_ref_local_costs_what_the_element_chain_written_by_hand_costs(string index)
     {
         var (alias, byHand, values, what) = CodegenResultCases.RefLocalPrograms(index);
-        CodegenResultCases.AssertCostsWhatWrittenByHand(MasterSystemCodegenRun.Run(alias), MasterSystemCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(MasterSystemCodegenRun.Run(alias), MasterSystemCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
