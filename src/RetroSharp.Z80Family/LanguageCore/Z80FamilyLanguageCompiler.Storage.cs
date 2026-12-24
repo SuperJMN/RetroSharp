@@ -223,8 +223,32 @@ internal sealed partial class Z80FamilyLanguageCompiler
         return false;
     }
 
+    // The entry point lays out all its fixed storage before any spill. Keep the
+    // layout's exact sequence of clears at the declaration, including unions.
+    private List<int[]>? aggregateClears;
+
+    private List<int[]> ReserveAggregate(DeclarationSyntax local)
+    {
+        var clears = new List<int[]>();
+        aggregateClears = clears;
+        try
+        {
+            declarations.Emit(local);
+            return clears;
+        }
+        finally
+        {
+            aggregateClears = null;
+        }
+    }
+
     void ILocalDeclarationPort.EmitZeroToStorage(int address, string type)
     {
+        if (aggregateClears is not null)
+        {
+            aggregateClears.Add(IsWordBackedType(type) ? [address, address + 1] : [address]);
+            return;
+        }
         var storageAddress = EmitAddress(address);
         builder.LoadAImmediate(0);
         builder.StoreA(storageAddress);
@@ -236,6 +260,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     void ILocalDeclarationPort.EmitZeroBytes(IReadOnlyList<int> addresses)
     {
+        if (aggregateClears is not null)
+        {
+            aggregateClears.Add(addresses.ToArray());
+            return;
+        }
         builder.LoadAImmediate(0);
         foreach (var address in addresses)
         {

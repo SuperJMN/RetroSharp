@@ -36,8 +36,8 @@ public abstract class InPlaceOperandTests
         var direct = Target.Build(Program(expression));
         var expected = Target.Run(manual);
         var actual = Target.Run(direct);
-        expected.RunUntil("frames", 3);
-        actual.RunUntil("frames", 3);
+        expected.RunUntil("frames", 8);
+        actual.RunUntil("frames", 8);
         Assert.Equal(expected.Unsigned("hits"), actual.Unsigned("hits"));
         Assert.Equal(expected.Unsigned("cameraX"), actual.Unsigned("cameraX"));
         Assert.Equal(expected.Unsigned("cameraY"), actual.Unsigned("cameraY"));

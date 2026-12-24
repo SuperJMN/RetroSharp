@@ -802,6 +802,26 @@ public abstract class SaveTests
         run.AssertValues("seen=23 other=23");
     }
 
+    protected void CheckFullFirstRegion()
+    {
+        var source = $$"""
+            {{RawWork}}
+            void Main()
+            {
+                u16 at = 300;
+                u8 from = 31;
+                u8 observed = 0;
+                u8 done = 0;
+                {{string.Join("\n", Enumerable.Range(0, 256).Select(i => $"u8 c{i} = {i};"))}}
+                ram_write(at, from);
+                observed = ram_read(at);
+                done = 1;
+                while (true) { }
+            }
+            """;
+        Target.RunToDone(source).AssertValues("observed=31");
+    }
+
     protected void CheckNamedArguments()
     {
         var run = Target.RunToDone($$"""

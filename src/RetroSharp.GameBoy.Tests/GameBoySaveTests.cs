@@ -15,6 +15,9 @@ public sealed class GameBoySaveTests : SaveTests
     [Fact]
     public void Named_arguments_run_in_written_order_and_reach_the_declared_slots() => CheckNamedArguments();
 
+    [Fact]
+    public void Argument_slots_fit_with_the_program_scalars_when_the_first_region_is_full() => CheckFullFirstRegion();
+
     private const string SavingGame = $$"""
         import RetroSharp.Portable2D;
 

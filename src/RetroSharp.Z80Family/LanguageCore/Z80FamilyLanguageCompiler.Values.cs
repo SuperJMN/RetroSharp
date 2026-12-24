@@ -33,6 +33,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         builder.ElementAddresses.Forget();
         var addresses = new Dictionary<ScalarLocation, int>();
+        var clears = new Dictionary<Instruction.Declare, List<int[]>>();
         if (!scopes.IsInsideScope)
         {
             // Reserve the entry point's fixed names in declaration order before
@@ -48,9 +49,15 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     case Instruction.Leave:
                         --depth;
                         break;
-                    case Instruction.Declare declaration when depth == 0 &&
-                        declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar):
-                        addresses.Add(scalar, declarations.ReserveScalar(declaration.Local));
+                    case Instruction.Declare declaration when depth == 0:
+                        if (declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar))
+                        {
+                            addresses.Add(scalar, declarations.ReserveScalar(declaration.Local));
+                        }
+                        else
+                        {
+                            clears.Add(declaration, ReserveAggregate(declaration.Local));
+                        }
                         break;
                 }
             }
@@ -243,7 +250,17 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
                 // A fixed aggregate has no initializer expression. The layout owner binds
                 // its fields and clears each physical byte once, even for overlapping fields.
-                declarations.Emit(local);
+                if (clears.TryGetValue(declaration, out var batches))
+                {
+                    foreach (var batch in batches)
+                    {
+                        ((ILocalDeclarationPort)this).EmitZeroBytes(batch);
+                    }
+                }
+                else
+                {
+                    declarations.Emit(local);
+                }
                 foreach (var (name, location) in declaration.Locations)
                 {
                     addresses.Add(location, RawVariableAddress(name));
@@ -634,7 +651,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 slot = spills.Count;
                 var name = scopes.DeclareScopedVariableName($"$spill{slot}");
                 var address = DeclareVariable(name, result.Word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
-                    StoragePlacement.Temporary, pinned: false);
+                    scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
                 storageRecorder.Record(result.Word ? 2 : 1, address, "expression value",
                     "needed at or across a call, or out of registers", span);
                 spills.Add((result.Word, address, until));
