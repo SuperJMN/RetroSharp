@@ -276,11 +276,11 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
                 return true;
             case TargetIntrinsicOperation.UploadTiles:
                 var (table, offset) = BankReadWork.ResolveCall(function, call, program.TargetIntrinsics, resourceDeclarations, program.GeneratedRomTables);
-                Core.EmitWordOperandToDe(offset);
+                Core.LoadWordArgument(offset);
                 TileUploads.EmitRequest(table);
                 return true;
             case TargetIntrinsicOperation.HoldTileUploads:
-                Core.EmitExpressionToA(call.Parameters.Single());
+                Core.LoadByteArgument(call.Parameters.Single());
                 TileUploads.EmitHold();
                 return true;
             case TargetIntrinsicOperation.WritePalette:

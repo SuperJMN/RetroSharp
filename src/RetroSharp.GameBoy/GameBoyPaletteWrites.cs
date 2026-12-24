@@ -29,9 +29,9 @@ internal static class GameBoyPaletteWrites
         }
 
         var args = call.Parameters.ToArray();
-        core.EmitExpressionToA(args[0]);
+        core.LoadByteArgument(args[0]);
         core.PushTemporaryAf();
-        core.EmitExpressionToA(args[1]);
+        core.LoadByteArgument(args[1]);
         builder.LoadBFromA();
         core.PopTemporaryAf();
         builder.JumpAbsolute(0xCD, RoutineLabel); // CALL
@@ -49,7 +49,7 @@ internal static class GameBoyPaletteWrites
         var first = boundary.PublishesPalette ? Writes.Shadow : (ushort)(0xFF00 + FirstRegister);
         var read = builder.CreateLabel("palette_read");
         var done = builder.CreateLabel("palette_read_done");
-        core.EmitExpressionToA(call.Parameters.Single());
+        core.LoadByteArgument(call.Parameters.Single());
         builder.AndImmediate(Writes.Registers);
         builder.CompareImmediate(Writes.Registers);
         builder.JumpRelative(0x20, read); // JR NZ

@@ -14,7 +14,7 @@ public sealed class SdkPluginWordResultTests
     {
         var build = RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithReport(
             Portable2DFrontend.Instance, Source, sdkPluginRegistry: Registry());
-        GameBoyCodegenRun.Run(build).AssertValues("above=257 minusOne=-1");
+        GameBoyCodegenRun.Run(build).AssertValues("above=4660 minusOne=-1");
     }
 
     [Fact]
@@ -35,12 +35,12 @@ public sealed class SdkPluginWordResultTests
         const string pluginId = "Test.Results";
         var operations = new[]
         {
-            new SdkPluginOperationDescriptor("Test.Results.Word257", SdkPluginReturnKind.I16, 0, SdkPluginOperationCallKind.Value, [], []),
+            new SdkPluginOperationDescriptor("Test.Results.Word1234", SdkPluginReturnKind.I16, 0, SdkPluginOperationCallKind.Value, [], []),
             new SdkPluginOperationDescriptor("Test.Results.WordFfff", SdkPluginReturnKind.I16, 0, SdkPluginOperationCallKind.Value, [], []),
         };
         var hooks = new[]
         {
-            SdkPluginTargetLoweringDescriptor.Integer("gb", "Test.Results.Word257", context => { completeWordInvoked?.Invoke(); context.Result.EmitWord(0x0101); }, []),
+            SdkPluginTargetLoweringDescriptor.Integer("gb", "Test.Results.Word1234", context => { completeWordInvoked?.Invoke(); context.Result.EmitWord(0x1234); }, []),
             SdkPluginTargetLoweringDescriptor.Integer("gb", "Test.Results.WordFfff", context => context.Result.EmitWord(0xffff), []),
         };
         return new SdkPluginRegistry([new SdkPluginDescriptor(
@@ -49,10 +49,10 @@ public sealed class SdkPluginWordResultTests
     }
 
     private const string Source = """
-        [intrinsic("Test.Results.Word257")] extern i16 word_257();
+        [intrinsic("Test.Results.Word1234")] extern i16 word_1234();
         [intrinsic("Test.Results.WordFfff")] extern i16 word_ffff();
         void Main() {
-            i16 above = word_257();
+            i16 above = word_1234();
             i16 minusOne = word_ffff();
             u8 done = 1;
             while (true) { }

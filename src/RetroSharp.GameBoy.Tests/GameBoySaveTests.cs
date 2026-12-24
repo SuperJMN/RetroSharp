@@ -12,6 +12,9 @@ public sealed class GameBoySaveTests : SaveTests
 {
     internal override ITargetUnderTest Target => GameBoyUnderTest.Instance;
 
+    [Fact]
+    public void Named_arguments_run_in_written_order_and_reach_the_declared_slots() => CheckNamedArguments();
+
     private const string SavingGame = $$"""
         import RetroSharp.Portable2D;
 

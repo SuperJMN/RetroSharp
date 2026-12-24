@@ -19,6 +19,9 @@ public abstract class MasterSystemFamilySaveTests : SaveTests
 
     internal override ITargetUnderTest Target => Profile.IsGameGear ? MasterSystemUnderTest.GameGear : MasterSystemUnderTest.MasterSystem;
 
+    [Fact]
+    public void Named_arguments_run_in_written_order_and_reach_the_declared_slots() => CheckNamedArguments();
+
     private const string SavingGame = $$"""
         import RetroSharp.Portable2D;
 

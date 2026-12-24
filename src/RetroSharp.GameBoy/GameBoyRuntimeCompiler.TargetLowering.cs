@@ -139,7 +139,7 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
                 GameBoyBankRead.EmitCall(builder, core, program, romLayout, function, call, upload: true);
                 return true;
             case TargetIntrinsicOperation.HoldTileUploads:
-                core.EmitExpressionToA(call.Parameters.Single());
+                core.LoadByteArgument(call.Parameters.Single());
                 builder.StoreA(GameBoyRuntimeMemoryLayout.TileUploads.Held);
                 return true;
             case TargetIntrinsicOperation.SetScroll:

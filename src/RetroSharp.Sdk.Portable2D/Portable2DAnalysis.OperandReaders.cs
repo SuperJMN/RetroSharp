@@ -352,6 +352,8 @@ public static partial class Portable2DAnalysis
     {
         switch (expression)
         {
+            case EvaluatedArgument operand:
+                return new SdkByteExpression.Variable(operand.Location);
             case ConstantSyntax:
                 return new SdkByteExpression.Constant(SdkCallReader.ConstRange(expression, 0, 255, context));
             case IdentifierSyntax { Identifier: "true" }:
@@ -379,6 +381,7 @@ public static partial class Portable2DAnalysis
     private static SdkWordExpression ReadScreenSpriteCoordinate(ExpressionSyntax expression, string context) =>
         expression switch
         {
+            EvaluatedArgument argument => argument.Word,
             ConstantSyntax => new SdkWordExpression.Constant(SdkCallReader.ConstRange(expression, short.MinValue, short.MaxValue, context)),
             CastSyntax { Type: "u8" or "i8" } cast => ApplyByteCast(
                 cast.Type,
@@ -409,6 +412,8 @@ public static partial class Portable2DAnalysis
     {
         switch (expression)
         {
+            case EvaluatedArgument operand:
+                return operand.Word;
             case ConstantSyntax:
                 return new SdkWordExpression.Constant(SdkCallReader.ConstRange(expression, short.MinValue, short.MaxValue, context));
             case IdentifierSyntax { Identifier: "true" }:

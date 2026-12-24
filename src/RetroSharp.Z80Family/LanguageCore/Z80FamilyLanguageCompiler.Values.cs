@@ -8,11 +8,24 @@ internal sealed partial class Z80FamilyLanguageCompiler
 {
     private int dynamicDepth;
 
+    private OperandKind[] ClassifyOperands(FunctionSyntax function)
+    {
+        var kinds = new OperandKind[function.Parameters.Count];
+        var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
+        foreach (var operand in descriptor.CompileTimeOperands)
+        {
+            kinds[operand.Slot] = operand.Role == TargetIntrinsicOperandRole.Storage
+                ? OperandKind.Storage : OperandKind.Constant;
+        }
+        return kinds;
+    }
+
     private bool TryCompileValues(BlockSyntax block)
     {
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
             storageAccess, storageRecorder.Spell,
-            name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.IsDeclaration);
+            name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.IsDeclaration,
+            ClassifyOperands);
         if (lowering.Lower(block) is not { } code)
         {
             return false;
@@ -118,14 +131,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                             homes[write.Value] is { Address: null } stored)
                         {
                             var destination = EmitAddress(Address(write.Destination));
-                            if (stored.Low == 5)
-                            {
-                                builder.StoreHlAbsolute(destination);
-                            }
-                            else
-                            {
-                                builder.StoreDeAbsolute(destination);
-                            }
+                            StorePair(stored, destination);
                             break;
                         }
                         Load(write.Value, false);
@@ -283,9 +289,46 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
+        void StorePair(Home pair, ushort destination)
+        {
+            if (pair.Low == 5)
+            {
+                builder.StoreHlAbsolute(destination);
+            }
+            else
+            {
+                builder.StoreDeAbsolute(destination);
+            }
+        }
+
         void EmitPrimitive(Instruction.Primitive primitive)
         {
             var call = primitive.Site;
+            if (primitive.Arguments.Count > 0)
+            {
+                var arguments = call.Parameters.ToArray();
+                foreach (var (slot, argument) in primitive.Arguments)
+                {
+                    var source = arguments[slot];
+                    if (argument.Constant is { } bits)
+                    {
+                        var number = argument.Signed ? argument.Word ? (short)bits : (sbyte)bits : bits;
+                        arguments[slot] = new ConstantSyntax(number.ToString(System.Globalization.CultureInfo.InvariantCulture)).From(source);
+                    }
+                    else
+                    {
+                        var home = homes[argument];
+                        var address = home.Address ?? home.ArgumentSlot ??
+                            throw new InternalCompilerError("A primitive needs fixed storage for its argument.");
+                        if (home.ArgumentSlot.HasValue)
+                        {
+                            StorePair(home, EmitAddress(address));
+                        }
+                        arguments[slot] = new EvaluatedArgument(source, new ArgumentStorage(address, argument.Type), argument.Type).From(source);
+                    }
+                }
+                call = call.WithParameters(arguments).From(call);
+            }
             var value = primitive.Value;
             var emitted = value is null ? targetLowering.TryEmitCall(call)
                 : value.Word ? targetLowering.TryEmitWordValueCall(call) : targetLowering.TryEmitValueCall(call);
@@ -397,16 +440,14 @@ internal sealed partial class Z80FamilyLanguageCompiler
             builder.Label(end);
         }
 
-        // A byte used immediately can stay in A. The second operand is either encoded
-        // in the instruction, already in a register or fetched from a spill through B.
         bool TryComputePair(Instruction.Binary binary)
         {
             if (!binary.To.Word || binary.Operator is not ("+" or "-") ||
-                homes.GetValueOrDefault(binary.Left) != new Home(5) || homes[binary.To] != new Home(5))
+                homes.GetValueOrDefault(binary.Left).Low != 5 || homes[binary.To].Low != 5)
             {
                 return false;
             }
-            if (homes.GetValueOrDefault(binary.Right) == new Home(3))
+            if (homes.GetValueOrDefault(binary.Right).Low == 3)
             {
                 if (binary.Operator == "+")
                 {
@@ -436,6 +477,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
             return true;
         }
 
+        // A byte used immediately can stay in A. The second operand is either encoded
+        // in the instruction, already in a register or fetched from a spill through B.
         void Compute(Instruction.Binary binary, bool high)
         {
             var opcode = binary.Operator switch
@@ -486,7 +529,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     // Register codes of C, DE and HL are identical on both dialects. No register
     // survives a shared call. Its callee must also avoid every live spill in its caller.
-    private readonly record struct Home(int Low, int? Address = null)
+    private readonly record struct Home(int Low, int? Address = null, int? ArgumentSlot = null)
     {
         public static Home Accumulator => new(7);
         public int Register(bool high) => high ? Low - 1 : Low;
@@ -535,7 +578,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
             // A result may take the dying input's registers. Both lanes are consumed
             // low first, and a word only ever occupies an aligned pair.
-            if (until < nextCall[i])
+            // A word consumed at the call can be stored in its argument slot
+            // with a single pair transfer. Do not keep it across an earlier call.
+            var pairArgument = result.Word && until == nextCall[i] && code[until] is Instruction.Primitive;
+            if (until < nextCall[i] || pairArgument)
             {
                 foreach (var low in result.Word ? WordRegisters : ByteRegisters)
                 {
@@ -552,7 +598,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
             }
 
-            if (homes.ContainsKey(result))
+            if (!pairArgument && homes.ContainsKey(result))
             {
                 continue;
             }
@@ -565,12 +611,14 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 var address = DeclareVariable(name, result.Word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
                     StoragePlacement.Temporary, pinned: false);
                 storageRecorder.Record(result.Word ? 2 : 1, address, "expression value",
-                    "live across a call or out of registers", span);
+                    "needed at or across a call, or out of registers", span);
                 spills.Add((result.Word, address, until));
             }
             var spill = spills[slot];
             spills[slot] = (spill.Word, spill.Address, until);
-            homes.Add(result, new Home(0, spill.Address));
+            homes[result] = homes.TryGetValue(result, out var pair)
+                ? pair with { ArgumentSlot = spill.Address }
+                : new Home(0, spill.Address);
         }
         return homes;
     }

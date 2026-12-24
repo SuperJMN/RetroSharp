@@ -26,6 +26,8 @@ internal sealed class BlockLabel(string name)
     public string Name { get; } = name;
 }
 
+internal enum OperandKind { Value, Constant, Storage }
+
 internal enum Relation { Equal, Less }
 
 internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Result, params ScalarValue[] Inputs)
@@ -63,8 +65,13 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     private const InstructionEffects CallEffects = InstructionEffects.Call | InstructionEffects.Bank |
         InstructionEffects.Read | InstructionEffects.Write | InstructionEffects.Hardware | InstructionEffects.Wait;
 
-    internal sealed record Invoke(SharedBody Body, IReadOnlyList<ScalarLocation> References) : Instruction(CallEffects, null);
-    internal sealed record Primitive(FunctionCall Site, ScalarValue? Value) : Instruction(CallEffects, Value);
+    internal abstract record Call(IReadOnlyList<ScalarLocation> References, ScalarValue? Output, params ScalarValue[] ArgumentsRead)
+        : Instruction(CallEffects, Output, ArgumentsRead);
+    internal sealed record Invoke(SharedBody Body, IReadOnlyList<ScalarLocation> References) : Call(References, null);
+    internal sealed record Operand(int Slot, ScalarValue Value);
+    internal sealed record Primitive(FunctionCall Site, ScalarValue? Value, IReadOnlyList<Operand> Arguments,
+        IReadOnlyList<ScalarLocation> References)
+        : Call(References, Value, Arguments.Select(argument => argument.Value).ToArray());
     internal sealed record TableRead(string Table, ScalarValue Index, ScalarValue Value)
         : Instruction(InstructionEffects.Read | InstructionEffects.Bank | InstructionEffects.Call, Value, Index);
 }

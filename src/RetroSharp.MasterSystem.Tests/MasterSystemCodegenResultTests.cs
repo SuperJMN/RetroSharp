@@ -21,6 +21,15 @@ public sealed class MasterSystemCodegenResultTests
         RunOnGameGear(source).AssertValues(expected);
     }
 
+    [Fact]
+    public void The_low_byte_of_a_word_sum_costs_no_extra_space_and_keeps_its_sign_conversions()
+    {
+        var wide = CodegenResultCases.LowLane("u16");
+        var narrow = CodegenResultCases.LowLane("u8");
+        CodegenResultCases.AssertLowLane(MasterSystemCodegenRun.Run(wide), MasterSystemCodegenRun.Run(narrow));
+        CodegenResultCases.AssertLowLane(RunOnGameGear(wide), RunOnGameGear(narrow));
+    }
+
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
     [Theory]

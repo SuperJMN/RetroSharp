@@ -63,9 +63,9 @@ internal sealed class MasterSystemPaletteWrites
         }
 
         var args = call.Parameters.ToArray();
-        core.EmitExpressionToA(args[0]);
+        core.LoadByteArgument(args[0]);
         core.PushTemporaryAf();
-        core.EmitExpressionToA(args[1]);
+        core.LoadByteArgument(args[1]);
         builder.LoadBFromA();
         core.PopTemporaryAf();
         builder.JumpAbsolute(0xCD, RoutineLabel); // CALL
@@ -80,7 +80,7 @@ internal sealed class MasterSystemPaletteWrites
             throw new InternalCompilerError("A Master System vblank_palette_read call was not found before emission.");
         }
 
-        core.EmitExpressionToA(call.Parameters.Single());
+        core.LoadByteArgument(call.Parameters.Single());
         builder.AndImmediate(ColorBytes - 1);
         builder.LoadEFromA();
         builder.Emit(0x16, 0x00); // LD D,0
