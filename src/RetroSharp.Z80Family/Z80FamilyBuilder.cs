@@ -878,9 +878,13 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
         EmitWritingHlKeepingA(0x26, (byte)value);
     }
 
-    public void StoreHlA()
+    public void StoreHlA() => StoreAtHl(0x77);
+    internal void StoreHlE() => StoreAtHl(0x73);
+    internal void StoreHlD() => StoreAtHl(0x72);
+
+    private void StoreAtHl(byte opcode)
     {
-        EmitKeepingHlAndA(0x77);
+        EmitKeepingHlAndA(opcode);
         aRamAddress = null;
         ElementAddresses.OnStoreThroughHl();
     }
@@ -1006,6 +1010,14 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     public void LoadAFromHl()
     {
         EmitKeepingHl(0x7E);
+    }
+
+    // Load the little-endian word at HL before replacing the address.
+    internal void LoadHlFromMemoryAtHl()
+    {
+        LoadAFromHlIncrement();
+        EmitWritingHlKeepingA(0x66); // LD H,(HL)
+        LoadLFromA();
     }
 
     /// <summary>LD E,(HL).</summary>

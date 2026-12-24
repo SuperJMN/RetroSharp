@@ -125,6 +125,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
                             builder.LoadDFromHl();
                             break;
                         }
+                        if (load.Value.Word && homes[load.Value] is { Low: 5, Address: null })
+                        {
+                            builder.LoadHlFromMemoryAtHl();
+                            break;
+                        }
                         if (load.Value.Word)
                         {
                             builder.LoadAFromHlIncrement();
@@ -142,6 +147,14 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     case Instruction.StoreElement store:
                         RequireMutableAssignmentTarget(store.Target);
                         ElementAddress(store.Destination, preserveDe.Contains(index));
+                        if (store.Value is { Word: true, Constant: null } &&
+                            homes[store.Value] is { Low: 3, Address: null })
+                        {
+                            builder.StoreHlE();
+                            builder.IncrementHl();
+                            builder.StoreHlD();
+                            break;
+                        }
                         Load(store.Value, false);
                         if (store.Value.Word)
                         {
