@@ -3,6 +3,8 @@ namespace RetroSharp.Sdk;
 using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
 
+internal sealed record ArgumentStorage(int Address, string Type) : SdkStorageLocation;
+
 // Planning sees the call before argument binding and optimization. Emission
 // consumes evaluated operands but must use the same plan, even when a value
 // has since folded to a constant.
@@ -13,6 +15,34 @@ public sealed class EvaluatedCall : FunctionCall
     {
         Bound = bound;
         IsGlobal = bound.IsGlobal;
+    }
+
+    // Visit operands in evaluation order, placing each in its bound parameter slot.
+    // The target only needs to make nonconstant values available at a fixed address.
+    internal static FunctionCall Materialize(Instruction.Primitive primitive, Func<ScalarValue, int> address)
+    {
+        var call = primitive.Site;
+        if (primitive.Arguments.Count == 0)
+        {
+            return call;
+        }
+
+        var arguments = call.Parameters.ToArray();
+        foreach (var (slot, argument) in primitive.Arguments)
+        {
+            var source = arguments[slot];
+            if (argument.Constant is { } bits)
+            {
+                var number = argument.Signed ? argument.Word ? (short)bits : (sbyte)bits : bits;
+                arguments[slot] = new ConstantSyntax(number.ToString(System.Globalization.CultureInfo.InvariantCulture)).From(source);
+            }
+            else
+            {
+                var storage = new ArgumentStorage(address(argument), argument.Type);
+                arguments[slot] = new EvaluatedArgument(source, storage, argument.Type).From(source);
+            }
+        }
+        return new EvaluatedCall(call, arguments).From(call);
     }
 
     /// <summary>Source operands in parameter order, before constant propagation.</summary>
