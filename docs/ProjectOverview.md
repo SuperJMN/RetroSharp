@@ -80,7 +80,7 @@ contract, and GB/NES cadence closeout plan live in
 
 ## Targets
 
-RetroSharp has two active cartridge targets:
+RetroSharp has three active cartridge targets:
 
 - Game Boy: a direct ROM compiler that emits ROM-only or MBC1 cartridges,
   supports the runner sample, Tiled `Scene.Load(...)`, scrolling, sprites,
@@ -88,6 +88,9 @@ RetroSharp has two active cartridge targets:
 - NES: a direct iNES ROM compiler that shares the portable SDK operation path
   where possible, supports the runner source as target acceptance, and proves
   scrolling, sprites, Tiled scenes, VGM/VGZ BGM, and many framework contracts.
+- Master System: a direct ROM compiler that shares its code generation with the
+  Game Boy, emits 32 KiB or Sega mapper cartridges, and also builds the Game
+  Gear.
 
 The retired Z80 compiler path and its external fork recovery points remain
 documented in [LegacyZ80Compiler.md](history/LegacyZ80Compiler.md), but they are not part

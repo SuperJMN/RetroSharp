@@ -1,6 +1,6 @@
 # Master System Target
 
-Status: in development. The target descriptor, runtime memory layout, runtime
+Status: active. The target descriptor, runtime memory layout, runtime
 ABI projection, and a ROM compiler with static drawing, sprites (flips
 included), portable input, Sega mapper program and data banking, the camera over
 `Scene.Map` scenes and raw-route `Scene.Load` Tiled scenes with AABB collision
@@ -8,9 +8,9 @@ over their flags (large scenes split across banks), scene activation over
 `SceneAsset` scenes, and music and sound effects on the PSG (with 2A03 and DMG
 logs transcoded) exist. The CLI builds the target with `--target sms` and
 writes a `.sms` ROM. The same backend builds the Game Gear with `--target gg`
-(see Game Gear). The descriptor states the target contract those slices deliver. Until a slice
-lands, the target compiler must reject the operations it cannot lower yet with
-a diagnostic instead of accepting them silently.
+(see Game Gear). The target compiler
+rejects the operations it cannot lower with a diagnostic instead of accepting
+them silently.
 
 The shared language and SDK surfaces live in `RetroSharp.Language.md` and
 `Portable2DSdk.md`. This document contains only Master System capabilities
@@ -26,8 +26,7 @@ primitives.
 
 `MasterSystemTarget` in `src/RetroSharp.MasterSystem` is the executable
 authority for these values. The target starts from the portable surface that
-Game Boy and NES share; a slice widens a capability when its runtime lands and
-updates this table.
+Game Boy and NES share; a change that widens a capability updates this table.
 
 | Capability | Current value |
 | --- | --- |

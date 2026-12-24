@@ -28,13 +28,13 @@ conditional value expressions with `condition ? whenTrue : whenFalse`, C-style
 functions with parameters, named arguments, default parameter values, single
 return expressions, `=>` expression bodies, or the bounded statement-bodied
 result form described below are implemented for the front-end and the current
-Game Boy/NES cartridge targets. Public gameplay source should stay at the
+cartridge targets. Public gameplay source should stay at the
 SDK/resource level rather than exposing raw buffers, hardware addresses, or
 pointer member access; the remaining ABI work is an internal SDK/backend
 addressability policy.
 
 Zero-cost static interfaces, closed generics, and nominal
-fixed-layout unions are also implemented for both cartridge targets. Interfaces
+fixed-layout unions are also implemented for every cartridge target. Interfaces
 and generics are compile-time capability contracts specialized to concrete
 classes, structs, or conforming nominal unions. Unions lower to a byte tag plus
 overlapping fixed payload storage. All three surfaces are completely erased
@@ -694,7 +694,7 @@ Rationale:
   (`arr[counter.Take()] *= 2`) is first stored in a local of its own, so it runs
   once. Written where a statement cannot hold that local (a `for` increment),
   such a target is an error.
-- The current Game Boy/NES cartridge targets support byte-backed subtraction and
+- The current cartridge targets support byte-backed subtraction and
   comparison operators (`==`, `!=`, `<`, `>`, `<=`, `>=`) between constants,
   locals, fields, array elements, and nested byte-backed expressions.
   Variable-vs-variable combinations preserve operands through nested

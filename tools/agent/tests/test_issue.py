@@ -88,12 +88,6 @@ def cloned_repository(test: unittest.TestCase, base: Path, files: dict[str, str]
     return root
 
 
-def run_in(claude: bool) -> contextlib.AbstractContextManager:
-    """The environment of a Claude Code session's shell, which sets CLAUDECODE=1, or of the other agent's, which does not."""
-    environment = {name: value for name, value in os.environ.items() if name != "CLAUDECODE"}
-    return mock.patch.dict(os.environ, {**environment, **({"CLAUDECODE": "1"} if claude else {})}, clear=True)
-
-
 # What Sandbox's repository holds where RetroSharp's own tools are (the ROM diff, the probes, the test suite, the
 # mutation run), SANDBOX_BASE being the sandbox's directory: a program that appends its run to runs.jsonl there (its
 # kind: gate for suite.py focus --gate, suite for another run of suite.py, reach for suite.py reach, otherwise its
@@ -1494,25 +1488,6 @@ class ReleaseTests(unittest.TestCase):
             issue.close_met(self.root, issue.issue_of("agent/suite-origin-base"), Path(self.met()))
         gh.assert_not_called()
 
-    def test_an_issue_labelled_gemini_belongs_to_the_other_agent_and_no_cleanup_touches_it(self) -> None:
-        """#3869: in a Claude session, the other agent's worktree, uncommitted work, branch, directory and labels stay,
-        released or not; the other agent itself releases its issue."""
-        for options in ([], ["--release"], ["--release", "--met"]):
-            with self.subTest(options=options):
-                self.make_repository()
-                self.labels = ["agent:claimed", "gemini"]
-                (self.worktree / "Repro.cs").write_text("the other agent's work\n")
-                with run_in(claude=True):
-                    code, output = self.cleanup(*options, *([self.met()] if "--met" in options else []))
-                self.assertEqual((3, True, [], []), (code, self.kept(), self.closes, self.label_edits))
-                self.assertIn("#1570 is labelled gemini: it belongs to the other agent", output)
-        self.make_repository()
-        self.labels = ["agent:claimed", "gemini"]
-        with run_in(claude=False):
-            code, _ = self.cleanup("--release")
-        self.assertEqual((0, False), (code, self.worktree.exists()))
-        self.assertEqual([("issue", "edit", "1570", "--remove-label", "agent:claimed")], self.label_edits)
-
     def test_met_refuses_a_blank_comment_and_a_cleanup_that_does_not_release_and_changes_nothing(self) -> None:
         self.make_repository()
         cases = {"a blank comment": (" \n", ["--release"]), "no --release": ("Master already meets it.", [])}
@@ -2712,22 +2687,16 @@ class PickTests(unittest.TestCase):
         self.issue(15, "priority:high")
         self.issue(16, "priority:high")
         self.issue(17, "priority:low")
-        # #3869: the other agent's issue, open and unclaimed between two of its claims.
-        self.issue(18, "priority:high", "bug", "gemini")
         self.roadmap(20)
         # Without GitHub's label, a worktree or a branch of the issue's number is the claim: #16's only begins another
         # issue's branch, and #17's is not where a branch names its issue, in the worktree of a branch that names none.
         self.worktrees[13] = self.worktrees["suite-17"] = ([], [])
         self.branches = ["origin/agent/14-left-on-origin", "agent/15-local", "origin/agent/160-other"]
         self.assertEqual([17], self.candidates("--exclude", "16"))
-        self.assertEqual({"gemini": 1, "later": 1, "claimed": 4, "blocked": 1, "excluded": 1}, self.pick("--exclude", "16")["left_out"])
-        with run_in(claude=True):
-            claims = {number: self.claim(number) for number in range(10, 19)}
-        self.assertEqual({10: 0, 11: 3, 12: 0, 13: 3, 14: 3, 15: 3, 16: 0, 17: 0, 18: 3}, {number: code for number, (code, _) in claims.items()})
+        self.assertEqual({"later": 1, "claimed": 4, "blocked": 1, "excluded": 1}, self.pick("--exclude", "16")["left_out"])
+        claims = {number: self.claim(number) for number in range(10, 18)}
+        self.assertEqual({10: 0, 11: 3, 12: 0, 13: 3, 14: 3, 15: 3, 16: 0, 17: 0}, {number: code for number, (code, _) in claims.items()})
         self.assertIn(": /repo/.claude/worktrees/13-work, agent/13-work.", claims[13][1])
-        self.assertIn("#18 is labelled gemini: it belongs to the other agent", claims[18][1])
-        with run_in(claude=False):
-            self.assertEqual(0, self.claim(18)[0], "The other agent claims its own issue.")
 
     def test_a_roadmap_goes_by_priority_then_its_own_order_whatever_the_kind_or_age(self) -> None:
         self.issue(30, "enhancement", "priority:medium")

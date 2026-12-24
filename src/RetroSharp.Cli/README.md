@@ -1,9 +1,8 @@
 # RetroSharp.Tool
 
 `retrosharp` compiles C#-like programs and a zero-cost 2D SDK into ROMs for the
-Game Boy, the NES, the Master System and the Game Gear. The Master System and
-Game Gear targets are still in development and support a subset of the SDK;
-unsupported calls fail with a clear diagnostic.
+Game Boy, the NES, the Master System and the Game Gear. An SDK call the selected
+machine does not support fails with a clear diagnostic.
 
 ## Requirement
 
