@@ -17,6 +17,15 @@ using Xunit;
 /// </summary>
 public sealed class GameBoySharedBodyTests
 {
+    [Fact]
+    public void A_nested_default_reads_the_outer_argument_and_casts_keep_their_width()
+    {
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(LanguageFunctionTests.NestedDefault);
+        Assert.Contains(build.Report.UserVariables, variable => variable.Name == SharedBody.SlotName("Collect", "seed"));
+        Assert.Contains(build.Report.UserVariables, variable => variable.Name == SharedBody.SlotName("Mix", "a"));
+        GameBoyCodegenRun.Run(build).AssertValues("total=148 pad=180 converted=255");
+    }
+
     // Statements that make a body large enough to be worth one copy and two calls.
     private const string Padding = """
             u8 pad = 1;

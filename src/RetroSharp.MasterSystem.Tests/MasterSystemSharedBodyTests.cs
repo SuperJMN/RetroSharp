@@ -21,6 +21,17 @@ public sealed class MasterSystemSharedBodyTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void A_nested_default_reads_the_outer_argument_and_casts_keep_their_width(bool gameGear)
+    {
+        var compiled = Compile(LanguageFunctionTests.NestedDefault, gameGear);
+        AssertShared(compiled, gameGear, "Collect");
+        AssertShared(compiled, gameGear, "Mix");
+        MasterSystemCodegenRun.Run(compiled, gameGear: gameGear).AssertValues("total=148 pad=180 converted=255");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void A_function_the_decision_shares_is_one_body_that_keeps_two_calls_arguments_apart(bool gameGear)
     {
         var compiled = Compile(LanguageFunctionTests.TwoCallsOfOneFunction, gameGear);
@@ -70,6 +81,18 @@ public sealed class MasterSystemSharedBodyTests
         Assert.Equal(
             [(true, bodyBank, bodyBank), (false, callerBank, callerBank), (true, bodyBank, bodyBank), (false, callerBank, callerBank)],
             banks);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_shared_caller_keeps_live_words_across_nested_banked_calls(bool gameGear)
+    {
+        var compiled = MasterSystemBankCrossing.Compile(LanguageFunctionTests.NestedBankCalls,
+            capacity: MasterSystemBankCrossing.SmallBanks, profile: Profile(gameGear));
+        var bodies = compiled.CodeMap!.Symbols().Where(symbol => symbol.Name is "user_fn_Collect" or "user_fn_Combine");
+        Assert.Equal(2, bodies.Select(body => body.Bank).Distinct().Count());
+        MasterSystemCodegenRun.Run(compiled, gameGear: gameGear).AssertValues("total=864 pad=1440");
     }
 
     // A call inside an expression enters a body in another bank through the same helper, which takes A and HL

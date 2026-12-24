@@ -1,0 +1,37 @@
+namespace RetroSharp.Sdk;
+
+// Each definition is a fresh identity. A location can be read any number of times, but a
+// read is one ordered instruction. Even an unused result does not make the read removable.
+internal sealed class ScalarValue(string type, int? constant = null)
+{
+    public string Type { get; } = type;
+    public int? Constant { get; } = constant;
+    public bool Word => LocalStorageTypes.IsWordBackedType(Type);
+    public bool Signed => Type is "i8" or "i16";
+}
+
+internal readonly record struct ScalarLocation(int Address, string Type);
+
+[Flags]
+internal enum InstructionEffects { None = 0, Read = 1, Write = 2, Call = 4, Bank = 8, Hardware = 16, Wait = 32 }
+
+internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Result, params ScalarValue[] Inputs)
+{
+    internal sealed record Read(ScalarLocation Source, ScalarValue Value)
+        : Instruction(InstructionEffects.Read, Value);
+
+    internal sealed record Write(ScalarLocation Destination, ScalarValue Value)
+        : Instruction(InstructionEffects.Write, null, Value);
+
+    internal sealed record Convert(ScalarValue Value, ScalarValue To)
+        : Instruction(InstructionEffects.None, To, Value);
+
+    internal sealed record Binary(string Operator, ScalarValue Left, ScalarValue Right, ScalarValue To)
+        : Instruction(InstructionEffects.None, To, Left, Right);
+
+    // Assume all effects until a call has a narrower contract. The linker decides whether
+    // this invocation needs a bank switch, after registers and storage are assigned.
+    internal sealed record Invoke(SharedBody Body)
+        : Instruction(InstructionEffects.Call | InstructionEffects.Bank | InstructionEffects.Read |
+            InstructionEffects.Write | InstructionEffects.Hardware | InstructionEffects.Wait, null);
+}

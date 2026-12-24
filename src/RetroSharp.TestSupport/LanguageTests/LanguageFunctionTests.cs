@@ -72,6 +72,58 @@ public abstract class LanguageFunctionTests
         }
         """;
 
+    // The supplied a in the inner call belongs to the outer invocation, even after evaluating 7.
+    internal const string NestedDefault = """
+        class Tally { static u16 total; static u16 pad; static u16 converted; }
+        u16 Mix(u16 a, u16 b = Mix(7, a)) =>
+            a + b + a - a + a - a + a - a + b - b + b - b + b - b + a - a + b - b + a - a;
+        void Collect(u16 seed)
+        {
+            Tally.total += Mix(seed);
+            Tally.total += Mix(seed);
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.converted = (u16)(u8)-1;
+        }
+        void Main()
+        {
+            Collect(10);
+            Collect(20);
+            u16 total = Tally.total;
+            u16 pad = Tally.pad;
+            u16 converted = Tally.converted;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
+    // Both caller and callee are shared. The left operand and the first argument of the outer
+    // call are live across another call of the same body. The default refers to that first argument.
+    internal static string NestedBankCalls { get; } = $$"""
+        class Tally { static u16 total; static u16 pad; }
+        u16 Combine(u16 a, u16 b, u16 c = a + 1) =>
+            a + b + c + a + b + c + a + b + c + a - b + b - c + c - a + a - b + b - c + c - a;
+        void Collect(u16 seed)
+        {
+            Tally.total += Combine(seed, Combine(seed + 1, 2, 3));
+        {{string.Concat(Enumerable.Repeat("    Tally.pad += seed;\n", 48))}}
+        }
+        void Main()
+        {
+            Tally.total = 300;
+            Collect(10);
+            Collect(20);
+            u16 total = Tally.total;
+            u16 pad = Tally.pad;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
     /// <summary>
     /// A function a target emits once whose <c>if</c> holds more code than a small test bank: the jump over it
     /// crosses banks. It leaves <c>words=2900 calls=2</c>.

@@ -112,6 +112,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
             builder.StoreA(saved.Address);
         }
 
+        CallSharedBody(body);
+    }
+
+    private void CallSharedBody(SharedBody body)
+    {
         localStorage.CallDetachedBody(body.Name);
         builder.CallSubroutine(SdkSubroutineBody.Label(body.Name));
     }
@@ -140,7 +145,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 // A scope of its own, as a copy of the function has: two bodies of one function declare the same locals.
                 scopes.PushInlineScope();
-                EmitBlockWithReturnTarget(body.Expand(storageRecorder.Spell), $"subroutine_{name}_return");
+                var block = body.Expand(storageRecorder.Spell);
+                if (!TryCompileValues(block))
+                {
+                    EmitBlockWithReturnTarget(block, $"subroutine_{name}_return");
+                }
                 builder.Emit(0xC9); // RET
             }
             finally
