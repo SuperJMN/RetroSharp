@@ -300,8 +300,8 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
 
         // bytes[1]: 20 + 3 - 4 = 19; bytes[2]: 90 + (300 >> 3 = 37) - ((300 & 255 = 44) >> 2 = 11) = 116.
         run.AssertValues("sx=382 sy=270 copy=300 imm=4660 outX=410 outY=190 outB1=19 outB2=116");
-        // Includes index computation (pts[i].x), INC DE x2, LoadBcAbsolute (20T vs 34T), direct store, and mark writes.
-        run.AssertSpanWithin(180, "(pts[i].x + 2) - camX");
+        // The first access now saves the scaled index for y outside this span (+13 T until #213).
+        run.AssertSpanWithin(193, "(pts[i].x + 2) - camX");
     }
 
     [Fact]
