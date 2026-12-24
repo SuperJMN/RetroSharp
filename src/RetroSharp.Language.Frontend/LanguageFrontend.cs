@@ -81,16 +81,6 @@ public static class LanguageFrontend
         ConstantFolder.SubstituteConstantCalls(RequireLowered(program), values);
 
     /// <summary>
-    /// Whether evaluating an expression writes nothing its caller can see, by the fact of what each function of
-    /// <paramref name="functions"/> it calls writes, <c>pure</c> or not; an extern by its <c>pure</c>, and a call of no
-    /// function there writes the target's state. A target may then evaluate it earlier or later without changing the
-    /// result. A program whose enums are lowered reads a by-value parameter of an enum type it no longer knows as one its
-    /// caller may see written.
-    /// </summary>
-    public static Func<ExpressionSyntax, bool> SideEffectFree(IReadOnlyDictionary<string, FunctionSyntax> functions) =>
-        ProgramEffects.Of(functions, []).WritesNothing;
-
-    /// <summary>
     /// What the code of a program reads and writes before the static interface lowering names one function in each call:
     /// a call runs the functions of the program the bind chose for it (<see cref="FunctionEffects.TargetsOf"/>), so a
     /// local a call writes through its receiver is written however the call is spelled (#4662), and one a call only reads
@@ -193,16 +183,6 @@ public static class LanguageFrontend
         IReadOnlyList<StatementSyntax> scope,
         ProgramFunctions functions) =>
         SelectedElementAnalysis.InPlaceIndex(capture, scope, functions.FreelyNamedRoots, functions.Effects);
-
-    /// <summary>
-    /// The array elements that statements access through an index capture, with how many accesses
-    /// they spell and whether every path through them accesses the element.
-    /// </summary>
-    public static IReadOnlyList<(ExpressionSyntax ArrayBase, string IndexCapture, int Accesses, bool AccessedOnEveryPath)> SelectedElements(
-        IReadOnlyList<StatementSyntax> statements) =>
-        SelectedElementAnalysis.Find(statements)
-            .Select(element => (element.ArrayBase, element.IndexCapture, element.Accesses, element.AccessedOnEveryPath))
-            .ToList();
 
     /// <summary>
     /// Expands a value helper using the language's argument binding and substitution rules.

@@ -14,14 +14,14 @@ internal static class NesRuntimeArithmeticCosts
         "cpu-cycles",
         new Dictionary<RuntimeArithmeticOperation, long>
         {
-            [RuntimeArithmeticOperation.Multiply8] = 220,
-            [RuntimeArithmeticOperation.UnsignedDivide8] = 290,
+            [RuntimeArithmeticOperation.Multiply8] = 210,
+            [RuntimeArithmeticOperation.UnsignedDivide8] = 280,
             [RuntimeArithmeticOperation.SignedDivide8] = 350,
-            [RuntimeArithmeticOperation.Multiply16] = 870,
-            [RuntimeArithmeticOperation.UnsignedDivide16] = 1_180,
-            [RuntimeArithmeticOperation.SignedDivide16] = 1_250,
+            [RuntimeArithmeticOperation.Multiply16] = 890,
+            [RuntimeArithmeticOperation.UnsignedDivide16] = 1_190,
+            [RuntimeArithmeticOperation.SignedDivide16] = 1_280,
             [RuntimeArithmeticOperation.Shift8] = 190,
-            [RuntimeArithmeticOperation.Shift16] = 440,
+            [RuntimeArithmeticOperation.Shift16] = 460,
         });
 
     /// <summary>

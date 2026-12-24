@@ -682,8 +682,7 @@ Rationale:
 - The current Game Boy/NES cartridge targets support byte-backed subtraction and
   comparison operators (`==`, `!=`, `<`, `>`, `<=`, `>=`) between constants,
   locals, fields, array elements, and nested byte-backed expressions.
-  Nested expressions preserve their operands on the NES stack. Game Boy,
-  Master System and Game Gear keep values in registers where possible and
+  All four targets keep values in registers where possible and
   report fixed slots for values that outlive the registers holding them.
 - Byte-backed `&`, `|`, and `^` lower to direct target bit operations for flag
   masks. Constant masks, including `~Mask`, fold before target lowering;
@@ -745,8 +744,8 @@ Rationale:
   divisions, and runtime shift counts emit a loop inline at each use, with no
   call, heap, or table; the loop runs a fixed number of iterations (8 for bytes,
   16 for words), so its cost varies only slightly with the operand values. On
-  NES these loops, 16-bit multiplication by a constant that is not a power of
-  two, and 16-bit `&`, `|`, or `^` between two computed or stored values use
+  NES these loops and 16-bit multiplication by a constant that is not a power of
+  two use
   seven zero-page bytes reserved from the user locals the first time a program
   needs them; the Z80-family targets use registers and the stack. Worst-case
   cost per operation over variable operands of the destination's width, measured
@@ -758,14 +757,14 @@ Rationale:
 
   | Operation (build report id) | Game Boy (T-cycles) | Master System (T-states) | NES (CPU cycles) |
   | --- | --- | --- | --- |
-  | 8-bit `*` (`multiply-8`) | 380 | 370 | 220 |
-  | 8-bit unsigned `/` or `%` (`divide-8`) | 520 | 490 | 290 |
+  | 8-bit `*` (`multiply-8`) | 380 | 370 | 210 |
+  | 8-bit unsigned `/` or `%` (`divide-8`) | 520 | 490 | 280 |
   | 8-bit signed `/` or `%` (`signed-divide-8`) | 640 | 600 | 350 |
-  | 16-bit `*` (`multiply-16`) | 1,032 | 1,090 | 870 |
-  | 16-bit unsigned `/` or `%` (`divide-16`) | 2,320 | 2,150 | 1,180 |
-  | 16-bit signed `/` or `%` (`signed-divide-16`) | 2,490 | 2,300 | 1,250 |
+  | 16-bit `*` (`multiply-16`) | 1,032 | 1,090 | 890 |
+  | 16-bit unsigned `/` or `%` (`divide-16`) | 2,320 | 2,150 | 1,190 |
+  | 16-bit signed `/` or `%` (`signed-divide-16`) | 2,490 | 2,300 | 1,280 |
   | 8-bit `<<` or `>>` by a runtime count (`shift-8`) | 288 | 280 | 190 |
-  | 16-bit `<<` or `>>` by a runtime count (`shift-16`) | 650 | 630 | 440 |
+  | 16-bit `<<` or `>>` by a runtime count (`shift-16`) | 650 | 630 | 460 |
 
   The Game Gear costs what the Master System does. A shift loop runs once per
   bit of its count, up to the width, so its price is the full-width shift and a
@@ -873,27 +872,17 @@ Rationale:
   `while (running)`, `flag switch { false => ..., _ => ... }`, and `!flag`
   instead of C-style `if (flag != 0)` / `if (flag == 0)`. There is no integer
   truthiness: `if (someByte)` for an arbitrary non-boolean number is not
-  accepted. A byte-backed `bool` lowers identically to the equivalent `!= 0`
-  comparison on a 1-byte flag, so adopting `bool` is zero-cost.
+  accepted. A byte-backed `bool` takes one byte and its condition tests that byte.
   Boolean-returning SDK predicates are tracked separately.
 - `condition ? whenTrue : whenFalse` is a byte-backed conditional value
   expression. The current cartridge targets lower it to the same direct branch
   machinery as `if`: evaluate the condition, emit only the selected branch
-  expression on each path, and store the selected byte. There is no helper call,
-  hidden local, or eager evaluation of both branches.
+  expression on each path, and store the selected byte. The branches can
+  share a fixed result slot.
 - `for (init; condition; increment) { ... }` is structured control-flow sugar.
-  The current cartridge targets emit the initializer once, the body, the
-  increment, and the condition check, which branches back to the body while it
-  holds, so a pass costs no jump of its own; the loop enters with a jump to the
-  check, or straight into the body when the frontend proves the condition holds
-  on entry: the initializer declares the loop variable with a constant its type
-  holds and the condition reads nothing but that variable and constants, as in
-  `for (i8 slot in 0..2)`. The variable keeps its type there, so a condition
-  whose value depends on the width the target computes it at, such as
-  `i * i != 0` for a `u16 i = 256`, is checked on entry. When the increment steps a byte loop variable by one,
-  it is `INC` in place (`LD A,(i); INC A; LD (i),A` on Game Boy, Master System
-  and Game Gear, which the check after it then reads from A; `INC zp` on NES).
-  There is no iterator object, hidden call, or runtime helper.
+  The initializer runs once. Each iteration tests the condition before
+  entering the body and runs the increment after it. A `continue` also
+  reaches the increment. The targets use labels and direct branches.
 - `for (u8 i in start..end) { ... }` is half-open range sugar for
   `for (u8 i = start; i < end; i++) { ... }`. The range start initializes the
   loop local once; the end expression is the loop condition's exclusive upper
@@ -1413,8 +1402,8 @@ Rationale:
   the body makes through the element then costs what the target's
   runtime-indexed access costs (see the fixed-array paragraph above); the Z80
   family keeps the element address in HL from one access to the next, and NES
-  keeps the element's offset for the whole call when the body accesses the
-  element on every path at least twice.
+  can reuse a saved offset when the same array and unchanged index reach
+  another field access on every incoming path.
 - An operand that a call reads where it is stored, such as the position, frame
   and flip of a sprite draw or the box of a camera query, takes the forms the
   SDK names for it: a constant, a variable, a field path or an element with a

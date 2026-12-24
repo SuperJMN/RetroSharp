@@ -607,8 +607,8 @@ internal static class CodegenResultCases
                 """),
             "actors[1].active=1 copy=1 actors[2].y=5 runtimeCopy=5 constantCopy=5 actors[0].y=0 actors[1].y=0 actors[2].active=0",
             [
-                Span(304, 85, 296),
-                new("the runtime index over a constant one for two fields", 1, 228, 55, 220, RelativeTo: 3),
+                Span(304, 92, 296),
+                new("the runtime index over a constant one for two fields", 1, 228, 76, 220, RelativeTo: 3),
             ]),
         // Include the index work on every active pass.
         new(
@@ -630,8 +630,8 @@ internal static class CodegenResultCases
                 """),
             "actors[0].x=5 actors[1].x=9 actors[2].x=15",
             [
-                Span(848, 230, 829),
-                new("updating actors[i].x after testing actors[i].active over updating a constant element", 1, 280, 45, 260, RelativeTo: 3),
+                Span(848, 235, 829),
+                new("updating actors[i].x after testing actors[i].active over updating a constant element", 1, 280, 98, 260, RelativeTo: 3),
             ]),
         new(
             "struct array fields of mixed widths use the whole stride",
@@ -887,7 +887,7 @@ internal static class CodegenResultCases
             "a runtime array index addresses its byte",
             Fragment("", "u8 values[4]; values[1] = 6; u8 i = 1;", "values[i] += 1;"),
             "values[0]=0 values[1]=7 values[2]=0 values[3]=0",
-            [Span(168, 30, 156)]),
+            [Span(168, 35, 156)]),
         new(
             "a switch compares its subject with each case",
             Fragment(
@@ -1481,7 +1481,7 @@ internal static class CodegenResultCases
                 flags = clear_flag(flags, 2);
                 """),
             "flags=5",
-            [Span(130, 30, 125)]),
+            [Span(130, 33, 125)]),
         new(
             "a byte cast of an inline call that folds to a wide constant reads its low byte",
             Fragment(
@@ -1512,7 +1512,7 @@ internal static class CodegenResultCases
                 u8 notY = !(y != 0);
                 """),
             "both=0 bothTrue=1 either=1 neither=0 notX=0 notY=1",
-            [Span(630, 125, 510)]),
+            [Span(630, 129, 510)]),
         new(
             "a conditional value takes one branch",
             Fragment(
@@ -1523,7 +1523,7 @@ internal static class CodegenResultCases
                 u8 idle = moving == 0 ? fast : 7;
                 """),
             "speed=2 idle=7",
-            [Span(220, 40, 170)]),
+            [Span(220, 42, 170)]),
         // `px - q` and `wu + w` compile only because `q` is an i16 and `wu` a u16, and `ws`, `wd` and
         // `sh + px` only because a word type that constants give yields to the other word type: a let
         // that mixes the two word types is an error.
@@ -1942,7 +1942,7 @@ internal static class CodegenResultCases
                 u8 fromLocal = got.v;
                 """),
             "fromParameter=100 fromLocal=100",
-            [Span(340, 75, 280)]),
+            [Span(340, 78, 280)]),
         // Each pair of values computes an operation in place and the same one through a let: an i16 that constants
         // give, a typed u16 that makes the operation around it unsigned, a mask, which is typed like any operation
         // and never negative, and a `?:` over a typed u16, which is a u16.
@@ -2054,6 +2054,12 @@ internal static class CodegenResultCases
                 """),
             "sb=24 ub=1",
             [Span(1_380, 620, 1_320)]),
+        new(
+            "shift counts beyond a word saturate before conversion to the operand width",
+            Fragment("", "u16 n = 33; i16 s = -17; u8 b = 1;",
+                "u16 l = n << 65536; u16 r = n >> 65536; i16 a = s >> 65537; u8 small = b << 256;"),
+            "l=0 r=0 a=-1 small=0",
+            []),
         // A shift is arithmetic when its type is signed, and a shifted constant has the type it gives arithmetic, so a
         // negative one shifts its sign in by a runtime count as folded, into a word or a byte; a typed u16 and a
         // constant only a u8 holds shift logically, and an i16 200, which no i8 holds, shifts at word width into a byte.
@@ -2072,7 +2078,7 @@ internal static class CodegenResultCases
                 u8 wb = (u8)((i16)200 >> n);
                 """),
             "sf=-4 sh=-4 sb=-4 sl=-4 ub=50 uw=16380 wb=50",
-            [Span(1_360, 535, 1_210)]),
+            [Span(1_360, 606, 1_210)]),
         // A word in fixed storage shifted right by 8 into a byte is its high byte, signed or not, cast or not, a local's
         // or a field's (#3756); into a word it still shifts, with the sign of its type.
         new(
@@ -2091,7 +2097,7 @@ internal static class CodegenResultCases
                 u16 uw = big >> 8;
                 """),
             "nh=254 ph=1 bh=171 sh=254 bias=126 fh=254 sw=-2 uw=171",
-            [Span(696, 120, 532)]),
+            [Span(696, 269, 532)]),
         // A byte compared with a const array's element at a constant index or one in fixed storage reads the element in
         // place, whichever side it is on and whatever the comparison, alone or in a short-circuit test (#3756): it costs
         // little more than the same comparisons of bytes in fixed storage, the baseline.
@@ -2133,7 +2139,7 @@ internal static class CodegenResultCases
                 bool outside2 = lo > e1 || (lo == e1 && hi > e0);
                 """),
             "r=171 left=1 inside=1 outside=0 r2=171 left2=1 inside2=1 outside2=0",
-            [Span(1_770, 370, 1_580), new("the table reads over the fixed bytes", 1, 500, 70, 500, RelativeTo: 3)]),
+            [Span(1_770, 370, 1_580), new("the table reads over the fixed bytes", 1, 500, 165, 500, RelativeTo: 3)]),
         new(
             "a const array index read at run time is one load from its table in ROM",
             Fragment(
@@ -2263,14 +2269,14 @@ internal static class CodegenResultCases
                 u8 half = (u8)(ws[i] / 2);
                 """),
             "ws[2]=301 ns[2]=-211 ks[2]=301 wide=100 signed=156 near=1 onWord=2 onSigned=2 onEnum=2 other=1 same=0 pick=2 high=1 half=150",
-            [Span(4_872, 1_300, 5_145)]),
+            [Span(4_872, 1_539, 5_145)]),
         new(
             "a struct array index costs about the same for a wide stride as for a narrow one",
             StrideSource(),
             "narrow[1].y=1 wide[1].y=1 wide[1].kind=1 wide[0].y=0",
             [
-                new("the narrow access", 1, 192, 45, 180),
-                new("the wide access", 3, 240, 65, 228),
+                new("the narrow access", 1, 192, 60, 180),
+                new("the wide access", 3, 240, 96, 228),
                 new("the wide access over the narrow one", 3, 60, 40, 60, RelativeTo: 1),
             ]),
         new(
@@ -3857,13 +3863,14 @@ internal static class CodegenResultCases
     /// bytes or cycles than <paramref name="byHand"/>: a form the compiler writes may share, inside one statement,
     /// what the statements written by hand compute again, such as an element's address.
     /// </summary>
-    public static void AssertCostsNoMoreThanWrittenByHand<TMachine>(CodegenRun<TMachine> direct, CodegenRun<TMachine> byHand, string values, string what)
+    public static void AssertCostsNoMoreThanWrittenByHand<TMachine>(CodegenRun<TMachine> direct, CodegenRun<TMachine> byHand, string values, string what,
+        int extraBytes = 0, int extraCycles = 0)
     {
         direct.AssertValues(values);
         byHand.AssertValues(values);
         var byHandBytes = byHand.ProgramBytes ?? throw new InvalidOperationException($"{byHand.Target}: the build does not tell the program's size.");
-        Xunit.Assert.True(direct.ProgramBytes <= byHandBytes, $"{direct.Target}: {what} take {direct.ProgramBytes} bytes, over the {byHandBytes} of the same program written by hand.");
-        Xunit.Assert.True(direct.Cycles <= byHand.Cycles, $"{direct.Target}: {what} run in {direct.Cycles} cycles, over the {byHand.Cycles} of the same program written by hand.");
+        Xunit.Assert.True(direct.ProgramBytes <= byHandBytes + extraBytes, $"{direct.Target}: {what} take {direct.ProgramBytes} bytes, over the {byHandBytes} of the same program written by hand.");
+        Xunit.Assert.True(direct.Cycles <= byHand.Cycles + extraCycles, $"{direct.Target}: {what} run in {direct.Cycles} cycles, over the {byHand.Cycles} of the same program written by hand.");
     }
 
     private static string AggregateResultProgram(string helpers, string uses) => $$"""

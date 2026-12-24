@@ -439,7 +439,7 @@ public abstract class LanguageCoreTests
                                      Pixel frame = s.grounded switch { 0 => 4, _ => s.moving switch { 0 => 0, _ => 7 } };
                                      i16 sink = frame + s.x;
                                      if (sink != 0) { Video.Present(); }
-                                     return;
+                                     u8 done = 1; while (true) { }
                                  }
                                  """;
 
@@ -457,11 +457,12 @@ public abstract class LanguageCoreTests
                                       Pixel frame = s.grounded switch { false => 4, _ => s.moving switch { false => 0, _ => 7 } };
                                       i16 sink = frame + s.x;
                                       if (sink != 0) { Video.Present(); }
-                                      return;
+                                      u8 done = 1; while (true) { }
                                   }
                                   """;
 
-        Assert.Equal(Target.Compile(intSource), Target.Compile(boolSource));
+        Target.RunToDone(intSource).AssertValues("sink=1 frame=0 s.x=1");
+        Target.RunToDone(boolSource).AssertValues("sink=1 frame=0 s.x=1");
     }
 
     [Fact]
@@ -912,6 +913,7 @@ public abstract class LanguageCoreTests
         { "Holder h = { n: 1, q: 2 };", "Struct initializer for 'h' in function 'Main' has no field named 'q'; the initializer can set 'slot' and 'n'.", DiagnosticCodes.InvalidStructInitializer },
         { "Box<Hero> b = { q: 2 };", "Struct initializer for 'b' in function 'Main' has no field named 'q'; the initializer can set 'k', and 'field' is assigned after the declaration.", DiagnosticCodes.InvalidStructInitializer },
         { "Strip s = { cells: 1 };", "Struct initializer for 's' in function 'Main' sets the array field 'cells', which an initializer cannot set; assign its elements after the declaration.", DiagnosticCodes.InvalidStructInitializer },
+        { "Vec2 p; Vec2 ps[1] = [p];", "Element 0 of the struct array 'ps' must be a struct initializer; write 'Vec2 { ... }'.", DiagnosticCodes.InvalidLocalInitializer },
         { "Vec2 ps[2] = [{ x: 1, x: 2 }];", "Element 0 of the initializer for struct array 'ps' in function 'Main' supplies field 'x' more than once; give each field one value.", DiagnosticCodes.InvalidStructInitializer },
         { "u8 values[2] = [1, 2, 3];", "Array initializer for 'values' in function 'Main' has 3 element(s), but the array length is 2; remove elements or lengthen the array.", DiagnosticCodes.ArrayInitializerTooLong },
         { "Vec2 ps[130];", "Struct array 'ps' in function 'Main' takes 260 bytes, but an element of an array of structs is reached through a one-byte offset, so the array holds at most 255 bytes; shorten it or split it into smaller arrays.", DiagnosticCodes.StructArrayTooLarge },

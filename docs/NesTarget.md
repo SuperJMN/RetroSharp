@@ -58,14 +58,22 @@ Whole-program arrays, `ActorSlots` pools, and SDK/library state prefer
 unnamed runtime scratch stay strictly in zero-page `user-locals`. The 6502
 hardware stack keeps the top 64 bytes of page 1 (`$01C0-$01FF`), proved at
 build time by a static upper bound over the linked program's call graph (return
-addresses, expression transients, bank veneers, linked runtime routines, and
+addresses, saved registers, bank veneers, linked runtime routines, and
 enabled NMI/IRQ handlers); a build whose bound exceeds 64 bytes fails naming
 the deepest call chain, and `--capacity-report` reports `locals`,
-`userStorage`, and `stack`. The first `*`, `/`, `%`, or shift that needs more
-than direct shift, add, or mask instructions, or the first 16-bit `&`, `|`, or
-`^` between two non-constant values, reserves seven of the user zero-page
-bytes, which every later such operation shares; the language specification
-lists their cost.
+`userStorage`, and `stack`. The first multiply, divide, remainder or shift
+that needs an arithmetic work area reserves seven bytes of user zero page.
+Subsequent operations reuse them. See the [language specification](RetroSharp.Language.md)
+for the costs.
+
+The NES selector consumes the same typed operations as the Z80 family. It
+keeps immediate results in A, uses X for indexing and addresses operands
+directly when their values cannot change before use. Values that outlive a
+register use fixed slots, reused after their last use. These slots and saved
+element offsets count against user RAM and appear in `compilerStorage`.
+They follow scalar placement in the main program and temporary placement
+inside a scope. The selector leaves the pad snapshots, rendering hold and
+runtime scratch outside the allocator.
 
 The active scene's background uses pattern table `$0000`; sprites use `$1000`
 (the MMC3's CHR inversion; a mapper-0 image holds its CHR halves in that order),
@@ -517,49 +525,28 @@ are diagnostics under `docs/history/`, not target support criteria.
 
 ## Array Element Access
 
-An element selected at run time is read and written at its field's address
-plus X, with X loaded with the index times the element size: `LDA index`, the
-multiply and `TAX`. The multiply is nothing for one-byte elements, `ASL A` per
-doubling for a power of two, and otherwise goes through a zero-page scratch
-(19 cycles and 11 bytes for a 13-byte element), so an access costs 24 cycles
-and 15 bytes before its `LDA zp,X` or `STA zp,X`.
+An access at a runtime index uses X as a byte offset. The selector can
+load a byte index directly into X. It doubles an index for word arrays and
+uses the carry to select the upper page. For arrays of structs it multiplies
+by the stride with shifts and adds. The frontend checks that the offset fits.
 
-A method called on an element, or a statement helper that takes one, selects
-the element once per call (`RetroSharp.Language.md`). When the body accesses
-the element on every path through it and at least twice, the call computes the
-offset once into a zero-page byte, `LDA index`, the multiply and `STA zp`
-(25 cycles and 15 bytes for a 13-byte element), and every access then loads X
-with `LDX zp`, 3 cycles and 2 bytes. A path that reaches only one access pays 4
-cycles more than computing it; every further access saves 21. The byte belongs
-to the call's nesting depth, so sibling calls share it and nested calls take
-the next one; a shared body, which a call at any depth may `JSR` to, keeps
-computing its offsets. The builder follows which of these bytes X holds
-(#1277), so an access right after another one through the same offset loads
-nothing: X is forgotten at a label, a call, a jump or a return, at any
-instruction that writes X or that byte or stores through a pointer, and at any
-instruction the builder does not know.
+Repeated accesses to fields of an array of structs can share one saved
+offset. The same index and array declaration must reach the use on every
+incoming path. A call, a loop back edge or a write to the index ends reuse.
+The builder can omit a load of X while X still holds that offset.
 
-A 16-bit element or field compared with a word reads its bytes at its
-address,X, with X loaded once for both, instead of copying them through the
-word scratch. When both operands are computed, this holds for the one whose
-call keeps its offset: the other is computed into the scratch first, which
-moves the evaluation of a left operand after its right one only when the right
-one has no side effects. A byte compared with a variable compares with it
-where it lives, `CMP zp`. Word comparisons also use `CMP` directly against
-each available right-hand byte in zero page, absolute memory or at an
-address indexed by X. A high byte that needs widening or a sign-bit flip
-still goes through scratch storage. The low byte can be compared directly
-even for signed ordering.
+## Word comparisons and arithmetic
 
-## Word addition and subtraction
+Comparisons start with the high byte. Equal high bytes require the low
+byte as well, unless the bound already decides the result. Signed ordering
+flips the sign bit before the unsigned compare. A comparison with zero can
+test the sign directly. The linker checks the reach of each relative branch.
 
-The NES applies each stored byte of a right operand directly with `ADC` or
-`SBC`. A `u8` supplies an immediate zero for the high byte. An `i8` needs
-its sign extended before the low-byte operation so the carry or borrow
-survives. If that extension or a nested expression needs the scratch word
-that holds the left operand, the compiler saves the left operand on the
-stack. An assignment that reads its destination on the right computes
-the result separately before overwriting it.
+Addition and subtraction run from low to high byte, preserving carry or
+borrow between them. An unsigned byte can supply an immediate zero for the
+high byte. A signed byte is extended before the low-byte operation. The
+selector can store the result directly at its destination. When a later
+operation can change an earlier operand, the earlier value has its own slot.
 
 ## Library RAM Blocks
 

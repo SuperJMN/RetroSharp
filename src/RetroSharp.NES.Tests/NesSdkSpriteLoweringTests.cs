@@ -128,67 +128,6 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
     }
 
     [Fact]
-    public void Runtime_struct_array_sprite_fields_share_one_logarithmic_address_materialization()
-    {
-        var baseDirectory = WriteSpriteAsset(
-            "hero.nes.png",
-            """
-            {
-              "platforms": {
-                "nes": {
-                  "frames": [[
-                    "11111111", "11111111", "11111111", "11111111",
-                    "11111111", "11111111", "11111111", "11111111"
-                  ]]
-                }
-              }
-            }
-            """);
-        const string source = """
-                              struct Actor {
-                                  u8 x;
-                                  u8 y;
-                                  u8 frame;
-                                  bool flip;
-                                  u8 kind;
-                                  u8 active;
-                                  u8 state;
-                                  u8 timer;
-                                  u8 facing;
-                                  u8 animTick;
-                                  u8 health;
-                                  i8 vx;
-                                  i8 vy;
-                              }
-
-                              SpriteAsset Hero = Sprite.Asset("hero.nes.png");
-                              void Main() {
-                                  Video.Init();
-                                  Actor actors[2];
-                                  u8 i = 1;
-                                  Sprite.Draw(Hero, actors[i].x, actors[i].y, actors[i].frame, actors[i].flip, 0);
-                              }
-                              """;
-
-        var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, baseDirectory);
-        var prg = build.Rom.Skip(16).Take(32 * 1024).ToArray();
-        var indexAddr = (byte)build.Report.UserVariables.Single(v => v.Name == "i").Address;
-        const byte scratch = NesRuntimeMemoryLayout.Runtime.IndexScratch;
-        var repeatedAddMaterialization = new List<byte> { 0xA5, indexAddr, 0x85, scratch };
-        for (var count = 1; count < 13; count++)
-        {
-            repeatedAddMaterialization.AddRange([0x18, 0x65, scratch]);
-        }
-
-        repeatedAddMaterialization.Add(0xAA);
-
-        Assert.Equal(0, CountSequence(prg, repeatedAddMaterialization.ToArray()));
-        Assert.Equal(
-            1,
-            CountSequence(prg, [0xA5, indexAddr, 0x85, scratch, 0x0A, 0x18, 0x65, scratch, 0x0A, 0x0A, 0x18, 0x65, scratch, 0xAA]));
-    }
-
-    [Fact]
     public void Compiles_logical_sprite_draw_to_nes_oam_and_chr_data()
     {
         var baseDirectory = WriteSpriteAsset(

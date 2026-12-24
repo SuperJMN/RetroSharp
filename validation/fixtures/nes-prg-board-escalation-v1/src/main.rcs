@@ -3,7 +3,7 @@ import RetroSharp.Portable2D;
 // The fold stream below is generated bulk: 400 distinct branch folds over a running
 // u16 mixer. Every line carries its own constants, so no shared body can absorb it and the
 // canary keeps the program size it needs no matter how the target outlines user functions.
-// Final state after the stream: mixer == 23424, counter.value == 8.
+// Run two inline passes to outgrow three R6 banks. Final state after each pass: mixer == 23424, counter.value == 8.
 
 class Counter
 {
@@ -24,6 +24,25 @@ void Main()
     // this canary stresses; the steady frame loop below owns cadence and video safety.
     Counter counter;
     counter.value = 0;
+    Fold(ref counter);
+    counter.value = 0;
+    Fold(ref counter);
+
+    Video.Init();
+    Palette.Background(0, 0, 1, 2, 3);
+
+    u8 ticks = 0;
+    while (true)
+    {
+        Video.WaitVBlank();
+        Camera.Apply();
+        Audio.Update();
+        ticks += 1;
+    }
+}
+
+inline void Fold(ref Counter counter)
+{
     u16 mixer;
     mixer = 1;
 
@@ -427,16 +446,4 @@ void Main()
     if (mixer > 15689) { mixer = mixer - 5952; counter.value += 1; } else { mixer = mixer + 11813; }
     if (mixer > 15726) { mixer = mixer - 5968; counter.value += 1; } else { mixer = mixer + 11842; }
     if (mixer > 15763) { mixer = mixer - 5984; counter.value += 1; } else { mixer = mixer + 11871; }
-
-    Video.Init();
-    Palette.Background(0, 0, 1, 2, 3);
-
-    u8 ticks = 0;
-    while (true)
-    {
-        Video.WaitVBlank();
-        Camera.Apply();
-        Audio.Update();
-        ticks += 1;
-    }
 }

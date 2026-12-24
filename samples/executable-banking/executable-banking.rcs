@@ -13,6 +13,21 @@ void Main()
     Counter counter;
     counter.value = 0;
     u16 mixer;
+    Prime(ref counter);
+    mixer = Fold(ref counter);
+}
+
+inline [target("nes")] void Prime(ref Counter counter)
+{
+    u16 first = Fold(ref counter);
+    if (first == 23579 && counter.value == 254) { counter.value = 0; }
+}
+
+inline [target("sms")] void Prime(ref Counter counter) { counter.value = 0; }
+
+inline u16 Fold(ref Counter counter)
+{
+    u16 mixer;
     mixer = 1;
 
     if (mixer > 1000) { mixer = mixer - 200; counter.value += 1; } else { mixer = mixer + 300; }
@@ -400,4 +415,5 @@ void Main()
     if (mixer > 15134) { mixer = mixer - 5712; counter.value += 1; } else { mixer = mixer + 11378; }
     if (mixer > 15171) { mixer = mixer - 5728; counter.value += 1; } else { mixer = mixer + 11407; }
     if (mixer > 15208) { mixer = mixer - 5744; counter.value += 1; } else { mixer = mixer + 11436; }
+    return mixer;
 }

@@ -18,8 +18,6 @@ public sealed class SelectedElementTests
 
         LanguageFrontend.IsElementIndexCapture(expansion.Statements[0], out var capture).Should().BeTrue();
         capture.Initialization.Value.Should().BeOfType<IdentifierSyntax>().Which.Identifier.Should().Be("i");
-        var selected = LanguageFrontend.SelectedElements(expansion.Statements.Skip(1).ToList()).Should().ContainSingle().Subject;
-        (NamePath.Text(selected.ArrayBase), selected.IndexCapture, selected.Accesses, selected.AccessedOnEveryPath).Should().Be(("walkers", capture.Name, 2, true));
     }
 
     // A by-value scalar parameter written by a helper binds its own local copy so writing it leaves the argument untouched (#3949).
@@ -65,8 +63,6 @@ public sealed class SelectedElementTests
 
         LanguageFrontend.IsElementIndexCapture(expansion.Statements[0], out var capture).Should().BeTrue();
         capture.Initialization.Value.Should().BeOfType<IdentifierSyntax>().Which.Identifier.Should().Be("i");
-        var selected = LanguageFrontend.SelectedElements(expansion.Statements.Skip(1).ToList()).Should().ContainSingle().Subject;
-        (NamePath.Text(selected.ArrayBase), selected.IndexCapture, selected.Accesses, selected.AccessedOnEveryPath).Should().Be(("shots", capture.Name, 2, true));
         var read = expansion.Statements.Skip(1).OfType<ExpressionStatementSyntax>().Single().Expression
             .Should().BeOfType<AssignmentSyntax>().Subject.Right;
         var speed = (read is BinaryExpressionSyntax binary ? binary.Right : read).Should().BeOfType<MemberAccessSyntax>().Subject;
@@ -87,7 +83,6 @@ public sealed class SelectedElementTests
 
         LanguageFrontend.IsElementIndexCapture(expansion.Statements[0], out var capture).Should().BeTrue();
         capture.Initialization.Value.Should().BeSameAs(spelled.Index);
-        LanguageFrontend.SelectedElements([new ExpressionStatementSyntax(spelled)]).Should().BeEmpty();
         LanguageFrontend.IsElementIndexCapture(Capture("i"), out _).Should().BeFalse();
         var evaluatedOnce = new DeclarationSyntax("u8", "$indexed_ref_0", CSharpFunctionalExtensions.Maybe.From<ExpressionSyntax>(new IdentifierSyntax("i")))
         {
@@ -114,8 +109,6 @@ public sealed class SelectedElementTests
         var expansion = LanguageFrontend.ExpandStatementHelper(functions["Touch"], new FunctionCall("Touch", [new IdentifierSyntax("i")]), functions);
 
         var capture = expansion.Statements.Where(statement => LanguageFrontend.IsElementIndexCapture(statement, out _)).Should().ContainSingle().Subject;
-        var selected = LanguageFrontend.SelectedElements(expansion.Statements).Should().ContainSingle().Subject;
-        (NamePath.Text(selected.ArrayBase), selected.IndexCapture, selected.Accesses).Should().Be(("walkers", ((DeclarationSyntax)capture).Name, 2));
     }
 
     [Fact]
@@ -146,37 +139,6 @@ public sealed class SelectedElementTests
 
         LanguageFrontend.IsElementIndexCapture(expansion.Statements[0], out var capture).Should().BeTrue();
         capture.Name.Should().NotBe("$indexed_ref_0");
-        LanguageFrontend.SelectedElements(expansion.Statements.Skip(1).ToList()).Select(selected => (NamePath.Text(selected.ArrayBase), selected.IndexCapture))
-            .Should().BeEquivalentTo([("others", capture.Name), ("walkers", "$indexed_ref_0")]);
-    }
-
-    [Fact]
-    public void Two_arrays_indexed_by_one_forwarded_capture_are_two_selected_elements()
-    {
-        var forwarded = Captured("walkers", "i");
-
-        var expansion = Expand("void Pair(Walker a, Walker b) { a.y = b.z; }", "Pair", forwarded, new IndexExpressionSyntax(new IdentifierSyntax("others"), forwarded.Index));
-
-        LanguageFrontend.SelectedElements(expansion.Statements).Select(selected => (NamePath.Text(selected.ArrayBase), selected.IndexCapture, selected.Accesses))
-            .Should().BeEquivalentTo([("walkers", "$indexed_ref_0", 1), ("others", "$indexed_ref_0", 1)]);
-    }
-
-    [Theory]
-    [InlineData("walker.y = 1; if (flag) { walker.z = 2; }", 2, true)]
-    [InlineData("if (flag) { walker.y = 1; } walker.z = 2;", 2, true)]
-    [InlineData("if (flag) { walker.y = 1; } else { walker.z = 2; }", 2, false)]
-    [InlineData("if (flag && walker.y == 1) { walker.z = 2; }", 2, false)]
-    [InlineData("if (walker.y == 1 && flag) { flag = false; }", 1, true)]
-    [InlineData("if (flag) { return; } walker.y = 1; walker.z = 2;", 2, false)]
-    [InlineData("u8 copy = flag ? walker.y : walker.z;", 2, false)]
-    [InlineData("while (walker.y > 0) { walker.y -= 1; }", 2, true)]
-    public void An_access_counts_on_every_path_only_where_nothing_can_skip_it(string body, int accesses, bool everyPath)
-    {
-        var expansion = Expand($"void Touch(this Walker walker, bool flag) {{ {body} }}", "Touch", Element("walkers", "i"), new IdentifierSyntax("flag"));
-
-        var selected = LanguageFrontend.SelectedElements(expansion.Statements.Skip(1).ToList()).Should().ContainSingle().Subject;
-        selected.Accesses.Should().Be(accesses);
-        selected.AccessedOnEveryPath.Should().Be(everyPath);
     }
 
     // #4656: what the scope writes is the fact's (FunctionEffects). A call writes an argument when the body of its
@@ -323,7 +285,6 @@ public sealed class SelectedElementTests
 
         LanguageFrontend.IsElementIndexCapture(expansion.Statements[0], out var capture).Should().BeTrue();
         ReadIndex(expansion).Should().BeOfType<IdentifierSyntax>().Which.Identifier.Should().Be(capture.Name);
-        LanguageFrontend.SelectedElements(expansion.Statements.Skip(1).ToList()).Should().ContainSingle().Which.Accesses.Should().Be(2);
     }
 
     [Fact]

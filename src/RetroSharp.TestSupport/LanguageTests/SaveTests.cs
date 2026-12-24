@@ -802,7 +802,8 @@ public abstract class SaveTests
         run.AssertValues("seen=23 other=23");
     }
 
-    protected void CheckFullFirstRegion()
+    [Fact]
+    public void Argument_slots_fit_with_the_program_scalars_when_the_first_region_is_full()
     {
         var source = $$"""
             {{RawWork}}
@@ -822,7 +823,8 @@ public abstract class SaveTests
         Target.RunToDone(source).AssertValues("observed=31");
     }
 
-    protected void CheckNamedArguments()
+    [Fact]
+    public void Named_arguments_run_in_written_order_and_reach_the_declared_slots()
     {
         var run = Target.RunToDone($$"""
             {{RawWork}}

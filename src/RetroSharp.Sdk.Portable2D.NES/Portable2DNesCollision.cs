@@ -1161,7 +1161,7 @@ internal sealed partial class Portable2DNesCollision
 
         return new SharedCameraAabbShape(
             operation.HitTop ? SharedCameraAabbKind.HitTop : SharedCameraAabbKind.Tiles,
-            operation.WorldYOffset,
+            0, // A runtime ordinate arrives with its offset already applied.
             plan.Width,
             plan.Height,
             (int)operation.Flags,

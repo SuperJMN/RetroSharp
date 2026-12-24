@@ -408,7 +408,7 @@ public sealed class SdkSemanticsBrakeArchitectureTests
 
     // The methods of NesRuntimeCompiler that evaluate an expression, where the walk stops. Only these: another method
     // that takes an expression, such as an SDK call's own check, is walked.
-    private static readonly string[] NesExpressionCompilerEntryPoints = ["EmitExpressionToA", "EmitWordExpressionToStorage"];
+    private static readonly string[] NesExpressionCompilerEntryPoints = ["LoadByteArgument", "LoadWordArgument"];
 
     private static bool IsNesExpressionCompiler(MethodBase method) =>
         method.DeclaringType == typeof(NesRuntimeCompiler) && NesExpressionCompilerEntryPoints.Contains(method.Name, StringComparer.Ordinal);

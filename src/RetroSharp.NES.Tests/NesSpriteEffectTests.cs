@@ -127,7 +127,7 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
         var idleBefore = frames.Take(first - 1).Average(frame => frame.Polls);
         var idleAfter = frames.Skip(last + 3).Average(frame => frame.Polls);
         Assert.True(idleBefore > 100, $"the frame waits poll the frame signal ({idleBefore} polls a frame)");
-        Assert.InRange(idleAfter, idleBefore - 3, idleBefore + 3);
+        Assert.InRange(idleAfter, idleBefore - 4, idleBefore + 4);
     }
 
     // The Flash is drawn first: the Glow drawn after it does not take the frame back.

@@ -13,7 +13,7 @@ class Counter
     u8 value;
 }
 
-void PrepareLevel(ref Counter counter)
+inline void PrepareLevel(ref Counter counter)
 {
     u16 mixer;
     mixer = 1;
@@ -117,6 +117,8 @@ void Main()
 
     SetupScene();
     scene.Reset();
+    counter.value = 0;
+    PrepareLevel(ref counter);
     counter.value = 0;
     PrepareLevel(ref counter);
 

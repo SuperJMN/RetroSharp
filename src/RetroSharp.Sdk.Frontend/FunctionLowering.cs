@@ -84,19 +84,11 @@ internal sealed partial class FunctionLowering(
         return null;
     }
 
-    private ScalarLocation? Storage(ExpressionSyntax expression)
+    // Indexed has already handled a dynamic selection. This name is fixed.
+    private ScalarLocation Storage(ExpressionSyntax expression)
     {
-        if (Element(expression) is { } element && !Operands.TryConstant(element.Index, out _))
-        {
-            return null;
-        }
-        if (Local(expression) is { } location)
-        {
-            return location;
-        }
-        return storage.TryDirectStorageExpression(expression, out var address, out var type)
-            ? new ScalarLocation(address, type)
-            : null;
+        var name = LocalDeclarations.StorageName(expression);
+        return LocalNamed(name) ?? storage.ResolveStorage(name);
     }
 
     public IReadOnlyList<Instruction> Lower(BlockSyntax body)
@@ -185,8 +177,7 @@ internal sealed partial class FunctionLowering(
     {
         var left = assignment.Left.Reading();
         var element = Indexed(left);
-        var target = element?.First ?? Storage(left) ??
-            throw new InternalCompilerError($"Missing storage for assignment to {left.GetType().Name}.");
+        var target = element?.First ?? Storage(left);
 
         // Capture the index before the right side. A compound assignment reads
         // through that index once and writes through it even if a call changed it.
@@ -208,7 +199,7 @@ internal sealed partial class FunctionLowering(
         {
             return null;
         }
-        var first = LocalNamed(element.First) ?? Location(element.First);
+        var first = LocalNamed(element.First) ?? storage.ResolveStorage(element.First);
         return new Instruction.Element(first, element.Aggregate, Value(element.Index, "u8"));
     }
 
@@ -309,12 +300,12 @@ internal sealed partial class FunctionLowering(
                 arguments.Pop();
             }
             frame.Add(slot, value);
-            stores.Add(new Instruction.Write(Location(slot), value));
+            stores.Add(new Instruction.Write(storage.ResolveStorage(slot), value));
         }
 
         code.AddRange(stores);
         var references = References(body.Storage.Concat(functions.FreelyNamedRootsOf(call.Name)));
-        code.Add(new Instruction.Invoke(body, references));
+        code.Add(new Instruction.Invoke(call, body, references));
     }
 
     private IReadOnlyList<ScalarLocation> References(IEnumerable<string> paths)
@@ -335,12 +326,6 @@ internal sealed partial class FunctionLowering(
             }
         }
         return [.. references];
-    }
-
-    private ScalarLocation Location(string name)
-    {
-        var (address, type) = storage.ResolveLValue(new IdentifierLValue(name));
-        return new(address, type);
     }
 
     private ScalarValue Read(ScalarLocation location)
@@ -444,7 +429,7 @@ internal sealed partial class FunctionLowering(
                 if (shared.Of(function, call) is { Result: { } result } body)
                 {
                     Invoke(call, body);
-                    return Convert(Read(Location(result.Name)), type);
+                    return Convert(Read(storage.ResolveStorage(result.Name)), type);
                 }
                 code.Add(new Instruction.Enter(call, function, false));
                 var expanded = Value(LanguageFrontend.ExpandValueHelper(function, call, functions, spell), function.Type);
@@ -462,9 +447,7 @@ internal sealed partial class FunctionLowering(
         {
             return Convert(ReadElement(elementLocation), type);
         }
-        return Storage(expression) is { } location
-            ? Convert(Read(location), type)
-            : throw new InternalCompilerError($"Unexpected bound value {expression.GetType().Name}.");
+        return Convert(Read(Storage(expression)), type);
     }
 
     private ScalarValue Binary(BinaryExpressionSyntax binary, string type, ScalarValue? loaded = null)
@@ -492,7 +475,11 @@ internal sealed partial class FunctionLowering(
         };
         var width = word ? signed ? "i16" : "u16" : signed ? "i8" : "u8";
         var left = loaded is null ? Value(binary.Left, width) : Convert(loaded, width);
-        var right = Value(binary.Right, width);
+        // Saturate a constant shift count before fitting it into the operand
+        // width. Truncation would turn a shift by 65536 into a shift by zero.
+        var right = op is "<<" or ">>" && Operands.TryConstant(binary.Right, out var count)
+            ? new ScalarValue(width, Math.Min(count, word ? 16 : 8))
+            : Value(binary.Right, width);
         var result = new ScalarValue(width);
         code.Add(new Instruction.Arithmetic(op, left, right, result));
         return Convert(result, type);

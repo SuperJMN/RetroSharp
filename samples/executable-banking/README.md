@@ -11,7 +11,8 @@ dotnet run --project src/RetroSharp.Cli/RetroSharp.Cli.csproj -- \
   samples/executable-banking/executable-banking.rcs
 ```
 
-`Main` carries a generated stream of 385 distinct branch folds over a running
+NES runs two inline passes and checks the first result before resetting the counter.
+Master System runs one pass. Each pass carries a generated stream of 385 distinct branch folds over a running
 `u16` mixer. Every fold has its own constants, so the stream is irreducible: no
 amount of body sharing or user-function outlining can shrink it, and on the NES
 the program stays larger than fixed PRG capacity by construction. Automatic profile

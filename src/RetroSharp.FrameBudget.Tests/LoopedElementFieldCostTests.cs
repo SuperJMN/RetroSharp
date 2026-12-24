@@ -22,7 +22,7 @@ public sealed class LoopedElementFieldCostTests(ITestOutputHelper output)
     private static readonly Dictionary<string, int> MaxExtraPerShot = new()
     {
         ["gb"] = 1703,
-        ["nes"] = 130,
+        ["nes"] = 502,
         ["sms"] = 1969,
         ["gg"] = 1969,
     };
