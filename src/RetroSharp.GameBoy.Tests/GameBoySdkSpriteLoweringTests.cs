@@ -429,10 +429,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal(1, draw.PaletteSlot);
     }
 
-    // A runtime index into a struct array is computed once for the four stores, which move HL between
-    // fields (#1272), and once for the draw that reads four fields: each costs about one index
-    // computation more than the same code with a constant index, not one per field (about 60
-    // T-cycles each).
+    // Measure the extra work of indexing separately for the four stores and the draw.
     [Fact]
     public void Sprite_draw_at_a_runtime_struct_index_keeps_its_values_and_stays_within_budget()
     {

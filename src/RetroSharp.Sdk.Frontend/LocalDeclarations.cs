@@ -731,7 +731,7 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
 
     // One layout for every back end (StructElementLayout): an aggregate field of the element is flattened
     // into its scalar fields, by dotted path, at the offsets they follow on from.
-    private StructElementLayout ElementLayout(StructSyntax structSyntax)
+    internal StructElementLayout ElementLayout(StructSyntax structSyntax)
     {
         var layout = StructElementLayout.Of(structSyntax, port.Structs, LocalStorageTypes.StorageSize);
         foreach (var field in layout.Fields)

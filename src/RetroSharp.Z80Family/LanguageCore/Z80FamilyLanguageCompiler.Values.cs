@@ -82,7 +82,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         builder.ElementAddresses.Forget();
         return true;
 
-        void EmitRegion()
+        void EmitRegion(bool single = false)
         {
             while (position < code.Count)
             {
@@ -97,6 +97,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 var instruction = code[index];
                 switch (instruction)
                 {
+                    case Instruction.TextSink sink:
+                        void Child(BlockSyntax _) => EmitRegion(single: true);
+                        if (!targetLowering.TryEmitTextSinkCall(sink.Site, Child))
+                        {
+                            TextSinkCallEmission.Emit(sink.Site, Child);
+                        }
+                        break;
                     case Instruction.Alias alias:
                         scopes.MapScopedVariableName(alias.Name, scopes.ScopedVariableName(alias.Source));
                         break;
@@ -309,6 +316,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     {
                         localStorage.SetOwnerLive(owner, false);
                     }
+                }
+                if (single)
+                {
+                    return;
                 }
             }
         }

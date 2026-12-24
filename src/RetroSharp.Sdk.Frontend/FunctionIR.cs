@@ -34,6 +34,7 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
 {
     internal sealed record Start(BlockLabel Label) : Instruction(InstructionEffects.Control, null);
     internal sealed record EnterBranch() : Instruction(InstructionEffects.Control, null);
+    internal sealed record TextSink(TextSinkCallSyntax Site) : Instruction(InstructionEffects.Control, null);
     internal sealed record ValidateNarrowing(ExpressionSyntax Expression, string DestinationType)
         : Instruction(InstructionEffects.Control, null);
     internal sealed record OpenScope(ForSyntax? Loop = null) : Instruction(InstructionEffects.Control, null);

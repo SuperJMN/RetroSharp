@@ -27,6 +27,12 @@ internal sealed partial class FunctionLowering
         for (var i = 0; i < block.Statements.Count; ++i)
         {
             var statement = block.Statements[i];
+            // The evaluated arguments precede the group of child blocks. Target
+            // lowering needs that grouping while consuming the lowered children.
+            if (block is TextSinkCallSyntax sink && statement == sink.Begin)
+            {
+                code.Add(new Instruction.TextSink(sink));
+            }
             if (LanguageFrontend.IsElementIndexCapture(statement, out var capture) &&
                 LanguageFrontend.InPlaceElementIndex(capture, block.Statements.Skip(i + 1).ToList(), functions) is { } path &&
                 LocalNamed(path) is { } source && source.Type == capture.Type)
@@ -78,7 +84,7 @@ internal sealed partial class FunctionLowering
             }
             return !declaration.Initialization.HasValue || array &&
                 declaration.Initialization.Value is ArrayInitializerSyntax elements &&
-                InitializeArray(declaration.Name, elements, locations);
+                InitializeArray(declaration, elements, locations);
         }
         if (declaration.Initialization.HasValue)
         {
@@ -121,15 +127,15 @@ internal sealed partial class FunctionLowering
         }
     }
 
-    private bool InitializeArray(string name, ArrayInitializerSyntax initializer,
+    private bool InitializeArray(DeclarationSyntax declaration, ArrayInitializerSyntax initializer,
         IReadOnlyDictionary<string, ScalarLocation> locations)
     {
-        var first = LocalDeclarations.IndexedElementName(name, 0) + ".";
-        var fields = locations.Keys.Where(path => path.StartsWith(first, StringComparison.Ordinal))
-            .Select(path => path[first.Length..]).ToArray();
+        var fields = declarations.Structs.TryGetValue(declaration.Type, out var structure)
+            ? declarations.ElementLayout(structure).Fields.Select(field => field.Path).ToArray()
+            : [];
         for (var i = 0; i < initializer.Elements.Count; ++i)
         {
-            var element = LocalDeclarations.IndexedElementName(name, i);
+            var element = LocalDeclarations.IndexedElementName(declaration.Name, i);
             var expression = initializer.Elements[i];
             if (expression is StructInitializerSyntax aggregate)
             {

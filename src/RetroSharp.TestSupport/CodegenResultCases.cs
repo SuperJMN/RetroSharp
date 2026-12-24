@@ -584,10 +584,7 @@ internal static class CodegenResultCases
             """,
             "result=535 written=999 calls=1 byMethod=535 byMethodWritten=998 besideAUnion=535 step=535 byRef=534 byRefWritten=997",
             []),
-        // On the Z80 family the second access through actors[i] moves HL from the first one (#1272):
-        // the runtime index costs about one index computation over a constant one (about 76 T-cycles
-        // on the Game Boy, 71 T-states on the Master System), and computing it again for the second
-        // field would add about 50 more. The NES computes X for each access.
+        // Compare both fields with their constant-index equivalents.
         new(
             "struct array fields take a runtime index times the stride",
             Fragment(
@@ -613,9 +610,7 @@ internal static class CodegenResultCases
                 Span(304, 85, 296),
                 new("the runtime index over a constant one for two fields", 1, 228, 55, 220, RelativeTo: 3),
             ]),
-        // The update moves HL from the active test on the Z80 family (#1272), so it costs a few
-        // cycles over updating a constant element on each active pass, not a second index
-        // computation (about 45 cycles more on each).
+        // Include the index work on every active pass.
         new(
             "a hand-written actor pool loop works on fixed storage",
             Fragment(

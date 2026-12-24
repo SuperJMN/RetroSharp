@@ -30,8 +30,8 @@ public abstract class InPlaceOperandTests
     [InlineData(
         "if (Blocked(px + py, py + 2)) { hits = hits + 1; }",
         "i16 x = px + py; i16 y = py + 2; if (Blocked(x, y)) { hits = hits + 1; }")]
-    public void An_expression_operand_matches_the_result_of_its_handwritten_local(string expression, string handwritten, int extraBytes = 0) =>
-        CheckOperands(expression, handwritten, extraBytes);
+    public void An_expression_operand_matches_the_result_of_its_handwritten_local(string expression, string handwritten, int gameBoyExtraBytes = 0) =>
+        CheckOperands(expression, handwritten, Target.Id == "gb" ? gameBoyExtraBytes : 0);
 
     protected void CheckOperands(string expression, string handwritten, int extraBytes = 0)
     {
