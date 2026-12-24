@@ -11,6 +11,16 @@ using Xunit;
 /// </summary>
 public sealed class MasterSystemCodegenResultTests
 {
+    [Theory]
+    [InlineData(0, "total=4278")]
+    [InlineData(1, "total=4370")]
+    public void An_early_exit_can_borrow_storage_needed_only_after_it(int choose, string expected)
+    {
+        var source = LocalStorageOverlayCases.ExclusivePaths(choose);
+        MasterSystemCodegenRun.Run(source).AssertValues(expected);
+        RunOnGameGear(source).AssertValues(expected);
+    }
+
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
     [Theory]
@@ -79,10 +89,20 @@ public sealed class MasterSystemCodegenResultTests
         MasterSystemCodegenRun.Run(banked).AssertValues("hits=2");
     }
 
-    // Shortening the inner comparison would bring the outer jump just inside JR
-    // reach, where taking it costs two T-states more than the original JP.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Sequential_words_fit_while_the_loop_keeps_its_running_total(bool gameGear)
+    {
+        var program = MasterSystemCodegenRun.Compile(LocalStorageOverlayCases.SequentialWords,
+            gameGear ? MasterSystemProfile.GameGear : MasterSystemProfile.MasterSystem);
+        MasterSystemCodegenRun.Run(program, gameGear: gameGear).AssertValues("total=29070");
+    }
+
+    // The new comparison has no unreachable jump after the low byte. Check the
+    // cost of skipping the block on both sides of the short-branch range.
     [Fact]
-    public void Shrinking_a_skipped_block_preserves_the_time_to_jump_across_it()
+    public void A_page_boundary_inside_a_skipped_block_preserves_the_time_to_jump_across_it()
     {
         static string Source(int bound, int additions) => CodegenResultCases.Fragment(
             "", "u16 w = 6143; u8 skip = 1; u8 a = 0; u8 b = 1;",
@@ -93,14 +113,18 @@ public sealed class MasterSystemCodegenResultTests
                 {{string.Join(" ", Enumerable.Repeat("a += b;", additions))}}
             }
             """);
-        var shortJump = MasterSystemCodegenRun.Run(Source(6142, 8));
-        var adjacent = MasterSystemCodegenRun.Run(Source(6142, 9));
-        var boundary = MasterSystemCodegenRun.Run(Source(6143, 9));
-        Assert.True(shortJump.SpanCycles() > adjacent.SpanCycles(), "The skipped block no longer straddles the JR range.");
-        adjacent.AssertValues("a=0");
-        boundary.AssertValues("a=0");
-        Assert.True(boundary.ProgramBytes < adjacent.ProgramBytes);
-        Assert.Equal(adjacent.SpanCycles(), boundary.SpanCycles());
+        static long Check(int additions)
+        {
+            var adjacent = MasterSystemCodegenRun.Run(Source(6142, additions));
+            var boundary = MasterSystemCodegenRun.Run(Source(6143, additions));
+            adjacent.AssertValues("a=0");
+            boundary.AssertValues("a=0");
+            Assert.Equal(adjacent.ProgramBytes, boundary.ProgramBytes);
+            Assert.Equal(adjacent.SpanCycles(), boundary.SpanCycles());
+            return adjacent.SpanCycles();
+        }
+
+        Assert.True(Check(7) > Check(8), "The two blocks must straddle the JR range.");
     }
 
     [Fact]

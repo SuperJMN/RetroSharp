@@ -34,6 +34,36 @@ public sealed class GameBoyMachineLoweringSeamTests
     }
 
     [Fact]
+    public void A_word_primitive_sees_setup_until_the_first_dynamic_branch()
+    {
+        var probe = new ProbeExtension { ReportSetup = true };
+        var build = targetGameBoy::RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithReport(
+            Portable2DFrontend.Instance,
+            """
+            inline i16 Read() => probe_read_word();
+            void Main()
+            {
+                i16 first = 0;
+                i16 second = 0;
+                if (true) { first = Read(); }
+                if (first > 0)
+                {
+                    u8 low = (u8)first;
+                    second = Read();
+                }
+                u8 done = 1;
+                while (true) { }
+            }
+            """,
+            sdkLibraryRegistry: Portable2DTestLibrary.Registry,
+            sdkLibraryImports: [Portable2DTestLibrary.Import, MachineLoweringSeamProbePlugin.Import],
+            sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create(), MachineLoweringSeamProbePlugin.Create("gb")]),
+            machineExtensions: Portable2DGameBoyLowering.CreateExtensions().With(probe));
+        GameBoyCodegenRun.Run(build).AssertValues("first=4661 second=4660");
+        Assert.True(probe.SawWordInBranch);
+    }
+
+    [Fact]
     public void Library_neutral_extension_runs_startup_call_word_rom_table_hram_and_vblank_hooks()
     {
         var probe = new ProbeExtension();
@@ -187,6 +217,9 @@ public sealed class GameBoyMachineLoweringSeamTests
 
         public bool SawBankedProgram { get; private set; } = true;
 
+        public bool ReportSetup { get; init; }
+        public bool SawWordInBranch { get; private set; }
+
         public bool SawForBody { get; private set; }
 
         public bool SawExpandedCall { get; private set; }
@@ -279,12 +312,19 @@ public sealed class GameBoyMachineLoweringSeamTests
                 return false;
             }
 
-            context.Builder.LoadHl(0x1234);
+            context.Builder.LoadHl(ReportSetup && context.Expressions.IsSetupPosition ? (ushort)0x1235 : (ushort)0x1234);
             return true;
         }
 
-        public override void ValidateNarrowing(ExpressionSyntax expression, string destinationType, GameBoyLoweringContext context) =>
+        public override void ValidateNarrowing(ExpressionSyntax expression, string destinationType, GameBoyLoweringContext context)
+        {
             SawNarrowing = true;
+            if (ReportSetup && expression is CastSyntax { Expression: IdentifierSyntax { Identifier: "first" } })
+            {
+                SawWordInBranch = !context.Expressions.IsSetupPosition &&
+                    context.Expressions.IsWordStorage(new SdkStorageLocation.Local("first"));
+            }
+        }
 
         public override void EnterForBody(ForSyntax loop) => SawForBody = true;
 

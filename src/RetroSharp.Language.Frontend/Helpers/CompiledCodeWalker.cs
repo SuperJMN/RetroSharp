@@ -16,6 +16,10 @@ namespace RetroSharp.Language.Frontend;
 /// </summary>
 public class CompiledCodeWalker(bool pruneConstantArms) : SyntaxWalker
 {
+    public static bool EntersBranch(StatementSyntax statement) =>
+        statement is WhileSyntax or DoWhileSyntax or RangeForSyntax or ForSyntax
+        || statement is IfElseSyntax branch && LanguageFrontend.ConstantCondition(branch.Condition) is null;
+
     private readonly List<FunctionCall> calls = [];
     private readonly HashSet<FunctionSyntax> reached = new(ReferenceEqualityComparer.Instance);
     private ProgramFunctions? compileTimeHelperProgram;

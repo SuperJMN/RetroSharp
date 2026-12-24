@@ -28,6 +28,9 @@ public sealed class LocalScopes(
     // lowering of classes named apart from the variable it hides (#2995) from the start.
     private readonly Dictionary<string, string> authoredNames = new(LanguageFrontend.AuthoredLocals(declarations), StringComparer.Ordinal);
     private int nextScopeId;
+    private int nextOwner;
+
+    internal int NewOwner() => ++nextOwner;
 
     /// <summary>Whether a block or an inlined body is open.</summary>
     public bool IsInsideScope => scopes.Count > 0;

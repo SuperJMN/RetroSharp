@@ -156,7 +156,7 @@ internal sealed partial class GameBoyRuntimeCompiler
     {
         Video.EmitSetup();
         Z80FamilyMachineExtensionDispatch.Emit(machineExtensions, extensionContext, (extension, context) => extension.EmitStartupBeforeMain(context));
-        core.EmitBlockWithReturnTarget(block, "main_return");
+        core.EmitMain(block);
     }
 
     internal GameBoyVideoWork Video { get; }

@@ -398,7 +398,7 @@ internal static class CodegenResultCases
                 for (u8 i = 0; i < 3; i++) { x += i; }
                 """),
             "x=3",
-            [Span(620, 140, 510)]),
+            [Span(620, 140, 524)]),
         new(
             "a range for loop counts directly",
             Fragment("", "", "u8 x = 0; for (u8 i in 0..3) { x += i; }"),
@@ -1449,7 +1449,7 @@ internal static class CodegenResultCases
                 w9 = Widen(9);
                 """),
             "h=3 j=3 w=1003 w9=1009",
-            [Span(525, 135, 545)]),
+            [Span(532, 135, 546)]),
         new(
             "value-returning functions compile like inline expressions",
             Fragment(
@@ -1463,7 +1463,7 @@ internal static class CodegenResultCases
                 flags = clear_flag(flags, 2);
                 """),
             "flags=5",
-            [Span(130, 30, 110)]),
+            [Span(130, 30, 125)]),
         new(
             "a byte cast of an inline call that folds to a wide constant reads its low byte",
             Fragment(

@@ -814,7 +814,8 @@ public sealed class GameBoyBankingRoadmapTests
             // Enough for one body to pay for two calls through the bank helper in every frame.
             for (var i = 0; i < 24; i++)
             {
-                builder.AppendLine($"    x{function} += 1;");
+                // Vary the width so the cuts also exercise padding between instructions.
+                builder.AppendLine($"    x{function} += {i % 2 + 1};");
             }
 
             builder.AppendLine("}");
