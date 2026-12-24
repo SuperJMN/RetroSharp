@@ -42,13 +42,10 @@ public interface IWorldTileChangePort
     void EmitJumpUnlessRedrawFits(string refused);
 
     /// <summary>The cursor = the cell's change, going on at <paramref name="found"/>, or else the place one of the cell takes.</summary>
-    void EmitLookup(string? found = null);
+    void EmitLookup(string found);
 
     /// <summary>Jumps when the list holds at least <paramref name="count"/> changes. Keeps the cursor.</summary>
     void EmitJumpIfCountAtLeast(int count, string label);
-
-    /// <summary>The bounds of the changed cells take in the cell: its own when the list is empty.</summary>
-    void EmitWidenBounds();
 
     /// <summary>The changes from the cursor on move one place, the cell's takes the cursor's and counts, and the code goes on at <paramref name="next"/>.</summary>
     void EmitInsert(string next);
@@ -209,8 +206,6 @@ public sealed class WorldTileChangePlan
         port.EmitJumpUnlessRedrawFits(refused);
         port.EmitLookup(found);
         port.EmitJumpIfCountAtLeast(WorldTileChanges.Capacity, refused);
-        port.EmitWidenBounds();
-        port.EmitLookup(); // widening the bounds lost the cursor
         port.EmitInsert(next: draw);
         code.Label(found);
         port.EmitReplace();

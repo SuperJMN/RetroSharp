@@ -59,7 +59,9 @@ effect at boot. `Video.Present()` needs no target policy or emitted code.
 The compiler sees only `IFrontendProgram`. It passes the resolved index, call
 cycles, room and ROM table names to `PlanSharedBodies`. The library makes
 the sharing decision. `SharedBodyCompilation` in the host retries on storage
-capacity errors and formats the decisions for the report. Game Boy and Sega
+capacity errors and formats the decisions for the report. When locals
+overflow with space left in the second region it first tries placing
+shared parameter and result slots there. Game Boy and Sega
 substitute battery size before materializing extensions. NES reuses a plan
 only for the same resolved index, room and call cost. No target assembly has
 friend access to the library.

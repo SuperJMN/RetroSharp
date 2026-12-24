@@ -865,9 +865,8 @@ column, and fails with a diagnostic.
 
 `Scene.SetTile` (see the [Portable2D reference](Portable2DSdk.md#changing-tiles))
 keeps its 25 changes, each an authored cell and a tile number, with their count
-and its scratch, in 112 bytes of WRAM (the `tile_changes` block),
-and the first and the last pixel rows and columns the changes cover in 8 bytes of high RAM
-(`tile_change_bounds`), and shares `Scene.Collect`'s queue, edge lists and scratch, which a
+and its scratch, in 89 bytes of WRAM (the `tile_changes` block),
+and shares `Scene.Collect`'s queue, edge lists and scratch, which a
 program that sets tiles reserves and drains as one that collects does. A change
 redraws its cell's tiles through `Scene.Collect`'s enqueue, and queueing a column
 fills its edge list with the column's changed cells after its collected ones.
@@ -878,15 +877,9 @@ after the copies of the edges it commits, so the edge's copy keeps its place in
 the vertical blank. That drain writes only what the rest of the vertical blank
 holds, so in an activated scene as wide as the screen, whose column the
 camera's window of 21 holds twice, the two copies of a changed cell may show one frame apart; neither
-is ever written outside the vertical blank. Each box query of such a program
-and `Scene.TileFlagsAt` test the change count first, about 100
-T-cycles, and while a change is kept test the rows the changes cover, under 150
-T-cycles more (#3933); only a box whose rows hold a change looks for one under
-it, about 1,150 T-cycles, then answers a box over a change from its parts (#4127): each authored row it
-covers, cut by that row's changes, its runs of columns through `world_box` and each changed cell from its tile,
-about 5,700 T-cycles more for a 16x16 box over one changed cell; `Scene.TileKindAt` reads a changed cell as its
-tile, the walk of `Scene.TouchTiles` reads the rows of a box over a change from its parts in the same way, the
-runs through `world_box` asking for the kind bits, so a changed cell whose tile has no kind marks no row, and `Scene.Collect`'s probes read a changed cell as its tile.
+is ever written outside the vertical blank. The [SDK walk](WorldCoordinateCollisionContract.md#changed-cells-scenesettile)
+reads runs through `world_box`. Single-cell flag and kind reads and
+`Scene.Collect` probes read the replacement tile.
 Over a scene whose rows the camera streams (#1503, #3651), queueing a row fills its list with the row's changed cells after its collected
 ones, and the list goes into the staged row. The capacity report's `tile-changes` resource counts
 the tiles the program names.

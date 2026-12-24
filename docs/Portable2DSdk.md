@@ -820,22 +820,30 @@ What changing tiles costs:
 
 | | Game Boy | NES | Master System and Game Gear |
 | --- | --- | --- | --- |
-| RAM | 112 bytes of WRAM: the count and 25 changes of 3 bytes, and scratch, and 8 bytes of high RAM, the first and the last pixel rows and columns the changes cover; with the 87 bytes of `Scene.Collect`'s queue and scratch and the 230 of its edge lists, which a game that sets tiles reserves too, and over a scene whose rows the camera streams the 266 of its row runtime | 90 bytes in Portable2D's `tile_changes` block, at the end of the Tiled animation's selected tiles, with the rows the changes cover, and `Scene.Collect`'s 136 bytes, which it shares, and which leave the Tiled animation 30 selected tiles beside them | 84 bytes in Portable2D's `tile_changes` block, with the rows the changes cover, and the 39 bytes of the routines' scratch, the 29 of `Scene.Collect`'s queue and the 11 of the column's edge list, which it shares, all from the start of the user storage pool |
+| RAM | 89 bytes of WRAM for the change list and scratch, plus the shared collectible queue and edge lists | 80 bytes in `tile_changes` plus 136 shared with collectibles | 76 bytes in `tile_changes`, 16 of shared scratch and the shared queue and edge lists |
 | ROM per scene | one byte per tile the program names, and the 8x8 tiles of each | the same | the same |
-| ROM of the runtime | about 1,900 bytes with the queue and edge lists it shares with `Scene.Collect`, about 70 more at each box query and about 40 at each `Scene.TileKindAt` | about 1,900 bytes, and about 65 more at each query; about 25 more at each `Scene.TouchTiles`, with a routine of about 110 to 160 bytes once | about 1,250 bytes, and about 70 more at each query |
-| A box query with no change kept | the count test, about 100 T-cycles | about 10 cycles | about 30 T-states |
-| A box query while a change is kept, none on its rows | the count test and a test of the rows the changes cover, under 150 T-cycles more | under 100 cycles more | under 150 T-states more |
-| A box query with a change on its rows | a look for a change under the box, about 1,000 T-cycles more, and up to about 2,200 more with the list's 25 changes | about 450 cycles more, and up to about 600 more, about 25 for each change on a row above the box | about 870 T-states more, and up to about 2,000 more |
-| A walk of `Scene.TouchTiles` while a change is kept | with a change under its box, the rows its parts hold a kind on, as a box over a change reads them, each of their cells then read as `Scene.TileKindAt` reads it: about 6,700 T-cycles more for a box of 3x3 cells over one change; the list's 25 changes add up to about 2,700 T-cycles to a walk with a change on its rows beside it | the rows of the changes in its box's columns, up to about 900 cycles | as on the Game Boy, about 4,800 T-states more over one change, and up to about 2,300 T-states |
-| A box over a change | its parts: each of its authored rows, cut by its changes, its runs of columns as the scene's box query reads them and its changed cells from their tiles, about 5,700 T-cycles more for a 16x16 box over one changed cell | its tiles one at a time, about 100 cycles a tile | its parts, as on the Game Boy, about 4,100 T-states more |
 | `Scene.TileKindAt` | about 500 T-cycles more while a change is kept | about 190 cycles more | about 750 T-states more |
-| `Scene.SetTile` | about 2,100 T-cycles for a cell the screen does not show | about 860 cycles | about 1,450 T-states |
 | Vertical blank | the queue's drain as for `Scene.Collect`; a streamed column's LY bound counts 4 changed tiles more, 56 T-cycles each, and a streamed row's does too | nothing per changed tile: a column the camera queued takes its changed cells on the main thread, a walk of the change list, about 30 cycles a change and 50 a tile written, on each frame it waits | the queue's drain as for `Scene.Collect`; each streamed column, a scan of the list, about 50 T-states a change, and for a column with changes about 400 T-states and 550 per changed 16x16 cell |
 
-The capacity report's `tile-changes` resource counts the tiles a program names,
-of the 32 it may name, and its note gives the RAM and the queries' cost on the
-target. A program that never calls `Scene.SetTile` has none of this: no RAM, no
-tables, no routines, no test in its queries, and builds as before.
+The capacity report's `tile-changes` resource counts the tile names a
+program uses, up to 32. The list stores one count byte and up to 25 triples
+of authored column, row and tile number. The SDK box query
+keeps four pixel bounds in eight bytes of static storage when a program both
+changes tiles and queries boxes. It refreshes them on successful writes and
+restoration. Without `Scene.SetTile` the program needs no change list.
+The build report includes generated helper code and compiler storage.
+
+The changed-cell benchmark
+measures a 16×16 box and a walk with a one-pixel border in the frozen
+Emberwick map. These costs subtract an otherwise identical step without
+the query. The change lies inside the box. Each pair shows the cost with
+one entry and the largest mean across all 25 positions in a full list,
+rounded to the nearest cycle.
+
+| Query | Game Boy T-cycles | NES CPU cycles | Master System and Game Gear T-states |
+| --- | ---: | ---: | ---: |
+| `Scene.AabbTiles` | 11,280 / 14,944 | 3,656 / 4,798 | 7,592 / 11,076 |
+| `Scene.TouchTiles` | 15,484 / 19,508 | 4,951 / 6,126 | 10,912 / 14,616 |
 
 #### Tile pieces
 

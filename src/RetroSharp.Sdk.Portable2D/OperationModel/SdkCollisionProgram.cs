@@ -13,6 +13,9 @@ public abstract record SdkCollisionOperation(string WorldId)
     internal virtual SdkCollisionOperation WithResourceNames(Func<string, string> displayName) => this;
 }
 
+/// <summary>Inclusive horizontal extent (0 to 255) and flags for an original-map run.</summary>
+public sealed record SdkWorldRun(SdkByteExpression Last, SdkByteExpression Mask);
+
 /// <summary>A world-pixel box query (hit or hit-top).</summary>
 public sealed record SdkWorldAabbCall(
     string WorldId,
@@ -25,6 +28,8 @@ public sealed record SdkWorldAabbCall(
     WorldTileFlags Flags,
     bool HitTop) : SdkCollisionOperation(WorldId)
 {
+    public SdkWorldRun? Run { get; init; }
+
     internal override SdkCollisionOperation WithResourceNames(Func<string, string> displayName) =>
         this with { WorldId = displayName(WorldId), Width = Width.WithResourceNames(displayName) };
 }
@@ -141,9 +146,6 @@ public sealed record SdkCollisionProgram(
 
     /// <summary>Whether the program asks any camera-relative box query.</summary>
     public bool HasCameraQueries => EachOnce().OfType<SdkCameraAabbCall>().Any();
-
-    /// <summary>Whether the program asks any world or camera box query (excluding tile-kind scans and byte flag reads).</summary>
-    public bool AsksBoxQueries => EachOnce().Any(operation => operation is SdkWorldAabbCall or SdkCameraAabbCall);
 
     /// <summary>Whether any collision operation in the program reads world tile flags or kinds.</summary>
     public bool ReadsWorldFlags => EachOnce().Count != 0;

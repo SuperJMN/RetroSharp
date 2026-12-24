@@ -73,7 +73,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
         // declares it or a storage plan placed it.
         if (!variables.TryGetValue(name, out var address))
         {
-            return EmitAddress(DeclarePinnedVariable(name, type, StorageOrigin.Variable));
+            var placement = program.SharedBodyPlan.PreferExtendedParameters ? StoragePlacement.Extended : StoragePlacement.Scalar;
+            return EmitAddress(DeclareVariable(name, type, StorageOrigin.Variable, placement, pinned: true));
         }
 
         variableOrigins.TryAdd(name, StorageOrigin.Variable);

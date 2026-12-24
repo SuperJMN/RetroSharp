@@ -82,8 +82,6 @@ internal sealed partial class Portable2DNesCollision
     /// <summary>The operands of the shared camera box queries, reserved by the first that needs them unless the draws did.</summary>
     private Portable2DNesRam.DrawOperandsBlock Shared => ram.ReserveDrawOperands(ramAllocator);
 
-    private Portable2DNesRam.TileChangeSplitBlock Tcs => ram.TileChangeSplit.Required();
-
     private Portable2DNesRam.CameraState CameraRam => ram.CameraRam;
 
     private Portable2DNesRam.TileChangesBlock Tc => ram.TileChanges.Required();
@@ -105,8 +103,6 @@ internal sealed partial class Portable2DNesCollision
     private NesCameraConfig? OptionalCameraConfig =>
         camera is { ControlsScroll: true } active ? active.ConfiguredCamera() : null;
 
-    // A box with a changed cell under it is answered by the changes (EmitBoxGuard); otherwise by the read of
-    // the box's rows (EmitWorldBoxQuery).
     internal void EmitWorldAabb(SdkWorldAabbCall operation, NesLoweringContext context)
     {
         var plan = AabbQueryPlan(operation);
@@ -116,16 +112,7 @@ internal sealed partial class Portable2DNesCollision
             return;
         }
 
-        tileChanges.AttachLoweringContext(context);
-        tileChanges.EmitSetTileWorldBoxGuard(
-            operation.WorldX,
-            operation.WorldXOffset,
-            operation.WorldY,
-            operation.WorldYOffset,
-            plan.Probes,
-            plan.Query.Flags,
-            plan.Query.HitTop,
-            () => EmitWorldBoxQuery(context, plan, operation.WorldX, operation.WorldXOffset, operation.WorldY, operation.WorldYOffset));
+        EmitWorldBoxQuery(context, plan, operation.WorldX, operation.WorldXOffset, operation.WorldY, operation.WorldYOffset, operation.Run);
     }
 
     // A camera box reads its screen X signed where it is a word (#4132): the box starts at the camera's left edge plus it.
@@ -153,22 +140,10 @@ internal sealed partial class Portable2DNesCollision
             plan.Coordinates,
             plan.WorldTiles);
 
-        tileChanges.AttachLoweringContext(context);
-        tileChanges.EmitSetTileCameraBoxGuard(
-            operation.ScreenX,
-            operation.WorldY,
-            operation.WorldYOffset,
-            probe.Plan,
-            plan.Coordinates,
-            operation.Flags,
-            operation.HitTop,
-            () =>
-            {
-                if (!TryEmitSharedCameraAabbCall(context, probe))
-                {
-                    EmitCameraAabbBody(context, activeCamera, probe);
-                }
-            });
+        if (!TryEmitSharedCameraAabbCall(context, probe))
+        {
+            EmitCameraAabbBody(context, activeCamera, probe);
+        }
     }
 
     internal void EmitCallScrollWordColumn(NesLoweringContext context, int probeOffset = 0)

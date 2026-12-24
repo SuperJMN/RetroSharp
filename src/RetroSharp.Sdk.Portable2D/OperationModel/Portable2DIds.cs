@@ -15,6 +15,7 @@ public static class Portable2DIds
     public const string AnimationAdvanceOperationId = "RetroSharp.Portable2D.AnimationAdvance";
     public const string CameraAabbTilesOperationId = "RetroSharp.Portable2D.CameraAabbTiles";
     public const string CameraAabbHitTopOperationId = "RetroSharp.Portable2D.CameraAabbHitTop";
+    public const string WorldRunOperationId = "RetroSharp.Portable2D.WorldRun";
     public const string WorldAabbTilesOperationId = "RetroSharp.Portable2D.WorldAabbTiles";
     public const string WorldAabbHitTopOperationId = "RetroSharp.Portable2D.WorldAabbHitTop";
     public const string WorldTileKindScanOperationId = "RetroSharp.Portable2D.WorldTileKindScan";
@@ -22,6 +23,9 @@ public static class Portable2DIds
     public const string WorldCollectOperationId = "RetroSharp.Portable2D.WorldCollect";
     public const string WorldSetTileOperationId = "RetroSharp.Portable2D.WorldSetTile";
     public const string WorldTileChangeOperationId = "RetroSharp.Portable2D.WorldTileChange";
+    public const string ChangeCountOperationId = "RetroSharp.Portable2D.ChangeCount";
+    public const string ChangeCellOperationId = "RetroSharp.Portable2D.ChangeCell";
+    public const string ChangeFlagsOperationId = "RetroSharp.Portable2D.ChangeFlags";
     public const string CameraVerticalScrollMaxOperationId = "RetroSharp.Portable2D.CameraVerticalScrollMax";
     public const string CameraFollowVerticalLimitOperationId = "RetroSharp.Portable2D.CameraFollowVerticalLimit";
     public const string CameraInitOperationId = "RetroSharp.Portable2D.CameraInit";

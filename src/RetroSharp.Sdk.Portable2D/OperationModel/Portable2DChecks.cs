@@ -120,6 +120,12 @@ public static class Portable2DChecks
                 ValidateByteExpression(span, touch.Columns, "scene tile kind columns");
                 ValidateByteExpression(span, touch.Rows, "scene tile kind rows");
                 return;
+            case SdkWorldAabbCall { Run: { } run } row:
+                ValidateWordExpression(span, row.WorldX, "map run X", allowNegative: true);
+                ValidateWordExpression(span, row.WorldY, "map run Y", allowNegative: true);
+                ValidateByteExpression(span, run.Last, "last pixel offset");
+                ValidateByteExpression(span, run.Mask, "map run flags");
+                return;
             case SdkWorldAabbCall worldAabb:
                 ValidateWorldAabb(span, worldAabb.WorldX, worldAabb.WorldY, worldAabb.Width, worldAabb.Height, worldAabb.Flags);
                 return;
@@ -148,6 +154,10 @@ public static class Portable2DChecks
                     ValidateWordExpression(span, number, "changed tile number");
                 }
 
+                return;
+            case SdkReadChangeListCall list:
+                if (list.Index is { } index)
+                    ValidateByteExpression(span, index, "tile change index");
                 return;
             case SdkReadWorldTileChangeCall readChange:
                 ValidateWordExpression(span, readChange.WorldX, "changed tile X", allowNegative: true);

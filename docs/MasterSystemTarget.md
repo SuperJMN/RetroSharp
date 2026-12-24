@@ -169,8 +169,7 @@ outside the HUD again, #4788) and the state of a HUD drawn with sprites
 is drawn, 0 once a print to its cells may have changed them, #4515, #4517).
 `Scene.Collect` and `Scene.SetTile` keep there, each block only in a program
 whose paths read it: the change list (`tile_changes`, with `Scene.SetTile`: the
-count, up to 25 changes and the pixel bounds of the changed cells, the changes
-in one 256-byte page), the redraw queue (`redraw_queue`: up to 8 writes of a VDP
+count and up to 25 changes in 76 bytes on one 256-byte page), the redraw queue (`redraw_queue`: up to 8 writes of a VDP
 command word and a tile, their count and the name-table places a camera route
 drops from them), a bit per collectible of the active scene with the scratch of
 its routines (`collectibles`), the scratch of the shared cell routines
@@ -1675,15 +1674,10 @@ more than the queue's 8 writes in a frame answers `false` too. The tests load
 a busy column into one VBlank on both profiles: a full-height column with
 four collected 16x16 coins and three changed 16x16 cells beside 64 hardware
 sprites, an animated tile due that frame, a full queue of eight writes, or
-both; every write lands before the picture. Each box query of such a program tests the change count first, about
-30 T-states, and while a change is kept tests the rows the changes cover, under
-150 T-states more (#3933); only a box whose rows hold a change looks for one
-under it, about 900 T-states, then answers a box over a change from its parts (#4127): each authored
-row it covers, cut by that row's changes, its runs of columns through the world query routine
-`collision_probe`, which the program keeps for it, and each changed cell from its tile, about 4,100 T-states
-more for a 16x16 box over one changed cell, and the walk of `Scene.TouchTiles` reads such a box's rows so, the
-runs through `collision_probe` asking for the kind bits; `Scene.TileKindAt` and `Scene.Collect`'s probes read a changed cell as its
-tile. A scene that repeats vertically fails
+both; every write lands before the picture. The [SDK walk](WorldCoordinateCollisionContract.md#changed-cells-scenesettile)
+uses `collision_probe` to read runs of the original map.
+`Scene.TileKindAt` and `Scene.Collect` probes read the replacement tile.
+A scene that repeats vertically fails
 with a diagnostic. The capacity report's `tile-changes` resource counts the
 tiles the program names.
 

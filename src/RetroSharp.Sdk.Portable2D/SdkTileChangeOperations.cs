@@ -5,6 +5,9 @@ using RetroSharp.Sdk.CompilerModel;
 /// <summary>The Portable2D tile-change and collectible plugin operations, classified once from Portable2D's plugin operation IDs.</summary>
 public enum SdkTileChangeOperationKind
 {
+    ChangeCount,
+    ChangeCell,
+    ChangeFlags,
     WorldCollect,
     WorldSetTile,
     WorldTileChange,
@@ -23,6 +26,15 @@ public static class SdkTileChangeOperations
 
         switch (descriptor.PluginOperation.OperationId)
         {
+            case Portable2DIds.ChangeCountOperationId:
+                kind = SdkTileChangeOperationKind.ChangeCount;
+                return true;
+            case Portable2DIds.ChangeCellOperationId:
+                kind = SdkTileChangeOperationKind.ChangeCell;
+                return true;
+            case Portable2DIds.ChangeFlagsOperationId:
+                kind = SdkTileChangeOperationKind.ChangeFlags;
+                return true;
             case Portable2DIds.WorldCollectOperationId:
                 kind = SdkTileChangeOperationKind.WorldCollect;
                 return true;

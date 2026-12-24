@@ -159,7 +159,7 @@ internal sealed class EmberwickRoute(Func<string, int> signed, Func<string, int>
 
     // Walks to the authored cell, down or up first, then across, and back to the row first whenever an enemy pushes him
     // off it. When Input.Poll lands just before a frame boundary and Update just after it, a single-pixel step takes
-    // effect on the next frame; let it settle before leaving the cell.
+    // effect two frames later on a slow update. Let it settle before sending the next input.
     public void StandAt(int column, int row)
     {
         var targetX = column * 16;
@@ -172,14 +172,14 @@ internal sealed class EmberwickRoute(Func<string, int> signed, Func<string, int>
             if (y != targetY)
             {
                 Hold(y > targetY ? "up" : "down");
-                if (Math.Abs(y - targetY) == 1) { step(1); }
+                if (Math.Abs(y - targetY) == 1) { step(2); }
                 continue;
             }
 
             if (x != targetX)
             {
                 Hold(x > targetX ? "left" : "right");
-                if (Math.Abs(x - targetX) == 1) { step(1); }
+                if (Math.Abs(x - targetX) == 1) { step(2); }
                 continue;
             }
 

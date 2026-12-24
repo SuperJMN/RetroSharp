@@ -1028,6 +1028,7 @@ public sealed class GameBoyNarrowSceneTests
     [InlineData("wide.tmj", true, 2, new[] { -10, -6, 310, 158 }, new[] { 0, 1, 0, 1 }, 144, false)]
     [InlineData("wide.tmj", true, 2, new[] { -6, 158, -10, 250 }, new[] { 1, 0, 1, 0 }, 0, false)]
     [InlineData("wide.tmj", true, 2, new[] { 126, -6, -10, -26 }, new[] { 0, 0, 0, 0 }, 0, false, "Camera.Init(16, 0, 18);")]
+    [InlineData("wide.tmj", true, 2, new[] { -10, -6, -26, -42 }, new[] { 1, 1, 0, 0 }, 0, true, "Camera.Init(16, 0, 18);")]
     [InlineData("towerwide.tmj", true, 2, new[] { -10, -6, 2238, -26 }, new[] { 1, 1, 0, 0 }, 0, false)]
     [InlineData("towerwide.tmj", true, 2, new[] { -10, -6, 2222, 2238 }, new[] { 0, 1, 0, 1 }, 2224, false)]
     [InlineData("wide.tmj", true, 2, new[] { -6, -10, -26, -42 }, new[] { 1, 0, 0, 0 }, -1, false, "Camera.Init(16, 0, 18);")]
@@ -1550,6 +1551,35 @@ public sealed class GameBoyNarrowSceneTests
 
         Assert.Equal((0, 1, 0, -16), (Signed(cpu, variables, "x"), (int)cpu.Wram(variables["down"]), Signed(cpu, variables, "startX"), Signed(cpu, variables, "startY")));
         Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
+    }
+
+    [Theory]
+    [InlineData("Camera.Follow(enemy);", -1)]
+    [InlineData("if (false) { Scene.Activate(Shown); }", 32)]
+    [InlineData("active = Scene.IsActive(Shown);", 32)]
+    public void Changing_a_cell_preserves_the_managed_cameras_repeat_width(string setup, int top)
+    {
+        var source = ScriptedGame.Source(
+            """
+            enum TileKind { None, Chest, Bush, Heart, Gem }
+            SceneAsset Shown = Scene.Load("wide.tmj");
+            class Enemy : ICameraTarget
+            {
+                i16 x;
+                i16 y;
+                inline pure i16 X() => x;
+                inline pure i16 Y() => y;
+            }
+            """,
+            "Enemy enemy; i16 first; i16 second; u8 done; bool active;",
+            $"Scene.RepeatHorizontally(Shown); Camera.Init(16, 0, 18); enemy.x = 80; enemy.y = 40; {setup}",
+            "first = Camera.AabbHitTop(-8 - Camera.X(), 32, 8, 16, 1);",
+            "Scene.SetTile(0, 32, \"floor\");",
+            "second = Camera.AabbHitTop(-8 - Camera.X(), 32, 8, 16, 1); done = 1;");
+        var (_, cpu, variables, _) = Run(source, Rooms());
+        cpu.RunFrames(60);
+        Assert.Equal(1, cpu.Wram(variables["done"]));
+        Assert.Equal((top, top), (Signed(cpu, variables, "first"), Signed(cpu, variables, "second")));
     }
 
     // A game whose camera follows a target over the cropped tower 7 cells high ("low.tmj", Rooms), narrower and shorter

@@ -17,7 +17,6 @@ internal sealed partial class Portable2DGameBoyCamera
 {
     internal const string ActiveWorldColumnLabel = "camera_active_world_column";
     internal const string ActiveWorldColumnFromLabel = "camera_active_world_column_from";
-    private const string ActiveWorldLocalColumnLabel = "camera_active_world_local_column";
 
     // A camera over worlds that activate: its source columns count round the active world's.
     internal bool CameraWalksActiveWorld =>
@@ -60,7 +59,6 @@ internal sealed partial class Portable2DGameBoyCamera
 
         // HL = the column from the origin HL names, counted round the world's width. Keeps BC. A world the screen shows
         // once does not repeat, so its column stays as it is (#3596, #3901).
-        builder.Label(ActiveWorldLocalColumnLabel);
         EmitActiveWorldWidthToDe();
         var compositeWidth = setup.MultiMap!.CompositeWidth;
         if (ActivatesSceneShownOnce && !ActivatesSceneThatRepeats)
@@ -136,9 +134,6 @@ internal sealed partial class Portable2DGameBoyCamera
     // HL = the column HL names from the one DE names, counted round the active world's columns; DE = its width. Keeps
     // BC.
     internal void EmitCallActiveWorldColumnFrom() => builder.JumpAbsolute(0xCD, ActiveWorldColumnFromLabel); // CALL
-
-    // HL = the column from the active world's origin HL names, counted round its columns; DE = its width. Keeps BC.
-    internal void EmitCallActiveWorldLocalColumn() => builder.JumpAbsolute(0xCD, ActiveWorldLocalColumnLabel); // CALL
 
     // A step of a camera over worlds that activate: the background columns step in the ring, and the source columns,
     // with the camera's own, count round the active world's, or, while it shows once, step as words.

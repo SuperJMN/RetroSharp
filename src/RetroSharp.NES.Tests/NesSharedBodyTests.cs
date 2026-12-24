@@ -28,6 +28,20 @@ public sealed class NesSharedBodyTests
     }
 
     [Fact]
+    public void Moving_shared_slots_to_user_storage_can_fill_both_regions_exactly()
+    {
+        var source = LanguageFunctionTests.TwoCallsOfOneFunction
+            .Replace("u16 first = 300;", "u8 extra[181]; extra[0] = 17; extra[180] = 23; u16 first = 300;")
+            .Replace("u8 done = 1;", "{ u8 pad[233]; pad[0] = step; pad[232] = step; } u8 done = 1;");
+        var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source);
+
+        Assert.Single(build.Report.SharedUserBodies, body => body.Function == "Add");
+        Assert.Equal(build.Report.UserLocalsRange.Length, build.Report.UserLocalBytes);
+        Assert.Equal(build.Report.UserStorageRange.Length, build.Report.UserStorageBytes);
+        NesCodegenRun.Run(build).AssertValues("words=2900 bytes=19 calls=2");
+    }
+
+    [Fact]
     public void The_build_report_lists_a_shared_body_with_its_slots_and_why_a_function_stays_expanded()
     {
         var source = "inline void Twice(u8 near) { Tally.bytes += near; }\n"

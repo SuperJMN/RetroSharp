@@ -443,7 +443,7 @@ public sealed class SetTileTests
         Assert.Equal((2L, 32L, "tiles", "tile"), (changes.Used, changes.Capacity, changes.Unit, changes.NextUnit));
         Assert.Matches(@"^Name fewer different tiles .* names at most 32\.$", changes.Remedy);
         var tileChangesStart = build.RamBlock("tile_changes").Address;
-        Assert.Contains(report.Notes, note => note.StartsWith("tile-changes counts the tiles Scene.SetTile names, of at most 32.", StringComparison.Ordinal) && note.Contains($"keeps at most 25 changes, 76 bytes of RAM with their count, from ${tileChangesStart:X4} among 112 bytes with its scratch, beside", StringComparison.Ordinal));
+        Assert.Contains(report.Notes, note => note.StartsWith("tile-changes counts the tiles Scene.SetTile names, of at most 32.", StringComparison.Ordinal) && note.Contains($"keeps at most 25 changes, 76 bytes of RAM with their count, from ${tileChangesStart:X4} among 89 bytes with its scratch, beside", StringComparison.Ordinal));
 
         var coins = TestRepository.Directory(CollectiblesSampleScenario.SampleDirectory);
         var plain = GameBoyCapacityReportProjection.Create(Compile(File.ReadAllText(Path.Combine(coins, CollectiblesSampleScenario.SourcePath)), coins));

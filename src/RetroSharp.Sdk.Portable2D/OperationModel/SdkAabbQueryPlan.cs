@@ -44,8 +44,7 @@ public enum SdkAabbHorizontalRepeat
 }
 
 /// <summary>
-/// How a box query maps its horizontal pixel span to scene columns, read by both the box query
-/// emitter and its changed-cell guard so the two can never disagree.
+/// How a box query maps its horizontal pixel span to scene columns.
 /// </summary>
 public enum SdkAabbColumnWrap
 {
@@ -62,8 +61,7 @@ public enum SdkAabbColumnWrap
 /// <summary>
 /// The single box coordinate description owned by <see cref="SdkAabbQueryPlan"/>: where world X comes from
 /// (world pixel directly, or <c>camera X + signed screen X</c>), how columns map to the active scene
-/// (<see cref="ColumnWrap"/>), and how rows map (<see cref="Rows"/>). Both the collision query emitter and
-/// its changed-cell guard read this one description.
+/// (<see cref="ColumnWrap"/>), and how rows map (<see cref="Rows"/>).
 /// </summary>
 public sealed record SdkAabbBoxCoordinates(
     SdkAabbQueryOrigin Origin,
@@ -72,12 +70,6 @@ public sealed record SdkAabbBoxCoordinates(
 {
     /// <summary>Whether world X is derived as <c>camera X + signed screen X</c>.</summary>
     public bool IsCameraRelative => Origin == SdkAabbQueryOrigin.Camera;
-
-    /// <summary>Whether the query's columns may count round the active scene's width (always or per active scene).</summary>
-    public bool CountsColumnsRound => ColumnWrap != SdkAabbColumnWrap.Bounded;
-
-    /// <summary>Whether the active scene decides at run time between counted-round and bounded columns.</summary>
-    public bool MixesColumnWrap => ColumnWrap == SdkAabbColumnWrap.PerActiveScene;
 }
 
 /// <summary>What a box query answers: whether it hit, or the top of the first row it hit in world pixels.</summary>
@@ -106,7 +98,8 @@ public sealed record SdkAabbQuery(
     WorldTileFlags Flags,
     int? ConstantScreenX,
     bool ReadsKind = false,
-    bool BytePixels = false)
+    bool BytePixels = false,
+    bool WordColumns = false)
 {
     /// <summary>The world a query reads when it names none.</summary>
     public const string DefaultWorldId = "default";
@@ -127,6 +120,7 @@ public sealed record SdkAabbQuery(
         // Scene.TileKindAt and the rows Scene.TouchTiles passes read each cell of their box as a one-pixel box (#3703).
         SdkWorldTileKindScanCall query => new("Scene.TileKindAt", SdkAabbQueryOrigin.World, false, query.WorldId, new SdkAabbExtent.Constant(1), 1, (WorldTileFlags)WorldTileKinds.Mask, null, ReadsKind: true),
         SdkWorldTileFlagsCall query => new("Scene.TileFlagsAt", SdkAabbQueryOrigin.World, false, query.WorldId, new SdkAabbExtent.Constant(1), 1, WorldTileFlags.Solid | WorldTileFlags.Hazard | WorldTileFlags.Platform, null, BytePixels: true),
+        SdkWorldAabbCall { Run: not null } run => new("Scene.Run", SdkAabbQueryOrigin.World, false, run.WorldId, run.Width, 1, run.Flags, null, WordColumns: true),
         SdkWorldAabbCall query => new("Scene.Aabb", SdkAabbQueryOrigin.World, query.HitTop, query.WorldId, query.Width, query.Height, query.Flags, null),
         SdkCameraAabbCall query => new("Camera.Aabb", SdkAabbQueryOrigin.Camera, query.HitTop, query.WorldId, query.Width, query.Height, query.Flags, query.ScreenX.ConstantValue),
         _ => throw new InternalCompilerError($"'{operation.GetType().Name}' is not a box query."),
@@ -395,7 +389,7 @@ public sealed class SdkAabbQueryPlan
     /// <summary>
     /// The unified box coordinate description: world X source (<see cref="SdkAabbBoxCoordinates.Origin"/>),
     /// horizontal column wrap (<see cref="SdkAabbBoxCoordinates.ColumnWrap"/>), and vertical row mode
-    /// (<see cref="SdkAabbBoxCoordinates.Rows"/>), shared by both the query emitter and its <c>SetTile</c> guard.
+    /// (<see cref="SdkAabbBoxCoordinates.Rows"/>).
     /// </summary>
     public SdkAabbBoxCoordinates Coordinates { get; }
 
@@ -415,7 +409,7 @@ public sealed class SdkAabbQueryPlan
 
     /// <summary>
     /// Derives the single <see cref="SdkAabbHorizontalRepeat"/> mode from a program's camera horizontal-repeat flags
-    /// so every target and changed-cell guard reads the same classification.
+    /// so every target reads the same classification.
     /// </summary>
     public static SdkAabbHorizontalRepeat HorizontalRepeatOf(bool mixesHorizontalRepeat, bool repeatsAnySceneHorizontally) =>
         mixesHorizontalRepeat
@@ -496,7 +490,8 @@ public sealed class SdkAabbQueryPlan
     // columns as well its width; a camera query counts its columns from the camera's.
     private static void RequireWorldsWithin(SdkAabbQuery query, string target, int limit, IReadOnlyList<SdkCollisionWorld> worlds)
     {
-        var readsColumns = query.Columns == SdkAabbColumns.World;
+        // A clipped horizontal run carries both bytes of the map column, even beyond column 255.
+        var readsColumns = query.Columns == SdkAabbColumns.World && !query.WordColumns;
         if (worlds.FirstOrDefault(world => world.Height > limit || (readsColumns && world.Width > limit)) is not { } tooLarge)
         {
             return;

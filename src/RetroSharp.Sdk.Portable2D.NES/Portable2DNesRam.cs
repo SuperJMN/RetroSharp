@@ -28,8 +28,6 @@ internal sealed class Portable2DNesRam(Portable2DNesRam.WorldPackRam worldPack)
 
     internal TileChangeScratchBlock? TileChangeScratch { get; private set; }
 
-    internal TileChangeSplitBlock? TileChangeSplit { get; private set; }
-
     internal RedrawQueueBlock? RedrawQueue { get; private set; }
 
     internal TileChangesBlock? TileChanges { get; private set; }
@@ -98,7 +96,6 @@ internal sealed class Portable2DNesRam(Portable2DNesRam.WorldPackRam worldPack)
     internal void ReserveTileChangeScratch(INesRamAllocator ram)
     {
         TileChangeScratch ??= ram.Reserve(fields => new TileChangeScratchBlock(fields));
-        TileChangeSplit ??= ram.Reserve(fields => new TileChangeSplitBlock(fields));
     }
 
     /// <summary>
@@ -469,63 +466,6 @@ internal sealed class Portable2DNesRam(Portable2DNesRam.WorldPackRam worldPack)
             };
     }
 
-    /// <summary>
-    /// The inclusive world-pixel X bounds of the changed cells and the scratch of the split a box walk takes at a scene's
-    /// seam (#4285), which no call to a row read changes (ADR 0016).
-    /// </summary>
-    internal sealed class TileChangeSplitBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
-    {
-        public static string Name => "tile_change_split";
-
-        internal RamField ChangeLeftLow { get; } = ram.Field(1, "tile change split");
-
-        internal RamField ChangeLeftHigh { get; } = ram.Field(1, "tile change split");
-
-        internal RamField ChangeRightLow { get; } = ram.Field(1, "tile change split");
-
-        internal RamField ChangeRightHigh { get; } = ram.Field(1, "tile change split");
-
-        internal RamField CornerXLow { get; } = ram.Field(1, "tile change split");
-
-        internal RamField CornerXHigh { get; } = ram.Field(1, "tile change split");
-
-        internal RamField CornerYLow { get; } = ram.Field(1, "tile change split");
-
-        internal RamField CornerYHigh { get; } = ram.Field(1, "tile change split");
-
-        internal RamField EndXLow { get; } = ram.Field(1, "tile change split");
-
-        internal RamField EndXHigh { get; } = ram.Field(1, "tile change split");
-
-        internal RamField EndYLow { get; } = ram.Field(1, "tile change split");
-
-        internal RamField EndYHigh { get; } = ram.Field(1, "tile change split");
-
-        internal RamField BandTopLow { get; } = ram.Field(1, "tile change split");
-
-        internal RamField BandTopHigh { get; } = ram.Field(1, "tile change split");
-
-        internal RamField BandEndLow { get; } = ram.Field(1, "tile change split");
-
-        internal RamField BandEndHigh { get; } = ram.Field(1, "tile change split");
-
-        internal RamField PartXLow { get; } = ram.Field(1, "tile change split");
-
-        internal RamField PartXHigh { get; } = ram.Field(1, "tile change split");
-
-        internal RamField ListEnd { get; } = ram.Field(1, "tile change split");
-
-        internal RamField Found { get; } = ram.Field(1, "tile change split");
-
-        internal RamField SplitMask { get; } = ram.Field(1, "tile change split");
-
-        internal RamField SplitMode { get; } = ram.Field(1, "tile change split");
-
-        internal RamField CellLeftLow { get; } = ram.Field(1, "tile change split");
-
-        internal RamField CellLeftHigh { get; } = ram.Field(1, "tile change split");
-    }
-
     /// <summary>Scene.Collect (#1444): a bit per collectible of the active world.</summary>
     internal sealed class CollectiblesBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
     {
@@ -600,14 +540,10 @@ internal sealed class Portable2DNesRam(Portable2DNesRam.WorldPackRam worldPack)
 
         internal RamField EnqueueColumnHigh { get; } = ram.Field(1, "collectibles");
 
-        // What the changed cells' routines call the bytes above that no routine of both uses at once: the extent of a
-        // walked box and the changes a patch has left, a staged column's attribute block or first subcolumn and a changed
+        // What the changed cells' routines call the bytes above that no routine of both uses at once: the
+        // changes a patch has left, a staged column's attribute block or first subcolumn and a changed
         // cell's row (#1502), and where a prepared column's staged rows start and how many they are (#4714).
         internal RamField Left => KindBits;
-
-        internal RamField WidthLess1 => KindBits;
-
-        internal RamField HeightLess1 => Count;
 
         internal RamField SubColumn => Index;
 
@@ -663,29 +599,7 @@ internal sealed class Portable2DNesRam(Portable2DNesRam.WorldPackRam worldPack)
 
         internal RamField Row { get; } = ram.Field(1, "tile changes");
 
-        internal RamField BoxLeft { get; } = ram.Field(1, "tile changes");
-
-        internal RamField BoxRight { get; } = ram.Field(1, "tile changes");
-
-        internal RamField BoxTop { get; } = ram.Field(1, "tile changes");
-
-        internal RamField BoxBottom { get; } = ram.Field(1, "tile changes");
-
-        internal RamField ProbeX { get; } = ram.Field(1, "tile changes");
-
-        internal RamField ProbeY { get; } = ram.Field(1, "tile changes");
-
-        // The first and the last world pixel row the changed cells cover, a word each (#3933).
-        internal RamField ChangeTopLow { get; } = ram.Field(1, "tile changes");
-
-        internal RamField ChangeTopHigh { get; } = ram.Field(1, "tile changes");
-
-        internal RamField ChangeBottomLow { get; } = ram.Field(1, "tile changes");
-
-        internal RamField ChangeBottomHigh { get; } = ram.Field(1, "tile changes");
-
-        // Offset of the current change entry in Entries during nes_settile_split (#4285).
-        internal RamField PartChange { get; } = ram.Field(1, "tile changes");
+        internal RamField ListEnd { get; } = ram.Field(1, "tile changes");
     }
 
     /// <summary>

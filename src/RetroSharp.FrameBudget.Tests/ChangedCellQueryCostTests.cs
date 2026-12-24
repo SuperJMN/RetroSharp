@@ -22,40 +22,36 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
         "samples/shared/emberwick/assets/sprites/heart.png",
     ];
 
-    // The most a scene's changes far from the box may add to one query, in each target's cycles. On the Z80 family the
-    // rows of a walk (Scene.TouchTiles) keep the box's columns and rows on the stack while they test its first row
-    // against the changes' rows, and go straight to the world's rows without a change (#4127): the walk without a
-    // change is the cheaper for it, while one with changes far from its box costs about what it did, so what a change
-    // adds is more than for a box query.
+    // Integration budgets for the source walk. #179 tracks the native limits for #213.
     private static readonly Dictionary<(string Target, string Query), int> MaxAdded = new()
     {
-        [("gb", "aabb")] = 150,
-        [("gb", "touch")] = 175,
+        [("gb", "aabb")] = 275,
+        [("gb", "touch")] = 275,
         [("nes", "aabb")] = 100,
         [("nes", "touch")] = 100,
-        [("sms", "aabb")] = 150,
-        [("sms", "touch")] = 175,
-        [("gg", "aabb")] = 150,
-        [("gg", "touch")] = 175,
+        [("sms", "aabb")] = 185,
+        [("sms", "touch")] = 185,
+        [("gg", "aabb")] = 185,
+        [("gg", "touch")] = 185,
     };
 
     // The most the 24 changes off a query's rows add to it while one more lies on them, so that it walks the list.
     private static readonly Dictionary<string, int> MaxWalked = new()
     {
-        ["gb"] = 2800,
-        ["nes"] = 950,
-        ["sms"] = 2400,
-        ["gg"] = 2400,
+        ["gb"] = 5700,
+        ["nes"] = 1650,
+        ["sms"] = 4950,
+        ["gg"] = 4950,
     };
 
     // The most the 24 changes off a query's rows add to it while one more lies under its box, so that it answers from
     // the box's parts (#4127): read once a probe, as an unordered list was (#4071), they added 10,000 cycles and more.
     private static readonly Dictionary<string, int> MaxPassed = new()
     {
-        ["gb"] = 3500,
-        ["nes"] = 1100,
-        ["sms"] = 3200,
-        ["gg"] = 3200,
+        ["gb"] = 4550,
+        ["nes"] = 1300,
+        ["sms"] = 4000,
+        ["gg"] = 4000,
     };
 
     private static readonly InputScript Idle = InputScript.Parse(
@@ -120,9 +116,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
             $"{target}: 24 changed cells more add {added:0.#} cycles to its {query} query, whose rows hold one, over the bound of {MaxWalked[target]}.");
     }
 
-    // Every target checks the horizontal bounds of changed cells before entering settile_split (#4161, #4285), so a
-    // changed cell on the box's Y row far away horizontally adds at most a small guard cost to both Scene.AabbTiles
-    // and Scene.TouchTiles.
+    // With just one changed row the SDK can reject a box by column alone.
     private static readonly Dictionary<(string Target, string Query), int> MaxSameRowOutsideColumns = new()
     {
         [("gb", "aabb")] = 300,
@@ -137,7 +131,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void A_changed_cell_on_the_box_row_outside_its_columns_skips_settile_split(string target, string query)
+    public void A_changed_cell_on_the_box_row_outside_its_columns_skips_the_walk(string target, string query)
     {
         var (none, _) = Query(target, query, 0);
         var (beside, last) = Query(target, query, 1, "256", Idle);

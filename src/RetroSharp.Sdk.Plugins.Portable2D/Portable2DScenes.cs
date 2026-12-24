@@ -158,6 +158,8 @@ internal sealed class Portable2DScenes
         var repeatX = sdk.Find("Scene.RepeatHorizontally").ToHashSet();
         var liveEdges = walk.Edges(main, live: true);
         var repeating = new HashSet<SdkPluginSymbol>();
+        if (Worlds.Count == 1 && liveEdges.Any(edge => repeatX.Contains(edge.Callee.Function)))
+            repeating.Add(Worlds[0]);
         foreach (var edge in liveEdges.Where(edge => repeatX.Contains(edge.Callee.Function) && edge.Call.Arguments.Count == 1))
         {
             var argument = Portable2DCalls.Argument(edge.Call, 0);

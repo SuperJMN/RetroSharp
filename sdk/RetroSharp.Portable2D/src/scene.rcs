@@ -24,6 +24,17 @@ extern u8 portable2d_world_set_tile(i16 x, i16 y, i16 tile);
 [intrinsic("RetroSharp.Portable2D.WorldTileChange")]
 pure extern u8 portable2d_world_tile_change(i16 x, i16 y);
 
+// Ordered SetTile entries. The high byte is the authored row, the low byte the column.
+// Read indices 0 to count - 1. Both indexed reads return zero outside that range.
+[intrinsic("RetroSharp.Portable2D.ChangeCount")]
+pure extern u8 portable2d_change_count();
+// Packed authored coordinates of a change, or zero past the end.
+[intrinsic("RetroSharp.Portable2D.ChangeCell")]
+pure extern i16 portable2d_change_cell(u8 index);
+// Flags and kind of a replacement tile, or zero past the end.
+[intrinsic("RetroSharp.Portable2D.ChangeFlags")]
+pure extern u8 portable2d_change_flags(u8 index);
+
 // The target's hardware work: every cell write it has queued for the next vertical blank, written now. Only while a
 // commit holds the display off, as the scenes' memory calls it to draw a remembered cell at once (#3329).
 [intrinsic("vblank_cell_flush")]
@@ -41,6 +52,10 @@ extern void portable2d_cell_flush();
 
 // The scenes' memory: Scene.Forget, which the document makes forget every remembered cell.
 [extension] void __rs_scene_Forget() { }
+
+// Horizontal run in the authored map, ignoring the overlay. Last is the inclusive pixel offset, 0..255.
+[intrinsic("RetroSharp.Portable2D.WorldRun")]
+pure extern u8 portable2d_world_run(i16 x, i16 y, u8 last, u8 mask);
 
 // Target intrinsic behind Scene.AabbTiles; call that instead.
 [intrinsic("RetroSharp.Portable2D.WorldAabbTiles")]
@@ -62,9 +77,19 @@ extern bool portable2d_world_advance_activation();
 [intrinsic("RetroSharp.Portable2D.WorldIsActive")]
 pure extern bool portable2d_world_is_active(i16 scene);
 
+// Shift from pixels to authored columns in the active scene.
+[extension] pure u8 __rs_scene_ShiftX() { return 3; }
+// Shift from pixels to authored rows in the active scene.
+[extension] pure u8 __rs_scene_ShiftY() { return 3; }
+// Whether this program both writes changed cells and queries boxes.
+[extension] pure bool __rs_scene_UsesChanges() { return false; }
+
 // The active scene's width in pixels, behind Scene.Width: the game analyzer writes it from the declared scenes' maps
 // (Portable2DScenes), a literal when every scene is as wide, else a choice by Scene.IsActive.
 [extension] pure i16 __rs_scene_Width() { return 0; }
+
+// Horizontal camera period in pixels. An explicit Camera.Init can override the map width.
+[extension] pure i16 __rs_scene_Period() { return __rs_scene_Width(); }
 // The active scene's height in pixels, behind Scene.Height, as __rs_scene_Width gives its width.
 [extension] pure i16 __rs_scene_Height() { return 0; }
 
@@ -216,7 +241,15 @@ class TileTouch
             {
                 if (rowsKnown == 0 || setsKnown != sets)
                 {
-                    i16 answer = portable2d_world_tile_kind_scan(left, nextY, columns, rowsLeft);
+                    i16 answer = 0;
+                    if (__rs_scene_UsesChanges() && ChangedBox.MayHitBox(left, nextY, (i16)columns << 3, (i16)rowsLeft << 3))
+                    {
+                        answer = ChangedBox.Rows(left, nextY, columns, rowsLeft);
+                    }
+                    else
+                    {
+                        answer = portable2d_world_tile_kind_scan(left, nextY, columns, rowsLeft);
+                    }
                     rowKinds = (u8)(answer >> 8);
                     firstColumn = (u8)answer;
                     rowsKnown = 8;
@@ -344,6 +377,20 @@ class Scene
     // Camera.AabbOverlaps, which finds what the screen shows.
     static bool AabbTiles(i16 x, i16 y, i16 width, i16 height, i16 flags)
     {
+        if (__rs_scene_UsesChanges() && ChangedBox.MayHitBox(x, y, width, height))
+        {
+            u8 start = ChangedBox.Find(x, y, width, height);
+            if (start != 255)
+            {
+                if (width <= 0 || height <= 0) { return false; }
+                // Find proved overlap. A changed hit decides any box. A miss
+                // decides it too when that cell covers the entire box.
+                if (ChangedBox.Matches(start, (u8)flags)) { return true; }
+                if (ChangedBox.Fits(x, width, 1 << __rs_scene_ShiftX()) &&
+                    ChangedBox.Fits(y, height, 1 << __rs_scene_ShiftY())) { return false; }
+                return ChangedBox.Read(x, y, width, height, (u8)flags, true, false, start) >= 0;
+            }
+        }
         return portable2d_world_aabb_tiles(x, y, width, height, flags) != 0;
     }
 
@@ -351,6 +398,11 @@ class Scene
     // or -1 when no tile matches. Takes the box as Scene.AabbTiles does.
     static i16 AabbHitTop(i16 x, i16 y, i16 width, i16 height, i16 flags)
     {
+        if (__rs_scene_UsesChanges() && ChangedBox.MayHitBox(x, y, width, height))
+        {
+            u8 start = ChangedBox.Find(x, y, width, height);
+            if (start != 255) { return ChangedBox.Read(x, y, width, height, (u8)flags, false, false, start); }
+        }
         return portable2d_world_aabb_hit_top(x, y, width, height, flags);
     }
     // Declares column index of a scene written in source: Scene.Column(index, tile0, tile1, ...) lists
@@ -471,7 +523,9 @@ class Scene
     static bool SetTile(i16 x, i16 y, [tile_name] i16 tile)
     {
         TileTouch.sets += 1;
-        return __rs_scene_Set(x, y, tile) != 0;
+        if (__rs_scene_Set(x, y, tile) == 0) { return false; }
+        ChangedBox.Refresh();
+        return true;
     }
 
     // Forgets what every scene remembers (#3329): each comes back as Tiled drew it on its next activation, the cells
