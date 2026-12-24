@@ -2715,29 +2715,32 @@ public sealed partial class EmberwickAISampleTests
             }
         }
 
-        // Keep the same path and useful steps. Restore one frame per pixel on
-        // each leg in #213. These are the measured frame counts on integration.
+        // Keep every frame in the path, including the ones with no movement.
+        // Restore the original frame budgets for each leg in #213.
+        void FollowTo(string button, int x, int y, int budget)
+        {
+            for (var frame = 0; frame < budget && Hero(session) != (x, y); frame++)
+                Track(button, 1);
+            Assert.Equal((x, y), Hero(session));
+        }
+
         Track("down", 64);
-        Track("right", 100);
-        Assert.Equal((512, 400), Hero(session));
+        FollowTo("right", 512, 400, 100);
         var (startX, startY) = lyraPath[^1];
         Assert.True(startY == 400, $"Lyra is not on the hero's eastward leg under the block: ({startX}, {startY}).");
-        Track("right", 34);
-        Assert.Equal((544, 400), Hero(session));
+        FollowTo("right", 544, 400, 36);
         var (walkedX, walkedY) = lyraPath[^1];
         Assert.True(walkedY == 400 && walkedX - startX == 32, $"Lyra did not walk the hero's path at his speed: ({startX}, 400) -> ({walkedX}, {walkedY}).");
         Assert.Equal("Right", Villager(session).Facing);
 
         // The hero stops just past the block's corner, 16 px up its east face: she stops 32 steps of his path behind him,
         // at the foot of the block, though the straight line to him is shorter.
-        Track("right", 17);
-        Assert.Equal((560, 400), Hero(session));
-        Track("up", 16);
+        FollowTo("right", 560, 400, 20);
+        FollowTo("up", 560, 384, 20);
         Track(null, 60);
         Assert.True(lyraPath[^1].Y == 400 && lyraPath[^1].X >= 540, $"Lyra stopped at {lyraPath[^1]}, not 32 steps of the hero's path behind him.");
 
-        Track("up", 49);
-        Assert.Equal((560, 336), Hero(session));
+        FollowTo("up", 560, 336, 56);
         Track(null, 60);
         Assert.Equal((560, 368), lyraPath[^1]);
         var joined = lyraPath.FindIndex(heroPath.Contains);

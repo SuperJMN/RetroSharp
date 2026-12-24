@@ -329,7 +329,8 @@ with `NesPrgLinker.FarCallCycles` (94 CPU cycles) — and restores
 `PlainCallCycles` on any subsequent fixed-program attempt on a larger board —
 matching Game Boy and Master
 System so small hot-loop helpers stay inline rather than paying cross-bank call
-overhead on every frame while fixed-program ROMs stay untouched. Only RAM
+overhead on every frame while fixed-program ROMs stay untouched. When
+locals overflow, shared slots can use free user storage. Only RAM
 exhaustion (`user-locals`/`user-storage`) drops parameter slots or shared
 bodies; fixed PRG overflow on MMC3 fixed-program builds promotes to `BankedR6`
 instead of expanding functions inline. NMI and IRQ code stay fixed and

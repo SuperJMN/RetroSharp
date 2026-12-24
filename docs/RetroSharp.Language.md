@@ -1227,9 +1227,10 @@ Rationale:
   gives its constant. The parameter and result slots of the shared bodies are bytes of
   RAM that no other variable shares, while a shared body's locals take the
   bytes above those live at its calls and above every variable that lives as
-  long as the program: a program whose RAM for locals has no room for the
-  slots is compiled with every function that has such a parameter expanded,
-  and one that still does not fit with every function expanded, as it fits.
+  long as the program. If locals overflow and the second RAM region has
+  free space, the compiler first tries placing the fixed slots there. If
+  the program still does not fit, the compiler expands the functions that
+  need slots, then tries expanding all functions.
   The build report's
   `sharedBodies` section lists each function the choice is taken for with two copies or more,
   once for each storage its calls give it (`storage`: `slots[]` for the

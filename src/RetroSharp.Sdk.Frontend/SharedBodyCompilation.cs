@@ -26,7 +26,8 @@ public static class SharedBodyCompilation
             }
             catch (CapacityExceededException full) when (full.UserStorage is not null)
             {
-                moveSlots = full.Resource == CapacityResources.UserLocalsName && full.UserStorage.FreeBytes > 0;
+                // FreeBytes covers both regions and can be zero even when moving the slots fits exactly.
+                moveSlots = full.Resource == CapacityResources.UserLocalsName;
             }
         }
 

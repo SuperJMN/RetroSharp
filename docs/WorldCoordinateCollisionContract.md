@@ -109,7 +109,8 @@ A successful write or scene restoration refreshes four pixel bounds.
 An empty list or a box outside those bounds uses the original query.
 Otherwise the SDK locates the first candidate row by binary search.
 It clips bounded boxes and splits a repeating camera span at the active
-scene's horizontal seam. In each piece it tests replacement flags and
+scene's horizontal seam. An explicit camera width can set a shorter
+period than the map width. In each piece it tests replacement flags and
 only reads the gaps from the original map. The highest hit across both
 pieces wins. The tile walk uses the same row logic to identify rows that
 may hold a kind before testing individual tiles in order.

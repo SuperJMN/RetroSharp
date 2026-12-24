@@ -207,9 +207,9 @@ public sealed class MasterSystemScenePauseSampleTests
     // targets 57 steps per 60 frames. Restore the measured exception in #213.
     [Theory]
     [InlineData(false, 22, 3, 39)]
-    [InlineData(false, 25, 7)]
-    [InlineData(false, 27, 8, 34)]
-    [InlineData(false, 29, 9)]
+    [InlineData(false, 25, 7, 37)]
+    [InlineData(false, 27, 8, 33)]
+    [InlineData(false, 29, 9, 36)]
     [InlineData(false, 33, 13, 30)]
     [InlineData(true, 22, 3, 53)]
     [InlineData(true, 25, 7, 39)]
