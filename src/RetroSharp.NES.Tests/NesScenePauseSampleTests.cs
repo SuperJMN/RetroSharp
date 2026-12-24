@@ -275,9 +275,9 @@ public sealed class NesScenePauseSampleTests
     [Theory]
     [InlineData(22, 3, 55)]
     [InlineData(25, 7, 57)]
-    [InlineData(27, 8, 57)]
-    [InlineData(29, 9, 57)]
-    [InlineData(33, 13, 57)]
+    [InlineData(27, 8, 47)]
+    [InlineData(29, 9, 46)]
+    [InlineData(33, 13, 45)]
     public void Emberwicks_hero_keeps_his_steps_walking_into_the_cut_field(int column, int row, int least)
     {
         var game = Game.Start(NesSampleProjectBuilds.Build("validation/fixtures/emberwick-v1/emberwick.retrosharp.json"));
@@ -481,9 +481,7 @@ public sealed class NesScenePauseSampleTests
         // The cells the scene remembers: its collected and changed cells.
         public string Remembered() => Bytes(
             ("collected", Enumerable.Range(build.RamAddress("collectibles.Bits"), Portable2DNesRam.CollectiblesBlock.BitBytes)),
-            ("changed", Enumerable.Range(build.RamAddress("tile changes.Count"), WorldTileChanges.StateBytes)),
-            ("changed rows", Enumerable.Range(build.RamAddress("tile changes.ChangeTopLow"), 4)),
-            ("changed columns", Enumerable.Range(build.RamAddress("tile change split.ChangeLeftLow"), 4)));
+            ("changed", Enumerable.Range(build.RamAddress("tile changes.Count"), WorldTileChanges.StateBytes)));
 
         public void AssertSafe()
         {

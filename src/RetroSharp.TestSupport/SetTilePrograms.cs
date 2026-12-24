@@ -278,13 +278,13 @@ internal static class SetTilePrograms
             [Tile(0, ("name", "sky")), Tile(1, ("retrosharpCollision", "Solid"), ("name", "ground"))])));
 
     // 144x4 tiles of 16x16 (samples/shared/collectibles), 2304 pixels wide, so its right end lies past 256 8x8 columns:
-    // sky ("sky") and solid ground on row 3 only past column 255, so losing the high byte turns a hit into a miss.
+    // sky ("sky") and ground on row 3 except at column 2, so losing the high byte at column 130 turns a hit into a miss.
     // Camera queries reach the far end even where a target limits Scene.AabbTiles to a narrower scene.
     private static readonly Lazy<string> FarDirectory = new(() => CollectiblePrograms.Worlds(
         "collectibles", 16, 144, 4,
         (MapFileName, Enumerable.Range(0, 144 * 4).Select(cell => (Column: cell % 144, Row: cell / 144) switch
         {
-            { Row: 3, Column: >= 128 } => 2,
+            { Row: 3, Column: not 2 } => 2,
             _ => 1,
         }).ToArray(), [Tile(0, ("name", "sky")), Tile(1, ("retrosharpCollision", "Solid"))])));
 

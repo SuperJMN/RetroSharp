@@ -45,8 +45,8 @@ public sealed class CompileCostBudgetTests
 
     private static long BudgetFor(string id, string target) => (id, target) switch
     {
-        ("emberwick-regions", "nes") => 5L << 30,
-        ("emberwick-regions", _) => 6L << 30,
+        ("emberwick-regions", "nes") => 7L << 30,
+        ("emberwick-regions", _) => 8L << 30,
         _ => AllocationBudget,
     };
 

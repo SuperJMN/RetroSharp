@@ -415,8 +415,11 @@ public sealed class EmberwickRegionsChangedCellTests
         {
             Place(column * Cell, row * Cell);
             Settle($"on cell ({column}, {row})");
+            // Keep an enemy hit from knocking the hero onto a different row during the push.
+            machine.Write(symbols["game.player.hurt"], frames + 1);
             var before = machine.Read(symbols["game.sceneTick"]);
             Hold(button, frames, $"holding {button} on cell ({column}, {row})");
+            Assert.Equal(row * Cell, Word("game.player.body.y"));
             return ((machine.Read(symbols["game.sceneTick"]) - before) & 0xFF, Word("game.player.body.x"));
         }
 

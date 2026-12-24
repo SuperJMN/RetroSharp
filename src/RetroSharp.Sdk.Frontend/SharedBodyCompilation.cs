@@ -7,7 +7,8 @@ public static class SharedBodyCompilation
 {
     /// <summary>
     /// Compiles a program with the bodies the decision shares and, while the RAM for locals has no room for all of it,
-    /// with fewer, as the program fits: without the functions whose parameters take bytes of that RAM
+    /// first retry with parameter and result slots in the second region if it has room. Then try without
+    /// the functions whose parameters take bytes of that RAM
     /// (<see cref="SharedBodyChoice.NoRoomForParameters"/>), then with no shared body
     /// (<see cref="SharedBodyChoice.NoRoomForBodies"/>), since a body's locals go above every variable that lives as
     /// long as the program, where a copy's go beside its call. <paramref name="compile"/> is given the room, for
@@ -15,15 +16,17 @@ public static class SharedBodyCompilation
     /// </summary>
     public static T WhereTheyFit<T>(Func<SharedBodyRoom, T> compile)
     {
-        foreach (var room in new[] { SharedBodyRoom.All, SharedBodyRoom.WithoutParameters })
+        var moveSlots = false;
+        foreach (var room in new[] { SharedBodyRoom.All, SharedBodyRoom.ExtendedParameters, SharedBodyRoom.WithoutParameters })
         {
+            if (room == SharedBodyRoom.ExtendedParameters && !moveSlots) continue;
             try
             {
                 return compile(room);
             }
             catch (CapacityExceededException full) when (full.UserStorage is not null)
             {
-                continue;
+                moveSlots = full.Resource == CapacityResources.UserLocalsName && full.UserStorage.FreeBytes > 0;
             }
         }
 

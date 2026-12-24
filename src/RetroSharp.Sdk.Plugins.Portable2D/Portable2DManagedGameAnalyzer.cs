@@ -100,6 +100,18 @@ internal static class Portable2DManagedGameAnalyzer
         {
             var value = scenes.ByActiveScene(sdk, scenes.Worlds[0], scene => repeatingX.Contains(scene) ? "true" : "false");
             analysis.AddSource("repeat", $"bool __rs_follow_RepeatsX() {{ return {value}; }}");
+            // An explicitly configured camera can wrap before the map ends.
+            if (changes && scenes.Worlds.Count == 1)
+            {
+                var widths = walk.Edges(main, live: true)
+                    .Where(edge => sdk.Find("Camera.Init").Contains(edge.Callee.Function))
+                    .SelectMany(edge => walk.ResolveArguments(Portable2DCalls.Argument(edge.Call, 0), edge.Caller, walk.Edges(main, live: true)))
+                    .Select(argument => argument.Constant).OfType<IConvertible>()
+                    .Select(number => number.ToInt32(System.Globalization.CultureInfo.InvariantCulture))
+                    .Distinct().ToList();
+                if (widths is [> 0 and <= 4095])
+                    analysis.AddSource("camera_period", $"pure i16 __rs_scene_Period() {{ return {widths[0] * 8}; }}");
+            }
         }
         if (run is null)
         {

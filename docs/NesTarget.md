@@ -595,9 +595,7 @@ work RAM; the target reads only the shown scroll, in its own
 vertical-blank scroll shadow. A camera that streams a packed world keeps its
 column slots, the commit it stages, its lead and the scroll the screen shows in
 `packed_camera`, 79 bytes of work RAM, and the library's tile transfer reads
-that shown scroll from `Portable2DNesRam.PackedCameraBlock`; the scratch of
-tile changes and world boxes comes with `tile_change_split`, the 24 bytes that
-split a change into the rows the scene shows. A program without a camera reads its position as
+that shown scroll from `Portable2DNesRam.PackedCameraBlock`. A program without a camera reads its position as
 the world's origin, at no RAM. The target reads the bytes its sprites
 and frame boundary need through
 `NesMachineExtension.MapActivationRam`. A program whose scenes are packed
@@ -1254,9 +1252,9 @@ band comes back a column at a time:
   band still being written.
 
 `Scene.Collect` (see the [Portable2D reference](Portable2DSdk.md#collectibles))
-keeps its state in four of Portable2D's [library RAM blocks](#library-ram-blocks),
-160 bytes: `collectibles`, 32 bytes of bits; `tile_change_scratch`, 27 bytes,
-and `tile_change_split`, 24; and `redraw_queue`, a queue of 5 name-table writes (4 tiles and a changed cell's
+keeps its state in three of Portable2D's [library RAM blocks](#library-ram-blocks),
+136 bytes in all. These are `collectibles`, 32 bytes of bits,
+`tile_change_scratch`, 27 bytes, and `redraw_queue`, a queue of 5 name-table writes (4 tiles and a changed cell's
 attribute), each stamped with the camera's
 tile column, or beside a lead with its own column's low byte, and two edge lists
 of 8 writes. With `Scene.SetTile`'s `tile_changes` after them, they take the
@@ -1340,8 +1338,7 @@ fails with a diagnostic. The capacity report shows the bits as its `collectibles
 
 `Scene.SetTile` (see the [Portable2D reference](Portable2DSdk.md#changing-tiles))
 keeps its 25 changes and their count, in order of row, then column (#4125),
-the first and the last pixel rows they cover, the first change of the row the
-last search of the list reached, and a few bytes of scratch, in the 90 bytes of
+and four bytes of scratch in the 80 bytes of
 Portable2D's `tile_changes` block, beside `Scene.Collect`'s three, which a
 program that only sets tiles reserves too: it shares their queue, edge lists
 and scratch; the rest of its scratch reuses
@@ -1358,13 +1355,8 @@ each column that waits. A change that would put more than the
 queue's 4 writes in a frame (one 16x16 cell) answers `false` too, and so does
 one made while a scene activation is under way, as on every target (#1694):
 the NES clears the changes in `Scene.BeginActivate`, so a change made before
-the copy ends would otherwise reach the new scene. Each box query of such a program tests the change
-count first, about 10 cycles, and while a change is kept tests the rows the
-changes cover, under 100 cycles more (#3933); only a box whose rows hold a
-change looks for one under it, about 450 cycles, passing the changes of the
-rows above it, about 25 cycles each, unless the last search of the list reached
-its first row, then reads a box over a change one tile at a time, about 100
-cycles a tile, each tile's search starting at the first change of its row. In a scene drawn with more than one background palette, its
+the copy ends would otherwise reach the new scene. The [SDK walk](WorldCoordinateCollisionContract.md#changed-cells-scenesettile)
+uses the NES map reader for the gaps between changes. In a scene drawn with more than one background palette, its
 cells and the tiles `Scene.SetTile` draws, a changed 16x16 cell whose rows start
 on an even name-table row is a quadrant of an attribute byte, and its change
 writes the quadrant with its tile's palette (#3709, #3996): the queue takes a

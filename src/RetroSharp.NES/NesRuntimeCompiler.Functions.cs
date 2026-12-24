@@ -150,11 +150,12 @@ internal sealed partial class NesRuntimeCompiler
     // or an enum (SharedBodies).
     private void DeclareSharedBodyParameterSlots()
     {
+        var placement = program.SharedBodyPlan.PreferExtendedParameters ? StoragePlacement.Extended : StoragePlacement.Scalar;
         foreach (var body in program.SharedBodyPlan.Bodies)
         {
             foreach (var (slot, type) in body.Variables)
             {
-                DeclarePinnedVariable(slot, type, StorageOrigin.Variable, StoragePlacement.Scalar);
+                DeclarePinnedVariable(slot, type, StorageOrigin.Variable, placement);
             }
         }
     }

@@ -87,6 +87,9 @@ pure extern bool portable2d_world_is_active(i16 scene);
 // The active scene's width in pixels, behind Scene.Width: the game analyzer writes it from the declared scenes' maps
 // (Portable2DScenes), a literal when every scene is as wide, else a choice by Scene.IsActive.
 [extension] pure i16 __rs_scene_Width() { return 0; }
+
+// Horizontal camera period in pixels. An explicit Camera.Init can override the map width.
+[extension] pure i16 __rs_scene_Period() { return __rs_scene_Width(); }
 // The active scene's height in pixels, behind Scene.Height, as __rs_scene_Width gives its width.
 [extension] pure i16 __rs_scene_Height() { return 0; }
 

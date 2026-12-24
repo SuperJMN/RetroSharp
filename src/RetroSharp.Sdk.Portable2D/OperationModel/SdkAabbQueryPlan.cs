@@ -389,7 +389,7 @@ public sealed class SdkAabbQueryPlan
     /// <summary>
     /// The unified box coordinate description: world X source (<see cref="SdkAabbBoxCoordinates.Origin"/>),
     /// horizontal column wrap (<see cref="SdkAabbBoxCoordinates.ColumnWrap"/>), and vertical row mode
-    /// (<see cref="SdkAabbBoxCoordinates.Rows"/>), shared by both the query emitter and its <c>SetTile</c> guard.
+    /// (<see cref="SdkAabbBoxCoordinates.Rows"/>).
     /// </summary>
     public SdkAabbBoxCoordinates Coordinates { get; }
 
@@ -409,7 +409,7 @@ public sealed class SdkAabbQueryPlan
 
     /// <summary>
     /// Derives the single <see cref="SdkAabbHorizontalRepeat"/> mode from a program's camera horizontal-repeat flags
-    /// so every target and changed-cell guard reads the same classification.
+    /// so every target reads the same classification.
     /// </summary>
     public static SdkAabbHorizontalRepeat HorizontalRepeatOf(bool mixesHorizontalRepeat, bool repeatsAnySceneHorizontally) =>
         mixesHorizontalRepeat

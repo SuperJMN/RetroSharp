@@ -2718,7 +2718,7 @@ public sealed partial class EmberwickAISampleTests
         // Keep the same path and useful steps. Restore one frame per pixel on
         // each leg in #213. These are the measured frame counts on integration.
         Track("down", 64);
-        Track("right", 97);
+        Track("right", 100);
         Assert.Equal((512, 400), Hero(session));
         var (startX, startY) = lyraPath[^1];
         Assert.True(startY == 400, $"Lyra is not on the hero's eastward leg under the block: ({startX}, {startY}).");

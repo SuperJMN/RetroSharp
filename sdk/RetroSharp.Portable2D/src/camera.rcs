@@ -424,6 +424,7 @@ class ChangedBox
         }
         else
         {
+            period = __rs_scene_Period();
             while (left < 0) { left += period; }
             while (left >= period) { left -= period; }
             while (camera < 0) { camera += period; }

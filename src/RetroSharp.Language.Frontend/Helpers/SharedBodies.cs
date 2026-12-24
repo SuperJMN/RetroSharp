@@ -35,6 +35,9 @@ public enum SharedBodyRoom
     /// <summary>Every body the decision shares.</summary>
     All,
 
+    /// <summary>Keep shared bodies but prefer the second RAM region for their persistent slots.</summary>
+    ExtendedParameters,
+
     /// <summary>The bodies without a parameter or a result in a slot: the RAM for locals has no room for the slots.</summary>
     WithoutParameters,
 
@@ -338,6 +341,8 @@ public sealed class SharedBodyPlan
 
     public IReadOnlyList<SharedBodyChoice> Choices { get; }
 
+    public bool PreferExtendedParameters { get; init; }
+
     /// <summary>
     /// The bodies emitted once, each after every body that calls it, so that a target that emits them in this order
     /// has seen every call of a body before it places the body's locals above those of its callers.
@@ -501,7 +506,7 @@ internal static class SharedBodies
                 .ThenBy(choice => string.Join(",", choice.Storage ?? []), StringComparer.Ordinal)
                 .ToList(),
             shared,
-            program.Bound);
+            program.Bound) { PreferExtendedParameters = room == SharedBodyRoom.ExtendedParameters };
     }
 
     // The variables that live for the whole program at one address under one name: those Main declares in its own

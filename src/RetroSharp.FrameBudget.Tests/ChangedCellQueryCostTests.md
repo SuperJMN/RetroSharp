@@ -7,10 +7,10 @@ so an interrupted run leaves a visible gap.
 ```bash
 export RETROSHARP_SWEEP_DIR=$(mktemp -d)
 python3 tools/test/suite.py focus --base origin/integration/compiler-architecture --project FrameBudget --filter ChangedCellQueryCostTests
-jq -s '[.[] as $g | $g.positions[] | [$g.target, $g.query, $g.location, .actualPosition]] | {count:length, distinct:(unique|length)}' "$RETROSHARP_SWEEP_DIR"/native-*.json
+jq -s '[.[] as $g | $g.positions[] | [$g.target, $g.query, $g.location, .actualPosition]] | {count:length, distinct:(unique|length)}' "$RETROSHARP_SWEEP_DIR"/source-*.json
 ```
 
-Expect 400 keys and 400 distinct keys. Each of 16 `native-*.json` files
+Expect 400 keys and 400 distinct keys. Each of 16 `source-*.json` files
 covers one target (nes, gb, sms, gg), query (aabb, touch) and location
 (beside, inside). `positions` contains 25 rows. `position` and the slot
 observed in RAM, `actualPosition`, both run from 1 through 25.
@@ -32,9 +32,11 @@ query in the machine's cycle unit, including `cycles` for every measured step, `
 and `peak`. Subtract the empty mean from the asked mean for `q`. Subtract
 the one-change Q from the full-list Q for `growth`. `growthFromNative` always
 subtracts the native one-change Q for the same target, query and location.
-Both must stay within `limit` at **every** position, even when the frame
-has time left. For #188 run the same fixtures, inputs and controls under
-one compiler, giving `Compare` the candidate pairs and that native pair.
+The test checks these against `limit` and `fromNativeLimit`, respectively,
+at every position. The reference is the integration tree immediately after
+#226. Its NES TouchTiles control has one extra cycle across the 30 steps.
+To reproduce it, run the same filter in that tree, use its `native-*.json`
+files, and compare the totals before dividing by 30.
 
 ## Controls outside the 400
 
