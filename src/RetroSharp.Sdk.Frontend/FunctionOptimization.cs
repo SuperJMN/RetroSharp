@@ -1,5 +1,7 @@
 namespace RetroSharp.Sdk;
 
+using RetroSharp.Core;
+
 // Value numbering is local to a straight-line block. Each read of user storage is a
 // distinct definition, even when it follows a store to the same address. Only private
 // scalar captures that cannot be named by a callee participate in store forwarding.
@@ -154,7 +156,7 @@ internal sealed class FunctionOptimization
                 "&" => a & b,
                 "|" => a | b,
                 "^" => a ^ b,
-                _ => throw new InvalidOperationException(op),
+                _ => throw new InternalCompilerError($"Unknown scalar operator '{op}' during constant folding."),
             });
         }
         if (op is "+" or "&" or "|" or "^" && left.Constant.HasValue)
