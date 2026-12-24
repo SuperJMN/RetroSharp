@@ -1299,7 +1299,6 @@ def cleanup(root: Path, target: str, release: bool = False, met: Path | None = N
         raise Refused(f"Run cleanup from outside {worktree}: it removes that directory.")
     issue = issue_of(branch)
     labels = label_names(json.loads(gh(root, "issue", "view", str(issue), "--json", "labels"))) if issue is not None else []
-    # Before anything is looked at, closed or removed: the other agent's work is not this session's to judge.
     work = None
     if worktree is not None and git(worktree, "status", "--porcelain"):
         work = f"{worktree} has uncommitted changes; look at them before removing it."

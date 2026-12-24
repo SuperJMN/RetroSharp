@@ -498,8 +498,7 @@ the game's own in the global namespace.
 
 ## Source organization
 
-A project manifest lists source files in compilation order and may build one or
-both targets:
+A project manifest lists source files in compilation order and may build one or more targets:
 
 ```json
 {
