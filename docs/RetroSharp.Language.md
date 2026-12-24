@@ -682,9 +682,9 @@ Rationale:
 - The current Game Boy/NES cartridge targets support byte-backed subtraction and
   comparison operators (`==`, `!=`, `<`, `>`, `<=`, `>=`) between constants,
   locals, fields, array elements, and nested byte-backed expressions.
-  Variable-vs-variable combinations preserve operands through nested
-  sub-expression evaluation with target CPU stack operations, not shared
-  expression temporaries.
+  Nested expressions preserve their operands on the NES stack. Game Boy,
+  Master System and Game Gear keep values in registers where possible and
+  report fixed slots for values that outlive the registers holding them.
 - Byte-backed `&`, `|`, and `^` lower to direct target bit operations for flag
   masks. Constant masks, including `~Mask`, fold before target lowering;
   byte-backed runtime masks use direct register or zero-page/WRAM operations
@@ -1408,7 +1408,8 @@ Rationale:
   root no helper names without declaring it, such as a field of the game the
   entry function declares. An index in a fixed union's case view is read in
   place only when the body writes no part of the union. Otherwise the index
-  costs one byte of storage, a load and a store. A value helper (`=> expr`)
+  costs one byte of storage, a load and a store. For statement captures the
+  Z80 family lists that byte in the build report as a captured value. A value helper (`=> expr`)
   keeps evaluating the index where its expression reads it, and so does a
   parameter of a built-in scalar type (`i8`, `u8`, `i16`, `u16`, `bool`):
   `Bump(values[i])` substitutes `values[i]` where the body reads the parameter,

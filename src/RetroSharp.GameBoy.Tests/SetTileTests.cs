@@ -696,6 +696,9 @@ public sealed class SetTileTests
             }
             """;
 
+        // A named constant still selects a single tile, even with a runtime column.
+        Compile(source.Replace("Tilemap.Set(i, 2, i)", "Tilemap.Set(tile: 1, x: i, y: 2)"), directory);
+
         var error = DiagnosticAssert.ThrowsAt(
             () => Compile(source, directory),
             DiagnosticCodes.ResourceLimitExceeded,

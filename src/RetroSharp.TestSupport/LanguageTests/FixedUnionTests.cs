@@ -75,14 +75,16 @@ public abstract class FixedUnionTests
     }
 
     [Fact]
-    public void Mutable_union_indices_execute_once_and_keep_no_index_slot()
+    public void Mutable_union_indices_execute_once_and_balance_the_stack() =>
+        Assert.Equal(0, CheckMutableIndices(Target).StackDepth);
+
+    internal static ProgramRun CheckMutableIndices(ITargetUnderTest target)
     {
-        var build = Target.Build(EvaluationAndInlineSource);
-        var run = Target.RunToDone(build);
+        var build = target.Build(EvaluationAndInlineSource);
+        var run = target.RunToDone(build);
 
         run.AssertValues("switchRead=6 bridgedRead=6 result=7 copiedRead=7 observed.value=9 directRead=9 continued=1");
-        Assert.Equal(0, run.StackDepth);
-        Assert.DoesNotContain(build.Variables, variable => variable.Name.Contains("$__rs_union_index_", StringComparison.Ordinal));
+        return run;
     }
 
     [Fact]
@@ -856,7 +858,7 @@ public abstract class FixedUnionTests
         }
         """;
 
-    private const string EvaluationAndInlineSource = """
+    internal const string EvaluationAndInlineSource = """
         import RetroSharp.Portable2D;
         struct A { u8 value; }
         struct B { u8 value; }

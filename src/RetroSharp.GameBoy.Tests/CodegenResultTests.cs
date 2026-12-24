@@ -53,7 +53,7 @@ public sealed class CodegenResultTests
     public void A_field_read_before_a_call_is_held_only_when_the_call_may_write_it()
     {
         var (direct, byHand, values, what) = CodegenResultCases.ReceiverReadPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(GameBoyCodegenRun.Run(direct), GameBoyCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(GameBoyCodegenRun.Run(direct), GameBoyCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]

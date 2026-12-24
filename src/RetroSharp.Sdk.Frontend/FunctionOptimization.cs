@@ -106,6 +106,9 @@ internal sealed class FunctionOptimization
                     case Instruction.Branch branch:
                         result.Add(Compare(branch));
                         break;
+                    case Instruction.EndText end:
+                        result.Add(new Instruction.EndText(end.Retained.Select(Resolve).ToArray()));
+                        break;
                     default:
                         result.Add(instruction);
                         break;

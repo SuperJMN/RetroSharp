@@ -14,7 +14,7 @@ internal sealed partial class FunctionLowering(
     LocalStorageAccess storage,
     Func<string, string> spell,
     Func<string, string?> tableLabel,
-    Func<FunctionSyntax, bool> isDeclaration,
+    Func<FunctionSyntax, IReadOnlyList<int>?> resourceOperands,
     Func<FunctionSyntax, IReadOnlyList<OperandKind>> operandKinds)
 {
     private readonly List<Instruction> code = [];
@@ -107,10 +107,18 @@ internal sealed partial class FunctionLowering(
 
     private bool Execute(ExpressionSyntax expression)
     {
+        if (expression is BoundArgumentsExpressionSyntax bound)
+        {
+            return WithBindings(bound.Bindings, () => Execute(bound.Expression));
+        }
         if (expression is FunctionCall call && functions.TryGetValue(call.Name, out var function))
         {
-            if (isDeclaration(function))
+            if (resourceOperands(function) is { } runtime)
             {
+                if (runtime.Count != 0)
+                {
+                    return Primitive(call, function, null, runtime);
+                }
                 // Resource operations can also borrow runtime values.
                 var access = functions.Effects.AccessOf(call);
                 code.Add(new Instruction.Primitive(call, null, [], References(access.Reads.Concat(access.Writes))));
@@ -141,16 +149,19 @@ internal sealed partial class FunctionLowering(
             return true;
         }
 
-        if (expression is not AssignmentSyntax assignment)
-        {
-            return false;
-        }
+        return expression is AssignmentSyntax assignment && Assign(assignment) is not null;
+    }
+
+    // Both statement and value contexts evaluate the target once. The result
+    // is the value converted for the store, never a second read of the target.
+    private ScalarValue? Assign(AssignmentSyntax assignment)
+    {
         var left = assignment.Left.Reading();
         var element = Indexed(left);
         var target = element?.First ?? Storage(left);
         if (target is null)
         {
-            return false;
+            return null;
         }
 
         // Capture the index before the right side. A compound assignment reads
@@ -162,13 +173,13 @@ internal sealed partial class FunctionLowering(
             : Value(assignment.Right, type);
         if (value is null)
         {
-            return false;
+            return null;
         }
 
         code.Add(element is null
             ? new Instruction.Write(target, value, assignment.Left)
             : new Instruction.StoreElement(element, value, assignment.Left));
-        return true;
+        return value;
     }
 
     private Instruction.Element? Indexed(ExpressionSyntax expression)
@@ -189,7 +200,7 @@ internal sealed partial class FunctionLowering(
         return result;
     }
 
-    private bool Primitive(FunctionCall call, FunctionSyntax function, ScalarValue? result)
+    private bool Primitive(FunctionCall call, FunctionSyntax function, ScalarValue? result, IReadOnlyList<int>? runtime = null)
     {
         // The target identifies resources and other compile-time slots. Only runtime
         // values consume registers or storage, in the order written at the call site.
@@ -200,7 +211,8 @@ internal sealed partial class FunctionLowering(
         {
             return false;
         }
-        var kinds = operandKinds(function);
+        var kinds = runtime is null ? operandKinds(function) : function.Parameters.Select((_, slot) =>
+            runtime.Contains(slot) ? OperandKind.Value : OperandKind.Constant).ToArray();
         var ordered = new ExpressionSyntax[supplied.Length];
         var names = function.Parameters.Select(parameter => parameter.Name).ToArray();
         foreach (var (slot, _, expression) in ArgumentBinding.Slots(names, supplied))
@@ -220,7 +232,7 @@ internal sealed partial class FunctionLowering(
             {
                 return false;
             }
-            else if (!parameter.IsCompileTime && kind == OperandKind.Value)
+            else if (kind == OperandKind.Value && (runtime is not null || !parameter.IsCompileTime))
             {
                 if (!IsByteBackedLocalType(parameter.Type, enums) || Value(expression, parameter.Type) is not { } value)
                 {
@@ -305,22 +317,34 @@ internal sealed partial class FunctionLowering(
         return result;
     }
 
-    // Expression captures are single definitions. They use the same value environment as
-    // earlier arguments in a default, and stay live across any call before their last use.
-    private ScalarValue? Captured(IEnumerable<StatementSyntax> bindings, ExpressionSyntax expression, string type)
+    private T WithBindings<T>(IReadOnlyList<StatementSyntax> bindings, Func<T> body)
     {
+        code.Add(new Instruction.OpenScope());
+        locals.Push(new(StringComparer.Ordinal));
+        var result = bindings.All(Statement) ? body() : default!;
+        locals.Pop();
+        code.Add(new Instruction.Leave());
+        return result;
+    }
+
+    private ScalarValue? Captured(IReadOnlyList<StatementSyntax> bindings, ExpressionSyntax expression, string type, bool mutable = false)
+    {
+        // A prologue can have stores, calls and mutable locals of its own.
+        // Keep its scope open through the expression that reads them.
+        if (mutable || !bindings.All(binding => binding is DeclarationSyntax
+            { Initialization.HasValue: true, ArrayLength.HasNoValue: true, IsRefLocal: false } local &&
+            IsByteBackedLocalType(local.Type, enums)))
+        {
+            return WithBindings(bindings, () => Value(expression, type));
+        }
+
+        // Single definitions can stay in values, like earlier arguments in a default.
         var frame = new Dictionary<string, ScalarValue>(StringComparer.Ordinal);
         arguments.Push(frame);
         try
         {
-            foreach (var binding in bindings)
+            foreach (var local in bindings.Cast<DeclarationSyntax>())
             {
-                if (binding is not DeclarationSyntax { Initialization.HasValue: true, ArrayLength.HasNoValue: true } local ||
-                    local.IsRefLocal || local.Type is not ("u8" or "i8" or "bool" or "u16" or "i16"))
-                {
-                    return null;
-                }
-
                 var initializer = local.Initialization.Value;
                 ValidateNarrowing(initializer, local.Type);
                 if (Value(initializer, local.Type) is not { } captured)
@@ -346,6 +370,8 @@ internal sealed partial class FunctionLowering(
 
         switch (expression)
         {
+            case AssignmentSyntax assignment:
+                return Convert(Assign(assignment), type);
             case ConditionalExpressionSyntax { Selects: { } takeTrue } selection:
                 return Value(takeTrue ? selection.WhenTrue : selection.WhenFalse, type);
             case ConditionalExpressionSyntax selection:
@@ -355,13 +381,13 @@ internal sealed partial class FunctionLowering(
                 LanguageFrontend.IsComparisonOperator(boolean.Operator.Symbol):
                 return Select(expression, new ConstantSyntax("1"), new ConstantSyntax("0"), type);
             case BoundArgumentsExpressionSyntax bound:
-                return Captured(bound.Bindings, bound.Expression, type);
+                return Captured(bound.Bindings, bound.Expression, type,
+                    functions.Effects.AccessOf(bound).LocalWrites.Overlaps(bound.Bindings));
             case TransientCaptureExpressionSyntax transient:
                 return Captured(transient.Captures, transient.Expression, type);
-            case CastSyntax cast when cast.Type is "u8" or "i8" or "u16" or "i16":
+            case CastSyntax cast:
+                declarations.RequireByteBackedCast(cast);
                 return Convert(Value(cast.Expression, cast.Type), type);
-            case CastSyntax:
-                return null;
             case IdentifierSyntax id when Argument(id) is { } argument:
                 return Convert(argument, type);
             case FunctionCall call when tableLabel(call.Name) is { } table:

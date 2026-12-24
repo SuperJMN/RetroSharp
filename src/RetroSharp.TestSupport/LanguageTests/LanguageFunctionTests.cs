@@ -1005,6 +1005,27 @@ public abstract class LanguageFunctionTests
         Target.RunToDone(Source(tightHalf - 60)).AssertValues("total=3");
     }
 
+    [Fact]
+    public void An_expression_helper_can_write_its_parameter_without_changing_the_caller()
+    {
+        const string source = """
+            inline u8 Step(u8 p) => (p = p + 3) + p;
+            inline u8 Replace(u8 p) => p + (p = 10);
+            void Main()
+            {
+                u8 x = 5;
+                u8 direct = Step(x);
+                u8 computed = Step(x + 1);
+                u8 literal = Step(7);
+                u8 before = Replace(x);
+                u8 done = 1;
+                while (true) { }
+            }
+            """;
+
+        Target.RunToDone(source).AssertValues("x=5 direct=16 computed=18 literal=20 before=15");
+    }
+
     // Expanded call binding preserves evaluation order under same-type ref/global aliasing, omitted defaults that write,
     // pure helper calls that read storage alongside a sibling field, and indexed lvalue assignments inside expressions.
     [Fact]

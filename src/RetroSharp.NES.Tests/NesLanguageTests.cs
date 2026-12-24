@@ -30,6 +30,11 @@ public sealed class NesElementReceiverCallTests : ElementReceiverCallTests
 public sealed class NesFixedUnionTests : FixedUnionTests
 {
     internal override ITargetUnderTest Target => NesUnderTest.Instance;
+
+    [Fact]
+    public void Mutable_union_indices_keep_no_index_slot() =>
+        Assert.DoesNotContain(Target.Build(EvaluationAndInlineSource).Variables,
+            variable => variable.Name.Contains("$__rs_union_index_", StringComparison.Ordinal));
 }
 
 public sealed class NesInPlaceOperandTests : InPlaceOperandTests

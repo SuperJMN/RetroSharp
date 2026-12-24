@@ -24,7 +24,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     {
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
             storageAccess, storageRecorder.Spell,
-            name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.IsDeclaration,
+            name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.ResourceOperands,
             ClassifyOperands);
         if (lowering.Lower(block) is not { } code)
         {
@@ -45,13 +45,14 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 {
                     ++depth;
                 }
-                else if (instruction is Instruction.Leave)
+                else if (instruction is Instruction.Leave or Instruction.EndText)
                 {
                     --depth;
                 }
                 else if (instruction is Instruction.Declare declaration)
                 {
-                    if (depth != 0 || !declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar))
+                    if (depth != 0 || declaration.Local.IsTransient ||
+                        !declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar))
                     {
                         break;
                     }
@@ -103,6 +104,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         EmitExpansion(enter);
                         break;
                     case Instruction.Leave:
+                    case Instruction.EndText:
                         return;
                     case Instruction.EnterBranch:
                         ++dynamicDepth;
@@ -320,7 +322,19 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 if (declaration.Locations.TryGetValue(local.Name, out var scalar))
                 {
-                    if (!addresses.ContainsKey(scalar))
+                    if (local.IsTransient)
+                    {
+                        // The layout pass and emission must agree on each slot's
+                        // identity, even when it has no user-visible name.
+                        var name = scopes.DeclareScopedVariableName($"$capture{index}");
+                        scopes.MapScopedVariableName(local.Name, name);
+                        var slot = DeclareVariable(name, local.Type, StorageOrigin.CompilerTemporary,
+                            scoped ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
+                        storageRecorder.Record(LocalStorageTypes.StorageSize(local.Type), slot,
+                            "captured value", "needed across statements", local.Span);
+                        addresses.Add(scalar, slot);
+                    }
+                    else if (!addresses.ContainsKey(scalar))
                     {
                         addresses.Add(scalar, declarations.ReserveScalar(local));
                     }
@@ -454,7 +468,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         arguments[slot] = new EvaluatedArgument(source, new ArgumentStorage(address, argument.Type), argument.Type).From(source);
                     }
                 }
-                call = call.WithParameters(arguments).From(call);
+                call = new EvaluatedCall(call, arguments).From(call);
             }
             var value = primitive.Value;
             var emitted = value is null ? targetLowering.TryEmitCall(call)

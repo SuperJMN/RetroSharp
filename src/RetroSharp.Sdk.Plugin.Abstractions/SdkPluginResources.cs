@@ -48,7 +48,8 @@ public sealed record SdkPluginResourceDeclarationDescriptor
         IReadOnlyList<SdkPluginResourceFormDescriptor>? Forms = null,
         IReadOnlyList<SdkPluginRequirementBinding>? ConsumedResources = null,
         bool Statement = false,
-        bool BlockLocal = false)
+        bool BlockLocal = false,
+        IReadOnlyList<int>? RuntimeOperands = null)
     {
         this.ResourceId = ResourceId;
         this.Factory = Factory;
@@ -57,6 +58,7 @@ public sealed record SdkPluginResourceDeclarationDescriptor
         this.ConsumedResources = SdkPluginOperationDescriptor.Snapshot(ConsumedResources ?? []);
         this.Statement = Statement;
         this.BlockLocal = BlockLocal;
+        this.RuntimeOperands = SdkPluginOperationDescriptor.Snapshot(RuntimeOperands ?? []);
     }
 
     public string ResourceId { get; }
@@ -72,4 +74,7 @@ public sealed record SdkPluginResourceDeclarationDescriptor
 
     public bool Statement { get; }
     public bool BlockLocal { get; }
+
+    /// <summary>Zero-based slots of scalar arguments evaluated in written order before target emission.</summary>
+    public IReadOnlyList<int> RuntimeOperands { get; }
 }

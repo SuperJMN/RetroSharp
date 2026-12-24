@@ -101,11 +101,13 @@ public sealed class Z80FamilyTargetLoweringPortArchitectureTests
         var types = port.GetMethods()
             .SelectMany(method => method.GetParameters().Select(parameter => parameter.ParameterType).Append(method.ReturnType))
             .Select(type => type.IsByRef ? type.GetElementType()! : type)
+            .SelectMany(TypeAndArguments)
             .Distinct()
             .ToArray();
 
         Assert.All(types, type => Assert.True(
-            type.Namespace is "System" or "RetroSharp.Parser",
+            type.Namespace is "System" or "RetroSharp.Parser" ||
+            type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>),
             $"{port.Name} exposes {type.FullName}."));
         Assert.True(port.IsAssignableFrom(typeof(GameBoyRuntimeCompiler)));
     }
