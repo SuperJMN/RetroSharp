@@ -549,7 +549,7 @@ public sealed class CrossTargetCliAcceptanceTests
         Assert.Equal(
             [
                 .. target == "nes" ? Array.Empty<(string, int, string, string, string?)>() :
-                    new[] { 2, 2, 1, 1 }.Select(bytes => ("Main", bytes, "expression value", Spill, (string?)null)),
+                    new[] { 2, 2 }.Select(bytes => ("Main", bytes, "expression value", Spill, (string?)null)),
                 // The fields of Input, which Portable2D's source declares and the program reads, with no position in it.
                 ("Main", 1, "Input.held", "static field 'Input.held', stored for the whole program", null),
                 ("Main", 1, "Input.previous", "static field 'Input.previous', stored for the whole program", null),
