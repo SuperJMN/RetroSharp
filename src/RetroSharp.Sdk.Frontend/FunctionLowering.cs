@@ -314,7 +314,7 @@ internal sealed partial class FunctionLowering(
 
         code.AddRange(stores);
         var references = References(body.Storage.Concat(functions.FreelyNamedRootsOf(call.Name)));
-        code.Add(new Instruction.Invoke(body, references));
+        code.Add(new Instruction.Invoke(call, body, references));
     }
 
     private IReadOnlyList<ScalarLocation> References(IEnumerable<string> paths)
@@ -492,7 +492,11 @@ internal sealed partial class FunctionLowering(
         };
         var width = word ? signed ? "i16" : "u16" : signed ? "i8" : "u8";
         var left = loaded is null ? Value(binary.Left, width) : Convert(loaded, width);
-        var right = Value(binary.Right, width);
+        // Saturate a constant shift count before fitting it into the operand
+        // width. Truncation would turn a shift by 65536 into a shift by zero.
+        var right = op is "<<" or ">>" && Operands.TryConstant(binary.Right, out var count)
+            ? new ScalarValue(width, Math.Min(count, word ? 16 : 8))
+            : Value(binary.Right, width);
         var result = new ScalarValue(width);
         code.Add(new Instruction.Arithmetic(op, left, right, result));
         return Convert(result, type);

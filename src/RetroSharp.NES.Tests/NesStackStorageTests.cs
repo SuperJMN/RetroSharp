@@ -298,7 +298,7 @@ public sealed class NesStackStorageTests
     }
 
     [Fact]
-    public void Transients_held_across_a_nested_shared_call_add_to_the_stack_bound()
+    public void Fixed_values_held_across_a_nested_shared_call_do_not_grow_the_hardware_stack()
     {
         const string flatSource = """
             u16 Mix(u16 x, u8 k) => (x * k) / 3 + (x > 20 ? k + 5 : k + 1);
@@ -341,10 +341,7 @@ public sealed class NesStackStorageTests
 
         Assert.Contains(flat.Report.SharedUserBodies, body => body.Function == "Mix");
         Assert.Contains(nested.Report.SharedUserBodies, body => body.Function == "Mix");
-        // Keeping u16 `x` (2 bytes) on the stack while computing the nested `Mix(k1, k0)` adds 2 bytes to MainBytes.
-        Assert.True(
-            nested.Report.StackUsage.MainBytes >= flat.Report.StackUsage.MainBytes + 2,
-            $"Expected nested kept-argument call ({nested.Report.StackUsage.MainBytes} B) to exceed flat call ({flat.Report.StackUsage.MainBytes} B) by at least 2 bytes.");
+        Assert.Equal(flat.Report.StackUsage.MainBytes, nested.Report.StackUsage.MainBytes);
     }
 
     [Fact]

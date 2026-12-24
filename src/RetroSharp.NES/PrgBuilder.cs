@@ -929,6 +929,12 @@ internal sealed class PrgBuilder : IFunctionCopies
         }
     }
 
+    internal void BranchTo(byte opcode, string label)
+    {
+        if (sectioned) BranchRelative(opcode, label);
+        else JumpIf(opcode, label);
+    }
+
     public void JumpIf(byte branchOpcode, string label)
     {
         var inverse = branchOpcode switch

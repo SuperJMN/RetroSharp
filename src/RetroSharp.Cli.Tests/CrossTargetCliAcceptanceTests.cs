@@ -548,12 +548,14 @@ public sealed class CrossTargetCliAcceptanceTests
         const string Spill = "needed at or across a call, or out of registers";
         Assert.Equal(
             [
-                .. target == "nes" ? Array.Empty<(string, int, string, string, string?)>() :
-                    new[] { 2, 2 }.Select(bytes => ("Main", bytes, "expression value", Spill, (string?)null)),
+                .. (target == "nes" ? new[] { 2, 2, 1, 1 } : new[] { 2, 2 }).Select(bytes => ("Main", bytes, "expression value", Spill, (string?)null)),
                 // The fields of Input, which Portable2D's source declares and the program reads, with no position in it.
                 ("Main", 1, "Input.held", "static field 'Input.held', stored for the whole program", null),
                 ("Main", 1, "Input.previous", "static field 'Input.previous', stored for the whole program", null),
                 ("Main", 8, "Input.holds", "static field 'Input.holds', stored for the whole program", null),
+                .. target == "nes"
+                    ? new[] { ("Main", 1, "element offset", "repeated indexed access", (string?)null) }
+                    : Array.Empty<(string, int, string, string, string?)>(),
                 ("Main", 2, "px + py", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:45:33"),
                 ("Main", 1, "points[0].X", "index of the struct copy 'points[points[0].X] = p', evaluated once", "probe.rcs:46:16"),
                 ("Main", 1, "points[i + 1]", "index of the element passed to 'Bump', fixed for the call", "probe.rcs:47:18"),
@@ -591,9 +593,6 @@ public sealed class CrossTargetCliAcceptanceTests
                 ("Aliases", 1, "sy", "argument for Zero parameter n, held as the value at the call", "probe.rcs:108:10"),
                 ("Aliases", 1, "sy", "argument for Zero parameter n, held as the value at the call", "probe.rcs:109:10"),
                 ("Outer", 1, "hits", "argument for Zero parameter n, held as the value at the call", "probe.rcs:65:15"),
-                .. target == "nes"
-                    ? new[] { ("Main", 1, "points[i].X + 1", "argument for Wide parameter v, read more than once, evaluated once where it is first read", "probe.rcs:65:34") }
-                    : Array.Empty<(string, int, string, string, string)>(),
             ],
             slots.OrderByDescending(slot => slot.GetProperty("reason").GetString() == Spill).Select(slot => (
                 slot.GetProperty("function").GetString(),

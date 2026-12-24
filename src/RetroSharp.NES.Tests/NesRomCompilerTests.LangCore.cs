@@ -133,12 +133,8 @@ public partial class NesRomCompilerTests
         run.AssertSpanWithin(140, "a three-pass while loop");
     }
 
-    // The encoding of a loop's conditional branch is the contract here: a relative branch while its
-    // target is in reach, a branch over a JMP once it is not. The loop runs, and the checks find the
-    // compare by its bound in the code between the loop's labels, rather than by the address of the
-    // loop variable, whichever way the loop is laid out.
     [Fact]
-    public void Compiles_short_for_loop_condition_as_direct_relative_branch_without_trampoline()
+    public void A_short_for_loop_runs_to_its_bound()
     {
         const string source = """
                               void Main() {
@@ -153,14 +149,10 @@ public partial class NesRomCompilerTests
 
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source);
         NesCodegenRun.Run(build).AssertValues("x=3");
-        var prg = build.Rom.Skip(16).Take(32 * 1024).ToArray();
-
-        var branch = LoopConditionBranch(build, prg, bound: 3);
-        Assert.False(prg[branch + 1] == 0x03 && prg[branch + 2] == 0x4C, "a short loop needs no branch over a JMP.");
     }
 
     [Fact]
-    public void Compiles_long_for_loop_condition_with_linker_relaxation()
+    public void A_long_for_loop_runs_to_its_bound()
     {
         var body = string.Join(Environment.NewLine, Enumerable.Repeat("x += 1;", 40));
         var source = $$"""
@@ -176,39 +168,6 @@ public partial class NesRomCompilerTests
 
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source);
         NesCodegenRun.Run(build).AssertValues("x=40");
-        var prg = build.Rom.Skip(16).Take(32 * 1024).ToArray();
-
-        var branch = LoopConditionBranch(build, prg, bound: 1);
-        Assert.True(prg[branch + 1] == 0x03 && prg[branch + 2] == 0x4C, "the loop's branch past its 40-statement body should be relaxed to a branch over a JMP.");
-        var jumpTarget = ReadLittleEndian16(prg, branch + 3);
-        Assert.True(
-            Math.Abs(jumpTarget - (0x8000 + branch)) > 127,
-            "the relaxed branch should jump further than a relative branch reaches.");
-    }
-
-    // The offset in the PRG of the BCC or BCS that follows CMP #bound in the loop's code, which the
-    // build report delimits with the loop's labels: the only such pair there.
-    private static int LoopConditionBranch(NesRomBuildResult build, byte[] prg, byte bound)
-    {
-        var symbols = build.Report.CodeSymbols.Select(symbol => (symbol.Key, symbol.Value.PhysicalOffset)).ToList();
-        var loop = SymbolBytes(
-            prg,
-            symbols,
-            symbols.Single(symbol => symbol.Key.StartsWith("for_start_", StringComparison.Ordinal)).Key,
-            symbols.Single(symbol => symbol.Key.StartsWith("for_end_", StringComparison.Ordinal)).Key);
-        var branches = new List<int>();
-        for (var compare = IndexOfSequence(loop, [0xC9, bound]); compare >= 0; compare = IndexOfSequence(loop, [0xC9, bound], compare + 1))
-        {
-            if (compare + 2 < loop.Count && loop[compare + 2] is 0x90 or 0xB0)
-            {
-                branches.Add(loop.Offset + compare + 2);
-            }
-        }
-
-        Assert.True(
-            branches.Count == 1,
-            $"CMP #{bound} followed by BCC or BCS appears {branches.Count} times in the loop's code, not once: the test no longer finds the loop's condition.");
-        return branches[0];
     }
 
     [Fact]

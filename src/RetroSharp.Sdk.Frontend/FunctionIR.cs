@@ -21,9 +21,11 @@ internal sealed class ScalarLocation(int? address, string type)
 [Flags]
 internal enum InstructionEffects { None = 0, Read = 1, Write = 2, Call = 4, Bank = 8, Hardware = 16, Wait = 32, Control = 64 }
 
-internal sealed class BlockLabel(string name)
+internal sealed class BlockLabel(string name, bool opensLoop = false, bool closesLoop = false)
 {
     public string Name { get; } = name;
+    public bool OpensLoop { get; } = opensLoop;
+    public bool ClosesLoop { get; } = closesLoop;
 }
 
 internal enum OperandKind { Value, Constant, Storage }
@@ -87,7 +89,7 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
 
     internal abstract record Call(IReadOnlyList<ScalarLocation> References, ScalarValue? Output, params ScalarValue[] ArgumentsRead)
         : Instruction(CallEffects, Output, ArgumentsRead);
-    internal sealed record Invoke(SharedBody Body, IReadOnlyList<ScalarLocation> References) : Call(References, null);
+    internal sealed record Invoke(FunctionCall Site, SharedBody Body, IReadOnlyList<ScalarLocation> References) : Call(References, null);
     internal sealed record Operand(int Slot, ScalarValue Value);
     internal sealed record Primitive(FunctionCall Site, ScalarValue? Value, IReadOnlyList<Operand> Arguments,
         IReadOnlyList<ScalarLocation> References)

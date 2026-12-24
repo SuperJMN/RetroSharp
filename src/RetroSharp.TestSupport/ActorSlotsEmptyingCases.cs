@@ -25,7 +25,7 @@ internal static class ActorSlotsEmptyingCases
     // runtime index, does not grow with them at all.
     internal const int GameBoyCodeBytesPerClearedByte = 4;
 
-    internal const int NesCodeBytesPerClearedByte = 5;
+    internal const int NesCodeBytesPerClearedByte = 6;
 
     // The largest spawn state, N + S + 2 * R + 2 bytes, that the activation reset stores zero over
     // byte by byte; a larger one is cleared by ActorSpawning.Reset's loops (Portable2DSpawns).

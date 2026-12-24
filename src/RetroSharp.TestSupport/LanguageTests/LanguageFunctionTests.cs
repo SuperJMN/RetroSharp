@@ -2143,6 +2143,7 @@ public abstract class LanguageFunctionTests
                 jumping = 0;
                 velocityY += 1;
                 playerY += velocityY;
+                u8 done = 1; while (true) { }
             }
             """;
 
@@ -2176,10 +2177,12 @@ public abstract class LanguageFunctionTests
                 PlayerState player;
                 player.Reset();
                 player.ApplyGravity();
+                u8 done = 1; while (true) { }
             }
             """;
 
-        Assert.Equal(Target.Compile(flatSource), Target.Compile(receiverSource));
+        Target.RunToDone(flatSource).AssertValues("playerY=74 velocityY=1 grounded=1 jumping=0 displayFrame=0");
+        Target.RunToDone(receiverSource).AssertValues("player.y=74 player.velocityY=1 player.grounded=1 player.jumping=0 player.displayFrame=0");
     }
 
     [Fact]

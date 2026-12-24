@@ -308,13 +308,11 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     {
         var sharedShape = SharedDrawLogicalSpriteShapeFor(operation);
 
-        // Shared bodies are planned before local scopes resolve, from the operation alone, so a
-        // draw whose own variables are words keeps its inline body.
+        // Coordinates are evaluated at the primitive's parameter width. The
+        // shared body takes both lanes, including for a literal on either axis.
         if (allowShared
             && !asset.HasFrameLocalComposition
             && operation.FlipY is null
-            && fullWordX == sharedShape.FullWordCoordinates
-            && fullWordY == sharedShape.FullWordCoordinates
             && sharedDrawLogicalSpriteSubroutines.TryGetValue(sharedShape, out var sharedSubroutine))
         {
             EmitSharedDrawLogicalSpriteCall(operation, firstHardwareSprite, sharedShape, sharedSubroutine);
@@ -685,18 +683,12 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         {
             context.Expressions.EmitWordExpressionToA(operation.X, highByte: false);
             builder.StoreAAbsolute(Operands.X);
-            if (shape.FullWordCoordinates)
-            {
-                context.Expressions.EmitWordExpressionToA(operation.X, highByte: true);
-                builder.StoreAAbsolute(SpriteXHigh);
-            }
+            context.Expressions.EmitWordExpressionToA(operation.X, highByte: true);
+            builder.StoreAAbsolute(SpriteXHigh);
             context.Expressions.EmitWordExpressionToA(operation.Y, highByte: false);
             builder.StoreAAbsolute(Operands.Y);
-            if (shape.FullWordCoordinates)
-            {
-                context.Expressions.EmitWordExpressionToA(operation.Y, highByte: true);
-                builder.StoreAAbsolute(SpriteYHigh);
-            }
+            context.Expressions.EmitWordExpressionToA(operation.Y, highByte: true);
+            builder.StoreAAbsolute(SpriteYHigh);
             if (shape.Frame.Kind is SharedByteOperandKind.Runtime)
             {
                 context.Expressions.EmitExpressionToA(operation.Frame);
@@ -794,7 +786,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                     builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
                 }
 
-                EmitBumpSpriteYOffScanlineZero(DistinctYOffsets(asset.Pieces), shape.FullWordCoordinates);
+                EmitBumpSpriteYOffScanlineZero(DistinctYOffsets(asset.Pieces), fullWord: true);
 
                 for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
                 {
@@ -802,7 +794,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                     var oamOffset = pieceIndex * 4;
                     EmitStagedSpriteDrawY(
                         piece.YOffset,
-                        shape.FullWordCoordinates,
+                        fullWordCoordinates: true,
                         () => EmitSharedStoreOamByte(oamOffset),
                         () => builder.LoadAAbsoluteX(checked((ushort)(NesLoweringMemory.Sprite.OamShadow + oamOffset))));
 
@@ -850,7 +842,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                         }
                     }
 
-                    EmitSharedSpriteDrawX(shape.FlipX, asset, piece, oamOffset + 3, shape.FullWordCoordinates);
+                    EmitSharedSpriteDrawX(shape.FlipX, asset, piece, oamOffset + 3);
                 }
             }
         }
@@ -861,7 +853,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 EmitSharedSpriteTileBaseFromA(asset);
             }
 
-            EmitBumpSpriteYOffScanlineZero(DistinctYOffsets(asset.Pieces), shape.FullWordCoordinates);
+            EmitBumpSpriteYOffScanlineZero(DistinctYOffsets(asset.Pieces), fullWord: true);
 
             for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
             {
@@ -869,7 +861,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 var oamOffset = pieceIndex * 4;
                 EmitStagedSpriteDrawY(
                     piece.YOffset,
-                    shape.FullWordCoordinates,
+                    fullWordCoordinates: true,
                     () => EmitSharedStoreOamByte(oamOffset),
                     () => builder.LoadAAbsoluteX(checked((ushort)(NesLoweringMemory.Sprite.OamShadow + oamOffset))));
                 EmitSharedSpriteTile(shape.Frame, asset, piece.TileOffset, cacheDynamicTileBase);
@@ -878,7 +870,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                     shape.FlipX,
                     shape.PhysicalPaletteSlot + piece.PaletteSlotOffset,
                     oamOffset + 2);
-                EmitSharedSpriteDrawX(shape.FlipX, asset, piece, oamOffset + 3, shape.FullWordCoordinates);
+                EmitSharedSpriteDrawX(shape.FlipX, asset, piece, oamOffset + 3);
             }
         }
 
@@ -1157,8 +1149,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         SharedByteOperandShape flipX,
         NesCompiledSpriteAsset asset,
         NesMetaspritePiece piece,
-        int oamOffset,
-        bool fullWordCoordinates)
+        int oamOffset)
     {
         var normalOffset = piece.XOffset;
         var flippedOffset = asset.LogicalWidth - 8 - piece.XOffset;
@@ -1166,13 +1157,13 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
             flipX is { Kind: SharedByteOperandKind.Constant, Constant: 0 } ||
             normalOffset == flippedOffset)
         {
-            EmitSharedSpriteDrawXAtOffset(normalOffset, oamOffset, fullWordCoordinates);
+            EmitSharedSpriteDrawXAtOffset(normalOffset, oamOffset);
             return;
         }
 
         if (flipX.Kind is SharedByteOperandKind.Constant)
         {
-            EmitSharedSpriteDrawXAtOffset(flippedOffset, oamOffset, fullWordCoordinates);
+            EmitSharedSpriteDrawXAtOffset(flippedOffset, oamOffset);
             return;
         }
 
@@ -1181,23 +1172,18 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         builder.LoadAAbsolute(Operands.FlipX);
         builder.CompareImmediate(0);
         builder.BranchRelative(0xF0, normalLabel);
-        EmitSharedSpriteDrawXAtOffset(flippedOffset, oamOffset, fullWordCoordinates);
+        EmitSharedSpriteDrawXAtOffset(flippedOffset, oamOffset);
         builder.JumpAbsolute(endLabel);
         builder.Label(normalLabel);
-        EmitSharedSpriteDrawXAtOffset(normalOffset, oamOffset, fullWordCoordinates);
+        EmitSharedSpriteDrawXAtOffset(normalOffset, oamOffset);
         builder.Label(endLabel);
     }
 
-    private void EmitSharedSpriteDrawXAtOffset(int offset, int oamOffset, bool fullWordCoordinates)
+    private void EmitSharedSpriteDrawXAtOffset(int offset, int oamOffset)
     {
         builder.LoadAAbsolute(Operands.X);
         EmitAddSignedImmediate(offset);
         EmitSharedStoreOamByte(oamOffset);
-        if (!fullWordCoordinates)
-        {
-            EmitHidePieceCarriedOffScreen(offset, () => EmitSharedStoreOamByte(oamOffset - 3));
-            return;
-        }
 
         var endLabel = builder.CreateLabel("shared_piece_x_end");
         builder.LoadAAbsolute(SpriteXHigh);
@@ -1823,8 +1809,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         int PhysicalPaletteSlot,
         SpriteTransform StaticTransform,
         SharedByteOperandShape Frame,
-        SharedByteOperandShape FlipX,
-        bool FullWordCoordinates);
+        SharedByteOperandShape FlipX);
 
     private IReadOnlyDictionary<SharedDrawLogicalSpriteShape, string> CreateSharedDrawLogicalSpriteSubroutines()
     {
@@ -1860,6 +1845,5 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
             sprites.PaletteSlots(operation.SpriteId, operation.PaletteSlot)[0],
             operation.StaticTransform,
             SharedByteOperandShape.From(operation.Frame),
-            SharedByteOperandShape.From(operation.FlipX),
-            operation.FullWordCoordinates);
+            SharedByteOperandShape.From(operation.FlipX));
 }

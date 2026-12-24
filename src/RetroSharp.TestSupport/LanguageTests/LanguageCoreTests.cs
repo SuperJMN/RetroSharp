@@ -439,7 +439,7 @@ public abstract class LanguageCoreTests
                                      Pixel frame = s.grounded switch { 0 => 4, _ => s.moving switch { 0 => 0, _ => 7 } };
                                      i16 sink = frame + s.x;
                                      if (sink != 0) { Video.Present(); }
-                                     return;
+                                     u8 done = 1; while (true) { }
                                  }
                                  """;
 
@@ -457,11 +457,12 @@ public abstract class LanguageCoreTests
                                       Pixel frame = s.grounded switch { false => 4, _ => s.moving switch { false => 0, _ => 7 } };
                                       i16 sink = frame + s.x;
                                       if (sink != 0) { Video.Present(); }
-                                      return;
+                                      u8 done = 1; while (true) { }
                                   }
                                   """;
 
-        Assert.Equal(Target.Compile(intSource), Target.Compile(boolSource));
+        Target.RunToDone(intSource).AssertValues("sink=1 frame=0 s.x=1");
+        Target.RunToDone(boolSource).AssertValues("sink=1 frame=0 s.x=1");
     }
 
     [Fact]

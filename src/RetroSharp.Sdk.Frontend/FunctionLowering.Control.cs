@@ -266,8 +266,8 @@ internal sealed partial class FunctionLowering
 
     private void Loop(BlockSyntax body, ExpressionSyntax? test, ExpressionSyntax? increment, bool testAtEnd, ForSyntax? forLoop = null)
     {
-        var head = new BlockLabel("loop_start");
-        var end = new BlockLabel("loop_end");
+        var head = new BlockLabel("loop_start", opensLoop: true);
+        var end = new BlockLabel("loop_end", closesLoop: true);
         var step = testAtEnd || increment is not null ? new BlockLabel("loop_step") : head;
         Place(head);
         if (!testAtEnd && test is not null)

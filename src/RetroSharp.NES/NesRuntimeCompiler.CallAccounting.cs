@@ -35,7 +35,7 @@ internal sealed partial class NesRuntimeCompiler
                 continue;
             }
 
-            if (IsCompileTimeArgument(argument))
+            if (parameter.IsCompileTime || operands.TryConstant(argument, out _))
             {
                 compileTimeOperands++;
                 continue;
@@ -50,20 +50,6 @@ internal sealed partial class NesRuntimeCompiler
     private bool IsAggregateParameter(ParameterSyntax parameter) =>
         parameter.IsReceiver || parameter.ArrayLength.HasValue ||
         !(IsByteBackedLocalType(parameter.Type, program.Enums) || IsPointerType(parameter.Type));
-
-    private bool IsCompileTimeArgument(ExpressionSyntax argument)
-    {
-        if (operands.TryConstant(argument, out _))
-        {
-            return true;
-        }
-
-        // A bare identifier that has no runtime storage is a shape/resource operand (an asset or
-        // sprite handle), not a value the future ABI would have to marshal.
-        return argument is IdentifierSyntax identifier && !HasRuntimeStorage(identifier.Identifier);
-    }
-
-    private bool HasRuntimeStorage(string name) => variableTypes.ContainsKey(scopes.ScopedVariableName(name));
 
     private static bool IsPointerType(string type) =>
         type.StartsWith("ptr<", StringComparison.Ordinal) && type.EndsWith('>');

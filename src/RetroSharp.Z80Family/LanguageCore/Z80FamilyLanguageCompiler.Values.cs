@@ -21,39 +21,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var code = lowering.Lower(block);
 
         builder.ElementAddresses.Forget();
-        var addresses = new Dictionary<ScalarLocation, int>();
-        if (!scopes.IsInsideScope)
-        {
-            // The program's initial scalar variables precede compiler scratch.
-            // Stop at the first other allocation. In particular a scoped array
-            // can fill the local region and move later scalars to extended RAM.
-            var depth = 0;
-            foreach (var instruction in code)
-            {
-                if (instruction is Instruction.OpenScope or Instruction.Enter or Instruction.EnterBranch or Instruction.TextSink)
-                {
-                    ++depth;
-                }
-                else if (instruction is Instruction.Leave or Instruction.EndText)
-                {
-                    --depth;
-                }
-                else if (instruction is Instruction.Declare declaration)
-                {
-                    if (depth != 0 || declaration.Local.IsTransient ||
-                        !declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar))
-                    {
-                        break;
-                    }
-                    addresses.Add(scalar, declarations.ReserveScalar(declaration.Local));
-                }
-            }
-        }
+        var blocks = FunctionBlock.Partition(code);
+        var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
         var homes = AllocateValues(code, out var preserveDe);
-        int Address(ScalarLocation location) => location.Address ?? addresses[location];
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
-        var lifetimes = new LocationLifetimes(code, FunctionBlock.Partition(code));
-        var owners = new Dictionary<int, int>();
         var position = 0;
         EmitRegion();
         builder.ElementAddresses.Forget();
@@ -63,13 +34,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             while (position < code.Count)
             {
                 var index = position++;
-                if (lifetimes.LiveAtEntry(index) is { } live)
-                {
-                    foreach (var (binding, owner) in owners)
-                    {
-                        localStorage.SetOwnerLive(owner, live.Contains(binding));
-                    }
-                }
+                storage.Enter(index);
                 var instruction = code[index];
                 switch (instruction)
                 {
@@ -83,7 +48,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         scopes.MapScopedVariableName(alias.Name, scopes.ScopedVariableName(alias.Source));
                         break;
                     case Instruction.Declare declare:
-                        Declare(index, declare);
+                        storage.Declare(index, declare);
                         break;
                     case Instruction.OpenScope scope:
                         EmitBlockScope(scope.Loop);
@@ -168,7 +133,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     case Instruction.Read read:
                         if (read.Value.Word && homes[read.Value] is { Address: null } pair)
                         {
-                            var source = EmitAddress(Address(read.Source));
+                            var source = EmitAddress(storage.Address(read.Source));
                             if (pair.Low == 5)
                             {
                                 builder.LoadHlAbsolute(source);
@@ -179,11 +144,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
                             }
                             break;
                         }
-                        builder.ReadA(EmitAddress(Address(read.Source)));
+                        builder.ReadA(EmitAddress(storage.Address(read.Source)));
                         Save(read.Value, false);
                         if (read.Value.Word)
                         {
-                            builder.ReadA(EmitAddress(Address(read.Source) + 1));
+                            builder.ReadA(EmitAddress(storage.Address(read.Source) + 1));
                             Save(read.Value, true);
                         }
                         break;
@@ -195,16 +160,16 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         if (write.Value is { Word: true, Constant: null } &&
                             homes[write.Value] is { Address: null } stored)
                         {
-                            var destination = EmitAddress(Address(write.Destination));
+                            var destination = EmitAddress(storage.Address(write.Destination));
                             StorePair(stored, destination);
                             break;
                         }
                         Load(write.Value, false);
-                        builder.StoreA(EmitAddress(Address(write.Destination)));
+                        builder.StoreA(EmitAddress(storage.Address(write.Destination)));
                         if (write.Value.Word)
                         {
                             Load(write.Value, true);
-                            builder.StoreA(EmitAddress(Address(write.Destination) + 1));
+                            builder.StoreA(EmitAddress(storage.Address(write.Destination) + 1));
                         }
                         break;
                     case Instruction.Invoke call:
@@ -277,71 +242,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     default:
                         throw new InternalCompilerError($"Missing Z80-family instruction selection for {instruction}.");
                 }
-                foreach (var local in lifetimes.EndingAt(index))
-                {
-                    if (!owners.TryGetValue(local, out var owner))
-                    {
-                        continue;
-                    }
-                    if (lifetimes.CanRelease(local, index))
-                    {
-                        owners.Remove(local);
-                        localStorage.ReleaseOwner(owner);
-                    }
-                    else
-                    {
-                        localStorage.SetOwnerLive(owner, false);
-                    }
-                }
-            }
-        }
-
-        void Declare(int index, Instruction.Declare declaration)
-        {
-            var local = declaration.Local;
-            var scoped = scopes.IsInsideScope;
-            if (scoped)
-            {
-                var owner = scopes.NewOwner();
-                owners.Add(index, owner);
-                localStorage.BeginOwner(owner);
-            }
-            try
-            {
-                if (declaration.Locations.TryGetValue(local.Name, out var scalar))
-                {
-                    if (local.IsTransient)
-                    {
-                        // The layout pass and emission must agree on each slot's
-                        // identity, even when it has no user-visible name.
-                        var name = scopes.DeclareScopedVariableName($"$capture{index}");
-                        scopes.MapScopedVariableName(local.Name, name);
-                        var slot = DeclareVariable(name, local.Type, StorageOrigin.CompilerTemporary,
-                            scoped ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
-                        storageRecorder.Record(LocalStorageTypes.StorageSize(local.Type), slot,
-                            "captured value", "needed across statements", local.Span);
-                        addresses.Add(scalar, slot);
-                    }
-                    else if (!addresses.ContainsKey(scalar))
-                    {
-                        addresses.Add(scalar, declarations.ReserveScalar(local));
-                    }
-                    return;
-                }
-                // A fixed aggregate has no initializer expression. The layout owner binds
-                // its fields and clears each physical byte once, even for overlapping fields.
-                declarations.ReserveAggregate(local);
-                foreach (var (name, location) in declaration.Locations)
-                {
-                    addresses.Add(location, RawVariableAddress(name));
-                }
-            }
-            finally
-            {
-                if (scoped)
-                {
-                    localStorage.EndOwner();
-                }
+                storage.Finish(index);
             }
         }
 
@@ -411,7 +312,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 PushTemporaryDe();
             }
-            EmitElementAddressFromAToHl(EmitAddress(Address(element.First)), stride);
+            EmitElementAddressFromAToHl(EmitAddress(storage.Address(element.First)), stride);
             if (saveDe)
             {
                 PopTemporaryDe();

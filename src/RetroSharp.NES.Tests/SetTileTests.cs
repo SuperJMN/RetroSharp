@@ -2220,6 +2220,7 @@ public sealed class SetTileTests
         }
 
         Assert.Equal(Run("Tilemap.Set(3, 4, 0);"), Run("Tilemap.Set(3, y, 7);"));
+        Assert.Equal(Run("Tilemap.Set(x, 2, 1);"), Run("Tilemap.Set(tile: 1, x: x, y: 2);"));
     }
 
     private static NesRomBuildResult Compile(string source, string? directory) =>
