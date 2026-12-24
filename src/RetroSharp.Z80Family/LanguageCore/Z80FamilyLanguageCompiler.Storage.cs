@@ -138,8 +138,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     IReadOnlyDictionary<string, StructSyntax> ILocalDeclarationPort.Structs => program.Structs;
 
-    ProgramFunctions ILocalDeclarationPort.Functions => program.Functions;
-
     CompilerStorageRecorder ILocalDeclarationPort.StorageRecorder => storageRecorder;
 
     /// <summary>The build report's compiler storage, where a target's own fixed storage for a construct is recorded too.</summary>

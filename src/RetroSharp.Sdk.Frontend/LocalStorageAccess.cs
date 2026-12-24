@@ -4,10 +4,8 @@ using RetroSharp.Core;
 using RetroSharp.Parser;
 
 /// <summary>
-/// The one rule of every backend for what an lvalue or an expression names in local storage: the
-/// root a name is assigned through, the address and type an lvalue resolves to, the element of an
-/// array of structs that a runtime index reaches, and the expression that reads fixed storage directly. It works in integer addresses over the backend's <see cref="ILocalDeclarationPort"/>;
-/// each backend narrows an address to its own width where it emits.
+/// Resolves assignment roots, indexed fields and fixed names over the backend's
+/// variable table. Addresses stay full width until the target emits them.
 /// </summary>
 /// <param name="port">The backend's variable table and functions.</param>
 /// <param name="scopes">The scope rule that names each local.</param>
@@ -32,7 +30,7 @@ internal sealed class LocalStorageAccess(
         _ => null,
     };
 
-    public static string? MemberAccessRoot(MemberAccessSyntax memberAccess) => memberAccess.Target switch
+    private static string? MemberAccessRoot(MemberAccessSyntax memberAccess) => memberAccess.Target switch
     {
         IdentifierSyntax identifier => identifier.Identifier,
         IndexExpressionSyntax indexExpression => LocalDeclarations.StorageName(indexExpression.Base),
@@ -95,63 +93,6 @@ internal sealed class LocalStorageAccess(
         return false;
     }
 
-    /// <summary>The address and type of the fixed storage an assignment writes: a local, a field or a constant element.</summary>
-    public (int Address, string Type) ResolveLValue(LValue lValue)
-    {
-        var name = lValue switch
-        {
-            IdentifierLValue identifier => identifier.Identifier,
-            MemberAccessLValue memberAccess => LocalDeclarations.StorageName(memberAccess.MemberAccess, port.TargetName),
-            IndexLValue index => LocalDeclarations.ElementName(index.Base, index.Index),
-            _ => throw Diagnostics.Error(lValue.Span, DiagnosticCodes.TargetConstructUnsupported, $"{port.TargetName} target only supports assignments to local variables, struct fields, or constant array indices."),
-        };
-
-        return (port.VariableAddress(name), scopes.VariableStorageType(name));
-    }
-
-    /// <summary>
-    /// Whether the expression names fixed storage a backend reads in place, under any casts: a local, a
-    /// field or a constant element. A field of an element at a runtime index is not fixed. A cast to u8
-    /// or i8 narrows the value to the low byte at the same address, so its type is the cast's; a cast
-    /// to any other type keeps the storage as it is.
-    /// </summary>
-    public bool TryDirectStorageExpression(ExpressionSyntax expression, out int address, out string type)
-    {
-        switch (expression)
-        {
-            case CastSyntax cast:
-                var found = TryDirectStorageExpression(cast.Expression, out address, out type);
-                if (found && cast.Type is "u8" or "i8")
-                {
-                    type = cast.Type;
-                }
-
-                return found;
-            case IdentifierSyntax identifier:
-                address = port.VariableAddress(identifier.Identifier);
-                type = scopes.VariableStorageType(identifier.Identifier);
-                return true;
-            case MemberAccessSyntax memberAccess:
-                if (TryRuntimeIndexedMemberAccess(memberAccess, out _, out _))
-                {
-                    address = 0;
-                    type = string.Empty;
-                    return false;
-                }
-
-                var memberName = LocalDeclarations.StorageName(memberAccess, port.TargetName);
-                address = port.VariableAddress(memberName);
-                type = scopes.VariableStorageType(memberName);
-                return true;
-            case IndexExpressionSyntax indexExpression when operands.TryConstant(indexExpression.Index, out _):
-                var elementName = LocalDeclarations.StorageName(indexExpression);
-                address = port.VariableAddress(elementName);
-                type = scopes.VariableStorageType(elementName);
-                return true;
-            default:
-                address = 0;
-                type = string.Empty;
-                return false;
-        }
-    }
+    public ScalarLocation ResolveStorage(string name) =>
+        new(port.VariableAddress(name), scopes.VariableStorageType(name));
 }

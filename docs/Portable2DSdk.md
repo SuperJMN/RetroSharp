@@ -3286,9 +3286,12 @@ one byte store, are:
 A `NextByte` costs under 1% of a frame on every target (70,224 T-cycles on the
 Game Boy, 59,736 T-states on an NTSC Master System, 29,780 cycles on the NES);
 a `Next` with a runtime bound costs about 3%. Each expansion adds roughly 80 to
-160 bytes of code, depending on the call and the target, and no RAM beyond the
-generator's two bytes. The build report does not list these draws: its CPU
-estimate charges only work whose multiplicity the compiler owns, and a source
+160 bytes of code, depending on the call and the target. The generator keeps
+two bytes of state. On NES, the sequence of byte, word and bounded draws in
+the storage test also uses six bytes of reusable expression slots, whether
+it runs once or is repeated four times. The build report lists fixed slots
+under `compilerStorage`. Its CPU estimate charges only work whose multiplicity
+the compiler owns, and a source
 helper is ordinary user code once it expands. The `GameBoyRandomTests`,
 `NesRandomTests` and `MasterSystemRandomTests` suites keep every call within
 this table.

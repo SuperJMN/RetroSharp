@@ -154,7 +154,7 @@ public partial class NesRomCompilerTests
     [Fact]
     public void A_long_for_loop_runs_to_its_bound()
     {
-        var body = string.Join(Environment.NewLine, Enumerable.Repeat("x += 1;", 40));
+        var body = string.Join(Environment.NewLine, Enumerable.Repeat("x += 1;", 120));
         var source = $$"""
                        void Main() {
                            u8 x = 0;
@@ -167,7 +167,7 @@ public partial class NesRomCompilerTests
                        """;
 
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source);
-        NesCodegenRun.Run(build).AssertValues("x=40");
+        NesCodegenRun.Run(build).AssertValues("x=120");
     }
 
     [Fact]

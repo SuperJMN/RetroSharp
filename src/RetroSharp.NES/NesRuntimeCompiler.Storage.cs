@@ -88,8 +88,6 @@ internal sealed partial class NesRuntimeCompiler
 
     IReadOnlyDictionary<string, StructSyntax> ILocalDeclarationPort.Structs => program.Structs;
 
-    ProgramFunctions ILocalDeclarationPort.Functions => program.Functions;
-
     CompilerStorageRecorder ILocalDeclarationPort.StorageRecorder => storageRecorder;
 
     IReadOnlyDictionary<string, EnumSyntax> ILocalDeclarationPort.Enums => program.Enums;

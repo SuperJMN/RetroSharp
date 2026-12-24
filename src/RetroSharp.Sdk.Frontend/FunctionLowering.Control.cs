@@ -153,6 +153,10 @@ internal sealed partial class FunctionLowering
                     }
                 }
             }
+            else if (structure is not null)
+            {
+                throw declarations.InvalidStructElement(declaration, i, expression);
+            }
             else
             {
                 Initialize(locations[element], expression);

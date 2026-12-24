@@ -16,8 +16,6 @@ public interface ILocalDeclarationPort
 
     IReadOnlyDictionary<string, StructSyntax> Structs { get; }
 
-    ProgramFunctions Functions { get; }
-
     CompilerStorageRecorder StorageRecorder { get; }
 
     IReadOnlyDictionary<string, EnumSyntax> Enums { get; }
@@ -59,8 +57,6 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
     private readonly Dictionary<SdkStorageLocation, (int Address, string Type)> sdkStorage = [];
 
     public IReadOnlyDictionary<string, StructArrayLayout> StructArrays => structArrays;
-
-    internal ProgramFunctions Functions => port.Functions;
 
     internal IReadOnlyDictionary<string, StructSyntax> Structs => port.Structs;
 
@@ -272,6 +268,10 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
         return Diagnostics.Error(declaration.Span, DiagnosticCodes.TargetConstructUnsupported, $"{port.TargetName} target cannot store {authored?.Kind ?? kind} '{declaration.Type} {authored?.Name ?? declaration.Name}': '{declaration.Type}' " +
             "is not u8, i8, u16, i16, bool or a struct, class, union or enum the program declares; use one of those, such as u8 or i16.");
     }
+
+    internal Exception InvalidStructElement(DeclarationSyntax declaration, int index, ExpressionSyntax element) =>
+        Diagnostics.Error(element.Span, DiagnosticCodes.InvalidLocalInitializer,
+            $"Element {index} of the struct array '{scopes.Spell(declaration.Name)}' must be a struct initializer; write '{declaration.Type} {{ ... }}'.");
 
     private void EmitArrayDeclaration(DeclarationSyntax declaration, StorageOrigin origin, bool isLibraryState)
     {
