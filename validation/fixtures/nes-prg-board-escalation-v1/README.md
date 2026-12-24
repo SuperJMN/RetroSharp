@@ -2,7 +2,7 @@
 
 This fixture is the stable canary for MMC3 PRG board selection. It is the
 `nes-code-banking-v1` shape scaled up: the same irreducible fold stream grown to
-400 distinct branch folds, each also updating a second word. Two inline passes
+400 distinct branch folds. Two inline passes
 with a fresh counter keep the program above 24 KiB. It owns a small Tiled `WorldPack` plus
 pinned NES music. A steady frame loop then advances one logical tick per
 physical frame.
