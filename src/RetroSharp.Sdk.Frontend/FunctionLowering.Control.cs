@@ -50,6 +50,10 @@ internal sealed partial class FunctionLowering
                 break;
             }
         }
+        if (block is TextSinkCallSyntax)
+        {
+            code.Add(new Instruction.Leave());
+        }
         locals.Pop();
         if (nested)
         {

@@ -171,7 +171,7 @@ public sealed class Z80FamilyLanguageCompilerTests
 
         public bool TryEmitPlacedTableByteRead(string label) => false;
 
-        public bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit) => false;
+        public bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit) => false;
     }
 
     private sealed class FlatBuilder(Z80FamilyDialect dialect) : Z80FamilyBuilder(dialect, new Z80FamilyFlatBankingModel(0x0100))

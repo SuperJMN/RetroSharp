@@ -12,7 +12,7 @@ namespace RetroSharp.GameBoy;
 // Game Boy side of the target lowering port: SDK, world activation, camera and banking.
 internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
 {
-    bool IZ80FamilyTargetLowering.TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit)
+    bool IZ80FamilyTargetLowering.TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
     {
         if (extensionContext is null)
         {

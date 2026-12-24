@@ -62,8 +62,9 @@ public sealed record UserStorageOverflow(
 /// <para>
 /// A target may give the first region a fast range, RAM the CPU reaches more cheaply, such as the Game Boy's high RAM
 /// (#4505). A scoped allocation, which the generated code reuses most, takes the lowest free span of the fast range
-/// that fits and the first region's otherwise, under the same liveness rules; storage that lives as long as the
-/// program and pinned storage stay in the first region. No span straddles the two, and the fast range, of a fixed
+/// that fits and the first region's otherwise, under the same liveness rules. The entry point may also reserve
+/// fast bytes permanently for expression spills. Program variables and pinned storage stay outside that range.
+/// No span straddles the two, and the fast range, of a fixed
 /// size, keeps its own high-water mark (<see cref="FastUsedBytes"/>) and never overflows.
 /// </para>
 /// </summary>
@@ -276,6 +277,17 @@ public sealed class ScopedLocalStorage
                 return AllocateInLocalsOverflow(size, pinned);
 
             case StoragePlacement.Scalar:
+                // A fixed spill at the entry point has the same access pattern as
+                // scoped expression storage. Keep it live across all later calls.
+                if (IsProgramLifetime && !pinned && request.Origin is StorageOrigin.CompilerTemporaryOrigin &&
+                    FastCapacity - FastUsedBytes >= size)
+                {
+                    var spill = fastHighWater;
+                    fastHighWater += size;
+                    permanentRanges.Add(new ByteRange(spill, fastHighWater));
+                    MergeInPlace(permanentRanges);
+                    return spill;
+                }
                 if (!LocalsOverflowed && TryAllocateInLocals(size, pinned, allowOverflow: false, out var scalarAddress))
                 {
                     return scalarAddress;

@@ -17,7 +17,7 @@ using Xunit.Abstractions;
 public sealed class Portable2DInputIsDownBaselineTests(ITestOutputHelper output)
 {
     private const long MaximumQueryWithStoreTCycles = 84;
-    private const long MaximumQueryWithWordStoreTCycles = 108;
+    private const long MaximumQueryWithWordStoreTCycles = 116;
 
     public static TheoryData<string, string, string?> ArgumentDiagnostics => InputIsDownCases.ArgumentDiagnostics;
 

@@ -433,7 +433,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
         return true;
     }
 
-    public override bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit, NesLoweringContext context)
+    public override bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit, NesLoweringContext context)
     {
         RequireTilemapWrites().EmitTextSinkCall(call, emit, context);
         return true;

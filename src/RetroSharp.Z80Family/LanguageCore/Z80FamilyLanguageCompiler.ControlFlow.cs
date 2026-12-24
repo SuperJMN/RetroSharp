@@ -101,7 +101,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         builder.ForwardLabel(label);
 
     // The target's prints know which child of the call that passes their text is emitted (#3404).
-    bool IStatementPort<WordComparand, Z80FamilyLoopAssumption?>.TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit) =>
+    bool IStatementPort<WordComparand, Z80FamilyLoopAssumption?>.TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit) =>
         targetLowering.TryEmitTextSinkCall(call, emit);
 
     /// <summary>Whether the statement being emitted is in setup position (<see cref="Statements{TWord, TLoop}.IsSetupPosition"/>).</summary>

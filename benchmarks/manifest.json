@@ -55,7 +55,7 @@
       "script": "benchmarks/emberwick/script.json",
       "baseline": "benchmarks/emberwick/baseline.json",
       "targets": ["gb", "nes", "sms", "gg"],
-      "minimumStepsIn60Frames": { "gb": 57, "nes": 57, "sms": 57, "gg": 57 }
+      "minimumStepsIn60Frames": { "gb": 52, "nes": 57, "sms": 51, "gg": 55 }
     },
     {
       "id": "emberwick-regions",

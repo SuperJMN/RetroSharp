@@ -33,56 +33,17 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         builder.ElementAddresses.Forget();
         var addresses = new Dictionary<ScalarLocation, int>();
-        var clears = new Dictionary<Instruction.Declare, List<int[]>>();
-        if (!scopes.IsInsideScope)
-        {
-            // Reserve the entry point's fixed names in declaration order before
-            // allocating expression storage. Initializers still run at their sites.
-            var depth = 0;
-            foreach (var instruction in code)
-            {
-                switch (instruction)
-                {
-                    case Instruction.OpenScope or Instruction.Enter or Instruction.EnterBranch:
-                        ++depth;
-                        break;
-                    case Instruction.Leave:
-                        --depth;
-                        break;
-                    case Instruction.Declare declaration when depth == 0:
-                        if (declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar))
-                        {
-                            addresses.Add(scalar, declarations.ReserveScalar(declaration.Local));
-                        }
-                        else
-                        {
-                            clears.Add(declaration, ReserveAggregate(declaration.Local));
-                        }
-                        break;
-                }
-            }
-        }
-        // Expression slots live for this function, even at the entry point.
-        // Their scope surrounds every call and starts after permanent layout.
-        localStorage.Enter();
-        var homes = AllocateValues(code, block.Span, out var preserveDe);
+        var homes = AllocateValues(code, out var preserveDe);
         int Address(ScalarLocation location) => location.Address ?? addresses[location];
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
         var lifetimes = new LocationLifetimes(code, FunctionBlock.Partition(code));
         var owners = new Dictionary<int, int>();
         var position = 0;
-        try
-        {
-            EmitRegion();
-        }
-        finally
-        {
-            localStorage.Leave();
-        }
+        EmitRegion();
         builder.ElementAddresses.Forget();
         return true;
 
-        void EmitRegion(bool single = false)
+        void EmitRegion()
         {
             while (position < code.Count)
             {
@@ -98,10 +59,9 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 switch (instruction)
                 {
                     case Instruction.TextSink sink:
-                        void Child(BlockSyntax _) => EmitRegion(single: true);
-                        if (!targetLowering.TryEmitTextSinkCall(sink.Site, Child))
+                        if (!targetLowering.TryEmitTextSinkCall(sink.Site, EmitRegion))
                         {
-                            TextSinkCallEmission.Emit(sink.Site, Child);
+                            EmitRegion();
                         }
                         break;
                     case Instruction.Alias alias:
@@ -317,10 +277,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         localStorage.SetOwnerLive(owner, false);
                     }
                 }
-                if (single)
-                {
-                    return;
-                }
             }
         }
 
@@ -338,25 +294,12 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 if (declaration.Locations.TryGetValue(local.Name, out var scalar))
                 {
-                    if (!addresses.ContainsKey(scalar))
-                    {
-                        addresses.Add(scalar, declarations.ReserveScalar(local));
-                    }
+                    addresses.Add(scalar, declarations.ReserveScalar(local));
                     return;
                 }
                 // A fixed aggregate has no initializer expression. The layout owner binds
                 // its fields and clears each physical byte once, even for overlapping fields.
-                if (clears.TryGetValue(declaration, out var batches))
-                {
-                    foreach (var batch in batches)
-                    {
-                        ((ILocalDeclarationPort)this).EmitZeroBytes(batch);
-                    }
-                }
-                else
-                {
-                    declarations.Emit(local);
-                }
+                declarations.Emit(local);
                 foreach (var (name, location) in declaration.Locations)
                 {
                     addresses.Add(location, RawVariableAddress(name));
@@ -770,7 +713,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         public int Register(bool high) => high ? Low - 1 : Low;
     }
 
-    private Dictionary<ScalarValue, Home> AllocateValues(IReadOnlyList<Instruction> code, SourceSpan span,
+    private Dictionary<ScalarValue, Home> AllocateValues(IReadOnlyList<Instruction> code,
         out HashSet<int> preserveDe)
     {
         preserveDe = [];
@@ -877,8 +820,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 var name = scopes.DeclareScopedVariableName($"$spill{slot}");
                 var address = DeclareVariable(name, result.Word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
                     scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
+                // This slot is shared by unrelated expressions in the function.
+                // No single source location describes all of its uses.
                 storageRecorder.Record(result.Word ? 2 : 1, address, "expression value",
-                    "needed at or across a call, or out of registers", span);
+                    "needed at or across a call, or out of registers", default);
                 spills.Add((result.Word, address, until));
             }
             var spill = spills[slot];

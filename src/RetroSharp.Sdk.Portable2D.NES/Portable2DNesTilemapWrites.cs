@@ -40,7 +40,7 @@ internal sealed class Portable2DNesTilemapWrites
     internal Portable2DNesTextCells TextCells(NesLoweringContext context) =>
         textCells ??= new Portable2DNesTextCells(setup, scenes.Glyphs, camera, context.Builder);
 
-    internal void EmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit, NesLoweringContext context) =>
+    internal void EmitTextSinkCall(TextSinkCallSyntax call, Action emit, NesLoweringContext context) =>
         Prints(context).Emit(call, emit);
 
     /// <summary>A call of Tilemap.Set or of a print's resource: its prints', numbers' and sets' run-time work.</summary>

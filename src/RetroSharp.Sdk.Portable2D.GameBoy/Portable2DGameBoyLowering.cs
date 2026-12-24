@@ -391,7 +391,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
         return true;
     }
 
-    public override bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit, GameBoyLoweringContext context)
+    public override bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit, GameBoyLoweringContext context)
     {
         if (currentTilemapWrites is not { } tilemapWrites)
         {

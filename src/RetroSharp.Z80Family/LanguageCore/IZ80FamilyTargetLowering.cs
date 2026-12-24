@@ -45,5 +45,5 @@ internal interface IZ80FamilyTargetLowering : ICallExpansion
     /// Intercepts a call that passes text to a sink, emitting its children through <paramref name="emit"/> when an
     /// extension handles it; returns <see langword="false"/> to use the shared default order (#3404).
     /// </summary>
-    bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit);
+    bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit);
 }

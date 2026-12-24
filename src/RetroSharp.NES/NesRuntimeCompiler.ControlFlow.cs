@@ -71,7 +71,7 @@ internal sealed partial class NesRuntimeCompiler
 
     void IStatementPort<WordComparand, int>.EndLoop(int loop) => builder.EndLoop(loop);
 
-    bool IStatementPort<WordComparand, int>.TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit)
+    bool IStatementPort<WordComparand, int>.TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
     {
         if (extensionContext is null)
         {
