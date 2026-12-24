@@ -27,9 +27,8 @@ byte-for-byte output.
   prefer relative checks, and treat a strict every-frame cadence assertion as
   suspect. A test that catches a real stutter or glitch keeps protecting: fix
   the defect or track it.
-- Game priorities: `runner` and `runner-lift` first; they are not in `games/`,
-  only as frozen copies in `benchmarks/`. A Game Boy cadence
-  regression in `frost-arena`, or any defect a change exposes in
+- Game priorities: `runner` and `runner-lift` first, by their frozen copies in
+  `benchmarks/`; `games/` does not hold them. A Game Boy cadence regression in `frost-arena`, or any defect a change exposes in
   `falling-blocks`, goes to its own low-priority issue instead of blocking the
   change; a safety regression blocks in every game.
 - A change that alters the colours a player sees is shown to the owner with
