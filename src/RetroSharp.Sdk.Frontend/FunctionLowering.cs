@@ -5,7 +5,7 @@ using static RetroSharp.Sdk.LocalStorageTypes;
 
 // During migration only accept a complete body. Building the instruction list neither
 // allocates target storage nor writes code, so a rejected body has no partial emission.
-internal sealed class FunctionLowering(
+internal sealed partial class FunctionLowering(
     ProgramFunctions functions,
     SharedBodyPlan shared,
     OperandTypes operands,
@@ -18,14 +18,12 @@ internal sealed class FunctionLowering(
 
     public IReadOnlyList<Instruction>? Lower(BlockSyntax body)
     {
-        foreach (var statement in body.Statements)
+        if (!Block(body))
         {
-            if (statement is not ExpressionStatementSyntax expression || !Execute(expression.Expression))
-            {
-                return null;
-            }
+            return null;
         }
 
+        Place(exit);
         return code;
     }
 

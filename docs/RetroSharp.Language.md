@@ -888,11 +888,10 @@ Rationale:
   them) and every byte `==` / `!=` (subtract, then turn "A is zero" into carry);
   on NES `>=`, `>` against a constant, `<` and `<=` between an unsigned
   zero-page value and a constant, and `<=` between two side-effect-free
-  operands. A condition that tests a byte for zero uses `OR A` instead of
-  `CP $00` on the Z80 family and drops `CMP #0` after an `LDA` on NES; after
-  `&`, `|` or `^` neither target adds a test. Every other value shape, including
-  `&&` and `||` and 16-bit comparisons, keeps the branch materialization; none
-  of these forms is larger or slower than it.
+  operands. On NES a zero test drops `CMP #0` after an `LDA`. On the Z80 family
+  the value-based compiler can compare a byte with zero in a register.
+  The direct emitter uses `OR A` and can reuse flags from `&`, `|` or `^`.
+  Other boolean values, including `&&`, `||` and 16-bit comparisons, use branches.
 - Conditions are strictly `bool`, like C#. Use the `bool` type for genuine flags
   (values that are logically `true`/`false`) and write `if (flag)`,
   `while (running)`, `flag switch { false => ..., _ => ... }`, and `!flag`

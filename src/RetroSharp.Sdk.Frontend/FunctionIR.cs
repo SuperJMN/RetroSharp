@@ -13,10 +13,22 @@ internal sealed class ScalarValue(string type, int? constant = null)
 internal readonly record struct ScalarLocation(int Address, string Type);
 
 [Flags]
-internal enum InstructionEffects { None = 0, Read = 1, Write = 2, Call = 4, Bank = 8, Hardware = 16, Wait = 32 }
+internal enum InstructionEffects { None = 0, Read = 1, Write = 2, Call = 4, Bank = 8, Hardware = 16, Wait = 32, Control = 64 }
+
+internal sealed class BlockLabel(string name)
+{
+    public string Name { get; } = name;
+}
+
+internal enum Relation { Equal, Less }
 
 internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Result, params ScalarValue[] Inputs)
 {
+    internal sealed record Start(BlockLabel Label) : Instruction(InstructionEffects.Control, null);
+    internal sealed record Jump(BlockLabel Target) : Instruction(InstructionEffects.Control, null);
+    internal sealed record Branch(ScalarValue Left, Relation Test, ScalarValue Right, bool When, BlockLabel Target)
+        : Instruction(InstructionEffects.Control, null, Left, Right);
+
     internal sealed record Read(ScalarLocation Source, ScalarValue Value)
         : Instruction(InstructionEffects.Read, Value);
 

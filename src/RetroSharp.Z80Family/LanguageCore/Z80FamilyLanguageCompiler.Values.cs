@@ -17,10 +17,20 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         builder.ElementAddresses.Forget();
         var homes = AllocateValues(code, block.Span);
+        var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
         foreach (var instruction in code)
         {
             switch (instruction)
             {
+                case Instruction.Start start:
+                    builder.Label(labels[start.Label]);
+                    break;
+                case Instruction.Jump jump:
+                    builder.JumpAbsolute(labels[jump.Target]);
+                    break;
+                case Instruction.Branch branch:
+                    Branch(branch, labels[branch.Target]);
+                    break;
                 case Instruction.Read read:
                     builder.ReadA(EmitAddress(read.Source.Address));
                     Save(read.Value, false);
@@ -108,6 +118,51 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 builder.Emit((byte)(0x47 + 8 * home.Register(high))); // LD r,A
             }
+        }
+
+        void Branch(Instruction.Branch branch, string target)
+        {
+            const byte z = 0xCA, nz = 0xC2, carry = 0xDA, noCarry = 0xD2;
+            var (left, test, right, when, _) = branch;
+            var end = builder.CreateLabel("comparison_end");
+            if (left.Signed != right.Signed)
+            {
+                // Negative signed words are below every unsigned word, including zero.
+                Load(left.Signed ? left : right, true);
+                builder.AddAFromA();
+                var answer = test == Relation.Less && left.Signed;
+                builder.JumpAbsolute(carry, answer == when ? target : end);
+            }
+
+            void Compare(bool high)
+            {
+                var bias = high == left.Word && test == Relation.Less && left.Signed && right.Signed;
+                Load(right, high);
+                if (bias)
+                {
+                    builder.XorImmediate(128);
+                }
+                builder.LoadBFromA();
+                Load(left, high);
+                if (bias)
+                {
+                    builder.XorImmediate(128);
+                }
+                builder.CompareB();
+            }
+
+            if (left.Word)
+            {
+                Compare(true);
+                if (test == Relation.Less)
+                {
+                    builder.JumpAbsolute(carry, when ? target : end);
+                }
+                builder.JumpAbsolute(nz, when ? end : target);
+            }
+            Compare(false);
+            builder.JumpAbsolute(test == Relation.Equal ? (when ? z : nz) : (when ? carry : noCarry), target);
+            builder.Label(end);
         }
 
         // B is scratch. All moves between the two lanes preserve carry.
