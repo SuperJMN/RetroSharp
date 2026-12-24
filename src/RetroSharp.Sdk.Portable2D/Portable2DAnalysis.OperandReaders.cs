@@ -276,7 +276,7 @@ public static partial class Portable2DAnalysis
             {
                 return collisionKind switch
                 {
-                    SdkCollisionOperationKind.WorldAabbTiles when descriptor.PluginOperation.OperationId == Portable2DIds.WorldRunOperationId
+                    SdkCollisionOperationKind.WorldRun
                         => [InPlaceWithOffset, InPlaceWithOffset, InPlace, InPlace],
                     SdkCollisionOperationKind.WorldAabbTiles or SdkCollisionOperationKind.WorldAabbHitTop => [InPlaceWithOffset, InPlaceWithOffset, CompileTime, CompileTime],
                     SdkCollisionOperationKind.CameraAabbTiles or SdkCollisionOperationKind.CameraAabbHitTop => [InPlace, InPlaceWithOffset, CompileTime, CompileTime],

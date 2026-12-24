@@ -28,8 +28,10 @@ pure extern u8 portable2d_world_tile_change(i16 x, i16 y);
 // Read indices 0 to count - 1. Both indexed reads return zero outside that range.
 [intrinsic("RetroSharp.Portable2D.ChangeCount")]
 pure extern u8 portable2d_change_count();
+// Packed authored coordinates of a change, or zero past the end.
 [intrinsic("RetroSharp.Portable2D.ChangeCell")]
 pure extern i16 portable2d_change_cell(u8 index);
+// Flags and kind of a replacement tile, or zero past the end.
 [intrinsic("RetroSharp.Portable2D.ChangeFlags")]
 pure extern u8 portable2d_change_flags(u8 index);
 
@@ -75,8 +77,11 @@ extern bool portable2d_world_advance_activation();
 [intrinsic("RetroSharp.Portable2D.WorldIsActive")]
 pure extern bool portable2d_world_is_active(i16 scene);
 
+// Shift from pixels to authored columns in the active scene.
 [extension] pure u8 __rs_scene_ShiftX() { return 3; }
+// Shift from pixels to authored rows in the active scene.
 [extension] pure u8 __rs_scene_ShiftY() { return 3; }
+// Whether this program both writes changed cells and queries boxes.
 [extension] pure bool __rs_scene_UsesChanges() { return false; }
 
 // The active scene's width in pixels, behind Scene.Width: the game analyzer writes it from the declared scenes' maps

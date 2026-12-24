@@ -218,9 +218,13 @@ class Camera
 // The end points are inclusive. Runs contain no changed cell.
 class ChangedBox
 {
+    // First pixel row that can contain a change.
     static i16 low;
+    // Exclusive bottom edge of the last changed row.
     static i16 high;
+    // Left bound, zero when changes span more than one row.
     static i16 westEdge;
+    // Exclusive right bound, unrestricted across multiple rows.
     static i16 eastEdge;
 
     // Only successful writes and restoration after a scene commit can add entries.
@@ -246,13 +250,16 @@ class ChangedBox
         }
     }
 
+    // Reject empty lists and boxes outside the changed rows before resolving camera X.
     static inline bool MayHit(i16 y, i16 height) =>
         portable2d_change_count() != 0 && y < high && y > low - height;
 
+    // Reject a world box outside the changed rows or columns.
     static inline bool MayHitBox(i16 x, i16 y, i16 width, i16 height) =>
         portable2d_change_count() != 0 && y < high && x < eastEdge &&
         y > low - height && x > westEdge - width;
 
+    // Lower bound by authored row in the sorted list, for a box that passed the row test.
     static u8 FirstRow(i16 y)
     {
         u8 cursor = 0;
@@ -272,6 +279,7 @@ class ChangedBox
         return cursor;
     }
 
+    // Index of the first change in the box, or 255 when the original map suffices.
     static u8 Find(i16 x, i16 y, i16 width, i16 height)
     {
         u8 count = portable2d_change_count();
@@ -297,6 +305,7 @@ class ChangedBox
     static inline bool Fits(i16 at, i16 length, i16 span) =>
         (at & (span - 1)) + length <= span;
 
+    // Whether the replacement carries any requested flag.
     static inline bool Matches(u8 cursor, u8 mask) =>
         (portable2d_change_flags(cursor) & mask) != 0;
 
@@ -389,6 +398,7 @@ class ChangedBox
         return answer;
     }
 
+    // Clip to the active scene and combine the hits on either side of a repeated edge.
     static i16 Read(i16 screenX, i16 worldY, i16 width, i16 height, u8 mask, bool any, bool relative, u8 start)
     {
         if (width <= 0 || height <= 0 || mask == 0) { return -1; }

@@ -753,6 +753,11 @@ internal static class AabbQueryConformanceCases
             "u8 hitTop = (u8)Top();",
             "i16 Top() { return Camera.AabbHitTop(0, 248, 8, 8, 1); }\n"),
         new(
+            "a discarded hit-top return does not restrict a byte destination",
+            "i16 Top(bool read) { if (read) { return Scene.AabbHitTop(0, 256, 8, 8, 1); } return 1; }\n" +
+            HitContract(33, 32, "u8 other = (u8)Top(false);"),
+            ConformanceOutcome.Leaves("other=1")),
+        new(
             "box hit-tops narrowed to a byte keep answering over a scene of 32 rows",
             HitContract(
                 32, 31,

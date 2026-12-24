@@ -766,6 +766,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
         {
             switch (collisionKind)
             {
+                case SdkCollisionOperationKind.WorldRun:
                 case SdkCollisionOperationKind.WorldAabbTiles:
                 case SdkCollisionOperationKind.WorldAabbHitTop:
                     RequireCollision().EmitWorldAabb((SdkWorldAabbCall)ReadCollision(function, call, context), context);

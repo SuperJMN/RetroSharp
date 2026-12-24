@@ -458,8 +458,8 @@ public static partial class Portable2DAnalysis
 
         SdkCollisionOperation? operation = kind switch
         {
-            SdkCollisionOperationKind.WorldAabbTiles => ReadWorldAabb(resolved, scope, hitTop: false),
-            SdkCollisionOperationKind.WorldAabbHitTop => ReadWorldAabb(resolved, scope, hitTop: true),
+            SdkCollisionOperationKind.WorldRun or SdkCollisionOperationKind.WorldAabbTiles or SdkCollisionOperationKind.WorldAabbHitTop
+                => ReadWorldAabb(resolved, scope, kind),
             SdkCollisionOperationKind.CameraAabbTiles => ReadCameraAabb(resolved, scope, "camera_aabb_tiles", TargetIntrinsicOperandRole.FoldedConstant, hitTop: false),
             SdkCollisionOperationKind.CameraAabbHitTop => ReadCameraAabb(resolved, scope, "camera_aabb_hit_top", TargetIntrinsicOperandRole.EnumFlags, hitTop: true),
             SdkCollisionOperationKind.WorldTileKindScan => ReadScanWorldTileKinds(resolved),

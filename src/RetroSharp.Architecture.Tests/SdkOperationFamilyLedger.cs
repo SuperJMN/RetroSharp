@@ -27,9 +27,9 @@ internal static class SdkOperationFamilyLedger
     [
         Migrated("Scene.SetTile", [typeof(WorldTileChanges), typeof(WorldTileChangePlan), typeof(WorldRedrawTarget), typeof(WorldRedrawRing), typeof(WorldRedrawStaleness)],
             [
-                Roots(typeof(Portable2DGameBoyTileChanges), "EmitSetWorldTile", "EmitReadWorldTileChange", "EmitSetTileWorldBoxGuard", "EmitSetTileCameraBoxGuard", "EmitSetTileFlagsGuard"),
-                Roots(typeof(Portable2DMasterSystemTileChanges), "EmitSetTile", "EmitReadTileChange", "EmitBoxGuard"),
-                Roots(typeof(Portable2DNesTileChanges), "EmitSetWorldTile", "EmitReadWorldTileChange", "EmitSetTileWorldBoxGuard", "EmitSetTileCameraBoxGuard", "EmitClearTileChanges", "EmitSetTileRoutines"),
+                Roots(typeof(Portable2DGameBoyTileChanges), "EmitSetWorldTile", "EmitReadWorldTileChange", "EmitReadChangeList", "EmitSetTileFlagsGuard"),
+                Roots(typeof(Portable2DMasterSystemTileChanges), "EmitSetTile", "EmitReadTileChange", "EmitReadChangeList"),
+                Roots(typeof(Portable2DNesTileChanges), "EmitSetWorldTile", "EmitReadWorldTileChange", "EmitReadChangeList", "EmitClearTileChanges", "EmitSetTileRoutines"),
             ],
             emitters: [typeof(Z80FamilyTileChanges)],
             ports: [typeof(IZ80FamilyTileChangePrimitives)],
@@ -41,7 +41,8 @@ internal static class SdkOperationFamilyLedger
                     [("Count", 1), ("Entries", WorldTileChanges.Capacity * WorldTileChanges.EntryBytes)],
                     [typeof(Portable2DGameBoyRam.TileChangesBlock), typeof(Portable2DMasterSystemRam.TileChangesBlock), typeof(Portable2DNesRam.TileChangesBlock)]),
             ],
-            Hooks(Portable2DPlugin.WorldSetTileOperationId, Portable2DPlugin.WorldTileChangeOperationId)),
+            Hooks(Portable2DPlugin.WorldSetTileOperationId, Portable2DPlugin.WorldTileChangeOperationId,
+                Portable2DPlugin.ChangeCountOperationId, Portable2DPlugin.ChangeCellOperationId, Portable2DPlugin.ChangeFlagsOperationId)),
         // Scene.Collect and the redraw runtime Scene.SetTile shares: the queue's enqueue and drain, and the edge lists
         // the camera fills and commits, which the camera's code reaches through the roots below.
         Migrated(
@@ -140,6 +141,7 @@ internal static class SdkOperationFamilyLedger
         // Portable2DMasterSystemCollision, Portable2DNesCollision, Portable2DZ80FamilyTileTouch).
         PerMachine("World collision queries", [typeof(SdkAabbQueryPlan), typeof(SdkAabbProbePlan)],
             Hooks(
+                Portable2DPlugin.WorldRunOperationId,
                 Portable2DPlugin.WorldAabbTilesOperationId,
                 Portable2DPlugin.WorldAabbHitTopOperationId,
                 Portable2DPlugin.WorldTileKindScanOperationId,

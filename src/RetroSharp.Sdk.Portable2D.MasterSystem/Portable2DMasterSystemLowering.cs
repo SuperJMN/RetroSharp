@@ -582,7 +582,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
         }
 
         if (SdkCollisionOperations.TryClassify(descriptor, out var collisionKind)
-            && collisionKind is SdkCollisionOperationKind.WorldAabbTiles or SdkCollisionOperationKind.CameraAabbTiles)
+            && collisionKind is SdkCollisionOperationKind.WorldRun or SdkCollisionOperationKind.WorldAabbTiles or SdkCollisionOperationKind.CameraAabbTiles)
         {
             var operation = ReadCollision(function, call, context);
             RequireCollision().EmitQuery(operation, context);

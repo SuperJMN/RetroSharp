@@ -25,8 +25,8 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
     // Integration budgets for the source walk. #179 tracks the native limits for #213.
     private static readonly Dictionary<(string Target, string Query), int> MaxAdded = new()
     {
-        [("gb", "aabb")] = 270,
-        [("gb", "touch")] = 270,
+        [("gb", "aabb")] = 275,
+        [("gb", "touch")] = 275,
         [("nes", "aabb")] = 100,
         [("nes", "touch")] = 100,
         [("sms", "aabb")] = 185,

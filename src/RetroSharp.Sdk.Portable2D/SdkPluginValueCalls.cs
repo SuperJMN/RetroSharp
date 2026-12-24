@@ -71,13 +71,21 @@ public static class SdkPluginValueCalls
 
         active ??= [];
         if (!active.Add(function)) return false;
-        // A single return can pass an argument through. A statement helper can return the
-        // operation from any branch, including after its result was captured in a temporary.
-        var result = function.Block.Statements is [ReturnSyntax { Expression.HasValue: true }]
-            ? ReturnsOperation(LanguageFrontend.ExpandValueHelper(function, call, functions), functions, catalog, isOperation, active)
-            : LanguageFrontend.Returns(function).Any(site => site.Expression.HasValue &&
-                ReturnsOperation(site.Expression.Value, functions, catalog, isOperation, active));
+        // Substitute arguments before pruning branches. A discarded return cannot narrow a hit top.
+        var walk = new ReturnedValues();
+        walk.Visit(LanguageFrontend.ExpandStatementHelper(function, call, functions));
+        var result = walk.Values.Any(value => ReturnsOperation(value, functions, catalog, isOperation, active));
         active.Remove(function);
         return result;
+    }
+
+    private sealed class ReturnedValues() : CompiledCodeWalker(pruneConstantArms: true)
+    {
+        public List<ExpressionSyntax> Values { get; } = [];
+
+        protected override void VisitReturn(ReturnSyntax node)
+        {
+            if (node.Expression.HasValue) Values.Add(node.Expression.Value);
+        }
     }
 }

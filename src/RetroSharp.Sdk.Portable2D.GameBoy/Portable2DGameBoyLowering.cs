@@ -737,6 +737,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
         {
             switch (collisionKind)
             {
+                case SdkCollisionOperationKind.WorldRun:
                 case SdkCollisionOperationKind.WorldAabbTiles:
                     RequireCollision().EmitWorldAabb((SdkWorldAabbCall)ReadCollision(function, call, context), context);
                     return true;

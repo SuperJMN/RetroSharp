@@ -5,6 +5,7 @@ using RetroSharp.Sdk.CompilerModel;
 /// <summary>The Portable2D collision query plugin operations, classified once from Portable2D's plugin operation IDs.</summary>
 public enum SdkCollisionOperationKind
 {
+    WorldRun,
     WorldAabbTiles,
     WorldAabbHitTop,
     CameraAabbTiles,
@@ -27,6 +28,8 @@ public static class SdkCollisionOperations
         switch (descriptor.PluginOperation.OperationId)
         {
             case Portable2DIds.WorldRunOperationId:
+                kind = SdkCollisionOperationKind.WorldRun;
+                return true;
             case Portable2DIds.WorldAabbTilesOperationId:
                 kind = SdkCollisionOperationKind.WorldAabbTiles;
                 return true;

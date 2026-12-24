@@ -46,7 +46,7 @@ public static partial class Portable2DAnalysis
 
     // A world box: its world origin, each coordinate with a constant offset, then its size and flags.
     private static SdkWorldAabbCall ReadWorldAabb(
-        ResolvedTargetIntrinsicCall resolved, PluginOperandScope scope, bool hitTop)
+        ResolvedTargetIntrinsicCall resolved, PluginOperandScope scope, SdkCollisionOperationKind kind)
     {
         if (resolved.RuntimeOperands is not [var xArg, var yArg, var widthArg, var heightArg])
             throw new InternalCompilerError($"Intrinsic '{resolved.Descriptor.Name}' is not a valid Portable2D scene AABB query.");
@@ -54,7 +54,7 @@ public static partial class Portable2DAnalysis
         var worldId = SdkAabbQuery.DefaultWorldId;
         var (x, xOffset) = ReadWorldAabbCoordinate(xArg.Expression, "scene AABB argument 1");
         var (y, yOffset) = ReadWorldAabbCoordinate(yArg.Expression, "scene AABB argument 2");
-        if (resolved.Descriptor.PluginOperation.OperationId == Portable2DIds.WorldRunOperationId)
+        if (kind == SdkCollisionOperationKind.WorldRun)
         {
             // Reserve for the largest run. Its actual width and mask come from the SDK walk.
             return new SdkWorldAabbCall(worldId, x, xOffset, y, yOffset, new SdkAabbExtent.Constant(256), 1, (WorldTileFlags)255, false)
@@ -68,7 +68,7 @@ public static partial class Portable2DAnalysis
         var height = CompileTimeRange(resolved, heightArg, 0, 255, "scene AABB argument 4");
         var flags = (WorldTileFlags)SdkArgumentRange.Checked(
             CompileTimeConstant(resolved, TargetIntrinsicOperandRole.EnumFlags) ?? 0, 0, (int)AnyWorldTileFlag, "scene AABB argument 5", resolved.Location);
-        return new SdkWorldAabbCall(worldId, x, xOffset, y, yOffset, width, height, flags, hitTop);
+        return new SdkWorldAabbCall(worldId, x, xOffset, y, yOffset, width, height, flags, kind == SdkCollisionOperationKind.WorldAabbHitTop);
     }
 
     // A camera box: a signed screen X, a word as the parameter's i16 is, a world Y with a constant offset, then its
