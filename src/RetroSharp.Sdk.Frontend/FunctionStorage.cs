@@ -53,6 +53,14 @@ internal sealed class FunctionStorage
 
     public int Address(ScalarLocation location) => location.Address ?? addresses[location];
 
+    public int OffsetSlot(string name)
+    {
+        var address = port.DeclareVariable(scopes.DeclareScopedVariableName(name), "u8", StorageOrigin.CompilerTemporary,
+            scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar);
+        port.StorageRecorder.Record(1, address, "element offset", "repeated indexed access", default);
+        return address;
+    }
+
     public void Enter(int index)
     {
         if (lifetimes.LiveAtEntry(index) is { } live)

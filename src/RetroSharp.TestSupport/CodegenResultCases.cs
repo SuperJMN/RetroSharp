@@ -2271,6 +2271,57 @@ internal static class CodegenResultCases
             "ws[2]=301 ns[2]=-211 ks[2]=301 wide=100 signed=156 near=1 onWord=2 onSigned=2 onEnum=2 other=1 same=0 pick=2 high=1 half=150",
             [Span(4_872, 1_539, 5_145)]),
         new(
+            "reusing an array name cannot write past the new array",
+            """
+            struct Wide { u16 x; u8 y; }
+            struct Narrow { u16 x; }
+            void Main()
+            {
+                u8 i = 2;
+                u16 first = 0;
+                u16 adjacent = 0;
+                u16 last = 0;
+                {
+                    Wide slots[3];
+                    slots[2].x = 9;
+                    first = slots[i].x;
+                }
+                {
+                    Narrow slots[3];
+                    u16 guard = 42;
+                    slots[i].x = 1234;
+                    adjacent = guard;
+                    last = slots[2].x;
+                }
+                u8 done = 1;
+                while (true) { }
+            }
+            """,
+            "first=9 adjacent=42 last=1234", []),
+        new(
+            "a shadowing array uses its own stride and leaves the outer selection intact",
+            """
+            struct Small { u8 x; u8 y; }
+            struct Big { u8 x; u8 y; u8 z; }
+            void Main()
+            {
+                u8 i = 1;
+                Small slots[3];
+                slots[1].x = 9;
+                u8 first = slots[i].x;
+                u8 inner = 0;
+                {
+                    Big slots[3];
+                    slots[1].x = 11;
+                    inner = slots[i].x;
+                }
+                u8 last = slots[i].x;
+                u8 done = 1;
+                while (true) { }
+            }
+            """,
+            "first=9 inner=11 last=9", []),
+        new(
             "a struct array index costs about the same for a wide stride as for a narrow one",
             StrideSource(),
             "narrow[1].y=1 wide[1].y=1 wide[1].kind=1 wide[0].y=0",

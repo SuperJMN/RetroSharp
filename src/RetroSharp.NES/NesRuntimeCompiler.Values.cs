@@ -28,7 +28,7 @@ internal sealed partial class NesRuntimeCompiler
         var locations = new Dictionary<ScalarValue, ScalarLocation>();
         var homes = AllocateValues(code, locations, indexed);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
-        var offsets = PlanOffsets(code, blocks, locations);
+        var offsets = ElementOffsets.Plan(code, blocks, slot => EmitAddress(storage.OffsetSlot($"$offset{unitNumber}_{slot}")));
         var position = 0;
         var loops = new Stack<int>();
         EmitRegion();
@@ -332,7 +332,7 @@ internal sealed partial class NesRuntimeCompiler
                 access(first);
                 return;
             }
-            if (offsets.TryGetValue(position - 1, out var saved))
+            if (offsets.TryGetValue(element.Index, out var saved))
             {
                 if (saved.First)
                 {
@@ -634,108 +634,5 @@ internal sealed partial class NesRuntimeCompiler
             homes.Add(result, spill.Address);
         }
         return homes;
-    }
-
-    private readonly record struct OffsetKey(ScalarLocation Index, int Declaration, string Array);
-
-    // Track a scaled scalar index along all incoming edges. Back edges, calls and
-    // writes to the index end the proof. Only scalar locals have a unique identity.
-    private Dictionary<int, (ushort Address, bool First)> PlanOffsets(IReadOnlyList<Instruction> code,
-        IReadOnlyList<FunctionBlock> blocks, Dictionary<ScalarValue, ScalarLocation> sources)
-    {
-        var scalars = new HashSet<ScalarLocation>();
-        var declarationsByField = new Dictionary<ScalarLocation, int>();
-        for (var index = 0; index < code.Count; index++)
-        {
-            if (code[index] is not Instruction.Declare declaration)
-            {
-                continue;
-            }
-
-            if (declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar))
-            {
-                scalars.Add(scalar);
-            }
-            else
-            {
-                foreach (var field in declaration.Locations.Values)
-                {
-                    declarationsByField.Add(field, index);
-                }
-            }
-        }
-        var exits = new Dictionary<FunctionBlock, Dictionary<OffsetKey, List<int>>>();
-        var groups = new List<List<int>>();
-        foreach (var block in blocks)
-        {
-            var known = new Dictionary<OffsetKey, List<int>>();
-            if (block.Predecessors.Count > 0 && exits.TryGetValue(block.Predecessors[0], out var first))
-            {
-                foreach (var (key, uses) in first)
-                {
-                    if (block.Predecessors.All(p => exits.TryGetValue(p, out var end) && end.GetValueOrDefault(key) == uses))
-                    {
-                        known.Add(key, uses);
-                    }
-                }
-            }
-            for (int i = block.Start; i < block.End; ++i)
-            {
-                var instruction = code[i];
-                if (instruction is Instruction.Call)
-                {
-                    known.Clear();
-                }
-                if (instruction is Instruction.Write write)
-                {
-                    foreach (var key in known.Keys.Where(k => k.Index == write.Destination).ToArray())
-                    {
-                        known.Remove(key);
-                    }
-                }
-                var element = instruction switch
-                {
-                    Instruction.LoadElement read => read.Source,
-                    Instruction.StoreElement store => store.Destination,
-                    _ => null
-                };
-                if (element?.Aggregate is not { } array || !sources.TryGetValue(element.Index, out var source)
-                    || !scalars.Contains(source))
-                {
-                    continue;
-                }
-                // A declaration can hold several arrays, and a nested declaration
-                // can shadow an outer array with a different stride.
-                var pair = new OffsetKey(source, declarationsByField.GetValueOrDefault(element.First, -1), array);
-                if (!known.TryGetValue(pair, out var group))
-                {
-                    known.Add(pair, group = []);
-                    groups.Add(group);
-                }
-                group.Add(i);
-            }
-            exits.Add(block, known);
-        }
-        var result = new Dictionary<int, (ushort, bool)>();
-        var slots = new List<(ushort Address, int Last)>();
-        foreach (var group in groups.Where(group => group.Count > 1))
-        {
-            var slot = slots.FindIndex(s => s.Last < group[0]);
-            if (slot < 0)
-            {
-                slot = slots.Count;
-                var name = scopes.DeclareScopedVariableName($"$offset{unitNumber}_{slot}");
-                var address = DeclareVariable(name, "u8", StorageOrigin.CompilerTemporary,
-                    scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
-                storageRecorder.Record(1, address, "element offset", "repeated indexed access", default);
-                slots.Add((EmitAddress(address), group[^1]));
-            }
-            slots[slot] = (slots[slot].Address, group[^1]);
-            foreach (var use in group)
-            {
-                result.Add(use, (slots[slot].Address, use == group[0]));
-            }
-        }
-        return result;
     }
 }

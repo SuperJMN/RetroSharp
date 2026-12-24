@@ -25,6 +25,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
         var homes = AllocateValues(code, out var preserveDe);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
+        var offsets = ElementOffsets.Plan(code, blocks, slot => EmitAddress(storage.OffsetSlot($"$offset{slot}")));
         var position = 0;
         EmitRegion();
         builder.ElementAddresses.Forget();
@@ -129,6 +130,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
                             Load(store.Value, true);
                         }
                         builder.StoreHlA();
+                        break;
+                    case Instruction.Read read when offsets.TryGetValue(read.Value, out var offset) && !offset.First:
                         break;
                     case Instruction.Read read:
                         if (read.Value.Word && homes[read.Value] is { Address: null } pair)
@@ -307,7 +310,24 @@ internal sealed partial class Z80FamilyLanguageCompiler
             var stride = element.Aggregate is { } name
                 ? storageAccess.StructArrayLayoutFor(name).Stride
                 : LocalStorageTypes.StorageSize(element.First.Type);
-            Load(element.Index, false);
+            if (offsets.TryGetValue(element.Index, out var saved))
+            {
+                if (saved.First)
+                {
+                    Load(element.Index, false);
+                    EmitMultiplyA(stride);
+                    builder.StoreA(saved.Address);
+                }
+                else
+                {
+                    builder.LoadA(saved.Address);
+                }
+                stride = 1;
+            }
+            else
+            {
+                Load(element.Index, false);
+            }
             if (saveDe)
             {
                 PushTemporaryDe();

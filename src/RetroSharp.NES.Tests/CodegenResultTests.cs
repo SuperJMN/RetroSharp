@@ -13,38 +13,6 @@ public sealed class CodegenResultTests
 {
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
-    [Fact]
-    public void Reusing_an_array_name_cannot_write_past_the_new_array()
-    {
-        var run = NesCodegenRun.Run("""
-            struct Wide { u16 x; u8 y; }
-            struct Narrow { u16 x; }
-            void Main()
-            {
-                u8 i = 2;
-                u16 first = 0;
-                u16 adjacent = 0;
-                u16 last = 0;
-                {
-                    Wide slots[3];
-                    slots[2].x = 9;
-                    first = slots[i].x;
-                }
-                {
-                    Narrow slots[3];
-                    u16 guard = 42;
-                    slots[i].x = 1234;
-                    adjacent = guard;
-                    last = slots[2].x;
-                }
-                u8 done = 1;
-                while (true) { }
-            }
-            """);
-        run.AssertValues("first=9 adjacent=42 last=1234");
-    }
-
-
     [Theory]
     [InlineData("i8 x = -128; i8 r = x / -128;", "r=1")]
     [InlineData("i8 x = -128; i8 r = x % -128;", "r=0")]
@@ -53,32 +21,6 @@ public sealed class CodegenResultTests
     public void Arithmetic_uses_the_signed_divisor_and_tests_the_result_of_a_masked_product(string body, string expected)
     {
         NesCodegenRun.Run("void Main() { " + body + " u8 done = 1; while (true) { } }").AssertValues(expected);
-    }
-
-    [Fact]
-    public void A_shadowing_array_uses_its_own_stride_and_leaves_the_outer_selection_intact()
-    {
-        var run = NesCodegenRun.Run("""
-            struct Small { u8 x; u8 y; }
-            struct Big { u8 x; u8 y; u8 z; }
-            void Main()
-            {
-                u8 i = 1;
-                Small slots[3];
-                slots[1].x = 9;
-                u8 first = slots[i].x;
-                u8 inner = 0;
-                {
-                    Big slots[3];
-                    slots[1].x = 11;
-                    inner = slots[i].x;
-                }
-                u8 last = slots[i].x;
-                u8 done = 1;
-                while (true) { }
-            }
-            """);
-        run.AssertValues("first=9 inner=11 last=9");
     }
 
     [Theory]
