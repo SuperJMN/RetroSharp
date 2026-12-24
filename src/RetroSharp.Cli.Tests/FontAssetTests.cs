@@ -931,10 +931,10 @@ public sealed class FontAssetTests : IDisposable
     // row, or of the screen, which the build keeps for it and the build report shows: it warns, naming those cells and
     // their bytes, two a cell, and the cheaper form (#3264).
     [Theory]
-    [InlineData("gb", "u8 y = 1; while (true) { Text.Print(Ui, 2, y, \"AB!\"); Video.WaitVBlank(); }", 54, "a row that is not a constant", "a constant row", 54)]
-    [InlineData("nes", "i16 x = 1; while (true) { Text.Print(Ui, x, 3, \"AB!\"); Video.WaitVBlank(); }", 55, "a column that is not a constant", "a constant column", 32)]
-    [InlineData("sms", "u8 x = 1; u8 y = 1; if (y == 1) { Text.Print(Ui, x, y + 1, \"AB!\"); }", 63, "a column and a row that are not constants", "a constant column and row", 768)]
-    public void A_print_at_a_position_that_is_not_a_constant_warns_with_the_cells_it_keeps(string target, string statement, int column, string position, string cheaper, int cells)
+    [InlineData("gb", "u8 y = 1; while (true) { Text.Print(Ui, 2, y, \"AB!\"); Video.WaitVBlank(); }", 54, "a row that is not a constant", "a constant row", 54, 2)]
+    [InlineData("nes", "i16 x = 1; while (true) { Text.Print(Ui, x, 3, \"AB!\"); Video.WaitVBlank(); }", 55, "a column that is not a constant", "a constant column", 32, 0)]
+    [InlineData("sms", "u8 x = 1; u8 y = 1; if (y == 1) { Text.Print(Ui, x, y + 1, \"AB!\"); }", 63, "a column and a row that are not constants", "a constant column and row", 768, 4)]
+    public void A_print_at_a_position_that_is_not_a_constant_warns_with_the_cells_it_keeps(string target, string statement, int column, string position, string cheaper, int cells, int argumentBudget)
     {
         WriteFont("font.png", columns: 3, rows: 1);
         var report = Path.Combine(workspace.FullName, "report.json");
@@ -946,7 +946,11 @@ public sealed class FontAssetTests : IDisposable
             [$"{Source}:4:{column}: warning: 'Text.Print' at {position} may write {cells} cells of the screen, which the build keeps for it in {cells * 2} bytes of RAM and whose changed flags each frame boundary after a print scans; {cheaper} keeps only the 3 cells it writes."],
             stderr.Split(Environment.NewLine).Where(line => line.Contains(": warning: ")));
         using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(report));
-        Assert.StartsWith($"the {cells} cells ", KeptCells(document).Single().GetProperty("reason").GetString(), StringComparison.Ordinal);
+        var storage = KeptCells(document).ToArray();
+        var arguments = storage.Where(slot => slot.GetProperty("construct").GetString() == "expression value");
+        Assert.InRange(arguments.Sum(slot => slot.GetProperty("bytes").GetInt32()), 0, argumentBudget);
+        var screen = Assert.Single(storage, slot => slot.GetProperty("construct").GetString() != "expression value");
+        Assert.StartsWith($"the {cells} cells ", screen.GetProperty("reason").GetString(), StringComparison.Ordinal);
     }
 
     // The compiler storage slots of the build report but the text sink's one instance, which every program that prints

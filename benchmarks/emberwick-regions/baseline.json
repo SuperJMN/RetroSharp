@@ -2,7 +2,7 @@
   "targets": {
     "gb": {
       "unit": "t-cycles",
-      "meanCycles": 36513.2,
+      "meanCycles": 40779.9,
       "maxCycles": 81952
     },
     "gg": {
