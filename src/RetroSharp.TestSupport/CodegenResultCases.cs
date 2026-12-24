@@ -136,6 +136,8 @@ internal static class CodegenResultCases
         + "u8 a = Animation.Advance(Walk, 7); u8 b = Animation.Advance(Walk, 3); u8 c = Animation.Advance(Pop, 2); u8 d = Animation.Advance(Pop, 0); u8 late = 201; u8 e = Animation.Frame(Pop, late); "
         + "u8 ticks[2]; ticks[1] = wt; u8 k = 1; i16 wide = Animation.Frame(High, ticks[k]);";
 
+    public const string ReusedArrayName = "reusing an array name cannot write past the new array";
+    public const string ShadowedArray = "a shadowing array uses its own stride and leaves the outer selection intact";
     public const string FieldReadThroughAParameter = "a field read through a receiver, a ref or an aggregate parameter keeps its value when the call to its right writes it";
 
     public const string TargetReadBeforeItsValue = "an assignment reads its target and its index before its value, and a receiver is the place it names";
@@ -2271,7 +2273,7 @@ internal static class CodegenResultCases
             "ws[2]=301 ns[2]=-211 ks[2]=301 wide=100 signed=156 near=1 onWord=2 onSigned=2 onEnum=2 other=1 same=0 pick=2 high=1 half=150",
             [Span(4_872, 1_539, 5_145)]),
         new(
-            "reusing an array name cannot write past the new array",
+            ReusedArrayName,
             """
             struct Wide { u16 x; u8 y; }
             struct Narrow { u16 x; }
@@ -2299,7 +2301,7 @@ internal static class CodegenResultCases
             """,
             "first=9 adjacent=42 last=1234", []),
         new(
-            "a shadowing array uses its own stride and leaves the outer selection intact",
+            ShadowedArray,
             """
             struct Small { u8 x; u8 y; }
             struct Big { u8 x; u8 y; u8 z; }

@@ -307,9 +307,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         void ElementAddress(Instruction.Element element, bool saveDe)
         {
-            var stride = element.Aggregate is { } name
-                ? storageAccess.StructArrayLayoutFor(name).Stride
-                : LocalStorageTypes.StorageSize(element.First.Type);
+            var stride = element.Stride;
             if (offsets.TryGetValue(element.Index, out var saved))
             {
                 if (saved.First)

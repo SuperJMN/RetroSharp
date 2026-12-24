@@ -12,9 +12,10 @@ internal sealed class ScalarValue(string type, int? constant = null)
     public bool Signed => Type is "i8" or "i16";
 }
 
-internal sealed class ScalarLocation(int? address, string type)
+internal sealed class ScalarLocation(int? address, string type, StructArrayLayout? arrayLayout = null)
 {
     public int? Address { get; } = address;
+    public StructArrayLayout? ArrayLayout { get; } = arrayLayout;
     public string Type { get; } = type;
 }
 
@@ -65,7 +66,10 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record Write(ScalarLocation Destination, ScalarValue Value, LValue? Target = null)
         : Instruction(InstructionEffects.Write, null, Value);
 
-    internal sealed record Element(ScalarLocation First, string? Aggregate, ScalarValue Index);
+    internal sealed record Element(ScalarLocation First, StructArrayLayout? ArrayLayout, ScalarValue Index)
+    {
+        public int Stride => ArrayLayout?.Stride ?? LocalStorageTypes.StorageSize(First.Type);
+    }
 
     internal sealed record LoadElement(Element Source, ScalarValue Value)
         : Instruction(InstructionEffects.Read, Value, Source.Index);

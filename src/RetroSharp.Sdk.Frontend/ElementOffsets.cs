@@ -3,7 +3,7 @@ namespace RetroSharp.Sdk;
 internal static class ElementOffsets
 {
     private sealed class Group : List<(int Position, ScalarValue Index)>;
-    private readonly record struct OffsetKey(ScalarLocation Index, int Declaration, string Array);
+    private readonly record struct OffsetKey(ScalarLocation Index, StructArrayLayout Layout);
 
     // Track a scaled scalar index along all incoming edges. Back edges, calls and
     // writes to the index end the proof. Only scalar locals have a unique identity.
@@ -12,24 +12,11 @@ internal static class ElementOffsets
     {
         var useCounts = code.SelectMany(op => op.Inputs).CountBy(value => value).ToDictionary();
         var scalars = new HashSet<ScalarLocation>();
-        var declarationsByField = new Dictionary<ScalarLocation, int>();
-        for (var index = 0; index < code.Count; index++)
+        foreach (var declaration in code.OfType<Instruction.Declare>())
         {
-            if (code[index] is not Instruction.Declare declaration)
-            {
-                continue;
-            }
-
             if (declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar))
             {
                 scalars.Add(scalar);
-            }
-            else
-            {
-                foreach (var field in declaration.Locations.Values)
-                {
-                    declarationsByField.Add(field, index);
-                }
             }
         }
         var exits = new Dictionary<FunctionBlock, Dictionary<OffsetKey, Group>>();
@@ -79,13 +66,13 @@ internal static class ElementOffsets
                 {
                     sources.Clear();
                 }
-                if (element?.Aggregate is not { } array || source is null || !scalars.Contains(source))
+                if (element?.ArrayLayout is not { Stride: > 1 } layout || source is null || !scalars.Contains(source))
                 {
                     continue;
                 }
-                // A declaration can hold several arrays, and a nested declaration
-                // can shadow an outer array with a different stride.
-                var pair = new OffsetKey(source, declarationsByField.GetValueOrDefault(element.First, -1), array);
+                // All fields share the bound layout, even when a nested declaration
+                // shadows the array with one of a different stride.
+                var pair = new OffsetKey(source, layout);
                 if (!known.TryGetValue(pair, out var group))
                 {
                     known.Add(pair, group = []);
