@@ -2,6 +2,7 @@ namespace RetroSharp.Sdk;
 
 using RetroSharp.Core;
 using RetroSharp.Parser;
+using RetroSharp.Sdk.CompilerModel;
 using static RetroSharp.Sdk.LocalStorageTypes;
 
 // Lower one bound function in evaluation order before assigning any target storage.
@@ -15,8 +16,20 @@ internal sealed partial class FunctionLowering(
     Func<string, string> spell,
     Func<string, string?> tableLabel,
     Func<FunctionSyntax, IReadOnlyList<int>?> resourceOperands,
-    Func<FunctionSyntax, IReadOnlyList<OperandKind>> operandKinds)
+    TargetIntrinsicCatalog intrinsics)
 {
+    private OperandKind[] ClassifyOperands(FunctionSyntax function)
+    {
+        var kinds = new OperandKind[function.Parameters.Count];
+        var descriptor = TargetIntrinsicResolver.Resolve(function, intrinsics);
+        foreach (var operand in descriptor.CompileTimeOperands)
+        {
+            kinds[operand.Slot] = operand.Role == TargetIntrinsicOperandRole.Storage
+                ? OperandKind.Storage : OperandKind.Constant;
+        }
+        return kinds;
+    }
+
     private readonly List<Instruction> code = [];
     private readonly Stack<Dictionary<string, ScalarValue>> arguments = [];
     private readonly Stack<Dictionary<string, ScalarLocation>> locals = [];
@@ -219,7 +232,7 @@ internal sealed partial class FunctionLowering(
         var inputs = new List<Instruction.Operand>();
         var paths = new List<string>();
         var supplied = call.Parameters.ToArray();
-        var kinds = runtime is null ? operandKinds(function) : function.Parameters.Select((_, slot) =>
+        var kinds = runtime is null ? ClassifyOperands(function) : function.Parameters.Select((_, slot) =>
             runtime.Contains(slot) ? OperandKind.Value : OperandKind.Constant).ToArray();
         var ordered = new ExpressionSyntax[function.Parameters.Count];
         var names = function.Parameters.Select(parameter => parameter.Name).ToArray();

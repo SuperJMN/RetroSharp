@@ -8,18 +8,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
 {
     private int dynamicDepth;
 
-    private OperandKind[] ClassifyOperands(FunctionSyntax function)
-    {
-        var kinds = new OperandKind[function.Parameters.Count];
-        var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
-        foreach (var operand in descriptor.CompileTimeOperands)
-        {
-            kinds[operand.Slot] = operand.Role == TargetIntrinsicOperandRole.Storage
-                ? OperandKind.Storage : OperandKind.Constant;
-        }
-        return kinds;
-    }
-
     internal bool IsSetupPosition => dynamicDepth == 0;
 
     internal void EmitMain(BlockSyntax block) => CompileValues(block);
@@ -29,7 +17,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
             storageAccess, storageRecorder.Spell,
             name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.ResourceOperands,
-            ClassifyOperands);
+            program.TargetIntrinsics);
         var code = lowering.Lower(block);
 
         builder.ElementAddresses.Forget();
@@ -444,32 +432,17 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         void EmitPrimitive(Instruction.Primitive primitive)
         {
-            var call = primitive.Site;
-            if (primitive.Arguments.Count > 0)
+            var call = EvaluatedCall.Materialize(primitive, argument =>
             {
-                var arguments = call.Parameters.ToArray();
-                foreach (var (slot, argument) in primitive.Arguments)
+                var home = homes[argument];
+                var address = home.Address ?? home.ArgumentSlot ??
+                    throw new InternalCompilerError("A primitive needs fixed storage for its argument.");
+                if (home.ArgumentSlot.HasValue)
                 {
-                    var source = arguments[slot];
-                    if (argument.Constant is { } bits)
-                    {
-                        var number = argument.Signed ? argument.Word ? (short)bits : (sbyte)bits : bits;
-                        arguments[slot] = new ConstantSyntax(number.ToString(System.Globalization.CultureInfo.InvariantCulture)).From(source);
-                    }
-                    else
-                    {
-                        var home = homes[argument];
-                        var address = home.Address ?? home.ArgumentSlot ??
-                            throw new InternalCompilerError("A primitive needs fixed storage for its argument.");
-                        if (home.ArgumentSlot.HasValue)
-                        {
-                            StorePair(home, EmitAddress(address));
-                        }
-                        arguments[slot] = new EvaluatedArgument(source, new ArgumentStorage(address, argument.Type), argument.Type).From(source);
-                    }
+                    StorePair(home, EmitAddress(address));
                 }
-                call = new EvaluatedCall(call, arguments).From(call);
-            }
+                return address;
+            });
             var value = primitive.Value;
             var emitted = value is null ? targetLowering.TryEmitCall(call)
                 : value.Word ? targetLowering.TryEmitWordValueCall(call) : targetLowering.TryEmitValueCall(call);

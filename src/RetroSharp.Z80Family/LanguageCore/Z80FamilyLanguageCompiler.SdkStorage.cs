@@ -6,8 +6,6 @@ namespace RetroSharp.Z80Family;
 
 internal sealed partial class Z80FamilyLanguageCompiler
 {
-    private sealed record ArgumentStorage(int Address, string Type) : SdkStorageLocation;
-
     internal void LoadByteArgument(ExpressionSyntax expression)
     {
         if (expression is EvaluatedArgument argument)
