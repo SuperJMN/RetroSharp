@@ -603,6 +603,9 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
                 case SdkSetWorldTileCall setTile:
                     tileChanges.EmitSetTile(setTile);
                     return true;
+                case SdkReadChangeListCall list:
+                    tileChanges.EmitReadChangeList(list);
+                    return true;
                 case SdkReadWorldTileChangeCall readChange:
                     tileChanges.EmitReadTileChange(readChange);
                     return true;
@@ -618,6 +621,9 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
         {
             return false;
         }
+
+        if (SdkTileChangeOperations.TryClassify(descriptor, out var read) && read is SdkTileChangeOperationKind.ChangeCell)
+            return TryEmitValueCall(call, context);
 
         if (SdkCameraOperations.TryClassify(descriptor, out var cameraKind))
         {

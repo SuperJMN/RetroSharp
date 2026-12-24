@@ -86,15 +86,6 @@ public sealed class Portable2DMasterSystemCollision
             modes.Add(new ProbeMode(FromCameraColumn: false, ReadsKind: true));
         }
 
-        AsksBoxQueries = collisionProgram.AsksBoxQueries;
-        if (ReadsFlags(queries, background.Video.Collects) && background.SetTileNames.Count != 0 && (AsksBoxQueries || WalksCells))
-        {
-            modes.Add(new ProbeMode(FromCameraColumn: false));
-        }
-
-        BoxColumnWrap = ProbingQueries(operations.OfType<SdkCameraAabbCall>(), background.FlagMaps, background.Video.ObjectPatterns.LogicalWidth)
-            .Select(query => query.Coordinates(queryTarget).ColumnWrap)
-            .FirstOrDefault(SdkAabbColumnWrap.Bounded);
         usedModes = modes;
         if (modes.Count != 0)
         {
@@ -127,13 +118,9 @@ public sealed class Portable2DMasterSystemCollision
 
     internal bool IsUsed => usedModes.Count != 0;
 
-    internal bool AsksBoxQueries { get; }
-
     internal bool WalksCells { get; }
 
     internal bool ReadsCells { get; }
-
-    internal SdkAabbColumnWrap BoxColumnWrap { get; }
 
     internal static string FlagTableLabel(int mapId) => mapId == 1 ? FlagRowsLabel : $"{FlagRowsLabel}_world{mapId}";
 
@@ -196,11 +183,8 @@ public sealed class Portable2DMasterSystemCollision
         var plan = queryPlan.Probes;
         var wordScreenX = operation is SdkCameraAabbCall cameraCall && cameraCall.ScreenX.IsWord(context.Expressions.IsWordStorage);
 
-        TileChanges.EmitBoxGuard(
-            operation,
-            queryPlan,
-            () => EmitOrigin(operation, wordScreenX, context),
-            () => EmitCall(context, plan, query, wordScreenX));
+        EmitOrigin(operation, wordScreenX, context);
+        EmitCall(context, plan, query, wordScreenX, (operation as SdkWorldAabbCall)?.Run);
     }
 
     internal void EmitKindScan(SdkWorldTileKindScanCall operation, MasterSystemLoweringContext context)
@@ -303,13 +287,23 @@ public sealed class Portable2DMasterSystemCollision
         }
     }
 
-    private void EmitCall(MasterSystemLoweringContext context, SdkAabbProbePlan plan, Query query, bool wordScreenX)
+    private void EmitCall(MasterSystemLoweringContext context, SdkAabbProbePlan plan, Query query, bool wordScreenX, SdkWorldRun? run = null)
     {
         var builder = context.Builder;
         var none = builder.CreateLabel("collision_none");
         var end = builder.CreateLabel("collision_end");
-        builder.LoadDe((ushort)(((plan.Height - 1) << 8) | (plan.Width - 1)));
-        builder.LoadAImmediate((byte)(int)query.Flags);
+        if (run is null)
+        {
+            builder.LoadDe((ushort)(((plan.Height - 1) << 8) | (plan.Width - 1)));
+            builder.LoadAImmediate((byte)(int)query.Flags);
+        }
+        else
+        {
+            builder.LoadDe(0);
+            context.Expressions.EmitByteExpressionToA(run.Last);
+            builder.LoadEFromA();
+            context.Expressions.EmitByteExpressionToA(run.Mask);
+        }
         builder.Call(wordScreenX ? query.Mode.WordLabel : query.Mode.Label);
         builder.JumpAbsolute(0xD2, none); // JP NC
         EmitHit(builder, query.Neutral.Answer);
@@ -1105,22 +1099,6 @@ public sealed class Portable2DMasterSystemCollision
 
         public ushort YLowAddress => Scratch.YLow;
 
-        public ushort WidthLess1Address => Scratch.WidthLess1;
-
-        public ushort HeightLess1Address => Scratch.HeightLess1;
-
-        public ushort CornerXLowAddress => Scratch.CornerXLow;
-
-        public ushort CornerYLowAddress => Scratch.CornerYLow;
-
-        public ushort EndXLowAddress => Scratch.EndXLow;
-
-        public ushort EndYLowAddress => Scratch.EndYLow;
-
-        public ushort MaskAddress => Scratch.Mask;
-
-        public ushort ModeAddress => Scratch.Mode;
-
         public void EmitWordToAddress(SdkWordExpression value, ushort address)
         {
             context.Expressions.EmitWordExpressionToHl(value, 0);
@@ -1128,12 +1106,6 @@ public sealed class Portable2DMasterSystemCollision
         }
 
         public void EmitByteToA(SdkByteExpression value) => context.Expressions.EmitByteExpressionToA(value);
-
-        public void EmitJumpUnlessChangeOnRows(int heightLess1, string none) =>
-            tileChanges.EmitJumpUnlessChangeOnRows(heightLess1, none);
-
-        public void EmitJumpUnlessRangeOverlapsChangeColumns(string none, string overlap) =>
-            tileChanges.EmitJumpUnlessRangeOverlapsChangeColumns(none, overlap);
 
         public void EmitLocateAndWorldFlagsRoutines() =>
             tileChanges.EmitLocateAndFlagRoutines();

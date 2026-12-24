@@ -54,6 +54,16 @@ public static partial class Portable2DAnalysis
         var worldId = SdkAabbQuery.DefaultWorldId;
         var (x, xOffset) = ReadWorldAabbCoordinate(xArg.Expression, "scene AABB argument 1");
         var (y, yOffset) = ReadWorldAabbCoordinate(yArg.Expression, "scene AABB argument 2");
+        if (resolved.Descriptor.PluginOperation.OperationId == Portable2DIds.WorldRunOperationId)
+        {
+            // Reserve for the largest run. Its actual width and mask come from the SDK walk.
+            return new SdkWorldAabbCall(worldId, x, xOffset, y, yOffset, new SdkAabbExtent.Constant(256), 1, (WorldTileFlags)255, false)
+            {
+                Run = new SdkWorldRun(ReadByteExpression(widthArg.Expression, "last pixel offset"),
+                    ReadByteExpression(heightArg.Expression, "run flags")),
+            };
+        }
+
         var width = ReadAabbExtent(resolved, widthArg, "scene AABB argument 3", scope);
         var height = CompileTimeRange(resolved, heightArg, 0, 255, "scene AABB argument 4");
         var flags = (WorldTileFlags)SdkArgumentRange.Checked(

@@ -550,8 +550,7 @@ internal sealed class Portable2DMasterSystemRam
 
     /// <summary>
     /// Scene.SetTile's change list (#1502): the count of changes and each change (the authored column, the authored row
-    /// and the tile's number), in one page, so the block is 128-aligned; then the inclusive world-pixel bounds of the
-    /// changed cells, four words (#3933, #4161).
+    /// and the tile's number), in one page, so the block is 128-aligned.
     /// </summary>
     internal sealed class TileChangesBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
     {
@@ -562,15 +561,11 @@ internal sealed class Portable2DMasterSystemRam
         internal RamField Count { get; } = ram.Field(1, "tile changes");
 
         internal RamField Entries { get; } = ram.Field(WorldTileChanges.Capacity * WorldTileChanges.EntryBytes, "tile changes");
-
-        internal RamField ChangeTopLow { get; } = ram.Field(8, "tile changes");
     }
 
     /// <summary>
     /// The scratch of the shared tile-change routines (ADR 0016 D3.2), whose world pixel Scene.Collect's probes and the
-    /// reads of a cell's kind use too (#1669): the tile, the cell, the box, the flags asked for and how it answers, the
-    /// active world's tiles, the pixel, the corner, the 8x8 column and row of a queued column's fill, the changes it has
-    /// still to read, the split of a box over changed cells (#4127), and the 8x8 cell a read locates.
+    /// reads of a cell's kind use too (#1669).
     /// </summary>
     internal sealed class TileChangeScratchBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
     {
@@ -582,21 +577,7 @@ internal sealed class Portable2DMasterSystemRam
 
         internal RamField Row { get; } = ram.Field(1);
 
-        internal RamField BoxLeft { get; } = ram.Field(1);
-
-        internal RamField BoxRight { get; } = ram.Field(1);
-
-        internal RamField BoxTop { get; } = ram.Field(1);
-
-        internal RamField BoxBottom { get; } = ram.Field(1);
-
-        internal RamField WidthLess1 { get; } = ram.Field(1);
-
-        internal RamField HeightLess1 { get; } = ram.Field(1);
-
         internal RamField Mask { get; } = ram.Field(1);
-
-        internal RamField Mode { get; } = ram.Field(1);
 
         internal RamField TilesLow { get; } = ram.Field(2);
 
@@ -604,22 +585,11 @@ internal sealed class Portable2DMasterSystemRam
 
         internal RamField YLow { get; } = ram.Field(2);
 
-        internal RamField CornerXLow { get; } = ram.Field(2);
-
-        internal RamField CornerYLow { get; } = ram.Field(2);
-
         internal RamField SubColumn { get; } = ram.Field(1);
 
         internal RamField CellRow { get; } = ram.Field(1);
 
         internal RamField Left { get; } = ram.Field(1);
-
-        internal RamField Parts { get; } = ram.Field(Z80FamilyTileChanges.PartsBytes, "tile change scratch");
-
-        // A walk of Scene.TouchTiles keeps the far corner of its box in the split's first words.
-        internal RamField EndXLow { get; } = ram.Field(2, over: nameof(Parts));
-
-        internal RamField EndYLow { get; } = ram.Field(2, over: nameof(Parts));
 
         internal RamField LocatedColumnLow { get; } = ram.Field(2, "tile change scratch");
 

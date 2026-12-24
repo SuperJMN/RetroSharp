@@ -26,6 +26,7 @@ public static class SdkCollisionOperations
 
         switch (descriptor.PluginOperation.OperationId)
         {
+            case Portable2DIds.WorldRunOperationId:
             case Portable2DIds.WorldAabbTilesOperationId:
                 kind = SdkCollisionOperationKind.WorldAabbTiles;
                 return true;

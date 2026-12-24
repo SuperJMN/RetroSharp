@@ -31,6 +31,7 @@ internal static class Portable2DOperationContracts
         {
             AnswersWorldHitTop = true,
         },
+        [Portable2DIds.WorldRunOperationId] = Value(runtimeArity: 4),
         [Portable2DIds.WorldAabbTilesOperationId] = Value(runtimeArity: 4),
         [Portable2DIds.WorldAabbHitTopOperationId] = Value(runtimeArity: 4) with
         {
@@ -41,6 +42,9 @@ internal static class Portable2DOperationContracts
         [Portable2DIds.WorldCollectOperationId] = Value(runtimeArity: 2),
         [Portable2DIds.WorldSetTileOperationId] = Value(runtimeArity: 3),
         [Portable2DIds.WorldTileChangeOperationId] = Value(runtimeArity: 2),
+        [Portable2DIds.ChangeCountOperationId] = Value(0),
+        [Portable2DIds.ChangeCellOperationId] = Value(1),
+        [Portable2DIds.ChangeFlagsOperationId] = Value(1),
         [Portable2DIds.CameraVerticalScrollMaxOperationId] = Value() with
         {
             Contract = new(

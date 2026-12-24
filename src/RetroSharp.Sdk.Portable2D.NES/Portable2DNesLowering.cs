@@ -796,6 +796,9 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
                 case SdkSetWorldTileCall setTile:
                     activeTileChanges.EmitSetWorldTile(setTile);
                     return true;
+                case SdkReadChangeListCall list:
+                    activeTileChanges.EmitReadChangeList(list);
+                    return true;
                 case SdkReadWorldTileChangeCall readChange:
                     activeTileChanges.EmitReadWorldTileChange(readChange);
                     return true;
@@ -811,6 +814,9 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
         {
             return false;
         }
+
+        if (SdkTileChangeOperations.TryClassify(descriptor, out var read) && read is SdkTileChangeOperationKind.ChangeCell)
+            return TryEmitValueCall(call, context);
 
         if (SdkCameraOperations.TryClassify(descriptor, out var cameraKind))
         {

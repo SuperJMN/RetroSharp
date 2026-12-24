@@ -586,7 +586,13 @@ internal abstract class ArgumentCapture
             Require(value, need, grows);
             region.Need ??= need;
             Order(value, position, need);
-            return Declare(value, type, Origin(written, reason), region);
+            var origin = Origin(written, reason);
+            if (value is FunctionCall call)
+            {
+                origin = origin with { StoredCall = call };
+            }
+
+            return Declare(value, type, origin, region);
         }
 
         protected override BoundArgumentsExpressionSyntax RewriteBoundArgumentsExpression(BoundArgumentsExpressionSyntax node)

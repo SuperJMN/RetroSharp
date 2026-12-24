@@ -268,7 +268,7 @@ public sealed class SetTileTests
         var changes = Assert.Single(report.Resources, resource => resource.Name == "tile-changes");
         Assert.Equal((2L, 32L, "tiles"), (changes.Used, changes.Capacity, changes.Unit));
         Assert.Matches(@"^Name fewer different tiles .* names at most 32\.$", changes.Remedy);
-        Assert.Contains(report.Notes, note => note.StartsWith("tile-changes counts the tiles Scene.SetTile names, of at most 32.", StringComparison.Ordinal) && note.Contains($"keeps at most 25 changes, 76 bytes of RAM with their count, from ${compiled.RamBlock("tile_changes").Address:X4} among 90 bytes with its scratch, beside", StringComparison.Ordinal));
+        Assert.Contains(report.Notes, note => note.StartsWith("tile-changes counts the tiles Scene.SetTile names, of at most 32.", StringComparison.Ordinal) && note.Contains($"keeps at most 25 changes, 76 bytes of RAM with their count, from ${compiled.RamBlock("tile_changes").Address:X4} among 80 bytes with its scratch, beside", StringComparison.Ordinal));
 
         var coins = TestRepository.Directory(CollectiblesSampleScenario.SampleDirectory);
         var plain = NesCapacityReportProjection.Create(Compile(File.ReadAllText(Path.Combine(coins, CollectiblesSampleScenario.SourcePath)), coins));

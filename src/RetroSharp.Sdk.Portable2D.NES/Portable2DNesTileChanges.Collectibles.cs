@@ -191,8 +191,7 @@ internal sealed partial class Portable2DNesTileChanges
         Tc.Count,
         Tc.Length,
         "with its scratch",
-        "beside the redraw queue, the edge lists and the scratch it shares with Scene.Collect, all in libraryRam",
-        "With no change kept a box query tests the count, about 10 cycles; while one is kept it tests the rows the changes cover, about 100 cycles more, and only when one lies on its rows looks for a change under its box, about 450 cycles, passing the changes of the rows above it, about 25 cycles each, in the list's order of row and column, and reads a box over a change one tile at a time, about 100 cycles a tile, each tile's search starting at the first change of its row.");
+        "beside the redraw queue, the edge lists and the scratch it shares with Scene.Collect, all in libraryRam");
 
     /// <summary>Boot state of the collectible runtime: no bit set, nothing queued, no edge list.</summary>
     internal void EmitCollectibleInitialization()

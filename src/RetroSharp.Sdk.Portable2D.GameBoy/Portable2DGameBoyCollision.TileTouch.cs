@@ -58,22 +58,6 @@ internal sealed partial class Portable2DGameBoyCollision
 
         public ushort YLowAddress => owner.ram.TileTouchYLow;
 
-        public ushort WidthLess1Address => owner.ram.TileChanges.Required().WidthLess1;
-
-        public ushort HeightLess1Address => owner.ram.TileChanges.Required().HeightLess1;
-
-        public ushort CornerXLowAddress => owner.ram.TileChanges.Required().CornerXLow;
-
-        public ushort CornerYLowAddress => owner.ram.TileChanges.Required().CornerYLow;
-
-        public ushort EndXLowAddress => owner.ram.TileChanges.Required().EndXLow;
-
-        public ushort EndYLowAddress => owner.ram.TileChanges.Required().EndYLow;
-
-        public ushort MaskAddress => owner.ram.TileChanges.Required().Mask;
-
-        public ushort ModeAddress => owner.ram.TileChanges.Required().Mode;
-
         public void EmitWordToAddress(SdkWordExpression value, ushort address)
         {
             context.Expressions.EmitWordExpressionToHl(value, 0);
@@ -81,12 +65,6 @@ internal sealed partial class Portable2DGameBoyCollision
         }
 
         public void EmitByteToA(SdkByteExpression value) => context.Expressions.EmitByteExpressionToA(value);
-
-        public void EmitJumpUnlessChangeOnRows(int heightLess1, string none) =>
-            owner.AttachTileChanges(context).EmitJumpUnlessChangeOnRows(heightLess1, none);
-
-        public void EmitJumpUnlessRangeOverlapsChangeColumns(string none, string overlap) =>
-            owner.AttachTileChanges(context).EmitJumpUnlessRangeOverlapsChangeColumns(none, overlap);
 
         public void EmitLocateAndWorldFlagsRoutines() =>
             owner.AttachTileChanges(context).EmitLocateAndFlagRoutines();

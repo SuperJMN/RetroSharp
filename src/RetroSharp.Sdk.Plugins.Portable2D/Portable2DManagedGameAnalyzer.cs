@@ -72,6 +72,21 @@ internal static class Portable2DManagedGameAnalyzer
         triggers.Warn(analysis, scenes, spawns.Keys);
         var walk = new Portable2DCallWalk(sdk.Frames, loaded, triggers, spawns);
         var reached = walk.Reached(main);
+        var changes = reached.Any(function => function.IntrinsicId == Portable2DPlugin.WorldSetTileOperationId)
+            && sdk.Find("ChangedBox.Piece").Any(reached.Contains);
+        if (changes)
+        {
+            analysis.AddSource("uses_changes", "pure bool __rs_scene_UsesChanges() { return true; }");
+            if (scenes.Worlds.Count != 0)
+            {
+                // SetTile accepts only powers of two on each axis. A map with no drawable tile has no entries.
+                string Shift(Func<Portable2DTiledMap, int> axis) => scenes.ByActiveScene(sdk, scenes.Worlds[0],
+                    scene => int.Log2(axis(scenes.Map(scene))).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                analysis.AddSource("change_axes",
+                    $"pure u8 __rs_scene_ShiftX() {{ return {Shift(map => map.TileWidth)}; }}\n" +
+                    $"pure u8 __rs_scene_ShiftY() {{ return {Shift(map => map.TileHeight)}; }}\n");
+            }
+        }
         Portable2DSpriteEffects.AddClock(analysis, sdk, walk, main);
         Portable2DBackgroundAnimation.Add(analysis, sdk, scenes, reached);
         bool Reached(string name) => sdk.Find(name).Any(reached.Contains);
@@ -81,10 +96,15 @@ internal static class Portable2DManagedGameAnalyzer
         var repeatReporter = new Portable2DReporter(analysis, "Portable2D scene");
         var repeatingX = scenes.RepeatedHorizontally(sdk, walk, main, repeatReporter);
         if (repeatReporter.Reported) return;
+        if (repeatingX.Count != 0 && !follows)
+        {
+            var value = scenes.ByActiveScene(sdk, scenes.Worlds[0], scene => repeatingX.Contains(scene) ? "true" : "false");
+            analysis.AddSource("repeat", $"bool __rs_follow_RepeatsX() {{ return {value}; }}");
+        }
         if (run is null)
         {
             // A game that runs its own loop has no Start, and starts in the first declared scene.
-            Size(analysis, sdk, walk, scenes, main, Portable2DStartRequests.NoStart);
+            Size(analysis, sdk, walk, scenes, changes, main, Portable2DStartRequests.NoStart);
             // Only Game.Run empties the pools that Tiled spawns fill when a scene activates, so a game's own loop that
             // activates a scene, by either call, cannot fill one.
             // The follow's registration first: a game that follows a target cannot run without Game.Run, whatever
@@ -115,7 +135,7 @@ internal static class Portable2DManagedGameAnalyzer
         }
 
         var left = new Portable2DPendingWorld(analysis, sdk, walk).Check(main);
-        Size(analysis, sdk, walk, scenes, main, left);
+        Size(analysis, sdk, walk, scenes, changes, main, left);
         var work = Portable2DScenes.Activates(reached) ? restore + loaded.Work(resets) : "";
         if (!Portable2DCameraFollow.Analyze(analysis, sdk, walk, scenes, left, reached, repeatingX, main, run, work)) loaded.Write(analysis, work);
         if (Implementations(reached, sdk) is { Length: > 0 } services) analysis.AddSource("services", services);
@@ -128,11 +148,13 @@ internal static class Portable2DManagedGameAnalyzer
     // Scene.Width and Scene.Height, when the author's code reaches them, read the sizes of the scenes the game loads,
     // declared or loaded by a statement, from the scene document; a program that loads no Tiled map has none to read.
     private static void Size(SdkPluginProgramAnalysis analysis, Portable2DViewSymbols sdk, Portable2DCallWalk walk, Portable2DScenes scenes,
-        SdkPluginRun main, Portable2DStartRequests left)
+        bool changes, SdkPluginRun main, Portable2DStartRequests left)
     {
         var reads = sdk.Find("Scene.Width").Concat(sdk.Find("Scene.Height")).ToHashSet();
-        if (walk.Route(main, reads.Contains) is not { } read) return;
-        if (scenes.Worlds.Count == 0) analysis.Report(read.Located.Span, SizeWithoutSceneError);
+        var read = walk.Route(main, reads.Contains);
+        // A column-only scene needs no Tiled bounds for the original map reads.
+        if (read is null && (!changes || scenes.Worlds.Count == 0)) return;
+        if (scenes.Worlds.Count == 0) analysis.Report(read!.Located.Span, SizeWithoutSceneError);
         else if (scenes.Fit(new Portable2DReporter(analysis, "Portable2D scene"))) scenes.AddSize(sdk, scenes.Starting(left));
     }
 

@@ -82,10 +82,9 @@ public sealed class WorldTileChanges
     /// The limit a capacity report shows for the tiles <see cref="Call"/> names, of at most <see cref="MaxTiles"/>, with
     /// the note a target writes from its figures: the change list's RAM from <paramref name="start"/> in a block of
     /// <paramref name="blockBytes"/>, what else that block holds (<paramref name="blockHolds"/>), a clause on what it
-    /// shares (<paramref name="beside"/>), and the sentences that say what the changes cost a box query
-    /// (<paramref name="queryCost"/>).
+    /// shares (<paramref name="beside"/>).
     /// </summary>
-    public static CapacityLimit Limit(int start, int blockBytes, string blockHolds, string beside, string queryCost) =>
+    public static CapacityLimit Limit(int start, int blockBytes, string blockHolds, string beside) =>
         new(
             "tile-changes",
             "tiles",
@@ -93,7 +92,9 @@ public sealed class WorldTileChanges
             MaxTiles,
             $"tile-changes counts the tiles {Call} names, of at most {MaxTiles}. {Call} keeps at most " +
             $"{Capacity} changes, {StateBytes} bytes of RAM " +
-            $"with their count, from ${start:X4} among {blockBytes} bytes {blockHolds}, {beside}. {queryCost} " +
+            $"with their count, from ${start:X4} among {blockBytes} bytes {blockHolds}, {beside}. " +
+            "With box queries the SDK keeps four pixel bounds in eight bytes of static storage. Box queries skip empty or distant lists, " +
+            "then search by row and read the map between changed cells. " +
             $"A program that never calls {Call} has none of it.",
             $"Name fewer different tiles in the {Call} calls: the program keeps the flags of each tile it names, " +
             $"and each scene a picture of each, and names at most {MaxTiles}.");

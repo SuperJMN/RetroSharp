@@ -304,9 +304,9 @@ internal static class AabbQueryConformanceCases
         body);
 
     // A hit-top narrowed to a byte over a world of 33 rows.
-    private static ConformanceCase ByteHitTopRefused(string name, string body) => new(
+    private static ConformanceCase ByteHitTopRefused(string name, string body, string helper = "") => new(
         name,
-        HitContract(33, 31, body),
+        helper + HitContract(33, 31, body),
         ConformanceOutcome.Rejects(ByteHitTopRejection),
         ConformanceOutcome.Rejects(ByteHitTopRejection),
         ConformanceOutcome.Rejects(ByteHitTopRejection));
@@ -744,6 +744,14 @@ internal static class AabbQueryConformanceCases
         ByteHitTopRefused(
             "a scene box hit-top narrowed to a byte is refused over a scene taller than 32 rows",
             "u8 hitTop = (u8)Scene.AabbHitTop(0, 0, 8, 8, 1);"),
+        ByteHitTopRefused(
+            "a helper returning the scene hit-top through a word cast still requires a word",
+            "u8 hitTop = (u8)Top();",
+            "i16 Top() => (i16)Scene.AabbHitTop(0, 248, 8, 8, 1);\n"),
+        ByteHitTopRefused(
+            "a helper returning the camera hit-top still requires a word",
+            "u8 hitTop = (u8)Top();",
+            "i16 Top() { return Camera.AabbHitTop(0, 248, 8, 8, 1); }\n"),
         new(
             "box hit-tops narrowed to a byte keep answering over a scene of 32 rows",
             HitContract(

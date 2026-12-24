@@ -636,6 +636,20 @@ internal static class SetTilePrograms
             // and the one in the argument Twice reads twice runs once.
             "back=17 left=1 x=160 moved=161 pair=548 c=4 added=7 cast=4 twice=24"),
         new(
+            "Camera box reads a changed cell and original ground beyond column 255",
+            Program(
+                """
+                Camera.Init(288, 0, 8);
+                Camera.SetPosition(2048, 0);
+                Video.WaitVBlank();
+                Camera.Apply();
+                bool set = Scene.SetTile(2064, 48, "sky");
+                bool cleared = Camera.AabbOverlaps(16, 48, 16, 16, 1);
+                i16 neighbor = Camera.AabbHitTop(16, 48, 24, 16, 1);
+                """),
+            "set=1 cleared=0 neighbor=48",
+            FarDirectory),
+        new(
             FarChange,
             Program(
                 """

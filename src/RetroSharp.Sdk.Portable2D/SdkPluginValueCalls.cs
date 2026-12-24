@@ -40,16 +40,22 @@ public static class SdkPluginValueCalls
         ExpressionSyntax expression,
         ProgramFunctions functions,
         TargetIntrinsicCatalog catalog,
-        Func<string, bool> isOperation)
+        Func<string, bool> isOperation,
+        HashSet<FunctionSyntax>? active = null)
     {
         if (expression is CastSyntax cast)
         {
-            return ReturnsOperation(cast.Expression, functions, catalog, isOperation);
+            return ReturnsOperation(cast.Expression, functions, catalog, isOperation, active);
         }
 
         if (expression is BoundArgumentsExpressionSyntax bound)
         {
-            return ReturnsOperation(bound.Expression, functions, catalog, isOperation);
+            return ReturnsOperation(bound.Expression, functions, catalog, isOperation, active);
+        }
+
+        if (expression is IdentifierSyntax { CompilerStorage.StoredCall: { } source })
+        {
+            expression = source;
         }
 
         if (expression is not FunctionCall call || !functions.TryGetValue(call.Name, out var function))
@@ -63,6 +69,15 @@ public static class SdkPluginValueCalls
             return intrinsic.IsPluginOperation && isOperation(intrinsic.PluginOperation.OperationId);
         }
 
-        return ReturnsOperation(LanguageFrontend.ExpandValueHelper(function, call, functions), functions, catalog, isOperation);
+        active ??= [];
+        if (!active.Add(function)) return false;
+        // A single return can pass an argument through. A statement helper can return the
+        // operation from any branch, including after its result was captured in a temporary.
+        var result = function.Block.Statements is [ReturnSyntax { Expression.HasValue: true }]
+            ? ReturnsOperation(LanguageFrontend.ExpandValueHelper(function, call, functions), functions, catalog, isOperation, active)
+            : LanguageFrontend.Returns(function).Any(site => site.Expression.HasValue &&
+                ReturnsOperation(site.Expression.Value, functions, catalog, isOperation, active));
+        active.Remove(function);
+        return result;
     }
 }

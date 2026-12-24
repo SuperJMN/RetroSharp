@@ -765,6 +765,9 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                 case SdkSetWorldTileCall setTile:
                     tileChanges.EmitSetWorldTile(setTile);
                     return true;
+                case SdkReadChangeListCall list:
+                    tileChanges.EmitReadChangeList(list);
+                    return true;
                 case SdkReadWorldTileChangeCall readChange:
                     tileChanges.EmitReadWorldTileChange(readChange);
                     return true;
@@ -780,6 +783,9 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
         {
             return false;
         }
+
+        if (SdkTileChangeOperations.TryClassify(descriptor, out var read) && read is SdkTileChangeOperationKind.ChangeCell)
+            return TryEmitValueCall(call, context);
 
         if (SdkCameraOperations.TryClassify(descriptor, out var cameraKind))
         {
@@ -830,8 +836,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
             tc.Start,
             tc.Length,
             "with its scratch",
-            $"beside the {col.Length} bytes of Scene.Collect's queue and scratch from ${col.Start:X4} and the {edges.Length} of its edge lists from ${edges.Start:X4}, which it shares",
-            "With no change kept a box query tests the count, about 100 T-cycles; while one is kept it tests the rows the changes cover, about 150 T-cycles more, and only when one lies on its rows looks for a change under its box, passing the changes of the rows above it, about 70 T-cycles each, in the list's order of row and column, and reads a box over a change one tile at a time, about 300 T-cycles a tile, each tile's search starting at the first change of its row.");
+            $"beside the {col.Length} bytes of Scene.Collect's queue and scratch from ${col.Start:X4} and the {edges.Length} of its edge lists from ${edges.Start:X4}, which it shares");
     }
 
     private Portable2DGameBoyTilemapWrites RequireTilemapWrites() =>

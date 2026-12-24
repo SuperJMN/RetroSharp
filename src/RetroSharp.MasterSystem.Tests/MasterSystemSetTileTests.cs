@@ -985,7 +985,7 @@ public sealed class MasterSystemSetTileTests
         var changes = Assert.Single(report.Resources, resource => resource.Name == "tile-changes");
         Assert.Equal((2L, 32L, "tiles"), (changes.Used, changes.Capacity, changes.Unit));
         Assert.Matches(@"^Name fewer different tiles .* names at most 32\.$", changes.Remedy);
-        Assert.Contains(report.Notes, note => note.StartsWith("tile-changes counts the tiles Scene.SetTile names, of at most 32.", StringComparison.Ordinal) && note.Contains($"keeps at most 25 changes, 76 bytes of RAM with their count, from ${compiled.RamBlock("tile_changes").Address:X4} among 84 bytes with the pixel bounds of the changed cells, beside", StringComparison.Ordinal));
+        Assert.Contains(report.Notes, note => note.StartsWith("tile-changes counts the tiles Scene.SetTile names, of at most 32.", StringComparison.Ordinal) && note.Contains($"keeps at most 25 changes, 76 bytes of RAM with their count, from ${compiled.RamBlock("tile_changes").Address:X4} among 76 bytes in the change list, beside", StringComparison.Ordinal));
 
         Assert.Contains($"camera columns: the camera streams columns over tiles the program collects or changes, so it stages the column it brings into view in 28 bytes of RAM at ${compiled.RamBlock("camera_staged_column").Address:X4}, outside the vertical blank.", report.Notes);
 

@@ -36,15 +36,34 @@ public sealed partial class ChangedCellQueryCostTests
         var column = inside ? 18 : 25;
         var tile = inside ? "grass" : "chest-open";
         var one = MeasureList(target, query, column, tile, null);
+        // #226, original compiler and SDK. Keep both growth checks independent even after
+        // removal of the native walk. NES TouchTiles takes one extra cycle over 30 steps.
+        var (nativeQ1, fromNativeLimit) = (target, query, inside) switch
+        {
+            ("gb", "aabb", false) => (2824, 5200),
+            ("gb", "touch", false) => (4988, 6200),
+            ("gb", "aabb", true) => (7464, 8000),
+            ("gb", "touch", true) => (9840, 10400),
+            ("nes", "aabb", false) => (1649, 1450),
+            ("nes", "touch", false) => (2217, 1650),
+            ("nes", "aabb", true) => (3121, 1800),
+            ("nes", "touch", true) => (3814, 2450),
+            ("sms" or "gg", "aabb", false) => (1499, 4650),
+            ("sms" or "gg", "touch", false) => (3541, 5400),
+            ("sms" or "gg", "aabb", true) => (4580, 6800),
+            ("sms" or "gg", "touch", true) => (6481, 8450),
+            _ => throw new ArgumentOutOfRangeException(nameof(target)),
+        };
+        var nativeTotal = nativeQ1 * FullList.MeasuredSteps + (target == "nes" && query == "touch" ? 1 : 0);
         var positions = Enumerable.Range(1, 25).Select(position =>
-            Compare(position, MeasureList(target, query, column, tile, position), one, nativeOne: one)).ToArray();
+            Compare(position, MeasureList(target, query, column, tile, position), one, nativeTotal)).ToArray();
 
         var distinct = positions.Select(row => row.ActualPosition).Distinct().Count();
-        Save($"native-{target}-{query}-{location}", new
+        Save($"source-{target}-{query}-{location}", new
         {
-            Implementation = "native", target, query, location, column, tile, limit,
+            Implementation = "source", target, query, location, column, tile, limit,
             WarmupSteps = FullList.WarmupSteps, MeasuredSteps = FullList.MeasuredSteps,
-            Count = positions.Length, distinct, one, NativeQ1 = one.Q, positions,
+            Count = positions.Length, distinct, one, NativeQ1 = (double)nativeTotal / FullList.MeasuredSteps, fromNativeLimit, positions,
         });
 
         var worst = positions.MaxBy(row => row.Growth)!;
@@ -56,8 +75,8 @@ public sealed partial class ChangedCellQueryCostTests
         {
             CheckList(row.Full, query, column, tile, row.Position, false);
             Assert.True(
-                row.Growth <= limit && row.GrowthFromNative <= limit,
-                $"{target} {query} {location} at {row.Position}: growth {row.Growth}, from native {row.GrowthFromNative}, limit {limit} {row.Full.Asked.Unit}.");
+                row.Growth <= limit && row.GrowthFromNative <= fromNativeLimit,
+                $"{target} {query} {location} at {row.Position}: growth {row.Growth}, from native {row.GrowthFromNative}, limits {limit}/{fromNativeLimit} {row.Full.Asked.Unit}.");
         });
     }
 
@@ -116,12 +135,11 @@ public sealed partial class ChangedCellQueryCostTests
 
     private sealed record Comparison(int Position, int ActualPosition, Pair Full, double Growth, double GrowthFromNative);
 
-    // #188 supplies the candidate's one-change pair and the native pair for this same location.
     // Subtract step totals before dividing, avoiding rounded means at a budget boundary.
-    private static Comparison Compare(int position, Pair full, Pair one, Pair nativeOne) =>
+    private static Comparison Compare(int position, Pair full, Pair one, long nativeTotal) =>
         new(position, Array.FindIndex(full.Asked.Entries, entry => entry.Row == 16) + 1, full,
             (double)(full.Added - one.Added) / FullList.MeasuredSteps,
-            (double)(full.Added - nativeOne.Added) / FullList.MeasuredSteps);
+            (double)(full.Added - nativeTotal) / FullList.MeasuredSteps);
 
     // Only the query differs within each pair. The relevant cell is always written last. Moving the
     // other rows from below to above the box moves that cell through every slot in sorted order.

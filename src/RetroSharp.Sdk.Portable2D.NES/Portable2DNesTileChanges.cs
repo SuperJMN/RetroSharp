@@ -9,8 +9,7 @@ using RetroSharp.Sdk.Portable2D;
 /// SetTile on the NES (#1502). The program keeps its changes in a list of <see cref="WorldTileChanges.Capacity"/>
 /// entries (<see cref="Portable2DNesRam.TileChangesBlock"/>), each an authored cell and the number of the tile it
 /// shows, in order of row, then column (#4125): a search of a cell finds the first change on or past its row by
-/// unrolled fixed-step binary search (#4285), and a non-round box query or walk of Scene.TouchTiles over changed cells
-/// splits the box into bands over the world's fast box entry (<c>nes_settile_split</c>, #4285), as on the Z80 targets.
+/// unrolled fixed-step binary search (#4285).
 /// It shares the queue, the edge lists and the scratch of Scene.Collect. Each world whose tilesets name the program's
 /// tiles gets one ROM table in fixed PRG: whether it has each tile, then each tile's picture, cell by cell, row by
 /// row, as the tileset draws it, whether the map places it or not. One table gives every tile's flags byte.
@@ -27,11 +26,7 @@ using RetroSharp.Sdk.Portable2D;
 /// (EmitSetTileStagedAttributes). A change that does not fit the queue or the list changes nothing and answers 0.
 /// </para>
 /// <para>
-/// A query reads the change list only while it holds a change: the world and camera box queries and the rows of
-/// Scene.TouchTiles test the count, then the inclusive Y and X pixel bounds of the changed cells, and only when a
-/// change lies under the box answer it from its parts (<c>nes_settile_split</c>); a camera box whose columns count
-/// round the scene's walks its probes instead. Scene.TileKindAt and Scene.Collect's probes read a changed cell from
-/// its change. Activating a world empties the list.
+/// Scene.TileKindAt and Scene.Collect's probes read a changed cell from its change. Activating a world empties the list.
 /// </para>
 /// </remarks>
 internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
@@ -56,8 +51,6 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
     private Portable2DNesRam.CollectiblesBlock Collected => ram.Collectibles.Required();
 
     private Portable2DNesRam.TileChangeScratchBlock Col => ram.TileChangeScratch.Required();
-
-    private Portable2DNesRam.TileChangeSplitBlock Tcs => ram.TileChangeSplit.Required();
 
     private Portable2DNesRam.PackedCameraBlock Packed => ram.PackedCamera.Required();
 
@@ -126,22 +119,10 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
     private const string SetTileReadLabel = "nes_settile_read";
     private const string SetTileReadWorldLabel = "nes_settile_read_world";
     internal const string SetTileKindAtLabel = "nes_settile_kind_at";
-    private const string SetTileBoxLabel = "nes_settile_box";
-    internal const string SetTileSplitLabel = "nes_settile_split";
-    internal const string SetTileRowsLabel = "nes_settile_rows";
-    private const string SetTileColumnsLabel = "nes_settile_columns";
-    internal const string SetTileColumnsOverlapLabel = "nes_settile_columns_overlap";
     internal const string SetTilePatchLabel = "nes_settile_patch";
     private const string SetTileEnqueueLabel = "nes_settile_enqueue";
     private const string SetTileWorldLabel = "nes_settile_world";
     private const string SetTileFlagsLabel = "nes_settile_flags";
-    // The modes nes_settile_split answers in.
-    private const int BoxAnyMode = 0;
-    private const int BoxHitTopMode = 1;
-    private const int BoxRowsMode = 2;
-    // A mode bit of a camera box whose columns count round the scene's width (SdkAabbBoxCoordinates.CountsColumnsRound).
-    private const int BoxRoundMode = 0x80;
-
     // nes_settile_set's entry for a cell already found: Tc.Column, Tc.Row and the local cell of nes_settile_cell, and
     // Tc.Tile, as Scene.Collect's probe enters it for a changed cell it takes (#3710).
     private const string SetTileFoundCellLabel = "nes_settile_set_cell";
@@ -247,13 +228,6 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
     internal bool HasChangeMaps =>
         SetsTiles && scenes.ChangedMaps.Any(map => map.TileChanges is not null);
 
-    internal void MarkTouchRowsSplit()
-    {
-        hasSetTileSplit = true;
-        hasTouchRowsSplit = true;
-        Collision.MarkBoxRowsEnded();
-    }
-
     internal IReadOnlyList<SdkCollisionWorld> FlagMaps => scenes.FlagMaps;
 
     private SdkAabbActiveWorld ChangedWorld(string call, SourceSpan at) =>
@@ -338,6 +312,49 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         builder.Label(done);
     }
 
+    // The existing list stores column, row and tile. A/X returns column/row, A alone the count or flags.
+    internal void EmitReadChangeList(SdkReadChangeListCall read)
+    {
+        if (!SetsTiles || ChangeWorlds.Count == 0)
+        {
+            builder.LoadAImmediate(0);
+            if (read.Cell) builder.LoadXImmediate(0);
+            return;
+        }
+
+        if (read.Index is not { } index)
+        {
+            builder.LoadAAbsolute(Tc.Count);
+            return;
+        }
+
+        var valid = builder.CreateLabel("nes_change_valid");
+        var done = builder.CreateLabel("nes_change_done");
+        Context.Expressions.EmitExpressionToA(index);
+        builder.CompareAbsolute(Tc.Count);
+        builder.BranchRelative(0x90, valid); // BCC
+        builder.LoadAImmediate(0);
+        if (read.Cell) builder.LoadXImmediate(0);
+        builder.JumpAbsolute(done);
+        builder.Label(valid);
+        builder.StoreAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
+        builder.ShiftLeftA(); // index < 25 clears carry
+        builder.AddZeroPage(NesLoweringMemory.Runtime.IndexScratch);
+        if (read.Cell)
+        {
+            builder.TransferAToY();
+            builder.LoadAAbsoluteY((ushort)(Tc.Entries + 1));
+            builder.TransferAToX();
+            builder.LoadAAbsoluteY(Tc.Entries);
+        }
+        else
+        {
+            builder.TransferAToX();
+            EmitSetTileChangeFlags();
+        }
+        builder.Label(done);
+    }
+
     /// <summary>
     /// Reads the change list entry of one cell through <c>nes_settile_change</c> (#4074): A = its tile number plus 1,
     /// or 0 when the cell has no change or lies outside the active world.
@@ -352,147 +369,6 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
 
         EmitCollectCorner(operation.WorldX, operation.WorldXOffset, operation.WorldY, operation.WorldYOffset);
         builder.CallSubroutine(SetTileChangeLabel);
-    }
-
-    // Whether any round camera box guard was emitted, so nes_settile_box emits its unified round split.
-    private bool HasRoundCameraBox { get; set; }
-
-    // Track which SetTile box routines are actually referenced by emitted code.
-    private bool hasSetTileBoxQuery;
-    private bool hasSetTileNonRoundBoxQuery;
-    private bool hasMixedRoundCameraBox;
-    private bool hasSetTileSplit;
-    private bool hasTouchRowsSplit;
-
-    // A box query in a program that sets tiles: while a change lies on the box's rows (and, for a non-round box, its
-    // columns, #4285), the box's corner goes to the change scratch and nes_settile_box answers when a change lies under
-    // it; otherwise, and with no change, the query reads the world as it does without SetTile.
-    private void EmitSetTileBoxGuard(Action emitCornerX, SdkWordExpression y, int yOffset, SdkAabbProbePlan probes, WorldTileFlags flags, bool hitTop, bool round, Action emitWorldQuery)
-    {
-        if (!SetsTiles || ChangeWorlds.Count == 0)
-        {
-            emitWorldQuery();
-            return;
-        }
-
-        hasSetTileBoxQuery = true;
-        hasSetTileSplit = true;
-        Collision.MarkBoxRowsEnded();
-        if (!round)
-        {
-            hasSetTileNonRoundBoxQuery = true;
-        }
-
-        var world = builder.CreateLabel("nes_settile_box_world");
-        var end = builder.CreateLabel("nes_settile_box_end");
-        builder.LoadAAbsolute(Tc.Count);
-        builder.JumpIf(0xF0, world); // BEQ: no change
-        EmitSdkWordExpressionWithOffsetToAx(y, yOffset);
-        builder.StoreAAbsolute(Tcs.CornerYLow);
-        builder.StoreXAbsolute(Tcs.CornerYHigh);
-
-        builder.LoadYImmediate(probes.Height - 1);
-        builder.CallSubroutine(SetTileRowsLabel);
-        builder.JumpIf(0xB0, world); // BCS: no change on the box's rows
-        emitCornerX();
-        if (!round)
-        {
-            builder.LoadYImmediate(probes.Width - 1);
-            builder.CallSubroutine(SetTileColumnsLabel);
-            builder.JumpIf(0xB0, world); // BCS: no change on the box's columns
-        }
-
-        builder.LoadAImmediate(probes.Width - 1);
-        builder.StoreAAbsolute(Col.WidthLess1);
-        builder.LoadAImmediate(probes.Height - 1);
-        builder.StoreAAbsolute(Col.HeightLess1);
-        builder.LoadAImmediate((int)flags);
-        builder.StoreAAbsolute(Tcs.SplitMask);
-        builder.LoadAImmediate((hitTop ? BoxHitTopMode : BoxAnyMode) | (round ? BoxRoundMode : 0));
-        builder.StoreAAbsolute(Tcs.SplitMode);
-        builder.CallSubroutine(SetTileBoxLabel);
-        builder.JumpIf(0x90, end); // BCC: answered
-        builder.Label(world);
-        emitWorldQuery();
-        builder.Label(end);
-    }
-
-    internal void EmitSetTileWorldBoxGuard(SdkWordExpression x, int xOffset, SdkWordExpression y, int yOffset, SdkAabbProbePlan probes, WorldTileFlags flags, bool hitTop, Action emitWorldQuery) =>
-        EmitSetTileBoxGuard(
-            () =>
-            {
-                EmitSdkWordExpressionWithOffsetToAx(x, xOffset);
-                builder.StoreAAbsolute(Tcs.CornerXLow);
-                builder.StoreXAbsolute(Tcs.CornerXHigh);
-            },
-            y,
-            yOffset,
-            probes,
-            flags,
-            hitTop,
-            round: false,
-            emitWorldQuery);
-
-    // Camera.Aabb* read a box at a screen X over a world Y, using SdkAabbBoxCoordinates from SdkAabbQueryPlan:
-    // over a bounded scene its world X is the camera's plus the signed screen X; over a repeating or mixed scene
-    // (#4820), store the signed screen X word in Tcs.CornerXLow/High so nes_settile_box wraps it once through the
-    // shared camera column step and splits into 1 or 2 pieces over nes_settile_split.
-    internal void EmitSetTileCameraBoxGuard(SdkWordExpression screenX, SdkWordExpression y, int yOffset, SdkAabbProbePlan probes, SdkAabbBoxCoordinates coordinates, WorldTileFlags flags, bool hitTop, Action emitWorldQuery)
-    {
-        var round = coordinates.CountsColumnsRound;
-        EmitSetTileBoxGuard(
-            () =>
-            {
-                if (round)
-                {
-                    HasRoundCameraBox = true;
-                    hasMixedRoundCameraBox |= coordinates.MixesColumnWrap;
-                    if (screenX.IsWord(Context.Expressions.IsWordStorage))
-                    {
-                        Context.Expressions.EmitWordExpressionToA(screenX, highByte: true);
-                        builder.StoreAAbsolute(Tcs.CornerXHigh);
-                        Context.Expressions.EmitExpressionToA(screenX.LowByte);
-                        builder.StoreAAbsolute(Tcs.CornerXLow);
-                    }
-                    else
-                    {
-                        Context.Expressions.EmitExpressionToA(screenX.LowByte);
-                        builder.StoreAAbsolute(Tcs.CornerXLow);
-                        builder.LoadAImmediate(0);
-                        builder.StoreAAbsolute(Tcs.CornerXHigh);
-                    }
-
-                    return;
-                }
-
-                // The high bytes first: their reads may shift, which would lose the low byte's carry.
-                camera.EmitCameraByteToA(NesCameraByte.XHigh);
-                builder.StoreAAbsolute(Tc.ProbeY);
-                if (screenX.IsWord(Context.Expressions.IsWordStorage))
-                {
-                    Context.Expressions.EmitWordExpressionToA(screenX, highByte: true);
-                    builder.ClearCarry();
-                    builder.AddAbsolute(Tc.ProbeY);
-                    builder.StoreAAbsolute(Tc.ProbeY);
-                }
-
-                Context.Expressions.EmitExpressionToA(screenX.LowByte);
-                builder.StoreAAbsolute(Tc.ProbeX);
-                camera.EmitCameraByteToA(NesCameraByte.XLow);
-                builder.ClearCarry();
-                builder.AddAbsolute(Tc.ProbeX);
-                builder.StoreAAbsolute(Tcs.CornerXLow);
-                builder.LoadAAbsolute(Tc.ProbeY);
-                builder.AddImmediate(0);
-                builder.StoreAAbsolute(Tcs.CornerXHigh);
-            },
-            y,
-            yOffset,
-            probes,
-            flags,
-            hitTop,
-            round,
-            emitWorldQuery);
     }
 
     /// <summary>A world activation empties the change list (#1502), as boot's RAM clear does.</summary>
@@ -539,29 +415,6 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         {
             EmitSetTileReadRoutine();
             EmitSetTileKindAtRoutine();
-            if (hasSetTileBoxQuery)
-            {
-                EmitSetTileBoxRoutine();
-            }
-            else if (hasSetTileSplit)
-            {
-                EmitSetTileSplitRoutine();
-            }
-
-            if (hasSetTileBoxQuery || hasSetTileSplit)
-            {
-                EmitSetTileRowsRoutine();
-            }
-
-            if (hasSetTileNonRoundBoxQuery)
-            {
-                EmitSetTileColumnsRoutine();
-            }
-
-            if (hasTouchRowsSplit && ChangeWorlds.Count != 0)
-            {
-                EmitSetTileColumnsOverlapRoutine();
-            }
         }
 
         ChangePlan.EmitSet(SetTileLabel, builder, this);
@@ -642,7 +495,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
     }
 
     // nes_settile_lookup_row: Tc.Row = an authored row: X = the offset in Tc.Entries of the first change with
-    // entry.row >= Tc.Row (or Tcs.ListEnd when every change lies above it), and Tcs.ListEnd = Count * 3. Uses unrolled
+    // entry.row >= Tc.Row (or Tc.ListEnd when every change lies above it), and Tc.ListEnd = Count * 3. Uses unrolled
     // fixed-step binary search (steps of 48, 24, 12, 6, 3 bytes) for constant O(log N) lookup regardless of world
     // position (#4285). Clobbers A and Y.
     // nes_settile_lookup: Tc.Column, Tc.Row = an authored cell: X = the offset of its change and carry clear, or carry
@@ -660,13 +513,13 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         builder.ShiftLeftA();
         builder.ClearCarry();
         builder.AddAbsolute(Tc.Count);
-        builder.StoreAAbsolute(Tcs.ListEnd);
+        builder.StoreAAbsolute(Tc.ListEnd);
         builder.BranchRelative(0xF0, rowRet); // BEQ: list is empty (X = 0 == ListEnd)
         builder.LoadAAbsolute((ushort)(Tc.Entries + 1)); // entry[0].row
         builder.CompareAbsolute(Tc.Row);
         builder.BranchRelative(0xB0, rowRet); // BCS: entry[0].row >= Tc.Row
 
-        // Invariant: entry[X].row < Tc.Row and X < Tcs.ListEnd. Advance X by powers-of-two multiples of 3.
+        // Invariant: entry[X].row < Tc.Row and X < Tc.ListEnd. Advance X by powers-of-two multiples of 3.
         foreach (var stepEntries in WorldTileChanges.SearchSteps)
         {
             var skip = builder.CreateLabel($"nes_settile_lookup_step_{stepEntries}");
@@ -674,7 +527,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
             builder.TransferXToA();
             builder.ClearCarry();
             builder.AddImmediate(stepBytes);
-            builder.CompareAbsolute(Tcs.ListEnd);
+            builder.CompareAbsolute(Tc.ListEnd);
             builder.BranchRelative(0xB0, skip); // BCS: cand >= ListEnd
             builder.TransferAToY();
             builder.LoadAAbsoluteY((ushort)(Tc.Entries + 1)); // entry[cand].row
@@ -692,7 +545,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
 
         builder.Label(SetTileLookupLabel);
         builder.CallSubroutine(SetTileLookupRowLabel);
-        builder.CompareXAbsolute(Tcs.ListEnd);
+        builder.CompareXAbsolute(Tc.ListEnd);
         builder.BranchRelative(0xF0, none); // BEQ: every entry lies above Tc.Row
         builder.LoadAAbsoluteX((ushort)(Tc.Entries + 1));
         builder.CompareAbsolute(Tc.Row);
@@ -702,7 +555,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         builder.CompareAbsolute(Tc.Column);
         builder.BranchRelative(0xB0, at); // BCS: on or past Tc.Column
         EmitNextChange();
-        builder.CompareXAbsolute(Tcs.ListEnd);
+        builder.CompareXAbsolute(Tc.ListEnd);
         builder.BranchRelative(0xF0, none); // BEQ: the list's end
         builder.LoadAAbsoluteX((ushort)(Tc.Entries + 1));
         builder.CompareAbsolute(Tc.Row);
@@ -813,909 +666,6 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         builder.Return();
     }
 
-    // nes_settile_rows: Tcs.CornerYLow/High = the first world pixel row of a box, signed, Y = its height less one:
-    // carry set unless a changed cell may lie on its rows. Uses Col.Temp.
-    private void EmitSetTileRowsRoutine() =>
-        EmitSetTileAxisRangeRoutine(SetTileRowsLabel, Tcs.CornerYLow, Tcs.CornerYHigh, Tc.ChangeTopLow, Tc.ChangeTopHigh, Tc.ChangeBottomLow, Tc.ChangeBottomHigh);
-
-    // nes_settile_columns: Tcs.CornerXLow/High = the first world pixel column of a box, signed, Y = its width less one:
-    // carry set unless a changed cell may lie on its columns (#4285). Uses Col.Temp.
-    private void EmitSetTileColumnsRoutine() =>
-        EmitSetTileAxisRangeRoutine(SetTileColumnsLabel, Tcs.CornerXLow, Tcs.CornerXHigh, Tcs.ChangeLeftLow, Tcs.ChangeLeftHigh, Tcs.ChangeRightLow, Tcs.ChangeRightHigh);
-
-    // Tests whether [coord .. coord + Y] (signed word + byte) overlaps [min .. max]: carry set when disjoint, carry
-    // clear when they may overlap. Uses Col.Temp.
-    private void EmitSetTileAxisRangeRoutine(string label, ushort coordLow, ushort coordHigh, ushort minLow, ushort minHigh, ushort maxLow, ushort maxHigh)
-    {
-        var pastMin = builder.CreateLabel($"{label}_past_min");
-        var on = builder.CreateLabel($"{label}_on");
-        var none = builder.CreateLabel($"{label}_none");
-        builder.Label(label);
-        builder.StoreYAbsolute(Col.Temp);
-        builder.SetCarry();
-        builder.LoadAAbsolute(minLow);
-        builder.SubtractAbsolute(coordLow);
-        builder.TransferAToY();
-        builder.LoadAAbsolute(minHigh);
-        builder.SubtractAbsolute(coordHigh);
-        builder.BranchRelative(0x30, pastMin); // BMI: box starts past min
-        builder.BranchRelative(0xD0, none); // BNE: min is 256+ pixels past box start
-        builder.TransferYToA();
-        builder.CompareAbsolute(Col.Temp);
-        builder.BranchRelative(0xF0, on); // BEQ: at box end
-        builder.Return(); // carry set past end, clear before it
-        builder.Label(pastMin);
-        builder.SetCarry();
-        builder.LoadAAbsolute(maxLow);
-        builder.SubtractAbsolute(coordLow);
-        builder.LoadAAbsolute(maxHigh);
-        builder.SubtractAbsolute(coordHigh);
-        builder.ShiftLeftA(); // carry = sign: all changes end before box start
-        builder.Return();
-        builder.Label(on);
-        builder.ClearCarry();
-        builder.Return();
-        builder.Label(none);
-        builder.SetCarry();
-        builder.Return();
-    }
-
-    // nes_settile_columns_overlap: Tcs.CornerXLow/High and Tcs.EndXLow/High = a signed pixel range of arbitrary width
-    // (for Scene.TouchTiles): carry set when disjoint from [ChangeLeft .. ChangeRight], carry clear when they overlap.
-    private void EmitSetTileColumnsOverlapRoutine()
-    {
-        var none = builder.CreateLabel("nes_settile_col_ov_none");
-        var overlap = builder.CreateLabel("nes_settile_col_ov_yes");
-        builder.Label(SetTileColumnsOverlapLabel);
-        builder.LoadAAbsolute(Tcs.EndXHigh);
-        builder.BranchRelative(0x30, none); // BMI: box ends before pixel 0
-        builder.LoadAAbsolute(Tcs.EndXLow);
-        builder.CompareAbsolute(Tcs.ChangeLeftLow);
-        builder.LoadAAbsolute(Tcs.EndXHigh);
-        builder.SubtractAbsolute(Tcs.ChangeLeftHigh);
-        builder.BranchRelative(0x90, none); // BCC: EndX < ChangeLeft
-        builder.LoadAAbsolute(Tcs.CornerXHigh);
-        builder.BranchRelative(0x30, overlap); // BMI: CornerX < 0 and EndX >= ChangeLeft >= 0
-        builder.LoadAAbsolute(Tcs.ChangeRightLow);
-        builder.CompareAbsolute(Tcs.CornerXLow);
-        builder.LoadAAbsolute(Tcs.ChangeRightHigh);
-        builder.SubtractAbsolute(Tcs.CornerXHigh);
-        builder.BranchRelative(0x90, none); // BCC: ChangeRight < CornerX
-        builder.Label(overlap);
-        builder.ClearCarry();
-        builder.Return();
-        builder.Label(none);
-        builder.SetCarry();
-        builder.Return();
-    }
-
-    // nes_settile_box: Tcs.CornerXLow/High, Tcs.CornerYLow/High = box corner (or signed screen X for round camera box),
-    // Col.WidthLess1, Col.HeightLess1, Tcs.SplitMask, Tcs.SplitMode: carry set when no change lies under the box, else
-    // nes_settile_split's answer, carry clear. A camera box whose columns count round the scene's wraps into 1 or 2
-    // pieces over nes_settile_split (#4820).
-    private void EmitSetTileBoxRoutine()
-    {
-        var round = HasRoundCameraBox ? builder.CreateLabel("nes_settile_box_round") : null;
-        var unwrapped = hasMixedRoundCameraBox ? builder.CreateLabel("nes_settile_box_unwrapped") : null;
-        builder.Label(SetTileBoxLabel);
-        if (round is not null)
-        {
-            builder.BitAbsolute(Tcs.SplitMode);
-            builder.JumpIf(0x30, round); // BMI: wrap repeating-scene camera box into 1 or 2 pieces over settile_split
-            if (unwrapped is not null)
-            {
-                builder.Label(unwrapped);
-            }
-        }
-
-        EmitWordPlusByte(Tcs.CornerXLow, Tcs.CornerXHigh, Col.WidthLess1, Tcs.EndXLow, Tcs.EndXHigh);
-        EmitWordPlusByte(Tcs.CornerYLow, Tcs.CornerYHigh, Col.HeightLess1, Tcs.EndYLow, Tcs.EndYHigh);
-        EmitSetTileSplitRoutine();
-        if (round is not null)
-        {
-            EmitSetTileRoundSplit(round, unwrapped);
-        }
-    }
-
-    // nes_settile_split: Tc.CornerX/Y..Tc.EndX/Y, Tcs.SplitMask, Tcs.SplitMode: carry set when no change lies under the
-    // box, else the answer of its parts in authored-row bands over RowsRead.BoxEntry (#4285), carry clear.
-    private void EmitSetTileSplitRoutine()
-    {
-        var none = builder.CreateLabel("nes_settile_split_none");
-        var scan = builder.CreateLabel("nes_settile_split_scan");
-        var scanNext = builder.CreateLabel("nes_settile_split_scan_next");
-        var parts = builder.CreateLabel("nes_settile_parts");
-        builder.Label(SetTileSplitLabel);
-        EmitCellRange(Tcs.CornerYLow, Tcs.CornerYHigh, Tcs.EndYLow, Tcs.EndYHigh, 3 + ChangeShiftY, Tc.BoxTop, Tc.BoxBottom, none);
-        builder.LoadAAbsolute(Tc.BoxTop);
-        builder.StoreAAbsolute(Tc.Row);
-        builder.CallSubroutine(SetTileLookupRowLabel);
-        builder.CompareXAbsolute(Tcs.ListEnd);
-        builder.JumpIf(0xF0, none); // BEQ: every change lies above the box
-        builder.LoadAAbsolute(Tc.BoxBottom);
-        builder.CompareAbsoluteX((ushort)(Tc.Entries + 1));
-        builder.JumpIf(0x90, none); // BCC: first entry >= BoxTop is already below BoxBottom
-        builder.StoreXAbsolute(Tc.PartChange);
-        EmitCellRange(Tcs.CornerXLow, Tcs.CornerXHigh, Tcs.EndXLow, Tcs.EndXHigh, 3 + ChangeShiftX, Tc.BoxLeft, Tc.BoxRight, none);
-        builder.LoadXAbsolute(Tc.PartChange);
-
-        builder.Label(scan);
-        builder.LoadAAbsolute(Tc.BoxBottom);
-        builder.CompareAbsoluteX((ushort)(Tc.Entries + 1));
-        builder.BranchRelative(0x90, none); // BCC: below the box
-        builder.LoadAAbsoluteX(Tc.Entries);
-        builder.CompareAbsolute(Tc.BoxLeft);
-        builder.BranchRelative(0x90, scanNext); // BCC: left of the box
-        builder.LoadAAbsolute(Tc.BoxRight);
-        builder.CompareAbsoluteX(Tc.Entries);
-        builder.BranchRelative(0xB0, parts); // BCS: under the box
-        builder.Label(scanNext);
-        EmitNextChange();
-        builder.CompareXAbsolute(Tcs.ListEnd);
-        builder.BranchRelative(0xD0, scan); // BNE
-        builder.Label(none);
-        builder.SetCarry();
-        builder.Return();
-
-        EmitSetTilePartsRoutine(parts);
-    }
-
-    // The parts of a box over changed cells on the NES (#4285), with X at the first change under the box: goes in
-    // bands, one an authored row, cutting each band at its changed cells into runs answered by RowsRead.BoxEntry and
-    // changed cells answered by nes_settile_flags. All state lives in Tc.* outside Col.* and Wp.* so RowsRead.BoxEntry
-    // never clobbers it.
-    private void EmitSetTilePartsRoutine(string parts)
-    {
-        var bandHeight = (8 << ChangeShiftY) - 1;
-        var cellWidth = 8 << ChangeShiftX;
-        if (bandHeight > 0xFF)
-        {
-            throw new InternalCompilerError("A box's split takes an authored cell of at most 256 pixel rows.");
-        }
-
-        var (boxEntry, box) = Collision.FlagRowsBoxTarget;
-        var xKept = builder.CreateLabel("nes_settile_parts_x_kept");
-        var yKept = builder.CreateLabel("nes_settile_parts_y_kept");
-        var band = builder.CreateLabel("nes_settile_parts_band");
-        var endKept = builder.CreateLabel("nes_settile_parts_end_kept");
-        var changes = builder.CreateLabel("nes_settile_parts_changes");
-        var cell = builder.CreateLabel("nes_settile_parts_cell");
-        var decOk = builder.CreateLabel("nes_settile_parts_dec_ok");
-        var changed = builder.CreateLabel("nes_settile_parts_changed");
-        var changedFromList = builder.CreateLabel("nes_settile_parts_changed_list");
-        var notAtRight = builder.CreateLabel("nes_settile_parts_not_right");
-        var restFromCellLeft = builder.CreateLabel("nes_settile_parts_rest_cell");
-        var next = builder.CreateLabel("nes_settile_parts_next");
-        var hit = builder.CreateLabel("nes_settile_parts_hit");
-        var notAny = builder.CreateLabel("nes_settile_parts_not_any");
-        var fill = builder.CreateLabel("nes_settile_parts_fill");
-        var fillBit = builder.CreateLabel("nes_settile_parts_bit");
-        var fillShift = builder.CreateLabel("nes_settile_parts_shift");
-        var fillShifted = builder.CreateLabel("nes_settile_parts_shifted");
-        var rest = builder.CreateLabel("nes_settile_parts_rest");
-        var restAfterSave = builder.CreateLabel("nes_settile_parts_rest_after");
-        var nextBand = builder.CreateLabel("nes_settile_parts_next_band");
-        var nextBandCont = builder.CreateLabel("nes_settile_parts_next_band_cont");
-        var sameBandHigh = builder.CreateLabel("nes_settile_parts_same_band_hi");
-        var bandRowReady = builder.CreateLabel("nes_settile_parts_band_row_ready");
-        var bandsDone = builder.CreateLabel("nes_settile_parts_bands_done");
-        var notAnyMiss = builder.CreateLabel("nes_settile_parts_not_any_miss");
-        var rowsDone = builder.CreateLabel("nes_settile_parts_rows_done");
-        var world = builder.CreateLabel("nes_settile_parts_world");
-        var startRow = builder.CreateLabel("nes_settile_parts_start_row");
-        var wide = builder.CreateLabel("nes_settile_parts_wide");
-        var wideHit = builder.CreateLabel("nes_settile_parts_wide_hit");
-
-        builder.Label(parts);
-        builder.StoreXAbsolute(Tc.PartChange);
-        builder.LoadAAbsolute(Tcs.CornerXHigh);
-        builder.BranchRelative(0x10, xKept); // BPL: CornerX >= 0
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(Tcs.CornerXLow);
-        builder.StoreAAbsolute(Tcs.CornerXHigh);
-        builder.Label(xKept);
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(Tcs.Found);
-        builder.LoadAAbsolute(Tcs.CornerYHigh);
-        builder.BranchRelative(0x10, yKept); // BPL: CornerY >= 0
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(Tcs.BandTopLow);
-        builder.StoreAAbsolute(Tcs.BandTopHigh);
-        builder.JumpAbsolute(startRow);
-        builder.Label(yKept);
-        builder.StoreAAbsolute(Tcs.BandTopHigh);
-        builder.LoadAAbsolute(Tcs.CornerYLow);
-        builder.StoreAAbsolute(Tcs.BandTopLow);
-        builder.Label(startRow);
-        builder.LoadAAbsolute(Tc.BoxTop);
-        builder.StoreAAbsolute(Tc.Row);
-
-        // A band: BandEnd = min(BandTop | bandHeight, EndY), PartX = CornerX.
-        builder.Label(band);
-        builder.LoadAAbsolute(Tcs.BandTopLow);
-        builder.OrImmediate(bandHeight);
-        builder.StoreAAbsolute(Tcs.BandEndLow);
-        builder.LoadAAbsolute(Tcs.BandTopHigh);
-        builder.StoreAAbsolute(Tcs.BandEndHigh);
-        EmitCompareWord(Tcs.EndYLow, Tcs.EndYHigh, Tcs.BandEndLow, Tcs.BandEndHigh);
-        builder.BranchRelative(0xB0, endKept); // BCS: EndY >= BandEnd
-        EmitCopyWord(Tcs.EndYLow, Tcs.EndYHigh, Tcs.BandEndLow, Tcs.BandEndHigh);
-        builder.Label(endKept);
-        EmitCopyWord(Tcs.CornerXLow, Tcs.CornerXHigh, Tcs.PartXLow, Tcs.PartXHigh);
-        builder.LoadXAbsolute(Tc.PartChange);
-
-        // Scan changes until Tc.Row.
-        builder.Label(changes);
-        builder.CompareXAbsolute(Tcs.ListEnd);
-        builder.JumpIf(0xF0, rest); // BEQ: list end
-        builder.LoadAAbsoluteX((ushort)(Tc.Entries + 1));
-        builder.CompareAbsolute(Tc.Row);
-        builder.BranchRelative(0xF0, cell); // BEQ: on this band's row
-        builder.JumpIf(0xB0, rest); // BCS: past this band's row
-        EmitNextChange();
-        builder.BranchRelative(0xD0, changes); // BNE: always (X <= 96)
-
-        // A change on this band's row.
-        builder.Label(cell);
-        builder.LoadAAbsoluteX(Tc.Entries);
-        builder.CompareAbsolute(Tc.BoxLeft);
-        builder.JumpIf(0x90, next); // BCC: left of box
-        builder.LoadAAbsolute(Tc.BoxRight);
-        builder.CompareAbsoluteX(Tc.Entries);
-        builder.JumpIf(0x90, rest); // BCC: right of box
-        builder.StoreXAbsolute(Tc.PartChange);
-
-        // CellLeft = entry.col << (3 + ChangeShiftX).
-        builder.LoadAAbsoluteX(Tc.Entries);
-        EmitByteShiftedLeftToWord(3 + ChangeShiftX, Tcs.CellLeftLow, Tcs.CellLeftHigh);
-
-        // If PartX < CellLeft, query the unchanged run [PartX .. CellLeft - 1].
-        EmitCompareWord(Tcs.PartXLow, Tcs.PartXHigh, Tcs.CellLeftLow, Tcs.CellLeftHigh);
-        builder.BranchRelative(0xB0, changed); // BCS: PartX >= CellLeft
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        builder.BranchRelative(0xD0, decOk); // BNE
-        builder.DecrementAbsolute(Tcs.CellLeftHigh);
-        builder.Label(decOk);
-        builder.DecrementAbsolute(Tcs.CellLeftLow);
-        builder.CallSubroutine(world);
-        builder.JumpIf(0xB0, hit); // BCS: world hit
-        builder.IncrementAbsolute(Tcs.CellLeftLow);
-        builder.BranchRelative(0xD0, changed); // BNE
-        builder.IncrementAbsolute(Tcs.CellLeftHigh);
-
-        // Changed cell: check Flags[tile] & SplitMask; fast-path adjacent changed cells on the same band.
-        builder.Label(changed);
-        builder.LoadXAbsolute(Tc.PartChange);
-        builder.Label(changedFromList);
-        builder.LoadAAbsoluteX(Tc.Entries); // prevCol
-        builder.TransferAToY();
-        builder.LoadAAbsoluteX((ushort)(Tc.Entries + 2)); // tile
-        EmitNextChange();
-        builder.StoreXAbsolute(Tc.PartChange);
-        builder.TransferAToX();
-        builder.LdaAbsoluteX(SetTileFlagsLabel);
-        builder.And(Tcs.SplitMask);
-        builder.JumpIf(0xD0, hit); // BNE: changed cell matches mask
-
-        // Fast check: prevCol (Y) == BoxRight (< 255) ends this band immediately.
-        builder.CompareYAbsolute(Tc.BoxRight);
-        builder.BranchRelative(0xD0, notAtRight); // BNE: prevCol < BoxRight
-        builder.CompareYImmediate(0xFF);
-        builder.JumpIf(0xD0, nextBand); // BNE: BoxRight < 255 -> exact end of band
-        EmitAdvanceCell();
-        EmitCompareWord(Tcs.EndXLow, Tcs.EndXHigh, Tcs.CellLeftLow, Tcs.CellLeftHigh);
-        builder.JumpIf(0x90, nextBand); // BCC: past EndX
-        builder.JumpAbsolute(restFromCellLeft);
-
-        builder.Label(notAtRight);
-        EmitAdvanceCell();
-        builder.LoadXAbsolute(Tc.PartChange);
-        builder.CompareXAbsolute(Tcs.ListEnd);
-        builder.BranchRelative(0xF0, restFromCellLeft); // BEQ: list end
-        builder.LoadAAbsoluteX((ushort)(Tc.Entries + 1));
-        builder.CompareAbsolute(Tc.Row);
-        builder.BranchRelative(0xD0, restFromCellLeft); // BNE: later row
-        builder.IncrementY(); // prevCol + 1
-        builder.TransferYToA();
-        builder.CompareAbsoluteX(Tc.Entries);
-        builder.JumpIf(0xF0, changedFromList); // BEQ: adjacent changed cell!
-        EmitCopyWord(Tcs.CellLeftLow, Tcs.CellLeftHigh, Tcs.PartXLow, Tcs.PartXHigh);
-        builder.JumpAbsolute(cell);
-
-        builder.Label(restFromCellLeft);
-        EmitCopyWord(Tcs.CellLeftLow, Tcs.CellLeftHigh, Tcs.PartXLow, Tcs.PartXHigh);
-        builder.JumpAbsolute(restAfterSave);
-
-        builder.Label(next);
-        EmitNextChange();
-        builder.JumpAbsolute(changes);
-
-        // Hit in the current band.
-        builder.Label(hit);
-        builder.LoadAAbsolute(Tcs.SplitMode);
-        builder.BranchRelative(0xD0, notAny); // BNE
-        builder.LoadAImmediate(1);
-        EmitSplitAnswer();
-        builder.Label(notAny);
-        builder.CompareImmediate(BoxHitTopMode);
-        builder.BranchRelative(0xD0, fill); // BNE: BoxRowsMode
-        builder.LoadXAbsolute(Tcs.BandTopHigh);
-        builder.LoadAAbsolute(Tcs.BandTopLow);
-        builder.AndImmediate(0xF8);
-        EmitSplitAnswer();
-
-        // BoxRowsMode: mark the band's 8x8 rows relative to CornerYLow into Found, then advance to nextBand.
-        builder.Label(fill);
-        EmitDifference(Tcs.BandEndLow, Tcs.BandTopLow);
-        builder.ClearCarry();
-        builder.AddImmediate(1);
-        builder.ShiftRightA();
-        builder.ShiftRightA();
-        builder.ShiftRightA();
-        builder.TransferAToX(); // rows in band, 1..8
-        builder.LoadAImmediate(0);
-        builder.Label(fillBit);
-        builder.SetCarry();
-        builder.RotateLeftA();
-        builder.DecrementX();
-        builder.BranchRelative(0xD0, fillBit); // BNE
-        builder.TransferAToY(); // Y = band bits
-        EmitDifference(Tcs.BandTopLow, Tcs.CornerYLow);
-        builder.ShiftRightA();
-        builder.ShiftRightA();
-        builder.ShiftRightA();
-        builder.TransferAToX(); // shift offset, 0..7
-        builder.TransferYToA();
-        builder.Label(fillShift);
-        builder.CompareXImmediate(0);
-        builder.BranchRelative(0xF0, fillShifted); // BEQ
-        builder.ShiftLeftA();
-        builder.DecrementX();
-        builder.BranchRelative(0xD0, fillShift); // BNE
-        builder.Label(fillShifted);
-        builder.OrAbsolute(Tcs.Found);
-        builder.StoreAAbsolute(Tcs.Found);
-        builder.JumpAbsolute(nextBand);
-
-        // Trailing run [PartX .. EndX] of the current band.
-        builder.Label(rest);
-        builder.StoreXAbsolute(Tc.PartChange);
-        builder.Label(restAfterSave);
-        EmitCompareWord(Tcs.EndXLow, Tcs.EndXHigh, Tcs.PartXLow, Tcs.PartXHigh);
-        builder.BranchRelative(0x90, nextBand); // BCC: none left
-        EmitCopyWord(Tcs.EndXLow, Tcs.EndXHigh, Tcs.CellLeftLow, Tcs.CellLeftHigh);
-        builder.CallSubroutine(world);
-        builder.JumpIf(0xB0, hit); // BCS: world hit
-
-        // Next band, with fast exit when Row == BoxBottom < 255.
-        builder.Label(nextBand);
-        builder.LoadAAbsolute(Tc.Row);
-        builder.CompareAbsolute(Tc.BoxBottom);
-        builder.BranchRelative(0xD0, nextBandCont); // BNE
-        builder.CompareImmediate(0xFF);
-        builder.BranchRelative(0xD0, bandsDone); // BNE: BoxBottom < 255 -> done
-        builder.Label(nextBandCont);
-        EmitCopyWord(Tcs.BandEndLow, Tcs.BandEndHigh, Tcs.BandTopLow, Tcs.BandTopHigh);
-        builder.IncrementAbsolute(Tcs.BandTopLow);
-        builder.BranchRelative(0xD0, sameBandHigh); // BNE
-        builder.IncrementAbsolute(Tcs.BandTopHigh);
-        builder.Label(sameBandHigh);
-        EmitCompareWord(Tcs.EndYLow, Tcs.EndYHigh, Tcs.BandTopLow, Tcs.BandTopHigh);
-        builder.BranchRelative(0x90, bandsDone); // BCC: past EndY
-        builder.IncrementAbsolute(Tc.Row);
-        builder.BranchRelative(0xD0, bandRowReady); // BNE: still <= 255
-        builder.LoadAAbsolute(Tcs.ListEnd);
-        builder.StoreAAbsolute(Tc.PartChange); // past row 255: no change lies here
-        builder.Label(bandRowReady);
-        builder.JumpAbsolute(band);
-
-        // No band matched (or all bands processed for BoxRowsMode).
-        builder.Label(bandsDone);
-        builder.LoadAAbsolute(Tcs.SplitMode);
-        builder.BranchRelative(0xD0, notAnyMiss); // BNE
-        EmitSplitAnswer(); // A = 0
-        builder.Label(notAnyMiss);
-        builder.CompareImmediate(BoxHitTopMode);
-        builder.BranchRelative(0xD0, rowsDone); // BNE
-        builder.LoadAImmediate(0xFF);
-        builder.TransferAToX();
-        EmitSplitAnswer();
-        builder.Label(rowsDone);
-        builder.LoadXAbsolute(Tcs.Found);
-        builder.LoadAImmediate(0); // conservative first column 0
-        EmitSplitAnswer();
-
-        // Part routine: queries [PartX .. CellLeft] x [BandTop .. BandEnd] through RowsRead.BoxEntry, 256 px at a time.
-        // Returns carry set on hit.
-        builder.Label(world);
-        EmitDifference(Tcs.CellLeftLow, Tcs.PartXLow);
-        builder.StoreAAbsolute(box.Columns);
-        builder.LoadAAbsolute(Tcs.CellLeftHigh);
-        builder.SubtractAbsolute(Tcs.PartXHigh);
-        builder.BranchRelative(0xD0, wide); // BNE: wider than 256 pixels
-        EmitBandBox();
-        builder.LoadAAbsolute(Tcs.SplitMask);
-        builder.JumpAbsolute(boxEntry);
-
-        builder.Label(wide);
-        EmitBandBox();
-        builder.LoadAImmediate(0xFF);
-        builder.StoreAAbsolute(box.Columns);
-        builder.LoadAAbsolute(Tcs.SplitMask);
-        builder.CallSubroutine(boxEntry);
-        builder.BranchRelative(0xB0, wideHit); // BCS
-        builder.IncrementAbsolute(Tcs.PartXHigh);
-        builder.JumpAbsolute(world);
-        builder.Label(wideHit);
-        builder.Return();
-
-        void EmitAdvanceCell()
-        {
-            builder.LoadAAbsolute(Tcs.CellLeftLow);
-            builder.ClearCarry();
-            builder.AddImmediate(cellWidth & 0xFF);
-            builder.StoreAAbsolute(Tcs.CellLeftLow);
-            builder.LoadAAbsolute(Tcs.CellLeftHigh);
-            builder.AddImmediate(cellWidth >> 8);
-            builder.StoreAAbsolute(Tcs.CellLeftHigh);
-        }
-
-        void EmitBandBox()
-        {
-            EmitCopyWord(Tcs.PartXLow, Tcs.PartXHigh, box.ColumnLow, box.ColumnHigh);
-            EmitCopyWord(Tcs.BandTopLow, Tcs.BandTopHigh, box.RowLow, box.RowHigh);
-            EmitDifference(Tcs.BandEndLow, Tcs.BandTopLow);
-            builder.StoreAAbsolute(box.Rows);
-        }
-    }
-
-    private void EmitCopyWord(ushort low, ushort high, ushort toLow, ushort toHigh)
-    {
-        builder.LoadAAbsolute(low);
-        builder.StoreAAbsolute(toLow);
-        builder.LoadAAbsolute(high);
-        builder.StoreAAbsolute(toHigh);
-    }
-
-    // Carry set when the first unsigned word is at least the second.
-    private void EmitCompareWord(ushort low, ushort high, ushort otherLow, ushort otherHigh)
-    {
-        builder.LoadAAbsolute(low);
-        builder.CompareAbsolute(otherLow);
-        builder.LoadAAbsolute(high);
-        builder.SubtractAbsolute(otherHigh);
-    }
-
-    private void EmitDifference(ushort end, ushort start)
-    {
-        builder.LoadAAbsolute(end);
-        builder.SetCarry();
-        builder.SubtractAbsolute(start);
-    }
-
-    private void EmitSplitAnswer()
-    {
-        builder.ClearCarry();
-        builder.Return();
-    }
-
-    // Unified changed-cell split for a repeating-scene camera box (#4820): maps signed screen X once through the shared
-    // camera column step (falling back to unwrapped nes_settile_split when a mixed program's active scene shows once).
-    // If the wrapped span fits within [0, P - 1] (or covers the whole scene width P), answers through a single
-    // nes_settile_split call. If it crosses the wrap seam, splits into two contiguous unwrapped boxes
-    // Piece 1 = [xStart .. P - 1] and Piece 2 = [0 .. wrapEnd], answering changed pieces via nes_settile_split and
-    // unchanged pieces via boxEntry (or returning carry set when neither piece holds a change).
-    private void EmitSetTileRoundSplit(string round, string? unwrapped)
-    {
-        var (boxEntry, box) = Collision.FlagRowsBoxTarget;
-        var twoPieces = builder.CreateLabel("nes_settile_round_two");
-        var endYNonNeg = builder.CreateLabel("nes_settile_round_endy_ok");
-        var yReady = builder.CreateLabel("nes_settile_round_y_ready");
-        var p1NoChange = builder.CreateLabel("nes_settile_round_p1_none");
-        var p2TopWorld = builder.CreateLabel("nes_settile_round_p2_top_world");
-        var p2TopCheck = builder.CreateLabel("nes_settile_round_p2_top_check");
-        var p2HadChange = builder.CreateLabel("nes_settile_round_p2_change");
-        var returnSavedHit = builder.CreateLabel("nes_settile_round_ret_saved");
-        var returnCellLeft = builder.CreateLabel("nes_settile_round_ret_cellleft");
-        var evalWorldHitTop = builder.CreateLabel("nes_settile_round_world_top");
-        var evalWorldAny = builder.CreateLabel("nes_settile_round_world_any");
-        var callWorldBoxPiece = builder.CreateLabel("nes_settile_round_world_box");
-
-        builder.Label(round);
-        builder.LoadAAbsolute(Tcs.SplitMode);
-        builder.AndImmediate(~BoxRoundMode & 0xFF);
-        builder.StoreAAbsolute(Tcs.SplitMode);
-
-        // Save sub-pixel ((Camera.X & 7) + CornerXLow) & 7 on the stack, then map signed screen X once.
-        builder.LoadAZeroPage(CameraRam.X);
-        builder.AndImmediate(0x07);
-        builder.ClearCarry();
-        builder.AddAbsolute(Tcs.CornerXLow);
-        builder.AndImmediate(0x07);
-        builder.PushA();
-
-        EmitCopyWord(Tcs.CornerXLow, Tcs.CornerXHigh, Collision.CellQuery.HardwareXLow, Collision.CellQuery.HardwareXHigh);
-        Collision.EmitCallScrollWordColumn(Context);
-
-        // Reconstruct CornerX = (HardwareX << 3) | subPixel in Tcs.CornerXLow/High.
-        builder.LoadAAbsolute(Collision.CellQuery.HardwareXHigh);
-        builder.StoreAAbsolute(Tcs.CornerXHigh);
-        builder.LoadAAbsolute(Collision.CellQuery.HardwareXLow);
-        for (var shift = 0; shift < 3; shift++)
-        {
-            builder.ShiftLeftA();
-            builder.RotateLeftAbsolute(Tcs.CornerXHigh);
-        }
-
-        builder.StoreAAbsolute(Tcs.CornerXLow);
-        builder.PullA();
-        builder.OrAbsolute(Tcs.CornerXLow);
-        builder.StoreAAbsolute(Tcs.CornerXLow);
-
-        if (unwrapped is not null)
-        {
-            camera.EmitJumpIfActiveSceneShowsOnce(unwrapped);
-        }
-
-        // Compute P = activeWidth * 8 into Col.Temp (low) / Col.Temp2 (high).
-        var mapWidth = camera.ConfiguredCamera().MapWidth;
-        camera.EmitWidthOperand(mapWidth, high: true, builder.LoadAImmediate, builder.LoadAAbsolute);
-        builder.StoreAAbsolute(Col.Temp2);
-        camera.EmitWidthOperand(mapWidth, high: false, builder.LoadAImmediate, builder.LoadAAbsolute);
-        for (var shift = 0; shift < 3; shift++)
-        {
-            builder.ShiftLeftA();
-            builder.RotateLeftAbsolute(Col.Temp2);
-        }
-
-        builder.StoreAAbsolute(Col.Temp);
-
-        EmitWordPlusByte(Tcs.CornerXLow, Tcs.CornerXHigh, Col.WidthLess1, Tcs.EndXLow, Tcs.EndXHigh);
-        EmitWordPlusByte(Tcs.CornerYLow, Tcs.CornerYHigh, Col.HeightLess1, Tcs.EndYLow, Tcs.EndYHigh);
-
-        // Compare EndX against P: Y = low(EndX - P). RS1602 + RS1700 guarantee boxWidth <= P, so when EndX >= P the
-        // wrapped tail always ends strictly before CornerX (two disjoint pieces).
-        builder.LoadAAbsolute(Tcs.EndXLow);
-        builder.SetCarry();
-        builder.SubtractAbsolute(Col.Temp);
-        builder.TransferAToY();
-        builder.LoadAAbsolute(Tcs.EndXHigh);
-        builder.SubtractAbsolute(Col.Temp2);
-        builder.JumpIf(0xB0, twoPieces); // BCS: EndX >= P -> two disjoint pieces
-        builder.JumpAbsolute(SetTileSplitLabel);
-
-        // Two disjoint pieces: Piece 1 = [xStart .. P - 1], Piece 2 = [0 .. wrapEnd].
-        builder.Label(twoPieces);
-        builder.LoadAAbsolute(Tcs.EndYHigh);
-        builder.BranchRelative(0x10, endYNonNeg); // BPL: EndY >= 0
-        builder.SetCarry(); // box completely above row 0: let world query return no-hit
-        builder.Return();
-        builder.Label(endYNonNeg);
-        builder.LoadAAbsolute(Tcs.CornerYHigh);
-        builder.BranchRelative(0x10, yReady); // BPL: CornerY >= 0
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(Tcs.CornerYLow);
-        builder.StoreAAbsolute(Tcs.CornerYHigh);
-        builder.Label(yReady);
-
-        // Set EndX = P - 1 and push [width1Less1, xStartHigh, xStartLow, wrapEnd] on the stack (4 bytes).
-        builder.LoadAAbsolute(Col.Temp);
-        builder.SetCarry();
-        builder.SubtractImmediate(1);
-        builder.StoreAAbsolute(Tcs.EndXLow);
-        builder.LoadAAbsolute(Col.Temp2);
-        builder.SubtractImmediate(0);
-        builder.StoreAAbsolute(Tcs.EndXHigh);
-
-        EmitDifference(Tcs.EndXLow, Tcs.CornerXLow);
-        builder.PushA(); // width1Less1
-        builder.LoadAAbsolute(Tcs.CornerXHigh);
-        builder.PushA(); // xStartHigh
-        builder.LoadAAbsolute(Tcs.CornerXLow);
-        builder.PushA(); // xStartLow
-        builder.TransferYToA();
-        builder.PushA(); // wrapEnd
-
-        // Piece 1: [xStart .. P - 1].
-        builder.CallSubroutine(SetTileSplitLabel);
-        builder.JumpIf(0xB0, p1NoChange); // BCS: Piece 1 had no change
-
-        // Case A: Piece 1 had a change under it; answer is in (X, A).
-        builder.StoreAAbsolute(Tcs.CellLeftLow);
-        builder.StoreXAbsolute(Tcs.CellLeftHigh);
-        EmitSecondPiece();
-        builder.PullA(); // discard xStartLow
-        builder.PullA(); // discard xStartHigh
-        builder.PullA(); // discard width1Less1
-
-        EmitChangedPiece(first: true);
-        builder.CallSubroutine(SetTileSplitLabel); // Piece 2: [0 .. wrapEnd]
-        builder.JumpIf(0xB0, p2TopWorld); // BCS: Piece 2 unchanged -> query world box
-        // Piece 2 answered hit2 in (X, A); if hit2 == 0xFFFF keep hit1, else return hit2.
-        builder.Label(p2TopCheck);
-        builder.PushA();
-        builder.TransferXToA();
-        builder.BranchRelative(0x30, returnSavedHit); // BMI: hit2 == 0xFFFF -> keep saved hit1
-        builder.PullA(); // hit2Low
-        builder.TransferAToY();
-        builder.PullA(); // discard hit1Low
-        builder.PullA(); // discard hit1High
-        builder.TransferYToA();
-        EmitSplitAnswer();
-        builder.Label(returnSavedHit);
-        builder.PullA(); // discard hit2Low
-        EmitSavedHit();
-
-        builder.Label(p2TopWorld);
-        builder.JumpAbsolute(evalWorldHitTop);
-
-        // Case B: Piece 1 had no change under it; stack holds [width1Less1, xStartHigh, xStartLow, wrapEnd].
-        builder.Label(p1NoChange);
-        EmitSecondPiece();
-        builder.CallSubroutine(SetTileSplitLabel); // Piece 2: [0 .. wrapEnd]
-        builder.BranchRelative(0x90, p2HadChange); // BCC: Piece 2 had a change
-        builder.PullA(); // discard xStartLow
-        builder.PullA(); // discard xStartHigh
-        builder.PullA(); // discard width1Less1
-        builder.SetCarry(); // neither piece had any change: let world query answer
-        builder.Return();
-
-        // Piece 2 had a change (answer in (X, A)); restore Piece 1 into CornerX/EndX for world box fallback.
-        builder.Label(p2HadChange);
-        builder.StoreAAbsolute(Tcs.CellLeftLow);
-        builder.StoreXAbsolute(Tcs.CellLeftHigh);
-        builder.PullA(); // xStartLow
-        builder.StoreAAbsolute(Tcs.CornerXLow);
-        builder.PullA(); // xStartHigh
-        builder.StoreAAbsolute(Tcs.CornerXHigh);
-        builder.PullA(); // width1Less1
-        builder.ClearCarry();
-        builder.AddAbsolute(Tcs.CornerXLow);
-        builder.StoreAAbsolute(Tcs.EndXLow);
-
-        EmitChangedPiece(first: false);
-
-        // Shared world-box HitTop fallback: stack holds [savedHitHigh, savedHitLow]; Piece in CornerX/EndX x CornerY/EndY.
-        builder.Label(evalWorldHitTop);
-        builder.CallSubroutine(callWorldBoxPiece);
-        var worldHit = builder.CreateLabel("nes_settile_round_world_hit");
-        builder.BranchRelative(0xB0, worldHit); // BCS: world box hit strictly above savedHit
-        EmitSavedHit();
-        builder.Label(worldHit);
-        builder.PullA(); // discard savedHitLow
-        builder.PullA(); // discard savedHitHigh
-        builder.LoadAImmediate(0);
-        builder.StoreAZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
-        builder.LoadAAbsolute(box.RowLow);
-        for (var shift = 0; shift < SdkAabbWorldTiles.Shift; shift++)
-        {
-            builder.ShiftLeftA();
-            builder.RotateLeftZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
-        }
-
-        builder.LoadXZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
-        EmitSplitAnswer();
-
-        builder.Label(returnCellLeft);
-        builder.LoadXAbsolute(Tcs.CellLeftHigh);
-        builder.LoadAAbsolute(Tcs.CellLeftLow);
-        EmitSplitAnswer();
-
-        // Helper: queries [CornerX .. EndX] (width <= 255) x [CornerY .. EndY] (height <= 255) via boxEntry.
-        builder.Label(callWorldBoxPiece);
-        EmitCopyWord(Tcs.CornerXLow, Tcs.CornerXHigh, box.ColumnLow, box.ColumnHigh);
-        EmitCopyWord(Tcs.CornerYLow, Tcs.CornerYHigh, box.RowLow, box.RowHigh);
-        EmitDifference(Tcs.EndXLow, Tcs.CornerXLow);
-        builder.StoreAAbsolute(box.Columns);
-        EmitDifference(Tcs.EndYLow, Tcs.CornerYLow);
-        builder.StoreAAbsolute(box.Rows);
-        builder.LoadAAbsolute(Tcs.SplitMask);
-        builder.JumpAbsolute(boxEntry);
-
-        void EmitSecondPiece()
-        {
-            builder.PullA(); // wrapEnd
-            builder.StoreAAbsolute(Tcs.EndXLow);
-            builder.LoadAImmediate(0);
-            builder.StoreAAbsolute(Tcs.EndXHigh);
-            builder.StoreAAbsolute(Tcs.CornerXLow);
-            builder.StoreAAbsolute(Tcs.CornerXHigh);
-        }
-
-        // CellLeft holds one answer. A positive Any or a top-row hit wins immediately.
-        // Otherwise test the other piece, capping it above the saved hit if there was one.
-        void EmitChangedPiece(bool first)
-        {
-            var prefix = first ? "nes_settile_round_p1_" : "nes_settile_round_p2_";
-            var hitTop = builder.CreateLabel(prefix + "top");
-            var anyMiss = builder.CreateLabel(prefix + "any_miss");
-            var notFirstRow = builder.CreateLabel(prefix + "top_not_first");
-            var uncapped = builder.CreateLabel(prefix + "top_uncapped");
-            Action<byte, string> branch = first ? builder.JumpIf : builder.BranchRelative;
-
-            builder.LoadAAbsolute(Tcs.SplitMode);
-            branch(0xD0, hitTop); // BNE: BoxHitTopMode
-            builder.LoadAAbsolute(Tcs.CellLeftLow);
-            builder.BranchRelative(0xF0, anyMiss); // BEQ
-            builder.LoadAImmediate(1);
-            EmitSplitAnswer();
-            builder.Label(anyMiss);
-            if (first)
-            {
-                builder.CallSubroutine(SetTileSplitLabel); // Piece 2: [0 .. wrapEnd]
-                builder.JumpIf(0xB0, evalWorldAny); // BCS: Piece 2 unchanged -> query world box
-                builder.Return(); // carry clear, A = 0 or 1
-            }
-            else
-            {
-                builder.Label(evalWorldAny);
-                builder.CallSubroutine(callWorldBoxPiece);
-                builder.LoadAImmediate(0);
-                builder.RotateLeftA(); // carry -> 0 or 1
-                EmitSplitAnswer();
-            }
-
-            builder.Label(hitTop);
-            builder.LoadAAbsolute(Tcs.CornerYLow);
-            builder.AndImmediate(0xF8);
-            builder.CompareAbsolute(Tcs.CellLeftLow);
-            builder.BranchRelative(0xD0, notFirstRow); // BNE
-            builder.LoadAAbsolute(Tcs.CornerYHigh);
-            builder.CompareAbsolute(Tcs.CellLeftHigh);
-            branch(0xF0, returnCellLeft); // BEQ: hit on box's top row -> cannot be beaten
-            builder.Label(notFirstRow);
-            builder.LoadAAbsolute(Tcs.CellLeftHigh);
-            builder.BranchRelative(0x30, uncapped); // BMI: hit == 0xFFFF (miss)
-            builder.LoadAAbsolute(Tcs.CellLeftLow);
-            builder.SetCarry();
-            builder.SubtractImmediate(1);
-            builder.StoreAAbsolute(Tcs.EndYLow);
-            builder.LoadAAbsolute(Tcs.CellLeftHigh);
-            builder.SubtractImmediate(0);
-            builder.StoreAAbsolute(Tcs.EndYHigh);
-            builder.Label(uncapped);
-            builder.LoadAAbsolute(Tcs.CellLeftHigh);
-            builder.PushA();
-            builder.LoadAAbsolute(Tcs.CellLeftLow);
-            builder.PushA();
-        }
-
-        void EmitSavedHit()
-        {
-            builder.PullA(); // savedHitLow
-            builder.TransferAToY();
-            builder.PullA(); // savedHitHigh
-            builder.TransferAToX();
-            builder.TransferYToA();
-            EmitSplitAnswer();
-        }
-    }
-
-    // sumLow/High = wordLow/High + byteAtOffset.
-    private void EmitWordPlusByte(ushort wordLow, ushort wordHigh, ushort offset, ushort sumLow, ushort sumHigh)
-    {
-        builder.LoadAAbsolute(wordLow);
-        builder.ClearCarry();
-        builder.AddAbsolute(offset);
-        builder.StoreAAbsolute(sumLow);
-        builder.LoadAAbsolute(wordHigh);
-        builder.AddImmediate(0);
-        builder.StoreAAbsolute(sumHigh);
-    }
-
-    // A = byte value: low/high = A << shift (unsigned 16-bit). Fast nibble split when shift == 4.
-    private void EmitByteShiftedLeftToWord(int shift, ushort low, ushort high)
-    {
-        if (shift == 4)
-        {
-            builder.TransferAToX();
-            builder.ShiftLeftA();
-            builder.ShiftLeftA();
-            builder.ShiftLeftA();
-            builder.ShiftLeftA();
-            builder.StoreAAbsolute(low);
-            builder.TransferXToA();
-            builder.ShiftRightA();
-            builder.ShiftRightA();
-            builder.ShiftRightA();
-            builder.ShiftRightA();
-            builder.StoreAAbsolute(high);
-            return;
-        }
-
-        builder.StoreAAbsolute(low);
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(high);
-        builder.LoadAAbsolute(low);
-        for (var step = 0; step < shift; step++)
-        {
-            builder.ShiftLeftA();
-            builder.RotateLeftAbsolute(high);
-        }
-
-        builder.StoreAAbsolute(low);
-    }
-
-    // startLow/High = the first and endLow/High = the last position a box covers on one axis, signed words: first and
-    // last = the authored cells they lie in, each shifted right by `shift`, a position before the world counting as its
-    // first and one past 255 cells as the 255th. Jumps to `none` when the box ends before the world or starts past 255
-    // cells. Uses Tc.ProbeX/ProbeY and Col.Temp/Temp2 (never touching RowsRead.Box).
-    private void EmitCellRange(ushort startLow, ushort startHigh, ushort endLow, ushort endHigh, int shift, ushort first, ushort last, string none)
-    {
-        var started = builder.CreateLabel("nes_settile_box_started");
-        var positive = builder.CreateLabel("nes_settile_box_positive");
-        var ends = builder.CreateLabel("nes_settile_box_ends");
-        builder.LoadAAbsolute(endHigh);
-        builder.BranchRelative(0x10, started); // BPL
-        builder.JumpAbsolute(none); // the box ends before the world
-        builder.Label(started);
-        EmitCopyWord(startLow, startHigh, Tc.ProbeX, Tc.ProbeY);
-        builder.BranchRelative(0x10, positive); // BPL
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(Tc.ProbeX);
-        builder.StoreAAbsolute(Tc.ProbeY);
-        builder.Label(positive);
-        if (shift == 4)
-        {
-            var clampLast = builder.CreateLabel("nes_settile_box_clamp_last");
-            builder.LoadAAbsolute(Tc.ProbeY);
-            builder.CompareImmediate(16);
-            builder.JumpIf(0xB0, none); // BCS: start >= 4096 (past 255 cells)
-            builder.ShiftLeftA();
-            builder.ShiftLeftA();
-            builder.ShiftLeftA();
-            builder.ShiftLeftA();
-            builder.StoreAAbsolute(Tc.ProbeY);
-            builder.LoadAAbsolute(Tc.ProbeX);
-            builder.ShiftRightA();
-            builder.ShiftRightA();
-            builder.ShiftRightA();
-            builder.ShiftRightA();
-            builder.OrAbsolute(Tc.ProbeY);
-            builder.StoreAAbsolute(first);
-            builder.LoadAAbsolute(endHigh);
-            builder.CompareImmediate(16);
-            builder.BranchRelative(0xB0, clampLast); // BCS: end >= 4096
-            builder.ShiftLeftA();
-            builder.ShiftLeftA();
-            builder.ShiftLeftA();
-            builder.ShiftLeftA();
-            builder.StoreAAbsolute(Tc.ProbeY);
-            builder.LoadAAbsolute(endLow);
-            builder.ShiftRightA();
-            builder.ShiftRightA();
-            builder.ShiftRightA();
-            builder.ShiftRightA();
-            builder.OrAbsolute(Tc.ProbeY);
-            builder.JumpAbsolute(ends);
-            builder.Label(clampLast);
-            builder.LoadAImmediate(0xFF);
-            builder.Label(ends);
-            builder.StoreAAbsolute(last);
-            return;
-        }
-
-        EmitCopyWord(endLow, endHigh, Col.Temp, Col.Temp2);
-        for (var step = 0; step < shift; step++)
-        {
-            builder.ShiftRightAbsolute(Tc.ProbeY);
-            builder.RotateRightAbsolute(Tc.ProbeX);
-            builder.ShiftRightAbsolute(Col.Temp2);
-            builder.RotateRightAbsolute(Col.Temp);
-        }
-
-        builder.LoadAAbsolute(Tc.ProbeY);
-        builder.JumpIf(0xD0, none); // BNE: it starts past every change
-        builder.LoadAAbsolute(Tc.ProbeX);
-        builder.StoreAAbsolute(first);
-        builder.LoadAAbsolute(Col.Temp);
-        builder.LoadXAbsolute(Col.Temp2);
-        builder.BranchRelative(0xF0, ends); // BEQ: X was 0 (LDX sets Z)
-        builder.LoadAImmediate(0xFF);
-        builder.Label(ends);
-        builder.StoreAAbsolute(last);
-    }
-
     // The corner in the change scratch and Tc.Tile = the tile's number, on entry to nes_settile_set: Col.VramLow/High =
     // the world's first picture.
     void IWorldTileChangePort.EmitJumpUnlessDrawable(string refused)
@@ -1750,6 +700,14 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         builder.StoreAAbsolute(Col.VramHigh);
     }
 
+    private void EmitCopyWord(ushort low, ushort high, ushort toLow, ushort toHigh)
+    {
+        builder.LoadAAbsolute(low);
+        builder.StoreAAbsolute(toLow);
+        builder.LoadAAbsolute(high);
+        builder.StoreAAbsolute(toHigh);
+    }
+
     void IWorldTileChangePort.EmitJumpUnlessRedrawFits(string refused)
     {
         builder.LoadAAbsolute(Redraws.QueueCount);
@@ -1757,14 +715,11 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         builder.JumpIf(0xB0, refused); // BCS: no room for its redraw this frame, its tiles and the attribute beside them
     }
 
-    // The cursor is X, with Tcs.ListEnd = the list's end.
-    void IWorldTileChangePort.EmitLookup(string? found)
+    // The cursor is X, with Tc.ListEnd = the list's end.
+    void IWorldTileChangePort.EmitLookup(string found)
     {
         builder.CallSubroutine(SetTileLookupLabel);
-        if (found is not null)
-        {
-            builder.JumpIf(0x90, found); // BCC
-        }
+        builder.JumpIf(0x90, found); // BCC
     }
 
     void IWorldTileChangePort.EmitJumpIfCountAtLeast(int count, string label)
@@ -1779,7 +734,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         var move = builder.CreateLabel("nes_settile_set_move");
         var put = builder.CreateLabel("nes_settile_set_put");
         builder.StoreXAbsolute(Col.Temp);
-        builder.LoadYAbsolute(Tcs.ListEnd);
+        builder.LoadYAbsolute(Tc.ListEnd);
         builder.Label(move); // from the last byte
         builder.CompareYAbsolute(Col.Temp);
         builder.BranchRelative(0xF0, put); // BEQ: the bytes past its place have moved
@@ -2264,50 +1219,6 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         }).ToArray());
         builder.Label(CellAttributeHalvesLabel);
         builder.Emit(cells.Select(row => (byte)(((bandStart + row) % NesHardwareGeometry.NameTableRows & 0x02) << 2)).ToArray());
-    }
-
-    // The inclusive world-pixel Y and X bounds of the changed cells take in (Tc.Column, Tc.Row): those of the cell
-    // alone for the list's first change (#3933, #4285). Uses Col.Temp and Col.Temp2.
-    void IWorldTileChangePort.EmitWidenBounds()
-    {
-        var count = builder.CreateLabel("nes_settile_bounds_count");
-        builder.LoadAAbsolute(Tc.Count);
-        builder.BranchRelative(0xD0, count); // BNE: the list holds a change
-        builder.LoadAImmediate(0xFF);
-        builder.StoreAAbsolute(Tc.ChangeTopLow);
-        builder.StoreAAbsolute(Tc.ChangeTopHigh);
-        builder.StoreAAbsolute(Tcs.ChangeLeftLow);
-        builder.StoreAAbsolute(Tcs.ChangeLeftHigh);
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(Tc.ChangeBottomLow);
-        builder.StoreAAbsolute(Tc.ChangeBottomHigh);
-        builder.StoreAAbsolute(Tcs.ChangeRightLow);
-        builder.StoreAAbsolute(Tcs.ChangeRightHigh);
-        builder.Label(count);
-
-        EmitWidenChangeAxis(Tc.Row, ChangeShiftY, Tc.ChangeTopLow, Tc.ChangeTopHigh, Tc.ChangeBottomLow, Tc.ChangeBottomHigh);
-        EmitWidenChangeAxis(Tc.Column, ChangeShiftX, Tcs.ChangeLeftLow, Tcs.ChangeLeftHigh, Tcs.ChangeRightLow, Tcs.ChangeRightHigh);
-    }
-
-    private void EmitWidenChangeAxis(ushort cellCoord, int shift, ushort minLow, ushort minHigh, ushort maxLow, ushort maxHigh)
-    {
-        var minKept = builder.CreateLabel("nes_settile_bounds_min_kept");
-        var maxKept = builder.CreateLabel("nes_settile_bounds_max_kept");
-        builder.LoadAAbsolute(cellCoord);
-        EmitByteShiftedLeftToWord(3 + shift, Col.Temp, Col.Temp2);
-        EmitCompareWord(Col.Temp, Col.Temp2, minLow, minHigh);
-        builder.BranchRelative(0xB0, minKept); // BCS: at or past min
-        EmitCopyWord(Col.Temp, Col.Temp2, minLow, minHigh);
-        builder.Label(minKept);
-
-        // Its last pixel on this axis: the cell starts on a multiple of its span.
-        builder.LoadAAbsolute(Col.Temp);
-        builder.OrImmediate((8 << shift) - 1);
-        builder.StoreAAbsolute(Col.Temp);
-        EmitCompareWord(maxLow, maxHigh, Col.Temp, Col.Temp2);
-        builder.BranchRelative(0xB0, maxKept); // BCS: at or before max
-        EmitCopyWord(Col.Temp, Col.Temp2, maxLow, maxHigh);
-        builder.Label(maxKept);
     }
 
     // Column and ColumnHigh = a world column of 8x8 cells a camera prepared, Col.PatchRows = the rows its staged

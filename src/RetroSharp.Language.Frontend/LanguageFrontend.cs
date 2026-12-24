@@ -184,6 +184,10 @@ public static class LanguageFrontend
         ProgramFunctions functions) =>
         SelectedElementAnalysis.InPlaceIndex(capture, scope, functions.FreelyNamedRoots, functions.Effects);
 
+    /// <summary>All return sites, including branches and loops in a statement-bodied helper.</summary>
+    public static IEnumerable<ReturnSyntax> Returns(FunctionSyntax function) =>
+        InlineValueStatementContract.EnumerateReturns(function.Block);
+
     /// <summary>
     /// Expands a value helper using the language's argument binding and substitution rules.
     /// </summary>

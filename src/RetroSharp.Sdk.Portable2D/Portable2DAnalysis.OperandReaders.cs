@@ -276,6 +276,8 @@ public static partial class Portable2DAnalysis
             {
                 return collisionKind switch
                 {
+                    SdkCollisionOperationKind.WorldAabbTiles when descriptor.PluginOperation.OperationId == Portable2DIds.WorldRunOperationId
+                        => [InPlaceWithOffset, InPlaceWithOffset, InPlace, InPlace],
                     SdkCollisionOperationKind.WorldAabbTiles or SdkCollisionOperationKind.WorldAabbHitTop => [InPlaceWithOffset, InPlaceWithOffset, CompileTime, CompileTime],
                     SdkCollisionOperationKind.CameraAabbTiles or SdkCollisionOperationKind.CameraAabbHitTop => [InPlace, InPlaceWithOffset, CompileTime, CompileTime],
                     SdkCollisionOperationKind.WorldTileKindScan => [InPlace, InPlace, InPlace, InPlace],
@@ -294,6 +296,7 @@ public static partial class Portable2DAnalysis
                 return tileChangeKind switch
                 {
                     SdkTileChangeOperationKind.WorldCollect or SdkTileChangeOperationKind.WorldTileChange => [InPlaceWithOffset, InPlaceWithOffset],
+                    SdkTileChangeOperationKind.ChangeCell or SdkTileChangeOperationKind.ChangeFlags => [InPlace],
                     SdkTileChangeOperationKind.WorldSetTile => [InPlaceWithOffset, InPlaceWithOffset, InPlace],
                     _ => [],
                 };
