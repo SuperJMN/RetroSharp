@@ -205,6 +205,9 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
 
     public Z80FamilyLanguageCompiler Core { get; }
 
+    public bool IsDeclaration(FunctionSyntax function) =>
+        SdkResourceDeclarationResolver.TryResolve(function, out _, resourceDeclarations);
+
     public bool TryEmitCall(FunctionCall call)
     {
         if (Z80FamilyMachineExtensionDispatch.TryEmitCall(machineExtensions, call, extensionContext))

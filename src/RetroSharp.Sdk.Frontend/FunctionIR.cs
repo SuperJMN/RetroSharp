@@ -1,5 +1,7 @@
 namespace RetroSharp.Sdk;
 
+using RetroSharp.Parser;
+
 // Each definition is a fresh identity. A location can be read any number of times, but a
 // read is one ordered instruction. Even an unused result does not make the read removable.
 internal sealed class ScalarValue(string type, int? constant = null)
@@ -29,6 +31,11 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record Branch(ScalarValue Left, Relation Test, ScalarValue Right, bool When, BlockLabel Target)
         : Instruction(InstructionEffects.Control, null, Left, Right);
 
+    internal sealed record Enter(FunctionCall Site, FunctionSyntax Function, bool Statement)
+        : Instruction(InstructionEffects.Control, null);
+    internal sealed record Leave()
+        : Instruction(InstructionEffects.Control, null);
+
     internal sealed record Read(ScalarLocation Source, ScalarValue Value)
         : Instruction(InstructionEffects.Read, Value);
 
@@ -43,7 +50,11 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
 
     // Assume all effects until a call has a narrower contract. The linker decides whether
     // this invocation needs a bank switch, after registers and storage are assigned.
-    internal sealed record Invoke(SharedBody Body)
-        : Instruction(InstructionEffects.Call | InstructionEffects.Bank | InstructionEffects.Read |
-            InstructionEffects.Write | InstructionEffects.Hardware | InstructionEffects.Wait, null);
+    private const InstructionEffects CallEffects = InstructionEffects.Call | InstructionEffects.Bank |
+        InstructionEffects.Read | InstructionEffects.Write | InstructionEffects.Hardware | InstructionEffects.Wait;
+
+    internal sealed record Invoke(SharedBody Body) : Instruction(CallEffects, null);
+    internal sealed record Primitive(FunctionCall Site, ScalarValue? Value) : Instruction(CallEffects, Value);
+    internal sealed record TableRead(string Table, ScalarValue Index, ScalarValue Value)
+        : Instruction(InstructionEffects.Read | InstructionEffects.Bank | InstructionEffects.Call, Value, Index);
 }

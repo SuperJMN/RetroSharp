@@ -247,17 +247,22 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         SdkCallReader.RequireArity(call, 1);
         EmitExpressionToA(call.Parameters.Single());
-        if (targetLowering.TryEmitPlacedTableByteRead(table.Label))
+        ReadTableByte(table.Label);
+        return true;
+    }
+
+    private void ReadTableByte(string label)
+    {
+        if (targetLowering.TryEmitPlacedTableByteRead(label))
         {
-            return true;
+            return;
         }
 
         builder.LoadEFromA();
         builder.LoadDImmediate(0);
-        builder.LoadHl(table.Label);
+        builder.LoadHl(label);
         builder.AddHlDe();
         builder.LoadAFromHl();
-        return true;
     }
 
     private bool TryEmitWordValueFunctionToStorage(FunctionCall call, ushort address, string targetType)

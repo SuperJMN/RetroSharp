@@ -9,7 +9,9 @@ internal sealed partial class Z80FamilyLanguageCompiler
     private bool TryCompileValues(BlockSyntax block)
     {
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, Operands,
-            storageAccess, scopes, targetLowering.ValidateNarrowing);
+            storageAccess, scopes, storageRecorder.Spell,
+            name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.IsDeclaration,
+            targetLowering.ValidateNarrowing);
         if (lowering.Lower(block) is not { } code)
         {
             return false;
@@ -18,75 +20,156 @@ internal sealed partial class Z80FamilyLanguageCompiler
         builder.ElementAddresses.Forget();
         var homes = AllocateValues(code, block.Span);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
-        foreach (var instruction in code)
+        var position = 0;
+        EmitRegion();
+        builder.ElementAddresses.Forget();
+        return true;
+
+        void EmitRegion()
         {
-            switch (instruction)
+            while (position < code.Count)
             {
-                case Instruction.Start start:
-                    builder.Label(labels[start.Label]);
-                    break;
-                case Instruction.Jump jump:
-                    builder.JumpAbsolute(labels[jump.Target]);
-                    break;
-                case Instruction.Branch branch:
-                    Branch(branch, labels[branch.Target]);
-                    break;
-                case Instruction.Read read:
-                    builder.ReadA(EmitAddress(read.Source.Address));
-                    Save(read.Value, false);
-                    if (read.Value.Word)
-                    {
-                        builder.ReadA(EmitAddress(read.Source.Address + 1));
-                        Save(read.Value, true);
-                    }
-                    break;
-                case Instruction.Write write:
-                    Load(write.Value, false);
-                    builder.StoreA(EmitAddress(write.Destination.Address));
-                    if (write.Value.Word)
-                    {
-                        Load(write.Value, true);
-                        builder.StoreA(EmitAddress(write.Destination.Address + 1));
-                    }
-                    break;
-                case Instruction.Invoke call:
-                    CallSharedBody(call.Body);
-                    break;
-                case Instruction.Convert cast:
-                    Load(cast.Value, false);
-                    Save(cast.To, false);
-                    if (cast.To.Word)
-                    {
-                        if (cast.Value.Word)
+                var instruction = code[position++];
+                switch (instruction)
+                {
+                    case Instruction.Enter enter:
+                        EmitExpansion(enter);
+                        break;
+                    case Instruction.Leave:
+                        return;
+                    case Instruction.Primitive primitive:
+                        EmitPrimitive(primitive);
+                        break;
+                    case Instruction.TableRead lookup:
+                        Load(lookup.Index, false);
+                        ReadTableByte(lookup.Table);
+                        Save(lookup.Value, false);
+                        break;
+                    case Instruction.Start start:
+                        builder.Label(labels[start.Label]);
+                        break;
+                    case Instruction.Jump jump:
+                        builder.JumpAbsolute(labels[jump.Target]);
+                        break;
+                    case Instruction.Branch branch:
+                        Branch(branch, labels[branch.Target]);
+                        break;
+                    case Instruction.Read read:
+                        builder.ReadA(EmitAddress(read.Source.Address));
+                        Save(read.Value, false);
+                        if (read.Value.Word)
                         {
-                            Load(cast.Value, true);
+                            builder.ReadA(EmitAddress(read.Source.Address + 1));
+                            Save(read.Value, true);
                         }
-                        else if (cast.Value.Signed)
+                        break;
+                    case Instruction.Write write:
+                        Load(write.Value, false);
+                        builder.StoreA(EmitAddress(write.Destination.Address));
+                        if (write.Value.Word)
                         {
-                            builder.AddAFromA();
-                            builder.SbcAFromA();
+                            Load(write.Value, true);
+                            builder.StoreA(EmitAddress(write.Destination.Address + 1));
                         }
-                        else
+                        break;
+                    case Instruction.Invoke call:
+                        CallSharedBody(call.Body);
+                        break;
+                    case Instruction.Convert cast:
+                        Load(cast.Value, false);
+                        Save(cast.To, false);
+                        if (cast.To.Word)
                         {
-                            builder.LoadAImmediate(0);
+                            if (cast.Value.Word)
+                            {
+                                Load(cast.Value, true);
+                            }
+                            else if (cast.Value.Signed)
+                            {
+                                builder.AddAFromA();
+                                builder.SbcAFromA();
+                            }
+                            else
+                            {
+                                builder.LoadAImmediate(0);
+                            }
+                            Save(cast.To, true);
                         }
-                        Save(cast.To, true);
-                    }
-                    break;
-                case Instruction.Binary binary:
-                    Compute(binary, false);
-                    if (binary.To.Word)
-                    {
-                        Compute(binary, true);
-                    }
-                    break;
-                default:
-                    throw new InternalCompilerError($"Missing Z80-family instruction selection for {instruction}.");
+                        break;
+                    case Instruction.Binary binary:
+                        Compute(binary, false);
+                        if (binary.To.Word)
+                        {
+                            Compute(binary, true);
+                        }
+                        break;
+                    default:
+                        throw new InternalCompilerError($"Missing Z80-family instruction selection for {instruction}.");
+                }
             }
         }
 
-        builder.ElementAddresses.Forget();
-        return true;
+        void EmitExpansion(Instruction.Enter enter)
+        {
+            userFunctionCallStack.Add(enter.Function.Name);
+            try
+            {
+                if (!enter.Statement)
+                {
+                    EmitRegion();
+                    return;
+                }
+
+                scopes.PushInlineScope();
+                try
+                {
+                    targetLowering.EnterExpandedCall(enter.Site, enter.Function);
+                    try
+                    {
+                        EmitRegion();
+                    }
+                    finally
+                    {
+                        targetLowering.LeaveExpandedCall();
+                    }
+                }
+                finally
+                {
+                    scopes.PopScope();
+                }
+            }
+            finally
+            {
+                userFunctionCallStack.Remove(enter.Function.Name);
+            }
+        }
+
+        void EmitPrimitive(Instruction.Primitive primitive)
+        {
+            var call = primitive.Site;
+            var value = primitive.Value;
+            var emitted = value is null ? targetLowering.TryEmitCall(call)
+                : value.Word ? targetLowering.TryEmitWordValueCall(call) : targetLowering.TryEmitValueCall(call);
+            if (!emitted)
+            {
+                throw UnsupportedCall(call);
+            }
+            if (value is null)
+            {
+                return;
+            }
+            if (value.Word)
+            {
+                builder.LoadAFromL();
+                Save(value, false);
+                builder.LoadAFromH();
+                Save(value, true);
+            }
+            else
+            {
+                Save(value, false);
+            }
+        }
 
         void Load(ScalarValue value, bool high)
         {
