@@ -10,7 +10,7 @@ using RetroSharp.Sdk.CompilerModel;
 /// call accounting of an expanded <c>bool</c> helper. <typeparamref name="TWord"/> is the backend's
 /// operand of a word comparison, which only its own methods read.
 /// </summary>
-internal interface IConditionJumpPort<TWord> : ILocalDeclarationPort
+internal interface IConditionJumpPort<TWord> : ILocalInitializerPort
 {
     OperandTypes Operands { get; }
 

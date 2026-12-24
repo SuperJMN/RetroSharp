@@ -1,92 +1,135 @@
-using RetroSharp.Parser;
+using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk;
 using static RetroSharp.Sdk.LocalStorageTypes;
 
 namespace RetroSharp.Z80Family;
 
-// Element address reuse (#1166, #1272). Every access to an element an index selects at run time
-// goes through HL. The builder's Z80FamilyElementAddresses follows which address HL holds,
-// on both CPUs, and an access through the same index and stride, to any field of the element or the
-// same field of another array, moves HL there instead: nothing when it is the same byte, INC HL or
-// DEC HL (6 T-states, 8 cycles on the SM83, and a byte each) up to three bytes away,
-// LD DE,d; ADD HL,DE (21 T-states, 20 cycles, 4 bytes) further. That is cheaper than computing it in
-// every case, and an access HL does not hold is emitted exactly as before.
 internal sealed partial class Z80FamilyLanguageCompiler
 {
-    // The address an access through HL reaches, when the core can follow it: the index is a byte
-    // the core loads with LD A,(nn) from fixed storage outside any array, since a store into an array
-    // through another index could change it unseen.
-    private Z80FamilyElementAddress? ElementAddressOf(string baseIdentifier, ExpressionSyntax index, string? fieldName)
+    internal void BeginRuntimeIndexedAddressReuse(Z80FamilyIndexedAddressReuse reuse)
     {
-        if (!TryIndexStorage(index, out var indexAddress))
+        if (runtimeIndexedAddressReuse is not null)
         {
-            return null;
+            throw new InternalCompilerError($"{targetName} runtime indexed address reuse scopes cannot be nested.");
         }
 
-        string firstName;
-        int stride;
-        if (fieldName is null)
-        {
-            firstName = LocalDeclarations.IndexedElementName(baseIdentifier, 0);
-            if (!variableTypes.TryGetValue(scopes.ScopedVariableName(firstName), out var type))
-            {
-                return null;
-            }
-
-            stride = StorageSize(type);
-        }
-        else
-        {
-            if (!declarations.StructArrays.TryGetValue(scopes.ScopedVariableName(baseIdentifier), out var layout) || !layout.FieldOffsets.ContainsKey(fieldName))
-            {
-                return null;
-            }
-
-            firstName = LocalDeclarations.IndexedMemberName(baseIdentifier, 0, fieldName);
-            stride = layout.Stride;
-        }
-
-        return variables.TryGetValue(scopes.ScopedVariableName(firstName), out var fieldBase)
-            ? new Z80FamilyElementAddress(indexAddress, EmitAddress(fieldBase), stride)
-            : null;
+        EmitRuntimeIndexedAddressReuseOffset(reuse);
+        runtimeIndexedAddressReuse = reuse;
     }
 
-    // Where EmitExpressionToA loads the index from with LD A,(nn): a scalar variable or a field of
-    // one, not a transient capture. A name or a field path never names an array element, which only
-    // indexing reaches.
-    private bool TryIndexStorage(ExpressionSyntax index, out ushort address)
+    internal void EndRuntimeIndexedAddressReuse()
     {
-        address = 0;
-        string name;
-        switch (index)
+        runtimeIndexedAddressReuse = null;
+    }
+
+    private void EmitRuntimeIndexedMemberAddressToHl(SdkStorageLocation location, bool keepDe = false)
+    {
+        var runtime = location.RuntimeAccess
+                      ?? throw new InternalCompilerError($"SDK storage '{location.ToDisplayString()}' has no runtime index.");
+        var layout = storageAccess.StructArrayLayoutFor(runtime.BaseName);
+        var baseAddress = VariableAddress(location);
+        if (MatchesRuntimeIndexedAddressReuse(runtime))
         {
-            case CastSyntax cast:
-                return TryIndexStorage(cast.Expression, out address);
-            case IdentifierSyntax { Identifier: not ("true" or "false") } identifier when !transientCaptures.Contains(identifier.Identifier):
-                name = identifier.Identifier;
-                break;
-            case MemberAccessSyntax memberAccess when RootedAtIdentifier(memberAccess):
-                name = LocalDeclarations.StorageName(memberAccess, targetName);
-                break;
-            default:
-                return false;
+            builder.LoadHl(baseAddress);
+            builder.AddHlDe();
+            return;
         }
 
+        // SDK word fields are read one byte at a time. Remembering the low
+        // byte's address in HL leaves the high byte one INC HL away.
+        var element = SdkElementAddressOf(runtime.Index, baseAddress, layout.Stride);
+        if (TryMoveHeldElementAddress(element, keepDe))
+        {
+            return;
+        }
+
+        if (keepDe)
+        {
+            PushTemporaryDe();
+        }
+
+        EmitSdkByteExpressionToA(runtime.Index);
+        EmitElementAddressFromAToHl(baseAddress, layout.Stride);
+        if (keepDe)
+        {
+            PopTemporaryDe();
+        }
+
+        HoldElementAddress(element);
+    }
+
+    private bool MatchesRuntimeIndexedAddressReuse(SdkStorageLocation.RuntimeIndexedField runtime) =>
+        runtimeIndexedAddressReuse is
+        {
+            BaseName: var reuseBase,
+            IndexName: var reuseIndex,
+        }
+        && reuseBase == runtime.BaseName
+        && runtime.Index is SdkByteExpression.Variable { Location: SdkStorageLocation.Local local }
+        && reuseIndex == local.Name;
+
+    private Z80FamilyElementAddress? SdkElementAddressOf(SdkByteExpression index, ushort baseAddress, int stride) =>
+        index is SdkByteExpression.Variable { Location: SdkStorageLocation.Local indexLocal }
+        && TryIndexStorage(indexLocal.Name, out var indexAddress)
+            ? new Z80FamilyElementAddress(indexAddress, baseAddress, stride)
+            : null;
+
+    private void EmitRuntimeIndexedAddressReuseOffset(Z80FamilyIndexedAddressReuse reuse)
+    {
+        EmitSdkStorageLocationToA(new SdkStorageLocation.Local(reuse.IndexName));
+        EmitMultiplyA(storageAccess.StructArrayLayoutFor(reuse.BaseName).Stride);
+        builder.LoadEFromA();
+        builder.LoadDImmediate(0);
+    }
+
+    private void EmitMultiplyA(int multiplier)
+    {
+        if (multiplier <= 1)
+        {
+            return;
+        }
+
+        builder.LoadBFromA();
+        var highestBit = 1;
+        while (highestBit <= multiplier / 2)
+        {
+            highestBit <<= 1;
+        }
+
+        for (var bit = highestBit >> 1; bit != 0; bit >>= 1)
+        {
+            builder.AddAFromA();
+            if ((multiplier & bit) != 0)
+            {
+                builder.AddAFromB();
+            }
+        }
+    }
+
+    internal ushort VariableAddress(string name) => EmitAddress(RawVariableAddress(name));
+
+    private int RawVariableAddress(string name)
+    {
+        var scopedName = scopes.ScopedVariableName(name);
+        if (!variables.TryGetValue(scopedName, out var address))
+        {
+            throw LocalScopes.NoStorage(name);
+        }
+
+        return address;
+    }
+
+    private bool TryIndexStorage(string name, out ushort address)
+    {
+        address = 0;
         if (!variables.TryGetValue(scopes.ScopedVariableName(name), out var raw))
         {
             return false;
         }
-
         address = EmitAddress(raw);
         return true;
     }
-
-    private static bool RootedAtIdentifier(MemberAccessSyntax memberAccess) => memberAccess.Target switch
-    {
-        IdentifierSyntax => true,
-        MemberAccessSyntax parent => RootedAtIdentifier(parent),
-        _ => false,
-    };
 
     // Moves HL to this access's address when HL holds an address through the same index and stride.
     // Preserves DE when keepDe is true.
@@ -100,7 +143,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
             return false;
         }
 
-        builder.ElementAddresses.OnReuse();
         var distance = address.FieldBase - held.FieldBase;
         if (Math.Abs(distance) <= 3)
         {
@@ -133,14 +175,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         HoldElementAddress(address);
         return true;
-    }
-
-    // Computes an address the builder follows from its index, as an access through it would.
-    private void EmitElementAddressToHl(Z80FamilyElementAddress address)
-    {
-        builder.LoadA(address.IndexAddress);
-        EmitElementAddressFromAToHl(address.FieldBase, address.Stride);
-        builder.ElementAddresses.HoldHl(address);
     }
 
     // Word arrays can span more than 256 bytes. Add the zero-extended index twice in HL

@@ -1,10 +1,10 @@
 namespace RetroSharp.Sdk;
 
+using RetroSharp.Core;
 using RetroSharp.Parser;
 using static RetroSharp.Sdk.LocalStorageTypes;
 
-// During migration only accept a complete body. Building the instruction list neither
-// allocates target storage nor writes code, so a rejected body has no partial emission.
+// Lower one bound function in evaluation order before assigning any target storage.
 internal sealed partial class FunctionLowering(
     ProgramFunctions functions,
     SharedBodyPlan shared,
@@ -86,13 +86,9 @@ internal sealed partial class FunctionLowering(
             : null;
     }
 
-    public IReadOnlyList<Instruction>? Lower(BlockSyntax body)
+    public IReadOnlyList<Instruction> Lower(BlockSyntax body)
     {
-        if (!Block(body, nested: false))
-        {
-            return null;
-        }
-
+        Block(body, nested: false);
         Place(exit);
         return new FunctionOptimization().Run(code);
     }
@@ -105,11 +101,14 @@ internal sealed partial class FunctionLowering(
         }
     }
 
-    private bool Execute(ExpressionSyntax expression)
+    private void Execute(ExpressionSyntax expression)
     {
         if (expression is BoundArgumentsExpressionSyntax bound)
         {
-            return WithBindings(bound.Bindings, () => Execute(bound.Expression));
+            OpenBindings(bound.Bindings);
+            Execute(bound.Expression);
+            CloseBindings();
+            return;
         }
         if (expression is FunctionCall call && functions.TryGetValue(call.Name, out var function))
         {
@@ -117,52 +116,59 @@ internal sealed partial class FunctionLowering(
             {
                 if (runtime.Count != 0)
                 {
-                    return Primitive(call, function, null, runtime);
+                    Primitive(call, function, null, runtime);
+                    return;
                 }
                 // Resource operations can also borrow runtime values.
                 var access = functions.Effects.AccessOf(call);
                 code.Add(new Instruction.Primitive(call, null, [], References(access.Reads.Concat(access.Writes))));
-                return true;
+                return;
             }
             if (function.IsExtern)
             {
-                return function.Type == "void" ? Primitive(call, function, null) : Value(call, function.Type) is not null;
+                Primitive(call, function, function.Type == "void" ? null : new ScalarValue(function.Type));
+                return;
             }
             if (shared.Of(function, call) is { } body)
             {
-                return Invoke(call, body) && (body.Returned(call) is not { } store || Execute(store.Expression));
+                Invoke(call, body);
+                if (body.Returned(call) is { } store)
+                {
+                    Execute(store.Expression);
+                }
+                return;
             }
             if (function.Type != "void")
             {
-                return Value(call, function.Type) is not null;
+                Value(call, function.Type);
+                return;
             }
             code.Add(new Instruction.Enter(call, function, true));
             var enclosingExit = exit;
             exit = new BlockLabel("inline_return");
-            if (!Block(LanguageFrontend.ExpandStatementHelper(function, call, functions, spell), nested: false))
-            {
-                return false;
-            }
+            Block(LanguageFrontend.ExpandStatementHelper(function, call, functions, spell), nested: false);
             Place(exit);
             exit = enclosingExit;
             code.Add(new Instruction.Leave());
-            return true;
+            return;
         }
 
-        return expression is AssignmentSyntax assignment && Assign(assignment) is not null;
+        if (expression is AssignmentSyntax assignment)
+        {
+            Assign(assignment);
+            return;
+        }
+        throw new InternalCompilerError($"Unexpected bound statement expression {expression.GetType().Name}.");
     }
 
     // Both statement and value contexts evaluate the target once. The result
     // is the value converted for the store, never a second read of the target.
-    private ScalarValue? Assign(AssignmentSyntax assignment)
+    private ScalarValue Assign(AssignmentSyntax assignment)
     {
         var left = assignment.Left.Reading();
         var element = Indexed(left);
-        var target = element?.First ?? Storage(left);
-        if (target is null)
-        {
-            return null;
-        }
+        var target = element?.First ?? Storage(left) ??
+            throw new InternalCompilerError($"Missing storage for assignment to {left.GetType().Name}.");
 
         // Capture the index before the right side. A compound assignment reads
         // through that index once and writes through it even if a call changed it.
@@ -171,10 +177,6 @@ internal sealed partial class FunctionLowering(
         var value = assignment.LongForm() is { } binary
             ? Binary(binary, type, element is null ? null : ReadElement(element))
             : Value(assignment.Right, type);
-        if (value is null)
-        {
-            return null;
-        }
 
         code.Add(element is null
             ? new Instruction.Write(target, value, assignment.Left)
@@ -189,8 +191,7 @@ internal sealed partial class FunctionLowering(
             return null;
         }
         var first = LocalNamed(element.First) ?? Location(element.First);
-        return Value(element.Index, "u8") is { } index
-            ? new Instruction.Element(first, element.Aggregate, index) : null;
+        return new Instruction.Element(first, element.Aggregate, Value(element.Index, "u8"));
     }
 
     private ScalarValue ReadElement(Instruction.Element source)
@@ -200,20 +201,16 @@ internal sealed partial class FunctionLowering(
         return result;
     }
 
-    private bool Primitive(FunctionCall call, FunctionSyntax function, ScalarValue? result, IReadOnlyList<int>? runtime = null)
+    private void Primitive(FunctionCall call, FunctionSyntax function, ScalarValue? result, IReadOnlyList<int>? runtime = null)
     {
         // The target identifies resources and other compile-time slots. Only runtime
         // values consume registers or storage, in the order written at the call site.
         var inputs = new List<Instruction.Operand>();
         var paths = new List<string>();
         var supplied = call.Parameters.ToArray();
-        if (supplied.Length != function.Parameters.Count)
-        {
-            return false;
-        }
         var kinds = runtime is null ? operandKinds(function) : function.Parameters.Select((_, slot) =>
             runtime.Contains(slot) ? OperandKind.Value : OperandKind.Constant).ToArray();
-        var ordered = new ExpressionSyntax[supplied.Length];
+        var ordered = new ExpressionSyntax[function.Parameters.Count];
         var names = function.Parameters.Select(parameter => parameter.Name).ToArray();
         foreach (var (slot, _, expression) in ArgumentBinding.Slots(names, supplied))
         {
@@ -230,29 +227,47 @@ internal sealed partial class FunctionLowering(
             }
             else if (parameter.IsRef)
             {
-                return false;
+                throw new InternalCompilerError($"Missing storage operand for {function.Name}.{parameter.Name}.");
             }
             else if (kind == OperandKind.Value && (runtime is not null || !parameter.IsCompileTime))
             {
-                if (!IsByteBackedLocalType(parameter.Type, enums) || Value(expression, parameter.Type) is not { } value)
-                {
-                    return false;
-                }
-                inputs.Add(new Instruction.Operand(slot, value));
+                inputs.Add(new Instruction.Operand(slot, Value(expression, parameter.Type)));
             }
         }
         if (ordered.Any(argument => argument is null))
         {
-            return false;
+            // Planning reads the substituted expressions. At runtime a default
+            // reads each preceding parameter's value without repeating its effects.
+            var bound = LanguageFrontend.BindHelperArguments(function, call);
+            var frame = inputs.ToDictionary(input => names[input.Slot], input => input.Value);
+            arguments.Push(frame);
+            for (var slot = 0; slot < ordered.Length; ++slot)
+            {
+                var parameter = function.Parameters[slot];
+                if (ordered[slot] is null)
+                {
+                    ordered[slot] = bound[parameter.Name];
+                    if (kinds[slot] == OperandKind.Value && (runtime is not null || !parameter.IsCompileTime))
+                    {
+                        var value = Value(parameter.DefaultValue.Value, parameter.Type);
+                        inputs.Add(new Instruction.Operand(slot, value));
+                        frame.Add(parameter.Name, value);
+                    }
+                }
+                if (!frame.ContainsKey(parameter.Name) && Operands.TryConstant(ordered[slot], out var constant))
+                {
+                    frame.Add(parameter.Name, new ScalarValue(parameter.Type, constant));
+                }
+            }
+            arguments.Pop();
         }
         var site = supplied.SequenceEqual(ordered) ? call : call.WithParameters(ordered).From(call);
         code.Add(new Instruction.Primitive(site, result, inputs, References(paths)));
-        return true;
     }
 
     // Evaluate arguments in source order. Defaults see the values already evaluated in
     // this invocation. Commit the slots only after nested calls can no longer overwrite them.
-    private bool Invoke(FunctionCall call, SharedBody body)
+    private void Invoke(FunctionCall call, SharedBody body)
     {
         var frame = new Dictionary<string, ScalarValue>(StringComparer.Ordinal);
         var stores = new List<Instruction.Write>();
@@ -269,11 +284,6 @@ internal sealed partial class FunctionLowering(
             {
                 arguments.Pop();
             }
-            if (value is null)
-            {
-                return false;
-            }
-
             frame.Add(slot, value);
             stores.Add(new Instruction.Write(Location(slot), value));
         }
@@ -281,7 +291,6 @@ internal sealed partial class FunctionLowering(
         code.AddRange(stores);
         var references = References(body.Storage.Concat(functions.FreelyNamedRootsOf(call.Name)));
         code.Add(new Instruction.Invoke(body, references));
-        return true;
     }
 
     private IReadOnlyList<ScalarLocation> References(IEnumerable<string> paths)
@@ -317,17 +326,23 @@ internal sealed partial class FunctionLowering(
         return result;
     }
 
-    private T WithBindings<T>(IReadOnlyList<StatementSyntax> bindings, Func<T> body)
+    private void OpenBindings(IReadOnlyList<StatementSyntax> bindings)
     {
         code.Add(new Instruction.OpenScope());
         locals.Push(new(StringComparer.Ordinal));
-        var result = bindings.All(Statement) ? body() : default!;
-        locals.Pop();
-        code.Add(new Instruction.Leave());
-        return result;
+        foreach (var binding in bindings)
+        {
+            Statement(binding);
+        }
     }
 
-    private ScalarValue? Captured(IReadOnlyList<StatementSyntax> bindings, ExpressionSyntax expression, string type, bool mutable = false)
+    private void CloseBindings()
+    {
+        locals.Pop();
+        code.Add(new Instruction.Leave());
+    }
+
+    private ScalarValue Captured(IReadOnlyList<StatementSyntax> bindings, ExpressionSyntax expression, string type, bool mutable = false)
     {
         // A prologue can have stores, calls and mutable locals of its own.
         // Keep its scope open through the expression that reads them.
@@ -335,7 +350,10 @@ internal sealed partial class FunctionLowering(
             { Initialization.HasValue: true, ArrayLength.HasNoValue: true, IsRefLocal: false } local &&
             IsByteBackedLocalType(local.Type, enums)))
         {
-            return WithBindings(bindings, () => Value(expression, type));
+            OpenBindings(bindings);
+            var result = Value(expression, type);
+            CloseBindings();
+            return result;
         }
 
         // Single definitions can stay in values, like earlier arguments in a default.
@@ -347,11 +365,7 @@ internal sealed partial class FunctionLowering(
             {
                 var initializer = local.Initialization.Value;
                 ValidateNarrowing(initializer, local.Type);
-                if (Value(initializer, local.Type) is not { } captured)
-                {
-                    return null;
-                }
-                frame.Add(local.Name, captured);
+                frame.Add(local.Name, Value(initializer, local.Type));
             }
             return Value(expression, type);
         }
@@ -361,7 +375,7 @@ internal sealed partial class FunctionLowering(
         }
     }
 
-    private ScalarValue? Value(ExpressionSyntax expression, string type)
+    private ScalarValue Value(ExpressionSyntax expression, string type)
     {
         if (expression is not CastSyntax && Operands.TryConstant(expression, out var number))
         {
@@ -391,14 +405,8 @@ internal sealed partial class FunctionLowering(
             case IdentifierSyntax id when Argument(id) is { } argument:
                 return Convert(argument, type);
             case FunctionCall call when tableLabel(call.Name) is { } table:
-                if (!functions.TryGetValue(call.Name, out var lookup) || call.Parameters.Count() != 1)
-                {
-                    return null;
-                }
-                if (Value(call.Parameters.Single(), "u8") is not { } index)
-                {
-                    return null;
-                }
+                var lookup = functions[call.Name];
+                var index = Value(call.Parameters.Single(), "u8");
                 var element = new ScalarValue(lookup.Type);
                 code.Add(new Instruction.TableRead(table, index, element));
                 return Convert(element, type);
@@ -406,11 +414,13 @@ internal sealed partial class FunctionLowering(
                 if (function.IsExtern)
                 {
                     var value = new ScalarValue(function.Type);
-                    return function.Type != "void" && Primitive(call, function, value) ? Convert(value, type) : null;
+                    Primitive(call, function, value);
+                    return Convert(value, type);
                 }
                 if (shared.Of(function, call) is { Result: { } result } body)
                 {
-                    return Invoke(call, body) ? Convert(Read(Location(result.Name)), type) : null;
+                    Invoke(call, body);
+                    return Convert(Read(Location(result.Name)), type);
                 }
                 code.Add(new Instruction.Enter(call, function, false));
                 var expanded = Value(LanguageFrontend.ExpandValueHelper(function, call, functions, spell), function.Type);
@@ -426,26 +436,23 @@ internal sealed partial class FunctionLowering(
         }
         return Storage(expression) is { } location
             ? Convert(Read(location), type)
-            : null;
+            : throw new InternalCompilerError($"Unexpected bound value {expression.GetType().Name}.");
     }
 
-    private ScalarValue? Binary(BinaryExpressionSyntax binary, string type, ScalarValue? loaded = null)
+    private ScalarValue Binary(BinaryExpressionSyntax binary, string type, ScalarValue? loaded = null)
     {
         if (binary.Operator.Symbol is "*" or "/" or "%" or "<<" or ">>")
         {
             return Arithmetic(binary, type, loaded);
         }
-        if (binary.Operator.Symbol is "+" or "-" or "&" or "|" or "^" &&
-            (loaded ?? Value(binary.Left, type)) is { } left && Value(binary.Right, type) is { } right)
-        {
-            var value = new ScalarValue(type);
-            code.Add(new Instruction.Binary(binary.Operator.Symbol, left, right, value));
-            return value;
-        }
-        return null;
+        var left = loaded ?? Value(binary.Left, type);
+        var right = Value(binary.Right, type);
+        var value = new ScalarValue(type);
+        code.Add(new Instruction.Binary(binary.Operator.Symbol, left, right, value));
+        return value;
     }
 
-    private ScalarValue? Arithmetic(BinaryExpressionSyntax binary, string type, ScalarValue? loaded)
+    private ScalarValue Arithmetic(BinaryExpressionSyntax binary, string type, ScalarValue? loaded)
     {
         var op = binary.Operator.Symbol;
         var word = Operands.ComputesAtWord(binary, binary.Left, IsWordBackedType(type));
@@ -457,18 +464,15 @@ internal sealed partial class FunctionLowering(
         };
         var width = word ? signed ? "i16" : "u16" : signed ? "i8" : "u8";
         var left = loaded is null ? Value(binary.Left, width) : Convert(loaded, width);
-        if (left is null || Value(binary.Right, width) is not { } right)
-        {
-            return null;
-        }
+        var right = Value(binary.Right, width);
         var result = new ScalarValue(width);
         code.Add(new Instruction.Arithmetic(op, left, right, result));
         return Convert(result, type);
     }
 
-    private ScalarValue? Convert(ScalarValue? source, string type)
+    private ScalarValue Convert(ScalarValue source, string type)
     {
-        if (source is null || source.Type == type)
+        if (source.Type == type)
         {
             return source;
         }

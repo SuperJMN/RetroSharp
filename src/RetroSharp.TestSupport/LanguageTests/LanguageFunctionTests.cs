@@ -1006,6 +1006,26 @@ public abstract class LanguageFunctionTests
     }
 
     [Fact]
+    public void A_default_can_write_an_earlier_value_parameter_without_changing_the_caller()
+    {
+        const string source = """
+            inline u8 Sum(u8 x, u8 y = (x = x + 1), u8 z = x + y) => x + y + z;
+            void Main()
+            {
+                u8 x = 20;
+                u8 n = 2;
+                u8 local = Sum(n);
+                u8 literal = Sum(3);
+                u8 effect = Sum(x: (n = n + 2));
+                u8 done = 1;
+                while (true) { }
+            }
+            """;
+
+        Target.RunToDone(source).AssertValues("x=20 n=4 local=12 literal=16 effect=20");
+    }
+
+    [Fact]
     public void An_expression_helper_can_write_its_parameter_without_changing_the_caller()
     {
         const string source = """

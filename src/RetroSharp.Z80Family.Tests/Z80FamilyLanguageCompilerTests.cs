@@ -127,7 +127,7 @@ public sealed class Z80FamilyLanguageCompilerTests
                 "RAM"),
             port,
             "Z80 test");
-        core.EmitBlockWithReturnTarget(functions["Main"].Block, "main_return");
+        core.EmitMain(functions["Main"].Block);
 
         // The target owns where the bodies go; a flat test target emits them right after main.
         core.EmitSubroutines();

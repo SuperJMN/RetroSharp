@@ -117,57 +117,16 @@ cycle totals, and historical cadence measurements are diagnostics kept under
 
 ## Array Element Access
 
-The optimizing path evaluates the index once and keeps the selected value
-through calls. It uses HL for the address and can recompute it from the saved
-index before a store. DE is preserved when a live operand needs it. The
-address reuse and cost figures below describe functions still using direct
-emission during #211.
+Game Boy shares the [Z80-family array lowering](MasterSystemTarget.md#array-element-access).
+For `array[i] += Next()`, it preserves both the index and the old element
+value across the call, including a call to another bank. The store uses
+the captured index even if `Next` changed `i`.
 
-The Game Boy shares the Z80-family language core with the Master System
-(`MasterSystemTarget.md`, Array Element Access): an element selected at run
-time is reached through HL. For byte elements, `LD A,(nn)`, `LD HL,nn`, `LD E,A`,
-`LD D,0` and `ADD HL,DE` cost 48 cycles and 10 bytes. Two-byte elements take a
-second `ADD HL,DE` (8 cycles and 1 byte) to keep all nine bits of the offset.
-Larger elements multiply the index in A first with `LD B,A` and one
-`ADD A,A` or `ADD A,B` per step, 4 cycles and a byte each. Since
-#1272 the core follows the element address HL holds here too, so a later
-access through the same index moves HL instead: nothing for the same byte,
-`INC HL` or `DEC HL`, 8 cycles and a byte each, up to three bytes away, and
-`LD DE,d; ADD HL,DE`, 20 cycles and 4 bytes, further. Paths that meet with HL
-on nearby fields of one element are lined up, and a jump taken through a
-transfer to another bank keeps HL, as on the Master System (#1284). Since
-#1374 the address also holds after the `PUSH HL`/`POP HL` around a right side
-that needs HL, after the return label of an inline call no `return` reaches,
-and at a `while` head whose condition reads through it. A byte combined into a
-16-bit element is widened in B and C, and an `i8` is sign-extended with
-`ADD A,A; SBC A,A`, 8 cycles and 2 bytes (`MasterSystemTarget.md`, Array
-Element Access); a shot body like `frost-arena`'s costs about 201 cycles more
-per shot in a loop than with a named slot, down from 588. A 16-bit element or field
-read as a word operand goes from HL into DE (`LD E,(HL)`, `INC HL`,
-`LD D,(HL)`, 24 cycles) instead of through the word scratch, and two bytes of
-fixed storage compared are loaded right first, so neither waits on
-the stack.
-
-A word sum or difference of constants, fixed storage and a runtime-indexed
-element or field (`x - 32`, `a + b - c`, `walkers[i].y + 16`) is evaluated in DE
-through A, byte by byte with the carry kept across the two, and is the
-operand of a comparison or of an add or subtract without the word scratch
-(#1476).
-
-A method called on an element selects it once per call
-(`RetroSharp.Language.md`); its first access computes the address and the
-following ones move HL while it holds it. An SDK argument read from an element
-field, such as a probe's `y + 8`, follows HL too, so its high byte is one
-`INC HL` from its low one (#1277). A word comparison between an element or
-field and a computed operand computes the other operand into the word scratch
-first and reads the element through HL into DE, so neither waits on the stack,
-and every word comparison loads its right byte into B before its left one into
-A instead of saving A around it.
-
-A load of what A already holds is left out when no label lies between them, as
-on the Master System (#1285): `LD A,(nn)` right after `LD (nn),A` to the same
-work RAM address, 16 cycles and 3 bytes, and `LD A,n` when A already holds the
-constant, 8 cycles and 2 bytes.
+On Game Boy the address calculation for a byte element takes 48 T-cycles
+and 10 bytes when the index must first be loaded from a fixed work RAM
+address. A second `ADD HL,DE` for word elements costs 8 T-cycles and one
+byte. The totals change when the index is already in a register or the
+calculation has to preserve a live value in DE.
 
 ## Runtime Memory Map
 

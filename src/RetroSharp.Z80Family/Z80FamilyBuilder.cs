@@ -315,27 +315,6 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
         ElementAddresses.OnLabel(name);
     }
 
-    /// <summary>
-    /// A label no jump will ever reach backward, such as the return label of an inline call: with no
-    /// jump recorded to it, it keeps the element address the code falling into it holds (#1374).
-    /// </summary>
-    public void ForwardLabel(string name)
-    {
-        PlaceLabel(name);
-        ElementAddresses.OnLabel(name, forwardOnly: true);
-    }
-
-    /// <summary>
-    /// The head of a loop that only the code falling into it and the loop's own jumps back reach.
-    /// It returns the element address it assumes HL holds, which the core withdraws or holds again
-    /// before every jump back (#1374).
-    /// </summary>
-    internal Z80FamilyLoopAssumption? LoopHead(string name)
-    {
-        PlaceLabel(name);
-        return ElementAddresses.OnLoopHead(name);
-    }
-
     private void PlaceLabel(string name)
     {
         AlignHlTo(name);

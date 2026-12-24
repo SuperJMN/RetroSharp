@@ -916,6 +916,23 @@ internal abstract class ArgumentCapture
             return rewritten;
         }
 
+        public IdentifierSyntax HoldParameter(ParameterSyntax parameter, int position)
+        {
+            var frame = frames.Peek();
+            var entry = frame[position];
+            var value = Unnamed(entry.Value);
+            var reason = $"a default argument writes a parameter, so '{parameter.Name}' needs its own value";
+            var local = Store(value, parameter.Type, position, reason, value, reason, grows: true);
+            // Later defaults can change this location before the call reads it.
+            frame[position] = entry with
+            {
+                Value = entry.Value is NamedArgumentSyntax named
+                    ? new NamedArgumentSyntax(named.Name, local).From(named) : local,
+                Storage = true,
+            };
+            return local;
+        }
+
         private Frame Open()
         {
             var frame = new Frame(region);

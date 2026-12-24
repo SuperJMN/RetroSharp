@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using RetroSharp.Core;
 using RetroSharp.Parser;
 using RetroSharp.Sdk;
@@ -10,110 +8,6 @@ namespace RetroSharp.Z80Family;
 
 internal sealed partial class Z80FamilyLanguageCompiler
 {
-
-    private bool TryEmitUserFunction(FunctionCall call)
-    {
-        if (!program.Functions.TryGetValue(call.Name, out var function))
-        {
-            return false;
-        }
-
-        if (function.IsExtern)
-        {
-            return false;
-        }
-
-        if (program.SharedBodyPlan.Of(function, call) is { } body)
-        {
-            EmitSharedBodyCall(body, call);
-
-            // The body of a result form left its value in the result's slot (#3825), which the call's local takes.
-            if (body.Returned(call) is { } store)
-            {
-                EmitExpressionStatement(store);
-            }
-
-            return true;
-        }
-
-        userFunctionCallStack.Add(function.Name);
-
-        try
-        {
-            scopes.PushInlineScope();
-            targetLowering.EnterExpandedCall(call, function);
-            EmitBlockWithReturnTarget(
-                LanguageFrontend.ExpandStatementHelper(
-                    function,
-                    call,
-                    program.Functions,
-                    storageRecorder.Spell),
-                $"inline_{function.Name}_return");
-            targetLowering.LeaveExpandedCall();
-        }
-        finally
-        {
-            scopes.PopScope();
-            userFunctionCallStack.Remove(function.Name);
-        }
-
-        return true;
-    }
-
-    // A call of a body the program shares: each value argument, and the index of each element it gives, computed into
-    // its slot, at the slot's type, then the body, which is compiled for the storage the call gives. A slot that a
-    // later argument's calls may write again (SharedBody.Arguments) waits on the stack until the last argument is in.
-    private void EmitSharedBodyCall(SharedBody body, FunctionCall call)
-    {
-        var arguments = body.Arguments(call).ToList();
-        var kept = new Stack<(string Slot, ushort Address)>();
-        var keptSlots = new HashSet<string>(StringComparer.Ordinal);
-        for (var index = 0; index < arguments.Count; index++)
-        {
-            var (slot, type, value, isKept) = arguments[index];
-            if (kept.Count > 0 && SharedBody.ReadsAnySlot(value, keptSlots))
-            {
-                var restored = new List<(string Slot, ushort Address)>(kept.Count);
-                while (kept.TryPop(out var saved))
-                {
-                    PopTemporaryAf();
-                    builder.StoreA(saved.Address);
-                    restored.Add(saved);
-                }
-
-                keptSlots.Clear();
-                if (arguments.Skip(index).Any(later => body.CallsBody(later.Value)))
-                {
-                    for (var r = restored.Count - 1; r >= 0; r--)
-                    {
-                        builder.LoadA(restored[r].Address);
-                        PushTemporaryAf();
-                        kept.Push(restored[r]);
-                        keptSlots.Add(restored[r].Slot);
-                    }
-                }
-            }
-
-            var address = EnsureParameterSlot(slot, type);
-            EmitExpressionToStorage(value, address, type);
-            for (var offset = 0; isKept && offset < StorageSize(type); offset++)
-            {
-                var byteAddress = (ushort)(address + offset);
-                builder.LoadA(byteAddress);
-                PushTemporaryAf();
-                kept.Push((slot, byteAddress));
-                keptSlots.Add(slot);
-            }
-        }
-
-        while (kept.TryPop(out var saved))
-        {
-            PopTemporaryAf();
-            builder.StoreA(saved.Address);
-        }
-
-        CallSharedBody(body);
-    }
 
     private void CallSharedBody(SharedBody body)
     {
@@ -146,10 +40,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 // A scope of its own, as a copy of the function has: two bodies of one function declare the same locals.
                 scopes.PushInlineScope();
                 var block = body.Expand(storageRecorder.Spell);
-                if (!TryCompileValues(block))
-                {
-                    EmitBlockWithReturnTarget(block, $"subroutine_{name}_return");
-                }
+                CompileValues(block);
                 builder.Emit(0xC9); // RET
             }
             finally
@@ -189,68 +80,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
         return EmitAddress(address);
     }
 
-    private bool TryEmitUserValueFunction(FunctionCall call)
-    {
-        if (TryEmitGeneratedRomTableLookup(call))
-        {
-            return true;
-        }
-
-        if (!program.Functions.TryGetValue(call.Name, out var function))
-        {
-            return false;
-        }
-
-        if (function.IsExtern)
-        {
-            return false;
-        }
-
-        if (program.SharedBodyPlan.Of(function, call) is { } body)
-        {
-            EmitExpressionToA(EmitSharedValueCall(body, call));
-            return true;
-        }
-
-        userFunctionCallStack.Add(function.Name);
-
-        try
-        {
-            EmitExpressionToA(LanguageFrontend.ExpandValueHelper(
-                function,
-                call,
-                program.Functions,
-                storageRecorder.Spell));
-        }
-        finally
-        {
-            userFunctionCallStack.Remove(function.Name);
-        }
-
-        return true;
-    }
-
-    // A call of the shared body of a function that returns a value (#3819): the call, and the slot the body left
-    // the value in, which the expression that held the call is then read as.
-    private IdentifierSyntax EmitSharedValueCall(SharedBody body, FunctionCall call)
-    {
-        EmitSharedBodyCall(body, call);
-        return new IdentifierSyntax(body.Result!.Value.Name);
-    }
-
-    private bool TryEmitGeneratedRomTableLookup(FunctionCall call)
-    {
-        if (!program.GeneratedRomTables.TryGetValue(call.Name, out var table))
-        {
-            return false;
-        }
-
-        SdkCallReader.RequireArity(call, 1);
-        EmitExpressionToA(call.Parameters.Single());
-        ReadTableByte(table.Label);
-        return true;
-    }
-
     private void ReadTableByte(string label)
     {
         if (targetLowering.TryEmitPlacedTableByteRead(label))
@@ -263,59 +92,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
         builder.LoadHl(label);
         builder.AddHlDe();
         builder.LoadAFromHl();
-    }
-
-    private bool TryEmitWordValueFunctionToStorage(FunctionCall call, ushort address, string targetType)
-    {
-        if (!program.Functions.TryGetValue(call.Name, out var function))
-        {
-            return false;
-        }
-
-        // A table holds bytes: its lookup's body only names the element type.
-        if (TryEmitGeneratedRomTableLookup(call))
-        {
-            builder.StoreA(address);
-            EmitHighByteFromLowAToStorage(HighAddress(address), function.Type);
-            return true;
-        }
-
-        if (function.IsExtern)
-        {
-            if (!IsWordIntrinsicCall(call) || !targetLowering.TryEmitWordValueCall(call))
-            {
-                return false;
-            }
-
-            builder.StoreHlAbsolute(address);
-            return true;
-        }
-
-        if (program.SharedBodyPlan.Of(function, call) is { } body)
-        {
-            EmitWordExpressionToStorage(EmitSharedValueCall(body, call), address, targetType);
-            return true;
-        }
-
-        userFunctionCallStack.Add(function.Name);
-
-        try
-        {
-            EmitWordExpressionToStorage(
-                LanguageFrontend.ExpandValueHelper(
-                    function,
-                    call,
-                    program.Functions,
-                    storageRecorder.Spell),
-                address,
-                targetType);
-        }
-        finally
-        {
-            userFunctionCallStack.Remove(function.Name);
-        }
-
-        return true;
     }
 
     internal void EmitSdkByteExpressionToA(SdkByteExpression expression)
@@ -375,9 +151,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     private void EmitSdkWordVariableToDe(SdkWordExpression.Variable variable, int offset)
     {
         var location = variable.Location;
-        var isTransient = location is SdkStorageLocation.Local local && transientCaptures.Contains(local.Name);
         if (variable.ByteExtension == SdkWordByteExtension.None
-            && !isTransient
             && IsWordBackedType(VariableStorageType(location)))
         {
             if (location.RuntimeAccess is not null)
@@ -446,9 +220,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     private void EmitSdkWordVariableToHl(SdkWordExpression.Variable variable, int offset, bool keepDe)
     {
         var location = variable.Location;
-        var isTransient = location is SdkStorageLocation.Local local && transientCaptures.Contains(local.Name);
         if (variable.ByteExtension == SdkWordByteExtension.None
-            && !isTransient
             && IsWordBackedType(VariableStorageType(location)))
         {
             if (location.RuntimeAccess is not null)
@@ -617,11 +389,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     private void EmitSdkStorageLocationToA(SdkStorageLocation location, bool keepDe = false)
     {
-        if (location is SdkStorageLocation.Local local && transientCaptures.Contains(local.Name))
-        {
-            EmitTransientCaptureToA(local.Name);
-        }
-        else if (location.RuntimeAccess is not null)
+        if (location.RuntimeAccess is not null)
         {
             EmitRuntimeIndexedMemberAddressToHl(location, keepDe);
             builder.LoadAFromHl();

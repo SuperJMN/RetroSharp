@@ -173,7 +173,7 @@ internal sealed class Statements<TWord, TLoop>(
             var childPlan = plan is not null ? plan.Children[index] : null;
             if (LanguageFrontend.IsElementIndexCapture(statement, out var capture))
             {
-                EmitWithOwner(childPlan as LocalLiveness.DeclarationPlan, () => declarations.EmitElementIndexCapture(capture, block.Statements.Skip(index + 1).ToList()));
+                EmitWithOwner(childPlan as LocalLiveness.DeclarationPlan, () => declarations.EmitElementIndexCapture(port, capture, block.Statements.Skip(index + 1).ToList()));
                 SyncAfterStatement(plan, index);
                 continue;
             }
@@ -228,7 +228,7 @@ internal sealed class Statements<TWord, TLoop>(
                 }
                 else
                 {
-                    EmitWithOwner(plan as LocalLiveness.DeclarationPlan, () => declarations.Emit(declaration));
+                    EmitWithOwner(plan as LocalLiveness.DeclarationPlan, () => declarations.Emit(port, declaration));
                 }
                 return false;
             case TransientReleaseSyntax release:

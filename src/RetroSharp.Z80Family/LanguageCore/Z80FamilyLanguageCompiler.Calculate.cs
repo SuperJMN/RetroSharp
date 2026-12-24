@@ -1,3 +1,5 @@
+using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Core;
 namespace RetroSharp.Z80Family;
 
 using RetroSharp.Sdk;
@@ -119,6 +121,70 @@ internal sealed partial class Z80FamilyLanguageCompiler
         else
         {
             builder.AndImmediate(divisor - 1);
+        }
+    }
+
+    /// <summary>The runtime multiply, divide and shift loops emitted so far, by the function that holds each.</summary>
+    internal IReadOnlyList<RuntimeArithmeticSequence> ArithmeticSequences => arithmeticRecorder.Sequences;
+
+    /// <summary>The locals this compiler allocated for constructs it declared storage for, by the function that holds each.</summary>
+    internal IReadOnlyList<CompilerStorageSlot> CompilerStorage => storageRecorder.Slots;
+
+    private void EmitMultiplyAByConstant(int multiplier)
+    {
+        var value = multiplier & 0xFF;
+        if (value == 0)
+        {
+            builder.XorA();
+            return;
+        }
+
+        EmitMultiplyA(value);
+    }
+
+    private void EmitWordBitwiseConstantByte(string op, int byteMask, bool highByte)
+    {
+        if ((op == "&" && byteMask == 0xFF) || (op is "|" or "^" && byteMask == 0x00))
+        {
+            return;
+        }
+
+        if (op == "&" && byteMask == 0x00)
+        {
+            if (highByte) builder.LoadDImmediate(0);
+            else builder.LoadEImmediate(0);
+            return;
+        }
+
+        if (op == "|" && byteMask == 0xFF)
+        {
+            if (highByte) builder.LoadDImmediate(0xFF);
+            else builder.LoadEImmediate(0xFF);
+            return;
+        }
+
+        if (highByte) builder.LoadAFromD();
+        else builder.LoadAFromE();
+        EmitBitwiseImmediate(op, byteMask);
+        if (highByte) builder.LoadDFromA();
+        else builder.LoadEFromA();
+    }
+    private void EmitBitwiseImmediate(string op, int value)
+    {
+        var mask = value & 0xFF;
+        switch (op)
+        {
+            case "&":
+                builder.AndImmediate(mask);
+                return;
+            case "|":
+                builder.OrImmediate(mask);
+                return;
+            case "^":
+                builder.XorImmediate(mask);
+                return;
+            default:
+                throw new InternalCompilerError($"Unsupported {targetName} bitwise operator '{op}'.");
         }
     }
 }

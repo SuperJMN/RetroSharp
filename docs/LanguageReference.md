@@ -427,7 +427,10 @@ or arm is: the `&&`, `||`, `?:` or `switch` becomes a fixed local that an `if`
 or a `switch` statement assigns in each branch. A default value a call leaves out
 is evaluated the same way, as if the call wrote it after its other arguments:
 `void Twice(u8 n = Count())` called as `Twice()` runs `Count` once, whether
-the body reads `n` never, once or twice.
+the body reads `n` never, once or twice. If a default writes an earlier value
+parameter, later defaults and the function body see the updated value. For
+example, `u8 Sum(u8 x, u8 y = (x = x + 1)) => x + y;` called as `Sum(n)` with
+`n` equal to 2 returns 6 and leaves `n` equal to 2.
 
 A parameter is the value at the call, not the argument's expression. An
 argument without effects that reads a variable some function writes, such as a

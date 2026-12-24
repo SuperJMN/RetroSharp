@@ -20,16 +20,17 @@ internal sealed partial class Z80FamilyLanguageCompiler
         return kinds;
     }
 
-    private bool TryCompileValues(BlockSyntax block)
+    internal bool IsSetupPosition => dynamicDepth == 0;
+
+    internal void EmitMain(BlockSyntax block) => CompileValues(block);
+
+    private void CompileValues(BlockSyntax block)
     {
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
             storageAccess, storageRecorder.Spell,
             name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.ResourceOperands,
             ClassifyOperands);
-        if (lowering.Lower(block) is not { } code)
-        {
-            return false;
-        }
+        var code = lowering.Lower(block);
 
         builder.ElementAddresses.Forget();
         var addresses = new Dictionary<ScalarLocation, int>();
@@ -68,7 +69,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var position = 0;
         EmitRegion();
         builder.ElementAddresses.Forget();
-        return true;
 
         void EmitRegion()
         {
@@ -342,7 +342,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
                 // A fixed aggregate has no initializer expression. The layout owner binds
                 // its fields and clears each physical byte once, even for overlapping fields.
-                declarations.Emit(local);
+                declarations.ReserveAggregate(local);
                 foreach (var (name, location) in declaration.Locations)
                 {
                     addresses.Add(location, RawVariableAddress(name));
