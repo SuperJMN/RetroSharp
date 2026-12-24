@@ -33,8 +33,7 @@ When GitHub cannot be reached, claim by hand:
 Priority decides: `priority:high`, then `medium`, then `low`; within one
 priority, bugs before features. Within a `roadmap`, follow its order, which
 wins over bugs before features. An issue labelled `later` is parked by the
-owner: do not start it unless asked. An issue labelled `gemini` belongs to the
-other agent (Antigravity): no Claude session claims, carries or releases it.
+owner: do not start it unless asked.
 
 Every new issue gets a `priority:*` label, or `later` when parked. Record
 dependencies with `python3 $TMP/issue.py block <n> --by <blocker>` (adding
@@ -132,9 +131,9 @@ a done condition). `batch.py` carries one with `--roadmap <n>`.
 
 ## Labels
 
-`agent:claimed`, `roadmap`, `later`, `gemini`, `bug`, `enhancement`,
-`documentation`, `wontfix`, `model:fable`, and the `priority:*`, `layer:*`,
-`target:*` and `wayfinder:*` categories. Other labels on old issues belong to
+`agent:claimed`, `roadmap`, `later`, `bug`, `enhancement`,
+`documentation`, `wontfix`, `model:fable`, and the `priority:*`, `layer:*`
+and `target:*` categories. Other labels on old issues belong to
 an earlier workflow; new work does not use them.
 
 `model:fable` makes `batch` run the issue's `/issue` session and its reviewer

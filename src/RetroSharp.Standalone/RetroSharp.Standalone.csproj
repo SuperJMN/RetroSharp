@@ -7,7 +7,7 @@
     <AssemblyName>retrosharp</AssemblyName>
     <IsPackable>false</IsPackable>
     <Authors>SuperJMN</Authors>
-    <Description>Standalone RetroSharp compiler for Game Boy and NES</Description>
+    <Description>Standalone RetroSharp compiler for Game Boy, NES, Master System and Game Gear</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -85,13 +85,13 @@ Claude Code session hooks (.claude/settings.json):
 ACCOUNTS = {
     "claim": """\
 Claim an open issue from any checkout and create .claude/worktrees/<issue>-<slug> on agent/<issue>-<slug>.
-Refuses claimed/taken issues, issues with >= ROADMAP_CLAIMS (2) sibling claims, and gemini-labelled issues in Claude Code (exit 3).
+Refuses claimed/taken issues and issues with >= ROADMAP_CLAIMS (2) sibling claims (exit 3).
 Reuses kept work from a prior `cleanup --release` and populates /tmp/retrosharp-<issue>-<slug> with origin/master's issue.py.
 Serialized by a machine-wide lock.
 """,
     "pick": """\
 Print free candidate issues for a batch scope as one JSON object (`at`, `room`, `scope`, `candidates`, `more`, `left_out`, `busy`).
-Excludes gemini, later, claimed, blocked, --exclude, --running, and roadmaps at ROADMAP_CLAIMS.
+Excludes later, claimed, blocked, --exclude, --running, and roadmaps at ROADMAP_CLAIMS.
 Default scope is the backlog (excluding non-bug layer:workflow issues); supports --roadmap, --outside, and --issues.
 """,
     "checks": """\
@@ -119,7 +119,6 @@ Print the net production lines (.cs and .rcs in src/ and sdk/, excluding test pr
 """,
     "cleanup": """\
 Run from outside the worktree to remove the worktree, local/remote branches, agent:claimed, and $TMP once merged (and fast-forward master).
-Refuses gemini-labelled issues in Claude Code (exit 3).
 With --release, releases an unmerged claim (keeping worktree/branch if work remains and posting a <!-- release --> comment).
 With --release --met FILE, closes the issue as completed with FILE as evidence before cleaning up.
 """,
@@ -196,10 +195,6 @@ ROADMAP_LABEL = "roadmap"
 ROADMAP_CLAIMS = 2
 PRIORITY_LABELS = ("priority:high", "priority:medium", "priority:low")
 LATER_LABEL = "later"
-# The issues of the other agent (Antigravity, on Gemini), which no Claude session picks, claims or cleans up, and the
-# variable Claude Code sets to 1 in the shells of its sessions.
-OTHER_AGENT_LABEL = "gemini"
-CLAUDE_SESSION_VARIABLE = "CLAUDECODE"
 BUG_LABEL = "bug"
 # Work on the agents' environment, which backlog picks skip unless it is a bug (carried via --roadmap or --issues instead).
 FLOW_LABEL = "layer:workflow"
@@ -443,7 +438,6 @@ def claim_locked(root: Path, issue: int, slug: str) -> None:
     details = json.loads(gh(root, "api", f"repos/{{owner}}/{{repo}}/issues/{issue}"))
     if details["state"] != "open":
         raise Refused(f"#{issue} is {details['state']}.")
-    refuse_other_agents(issue, label_names(details))
     if CLAIM_LABEL in label_names(details):
         raise Refused(f"#{issue} is labelled {CLAIM_LABEL}: another session is on it.", 3)
     machine = list(machine_work(root).values())
@@ -522,15 +516,6 @@ def take_up(worktree: Path, branch: str) -> str:
         git(worktree, "merge", "--quiet", "--no-edit", "origin/master")
         said.append("Merged origin/master into it.")
     return "\n".join(said)
-
-
-def refuse_other_agents(issue: int, labels: list[str]) -> None:
-    """Refuses, for claim and cleanup run in a Claude Code session, an issue of the other agent, which no Claude session
-    takes or releases. The other agent runs issue.py too, outside Claude Code, on its own issues, which it labels before
-    it claims them; Claude Code sets CLAUDE_SESSION_VARIABLE in every shell it runs."""
-    if OTHER_AGENT_LABEL in labels and os.environ.get(CLAUDE_SESSION_VARIABLE) == "1":
-        raise Refused(f"#{issue} is labelled {OTHER_AGENT_LABEL}: it belongs to the other agent, and no Claude session "
-                      "claims, carries or releases it. Leave it as it is.", 3)
 
 
 def make_issue_directory(root: Path, branch: str, worktree: Path) -> Path:
@@ -1315,7 +1300,6 @@ def cleanup(root: Path, target: str, release: bool = False, met: Path | None = N
     issue = issue_of(branch)
     labels = label_names(json.loads(gh(root, "issue", "view", str(issue), "--json", "labels"))) if issue is not None else []
     # Before anything is looked at, closed or removed: the other agent's work is not this session's to judge.
-    refuse_other_agents(issue, labels)
     work = None
     if worktree is not None and git(worktree, "status", "--porcelain"):
         work = f"{worktree} has uncommitted changes; look at them before removing it."
@@ -2158,7 +2142,6 @@ def pick(root: Path, roadmap: int | None, outside: int | None, only: list[int] |
     def free(entries: list[dict]) -> list[dict]:
         """The entries no rule of Claiming.md sets aside, counting the others by the first rule that does."""
         reasons = {
-            OTHER_AGENT_LABEL: lambda entry: OTHER_AGENT_LABEL in label_names(entry),
             "later": lambda entry: LATER_LABEL in label_names(entry),
             "claimed": claimed,
             "blocked": lambda entry: entry["issue_dependencies_summary"]["blocked_by"] > 0,

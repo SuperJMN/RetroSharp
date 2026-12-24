@@ -2,8 +2,7 @@
 
 RetroSharp is a .NET 10 compiler for a C#-like language targeting 8-bit retro
 machines. Its targets are the NES, the Game Boy and the Master System, whose
-backend also builds the Game Gear; the Master System target is still in
-development. Developers should get high-level, friendly abstractions by default
+backend also builds the Game Gear. Developers should get high-level, friendly abstractions by default
 and opt into advanced control when needed, while the generated program remains
 predictable and free of hidden cost.
 

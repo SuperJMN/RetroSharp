@@ -58,10 +58,10 @@ declare `target` or `targets`:
   fits, or an MBC1 one when its code, data or music need more space or the game
   saves progress. The generated runtime selects the banks; source code never
   does. See [`docs/GameBoyTarget.md`](docs/GameBoyTarget.md).
-- `--target sms`: in development. Emits a 32 KiB Master System ROM when the
+- `--target sms`: emits a 32 KiB Master System ROM when the
   program fits, or a larger one with the Sega mapper. See
   [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md).
-- `--target gg`: in development. Builds the Master System target for the Game
+- `--target gg`: builds the Master System target for the Game
   Gear and writes a `.gg` ROM: the program sees the 160x144 LCD window, colours
   are 12-bit, and Start is a held button. The camera scrolls inside the window.
   See [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md) (Game Gear).
@@ -376,10 +376,9 @@ reference.
 
 ## Which platforms does it compile for?
 
-The active targets are Game Boy and NES, implemented under
-`src/RetroSharp.GameBoy` and `src/RetroSharp.NES`. A Master System target is in
-development under `src/RetroSharp.MasterSystem`; see
-`docs/MasterSystemTarget.md`. Runnable samples live under
+The active targets are Game Boy, NES and Master System, implemented under
+`src/RetroSharp.GameBoy`, `src/RetroSharp.NES` and
+`src/RetroSharp.MasterSystem`, which also builds the Game Gear. Runnable samples live under
 `samples/`; only samples marked `portable-sdk` in `samples/manifest.json` are
 cross-target SDK evidence.
 

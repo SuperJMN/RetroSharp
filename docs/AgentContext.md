@@ -58,7 +58,7 @@ genuinely crosses that boundary.
 | Compile-time resource declarations | `docs/ResourceDeclarationContract.md` |
 | Current Game Boy support | `docs/GameBoyTarget.md` |
 | Current NES support | `docs/NesTarget.md` |
-| Master System target in development | `docs/MasterSystemTarget.md` |
+| Current Master System and Game Gear support | `docs/MasterSystemTarget.md` |
 | Z80-family code generation shared by Game Boy and Master System | `docs/adr/0004-shared-z80-family-codegen.md` |
 | Where an SDK operation's semantics, emission and hardware work live: plans once in the SDK, one emitter per CPU family, primitives per machine | `docs/adr/0016-sdk-semantics-once-emission-per-cpu-family.md` |
 | The three layers (the language, targets that offer hardware work named as hardware, SDK libraries over it), and no hardware access in the language | `docs/adr/0019-three-layers-targets-offer-hardware-work.md` |
