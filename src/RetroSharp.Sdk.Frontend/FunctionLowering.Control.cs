@@ -4,7 +4,7 @@ using RetroSharp.Parser;
 
 internal sealed partial class FunctionLowering
 {
-    private readonly BlockLabel exit = new("return");
+    private BlockLabel exit = new("return");
     private readonly Stack<(BlockLabel Step, BlockLabel End)> loops = [];
 
     private void Place(BlockLabel target)

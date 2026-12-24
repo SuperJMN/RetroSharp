@@ -132,6 +132,30 @@ public abstract class LanguageFunctionTests
         }
         """;
 
+    internal const string SignedTable = """
+        const i8 Deltas[] = [-3, 5];
+        class Tally { static i16 total; static u16 pad; }
+        void Collect(u8 seed)
+        {
+            Tally.total += Deltas[seed];
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+        }
+        void Main()
+        {
+            Collect(1);
+            Collect(0);
+            i16 total = Tally.total;
+            u16 pad = Tally.pad;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
     // The supplied a in the inner call belongs to the outer invocation, even after evaluating 7.
     internal const string NestedDefault = """
         class Tally { static u16 total; static u16 pad; static u16 converted; }

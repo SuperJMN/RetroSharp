@@ -13,6 +13,9 @@ using RetroSharp.Sdk;
 /// </summary>
 internal interface IZ80FamilyTargetLowering : ICallExpansion
 {
+    /// <summary>Whether this is setup owned by the target, with no user body to expand.</summary>
+    bool IsDeclaration(FunctionSyntax function) => false;
+
     /// <summary>
     /// Lowers a statement call the target owns: SDK, audio and world calls and target intrinsics.
     /// Returns <see langword="false"/> when the call is not the target's, and throws for a target

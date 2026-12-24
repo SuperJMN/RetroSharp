@@ -55,6 +55,16 @@ public sealed class MasterSystemSharedBodyTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void A_shared_function_extends_signed_table_entries_before_adding_them(bool gameGear)
+    {
+        var compiled = Compile(LanguageFunctionTests.SignedTable, gameGear);
+        AssertShared(compiled, gameGear, "Collect");
+        MasterSystemCodegenRun.Run(compiled, gameGear: gameGear).AssertValues("total=2 pad=6");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void A_nested_default_reads_the_outer_argument_and_casts_keep_their_width(bool gameGear)
     {
         var compiled = Compile(LanguageFunctionTests.NestedDefault, gameGear);

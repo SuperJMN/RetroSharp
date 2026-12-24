@@ -30,6 +30,9 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
         return false;
     }
 
+    bool IZ80FamilyTargetLowering.IsDeclaration(FunctionSyntax function) =>
+        SdkResourceDeclarationResolver.TryResolve(function, out _, program.ResourceDeclarations);
+
     bool IZ80FamilyTargetLowering.TryEmitCall(FunctionCall call)
     {
         if (Z80FamilyMachineExtensionDispatch.TryEmitCall(machineExtensions, call, extensionContext))
