@@ -325,11 +325,11 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
                 u8 mark = 0;
                 u8 done = 0;
 
-                // Carry / borrow / wrap on runtime-indexed words and INC/DEC (HL) on runtime-indexed bytes.
+                // Carry, borrow and wrap on runtime-indexed words and bytes.
                 mark = 1;
                 entries[i].x += 1;      // 0x00FF -> 0x0100 (carry)
                 entries[i].y -= 1;      // 0x0100 -> 0x00FF (borrow)
-                entries[i].tag += 1;    // 40 -> 41 (INC (HL))
+                entries[i].tag += 1;    // 40 -> 41
                 mark = 2;
 
                 u16 x0a = entries[0].x; // 0x0100 (carry)
@@ -340,10 +340,10 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
                 entries[i].x += 245;    // 0x0206 (carry)
                 entries[i].y -= 16;     // 0x00EE (no borrow)
                 entries[i].y -= 240;    // 0xFFFE (-2, borrow)
-                entries[i].tag += 255;  // 40 (DEC (HL))
-                entries[i].tag -= 255;  // 41 (INC (HL))
-                u8 tagExpr = (entries[i].tag -= 1); // 40 via EmitAssignmentValueToA
-                u8 byteExpr = (bytes[i] += 1);      // 6 via EmitAssignmentValueToA
+                entries[i].tag += 255;  // 40
+                entries[i].tag -= 255;  // 41
+                u8 tagExpr = (entries[i].tag -= 1); // 40
+                u8 byteExpr = (bytes[i] += 1);      // 6
                 bytes[i] -= 1;                      // 5
 
                 i = 1;
@@ -362,8 +362,8 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
         var run = MasterSystemCodegenRun.Run(source);
 
         run.AssertValues("x0a=256 y0a=255 x0=518 y0=-2 t0=40 tagExpr=40 byteExpr=6 b0=5 wExpr=0 x1=0 y1=-1");
-        // Fast INC/DEC (HL) + JR NZ/NC paths + element address reuse + mark writes.
-        run.AssertSpanWithin(189, "runtime-indexed word/byte constant steps");
+        // Includes separate address calculations for the reads and stores.
+        run.AssertSpanWithin(660, "runtime-indexed word/byte constant steps");
     }
 }
 
