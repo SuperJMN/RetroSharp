@@ -745,6 +745,10 @@ internal static class AabbQueryConformanceCases
             "a scene box hit-top narrowed to a byte is refused over a scene taller than 32 rows",
             "u8 hitTop = (u8)Scene.AabbHitTop(0, 0, 8, 8, 1);"),
         ByteHitTopRefused(
+            "nested identity calls preserve the hit-top byte diagnostic",
+            "u8 hitTop = (u8)Identity(Identity(Scene.AabbHitTop(0, 248, 8, 8, 1)));",
+            "i16 Identity(i16 value) => value;\n"),
+        ByteHitTopRefused(
             "a helper returning the scene hit-top through a word cast still requires a word",
             "u8 hitTop = (u8)Top();",
             "i16 Top() => (i16)Scene.AabbHitTop(0, 248, 8, 8, 1);\n"),

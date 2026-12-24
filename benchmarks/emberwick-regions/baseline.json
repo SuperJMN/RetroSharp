@@ -7,17 +7,17 @@
     },
     "gg": {
       "unit": "t-states",
-      "meanCycles": 34346.6,
+      "meanCycles": 36121.4,
       "maxCycles": 62816
     },
     "nes": {
       "unit": "cpu-cycles",
-      "meanCycles": 16223.8,
+      "meanCycles": 17041.7,
       "maxCycles": 24611
     },
     "sms": {
       "unit": "t-states",
-      "meanCycles": 37365,
+      "meanCycles": 39518.2,
       "maxCycles": 64575
     }
   }

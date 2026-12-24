@@ -40,17 +40,16 @@ public static class SdkPluginValueCalls
         ExpressionSyntax expression,
         ProgramFunctions functions,
         TargetIntrinsicCatalog catalog,
-        Func<string, bool> isOperation,
-        HashSet<FunctionSyntax>? active = null)
+        Func<string, bool> isOperation)
     {
         if (expression is CastSyntax cast)
         {
-            return ReturnsOperation(cast.Expression, functions, catalog, isOperation, active);
+            return ReturnsOperation(cast.Expression, functions, catalog, isOperation);
         }
 
         if (expression is BoundArgumentsExpressionSyntax bound)
         {
-            return ReturnsOperation(bound.Expression, functions, catalog, isOperation, active);
+            return ReturnsOperation(bound.Expression, functions, catalog, isOperation);
         }
 
         if (expression is IdentifierSyntax { CompilerStorage.StoredCall: { } source })
@@ -69,14 +68,15 @@ public static class SdkPluginValueCalls
             return intrinsic.IsPluginOperation && isOperation(intrinsic.PluginOperation.OperationId);
         }
 
-        active ??= [];
-        if (!active.Add(function)) return false;
+        if (function.Block.Statements is [ReturnSyntax { Expression.HasValue: true }])
+        {
+            return ReturnsOperation(LanguageFrontend.ExpandValueHelper(function, call, functions), functions, catalog, isOperation);
+        }
+
         // Substitute arguments before pruning branches. A discarded return cannot narrow a hit top.
         var walk = new ReturnedValues();
         walk.Visit(LanguageFrontend.ExpandStatementHelper(function, call, functions));
-        var result = walk.Values.Any(value => ReturnsOperation(value, functions, catalog, isOperation, active));
-        active.Remove(function);
-        return result;
+        return walk.Values.Any(value => ReturnsOperation(value, functions, catalog, isOperation));
     }
 
     private sealed class ReturnedValues() : CompiledCodeWalker(pruneConstantArms: true)
