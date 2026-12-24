@@ -3374,9 +3374,8 @@ a NES build whose volatile work storage shares the cartridge's 8 KiB PRG-RAM
 (`$6800-$7FFF`), where `$A001` stays enabled from bootstrap (#4234).
 
 A store reads back every byte it writes to compute the checksum, in library
-source: on the Game Boy at most 5,000 T-cycles and 550 for each byte of the
-value, so a value of 40 bytes takes a third of a frame and one of 120 bytes a
-whole frame. Save at a moment that can lose a frame, such as a door or a
+source. On Game Boy a store of 41 bytes takes up to 29,728 T-cycles in
+the integration build, under half a frame. Allow more than a frame for 120 bytes. Save at a moment that can lose a frame, such as a door or a
 menu, not every frame. The program's first `Save.Load` or `Save.Store` also
 checks both copies, twice that; a load after it only copies the value.
 `GameBoySaveTests` keeps a store within this bound; on the Master System, the

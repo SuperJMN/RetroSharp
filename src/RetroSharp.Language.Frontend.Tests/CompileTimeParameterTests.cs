@@ -33,7 +33,7 @@ public sealed class CompileTimeParameterTests
         finalized.Functions
             .Where(declared => declared.Parameters.Any(p => p.IsCompileTime))
             .Select(declared => $"{declared.Name}({string.Join(", ", declared.Parameters.Where(p => p.IsCompileTime).Select(p => p.Name))})")
-            .Should().BeEquivalentTo(decided, parameter);
+            .Should().BeEquivalentTo(decided.Append("box(size)"), parameter);
     }
 
     [Fact]

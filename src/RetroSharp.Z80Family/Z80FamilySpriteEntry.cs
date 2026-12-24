@@ -12,15 +12,15 @@ internal static class Z80FamilySpriteEntry
     internal static void EmitCall(Z80FamilyLanguageCompiler core, Z80FamilyBuilder builder, FunctionCall call, string routineLabel)
     {
         var args = call.Parameters.ToList();
-        core.EmitExpressionToA(args[0]);
+        core.LoadByteArgument(args[0]);
         core.PushTemporaryAf();
-        core.EmitExpressionToA(args[1]);
+        core.LoadByteArgument(args[1]);
         core.PushTemporaryAf();
-        core.EmitExpressionToA(args[2]);
+        core.LoadByteArgument(args[2]);
         core.PushTemporaryAf();
-        core.EmitExpressionToA(args[3]);
+        core.LoadByteArgument(args[3]);
         core.PushTemporaryAf();
-        core.EmitExpressionToA(args[4]);
+        core.LoadByteArgument(args[4]);
         builder.LoadEFromA();
         core.PopTemporaryAf();
         builder.LoadDFromA();

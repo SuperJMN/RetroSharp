@@ -22,6 +22,11 @@ public sealed class CodegenResultTests
     public void An_early_exit_can_borrow_storage_needed_only_after_it(int choose, string expected) =>
         GameBoyCodegenRun.Run(LocalStorageOverlayCases.ExclusivePaths(choose)).AssertValues(expected);
 
+    [Fact]
+    public void The_low_byte_of_a_word_sum_costs_no_extra_space_and_keeps_its_sign_conversions() =>
+        CodegenResultCases.AssertLowLane(GameBoyCodegenRun.Run(CodegenResultCases.LowLane("u16")),
+            GameBoyCodegenRun.Run(CodegenResultCases.LowLane("u8")));
+
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
     [Fact]

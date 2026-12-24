@@ -14,7 +14,8 @@ internal sealed partial class FunctionLowering(
     LocalStorageAccess storage,
     Func<string, string> spell,
     Func<string, string?> tableLabel,
-    Func<FunctionSyntax, bool> isDeclaration)
+    Func<FunctionSyntax, bool> isDeclaration,
+    Func<FunctionSyntax, IReadOnlyList<OperandKind>> operandKinds)
 {
     private readonly List<Instruction> code = [];
     private readonly Stack<Dictionary<string, ScalarValue>> arguments = [];
@@ -60,7 +61,7 @@ internal sealed partial class FunctionLowering(
         }
 
         Place(exit);
-        return code;
+        return new FunctionOptimization().Run(code);
     }
 
     private void ValidateNarrowing(ExpressionSyntax expression, string type)
@@ -77,17 +78,14 @@ internal sealed partial class FunctionLowering(
         {
             if (isDeclaration(function))
             {
-                code.Add(new Instruction.Primitive(call, null));
+                // Resource operations can also borrow runtime values.
+                var access = functions.Effects.AccessOf(call);
+                code.Add(new Instruction.Primitive(call, null, [], References(access.Reads.Concat(access.Writes))));
                 return true;
             }
             if (function.IsExtern)
             {
-                if (call.Parameters.Any() || function.Type != "void")
-                {
-                    return false;
-                }
-                code.Add(new Instruction.Primitive(call, null));
-                return true;
+                return function.Type == "void" && Primitive(call, function, null);
             }
             if (shared.Of(function, call) is { } body)
             {
@@ -129,6 +127,51 @@ internal sealed partial class FunctionLowering(
         return true;
     }
 
+    private bool Primitive(FunctionCall call, FunctionSyntax function, ScalarValue? result)
+    {
+        // The target identifies resources and other compile-time slots. Only runtime
+        // values consume registers or storage, in the order written at the call site.
+        var inputs = new List<Instruction.Operand>();
+        var paths = new List<string>();
+        var supplied = call.Parameters.ToArray();
+        if (supplied.Length != function.Parameters.Count)
+        {
+            return false;
+        }
+        var kinds = operandKinds(function);
+        var ordered = new ExpressionSyntax[supplied.Length];
+        var names = function.Parameters.Select(parameter => parameter.Name).ToArray();
+        foreach (var (slot, _, expression) in ArgumentBinding.Slots(names, supplied))
+        {
+            ordered[slot] = expression;
+            var parameter = function.Parameters[slot];
+            var kind = kinds[slot];
+            if (kind == OperandKind.Storage)
+            {
+                paths.Add(LocalDeclarations.StorageName(expression is RefArgumentSyntax byRef ? byRef.Target : expression));
+            }
+            else if (parameter.IsRef)
+            {
+                return false;
+            }
+            else if (!parameter.IsCompileTime && kind == OperandKind.Value)
+            {
+                if (!IsByteBackedLocalType(parameter.Type, enums) || Value(expression, parameter.Type) is not { } value)
+                {
+                    return false;
+                }
+                inputs.Add(new Instruction.Operand(slot, value));
+            }
+        }
+        if (ordered.Any(argument => argument is null))
+        {
+            return false;
+        }
+        var site = supplied.SequenceEqual(ordered) ? call : call.WithParameters(ordered).From(call);
+        code.Add(new Instruction.Primitive(site, result, inputs, References(paths)));
+        return true;
+    }
+
     // Evaluate arguments in source order. Defaults see the values already evaluated in
     // this invocation. Commit the slots only after nested calls can no longer overwrite them.
     private bool Invoke(FunctionCall call, SharedBody body)
@@ -158,8 +201,15 @@ internal sealed partial class FunctionLowering(
         }
 
         code.AddRange(stores);
+        var references = References(body.Storage.Concat(functions.FreelyNamedRootsOf(call.Name)));
+        code.Add(new Instruction.Invoke(body, references));
+        return true;
+    }
+
+    private IReadOnlyList<ScalarLocation> References(IEnumerable<string> paths)
+    {
         var references = new HashSet<ScalarLocation>();
-        foreach (var path in body.Storage.Concat(functions.FreelyNamedRootsOf(call.Name)))
+        foreach (var path in paths)
         {
             foreach (var scope in locals)
             {
@@ -172,8 +222,7 @@ internal sealed partial class FunctionLowering(
                 }
             }
         }
-        code.Add(new Instruction.Invoke(body, [.. references]));
-        return true;
+        return [.. references];
     }
 
     private ScalarLocation Location(string name)
@@ -264,13 +313,8 @@ internal sealed partial class FunctionLowering(
             case FunctionCall call when functions.TryGetValue(call.Name, out var function):
                 if (function.IsExtern)
                 {
-                    if (call.Parameters.Any() || function.Type == "void")
-                    {
-                        return null;
-                    }
                     var value = new ScalarValue(function.Type);
-                    code.Add(new Instruction.Primitive(call, value));
-                    return Convert(value, type);
+                    return function.Type != "void" && Primitive(call, function, value) ? Convert(value, type) : null;
                 }
                 if (shared.Of(function, call) is { Result: { } result } body)
                 {

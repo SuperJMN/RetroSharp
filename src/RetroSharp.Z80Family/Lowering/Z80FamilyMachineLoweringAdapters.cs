@@ -256,9 +256,9 @@ internal sealed class Z80FamilyExpressionEmitterAdapter(Z80FamilyLanguageCompile
     public void EmitWordExpressionToHl(SdkWordExpression expression, int offset = 0, bool keepDe = false) =>
         core.EmitSdkWordExpressionToHl(expression, offset, keepDe);
 
-    public void EmitSourceExpressionToA(ExpressionSyntax expression) => core.EmitExpressionToA(expression);
+    public void EmitSourceExpressionToA(ExpressionSyntax expression) => core.LoadByteArgument(expression);
 
-    public void EmitSourceWordExpressionToDe(ExpressionSyntax expression) => core.EmitWordOperandToDe(expression);
+    public void EmitSourceWordExpressionToDe(ExpressionSyntax expression) => core.LoadWordArgument(expression);
 
     public void EmitStoreSplitWordImmediate(ushort lowAddress, ushort highAddress, int value) =>
         core.EmitStoreSplitWordImmediate(lowAddress, highAddress, value);

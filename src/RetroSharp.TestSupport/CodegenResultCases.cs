@@ -53,6 +53,29 @@ internal static class CodegenResultCases
 {
     private const string FragmentKeepMarker = "// __fragment_keep__";
 
+    // Both sums wrap to 150. Widening that byte again must observe the intervening
+    // sign conversion, even if the addition itself only needs the low lane.
+    internal static string LowLane(string type) => $$"""
+        void Main()
+        {
+            u8 a = 201;
+            u8 b = 205;
+            u8 sum = (u8)(({{type}})a + ({{type}})b);
+            i16 negative = (i16)(i8)sum;
+            u16 positive = (u16)sum;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
+    internal static void AssertLowLane<T>(CodegenRun<T> wide, CodegenRun<T> narrow)
+    {
+        const string values = "sum=150 negative=-106 positive=150";
+        wide.AssertValues(values);
+        narrow.AssertValues(values);
+        Xunit.Assert.True(wide.ProgramBytes <= narrow.ProgramBytes);
+    }
+
     /// <summary>
     /// Wraps a fragment in a program: <paramref name="declarations"/> before <c>Main</c>, then two
     /// passes of <paramref name="setup"/> and the measured <paramref name="measured"/> between
