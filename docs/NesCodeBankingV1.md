@@ -511,21 +511,22 @@ writes. `NesTestCpu` supplies deterministic banking and safety evidence; user or
 integrator playback remains the authority for audible continuity and fluidity.
 
 [`samples/executable-banking`](../samples/executable-banking) is the
-build canary for automatic executable banking. Its compact nested inline source
-expands beyond fixed PRG capacity, so the normal selector must choose
+build canary for automatic executable banking. Its two inline passes over a running mixer
+expand beyond fixed PRG capacity, so the normal selector must choose
 `nes-mmc3-tvrom-codebank-v1` and emit the NES ROM through the real
 sample-generation path.
 
 [`validation/fixtures/nes-code-banking-v1`](../validation/fixtures/nes-code-banking-v1)
 is the versioned canary. It combines a small Tiled `WorldPack`, pinned NES
-music, and inline receiver code that performs 3,456 increments. The normal
+music, and 260 distinct branch folds. The first 140 folds run twice, each time
+with a fresh counter. The normal
 selector must reserve the scene bank first, place gameplay across at least two
 remaining R6 banks without source-authored banking, keep R7 pinned during
 runtime, and let a fixed `WorldPack` read restore the active code bank.
 
 [`validation/fixtures/nes-prg-board-escalation-v1`](../validation/fixtures/nes-prg-board-escalation-v1)
-is the versioned board-selection canary. It scales the same shape to 4,992
-increments alongside a `WorldPack` bank and pinned music, so the 64 KiB R6 pool
+is the versioned board-selection canary. It runs two inline passes of 400 branch
+folds alongside a `WorldPack` bank and pinned music, so the 64 KiB R6 pool
 cannot hold it. The selector must climb to the 128 KiB board, place gameplay
 across the enlarged pool, boot, keep one logical tick per physical frame, and
 make zero unsafe PPU/OAM writes.
