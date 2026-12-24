@@ -186,7 +186,7 @@ public sealed class GameBoyNarrowSceneTests
             }
 
             var context = $"{scene} {placement} {setup} frame {frame} phase {cpu.Wram(variables["phase"])}";
-            var camera = GameBoyShownCamera.Read(cpu, build, context, previous);
+            var camera = GameBoyShownCamera.Read(cpu, build, context, previous ?? ((low?.OriginTileX ?? 0) * 8, 0));
             previous = camera;
             if (placement.StartsWith("Camera.SetY", StringComparison.Ordinal))
             {
@@ -901,7 +901,10 @@ public sealed class GameBoyNarrowSceneTests
             }
 
             var world = plan.Maps.Single(scene => scene.RuntimeId == active);
-            var shown = GameBoyShownCamera.Read(cpu, build, $"{narrow} frame {frame}");
+            // The held position may be between its two byte stores when the frame ends.
+            var origin = world.OriginTileX * 8;
+            var previous = last.Item1 == world.Name ? (last.Item2 + origin, last.Item3) : (origin, 0);
+            var shown = GameBoyShownCamera.Read(cpu, build, $"{narrow} frame {frame}", previous);
             GameBoyShownCamera.AssertScreenShowsWorld(
                 cpu, build, world, $"{narrow} frame {frame}, {world.Name}", shown, repeats: world.RepeatsHorizontally);
             last = (world.Name!, shown.X - world.OriginTileX * 8, shown.Y);

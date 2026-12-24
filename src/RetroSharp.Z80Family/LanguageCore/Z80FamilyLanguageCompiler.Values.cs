@@ -32,8 +32,30 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
 
         builder.ElementAddresses.Forget();
-        var homes = AllocateValues(code, block.Span);
         var addresses = new Dictionary<ScalarLocation, int>();
+        if (!scopes.IsInsideScope)
+        {
+            // Reserve the entry point's fixed names in declaration order before
+            // allocating expression storage. Initializers still run at their sites.
+            var depth = 0;
+            foreach (var instruction in code)
+            {
+                switch (instruction)
+                {
+                    case Instruction.OpenScope or Instruction.Enter or Instruction.EnterBranch:
+                        ++depth;
+                        break;
+                    case Instruction.Leave:
+                        --depth;
+                        break;
+                    case Instruction.Declare declaration when depth == 0 &&
+                        declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar):
+                        addresses.Add(scalar, declarations.ReserveScalar(declaration.Local));
+                        break;
+                }
+            }
+        }
+        var homes = AllocateValues(code, block.Span);
         int Address(ScalarLocation location) => location.Address ?? addresses[location];
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
         var lifetimes = new LocationLifetimes(code, FunctionBlock.Partition(code));
@@ -213,7 +235,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 if (declaration.Locations.TryGetValue(local.Name, out var scalar))
                 {
-                    addresses.Add(scalar, declarations.ReserveScalar(local));
+                    if (!addresses.ContainsKey(scalar))
+                    {
+                        addresses.Add(scalar, declarations.ReserveScalar(local));
+                    }
                     return;
                 }
                 // A fixed aggregate has no initializer expression. The layout owner binds

@@ -78,7 +78,9 @@ internal sealed partial class FunctionLowering(
         {
             if (isDeclaration(function))
             {
-                code.Add(new Instruction.Primitive(call, null, [], []));
+                // Resource operations can also borrow runtime values.
+                var access = functions.Effects.AccessOf(call);
+                code.Add(new Instruction.Primitive(call, null, [], References(access.Reads.Concat(access.Writes))));
                 return true;
             }
             if (function.IsExtern)
