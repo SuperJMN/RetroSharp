@@ -1553,6 +1553,35 @@ public sealed class GameBoyNarrowSceneTests
         Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
     }
 
+    [Theory]
+    [InlineData("Camera.Follow(enemy);", -1)]
+    [InlineData("if (false) { Scene.Activate(Shown); }", 32)]
+    [InlineData("active = Scene.IsActive(Shown);", 32)]
+    public void Changing_a_cell_preserves_the_managed_cameras_repeat_width(string setup, int top)
+    {
+        var source = ScriptedGame.Source(
+            """
+            enum TileKind { None, Chest, Bush, Heart, Gem }
+            SceneAsset Shown = Scene.Load("wide.tmj");
+            class Enemy : ICameraTarget
+            {
+                i16 x;
+                i16 y;
+                inline pure i16 X() => x;
+                inline pure i16 Y() => y;
+            }
+            """,
+            "Enemy enemy; i16 first; i16 second; u8 done; bool active;",
+            $"Scene.RepeatHorizontally(Shown); Camera.Init(16, 0, 18); enemy.x = 80; enemy.y = 40; {setup}",
+            "first = Camera.AabbHitTop(-8 - Camera.X(), 32, 8, 16, 1);",
+            "Scene.SetTile(0, 32, \"floor\");",
+            "second = Camera.AabbHitTop(-8 - Camera.X(), 32, 8, 16, 1); done = 1;");
+        var (_, cpu, variables, _) = Run(source, Rooms());
+        cpu.RunFrames(60);
+        Assert.Equal(1, cpu.Wram(variables["done"]));
+        Assert.Equal((top, top), (Signed(cpu, variables, "first"), Signed(cpu, variables, "second")));
+    }
+
     // A game whose camera follows a target over the cropped tower 7 cells high ("low.tmj", Rooms), narrower and shorter
     // than the screen, the program's one scene or one it activates: the follow keeps the camera within the scene, so it
     // never moves it there (#3654), the image holds the start column, and every picture, while the target walks, shows

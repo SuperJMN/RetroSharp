@@ -96,12 +96,15 @@ internal static class Portable2DManagedGameAnalyzer
         var repeatReporter = new Portable2DReporter(analysis, "Portable2D scene");
         var repeatingX = scenes.RepeatedHorizontally(sdk, walk, main, repeatReporter);
         if (repeatReporter.Reported) return;
-        if (repeatingX.Count != 0 && !follows)
+        if (repeatingX.Count != 0)
         {
-            var value = scenes.ByActiveScene(sdk, scenes.Worlds[0], scene => repeatingX.Contains(scene) ? "true" : "false");
-            analysis.AddSource("repeat", $"bool __rs_follow_RepeatsX() {{ return {value}; }}");
+            if (!follows)
+            {
+                var value = scenes.ByActiveScene(sdk, scenes.Worlds[0], scene => repeatingX.Contains(scene) ? "true" : "false");
+                analysis.AddSource("repeat", $"bool __rs_follow_RepeatsX() {{ return {value}; }}");
+            }
             // Activating a scene selects its own width, even in a program with just one map.
-            if (changes && scenes.Worlds.Count == 1 && !Portable2DScenes.Activates(reached))
+            if (changes && scenes.Worlds.Count == 1)
             {
                 var edges = walk.Edges(main, live: true);
                 var init = sdk.Find("Camera.Init").ToHashSet();
@@ -109,7 +112,12 @@ internal static class Portable2DManagedGameAnalyzer
                     .SelectMany(edge => walk.ResolveArguments(Portable2DCalls.Argument(edge.Call, 0), edge.Caller, edges))
                     .Select(argument => Convert.ToInt32(argument.Constant, System.Globalization.CultureInfo.InvariantCulture))
                     .Distinct().ToList();
-                if (widths is [> 0 and <= 4095])
+                // Match the operations that require the activation adapter. Game.Run also emits
+                // activation services for an activation in a folded arm (Implementations).
+                var activates = (run is not null && Portable2DScenes.Activates(reached))
+                    || edges.Any(edge => edge.Callee.Function.IntrinsicId is Portable2DPlugin.WorldBeginActivateOperationId
+                        or Portable2DPlugin.WorldAdvanceActivationOperationId or Portable2DPlugin.WorldIsActiveOperationId);
+                if (!activates && widths is [> 0 and <= 4095])
                     analysis.AddSource("camera_period", FormattableString.Invariant($"pure i16 __rs_scene_Period() {{ return {widths[0] * 8}; }}"));
             }
         }
