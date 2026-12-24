@@ -105,7 +105,7 @@ internal sealed partial class FunctionLowering
         }
         locals.Peek().Add(declaration.Name, location);
 
-        void Fields(string name, string fieldType, Maybe<ExpressionSyntax> length, StructArrayLayout? arrayLayout = null)
+        void Fields(string name, string fieldType, Maybe<ExpressionSyntax> length, StructArrayLayout? arrayLayout = null, bool independent = true)
         {
             if (length.HasValue)
             {
@@ -117,22 +117,23 @@ internal sealed partial class FunctionLowering
                 }
                 for (var index = 0; index < count; ++index)
                 {
-                    Fields(LocalDeclarations.IndexedElementName(name, index), fieldType, Maybe<ExpressionSyntax>.None, arrayLayout);
+                    Fields(LocalDeclarations.IndexedElementName(name, index), fieldType, Maybe<ExpressionSyntax>.None, arrayLayout, false);
                 }
                 return;
             }
             if (LocalStorageTypes.IsByteBackedLocalType(fieldType, enums))
             {
-                locations.Add(name, new ScalarLocation(null, fieldType, arrayLayout));
+                locations.Add(name, new ScalarLocation(null, fieldType, arrayLayout) { Independent = independent });
                 return;
             }
             if (!declarations.Structs.TryGetValue(fieldType, out var aggregate))
             {
                 throw declarations.UnstorableType(declaration.ArrayLength.HasValue ? "array" : "local", declaration);
             }
+            independent &= !aggregate.ExplicitSize.HasValue;
             foreach (var field in aggregate.Fields)
             {
-                Fields(name + "." + string.Join('.', field.Path), field.Type, field.ArrayLength, arrayLayout);
+                Fields(name + "." + string.Join('.', field.Path), field.Type, field.ArrayLength, arrayLayout, independent);
             }
         }
     }
