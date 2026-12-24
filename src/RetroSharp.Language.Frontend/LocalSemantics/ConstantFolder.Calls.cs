@@ -39,6 +39,9 @@ internal static partial class ConstantFolder
                 || InlineValueStatementContract.SingleReturnExpression(callee) is not { } returned
                 || (IntegerTypeOf(callee.Type) is null && callee.Type != ConstantValue.BoolType)
                 || ParameterSubstitution.TryBindParameters(callee, call, out _) is not { } bound
+                // A by-value parameter assigned in the expression needs a local
+                // even when its initial value happens to be a literal.
+                || effects.Of(callee).Written.Count != 0
                 || !folding.Add(callee.Name))
             {
                 return null;

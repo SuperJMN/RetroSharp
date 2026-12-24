@@ -24,14 +24,16 @@ internal sealed partial class FunctionLowering
         {
             code.Add(new Instruction.OpenScope(loop));
         }
+        ScalarValue[]? retained = null;
         for (var i = 0; i < block.Statements.Count; ++i)
         {
             var statement = block.Statements[i];
             // The evaluated arguments precede the group of child blocks. Target
             // lowering needs that grouping while consuming the lowered children.
-            if (block is TextSinkCallSyntax sink && statement == sink.Begin)
+            var start = block is TextSinkCallSyntax sink && statement == sink.Begin ? sink : null;
+            if (start is not null)
             {
-                code.Add(new Instruction.TextSink(sink));
+                code.Add(new Instruction.TextSink(start));
             }
             if (LanguageFrontend.IsElementIndexCapture(statement, out var capture) &&
                 LanguageFrontend.InPlaceElementIndex(capture, block.Statements.Skip(i + 1).ToList(), functions) is { } path &&
@@ -41,18 +43,26 @@ internal sealed partial class FunctionLowering
                 code.Add(new Instruction.Alias(capture.Name, path));
                 continue;
             }
+            var first = code.Count;
             if (!Statement(statement))
             {
                 return false;
+            }
+            if (start is not null)
+            {
+                // Parts may borrow the opening block's runtime arguments, even
+                // after other calls and nested groups have reused their registers.
+                retained = code.Skip(first).OfType<Instruction.Primitive>()
+                    .SelectMany(call => call.Inputs).Distinct().ToArray();
             }
             if (CompiledCodeWalker.Ends(statement))
             {
                 break;
             }
         }
-        if (block is TextSinkCallSyntax)
+        if (retained is not null)
         {
-            code.Add(new Instruction.Leave());
+            code.Add(new Instruction.EndText(retained));
         }
         locals.Pop();
         if (nested)
@@ -86,7 +96,9 @@ internal sealed partial class FunctionLowering
             {
                 locals.Peek().Add(field.Key, field.Value);
             }
-            return !declaration.Initialization.HasValue || array &&
+            // Struct declarations retain their source initializer for the
+            // normal declaration diagnostic. Valid ones already have separate stores.
+            return !array || !declaration.Initialization.HasValue ||
                 declaration.Initialization.Value is ArrayInitializerSyntax elements &&
                 InitializeArray(declaration, elements, locations);
         }
@@ -189,6 +201,10 @@ internal sealed partial class FunctionLowering
         {
             case DeclarationSyntax declaration:
                 return Declare(declaration);
+            case TransientReleaseSyntax:
+                // A captured index has a normal typed location here. Liveness
+                // ends it on each path at its last use, including early exits.
+                return true;
             case ExpressionStatementSyntax expression:
                 return Execute(expression.Expression);
             case BlockSyntax block:

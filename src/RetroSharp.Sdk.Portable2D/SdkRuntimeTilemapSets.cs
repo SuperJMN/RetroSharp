@@ -223,7 +223,7 @@ public sealed class SdkRuntimeTilemapSets
         SdkResourceDeclarationRegistry resources,
         bool inSetupPosition) =>
         TilemapKind(call, functions, resources) == Portable2DIds.TilemapSetResourceId
-        && RunsAtRunTime(call, site, inSetupPosition);
+        && RunsAtRunTime(PlanOperands(call, functions), site, inSetupPosition);
 
     /// <summary>
     /// The tilemap_set calls a target emits where it meets <paramref name="call"/> in Main, the copy of it at
@@ -239,10 +239,10 @@ public sealed class SdkRuntimeTilemapSets
     {
         switch (TilemapKind(call, functions, resources))
         {
-            case Portable2DIds.TilemapSetResourceId when RunsAtRunTime(call, site, inSetupPosition):
+            case Portable2DIds.TilemapSetResourceId when RunsAtRunTime(PlanOperands(call, functions), site, inSetupPosition):
                 return [call];
             case Portable2DIds.TilemapFillResourceId when inSetupPosition:
-                return FillCells(call).Where(cell => IsLate(new(site, cell.X, cell.Y))).Select(cell => new FunctionCall(
+                return FillCells(PlanOperands(call, functions)).Where(cell => IsLate(new(site, cell.X, cell.Y))).Select(cell => new FunctionCall(
                     Portable2DIds.TilemapSetResourceId,
                     [new ConstantSyntax(cell.X.ToString()), new ConstantSyntax(cell.Y.ToString()), new ConstantSyntax(cell.Tile.ToString())]));
             default:
@@ -256,8 +256,14 @@ public sealed class SdkRuntimeTilemapSets
     /// (#3235), whose digits are known only then, or one in setup position with a cell that a run-time write may set
     /// before it, or in the HUD's rows, as a tilemap_set (see the class summary), which takes in every Hud.Print.
     /// </summary>
-    public bool IsRuntimePrint(SdkTextPrint print, Sdk2DCallSite site, bool inSetupPosition) =>
-        !inSetupPosition || print.HasNumbers || PrintCells(print) is not { } cells || cells.Any(cell => IsLate(new(site, cell.X, cell.Y)));
+    public bool IsRuntimePrint(SdkTextPrint print, Sdk2DCallSite site, bool inSetupPosition)
+    {
+        if (print.Begin is EvaluatedCall begin)
+        {
+            print = print with { Begin = begin.Bound };
+        }
+        return !inSetupPosition || print.HasNumbers || PrintCells(print) is not { } cells || cells.Any(cell => IsLate(new(site, cell.X, cell.Y)));
+    }
 
     // The cells of a Text.Print whose column and row are constants, one a character of its text or a cell of its
     // numbers from the column along the row; null for one whose column or row is not.
@@ -293,7 +299,25 @@ public sealed class SdkRuntimeTilemapSets
     }
 
     private bool RunsAtRunTime(FunctionCall call, Sdk2DCallSite site, bool inSetupPosition) =>
-        !inSetupPosition || Cell(call) is not { } cell || IsLate(new(site, cell.X, cell.Y));
+        !inSetupPosition || Cell(call) is not { } cell ||
+        IsLate(new(site, cell.X, cell.Y));
+
+    // Tile selection, placement and range checks read slots. Runtime lowering
+    // still visits the original arguments in source order before binding them.
+    internal static FunctionCall PlanOperands(FunctionCall call, ProgramFunctions functions)
+    {
+        if (call is EvaluatedCall evaluated)
+        {
+            return evaluated.Bound;
+        }
+        if (!call.Parameters.Any(argument => argument is NamedArgumentSyntax) ||
+            !functions.TryGetValue(call.Name, out var function))
+        {
+            return call;
+        }
+        var bound = LanguageFrontend.BindHelperArguments(function, call);
+        return call.WithParameters(function.Parameters.Select(parameter => bound[parameter.Name])).From(call);
+    }
 
     // Whether a write of constants in setup position runs at run time. Every walk that asks follows the expansions this
     // one does, so one it never met is a walk that disagrees, which would draw the cell twice or never.
@@ -324,6 +348,10 @@ public sealed class SdkRuntimeTilemapSets
     /// </summary>
     public static void Validate(FunctionCall call, int rows, string targetName, int scale)
     {
+        if (call is EvaluatedCall evaluated)
+        {
+            call = evaluated.Bound;
+        }
         SdkCallReader.RequireArity(call, 3);
         (string Name, int Max)[] arguments = [("x", SceneTileTable.GridCells(32, scale) - 1), ("y", SceneTileTable.GridCells(rows, scale) - 1), ("tile", 255)];
         foreach (var (argument, (name, max)) in call.Parameters.Zip(arguments))
@@ -546,6 +574,10 @@ public sealed class SdkRuntimeTilemapSets
             statementCall = null;
             base.VisitFunctionCall(node);
             var kind = TilemapKind(node, functions, resources);
+            if (kind is not null)
+            {
+                node = PlanOperands(node, functions);
+            }
             if (kind is { } placedKind
                 && node.Parameters.ElementAtOrDefault(placedKind == Portable2DIds.TilemapSetResourceId ? 2 : 4) is { } placed)
             {

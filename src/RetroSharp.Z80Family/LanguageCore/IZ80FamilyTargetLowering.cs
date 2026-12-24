@@ -13,8 +13,8 @@ using RetroSharp.Sdk;
 /// </summary>
 internal interface IZ80FamilyTargetLowering : ICallExpansion
 {
-    /// <summary>Whether this is setup owned by the target, with no user body to expand.</summary>
-    bool IsDeclaration(FunctionSyntax function) => false;
+    /// <summary>Runtime parameters of a resource declaration, or null for an ordinary function.</summary>
+    IReadOnlyList<int>? ResourceOperands(FunctionSyntax function) => null;
 
     /// <summary>
     /// Lowers a statement call the target owns: SDK, audio and world calls and target intrinsics.

@@ -10,6 +10,17 @@ using Xunit;
 // give; InPlaceOperandTests and KinematicControllerTests use SDK calls this target does not take
 // (a world that starts below the top row) or a fixture of their own.
 
+public sealed class MutableUnionIndexTests
+{
+    [Fact]
+    public void Nested_switches_keep_both_indices_on_master_system() =>
+        FixedUnionTests.CheckMutableIndices(MasterSystemUnderTest.MasterSystem);
+
+    [Fact]
+    public void Nested_switches_keep_both_indices_on_game_gear() =>
+        FixedUnionTests.CheckMutableIndices(MasterSystemUnderTest.GameGear);
+}
+
 public sealed class MasterSystemBoolHelperConditionTests : BoolHelperConditionTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;

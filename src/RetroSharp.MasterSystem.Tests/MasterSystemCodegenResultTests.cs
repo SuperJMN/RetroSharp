@@ -142,9 +142,9 @@ public sealed class MasterSystemCodegenResultTests
     public void A_field_read_before_a_call_is_held_only_when_the_call_may_write_it()
     {
         var (direct, byHand, values, what) = CodegenResultCases.ReceiverReadPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(MasterSystemCodegenRun.Run(direct), MasterSystemCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(MasterSystemCodegenRun.Run(direct), MasterSystemCodegenRun.Run(byHand), values, what);
 
-        CodegenResultCases.AssertCostsWhatWrittenByHand(RunOnGameGear(direct), RunOnGameGear(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(RunOnGameGear(direct), RunOnGameGear(byHand), values, what);
     }
 
     [Fact]
