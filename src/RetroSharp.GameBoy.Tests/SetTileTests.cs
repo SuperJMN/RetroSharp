@@ -18,6 +18,60 @@ public sealed class SetTileTests
     public static TheoryData<string> Cases => SetTilePrograms.Names;
 
     [Fact]
+    public void A_default_writes_the_parameter_and_neither_local_of_the_caller()
+    {
+        const string source = """
+            import RetroSharp.Portable2D;
+            inline [resource("tilemap_set")] void Paint(i16 column = 1, i16 row = (column = column + 1), i16 tile = 3) { }
+            void Main()
+            {
+                Video.Init();
+                i16 column = 8;
+                i16 i = 1;
+                Paint(column: i);
+                Paint(column: 3, tile: 5);
+                while (true) { Video.WaitVBlank(); }
+            }
+            """;
+        var build = Compile(source, null);
+        var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
+        cpu.RunFrames(4);
+        Assert.Equal(8, cpu.Wram(build.Report.UserVariables.Single(variable => variable.Name == "column").Address));
+        Assert.Equal(1, cpu.Wram(build.Report.UserVariables.Single(variable => variable.Name == "i").Address));
+        Assert.Equal(3, cpu.Vram(0x9842));
+        Assert.Equal(5, cpu.Vram(0x9884));
+        Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
+    }
+
+    [Fact]
+    public void Runtime_resource_defaults_read_the_written_argument_once()
+    {
+        const string source = """
+            import RetroSharp.Portable2D;
+            static class Counter {
+                static u8 calls;
+                static u8 Next() { calls += 1; return calls; }
+            }
+            inline [resource("tilemap_set")] void Paint(i16 column = 1, i16 row = column + 1, i16 tile = 3) { }
+            void Main()
+            {
+                Video.Init();
+                Paint(tile: 3);
+                Paint(tile: 5, column: Counter.Next() + 2);
+                u8 calls = Counter.calls;
+                while (true) { Video.WaitVBlank(); }
+            }
+            """;
+        var build = Compile(source, null);
+        var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
+        cpu.RunFrames(4);
+        Assert.Equal(1, cpu.Wram(build.Report.UserVariables.Single(variable => variable.Name == "calls").Address));
+        Assert.Equal(3, cpu.Vram(0x9841));
+        Assert.Equal(5, cpu.Vram(0x9883));
+        Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
+    }
+
+    [Fact]
     public void A_switch_opens_the_gate_which_stays_open_while_the_camera_scrolls_and_closes_with_the_level()
     {
         var directory = TestRepository.Directory(TileSwitchesSampleScenario.SampleDirectory);

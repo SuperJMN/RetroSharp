@@ -7,10 +7,10 @@ using RetroSharp.Parser;
 /// The one rule of the transient captures of every backend: a <c>transient</c> declaration holds a
 /// byte value on the CPU stack, last in, first out, until the release (<see cref="TransientReleaseSyntax"/>) a lowering writes after
 /// its last read. A return, break or continue pops the captures it jumps out of, and a return target
-/// forgets them when it closes. The backend lends, through its <see cref="ILocalDeclarationPort"/>,
+/// forgets them when it closes. The backend lends, through its <see cref="ILocalInitializerPort"/>,
 /// the code that pushes a value and pops one, and the code that evaluates a value to A and keeps A across pops.
 /// </summary>
-internal sealed class TransientCaptures(ILocalDeclarationPort port)
+internal sealed class TransientCaptures(ILocalInitializerPort port)
 {
     private readonly List<string> names = [];
 

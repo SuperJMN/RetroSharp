@@ -1,3 +1,4 @@
+using RetroSharp.Core;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Parser;
 
@@ -19,7 +20,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
         else
         {
-            EmitExpressionToA(expression);
+            throw new InternalCompilerError("Expected an evaluated byte argument.");
         }
     }
 
@@ -35,7 +36,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
         else
         {
-            EmitWordOperandToDe(expression);
+            throw new InternalCompilerError("Expected an evaluated word argument.");
         }
     }
 

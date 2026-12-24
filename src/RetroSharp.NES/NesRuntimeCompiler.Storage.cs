@@ -152,23 +152,23 @@ internal sealed partial class NesRuntimeCompiler
         }
     }
 
-    void ILocalDeclarationPort.EmitExpressionToStorage(ExpressionSyntax expression, int address, string type) =>
+    void ILocalInitializerPort.EmitExpressionToStorage(ExpressionSyntax expression, int address, string type) =>
         EmitExpressionToStorage(expression, EmitAddress(address), type);
 
-    void ILocalDeclarationPort.EmitTransientPush(ExpressionSyntax value)
+    void ILocalInitializerPort.EmitTransientPush(ExpressionSyntax value)
     {
         EmitExpressionToA(value);
         builder.PushA();
     }
 
-    void ILocalDeclarationPort.EmitTransientPop() => builder.PullA();
+    void ILocalInitializerPort.EmitTransientPop() => builder.PullA();
 
-    void ILocalDeclarationPort.EmitExpressionToA(ExpressionSyntax value) => EmitExpressionToA(value);
+    void ILocalInitializerPort.EmitExpressionToA(ExpressionSyntax value) => EmitExpressionToA(value);
 
     // Y keeps the value, which a pull overwrites in A.
-    void ILocalDeclarationPort.EmitSaveA() => builder.TransferAToY();
+    void ILocalInitializerPort.EmitSaveA() => builder.TransferAToY();
 
-    void ILocalDeclarationPort.EmitRestoreA() => builder.TransferYToA();
+    void ILocalInitializerPort.EmitRestoreA() => builder.TransferYToA();
 
     private void EmitExpressionToStorage(ExpressionSyntax expression, ushort address, string type)
     {

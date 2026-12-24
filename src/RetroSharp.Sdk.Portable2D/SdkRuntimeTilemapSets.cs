@@ -310,8 +310,8 @@ public sealed class SdkRuntimeTilemapSets
         {
             return evaluated.Bound;
         }
-        if (!call.Parameters.Any(argument => argument is NamedArgumentSyntax) ||
-            !functions.TryGetValue(call.Name, out var function))
+        if (!functions.TryGetValue(call.Name, out var function) ||
+            call.Parameters.Count() == function.Parameters.Count && !call.Parameters.Any(argument => argument is NamedArgumentSyntax))
         {
             return call;
         }

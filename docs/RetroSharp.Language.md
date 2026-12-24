@@ -405,7 +405,7 @@ Literals:
   old element value before evaluating the right side. A call on that side can
   change the index variable or the element, and the final store still uses the
   captured index and value. On Game Boy, Master System and Game Gear, the
-  optimizing path computes addresses in HL and keeps live operands in
+  compiler computes addresses in HL and keeps live operands in
   registers or fixed storage. An indexed store can compute the address again
   from the saved index. On NES a method call on an element keeps the element's
   offset in a zero-page byte for the whole call when its body accesses the
@@ -862,21 +862,12 @@ Rationale:
   target; a violation there is an internal compiler error. This is stricter than
   earlier versions, which accepted any integer in `bool` storage, accepted `+=`
   and `++` on a `bool`, and inferred `let x = a & b;` over two `bool`s as `u8`.
-- The targets rely on that invariant when a boolean expression is used as a
-  value rather than as a condition. `!flag` flips bit 0 (`XOR 1` / `EOR #1`).
-  `&`, `|` and `^` on two `bool`s are the bitwise instruction alone, and `==` /
-  `!=` between two `bool`s are `XOR` / `EOR`, with one more flip for `==`. A
-  byte comparison whose answer is the carry flag turns it into 0/1 without a
-  branch: on Game Boy, Master System and Game Gear every byte `<`, `<=`, `>`,
-  `>=` (signed ones after the usual sign-bit flip; `>` and `<=` against a
-  constant move the bound by one, and between two side-effect-free operands swap
-  them) and every byte `==` / `!=` (subtract, then turn "A is zero" into carry);
-  on NES `>=`, `>` against a constant, `<` and `<=` between an unsigned
-  zero-page value and a constant, and `<=` between two side-effect-free
-  operands. On NES a zero test drops `CMP #0` after an `LDA`. On the Z80 family
-  the value-based compiler can compare a byte with zero in a register.
-  The direct emitter uses `OR A` and can reuse flags from `&`, `|` or `^`.
-  Other boolean values, including `&&`, `||` and 16-bit comparisons, use branches.
+- A boolean expression used as a value produces 0 or 1. Bitwise `&`, `|`
+  and `^` on two booleans preserve that invariant. The Z80 family lowers
+  comparisons and short-circuit conditions to branches. When a byte
+  operation leaves its result in A, a following zero test can use the flags
+  it set. Signed comparisons with zero can test the sign bit through carry.
+  On NES a zero test drops `CMP #0` after an `LDA`.
 - Conditions are strictly `bool`, like C#. Use the `bool` type for genuine flags
   (values that are logically `true`/`false`) and write `if (flag)`,
   `while (running)`, `flag switch { false => ..., _ => ... }`, and `!flag`
@@ -1168,7 +1159,10 @@ Rationale:
   they may reference constants or earlier parameters visible at that point. An
   omitted default is bound by the same rule after the written arguments
   (#3199), in parameter order: one that names an earlier parameter reads that
-  parameter's bound value without evaluating it again. A default may also read
+  parameter's bound value without evaluating it again. A default that writes
+  an earlier scalar value parameter changes the copy for this invocation.
+  Later defaults and the body see the new value. The caller retains its
+  original variable. A default may also read
   a static field or call a static method of a class, `u8 a = n` inside the
   class or `u8 b = Box.n` and `u8 b = Box.Twice(2)` anywhere, and an omitted
   one reads its value at the call. A default binds the names its declaration

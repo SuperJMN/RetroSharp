@@ -22,7 +22,7 @@ internal sealed partial class NesRuntimeCompiler
     private readonly Dictionary<(string ScopedIndexName, int Stride), ushort> heldElementOffsets = [];
     private int sharedBodyDepth;
 
-    bool ILocalDeclarationPort.ReadsIndexInPlace(ExpressionSyntax index) => TryIndexKey(index, out _);
+    bool ILocalInitializerPort.ReadsIndexInPlace(ExpressionSyntax index) => TryIndexKey(index, out _);
 
     // The scoped name of an index when it is a byte of fixed storage outside any array: a name or a field
     // path, which never names an array element, since only indexing reaches one. Keying held offsets by scoped
@@ -58,7 +58,7 @@ internal sealed partial class NesRuntimeCompiler
         while (leading < statements.Count && LanguageFrontend.IsElementIndexCapture(statements[leading], out var capture))
         {
             leading++;
-            declarations.EmitElementIndexCapture(capture, statements.Skip(leading).ToList());
+            declarations.EmitElementIndexCapture(this, capture, statements.Skip(leading).ToList());
         }
 
         var body = leading == 0 ? expansion : new BlockSyntax(statements.Skip(leading).ToList());

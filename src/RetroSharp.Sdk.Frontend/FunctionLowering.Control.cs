@@ -1,6 +1,7 @@
 namespace RetroSharp.Sdk;
 
 using CSharpFunctionalExtensions;
+using RetroSharp.Core;
 using RetroSharp.Parser;
 
 internal sealed partial class FunctionLowering
@@ -17,7 +18,7 @@ internal sealed partial class FunctionLowering
         code.Add(new Instruction.Start(target));
     }
 
-    private bool Block(BlockSyntax block, bool nested = true, ForSyntax? loop = null)
+    private void Block(BlockSyntax block, bool nested = true, ForSyntax? loop = null)
     {
         locals.Push(new(StringComparer.Ordinal));
         if (nested)
@@ -44,10 +45,7 @@ internal sealed partial class FunctionLowering
                 continue;
             }
             var first = code.Count;
-            if (!Statement(statement))
-            {
-                return false;
-            }
+            Statement(statement);
             if (start is not null)
             {
                 // Parts may borrow the opening block's runtime arguments, even
@@ -69,22 +67,13 @@ internal sealed partial class FunctionLowering
         {
             code.Add(new Instruction.Leave());
         }
-        return true;
     }
 
-    private bool Declare(DeclarationSyntax declaration)
+    private void Declare(DeclarationSyntax declaration)
     {
-        if (declaration.IsRefLocal || declaration.IsConstArray)
-        {
-            return false;
-        }
-
         var type = declaration.Type;
         var locations = new Dictionary<string, ScalarLocation>(StringComparer.Ordinal);
-        if (!Fields(declaration.Name, type, declaration.ArrayLength))
-        {
-            return false;
-        }
+        Fields(declaration.Name, type, declaration.ArrayLength);
         var array = declaration.ArrayLength.HasValue;
         var layout = array && declaration.Initialization.HasValue
             ? declaration.With(initialization: Maybe<ExpressionSyntax>.None)
@@ -98,52 +87,52 @@ internal sealed partial class FunctionLowering
             }
             // Struct declarations retain their source initializer for the
             // normal declaration diagnostic. Valid ones already have separate stores.
-            return !array || !declaration.Initialization.HasValue ||
-                declaration.Initialization.Value is ArrayInitializerSyntax elements &&
-                InitializeArray(declaration, elements, locations);
+            if (array && declaration.Initialization.HasValue)
+            {
+                InitializeArray(declaration, (ArrayInitializerSyntax)declaration.Initialization.Value, locations);
+            }
+            return;
         }
         if (declaration.Initialization.HasValue)
         {
             var initializer = declaration.Initialization.Value;
             ValidateNarrowing(initializer, type);
-            if (Value(initializer, type) is not { } value)
-            {
-                return false;
-            }
-            code.Add(new Instruction.Write(location, value));
+            code.Add(new Instruction.Write(location, Value(initializer, type)));
         }
         else if (declaration.CompilerStorage?.AssignedBeforeRead != true)
         {
             code.Add(new Instruction.Write(location, new ScalarValue(type, 0)));
         }
         locals.Peek().Add(declaration.Name, location);
-        return true;
 
-        bool Fields(string name, string fieldType, Maybe<ExpressionSyntax> length)
+        void Fields(string name, string fieldType, Maybe<ExpressionSyntax> length)
         {
             if (length.HasValue)
             {
                 var count = declarations.ArrayLength(length.Value, name);
                 for (var index = 0; index < count; ++index)
                 {
-                    if (!Fields(LocalDeclarations.IndexedElementName(name, index), fieldType, Maybe<ExpressionSyntax>.None))
-                    {
-                        return false;
-                    }
+                    Fields(LocalDeclarations.IndexedElementName(name, index), fieldType, Maybe<ExpressionSyntax>.None);
                 }
-                return true;
+                return;
             }
             if (LocalStorageTypes.IsByteBackedLocalType(fieldType, enums))
             {
                 locations.Add(name, new ScalarLocation(null, fieldType));
-                return true;
+                return;
             }
-            return declarations.Structs.TryGetValue(fieldType, out var aggregate) &&
-                aggregate.Fields.All(field => Fields(name + "." + string.Join('.', field.Path), field.Type, field.ArrayLength));
+            if (!declarations.Structs.TryGetValue(fieldType, out var aggregate))
+            {
+                throw declarations.UnstorableType(declaration.ArrayLength.HasValue ? "array" : "local", declaration);
+            }
+            foreach (var field in aggregate.Fields)
+            {
+                Fields(name + "." + string.Join('.', field.Path), field.Type, field.ArrayLength);
+            }
         }
     }
 
-    private bool InitializeArray(DeclarationSyntax declaration, ArrayInitializerSyntax initializer,
+    private void InitializeArray(DeclarationSyntax declaration, ArrayInitializerSyntax initializer,
         IReadOnlyDictionary<string, ScalarLocation> locations)
     {
         var fields = declarations.Structs.TryGetValue(declaration.Type, out var structure)
@@ -158,77 +147,81 @@ internal sealed partial class FunctionLowering
                 var values = aggregate.Fields.ToDictionary(field => field.Name, field => field.Expression);
                 foreach (var field in fields)
                 {
-                    if (values.TryGetValue(field, out var value) && !Initialize(locations[element + "." + field], value))
+                    if (values.TryGetValue(field, out var value))
                     {
-                        return false;
+                        Initialize(locations[element + "." + field], value);
                     }
                 }
             }
-            else if (!Initialize(locations[element], expression))
+            else
             {
-                return false;
+                Initialize(locations[element], expression);
             }
         }
-        return true;
 
-        bool Initialize(ScalarLocation field, ExpressionSyntax expression)
+        void Initialize(ScalarLocation field, ExpressionSyntax expression)
         {
             ValidateNarrowing(expression, field.Type);
-            if (Value(expression, field.Type) is not { } value)
-            {
-                return false;
-            }
-            code.Add(new Instruction.Write(field, value));
-            return true;
+            code.Add(new Instruction.Write(field, Value(expression, field.Type)));
         }
     }
 
-    private bool Statement(StatementSyntax statement)
+    private void Statement(StatementSyntax statement)
     {
-        if (!CompiledCodeWalker.EntersBranch(statement))
+        var branch = CompiledCodeWalker.EntersBranch(statement);
+        if (branch)
         {
-            return LowerStatement(statement);
+            code.Add(new Instruction.EnterBranch());
         }
-        code.Add(new Instruction.EnterBranch());
-        var accepted = LowerStatement(statement);
-        code.Add(new Instruction.Leave());
-        return accepted;
+        LowerStatement(statement);
+        if (branch)
+        {
+            code.Add(new Instruction.Leave());
+        }
     }
 
-    private bool LowerStatement(StatementSyntax statement)
+    private void LowerStatement(StatementSyntax statement)
     {
         switch (statement)
         {
             case DeclarationSyntax declaration:
-                return Declare(declaration);
+                Declare(declaration);
+                return;
             case TransientReleaseSyntax:
                 // A captured index has a normal typed location here. Liveness
                 // ends it on each path at its last use, including early exits.
-                return true;
+                return;
             case ExpressionStatementSyntax expression:
-                return Execute(expression.Expression);
+                Execute(expression.Expression);
+                return;
             case BlockSyntax block:
-                return Block(block);
+                Block(block);
+                return;
             case ReturnSyntax { Expression.HasNoValue: true }:
                 code.Add(new Instruction.Jump(exit));
-                return true;
+                return;
             case BreakSyntax:
                 code.Add(new Instruction.Jump(loops.Peek().End));
-                return true;
+                return;
             case ContinueSyntax:
                 code.Add(new Instruction.Jump(loops.Peek().Step));
-                return true;
+                return;
             case IfElseSyntax branch:
                 if (LanguageFrontend.ConstantCondition(branch.Condition) is { } taken)
                 {
-                    return taken ? Block(branch.ThenBlock) : !branch.ElseBlock.HasValue || Block(branch.ElseBlock.Value);
+                    if (taken)
+                    {
+                        Block(branch.ThenBlock);
+                    }
+                    else if (branch.ElseBlock.HasValue)
+                    {
+                        Block(branch.ElseBlock.Value);
+                    }
+                    return;
                 }
                 var other = new BlockLabel("if_false");
-                if (!Condition(branch.Condition, false, other) || !Block(branch.ThenBlock))
-                {
-                    return false;
-                }
-
+                Condition(branch.Condition, false, other);
+                Block(branch.ThenBlock);
                 if (branch.ElseBlock.HasValue)
                 {
                     var end = new BlockLabel("if_end");
@@ -237,78 +230,75 @@ internal sealed partial class FunctionLowering
                         code.Add(new Instruction.Jump(end));
                     }
                     Place(other);
-                    if (!Block(branch.ElseBlock.Value))
-                    {
-                        return false;
-                    }
+                    Block(branch.ElseBlock.Value);
                     Place(end);
                 }
                 else
                 {
                     Place(other);
                 }
-                return true;
+                return;
             case WhileSyntax loop:
-                return LanguageFrontend.ConstantCondition(loop.Condition) == false ||
+                if (LanguageFrontend.ConstantCondition(loop.Condition) != false)
+                {
                     Loop(loop.Body, loop.Condition, null, false);
+                }
+                return;
             case DoWhileSyntax loop:
-                return Loop(loop.Body, loop.Condition, null, true);
+                Loop(loop.Body, loop.Condition, null, true);
+                return;
             case ForSyntax loop:
                 code.Add(new Instruction.OpenScope());
                 locals.Push(new(StringComparer.Ordinal));
-                var accepted = (!loop.Initializer.HasValue || Statement(loop.Initializer.Value))
-                    && Loop(loop.Body, loop.Condition.HasValue ? loop.Condition.Value : null,
-                        loop.Increment.HasValue ? loop.Increment.Value : null, false, loop);
+                if (loop.Initializer.HasValue)
+                {
+                    Statement(loop.Initializer.Value);
+                }
+                Loop(loop.Body, loop.Condition.HasValue ? loop.Condition.Value : null,
+                    loop.Increment.HasValue ? loop.Increment.Value : null, false, loop);
                 locals.Pop();
                 code.Add(new Instruction.Leave());
-                return accepted;
+                return;
             default:
-                return false;
+                throw new InternalCompilerError($"Unexpected bound statement {statement.GetType().Name}.");
         }
     }
 
-    private bool Loop(BlockSyntax body, ExpressionSyntax? test, ExpressionSyntax? increment, bool testAtEnd, ForSyntax? forLoop = null)
+    private void Loop(BlockSyntax body, ExpressionSyntax? test, ExpressionSyntax? increment, bool testAtEnd, ForSyntax? forLoop = null)
     {
         var head = new BlockLabel("loop_start");
         var end = new BlockLabel("loop_end");
         var step = testAtEnd || increment is not null ? new BlockLabel("loop_step") : head;
         Place(head);
-        if (!testAtEnd && test is not null && !Condition(test, false, end))
+        if (!testAtEnd && test is not null)
         {
-            return false;
+            Condition(test, false, end);
         }
 
         loops.Push((step, end));
-        if (!Block(body, loop: forLoop))
-        {
-            return false;
-        }
+        Block(body, loop: forLoop);
         loops.Pop();
 
         if (step != head)
         {
             Place(step);
         }
-        if (increment is not null && !Execute(increment))
+        if (increment is not null)
         {
-            return false;
+            Execute(increment);
         }
         if (testAtEnd)
         {
-            if (!Condition(test!, true, head))
-            {
-                return false;
-            }
+            Condition(test!, true, head);
         }
         else
         {
             code.Add(new Instruction.Jump(head));
         }
         Place(end);
-        return true;
     }
 
-    private ScalarValue? Select(ExpressionSyntax condition, ExpressionSyntax whenTrue, ExpressionSyntax whenFalse, string type)
+    private ScalarValue Select(ExpressionSyntax condition, ExpressionSyntax whenTrue, ExpressionSyntax whenFalse, string type)
     {
         if (LanguageFrontend.ConstantCondition(condition) is { } known)
         {
@@ -317,24 +307,17 @@ internal sealed partial class FunctionLowering
         var other = new BlockLabel("select_false");
         var end = new BlockLabel("select_end");
         var result = new ScalarValue(type);
-        if (!Condition(condition, false, other) || Value(whenTrue, type) is not { } yes)
-        {
-            return null;
-        }
-        code.Add(new Instruction.Supply(yes, result));
+        Condition(condition, false, other);
+        code.Add(new Instruction.Supply(Value(whenTrue, type), result));
         code.Add(new Instruction.Jump(end));
         Place(other);
-        if (Value(whenFalse, type) is not { } no)
-        {
-            return null;
-        }
-        code.Add(new Instruction.Supply(no, result));
+        code.Add(new Instruction.Supply(Value(whenFalse, type), result));
         Place(end);
         code.Add(new Instruction.Join(result));
         return result;
     }
 
-    private bool Condition(ExpressionSyntax expression, bool when, BlockLabel target)
+    private void Condition(ExpressionSyntax expression, bool when, BlockLabel target)
     {
         switch (Operands.WithFixedAnswer(expression))
         {
@@ -344,54 +327,51 @@ internal sealed partial class FunctionLowering
                 && shared.Of(function, call) is null:
                 code.Add(new Instruction.Enter(call, function, false));
                 var returned = LanguageFrontend.ExpandValueHelper(function, call, functions, spell);
-                var accepted = Condition(returned, when, target);
+                Condition(returned, when, target);
                 code.Add(new Instruction.Leave());
-                return accepted;
+                return;
             case UnaryExpressionSyntax { OperatorSymbol: "!" } negation:
-                return Condition(negation.Operand, !when, target);
+                Condition(negation.Operand, !when, target);
+                return;
             case BinaryExpressionSyntax binary when binary.Operator.Symbol is "&&" or "||":
                 var shortCircuit = binary.Operator.Symbol == "||";
                 if (LanguageFrontend.ConstantCondition(binary.Left) is { } known)
                 {
                     if (known != shortCircuit)
                     {
-                        return Condition(binary.Right, when, target);
+                        Condition(binary.Right, when, target);
+                        return;
                     }
                     if (known == when)
                     {
                         code.Add(new Instruction.Jump(target));
                     }
-                    return true;
+                    return;
                 }
                 var skip = shortCircuit == when ? target : new BlockLabel(shortCircuit ? "or_true" : "and_false");
-                if (!Condition(binary.Left, shortCircuit, skip) || !Condition(binary.Right, when, target))
-                {
-                    return false;
-                }
+                Condition(binary.Left, shortCircuit, skip);
+                Condition(binary.Right, when, target);
                 if (skip != target)
                 {
                     Place(skip);
                 }
-                return true;
+                return;
             case BinaryExpressionSyntax comparison when LanguageFrontend.IsComparisonOperator(comparison.Operator.Symbol):
-                return Comparison(comparison, when, target);
+                Comparison(comparison, when, target);
+                return;
         }
 
         var type = Operands.TypeOf(expression) is "i16" or "u16" ? "u16" : "u8";
-        if (Value(expression, type) is not { } value)
-        {
-            return false;
-        }
+        var value = Value(expression, type);
         code.Add(new Instruction.Branch(value, Relation.Equal, new ScalarValue(type, 0), !when, target));
-        return true;
     }
 
-    private bool Comparison(BinaryExpressionSyntax comparison, bool when, BlockLabel target)
+    private void Comparison(BinaryExpressionSyntax comparison, bool when, BlockLabel target)
     {
         var word = Operands.IsWordComparison(comparison);
         var mixed = Operands.SignedWordOperand(comparison);
         var signed = Operands.IsSignedComparison(comparison);
-        ScalarValue? Side(ExpressionSyntax operand, bool left)
+        ScalarValue Side(ExpressionSyntax operand, bool left)
         {
             var sign = mixed is null ? signed : mixed == left;
             return word
@@ -399,10 +379,8 @@ internal sealed partial class FunctionLowering
                 : Value(operand, sign ? "i8" : "u8");
         }
 
-        if (Side(comparison.Left, true) is not { } a || Side(comparison.Right, false) is not { } b)
-        {
-            return false;
-        }
+        var a = Side(comparison.Left, true);
+        var b = Side(comparison.Right, false);
 
         // Both effects have run in source order. Only the computed values can change sides.
         var op = comparison.Operator.Symbol;
@@ -412,6 +390,5 @@ internal sealed partial class FunctionLowering
         }
         var relation = op is "==" or "!=" ? Relation.Equal : Relation.Less;
         code.Add(new Instruction.Branch(a, relation, b, op is "!=" or ">=" or "<=" ? !when : when, target));
-        return true;
     }
 }
