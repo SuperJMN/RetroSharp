@@ -461,6 +461,20 @@ internal static class CodegenResultCases
                 """),
             "wlt=0 weq=1 difference=65535 counter=258 spRes=16 nested=12 wrapped=14 guardedOn=18 guardedOff=0 a=9 b=5",
             []),
+        new(
+            "a stored word reaches both arms until an arm replaces it, and each loop trip reads the latest value",
+            Fragment("", "u16 input = 255; u8 i = 0; u16 total = 0;", """
+                u16 value = input + 3;
+                while (i < 3)
+                {
+                    value = value + 1;
+                    if (i == 1) { value = value + 256; }
+                    total += value;
+                    i++;
+                }
+                """),
+            "value=517 total=1292",
+            []),
         // #181: inside a method or a helper a field is read through a receiver, a ref or an aggregate parameter, which the
         // call to its right may name as a variable of its own. The left side is read first all the same: 267 against 268
         // is less and adds to 535, though the call has left 999 there. Low returns 200, for the branch not taken. Twice

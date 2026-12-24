@@ -90,7 +90,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
             return;
         }
 
-        builder.LoadBFromA();
+        if (!int.IsPow2(multiplier))
+        {
+            builder.LoadBFromA();
+        }
         var highestBit = 1;
         while (highestBit <= multiplier / 2)
         {

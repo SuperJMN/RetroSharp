@@ -2,9 +2,8 @@ namespace RetroSharp.Sdk;
 
 using RetroSharp.Core;
 
-// Value numbering is local to a straight-line block. Each read of user storage is a
-// distinct definition, even when it follows a store to the same address. Only private
-// scalar captures that cannot be named by a callee participate in store forwarding.
+// Keep source reads as allocation points. A reaching value is a choice for
+// the selector, not a requirement to spill it throughout a long live range.
 internal sealed class FunctionOptimization
 {
     private readonly Dictionary<ScalarValue, ScalarValue> replacements = [];
@@ -17,28 +16,37 @@ internal sealed class FunctionOptimization
     {
         var uses = code.SelectMany(instruction => instruction.Inputs).CountBy(value => value).ToDictionary();
         var borrowed = code.OfType<Instruction.Call>().SelectMany(call => call.References).ToHashSet();
+        var scalars = new HashSet<ScalarLocation>();
+        var exits = new Dictionary<FunctionBlock, Dictionary<ScalarLocation, ScalarValue>>();
         foreach (var block in FunctionBlock.Partition(code))
         {
             computed.Clear();
             definitions.Clear();
-            var captures = new Dictionary<ScalarLocation, ScalarValue>();
+            var known = block.Incoming(exits);
+            exits.Add(block, known);
             var localStores = new Dictionary<ScalarLocation, int>();
             for (var index = block.Start; index < block.End; ++index)
             {
                 var instruction = code[index];
-                if ((instruction.Effects & InstructionEffects.Call) != 0)
+                if ((instruction.Effects & InstructionEffects.Call) != 0 ||
+                    instruction is Instruction.TextSink or Instruction.EndText)
                 {
                     computed.Clear();
-                    captures.Clear();
+                    known.Clear();
                     localStores.Clear();
                 }
                 switch (instruction)
                 {
+                    // Only individually declared scalars have unique storage.
+                    // Fields can overlap and indexed writes can alias an element.
                     case Instruction.Declare declaration when
-                        declaration.Local.CompilerStorage is { WholeProgram: false, Variable: null, SelectsElement: false }
-                        && declaration.Locations.TryGetValue(declaration.Local.Name, out var slot)
-                        && !borrowed.Contains(slot):
-                        localStores.Add(slot, -1);
+                        declaration.Locations.TryGetValue(declaration.Local.Name, out var slot):
+                        scalars.Add(slot);
+                        if (declaration.Local.CompilerStorage is { WholeProgram: false, Variable: null, SelectsElement: false }
+                            && !borrowed.Contains(slot))
+                        {
+                            localStores.Add(slot, -1);
+                        }
                         result.Add(declaration);
                         break;
                     case Instruction.Write write:
@@ -50,12 +58,19 @@ internal sealed class FunctionOptimization
                                 removed.Add(previous);
                             }
                             localStores[write.Destination] = result.Count;
-                            captures[write.Destination] = value;
+                        }
+                        if (scalars.Contains(write.Destination))
+                        {
+                            known[write.Destination] = value;
                         }
                         result.Add(new Instruction.Write(write.Destination, value, write.Target));
                         break;
-                    case Instruction.Read read when captures.TryGetValue(read.Source, out var assigned):
+                    case Instruction.Read read when localStores.ContainsKey(read.Source) &&
+                        known.TryGetValue(read.Source, out var assigned):
                         replacements.Add(read.Value, assigned);
+                        break;
+                    case Instruction.Read read when scalars.Contains(read.Source):
+                        result.Add(read with { Available = known.GetValueOrDefault(read.Source) });
                         break;
                     case Instruction.Convert cast:
                         var source = Resolve(cast.Value);
@@ -116,6 +131,8 @@ internal sealed class FunctionOptimization
             }
         }
 
+        UseStableArguments();
+
         // Values are defined before use. A single backwards walk drops entire dead chains.
         var live = new HashSet<ScalarValue>();
         for (var i = result.Count - 1; i >= 0; --i)
@@ -130,6 +147,47 @@ internal sealed class FunctionOptimization
             live.UnionWith(instruction.Inputs);
         }
         return result.Where((_, i) => !removed.Contains(i)).ToArray();
+    }
+
+    // A runtime argument normally needs a snapshot. A single-use read
+    // of local RAM already has a fixed home if nothing can change it
+    // before the call and the call takes no storage by reference.
+    private void UseStableArguments()
+    {
+        var uses = result.SelectMany(op => op.Inputs).CountBy(value => value).ToDictionary();
+        var laterReads = new HashSet<ScalarLocation>();
+        var candidates = new Dictionary<ScalarValue, int>();
+        for (var i = result.Count - 1; i >= 0; --i)
+        {
+            var op = result[i];
+            if ((op.Effects & ~InstructionEffects.Read) != 0)
+            {
+                candidates.Clear();
+            }
+            if (op is Instruction.Primitive { References.Count: 0 } call)
+            {
+                foreach (var argument in call.Arguments)
+                {
+                    if (uses[argument.Value] == 1)
+                    {
+                        candidates[argument.Value] = i;
+                    }
+                }
+            }
+            // Do not lengthen the last read in emission order. This is a cost
+            // choice only. The call reference below keeps the owner live even
+            // when the later read is on another path.
+            if (op is Instruction.Read { Source.Address: null } read &&
+                !laterReads.Add(read.Source) && candidates.TryGetValue(read.Value, out var at))
+            {
+                var consumer = (Instruction.Primitive)result[at];
+                var arguments = consumer.Arguments.Select(a =>
+                    a.Value == read.Value ? a with { Storage = read.Source } : a).ToArray();
+                result[at] = new Instruction.Primitive(consumer.Site, consumer.Value, arguments,
+                    [.. consumer.References, read.Source]);
+                removed.Add(i);
+            }
+        }
     }
 
     private readonly HashSet<int> removed = [];
