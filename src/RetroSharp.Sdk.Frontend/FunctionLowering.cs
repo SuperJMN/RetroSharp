@@ -110,8 +110,13 @@ internal sealed partial class FunctionLowering(
             CloseBindings();
             return;
         }
-        if (expression is FunctionCall call && functions.TryGetValue(call.Name, out var function))
+        if (expression is FunctionCall call)
         {
+            if (!functions.TryGetValue(call.Name, out var function))
+            {
+                TargetCall(call, null);
+                return;
+            }
             if (resourceOperands(function) is { } runtime)
             {
                 if (runtime.Count != 0)
@@ -200,6 +205,12 @@ internal sealed partial class FunctionLowering(
         code.Add(new Instruction.LoadElement(source, result));
         return result;
     }
+
+    // Target selection may have removed every variant. Keep the site until
+    // emission, where the target knows the enclosing authored call and can
+    // report a missing variant only if this call is reached.
+    private void TargetCall(FunctionCall call, ScalarValue? value) =>
+        code.Add(new Instruction.Primitive(call, value, [], []));
 
     private void Primitive(FunctionCall call, FunctionSyntax function, ScalarValue? result, IReadOnlyList<int>? runtime = null)
     {
@@ -426,6 +437,10 @@ internal sealed partial class FunctionLowering(
                 var expanded = Value(LanguageFrontend.ExpandValueHelper(function, call, functions, spell), function.Type);
                 code.Add(new Instruction.Leave());
                 return Convert(expanded, type);
+            case FunctionCall call:
+                var targetValue = new ScalarValue(type);
+                TargetCall(call, targetValue);
+                return targetValue;
             case BinaryExpressionSyntax binary:
                 return Binary(binary, type);
         }
