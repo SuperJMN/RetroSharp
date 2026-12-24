@@ -19,7 +19,8 @@ public sealed class EvaluatedCall : FunctionCall
 
     // Visit operands in evaluation order, placing each in its bound parameter slot.
     // The target only needs to make nonconstant values available at a fixed address.
-    internal static FunctionCall Materialize(Instruction.Primitive primitive, Func<ScalarValue, int> address)
+    internal static FunctionCall Materialize(Instruction.Primitive primitive, Func<ScalarValue, int> address,
+        Func<ScalarLocation, int> storageAddress)
     {
         var call = primitive.Site;
         if (primitive.Arguments.Count == 0)
@@ -28,7 +29,7 @@ public sealed class EvaluatedCall : FunctionCall
         }
 
         var arguments = call.Parameters.ToArray();
-        foreach (var (slot, argument) in primitive.Arguments)
+        foreach (var (slot, argument, location) in primitive.Arguments)
         {
             var source = arguments[slot];
             if (argument.Constant is { } bits)
@@ -38,7 +39,8 @@ public sealed class EvaluatedCall : FunctionCall
             }
             else
             {
-                var storage = new ArgumentStorage(address(argument), argument.Type);
+                var slotAddress = location is null ? address(argument) : storageAddress(location);
+                var storage = new ArgumentStorage(slotAddress, argument.Type);
                 arguments[slot] = new EvaluatedArgument(source, storage, argument.Type).From(source);
             }
         }

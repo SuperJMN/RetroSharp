@@ -332,7 +332,7 @@ internal sealed partial class NesRuntimeCompiler
             }
             if (offsets.TryGetValue(element.Index, out var saved))
             {
-                if (saved.First)
+                if (saved.InitializeAt == position - 1)
                 {
                     Load(element.Index);
                     EmitMultiplyA(stride);
@@ -355,7 +355,7 @@ internal sealed partial class NesRuntimeCompiler
 
         void EmitPrimitive(Instruction.Primitive primitive)
         {
-            var call = EvaluatedCall.Materialize(primitive, RawSlot);
+            var call = EvaluatedCall.Materialize(primitive, RawSlot, storage.Address);
             var value = primitive.Value;
             var emitted = value is null ? TryEmitResourceDeclarationCall(call) || TryEmitTargetIntrinsic(call)
                 : value.Word ? TryEmitExtensionWordValueCall(call) || TryEmitTargetValueIntrinsic(call, true)

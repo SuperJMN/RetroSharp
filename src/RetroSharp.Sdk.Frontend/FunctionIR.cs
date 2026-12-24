@@ -60,7 +60,7 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record Leave()
         : Instruction(InstructionEffects.Control, null);
 
-    internal sealed record Read(ScalarLocation Source, ScalarValue Value)
+    internal sealed record Read(ScalarLocation Source, ScalarValue Value, ScalarValue? Available = null)
         : Instruction(InstructionEffects.Read, Value);
 
     internal sealed record Write(ScalarLocation Destination, ScalarValue Value, LValue? Target = null)
@@ -94,10 +94,10 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal abstract record Call(IReadOnlyList<ScalarLocation> References, ScalarValue? Output, params ScalarValue[] ArgumentsRead)
         : Instruction(CallEffects, Output, ArgumentsRead);
     internal sealed record Invoke(FunctionCall Site, SharedBody Body, IReadOnlyList<ScalarLocation> References) : Call(References, null);
-    internal sealed record Operand(int Slot, ScalarValue Value);
+    internal sealed record Operand(int Slot, ScalarValue Value, ScalarLocation? Storage = null);
     internal sealed record Primitive(FunctionCall Site, ScalarValue? Value, IReadOnlyList<Operand> Arguments,
         IReadOnlyList<ScalarLocation> References)
-        : Call(References, Value, Arguments.Select(argument => argument.Value).ToArray());
+        : Call(References, Value, Arguments.Where(argument => argument.Storage is null).Select(argument => argument.Value).ToArray());
     internal sealed record TableRead(string Table, ScalarValue Index, ScalarValue Value)
         : Instruction(InstructionEffects.Read | InstructionEffects.Bank | InstructionEffects.Call, Value, Index);
 }

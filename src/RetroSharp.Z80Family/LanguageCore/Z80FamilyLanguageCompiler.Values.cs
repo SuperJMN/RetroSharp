@@ -26,6 +26,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var homes = AllocateValues(code, out var preserveDe);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
         var offsets = ElementOffsets.Plan(code, blocks, slot => EmitAddress(storage.OffsetSlot($"$offset{slot}")));
+        var resident = new ScalarValue?[6];
         var position = 0;
         EmitRegion();
         builder.ElementAddresses.Forget();
@@ -37,6 +38,17 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 var index = position++;
                 storage.Enter(index);
                 var instruction = code[index];
+                // Only trust the value of an expired register if nothing in
+                // the intervening code could have overwritten either lane.
+                if (instruction is Instruction.Arithmetic or Instruction.Call or Instruction.TableRead
+                    or Instruction.TextSink or Instruction.EndText or Instruction.Declare or Instruction.Supply)
+                {
+                    Array.Clear(resident);
+                }
+                if (instruction is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary)
+                {
+                    Array.Clear(resident, 2, 4);
+                }
                 switch (instruction)
                 {
                     case Instruction.TextSink sink:
@@ -106,6 +118,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         break;
                     case Instruction.LoadElement load:
                         ElementAddress(load.Source, preserveDe.Contains(index));
+                        if (load.Value.Word && homes[load.Value] is { Low: 3, Address: null })
+                        {
+                            builder.LoadEFromHl();
+                            builder.IncrementHl();
+                            builder.LoadDFromHl();
+                            break;
+                        }
                         if (load.Value.Word)
                         {
                             builder.LoadAFromHlIncrement();
@@ -131,7 +150,19 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         }
                         builder.StoreHlA();
                         break;
-                    case Instruction.Read read when offsets.TryGetValue(read.Value, out var offset) && !offset.First:
+                    case Instruction.Read read when offsets.TryGetValue(read.Value, out var offset) && offset.InitializeAt is null:
+                        break;
+                    case Instruction.Read { Available: { } sourceValue } read when Available(sourceValue):
+                        if (homes[sourceValue] != homes[read.Value])
+                        {
+                            Load(sourceValue, false);
+                            Save(read.Value, false);
+                            if (read.Value.Word)
+                            {
+                                Load(sourceValue, true);
+                                Save(read.Value, true);
+                            }
+                        }
                         break;
                     case Instruction.Read read:
                         if (read.Value.Word && homes[read.Value] is { Address: null } pair)
@@ -245,9 +276,22 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     default:
                         throw new InternalCompilerError($"Missing Z80-family instruction selection for {instruction}.");
                 }
+                if (instruction.Result is { } result && homes[result] is { Low: < 6, Address: null } home &&
+                    (!offsets.TryGetValue(result, out var saved) || saved.InitializeAt.HasValue))
+                {
+                    resident[home.Low] = result;
+                    if (result.Word)
+                    {
+                        resident[home.Register(true)] = result;
+                    }
+                }
                 storage.Finish(index);
             }
         }
+
+        bool Available(ScalarValue source) =>
+            homes.TryGetValue(source, out var home) && home is { Low: < 6, Address: null } &&
+            resident[home.Low] == source && (!source.Word || resident[home.Register(true)] == source);
 
         void EmitBlockScope(ForSyntax? loop)
         {
@@ -308,13 +352,22 @@ internal sealed partial class Z80FamilyLanguageCompiler
         void ElementAddress(Instruction.Element element, bool saveDe)
         {
             var stride = element.Stride;
+            var field = EmitAddress(storage.Address(element.First));
+            Z80FamilyElementAddress? address = null;
             if (offsets.TryGetValue(element.Index, out var saved))
             {
-                if (saved.First)
+                // The offset slot already holds index * stride. The first
+                // access must initialize it even if HL still names this field.
+                address = new Z80FamilyElementAddress(saved.Address, field, 1);
+                if (saved.InitializeAt == position - 1)
                 {
                     Load(element.Index, false);
                     EmitMultiplyA(stride);
                     builder.StoreA(saved.Address);
+                }
+                else if (TryMoveHeldElementAddress(address, saveDe))
+                {
+                    return;
                 }
                 else
                 {
@@ -330,7 +383,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 PushTemporaryDe();
             }
-            EmitElementAddressFromAToHl(EmitAddress(storage.Address(element.First)), stride);
+            EmitElementAddressFromAToHl(field, stride);
+            HoldElementAddress(address);
             if (saveDe)
             {
                 PopTemporaryDe();
@@ -361,7 +415,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     StorePair(home, EmitAddress(address));
                 }
                 return address;
-            });
+            }, storage.Address);
             var value = primitive.Value;
             var emitted = value is null ? targetLowering.TryEmitCall(call)
                 : value.Word ? targetLowering.TryEmitWordValueCall(call) : targetLowering.TryEmitValueCall(call);
@@ -437,7 +491,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
             else if (home != Home.Accumulator)
             {
-                builder.Emit((byte)(0x78 + home.Register(high))); // LD A,r
+                builder.EmitKeepingHl((byte)(0x78 + home.Register(high))); // LD A,r
             }
         }
 
@@ -450,7 +504,16 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
             else if (home != Home.Accumulator)
             {
-                builder.Emit((byte)(0x47 + 8 * home.Register(high))); // LD r,A
+                var register = home.Register(high);
+                var move = (byte)(0x47 + 8 * register); // LD r,A
+                if (register < 4)
+                {
+                    builder.EmitKeepingHl(move);
+                }
+                else
+                {
+                    builder.Emit(move);
+                }
             }
         }
 
@@ -506,7 +569,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 if (!bias && homes[right] is { Address: null } register)
                 {
                     Load(left, high);
-                    builder.Emit((byte)(0xB8 + register.Register(high))); // CP r
+                    builder.EmitKeepingHl((byte)(0xB8 + register.Register(high))); // CP r
                     return;
                 }
                 Load(right, high);
@@ -620,7 +683,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
                 else
                 {
-                    builder.Emit((byte)(opcode + 0x46), part);
+                    builder.EmitKeepingHl((byte)(opcode + 0x46), part);
                 }
             }
             else
@@ -634,7 +697,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     register = 0;
                 }
                 Load(binary.Left, high);
-                builder.Emit((byte)(opcode + register));
+                builder.EmitKeepingHl((byte)(opcode + register));
             }
             Save(binary.To, high);
         }
@@ -725,7 +788,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
             var lastOperand = until == nextClobber[i] && code[until] is Instruction.Arithmetic;
             if (until < nextClobber[i] || pairArgument || lastOperand)
             {
-                foreach (var low in result.Word ? WordRegisters : ByteRegisters)
+                var candidates = !result.Word ? ByteRegisters
+                    : code[i] is Instruction.LoadElement && code[until] is not (Instruction.Binary { Right.Constant: not null } or Instruction.Write)
+                        ? ElementRegisters : WordRegisters;
+                foreach (var low in candidates)
                 {
                     if (until > nextAddress[i] && low >= 4 ||
                         until == nextAddress[i] && low >= 4 &&
@@ -773,6 +839,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         return homes;
     }
 
+    private static readonly int[] ElementRegisters = [3, 5];
     private static readonly int[] WordRegisters = [5, 3];
     private static readonly int[] ByteRegisters = [1, 3, 2, 5, 4];
 }

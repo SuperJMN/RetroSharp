@@ -7,7 +7,7 @@ internal static class ElementOffsets
 
     // Track a scaled scalar index along all incoming edges. Back edges, calls and
     // writes to the index end the proof. Only scalar locals have a unique identity.
-    public static Dictionary<ScalarValue, (ushort Address, bool First)> Plan(IReadOnlyList<Instruction> code,
+    public static Dictionary<ScalarValue, (ushort Address, int? InitializeAt)> Plan(IReadOnlyList<Instruction> code,
         IReadOnlyList<FunctionBlock> blocks, Func<int, ushort> allocate)
     {
         var useCounts = code.SelectMany(op => op.Inputs).CountBy(value => value).ToDictionary();
@@ -23,24 +23,14 @@ internal static class ElementOffsets
         var groups = new List<Group>();
         foreach (var block in blocks)
         {
-            var known = new Dictionary<OffsetKey, Group>();
-            if (block.Predecessors.Count > 0 && exits.TryGetValue(block.Predecessors[0], out var first))
-            {
-                foreach (var (key, uses) in first)
-                {
-                    if (block.Predecessors.All(p => exits.TryGetValue(p, out var end) && end.GetValueOrDefault(key) == uses))
-                    {
-                        known.Add(key, uses);
-                    }
-                }
-            }
+            var known = block.Incoming(exits);
             // A read identifies the current scalar only until the next effect.
             // Replacing an index must not suppress a read used elsewhere.
             var sources = new Dictionary<ScalarValue, ScalarLocation>();
             for (int i = block.Start; i < block.End; ++i)
             {
                 var instruction = code[i];
-                if (instruction is Instruction.Read readIndex && useCounts.GetValueOrDefault(readIndex.Value) == 1)
+                if (instruction is Instruction.Read readIndex)
                 {
                     sources.Add(readIndex.Value, readIndex.Source);
                 }
@@ -82,10 +72,16 @@ internal static class ElementOffsets
             }
             exits.Add(block, known);
         }
-        var result = new Dictionary<ScalarValue, (ushort, bool)>();
+        var result = new Dictionary<ScalarValue, (ushort, int?)>();
         var slots = new List<(ushort Address, int Last)>();
         foreach (var group in groups.Where(group => group.Count > 1))
         {
+            // Compound assignments use one captured index for both the
+            // load and the store. Every use must belong to this same group.
+            if (group.CountBy(use => use.Index).Any(pair => pair.Value != useCounts[pair.Key]))
+            {
+                continue;
+            }
             var slot = slots.FindIndex(s => s.Last < group[0].Position);
             if (slot < 0)
             {
@@ -95,7 +91,7 @@ internal static class ElementOffsets
             slots[slot] = (slots[slot].Address, group[^1].Position);
             foreach (var use in group)
             {
-                result.Add(use.Index, (slots[slot].Address, use == group[0]));
+                result.TryAdd(use.Index, (slots[slot].Address, use == group[0] ? use.Position : null));
             }
         }
         return result;

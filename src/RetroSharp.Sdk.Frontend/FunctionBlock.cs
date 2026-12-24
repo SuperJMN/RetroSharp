@@ -9,6 +9,25 @@ internal sealed class FunctionBlock(int start, int end)
     internal List<FunctionBlock> Successors { get; } = [];
     internal List<FunctionBlock> Predecessors { get; } = [];
 
+    // A missing exit (including a back edge) or disagreement invalidates
+    // the fact. No value can be assumed on just one arm of a diamond.
+    internal Dictionary<TKey, TValue> Incoming<TKey, TValue>(
+        Dictionary<FunctionBlock, Dictionary<TKey, TValue>> exits) where TKey : notnull where TValue : class
+    {
+        var known = new Dictionary<TKey, TValue>();
+        if (Predecessors.Count > 0 && exits.TryGetValue(Predecessors[0], out var first))
+        {
+            foreach (var (key, value) in first)
+            {
+                if (Predecessors.All(p => exits.TryGetValue(p, out var end) && end.GetValueOrDefault(key) == value))
+                {
+                    known.Add(key, value);
+                }
+            }
+        }
+        return known;
+    }
+
     internal static IReadOnlyList<FunctionBlock> Partition(IReadOnlyList<Instruction> code)
     {
         var blocks = new List<FunctionBlock>();
