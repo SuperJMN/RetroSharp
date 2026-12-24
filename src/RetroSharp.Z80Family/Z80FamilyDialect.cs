@@ -145,8 +145,9 @@ internal sealed class Sm83Dialect : Z80FamilyDialect
     // LD A,L; LD (address),A; LD A,H; LD (address+1),A.
     public override Z80FamilyInstruction StoreHlAbsolute(ushort address)
     {
-        var high = unchecked((ushort)(address + 1));
-        return new([0x7D, 0xEA, Low(address), High(address), 0x7C, 0xEA, Low(high), High(high)], 10);
+        var low = StoreAAbsolute(address);
+        var high = StoreAAbsolute(unchecked((ushort)(address + 1)));
+        return new([0x7D, .. low.Bytes, 0x7C, .. high.Bytes], 1 + low.Cycles + 1 + high.Cycles);
     }
 
     // LD A,(address); LD E,A; LD A,(address+1); LD D,A.

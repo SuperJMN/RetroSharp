@@ -8,26 +8,67 @@ using static RetroSharp.Sdk.LocalStorageTypes;
 internal sealed partial class FunctionLowering(
     ProgramFunctions functions,
     SharedBodyPlan shared,
-    OperandTypes operands,
+    Func<ExpressionSyntax, string?> leafType,
+    LocalDeclarations declarations,
+    IReadOnlyDictionary<string, EnumSyntax> enums,
     LocalStorageAccess storage,
-    LocalScopes scopes,
     Func<string, string> spell,
     Func<string, string?> tableLabel,
-    Func<FunctionSyntax, bool> isDeclaration,
-    Action<ExpressionSyntax, string> validateNarrowing)
+    Func<FunctionSyntax, bool> isDeclaration)
 {
     private readonly List<Instruction> code = [];
     private readonly Stack<Dictionary<string, ScalarValue>> arguments = [];
+    private readonly Stack<Dictionary<string, ScalarLocation>> locals = [];
+    private OperandTypes? types;
+    private OperandTypes Operands => types ??= new OperandTypes(
+        e => Local(e)?.Type ?? leafType(e), declarations.RequireByteBackedCast, enums.Values);
+
+    private ScalarLocation? Local(ExpressionSyntax expression)
+    {
+        if (expression is not (IdentifierSyntax or MemberAccessSyntax)
+            || expression is MemberAccessSyntax member && LocalStorageAccess.TryFlattenIndexedMember(member, out _, out _))
+        {
+            return null;
+        }
+        var name = LocalDeclarations.StorageName(expression);
+        foreach (var frame in locals)
+        {
+            if (frame.TryGetValue(name, out var location))
+            {
+                return location;
+            }
+        }
+        return null;
+    }
+
+    private ScalarLocation? Storage(ExpressionSyntax expression)
+    {
+        if (Local(expression) is { } location)
+        {
+            return location;
+        }
+        return storage.TryDirectStorageExpression(expression, out var address, out var type)
+            ? new ScalarLocation(address, type)
+            : null;
+    }
 
     public IReadOnlyList<Instruction>? Lower(BlockSyntax body)
     {
-        if (!Block(body))
+        if (!Block(body, nested: false))
         {
             return null;
         }
 
         Place(exit);
         return code;
+    }
+
+    private void ValidateNarrowing(ExpressionSyntax expression, string type)
+    {
+        if (!IsWordBackedType(type))
+        {
+            code.Add(new Instruction.ValidateNarrowing(expression, type));
+        }
     }
 
     private bool Execute(ExpressionSyntax expression)
@@ -59,7 +100,7 @@ internal sealed partial class FunctionLowering(
             code.Add(new Instruction.Enter(call, function, true));
             var enclosingExit = exit;
             exit = new BlockLabel("inline_return");
-            if (!Block(LanguageFrontend.ExpandStatementHelper(function, call, functions, spell)))
+            if (!Block(LanguageFrontend.ExpandStatementHelper(function, call, functions, spell), nested: false))
             {
                 return false;
             }
@@ -70,20 +111,13 @@ internal sealed partial class FunctionLowering(
         }
 
         if (expression is not AssignmentSyntax assignment ||
-            !storage.TryDirectStorageExpression(assignment.Left.Reading(), out var address, out var type))
+            Storage(assignment.Left.Reading()) is not { } target)
         {
             return false;
         }
 
-        if (LocalStorageAccess.AssignedRoot(assignment.Left) is { } root)
-        {
-            scopes.RequireMutable(root, assignment.Left.Span);
-        }
-
-        if (!IsWordBackedType(type))
-        {
-            validateNarrowing(assignment.Right, type);
-        }
+        var type = target.Type;
+        ValidateNarrowing(assignment.Right, type);
 
         var source = assignment.LongForm() ?? assignment.Right;
         if (Value(source, type) is not { } value)
@@ -91,7 +125,7 @@ internal sealed partial class FunctionLowering(
             return false;
         }
 
-        code.Add(new Instruction.Write(new(address, type), value));
+        code.Add(new Instruction.Write(target, value, assignment.Left));
         return true;
     }
 
@@ -103,10 +137,7 @@ internal sealed partial class FunctionLowering(
         var stores = new List<Instruction.Write>();
         foreach (var (slot, type, expression, isDefault) in body.OrderedArguments(call))
         {
-            if (!IsWordBackedType(type))
-            {
-                validateNarrowing(expression, type);
-            }
+            ValidateNarrowing(expression, type);
 
             if (isDefault)
             {
@@ -127,7 +158,21 @@ internal sealed partial class FunctionLowering(
         }
 
         code.AddRange(stores);
-        code.Add(new Instruction.Invoke(body));
+        var references = new HashSet<ScalarLocation>();
+        foreach (var path in body.Storage.Concat(functions.FreelyNamedRootsOf(call.Name)))
+        {
+            foreach (var scope in locals)
+            {
+                foreach (var (name, location) in scope)
+                {
+                    if (name == path || name.StartsWith(path + ".", StringComparison.Ordinal))
+                    {
+                        references.Add(location);
+                    }
+                }
+            }
+        }
+        code.Add(new Instruction.Invoke(body, [.. references]));
         return true;
     }
 
@@ -161,10 +206,7 @@ internal sealed partial class FunctionLowering(
                 }
 
                 var initializer = local.Initialization.Value;
-                if (!IsWordBackedType(local.Type))
-                {
-                    validateNarrowing(initializer, local.Type);
-                }
+                ValidateNarrowing(initializer, local.Type);
                 if (Value(initializer, local.Type) is not { } captured)
                 {
                     return null;
@@ -181,13 +223,15 @@ internal sealed partial class FunctionLowering(
 
     private ScalarValue? Value(ExpressionSyntax expression, string type)
     {
-        if (expression is not CastSyntax && operands.TryConstant(expression, out var number))
+        if (expression is not CastSyntax && Operands.TryConstant(expression, out var number))
         {
             return new ScalarValue(type, number);
         }
 
         switch (expression)
         {
+            case ConditionalExpressionSyntax { Selects: { } takeTrue } selection:
+                return Value(takeTrue ? selection.WhenTrue : selection.WhenFalse, type);
             case BoundArgumentsExpressionSyntax bound:
                 return Captured(bound.Bindings, bound.Expression, type);
             case TransientCaptureExpressionSyntax transient:
@@ -246,8 +290,8 @@ internal sealed partial class FunctionLowering(
                 return null;
         }
 
-        return storage.TryDirectStorageExpression(expression, out var address, out var sourceType)
-            ? Convert(Read(new(address, sourceType)), type)
+        return Storage(expression) is { } location
+            ? Convert(Read(location), type)
             : null;
     }
 

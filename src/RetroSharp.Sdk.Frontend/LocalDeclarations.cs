@@ -87,6 +87,8 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
 
     internal ProgramFunctions Functions => port.Functions;
 
+    internal IReadOnlyDictionary<string, StructSyntax> Structs => port.Structs;
+
     /// <summary>
     /// The address and type of the storage each element of an array takes, or each field of one, by the array's
     /// scoped name; none for a name that declares no array. Read from what the declarations recorded, never from names.
@@ -275,7 +277,7 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
 
         if (LocalStorageTypes.IsByteBackedLocalType(declaration.Type, port.Enums))
         {
-            EmitByteBackedDeclaration(declaration, origin, isLibraryState);
+            InitializeScalar(declaration, ReserveScalar(declaration, origin, isLibraryState));
             return;
         }
 
@@ -502,7 +504,16 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
         }
     }
 
-    private void EmitByteBackedDeclaration(DeclarationSyntax declaration, StorageOrigin origin, bool isLibraryState)
+    internal int ReserveScalar(DeclarationSyntax declaration)
+    {
+        if (declaration.CompilerStorage?.Variable is { } authored)
+        {
+            scopes.NameAuthored(declaration.Name, authored.Name);
+        }
+        return ReserveScalar(declaration, Origin(declaration), declaration.Span.Document is { IsLibrary: true });
+    }
+
+    private int ReserveScalar(DeclarationSyntax declaration, StorageOrigin origin, bool isLibraryState)
     {
         var scopedName = scopes.DeclareScopedVariableName(declaration.Name);
         var address = port.DeclareVariable(scopedName, declaration.Type, origin, PlacementOf(origin, isArray: false, isLibraryState));
@@ -512,7 +523,11 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
         }
 
         scopes.TrackImmutable(declaration);
+        return address;
+    }
 
+    private void InitializeScalar(DeclarationSyntax declaration, int address)
+    {
         if (declaration.Initialization.HasValue)
         {
             port.EmitExpressionToStorage(declaration.Initialization.Value, address, declaration.Type);

@@ -105,7 +105,15 @@ internal sealed partial class Z80FamilyLanguageCompiler
         targetLowering.TryEmitTextSinkCall(call, emit);
 
     /// <summary>Whether the statement being emitted is in setup position (<see cref="Statements{TWord, TLoop}.IsSetupPosition"/>).</summary>
-    internal bool IsSetupPosition => statementEmitter.IsSetupPosition;
+    internal bool IsSetupPosition => dynamicDepth == 0 && statementEmitter.IsSetupPosition;
+
+    internal void EmitMain(BlockSyntax block)
+    {
+        if (!TryCompileValues(block))
+        {
+            EmitBlockWithReturnTarget(block, "main_return");
+        }
+    }
 
     internal void EmitBlockWithReturnTarget(BlockSyntax block, string labelPrefix) =>
         statementEmitter.EmitBlockWithReturnTarget(block, labelPrefix);

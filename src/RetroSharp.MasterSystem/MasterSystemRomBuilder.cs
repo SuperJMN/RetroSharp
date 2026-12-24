@@ -411,7 +411,7 @@ internal static class MasterSystemRomBuilder
         builder.Unit = "Main";
         builder.BeginOwner(BuildReportOwners.Main);
         runtime.EmitExtensionStartupBeforeMain();
-        runtime.Core.EmitBlockWithReturnTarget(main, "main_return");
+        runtime.Core.EmitMain(main);
         builder.Label(IdleLabel);
         builder.Emit(0x76); // HALT
         builder.JumpRelative(0x18, IdleLabel);

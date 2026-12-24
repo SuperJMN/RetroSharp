@@ -99,7 +99,6 @@ internal sealed class Statements<TWord, TLoop>(
     private readonly Stack<LoopTarget> loopTargets = [];
     private readonly Stack<ReturnTarget> returnTargets = [];
     private readonly Stack<LivenessFrame?> livenessFrames = [];
-    private int nextOwnerHandle;
 
     private sealed class LivenessFrame(int bindingCount)
     {
@@ -215,8 +214,7 @@ internal sealed class Statements<TWord, TLoop>(
     {
         // An if a constant decides is no branch: the arm it takes, the one emitted, stands where the if does, as static
         // setup walks it (#2391).
-        var entersBranch = statement is WhileSyntax or DoWhileSyntax or RangeForSyntax or ForSyntax
-            || (statement is IfElseSyntax ifElse && LanguageFrontend.ConstantCondition(ifElse.Condition) is null);
+        var entersBranch = CompiledCodeWalker.EntersBranch(statement);
         if (entersBranch)
         {
             branchDepth++;
@@ -610,7 +608,7 @@ internal sealed class Statements<TWord, TLoop>(
             return;
         }
 
-        var handle = ++nextOwnerHandle;
+        var handle = scopes.NewOwner();
         frame.OwnerHandles[declPlan.BindingId] = handle;
         scopes.Storage.BeginOwner(handle);
         try

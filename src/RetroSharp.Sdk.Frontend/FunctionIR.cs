@@ -12,7 +12,11 @@ internal sealed class ScalarValue(string type, int? constant = null)
     public bool Signed => Type is "i8" or "i16";
 }
 
-internal readonly record struct ScalarLocation(int Address, string Type);
+internal sealed class ScalarLocation(int? address, string type)
+{
+    public int? Address { get; } = address;
+    public string Type { get; } = type;
+}
 
 [Flags]
 internal enum InstructionEffects { None = 0, Read = 1, Write = 2, Call = 4, Bank = 8, Hardware = 16, Wait = 32, Control = 64 }
@@ -27,6 +31,12 @@ internal enum Relation { Equal, Less }
 internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Result, params ScalarValue[] Inputs)
 {
     internal sealed record Start(BlockLabel Label) : Instruction(InstructionEffects.Control, null);
+    internal sealed record EnterBranch() : Instruction(InstructionEffects.Control, null);
+    internal sealed record ValidateNarrowing(ExpressionSyntax Expression, string DestinationType)
+        : Instruction(InstructionEffects.Control, null);
+    internal sealed record OpenScope(ForSyntax? Loop = null) : Instruction(InstructionEffects.Control, null);
+    internal sealed record Declare(DeclarationSyntax Local, IReadOnlyDictionary<string, ScalarLocation> Locations)
+        : Instruction(InstructionEffects.Control | InstructionEffects.Write, null);
     internal sealed record Jump(BlockLabel Target) : Instruction(InstructionEffects.Control, null);
     internal sealed record Branch(ScalarValue Left, Relation Test, ScalarValue Right, bool When, BlockLabel Target)
         : Instruction(InstructionEffects.Control, null, Left, Right);
@@ -39,7 +49,7 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record Read(ScalarLocation Source, ScalarValue Value)
         : Instruction(InstructionEffects.Read, Value);
 
-    internal sealed record Write(ScalarLocation Destination, ScalarValue Value)
+    internal sealed record Write(ScalarLocation Destination, ScalarValue Value, LValue? Target = null)
         : Instruction(InstructionEffects.Write, null, Value);
 
     internal sealed record Convert(ScalarValue Value, ScalarValue To)
@@ -53,7 +63,7 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     private const InstructionEffects CallEffects = InstructionEffects.Call | InstructionEffects.Bank |
         InstructionEffects.Read | InstructionEffects.Write | InstructionEffects.Hardware | InstructionEffects.Wait;
 
-    internal sealed record Invoke(SharedBody Body) : Instruction(CallEffects, null);
+    internal sealed record Invoke(SharedBody Body, IReadOnlyList<ScalarLocation> References) : Instruction(CallEffects, null);
     internal sealed record Primitive(FunctionCall Site, ScalarValue? Value) : Instruction(CallEffects, Value);
     internal sealed record TableRead(string Table, ScalarValue Index, ScalarValue Value)
         : Instruction(InstructionEffects.Read | InstructionEffects.Bank | InstructionEffects.Call, Value, Index);

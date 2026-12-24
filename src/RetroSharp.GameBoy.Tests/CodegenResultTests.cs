@@ -12,6 +12,16 @@ using Xunit;
 [LongRunning]
 public sealed class CodegenResultTests
 {
+    [Fact]
+    public void Sequential_words_fit_while_the_loop_keeps_its_running_total() =>
+        GameBoyCodegenRun.Run(LocalStorageOverlayCases.SequentialWords).AssertValues("total=29070");
+
+    [Theory]
+    [InlineData(0, "total=4278")]
+    [InlineData(1, "total=4370")]
+    public void An_early_exit_can_borrow_storage_needed_only_after_it(int choose, string expected) =>
+        GameBoyCodegenRun.Run(LocalStorageOverlayCases.ExclusivePaths(choose)).AssertValues(expected);
+
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
     [Fact]

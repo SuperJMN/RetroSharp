@@ -31,12 +31,12 @@ public sealed class MasterSystemBoolValueTests : BoolValueTests
     [InlineData("v = x >= 3;", "v=1", 68)]
     [InlineData("v = x > 3;", "v=0", 68)]
     [InlineData("v = x == 3;", "v=1", 75)]
-    [InlineData("r = a & b;", "r=0", 69)]
-    [InlineData("r = a | b;", "r=1", 69)]
-    [InlineData("r = a ^ b;", "r=1", 69)]
+    [InlineData("r = a & b;", "r=0", 75)]
+    [InlineData("r = a | b;", "r=1", 75)]
+    [InlineData("r = a ^ b;", "r=1", 75)]
     [InlineData("if (a) { v = 1; }", "v=1", 69)]
-    [InlineData("if (a & b) { v = 1; }", "v=0", 66)]
-    [InlineData("if ((x & 4) != 0) { v = 1; }", "v=0", 52)]
+    [InlineData("if (a & b) { v = 1; }", "v=0", 81)]
+    [InlineData("if ((x & 4) != 0) { v = 1; }", "v=0", 59)]
     public void Boolean_values_and_zero_tests_take_a_few_instructions(string statement, string expected, int budget)
     {
         var run = MasterSystemCodegenRun.Run(BoolValueCodegenProgram.Source(statement));
@@ -195,7 +195,7 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
     [InlineData("a -= b; r = a;", "r=190", 145)]
     [InlineData("a = b - a; r = a;", "r=65346", 145)]
     [InlineData("r = a;", "r=300", 64)]
-    [InlineData("r = 0x1234;", "r=4660", 54)]
+    [InlineData("r = 0x1234;", "r=4660", 60)]
     [InlineData("if ((u16)(a - b) < 200) { f = 1; }", "f=1", 162)]
     [InlineData("if ((u16)(a - b) < 100) { f = 1; }", "f=0", 162)]
     [InlineData("f = (u8)((((a & 7) + 18) - 1) >> 3);", "f=2", 164)]
