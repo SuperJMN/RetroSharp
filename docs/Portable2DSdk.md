@@ -827,13 +827,13 @@ What changing tiles costs:
 
 The capacity report's `tile-changes` resource counts the tile names a
 program uses, up to 32. The list stores one count byte and up to 25 triples
-of authored column, row and tile number. The [SDK box walk](WorldCoordinateCollisionContract.md#changed-cells-scenesettile)
+of authored column, row and tile number. The SDK box query
 keeps four pixel bounds in eight bytes of static storage when a program both
 changes tiles and queries boxes. It refreshes them on successful writes and
 restoration. Without `Scene.SetTile` the program needs no change list.
 The build report includes generated helper code and compiler storage.
 
-The [query sweep](../src/RetroSharp.FrameBudget.Tests/ChangedCellQueryCostTests.md)
+The changed-cell benchmark
 measures a 16×16 box and a walk with a one-pixel border in the frozen
 Emberwick map. These costs subtract an otherwise identical step without
 the query. The change lies inside the box. Each pair shows the cost with
