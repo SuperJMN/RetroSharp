@@ -227,9 +227,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             if (location.RuntimeAccess is not null)
             {
                 EmitRuntimeIndexedMemberAddressToHl(location, keepDe);
-                builder.LoadAFromHlIncrement();
-                builder.Emit(0x66); // LD H,(HL)
-                builder.LoadLFromA();
+                builder.LoadHlFromMemoryAtHl();
             }
             else
             {
