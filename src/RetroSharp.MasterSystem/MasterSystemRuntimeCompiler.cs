@@ -475,7 +475,7 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
 
     public bool TryEmitPlacedTableByteRead(string label) => false;
 
-    public bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit)
+    public bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
     {
         if (extensionContext is null)
         {

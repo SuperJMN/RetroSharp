@@ -1,5 +1,6 @@
 namespace RetroSharp.Sdk;
 
+using CSharpFunctionalExtensions;
 using RetroSharp.Parser;
 
 internal sealed partial class FunctionLowering
@@ -23,8 +24,23 @@ internal sealed partial class FunctionLowering
         {
             code.Add(new Instruction.OpenScope(loop));
         }
-        foreach (var statement in block.Statements)
+        for (var i = 0; i < block.Statements.Count; ++i)
         {
+            var statement = block.Statements[i];
+            // The evaluated arguments precede the group of child blocks. Target
+            // lowering needs that grouping while consuming the lowered children.
+            if (block is TextSinkCallSyntax sink && statement == sink.Begin)
+            {
+                code.Add(new Instruction.TextSink(sink));
+            }
+            if (LanguageFrontend.IsElementIndexCapture(statement, out var capture) &&
+                LanguageFrontend.InPlaceElementIndex(capture, block.Statements.Skip(i + 1).ToList(), functions) is { } path &&
+                LocalNamed(path) is { } source && source.Type == capture.Type)
+            {
+                locals.Peek().Add(capture.Name, source);
+                code.Add(new Instruction.Alias(capture.Name, path));
+                continue;
+            }
             if (!Statement(statement))
             {
                 return false;
@@ -33,6 +49,10 @@ internal sealed partial class FunctionLowering
             {
                 break;
             }
+        }
+        if (block is TextSinkCallSyntax)
+        {
+            code.Add(new Instruction.Leave());
         }
         locals.Pop();
         if (nested)
@@ -44,25 +64,31 @@ internal sealed partial class FunctionLowering
 
     private bool Declare(DeclarationSyntax declaration)
     {
-        if (declaration.IsRefLocal || declaration.ArrayLength.HasValue)
+        if (declaration.IsRefLocal || declaration.IsConstArray)
         {
             return false;
         }
 
         var type = declaration.Type;
         var locations = new Dictionary<string, ScalarLocation>(StringComparer.Ordinal);
-        if (!Fields(declaration.Name, type))
+        if (!Fields(declaration.Name, type, declaration.ArrayLength))
         {
             return false;
         }
-        code.Add(new Instruction.Declare(declaration, locations));
+        var array = declaration.ArrayLength.HasValue;
+        var layout = array && declaration.Initialization.HasValue
+            ? declaration.With(initialization: Maybe<ExpressionSyntax>.None)
+            : declaration;
+        code.Add(new Instruction.Declare(layout, locations));
         if (!locations.TryGetValue(declaration.Name, out var location))
         {
             foreach (var field in locations)
             {
                 locals.Peek().Add(field.Key, field.Value);
             }
-            return !declaration.Initialization.HasValue;
+            return !declaration.Initialization.HasValue || array &&
+                declaration.Initialization.Value is ArrayInitializerSyntax elements &&
+                InitializeArray(declaration, elements, locations);
         }
         if (declaration.Initialization.HasValue)
         {
@@ -81,16 +107,67 @@ internal sealed partial class FunctionLowering
         locals.Peek().Add(declaration.Name, location);
         return true;
 
-        bool Fields(string name, string fieldType)
+        bool Fields(string name, string fieldType, Maybe<ExpressionSyntax> length)
         {
+            if (length.HasValue)
+            {
+                var count = declarations.ArrayLength(length.Value, name);
+                for (var index = 0; index < count; ++index)
+                {
+                    if (!Fields(LocalDeclarations.IndexedElementName(name, index), fieldType, Maybe<ExpressionSyntax>.None))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
             if (LocalStorageTypes.IsByteBackedLocalType(fieldType, enums))
             {
                 locations.Add(name, new ScalarLocation(null, fieldType));
                 return true;
             }
             return declarations.Structs.TryGetValue(fieldType, out var aggregate) &&
-                aggregate.Fields.All(field => field.ArrayLength.HasNoValue &&
-                    Fields(name + "." + string.Join('.', field.Path), field.Type));
+                aggregate.Fields.All(field => Fields(name + "." + string.Join('.', field.Path), field.Type, field.ArrayLength));
+        }
+    }
+
+    private bool InitializeArray(DeclarationSyntax declaration, ArrayInitializerSyntax initializer,
+        IReadOnlyDictionary<string, ScalarLocation> locations)
+    {
+        var fields = declarations.Structs.TryGetValue(declaration.Type, out var structure)
+            ? declarations.ElementLayout(structure).Fields.Select(field => field.Path).ToArray()
+            : [];
+        for (var i = 0; i < initializer.Elements.Count; ++i)
+        {
+            var element = LocalDeclarations.IndexedElementName(declaration.Name, i);
+            var expression = initializer.Elements[i];
+            if (expression is StructInitializerSyntax aggregate)
+            {
+                var values = aggregate.Fields.ToDictionary(field => field.Name, field => field.Expression);
+                foreach (var field in fields)
+                {
+                    if (values.TryGetValue(field, out var value) && !Initialize(locations[element + "." + field], value))
+                    {
+                        return false;
+                    }
+                }
+            }
+            else if (!Initialize(locations[element], expression))
+            {
+                return false;
+            }
+        }
+        return true;
+
+        bool Initialize(ScalarLocation field, ExpressionSyntax expression)
+        {
+            ValidateNarrowing(expression, field.Type);
+            if (Value(expression, field.Type) is not { } value)
+            {
+                return false;
+            }
+            code.Add(new Instruction.Write(field, value));
+            return true;
         }
     }
 
@@ -213,6 +290,32 @@ internal sealed partial class FunctionLowering
         }
         Place(end);
         return true;
+    }
+
+    private ScalarValue? Select(ExpressionSyntax condition, ExpressionSyntax whenTrue, ExpressionSyntax whenFalse, string type)
+    {
+        if (LanguageFrontend.ConstantCondition(condition) is { } known)
+        {
+            return Value(known ? whenTrue : whenFalse, type);
+        }
+        var other = new BlockLabel("select_false");
+        var end = new BlockLabel("select_end");
+        var result = new ScalarValue(type);
+        if (!Condition(condition, false, other) || Value(whenTrue, type) is not { } yes)
+        {
+            return null;
+        }
+        code.Add(new Instruction.Supply(yes, result));
+        code.Add(new Instruction.Jump(end));
+        Place(other);
+        if (Value(whenFalse, type) is not { } no)
+        {
+            return null;
+        }
+        code.Add(new Instruction.Supply(no, result));
+        Place(end);
+        code.Add(new Instruction.Join(result));
+        return result;
     }
 
     private bool Condition(ExpressionSyntax expression, bool when, BlockLabel target)

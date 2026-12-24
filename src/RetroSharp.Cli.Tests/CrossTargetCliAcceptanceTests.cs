@@ -545,8 +545,11 @@ public sealed class CrossTargetCliAcceptanceTests
         using var json = JsonDocument.Parse(File.ReadAllText(report));
         // Main holds the fields in turn, so each starts where the one before it ends.
         var slots = json.RootElement.GetProperty("compilerStorage").EnumerateArray().ToList();
+        const string Spill = "needed at or across a call, or out of registers";
         Assert.Equal(
             [
+                .. target == "nes" ? Array.Empty<(string, int, string, string, string?)>() :
+                    new[] { 2, 2 }.Select(bytes => ("Main", bytes, "expression value", Spill, (string?)null)),
                 // The fields of Input, which Portable2D's source declares and the program reads, with no position in it.
                 ("Main", 1, "Input.held", "static field 'Input.held', stored for the whole program", null),
                 ("Main", 1, "Input.previous", "static field 'Input.previous', stored for the whole program", null),
@@ -588,9 +591,11 @@ public sealed class CrossTargetCliAcceptanceTests
                 ("Aliases", 1, "sy", "argument for Zero parameter n, held as the value at the call", "probe.rcs:108:10"),
                 ("Aliases", 1, "sy", "argument for Zero parameter n, held as the value at the call", "probe.rcs:109:10"),
                 ("Outer", 1, "hits", "argument for Zero parameter n, held as the value at the call", "probe.rcs:65:15"),
-                ("Main", 1, "points[i].X + 1", "argument for Wide parameter v, read more than once, evaluated once where it is first read", "probe.rcs:65:34"),
+                .. target == "nes"
+                    ? new[] { ("Main", 1, "points[i].X + 1", "argument for Wide parameter v, read more than once, evaluated once where it is first read", "probe.rcs:65:34") }
+                    : Array.Empty<(string, int, string, string, string)>(),
             ],
-            slots.Select(slot => (
+            slots.OrderByDescending(slot => slot.GetProperty("reason").GetString() == Spill).Select(slot => (
                 slot.GetProperty("function").GetString(),
                 slot.GetProperty("bytes").GetInt32(),
                 slot.GetProperty("construct").GetString(),

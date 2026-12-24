@@ -726,12 +726,12 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
     }
 
     // The array is named as its author spells it, a local named apart (DeclarationKind.Local) included.
-    private int ArrayLength(ExpressionSyntax length, string name) =>
+    internal int ArrayLength(ExpressionSyntax length, string name) =>
         SdkCallReader.ConstRange(length, 1, 255, $"{scopes.Spell(name)} array length");
 
     // One layout for every back end (StructElementLayout): an aggregate field of the element is flattened
     // into its scalar fields, by dotted path, at the offsets they follow on from.
-    private StructElementLayout ElementLayout(StructSyntax structSyntax)
+    internal StructElementLayout ElementLayout(StructSyntax structSyntax)
     {
         var layout = StructElementLayout.Of(structSyntax, port.Structs, LocalStorageTypes.StorageSize);
         foreach (var field in layout.Fields)

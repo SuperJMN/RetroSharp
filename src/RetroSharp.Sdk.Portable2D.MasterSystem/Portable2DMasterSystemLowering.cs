@@ -233,7 +233,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
 
     public override void LeaveExpandedCall() => Calls.LeaveExpandedCall();
 
-    public override bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit, MasterSystemLoweringContext context)
+    public override bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit, MasterSystemLoweringContext context)
     {
         if (currentTilemapWrites is not { } tilemapWrites)
         {

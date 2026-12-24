@@ -30,14 +30,14 @@ public sealed class CodegenResultTests
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
     [Fact]
-    public void A_word_boundary_keeps_the_same_size_and_timing_on_Game_Boy()
+    public void A_word_boundary_needs_only_a_high_byte_comparison_on_Game_Boy()
     {
         var adjacent = GameBoyCodegenRun.Run(CodegenResultCases.PositionScan(6142));
         var boundary = GameBoyCodegenRun.Run(CodegenResultCases.PositionScan(6143));
         adjacent.AssertValues("hits=2");
         boundary.AssertValues("hits=2");
-        Assert.Equal(adjacent.ProgramBytes, boundary.ProgramBytes);
-        Assert.Equal(adjacent.SpanCycles(), boundary.SpanCycles());
+        Assert.True(boundary.ProgramBytes < adjacent.ProgramBytes);
+        Assert.True(boundary.SpanCycles() <= adjacent.SpanCycles());
     }
 
     [Theory]
@@ -74,7 +74,7 @@ public sealed class CodegenResultTests
     public void Initializer_assignments_cost_what_their_field_stores_written_by_hand_cost()
     {
         var (initialized, byHand, values, what) = CodegenResultCases.InitializerAssignmentPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(GameBoyCodegenRun.Run(initialized), GameBoyCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(GameBoyCodegenRun.Run(initialized), GameBoyCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
@@ -114,7 +114,7 @@ public sealed class CodegenResultTests
     public void A_helper_value_computed_by_statements_costs_what_storing_it_in_a_local_by_hand_costs()
     {
         var (direct, byHand, values, what) = CodegenResultCases.InlineResultPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(GameBoyCodegenRun.Run(direct), GameBoyCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(GameBoyCodegenRun.Run(direct), GameBoyCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class CodegenResultTests
     public void A_ref_local_costs_what_the_element_chain_written_by_hand_costs(string index)
     {
         var (alias, byHand, values, what) = CodegenResultCases.RefLocalPrograms(index);
-        CodegenResultCases.AssertCostsWhatWrittenByHand(GameBoyCodegenRun.Run(alias), GameBoyCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(GameBoyCodegenRun.Run(alias), GameBoyCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]

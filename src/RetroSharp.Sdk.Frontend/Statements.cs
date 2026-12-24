@@ -48,29 +48,9 @@ internal interface IStatementPort<TWord, TLoop> : IExpressionPort<TWord>
     void PlaceReturnLabel(string label) => Place(label);
 
     /// <summary>
-    /// Intercepts a call that passes text to a sink (#3404), emitting its children through <paramref name="emit"/>
-    /// when handled; returns <see langword="false"/> to emit in the shared default order
-    /// (<see cref="TextSinkCallEmission.Emit"/>).
+    /// Wraps emission of the sink's children in their original order.
     /// </summary>
-    bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit);
-}
-
-/// <summary>
-/// Shared emission order for <see cref="TextSinkCallSyntax"/>: <c>Begin</c>, each part in order, then <c>Call</c>.
-/// Used both as the default when no backend extension intercepts a sink call and by library print emitters.
-/// </summary>
-public static class TextSinkCallEmission
-{
-    public static void Emit(TextSinkCallSyntax call, Action<BlockSyntax> emit)
-    {
-        emit(call.Begin);
-        foreach (var part in call.Parts)
-        {
-            emit(part);
-        }
-
-        emit(call.Call);
-    }
+    bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit);
 }
 
 /// <summary>
@@ -334,9 +314,19 @@ internal sealed class Statements<TWord, TLoop>(
                 SyncAfterStatement(plan, index);
             }
 
-            if (!port.TryEmitTextSinkCall(call, EmitChild))
+            void EmitChildren()
             {
-                TextSinkCallEmission.Emit(call, EmitChild);
+                EmitChild(call.Begin);
+                foreach (var part in call.Parts)
+                {
+                    EmitChild(part);
+                }
+                EmitChild(call.Call);
+            }
+
+            if (!port.TryEmitTextSinkCall(call, EmitChildren))
+            {
+                EmitChildren();
             }
             return false;
         }

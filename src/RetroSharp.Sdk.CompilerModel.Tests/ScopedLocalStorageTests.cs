@@ -568,7 +568,7 @@ public sealed class ScopedLocalStorageTests
 
     // What lives as long as the program, which a debugger and the AI host read by name, stays in the first region.
     [Fact]
-    public void Program_lifetime_and_pinned_storage_never_take_the_fast_range()
+    public void Program_variables_and_pinned_storage_stay_outside_the_fast_range()
     {
         var storage = new ScopedLocalStorage(start: 0xC000, capacity: 16, fastStart: 0xFFF0, fastCapacity: 4);
         var program = storage.Allocate(1);
@@ -580,6 +580,22 @@ public sealed class ScopedLocalStorageTests
         Assert.Equal(0xC000, program);
         Assert.Equal(0xC001, pinned);
         Assert.Equal(0xFFF0, scoped);
+    }
+
+    [Fact]
+    public void A_fixed_expression_slot_protects_its_fast_bytes_across_scopes()
+    {
+        var storage = new ScopedLocalStorage(start: 0xC000, capacity: 16, fastStart: 0xFFF0, fastCapacity: 3);
+        var word = UserStorageRequest.Variable("value", 2, StorageOrigin.CompilerTemporary);
+        var spill = storage.Allocate(2, StoragePlacement.Scalar, word);
+        var second = storage.Allocate(2, StoragePlacement.Scalar, word);
+        storage.Enter();
+        var local = storage.Allocate(1);
+        storage.Leave();
+
+        Assert.Equal(0xFFF0, spill);
+        Assert.Equal(0xC000, second);
+        Assert.Equal(0xFFF2, local);
     }
 
     // A detached body avoids the fast bytes live at each of its calls, like the first region's.

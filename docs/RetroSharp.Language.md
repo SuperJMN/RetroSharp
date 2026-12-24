@@ -401,28 +401,13 @@ Literals:
   `walkers[i].y = walkers[i].z + (Input.IsDown(Button.A) ? 1 : 0);`, and 16-bit
   elements and fields take `=`, `+=`, `-=`, `&=`, `|=` and `^=`; so a receiver
   method called on `walkers[i]` behaves as it does on a field. The index is
-  evaluated before the right side, and a compound assignment reads the element
-  after the right side, as a compound assignment to a field does. The cost
-  depends on whether the right side needs the register the target addresses the
-  element with. On Game Boy and Master System the element address is in HL: a
-  right side that leaves HL alone (constants, locals, fields, constant-index
-  elements and arithmetic over them) is combined with the element directly, and
-  a 16-bit compound adds a constant or a word variable without scratch storage;
-  a right side that needs HL (a runtime-indexed read or a call) runs between
-  `push hl` and `pop hl`, 2 bytes and 28 cycles on Game Boy or 21 T-states on
-  Master System, after which HL still holds the element for the next access
-  unless the right side may have written the index; a byte variable or field
-  combined into a 16-bit element or field is widened in registers, and any other
-  16-bit value goes through the word scratch (#1374). On Game Boy, Master System
-  and Game Gear, while HL still holds an element's address, a later access
-  through the same index moves HL to its field, for at most 20 cycles on Game
-  Boy or 21 T-states on Master System, instead of computing the address again,
-  also where the arms of an `if`, `||` or `&&` meet with HL on nearby fields of
-  the element, past the end of an inline call no `return` leaves, and at the
-  head of a `while` loop whose condition reads the element HL holds on entry,
-  and a 16-bit element or field read as a word operand goes from HL into DE
-  without the word scratch (`MasterSystemTarget.md` and `GameBoyTarget.md`,
-  Array Element Access). On NES a method call on an element keeps the element's
+  evaluated once before the right side. A compound assignment also reads the
+  old element value before evaluating the right side. A call on that side can
+  change the index variable or the element, and the final store still uses the
+  captured index and value. On Game Boy, Master System and Game Gear, the
+  optimizing path computes addresses in HL and keeps live operands in
+  registers or fixed storage. An indexed store can compute the address again
+  from the saved index. On NES a method call on an element keeps the element's
   offset in a zero-page byte for the whole call when its body accesses the
   element on every path at least twice, so each access loads X with `LDX zp`, 3
   cycles and 2 bytes, instead of the index, its multiply and `TAX`, and a 16-bit
@@ -776,10 +761,10 @@ Rationale:
   | 8-bit `*` (`multiply-8`) | 380 | 370 | 220 |
   | 8-bit unsigned `/` or `%` (`divide-8`) | 520 | 490 | 290 |
   | 8-bit signed `/` or `%` (`signed-divide-8`) | 640 | 600 | 350 |
-  | 16-bit `*` (`multiply-16`) | 1,040 | 1,090 | 870 |
+  | 16-bit `*` (`multiply-16`) | 1,032 | 1,090 | 870 |
   | 16-bit unsigned `/` or `%` (`divide-16`) | 2,320 | 2,150 | 1,180 |
   | 16-bit signed `/` or `%` (`signed-divide-16`) | 2,490 | 2,300 | 1,250 |
-  | 8-bit `<<` or `>>` by a runtime count (`shift-8`) | 290 | 280 | 190 |
+  | 8-bit `<<` or `>>` by a runtime count (`shift-8`) | 288 | 280 | 190 |
   | 16-bit `<<` or `>>` by a runtime count (`shift-16`) | 650 | 630 | 440 |
 
   The Game Gear costs what the Master System does. A shift loop runs once per

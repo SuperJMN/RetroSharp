@@ -117,6 +117,12 @@ cycle totals, and historical cadence measurements are diagnostics kept under
 
 ## Array Element Access
 
+The optimizing path evaluates the index once and keeps the selected value
+through calls. It uses HL for the address and can recompute it from the saved
+index before a store. DE is preserved when a live operand needs it. The
+address reuse and cost figures below describe functions still using direct
+emission during #211.
+
 The Game Boy shares the Z80-family language core with the Master System
 (`MasterSystemTarget.md`, Array Element Access): an element selected at run
 time is reached through HL. For byte elements, `LD A,(nn)`, `LD HL,nn`, `LD E,A`,
@@ -185,7 +191,9 @@ which library HRAM blocks reserve first and the remainder serves
 `UserFastLocals` (#4505): a scoped local, which the generated code reuses most
 (an inlined call's temporaries, a function's locals), takes the lowest free
 span there that fits and `UserLocals` otherwise, under the same liveness rules;
-Main's own locals and pinned storage stay in work RAM, where a debugger and the
+Main can reserve fixed expression slots in the fast range before any calls.
+Those bytes stay occupied throughout the program. Main's own variables and
+pinned storage stay in work RAM, where a debugger and the
 AI host read them by name. Every library-reserved block is reported under the
 reserving library in the capacity report (`libraryRam`), the build report
 (`libraryRam`), `.sym`, and `.runtime-abi.json`. The stack sits at the top of

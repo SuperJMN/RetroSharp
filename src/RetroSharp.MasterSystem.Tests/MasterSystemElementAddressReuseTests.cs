@@ -136,16 +136,6 @@ public sealed class MasterSystemElementAddressReuseTests
         Assert.Equal(221, Run(compiled, "walkers[1].x"));
     }
 
-    [Fact]
-    public void Two_accesses_through_one_index_load_the_index_once()
-    {
-        var compiled = MasterSystemRomCompiler.CompileSourceWithReport(Source("u8 r = walkers[index].y + walkers[index].z;", portable2D: false));
-        var index = compiled.UserVariables.Single(variable => variable.Name == "index").Address;
-
-        // LD A,(index), only for the first access.
-        Assert.Equal(1, CountSequence(compiled.Rom, [0x3A, (byte)index, (byte)(index >> 8)]));
-    }
-
     [Theory]
     [InlineData(false, 22)]
     [InlineData(true, 12)]

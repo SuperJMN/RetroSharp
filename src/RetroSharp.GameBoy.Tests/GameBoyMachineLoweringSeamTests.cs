@@ -33,13 +33,17 @@ public sealed class GameBoyMachineLoweringSeamTests
         public override GameBoyVideoWork PrepareVideo(GameBoyVideoSetup setup) => GameBoyVideoWork.Empty;
     }
 
-    [Fact]
-    public void A_word_primitive_sees_setup_until_the_first_dynamic_branch()
+    [Theory]
+    [InlineData("u8 low = (u8)first;")]
+    [InlineData("u8 low[1] = [(u8)first];")]
+    [InlineData("Pair values[1] = [{low:(u8)first}];")]
+    public void A_word_primitive_sees_setup_until_the_first_dynamic_branch(string declaration)
     {
         var probe = new ProbeExtension { ReportSetup = true };
         var build = targetGameBoy::RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithReport(
             Portable2DFrontend.Instance,
-            """
+            $$"""
+            struct Pair { u8 low; }
             inline i16 Read() => probe_read_word();
             void Main()
             {
@@ -48,7 +52,7 @@ public sealed class GameBoyMachineLoweringSeamTests
                 if (true) { first = Read(); }
                 if (first > 0)
                 {
-                    u8 low = (u8)first;
+                    {{declaration}}
                     second = Read();
                 }
                 u8 done = 1;

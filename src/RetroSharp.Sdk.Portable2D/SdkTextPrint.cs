@@ -227,13 +227,13 @@ public sealed class SdkTextPrintEmission(
     /// Emits the start, each part and the call of <paramref name="call"/> through <paramref name="emit"/>, in order,
     /// knowing which it emits; the call's own child may hold another such call, emitted inside it.
     /// </summary>
-    public void Emit(TextSinkCallSyntax call, Action<BlockSyntax> emit)
+    public void Emit(TextSinkCallSyntax call, Action emit)
     {
         var outer = open;
         var emitting = open = new Emitting(call, () => SdkTextPrint.PartsOf(call, functions, resources), () => SdkTextPrint.WritesHud(call, functions, resources));
         try
         {
-            TextSinkCallEmission.Emit(call, emit);
+            emit();
         }
         finally
         {
