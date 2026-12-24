@@ -1,8 +1,8 @@
 # RetroSharp documentation
 
 RetroSharp is a C#-inspired language and a zero-cost 2D SDK that compile
-directly to Game Boy and NES cartridges. This directory is the public,
-GitHub-native documentation home.
+directly to Game Boy, NES, Master System and Game Gear cartridges. This
+directory is the public, GitHub-native documentation home.
 
 **New to RetroSharp?** Follow [Getting started](GettingStarted.md), then keep the
 [language reference](LanguageReference.md) and
@@ -44,7 +44,7 @@ behind the shorter programming reference.
 | Play music or sound effects | [Portable2D: audio](Portable2DSdk.md#audio) |
 | Add enemies | [Portable2D: game-owned actors](Portable2DSdk.md#game-owned-actors-actorslots) |
 | Add bullets or visual effects | [Portable2D: shots and effects](Portable2DSdk.md#shots-and-effects) |
-| Check Game Boy or NES limits | [Target reference](#target-reference) |
+| Check a console's limits | [Target reference](#target-reference) |
 | Author a reusable source library or SDK | [SDK authoring](SdkAuthoring.md) |
 | Get highlighting, diagnostics, completion and code navigation in VS Code, Claude Code or another LSP client | [Language server](LanguageServer.md) |
 | Play the running game and read its state from an AI agent | [Playing and debugging at runtime](RuntimeDebugging.md) |
@@ -57,6 +57,7 @@ page when a diagnostic or hardware limit is target-specific.
 
 - [Game Boy target](GameBoyTarget.md)
 - [NES target](NesTarget.md)
+- [Master System and Game Gear target](MasterSystemTarget.md)
 - [16-bit world coordinates and collision](WorldCoordinateCollisionContract.md)
 - [`WorldPack` format](WorldPackFormatV1.md)
 - [Scene activation](SceneActivation.md)

@@ -5,7 +5,7 @@
 [Portable2D SDK reference](Portable2DSdk.md)
 
 RetroSharp is a C#-inspired language, compiler, and zero-cost 2D framework for
-small cartridge-style games on Game Boy and NES.
+small cartridge-style games on Game Boy, NES, Master System and Game Gear.
 
 The project has three parts that should stay distinct:
 
@@ -14,7 +14,7 @@ The project has three parts that should stay distinct:
 - The portable 2D SDK: game-facing APIs for frames, input, tile scenes, cameras,
   sprites, palettes, music, animation, and actor-style platformer structure.
 - Target intrinsics and lowerers: the machine-specific work needed to turn SDK
-  intent into Game Boy, NES, or future 8-bit hardware behavior.
+  intent into Game Boy, NES, Master System or Game Gear behavior.
 
 The goal is not to hide 8-bit constraints. RetroSharp should make them explicit,
 checked, and pleasant to work with.
@@ -93,8 +93,8 @@ The retired Z80 compiler path and its external fork recovery points remain
 documented in [LegacyZ80Compiler.md](history/LegacyZ80Compiler.md), but they are not part
 of the active solution or CLI.
 
-See [GameBoyTarget.md](GameBoyTarget.md) and [NesTarget.md](NesTarget.md) for
-the current supported subsets.
+See [GameBoyTarget.md](GameBoyTarget.md), [NesTarget.md](NesTarget.md) and
+[MasterSystemTarget.md](MasterSystemTarget.md) for the current supported subsets.
 
 ## Objectives
 

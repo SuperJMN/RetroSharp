@@ -1014,8 +1014,8 @@ the page the background shows and takes its screen cells' writes on. The
 library lowers it (`Portable2DGameBoyScenePage`) and chooses, in each frame
 wait's vertical blank, which of the two tile maps the background shows; the
 target publishes that choice (`GameBoyMapPublication`, offered to the library
-through `IGameBoyHardwarePrimitives` and the extension hook
-`EmitFrameMapPublication`): the first map with the scroll shadow, or the
+through `IGameBoyHardwarePrimitives` and
+`GameBoySecondMap.Publish`): the first map with the scroll shadow, or the
 second from its row under the window's, whole or below a scanline, with the
 window on or off. The spare page is the
 window's map shown as the background too: LCDC bit 3, with the scroll at
@@ -1292,10 +1292,10 @@ the script once and reports a late step.
 `--capacity-report` prints `GameBoyCapacityReportProjection`'s
 `retrosharp.gb-capacity/v1` JSON to stdout (see `README.md`). It reports both
 WRAM user regions — `locals` (`user-locals`, 224 bytes) and `userStorage`
-(`user-storage`, 4,423 bytes), each with allocator high-water mark, capacity,
+(`user-storage`, at most 7,113 bytes), each with allocator high-water mark, capacity,
 remaining, named and unnamed bytes, and a breakdown by `ActorSlots` pool, Tiled
-spawn state, variables and temporaries — and `fastLocals`, the 19 bytes of
-`UserFastLocals` in high RAM, reported the same way but no resource (a local
+spawn state, variables and temporaries — and `fastLocals`, the at most 107
+bytes of `UserFastLocals` in high RAM, reported the same way but no resource (a local
 that finds no room there takes `user-locals`), the linker's program placement (ROM-only or MBC1, bytes per
 program bank, last-bank headroom, and the fixed-resident helper bytes that must
 stay in bank 0 once the program spans switchable banks), every bank's measured

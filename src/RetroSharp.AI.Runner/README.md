@@ -8,6 +8,12 @@ endpoint of the RetroSharp.AI service (`retrosharp-ai-mcp serve`).
 
 ## Quick Start
 
+The package is not on NuGet yet: until then, run it from a checkout of the RetroSharp repository with
+`dotnet run --project src/RetroSharp.AI.Runner -- <options>` in place of `retrosharp-ai-runner <options>`
+or `dnx RetroSharp.AI.Runner --yes -- <options>`.
+
+The same goes for `retrosharp-ai-mcp`, in `src/RetroSharp.AI.Mcp`.
+
 ```sh
 # A game you are building, on this machine, on your Claude subscription through Claude Code
 # (signed in with `claude`): everything after -- is the local server's command line

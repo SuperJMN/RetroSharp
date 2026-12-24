@@ -137,7 +137,7 @@ phase (see "Phase placement policy" below).
 Named `Fixed` units remain linear in the fixed stream; the sectioned builder
 records their source ranges and the linker projects their final sizes after
 shared branch relaxation. A repeated
-multi-piece `DrawLogicalSprite` shape stores its runtime operands in
+multi-piece logical sprite draw shape stores its runtime operands in
 `NesRuntimeMemoryLayout` scratch and calls one fixed-resident target helper;
 single-use and one-piece shapes remain inline when a call would not save code.
 This is target-owned SDK lowering, not a user-function ABI. Startup, runtime
@@ -173,7 +173,7 @@ An MMC3 program runs with interrupts enabled: the boot ends with `CLI` once
 the pinned R7 bank is set. The mapper is the only IRQ source: reset disables
 it through `$E000`, the boot writes `$4017 = $40` and `$4010 = $00`, and the
 music and effect compilers keep bit 6 of every `$4017` write set and bit 7 of
-every `$4010` write clear (`NesMusicAssetCompiler.ImportApuTrace`), so neither
+every `$4010` write clear (`NesMusicAssetCompiler`), so neither
 the frame counter nor the DMC raises one. The fixed-resident handler
 acknowledges the mapper's IRQ with `STA $E000`, which changes no register or
 flag and leaves the bank-select latch alone, and returns. Nothing writes
@@ -407,7 +407,7 @@ pinned R7 bank across every scene transition: the shared uniform `WorldPack`
 lookup tables, resident audio, and pinned R7 routines live once in bank 1, while
 each scene's variable column attributes, straddling visual plane copies, and
 column animation tables are bin-packed into shared R6 banks alongside activation
-descriptors (`Portable2DNesWorldActivationPlacement`). Scene activation updates the active
+descriptors. Scene activation updates the active
 scene's pack-bank table and table pointers in RAM without switching R7, keeping
 resident code in bank 1 continuously mapped and avoiding an 8 KiB bank clone per
 extra scene. Mapper 0 pins no R7 bank, so its resident groups stay in fixed PRG

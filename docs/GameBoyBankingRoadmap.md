@@ -3,7 +3,7 @@
 Status: **transparent MBC1 foundation with multi-bank code/data/audio overlays landed.**
 This document records what is known, what is done, and the remaining limits for
 transparent MBC1 banking. The current implementation lets large programs such as
-`samples/runner/runner.retrosharp.json` build as an MBC1 ROM without source banking calls.
+`benchmarks/runner/runner.retrosharp.json` build as an MBC1 ROM without source banking calls.
 Multi-bank subroutine bodies, read-only data, and banked music are handled by the
 generated runtime; linear main-flow fall-through across switchable program banks
 is handled by compiler-inserted continuations.
@@ -15,7 +15,7 @@ the known limits below.
 
 ## 1. Problem statement
 
-`samples/runner/runner.retrosharp.json` no longer fits a 32 KiB ROM-only cartridge and could not
+`benchmarks/runner/runner.retrosharp.json` no longer fits a 32 KiB ROM-only cartridge and could not
 be banked by the original music-only banking. Measured payload at roadmap creation
 (GB target, delight music):
 
@@ -56,8 +56,8 @@ pointers in section 6 when extending that landed design.
    named-subroutine streams plus target-owned stream readers; since #3849 no cursor exists:
    a target reads the operation of each SDK call from the call it emits (`Sdk2DCallReader`).
 
-4. **Existing music banking is the template.** `GameBoyRomLayout.CreateBankedMusicLayout`
-   places music assets in banks; `UsesBankedMusic`; the compiler pads a trace's pool so no frame
+4. **Existing music banking is the template.** `GameBoyRomLayout.CreateBankedLayout`
+   places music assets in banks; the compiler pads a trace's pool so no frame
    body straddles a bank, and only the order stream keeps a banked cursor (`MusicCurrentBank`,
    `SfxCurrentBank`). Non-banked output is byte-identical. Extend this layout
    model to code and data.
@@ -106,7 +106,7 @@ pointers in section 6 when extending that landed design.
 - **Multi-bank main-flow continuations:** a switchable program bank the flow runs past ends with a
   small stub, right after its last instruction, that loads the next program bank and jumps to a
   bank-0 continuation helper (the windowed banking model, with the MBC1 subclass
-  `GameBoyMbc1Banking`). The helper updates `ProgramCurrentBankAddress`, selects the
+  `GameBoyMbc1Banking`). The helper updates `ProgramCurrentBank`, selects the
   next MBC1 bank, and jumps to `$4000`, so linear fall-through continues without source-level bank
   calls. The rest of the bank, after the stub and the veneers, never runs.
 - **Relative direct jumps (#1477):** every direct `JP` and `JP cc` that both CPUs have takes its
@@ -193,7 +193,7 @@ pointers in section 6 when extending that landed design.
   another bank mapped over it, and never maps another bank over itself.
 - **Banked read-only data:** when the linear banked program would need more than the supported
   one switchable program tail bank, the builder can move read-only data into dedicated data-bank
-  placements. Startup-copied blobs (`tile_data`, `tilemap`, and `window_tilemap`) are copied from
+  placements. Startup-copied blobs (such as `tile_data`) are copied from
   their data bank into VRAM, and runtime map/background/flag row reads go through fixed-bank
   helpers that select the data bank, read the byte, restore the program bank, and return.
 - **Banked audio entry points:** in every layout, `Music.Play(...)` and `Sfx.Play(...)` call the
@@ -202,14 +202,14 @@ pointers in section 6 when extending that landed design.
   `Audio.Update()` calls a fixed-bank helper too. These routines switch to the asset's bank, read or
   initialize audio state, restore the program bank, and return, so RetroSharp source never needs
   manual bank switching even when the call site lives in `$4000-$7FFF`.
-- **Validation:** `GameBoyBankingRoadmapTests` are un-skipped, the runner builds as a 64 KiB MBC1
+- **Validation:** `GameBoyBankingRoadmapTests` are un-skipped, the runner builds as a banked MBC1
   ROM, the test CPU supports `CALL`/`RET`, and Game Boy execution tests cross the bank boundary
   without faulting.
 
 ## 4. Known limits and follow-ups
 
 ### Phase 0 accounting invariant
-- `FrameBudgetCollector` intentionally remains source-call-expanded instead of consuming the
+- `Portable2DAnalysis.CollectFrameBudgets` intentionally remains source-call-expanded instead of consuming the
   shared emitted subroutine body. This keeps budget checks tied to actual runtime work per call
   site; tests cover a streaming helper called twice in one frame still counting twice.
 
@@ -255,6 +255,7 @@ pointers in section 6 when extending that landed design.
   a call (`Sdk2DCallReader`) and the collection of a program are under
   `src/RetroSharp.Sdk.Portable2D`.
 - Runtime addresses: `src/RetroSharp.GameBoy/GameBoyRuntimeMemoryLayout.cs`.
-- Music banking reference: the `UsesBankedMusic` branches and `Music*BankAddress` runtime state.
+- Music banking reference: `GameBoyRomLayout.CreateBankedLayout` and the `MusicCurrentBank` and `SfxCurrentBank`
+  runtime state.
 - ROM execution tests: `src/RetroSharp.GameBoy.Testing/GameBoyTestCpu.cs`,
   `GameBoyMusicTests.cs`.

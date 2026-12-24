@@ -67,8 +67,8 @@ A script that does not drive gameplay gets no numbers; pass one with `--script`.
 ## Benchmarks
 
 `benchmarks/` holds frozen copies of the reference games (`frost-arena`,
-`runner`, `runner-lift`, `ship`, `runner-hud`, `emberwick`), each with its
-input script and baseline (`benchmarks/README.md`). They carry the real tests
+`runner`, `runner-lift`, `ship`, `runner-hud`, `emberwick`,
+`emberwick-regions`), each with its input script and baseline (`benchmarks/README.md`). They carry the real tests
 of those games:
 `FrozenBenchmarkTests` for cost and safety on every target, and the perception
 tests of `runner` and `runner-lift` for what a player sees. The copies do not

@@ -392,6 +392,9 @@ call must reach the ROM in order; the host writes each commit byte (`cmdSeq`, `r
 
 ## Configuring MCP Clients
 
+These commands need the package on NuGet, where it is not yet. Until then, replace
+`dnx RetroSharp.AI.Mcp --yes --` with `dotnet run --project /abs/path/to/RetroSharp/src/RetroSharp.AI.Mcp --`.
+
 ### Claude Code
 
 ```sh

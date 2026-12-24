@@ -26,12 +26,12 @@ target-visible differences. Data/CHR placement is owned by
 | Screen | 256x240 px; 32x30 visible 8x8 cells |
 | Background buffer | 64x30 for horizontal scenes; 64x60 four-screen surface when vertical movement is used |
 | Camera | Word X/Y positions and fine scroll on both axes |
-| Runtime background writes | 32 tiles plus at most 9 relevant attribute writes per explicit stream call; the camera's own columns, up to 60 tiles, are priced against the vertical blank; automatic work is staged |
+| Runtime background writes | 32 tiles plus at most 11 attribute writes per explicit stream call; the camera's own columns, up to 60 tiles, are priced against the vertical blank; automatic work is staged |
 | Sprites | 64 total, 8 per scanline; 8x8 and 8x16 hardware modes |
 | Palettes | Four logical background and four logical sprite slots |
 | Colors | Four entries per palette from the 64-color master palette, 2bpp tiles; a sprite asset may span two palette slots |
 | Sprite transforms | Horizontal and vertical |
-| Collision | Camera-relative AABB/hit-top queries |
+| Collision | Scene AABB plus camera-relative AABB/hit-top queries |
 | HUD | `Hud.Print` in the screen's last rows above row 29, which a television may crop: background rows under a camera that does not scroll the map, a split of the screen through the MMC3's scanline interrupt under one that does (see [HUD](#hud)) |
 | BGM | VGM/VGZ 2A03 logs (with pulse, triangle, noise, DMC/DPCM, `$4015`, and `$4017`) or `.gb`/`.sms`/unsuffixed logs converted on the fly by `SoulConverter` (ADR 0006) |
 | SFX | VGM/VGZ one-shot traces (native 2A03 or converted from `.gb`/`.sms` by `SoulConverter`) owning only the voices they sound on |
@@ -413,7 +413,7 @@ the two at most that a move of
 up to 16 pixels brings in, or moves it more than 16 pixels, it sets the refresh
 bit of the animation's pending commit
 (`Portable2DNesFrames.RefreshRequest`, bit 7 of
-`TiledAnimation.PendingCommit`), and the next vertical blank's animation commit
+`NesLoweringMemory.TransferScratch.PendingCommit`), and the next vertical blank's animation commit
 writes the runs the screen shows, a frame before the picture shows that camera.
 It reads the columns' animated cells from the prepare's tables. Neither a
 refresh nor the camera's publication holds the animation's timeline back: a step the camera's
@@ -613,7 +613,7 @@ tile changes and world boxes comes with `tile_change_split`, the 24 bytes that
 split a change into the rows the scene shows. A program without a camera reads its position as
 the world's origin, at no RAM. The target reads the bytes its sprites
 and frame boundary need through
-`NesMachineExtension.MapActivationRam`. A program whose scenes are packed
+`NesMachineExtension` members such as `OamHold` and `SplitRowsCoveredFlag`. A program whose scenes are packed
 keeps the WorldPack reader's state in Portable2D's blocks too (#4903): the
 columns it stages in `world_pack_staging`, from the start of a page and sized to
 the program's scenes (408 bytes with one-byte ids, at most 616), its pointers,
@@ -681,7 +681,7 @@ entries to `$FF`.
 The `vblank_scroll_set(x, y)` hardware intrinsic (called by Portable2D's
 `Tilemap.SetScroll(x, y)` escape hatch, #4818) wraps `y` modulo 240 so
 `PPUSCROLL` never scrolls into the attribute table (`240..255`), stores
-`(CameraPpuControlBase, x, y)` in the shown-scroll shadow (`$0300-$0302`),
+`(PpuControlBase, x, y)` in the shown-scroll shadow (`$0300-$0302`),
 and publishes it to `$2000`/`$2005` inside VBlank at each frame
 boundary (after tilemap/screen-effect drains, sharing the shadow with
 `Camera.Apply()` so the last write before a frame wait wins; while a whole page
@@ -1040,7 +1040,7 @@ the split's mask (`INesHardwarePrimitives.EmitRenderingOffInVBlank` and
 `EmitHoldRenderingOff`), a fill of name-table rows and attribute bytes
 (`EmitPpuSetAddress`, `EmitPpuWriteRepeated`), the scroll held at the first
 name table's corner (`EmitCornerScroll`), and a frame wait's first work
-(`NesMachineExtension.TryEmitFrameWaitStart`), where the page publishes what
+(`Portable2DNesScenePage.EmitFrameWaitStart`), where the page publishes what
 the state asks for and holds the scene's preparation:
 
 - **The page** is the first name table's rows above the HUD's, shown at scroll
@@ -1068,7 +1068,7 @@ the state asks for and holds the scene's preparation:
 
   | Kind of scene | What stages each column | Frames without a picture |
   | --- | --- | --- |
-  | A camera with a lead streams it: a loaded scene wider than the 64 columns of the ring, or activated scenes the camera streams, that the program scrolls sideways | `WorldPackPrepareEdge` into a lead slot with its edge list and cell palettes, resetting the committed window to the screen's columns; the lead past the screen refills in the frames after | 6 in `samples/pause-screen` |
+  | A camera with a lead streams it: a loaded scene wider than the 64 columns of the ring, or activated scenes the camera streams, that the program scrolls sideways | `worldpack_prepare_edge` into a lead slot with its edge list and cell palettes, resetting the committed window to the screen's columns; the lead past the screen refills in the frames after | 6 in `samples/pause-screen` |
   | The plain camera streams its columns from the scene's rows in ROM | The ROM tile rows and column attribute bytes (or boot/active image attributes when uniform) into the 76-byte staging slot, with its edge list and cell palettes | 2 |
   | No camera streams it: no camera, a scene the name tables hold whole, a camera that only moves vertically | The boot or active scene's name-table image column (30 or 60 tiles and 8 or 16 attribute bytes; upper-left nametable only on uncover) into the 76-byte staging slot, with its edge list and cell palettes | 2 over two name tables, 3 over four |
 
@@ -1256,7 +1256,7 @@ band comes back a column at a time:
 
   | Kind of scene | RAM | Staging and commit | Frame waits |
   | --- | --- | --- | --- |
-  | Camera with a lead (`Lead`) | 4 bytes (`scene_rows`); reuses the lead's two edge slots | `WorldPackPrepareEdge` + band-only attribute loop (`SceneRowsAttr*` tables); `nametable rows routines` in fixed PRG | 33 |
+  | Camera with a lead (`Lead`) | 4 bytes (`scene_rows`); reuses the lead's two edge slots | `worldpack_prepare_edge` + band-only attribute loop (`SceneRowsAttr*` tables); `nametable rows routines` in fixed PRG | 33 |
   | Plain camera (`PlainColumns`) | 5 bytes (`scene_rows`) + 76-byte column slot (`column_slot`, from the start of a page) | ROM tile rows + column attribute rows (or image attributes) + edge list / cell palettes; band-only attribute loop in fixed PRG | 33 |
   | No camera / fixed / vertical-only (`Image`) | 5 bytes (`scene_rows`; 4 when packed) + 76-byte column slot (`column_slot`, or reuses slot 0 when packed) | Boot or active scene name-table image column (upper nametable only when band stays in rows 0-29) + edge list / cell palettes; band-only attribute loop in fixed PRG | 32 (33 with horizontal camera) |
 

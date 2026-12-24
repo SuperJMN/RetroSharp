@@ -6,6 +6,9 @@ Loads a catalog of game bundles (each a cartridge's manifest with the prompts an
 
 ## Quick start
 
+The package is not on NuGet yet: until then, run it from a checkout of the RetroSharp repository with
+`dotnet run --project src/RetroSharp.AI.Mcp -- <options>` in place of `dnx RetroSharp.AI.Mcp --yes -- <options>`.
+
 ```sh
 dnx RetroSharp.AI.Mcp --yes -- --catalog path/to/out/game.gb.ai-catalog
 ```

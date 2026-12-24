@@ -11,6 +11,10 @@ repository invariants; current source and executable tests own implemented
 behavior; the routed document owns its subject. Historical documents and
 roadmap checkboxes never establish current issue status.
 
+Most issue and pull request numbers in the documents, code comments and tests
+belong to the project's previous, private tracker: here they do not resolve, or
+name something else. Read what the text beside a number says, not the number.
+
 ## Route By Task
 
 Start with the closest owner below. Follow another document only when the task
