@@ -6,19 +6,11 @@ internal static class ElementOffsets
     private readonly record struct OffsetKey(ScalarLocation Index, StructArrayLayout Layout);
 
     // Track a scaled scalar index along all incoming edges. Back edges, calls and
-    // writes to the index end the proof. Only scalar locals have a unique identity.
+    // writes to the index end the proof. Only independent scalar locations have a unique identity.
     public static Dictionary<ScalarValue, (ushort Address, int? InitializeAt)> Plan(IReadOnlyList<Instruction> code,
         IReadOnlyList<FunctionBlock> blocks, Func<int, ushort> allocate)
     {
         var useCounts = code.SelectMany(op => op.Inputs).CountBy(value => value).ToDictionary();
-        var scalars = new HashSet<ScalarLocation>();
-        foreach (var declaration in code.OfType<Instruction.Declare>())
-        {
-            if (declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar))
-            {
-                scalars.Add(scalar);
-            }
-        }
         var exits = new Dictionary<FunctionBlock, Dictionary<OffsetKey, Group>>();
         var groups = new List<Group>();
         foreach (var block in blocks)
@@ -56,7 +48,7 @@ internal static class ElementOffsets
                 {
                     sources.Clear();
                 }
-                if (element?.ArrayLayout is not { Stride: > 1 } layout || source is null || !scalars.Contains(source))
+                if (element?.ArrayLayout is not { Stride: > 1 } layout || source is not { Independent: true })
                 {
                     continue;
                 }

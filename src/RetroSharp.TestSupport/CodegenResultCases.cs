@@ -686,6 +686,29 @@ internal static class CodegenResultCases
             "holder.points[0].x=7 holder.points[0].y=300 holder.points[1].x=9 holder.points[1].y=500 "
             + "holder.points[2].x=9 holder.points[2].y=500 holder.pt.x=7 holder.pt.y=300 counter.calls=1",
             [Span(1060, 300, 900)]),
+        new(
+            "an array store can change a fixed index without changing a sibling field",
+            Fragment(
+                """
+                struct Point { u8 x; u8 y; }
+                class Cursor { u8 current; u8 keys[2]; }
+                """,
+                """
+                Cursor c; c.current = 1; c.keys[0] = 0;
+                Point points[2];
+                points[0].x = 2; points[0].y = 3;
+                points[1].x = 4; points[1].y = 5;
+                u8 at = 0;
+                """,
+                """
+                u8 x = points[c.current].x;
+                u8 first = points[c.keys[0]].x;
+                c.keys[at] = 1;
+                u8 second = points[c.keys[0]].y;
+                u8 y = points[c.current].y;
+                """),
+            "x=4 first=2 second=5 y=5",
+            []),
         // An index that reads a field of the element being written, through a local's array field and through a
         // class method's implicit field, is stored once before the copy: storing x first would otherwise move the
         // y store to another element (#1318).

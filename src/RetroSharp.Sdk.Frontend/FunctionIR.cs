@@ -14,6 +14,9 @@ internal sealed class ScalarValue(string type, int? constant = null)
 
 internal sealed class ScalarLocation(int? address, string type, StructArrayLayout? arrayLayout = null)
 {
+    // A scalar outside an array or overlapping layout has one storage
+    // identity. Unknown addresses can also be named by another location.
+    internal bool Independent { get; init; }
     public int? Address { get; } = address;
     public StructArrayLayout? ArrayLayout { get; } = arrayLayout;
     public string Type { get; } = type;
