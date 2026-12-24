@@ -156,7 +156,8 @@ internal sealed partial class FunctionLowering
                 }
                 return true;
             case WhileSyntax loop:
-                return Loop(loop.Body, loop.Condition, null, false);
+                return LanguageFrontend.ConstantCondition(loop.Condition) == false ||
+                    Loop(loop.Body, loop.Condition, null, false);
             case DoWhileSyntax loop:
                 return Loop(loop.Body, loop.Condition, null, true);
             case ForSyntax loop:
@@ -218,10 +219,31 @@ internal sealed partial class FunctionLowering
     {
         switch (Operands.WithFixedAnswer(expression))
         {
+            case FunctionCall call when tableLabel(call.Name) is null &&
+                functions.TryGetValue(call.Name, out var function) &&
+                function is { IsExtern: false, Type: "bool", Block.Statements: [ReturnSyntax { Expression.HasValue: true }] }
+                && shared.Of(function, call) is null:
+                code.Add(new Instruction.Enter(call, function, false));
+                var returned = LanguageFrontend.ExpandValueHelper(function, call, functions, spell);
+                var accepted = Condition(returned, when, target);
+                code.Add(new Instruction.Leave());
+                return accepted;
             case UnaryExpressionSyntax { OperatorSymbol: "!" } negation:
                 return Condition(negation.Operand, !when, target);
             case BinaryExpressionSyntax binary when binary.Operator.Symbol is "&&" or "||":
                 var shortCircuit = binary.Operator.Symbol == "||";
+                if (LanguageFrontend.ConstantCondition(binary.Left) is { } known)
+                {
+                    if (known != shortCircuit)
+                    {
+                        return Condition(binary.Right, when, target);
+                    }
+                    if (known == when)
+                    {
+                        code.Add(new Instruction.Jump(target));
+                    }
+                    return true;
+                }
                 var skip = shortCircuit == when ? target : new BlockLabel(shortCircuit ? "or_true" : "and_false");
                 if (!Condition(binary.Left, shortCircuit, skip) || !Condition(binary.Right, when, target))
                 {

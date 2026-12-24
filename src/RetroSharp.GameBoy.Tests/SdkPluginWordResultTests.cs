@@ -10,14 +10,11 @@ using Xunit;
 public sealed class SdkPluginWordResultTests
 {
     [Fact]
-    public void Complete_word_plugin_results_preserve_257_and_ffff_in_hl()
+    public void Complete_word_plugin_results_preserve_both_bytes_in_storage()
     {
-        var rom = GameBoyRomCompiler.CompileSource(Source, sdkPluginRegistry: Registry());
-
-        Assert.True(ContainsSequence(rom, [0x21, 0x01, 0x01, 0x7D, 0xEA, 0x00, 0xC0, 0x7C, 0xEA, 0x01, 0xC0]),
-            "A complete 257 result must remain in HL through the word store.");
-        Assert.True(ContainsSequence(rom, [0x21, 0xFF, 0xFF, 0x7D, 0xEA, 0x02, 0xC0, 0x7C, 0xEA, 0x03, 0xC0]),
-            "A complete FFFF result must remain in HL through the word store.");
+        var build = RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithReport(
+            Portable2DFrontend.Instance, Source, sdkPluginRegistry: Registry());
+        GameBoyCodegenRun.Run(build).AssertValues("above=257 minusOne=-1");
     }
 
     [Fact]
@@ -57,6 +54,8 @@ public sealed class SdkPluginWordResultTests
         void Main() {
             i16 above = word_257();
             i16 minusOne = word_ffff();
+            u8 done = 1;
+            while (true) { }
         }
         """;
 }

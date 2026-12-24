@@ -88,6 +88,19 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         Branch(branch, labels[branch.Target]);
                         break;
                     case Instruction.Read read:
+                        if (read.Value.Word && homes[read.Value] is { Address: null } pair)
+                        {
+                            var source = EmitAddress(Address(read.Source));
+                            if (pair.Low == 5)
+                            {
+                                builder.LoadHlAbsolute(source);
+                            }
+                            else
+                            {
+                                builder.LoadDeAbsolute(source);
+                            }
+                            break;
+                        }
                         builder.ReadA(EmitAddress(Address(read.Source)));
                         Save(read.Value, false);
                         if (read.Value.Word)
@@ -100,6 +113,20 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         if (write.Target is { } target)
                         {
                             RequireMutableAssignmentTarget(target);
+                        }
+                        if (write.Value is { Word: true, Constant: null } &&
+                            homes[write.Value] is { Address: null } stored)
+                        {
+                            var destination = EmitAddress(Address(write.Destination));
+                            if (stored.Low == 5)
+                            {
+                                builder.StoreHlAbsolute(destination);
+                            }
+                            else
+                            {
+                                builder.StoreDeAbsolute(destination);
+                            }
+                            break;
                         }
                         Load(write.Value, false);
                         builder.StoreA(EmitAddress(Address(write.Destination)));
@@ -134,6 +161,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         }
                         break;
                     case Instruction.Binary binary:
+                        if (TryComputePair(binary))
+                        {
+                            break;
+                        }
                         Compute(binary, false);
                         if (binary.To.Word)
                         {
@@ -368,6 +399,43 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         // A byte used immediately can stay in A. The second operand is either encoded
         // in the instruction, already in a register or fetched from a spill through B.
+        bool TryComputePair(Instruction.Binary binary)
+        {
+            if (!binary.To.Word || binary.Operator is not ("+" or "-") ||
+                homes.GetValueOrDefault(binary.Left) != new Home(5) || homes[binary.To] != new Home(5))
+            {
+                return false;
+            }
+            if (homes.GetValueOrDefault(binary.Right) == new Home(3))
+            {
+                if (binary.Operator == "+")
+                {
+                    builder.AddHlDe();
+                }
+                else
+                {
+                    builder.SubtractDeFromHl();
+                }
+                return true;
+            }
+            if (binary.Right.Constant is not (1 or 2))
+            {
+                return false;
+            }
+            for (var step = 0; step < binary.Right.Constant; ++step)
+            {
+                if (binary.Operator == "+")
+                {
+                    builder.IncrementHl();
+                }
+                else
+                {
+                    builder.DecrementHl();
+                }
+            }
+            return true;
+        }
+
         void Compute(Instruction.Binary binary, bool high)
         {
             var opcode = binary.Operator switch
@@ -507,6 +575,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
         return homes;
     }
 
-    private static readonly int[] WordRegisters = [3, 5];
+    private static readonly int[] WordRegisters = [5, 3];
     private static readonly int[] ByteRegisters = [1, 3, 2, 5, 4];
 }

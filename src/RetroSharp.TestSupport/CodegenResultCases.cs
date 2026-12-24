@@ -1449,7 +1449,7 @@ internal static class CodegenResultCases
                 w9 = Widen(9);
                 """),
             "h=3 j=3 w=1003 w9=1009",
-            [Span(532, 135, 546)]),
+            [Span(532, 135, 545)]),
         new(
             "value-returning functions compile like inline expressions",
             Fragment(

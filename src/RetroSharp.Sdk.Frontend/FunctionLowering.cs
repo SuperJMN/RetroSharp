@@ -230,6 +230,8 @@ internal sealed partial class FunctionLowering(
 
         switch (expression)
         {
+            case ConditionalExpressionSyntax { Selects: { } takeTrue } selection:
+                return Value(takeTrue ? selection.WhenTrue : selection.WhenFalse, type);
             case BoundArgumentsExpressionSyntax bound:
                 return Captured(bound.Bindings, bound.Expression, type);
             case TransientCaptureExpressionSyntax transient:
