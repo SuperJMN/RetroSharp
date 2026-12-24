@@ -72,6 +72,29 @@ public abstract class LanguageFunctionTests
         }
         """;
 
+    // Both caller and callee are shared. The left operand and the first argument of the outer
+    // call are live across another call of the same body. The default refers to that first argument.
+    internal static string NestedBankCalls { get; } = $$"""
+        class Tally { static u16 total; static u16 pad; }
+        u16 Combine(u16 a, u16 b, u16 c = a + 1) =>
+            a + b + c + a + b + c + a + b + c + a - b + b - c + c - a + a - b + b - c + c - a;
+        void Collect(u16 seed)
+        {
+            Tally.total += Combine(seed, Combine(seed + 1, 2, 3));
+        {{string.Concat(Enumerable.Repeat("    Tally.pad += seed;\n", 48))}}
+        }
+        void Main()
+        {
+            Tally.total = 300;
+            Collect(10);
+            Collect(20);
+            u16 total = Tally.total;
+            u16 pad = Tally.pad;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
     /// <summary>
     /// A function a target emits once whose <c>if</c> holds more code than a small test bank: the jump over it
     /// crosses banks. It leaves <c>words=2900 calls=2</c>.

@@ -72,6 +72,18 @@ public sealed class MasterSystemSharedBodyTests
             banks);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_shared_caller_keeps_live_words_across_nested_banked_calls(bool gameGear)
+    {
+        var compiled = MasterSystemBankCrossing.Compile(LanguageFunctionTests.NestedBankCalls,
+            capacity: MasterSystemBankCrossing.SmallBanks, profile: Profile(gameGear));
+        var bodies = compiled.CodeMap!.Symbols().Where(symbol => symbol.Name is "user_fn_Collect" or "user_fn_Combine");
+        Assert.Equal(2, bodies.Select(body => body.Bank).Distinct().Count());
+        MasterSystemCodegenRun.Run(compiled, gameGear: gameGear).AssertValues("total=864 pad=1440");
+    }
+
     // A call inside an expression enters a body in another bank through the same helper, which takes A and HL
     // (#3819): the operand the expression holds while the call runs and the slots a call keeps across the call in
     // its own argument come back as they were, and each call reads its own result, a byte or a word.

@@ -314,6 +314,14 @@ public sealed class GameBoyBankingRoadmapTests
         Assert.Equal(2, cpu.Wram(variables["calls"]));
     }
 
+    [Fact]
+    public void A_shared_caller_keeps_live_words_across_nested_banked_calls()
+    {
+        var build = GameBoyBankCrossing.Compile(LanguageFunctionTests.NestedBankCalls, GameBoyBankCrossing.SmallBanks);
+        Assert.Equal(2, SharedBodies(build).Select(body => body.Bank).Distinct().Count());
+        GameBoyCodegenRun.Run(build).AssertValues("total=864 pad=1440");
+    }
+
     // A call inside an expression enters a body in another bank through the same helper, which takes A and HL
     // (#3819): the operand the expression holds while the call runs and the slots a call keeps across the call in
     // its own argument come back as they were, and each call reads its own result, a byte or a word.

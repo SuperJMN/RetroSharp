@@ -546,9 +546,12 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
             return;
         }
 
-        EmitKeepingHl(Dialect.LoadAAbsolute(address));
+        ReadA(address);
         aRamAddress = Dialect.ReadsBackStores(address) ? address : null;
     }
+
+    // An ordered read must reach memory even if A still holds the last byte stored.
+    internal void ReadA(ushort address) => EmitKeepingHl(Dialect.LoadAAbsolute(address));
 
     public void StoreA(ushort address)
     {
