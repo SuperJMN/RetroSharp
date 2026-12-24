@@ -22,10 +22,10 @@ public sealed class MasterSystemBoolValueTests : BoolValueTests
     // Include the store closing each span. The integration budgets raised for #211
     // are measured costs without headroom. The original limits are tracked for #213.
     [Theory]
-    [InlineData("r = !a;", "r=0", 72)]
-    [InlineData("v = x < y;", "v=1", 109)]
+    [InlineData("r = !a;", "r=0", 69)]
+    [InlineData("v = x < y;", "v=1", 101)]
     [InlineData("v = x >= 3;", "v=1", 79)]
-    [InlineData("v = x > 3;", "v=0", 88)]
+    [InlineData("v = x > 3;", "v=0", 72)]
     [InlineData("v = x == 3;", "v=1", 79)]
     [InlineData("r = a & b;", "r=0", 75)]
     [InlineData("r = a | b;", "r=1", 75)]
@@ -194,7 +194,7 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
     [InlineData("r = 0x1234;", "r=4660", 60)]
     [InlineData("if ((u16)(a - b) < 200) { f = 1; }", "f=1", 162)]
     [InlineData("if ((u16)(a - b) < 100) { f = 1; }", "f=0", 162)]
-    [InlineData("f = (u8)((((a & 7) + 18) - 1) >> 3);", "f=2", 183)]
+    [InlineData("f = (u8)((((a & 7) + 18) - 1) >> 3);", "f=2", 174)]
     [InlineData("r = a & 0xFFF8;", "r=296", 90)]
     [InlineData("r = a | 0x00FF;", "r=511", 88)]
     [InlineData("r = ((u16)hi << 8) + lo;", "r=1031", 150)]

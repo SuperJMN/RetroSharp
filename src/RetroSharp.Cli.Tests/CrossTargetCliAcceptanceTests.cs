@@ -595,7 +595,7 @@ public sealed class CrossTargetCliAcceptanceTests
                     ? new[] { ("Main", 1, "points[i].X + 1", "argument for Wide parameter v, read more than once, evaluated once where it is first read", "probe.rcs:65:34") }
                     : Array.Empty<(string, int, string, string, string)>(),
             ],
-            slots.Select(slot => (
+            slots.OrderByDescending(slot => slot.GetProperty("reason").GetString() == Spill).Select(slot => (
                 slot.GetProperty("function").GetString(),
                 slot.GetProperty("bytes").GetInt32(),
                 slot.GetProperty("construct").GetString(),

@@ -33,6 +33,32 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         builder.ElementAddresses.Forget();
         var addresses = new Dictionary<ScalarLocation, int>();
+        if (!scopes.IsInsideScope)
+        {
+            // The program's initial scalar variables precede compiler scratch.
+            // Stop at the first other allocation. In particular a scoped array
+            // can fill the local region and move later scalars to extended RAM.
+            var depth = 0;
+            foreach (var instruction in code)
+            {
+                if (instruction is Instruction.OpenScope or Instruction.Enter or Instruction.EnterBranch or Instruction.TextSink)
+                {
+                    ++depth;
+                }
+                else if (instruction is Instruction.Leave)
+                {
+                    --depth;
+                }
+                else if (instruction is Instruction.Declare declaration)
+                {
+                    if (depth != 0 || !declaration.Locations.TryGetValue(declaration.Local.Name, out var scalar))
+                    {
+                        break;
+                    }
+                    addresses.Add(scalar, declarations.ReserveScalar(declaration.Local));
+                }
+            }
+        }
         var homes = AllocateValues(code, out var preserveDe);
         int Address(ScalarLocation location) => location.Address ?? addresses[location];
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
@@ -294,7 +320,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 if (declaration.Locations.TryGetValue(local.Name, out var scalar))
                 {
-                    addresses.Add(scalar, declarations.ReserveScalar(local));
+                    if (!addresses.ContainsKey(scalar))
+                    {
+                        addresses.Add(scalar, declarations.ReserveScalar(local));
+                    }
                     return;
                 }
                 // A fixed aggregate has no initializer expression. The layout owner binds
@@ -730,7 +759,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 addressAt = i;
             }
-            if ((code[i].Effects & InstructionEffects.Call) != 0 || code[i] is Instruction.Arithmetic)
+            // A fixed byte shift touches only A and flags. Spilling its siblings
+            // would require scratch RAM even for inline byte-only expressions.
+            if ((code[i].Effects & InstructionEffects.Call) != 0 ||
+                code[i] is Instruction.Arithmetic and not { Operator: "<<" or ">>", To.Word: false, Right.Constant: not null })
             {
                 clobber = i;
             }

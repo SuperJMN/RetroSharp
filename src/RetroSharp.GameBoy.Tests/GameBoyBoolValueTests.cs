@@ -10,10 +10,10 @@ public sealed class GameBoyBoolValueTests : BoolValueTests
     // Include the store closing each span. The integration budgets raised for #211
     // are measured costs without headroom. The original limits are tracked for #213.
     [Theory]
-    [InlineData("r = !a;", "r=0", 76)]
-    [InlineData("v = x < y;", "v=1", 112)]
+    [InlineData("r = !a;", "r=0", 72)]
+    [InlineData("v = x < y;", "v=1", 104)]
     [InlineData("v = x >= 3;", "v=1", 84)]
-    [InlineData("v = x > 3;", "v=0", 92)]
+    [InlineData("v = x > 3;", "v=0", 80)]
     [InlineData("v = x == 3;", "v=1", 88)]
     [InlineData("r = a & b;", "r=0", 83)]
     [InlineData("r = a | b;", "r=1", 83)]

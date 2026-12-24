@@ -630,7 +630,7 @@ internal static class CodegenResultCases
                 """),
             "actors[0].x=5 actors[1].x=9 actors[2].x=15",
             [
-                Span(860, 230, 838),
+                Span(848, 230, 829),
                 new("updating actors[i].x after testing actors[i].active over updating a constant element", 1, 280, 45, 260, RelativeTo: 3),
             ]),
         new(
@@ -823,7 +823,7 @@ internal static class CodegenResultCases
                 }
                 """),
             "results[0]=1 results[1]=3 results[2]=5",
-            [Span(1_090, 245, 933)]),
+            [Span(1_090, 245, 924)]),
         new(
             "bitwise compound assignment masks its target directly",
             Fragment(
@@ -907,7 +907,7 @@ internal static class CodegenResultCases
                 }
                 """),
             "values[0]=10 values[1]=20 values[2]=30 values[3]=30",
-            [Span(1_370, 290, 1_154)]),
+            [Span(1_370, 290, 1_142)]),
         new(
             "a switch case with several values shares one body",
             Fragment(
@@ -926,7 +926,7 @@ internal static class CodegenResultCases
                 }
                 """),
             "values[0]=10 values[1]=10 values[2]=30",
-            [Span(1_030, 210, 874)]),
+            [Span(1_030, 210, 865)]),
         // A switch computes its subject at one width (#3854): 16 bits when a case's constant fits no byte, so 200 + 101
         // is 301 for every case, and no case of 45, its low byte, matches it, whatever the order of the cases, the form
         // (a parameter's default included) or a range, whose end alone fits no byte; -100 + -100 is -200, not the 56 of
@@ -1291,7 +1291,7 @@ internal static class CodegenResultCases
                 u8 viaCopy = hero.ViaCopy(hero.held, ref hero);
                 """),
             "sum=3 waited=4 after=2 drain=3 outer=3 forwarded=3 mix=1 spin=3 run=3 viaRef=3 viaCopy=3 counter.calls=6",
-            [Span(6_800, 1_600, 6_113)]),
+            [Span(6_800, 1_600, 6_101)]),
         // The innermost declaration wins (#2213): inside the scope of a parameter or local named like a static class,
         // 'Anim.First', 'Anim.Table[i]' and 'Anim.Twice()' are the variable's, and outside it they are the class's. A
         // variable of the type of its own name, 'Big Big', still sees that enum's members.
@@ -2091,7 +2091,7 @@ internal static class CodegenResultCases
                 u16 uw = big >> 8;
                 """),
             "nh=254 ph=1 bh=171 sh=254 bias=126 fh=254 sw=-2 uw=171",
-            [Span(744, 120, 580)]),
+            [Span(696, 120, 532)]),
         // A byte compared with a const array's element at a constant index or one in fixed storage reads the element in
         // place, whichever side it is on and whatever the comparison, alone or in a short-circuit test (#3756): it costs
         // little more than the same comparisons of bytes in fixed storage, the baseline.
@@ -2133,7 +2133,7 @@ internal static class CodegenResultCases
                 bool outside2 = lo > e1 || (lo == e1 && hi > e0);
                 """),
             "r=171 left=1 inside=1 outside=0 r2=171 left2=1 inside2=1 outside2=0",
-            [Span(1_770, 370, 1_580), new("the table reads over the fixed bytes", 1, 524, 70, 500, RelativeTo: 3)]),
+            [Span(1_770, 370, 1_580), new("the table reads over the fixed bytes", 1, 500, 70, 500, RelativeTo: 3)]),
         new(
             "a const array index read at run time is one load from its table in ROM",
             Fragment(
@@ -2263,7 +2263,7 @@ internal static class CodegenResultCases
                 u8 half = (u8)(ws[i] / 2);
                 """),
             "ws[2]=301 ns[2]=-211 ks[2]=301 wide=100 signed=156 near=1 onWord=2 onSigned=2 onEnum=2 other=1 same=0 pick=2 high=1 half=150",
-            [Span(5_036, 1_300, 5_287)]),
+            [Span(4_872, 1_300, 5_145)]),
         new(
             "a struct array index costs about the same for a wide stride as for a narrow one",
             StrideSource(),
