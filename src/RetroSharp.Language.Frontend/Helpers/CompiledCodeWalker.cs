@@ -144,7 +144,7 @@ public class CompiledCodeWalker(bool pruneConstantArms) : SyntaxWalker
     }
 
     // Whether a statement ends the block it is in, as the emitter ends it there (Statements.EmitBlock and EmitIf).
-    private static bool Ends(StatementSyntax statement) => statement switch
+    public static bool Ends(StatementSyntax statement) => statement switch
     {
         ReturnSyntax or BreakSyntax or ContinueSyntax => true,
         BlockSyntax block => block.Statements.Any(Ends),

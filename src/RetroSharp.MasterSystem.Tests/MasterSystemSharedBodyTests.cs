@@ -21,6 +21,40 @@ public sealed class MasterSystemSharedBodyTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void A_branch_observes_an_interrupt_write_after_a_store(bool gameGear)
+    {
+        var compiled = Compile(LanguageFunctionTests.InterruptedRead, gameGear);
+        using var report = JsonDocument.Parse(MasterSystemBuildReportProjection.Serialize(compiled, Profile(gameGear)));
+        Assert.Contains(report.RootElement.GetProperty("sharedBodies").EnumerateArray(), body => body.GetProperty("shared").GetBoolean());
+        var addresses = compiled.UserVariables.ToDictionary(v => v.Name, v => (ushort)v.Address);
+        var machine = new MasterSystemTestMachine(compiled.Rom, gameGear);
+        var signal = addresses["mailbox.signal"];
+        machine.TraceWritesTo(signal);
+        machine.OnTracedWrite = write =>
+        {
+            if (write.Value == 37)
+            {
+                machine.Poke(signal, 42);
+            }
+        };
+        machine.RunFrames(12);
+        Assert.Equal(1, machine.Peek(addresses["done"]));
+        Assert.Equal(1, machine.Peek(addresses["mailbox.seen"]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_shared_loop_compares_signed_and_unsigned_words_by_value(bool gameGear)
+    {
+        var compiled = Compile(LanguageFunctionTests.SharedLoop, gameGear);
+        AssertShared(compiled, gameGear, "Collect");
+        MasterSystemCodegenRun.Run(compiled, gameGear: gameGear).AssertValues("total=133 last=-108 count=4");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void A_nested_default_reads_the_outer_argument_and_casts_keep_their_width(bool gameGear)
     {
         var compiled = Compile(LanguageFunctionTests.NestedDefault, gameGear);

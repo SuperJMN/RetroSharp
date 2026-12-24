@@ -18,6 +18,37 @@ using Xunit;
 public sealed class GameBoySharedBodyTests
 {
     [Fact]
+    public void A_branch_observes_an_interrupt_write_after_a_store()
+    {
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(LanguageFunctionTests.InterruptedRead);
+        Assert.Contains(SharedBodies(build), body => body.GetProperty("shared").GetBoolean());
+        var addresses = build.Report.UserVariables.ToDictionary(v => v.Name, v => v.Address);
+        var cpu = new GameBoyTestCpu(build.Rom);
+        cpu.RunUntilWramEquals(addresses["mailbox.signal"], 37);
+        cpu.SetWram(addresses["mailbox.signal"], 42);
+        cpu.RunUntilWramEquals(addresses["done"], 1);
+        Assert.Equal(1, cpu.Wram(addresses["mailbox.seen"]));
+    }
+
+    [Fact]
+    public void Statements_after_a_shared_return_take_no_cartridge_space()
+    {
+        var source = LanguageFunctionTests.SharedLoop;
+        var withUnreachableStore = source.Replace("return;", "return; Tally.total += seed;");
+        var original = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source);
+        var extra = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(withUnreachableStore);
+        Assert.Equal(original.Rom, extra.Rom);
+    }
+
+    [Fact]
+    public void A_shared_loop_compares_signed_and_unsigned_words_by_value()
+    {
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(LanguageFunctionTests.SharedLoop);
+        Assert.Contains(build.Report.UserVariables, variable => variable.Name == SharedBody.SlotName("Collect", "seed"));
+        GameBoyCodegenRun.Run(build).AssertValues("total=133 last=-108 count=4");
+    }
+
+    [Fact]
     public void A_nested_default_reads_the_outer_argument_and_casts_keep_their_width()
     {
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(LanguageFunctionTests.NestedDefault);

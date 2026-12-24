@@ -72,6 +72,66 @@ public abstract class LanguageFunctionTests
         }
         """;
 
+    // The fixture supplies the interrupt's write between the store and the condition.
+    internal const string InterruptedRead = """
+        struct Mailbox { u8 signal; u8 seen; u16 total; }
+        void Check(ref Mailbox box, u8 value)
+        {
+            box.signal = value;
+            if (box.signal == 42) { box.seen += 1; }
+            box.total += value;
+            box.total += value;
+            box.total += value;
+            box.total += value;
+            box.total += value;
+            box.total += value;
+        }
+        void Main()
+        {
+            Mailbox mailbox;
+            Check(ref mailbox, 37);
+            Check(ref mailbox, 99);
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
+    // The second call compares -108 with the unsigned word with the same bits.
+    internal const string SharedLoop = """
+        class Tally { static i16 value; static u8 count; static u16 total; }
+        void Collect(u16 seed, u16 limit)
+        {
+            Tally.value = (i16)(i8)(seed + 128);
+            Tally.count = 0;
+            do
+            {
+                Tally.count += 1;
+                if (Tally.count == 2) { continue; }
+                if (Tally.value < limit && !(Tally.value == limit))
+                {
+                    Tally.total += 1;
+                }
+                else
+                {
+                    Tally.total += 10;
+                }
+                if (Tally.count >= 4) { break; }
+            } while (Tally.count < 7);
+            if (limit <= Tally.value) { return; }
+            Tally.total += 100;
+        }
+        void Main()
+        {
+            Collect(130, 1);
+            Collect(20, 65428);
+            u16 total = Tally.total;
+            i16 last = Tally.value;
+            u8 count = Tally.count;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
     // The supplied a in the inner call belongs to the outer invocation, even after evaluating 7.
     internal const string NestedDefault = """
         class Tally { static u16 total; static u16 pad; static u16 converted; }
