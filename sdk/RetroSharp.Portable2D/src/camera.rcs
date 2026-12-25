@@ -218,14 +218,20 @@ class Camera
 // Reuse this rectangle while the map is unchanged.
 class ClearArea
 {
+    // Left edge in world pixels.
     i16 x;
+    // Top edge in world pixels.
     i16 y;
+    // Exclusive right edge, or zero when no area is known.
     i16 right;
+    // Exclusive bottom edge.
     i16 bottom;
 
+    // Whether a positive box fits entirely inside this empty area.
     inline bool Covers(i16 left, i16 top, i16 width, i16 height) =>
         left >= x && top >= y && left <= right - width && top <= bottom - height;
 
+    // Round out to authored cells, whose subtiles all share a kind.
     void Remember(i16 left, i16 top, i16 width, i16 height)
     {
         if (left < 0 || top < 0 || left >= __rs_scene_Width() || top >= __rs_scene_Height()) { return; }
@@ -244,8 +250,10 @@ class ChangedBox
 {
     // First pixel row that can contain a change.
     static i16 low;
+    // Last rectangle of changed and original cells proved to hold no kinds.
     static ClearArea kinds;
 
+    // Forget the previous scan when tile contents can change.
     static inline void Invalidate()
     {
         kinds.right = 0;
@@ -253,6 +261,7 @@ class ChangedBox
     // A tile-kind scan covers at most eight eight-pixel rows. Translate
     // the conservative interval [low - 63, high) to start at zero.
     static i16 bias;
+    // Length of the translated interval, in pixels.
     static u16 span;
     // Exclusive bottom edge of the last changed row.
     static i16 high;
@@ -393,6 +402,7 @@ class ChangedBox
         return answer;
     }
 
+    // Rows with a kind in the next strip of up to eight rows, starting at an overlapping edit.
     static i16 Scan(i16 left, i16 top, u8 columns, u8 rows, u8 start)
     {
         // Clip before converting authored columns to bytes. A walk can start left of the scene
