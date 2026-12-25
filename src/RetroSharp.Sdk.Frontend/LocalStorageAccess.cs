@@ -7,11 +7,15 @@ using RetroSharp.Parser;
 /// Resolves assignment roots, indexed fields and fixed names over the backend's
 /// variable table. Addresses stay full width until the target emits them.
 /// </summary>
-internal sealed class LocalStorageAccess(LocalBindings port, LocalScopes scopes, LocalDeclarations declarations)
+internal sealed class LocalStorageAccess(LocalBindings port)
 {
+    private LocalDeclarations declarations => port.Declarations;
+    private LocalScopes scopes => port.Scopes;
+    private OperandTypes? operands;
+
     internal ILocalLayout Layout => declarations;
     internal string Spell(string name) => port.StorageRecorder.Spell(name);
-    internal OperandTypes Operands { get; } = new(leaf => port.Access.LeafType(leaf), declarations.RequireByteBackedCast, port.Enums.Values);
+    internal OperandTypes Operands => operands ??= new(LeafType, declarations.RequireByteBackedCast, port.Enums.Values);
 
     internal string? LeafType(ExpressionSyntax leaf) => leaf switch
     {

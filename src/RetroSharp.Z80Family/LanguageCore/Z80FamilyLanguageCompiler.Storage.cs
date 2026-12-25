@@ -53,13 +53,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
     /// <summary>What each variable is for, by its name, as the declaration that took its storage says.</summary>
     internal IReadOnlyDictionary<string, StorageOrigin> StorageOrigins => locals.Origins;
 
-    private int AllocateStorage(int size, UserStorageRequest request, StoragePlacement placement, bool pinned) =>
-        localStorage.Allocate(size, placement, request, pinned);
-
     /// <summary>Allocates a pinned compiler-owned byte from user storage and records it for the build report.</summary>
     internal ushort ReservePinnedCompilerByte(string construct, string reason, SourceSpan span)
     {
-        var address = EmitAddress(AllocateStorage(1, UserStorageRequest.Scratch(1), StoragePlacement.Temporary, pinned: true));
+        var address = EmitAddress(localStorage.Allocate(1, UserStorageRequest.Scratch(1), StoragePlacement.Temporary, pinned: true));
         storageRecorder.Record(1, address, construct, reason, span);
         return address;
     }

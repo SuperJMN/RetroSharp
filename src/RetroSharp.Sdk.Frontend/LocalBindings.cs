@@ -31,6 +31,7 @@ internal sealed class LocalBindings
     public LocalDeclarations Declarations { get; }
     public LocalStorageAccess Access { get; }
     public int DynamicDepth { get; set; }
+    public bool IsSetupPosition => DynamicDepth == 0;
     private readonly bool planned;
 
     public LocalBindings(ILocalProgram program, string target, ScopedLocalStorage storage, CompilerStorageRecorder recorder,
@@ -45,7 +46,36 @@ internal sealed class LocalBindings
         this.planned = planned;
         Scopes = new(storage, Types, program.Declarations, program.StorageGroupTypes);
         Declarations = new(this);
-        Access = new(this, Scopes, Declarations);
+        Access = new(this);
+    }
+
+    // A call at any depth writes these parameters and reads the result.
+    // Bind their fixed slots before the first local, even in a precomputed plan.
+    public void DeclareSharedSlots()
+    {
+        var placement = Program.SharedBodyPlan.PreferExtendedParameters ? StoragePlacement.Extended : StoragePlacement.Scalar;
+        foreach (var body in Program.SharedBodyPlan.Bodies)
+        {
+            foreach (var (slot, type) in body.Variables)
+            {
+                DeclareVariable(slot, type, StorageOrigin.Variable, placement, pinned: true);
+            }
+        }
+    }
+
+    // All callers have been emitted. Avoid every byte live at any call (#1433).
+    public void EmitSharedBody(SharedBody body, UserFunctionCallStack calls, Action emit)
+    {
+        Storage.BeginDetachedBody(body.Name);
+        calls.Add(body.Function.Name);
+        Scopes.PushInlineScope();
+        try { emit(); }
+        finally
+        {
+            Scopes.PopScope();
+            calls.Remove(body.Function.Name);
+            Storage.EndDetachedBody();
+        }
     }
 
     public void EmitRoutine(RuntimeRamRange range, Action<LocalBindings> emit)

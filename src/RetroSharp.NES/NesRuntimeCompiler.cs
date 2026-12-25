@@ -152,7 +152,7 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
             });
         pluginCalls = new PluginCallLowering(program.MainBlock, program.Functions, program.TargetIntrinsics, program.ResourceDeclarations,
             resultPort, new SdkPluginTargetEmitter(bytes => builder.Emit(bytes.ToArray())));
-        DeclareSharedBodyParameterSlots();
+        locals.DeclareSharedSlots();
         frameScheduler.OamHold = this.machineExtensions.SelectSingleOrDefault(extension => extension.OamHold, "NES OAM hold");
 
         var cellWriteSetup = CreateCellWriteSetup();
@@ -181,7 +181,7 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
             PushTemporaryA,
             PopTemporaryA,
             (expression, low) => LoadWordArgument(expression, low),
-            () => locals.DynamicDepth == 0,
+            () => locals.IsSetupPosition,
             storageRecorder);
         if (!this.machineExtensions.IsEmpty)
         {

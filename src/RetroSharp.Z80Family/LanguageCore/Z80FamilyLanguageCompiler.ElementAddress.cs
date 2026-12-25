@@ -96,7 +96,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     internal ushort VariableAddress(string name) => EmitAddress(locals.VariableAddress(name));
 
-
     // Word arrays can span more than 256 bytes. Add the zero-extended index twice in HL
     // so the ninth bit survives. Larger strides belong to struct arrays, limited to 255 bytes.
     private void EmitElementAddressFromAToHl(ushort fieldBase, int stride, int lastOffset = 255)

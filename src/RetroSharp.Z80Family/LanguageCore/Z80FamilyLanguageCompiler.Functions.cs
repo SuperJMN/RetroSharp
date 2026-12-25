@@ -20,58 +20,18 @@ internal sealed partial class Z80FamilyLanguageCompiler
         {
             var name = body.Name;
 
-            // Every call of the body is emitted by now (SharedBodyPlan.Bodies), so its locals go above the bytes live
-            // at each of them and overlap none of a caller's (#1433).
-            localStorage.BeginDetachedBody(name);
             builder.BeginOwner(name);
             builder.Label(SdkSubroutineBody.Label(name));
             builder.Unit = $"subroutine '{name}'";
 
-            // What the body emits is attributed to the function, as an expansion is to its helper.
-            userFunctionCallStack.Add(body.Function.Name);
-            try
+            locals.EmitSharedBody(body, userFunctionCallStack, () =>
             {
-                // A scope of its own, as a copy of the function has: two bodies of one function declare the same locals.
-                locals.Scopes.PushInlineScope();
                 CompileValues(locals, bodies.TryGetValue(body, out var cached) ? cached.Code : LowerValues(body.Expand(storageRecorder.Spell)));
                 builder.Emit(0xC9); // RET
-            }
-            finally
-            {
-                locals.Scopes.PopScope();
-                userFunctionCallStack.Remove(body.Function.Name);
-                localStorage.EndDetachedBody();
-            }
+            });
         }
 
         RequireUserRamFits();
-    }
-
-    // A call at any depth writes a shared body's parameter slots and reads its result's, so they are declared before
-    // anything else, outside every scope, where no other local ever shares their bytes (#1433).
-    private void DeclareSubroutineParameterSlots()
-    {
-        foreach (var body in program.SharedBodyPlan.Bodies)
-        {
-            foreach (var (slot, type) in body.Variables)
-            {
-                EnsureParameterSlot(slot, type);
-            }
-        }
-    }
-
-    private ushort EnsureParameterSlot(string name, string type)
-    {
-        // A slot holds a scalar or an enum (SharedBodies). It is a variable of the program's, whether this compile
-        // declares it or a storage plan placed it.
-        if (!locals.Variables.TryGetValue(name, out var address))
-        {
-            var placement = program.SharedBodyPlan.PreferExtendedParameters ? StoragePlacement.Extended : StoragePlacement.Scalar;
-            return EmitAddress(locals.DeclareVariable(name, type, StorageOrigin.Variable, placement, pinned: true));
-        }
-
-        locals.Origins.TryAdd(name, StorageOrigin.Variable);
-        return EmitAddress(address);
     }
 
     private void ReadTableByte(Instruction.TableRead lookup)

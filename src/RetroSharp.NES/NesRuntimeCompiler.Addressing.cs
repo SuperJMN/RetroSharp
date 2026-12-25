@@ -99,5 +99,4 @@ internal sealed partial class NesRuntimeCompiler
             }
         }
     }
-
 }

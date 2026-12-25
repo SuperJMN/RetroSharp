@@ -8,19 +8,12 @@ namespace RetroSharp.NES;
 
 internal sealed partial class NesRuntimeCompiler
 {
-    // Storage a lazy, program-wide allocation names: no scope open now gives it back (#1433).
-    private int DeclarePinnedVariable(string name, string type, StorageOrigin origin, StoragePlacement placement) =>
-        locals.DeclareVariable(name, type, origin, placement, pinned: true);
-
     // Unnamed storage a lazy, program-wide allocation reserves: no scope open now gives it back (#1433).
     private ushort ReservePinnedStorage(int size, UserStorageRequest request) =>
-        EmitAddress(AllocateStorage(size, request, StoragePlacement.Temporary, pinned: true));
+        EmitAddress(localStorage.Allocate(size, request, StoragePlacement.Temporary, pinned: true));
 
     /// <summary>What each variable is for, by its name, as the declaration that took its storage says.</summary>
     internal IReadOnlyDictionary<string, StorageOrigin> StorageOrigins => locals.Origins;
-
-    private int AllocateStorage(int size, UserStorageRequest request, StoragePlacement placement, bool pinned) =>
-        localStorage.Allocate(size, placement, request, pinned);
 
     /// <summary>
     /// Raises <see cref="CapacityExceededException"/> with the program's whole user RAM need once all

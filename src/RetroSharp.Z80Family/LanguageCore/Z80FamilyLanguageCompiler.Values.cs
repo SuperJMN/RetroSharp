@@ -6,8 +6,7 @@ using RetroSharp.Sdk.CompilerModel;
 
 internal sealed partial class Z80FamilyLanguageCompiler
 {
-
-    internal bool IsSetupPosition => locals.DynamicDepth == 0;
+    internal bool IsSetupPosition => locals.IsSetupPosition;
 
     internal void EmitMain(BlockSyntax block) => CompileValues(locals, LowerValues(block));
 

@@ -78,7 +78,7 @@ internal sealed partial class Z80FamilyLanguageCompiler : ICallEffects
             }
         }
 
-        DeclareSubroutineParameterSlots();
+        locals.DeclareSharedSlots();
     }
 
     private bool IsAuthored(string name) => !program.Functions.TryGetValue(name, out var function) || !function.IsCompilerGenerated;
