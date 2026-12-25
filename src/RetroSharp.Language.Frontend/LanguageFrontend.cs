@@ -415,8 +415,8 @@ public static class LanguageFrontend
         IReadOnlyDictionary<string, string> expanded,
         int callCycles = PlainCallCycles,
         SharedBodyRoom room = SharedBodyRoom.All,
-        Func<FunctionSyntax, int>? externBytes = null) =>
-        Language.Frontend.SharedBodies.Decide(functions, expanded, callCycles, room, externBytes);
+        Func<FunctionSyntax, int>? externBytes = null, int minimumSaving = 0) =>
+        Language.Frontend.SharedBodies.Decide(functions, expanded, callCycles, room, externBytes, minimumSaving);
 
     /// <summary>What a plain call and its return cost, in cycles of a 6502's frame: 0.04 % of a frame.</summary>
     public const int PlainCallCycles = Language.Frontend.SharedBodies.CallCycles;

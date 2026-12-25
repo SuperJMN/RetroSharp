@@ -932,7 +932,7 @@ public sealed class FontAssetTests : IDisposable
     // their bytes, two a cell, and the cheaper form (#3264).
     [Theory]
     [InlineData("gb", "u8 y = 1; while (true) { Text.Print(Ui, 2, y, \"AB!\"); Video.WaitVBlank(); }", 54, "a row that is not a constant", "a constant row", 54, 2)]
-    [InlineData("nes", "i16 x = 1; while (true) { Text.Print(Ui, x, 3, \"AB!\"); Video.WaitVBlank(); }", 55, "a column that is not a constant", "a constant column", 32, 2)]
+    [InlineData("nes", "i16 x = 1; while (true) { Text.Print(Ui, x, 3, \"AB!\"); Video.WaitVBlank(); }", 55, "a column that is not a constant", "a constant column", 32, 0)]
     [InlineData("sms", "u8 x = 1; u8 y = 1; if (y == 1) { Text.Print(Ui, x, y + 1, \"AB!\"); }", 63, "a column and a row that are not constants", "a constant column and row", 768, 4)]
     public void A_print_at_a_position_that_is_not_a_constant_warns_with_the_cells_it_keeps(string target, string statement, int column, string position, string cheaper, int cells, int argumentBudget)
     {

@@ -131,7 +131,7 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
     {
         if (!HasChanges)
         {
-            if (read.Cell) Builder.LoadHl(0);
+            if (read.Kind == SdkTileChangeOperationKind.ChangeCell) Builder.LoadHl(0);
             else Builder.XorA();
             return;
         }
@@ -142,13 +142,34 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
             return;
         }
 
+        if (read.Kind == SdkTileChangeOperationKind.ChangeRow)
+        {
+            target.EmitByteExpressionToA(index);
+            Builder.LoadDFromA();
+            Builder.JumpAbsolute(0xCD, LookupRowLabel);
+            Builder.LoadAFromL();
+            Builder.SubtractAImmediate(Layout.Entries & 255);
+            // Entries are triples. Multiply the byte offset by 171,
+            // the inverse of three modulo 256, to recover its index.
+            Builder.LoadBFromA();
+            Builder.AddAFromA();
+            Builder.AddAFromA();
+            Builder.AddAFromB();
+            Builder.LoadCFromA();
+            for (int i = 0; i < 4; ++i) Builder.AddAFromA();
+            Builder.AddAFromC();
+            Builder.AddAFromA();
+            Builder.AddAFromB();
+            return;
+        }
+
         var valid = Builder.CreateLabel("change_valid");
         var done = Builder.CreateLabel("change_done");
         target.EmitByteExpressionToA(index);
         Builder.LoadHl(Layout.Count);
         Builder.Emit(0xBE); // CP (HL)
         Builder.JumpRelative(0x38, valid); // JR C
-        if (read.Cell) Builder.LoadHl(0);
+        if (read.Kind == SdkTileChangeOperationKind.ChangeCell) Builder.LoadHl(0);
         else Builder.XorA();
         Builder.JumpRelative(0x18, done);
         Builder.Label(valid);
@@ -158,7 +179,7 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
         Builder.AddAImmediate(Layout.Entries & 0xFF);
         Builder.LoadLFromA();
         Builder.LoadHImmediate(Layout.Entries >> 8);
-        if (read.Cell)
+        if (read.Kind == SdkTileChangeOperationKind.ChangeCell)
         {
             Builder.LoadAFromHlIncrement();
             Builder.Emit(0x66); // LD H,(HL)

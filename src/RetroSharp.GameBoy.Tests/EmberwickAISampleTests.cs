@@ -2716,7 +2716,6 @@ public sealed partial class EmberwickAISampleTests
         }
 
         // Keep every frame in the path, including the ones with no movement.
-        // Restore the original frame budgets for each leg in #213.
         void FollowTo(string button, int x, int y, int budget)
         {
             for (var frame = 0; frame < budget && Hero(session) != (x, y); frame++)

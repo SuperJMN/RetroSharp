@@ -40,18 +40,18 @@ public sealed partial class ChangedCellQueryCostTests
         // removal of the native walk. NES TouchTiles takes one extra cycle over 30 steps.
         var (nativeQ1, fromNativeLimit) = (target, query, inside) switch
         {
-            ("gb", "aabb", false) => (2824, 5200),
-            ("gb", "touch", false) => (4988, 6200),
-            ("gb", "aabb", true) => (7464, 8000),
-            ("gb", "touch", true) => (9840, 10400),
-            ("nes", "aabb", false) => (1649, 1450),
-            ("nes", "touch", false) => (2217, 1650),
-            ("nes", "aabb", true) => (3121, 1800),
-            ("nes", "touch", true) => (3814, 2450),
-            ("sms" or "gg", "aabb", false) => (1499, 4650),
-            ("sms" or "gg", "touch", false) => (3541, 5400),
-            ("sms" or "gg", "aabb", true) => (4580, 6800),
-            ("sms" or "gg", "touch", true) => (6481, 8450),
+            ("gb", "aabb", false) => (2824, 2800),
+            ("gb", "touch", false) => (4988, 2800),
+            ("gb", "aabb", true) => (7464, 3500),
+            ("gb", "touch", true) => (9840, 3500),
+            ("nes", "aabb", false) => (1649, 950),
+            ("nes", "touch", false) => (2217, 950),
+            ("nes", "aabb", true) => (3121, 1100),
+            ("nes", "touch", true) => (3814, 1100),
+            ("sms" or "gg", "aabb", false) => (1499, 2400),
+            ("sms" or "gg", "touch", false) => (3541, 2400),
+            ("sms" or "gg", "aabb", true) => (4580, 3200),
+            ("sms" or "gg", "touch", true) => (6481, 3200),
             _ => throw new ArgumentOutOfRangeException(nameof(target)),
         };
         var nativeTotal = nativeQ1 * FullList.MeasuredSteps + (target == "nes" && query == "touch" ? 1 : 0);

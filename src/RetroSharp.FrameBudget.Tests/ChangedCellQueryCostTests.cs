@@ -22,36 +22,35 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
         "samples/shared/emberwick/assets/sprites/heart.png",
     ];
 
-    // Integration budgets for the source walk. #179 tracks the native limits for #213.
     private static readonly Dictionary<(string Target, string Query), int> MaxAdded = new()
     {
-        [("gb", "aabb")] = 275,
-        [("gb", "touch")] = 275,
+        [("gb", "aabb")] = 150,
+        [("gb", "touch")] = 175,
         [("nes", "aabb")] = 100,
         [("nes", "touch")] = 100,
-        [("sms", "aabb")] = 185,
-        [("sms", "touch")] = 185,
-        [("gg", "aabb")] = 185,
-        [("gg", "touch")] = 185,
+        [("sms", "aabb")] = 150,
+        [("sms", "touch")] = 175,
+        [("gg", "aabb")] = 150,
+        [("gg", "touch")] = 175,
     };
 
     // The most the 24 changes off a query's rows add to it while one more lies on them, so that it walks the list.
     private static readonly Dictionary<string, int> MaxWalked = new()
     {
-        ["gb"] = 5700,
-        ["nes"] = 1650,
-        ["sms"] = 4950,
-        ["gg"] = 4950,
+        ["gb"] = 2800,
+        ["nes"] = 950,
+        ["sms"] = 2400,
+        ["gg"] = 2400,
     };
 
     // The most the 24 changes off a query's rows add to it while one more lies under its box, so that it answers from
     // the box's parts (#4127): read once a probe, as an unordered list was (#4071), they added 10,000 cycles and more.
     private static readonly Dictionary<string, int> MaxPassed = new()
     {
-        ["gb"] = 4550,
-        ["nes"] = 1300,
-        ["sms"] = 4000,
-        ["gg"] = 4000,
+        ["gb"] = 3500,
+        ["nes"] = 1100,
+        ["sms"] = 3200,
+        ["gg"] = 3200,
     };
 
     private static readonly InputScript Idle = InputScript.Parse(

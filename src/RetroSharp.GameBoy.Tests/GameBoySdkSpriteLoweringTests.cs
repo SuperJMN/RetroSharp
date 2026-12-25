@@ -451,7 +451,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         var stores = runtime.SpanCycles(1) - constant.SpanCycles(1);
         var draw = runtime.SpanCycles(3) - constant.SpanCycles(3);
         Assert.True(stores <= 90, $"the four stores through a runtime index cost {stores} T-cycles more than through a constant one");
-        Assert.True(draw <= 276, $"the draw through a runtime index costs {draw} T-cycles more than through a constant one");
+        Assert.True(draw <= 130, $"the draw through a runtime index costs {draw} T-cycles more than through a constant one");
     }
 
     // Four stores, then a draw every frame, through poses[index]; done after the third frame.

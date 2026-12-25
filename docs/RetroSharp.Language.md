@@ -612,7 +612,8 @@ Literals:
   only in code the program never runs (such as a `[target]` variant of another
   target), takes no ROM. An element read at a runtime index is one indexed load from the table,
   with no call or helper: `ld e,a; ld d,0; ld hl,table; add hl,de; ld a,(hl)` on
-  Game Boy, Master System and Game Gear, and `tax; lda table,x` on NES. On Game
+  Game Boy, Master System and Game Gear, and `lda table,x` on NES. The index can stay in X
+  across columns. Otherwise the compiler loads X directly or transfers A to X. On Game
   Boy the table stays in the fixed bank when other read-only data is banked, so
   no read switches banks. As for an ordinary array, a runtime index is
   unchecked: an index past the end reads the bytes after the table. An `i8`
@@ -757,14 +758,14 @@ Rationale:
 
   | Operation (build report id) | Game Boy (T-cycles) | Master System (T-states) | NES (CPU cycles) |
   | --- | --- | --- | --- |
-  | 8-bit `*` (`multiply-8`) | 380 | 370 | 210 |
-  | 8-bit unsigned `/` or `%` (`divide-8`) | 520 | 490 | 280 |
-  | 8-bit signed `/` or `%` (`signed-divide-8`) | 640 | 600 | 350 |
-  | 16-bit `*` (`multiply-16`) | 976 | 1,032 | 890 |
-  | 16-bit unsigned `/` or `%` (`divide-16`) | 2,320 | 2,150 | 1,190 |
-  | 16-bit signed `/` or `%` (`signed-divide-16`) | 2,490 | 2,300 | 1,280 |
-  | 8-bit `<<` or `>>` by a runtime count (`shift-8`) | 288 | 280 | 190 |
-  | 16-bit `<<` or `>>` by a runtime count (`shift-16`) | 650 | 630 | 460 |
+  | 8-bit `*` (`multiply-8`) | 380 | 370 | 185 |
+  | 8-bit unsigned `/` or `%` (`divide-8`) | 520 | 490 | 255 |
+  | 8-bit signed `/` or `%` (`signed-divide-8`) | 640 | 600 | 325 |
+  | 16-bit `*` (`multiply-16`) | 976 | 1,032 | 840 |
+  | 16-bit unsigned `/` or `%` (`divide-16`) | 2,320 | 2,150 | 1,140 |
+  | 16-bit signed `/` or `%` (`signed-divide-16`) | 2,490 | 2,300 | 1,230 |
+  | 8-bit `<<` or `>>` by a runtime count (`shift-8`) | 288 | 280 | 165 |
+  | 16-bit `<<` or `>>` by a runtime count (`shift-16`) | 650 | 630 | 380 |
 
   The Game Gear costs what the Master System does. A shift loop runs once per
   bit of its count, up to the width, so its price is the full-width shift and a

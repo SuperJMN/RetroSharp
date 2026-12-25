@@ -86,6 +86,7 @@ public sealed class Portable2DResidualCouplingArchitectureTests
         Portable2DPlugin.ChangeCountOperationId,
         Portable2DPlugin.ChangeCellOperationId,
         Portable2DPlugin.ChangeFlagsOperationId,
+        Portable2DPlugin.ChangeRowOperationId,
         Portable2DPlugin.WorldAabbTilesOperationId,
         Portable2DPlugin.WorldAabbHitTopOperationId,
         Portable2DPlugin.WorldTileKindScanOperationId,

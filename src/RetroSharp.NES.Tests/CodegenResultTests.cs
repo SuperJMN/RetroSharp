@@ -35,7 +35,7 @@ public sealed class CodegenResultTests
     // Equal high bytes force the low-byte comparison too. Leave room for placement
     // changes but less than the cost of spilling even one byte (13 cycles).
     [Theory]
-    [InlineData("u16", 65534, 65535, 45, 57)]
+    [InlineData("u16", 65534, 65535, 45, 54)]
     [InlineData("i16", 32766, 32767, 62, 71)]
     public void Word_comparisons_read_both_bytes_within_the_NES_budget(
         string type, int smaller, int larger, int fixedBudget, int indexedBudget)
@@ -98,8 +98,8 @@ public sealed class CodegenResultTests
         var run = NesCodegenRun.Run(source);
 
         run.AssertValues("words[0]=7 words[1]=1");
-        run.AssertSpanWithin(100, "adding a signed byte to an indexed word");
-        run.AssertSpanWithin(82, "subtracting an unsigned byte from an indexed word", from: 3);
+        run.AssertSpanWithin(55, "adding a signed byte to an indexed word");
+        run.AssertSpanWithin(39, "subtracting an unsigned byte from an indexed word", from: 3);
     }
 
     [Fact]
@@ -127,7 +127,8 @@ public sealed class CodegenResultTests
     public void Initializer_assignments_stay_within_budget_over_field_stores()
     {
         var (initialized, byHand, values, what) = CodegenResultCases.InitializerAssignmentPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(NesCodegenRun.Run(initialized), NesCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(initialized), NesCodegenRun.Run(byHand), values, what,
+            extraBytes: 0, extraCycles: 0);
     }
 
     [Fact]
@@ -142,7 +143,7 @@ public sealed class CodegenResultTests
     {
         var (direct, byHand, values, what) = CodegenResultCases.BoundArgumentPrograms;
         CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what,
-            extraBytes: 174, extraCycles: 210);
+            extraBytes: 0, extraCycles: 0);
     }
 
     [Fact]
@@ -162,7 +163,7 @@ public sealed class CodegenResultTests
     {
         var (direct, byHand, values, what) = CodegenResultCases.RepeatedLoopAndValueHelperPrograms;
         CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what,
-            extraBytes: 7, extraCycles: 52);
+            extraBytes: 0, extraCycles: 0);
     }
 
     [Fact]

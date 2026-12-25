@@ -24,6 +24,7 @@ public static partial class Portable2DPlugin
     public const string ChangeCountOperationId = "RetroSharp.Portable2D.ChangeCount";
     public const string ChangeCellOperationId = "RetroSharp.Portable2D.ChangeCell";
     public const string ChangeFlagsOperationId = "RetroSharp.Portable2D.ChangeFlags";
+    public const string ChangeRowOperationId = "RetroSharp.Portable2D.ChangeRow";
     public const string CameraVerticalScrollMaxOperationId = "RetroSharp.Portable2D.CameraVerticalScrollMax";
     public const string CameraVerticalScrollMaxCapabilityId = CameraVerticalScrollMaxOperationId;
     // Camera.Follow's own vertical limit, a word: the query's byte limit binds only a game's own call (#2270).
@@ -491,6 +492,7 @@ public static partial class Portable2DPlugin
             new SdkPluginOperationDescriptor(ChangeCountOperationId, SdkPluginReturnKind.U8, 0, SdkPluginOperationCallKind.Value, [], []),
             new SdkPluginOperationDescriptor(ChangeCellOperationId, SdkPluginReturnKind.I16, 1, SdkPluginOperationCallKind.Value, [], []),
             new SdkPluginOperationDescriptor(ChangeFlagsOperationId, SdkPluginReturnKind.U8, 1, SdkPluginOperationCallKind.Value, [], []),
+            new SdkPluginOperationDescriptor(ChangeRowOperationId, SdkPluginReturnKind.U8, 1, SdkPluginOperationCallKind.Value, [], []),
             new SdkPluginOperationDescriptor(SpriteWidthOperationId, SdkPluginReturnKind.U8, 0, SdkPluginOperationCallKind.Value,
                 [new(0, SdkPluginOperandRole.AssetRef, SpriteAssetResourceId)], [],
                 new SdkPluginOperationEffect(new SdkPluginRequirementEffect(SdkPluginRequirementEffectKind.CompileTimeOnly, [new("spriteId", SpriteAssetResourceId)]))),
@@ -581,6 +583,7 @@ public static partial class Portable2DPlugin
             new(ChangeCountOperationId, ValidateNoOperands),
             new(ChangeCellOperationId, ValidateChangeIndex),
             new(ChangeFlagsOperationId, ValidateChangeIndex),
+            new(ChangeRowOperationId, ValidateChangeIndex),
             new(CameraVerticalScrollMaxOperationId, ValidateCameraVerticalScrollMax),
             new(CameraFollowVerticalLimitOperationId, ValidateCameraVerticalScrollMax),
             new(CameraInitOperationId, ValidateCameraInit),
@@ -633,6 +636,7 @@ public static partial class Portable2DPlugin
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, ChangeCountOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, ChangeCellOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, ChangeFlagsOperationId, []),
+            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, ChangeRowOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, CameraVerticalScrollMaxOperationId, [CameraVerticalScrollMaxCapabilityId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, CameraFollowVerticalLimitOperationId, [CameraFollowVerticalLimitCapabilityId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, CameraInitOperationId, []),

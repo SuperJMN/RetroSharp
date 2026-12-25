@@ -34,8 +34,7 @@ using Xunit;
 /// paged hero) allocates ~4.3 GiB warm / ~4.9 GiB cold on <c>nes</c> (down from 10,355 MB after #4599 deferred
 /// battery-RAM constant folding to target emission, reused frontend operations, replanned shared bodies in place,
 /// cached MMC3 PRG emission across board escalations, and removed inner-loop allocation hotspots), so it carries a
-/// 5 GiB bound on <c>nes</c> and 6 GiB elsewhere. With the source collision rule (#188) it allocated 6211 MiB on
-/// NES and 7747 MiB on Game Boy. Track those two exceptions until #213 restores the original budgets.
+/// 5 GiB bound on <c>nes</c> and 6 GiB elsewhere.
 /// </para>
 /// </summary>
 [LongRunning]
@@ -45,8 +44,8 @@ public sealed class CompileCostBudgetTests
 
     private static long BudgetFor(string id, string target) => (id, target) switch
     {
-        ("emberwick-regions", "nes") => 7L << 30,
-        ("emberwick-regions", "gb") => 8L << 30,
+        ("emberwick-regions", "nes") => 5L << 30,
+        ("emberwick-regions", "gb") => 6L << 30,
         ("emberwick-regions", _) => 6L << 30,
         _ => AllocationBudget,
     };

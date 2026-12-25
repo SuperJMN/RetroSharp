@@ -46,6 +46,6 @@ public abstract class RandomTests
     {
         var variables = Target.Build(RandomCases.RepeatedDrawsSource(calls)).Variables;
 
-        Assert.InRange(RandomCases.DrawStorage(variables.Select(variable => (variable.Name, variable.Size))), 0, Target.Id == "nes" ? 6 : 0);
+        Assert.InRange(RandomCases.DrawStorage(variables.Select(variable => (variable.Name, variable.Size))), 0, 0);
     }
 }

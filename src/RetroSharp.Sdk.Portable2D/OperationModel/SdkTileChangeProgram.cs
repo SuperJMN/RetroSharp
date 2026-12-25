@@ -75,7 +75,7 @@ public sealed record SdkReadWorldTileChangeCall(
     SdkWordExpression WorldY,
     int WorldYOffset) : SdkTileChangeOperation(WorldId);
 
-public sealed record SdkReadChangeListCall(string WorldId, SdkByteExpression? Index, bool Cell)
+public sealed record SdkReadChangeListCall(string WorldId, SdkByteExpression? Index, SdkTileChangeOperationKind Kind)
     : SdkTileChangeOperation(WorldId);
 
 public abstract record SdkTileChangeStreamItem

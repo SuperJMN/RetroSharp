@@ -45,6 +45,7 @@ internal static class Portable2DOperationContracts
         [Portable2DIds.ChangeCountOperationId] = Value(0),
         [Portable2DIds.ChangeCellOperationId] = Value(1),
         [Portable2DIds.ChangeFlagsOperationId] = Value(1),
+        [Portable2DIds.ChangeRowOperationId] = Value(1),
         [Portable2DIds.CameraVerticalScrollMaxOperationId] = Value() with
         {
             Contract = new(

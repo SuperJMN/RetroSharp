@@ -31,7 +31,7 @@ public sealed class NesSharedBodyTests
     public void Moving_shared_slots_to_user_storage_can_fill_both_regions_exactly()
     {
         var source = LanguageFunctionTests.TwoCallsOfOneFunction
-            .Replace("u16 first = 300;", "u8 extra[181]; extra[0] = 17; extra[180] = 23; u16 first = 300;")
+            .Replace("u16 first = 300;", "u8 extra[184]; extra[0] = 17; extra[183] = 23; u16 first = 300;")
             .Replace("u8 done = 1;", "{ u8 pad[233]; pad[0] = step; pad[232] = step; } u8 done = 1;");
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source);
 

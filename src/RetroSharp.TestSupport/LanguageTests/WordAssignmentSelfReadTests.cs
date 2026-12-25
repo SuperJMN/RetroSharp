@@ -69,4 +69,49 @@ public abstract class WordAssignmentSelfReadTests
 
         Assert.Equal(expected, run.Signed(destination));
     }
+
+    [Theory]
+    [InlineData("a.src", 4863)]
+    [InlineData("(u16)((i16)a.src)", 4863)]
+    [InlineData("a.src + 1", 4864)]
+    [InlineData("Step(a.src)", 4864)]
+    public void Overlapping_union_fields_read_both_bytes_before_the_low_store(string expression, int expected)
+    {
+        var run = Target.RunToDone($$"""
+            struct A { u16 src; }
+            struct B { u8 pad; u16 dst; }
+            union U(A, B);
+            inline u16 Step(u16 n) { return n + 1; }
+            void Main()
+            {
+                u16 result = 0;
+                A first = { src: 8 };
+                B second = { pad: 255, dst: 13330 };
+                U u = first;
+                switch (u)
+                {
+                    case A a
+                    {
+                        u = second;
+                        // The views share one payload. The high byte of
+                        // a.src (0x12ff) is the low byte of b.dst (0x3412).
+                        switch (u)
+                        {
+                            case A { }
+                            case B b
+                            {
+                                b.dst = {{expression}};
+                                result = b.dst;
+                            }
+                        }
+                    }
+                    case B { }
+                }
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+
+        Assert.Equal(expected, run.Signed("result"));
+    }
 }

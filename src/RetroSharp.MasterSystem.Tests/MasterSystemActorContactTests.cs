@@ -31,14 +31,13 @@ public sealed class MasterSystemActorContactTests
 
     public static TheoryData<string, string> SizeComparisons => ActorContactProgram.SizeComparisons;
 
-    // Integration allowance for the query and its argument bindings. #213 restores zero extra bytes.
     [Theory]
     [MemberData(nameof(SizeComparisons))]
-    public void A_contact_query_stays_within_31_bytes_of_its_written_statement(string query, string written)
+    public void A_contact_query_costs_no_more_than_its_written_statement(string query, string written)
     {
         var writtenBytes = CodeBytes(ActorContactProgram.SizeProgram(written));
         var queryBytes = CodeBytes(ActorContactProgram.SizeProgram(query));
-        Assert.True(queryBytes <= writtenBytes + 31, $"The query takes {queryBytes} bytes of code versus {writtenBytes} written by hand.");
+        Assert.True(queryBytes <= writtenBytes, $"The query takes {queryBytes} bytes of code versus {writtenBytes} written by hand.");
     }
 
     // The Master System build reports no code segments: the program is what the ROM holds before its padding.

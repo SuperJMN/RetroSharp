@@ -318,7 +318,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         if (!SetsTiles || ChangeWorlds.Count == 0)
         {
             builder.LoadAImmediate(0);
-            if (read.Cell) builder.LoadXImmediate(0);
+            if (read.Kind == SdkTileChangeOperationKind.ChangeCell) builder.LoadXImmediate(0);
             return;
         }
 
@@ -328,19 +328,41 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
             return;
         }
 
+        if (read.Kind == SdkTileChangeOperationKind.ChangeRow)
+        {
+            Context.Expressions.EmitExpressionToA(index);
+            builder.StoreAAbsolute(Tc.Row);
+            builder.CallSubroutine(SetTileLookupRowLabel);
+            builder.TransferXToA();
+            // The offset is three times the index. Multiply by 171 modulo 256.
+            builder.StoreAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
+            builder.ShiftLeftA();
+            builder.ShiftLeftA();
+            builder.ClearCarry();
+            builder.AddZeroPage(NesLoweringMemory.Runtime.IndexScratch);
+            builder.StoreAZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
+            for (int i = 0; i < 4; ++i) builder.ShiftLeftA();
+            builder.ClearCarry();
+            builder.AddZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
+            builder.ShiftLeftA();
+            builder.ClearCarry();
+            builder.AddZeroPage(NesLoweringMemory.Runtime.IndexScratch);
+            return;
+        }
+
         var valid = builder.CreateLabel("nes_change_valid");
         var done = builder.CreateLabel("nes_change_done");
         Context.Expressions.EmitExpressionToA(index);
         builder.CompareAbsolute(Tc.Count);
         builder.BranchRelative(0x90, valid); // BCC
         builder.LoadAImmediate(0);
-        if (read.Cell) builder.LoadXImmediate(0);
+        if (read.Kind == SdkTileChangeOperationKind.ChangeCell) builder.LoadXImmediate(0);
         builder.JumpAbsolute(done);
         builder.Label(valid);
         builder.StoreAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
         builder.ShiftLeftA(); // index < 25 clears carry
         builder.AddZeroPage(NesLoweringMemory.Runtime.IndexScratch);
-        if (read.Cell)
+        if (read.Kind == SdkTileChangeOperationKind.ChangeCell)
         {
             builder.TransferAToY();
             builder.LoadAAbsoluteY((ushort)(Tc.Entries + 1));
