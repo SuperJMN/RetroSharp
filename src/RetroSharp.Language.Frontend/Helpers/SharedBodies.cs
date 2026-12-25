@@ -17,6 +17,11 @@ namespace RetroSharp.Language.Frontend;
 /// </summary>
 public sealed record SharedBodyChoice(string Function, IReadOnlyList<string>? Storage, bool Shared, int Copies, int Bytes, int SavedBytes, int CyclesAFrame, string? Reason)
 {
+    /// <summary>A size retry accepts one byte saved per extra cycle.</summary>
+    public long CompactSaving() => CompactCandidate ? SavedBytes : 0;
+
+    internal bool CompactCandidate { get; init; }
+
     public const string Inline = "it is inline: written so, or a call must give one of its parameters as a constant";
     public const string StorageChosenAtRunTime = "a call gives its receiver, a ref parameter or an aggregate parameter storage that is not a variable of Main's own block, or a field or an element of one";
     public const string NoRoomForParameters = "the program's RAM has no room for the parameters and results of the shared bodies, which take fixed bytes";
@@ -34,6 +39,9 @@ public enum SharedBodyRoom
 {
     /// <summary>Every body the decision shares.</summary>
     All,
+
+    /// <summary>Try to fit a smaller cartridge with the same storage and call safety requirements.</summary>
+    Compact,
 
     /// <summary>Keep shared bodies but prefer the second RAM region for their persistent slots.</summary>
     ExtendedParameters,
@@ -506,7 +514,7 @@ internal static class SharedBodies
                 .ThenBy(choice => string.Join(",", choice.Storage ?? []), StringComparer.Ordinal)
                 .ToList(),
             shared,
-            program.Bound) { PreferExtendedParameters = room == SharedBodyRoom.ExtendedParameters };
+            program.Bound) { PreferExtendedParameters = room is SharedBodyRoom.ExtendedParameters or SharedBodyRoom.Compact };
     }
 
     // The variables that live for the whole program at one address under one name: those Main declares in its own
@@ -545,8 +553,16 @@ internal static class SharedBodies
             : IsRead(InlineValueStatementContract.SingleReturnExpression(function)) ? SharedBodyChoice.ReadsStorage
             : parameterBytes + resultBytes > 0 && room == SharedBodyRoom.WithoutParameters ? SharedBodyChoice.NoRoomForParameters
             : saved <= 0 ? SharedBodyChoice.SavesNothing
-            : saved < BytesACycle * cycles ? SharedBodyChoice.CallsCostMore
             : null;
+        bool compactCandidate = false;
+        if (reason is null && saved < BytesACycle * cycles)
+        {
+            compactCandidate = saved >= cycles;
+            if (room != SharedBodyRoom.Compact || !compactCandidate)
+            {
+                reason = SharedBodyChoice.CallsCostMore;
+            }
+        }
         return new SharedBodyChoice(
             function.Name,
             body.Bound.Storage.Count > 0 ? body.Bound.Storage : null,
@@ -555,7 +571,7 @@ internal static class SharedBodies
             Count(body.Bytes),
             Count(saved),
             Count(cycles),
-            reason);
+            reason) { CompactCandidate = compactCandidate };
     }
 
     // Whether a returned expression only reads storage or a constant (`bool IsActive() => on;`): a copy is the read

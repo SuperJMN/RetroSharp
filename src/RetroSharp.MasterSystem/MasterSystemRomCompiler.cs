@@ -165,7 +165,28 @@ public static class MasterSystemRomCompiler
             OnWarnings = onFrontendWarnings,
         }).WithBatteryRamBytes(profile.Capabilities.BatteryRamBytes);
         // The static setup is materialized for each attempt: the program's operations plan sprites and the camera in it.
-        return SharedBodyCompilation.WhereTheyFit(sharedBodyRoom =>
+        var normal = SharedBodyCompilation.WhereTheyFit(Compile);
+        // Try the lower price only if projected savings can cross
+        // the next cartridge boundary. The linker decides whether they did.
+        if (normal.CodeMap?.BytesToSmallerRom is not int excess ||
+            normal.SharedBodies.Sum(choice => choice.CompactSaving()) < excess)
+        {
+            return normal;
+        }
+        try
+        {
+            var compact = Compile(SharedBodyRoom.Compact);
+            return compact.Rom.Length < normal.Rom.Length ? compact : normal;
+        }
+        catch (CompilerDiagnosticException failure) when (failure.Diagnostics.All(d =>
+            d.Code is DiagnosticCodes.TargetCapacityExceeded or DiagnosticCodes.TargetLinkError))
+        {
+            // Extra parameters or a new bank crossing can exhaust a
+            // different resource. The ordinary build already fits.
+            return normal;
+        }
+
+        MasterSystemCompileResult Compile(SharedBodyRoom sharedBodyRoom)
         {
             var index = prepared.ProgramIndex;
             index.Require();
@@ -265,6 +286,6 @@ public static class MasterSystemRomCompiler
                 LibraryCapacityLimits = emission.LibraryCapacityLimits,
                 LibraryCapacityNotes = emission.LibraryCapacityNotes,
             };
-        });
+        }
     }
 }

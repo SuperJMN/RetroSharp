@@ -19,6 +19,45 @@ public sealed class MasterSystemSharedBodyTests
     private const ushort MapperBankMirror = 0xDFFF;
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Sharing_a_hot_body_must_save_a_cartridge_size(bool gameGear, bool flat)
+    {
+        var source = $$"""
+            class Tally { static u8 total; }
+            void Add() { {{string.Concat(Enumerable.Repeat("Tally.total += 1;", 8))}} }
+            void Main()
+            {
+                u8 count = 0;
+                u8 done = 0;
+                while (true)
+                {
+                    Tally.total = 0;
+                    {{string.Concat(Enumerable.Repeat("Add();", 24))}}
+                    count = Tally.total;
+                    done = 1;
+                }
+            }
+            """;
+        var profile = Profile(gameGear);
+        var normal = MasterSystemCodegenRun.Compile(source, profile);
+        var bytes = normal.CodeMap!.OwnerRuns.Max(run => run.Start + run.Length);
+        var capacity = flat
+            ? MasterSystemBankCrossing.MainInCodeBank with { UnbankedProgramBytes = bytes - 1 }
+            : MasterSystemBankCrossing.SmallBanks;
+        var expanded = MasterSystemBankCrossing.Compile(source.Replace("void Add", "inline void Add"), capacity: capacity, profile: profile);
+        var compact = MasterSystemBankCrossing.Compile(source, capacity: capacity, profile: profile);
+
+        Assert.False(Assert.Single(normal.SharedBodies).Shared);
+        Assert.True(compact.Rom.Length < expanded.Rom.Length);
+        Assert.Equal(flat, compact.CodeMap!.FirstCodeBank is null);
+        AssertShared(compact, gameGear, "Add");
+        MasterSystemCodegenRun.Run(compact, gameGear: gameGear).AssertValues("count=192");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void A_branch_observes_an_interrupt_write_after_a_store(bool gameGear)

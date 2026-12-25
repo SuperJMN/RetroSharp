@@ -112,12 +112,14 @@ internal static class MasterSystemRomBuilder
             || background.ActivatesMaps
             || savesProgress
             || blobs.Sum(blob => (long)blob.Length) >= capacity.UnbankedBytes(HeaderOffset);
+        int? flatExcess = null;
         if (!needsBanks)
         {
             var flatBuilder = new SmsBuilder();
             EmitProgram(flatBuilder, program, resourceDeclarations, setup, savesProgress, main, cellWrites, MasterSystemDataPlacement.Fixed, capacity, extensions, romDataAllocator, bankReadWork, out var flat);
             var code = flatBuilder.Build();
-            if (code.Length <= capacity.UnbankedBytes(HeaderOffset))
+            flatExcess = code.Length - capacity.UnbankedBytes(HeaderOffset);
+            if (flatExcess <= 0)
             {
                 emission = flat with { CodeMap = new MasterSystemCodeMap(flat.Labels, flatBuilder.OwnerRuns(), flatBuilder.CodeSegments(), FirstCodeBank: null) };
                 return AssembleFlat(code, profile);
@@ -146,15 +148,22 @@ internal static class MasterSystemRomBuilder
         var codeLayout = new MasterSystemCodeLayout(
             bankedBuilder.SegaMapper!.FixedPayloadLimit ?? HeaderOffset,
             capacity.SwitchableBankBytes(BankSize));
+        var rom = AssembleBanked(banked, codeLayout, bankedData, profile);
+        // Only a failed flat attempt can justify trying to return to 32 KiB.
+        // In a smaller banked ROM the data banks still precede the code.
+        int available = rom.Length / (2 * BankSize) - bankedData.FirstCodeBank;
         emission = placed with
         {
             CodeMap = new MasterSystemCodeMap(placed.Labels, bankedBuilder.OwnerRuns(), bankedBuilder.CodeSegments(), bankedData.FirstCodeBank)
             {
                 Layout = codeLayout,
+                BytesToSmallerRom = available > 0
+                    ? banked.Length - codeLayout.FixedCodeBytes - available * codeLayout.CodeBankBytes
+                    : flatExcess,
                 BankCuts = bankedBuilder.Banking.BankCuts(),
             },
         };
-        return AssembleBanked(banked, codeLayout, bankedData, profile);
+        return rom;
     }
 
     // The read-only data that may move to switchable banks: the drawn name table, the sprite tiles,
@@ -939,6 +948,8 @@ internal sealed record MasterSystemCodeMap(
     Z80FamilyCodeSegments Segments,
     int? FirstCodeBank)
 {
+    internal int? BytesToSmallerRom { get; init; }
+
     internal MasterSystemCodeLayout Layout { get; init; } = MasterSystemCodeLayout.Cartridge;
 
     /// <summary>The code-bank cuts placed by the linker (#4807); empty for a flat or single-bank program.</summary>
