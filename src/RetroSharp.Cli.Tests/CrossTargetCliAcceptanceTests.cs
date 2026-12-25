@@ -552,7 +552,6 @@ public sealed class CrossTargetCliAcceptanceTests
         Assert.Equal(
             [
                 .. (target == "nes" ? new[] { 2, 2, 1, 1 } : new[] { 2, 2 }).Select(bytes => ("Main", bytes, "expression value", Spill, (string?)null)),
-                ("Main", 1, "element offset", "repeated indexed access", null),
                 // The fields of Input, which Portable2D's source declares and the program reads, with no position in it.
                 ("Main", 1, "Input.held", "static field 'Input.held', stored for the whole program", null),
                 ("Main", 1, "Input.previous", "static field 'Input.previous', stored for the whole program", null),
@@ -612,7 +611,8 @@ public sealed class CrossTargetCliAcceptanceTests
                 ("Outer", 1, "hits", "argument for Zero parameter n, held as the value at the call", "probe.rcs:65:15"),
             ],
             slots.OrderByDescending(slot => slot.GetProperty("reason").GetString() == Spill)
-                .ThenByDescending(slot => slot.GetProperty("construct").GetString() == "element offset").Select(slot => (
+                .ThenByDescending(slot => slot.GetProperty("reason").GetString() == Spill ? slot.GetProperty("bytes").GetInt32() : 0)
+                .Select(slot => (
                 slot.GetProperty("function").GetString(),
                 slot.GetProperty("bytes").GetInt32(),
                 slot.GetProperty("construct").GetString(),

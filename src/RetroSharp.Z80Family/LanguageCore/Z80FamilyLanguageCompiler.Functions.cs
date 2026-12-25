@@ -39,8 +39,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 // A scope of its own, as a copy of the function has: two bodies of one function declare the same locals.
                 scopes.PushInlineScope();
-                var block = body.Expand(storageRecorder.Spell);
-                CompileValues(block);
+                CompileValues(bodies.TryGetValue(body, out var cached) ? cached.Code : LowerValues(body.Expand(storageRecorder.Spell)));
                 builder.Emit(0xC9); // RET
             }
             finally
@@ -81,16 +80,17 @@ internal sealed partial class Z80FamilyLanguageCompiler
         return EmitAddress(address);
     }
 
-    private void ReadTableByte(string label)
+    private void ReadTableByte(Instruction.TableRead lookup)
     {
-        if (targetLowering.TryEmitPlacedTableByteRead(label))
+        if ((lookup.Effects & InstructionEffects.Bank) != 0)
         {
+            targetLowering.EmitPlacedTableByteRead(lookup.Table);
             return;
         }
 
         builder.LoadEFromA();
         builder.LoadDImmediate(0);
-        builder.LoadHl(label);
+        builder.LoadHl(lookup.Table);
         builder.AddHlDe();
         builder.LoadAFromHl();
     }

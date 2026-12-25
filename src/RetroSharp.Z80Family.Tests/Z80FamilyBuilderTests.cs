@@ -289,11 +289,9 @@ public sealed class Z80FamilyBuilderTests
     }
 
     [Fact]
-    public void IncrementAtHl_and_DecrementAtHl_keep_constant_A_and_element_address_but_invalidate_cached_RAM_A()
+    public void IncrementAtHl_and_DecrementAtHl_keep_constant_A_but_invalidate_cached_RAM_A()
     {
-        var address = new Z80FamilyElementAddress(0xC000, 0xC100, 4);
         var program = new FlatBuilder(Z80Dialect.Instance);
-        program.ElementAddresses.HoldHl(address);
         program.LoadAImmediate(0x42);
         program.StoreA(0xC010);
         program.IncrementAtHl();
@@ -303,7 +301,6 @@ public sealed class Z80FamilyBuilderTests
         program.DecrementAtHl();
         program.LoadA(0xC010);
 
-        Assert.Equal(address, program.ElementAddresses.Hl);
         Assert.Equal(
             [
                 0x3E, 0x42,       // LD A,$42

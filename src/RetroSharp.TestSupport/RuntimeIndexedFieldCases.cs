@@ -43,6 +43,8 @@ internal static class RuntimeIndexedFieldCases
     internal static TheoryData<string, string, int> All => new()
     {
         // Byte fields.
+        { "walkers[1].y", "walkers[index].y = 255; walkers[index].y++;", 0 },
+        { "walkers[1].y", "walkers[index].y = 0; walkers[index].y--;", 255 },
         { "walkers[1].y", "walkers[index].y = walkers[index].z + 3;", 5 },
         { "walkers[1].y", "walkers[index].y = walkers[index].y * walkers[other].z;", 160 },
         { "walkers[1].y", "walkers[index].y += walkers[index].z * 3;", 46 },
@@ -55,6 +57,9 @@ internal static class RuntimeIndexedFieldCases
         { "walkers[1].y", "walkers[index].y += Twice(walkers[other].z);", 48 },
 
         // Word fields.
+        { "walkers[1].x", "walkers[index].x = 256; walkers[index].x += walkers[index].step;", 249 },
+        { "walkers[1].x", "walkers[index].y = 255; walkers[index].x += walkers[index].y;", 1255 },
+        { "walkers[2].x", "if (walkers[index].y > 1) { index = other; } walkers[index].x += walkers[index].step;", 305 },
         { "walkers[1].x", "walkers[index].x = walkers[index].x + walkers[index].step;", 993 },
         { "walkers[1].x", "walkers[index].x += speed;", 1500 },
         { "walkers[1].x", "walkers[index].x -= speed;", 500 },

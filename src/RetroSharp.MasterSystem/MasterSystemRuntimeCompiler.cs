@@ -474,8 +474,6 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
         Z80FamilyMachineExtensionDispatch.ValidateNarrowing(machineExtensions, expression, destinationType, extensionContext);
     }
 
-    public bool TryEmitPlacedTableByteRead(string label) => false;
-
     public bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
     {
         if (extensionContext is null)

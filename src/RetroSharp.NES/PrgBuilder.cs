@@ -159,6 +159,7 @@ internal sealed class PrgBuilder : IFunctionCopies
     private readonly List<(int Offset, string Label, int Addend, bool High)> byteFixups = [];
     private readonly List<(int Offset, string Label)> relativeFixups = [];
     private readonly bool sectioned;
+    internal bool MayBankCalls => sectioned;
     private readonly bool pinnedR7;
     private readonly RecordedSection recordedFixedSection = new();
     private readonly List<RecordedPlacementUnit> recordedPlacementUnits = [];

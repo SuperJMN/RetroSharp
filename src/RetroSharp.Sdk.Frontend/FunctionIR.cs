@@ -69,9 +69,22 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record Write(ScalarLocation Destination, ScalarValue Value, LValue? Target = null)
         : Instruction(InstructionEffects.Write, null, Value);
 
-    internal sealed record Element(ScalarLocation First, StructArrayLayout? ArrayLayout, ScalarValue Index)
+    // Pure address values. The scaled offset can be common to different
+    // fields. Keep the local index operand as a rematerialization choice,
+    // without extending the original scalar's lifetime to every use.
+    internal sealed record ScaledOffset(ScalarValue Index, int Stride, bool Wide, int MaximumIndex = 255);
+    internal sealed record ElementAddress(ScalarLocation First, ScaledOffset Offset);
+    internal sealed record Element(ElementAddress Address, ScalarValue Index)
     {
-        public int Stride => ArrayLayout?.Stride ?? LocalStorageTypes.StorageSize(First.Type);
+        public ScalarLocation First => Address.First;
+        public ScaledOffset Offset => Address.Offset;
+
+        public Element(ScalarLocation first, StructArrayLayout? layout, ScalarValue index)
+            : this(new ElementAddress(first, new ScaledOffset(index, layout?.Stride ??
+                LocalStorageTypes.StorageSize(first.Type), layout is null && LocalStorageTypes.StorageSize(first.Type) == 2)), index) { }
+
+        public Element WithIndex(ScalarValue index) =>
+            new(Address with { Offset = Offset with { Index = index } }, index);
     }
 
     internal sealed record LoadElement(Element Source, ScalarValue Value)
@@ -89,18 +102,37 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record Arithmetic(string Operator, ScalarValue Left, ScalarValue Right, ScalarValue To)
         : Instruction(InstructionEffects.None, To, Left, Right);
 
-    // Assume all effects until a call has a narrower contract. The linker decides whether
-    // this invocation needs a bank switch, after registers and storage are assigned.
-    private const InstructionEffects CallEffects = InstructionEffects.Call | InstructionEffects.Bank |
-        InstructionEffects.Read | InstructionEffects.Write | InstructionEffects.Hardware | InstructionEffects.Wait;
+    // The mask belongs to the target. An unknown call can also touch
+    // independent scalar memory, even when it takes no explicit operands.
+    internal readonly record struct CallSummary(InstructionEffects Effects, int Clobbers)
+    {
+        public static CallSummary Unknown => new(InstructionEffects.Write | InstructionEffects.Read |
+            InstructionEffects.Hardware | InstructionEffects.Wait | InstructionEffects.Bank, -1);
 
-    internal abstract record Call(IReadOnlyList<ScalarLocation> References, ScalarValue? Output, params ScalarValue[] ArgumentsRead)
-        : Instruction(CallEffects, Output, ArgumentsRead);
-    internal sealed record Invoke(FunctionCall Site, SharedBody Body, IReadOnlyList<ScalarLocation> References) : Call(References, null);
+        public static CallSummary Reader(int clobbers) => new(InstructionEffects.Read, clobbers);
+    }
+
+    internal virtual int Clobbers => 0;
+    internal bool InvalidatesMemory => this is Call or TableRead &&
+        (Effects & (InstructionEffects.Write | InstructionEffects.Bank | InstructionEffects.Wait | InstructionEffects.Hardware)) != 0;
+
+    internal abstract record Call(IReadOnlyList<ScalarLocation> References, ScalarValue? Output,
+        CallSummary Summary, params ScalarValue[] ArgumentsRead)
+        : Instruction(InstructionEffects.Call | Summary.Effects, Output, ArgumentsRead)
+    {
+        internal override int Clobbers => Summary.Clobbers;
+    }
+
+    internal sealed record Invoke(FunctionCall Site, SharedBody Body, IReadOnlyList<ScalarLocation> References, CallSummary Contract)
+        : Call(References, null, Contract);
     internal sealed record Operand(int Slot, ScalarValue Value, ScalarLocation? Storage = null);
     internal sealed record Primitive(FunctionCall Site, ScalarValue? Value, IReadOnlyList<Operand> Arguments,
-        IReadOnlyList<ScalarLocation> References)
-        : Call(References, Value, Arguments.Where(argument => argument.Storage is null).Select(argument => argument.Value).ToArray());
-    internal sealed record TableRead(string Table, ScalarValue Index, ScalarValue Value)
-        : Instruction(InstructionEffects.Read | InstructionEffects.Bank | InstructionEffects.Call, Value, Index);
+        IReadOnlyList<ScalarLocation> References, CallSummary? Contract = null)
+        : Call(References, Value, Contract ?? CallSummary.Unknown,
+            Arguments.Where(argument => argument.Storage is null).Select(argument => argument.Value).ToArray());
+    internal sealed record TableRead(string Table, ScalarValue Index, ScalarValue Value, CallSummary Contract)
+        : Instruction(Contract.Effects, Value, Index)
+    {
+        internal override int Clobbers => Contract.Clobbers;
+    }
 }

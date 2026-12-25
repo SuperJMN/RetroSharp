@@ -35,11 +35,12 @@ internal interface IZ80FamilyTargetLowering : ICallExpansion
     /// <summary>Rejects storing a target value in a destination type too narrow for it.</summary>
     void ValidateNarrowing(ExpressionSyntax expression, string destinationType);
 
-    /// <summary>
-    /// Reads the byte at index A of a read-only table the target placed out of direct view, leaving
-    /// it in A. Returns <see langword="false"/> when the table is directly addressable.
-    /// </summary>
-    bool TryEmitPlacedTableByteRead(string label);
+    /// <summary>Whether the target placed this table out of direct view.</summary>
+    bool RequiresTableReader(string label) => false;
+
+    /// <summary>Read through the target's placement helper, index and result in A.</summary>
+    void EmitPlacedTableByteRead(string label) =>
+        throw new RetroSharp.Core.InternalCompilerError("Missing reader for a table outside direct view.");
 
     /// <summary>
     /// Intercepts a call that passes text to a sink, emitting its children through <paramref name="emit"/> when an

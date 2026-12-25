@@ -63,7 +63,8 @@ public sealed class EvaluatedArgument : ExpressionSyntax
         this.source = source;
         Location = location;
         Word = new SdkWordExpression.Variable(location,
-            type == "i8" ? SdkWordByteExtension.Sign : SdkWordByteExtension.None);
+            type == "i8" ? SdkWordByteExtension.Sign : LocalStorageTypes.IsWordBackedType(type)
+                ? SdkWordByteExtension.None : SdkWordByteExtension.Zero);
     }
 
     public SdkStorageLocation Location { get; }

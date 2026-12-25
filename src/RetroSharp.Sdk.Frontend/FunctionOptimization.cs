@@ -27,7 +27,7 @@ internal sealed class FunctionOptimization
             for (var index = block.Start; index < block.End; ++index)
             {
                 var instruction = code[index];
-                if ((instruction.Effects & InstructionEffects.Call) != 0 ||
+                if (instruction.InvalidatesMemory ||
                     instruction is Instruction.TextSink or Instruction.EndText)
                 {
                     computed.Clear();
@@ -98,18 +98,18 @@ internal sealed class FunctionOptimization
                         break;
                     case Instruction.Primitive call:
                         result.Add(new Instruction.Primitive(call.Site, call.Value, call.Arguments.Select(
-                            argument => new Instruction.Operand(argument.Slot, Resolve(argument.Value))).ToArray(), call.References));
+                            argument => new Instruction.Operand(argument.Slot, Resolve(argument.Value))).ToArray(), call.References, call.Contract));
                         break;
                     case Instruction.LoadElement load:
                         result.Add(new Instruction.LoadElement(
-                            load.Source with { Index = Resolve(load.Source.Index) }, load.Value));
+                            load.Source.WithIndex(Resolve(load.Source.Index)), load.Value));
                         break;
                     case Instruction.StoreElement store:
                         result.Add(new Instruction.StoreElement(
-                            store.Destination with { Index = Resolve(store.Destination.Index) }, Resolve(store.Value), store.Target));
+                            store.Destination.WithIndex(Resolve(store.Destination.Index)), Resolve(store.Value), store.Target));
                         break;
                     case Instruction.TableRead table:
-                        result.Add(new Instruction.TableRead(table.Table, Resolve(table.Index), table.Value));
+                        result.Add(new Instruction.TableRead(table.Table, Resolve(table.Index), table.Value, table.Contract));
                         break;
                     case Instruction.Supply edge:
                         result.Add(new Instruction.Supply(Resolve(edge.Input), edge.Joined));
@@ -142,7 +142,7 @@ internal sealed class FunctionOptimization
             }
             live.UnionWith(instruction.Inputs);
         }
-        return result.Where((_, i) => !removed.Contains(i)).ToArray();
+        return AddressValues.Number(result.Where((_, i) => !removed.Contains(i)).ToArray());
     }
 
     // A runtime argument normally needs a snapshot. A single-use read
@@ -170,9 +170,20 @@ internal sealed class FunctionOptimization
                     }
                 }
             }
-            // Do not lengthen the last read in emission order. This is a cost
-            // choice only. The call reference below keeps the owner live even
-            // when the later read is on another path.
+            // The SDK already knows how to extend a byte in storage.
+            // Keep the conversion at its single word consumer, and only
+            // bypass a read under the same lifetime proof as other arguments.
+            if (op is Instruction.Convert { Value.Word: false, To.Word: true } cast &&
+                candidates.TryGetValue(cast.To, out var callIndex) && uses[cast.Value] == 1)
+            {
+                var primitive = (Instruction.Primitive)result[callIndex];
+                result[callIndex] = new Instruction.Primitive(primitive.Site, primitive.Value,
+                    primitive.Arguments.Select(a => a.Value == cast.To ? a with { Value = cast.Value } : a).ToArray(),
+                    primitive.References, primitive.Contract);
+                candidates[cast.Value] = callIndex;
+                removed.Add(i);
+                continue;
+            }
             if (op is Instruction.Read { Source.Address: null } read &&
                 !laterReads.Add(read.Source) && candidates.TryGetValue(read.Value, out var at))
             {
@@ -180,7 +191,7 @@ internal sealed class FunctionOptimization
                 var arguments = consumer.Arguments.Select(a =>
                     a.Value == read.Value ? a with { Storage = read.Source } : a).ToArray();
                 result[at] = new Instruction.Primitive(consumer.Site, consumer.Value, arguments,
-                    [.. consumer.References, read.Source]);
+                    [.. consumer.References, read.Source], consumer.Contract);
                 removed.Add(i);
             }
         }

@@ -16,7 +16,10 @@ internal sealed partial class FunctionLowering(
     Func<string, string> spell,
     Func<string, string?> tableLabel,
     Func<FunctionSyntax, IReadOnlyList<int>?> resourceOperands,
-    TargetIntrinsicCatalog intrinsics)
+    TargetIntrinsicCatalog intrinsics,
+    Func<SharedBody, Instruction.CallSummary> sharedEffects,
+    Func<string, Instruction.CallSummary> tableEffects,
+    Func<TargetIntrinsicOperation?, Instruction.CallSummary> primitiveEffects)
 {
     private OperandKind[] ClassifyOperands(FunctionSyntax function)
     {
@@ -280,7 +283,10 @@ internal sealed partial class FunctionLowering(
             arguments.Pop();
         }
         var site = supplied.SequenceEqual(ordered) ? call : call.WithParameters(ordered).From(call);
-        code.Add(new Instruction.Primitive(site, result, inputs, References(paths)));
+        var contract = runtime is null && paths.Count == 0
+            ? primitiveEffects(TargetIntrinsicResolver.Resolve(function, intrinsics).BuiltInOperation)
+            : Instruction.CallSummary.Unknown;
+        code.Add(new Instruction.Primitive(site, result, inputs, References(paths), contract));
     }
 
     // Evaluate arguments in source order. Defaults see the values already evaluated in
@@ -308,7 +314,15 @@ internal sealed partial class FunctionLowering(
 
         code.AddRange(stores);
         var references = References(body.Storage.Concat(functions.FreelyNamedRootsOf(call.Name)));
-        code.Add(new Instruction.Invoke(call, body, references));
+        // FunctionEffects walks defaults and transitive callees. Closed
+        // value-only bodies can touch their own slots, never an independent
+        // local of this caller. The target still checks placement and calls.
+        var fact = functions.Effects.Of(body.Function);
+        var contract = references.Count == 0 && body.Storage.Count == 0 && fact.Written.Count == 0 &&
+            fact.Forwarded.Count == 0 && !fact.Access.WritesAnything && !fact.Access.ReadsTarget &&
+            fact.Access.Reads.Count == 0 && fact.Access.Referenced.Count == 0
+                ? sharedEffects(body) : Instruction.CallSummary.Unknown;
+        code.Add(new Instruction.Invoke(call, body, references, contract));
     }
 
     private IReadOnlyList<ScalarLocation> References(IEnumerable<string> paths)
@@ -420,7 +434,7 @@ internal sealed partial class FunctionLowering(
                 var lookup = functions[call.Name];
                 var index = Value(call.Parameters.Single(), "u8");
                 var element = new ScalarValue(lookup.Type);
-                code.Add(new Instruction.TableRead(table, index, element));
+                code.Add(new Instruction.TableRead(table, index, element, tableEffects(table)));
                 return Convert(element, type);
             case FunctionCall call when functions.TryGetValue(call.Name, out var function):
                 if (function.IsExtern)

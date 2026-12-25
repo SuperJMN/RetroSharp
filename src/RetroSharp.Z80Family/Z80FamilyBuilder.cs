@@ -135,14 +135,10 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     {
         Dialect = dialect;
         Banking = banking;
-        ElementAddresses = new Z80FamilyElementAddresses();
         banking.Attach(this);
     }
 
     public Z80FamilyDialect Dialect { get; }
-
-    /// <summary>Which element address HL holds along the emitted code (#1166).</summary>
-    public Z80FamilyElementAddresses ElementAddresses { get; }
 
     public Z80FamilyBankingModel Banking { get; }
 
@@ -312,12 +308,10 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     public void Label(string name)
     {
         PlaceLabel(name);
-        ElementAddresses.OnLabel(name);
     }
 
     private void PlaceLabel(string name)
     {
-        AlignHlTo(name);
         owners.OnLabel(name);
         StartSegment();
 
@@ -368,12 +362,11 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     }
 
     /// <summary>Emits bytes the builder does not read: they may write HL and any memory.</summary>
-    public void Emit(params byte[] values) => Emit(values, Z80FamilyHlEffect.Unknown);
+    public void Emit(params byte[] values) => Emit(values, keepsA: false);
 
     public void Emit(Z80FamilyInstruction instruction) => Emit(instruction.Bytes);
 
-    // Emits bytes whose effect on HL and A the calling helper declares, for ElementAddresses and A tracking.
-    private void Emit(byte[] values, Z80FamilyHlEffect hl, bool keepsA = false)
+    private void Emit(byte[] values, bool keepsA)
     {
         if (values.Length == 0)
         {
@@ -382,7 +375,6 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
 
         ItemStarts.Add(Bytes.Count);
         Bytes.AddRange(values);
-        ElementAddresses.OnEmit(hl);
         if (!keepsA)
         {
             aRamAddress = null;
@@ -390,23 +382,9 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
         }
     }
 
-    // Emits one instruction of a helper that leaves H and L alone and clobbers A.
-    internal void EmitKeepingHl(params byte[] values) => Emit(values, Z80FamilyHlEffect.Keeps);
+    private void EmitKeepingA(params byte[] values) => Emit(values, keepsA: true);
 
-    private void EmitKeepingHl(Z80FamilyInstruction instruction) => Emit(instruction.Bytes, Z80FamilyHlEffect.Keeps);
-
-    // Emits one instruction of a helper that leaves H, L, A and RAM alone.
-    private void EmitKeepingHlAndA(params byte[] values) => Emit(values, Z80FamilyHlEffect.Keeps, keepsA: true);
-
-    private void EmitKeepingHlAndA(Z80FamilyInstruction instruction) => Emit(instruction.Bytes, Z80FamilyHlEffect.Keeps, keepsA: true);
-
-    // Emits one instruction of a helper that writes H or L, leaves no memory modified and clobbers A.
-    private void EmitWritingHl(params byte[] values) => Emit(values, Z80FamilyHlEffect.Writes);
-
-    private void EmitWritingHl(Z80FamilyInstruction instruction) => Emit(instruction.Bytes, Z80FamilyHlEffect.Writes);
-
-    // Emits one instruction of a helper that writes H or L, leaves A and RAM alone.
-    private void EmitWritingHlKeepingA(params byte[] values) => Emit(values, Z80FamilyHlEffect.Writes, keepsA: true);
+    private void EmitKeepingA(Z80FamilyInstruction instruction) => EmitKeepingA(instruction.Bytes);
 
     /// <summary>
     /// Multiplies A by a constant 1..255 with shifts and adds, from its highest bit down, keeping
@@ -424,7 +402,7 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
             return;
         }
 
-        EmitKeepingHl(0x4F); // LD C,A
+        Emit(0x4F); // LD C,A
         for (var bit = 6; bit >= 0; bit--)
         {
             if (factor >> (bit + 1) == 0)
@@ -432,10 +410,10 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
                 continue;
             }
 
-            EmitKeepingHl(0x87); // ADD A,A
+            Emit(0x87); // ADD A,A
             if (((factor >> bit) & 1) != 0)
             {
-                EmitKeepingHl(0x81); // ADD A,C
+                Emit(0x81); // ADD A,C
             }
         }
     }
@@ -473,13 +451,13 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
             return;
         }
 
-        EmitKeepingHl(0x3E, (byte)value);
+        Emit(0x3E, (byte)value);
         aConstant = (byte)value;
     }
 
     public void XorA()
     {
-        EmitKeepingHl(0xAF);
+        Emit(0xAF);
         aConstant = 0;
     }
 
@@ -498,18 +476,18 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     /// <summary>OR A: sets Z when A is zero and clears carry, one byte shorter than CP $00.</summary>
     public void OrAFromA()
     {
-        EmitKeepingHlAndA(0xB7);
+        EmitKeepingA(0xB7);
     }
 
     /// <summary>SBC A,A: A becomes $FF when carry is set and 0 otherwise.</summary>
     public void SbcAFromA()
     {
-        EmitKeepingHl(0x9F);
+        Emit(0x9F);
     }
 
     public void IncrementA()
     {
-        EmitKeepingHl(0x3C);
+        Emit(0x3C);
     }
 
     /// <summary>
@@ -530,12 +508,11 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     }
 
     // An ordered read must reach memory even if A still holds the last byte stored.
-    internal void ReadA(ushort address) => EmitKeepingHl(Dialect.LoadAAbsolute(address));
+    internal void ReadA(ushort address) => Emit(Dialect.LoadAAbsolute(address));
 
     public void StoreA(ushort address)
     {
-        EmitKeepingHlAndA(Dialect.StoreAAbsolute(address));
-        ElementAddresses.OnStore(address);
+        EmitKeepingA(Dialect.StoreAAbsolute(address));
         if (Dialect.ReadsBackStores(address))
         {
             aRamAddress = address;
@@ -545,29 +522,20 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     /// <summary>Stores A at a label's address, which the build resolves, an external one included.</summary>
     public void StoreA(string label)
     {
-        EmitKeepingHlAndA(Dialect.StoreAAbsolute(0));
+        EmitKeepingA(Dialect.StoreAAbsolute(0));
         aRamAddress = null;
         AbsoluteFixups.Add(new Z80FamilyAbsoluteFixup(Bytes.Count - 2, label, ChecksTargetBank: false));
-        if (TryLabelAddress(label, out var address))
-        {
-            ElementAddresses.OnStore(address);
-        }
-        else
-        {
-            // Placed later, so it could be anywhere, the index included.
-            ElementAddresses.OnUnknownStore();
-        }
     }
 
     public void StoreHighRamA(byte offset)
     {
-        Emit(Dialect.StoreAHighPage(offset).Bytes, Z80FamilyHlEffect.Unknown, keepsA: true);
+        Emit(Dialect.StoreAHighPage(offset).Bytes, keepsA: true);
         aRamAddress = null;
     }
 
     public void StoreHighRamCFromA()
     {
-        Emit(Dialect.StoreAHighPageC().Bytes, Z80FamilyHlEffect.Unknown, keepsA: true);
+        Emit(Dialect.StoreAHighPageC().Bytes, keepsA: true);
         aRamAddress = null;
     }
 
@@ -575,129 +543,123 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
 
     public void LoadAFromHlIncrement()
     {
-        EmitKeepingHl(Dialect.LoadAFromHlIncrement());
-        ElementAddresses.OnHlMoved(1);
+        Emit(Dialect.LoadAFromHlIncrement());
     }
 
     public void StoreAToHlIncrement()
     {
-        EmitKeepingHlAndA(Dialect.StoreAToHlIncrement());
+        EmitKeepingA(Dialect.StoreAToHlIncrement());
         aRamAddress = null;
-        ElementAddresses.OnStoreThroughHl();
-        ElementAddresses.OnHlMoved(1);
     }
 
     public void LoadAFromHlDecrement()
     {
-        EmitKeepingHl(Dialect.LoadAFromHlDecrement());
-        ElementAddresses.OnHlMoved(-1);
+        Emit(Dialect.LoadAFromHlDecrement());
     }
 
     public void StoreAToHlDecrement()
     {
-        EmitKeepingHlAndA(Dialect.StoreAToHlDecrement());
+        EmitKeepingA(Dialect.StoreAToHlDecrement());
         aRamAddress = null;
-        ElementAddresses.OnStoreThroughHl();
-        ElementAddresses.OnHlMoved(-1);
     }
 
     public void ComplementA()
     {
-        EmitKeepingHl(0x2F);
+        Emit(0x2F);
     }
 
     public void AndImmediate(int value)
     {
-        EmitKeepingHl(0xE6, (byte)value);
+        Emit(0xE6, (byte)value);
     }
 
     public void OrImmediate(int value)
     {
-        EmitKeepingHl(0xF6, (byte)value);
+        Emit(0xF6, (byte)value);
     }
 
     public void XorImmediate(int value)
     {
-        EmitKeepingHl(0xEE, (byte)value);
+        Emit(0xEE, (byte)value);
     }
 
     public void SwapA() => Emit(Dialect.SwapA());
 
     public void ShiftRightLogicalA()
     {
-        EmitKeepingHl(0xCB, 0x3F);
+        Emit(0xCB, 0x3F);
     }
 
     public void LoadBFromA()
     {
-        EmitKeepingHlAndA(0x47);
+        EmitKeepingA(0x47);
     }
 
     public void LoadDFromA()
     {
-        EmitKeepingHlAndA(0x57);
+        EmitKeepingA(0x57);
     }
 
     public void LoadCFromA()
     {
-        EmitKeepingHlAndA(0x4F);
+        EmitKeepingA(0x4F);
     }
 
     public void LoadAFromB()
     {
-        EmitKeepingHl(0x78);
+        Emit(0x78);
     }
 
     public void PushAf()
     {
-        EmitKeepingHlAndA(0xF5);
+        EmitKeepingA(0xF5);
     }
 
     public void PopAf()
     {
-        EmitKeepingHl(0xF1);
+        Emit(0xF1);
     }
 
     public void PushHl()
     {
-        EmitKeepingHlAndA(0xE5);
+        EmitKeepingA(0xE5);
     }
 
     public void PopHl()
     {
-        EmitWritingHlKeepingA(0xE1);
+        EmitKeepingA(0xE1);
     }
 
     public void PushDe()
     {
-        EmitKeepingHlAndA(0xD5);
+        EmitKeepingA(0xD5);
     }
 
     public void PopDe()
     {
-        EmitKeepingHlAndA(0xD1);
+        EmitKeepingA(0xD1);
     }
 
     public void PushBc()
     {
-        EmitKeepingHlAndA(0xC5);
+        EmitKeepingA(0xC5);
     }
 
     public void PopBc()
     {
-        EmitKeepingHlAndA(0xC1);
+        EmitKeepingA(0xC1);
     }
 
     /// <summary>LD B,D; LD C,E.</summary>
     public void LoadBcFromDe()
     {
-        EmitKeepingHlAndA(0x42, 0x4B);
+        EmitKeepingA(0x42, 0x4B);
     }
 
     /// <summary>LD D,H; LD E,L.</summary>
     public void LoadDeFromHl()
     {
-        EmitKeepingHlAndA(0x54, 0x5D);
+        EmitKeepingA(0x54, 0x5D);
     }
 
     public void LoadHlFromSpOffset(int offset)
@@ -707,175 +669,171 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
             throw new ArgumentOutOfRangeException(nameof(offset));
         }
 
-        EmitWritingHl(Dialect.LoadHlFromSpOffset((sbyte)offset));
+        Emit(Dialect.LoadHlFromSpOffset((sbyte)offset));
     }
 
     /// <summary>HL = (address), low byte first. Clobbers A.</summary>
-    public void LoadHlAbsolute(ushort address) => EmitWritingHl(Dialect.LoadHlAbsolute(address));
+    public void LoadHlAbsolute(ushort address) => Emit(Dialect.LoadHlAbsolute(address));
 
     /// <summary>(address) = HL, low byte first. Clobbers A.</summary>
     public void StoreHlAbsolute(ushort address)
     {
-        EmitKeepingHl(Dialect.StoreHlAbsolute(address));
-        ElementAddresses.OnStore(address);
-        ElementAddresses.OnStore(unchecked((ushort)(address + 1)));
+        Emit(Dialect.StoreHlAbsolute(address));
     }
 
     /// <summary>DE = (address), low byte first. Keeps HL; may clobber A.</summary>
-    public void LoadDeAbsolute(ushort address) => EmitKeepingHl(Dialect.LoadDeAbsolute(address));
+    public void LoadDeAbsolute(ushort address) => Emit(Dialect.LoadDeAbsolute(address));
 
     /// <summary>(address) = DE, low byte first. Keeps HL; may clobber A.</summary>
     public void StoreDeAbsolute(ushort address)
     {
-        EmitKeepingHl(Dialect.StoreDeAbsolute(address));
-        ElementAddresses.OnStore(address);
-        ElementAddresses.OnStore(unchecked((ushort)(address + 1)));
+        Emit(Dialect.StoreDeAbsolute(address));
     }
 
     /// <summary>BC = (address), low byte first. Keeps HL and DE; may clobber A.</summary>
-    public void LoadBcAbsolute(ushort address) => EmitKeepingHl(Dialect.LoadBcAbsolute(address));
+    public void LoadBcAbsolute(ushort address) => Emit(Dialect.LoadBcAbsolute(address));
 
     /// <summary>HL = HL - DE. Keeps DE; may clobber A and flags.</summary>
-    public void SubtractDeFromHl() => EmitWritingHl(Dialect.SubtractDeFromHl());
+    public void SubtractDeFromHl() => Emit(Dialect.SubtractDeFromHl());
 
     public void LoadAFromC()
     {
-        EmitKeepingHl(0x79);
+        Emit(0x79);
     }
 
     public void LoadAFromD()
     {
-        EmitKeepingHl(0x7A);
+        Emit(0x7A);
     }
 
     public void LoadAFromE()
     {
-        EmitKeepingHl(0x7B);
+        Emit(0x7B);
     }
 
     public void LoadAFromH()
     {
-        EmitKeepingHl(0x7C);
+        Emit(0x7C);
     }
 
     public void LoadAFromL()
     {
-        EmitKeepingHl(0x7D);
+        Emit(0x7D);
     }
 
     public void AddAFromB()
     {
-        EmitKeepingHl(0x80);
+        Emit(0x80);
     }
 
     public void AdcAFromB()
     {
-        EmitKeepingHl(0x88);
+        Emit(0x88);
     }
 
     public void AddAFromE()
     {
-        EmitKeepingHl(0x83);
+        Emit(0x83);
     }
 
     public void AdcAFromD()
     {
-        EmitKeepingHl(0x8A);
+        Emit(0x8A);
     }
 
     public void SubtractE()
     {
-        EmitKeepingHl(0x93);
+        Emit(0x93);
     }
 
     public void SbcD()
     {
-        EmitKeepingHl(0x9A);
+        Emit(0x9A);
     }
 
     public void AddAFromC()
     {
-        EmitKeepingHl(0x81);
+        Emit(0x81);
     }
 
     public void AddAFromA()
     {
-        EmitKeepingHl(0x87);
+        Emit(0x87);
     }
 
     public void AddAFromHl()
     {
-        EmitKeepingHl(0x86);
+        Emit(0x86);
     }
 
     public void AdcAFromHl()
     {
-        EmitKeepingHl(0x8E);
+        Emit(0x8E);
     }
 
     public void AndAFromHl()
     {
-        EmitKeepingHl(0xA6);
+        Emit(0xA6);
     }
 
     public void OrAFromHl()
     {
-        EmitKeepingHl(0xB6);
+        Emit(0xB6);
     }
 
     public void XorAFromHl()
     {
-        EmitKeepingHl(0xAE);
+        Emit(0xAE);
     }
 
     public void OrAFromB()
     {
-        EmitKeepingHl(0xB0);
+        Emit(0xB0);
     }
 
     public void AndAFromB()
     {
-        EmitKeepingHl(0xA0);
+        Emit(0xA0);
     }
 
     public void AndAFromC()
     {
-        EmitKeepingHl(0xA1);
+        Emit(0xA1);
     }
 
     public void OrAFromC()
     {
-        EmitKeepingHl(0xB1);
+        Emit(0xB1);
     }
 
     public void XorAFromB()
     {
-        EmitKeepingHl(0xA8);
+        Emit(0xA8);
     }
 
     public void XorAFromC()
     {
-        EmitKeepingHl(0xA9);
+        Emit(0xA9);
     }
 
     public void LoadLFromA()
     {
-        EmitWritingHlKeepingA(0x6F);
+        EmitKeepingA(0x6F);
     }
 
     public void LoadHFromA()
     {
-        EmitWritingHlKeepingA(0x67);
+        EmitKeepingA(0x67);
     }
 
     public void LoadLFromE()
     {
-        EmitWritingHlKeepingA(0x6B);
+        EmitKeepingA(0x6B);
     }
 
     public void LoadHImmediate(int value)
     {
-        EmitWritingHlKeepingA(0x26, (byte)value);
+        EmitKeepingA(0x26, (byte)value);
     }
 
     public void StoreHlA() => StoreAtHl(0x77);
@@ -884,168 +842,163 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
 
     private void StoreAtHl(byte opcode)
     {
-        EmitKeepingHlAndA(opcode);
+        EmitKeepingA(opcode);
         aRamAddress = null;
-        ElementAddresses.OnStoreThroughHl();
     }
 
     /// <summary>INC (HL). Keeps HL and A; updates RAM at (HL) and flags.</summary>
     public void IncrementAtHl()
     {
-        EmitKeepingHlAndA(0x34);
+        EmitKeepingA(0x34);
         aRamAddress = null;
-        ElementAddresses.OnStoreThroughHl();
     }
 
     /// <summary>DEC (HL). Keeps HL and A; updates RAM at (HL) and flags.</summary>
     public void DecrementAtHl()
     {
-        EmitKeepingHlAndA(0x35);
+        EmitKeepingA(0x35);
         aRamAddress = null;
-        ElementAddresses.OnStoreThroughHl();
     }
 
     public void AddAImmediate(int value)
     {
-        EmitKeepingHl(0xC6, (byte)value);
+        Emit(0xC6, (byte)value);
     }
 
     public void AdcAImmediate(int value)
     {
-        EmitKeepingHl(0xCE, (byte)value);
+        Emit(0xCE, (byte)value);
     }
 
     public void DecrementA()
     {
-        EmitKeepingHl(0x3D);
+        Emit(0x3D);
     }
 
     public void SubtractAImmediate(int value)
     {
-        EmitKeepingHl(0xD6, (byte)value);
+        Emit(0xD6, (byte)value);
     }
 
     public void SbcAImmediate(int value)
     {
-        EmitKeepingHl(0xDE, (byte)value);
+        Emit(0xDE, (byte)value);
     }
 
     public void SubtractAFromC()
     {
-        EmitKeepingHl(0x91);
+        Emit(0x91);
     }
 
     public void SubtractB()
     {
-        EmitKeepingHl(0x90);
+        Emit(0x90);
     }
 
     public void SbcB()
     {
-        EmitKeepingHl(0x98);
+        Emit(0x98);
     }
 
     public void CompareImmediate(int value)
     {
-        EmitKeepingHlAndA(0xFE, (byte)value);
+        EmitKeepingA(0xFE, (byte)value);
     }
 
     public void CompareB()
     {
-        EmitKeepingHlAndA(0xB8);
+        EmitKeepingA(0xB8);
     }
 
     public void LoadHl(ushort value)
     {
-        EmitWritingHlKeepingA(0x21, (byte)(value & 0xFF), (byte)(value >> 8));
+        EmitKeepingA(0x21, (byte)(value & 0xFF), (byte)(value >> 8));
     }
 
     public void IncrementHl()
     {
-        EmitKeepingHlAndA(0x23);
-        ElementAddresses.OnHlMoved(1);
+        EmitKeepingA(0x23);
     }
 
     public void DecrementHl()
     {
-        EmitKeepingHlAndA(0x2B);
-        ElementAddresses.OnHlMoved(-1);
+        EmitKeepingA(0x2B);
     }
 
-    public void IncrementDe() => EmitKeepingHlAndA(0x13);
+    public void IncrementDe() => EmitKeepingA(0x13);
 
-    public void DecrementDe() => EmitKeepingHlAndA(0x1B);
+    public void DecrementDe() => EmitKeepingA(0x1B);
 
     public void LoadHl(string label)
     {
-        EmitWritingHlKeepingA(0x21, 0x00, 0x00);
+        EmitKeepingA(0x21, 0x00, 0x00);
         AbsoluteFixups.Add(new Z80FamilyAbsoluteFixup(Bytes.Count - 2, label, ChecksTargetBank: false));
     }
 
     public void LoadDImmediate(int value)
     {
-        EmitKeepingHlAndA(0x16, (byte)value);
+        EmitKeepingA(0x16, (byte)value);
     }
 
     public void LoadEImmediate(int value)
     {
-        EmitKeepingHlAndA(0x1E, (byte)value);
+        EmitKeepingA(0x1E, (byte)value);
     }
 
     public void LoadEFromA()
     {
-        EmitKeepingHlAndA(0x5F);
+        EmitKeepingA(0x5F);
     }
 
     public void AddHlDe()
     {
-        EmitWritingHlKeepingA(0x19);
+        EmitKeepingA(0x19);
     }
 
     public void AddHlBc()
     {
-        EmitWritingHlKeepingA(0x09);
+        EmitKeepingA(0x09);
     }
 
     public void LoadAFromHl()
     {
-        EmitKeepingHl(0x7E);
+        Emit(0x7E);
     }
 
     // Load the little-endian word at HL before replacing the address.
     internal void LoadHlFromMemoryAtHl()
     {
         LoadAFromHlIncrement();
-        EmitWritingHlKeepingA(0x66); // LD H,(HL)
+        EmitKeepingA(0x66); // LD H,(HL)
         LoadLFromA();
     }
 
     /// <summary>LD E,(HL).</summary>
     public void LoadEFromHl()
     {
-        EmitKeepingHlAndA(0x5E);
+        EmitKeepingA(0x5E);
     }
 
     /// <summary>LD D,(HL).</summary>
     public void LoadDFromHl()
     {
-        EmitKeepingHlAndA(0x56);
+        EmitKeepingA(0x56);
     }
 
     public void LoadDe(string label)
     {
-        EmitKeepingHlAndA(0x11, 0x00, 0x00);
+        EmitKeepingA(0x11, 0x00, 0x00);
         AbsoluteFixups.Add(new Z80FamilyAbsoluteFixup(Bytes.Count - 2, label, ChecksTargetBank: false));
     }
 
     public void LoadDe(ushort value)
     {
-        EmitKeepingHlAndA(0x11, (byte)(value & 0xFF), (byte)(value >> 8));
+        EmitKeepingA(0x11, (byte)(value & 0xFF), (byte)(value >> 8));
     }
 
     public void LoadBc(ushort value)
     {
-        EmitKeepingHlAndA(0x01, (byte)(value & 0xFF), (byte)(value >> 8));
+        EmitKeepingA(0x01, (byte)(value & 0xFF), (byte)(value >> 8));
     }
 
     public void JumpRelative(byte opcode, string label)
@@ -1066,15 +1019,13 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     // Emits a relative jump whose displacement is its last byte, fixed up once the label is placed.
     private void EmitRelativeJump(byte jumpKind, string label, params byte[] bytes)
     {
-        AlignHlTo(label);
-        ElementAddresses.OnJump(jumpKind, label);
         if (jumpKind == 0x18)
         {
-            EmitKeepingHl(bytes);
+            Emit(bytes);
         }
         else
         {
-            EmitKeepingHlAndA(bytes);
+            EmitKeepingA(bytes);
         }
 
         RelativeFixups.Add(new Z80FamilyRelativeFixup(Bytes.Count - 1, label, EmitCount - 1, Unit));
@@ -1087,7 +1038,10 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
 
     public void JumpAbsolute(byte opcode, string label)
     {
-        PrepareAbsoluteJump(opcode, label);
+        if (IsCall(opcode))
+        {
+            Enter(label);
+        }
         Banking.EmitJump(opcode, label);
     }
 
@@ -1097,15 +1051,14 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     /// </summary>
     public void JumpAbsoluteIntoSelectedBank(byte opcode, string label)
     {
-        PrepareAbsoluteJump(opcode, label);
         Enter(label);
-        if (Z80FamilyElementAddresses.IsCall(opcode) || opcode == 0xC3)
+        if (IsCall(opcode) || opcode == 0xC3)
         {
-            EmitKeepingHl(opcode, 0x00, 0x00);
+            Emit(opcode, 0x00, 0x00);
         }
         else
         {
-            EmitKeepingHlAndA(opcode, 0x00, 0x00);
+            EmitKeepingA(opcode, 0x00, 0x00);
         }
 
         AbsoluteFixups.Add(new Z80FamilyAbsoluteFixup(Bytes.Count - 2, label, ChecksTargetBank: false));
@@ -1152,7 +1105,6 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     {
         Enter(helper);
         Enter(label);
-        ElementAddresses.OnJump(0xCD, label);
         Emit(0xCD, 0x00, 0x00, 0x00, 0x00, 0x00);
         AbsoluteFixups.Add(new Z80FamilyAbsoluteFixup(Bytes.Count - 5, helper, ChecksTargetBank: false));
         AbsoluteFixups.Add(new Z80FamilyAbsoluteFixup(Bytes.Count - 3, label, ChecksTargetBank: false));
@@ -1162,37 +1114,7 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     /// <summary>Where each pending low or high byte of a label's address goes, and the label.</summary>
     internal IEnumerable<(int Offset, string Label)> LabelByteFixups => labelByteFixups.Select(fixup => (fixup.Offset, fixup.Label));
 
-    private void PrepareAbsoluteJump(byte opcode, string label)
-    {
-        if (!Z80FamilyElementAddresses.IsCall(opcode))
-        {
-            AlignHlTo(label);
-        }
-        else
-        {
-            Enter(label);
-        }
-
-        ElementAddresses.OnJump(opcode, label);
-    }
-
-    // Moves HL, before a jump or a fall into a forward label, to the field of the same element an
-    // earlier jump to it left there, so the element address survives where the paths meet (#1284).
-    private void AlignHlTo(string label)
-    {
-        var distance = ElementAddresses.AlignmentTo(label);
-        for (var step = 0; step < Math.Abs(distance); step++)
-        {
-            if (distance > 0)
-            {
-                IncrementHl();
-            }
-            else
-            {
-                DecrementHl();
-            }
-        }
-    }
+    private static bool IsCall(byte opcode) => opcode is 0xCD or 0xC4 or 0xCC or 0xD4 or 0xDC or 0xE4 or 0xEC or 0xF4 or 0xFC;
 
     /// <summary>
     /// Emits a JP or JP cc. Placement uses JR or JR cc wherever both CPUs support it and it reaches before dead jumps are
@@ -1202,13 +1124,13 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     /// </summary>
     internal void EmitAbsoluteJump(byte opcode, string label, bool canUseFarJump)
     {
-        if (Z80FamilyElementAddresses.IsCall(opcode) || opcode == 0xC3)
+        if (IsCall(opcode) || opcode == 0xC3)
         {
-            EmitKeepingHl(opcode, 0x00, 0x00);
+            Emit(opcode, 0x00, 0x00);
         }
         else
         {
-            EmitKeepingHlAndA(opcode, 0x00, 0x00);
+            EmitKeepingA(opcode, 0x00, 0x00);
         }
 
         if (RelativeJumpOpcode(opcode) is not null)

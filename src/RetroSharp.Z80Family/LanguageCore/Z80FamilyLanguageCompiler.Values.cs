@@ -12,24 +12,86 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     internal void EmitMain(BlockSyntax block) => CompileValues(block);
 
-    private void CompileValues(BlockSyntax block)
+    // Bits use the selector's lane numbers. A, B and flags are scratch.
+    private const int De = 12, Hl = 48;
+    private readonly Dictionary<SharedBody, (IReadOnlyList<Instruction> Code, Instruction.CallSummary Summary)> bodies = [];
+
+    private IReadOnlyList<Instruction> LowerValues(BlockSyntax block)
     {
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
             storageAccess, storageRecorder.Spell,
             name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.ResourceOperands,
-            program.TargetIntrinsics);
-        var code = lowering.Lower(block);
+            program.TargetIntrinsics, SharedEffects,
+            table => targetLowering.RequiresTableReader(table) ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(De | Hl),
+            operation => operation == TargetIntrinsicOperation.ReadCellWriteRoom
+                ? Instruction.CallSummary.Reader(0) : Instruction.CallSummary.Unknown);
+        return lowering.Lower(block);
+    }
 
-        builder.ElementAddresses.Forget();
+    private Instruction.CallSummary SharedEffects(SharedBody body)
+    {
+        if (builder.Banking.MaySwitchOnCall)
+        {
+            return Instruction.CallSummary.Unknown;
+        }
+        if (bodies.TryGetValue(body, out var cached))
+        {
+            return cached.Summary;
+        }
+
+        // Slots of a closed body are already bound. Plan its actual lanes
+        // bottom up, leaving RAM allocation in caller-before-callee order.
+        var code = LowerValues(body.Expand(storageRecorder.Spell));
+        var plan = PlanRegisters(code, new ValueCosts(code), SelectUpdates(code), out _, out _);
+        int mask = 0;
+        foreach (var op in code)
+        {
+            if (op.InvalidatesMemory || op is Instruction.TextSink or Instruction.EndText)
+            {
+                bodies.Add(body, (code, Instruction.CallSummary.Unknown));
+                return Instruction.CallSummary.Unknown;
+            }
+            mask |= op.Clobbers;
+            if (op is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary)
+            {
+                mask |= De | Hl;
+            }
+            if (op is Instruction.Arithmetic)
+            {
+                mask = -1;
+            }
+            if (op.Result is { } result && plan.TryGetValue(result, out var home) && home.Low < 6)
+            {
+                mask |= result.Word ? 3 << (home.Low - 1) : 1 << home.Low;
+            }
+        }
+        var summary = Instruction.CallSummary.Reader(mask);
+        bodies.Add(body, (code, summary));
+        return summary;
+    }
+
+    private void CompileValues(BlockSyntax block) => CompileValues(LowerValues(block));
+
+    private void CompileValues(IReadOnlyList<Instruction> code)
+    {
         var blocks = FunctionBlock.Partition(code);
         var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
-        var homes = AllocateValues(code, out var preserveDe);
+        var costs = new ValueCosts(code);
+        var updates = SelectUpdates(code);
+        var homes = AllocateValues(code, costs, updates, out var preserveDe);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
-        var offsets = ElementOffsets.Plan(code, blocks, slot => EmitAddress(storage.OffsetSlot($"$offset{slot}")));
         var resident = new ScalarValue?[6];
+        var held = HeldAddresses(code, blocks, homes);
+        var reused = held.Keys.ToHashSet();
+        foreach (var (start, end) in updates)
+        {
+            reused.Add(start + 2);
+            reused.Add(end);
+        }
+        var offsets = AddressValues.Allocate(code, costs, 3, 1, slot => EmitAddress(storage.OffsetSlot($"$offset{slot}")),
+            reused, out var redundant);
         var position = 0;
         EmitRegion();
-        builder.ElementAddresses.Forget();
 
         void EmitRegion()
         {
@@ -40,10 +102,20 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 var instruction = code[index];
                 // Only trust the value of an expired register if nothing in
                 // the intervening code could have overwritten either lane.
-                if (instruction is Instruction.Arithmetic or Instruction.Call or Instruction.TableRead
+                if (instruction is Instruction.Start or Instruction.Arithmetic
                     or Instruction.TextSink or Instruction.EndText or Instruction.Declare or Instruction.Supply)
                 {
                     Array.Clear(resident);
+                }
+                if (instruction.Clobbers != 0)
+                {
+                    for (int lane = 0; lane < resident.Length; ++lane)
+                    {
+                        if ((instruction.Clobbers & (1 << lane)) != 0)
+                        {
+                            resident[lane] = null;
+                        }
+                    }
                 }
                 if (instruction is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary)
                 {
@@ -91,7 +163,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         break;
                     case Instruction.TableRead lookup:
                         Load(lookup.Index, false);
-                        ReadTableByte(lookup.Table);
+                        ReadTableByte(lookup);
                         Save(lookup.Value, false);
                         break;
                     case Instruction.Supply edge:
@@ -116,6 +188,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     case Instruction.Branch branch:
                         Branch(branch, labels[branch.Target], index > 0 ? code[index - 1] : null);
                         break;
+                    case Instruction.LoadElement load when TryUpdate(load, index):
+                        continue;
                     case Instruction.LoadElement load:
                         ElementAddress(load.Source, preserveDe.Contains(index));
                         if (load.Value.Word && homes[load.Value] is { Low: 3, Address: null })
@@ -163,7 +237,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         }
                         builder.StoreHlA();
                         break;
-                    case Instruction.Read read when offsets.TryGetValue(read.Value, out var offset) && offset.InitializeAt is null:
+                    case Instruction.Read read when redundant.Contains(read.Value):
+                        break;
+                    case Instruction.Read read when homes[read.Value] == Home.Reload:
+                        homes[read.Value] = new Home(0, storage.Address(read.Source));
                         break;
                     case Instruction.Read { Available: { } sourceValue } read when Available(sourceValue):
                         if (homes[sourceValue] != homes[read.Value])
@@ -290,7 +367,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         throw new InternalCompilerError($"Missing Z80-family instruction selection for {instruction}.");
                 }
                 if (instruction.Result is { } result && homes[result] is { Low: < 6, Address: null } home &&
-                    (!offsets.TryGetValue(result, out var saved) || saved.InitializeAt.HasValue))
+                    !redundant.Contains(result))
                 {
                     resident[home.Low] = result;
                     if (result.Word)
@@ -362,25 +439,114 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
+        bool TryUpdate(Instruction.LoadElement left, int i)
+        {
+            if (!updates.TryGetValue(i, out var end))
+            {
+                return false;
+            }
+            RequireMutableAssignmentTarget(((Instruction.StoreElement)code[end]).Target);
+            bool saveDe = preserveDe.Contains(i);
+            if (saveDe && left.Value.Word)
+            {
+                PushTemporaryDe();
+            }
+            ElementAddress(left.Source, saveDe && !left.Value.Word);
+            if (left.Value.Word)
+            {
+                AddAtHl(left, (Instruction.LoadElement)code[i + 2]);
+                if (saveDe)
+                {
+                    PopTemporaryDe();
+                }
+            }
+            else if (code[i + 1] is Instruction.Binary { Operator: "+" })
+            {
+                builder.IncrementAtHl();
+            }
+            else
+            {
+                builder.DecrementAtHl();
+            }
+            storage.Finish(i);
+            while (position <= end)
+            {
+                storage.Enter(position);
+                storage.Finish(position++);
+            }
+            return true;
+        }
+
+        void AddAtHl(Instruction.LoadElement left, Instruction.LoadElement right)
+        {
+            PushTemporaryHl();
+            var distance = EmitAddress(storage.Address(right.Source.First)) - EmitAddress(storage.Address(left.Source.First));
+            builder.LoadDe(unchecked((ushort)distance));
+            builder.AddHlDe();
+            builder.LoadAFromHl();
+            builder.LoadEFromA();
+            if (right.Value.Signed)
+            {
+                builder.AddAFromA();
+                builder.SbcAFromA();
+                builder.LoadDFromA();
+            }
+            else
+            {
+                builder.LoadDImmediate(0);
+            }
+            PopTemporaryHl();
+            builder.LoadAFromE();
+            builder.AddAFromHl();
+            builder.StoreAToHlIncrement();
+            builder.LoadAFromD();
+            builder.AdcAFromHl();
+            builder.StoreHlA();
+        }
+
         void ElementAddress(Instruction.Element element, bool saveDe)
         {
-            var stride = element.Stride;
+            var stride = element.Offset.Stride;
             var field = EmitAddress(storage.Address(element.First));
-            Z80FamilyElementAddress? address = null;
-            if (offsets.TryGetValue(element.Index, out var saved))
+            if (held.TryGetValue(position - 1, out var previous))
             {
-                // The offset slot already holds index * stride. The first
-                // access must initialize it even if HL still names this field.
-                address = new Z80FamilyElementAddress(saved.Address, field, 1);
+                var delta = field - EmitAddress(storage.Address(previous.Address.First)) - previous.Lane;
+                if (Math.Abs(delta) <= 3)
+                {
+                    for (int step = 0; step < Math.Abs(delta); ++step)
+                    {
+                        if (delta > 0)
+                        {
+                            builder.IncrementHl();
+                        }
+                        else
+                        {
+                            builder.DecrementHl();
+                        }
+                    }
+                }
+                else
+                {
+                    if (saveDe)
+                    {
+                        PushTemporaryDe();
+                    }
+                    builder.LoadDe(unchecked((ushort)delta));
+                    builder.AddHlDe();
+                    if (saveDe)
+                    {
+                        PopTemporaryDe();
+                    }
+                }
+                return;
+            }
+            if (offsets.TryGetValue(element.Offset, out var saved))
+            {
                 if (saved.InitializeAt == position - 1)
                 {
                     Load(element.Index, false);
                     EmitMultiplyA(stride);
                     builder.StoreA(saved.Address);
-                }
-                else if (TryMoveHeldElementAddress(address, saveDe))
-                {
-                    return;
                 }
                 else
                 {
@@ -392,12 +558,12 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 Load(element.Index, false);
             }
+            saveDe &= stride == 2;
             if (saveDe)
             {
                 PushTemporaryDe();
             }
-            EmitElementAddressFromAToHl(field, stride);
-            HoldElementAddress(address);
+            EmitElementAddressFromAToHl(field, stride, element.Offset.MaximumIndex * element.Offset.Stride);
             if (saveDe)
             {
                 PopTemporaryDe();
@@ -504,7 +670,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
             else if (home != Home.Accumulator)
             {
-                builder.EmitKeepingHl((byte)(0x78 + home.Register(high))); // LD A,r
+                builder.Emit((byte)(0x78 + home.Register(high))); // LD A,r
             }
         }
 
@@ -519,14 +685,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 var register = home.Register(high);
                 var move = (byte)(0x47 + 8 * register); // LD r,A
-                if (register < 4)
-                {
-                    builder.EmitKeepingHl(move);
-                }
-                else
-                {
-                    builder.Emit(move);
-                }
+                builder.Emit(move);
             }
         }
 
@@ -582,7 +741,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 if (!bias && homes[right] is { Address: null } register)
                 {
                     Load(left, high);
-                    builder.EmitKeepingHl((byte)(0xB8 + register.Register(high))); // CP r
+                    builder.Emit((byte)(0xB8 + register.Register(high))); // CP r
                     return;
                 }
                 Load(right, high);
@@ -696,12 +855,28 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
                 else
                 {
-                    builder.EmitKeepingHl((byte)(opcode + 0x46), part);
+                    builder.Emit((byte)(opcode + 0x46), part);
                 }
             }
             else
             {
                 var right = homes[binary.Right];
+                if (right == Home.Accumulator)
+                {
+                    var other = homes[binary.Left];
+                    if (other.Address.HasValue)
+                    {
+                        builder.LoadBFromA();
+                        Load(binary.Left, false);
+                        builder.Emit((byte)opcode);
+                    }
+                    else
+                    {
+                        builder.Emit((byte)(opcode + other.Low));
+                    }
+                    Save(binary.To, false);
+                    return;
+                }
                 var register = right.Register(high);
                 if (right.Address is not null)
                 {
@@ -710,27 +885,133 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     register = 0;
                 }
                 Load(binary.Left, high);
-                builder.EmitKeepingHl((byte)(opcode + register));
+                builder.Emit((byte)(opcode + register));
             }
             Save(binary.To, high);
         }
     }
 
-    // Register codes of C, DE and HL are identical on both dialects. No register
-    // survives a shared call. Its callee must also avoid every live spill in its caller.
+    private readonly record struct Pointer(Instruction.ElementAddress Address, int Lane);
+
+    // Decide address reuse on IR before allocating any offset slots.
+    // The logical field is resolved only after its declaration is bound.
+    private static Dictionary<int, Pointer> HeldAddresses(IReadOnlyList<Instruction> code,
+        IReadOnlyList<FunctionBlock> blocks, Dictionary<ScalarValue, Home>? homes)
+    {
+        var held = new Dictionary<int, Pointer>();
+        var exits = new Dictionary<FunctionBlock, Pointer?>();
+        var scopes = new Stack<bool>();
+        foreach (var block in blocks)
+        {
+            var pointer = block.Predecessors.Count == 0 ? null : exits.GetValueOrDefault(block.Predecessors[0]);
+            if (pointer.HasValue && block.Predecessors.Any(p => exits.GetValueOrDefault(p) != pointer))
+            {
+                pointer = null;
+            }
+            for (int i = block.Start; i < block.End; i++)
+            {
+                var op = code[i];
+                bool hook = op is Instruction.OpenScope { Loop: not null } or Instruction.Enter { Statement: true };
+                if (op is Instruction.Enter or Instruction.OpenScope or Instruction.EnterBranch)
+                {
+                    scopes.Push(hook);
+                }
+                if (op is Instruction.Leave)
+                {
+                    hook = scopes.Pop();
+                }
+                if (hook || (op.Clobbers & Hl) != 0 ||
+                    op is Instruction.Arithmetic or Instruction.TextSink or Instruction.EndText or Instruction.Supply)
+                {
+                    pointer = null;
+                }
+                var address = op switch
+                {
+                    Instruction.LoadElement load => new Pointer(load.Source.Address, load.Value.Word ? 1 : 0),
+                    Instruction.StoreElement store => new Pointer(store.Destination.Address, store.Value.Word ? 1 : 0),
+                    _ => (Pointer?)null
+                };
+                if (address is { } next)
+                {
+                    if (pointer is { } previous && previous.Address.Offset == next.Address.Offset)
+                    {
+                        held.Add(i, previous);
+                    }
+                    pointer = next;
+                }
+                if (homes is not null && op.Result is { } value && homes.GetValueOrDefault(value) is { Low: 4 or 5, Address: null })
+                {
+                    pointer = null;
+                }
+            }
+            exits.Add(block, pointer);
+        }
+        return held;
+    }
+
+    // Register codes of C, DE and HL are identical on both dialects.
     private readonly record struct Home(int Low, int? Address = null, int? ArgumentSlot = null)
     {
+        public static Home Reload => new(8);
         public static Home Accumulator => new(7);
         public int Register(bool high) => high ? Low - 1 : Low;
     }
 
-    private Dictionary<ScalarValue, Home> AllocateValues(IReadOnlyList<Instruction> code,
-        out HashSet<int> preserveDe)
+    // Decide which updates consume their intermediates in memory before
+    // pricing intervals. Neither those values nor a second copy of the
+    // original index needs a register or a spill slot.
+    private static Dictionary<int, int> SelectUpdates(IReadOnlyList<Instruction> code)
+    {
+        var uses = code.SelectMany(op => op.Inputs).CountBy(v => v).ToDictionary();
+        var updates = new Dictionary<int, int>();
+        for (int i = 0; i < code.Count; i++)
+        {
+            if (code[i] is Instruction.LoadElement left && CanUpdate(left, i))
+            {
+                updates.Add(i, i + (left.Value.Word ? 5 : 2));
+            }
+        }
+        return updates;
+
+        bool CanUpdate(Instruction.LoadElement left, int i)
+        {
+            if (!left.Value.Word)
+            {
+                return i + 2 < code.Count && code[i + 1] is Instruction.Binary { Operator: "+" or "-", Right.Constant: 1 } change &&
+                    change.Left == left.Value && code[i + 2] is Instruction.StoreElement write &&
+                    write.Value == change.To && write.Destination == left.Source && uses[left.Value] == 1 && uses[change.To] == 1;
+            }
+            if (i + 5 >= code.Count ||
+                code[i + 1] is not Instruction.Read read ||
+                code[i + 2] is not Instruction.LoadElement { Value.Word: false } right || right.Source.Index != read.Value ||
+                code[i + 3] is not Instruction.Convert cast || cast.Value != right.Value || !cast.To.Word ||
+                code[i + 4] is not Instruction.Binary { Operator: "+" } sum || sum.Left != left.Value || sum.Right != cast.To ||
+                code[i + 5] is not Instruction.StoreElement store || store.Value != sum.To || store.Destination != left.Source ||
+                uses[left.Value] != 1 || uses[right.Value] != 1 || uses[cast.To] != 1 || uses[sum.To] != 1 ||
+                left.Source.Offset != right.Source.Offset || uses[read.Value] != 1)
+            {
+                return false;
+            }
+            return true;
+        }
+    }
+
+    private static Dictionary<ScalarValue, Home> PlanRegisters(IReadOnlyList<Instruction> code, ValueCosts costs,
+        Dictionary<int, int> updates, out HashSet<int> preserveDe, out ValueCosts.Slots spills)
     {
         preserveDe = [];
         var lastUse = new Dictionary<ScalarValue, int>();
+        var folded = new bool[code.Count];
+        foreach (var (start, end) in updates)
+        {
+            Array.Fill(folded, true, start, end - start + 1);
+        }
         var nextClobber = new int[code.Count];
         var clobber = code.Count;
+        // Price the index reload, scaling and base addition lost by putting
+        // data in a live pointer. Recheck actual availability after allocation.
+        var pointers = HeldAddresses(code, FunctionBlock.Partition(code), null);
+        var loss = new int[code.Count];
         var nextAddress = new int[code.Count];
         var addressAt = code.Count;
         for (var i = code.Count - 1; i >= 0; --i)
@@ -741,12 +1022,21 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 addressAt = i;
             }
+            if (pointers.TryGetValue(nextAddress[i], out var pointer))
+            {
+                var stride = pointer.Address.Offset.Stride;
+                loss[i] = costs.Weight(nextAddress[i]) * (8 + int.Log2(stride) + int.PopCount(stride) - 1);
+            }
             // A fixed byte shift touches only A and flags. Spilling its siblings
             // would require scratch RAM even for inline byte-only expressions.
-            if ((code[i].Effects & InstructionEffects.Call) != 0 ||
+            if (code[i].Clobbers == -1 ||
                 code[i] is Instruction.Arithmetic and not { Operator: "<<" or ">>", To.Word: false, Right.Constant: not null })
             {
                 clobber = i;
+            }
+            if (folded[i] && !updates.ContainsKey(i))
+            {
+                continue;
             }
             foreach (var input in code[i].Inputs)
             {
@@ -755,19 +1045,15 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
 
         var homes = new Dictionary<ScalarValue, Home>();
-        var registers = new int[6];
-        var spills = new List<(bool Word, int Address, int Until)>();
-        for (var i = 0; i < code.Count; ++i)
+        // A lane is occupied between its definition and its last use. Both
+        // operands die before the result, so their lanes are free at that point.
+        var occupied = new byte[code.Count];
+        var liveDe = new bool[code.Count];
+        var arguments = new HashSet<ScalarValue>();
+        var candidates = new List<(int Start, int End, ScalarValue Value, int Benefit)>();
+        for (int i = 0; i < code.Count; ++i)
         {
-            // Element addressing clobbers HL, A, B and DE. Keep C live and
-            // protect DE only while forming the address, including a store's value.
-            if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary &&
-                (registers[2] > i || registers[3] > i ||
-                 code[i] is Instruction.StoreElement write && homes.GetValueOrDefault(write.Value).Low is 2 or 3))
-            {
-                preserveDe.Add(i);
-            }
-            if (code[i].Result is not { } result)
+            if (folded[i] || code[i].Result is not { } result)
             {
                 continue;
             }
@@ -784,7 +1070,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
             if (!result.Word && until == next && code[until] switch
             {
                 Instruction.Write or Instruction.Convert or Instruction.TableRead or Instruction.Supply or Instruction.LoadElement => true,
-                Instruction.Binary binary => binary.Left == result && binary.Right.Constant.HasValue,
+                Instruction.Binary binary => binary.Left == result && binary.Right.Constant.HasValue ||
+                    binary.Right == result && binary.Left != result && binary.Operator is "+" or "&" or "|" or "^",
                 Instruction.Branch branch => branch.Left == result && branch.Right.Constant.HasValue,
                 _ => false,
             })
@@ -793,62 +1080,103 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 continue;
             }
 
-            // A result may take the dying input's registers. Both lanes are consumed
-            // low first, and a word only ever occupies an aligned pair.
-            // A word consumed at the call can be stored in its argument slot
-            // with a single pair transfer. Do not keep it across an earlier call.
-            var pairArgument = result.Word && until == nextClobber[i] && code[until] is Instruction.Primitive;
+            var pairArgument = result.Word && until <= nextClobber[i] && code[until] is Instruction.Primitive;
             var lastOperand = until == nextClobber[i] && code[until] is Instruction.Arithmetic;
-            if (until < nextClobber[i] || pairArgument || lastOperand)
+            if (pairArgument)
             {
-                var candidates = !result.Word ? ByteRegisters
-                    : code[i] is Instruction.LoadElement && code[until] is not (Instruction.Binary { Right.Constant: not null } or Instruction.Write)
-                        ? ElementRegisters : WordRegisters;
-                foreach (var low in candidates)
-                {
-                    if (until > nextAddress[i] && low >= 4 ||
-                        until == nextAddress[i] && low >= 4 &&
-                        code[until] is Instruction.StoreElement store && store.Value == result)
-                    {
-                        continue;
-                    }
-                    if (registers[low] <= i && (!result.Word || registers[low - 1] <= i))
-                    {
-                        registers[low] = until;
-                        if (result.Word)
-                        {
-                            registers[low - 1] = until;
-                        }
-                        homes.Add(result, new Home(low));
-                        break;
-                    }
-                }
+                arguments.Add(result);
             }
+            // An independent read already has a fixed home. Moving it to
+            // the consumer costs one read per use and no store. Do not
+            // lengthen its storage lifetime through a declaration or call.
+            int traffic = costs.Traffic(result, i);
+            int spill = 3 * traffic;
+            if (code[i] is Instruction.Read { Source.Independent: true } && until > i &&
+                costs.Stable(i, until) && code[until] is Instruction.Binary or Instruction.Branch or Instruction.Arithmetic)
+            {
+                homes.Add(result, Home.Reload);
+                spill -= 3 * costs.Weight(i) * (result.Word ? 2 : 1);
+            }
+            if (until < nextClobber[i] && code[until] is not Instruction.Primitive || pairArgument || lastOperand)
+            {
+                int benefit = spill - traffic;
+                candidates.Add((i, until, result, benefit));
+            }
+        }
 
-            if (!pairArgument && homes.ContainsKey(result))
+        // Price conflicting intervals before assigning either one. Prefer
+        // greater savings per occupied instruction, including both lanes.
+        foreach (var (i, until, result, benefit) in candidates.OrderByDescending(c =>
+            (double)c.Benefit / Math.Max(1, c.End - c.Start)))
+        {
+            var choices = !result.Word ? ByteRegisters
+                : loss[i] > 0 || code[i] is Instruction.LoadElement && code[until] is not (Instruction.Binary { Right.Constant: not null } or Instruction.Write)
+                    ? ElementRegisters : WordRegisters;
+            int end = Math.Max(i + 1, until);
+            foreach (var low in choices)
+            {
+                if (low >= 4 && loss[i] > 0 && loss[i] >= benefit ||
+                    until > nextAddress[i] && low >= 4 ||
+                    until == nextAddress[i] && low >= 4 && code[until] is Instruction.StoreElement store && store.Value == result)
+                {
+                    continue;
+                }
+                int mask = result.Word ? 3 << (low - 1) : 1 << low;
+                int j = i;
+                while (j < end && (occupied[j] & mask) == 0 && (j == i || (code[j].Clobbers & mask) == 0))
+                {
+                    ++j;
+                }
+                if (j != end)
+                {
+                    continue;
+                }
+                for (j = i; j < end; ++j)
+                {
+                    occupied[j] |= (byte)mask;
+                    liveDe[j] |= j > i && low is 2 or 3;
+                }
+                homes[result] = new Home(low);
+                break;
+            }
+        }
+
+        spills = new ValueCosts.Slots(costs);
+        for (int i = 0; i < code.Count; ++i)
+        {
+            if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary &&
+                (liveDe[i] ||
+                 code[i] is Instruction.StoreElement write && homes.GetValueOrDefault(write.Value).Low is 2 or 3))
+            {
+                preserveDe.Add(i);
+            }
+            if (folded[i] || code[i].Result is not { } result || homes.ContainsKey(result) && !arguments.Contains(result))
             {
                 continue;
             }
-
-            var slot = spills.FindIndex(s => s.Word == result.Word && s.Until <= i);
-            if (slot < 0)
-            {
-                slot = spills.Count;
-                var name = scopes.DeclareScopedVariableName($"$spill{slot}");
-                var address = DeclareVariable(name, result.Word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
-                    scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
-                // This slot is shared by unrelated expressions in the function.
-                // No single source location describes all of its uses.
-                storageRecorder.Record(result.Word ? 2 : 1, address, "expression value",
-                    "needed at or across a call, or out of registers", default);
-                spills.Add((result.Word, address, until));
-            }
-            var spill = spills[slot];
-            spills[slot] = (spill.Word, spill.Address, until);
-            homes[result] = homes.TryGetValue(result, out var pair)
-                ? pair with { ArgumentSlot = spill.Address }
-                : new Home(0, spill.Address);
+            var until = lastUse.GetValueOrDefault(result, i);
+            spills.Add(result, i, until);
         }
+        return homes;
+    }
+
+    private Dictionary<ScalarValue, Home> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
+        Dictionary<int, int> updates, out HashSet<int> preserveDe)
+    {
+        var homes = PlanRegisters(code, costs, updates, out preserveDe, out var spills);
+        spills.Assign((slot, word) =>
+        {
+            var name = scopes.DeclareScopedVariableName($"$spill{slot}");
+            var address = DeclareVariable(name, word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
+                scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
+            // This slot is shared by unrelated expressions in the function.
+            // No single source location describes all of its uses.
+            storageRecorder.Record(word ? 2 : 1, address, "expression value",
+                "needed at or across a call, or out of registers", default);
+            return address;
+        }, (result, address) => homes[result] = homes.TryGetValue(result, out var pair)
+            ? pair with { ArgumentSlot = address }
+            : new Home(0, address));
         return homes;
     }
 

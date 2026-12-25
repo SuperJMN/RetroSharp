@@ -22,14 +22,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
     internal void PushTemporaryHl()
     {
         builder.PushHl();
-        builder.ElementAddresses.SaveHl();
     }
 
-    // The element address HL held at the push comes back with it (#1374).
     internal void PopTemporaryHl()
     {
         builder.PopHl();
-        builder.ElementAddresses.RestoreHl();
     }
 
     internal void PushTemporaryDe()

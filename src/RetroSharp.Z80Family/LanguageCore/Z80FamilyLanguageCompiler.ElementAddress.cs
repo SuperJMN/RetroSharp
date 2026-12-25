@@ -36,14 +36,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
             return;
         }
 
-        // SDK word fields are read one byte at a time. Remembering the low
-        // byte's address in HL leaves the high byte one INC HL away.
-        var element = SdkElementAddressOf(runtime.Index, baseAddress, layout.Stride);
-        if (TryMoveHeldElementAddress(element, keepDe))
-        {
-            return;
-        }
-
         if (keepDe)
         {
             PushTemporaryDe();
@@ -55,8 +47,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
         {
             PopTemporaryDe();
         }
-
-        HoldElementAddress(element);
     }
 
     private bool MatchesRuntimeIndexedAddressReuse(SdkStorageLocation.RuntimeIndexedField runtime) =>
@@ -68,12 +58,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
         && reuseBase == runtime.BaseName
         && runtime.Index is SdkByteExpression.Variable { Location: SdkStorageLocation.Local local }
         && reuseIndex == local.Name;
-
-    private Z80FamilyElementAddress? SdkElementAddressOf(SdkByteExpression index, ushort baseAddress, int stride) =>
-        index is SdkByteExpression.Variable { Location: SdkStorageLocation.Local indexLocal }
-        && TryIndexStorage(indexLocal.Name, out var indexAddress)
-            ? new Z80FamilyElementAddress(indexAddress, baseAddress, stride)
-            : null;
 
     private void EmitRuntimeIndexedAddressReuseOffset(Z80FamilyIndexedAddressReuse reuse)
     {
@@ -123,87 +107,35 @@ internal sealed partial class Z80FamilyLanguageCompiler
         return address;
     }
 
-    private bool TryIndexStorage(string name, out ushort address)
-    {
-        address = 0;
-        if (!variables.TryGetValue(scopes.ScopedVariableName(name), out var raw))
-        {
-            return false;
-        }
-        address = EmitAddress(raw);
-        return true;
-    }
-
-    // Moves HL to this access's address when HL holds an address through the same index and stride.
-    // Preserves DE when keepDe is true.
-    private bool TryMoveHeldElementAddress(Z80FamilyElementAddress? address, bool keepDe = false)
-    {
-        if (address is null
-            || builder.ElementAddresses.Hl is not { } held
-            || held.IndexAddress != address.IndexAddress
-            || held.Stride != address.Stride)
-        {
-            return false;
-        }
-
-        var distance = address.FieldBase - held.FieldBase;
-        if (Math.Abs(distance) <= 3)
-        {
-            for (var step = 0; step < Math.Abs(distance); step++)
-            {
-                if (distance > 0)
-                {
-                    builder.IncrementHl();
-                }
-                else
-                {
-                    builder.DecrementHl();
-                }
-            }
-        }
-        else
-        {
-            if (keepDe)
-            {
-                PushTemporaryDe();
-            }
-
-            builder.LoadDe(unchecked((ushort)distance));
-            builder.AddHlDe();
-            if (keepDe)
-            {
-                PopTemporaryDe();
-            }
-        }
-
-        HoldElementAddress(address);
-        return true;
-    }
-
     // Word arrays can span more than 256 bytes. Add the zero-extended index twice in HL
     // so the ninth bit survives. Larger strides belong to struct arrays, limited to 255 bytes.
-    private void EmitElementAddressFromAToHl(ushort fieldBase, int stride)
+    private void EmitElementAddressFromAToHl(ushort fieldBase, int stride, int lastOffset = 255)
     {
         if (stride > 2)
         {
             EmitMultiplyA(stride);
         }
 
+        if (stride != 2)
+        {
+            builder.AddAImmediate(fieldBase & 255);
+            builder.LoadLFromA();
+            if ((fieldBase & 255) + lastOffset <= 255)
+            {
+                builder.LoadHImmediate(fieldBase >> 8);
+            }
+            else
+            {
+                builder.LoadAImmediate(fieldBase >> 8);
+                builder.AdcAImmediate(0);
+                builder.LoadHFromA();
+            }
+            return;
+        }
         builder.LoadHl(fieldBase);
         builder.LoadEFromA();
         builder.LoadDImmediate(0);
         builder.AddHlDe();
-        if (stride == 2)
-        {
-            builder.AddHlDe();
-        }
-    }
-
-    private void HoldElementAddress(Z80FamilyElementAddress? address)
-    {
-        if (address is not null)
-        {
-            builder.ElementAddresses.HoldHl(address);
-        }
+        builder.AddHlDe();
     }
 }

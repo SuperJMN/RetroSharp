@@ -6,6 +6,9 @@ using RetroSharp.Sdk.CompilerModel;
 
 internal sealed partial class NesRuntimeCompiler
 {
+    // A and X are both overwritten by a table or queue-room read.
+    private const int IndexX = 2, AccumulatorAndX = 1 | IndexX, AllRegisters = AccumulatorAndX | 4;
+
     private int dynamicDepth;
 
     private int unitNumber;
@@ -19,16 +22,23 @@ internal sealed partial class NesRuntimeCompiler
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
             storageAccess, storageRecorder.Spell,
             name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, ResourceOperands,
-            program.TargetIntrinsics);
+            program.TargetIntrinsics,
+            _ => builder.MayBankCalls ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(AllRegisters),
+            _ => Instruction.CallSummary.Reader(AccumulatorAndX),
+            operation => operation == TargetIntrinsicOperation.ReadCellWriteRoom
+                ? Instruction.CallSummary.Reader(AccumulatorAndX) : Instruction.CallSummary.Unknown);
         var code = lowering.Lower(block);
 
         var blocks = FunctionBlock.Partition(code);
         var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
         var indexed = new Dictionary<ScalarValue, ushort>();
         var locations = new Dictionary<ScalarValue, ScalarLocation>();
-        var homes = AllocateValues(code, locations, indexed);
+        var costs = new ValueCosts(code);
+        var homes = AllocateValues(code, costs, locations, indexed);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
-        var offsets = ElementOffsets.Plan(code, blocks, slot => EmitAddress(storage.OffsetSlot($"$offset{unitNumber}_{slot}")));
+        var held = HeldIndices(code);
+        var offsets = AddressValues.Allocate(code, costs, 3, 2,
+            slot => EmitAddress(storage.OffsetSlot($"$offset{unitNumber}_{slot}")), held, out var redundant);
         var position = 0;
         var loops = new Stack<int>();
         EmitRegion();
@@ -147,7 +157,7 @@ internal sealed partial class NesRuntimeCompiler
                         });
                         break;
                     case Instruction.Read read:
-                        if (!homes.ContainsKey(read.Value))
+                        if (redundant.Contains(read.Value) || !homes.ContainsKey(read.Value))
                         {
                             break;
                         }
@@ -314,8 +324,13 @@ internal sealed partial class NesRuntimeCompiler
 
         void Element(Instruction.Element element, Action<ushort> access)
         {
-            var stride = element.Stride;
+            var stride = element.Offset.Stride;
             var first = EmitAddress(storage.Address(element.First));
+            if (held.Contains(position - 1))
+            {
+                access(first);
+                return;
+            }
             if (stride == 1 && element.Index.Constant is null && RawSlot(element.Index) != Accumulator)
             {
                 var address = Slot(element.Index, false);
@@ -330,7 +345,7 @@ internal sealed partial class NesRuntimeCompiler
                 access(first);
                 return;
             }
-            if (offsets.TryGetValue(element.Index, out var saved))
+            if (offsets.TryGetValue(element.Offset, out var saved))
             {
                 if (saved.InitializeAt == position - 1)
                 {
@@ -343,7 +358,7 @@ internal sealed partial class NesRuntimeCompiler
                 return;
             }
             Load(element.Index);
-            if (stride == 2 && element.ArrayLayout is null)
+            if (element.Offset.Wide)
             {
                 EmitWideWordAccess(first, access);
                 return;
@@ -534,7 +549,40 @@ internal sealed partial class NesRuntimeCompiler
     private const int IndexedOperand = -2;
     private static int Part(int number, bool high) => (number >> (high ? 8 : 0)) & 255;
 
-    private Dictionary<ScalarValue, int> AllocateValues(IReadOnlyList<Instruction> code,
+    // A direct absolute indexed access leaves X unchanged. A wide array
+    // also needs the carry to choose its page, so never reuse X alone.
+    private static HashSet<int> HeldIndices(IReadOnlyList<Instruction> code)
+    {
+        var held = new HashSet<int>();
+        Instruction.ScaledOffset? x = null;
+        for (int i = 0; i < code.Count; i++)
+        {
+            var op = code[i];
+            if ((op.Clobbers & IndexX) != 0 || op is Instruction.Arithmetic ||
+                (op.Effects & InstructionEffects.Control) != 0)
+            {
+                x = null;
+            }
+            var offset = op switch
+            {
+                Instruction.LoadElement load => load.Source.Offset,
+                Instruction.StoreElement store => store.Destination.Offset,
+                _ => null
+            };
+            if (offset is null)
+            {
+                continue;
+            }
+            if (x == offset)
+            {
+                held.Add(i);
+            }
+            x = offset.Wide ? null : offset;
+        }
+        return held;
+    }
+
+    private Dictionary<ScalarValue, int> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
         Dictionary<ScalarValue, ScalarLocation> locations, Dictionary<ScalarValue, ushort> indexed)
     {
         ++unitNumber;
@@ -553,7 +601,8 @@ internal sealed partial class NesRuntimeCompiler
         // can use the variable itself, but never across a write or effect.
         // Keep short-lived bytes in A. The rest share fixed slots by last use.
         var homes = new Dictionary<ScalarValue, int>();
-        var spills = new List<(bool Word, int Address, int Until)>();
+        var spills = new ValueCosts.Slots(costs);
+        var assigned = new HashSet<ScalarValue>();
         for (var i = 0; i < code.Count; ++i)
         {
             var result = code[i] switch
@@ -561,7 +610,7 @@ internal sealed partial class NesRuntimeCompiler
                 Instruction.Supply edge => edge.Joined,
                 _ => code[i].Result
             };
-            if (result is null || homes.ContainsKey(result))
+            if (result is null || !assigned.Add(result))
             {
                 continue;
             }
@@ -572,7 +621,7 @@ internal sealed partial class NesRuntimeCompiler
                 locations.Add(result, destination.Destination);
                 continue;
             }
-            if (code[i] is Instruction.LoadElement { Source.ArrayLayout: not null } &&
+            if (code[i] is Instruction.LoadElement { Source.First.ArrayLayout: not null } &&
                 until > i && firstUse[result] == until &&
                 (until == i + 1 || until == i + 2 && code[i + 1] is Instruction.Read) &&
                 code[until] switch
@@ -597,7 +646,7 @@ internal sealed partial class NesRuntimeCompiler
             }
             if (code[i] is Instruction.Read read && until > i && firstUse[result] == until &&
                 code[until] is not Instruction.EndText &&
-                !code.Skip(i + 1).Take(until - i - 1).Any(op => (op.Effects & ~InstructionEffects.Read) != 0))
+                costs.Stable(i, until))
             {
                 locations.Add(result, read.Source);
                 continue;
@@ -616,21 +665,17 @@ internal sealed partial class NesRuntimeCompiler
                 homes.Add(result, Accumulator);
                 continue;
             }
-            var slot = spills.FindIndex(s => s.Word == result.Word && s.Until <= i);
-            if (slot < 0)
-            {
-                slot = spills.Count;
-                var name = scopes.DeclareScopedVariableName($"$spill{unitNumber}_{slot}");
-                var address = DeclareVariable(name, result.Word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
-                    scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
-                storageRecorder.Record(result.Word ? 2 : 1, address, "expression value",
-                    "needed at or across a call, or out of registers", default);
-                spills.Add((result.Word, address, until));
-            }
-            var spill = spills[slot];
-            spills[slot] = (spill.Word, spill.Address, until);
-            homes.Add(result, spill.Address);
+            spills.Add(result, i, until);
         }
+        spills.Assign((slot, word) =>
+        {
+            var name = scopes.DeclareScopedVariableName($"$spill{unitNumber}_{slot}");
+            var address = DeclareVariable(name, word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
+                scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
+            storageRecorder.Record(word ? 2 : 1, address, "expression value",
+                "needed at or across a call, or out of registers", default);
+            return address;
+        }, homes.Add);
         return homes;
     }
 }
