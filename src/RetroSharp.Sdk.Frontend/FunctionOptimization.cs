@@ -16,7 +16,6 @@ internal sealed class FunctionOptimization
     {
         var uses = code.SelectMany(instruction => instruction.Inputs).CountBy(value => value).ToDictionary();
         var borrowed = code.OfType<Instruction.Call>().SelectMany(call => call.References).ToHashSet();
-        var scalars = new HashSet<ScalarLocation>();
         var exits = new Dictionary<FunctionBlock, Dictionary<ScalarLocation, ScalarValue>>();
         foreach (var block in FunctionBlock.Partition(code))
         {
@@ -37,11 +36,8 @@ internal sealed class FunctionOptimization
                 }
                 switch (instruction)
                 {
-                    // Only individually declared scalars have unique storage.
-                    // Fields can overlap and indexed writes can alias an element.
                     case Instruction.Declare declaration when
                         declaration.Locations.TryGetValue(declaration.Local.Name, out var slot):
-                        scalars.Add(slot);
                         if (declaration.Local.CompilerStorage is { WholeProgram: false, Variable: null, SelectsElement: false }
                             && !borrowed.Contains(slot))
                         {
@@ -59,7 +55,7 @@ internal sealed class FunctionOptimization
                             }
                             localStores[write.Destination] = result.Count;
                         }
-                        if (scalars.Contains(write.Destination))
+                        if (write.Destination.Independent)
                         {
                             known[write.Destination] = value;
                         }
@@ -69,7 +65,7 @@ internal sealed class FunctionOptimization
                         known.TryGetValue(read.Source, out var assigned):
                         replacements.Add(read.Value, assigned);
                         break;
-                    case Instruction.Read read when scalars.Contains(read.Source):
+                    case Instruction.Read read when read.Source.Independent:
                         result.Add(read with { Available = known.GetValueOrDefault(read.Source) });
                         break;
                     case Instruction.Convert cast:
