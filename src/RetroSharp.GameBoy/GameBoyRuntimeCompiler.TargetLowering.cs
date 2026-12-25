@@ -56,16 +56,10 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
         Z80FamilyMachineExtensionDispatch.TryEmitWordValueCall(machineExtensions, call, extensionContext) || TryEmitTargetValueIntrinsic(call, word: true);
 
     // A table placed in a switchable bank is read through its generated reader, index in A.
-    bool IZ80FamilyTargetLowering.TryEmitPlacedTableByteRead(string label)
-    {
-        if (!romLayout.TryReadOnlyDataPlacement(label, out _))
-        {
-            return false;
-        }
+    bool IZ80FamilyTargetLowering.IsBankedTable(string label) => romLayout.TryReadOnlyDataPlacement(label, out _);
 
-        builder.JumpAbsolute(0xCD, ReadOnlyDataByteReaderLabel(label)); // CALL nn
-        return true;
-    }
+    void IZ80FamilyTargetLowering.EmitPlacedTableByteRead(string label) =>
+        builder.JumpAbsolute(0xCD, ReadOnlyDataByteReaderLabel(label));
 
     void ICallExpansion.EnterForBody(ForSyntax loop) =>
         MachineCallLoweringDispatch.EnterForBody(machineExtensions.Extensions, loop);

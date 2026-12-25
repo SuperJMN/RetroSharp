@@ -39,7 +39,9 @@ internal interface IZ80FamilyTargetLowering : ICallExpansion
     /// Reads the byte at index A of a read-only table the target placed out of direct view, leaving
     /// it in A. Returns <see langword="false"/> when the table is directly addressable.
     /// </summary>
-    bool TryEmitPlacedTableByteRead(string label);
+    bool IsBankedTable(string label);
+
+    void EmitPlacedTableByteRead(string label);
 
     /// <summary>
     /// Intercepts a call that passes text to a sink, emitting its children through <paramref name="emit"/> when an

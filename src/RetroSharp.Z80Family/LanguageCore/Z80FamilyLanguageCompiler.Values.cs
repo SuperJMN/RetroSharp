@@ -12,14 +12,68 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     internal void EmitMain(BlockSyntax block) => CompileValues(block);
 
-    private void CompileValues(BlockSyntax block)
+    // Bits use the selector's lane numbers. A, B and flags are scratch.
+    private const int De = 12, Hl = 48;
+    private readonly Dictionary<SharedBody, (IReadOnlyList<Instruction> Code, Instruction.CallSummary Summary)> bodies = [];
+
+    private IReadOnlyList<Instruction> LowerValues(BlockSyntax block)
     {
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
             storageAccess, storageRecorder.Spell,
             name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.ResourceOperands,
-            program.TargetIntrinsics);
-        var code = lowering.Lower(block);
+            program.TargetIntrinsics, SharedEffects,
+            table => targetLowering.IsBankedTable(table) ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(De | Hl),
+            operation => operation == TargetIntrinsicOperation.ReadCellWriteRoom
+                ? Instruction.CallSummary.Reader(0) : Instruction.CallSummary.Unknown);
+        return lowering.Lower(block);
+    }
 
+    private Instruction.CallSummary SharedEffects(SharedBody body)
+    {
+        if (builder.Banking is Z80FamilyWindowedBankingModel)
+        {
+            return Instruction.CallSummary.Unknown;
+        }
+        if (bodies.TryGetValue(body, out var cached))
+        {
+            return cached.Summary;
+        }
+
+        // Slots of a closed body are already bound. Plan its actual lanes
+        // bottom up, leaving RAM allocation in caller-before-callee order.
+        var code = LowerValues(body.Expand(storageRecorder.Spell));
+        var plan = PlanRegisters(code, new ValueCosts(code), out _, out _);
+        int mask = 0;
+        foreach (var op in code)
+        {
+            if (op.InvalidatesMemory || op is Instruction.TextSink or Instruction.EndText)
+            {
+                bodies.Add(body, (code, Instruction.CallSummary.Unknown));
+                return Instruction.CallSummary.Unknown;
+            }
+            mask |= op.Clobbers;
+            if (op is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary)
+            {
+                mask |= De | Hl;
+            }
+            if (op is Instruction.Arithmetic)
+            {
+                mask = -1;
+            }
+            if (op.Result is { } result && plan.TryGetValue(result, out var home) && home.Low < 6)
+            {
+                mask |= result.Word ? 3 << (home.Low - 1) : 1 << home.Low;
+            }
+        }
+        var summary = Instruction.CallSummary.Reader(mask);
+        bodies.Add(body, (code, summary));
+        return summary;
+    }
+
+    private void CompileValues(BlockSyntax block) => CompileValues(LowerValues(block));
+
+    private void CompileValues(IReadOnlyList<Instruction> code)
+    {
         var blocks = FunctionBlock.Partition(code);
         var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
         var costs = new ValueCosts(code);
@@ -55,7 +109,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         pointer = null;
                     }
                 }
-                if (instruction is Instruction.Arithmetic or Instruction.Call or Instruction.TableRead or Instruction.TextSink
+                if ((instruction.Clobbers & Hl) != 0 || instruction is Instruction.Arithmetic or Instruction.TextSink
                     or Instruction.EndText or Instruction.Supply or Instruction.OpenScope { Loop: not null }
                     or Instruction.Enter { Statement: true })
                 {
@@ -63,10 +117,20 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
                 // Only trust the value of an expired register if nothing in
                 // the intervening code could have overwritten either lane.
-                if (instruction is Instruction.Start or Instruction.Arithmetic or Instruction.Call or Instruction.TableRead
+                if (instruction is Instruction.Start or Instruction.Arithmetic
                     or Instruction.TextSink or Instruction.EndText or Instruction.Declare or Instruction.Supply)
                 {
                     Array.Clear(resident);
+                }
+                if (instruction.Clobbers != 0)
+                {
+                    for (int lane = 0; lane < resident.Length; ++lane)
+                    {
+                        if ((instruction.Clobbers & (1 << lane)) != 0)
+                        {
+                            resident[lane] = null;
+                        }
+                    }
                 }
                 if (instruction is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary)
                 {
@@ -114,7 +178,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         break;
                     case Instruction.TableRead lookup:
                         Load(lookup.Index, false);
-                        ReadTableByte(lookup.Table);
+                        ReadTableByte(lookup);
                         Save(lookup.Value, false);
                         break;
                     case Instruction.Supply edge:
@@ -815,8 +879,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
     }
 
-    // Register codes of C, DE and HL are identical on both dialects. No register
-    // survives a shared call. Its callee must also avoid every live spill in its caller.
+    // Register codes of C, DE and HL are identical on both dialects.
     private readonly record struct Home(int Low, int? Address = null, int? ArgumentSlot = null)
     {
         public static Home Reload => new(8);
@@ -824,8 +887,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
         public int Register(bool high) => high ? Low - 1 : Low;
     }
 
-    private Dictionary<ScalarValue, Home> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
-        out HashSet<int> preserveDe)
+    private static Dictionary<ScalarValue, Home> PlanRegisters(IReadOnlyList<Instruction> code, ValueCosts costs,
+        out HashSet<int> preserveDe, out ValueCosts.Slots spills)
     {
         preserveDe = [];
         var lastUse = new Dictionary<ScalarValue, int>();
@@ -843,7 +906,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
             // A fixed byte shift touches only A and flags. Spilling its siblings
             // would require scratch RAM even for inline byte-only expressions.
-            if ((code[i].Effects & InstructionEffects.Call) != 0 ||
+            if (code[i].Clobbers == -1 ||
                 code[i] is Instruction.Arithmetic and not { Operator: "<<" or ">>", To.Word: false, Right.Constant: not null })
             {
                 clobber = i;
@@ -889,7 +952,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 continue;
             }
 
-            var pairArgument = result.Word && until == nextClobber[i] && code[until] is Instruction.Primitive;
+            var pairArgument = result.Word && until <= nextClobber[i] && code[until] is Instruction.Primitive;
             var lastOperand = until == nextClobber[i] && code[until] is Instruction.Arithmetic;
             if (pairArgument)
             {
@@ -906,7 +969,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 homes.Add(result, Home.Reload);
                 spill -= 3 * costs.Weight(i) * (result.Word ? 2 : 1);
             }
-            if (until < nextClobber[i] || pairArgument || lastOperand)
+            if (until < nextClobber[i] && code[until] is not Instruction.Primitive || pairArgument || lastOperand)
             {
                 int benefit = spill - traffic;
                 candidates.Add((i, until, result, benefit));
@@ -931,7 +994,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
                 int mask = result.Word ? 3 << (low - 1) : 1 << low;
                 int j = i;
-                while (j < end && (occupied[j] & mask) == 0)
+                while (j < end && (occupied[j] & mask) == 0 && (j == i || (code[j].Clobbers & mask) == 0))
                 {
                     ++j;
                 }
@@ -949,7 +1012,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
-        var spills = new ValueCosts.Slots(costs);
+        spills = new ValueCosts.Slots(costs);
         for (int i = 0; i < code.Count; ++i)
         {
             if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary &&
@@ -965,6 +1028,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
             var until = lastUse.GetValueOrDefault(result, i);
             spills.Add(result, i, until);
         }
+        return homes;
+    }
+
+    private Dictionary<ScalarValue, Home> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
+        out HashSet<int> preserveDe)
+    {
+        var homes = PlanRegisters(code, costs, out preserveDe, out var spills);
         spills.Assign((slot, word) =>
         {
             var name = scopes.DeclareScopedVariableName($"$spill{slot}");

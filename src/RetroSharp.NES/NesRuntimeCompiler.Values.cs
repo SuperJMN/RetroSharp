@@ -6,6 +6,9 @@ using RetroSharp.Sdk.CompilerModel;
 
 internal sealed partial class NesRuntimeCompiler
 {
+    // A and X are both overwritten by a table or queue-room read.
+    private const int AccumulatorAndX = 3, AllRegisters = 7;
+
     private int dynamicDepth;
 
     private int unitNumber;
@@ -19,7 +22,11 @@ internal sealed partial class NesRuntimeCompiler
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
             storageAccess, storageRecorder.Spell,
             name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, ResourceOperands,
-            program.TargetIntrinsics);
+            program.TargetIntrinsics,
+            _ => builder.MayBankCalls ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(AllRegisters),
+            _ => Instruction.CallSummary.Reader(AccumulatorAndX),
+            operation => operation == TargetIntrinsicOperation.ReadCellWriteRoom
+                ? Instruction.CallSummary.Reader(AccumulatorAndX) : Instruction.CallSummary.Unknown);
         var code = lowering.Lower(block);
 
         var blocks = FunctionBlock.Partition(code);

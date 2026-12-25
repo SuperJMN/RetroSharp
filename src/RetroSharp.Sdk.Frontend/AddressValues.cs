@@ -20,7 +20,7 @@ internal static class AddressValues
                 {
                     reads.Add(read.Value, read.Source);
                 }
-                if (op is Call or TextSink or EndText)
+                if (op.InvalidatesMemory || op is TextSink or EndText)
                 {
                     known.Clear();
                     reads.Clear();

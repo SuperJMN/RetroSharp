@@ -27,7 +27,7 @@ internal sealed class FunctionOptimization
             for (var index = block.Start; index < block.End; ++index)
             {
                 var instruction = code[index];
-                if ((instruction.Effects & InstructionEffects.Call) != 0 ||
+                if (instruction.InvalidatesMemory ||
                     instruction is Instruction.TextSink or Instruction.EndText)
                 {
                     computed.Clear();
@@ -98,7 +98,7 @@ internal sealed class FunctionOptimization
                         break;
                     case Instruction.Primitive call:
                         result.Add(new Instruction.Primitive(call.Site, call.Value, call.Arguments.Select(
-                            argument => new Instruction.Operand(argument.Slot, Resolve(argument.Value))).ToArray(), call.References));
+                            argument => new Instruction.Operand(argument.Slot, Resolve(argument.Value))).ToArray(), call.References, call.Contract));
                         break;
                     case Instruction.LoadElement load:
                         result.Add(new Instruction.LoadElement(
@@ -109,7 +109,7 @@ internal sealed class FunctionOptimization
                             store.Destination.WithIndex(Resolve(store.Destination.Index)), Resolve(store.Value), store.Target));
                         break;
                     case Instruction.TableRead table:
-                        result.Add(new Instruction.TableRead(table.Table, Resolve(table.Index), table.Value));
+                        result.Add(new Instruction.TableRead(table.Table, Resolve(table.Index), table.Value, table.Contract));
                         break;
                     case Instruction.Supply edge:
                         result.Add(new Instruction.Supply(Resolve(edge.Input), edge.Joined));
@@ -180,7 +180,7 @@ internal sealed class FunctionOptimization
                 var arguments = consumer.Arguments.Select(a =>
                     a.Value == read.Value ? a with { Storage = read.Source } : a).ToArray();
                 result[at] = new Instruction.Primitive(consumer.Site, consumer.Value, arguments,
-                    [.. consumer.References, read.Source]);
+                    [.. consumer.References, read.Source], consumer.Contract);
                 removed.Add(i);
             }
         }
