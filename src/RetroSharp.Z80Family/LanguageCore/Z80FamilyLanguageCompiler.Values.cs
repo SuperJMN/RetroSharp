@@ -173,20 +173,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             builder.LoadDeFromHl();
             builder.LoadHl(unchecked((ushort)(copy.Destination - copy.Source)));
             builder.AddHlDe();
-            var loop = builder.CreateLabel("copy");
-            builder.Label(loop);
-            builder.Emit(0x1A); // LD A,(DE)
-            if (copy.Backward)
-            {
-                builder.StoreAToHlDecrement();
-                builder.DecrementDe();
-            }
-            else
-            {
-                builder.StoreAToHlIncrement();
-                builder.IncrementDe();
-            }
-            builder.DecrementBJumpIfNotZero(loop);
+            builder.CopyBBytesFromDeToHl(copy.Backward);
             builder.LoadA(limit);
             builder.StoreA(cursor);
             Jump(exit);

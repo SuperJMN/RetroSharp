@@ -292,22 +292,22 @@ internal static class CodegenResultCases
         new(
             AliasedLimit,
             Fragment(
-                "struct Buffer { u8 entries[4]; u8 limit; u8 sentinel; }",
+                "",
                 """
-                Buffer buffer;
-                buffer.entries[3] = 1;
-                buffer.limit = 5;
-                buffer.sentinel = 83;
+                u8 buffer[6];
+                buffer[3] = 1;
+                buffer[4] = 5;
+                buffer[5] = 83;
                 u8 i = 3;
                 """,
                 """
-                while (i < buffer.limit)
+                while (i < buffer[4])
                 {
-                    buffer.entries[i + 1] = buffer.entries[i];
+                    buffer[i + 1] = buffer[i];
                     i += 1;
                 }
                 """),
-            "i=4 buffer.limit=1 buffer.sentinel=83",
+            "i=4 buffer[4]=1 buffer[5]=83",
             []),
         new(
             WrappedOffset,
