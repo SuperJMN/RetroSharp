@@ -42,6 +42,11 @@ public sealed class MasterSystemCodegenResultTests
     }
 
     [Theory]
+    [InlineData(CodegenResultCases.CopyBytes)]
+    [InlineData(CodegenResultCases.BoundBytes)]
+    [InlineData(CodegenResultCases.ShiftBytes)]
+    [InlineData(CodegenResultCases.FillBytes)]
+    [InlineData(CodegenResultCases.SumBytes)]
     [InlineData(CodegenResultCases.Overlap)]
     [InlineData(CodegenResultCases.AliasedLimit)]
     [InlineData(CodegenResultCases.WrappedOffset)]

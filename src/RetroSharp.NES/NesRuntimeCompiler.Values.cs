@@ -66,7 +66,7 @@ internal sealed partial class NesRuntimeCompiler
         {
             var loop = builder.CreateLabel("copy");
             builder.LoadXUnlessHeld(cpu.EmitAddress(copy.Cursor));
-            if (copy.Guarded)
+            if (copy.GuardedExit is not null)
             {
                 if (copy.Backward) builder.CompareXImmediate(copy.Maximum + 1);
                 else
@@ -82,7 +82,8 @@ internal sealed partial class NesRuntimeCompiler
             builder.LoadAIndexedX(cpu.EmitAddress(copy.Source));
             builder.StoreAIndexedX(cpu.EmitAddress(copy.Destination));
             if (!copy.Backward) builder.IncrementX();
-            builder.CompareXAbsolute(cpu.EmitAddress(copy.Limit));
+            if (copy.Immediate) builder.CompareXImmediate(copy.Limit);
+            else builder.CompareXAbsolute(cpu.EmitAddress(copy.Limit));
             builder.BranchTo(0xD0, loop);
             builder.EndLoop(start);
             builder.StoreX(cpu.EmitAddress(copy.Cursor));
@@ -573,6 +574,10 @@ internal sealed partial class NesRuntimeCompiler
                     default: cpu.EmitBitwiseImmediate(op, part); break;
                 }
             }
+            else if (op == "+" && indexed.TryGetValue(right, out var address))
+            {
+                builder.AddIndexedX(address);
+            }
             else
             {
                 var operand = Slot(right, high);
@@ -748,7 +753,7 @@ internal sealed partial class NesRuntimeCompiler
                 (until == i + 1 || until == i + 2 && code[i + 1] is Instruction.Read) &&
                 code[until] switch
                 {
-                    Instruction.Binary b => b.Left == result && b.Right != result,
+                    Instruction.Binary b => b.Left != b.Right && (b.Left == result || b is { Operator: "+", To.Word: false }),
                     Instruction.Branch b => b.Left == result && b.Right != result,
                     _ => false,
                 })

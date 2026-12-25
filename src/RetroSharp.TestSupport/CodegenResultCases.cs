@@ -136,6 +136,11 @@ internal static class CodegenResultCases
         + "u8 a = Animation.Advance(Walk, 7); u8 b = Animation.Advance(Walk, 3); u8 c = Animation.Advance(Pop, 2); u8 d = Animation.Advance(Pop, 0); u8 late = 201; u8 e = Animation.Frame(Pop, late); "
         + "u8 ticks[2]; ticks[1] = wt; u8 k = 1; i16 wide = Animation.Frame(High, ticks[k]);";
 
+    public const string CopyBytes = "byte loop copies to a constant and a variable bound";
+    public const string BoundBytes = "byte loop stops at a nonzero constant and skips an empty range";
+    public const string ShiftBytes = "byte loop shifts overlapping elements down from the last index";
+    public const string FillBytes = "byte loop clears exactly the selected elements";
+    public const string SumBytes = "byte loop adds each element once with wraparound";
     public const string Overlap = "an overlapping byte copy reads each preceding write in loop order";
     public const string AliasedLimit = "an unchecked byte copy can overwrite its own limit";
     public const string WrappedOffset = "a displaced byte index wraps before the array access";
@@ -261,6 +266,49 @@ internal static class CodegenResultCases
 
     public static IReadOnlyList<CodegenCase> All { get; } =
     [
+        new(
+            CopyBytes,
+            Fragment("",
+                """
+                u8 a[24]; u8 b[25]; u8 c[25]; u8 n = 24;
+                a[0] = 17; a[12] = 49; a[23] = 83;
+                b[24] = 101; c[24] = 102;
+                """,
+                "for (u8 i = 0; i < 24; i += 1) { b[i] = a[i]; }",
+                "for (u8 i = 0; i < n; i += 1) { c[i] = a[i]; }"),
+            "b[0]=17 b[12]=49 b[23]=83 b[24]=101 c[0]=17 c[12]=49 c[23]=83 c[24]=102",
+            [new("variable copy", 3, 1400, 820, 1400), new("constant compared to variable", 1, 0, 0, 0, RelativeTo: 3)]),
+        new(
+            BoundBytes,
+            Fragment("",
+                "u8 b[9]; b[0] = 8; b[3] = 11; b[4] = 17; b[7] = 23; u8 i = b[0];",
+                """
+                while (i > 3) { b[i] = b[i - 1]; i -= 1; }
+                while (i < 3) { b[i] = b[i + 2]; i += 1; }
+                """),
+            "i=3 b[3]=11 b[4]=11 b[5]=17 b[8]=23",
+            []),
+        new(
+            ShiftBytes,
+            Fragment("",
+                "u8 b[24]; b[0] = 11; b[1] = 22; b[21] = 33; b[22] = 44; b[23] = 55;",
+                "for (u8 i = 23; i > 0; i -= 1) { b[i] = b[i - 1]; }"),
+            "b[0]=11 b[1]=11 b[2]=22 b[22]=33 b[23]=44",
+            [Span(1400, 550, 1400)]),
+        new(
+            FillBytes,
+            Fragment("",
+                "u8 b[25]; b[0] = 11; b[10] = 22; b[23] = 33; b[24] = 44;",
+                "for (u8 i = 0; i < 24; i += 1) { b[i] = 0; }"),
+            "b[0]=0 b[10]=0 b[23]=0 b[24]=44",
+            [Span(2700, 590, 2700)]),
+        new(
+            SumBytes,
+            Fragment("",
+                "u8 a[24]; for (u8 j = 0; j < 24; j += 1) { a[j] = j; } u8 sum = 7;",
+                "for (u8 i = 0; i < 24; i += 1) { sum += a[i]; }"),
+            "sum=27",
+            [Span(3500, 710, 3500)]),
         new(
             Overlap,
             Fragment(

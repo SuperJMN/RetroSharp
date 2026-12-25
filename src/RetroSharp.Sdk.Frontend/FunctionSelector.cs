@@ -101,14 +101,14 @@ internal abstract class FunctionSelector
                     break;
                 case Instruction.Start start:
                     copied = false;
-                    if (start.Label.OpensLoop && index > 0 && code[index - 1] is Instruction.Branch guard &&
+                    if (start.Label.OpensLoop &&
                         labels.TryGetValue(start.Label, out var loop) && CopyCosts is { } costs &&
                         CopyLoop.Select(code, blocks.Single(b => b.Start == index), storage, costs) is { } copy)
                     {
                         Emit(copy, loop);
                         // If every endpoint is safe there is no fallback block.
                         // Walk its scopes and validations without emitting the body.
-                        if (copy.Guarded) Jump(labels[guard.Target]);
+                        if (copy.GuardedExit is { } exit) Jump(labels[exit]);
                         else copied = true;
                     }
                     Start(start.Label, labels.GetValueOrDefault(start.Label));
