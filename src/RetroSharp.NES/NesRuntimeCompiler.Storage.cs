@@ -10,7 +10,7 @@ internal sealed partial class NesRuntimeCompiler
 {
     // Unnamed storage a lazy, program-wide allocation reserves: no scope open now gives it back (#1433).
     private ushort ReservePinnedStorage(int size, UserStorageRequest request) =>
-        EmitAddress(localStorage.Allocate(size, request, StoragePlacement.Temporary, pinned: true));
+        EmitAddress(localStorage.Allocate(size, StoragePlacement.Temporary, request, pinned: true));
 
     /// <summary>What each variable is for, by its name, as the declaration that took its storage says.</summary>
     internal IReadOnlyDictionary<string, StorageOrigin> StorageOrigins => locals.Origins;

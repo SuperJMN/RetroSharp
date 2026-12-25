@@ -56,7 +56,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     /// <summary>Allocates a pinned compiler-owned byte from user storage and records it for the build report.</summary>
     internal ushort ReservePinnedCompilerByte(string construct, string reason, SourceSpan span)
     {
-        var address = EmitAddress(localStorage.Allocate(1, UserStorageRequest.Scratch(1), StoragePlacement.Temporary, pinned: true));
+        var address = EmitAddress(localStorage.Allocate(1, StoragePlacement.Temporary, UserStorageRequest.Scratch(1), pinned: true));
         storageRecorder.Record(1, address, construct, reason, span);
         return address;
     }
