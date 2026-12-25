@@ -1506,7 +1506,7 @@ internal static class CodegenResultCases
                 w9 = Widen(9);
                 """),
             "h=3 j=3 w=1003 w9=1009",
-            [Span(532, 135, 545)]),
+            [Span(525, 135, 545)]),
         new(
             "value-returning functions compile like inline expressions",
             Fragment(
@@ -1520,7 +1520,7 @@ internal static class CodegenResultCases
                 flags = clear_flag(flags, 2);
                 """),
             "flags=5",
-            [Span(130, 33, 125)]),
+            [Span(130, 33, 110)]),
         new(
             "a byte cast of an inline call that folds to a wide constant reads its low byte",
             Fragment(

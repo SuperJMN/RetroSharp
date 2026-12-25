@@ -19,7 +19,7 @@ public sealed class GameBoyBoolValueTests : BoolValueTests
     [InlineData("r = a | b;", "r=1", 83)]
     [InlineData("r = a ^ b;", "r=1", 83)]
     [InlineData("if (a) { v = 1; }", "v=1", 83)]
-    [InlineData("if (a & b) { v = 1; }", "v=0", 84)]
+    [InlineData("if (a & b) { v = 1; }", "v=0", 83)]
     [InlineData("if ((x & 4) != 0) { v = 1; }", "v=0", 67)]
     public void Boolean_values_and_zero_tests_take_a_few_instructions(string statement, string expected, int budget)
     {
