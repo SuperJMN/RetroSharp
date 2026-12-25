@@ -203,12 +203,16 @@ public abstract class KinematicControllerTests(ITestOutputHelper output)
             // is clamped into [0, maxX] even when speed is zero.
             Advance(30);
             Assert.Equal(0, Byte("motion.speed"));
+            // A display boundary can fall between reading X and writing nextX.
+            // Inject after Update commits and check exactly one update later.
+            void FinishUpdate() => run.RunUntil("game.ticks", (Byte("ticks") + 1) & 255);
+            FinishUpdate();
             run.SetWord("game.body.x", -4);
-            Advance(1);
+            FinishUpdate();
             Assert.Equal(0, X());
 
             run.SetWord("game.body.x", maxX + 4);
-            Advance(1);
+            FinishUpdate();
             Assert.Equal(maxX, X());
 
             Assert.Equal(resets, run.Resets);

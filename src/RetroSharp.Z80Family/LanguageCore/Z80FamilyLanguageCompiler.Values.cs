@@ -78,7 +78,14 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
         var costs = new ValueCosts(code);
         var homes = AllocateValues(code, costs, out var preserveDe);
-        var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
+        // A lexical return without an incoming jump is not a join.
+        // Leave the proven register and RAM values intact there.
+        var labels = code.Select(op => op switch
+        {
+            Instruction.Jump jump => jump.Target,
+            Instruction.Branch branch => branch.Target,
+            _ => null
+        }).OfType<BlockLabel>().Distinct().ToDictionary(label => label, label => builder.CreateLabel(label.Name));
         var resident = new ScalarValue?[6];
         var held = HeldAddresses(code, blocks, homes);
         var reused = held.Keys.ToHashSet();
@@ -101,7 +108,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
                 // Only trust the value of an expired register if nothing in
                 // the intervening code could have overwritten either lane.
-                if (instruction is Instruction.Start or Instruction.Arithmetic
+                if (instruction is Instruction.Arithmetic
                     or Instruction.TextSink or Instruction.EndText or Instruction.Declare or Instruction.Supply)
                 {
                     Array.Clear(resident);
@@ -173,7 +180,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     case Instruction.Join:
                         break;
                     case Instruction.Start start:
-                        builder.Label(labels[start.Label]);
+                        if (labels.TryGetValue(start.Label, out var label))
+                        {
+                            Array.Clear(resident);
+                            builder.Label(label);
+                        }
                         break;
                     case Instruction.Jump jump:
                         builder.JumpAbsolute(labels[jump.Target]);
@@ -241,10 +252,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     case Instruction.Read { Available: { } sourceValue } read when Available(sourceValue):
                         Transfer(sourceValue, read.Value);
                         break;
-                    case Instruction.Read { Value.Word: true } read when index > 0 &&
-                        code[index - 1] is Instruction.Write { Value.Word: true } write &&
-                        write.Destination == read.Source && Available(write.Value):
-                        Transfer(write.Value, read.Value);
+                    case Instruction.Read { Value.Word: true, Source.Address: null } read when StoredPair(index, read.Source) is { } storedPair:
+                        Transfer(storedPair, read.Value);
                         break;
                     case Instruction.Read read:
                         if (read.Value.Word && homes[read.Value] is { Address: null } pair)
@@ -260,11 +269,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
                             }
                             break;
                         }
-                        builder.LoadA(EmitAddress(storage.Address(read.Source)));
+                        builder.LoadA(EmitAddress(storage.Address(read.Source)), ordered: read.Source.Address.HasValue);
                         Save(read.Value, false);
                         if (read.Value.Word)
                         {
-                            builder.LoadA(EmitAddress(storage.Address(read.Source) + 1));
+                            builder.LoadA(EmitAddress(storage.Address(read.Source) + 1), ordered: read.Source.Address.HasValue);
                             Save(read.Value, true);
                         }
                         break;
@@ -315,19 +324,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         Save(cast.To, true);
                         break;
                     case Instruction.Arithmetic arithmetic:
-                        Calculate(arithmetic, Load, MoveWord);
-                        if (!arithmetic.To.Word)
-                        {
-                            Save(arithmetic.To, false);
-                        }
-                        else if (homes[arithmetic.To].Address is { } spill)
-                        {
-                            builder.StoreDeAbsolute(EmitAddress(spill));
-                        }
-                        else if (homes[arithmetic.To].Low == 5)
-                        {
-                            builder.Emit(0x6B, 0x62); // LD L,E / LD H,D
-                        }
+                        Move(Calculate(arithmetic, Load, MoveWord), homes[arithmetic.To], arithmetic.To.Word);
                         break;
                     case Instruction.Binary binary:
                         if (TryComputePair(binary, !preserveDe.Contains(index)))
@@ -350,6 +347,16 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
                 storage.Finish(index);
             }
+        }
+
+        ScalarValue? StoredPair(int index, ScalarLocation source)
+        {
+            while (index > 0 && code[index - 1] is Instruction.EnterBranch or Instruction.ValidateNarrowing)
+            {
+                --index;
+            }
+            return index > 0 && code[index - 1] is Instruction.Write { Value.Word: true } write &&
+                write.Destination == source && Available(write.Value) ? write.Value : null;
         }
 
         bool Available(ScalarValue source) =>

@@ -171,15 +171,13 @@ internal sealed class EmberwickRoute(Func<string, int> signed, Func<string, int>
             var y = signed(Y);
             if (y != targetY)
             {
-                Hold(y > targetY ? "up" : "down");
-                if (Math.Abs(y - targetY) == 1) { step(2); }
+                Move(Y, y, targetY, y > targetY ? "up" : "down");
                 continue;
             }
 
             if (x != targetX)
             {
-                Hold(x > targetX ? "left" : "right");
-                if (Math.Abs(x - targetX) == 1) { step(2); }
+                Move(X, x, targetX, x > targetX ? "left" : "right");
                 continue;
             }
 
@@ -187,6 +185,21 @@ internal sealed class EmberwickRoute(Func<string, int> signed, Func<string, int>
             if (signed(X) == targetX && signed(Y) == targetY)
             {
                 return;
+            }
+        }
+
+        void Move(string axis, int position, int target, string button)
+        {
+            Hold(button);
+            if (Math.Abs(position - target) == 1)
+            {
+                step(2);
+                // A slow frame can skip a one-frame press. Retry out of
+                // phase so repeated taps do not all miss the input poll.
+                if (signed(axis) == position)
+                {
+                    Hold(button);
+                }
             }
         }
     }

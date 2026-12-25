@@ -368,8 +368,22 @@ internal sealed partial class FunctionLowering(
         code.Add(new Instruction.Leave());
     }
 
-    private ScalarValue Captured(IReadOnlyList<StatementSyntax> bindings, ExpressionSyntax expression, string type, bool mutable = false)
+    private ScalarValue CapturedValue(ExpressionSyntax capture, string type)
     {
+        ScalarValue? result = null;
+        WithBindings(capture, value => result = Value(value, type));
+        return result!;
+    }
+
+    private void WithBindings(ExpressionSyntax capture, Action<ExpressionSyntax> consume)
+    {
+        var (bindings, expression, mutable) = capture switch
+        {
+            BoundArgumentsExpressionSyntax bound => (bound.Bindings, bound.Expression,
+                functions.Effects.AccessOf(bound).LocalWrites.Overlaps(bound.Bindings)),
+            TransientCaptureExpressionSyntax transient => (transient.Captures, transient.Expression, false),
+            _ => throw new InternalCompilerError("Expected a captured expression."),
+        };
         // A prologue can have stores, calls and mutable locals of its own.
         // Keep its scope open through the expression that reads them.
         if (mutable || !bindings.All(binding => binding is DeclarationSyntax
@@ -377,9 +391,9 @@ internal sealed partial class FunctionLowering(
             IsByteBackedLocalType(local.Type, enums)))
         {
             OpenBindings(bindings);
-            var result = Value(expression, type);
+            consume(expression);
             CloseBindings();
-            return result;
+            return;
         }
 
         // Single definitions can stay in values, like earlier arguments in a default.
@@ -393,7 +407,7 @@ internal sealed partial class FunctionLowering(
                 ValidateNarrowing(initializer, local.Type);
                 frame.Add(local.Name, Value(initializer, local.Type));
             }
-            return Value(expression, type);
+            consume(expression);
         }
         finally
         {
@@ -420,11 +434,8 @@ internal sealed partial class FunctionLowering(
             case BinaryExpressionSyntax boolean when boolean.Operator.Symbol is "&&" or "||" ||
                 LanguageFrontend.IsComparisonOperator(boolean.Operator.Symbol):
                 return Select(expression, new ConstantSyntax("1"), new ConstantSyntax("0"), type);
-            case BoundArgumentsExpressionSyntax bound:
-                return Captured(bound.Bindings, bound.Expression, type,
-                    functions.Effects.AccessOf(bound).LocalWrites.Overlaps(bound.Bindings));
-            case TransientCaptureExpressionSyntax transient:
-                return Captured(transient.Captures, transient.Expression, type);
+            case BoundArgumentsExpressionSyntax or TransientCaptureExpressionSyntax:
+                return CapturedValue(expression, type);
             case CastSyntax cast:
                 declarations.RequireByteBackedCast(cast);
                 return Convert(Value(cast.Expression, cast.Type), type);

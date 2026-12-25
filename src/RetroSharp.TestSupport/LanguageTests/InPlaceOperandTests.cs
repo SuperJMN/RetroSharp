@@ -51,9 +51,9 @@ public abstract class InPlaceOperandTests
     [InlineData("if (Scene.AabbTiles(px, py - 1, 8, 8, 1)) { hits = hits + 1; }", "i16 y = py - 1; if (Scene.AabbTiles(px, y, 8, 8, 1)) { hits = hits + 1; }")]
     [InlineData("hits = Camera.AabbHitTop(px, py + 8, 8, 8, 1);", "i16 y = py + 8; hits = Camera.AabbHitTop(px, y, 8, 8, 1);")]
     [InlineData("if (Blocked(px, py)) { hits = hits + 1; }", "i16 y = py; if (Blocked(px, y)) { hits = hits + 1; }")]
-    public void An_operand_read_in_place_is_not_stored_in_a_local(string inPlace, string handwritten)
+    public void An_operand_read_in_place_costs_no_more_than_a_local(string inPlace, string handwritten)
     {
-        Assert.NotEqual(Target.Compile(Program(handwritten)), Target.Compile(Program(inPlace)));
+        CheckOperands(inPlace, handwritten);
     }
 
     protected static string Program(string statement) => $$"""

@@ -496,9 +496,11 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     /// reads back what was stored, unlike a hardware register, and LD changes no flag, so leaving it
     /// out changes nothing but the time and the byte count.
     /// </summary>
-    public void LoadA(ushort address)
+    public void LoadA(ushort address, bool ordered = false)
     {
-        if (aRamAddress == address && Dialect.ReadsBackStores(address))
+        // A shared body's external storage may have been written by an
+        // interrupt since our store. Only a local read can use the proof.
+        if (!ordered && aRamAddress == address && Dialect.ReadsBackStores(address))
         {
             return;
         }
