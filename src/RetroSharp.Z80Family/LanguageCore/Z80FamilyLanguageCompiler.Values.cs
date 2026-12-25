@@ -16,7 +16,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
     private const int De = 12, Hl = 48;
     private readonly Dictionary<SharedBody, (IReadOnlyList<Instruction> Code, Instruction.CallSummary Summary)> bodies = [];
 
-    private IReadOnlyList<Instruction> LowerValues(BlockSyntax block)
+    internal void EmitRuntime(RuntimeRoutine routine) =>
+        scopes.EmitRuntime(routine.Scratch, () => CompileValues(LowerValues(routine.Body, routine.Bytes)));
+
+    private IReadOnlyList<Instruction> LowerValues(BlockSyntax block, IReadOnlyDictionary<string, ushort>? bytes = null)
     {
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
             storageAccess, storageRecorder.Spell,
@@ -25,7 +28,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             table => targetLowering.RequiresTableReader(table) ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(De | Hl),
             operation => operation == TargetIntrinsicOperation.ReadCellWriteRoom
                 ? Instruction.CallSummary.Reader(0) : Instruction.CallSummary.Unknown);
-        return lowering.Lower(block);
+        return lowering.Lower(block, bytes);
     }
 
     private Instruction.CallSummary SharedEffects(SharedBody body)

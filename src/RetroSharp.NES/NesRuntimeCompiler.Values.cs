@@ -17,7 +17,7 @@ internal sealed partial class NesRuntimeCompiler
         SdkResourceDeclarationResolver.TryResolve(function, out var resource, program.ResourceDeclarations)
             ? resource.Declaration.RuntimeOperands : null;
 
-    private void CompileValues(BlockSyntax block)
+    private void CompileValues(BlockSyntax block, IReadOnlyDictionary<string, ushort>? bytes = null)
     {
         var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
             storageAccess, storageRecorder.Spell,
@@ -27,7 +27,7 @@ internal sealed partial class NesRuntimeCompiler
             _ => Instruction.CallSummary.Reader(AccumulatorAndX),
             operation => operation == TargetIntrinsicOperation.ReadCellWriteRoom
                 ? Instruction.CallSummary.Reader(AccumulatorAndX) : Instruction.CallSummary.Unknown);
-        var code = lowering.Lower(block);
+        var code = lowering.Lower(block, bytes);
 
         var blocks = FunctionBlock.Partition(code);
         var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);

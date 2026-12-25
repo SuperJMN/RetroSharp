@@ -145,10 +145,9 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
         if (read.Kind == SdkTileChangeOperationKind.ChangeRow)
         {
             target.EmitByteExpressionToA(index);
-            Builder.LoadDFromA();
+            Builder.StoreA(Layout.Row);
             Builder.JumpAbsolute(0xCD, LookupRowLabel);
-            Builder.LoadAFromL();
-            Builder.SubtractAImmediate(Layout.Entries & 255);
+            Builder.LoadA(Layout.Position);
             // Entries are triples. Multiply the byte offset by 171,
             // the inverse of three modulo 256, to recover its index.
             Builder.LoadBFromA();
@@ -389,115 +388,30 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
         }
     }
 
-    // settile_lookup_row: D = an authored row: HL = the first change in Entries with entry.row >= D (or L == E when
-    // every change lies above D), E = the list's end, low byte. Uses unrolled fixed-step binary search (steps of
-    // 48, 24, 12, 6, 3 bytes) for constant O(log N) lookup regardless of world position (#4285). Clobbers A and B;
-    // keeps C and D.
-    // settile_lookup: Column, Row = an authored cell: HL = its change and carry clear, or carry set when it has none,
-    // with HL = the place a change of the cell takes, the first change past it. E = the list's end, low byte.
+    private ChangeList? list;
+    private ChangeList List => list ??= new(Layout.Count, Layout.Entries, Layout.Column, Layout.Row, Layout.Tile, Layout.Position, Layout.Mask, target.ListScratch);
+
     private void EmitLookupRoutine()
     {
-        var columns = Builder.CreateLabel("settile_lookup_columns");
-        var at = Builder.CreateLabel("settile_lookup_at");
-        var none = Builder.CreateLabel("settile_lookup_none");
-        if ((Layout.Entries & 0xFF) + (WorldTileChanges.Capacity * 3) > 0xFF)
+        if ((Layout.Entries & 255) + WorldTileChanges.Capacity * WorldTileChanges.EntryBytes > 256)
         {
-            throw new InternalCompilerError("The change list and its end must lie in one 256-byte page.");
+            throw new InternalCompilerError("The change list must lie in one 256-byte page.");
         }
 
-        var entriesLow = Layout.Entries & 0xFF;
         Builder.Label(LookupRowLabel);
-        EmitEndToE();
-        Builder.LoadHImmediate(Layout.Entries >> 8);
-        Builder.Emit(0x2E, checked((byte)entriesLow)); // LD L,entriesLow
-        Builder.LoadAFromL();
-        Builder.Emit(0xBB); // CP E
-        Builder.Emit(0xC8); // RET Z: list is empty (L == E)
-        Builder.Emit(0x2C); // INC L: entry[0].row
-        Builder.LoadAFromHl();
-        Builder.Emit(0x2D); // DEC L: L = entriesLow (keeps A)
-        Builder.Emit(0xBA); // CP D: entry[0].row vs D
-        Builder.Emit(0xD0); // RET NC: entry[0].row >= D
-
-        // Invariant: entry(L).row < D and L < E. Advance L by powers-of-two multiples of 3 while staying < E and < D.
-        foreach (var stepEntries in WorldTileChanges.SearchSteps)
-        {
-            var skip = Builder.CreateLabel($"settile_lookup_step_{stepEntries}");
-            var stepBytes = checked((byte)(stepEntries * 3));
-            Builder.LoadAFromL();
-            Builder.AddAImmediate(stepBytes);
-            Builder.JumpRelative(0x38, skip); // JR C: past page
-            Builder.Emit(0xBB); // CP E
-            Builder.JumpRelative(0x30, skip); // JR NC: >= E
-            Builder.Emit(0x45); // LD B,L: save current L
-            Builder.LoadLFromA();
-            Builder.Emit(0x2C); // INC L: cand.row
-            Builder.LoadAFromHl();
-            Builder.Emit(0xBA); // CP D: cand.row vs D
-            Builder.Emit(0x2D); // DEC L: L = cand (keeps carry)
-            Builder.JumpRelative(0x38, skip); // JR C: cand.row < D -> keep L = cand
-            Builder.Emit(0x68); // LD L,B: restore L
-            Builder.Label(skip);
-        }
-
-        // L is the largest entry with entry.row < D, so L + 3 is the first entry with entry.row >= D (or E).
-        EmitNextChange();
-        Builder.Emit(0xC9); // RET
+        target.Expressions.EmitRuntime(List.FirstRow);
+        Builder.Emit(0xC9);
 
         Builder.Label(LookupLabel);
-        Builder.LoadA(Layout.Column);
-        Builder.LoadCFromA();
-        Builder.LoadA(Layout.Row);
-        Builder.LoadDFromA();
-        Builder.JumpAbsolute(0xCD, LookupRowLabel); // CALL: HL = first entry >= Row, E = ListEnd
-        Builder.LoadAFromL();
-        Builder.Emit(0xBB); // CP E
-        Builder.JumpRelative(0x28, none); // JR Z: every entry lies above Row
-        Builder.Emit(0x2C); // INC L: entry(L).row
-        Builder.LoadAFromHl();
-        Builder.Emit(0x2D); // DEC L: restore L (keeps A)
-        Builder.Emit(0xBA); // CP D
-        Builder.JumpRelative(0x20, none); // JR NZ: past Row
-        Builder.Label(columns);
-        Builder.LoadAFromHl(); // its column
-        Builder.Emit(0xB9); // CP C
-        Builder.JumpRelative(0x30, at); // JR NC: on or past Column
-        EmitNextChange();
-        Builder.LoadAFromL();
-        Builder.Emit(0xBB); // CP E
-        Builder.JumpRelative(0x28, none); // JR Z: the list's end
-        EmitRowToA();
-        Builder.Emit(0xBA); // CP D
-        Builder.JumpRelative(0x28, columns); // JR Z: Row still
-        Builder.JumpRelative(0x18, none);
-        Builder.Label(at);
-        Builder.Emit(0xC8); // RET Z: exact match, carry clear
-        Builder.Label(none);
-        Builder.Emit(0x37); // SCF
-        Builder.Emit(0xC9); // RET
+        Builder.JumpAbsolute(0xCD, LookupRowLabel);
+        target.Expressions.EmitRuntime(List.Lookup);
+        Builder.LoadA(Layout.Position);
+        Builder.AddAImmediate(Layout.Entries & 255);
+        Builder.LoadLFromA();
+        Builder.LoadHImmediate(Layout.Entries >> 8);
+        Builder.LoadA(Layout.Mask);
+        Builder.Emit(0x1F, 0xC9); // RRA: missing into carry, RET
     }
-
-    // E = the low byte of the list's end, past its last change. Clobbers A and B.
-    private void EmitEndToE()
-    {
-        Builder.LoadA(Layout.Count);
-        Builder.LoadBFromA();
-        Builder.AddAFromA();
-        Builder.AddAFromB();
-        Builder.AddAImmediate(Layout.Entries & 0xFF);
-        Builder.LoadEFromA();
-    }
-
-    // HL = a change: A = its row. Keeps the carry.
-    private void EmitRowToA()
-    {
-        Builder.Emit(0x2C); // INC L
-        Builder.LoadAFromHl();
-        Builder.Emit(0x2D); // DEC L
-    }
-
-    // HL = a change: HL = the next, in the list's page.
-    private void EmitNextChange() => Builder.Emit(0x2C, 0x2C, 0x2C); // INC L x3
 
     // HL = a change: A = the flags byte of its tile, DE = its tile.
     public void EmitChangeFlags()
@@ -615,65 +529,19 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
         Z80FamilyRedrawQueue.EmitJumpUnlessRoom(target, plan.Cells, refused);
         if (target.RoomLabel is { } room)
         {
-            // Mask = 0 when the cell changed already, which the room check reads (box queries own the byte otherwise).
-            Builder.JumpAbsolute(0xCD, LookupLabel); // CALL
-            Builder.Emit(0x9F); // SBC A,A: 0 when found
-            Builder.StoreA(Layout.Mask);
             Builder.JumpAbsolute(0xCD, room); // CALL
             Builder.JumpAbsolute(0xDA, refused); // JP C: a streamed edge has no room for it
         }
     }
 
-    // The cursor is HL, with E = the list's end.
-    void IWorldTileChangePort.EmitLookup(string found)
-    {
-        Builder.JumpAbsolute(0xCD, LookupLabel); // CALL
-        Builder.JumpAbsolute(0xD2, found); // JP NC
-    }
+    void IWorldTileChangePort.EmitLookup() => Builder.JumpAbsolute(0xCD, LookupLabel);
 
-    void IWorldTileChangePort.EmitJumpIfCountAtLeast(int count, string label)
+    void IWorldTileChangePort.EmitUpdate(string refused)
     {
-        Builder.LoadA(Layout.Count);
-        Builder.CompareImmediate(checked((byte)count));
-        Builder.JumpAbsolute(0xD2, label); // JP NC
-    }
-
-    void IWorldTileChangePort.EmitInsert(string next)
-    {
-        var move = Builder.CreateLabel("settile_set_move");
-        var put = Builder.CreateLabel("settile_set_put");
-        Builder.LoadAFromE();
-        Builder.Emit(0x95); // SUB L: the bytes past its place
-        Builder.JumpRelative(0x28, put); // JR Z: at the end
-        Builder.LoadBFromA();
-        Builder.PushHl();
-        Builder.Emit(0x6B); // LD L,E
-        Builder.Label(move); // from the last byte
-        Builder.Emit(0x2D); // DEC L
-        Builder.LoadAFromHl();
-        EmitNextChange();
-        Builder.StoreHlA();
-        Builder.Emit(0x2D, 0x2D, 0x2D); // DEC L x3
-        Builder.DecrementBJumpIfNotZero(move);
-        Builder.PopHl();
-        Builder.Label(put);
-        Builder.LoadA(Layout.Column);
-        Builder.StoreAToHlIncrement();
-        Builder.LoadA(Layout.Row);
-        Builder.StoreAToHlIncrement();
-        Builder.LoadA(Layout.Tile);
-        Builder.StoreHlA();
-        Builder.LoadHl(Layout.Count);
-        Builder.Emit(0x34); // INC (HL)
-        Builder.JumpRelative(0x18, next);
-    }
-
-    void IWorldTileChangePort.EmitReplace()
-    {
-        Builder.IncrementHl();
-        Builder.IncrementHl();
-        Builder.LoadA(Layout.Tile);
-        Builder.StoreHlA();
+        target.Expressions.EmitRuntime(List.Update);
+        Builder.LoadA(Layout.Mask);
+        Builder.Emit(0xB7); // OR A
+        Builder.JumpAbsolute(0xC2, refused);
     }
 
     // Through the shared enqueue: HL = the 8x8 tile's local column, E = its row, C = the target's tile.

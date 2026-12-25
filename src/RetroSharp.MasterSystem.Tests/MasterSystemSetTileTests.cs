@@ -803,6 +803,11 @@ public sealed class MasterSystemSetTileTests
     public void A_program_that_sets_tiles_leaves_its_values(string name) =>
         SetTilePrograms.Assert(SetTilePrograms.Named(name), (source, directory) => MasterSystemCodegenRun.Run(Compile("import RetroSharp.Portable2D;\n" + source, directory, gameGear: false)));
 
+    [Fact]
+    public void Removing_a_change_compacts_the_list_on_Game_Gear() =>
+        SetTilePrograms.Assert(SetTilePrograms.Erase,
+            (source, directory) => MasterSystemCodegenRun.Run(Compile("import RetroSharp.Portable2D;\n" + source, directory, gameGear: true), gameGear: true));
+
     // The kind read takes a word row, so it is not held to the 256 rows of a collected or changed cell.
     [Theory]
     [InlineData(false)]

@@ -243,6 +243,8 @@ internal sealed class Z80FamilyExpressionEmitterAdapter(Z80FamilyLanguageCompile
 {
     private readonly Z80FamilyLanguageCompiler core = core ?? throw new ArgumentNullException(nameof(core));
 
+    public void EmitRuntime(RuntimeRoutine routine) => core.EmitRuntime(routine);
+
     public bool IsSetupPosition => core.IsSetupPosition;
 
     public CompilerStorageRecorder StorageRecorder => core.StorageRecorder;

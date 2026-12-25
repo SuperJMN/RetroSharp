@@ -170,6 +170,7 @@ internal sealed partial class Portable2DMasterSystemTileChanges
             scratch.Column,
             scratch.Row,
             scratch.Mask,
+            scratch.SubColumn,
             scratch.TilesLow,
             scratch.XLow,
             scratch.YLow,

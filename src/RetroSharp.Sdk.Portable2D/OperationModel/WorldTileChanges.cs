@@ -64,16 +64,13 @@ public sealed class WorldTileChanges
         $"{call} changes the tiles of a scene, and the program shows none; load one from a Tiled map.";
 
     /// <summary>The changes a program keeps at once: the length of its change list.</summary>
-    public const int Capacity = 25;
-
-    /// <summary>The changes each step of a binary search of the list passes, from the longest: powers of two below its length.</summary>
-    public static IEnumerable<int> SearchSteps => Enumerable.Range(0, int.Log2(Capacity - 1) + 1).Reverse().Select(bit => 1 << bit);
+    public static int Capacity => ChangeList.Capacity;
 
     /// <summary>The bytes of one change: the authored column, the authored row and the tile's number.</summary>
     public const int EntryBytes = 3;
 
     /// <summary>The RAM bytes of the change list: its count, then its entries.</summary>
-    public const int StateBytes = 1 + Capacity * EntryBytes;
+    public static int StateBytes => 1 + Capacity * EntryBytes;
 
     /// <summary>The most tiles a program names in its SetTile calls.</summary>
     public const int MaxTiles = 32;

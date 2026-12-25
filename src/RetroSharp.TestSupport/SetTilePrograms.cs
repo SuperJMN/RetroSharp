@@ -389,8 +389,66 @@ internal static class SetTilePrograms
         public override string ToString() => Name;
     }
 
+    private static string ChangeListSource()
+    {
+        using var source = new StreamReader(typeof(RetroSharp.Sdk.Portable2D.ChangeList).Assembly.GetManifestResourceStream("ChangeList.rcs")!);
+        return source.ReadToEnd();
+    }
+
+    // Erasure is an internal list operation. SetTile itself always retains a slot.
+    public static Case Erase { get; } = new("Removing a change compacts the triples and reuses the slot",
+        Program(ChangeListSource(),
+            """
+            Changes cells;
+            cells.row = 160;
+            cells.column = 200;
+            cells.tile = 1;
+            while (cells.tile <= 25)
+            {
+                FirstRow(ref cells);
+                Lookup(ref cells);
+                Update(ref cells);
+                cells.column += 1;
+                cells.tile += 1;
+            }
+            cells.column = 212;
+            FirstRow(ref cells);
+            Lookup(ref cells);
+            Remove(ref cells);
+            u8 remaining = cells.count;
+            u8 previous = cells.entries[35];
+            u8 next = cells.entries[38];
+            Lookup(ref cells);
+            Remove(ref cells);
+            u8 unchanged = cells.count;
+            cells.column = 225;
+            FirstRow(ref cells);
+            Lookup(ref cells);
+            Update(ref cells);
+            u8 full = cells.count;
+            u8 last = cells.entries[74];
+            cells.column = 200;
+            FirstRow(ref cells);
+            Lookup(ref cells);
+            Remove(ref cells);
+            u8 head = cells.entries[0];
+            cells.column = 225;
+            FirstRow(ref cells);
+            Lookup(ref cells);
+            Remove(ref cells);
+            u8 finalCount = cells.count;
+            """), "remaining=24 previous=12 next=14 unchanged=24 full=25 last=26 head=201 finalCount=23");
+
     public static IReadOnlyList<Case> All { get; } =
     [
+        Erase,
+        new("A tile write preserves immutable locals that share names with the list",
+            Program("""
+                let list = (i16)480;
+                let position = 16;
+                bool placed = Scene.SetTile(list, position, "wall");
+                i16 solid = Scene.AabbTiles(list, position, 8, 8, 1);
+                """), "placed=1 solid=1"),
         new(
             "A changed cell collides and reads as its new tile, and the cells around it do not change",
             Program(

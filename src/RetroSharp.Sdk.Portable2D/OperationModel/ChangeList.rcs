@@ -1,0 +1,93 @@
+const u8 Capacity = 25;
+
+struct Changes
+{
+    u8 count;
+    u8 entries[Capacity * 3];
+    u8 column;
+    u8 row;
+    u8 tile;
+    u8 position;
+    u8 missing;
+}
+
+// All cursors are byte offsets in the packed (column, row, tile) triples.
+// Starting at the end, skip runs that start on or after the requested row.
+// Five probes suffice for the 25 slots, including the last row of a full list.
+void FirstRow(ref Changes list)
+{
+    list.position = 0;
+    if (list.count == 0 || list.entries[1] >= list.row) { return; }
+    // Two entries need just one constant probe. Avoid a frame overrun on small lists.
+    if (list.count <= 2)
+    {
+        list.position = 3;
+        if (list.count == 2 && list.entries[4] < list.row) { list.position = 6; }
+        return;
+    }
+    list.position = list.count + list.count + list.count;
+    // The first row is smaller. Skip jumps that could move the cursor below 3.
+    if (list.position > 48 && list.entries[list.position - 47] >= list.row) { list.position -= 48; }
+    if (list.position > 24 && list.entries[list.position - 23] >= list.row) { list.position -= 24; }
+    if (list.position > 12 && list.entries[list.position - 11] >= list.row) { list.position -= 12; }
+    if (list.position > 6 && list.entries[list.position - 5] >= list.row) { list.position -= 6; }
+    if (list.entries[list.position - 2] >= list.row) { list.position -= 3; }
+}
+
+// The cursor and match survive the queue check. A miss leaves the insertion point.
+void Lookup(ref Changes list)
+{
+    list.missing = 1;
+    u8 past = list.count + list.count + list.count;
+    // A tail check saves the long scans on sequential writes. Below eight entries
+    // it costs more than walking a short row during a burst of replacements.
+    if (list.count >= 8 && list.entries[past - 2] == list.row && list.entries[past - 3] < list.column)
+    {
+        list.position = past;
+        return;
+    }
+    while (list.position < past && list.entries[list.position + 1] == list.row)
+    {
+        u8 x = list.entries[list.position];
+        if (x >= list.column)
+        {
+            if (x == list.column) { list.missing = 0; }
+            return;
+        }
+        list.position += 3;
+    }
+}
+
+// Removing is separate from changing a picture. Even the authored picture keeps a slot.
+void Remove(ref Changes list)
+{
+    if (list.missing != 0) { return; }
+    u8 first = list.position;
+    list.count -= 1;
+    u8 past = list.count + list.count + list.count;
+    while (first < past)
+    {
+        list.entries[first] = list.entries[first + 3];
+        first += 1;
+    }
+    list.missing = 1;
+}
+
+void Update(ref Changes list)
+{
+    if (list.missing != 0)
+    {
+        if (list.count >= Capacity) { return; }
+        u8 past = list.count + list.count + list.count;
+        while (past > list.position)
+        {
+            past -= 1;
+            list.entries[past + 3] = list.entries[past];
+        }
+        list.entries[list.position] = list.column;
+        list.entries[list.position + 1] = list.row;
+        list.count += 1;
+        list.missing = 0;
+    }
+    list.entries[list.position + 2] = list.tile;
+}

@@ -52,6 +52,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     // Storage a lazy, program-wide allocation names: no scope open now gives it back (#1433).
     private int DeclareVariable(string name, string type, StorageOrigin origin, StoragePlacement placement, bool pinned)
     {
+        if (scopes.Scratch(StorageSize(type)) is int scratch) return scratch;
         if (!scopes.MarkDeclared(name))
         {
             throw new InternalCompilerError($"Variable '{name}' is already declared.");

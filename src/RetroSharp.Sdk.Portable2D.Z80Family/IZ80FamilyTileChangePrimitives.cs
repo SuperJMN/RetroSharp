@@ -17,6 +17,7 @@ using RetroSharp.Z80Family.Lowering;
 /// <param name="tile">The tile a change draws.</param>
 /// <param name="column">The authored column of the cell a routine reads or changes.</param>
 /// <param name="row">The authored row of that cell.</param>
+/// <param name="position">The lower bound returned by the search.</param>
 /// <param name="mask">Zero when the cell changed already.</param>
 /// <param name="tilesLow">The word of the active world's first tile picture.</param>
 /// <param name="xLow">The word of the world pixel X a routine reads or changes the cell under.</param>
@@ -36,6 +37,7 @@ public sealed class Z80FamilyTileChangeLayout(
     ushort? column,
     ushort? row,
     ushort? mask,
+    ushort? position,
     ushort? tilesLow,
     ushort? xLow,
     ushort? yLow,
@@ -54,6 +56,8 @@ public sealed class Z80FamilyTileChangeLayout(
     public ushort Column => column ?? throw Absent(nameof(Column));
 
     public ushort Row => row ?? throw Absent(nameof(Row));
+
+    public ushort Position => position ?? throw Absent(nameof(Position));
 
     public ushort Mask => mask ?? throw Absent(nameof(Mask));
 
@@ -107,6 +111,11 @@ public sealed record Z80FamilyCollectibleLayout(
 /// </summary>
 public interface IZ80FamilyTileChangePrimitives
 {
+    /// <summary>Seven bytes used only during the search or update, never across a queue operation.</summary>
+    ushort ListScratch { get; }
+
+    IZ80FamilyExpressionEmitter Expressions { get; }
+
     IZ80FamilyCodeBuilder Builder { get; }
 
     Z80FamilyTileChangeLayout Layout { get; }
