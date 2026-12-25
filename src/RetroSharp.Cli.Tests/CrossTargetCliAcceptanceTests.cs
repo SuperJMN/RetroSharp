@@ -551,7 +551,7 @@ public sealed class CrossTargetCliAcceptanceTests
         const string Spill = "needed at or across a call, or out of registers";
         Assert.Equal(
             [
-                .. (target == "nes" ? new[] { 2, 1, 1 } : new[] { 2 }).Select(bytes => ("Main", bytes, "expression value", Spill, (string?)null)),
+                .. (target == "nes" ? new[] { 2, 1 } : new[] { 2 }).Select(bytes => ("Main", bytes, "expression value", Spill, (string?)null)),
                 // The fields of Input, which Portable2D's source declares and the program reads, with no position in it.
                 ("Main", 1, "Input.held", "static field 'Input.held', stored for the whole program", null),
                 ("Main", 1, "Input.previous", "static field 'Input.previous', stored for the whole program", null),

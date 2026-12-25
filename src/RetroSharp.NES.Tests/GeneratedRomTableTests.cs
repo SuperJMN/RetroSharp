@@ -32,13 +32,9 @@ public sealed class GeneratedRomTableTests
             var physicalOffset = 16 + address - 0x8000;
             Assert.Equal(table.Data, build.Rom.AsSpan(physicalOffset, table.Data.Length).ToArray());
 
-            int?[] shape =
-            [
-                0xA5, null, // LDA index
-                0xAA,       // TAX
-                0xBD, (byte)address, (byte)(address >> 8), // LDA table,X
-            ];
-            Assert.Equal(1, CountPattern(build.Rom, shape));
+            // The same index may already be in X after the previous column.
+            int?[] load = [0xBD, (byte)address, (byte)(address >> 8)]; // LDA table,X
+            Assert.Equal(1, CountPattern(build.Rom, load));
         }
     }
 
