@@ -172,6 +172,8 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
         callsSubroutinesThroughHelper = true;
     }
 
+    public override bool MaySwitchOnCall => true;
+
     public override void EmitSubroutineCall(string label)
     {
         if (!callsSubroutinesThroughHelper)

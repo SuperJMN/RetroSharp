@@ -22,7 +22,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             storageAccess, storageRecorder.Spell,
             name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.ResourceOperands,
             program.TargetIntrinsics, SharedEffects,
-            table => targetLowering.IsBankedTable(table) ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(De | Hl),
+            table => targetLowering.RequiresTableReader(table) ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(De | Hl),
             operation => operation == TargetIntrinsicOperation.ReadCellWriteRoom
                 ? Instruction.CallSummary.Reader(0) : Instruction.CallSummary.Unknown);
         return lowering.Lower(block);
@@ -30,7 +30,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     private Instruction.CallSummary SharedEffects(SharedBody body)
     {
-        if (builder.Banking is Z80FamilyWindowedBankingModel)
+        if (builder.Banking.MaySwitchOnCall)
         {
             return Instruction.CallSummary.Unknown;
         }

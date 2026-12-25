@@ -474,9 +474,6 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
         Z80FamilyMachineExtensionDispatch.ValidateNarrowing(machineExtensions, expression, destinationType, extensionContext);
     }
 
-    public bool IsBankedTable(string label) => false;
-    public void EmitPlacedTableByteRead(string label) => throw new InvalidOperationException();
-
     public bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
     {
         if (extensionContext is null)
