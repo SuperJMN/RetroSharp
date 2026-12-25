@@ -278,12 +278,15 @@ internal sealed partial class FunctionLowering
     {
         var head = new BlockLabel("loop_start", opensLoop: true);
         var end = new BlockLabel("loop_end", closesLoop: true);
-        var step = testAtEnd || increment is not null ? new BlockLabel("loop_step") : head;
-        Place(head);
-        if (!testAtEnd && test is not null)
+        // A continue reaches the increment, if any, then the back-edge test.
+        // The first test stays outside the loop so its initial values are known.
+        var constant = test is null ? true : LanguageFrontend.ConstantCondition(test);
+        var step = constant != true || increment is not null ? new BlockLabel("loop_step") : head;
+        if (!testAtEnd && constant != true)
         {
-            Condition(test, false, end);
+            Condition(test!, false, end);
         }
+        Place(head);
 
         loops.Push((step, end));
         Block(body, loop: forLoop);
@@ -297,11 +300,11 @@ internal sealed partial class FunctionLowering
         {
             Execute(increment);
         }
-        if (testAtEnd)
+        if (constant is null)
         {
             Condition(test!, true, head);
         }
-        else
+        else if (constant.Value)
         {
             code.Add(new Instruction.Jump(head));
         }

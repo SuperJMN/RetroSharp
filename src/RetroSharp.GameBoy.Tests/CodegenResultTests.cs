@@ -13,6 +13,26 @@ using Xunit;
 public sealed class CodegenResultTests
 {
     [Fact]
+    public void A_loop_with_a_proven_first_pass_costs_no_more_than_a_do_loop()
+    {
+        static string Program(string loop) => $$"""
+            void Main()
+            {
+                u8 count = 0;
+                i16 i = -3;
+                {{loop}}
+                u8 done = 1;
+                while (true) { }
+            }
+            """;
+        const string body = "{ i += 1; if (i == 3) { continue; } count += 1; }";
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(
+            GameBoyCodegenRun.Run(Program($"while (i < 6) {body}")),
+            GameBoyCodegenRun.Run(Program($"do {body} while (i < 6);")),
+            "i=6 count=8", "a loop entered at least once");
+    }
+
+    [Fact]
     public void Sequential_words_fit_while_the_loop_keeps_its_running_total() =>
         GameBoyCodegenRun.Run(LocalStorageOverlayCases.SequentialWords).AssertValues("total=29070");
 
