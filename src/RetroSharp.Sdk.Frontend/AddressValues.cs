@@ -12,8 +12,20 @@ internal static class AddressValues
     {
         var exits = new Dictionary<FunctionBlock, Dictionary<(ScalarLocation, int, bool), ScaledOffset>>();
         var bounds = new Dictionary<FunctionBlock, Dictionary<ScalarLocation, Bound>>();
-        var guards = new Dictionary<FunctionBlock, Bound>();
         var blocks = FunctionBlock.Partition(code);
+        // Inspect both forward and back edges before numbering the first
+        // access in a loop. A bound applies only on the edge that took it.
+        var guards = new Dictionary<(FunctionBlock From, FunctionBlock To), Bound>();
+        foreach (var block in blocks)
+        {
+            if (block.Successors.Count == 2 && block.End - block.Start >= 2 &&
+                code[block.End - 1] is Branch { Test: Relation.Less, Left.Type: "u8", Right.Type: "u8", Right.Constant: int end } test &&
+                end is > 0 and <= 255 && code[block.End - 2] is Read { Source.Independent: true } read &&
+                read.Value == test.Left && block.Successors[0] != block.Successors[1])
+            {
+                guards[(block, block.Successors[test.When ? 0 : 1])] = new Bound(read.Source, end - 1);
+            }
+        }
         foreach (var block in blocks)
         {
             // The first forward predecessor supplies a candidate. Every
@@ -49,9 +61,23 @@ internal static class AddressValues
             // An unchecked index need not be inside the declared array.
             // Only a known assignment or an actual comparison bounds it.
             var limits = block.Incoming(bounds);
-            if (guards.TryGetValue(block, out var guard))
+            foreach (var predecessor in block.Predecessors)
             {
-                limits[guard.Source] = guard;
+                if (!guards.TryGetValue((predecessor, block), out var guard))
+                {
+                    continue;
+                }
+                var maximum = 0;
+                foreach (var from in block.Predecessors)
+                {
+                    var path = guards.GetValueOrDefault((from, block));
+                    var bound = path?.Source == guard.Source ? path : bounds.GetValueOrDefault(from)?.GetValueOrDefault(guard.Source);
+                    maximum = Math.Max(maximum, bound?.Maximum ?? 255);
+                }
+                if (maximum < 255)
+                {
+                    limits[guard.Source] = new Bound(guard.Source, maximum);
+                }
             }
             var reads = new Dictionary<ScalarValue, ScalarLocation>();
             for (int i = block.Start; i < block.End; i++)
@@ -89,12 +115,6 @@ internal static class AddressValues
             }
             exits.Add(block, known);
             bounds.Add(block, limits);
-            if (code[block.End - 1] is Branch { Test: Relation.Less, Left.Type: "u8", Right.Type: "u8", Right.Constant: int end } test &&
-                end is > 0 and <= 255 && reads.TryGetValue(test.Left, out var index) && block.Successors.Count == 2 &&
-                block.Successors[test.When ? 0 : 1] is { Predecessors: [var predecessor] } arm && predecessor == block)
-            {
-                guards[arm] = new Bound(index, end - 1);
-            }
 
             Element NumberElement(Element element)
             {

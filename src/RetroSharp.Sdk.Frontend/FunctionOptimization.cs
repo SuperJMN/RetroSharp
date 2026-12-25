@@ -123,7 +123,15 @@ internal sealed class FunctionOptimization
                         result.Add(new Instruction.Supply(Resolve(edge.Input), edge.Joined));
                         break;
                     case Instruction.Branch branch:
-                        result.Add(Compare(branch));
+                        var comparison = Compare(branch);
+                        if (comparison.Target.ClosesLoop && result.LastOrDefault() is Instruction.Read
+                            { Source.Independent: true, Available.Constant: not null } initial &&
+                            uses.GetValueOrDefault(initial.Value) == 1 && FallsThrough(comparison, initial))
+                        {
+                            result.RemoveAt(result.Count - 1);
+                            break;
+                        }
+                        result.Add(comparison);
                         break;
                     case Instruction.EndText end:
                         result.Add(new Instruction.EndText(end.Retained.Select(Resolve).ToArray()));
@@ -210,6 +218,21 @@ internal sealed class FunctionOptimization
     }
 
     private readonly HashSet<int> removed = [];
+
+    // Drop a guard only if the local's reaching constant proves that it
+    // cannot take the exit. Interpret both bit patterns in their own type.
+    private static bool FallsThrough(Instruction.Branch branch, Instruction.Read initial)
+    {
+        int? Number(ScalarValue operand)
+        {
+            var bits = operand == initial.Value ? initial.Available!.Constant : operand.Constant;
+            return !operand.Signed ? bits : operand.Word ? (short?)bits : (sbyte?)bits;
+        }
+
+        return (branch.Left == initial.Value || branch.Right == initial.Value) &&
+            Number(branch.Left) is int left && Number(branch.Right) is int right &&
+            (branch.Test == Relation.Equal ? left == right : left < right) != branch.When;
+    }
 
     private Instruction.Branch Compare(Instruction.Branch branch)
     {

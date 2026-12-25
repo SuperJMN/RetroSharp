@@ -203,7 +203,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         }
                         if (load.Value.Word && homes[load.Value] is { Low: 5, Address: null })
                         {
-                            builder.LoadHlFromMemoryAtHl();
+                            builder.LoadHlFromMemoryAtHl(homes[load.Value].LowInA);
                             break;
                         }
                         if (load.Value.Word)
@@ -631,7 +631,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 builder.LoadA(EmitAddress(address + (high ? 1 : 0)));
             }
-            else if (home != Home.Accumulator)
+            else if (home != Home.Accumulator && (high || !home.LowInA))
             {
                 builder.Emit((byte)(0x78 + home.Register(high))); // LD A,r
             }
@@ -720,6 +720,38 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     builder.XorImmediate(128);
                 }
                 builder.CompareB();
+            }
+
+            // CP supplies the low borrow to SBC. Biasing the two sign bits
+            // orders the full signed domain, including differences that overflow.
+            if (left.Word && test == Relation.Less && left.Signed == right.Signed &&
+                (right.Constant is { } bits ? (bits & 255) != 0 : homes[right].Address is null))
+            {
+                bool immediate = right.Constant.HasValue || homes[right].ZeroHigh;
+                bool signed = left.Signed;
+                if (signed && !immediate)
+                {
+                    Load(right, true);
+                    builder.XorImmediate(128);
+                    builder.LoadBFromA();
+                }
+                Compare(false);
+                Load(left, true);
+                if (signed)
+                {
+                    // Invert bit 7 and restore the borrow from the low comparison.
+                    builder.Emit(0x17, 0x3F, 0x1F); // RLA / CCF / RRA
+                }
+                if (immediate)
+                {
+                    builder.Emit(0xDE, (byte)((right.Constant.GetValueOrDefault() >> 8) ^ (signed ? 128 : 0)));
+                }
+                else
+                {
+                    builder.Emit((byte)(0x98 + (signed ? 0 : homes[right].Register(true))));
+                }
+                builder.JumpAbsolute(when ? carry : noCarry, target);
+                return;
             }
 
             if (left.Word)
@@ -948,7 +980,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     }
 
     // Register codes of C, DE and HL are identical on both dialects.
-    private readonly record struct Home(int Low, int? Address = null, int? ArgumentSlot = null, bool ZeroHigh = false)
+    private readonly record struct Home(int Low, int? Address = null, int? ArgumentSlot = null, bool ZeroHigh = false, bool LowInA = false)
     {
         public static Home Reload => new(8);
         public static Home Destination => new(9);
@@ -1163,6 +1195,16 @@ internal sealed partial class Z80FamilyLanguageCompiler
                  code[i] is Instruction.StoreElement write && homes.GetValueOrDefault(write.Value).Low is 2 or 3))
             {
                 preserveDe.Add(i);
+            }
+            // Reading a word through HL already leaves the low byte in A.
+            // A lane-wise constant operation consumes it before touching H.
+            if (code[i] is Instruction.LoadElement { Value.Word: true } read &&
+                homes.GetValueOrDefault(read.Value) is { Low: 5 } pair &&
+                lastUse.GetValueOrDefault(read.Value) == i + 1 &&
+                code[i + 1] is Instruction.Binary { Right.Constant: not null } binary && binary.Left == read.Value &&
+                homes.GetValueOrDefault(binary.To).Low != 5)
+            {
+                homes[read.Value] = pair with { LowInA = true };
             }
             if (code[i].Result is not { } result || homes.ContainsKey(result) && !arguments.Contains(result))
             {
