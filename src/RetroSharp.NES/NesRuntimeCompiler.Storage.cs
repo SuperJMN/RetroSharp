@@ -14,6 +14,7 @@ internal sealed partial class NesRuntimeCompiler
 
     private int DeclareVariable(string name, string type, StorageOrigin origin, StoragePlacement placement, bool pinned)
     {
+        if (scopes.Scratch(StorageSize(type)) is int scratch) return scratch;
         if (!scopes.MarkDeclared(name))
         {
             throw new InternalCompilerError($"Variable '{name}' is already declared.");

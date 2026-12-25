@@ -599,7 +599,7 @@ internal sealed class Portable2DNesRam(Portable2DNesRam.WorldPackRam worldPack)
 
         internal RamField Row { get; } = ram.Field(1, "tile changes");
 
-        internal RamField ListEnd { get; } = ram.Field(1, "tile changes");
+        internal RamField Position { get; } = ram.Field(1, "tile changes");
     }
 
     /// <summary>

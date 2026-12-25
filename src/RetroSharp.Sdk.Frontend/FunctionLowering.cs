@@ -94,8 +94,12 @@ internal sealed partial class FunctionLowering(
         return LocalNamed(name) ?? storage.ResolveStorage(name);
     }
 
-    public IReadOnlyList<Instruction> Lower(BlockSyntax body)
+    public IReadOnlyList<Instruction> Lower(BlockSyntax body, IReadOnlyDictionary<string, ushort>? bytes = null)
     {
+        if (bytes is not null)
+        {
+            locals.Push(bytes.ToDictionary(pair => pair.Key, pair => new ScalarLocation(pair.Value, "u8")));
+        }
         Block(body, nested: false);
         Place(exit);
         return new FunctionOptimization().Run(code);

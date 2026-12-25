@@ -296,6 +296,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
                 tc.Column,
                 tc.Row,
                 tc.Mask,
+                tc.SubColumn,
                 tc.TilesLow,
                 tc.XLow,
                 tc.YLow,
@@ -305,6 +306,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
                 owner.ram.WorldActivation?.ActiveWorld,
                 owner.ram.WorldActivation?.PendingWorld)
             : new(
+                null,
                 null,
                 null,
                 null,
@@ -462,6 +464,11 @@ internal sealed partial class Portable2DGameBoyTileChanges
         }
 
         public void EmitTilemapColumnFromAddressLow() => owner.Builder.AndImmediate(BackgroundTileMapWidth - 1);
+
+        // Index through Scratch are idle outside the collectible search and edge fill.
+        public ushort ListScratch => Col.Index;
+
+        public IZ80FamilyExpressionEmitter Expressions => owner.Context.Expressions;
 
         public void EmitByteExpressionToA(SdkByteExpression expression) => owner.Context.Expressions.EmitByteExpressionToA(expression);
 

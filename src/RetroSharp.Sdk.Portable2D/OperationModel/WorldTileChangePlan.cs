@@ -29,9 +29,7 @@ public sealed record WorldTileChangeSource(int Id, WorldTileChanges Changes, IRe
 }
 
 /// <summary>
-/// The operations a machine lends <see cref="WorldTileChangePlan.EmitSet"/>, on the cell under the pixel in its scratch.
-/// The cursor is a place in the change list, held in registers: a lookup sets it, and only the operations that say so
-/// keep it.
+/// The map and redraw operations surrounding the shared change list.
 /// </summary>
 public interface IWorldTileChangePort
 {
@@ -41,17 +39,9 @@ public interface IWorldTileChangePort
     /// <summary>Jumps unless the redraw of every 8x8 tile of the cell has room this frame.</summary>
     void EmitJumpUnlessRedrawFits(string refused);
 
-    /// <summary>The cursor = the cell's change, going on at <paramref name="found"/>, or else the place one of the cell takes.</summary>
-    void EmitLookup(string found);
+    void EmitLookup();
 
-    /// <summary>Jumps when the list holds at least <paramref name="count"/> changes. Keeps the cursor.</summary>
-    void EmitJumpIfCountAtLeast(int count, string label);
-
-    /// <summary>The changes from the cursor on move one place, the cell's takes the cursor's and counts, and the code goes on at <paramref name="next"/>.</summary>
-    void EmitInsert(string next);
-
-    /// <summary>The change at the cursor takes the tile.</summary>
-    void EmitReplace();
+    void EmitUpdate(string refused);
 
     /// <summary>Queues the redraw of the 8x8 tile at a column and row of the cell; the last one ends the cell's redraw.</summary>
     void EmitRedraw(int x, int y);
@@ -199,17 +189,11 @@ public sealed class WorldTileChangePlan
     public void EmitSet(string label, ICodeLabels code, IWorldTileChangePort port)
     {
         var refused = code.CreateLabel("settile_set_refused");
-        var found = code.CreateLabel("settile_set_found");
-        var draw = code.CreateLabel("settile_set_draw");
         code.Label(label);
         port.EmitJumpUnlessDrawable(refused);
+        port.EmitLookup();
         port.EmitJumpUnlessRedrawFits(refused);
-        port.EmitLookup(found);
-        port.EmitJumpIfCountAtLeast(WorldTileChanges.Capacity, refused);
-        port.EmitInsert(next: draw);
-        code.Label(found);
-        port.EmitReplace();
-        code.Label(draw);
+        port.EmitUpdate(refused);
         for (var cell = 0; cell < Cells; cell++)
         {
             port.EmitRedraw(cell % CellWidth, cell / CellWidth);

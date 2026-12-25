@@ -249,6 +249,9 @@ public interface INesCodeBuilder : ICodeLabels
 /// <summary>Library-neutral 6502 expression and storage services offered by the NES runtime compiler.</summary>
 public interface INesExpressionEmitter
 {
+    /// <summary>Compile a leaf routine over bytes in the runtime's fixed RAM.</summary>
+    void EmitRuntime(RuntimeRoutine routine);
+
     void EmitExpressionToA(ExpressionSyntax expression);
 
     bool TrySourceConstant(ExpressionSyntax expression, out int value);

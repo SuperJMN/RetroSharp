@@ -4,6 +4,9 @@ using RetroSharp.Core;
 using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
 
+/// <summary>A bound leaf in a machine runtime, with its byte locations and bounded temporary storage.</summary>
+public sealed record RuntimeRoutine(BlockSyntax Body, IReadOnlyDictionary<string, ushort> Bytes, RuntimeRamRange Scratch);
+
 /// <summary>
 /// The one scope rule of every backend: the name each local takes in the scope that declares it, the
 /// locals that cannot be assigned, and the type a name holds there. An inlined body prefixes every
@@ -41,16 +44,45 @@ public sealed class LocalScopes(
     /// <summary>The underlying user RAM allocator shared by this scope tracker and <see cref="Statements{TWord, TLoop, TFlow}"/>.</summary>
     internal ScopedLocalStorage Storage => storage;
 
+    // Runtime leaves share a hardware-reserved scratch range, disjoint from all callers.
+    // Keep their scopes separate from the program's preallocated storage plan.
+    private RuntimeRamRange? scratch;
+    private int used;
+    private int runtimeScope;
+
+    public void EmitRuntime(RuntimeRamRange range, Action emit)
+    {
+        scratch = range;
+        used = 0;
+        PushInlineScope();
+        try { emit(); }
+        finally
+        {
+            PopScope();
+            scratch = null;
+        }
+    }
+
+    private int ScopeId => scratch is null ? ++nextScopeId : --runtimeScope;
+
+    internal int? Scratch(int size)
+    {
+        if (scratch is not { } range) return null;
+        used += size;
+        if (used > range.Length) throw new InternalCompilerError($"{range.Name} requires {used} bytes of scratch.");
+        return range.Start + used - size;
+    }
+
     public void PushInlineScope()
     {
         storage.Enter();
-        scopes.Push(new Scope($"$inline_{++nextScopeId}", alwaysPrefix: true));
+        scopes.Push(new Scope($"$inline_{ScopeId}", alwaysPrefix: true));
     }
 
     public void PushBlockScope()
     {
         storage.Enter();
-        scopes.Push(new Scope($"$block_{++nextScopeId}", alwaysPrefix: false));
+        scopes.Push(new Scope($"$block_{ScopeId}", alwaysPrefix: scratch is not null));
     }
 
     public void PopScope()
@@ -82,13 +114,16 @@ public sealed class LocalScopes(
 
     public string ScopedVariableName(string name)
     {
-        foreach (var scope in scopes.Append(main))
+        foreach (var scope in scratch is null ? scopes.Append(main) : scopes)
         {
             if (scope.Names.TryGetValue(name, out var scopedName))
             {
                 return scopedName;
             }
         }
+
+        // The separately bound runtime parameters cannot refer to game storage.
+        if (scratch is not null) return $"$runtime_{name}";
 
         // Its bytes may belong to another local now (#1433): the bind reports a read after its block (RS3101).
         if (storage.IsDead(name))

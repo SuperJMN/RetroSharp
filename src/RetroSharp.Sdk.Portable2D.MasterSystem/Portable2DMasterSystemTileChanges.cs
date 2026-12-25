@@ -151,6 +151,11 @@ internal sealed partial class Portable2DMasterSystemTileChanges
         // replaces its write in the row's list: neither edge runs out of room.
         public string? RoomLabel => null;
 
+        // The column list uses ListLow through Tile while checking room and filling an edge.
+        public ushort ListScratch => owner.ram.ColumnList.Required().ListLow;
+
+        public IZ80FamilyExpressionEmitter Expressions => owner.Context.Expressions;
+
         public void EmitByteExpressionToA(SdkByteExpression expression) => owner.Context.Expressions.EmitByteExpressionToA(expression);
 
         public void EmitWordExpressionToA(SdkWordExpression expression, bool highByte) =>

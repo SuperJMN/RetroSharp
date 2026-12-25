@@ -176,6 +176,7 @@ internal sealed partial class NesRuntimeCompiler : ILocalDeclarationPort
         }
         codeBuilder = new NesCodeBuilderAdapter(builder);
         expressionEmitter = new NesExpressionEmitterAdapter(
+            routine => scopes.EmitRuntime(routine.Scratch, () => CompileValues(routine.Body, routine.Bytes)),
             LoadByteArgument,
             operands.TryConstant,
             VariableStorageType,

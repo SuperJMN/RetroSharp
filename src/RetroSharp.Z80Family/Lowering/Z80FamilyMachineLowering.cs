@@ -244,6 +244,9 @@ public interface IZ80FamilyCodeBuilder : ICodeLabels
 /// </summary>
 public interface IZ80FamilyExpressionEmitter
 {
+    /// <summary>Compile a leaf routine over bytes in the runtime's fixed RAM.</summary>
+    void EmitRuntime(RuntimeRoutine routine);
+
     bool IsSetupPosition { get; }
 
     CompilerStorageRecorder StorageRecorder { get; }

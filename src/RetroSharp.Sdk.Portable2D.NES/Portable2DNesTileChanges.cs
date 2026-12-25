@@ -333,7 +333,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
             Context.Expressions.EmitExpressionToA(index);
             builder.StoreAAbsolute(Tc.Row);
             builder.CallSubroutine(SetTileLookupRowLabel);
-            builder.TransferXToA();
+            builder.LoadAAbsolute(Tc.Position);
             // The offset is three times the index. Multiply by 171 modulo 256.
             builder.StoreAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
             builder.ShiftLeftA();
@@ -516,79 +516,22 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         builder.Return();
     }
 
-    // nes_settile_lookup_row: Tc.Row = an authored row: X = the offset in Tc.Entries of the first change with
-    // entry.row >= Tc.Row (or Tc.ListEnd when every change lies above it), and Tc.ListEnd = Count * 3. Uses unrolled
-    // fixed-step binary search (steps of 48, 24, 12, 6, 3 bytes) for constant O(log N) lookup regardless of world
-    // position (#4285). Clobbers A and Y.
-    // nes_settile_lookup: Tc.Column, Tc.Row = an authored cell: X = the offset of its change and carry clear, or carry
-    // set when it has none, with X = the place a change of the cell takes, the first change past it.
+    // Lookup and update finish before enqueue uses TargetColumn through NameRow.
+    private ChangeList? list;
+    private ChangeList List => list ??= new(Tc.Count, Tc.Entries, Tc.Column, Tc.Row, Tc.Tile, Tc.Position, Col.Mask, Col.TargetColumn);
+
     private void EmitSetTileLookupRoutine()
     {
-        var rowRet = builder.CreateLabel("nes_settile_lookup_row_ret");
-        var columns = builder.CreateLabel("nes_settile_lookup_columns");
-        var at = builder.CreateLabel("nes_settile_lookup_at");
-        var none = builder.CreateLabel("nes_settile_lookup_none");
-
         builder.Label(SetTileLookupRowLabel);
-        builder.LoadXImmediate(0);
-        builder.LoadAAbsolute(Tc.Count);
-        builder.ShiftLeftA();
-        builder.ClearCarry();
-        builder.AddAbsolute(Tc.Count);
-        builder.StoreAAbsolute(Tc.ListEnd);
-        builder.BranchRelative(0xF0, rowRet); // BEQ: list is empty (X = 0 == ListEnd)
-        builder.LoadAAbsolute((ushort)(Tc.Entries + 1)); // entry[0].row
-        builder.CompareAbsolute(Tc.Row);
-        builder.BranchRelative(0xB0, rowRet); // BCS: entry[0].row >= Tc.Row
-
-        // Invariant: entry[X].row < Tc.Row and X < Tc.ListEnd. Advance X by powers-of-two multiples of 3.
-        foreach (var stepEntries in WorldTileChanges.SearchSteps)
-        {
-            var skip = builder.CreateLabel($"nes_settile_lookup_step_{stepEntries}");
-            var stepBytes = checked((byte)(stepEntries * 3));
-            builder.TransferXToA();
-            builder.ClearCarry();
-            builder.AddImmediate(stepBytes);
-            builder.CompareAbsolute(Tc.ListEnd);
-            builder.BranchRelative(0xB0, skip); // BCS: cand >= ListEnd
-            builder.TransferAToY();
-            builder.LoadAAbsoluteY((ushort)(Tc.Entries + 1)); // entry[cand].row
-            builder.CompareAbsolute(Tc.Row);
-            builder.BranchRelative(0xB0, skip); // BCS: entry[cand].row >= Tc.Row
-            builder.TransferYToA();
-            builder.TransferAToX();
-            builder.Label(skip);
-        }
-
-        // X is the largest entry with entry.row < Tc.Row, so X + 3 is the first entry >= Tc.Row (or ListEnd).
-        EmitNextChange();
-        builder.Label(rowRet);
+        Context.Expressions.EmitRuntime(List.FirstRow);
         builder.Return();
 
         builder.Label(SetTileLookupLabel);
         builder.CallSubroutine(SetTileLookupRowLabel);
-        builder.CompareXAbsolute(Tc.ListEnd);
-        builder.BranchRelative(0xF0, none); // BEQ: every entry lies above Tc.Row
-        builder.LoadAAbsoluteX((ushort)(Tc.Entries + 1));
-        builder.CompareAbsolute(Tc.Row);
-        builder.BranchRelative(0xD0, none); // BNE: past Tc.Row
-        builder.Label(columns);
-        builder.LoadAAbsoluteX(Tc.Entries);
-        builder.CompareAbsolute(Tc.Column);
-        builder.BranchRelative(0xB0, at); // BCS: on or past Tc.Column
-        EmitNextChange();
-        builder.CompareXAbsolute(Tc.ListEnd);
-        builder.BranchRelative(0xF0, none); // BEQ: the list's end
-        builder.LoadAAbsoluteX((ushort)(Tc.Entries + 1));
-        builder.CompareAbsolute(Tc.Row);
-        builder.BranchRelative(0xF0, columns); // BEQ: Tc.Row still
-        builder.BranchRelative(0xD0, none); // BNE: always
-        builder.Label(at);
-        builder.BranchRelative(0xD0, none); // BNE: past Tc.Column
-        builder.ClearCarry(); // the cell's change
-        builder.Return();
-        builder.Label(none);
-        builder.SetCarry();
+        Context.Expressions.EmitRuntime(List.Lookup);
+        builder.LoadXAbsolute(Tc.Position);
+        builder.LoadAAbsolute(Col.Mask);
+        builder.CompareImmediate(1);
         builder.Return();
     }
 
@@ -737,53 +680,15 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         builder.JumpIf(0xB0, refused); // BCS: no room for its redraw this frame, its tiles and the attribute beside them
     }
 
-    // The cursor is X, with Tc.ListEnd = the list's end.
-    void IWorldTileChangePort.EmitLookup(string found)
+    void IWorldTileChangePort.EmitLookup() => builder.CallSubroutine(SetTileLookupLabel);
+
+    void IWorldTileChangePort.EmitUpdate(string refused)
     {
-        builder.CallSubroutine(SetTileLookupLabel);
-        builder.JumpIf(0x90, found); // BCC
+        Context.Expressions.EmitRuntime(List.Update);
+        builder.LoadAAbsolute(Col.Mask);
+        builder.JumpIf(0xD0, refused);
     }
 
-    void IWorldTileChangePort.EmitJumpIfCountAtLeast(int count, string label)
-    {
-        builder.LoadAAbsolute(Tc.Count);
-        builder.CompareImmediate(count);
-        builder.JumpIf(0xB0, label); // BCS
-    }
-
-    void IWorldTileChangePort.EmitInsert(string next)
-    {
-        var move = builder.CreateLabel("nes_settile_set_move");
-        var put = builder.CreateLabel("nes_settile_set_put");
-        builder.StoreXAbsolute(Col.Temp);
-        builder.LoadYAbsolute(Tc.ListEnd);
-        builder.Label(move); // from the last byte
-        builder.CompareYAbsolute(Col.Temp);
-        builder.BranchRelative(0xF0, put); // BEQ: the bytes past its place have moved
-        builder.LoadAAbsoluteY((ushort)(Tc.Entries - 1));
-        builder.StoreAAbsoluteY((ushort)(Tc.Entries + 2));
-        builder.DecrementY();
-        builder.BranchRelative(0xD0, move); // BNE: else its place is the first
-        builder.Label(put);
-        builder.LoadAAbsolute(Tc.Column);
-        builder.StoreAAbsoluteX(Tc.Entries);
-        builder.LoadAAbsolute(Tc.Row);
-        builder.StoreAAbsoluteX((ushort)(Tc.Entries + 1));
-        builder.LoadAAbsolute(Tc.Tile);
-        builder.StoreAAbsoluteX((ushort)(Tc.Entries + 2));
-        builder.IncrementAbsolute(Tc.Count);
-        builder.JumpAbsolute(next);
-    }
-
-    void IWorldTileChangePort.EmitReplace()
-    {
-        builder.LoadAAbsolute(Tc.Tile);
-        builder.StoreAAbsoluteX((ushort)(Tc.Entries + 2));
-    }
-
-    // Through Scene.Collect's enqueue, by the entry that joins no edge list: a prepared column takes its changes from the
-    // list of changes. The tiles' table is in VramLow/High, which the enqueue overwrites, so it moves to the pointer
-    // scratch first.
     void IWorldTileChangePort.EmitRedraw(int x, int y)
     {
         if (y == 0 && x == 0)

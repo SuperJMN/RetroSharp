@@ -246,6 +246,7 @@ internal sealed class NesCodeBuilderAdapter(PrgBuilder builder) : INesCodeBuilde
 }
 
 internal sealed class NesExpressionEmitterAdapter(
+    Action<RuntimeRoutine> emitRuntime,
     Action<ExpressionSyntax> emitExpressionToA,
     TryNesSourceConstant trySourceConstant,
     Func<SdkStorageLocation, string> variableStorageType,
@@ -262,6 +263,8 @@ internal sealed class NesExpressionEmitterAdapter(
     Func<bool> isSetupPosition,
     CompilerStorageRecorder storageRecorder) : INesExpressionEmitter
 {
+    public void EmitRuntime(RuntimeRoutine routine) => emitRuntime(routine);
+
     public void PushTemporaryA() => pushTemporaryA();
 
     public void PopTemporaryA() => popTemporaryA();
