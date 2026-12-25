@@ -151,7 +151,6 @@ internal sealed class FunctionOptimization
     private void UseStableArguments()
     {
         var uses = result.SelectMany(op => op.Inputs).CountBy(value => value).ToDictionary();
-        var laterReads = new HashSet<ScalarLocation>();
         var candidates = new Dictionary<ScalarValue, int>();
         for (var i = result.Count - 1; i >= 0; --i)
         {
@@ -185,7 +184,7 @@ internal sealed class FunctionOptimization
                 continue;
             }
             if (op is Instruction.Read { Source.Address: null } read &&
-                !laterReads.Add(read.Source) && candidates.TryGetValue(read.Value, out var at))
+                candidates.TryGetValue(read.Value, out var at))
             {
                 var consumer = (Instruction.Primitive)result[at];
                 var arguments = consumer.Arguments.Select(a =>

@@ -503,20 +503,14 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
             return;
         }
 
-        ReadA(address);
+        Emit(Dialect.LoadAAbsolute(address));
         aRamAddress = Dialect.ReadsBackStores(address) ? address : null;
     }
-
-    // An ordered read must reach memory even if A still holds the last byte stored.
-    internal void ReadA(ushort address) => Emit(Dialect.LoadAAbsolute(address));
 
     public void StoreA(ushort address)
     {
         EmitKeepingA(Dialect.StoreAAbsolute(address));
-        if (Dialect.ReadsBackStores(address))
-        {
-            aRamAddress = address;
-        }
+        aRamAddress = Dialect.ReadsBackStores(address) ? address : null;
     }
 
     /// <summary>Stores A at a label's address, which the build resolves, an external one included.</summary>
