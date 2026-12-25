@@ -43,6 +43,8 @@ internal static class RuntimeIndexedFieldCases
     internal static TheoryData<string, string, int> All => new()
     {
         // Byte fields.
+        { "walkers[1].y", "walkers[index].y = 255; walkers[index].y++;", 0 },
+        { "walkers[1].y", "walkers[index].y = 0; walkers[index].y--;", 255 },
         { "walkers[1].y", "walkers[index].y = walkers[index].z + 3;", 5 },
         { "walkers[1].y", "walkers[index].y = walkers[index].y * walkers[other].z;", 160 },
         { "walkers[1].y", "walkers[index].y += walkers[index].z * 3;", 46 },

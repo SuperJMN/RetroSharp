@@ -760,7 +760,7 @@ Rationale:
   | 8-bit `*` (`multiply-8`) | 380 | 370 | 210 |
   | 8-bit unsigned `/` or `%` (`divide-8`) | 520 | 490 | 280 |
   | 8-bit signed `/` or `%` (`signed-divide-8`) | 640 | 600 | 350 |
-  | 16-bit `*` (`multiply-16`) | 1,032 | 1,090 | 890 |
+  | 16-bit `*` (`multiply-16`) | 976 | 1,032 | 890 |
   | 16-bit unsigned `/` or `%` (`divide-16`) | 2,320 | 2,150 | 1,190 |
   | 16-bit signed `/` or `%` (`signed-divide-16`) | 2,490 | 2,300 | 1,280 |
   | 8-bit `<<` or `>>` by a runtime count (`shift-8`) | 288 | 280 | 190 |

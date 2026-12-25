@@ -72,7 +72,7 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     // Pure address values. The scaled offset can be common to different
     // fields. Keep the local index operand as a rematerialization choice,
     // without extending the original scalar's lifetime to every use.
-    internal sealed record ScaledOffset(ScalarValue Index, int Stride, bool Wide);
+    internal sealed record ScaledOffset(ScalarValue Index, int Stride, bool Wide, int MaximumIndex = 255);
     internal sealed record ElementAddress(ScalarLocation First, ScaledOffset Offset);
     internal sealed record Element(ElementAddress Address, ScalarValue Index)
     {

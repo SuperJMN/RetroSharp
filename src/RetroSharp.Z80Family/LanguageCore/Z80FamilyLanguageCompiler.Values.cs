@@ -90,7 +90,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 updates.Add(i);
                 reused.Add(i + 2);
-                reused.Add(i + 5);
+                if (left.Value.Word)
+                {
+                    reused.Add(i + 5);
+                }
             }
         }
         var offsets = AddressValues.Allocate(code, costs, 3, 1, slot => EmitAddress(storage.OffsetSlot($"$offset{slot}")),
@@ -446,7 +449,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         bool CanUpdate(Instruction.LoadElement left, int i)
         {
-            if (i + 5 >= code.Count || !left.Value.Word || homes[left.Value] is not { Low: 3, Address: null } ||
+            if (!left.Value.Word)
+            {
+                return i + 2 < code.Count && code[i + 1] is Instruction.Binary { Operator: "+" or "-", Right.Constant: 1 } change &&
+                    change.Left == left.Value && code[i + 2] is Instruction.StoreElement write &&
+                    write.Value == change.To && write.Destination == left.Source && uses[left.Value] == 1 && uses[change.To] == 1;
+            }
+            if (i + 5 >= code.Count || homes[left.Value] is not { Low: 3, Address: null } ||
                 code[i + 1] is not Instruction.Read read ||
                 code[i + 2] is not Instruction.LoadElement { Value.Word: false } right || right.Source.Index != read.Value ||
                 code[i + 3] is not Instruction.Convert cast || cast.Value != right.Value || !cast.To.Word ||
@@ -466,10 +475,32 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 return false;
             }
-            var right = (Instruction.LoadElement)code[i + 2];
-            var store = (Instruction.StoreElement)code[i + 5];
-            RequireMutableAssignmentTarget(store.Target);
-            ElementAddress(left.Source, false);
+            var end = i + (left.Value.Word ? 5 : 2);
+            RequireMutableAssignmentTarget(((Instruction.StoreElement)code[end]).Target);
+            ElementAddress(left.Source, preserveDe.Contains(i));
+            if (left.Value.Word)
+            {
+                AddAtHl(left, (Instruction.LoadElement)code[i + 2]);
+            }
+            else if (code[i + 1] is Instruction.Binary { Operator: "+" })
+            {
+                builder.IncrementAtHl();
+            }
+            else
+            {
+                builder.DecrementAtHl();
+            }
+            storage.Finish(i);
+            while (position <= end)
+            {
+                storage.Enter(position);
+                storage.Finish(position++);
+            }
+            return true;
+        }
+
+        void AddAtHl(Instruction.LoadElement left, Instruction.LoadElement right)
+        {
             PushTemporaryHl();
             var distance = EmitAddress(storage.Address(right.Source.First)) - EmitAddress(storage.Address(left.Source.First));
             builder.LoadDe(unchecked((ushort)distance));
@@ -493,13 +524,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
             builder.LoadAFromD();
             builder.AdcAFromHl();
             builder.StoreHlA();
-            storage.Finish(i);
-            while (position <= i + 5)
-            {
-                storage.Enter(position);
-                storage.Finish(position++);
-            }
-            return true;
         }
 
         void ElementAddress(Instruction.Element element, bool saveDe)
@@ -556,11 +580,12 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 Load(element.Index, false);
             }
+            saveDe &= stride == 2;
             if (saveDe)
             {
                 PushTemporaryDe();
             }
-            EmitElementAddressFromAToHl(field, stride);
+            EmitElementAddressFromAToHl(field, stride, element.Offset.MaximumIndex * element.Offset.Stride);
             if (saveDe)
             {
                 PopTemporaryDe();
@@ -893,7 +918,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     // Decide address reuse on IR before allocating any offset slots.
     // The logical field is resolved only after its declaration is bound.
     private static Dictionary<int, Pointer> HeldAddresses(IReadOnlyList<Instruction> code,
-        IReadOnlyList<FunctionBlock> blocks, Dictionary<ScalarValue, Home> homes)
+        IReadOnlyList<FunctionBlock> blocks, Dictionary<ScalarValue, Home>? homes)
     {
         var held = new Dictionary<int, Pointer>();
         var exits = new Dictionary<FunctionBlock, Pointer?>();
@@ -936,7 +961,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     }
                     pointer = next;
                 }
-                if (op.Result is { } value && homes[value] is { Low: 4 or 5, Address: null })
+                if (homes is not null && op.Result is { } value && homes[value] is { Low: 4 or 5, Address: null })
                 {
                     pointer = null;
                 }
@@ -961,6 +986,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var lastUse = new Dictionary<ScalarValue, int>();
         var nextClobber = new int[code.Count];
         var clobber = code.Count;
+        // Price the index reload, scaling and base addition lost by putting
+        // data in a live pointer. Recheck actual availability after allocation.
+        var pointers = HeldAddresses(code, FunctionBlock.Partition(code), null);
+        var loss = new int[code.Count];
         var nextAddress = new int[code.Count];
         var addressAt = code.Count;
         for (var i = code.Count - 1; i >= 0; --i)
@@ -970,6 +999,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
             if (code[i] is Instruction.LoadElement or Instruction.StoreElement)
             {
                 addressAt = i;
+            }
+            if (pointers.TryGetValue(nextAddress[i], out var pointer))
+            {
+                var stride = pointer.Address.Offset.Stride;
+                loss[i] = costs.Weight(nextAddress[i]) * (8 + int.Log2(stride) + int.PopCount(stride) - 1);
             }
             // A fixed byte shift touches only A and flags. Spilling its siblings
             // would require scratch RAM even for inline byte-only expressions.
@@ -1050,12 +1084,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
             (double)c.Benefit / Math.Max(1, c.End - c.Start)))
         {
             var choices = !result.Word ? ByteRegisters
-                : code[i] is Instruction.LoadElement && code[until] is not (Instruction.Binary { Right.Constant: not null } or Instruction.Write)
+                : loss[i] > 0 || code[i] is Instruction.LoadElement && code[until] is not (Instruction.Binary { Right.Constant: not null } or Instruction.Write)
                     ? ElementRegisters : WordRegisters;
             int end = Math.Max(i + 1, until);
             foreach (var low in choices)
             {
-                if (until > nextAddress[i] && low >= 4 ||
+                if (low >= 4 && loss[i] > 0 && loss[i] >= benefit ||
+                    until > nextAddress[i] && low >= 4 ||
                     until == nextAddress[i] && low >= 4 && code[until] is Instruction.StoreElement store && store.Value == result)
                 {
                     continue;

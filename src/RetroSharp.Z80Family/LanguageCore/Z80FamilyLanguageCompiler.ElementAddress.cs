@@ -109,20 +109,33 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     // Word arrays can span more than 256 bytes. Add the zero-extended index twice in HL
     // so the ninth bit survives. Larger strides belong to struct arrays, limited to 255 bytes.
-    private void EmitElementAddressFromAToHl(ushort fieldBase, int stride)
+    private void EmitElementAddressFromAToHl(ushort fieldBase, int stride, int lastOffset = 255)
     {
         if (stride > 2)
         {
             EmitMultiplyA(stride);
         }
 
+        if (stride != 2)
+        {
+            builder.AddAImmediate(fieldBase & 255);
+            builder.LoadLFromA();
+            if ((fieldBase & 255) + lastOffset <= 255)
+            {
+                builder.LoadHImmediate(fieldBase >> 8);
+            }
+            else
+            {
+                builder.LoadAImmediate(fieldBase >> 8);
+                builder.AdcAImmediate(0);
+                builder.LoadHFromA();
+            }
+            return;
+        }
         builder.LoadHl(fieldBase);
         builder.LoadEFromA();
         builder.LoadDImmediate(0);
         builder.AddHlDe();
-        if (stride == 2)
-        {
-            builder.AddHlDe();
-        }
+        builder.AddHlDe();
     }
 }

@@ -4,11 +4,15 @@ using static Instruction;
 
 internal static class AddressValues
 {
+    private sealed record Bound(ScalarLocation Source, int Maximum);
+
     // Number pure offsets independently of the field and the array. Only
     // ordinary independent storage can establish equality between two reads.
     internal static Instruction[] Number(Instruction[] code)
     {
         var exits = new Dictionary<FunctionBlock, Dictionary<(ScalarLocation, int, bool), ScaledOffset>>();
+        var bounds = new Dictionary<FunctionBlock, Dictionary<ScalarLocation, Bound>>();
+        var guards = new Dictionary<FunctionBlock, Bound>();
         var blocks = FunctionBlock.Partition(code);
         foreach (var block in blocks)
         {
@@ -42,6 +46,13 @@ internal static class AddressValues
                 return true;
             }
 
+            // An unchecked index need not be inside the declared array.
+            // Only a known assignment or an actual comparison bounds it.
+            var limits = block.Incoming(bounds);
+            if (guards.TryGetValue(block, out var guard))
+            {
+                limits[guard.Source] = guard;
+            }
             var reads = new Dictionary<ScalarValue, ScalarLocation>();
             for (int i = block.Start; i < block.End; i++)
             {
@@ -53,10 +64,16 @@ internal static class AddressValues
                 if (op.InvalidatesMemory || op is TextSink or EndText)
                 {
                     known.Clear();
+                    limits.Clear();
                     reads.Clear();
                 }
                 if (op is Write write)
                 {
+                    limits.Remove(write.Destination);
+                    if (write is { Destination.Type: "u8", Value.Constant: int value } && value is >= 0 and < 255)
+                    {
+                        limits[write.Destination] = new Bound(write.Destination, value);
+                    }
                     foreach (var key in known.Keys.Where(k => k.Item1 == write.Destination).ToArray())
                     {
                         known.Remove(key);
@@ -71,6 +88,13 @@ internal static class AddressValues
                 };
             }
             exits.Add(block, known);
+            bounds.Add(block, limits);
+            if (code[block.End - 1] is Branch { Test: Relation.Less, Left.Type: "u8", Right.Type: "u8", Right.Constant: int end } test &&
+                end is > 0 and <= 255 && reads.TryGetValue(test.Left, out var index) && block.Successors.Count == 2 &&
+                block.Successors[test.When ? 0 : 1] is { Predecessors: [var predecessor] } arm && predecessor == block)
+            {
+                guards[arm] = new Bound(index, end - 1);
+            }
 
             Element NumberElement(Element element)
             {
@@ -79,11 +103,14 @@ internal static class AddressValues
                     return element;
                 }
                 var key = (source, element.Offset.Stride, element.Offset.Wide);
-                if (known.TryAdd(key, element.Offset))
+                if (!known.TryGetValue(key, out var offset))
                 {
-                    return element;
+                    offset = limits.TryGetValue(source, out var bound)
+                        ? element.Offset with { MaximumIndex = bound.Maximum }
+                        : element.Offset;
+                    known.Add(key, offset);
                 }
-                return new Element(new ElementAddress(element.First, known[key]), element.Index);
+                return new Element(new ElementAddress(element.First, offset), element.Index);
             }
         }
         return code;

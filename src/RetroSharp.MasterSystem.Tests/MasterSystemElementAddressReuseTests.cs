@@ -127,8 +127,8 @@ public sealed class MasterSystemElementAddressReuseTests
     [Fact]
     public void An_operand_byte_221_or_an_address_at_c0dd_is_only_data()
     {
-        // Leave room for cursor, index, other and the saved offset before v.
-        var source = Source("walkers[index].y = 5; walkers[index].z = v; walkers[index].x = 221; u8 r = walkers[index].z + walkers[index].y;", portable2D: false, padding: 0xDD - 4);
+        // Leave room for cursor, index and other before v.
+        var source = Source("walkers[index].y = 5; walkers[index].z = v; walkers[index].x = 221; u8 r = walkers[index].z + walkers[index].y;", portable2D: false, padding: 0xDD - 3);
         var compiled = MasterSystemRomCompiler.CompileSourceWithReport(source);
 
         Assert.Equal(0xC0DD, compiled.UserVariables.Single(variable => variable.Name == "v").Address);
