@@ -73,6 +73,28 @@ internal sealed class FunctionBlock(int start, int end)
                 successor.Predecessors.Add(block);
             }
         }
+        // Lexical markers after an unconditional transfer may form an
+        // unreachable fall-through. They supply no values at a join.
+        if (blocks.Count != 0)
+        {
+            var reached = new HashSet<FunctionBlock>();
+            var pending = new Stack<FunctionBlock>();
+            pending.Push(blocks[0]);
+            while (pending.TryPop(out var current))
+            {
+                if (reached.Add(current))
+                {
+                    foreach (var successor in current.Successors)
+                    {
+                        pending.Push(successor);
+                    }
+                }
+            }
+            foreach (var block in reached)
+            {
+                block.Predecessors.RemoveAll(p => !reached.Contains(p));
+            }
+        }
         return blocks;
     }
 }

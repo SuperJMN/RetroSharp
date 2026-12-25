@@ -279,7 +279,6 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
                 i16 copy = a;
                 i16 imm = 0x1234;
                 i16 sy = pts[i].y - camY;
-                // Computed index leaves ElementAddresses.Hl null while HL holds the target pointer (liveHlStoreDepth).
                 pts[i + j].x = a + b;
                 pts[i + j].y = a - b;
                 // PreservesHl is true here, so C holds bytes[i] across a BC word step and an i8 hoist (savedCDepth);

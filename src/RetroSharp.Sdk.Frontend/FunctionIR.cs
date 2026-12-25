@@ -69,9 +69,22 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record Write(ScalarLocation Destination, ScalarValue Value, LValue? Target = null)
         : Instruction(InstructionEffects.Write, null, Value);
 
-    internal sealed record Element(ScalarLocation First, StructArrayLayout? ArrayLayout, ScalarValue Index)
+    // Pure address values. The scaled offset can be common to different
+    // fields. Keep the local index operand as a rematerialization choice,
+    // without extending the original scalar's lifetime to every use.
+    internal sealed record ScaledOffset(ScalarValue Index, int Stride, bool Wide);
+    internal sealed record ElementAddress(ScalarLocation First, ScaledOffset Offset);
+    internal sealed record Element(ElementAddress Address, ScalarValue Index)
     {
-        public int Stride => ArrayLayout?.Stride ?? LocalStorageTypes.StorageSize(First.Type);
+        public ScalarLocation First => Address.First;
+        public ScaledOffset Offset => Address.Offset;
+
+        public Element(ScalarLocation first, StructArrayLayout? layout, ScalarValue index)
+            : this(new ElementAddress(first, new ScaledOffset(index, layout?.Stride ??
+                LocalStorageTypes.StorageSize(first.Type), layout is null && LocalStorageTypes.StorageSize(first.Type) == 2)), index) { }
+
+        public Element WithIndex(ScalarValue index) =>
+            new(Address with { Offset = Offset with { Index = index } }, index);
     }
 
     internal sealed record LoadElement(Element Source, ScalarValue Value)

@@ -417,7 +417,7 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
             return;
         }
 
-        Builder.EmitKeepingHl(new byte[BankContinuationStubLength]);
+        Builder.Emit(new byte[BankContinuationStubLength]);
         WriteContinuationStub(Builder.Length - BankContinuationStubLength, firstSwitchableBank);
         fixedEnd = Builder.EmitCount;
     }

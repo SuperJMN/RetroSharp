@@ -102,11 +102,11 @@ internal sealed class FunctionOptimization
                         break;
                     case Instruction.LoadElement load:
                         result.Add(new Instruction.LoadElement(
-                            load.Source with { Index = Resolve(load.Source.Index) }, load.Value));
+                            load.Source.WithIndex(Resolve(load.Source.Index)), load.Value));
                         break;
                     case Instruction.StoreElement store:
                         result.Add(new Instruction.StoreElement(
-                            store.Destination with { Index = Resolve(store.Destination.Index) }, Resolve(store.Value), store.Target));
+                            store.Destination.WithIndex(Resolve(store.Destination.Index)), Resolve(store.Value), store.Target));
                         break;
                     case Instruction.TableRead table:
                         result.Add(new Instruction.TableRead(table.Table, Resolve(table.Index), table.Value));
@@ -142,7 +142,7 @@ internal sealed class FunctionOptimization
             }
             live.UnionWith(instruction.Inputs);
         }
-        return result.Where((_, i) => !removed.Contains(i)).ToArray();
+        return AddressValues.Number(result.Where((_, i) => !removed.Contains(i)).ToArray());
     }
 
     // A runtime argument normally needs a snapshot. A single-use read

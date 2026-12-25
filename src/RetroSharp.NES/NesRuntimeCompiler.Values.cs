@@ -28,7 +28,7 @@ internal sealed partial class NesRuntimeCompiler
         var locations = new Dictionary<ScalarValue, ScalarLocation>();
         var homes = AllocateValues(code, locations, indexed);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
-        var offsets = ElementOffsets.Plan(code, blocks, slot => EmitAddress(storage.OffsetSlot($"$offset{unitNumber}_{slot}")));
+        var offsets = AddressValues.Allocate(code, slot => EmitAddress(storage.OffsetSlot($"$offset{unitNumber}_{slot}")));
         var position = 0;
         var loops = new Stack<int>();
         EmitRegion();
@@ -314,7 +314,7 @@ internal sealed partial class NesRuntimeCompiler
 
         void Element(Instruction.Element element, Action<ushort> access)
         {
-            var stride = element.Stride;
+            var stride = element.Offset.Stride;
             var first = EmitAddress(storage.Address(element.First));
             if (stride == 1 && element.Index.Constant is null && RawSlot(element.Index) != Accumulator)
             {
@@ -343,7 +343,7 @@ internal sealed partial class NesRuntimeCompiler
                 return;
             }
             Load(element.Index);
-            if (stride == 2 && element.ArrayLayout is null)
+            if (element.Offset.Wide)
             {
                 EmitWideWordAccess(first, access);
                 return;
@@ -572,7 +572,7 @@ internal sealed partial class NesRuntimeCompiler
                 locations.Add(result, destination.Destination);
                 continue;
             }
-            if (code[i] is Instruction.LoadElement { Source.ArrayLayout: not null } &&
+            if (code[i] is Instruction.LoadElement { Source.First.ArrayLayout: not null } &&
                 until > i && firstUse[result] == until &&
                 (until == i + 1 || until == i + 2 && code[i + 1] is Instruction.Read) &&
                 code[until] switch
