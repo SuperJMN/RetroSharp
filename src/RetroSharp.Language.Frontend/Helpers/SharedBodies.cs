@@ -445,7 +445,7 @@ internal static class SharedBodies
 
     // Like CallCycles, the frame and the estimated cost of executing
     // one expression or statement are in 6502 cycles.
-    private const int FrameCycles = 29_780, NodeCycles = 6;
+    private const int FrameCycles = 29_780, NodeCycles = 4;
 
     /// <summary>
     /// The decision for <paramref name="functions"/>, with the choice for each body of a function the decision

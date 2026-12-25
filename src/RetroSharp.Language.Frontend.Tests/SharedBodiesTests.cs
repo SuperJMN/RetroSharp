@@ -447,7 +447,7 @@ public class SharedBodiesTests
     {
         var source = Work + """
             void Scan(u8 amount) {
-                for (u8 k in 0..128) { Work(amount); Work(k); }
+                for (u8 k in 0..128) { Work(amount); Work(k); Work(total); }
             }
             void Main() {
                 u8 total = 0;

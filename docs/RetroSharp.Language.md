@@ -1186,9 +1186,9 @@ Rationale:
   one frame (29,780 cycles in the same units), the price of sharing
   counts only the fraction that fits. The estimate averages the work of
   the general body and each copy with the caller's constants folded. It
-  counts six cycles per expression and statement directly in a body,
-  including loop repetitions, plus run-time indexing and shifting. A function called from a shared
-  body has that body's one copy.
+  counts four cycles per expression and statement directly in a body,
+  including loop repetitions, plus run-time indexing and shifting.
+  A function called from a shared body has that body's one copy.
 - A function that returns a number, a bool or an enum as one returned
   expression is chosen for as a `void` one is (#3819). Its one body leaves the
   value in a slot of its own, which each call reads, and the choice counts each
