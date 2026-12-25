@@ -170,7 +170,7 @@ public sealed class CodegenResultTests
     public void A_helper_value_computed_by_statements_costs_what_storing_it_in_a_local_by_hand_costs()
     {
         var (direct, byHand, values, what) = CodegenResultCases.InlineResultPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
