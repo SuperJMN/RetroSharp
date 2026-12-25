@@ -8,49 +8,12 @@ namespace RetroSharp.NES;
 
 internal sealed partial class NesRuntimeCompiler
 {
-    // Storage a lazy, program-wide allocation names: no scope open now gives it back (#1433).
-    private int DeclarePinnedVariable(string name, string type, StorageOrigin origin, StoragePlacement placement) =>
-        DeclareVariable(name, type, origin, placement, pinned: true);
-
-    private int DeclareVariable(string name, string type, StorageOrigin origin, StoragePlacement placement, bool pinned)
-    {
-        if (scopes.Scratch(StorageSize(type)) is int scratch) return scratch;
-        if (!scopes.MarkDeclared(name))
-        {
-            throw new InternalCompilerError($"Variable '{name}' is already declared.");
-        }
-
-        if (variables.ContainsKey(name))
-        {
-            throw new InternalCompilerError($"Variable '{name}' is already declared.");
-        }
-
-        if (pinned)
-        {
-            localStorage.DeclarePinned(name);
-        }
-        else
-        {
-            localStorage.Declare(name);
-        }
-
-        var size = StorageSize(type);
-        var address = AllocateStorage(size, UserStorageRequest.Variable(name, size, origin), placement, pinned);
-        variables.Add(name, address);
-        variableTypes.Add(name, type);
-        variableOrigins.Add(name, origin);
-        return address;
-    }
-
     // Unnamed storage a lazy, program-wide allocation reserves: no scope open now gives it back (#1433).
     private ushort ReservePinnedStorage(int size, UserStorageRequest request) =>
-        EmitAddress(AllocateStorage(size, request, StoragePlacement.Temporary, pinned: true));
+        EmitAddress(localStorage.Allocate(size, StoragePlacement.Temporary, request, pinned: true));
 
     /// <summary>What each variable is for, by its name, as the declaration that took its storage says.</summary>
-    internal IReadOnlyDictionary<string, StorageOrigin> StorageOrigins => variableOrigins;
-
-    private int AllocateStorage(int size, UserStorageRequest request, StoragePlacement placement, bool pinned) =>
-        localStorage.Allocate(size, placement, request, pinned);
+    internal IReadOnlyDictionary<string, StorageOrigin> StorageOrigins => locals.Origins;
 
     /// <summary>
     /// Raises <see cref="CapacityExceededException"/> with the program's whole user RAM need once all
@@ -74,8 +37,8 @@ internal sealed partial class NesRuntimeCompiler
             NesRuntimeMemoryLayout.Map.Target,
             NesRuntimeMemoryLayout.Map.UserLocalsReserve,
             localStorage,
-            variables.Select(variable => new UserStorageVariable(variable.Key, variable.Value, StorageSize(variableTypes[variable.Key]))),
-            variableOrigins);
+            locals.Variables.Select(variable => new UserStorageVariable(variable.Key, variable.Value, StorageSize(locals.Types[variable.Key]))),
+            locals.Origins);
     }
 
     // Overflowed allocations live in synthetic high address spaces so regions never collide while
@@ -85,52 +48,7 @@ internal sealed partial class NesRuntimeCompiler
             ? NesRuntimeMemoryLayout.UserLocals.Start
             : checked((ushort)address);
 
-    string ILocalDeclarationPort.TargetName => "NES";
-
-    IReadOnlyDictionary<string, StructSyntax> ILocalDeclarationPort.Structs => program.Structs;
-
-    CompilerStorageRecorder ILocalDeclarationPort.StorageRecorder => storageRecorder;
-
-    IReadOnlyDictionary<string, EnumSyntax> ILocalDeclarationPort.Enums => program.Enums;
-
-    int ILocalDeclarationPort.DeclareVariable(string name, string type, StorageOrigin origin, StoragePlacement placement) =>
-        DeclareVariable(name, type, origin, placement, pinned: false);
-
-    int ILocalDeclarationPort.BindExplicitVariable(string name, string type, int expectedAddress, StorageOrigin origin)
-    {
-        if (!scopes.MarkDeclared(name) || variables.ContainsKey(name))
-        {
-            throw new InternalCompilerError($"Variable '{name}' is already declared.");
-        }
-
-        localStorage.Declare(name);
-
-        variables.Add(name, expectedAddress);
-        variableTypes.Add(name, type);
-        variableOrigins.Add(name, origin);
-        return expectedAddress;
-    }
-
-    int ILocalDeclarationPort.ReserveStorage(int size, UserStorageRequest request, StoragePlacement placement) =>
-        AllocateStorage(size, request, placement, pinned: false);
-
-    int ILocalDeclarationPort.VariableAddress(string name) => RawVariableAddress(name);
-
-    bool ILocalDeclarationPort.TryGetVariable(string scopedName, out int address, out string type)
-    {
-        if (variables.TryGetValue(scopedName, out var variableAddress))
-        {
-            address = variableAddress;
-            type = variableTypes[scopedName];
-            return true;
-        }
-
-        address = 0;
-        type = string.Empty;
-        return false;
-    }
-
-    void ILocalDeclarationPort.EmitZeroToStorage(int address, string type)
+    private void EmitZeroToStorage(int address, string type)
     {
         var storageAddress = EmitAddress(address);
         builder.LoadAImmediate(0);
@@ -141,7 +59,7 @@ internal sealed partial class NesRuntimeCompiler
         }
     }
 
-    void ILocalDeclarationPort.EmitZeroBytes(IReadOnlyList<int> addresses)
+    private void EmitZeroBytes(IReadOnlyList<int> addresses)
     {
         builder.LoadAImmediate(0);
         foreach (var address in addresses)
@@ -240,36 +158,13 @@ internal sealed partial class NesRuntimeCompiler
 
     internal int UserStorageBytes => localStorage.ExtendedUsedBytes;
 
-    internal IReadOnlyList<NesRuntimeUserVariable> UserVariables => variables
+    internal IReadOnlyList<NesRuntimeUserVariable> UserVariables => locals.Variables
         .Select(variable => new NesRuntimeUserVariable(
             variable.Key,
-            variableTypes[variable.Key],
+            locals.Types[variable.Key],
             checked((ushort)variable.Value),
-            StorageSize(variableTypes[variable.Key])))
+            StorageSize(locals.Types[variable.Key])))
         .OrderBy(variable => variable.Address)
         .ThenBy(variable => variable.Name, StringComparer.Ordinal)
         .ToArray();
-
-    // The declared type of a variable, field, element or call: a helper's or an intrinsic's declared return type.
-    private string? OperandLeafType(ExpressionSyntax leaf) => leaf switch
-    {
-        FunctionCall call => program.Functions.TryGetValue(call.Name, out var function) ? function.Type : null,
-        IdentifierSyntax identifier => scopes.VariableStorageType(identifier.Identifier),
-        MemberAccessSyntax memberAccess when storageAccess.TryRuntimeIndexedMemberAccess(memberAccess, out var indexedBase, out var fieldName) =>
-            scopes.VariableStorageType(LocalDeclarations.IndexedMemberName(LocalDeclarations.StorageName(indexedBase.Base), 0, fieldName)),
-        MemberAccessSyntax memberAccess => scopes.VariableStorageType(LocalDeclarations.StorageName(memberAccess, "NES")),
-        IndexExpressionSyntax indexExpression when operands.TryConstant(indexExpression.Index, out _) =>
-            scopes.VariableStorageType(LocalDeclarations.ElementName(indexExpression.Base, indexExpression.Index)),
-        // Every element has the array's element type, so one read at a runtime index is as wide as it.
-        IndexExpressionSyntax indexExpression => scopes.VariableStorageType(LocalDeclarations.IndexedElementName(LocalDeclarations.StorageName(indexExpression.Base), 0)),
-        _ => null,
-    };
-
-    private void RequireMutableAssignmentTarget(LValue lValue)
-    {
-        if (LocalStorageAccess.AssignedRoot(lValue) is { } name)
-        {
-            scopes.RequireMutable(name, lValue.Span);
-        }
-    }
 }

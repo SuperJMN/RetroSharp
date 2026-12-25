@@ -146,20 +146,6 @@ internal sealed partial class NesRuntimeCompiler
         sdkOperationLowerer.EmitPaletteWriteCall();
     }
 
-    // anything else, outside every scope, where no other local ever shares their bytes (#1433). A slot holds a scalar
-    // or an enum (SharedBodies).
-    private void DeclareSharedBodyParameterSlots()
-    {
-        var placement = program.SharedBodyPlan.PreferExtendedParameters ? StoragePlacement.Extended : StoragePlacement.Scalar;
-        foreach (var body in program.SharedBodyPlan.Bodies)
-        {
-            foreach (var (slot, type) in body.Variables)
-            {
-                DeclarePinnedVariable(slot, type, StorageOrigin.Variable, placement);
-            }
-        }
-    }
-
     private const string SharedBodyPlacementUnitPrefix = "program:shared:";
 
     /// <summary>The <see cref="NesPrgPlacementUnit"/> name emitted for shared body <paramref name="name"/> in code-banked builds.</summary>
@@ -179,9 +165,6 @@ internal sealed partial class NesRuntimeCompiler
             var name = body.Name;
             var label = SdkSubroutineBody.Label(name);
 
-            // Every call of the body is emitted by now (SharedBodyPlan.Bodies), so its locals go above the bytes live
-            // at each of them and overlap none of a caller's (#1433).
-            localStorage.BeginDetachedBody(name);
             using var unit = bankedInR6
                 ? builder.EnterPlacementUnit(
                     SharedBodyPlacementUnitName(name),
@@ -192,19 +175,11 @@ internal sealed partial class NesRuntimeCompiler
             builder.Label(label);
             using (callRecorder.EnterCall(name, 0, NesUserFunctionArguments.None, NesUserFunctionEmission.SharedBody, label))
             {
-                try
+                locals.EmitSharedBody(body, userFunctionCallStack, () =>
                 {
-                    userFunctionCallStack.Add(body.Function.Name);
-                    scopes.PushInlineScope();
                     CompileValues(body.Expand(storageRecorder.Spell));
                     builder.Return();
-                }
-                finally
-                {
-                    scopes.PopScope();
-                    localStorage.EndDetachedBody();
-                    userFunctionCallStack.Remove(body.Function.Name);
-                }
+                });
             }
         }
 
@@ -212,6 +187,6 @@ internal sealed partial class NesRuntimeCompiler
         RequireUserRamFits();
     }
 
-    private void ValidateNarrowing(ExpressionSyntax expression, string destinationType) =>
+    public void ValidateNarrowing(ExpressionSyntax expression, string destinationType) =>
         ForEachExtension((extension, context) => extension.ValidateNarrowing(expression, destinationType, context));
 }

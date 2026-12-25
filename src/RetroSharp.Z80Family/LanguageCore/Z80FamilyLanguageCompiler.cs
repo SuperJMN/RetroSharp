@@ -16,7 +16,7 @@ internal sealed record Z80FamilyLanguageProgram(
     TargetIntrinsicCatalog TargetIntrinsics,
     SharedBodyPlan SharedBodyPlan,
     IReadOnlyList<DeclarationSymbol> Declarations,
-    IReadOnlyDictionary<string, UserStorageGroup> StorageGroupTypes);
+    IReadOnlyDictionary<string, UserStorageGroup> StorageGroupTypes) : ILocalProgram;
 
 /// <summary>
 /// Identifies an SDK array element whose byte offset stays in DE across one emission.
@@ -32,28 +32,22 @@ internal sealed record Z80FamilyUserVariable(string Name, string Type, ushort Ad
 /// <see cref="Z80FamilyStorageLayout"/>, and reaches target hardware only through
 /// <see cref="IZ80FamilyTargetLowering"/>.
 /// </summary>
-internal sealed partial class Z80FamilyLanguageCompiler : ILocalDeclarationPort
+internal sealed partial class Z80FamilyLanguageCompiler : ICallEffects
 {
     private readonly Z80FamilyBuilder builder;
     private readonly Z80FamilyLanguageProgram program;
     private readonly Z80FamilyStorageLayout storageLayout;
     private readonly IZ80FamilyTargetLowering targetLowering;
     private readonly string targetName;
-    private readonly Dictionary<string, int> variables = [];
-    private readonly Dictionary<string, string> variableTypes = [];
-    private readonly Dictionary<string, StorageOrigin> variableOrigins = [];
-    private readonly LocalScopes scopes;
-    private readonly LocalDeclarations declarations;
-    private readonly LocalStorageAccess storageAccess;
+    private readonly LocalBindings locals;
     private readonly UserFunctionCallStack userFunctionCallStack;
     private readonly RuntimeArithmeticRecorder arithmeticRecorder;
     private readonly CompilerStorageRecorder storageRecorder;
-    private readonly bool usesPreallocatedStorage;
     private Z80FamilyIndexedAddressReuse? runtimeIndexedAddressReuse;
     private readonly ScopedLocalStorage localStorage;
 
     /// <summary>The language's constants and operand types over this target's storage and casts.</summary>
-    internal OperandTypes Operands { get; }
+    internal OperandTypes Operands => locals.Access.Operands;
 
     public Z80FamilyLanguageCompiler(
         Z80FamilyBuilder builder,
@@ -73,22 +67,18 @@ internal sealed partial class Z80FamilyLanguageCompiler : ILocalDeclarationPort
         arithmeticRecorder = new RuntimeArithmeticRecorder(userFunctionCallStack, IsAuthored, spell);
         storageRecorder = new CompilerStorageRecorder(userFunctionCallStack, IsAuthored, spell);
         localStorage = new ScopedLocalStorage(storageLayout.UserLocals, storageLayout.UserStorage, storageLayout.UserFastLocals);
-        scopes = new LocalScopes(localStorage, variableTypes, program.Declarations, program.StorageGroupTypes);
-        declarations = new LocalDeclarations(this, scopes);
-        Operands = new OperandTypes(OperandLeafType, declarations.RequireByteBackedCast, program.Enums.Values);
-        storageAccess = new LocalStorageAccess(this, scopes, declarations, Operands);
+        locals = new(program, targetName, localStorage, storageRecorder, EmitZeroToStorage, EmitZeroBytes, storagePlan is not null);
         if (storagePlan is not null)
         {
-            usesPreallocatedStorage = true;
             foreach (var variable in storagePlan)
             {
-                variables.Add(variable.Name, variable.Address);
-                variableTypes.Add(variable.Name, variable.Type);
+                locals.Variables.Add(variable.Name, variable.Address);
+                locals.Types.Add(variable.Name, variable.Type);
                 localStorage.ReserveThrough(variable.Address, variable.Size);
             }
         }
 
-        DeclareSubroutineParameterSlots();
+        locals.DeclareSharedSlots();
     }
 
     private bool IsAuthored(string name) => !program.Functions.TryGetValue(name, out var function) || !function.IsCompilerGenerated;

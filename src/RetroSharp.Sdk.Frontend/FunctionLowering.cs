@@ -5,26 +5,33 @@ using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
 using static RetroSharp.Sdk.LocalStorageTypes;
 
-// Lower one bound function in evaluation order before assigning any target storage.
-internal sealed partial class FunctionLowering(
-    ProgramFunctions functions,
-    SharedBodyPlan shared,
-    Func<ExpressionSyntax, string?> leafType,
-    LocalDeclarations declarations,
-    IReadOnlyDictionary<string, EnumSyntax> enums,
-    LocalStorageAccess storage,
-    Func<string, string> spell,
-    Func<string, string?> tableLabel,
-    Func<FunctionSyntax, IReadOnlyList<int>?> resourceOperands,
-    TargetIntrinsicCatalog intrinsics,
-    Func<SharedBody, Instruction.CallSummary> sharedEffects,
-    Func<string, Instruction.CallSummary> tableEffects,
-    Func<TargetIntrinsicOperation?, Instruction.CallSummary> primitiveEffects)
+internal interface IFunctionProgram
 {
+    ProgramFunctions Functions { get; }
+    SharedBodyPlan SharedBodyPlan { get; }
+    TargetIntrinsicCatalog TargetIntrinsics { get; }
+    IReadOnlyDictionary<string, CompilerGeneratedRomTable> GeneratedRomTables { get; }
+}
+
+internal interface ICallEffects
+{
+    IReadOnlyList<int>? ResourceOperands(FunctionSyntax function);
+    Instruction.CallSummary SharedEffects(SharedBody body);
+    Instruction.CallSummary TableEffects(string label);
+    Instruction.CallSummary PrimitiveEffects(TargetIntrinsicOperation? operation);
+}
+
+// Lower one bound function in evaluation order before assigning any target storage.
+internal sealed partial class FunctionLowering(IFunctionProgram program, LocalStorageAccess storage, ICallEffects calls)
+{
+    private ProgramFunctions functions => program.Functions;
+    private ILocalLayout declarations => storage.Layout;
+    private string? TableLabel(string name) => program.GeneratedRomTables.GetValueOrDefault(name)?.Label;
+
     private OperandKind[] ClassifyOperands(FunctionSyntax function)
     {
         var kinds = new OperandKind[function.Parameters.Count];
-        var descriptor = TargetIntrinsicResolver.Resolve(function, intrinsics);
+        var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
         foreach (var operand in descriptor.CompileTimeOperands)
         {
             kinds[operand.Slot] = operand.Role == TargetIntrinsicOperandRole.Storage
@@ -38,7 +45,7 @@ internal sealed partial class FunctionLowering(
     private readonly Stack<Dictionary<string, ScalarLocation>> locals = [];
     private OperandTypes? types;
     private OperandTypes Operands => types ??= new OperandTypes(
-        e => Argument(e)?.Type ?? Local(e)?.Type ?? leafType(e), declarations.RequireByteBackedCast, enums.Values);
+        e => Argument(e)?.Type ?? Local(e)?.Type ?? storage.LeafType(e), declarations.RequireByteBackedCast, declarations.Enums.Values);
 
     private ScalarValue? Argument(ExpressionSyntax expression)
     {
@@ -129,7 +136,7 @@ internal sealed partial class FunctionLowering(
                 TargetCall(call, null);
                 return;
             }
-            if (resourceOperands(function) is { } runtime)
+            if (calls.ResourceOperands(function) is { } runtime)
             {
                 if (runtime.Count != 0)
                 {
@@ -146,7 +153,7 @@ internal sealed partial class FunctionLowering(
                 Primitive(call, function, function.Type == "void" ? null : new ScalarValue(function.Type));
                 return;
             }
-            if (shared.Of(function, call) is { } body)
+            if (program.SharedBodyPlan.Of(function, call) is { } body)
             {
                 Invoke(call, body);
                 if (body.Returned(call) is { } store)
@@ -163,7 +170,7 @@ internal sealed partial class FunctionLowering(
             code.Add(new Instruction.Enter(call, function, true));
             var enclosingExit = exit;
             exit = new BlockLabel("inline_return");
-            Block(LanguageFrontend.ExpandStatementHelper(function, call, functions, spell), nested: false);
+            Block(LanguageFrontend.ExpandStatementHelper(function, call, functions, storage.Spell), nested: false);
             Place(exit);
             exit = enclosingExit;
             code.Add(new Instruction.Leave());
@@ -288,7 +295,7 @@ internal sealed partial class FunctionLowering(
         }
         var site = supplied.SequenceEqual(ordered) ? call : call.WithParameters(ordered).From(call);
         var contract = runtime is null && paths.Count == 0
-            ? primitiveEffects(TargetIntrinsicResolver.Resolve(function, intrinsics).BuiltInOperation)
+            ? calls.PrimitiveEffects(TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics).BuiltInOperation)
             : Instruction.CallSummary.Unknown;
         code.Add(new Instruction.Primitive(site, result, inputs, References(paths), contract));
     }
@@ -325,7 +332,7 @@ internal sealed partial class FunctionLowering(
         var contract = references.Count == 0 && body.Storage.Count == 0 && fact.Written.Count == 0 &&
             fact.Forwarded.Count == 0 && !fact.Access.WritesAnything && !fact.Access.ReadsTarget &&
             fact.Access.Reads.Count == 0 && fact.Access.Referenced.Count == 0
-                ? sharedEffects(body) : Instruction.CallSummary.Unknown;
+                ? calls.SharedEffects(body) : Instruction.CallSummary.Unknown;
         code.Add(new Instruction.Invoke(call, body, references, contract));
     }
 
@@ -392,7 +399,7 @@ internal sealed partial class FunctionLowering(
         // Keep its scope open through the expression that reads them.
         if (mutable || !bindings.All(binding => binding is DeclarationSyntax
             { Initialization.HasValue: true, ArrayLength.HasNoValue: true, IsRefLocal: false } local &&
-            IsByteBackedLocalType(local.Type, enums)))
+            IsByteBackedLocalType(local.Type, declarations.Enums)))
         {
             OpenBindings(bindings);
             consume(expression);
@@ -445,11 +452,11 @@ internal sealed partial class FunctionLowering(
                 return Convert(Value(cast.Expression, cast.Type), type);
             case IdentifierSyntax id when Argument(id) is { } argument:
                 return Convert(argument, type);
-            case FunctionCall call when tableLabel(call.Name) is { } table:
+            case FunctionCall call when TableLabel(call.Name) is { } table:
                 var lookup = functions[call.Name];
                 var index = Value(call.Parameters.Single(), "u8");
                 var element = new ScalarValue(lookup.Type);
-                code.Add(new Instruction.TableRead(table, index, element, tableEffects(table)));
+                code.Add(new Instruction.TableRead(table, index, element, calls.TableEffects(table)));
                 return Convert(element, type);
             case FunctionCall call when functions.TryGetValue(call.Name, out var function):
                 if (function.IsExtern)
@@ -458,13 +465,13 @@ internal sealed partial class FunctionLowering(
                     Primitive(call, function, value);
                     return Convert(value, type);
                 }
-                if (shared.Of(function, call) is { Result: { } result } body)
+                if (program.SharedBodyPlan.Of(function, call) is { Result: { } result } body)
                 {
                     Invoke(call, body);
                     return Convert(Read(storage.ResolveStorage(result.Name)), type);
                 }
                 code.Add(new Instruction.Enter(call, function, false));
-                var expanded = Value(LanguageFrontend.ExpandValueHelper(function, call, functions, spell), function.Type);
+                var expanded = Value(LanguageFrontend.ExpandValueHelper(function, call, functions, storage.Spell), function.Type);
                 code.Add(new Instruction.Leave());
                 return Convert(expanded, type);
             case FunctionCall call:

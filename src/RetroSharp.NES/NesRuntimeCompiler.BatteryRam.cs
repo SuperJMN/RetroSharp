@@ -203,7 +203,7 @@ internal sealed partial class NesRuntimeCompiler
             call,
             program.TargetIntrinsics,
             program.ResourceDeclarations,
-            declarations.StorageRuns,
+            locals.Declarations.StorageRuns,
             NesBatteryRam.Start,
             LongestBatteryRamCopy);
         foreach (var chunk in chunks)

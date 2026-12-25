@@ -12,7 +12,7 @@ namespace RetroSharp.GameBoy;
 // Game Boy side of the target lowering port: SDK, world activation, camera and banking.
 internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
 {
-    bool IZ80FamilyTargetLowering.TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
+    bool IFunctionTarget.TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
     {
         if (extensionContext is null)
         {
@@ -190,7 +190,7 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
     }
 
     // A world hit-top row only fits a byte while the world has at most 32 rows.
-    void IZ80FamilyTargetLowering.ValidateNarrowing(ExpressionSyntax expression, string destinationType)
+    void IFunctionTarget.ValidateNarrowing(ExpressionSyntax expression, string destinationType)
     {
         Z80FamilyMachineExtensionDispatch.ValidateNarrowing(machineExtensions, expression, destinationType, extensionContext);
     }
