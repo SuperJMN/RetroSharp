@@ -82,7 +82,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     private void ReadTableByte(Instruction.TableRead lookup)
     {
-        if (lookup.InvalidatesMemory)
+        if ((lookup.Effects & InstructionEffects.Bank) != 0)
         {
             targetLowering.EmitPlacedTableByteRead(lookup.Table);
             return;

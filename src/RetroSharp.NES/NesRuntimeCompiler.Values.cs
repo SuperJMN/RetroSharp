@@ -7,7 +7,7 @@ using RetroSharp.Sdk.CompilerModel;
 internal sealed partial class NesRuntimeCompiler
 {
     // A and X are both overwritten by a table or queue-room read.
-    private const int AccumulatorAndX = 3, AllRegisters = 7;
+    private const int IndexX = 2, AccumulatorAndX = 1 | IndexX, AllRegisters = AccumulatorAndX | 4;
 
     private int dynamicDepth;
 
@@ -36,7 +36,9 @@ internal sealed partial class NesRuntimeCompiler
         var costs = new ValueCosts(code);
         var homes = AllocateValues(code, costs, locations, indexed);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
-        var offsets = AddressValues.Allocate(code, costs, 3, 2, slot => EmitAddress(storage.OffsetSlot($"$offset{unitNumber}_{slot}")));
+        var held = HeldIndices(code);
+        var offsets = AddressValues.Allocate(code, costs, 3, 2,
+            slot => EmitAddress(storage.OffsetSlot($"$offset{unitNumber}_{slot}")), held, out var redundant);
         var position = 0;
         var loops = new Stack<int>();
         EmitRegion();
@@ -155,7 +157,7 @@ internal sealed partial class NesRuntimeCompiler
                         });
                         break;
                     case Instruction.Read read:
-                        if (!homes.ContainsKey(read.Value))
+                        if (redundant.Contains(read.Value) || !homes.ContainsKey(read.Value))
                         {
                             break;
                         }
@@ -324,6 +326,11 @@ internal sealed partial class NesRuntimeCompiler
         {
             var stride = element.Offset.Stride;
             var first = EmitAddress(storage.Address(element.First));
+            if (held.Contains(position - 1))
+            {
+                access(first);
+                return;
+            }
             if (stride == 1 && element.Index.Constant is null && RawSlot(element.Index) != Accumulator)
             {
                 var address = Slot(element.Index, false);
@@ -338,7 +345,7 @@ internal sealed partial class NesRuntimeCompiler
                 access(first);
                 return;
             }
-            if (offsets.TryGetValue(element.Index, out var saved))
+            if (offsets.TryGetValue(element.Offset, out var saved))
             {
                 if (saved.InitializeAt == position - 1)
                 {
@@ -542,6 +549,39 @@ internal sealed partial class NesRuntimeCompiler
     private const int IndexedOperand = -2;
     private static int Part(int number, bool high) => (number >> (high ? 8 : 0)) & 255;
 
+    // A direct absolute indexed access leaves X unchanged. A wide array
+    // also needs the carry to choose its page, so never reuse X alone.
+    private static HashSet<int> HeldIndices(IReadOnlyList<Instruction> code)
+    {
+        var held = new HashSet<int>();
+        Instruction.ScaledOffset? x = null;
+        for (int i = 0; i < code.Count; i++)
+        {
+            var op = code[i];
+            if ((op.Clobbers & IndexX) != 0 || op is Instruction.Arithmetic ||
+                (op.Effects & InstructionEffects.Control) != 0)
+            {
+                x = null;
+            }
+            var offset = op switch
+            {
+                Instruction.LoadElement load => load.Source.Offset,
+                Instruction.StoreElement store => store.Destination.Offset,
+                _ => null
+            };
+            if (offset is null)
+            {
+                continue;
+            }
+            if (x == offset)
+            {
+                held.Add(i);
+            }
+            x = offset.Wide ? null : offset;
+        }
+        return held;
+    }
+
     private Dictionary<ScalarValue, int> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
         Dictionary<ScalarValue, ScalarLocation> locations, Dictionary<ScalarValue, ushort> indexed)
     {
@@ -562,6 +602,7 @@ internal sealed partial class NesRuntimeCompiler
         // Keep short-lived bytes in A. The rest share fixed slots by last use.
         var homes = new Dictionary<ScalarValue, int>();
         var spills = new ValueCosts.Slots(costs);
+        var assigned = new HashSet<ScalarValue>();
         for (var i = 0; i < code.Count; ++i)
         {
             var result = code[i] switch
@@ -569,7 +610,7 @@ internal sealed partial class NesRuntimeCompiler
                 Instruction.Supply edge => edge.Joined,
                 _ => code[i].Result
             };
-            if (result is null || homes.ContainsKey(result))
+            if (result is null || !assigned.Add(result))
             {
                 continue;
             }

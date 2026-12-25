@@ -89,13 +89,16 @@ internal static class AddressValues
         return code;
     }
 
-    // Only cache an offset when all uses of each replaced read use that
-    // offset. In particular a captured index may also survive an effect.
-    internal static Dictionary<ScalarValue, (ushort Address, int? InitializeAt)> Allocate(
-        IReadOnlyList<Instruction> code, ValueCosts costs, int storeCost, int addCost, Func<int, ushort> allocate)
+    // A selector may already have the effective address. Charge only
+    // uses that would actually need a multiply. A read disappears only
+    // if every use can use a held address or a cached offset.
+    internal static Dictionary<ScaledOffset, (ushort Address, int InitializeAt)> Allocate(
+        IReadOnlyList<Instruction> code, ValueCosts costs, int storeCost, int addCost, Func<int, ushort> allocate,
+        IReadOnlySet<int> held, out HashSet<ScalarValue> redundant)
     {
         var counts = code.SelectMany(op => op.Inputs).CountBy(value => value).ToDictionary();
         var groups = new Dictionary<ScaledOffset, List<(int Position, ScalarValue Index)>>(ReferenceEqualityComparer.Instance);
+        redundant = [];
         for (int i = 0; i < code.Count; ++i)
         {
             var element = code[i] switch
@@ -104,7 +107,19 @@ internal static class AddressValues
                 StoreElement store => store.Destination,
                 _ => null
             };
-            if (element?.Offset is not { Stride: > 1, Wide: false } offset)
+            if (element is null)
+            {
+                continue;
+            }
+            if (held.Contains(i))
+            {
+                if (--counts[element.Index] == 0)
+                {
+                    redundant.Add(element.Index);
+                }
+                continue;
+            }
+            if (element.Offset is not { Stride: > 1, Wide: false } offset)
             {
                 continue;
             }
@@ -114,11 +129,12 @@ internal static class AddressValues
             }
             group.Add((i, element.Index));
         }
-        var result = new Dictionary<ScalarValue, (ushort, int?)>();
+        var result = new Dictionary<ScaledOffset, (ushort, int)>(ReferenceEqualityComparer.Instance);
         var slots = new List<(ushort Address, int Last)>();
         foreach (var (offset, group) in groups)
         {
-            if (group.Count < 2 || !costs.SaveOffset(offset.Stride, group, storeCost, addCost) || group.Select(u => u.Index).Distinct().Count() == 1 ||
+            if (group.Count < 2 || !costs.SaveOffset(offset.Stride, group, storeCost, addCost) ||
+                group.All(use => use.Index == group[0].Index) ||
                 group.CountBy(u => u.Index).Any(pair => pair.Value != counts[pair.Key]))
             {
                 continue;
@@ -129,13 +145,15 @@ internal static class AddressValues
                 slot = slots.Count;
                 slots.Add((allocate(slot), 0));
             }
-            // An offset defined before a loop is live through the last
-            // back edge, including iterations that skip its last use.
             int last = costs.LiveThroughLoop(group[0].Position, group[^1].Position);
             slots[slot] = (slots[slot].Address, last);
+            result.Add(offset, (slots[slot].Address, group[0].Position));
             foreach (var use in group)
             {
-                result.TryAdd(use.Index, (slots[slot].Address, use == group[0] ? use.Position : null));
+                if (use.Index != group[0].Index)
+                {
+                    redundant.Add(use.Index);
+                }
             }
         }
         return result;
