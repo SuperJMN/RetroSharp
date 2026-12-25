@@ -6,19 +6,19 @@ namespace RetroSharp.NES;
 
 internal sealed partial class NesRuntimeCompiler
 {
-    private void EnterForBody(ForSyntax loop) =>
+    public void EnterForBody(ForSyntax loop) =>
         MachineCallLoweringDispatch.EnterForBody(machineExtensions.Extensions, loop);
 
-    private void LeaveForBody() =>
+    public void LeaveForBody() =>
         MachineCallLoweringDispatch.LeaveForBody(machineExtensions.Extensions);
 
-    private void EnterExpandedCall(FunctionCall call, FunctionSyntax function) =>
+    public void EnterExpandedCall(FunctionCall call, FunctionSyntax function) =>
         MachineCallLoweringDispatch.EnterExpandedCall(machineExtensions.Extensions, call, function);
 
-    private void LeaveExpandedCall() =>
+    public void LeaveExpandedCall() =>
         MachineCallLoweringDispatch.LeaveExpandedCall(machineExtensions.Extensions);
 
-    private bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
+    public bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
     {
         if (extensionContext is null)
         {

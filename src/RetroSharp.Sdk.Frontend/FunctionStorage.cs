@@ -8,21 +8,14 @@ internal sealed class FunctionStorage
 {
     private readonly Dictionary<ScalarLocation, int> addresses = [];
     private readonly Dictionary<int, int> owners = [];
-    private readonly ILocalDeclarationPort port;
-    private readonly LocalDeclarations declarations;
-    private readonly LocalScopes scopes;
-    private readonly ScopedLocalStorage localStorage;
+    private readonly LocalBindings port;
     private readonly LocationLifetimes lifetimes;
 
-    public FunctionStorage(IReadOnlyList<Instruction> code, IReadOnlyList<FunctionBlock> blocks,
-        ILocalDeclarationPort port, LocalDeclarations declarations, LocalScopes scopes, ScopedLocalStorage localStorage)
+    public FunctionStorage(IReadOnlyList<Instruction> code, IReadOnlyList<FunctionBlock> blocks, LocalBindings port)
     {
         this.port = port;
-        this.declarations = declarations;
-        this.scopes = scopes;
-        this.localStorage = localStorage;
         lifetimes = new LocationLifetimes(code, blocks);
-        if (!scopes.IsInsideScope)
+        if (!port.Scopes.IsInsideScope)
         {
             // The program's initial scalar variables precede compiler scratch.
             // Stop at the first other allocation. In particular a scoped array
@@ -45,7 +38,7 @@ internal sealed class FunctionStorage
                     {
                         break;
                     }
-                    addresses.Add(scalar, declarations.ReserveScalar(declaration.Local));
+                    addresses.Add(scalar, port.Declarations.ReserveScalar(declaration.Local));
                 }
             }
         }
@@ -53,11 +46,17 @@ internal sealed class FunctionStorage
 
     public int Address(ScalarLocation location) => location.Address ?? addresses[location];
 
-    public int OffsetSlot(string name)
+    public int OffsetSlot(string name) =>
+        Temporary(name, "u8", "element offset", "repeated indexed access");
+
+    public int Spill(string name, bool word) =>
+        Temporary(name, word ? "u16" : "u8", "expression value", "needed at or across a call, or out of registers");
+
+    private int Temporary(string name, string type, string construct, string reason)
     {
-        var address = port.DeclareVariable(scopes.DeclareScopedVariableName(name), "u8", StorageOrigin.CompilerTemporary,
-            scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar);
-        port.StorageRecorder.Record(1, address, "element offset", "repeated indexed access", default);
+        var address = port.DeclareVariable(port.Scopes.DeclareScopedVariableName(name), type, StorageOrigin.CompilerTemporary,
+            port.Scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar);
+        port.StorageRecorder.Record(LocalStorageTypes.StorageSize(type), address, construct, reason, default);
         return address;
     }
 
@@ -67,7 +66,7 @@ internal sealed class FunctionStorage
         {
             foreach (var (binding, owner) in owners)
             {
-                localStorage.SetOwnerLive(owner, live.Contains(binding));
+                port.Storage.SetOwnerLive(owner, live.Contains(binding));
             }
         }
     }
@@ -83,11 +82,11 @@ internal sealed class FunctionStorage
             if (lifetimes.CanRelease(local, index))
             {
                 owners.Remove(local);
-                localStorage.ReleaseOwner(owner);
+                port.Storage.ReleaseOwner(owner);
             }
             else
             {
-                localStorage.SetOwnerLive(owner, false);
+                port.Storage.SetOwnerLive(owner, false);
             }
         }
     }
@@ -95,12 +94,12 @@ internal sealed class FunctionStorage
     public void Declare(int index, Instruction.Declare declaration)
     {
         var local = declaration.Local;
-        var scoped = scopes.IsInsideScope;
+        var scoped = port.Scopes.IsInsideScope;
         if (scoped)
         {
-            var owner = scopes.NewOwner();
+            var owner = port.Scopes.NewOwner();
             owners.Add(index, owner);
-            localStorage.BeginOwner(owner);
+            port.Storage.BeginOwner(owner);
         }
         try
         {
@@ -110,8 +109,8 @@ internal sealed class FunctionStorage
                 {
                     // The layout pass and emission must agree on each slot's
                     // identity, even when it has no user-visible name.
-                    var name = scopes.DeclareScopedVariableName($"$capture{index}");
-                    scopes.MapScopedVariableName(local.Name, name);
+                    var name = port.Scopes.DeclareScopedVariableName($"$capture{index}");
+                    port.Scopes.MapScopedVariableName(local.Name, name);
                     var slot = port.DeclareVariable(name, local.Type, StorageOrigin.CompilerTemporary,
                         scoped ? StoragePlacement.Temporary : StoragePlacement.Scalar);
                     port.StorageRecorder.Record(LocalStorageTypes.StorageSize(local.Type), slot,
@@ -120,13 +119,13 @@ internal sealed class FunctionStorage
                 }
                 else if (!addresses.ContainsKey(scalar))
                 {
-                    addresses.Add(scalar, declarations.ReserveScalar(local));
+                    addresses.Add(scalar, port.Declarations.ReserveScalar(local));
                 }
                 return;
             }
             // A fixed aggregate has no initializer expression. The layout owner binds
             // its fields and clears each physical byte once, even for overlapping fields.
-            declarations.ReserveAggregate(local);
+            port.Declarations.ReserveAggregate(local);
             foreach (var (name, location) in declaration.Locations)
             {
                 addresses.Add(location, port.VariableAddress(name));
@@ -136,7 +135,7 @@ internal sealed class FunctionStorage
         {
             if (scoped)
             {
-                localStorage.EndOwner();
+                port.Storage.EndOwner();
             }
         }
     }

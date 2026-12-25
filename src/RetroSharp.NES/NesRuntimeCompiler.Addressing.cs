@@ -59,7 +59,7 @@ internal sealed partial class NesRuntimeCompiler
 
     private void EmitRuntimeMemberIndexToX(string baseIdentifier, SdkByteExpression index)
     {
-        var layout = storageAccess.StructArrayLayoutFor(baseIdentifier);
+        var layout = locals.Access.StructArrayLayoutFor(baseIdentifier);
         sdkOperationLowerer.EmitSdkByteExpressionToA(index);
         EmitMultiplyA(layout.Stride);
         builder.TransferAToX();
@@ -100,14 +100,4 @@ internal sealed partial class NesRuntimeCompiler
         }
     }
 
-    private int RawVariableAddress(string name)
-    {
-        var scopedName = scopes.ScopedVariableName(name);
-        if (!variables.TryGetValue(scopedName, out var address))
-        {
-            throw LocalScopes.NoStorage(name);
-        }
-
-        return address;
-    }
 }

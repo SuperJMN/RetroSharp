@@ -8,19 +8,13 @@ using RetroSharp.Sdk.CompilerModel;
 
 namespace RetroSharp.NES;
 
-internal sealed partial class NesRuntimeCompiler : ILocalDeclarationPort
+internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
 {
     private readonly PrgBuilder builder;
     private readonly NesVideoProgram program;
-    private readonly Dictionary<string, int> variables = [];
-    private readonly Dictionary<string, string> variableTypes = [];
-    private readonly Dictionary<string, StorageOrigin> variableOrigins = [];
-    private readonly LocalScopes scopes;
-    private readonly LocalDeclarations declarations;
-    // The language's constants and operand types over this target's storage and casts.
-    private readonly OperandTypes operands;
-    private readonly LocalStorageAccess storageAccess;
+    private readonly LocalBindings locals;
     private readonly List<NesExpandedCall> activePlacementUnitCalls = [];
+    private OperandTypes operands => locals.Access.Operands;
     private readonly UserFunctionCallStack userFunctionCallStack;
     private readonly RuntimeArithmeticRecorder arithmeticRecorder;
     private readonly CompilerStorageRecorder storageRecorder;
@@ -97,14 +91,11 @@ internal sealed partial class NesRuntimeCompiler : ILocalDeclarationPort
         UserLocalsRange = userLocalsOverride ?? NesRuntimeMemoryLayout.UserLocals;
         UserStorageRange = userStorageOverride ?? NesRuntimeMemoryLayout.UserStorage;
         localStorage = new ScopedLocalStorage(UserLocalsRange, UserStorageRange);
-        scopes = new LocalScopes(localStorage, variableTypes, program.Declarations, program.StorageGroupTypes);
-        declarations = new LocalDeclarations(this, scopes);
-        operands = new OperandTypes(OperandLeafType, declarations.RequireByteBackedCast, program.Enums.Values);
-        storageAccess = new LocalStorageAccess(this, scopes, declarations, operands);
         var spell = LanguageFrontend.FunctionSpelling(program.Functions.Values, program.Structs.Values, program.Declarations);
         userFunctionCallStack = new UserFunctionCallStack(builder, spell);
         arithmeticRecorder = new RuntimeArithmeticRecorder(userFunctionCallStack, IsAuthored, spell);
         storageRecorder = new CompilerStorageRecorder(userFunctionCallStack, IsAuthored, spell);
+        locals = new(program, "NES", localStorage, storageRecorder, EmitZeroToStorage, EmitZeroBytes);
         usePackedColumns = frameScheduler.UsesPackedColumns;
         callRecorder = new NesUserFunctionCallRecorder(builder);
         nmiExtensions = this.machineExtensions.Extensions.Where(extension => extension.HasNmiVBlankWork).ToArray();
@@ -176,7 +167,7 @@ internal sealed partial class NesRuntimeCompiler : ILocalDeclarationPort
         }
         codeBuilder = new NesCodeBuilderAdapter(builder);
         expressionEmitter = new NesExpressionEmitterAdapter(
-            routine => scopes.EmitRuntime(routine.Scratch, () => CompileValues(routine.Body, routine.Bytes)),
+            routine => locals.EmitRoutine(routine.Scratch, frame => CompileValues(routine.Body, frame, routine.Bytes)),
             LoadByteArgument,
             operands.TryConstant,
             VariableStorageType,
@@ -190,7 +181,7 @@ internal sealed partial class NesRuntimeCompiler : ILocalDeclarationPort
             PushTemporaryA,
             PopTemporaryA,
             (expression, low) => LoadWordArgument(expression, low),
-            () => dynamicDepth == 0,
+            () => locals.DynamicDepth == 0,
             storageRecorder);
         if (!this.machineExtensions.IsEmpty)
         {

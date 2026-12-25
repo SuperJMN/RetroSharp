@@ -6,32 +6,30 @@ using RetroSharp.Sdk.CompilerModel;
 
 internal sealed partial class Z80FamilyLanguageCompiler
 {
-    private int dynamicDepth;
 
-    internal bool IsSetupPosition => dynamicDepth == 0;
+    internal bool IsSetupPosition => locals.DynamicDepth == 0;
 
-    internal void EmitMain(BlockSyntax block) => CompileValues(block);
+    internal void EmitMain(BlockSyntax block) => CompileValues(locals, LowerValues(block));
 
     // Bits use the selector's lane numbers. A, B and flags are scratch.
     private const int De = 12, Hl = 48;
     private readonly Dictionary<SharedBody, (IReadOnlyList<Instruction> Code, Instruction.CallSummary Summary)> bodies = [];
 
     internal void EmitRuntime(RuntimeRoutine routine) =>
-        scopes.EmitRuntime(routine.Scratch, () => CompileValues(LowerValues(routine.Body, routine.Bytes)));
+        locals.EmitRoutine(routine.Scratch, frame => CompileValues(frame, LowerValues(routine.Body, frame, routine.Bytes)));
 
-    private IReadOnlyList<Instruction> LowerValues(BlockSyntax block, IReadOnlyDictionary<string, ushort>? bytes = null)
-    {
-        var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
-            storageAccess, storageRecorder.Spell,
-            name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, targetLowering.ResourceOperands,
-            program.TargetIntrinsics, SharedEffects,
-            table => targetLowering.RequiresTableReader(table) ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(De | Hl),
-            operation => operation == TargetIntrinsicOperation.ReadCellWriteRoom
-                ? Instruction.CallSummary.Reader(0) : Instruction.CallSummary.Unknown);
-        return lowering.Lower(block, bytes);
-    }
+    private IReadOnlyList<Instruction> LowerValues(BlockSyntax block, LocalBindings? frame = null, IReadOnlyDictionary<string, ushort>? bytes = null) =>
+        new FunctionLowering(program, (frame ?? locals).Access, this).Lower(block, bytes);
 
-    private Instruction.CallSummary SharedEffects(SharedBody body)
+    IReadOnlyList<int>? ICallEffects.ResourceOperands(FunctionSyntax function) => targetLowering.ResourceOperands(function);
+
+    Instruction.CallSummary ICallEffects.TableEffects(string label) => targetLowering.RequiresTableReader(label)
+        ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(De | Hl);
+
+    Instruction.CallSummary ICallEffects.PrimitiveEffects(TargetIntrinsicOperation? operation) =>
+        operation == TargetIntrinsicOperation.ReadCellWriteRoom ? Instruction.CallSummary.Reader(0) : Instruction.CallSummary.Unknown;
+
+    Instruction.CallSummary ICallEffects.SharedEffects(SharedBody body)
     {
         if (builder.Banking.MaySwitchOnCall)
         {
@@ -77,350 +75,329 @@ internal sealed partial class Z80FamilyLanguageCompiler
         return summary;
     }
 
-    private void CompileValues(BlockSyntax block) => CompileValues(LowerValues(block));
+    private void CompileValues(LocalBindings frame, IReadOnlyList<Instruction> code) =>
+        new Selector(this, frame, code).EmitRegion();
 
-    private void CompileValues(IReadOnlyList<Instruction> code)
+    private sealed class Selector : FunctionSelector
     {
-        var blocks = FunctionBlock.Partition(code);
-        var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
-        var costs = new ValueCosts(code);
-        var homes = AllocateValues(code, costs, out var preserveDe);
-        // A lexical return without an incoming jump is not a join.
-        // Leave the proven register and RAM values intact there.
-        var labels = code.Select(op => op switch
-        {
-            Instruction.Jump jump => jump.Target,
-            Instruction.Branch branch => branch.Target,
-            _ => null
-        }).OfType<BlockLabel>().Distinct().ToDictionary(label => label, label => builder.CreateLabel(label.Name));
-        var resident = new ScalarValue?[6];
-        var held = HeldAddresses(code, blocks, homes);
-        var reused = held.Keys.ToHashSet();
-        var offsets = AddressValues.Allocate(code, costs, 3, 1, slot => EmitAddress(storage.OffsetSlot($"$offset{slot}")),
-            reused, out var redundant);
-        bool pairStores = builder.Dialect.StoreDeAbsolute(0).Cycles < 2 * builder.Dialect.StoreAAbsolute(0).Cycles;
-        var position = 0;
-        EmitRegion();
+        private readonly Z80FamilyLanguageCompiler cpu;
+        private Z80FamilyBuilder builder => cpu.builder;
+        private readonly Dictionary<ScalarValue, Home> homes;
+        private readonly HashSet<int> preserveDe;
+        private readonly ScalarValue?[] resident = new ScalarValue?[6];
+        private readonly Dictionary<int, Pointer> held;
+        private readonly bool pairStores;
+        private readonly Dictionary<Instruction.ScaledOffset, (ushort Address, int InitializeAt)> offsets;
+        private readonly HashSet<ScalarValue> redundant;
 
-        void EmitRegion()
+        public Selector(Z80FamilyLanguageCompiler cpu, LocalBindings frame, IReadOnlyList<Instruction> code)
+            : base(code, frame, cpu.targetLowering, cpu.userFunctionCallStack, cpu.builder.CreateLabel)
         {
-            while (position < code.Count)
+            this.cpu = cpu;
+            var costs = new ValueCosts(code);
+            homes = cpu.PlanRegisters(code, costs, out preserveDe, out var spills);
+            spills.Assign((slot, word) => storage.Spill($"$spill{slot}", word),
+                (result, address) => homes[result] = homes.TryGetValue(result, out var pair)
+                    ? pair with { ArgumentSlot = address }
+                    : new Home(0, address));
+            held = HeldAddresses(code, blocks, homes);
+            offsets = AddressValues.Allocate(code, costs, 3, 1, slot => cpu.EmitAddress(storage.OffsetSlot($"$offset{slot}")),
+                held.Keys.ToHashSet(), out redundant);
+            pairStores = builder.Dialect.StoreDeAbsolute(0).Cycles < 2 * builder.Dialect.StoreAAbsolute(0).Cycles;
+        }
+
+        protected override void Before(Instruction instruction)
+        {
+            if (instruction.Result is { } assigned && homes.GetValueOrDefault(assigned) == Home.Destination)
             {
-                var index = position++;
-                storage.Enter(index);
-                var instruction = code[index];
-                if (instruction.Result is { } assigned && homes.GetValueOrDefault(assigned) == Home.Destination)
+                var write = (Instruction.Write)code[Index + 1];
+                homes[assigned] = new Home(0, storage.Address(write.Destination));
+            }
+            // Only trust the value of an expired register if nothing in
+            // the intervening code could have overwritten either lane.
+            if (instruction is Instruction.Arithmetic
+                or Instruction.TextSink or Instruction.EndText or Instruction.Declare or Instruction.Supply)
+            {
+                Array.Clear(resident);
+            }
+            if (instruction.Clobbers != 0)
+            {
+                for (int lane = 0; lane < resident.Length; ++lane)
                 {
-                    var write = (Instruction.Write)code[index + 1];
-                    homes[assigned] = new Home(0, storage.Address(write.Destination));
-                }
-                // Only trust the value of an expired register if nothing in
-                // the intervening code could have overwritten either lane.
-                if (instruction is Instruction.Arithmetic
-                    or Instruction.TextSink or Instruction.EndText or Instruction.Declare or Instruction.Supply)
-                {
-                    Array.Clear(resident);
-                }
-                if (instruction.Clobbers != 0)
-                {
-                    for (int lane = 0; lane < resident.Length; ++lane)
+                    if ((instruction.Clobbers & (1 << lane)) != 0)
                     {
-                        if ((instruction.Clobbers & (1 << lane)) != 0)
-                        {
-                            resident[lane] = null;
-                        }
+                        resident[lane] = null;
                     }
                 }
-                if (instruction is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary)
-                {
-                    Array.Clear(resident, 2, 4);
-                }
-                switch (instruction)
-                {
-                    case Instruction.TextSink sink:
-                        if (!targetLowering.TryEmitTextSinkCall(sink.Site, EmitRegion))
-                        {
-                            EmitRegion();
-                        }
-                        break;
-                    case Instruction.Alias alias:
-                        scopes.MapScopedVariableName(alias.Name, scopes.ScopedVariableName(alias.Source));
-                        break;
-                    case Instruction.Declare declare:
-                        storage.Declare(index, declare);
-                        break;
-                    case Instruction.OpenScope scope:
-                        EmitBlockScope(scope.Loop);
-                        break;
-                    case Instruction.Enter enter:
-                        EmitExpansion(enter);
-                        break;
-                    case Instruction.Leave:
-                    case Instruction.EndText:
-                        return;
-                    case Instruction.EnterBranch:
-                        ++dynamicDepth;
-                        try
-                        {
-                            EmitRegion();
-                        }
-                        finally
-                        {
-                            --dynamicDepth;
-                        }
-                        break;
-                    case Instruction.ValidateNarrowing check:
-                        targetLowering.ValidateNarrowing(check.Expression, check.DestinationType);
-                        break;
-                    case Instruction.Primitive primitive:
-                        EmitPrimitive(primitive);
-                        break;
-                    case Instruction.TableRead lookup:
-                        Load(lookup.Index, false);
-                        ReadTableByte(lookup);
-                        Save(lookup.Value, false);
-                        break;
-                    case Instruction.Supply edge:
-                        // Only the branch to the join can follow this edge. Move its
-                        // value directly to the home chosen for the continuation.
-                        Transfer(edge.Input, edge.Joined);
-                        break;
-                    case Instruction.Join:
-                        break;
-                    case Instruction.Start start:
-                        if (labels.TryGetValue(start.Label, out var label))
-                        {
-                            Array.Clear(resident);
-                            builder.Label(label);
-                        }
-                        break;
-                    case Instruction.Jump jump:
-                        builder.JumpAbsolute(labels[jump.Target]);
-                        break;
-                    case Instruction.Branch branch:
-                        Branch(branch, labels[branch.Target], index > 0 ? code[index - 1] : null);
-                        break;
-                    case Instruction.LoadElement load:
-                        ElementAddress(load.Source, preserveDe.Contains(index));
-                        if (load.Value.Word && homes[load.Value] is { Low: 3, Address: null })
-                        {
-                            builder.LoadEFromHl();
-                            NextLane(load.Source);
-                            builder.LoadDFromHl();
-                            break;
-                        }
-                        if (load.Value.Word && homes[load.Value] is { Low: 5, Address: null })
-                        {
-                            builder.LoadHlFromMemoryAtHl(homes[load.Value].LowInA);
-                            break;
-                        }
-                        if (load.Value.Word)
-                        {
-                            builder.LoadAFromHlIncrement();
-                            builder.LoadBFromA();
-                            builder.LoadAFromHl();
-                            Save(load.Value, true);
-                            builder.LoadAFromB();
-                        }
-                        else if (builder.Dialect.LoadAFromHlIncrement().Bytes.Length == 1 && Advance(load.Source))
-                        {
-                            builder.LoadAFromHlIncrement();
-                        }
-                        else
-                        {
-                            builder.LoadAFromHl();
-                        }
-                        Save(load.Value, false);
-                        break;
-                    case Instruction.StoreElement store:
-                        RequireMutableAssignmentTarget(store.Target);
-                        ElementAddress(store.Destination, preserveDe.Contains(index));
-                        if (store.Update is { } op)
-                        {
-                            Compute(op, null, store.Value, null, store.Destination);
-                            break;
-                        }
-                        if (store.Value is { Word: true, Constant: null } &&
-                            homes[store.Value] is { Low: 3, Address: null })
-                        {
-                            builder.StoreHlE();
-                            NextLane(store.Destination);
-                            builder.StoreHlD();
-                            break;
-                        }
-                        Load(store.Value, false);
-                        if (store.Value.Word)
-                        {
-                            StoreLow(store.Destination);
-                            Load(store.Value, true);
-                        }
-                        builder.StoreHlA();
-                        break;
-                    case Instruction.Read read when redundant.Contains(read.Value):
-                        break;
-                    case Instruction.Read read when homes[read.Value] == Home.Reload:
-                        homes[read.Value] = new Home(0, storage.Address(read.Source));
-                        break;
-                    case Instruction.Read { Available: { } sourceValue } read when Available(sourceValue):
-                        Transfer(sourceValue, read.Value);
-                        break;
-                    case Instruction.Read { Value.Word: true, Source.Address: null } read when StoredPair(index, read.Source) is { } storedPair:
-                        Transfer(storedPair, read.Value);
-                        break;
-                    case Instruction.Read read:
-                        if (read.Value.Word && homes[read.Value] is { Address: null } pair)
-                        {
-                            var source = EmitAddress(storage.Address(read.Source));
-                            if (pair.Low == 5)
-                            {
-                                builder.LoadHlAbsolute(source);
-                            }
-                            else
-                            {
-                                builder.LoadDeAbsolute(source);
-                            }
-                            break;
-                        }
-                        builder.LoadA(EmitAddress(storage.Address(read.Source)), ordered: read.Source.Address.HasValue);
-                        Save(read.Value, false);
-                        if (read.Value.Word)
-                        {
-                            builder.LoadA(EmitAddress(storage.Address(read.Source) + 1), ordered: read.Source.Address.HasValue);
-                            Save(read.Value, true);
-                        }
-                        break;
-                    case Instruction.Write write:
-                        if (write.Target is { } target)
-                        {
-                            RequireMutableAssignmentTarget(target);
-                        }
-                        if (pairStores && write.Value is { Word: true, Constant: int bits } && bits != 0 && !preserveDe.Contains(index))
-                        {
-                            Array.Clear(resident, 2, 2);
-                            builder.LoadDe((ushort)bits);
-                            builder.StoreDeAbsolute(EmitAddress(storage.Address(write.Destination)));
-                            break;
-                        }
-                        if (write.Value.Constant is null && homes[write.Value].Address == storage.Address(write.Destination))
-                        {
-                            break;
-                        }
-                        if (write.Value is { Word: true, Constant: null } &&
-                            homes[write.Value] is { Address: null } stored)
-                        {
-                            var destination = EmitAddress(storage.Address(write.Destination));
-                            StorePair(stored, destination);
-                            break;
-                        }
-                        Load(write.Value, false);
-                        builder.StoreA(EmitAddress(storage.Address(write.Destination)));
-                        if (write.Value.Word)
-                        {
-                            Load(write.Value, true);
-                            builder.StoreA(EmitAddress(storage.Address(write.Destination) + 1));
-                        }
-                        break;
-                    case Instruction.Invoke call:
-                        CallSharedBody(call.Body);
-                        break;
-                    case Instruction.Convert { HighByte: true } extract:
-                        Load(extract.Value, true);
-                        Save(extract.To, false);
-                        break;
-                    case Instruction.Convert cast:
-                        if (!cast.To.Word || cast.Value.Word || homes[cast.To].ZeroHigh)
-                        {
-                            Transfer(cast.Value, cast.To);
-                            break;
-                        }
-                        Load(cast.Value, false);
-                        Save(cast.To, false);
-                        if (cast.Value.Signed)
-                        {
-                            builder.AddAFromA();
-                            builder.SbcAFromA();
-                        }
-                        else
-                        {
-                            builder.XorA();
-                        }
-                        Save(cast.To, true);
-                        break;
-                    case Instruction.Arithmetic arithmetic:
-                        Move(Calculate(arithmetic, Load, MoveWord), homes[arithmetic.To], arithmetic.To.Word);
-                        break;
-                    case Instruction.Predicate predicate:
-                        // CP sets carry for less-than. Comparing the XOR with
-                        // one gives the same convention for equality.
-                        var equal = predicate.Test == Relation.Equal;
-                        if (predicate.Right.Constant is int rhs)
-                        {
-                            Load(predicate.Left, false);
-                            if (equal)
-                            {
-                                if (rhs != 0)
-                                {
-                                    builder.XorImmediate(rhs);
-                                }
-                            }
-                            else
-                            {
-                                builder.CompareImmediate(rhs);
-                            }
-                        }
-                        else
-                        {
-                            Load(predicate.Right, false);
-                            builder.LoadBFromA();
-                            Load(predicate.Left, false);
-                            if (equal)
-                            {
-                                builder.XorAFromB();
-                            }
-                            else
-                            {
-                                builder.CompareB();
-                            }
-                        }
-                        if (equal)
-                        {
-                            builder.CompareImmediate(1);
-                        }
-                        builder.SbcAFromA();
-                        if (predicate.Invert)
-                        {
-                            builder.IncrementA();
-                        }
-                        else
-                        {
-                            builder.AndImmediate(1);
-                        }
-                        Save(predicate.To, false);
-                        break;
-                    case Instruction.Binary binary:
-                        if (TryComputePair(binary, !preserveDe.Contains(index)))
-                        {
-                            break;
-                        }
-                        Compute(binary.Operator, binary.Left, binary.Right, binary.To);
-                        break;
-                    default:
-                        throw new InternalCompilerError($"Missing Z80-family instruction selection for {instruction}.");
-                }
-                if (instruction.Result is { } result && homes[result] is { Low: < 6, Address: null } home &&
-                    !redundant.Contains(result))
-                {
-                    resident[home.Low] = result;
-                    if (result.Word && !home.ZeroHigh)
-                    {
-                        resident[home.Register(true)] = result;
-                    }
-                }
-                storage.Finish(index);
+            }
+            if (instruction is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary)
+            {
+                Array.Clear(resident, 2, 4);
             }
         }
 
-        ScalarValue? StoredPair(int index, ScalarLocation source)
+        protected override void After(Instruction instruction)
+        {
+            if (instruction.Result is { } result && homes[result] is { Low: < 6, Address: null } home &&
+                !redundant.Contains(result))
+            {
+                resident[home.Low] = result;
+                if (result.Word && !home.ZeroHigh)
+                {
+                    resident[home.Register(true)] = result;
+                }
+            }
+        }
+
+        protected override void Start(BlockLabel block, string? label)
+        {
+            // A lexical return without an incoming jump preserves the resident values.
+            if (label is null) return;
+            Array.Clear(resident);
+            builder.Label(label);
+        }
+
+        protected override void Jump(string label) => builder.JumpAbsolute(label);
+
+        protected override void Emit(Instruction.TableRead lookup)
+        {
+            Load(lookup.Index, false);
+            cpu.ReadTableByte(lookup);
+            Save(lookup.Value, false);
+        }
+
+        protected override void Emit(Instruction.Supply edge)
+        {
+            // Only the branch to the join can follow this edge. Move its
+            // value directly to the home chosen for the continuation.
+            Transfer(edge.Input, edge.Joined);
+        }
+
+        protected override void Emit(Instruction.LoadElement load)
+        {
+            ElementAddress(load.Source, preserveDe.Contains(Index));
+            if (load.Value.Word && homes[load.Value] is { Low: 3, Address: null })
+            {
+                builder.LoadEFromHl();
+                NextLane(load.Source);
+                builder.LoadDFromHl();
+                return;
+            }
+            if (load.Value.Word && homes[load.Value] is { Low: 5, Address: null })
+            {
+                builder.LoadHlFromMemoryAtHl(homes[load.Value].LowInA);
+                return;
+            }
+            if (load.Value.Word)
+            {
+                builder.LoadAFromHlIncrement();
+                builder.LoadBFromA();
+                builder.LoadAFromHl();
+                Save(load.Value, true);
+                builder.LoadAFromB();
+            }
+            else if (builder.Dialect.LoadAFromHlIncrement().Bytes.Length == 1 && Advance(load.Source))
+            {
+                builder.LoadAFromHlIncrement();
+            }
+            else
+            {
+                builder.LoadAFromHl();
+            }
+            Save(load.Value, false);
+        }
+
+        protected override void Emit(Instruction.StoreElement store)
+        {
+            ElementAddress(store.Destination, preserveDe.Contains(Index));
+            if (store.Update is { } op)
+            {
+                Compute(op, null, store.Value, null, store.Destination);
+                return;
+            }
+            if (store.Value is { Word: true, Constant: null } &&
+                homes[store.Value] is { Low: 3, Address: null })
+            {
+                builder.StoreHlE();
+                NextLane(store.Destination);
+                builder.StoreHlD();
+                return;
+            }
+            Load(store.Value, false);
+            if (store.Value.Word)
+            {
+                StoreLow(store.Destination);
+                Load(store.Value, true);
+            }
+            builder.StoreHlA();
+        }
+
+        protected override void Emit(Instruction.Read read)
+        {
+            if (redundant.Contains(read.Value)) return;
+            if (homes[read.Value] == Home.Reload)
+            {
+                homes[read.Value] = new Home(0, storage.Address(read.Source));
+                return;
+            }
+            if (read.Available is { } sourceValue && Available(sourceValue))
+            {
+                Transfer(sourceValue, read.Value);
+                return;
+            }
+            if (read.Value.Word && read.Source.Address is null && StoredPair(Index, read.Source) is { } storedPair)
+            {
+                Transfer(storedPair, read.Value);
+                return;
+            }
+            if (read.Value.Word && homes[read.Value] is { Address: null } pair)
+            {
+                var source = cpu.EmitAddress(storage.Address(read.Source));
+                if (pair.Low == 5)
+                {
+                    builder.LoadHlAbsolute(source);
+                }
+                else
+                {
+                    builder.LoadDeAbsolute(source);
+                }
+                return;
+            }
+            builder.LoadA(cpu.EmitAddress(storage.Address(read.Source)), ordered: read.Source.Address.HasValue);
+            Save(read.Value, false);
+            if (read.Value.Word)
+            {
+                builder.LoadA(cpu.EmitAddress(storage.Address(read.Source) + 1), ordered: read.Source.Address.HasValue);
+                Save(read.Value, true);
+            }
+        }
+
+        protected override void Emit(Instruction.Write write)
+        {
+            if (pairStores && write.Value is { Word: true, Constant: int bits } && bits != 0 && !preserveDe.Contains(Index))
+            {
+                Array.Clear(resident, 2, 2);
+                builder.LoadDe((ushort)bits);
+                builder.StoreDeAbsolute(cpu.EmitAddress(storage.Address(write.Destination)));
+                return;
+            }
+            if (write.Value.Constant is null && homes[write.Value].Address == storage.Address(write.Destination))
+            {
+                return;
+            }
+            if (write.Value is { Word: true, Constant: null } &&
+                homes[write.Value] is { Address: null } stored)
+            {
+                var destination = cpu.EmitAddress(storage.Address(write.Destination));
+                StorePair(stored, destination);
+                return;
+            }
+            Load(write.Value, false);
+            builder.StoreA(cpu.EmitAddress(storage.Address(write.Destination)));
+            if (write.Value.Word)
+            {
+                Load(write.Value, true);
+                builder.StoreA(cpu.EmitAddress(storage.Address(write.Destination) + 1));
+            }
+        }
+
+        protected override void Emit(Instruction.Invoke call)
+        {
+            builder.CallSubroutine(SdkSubroutineBody.Label(call.Body.Name));
+        }
+
+        protected override void Emit(Instruction.Convert cast)
+        {
+            if (cast.HighByte)
+            {
+                Load(cast.Value, true);
+                Save(cast.To, false);
+                return;
+            }
+            if (!cast.To.Word || cast.Value.Word || homes[cast.To].ZeroHigh)
+            {
+                Transfer(cast.Value, cast.To);
+                return;
+            }
+            Load(cast.Value, false);
+            Save(cast.To, false);
+            if (cast.Value.Signed)
+            {
+                builder.AddAFromA();
+                builder.SbcAFromA();
+            }
+            else
+            {
+                builder.XorA();
+            }
+            Save(cast.To, true);
+        }
+
+        protected override void Emit(Instruction.Arithmetic arithmetic)
+        {
+            Move(cpu.Calculate(arithmetic, Load, MoveWord), homes[arithmetic.To], arithmetic.To.Word);
+        }
+
+        protected override void Emit(Instruction.Predicate predicate)
+        {
+            // CP sets carry for less-than. Comparing the XOR with
+            // one gives the same convention for equality.
+            var equal = predicate.Test == Relation.Equal;
+            if (predicate.Right.Constant is int rhs)
+            {
+                Load(predicate.Left, false);
+                if (equal)
+                {
+                    if (rhs != 0)
+                    {
+                        builder.XorImmediate(rhs);
+                    }
+                }
+                else
+                {
+                    builder.CompareImmediate(rhs);
+                }
+            }
+            else
+            {
+                Load(predicate.Right, false);
+                builder.LoadBFromA();
+                Load(predicate.Left, false);
+                if (equal)
+                {
+                    builder.XorAFromB();
+                }
+                else
+                {
+                    builder.CompareB();
+                }
+            }
+            if (equal)
+            {
+                builder.CompareImmediate(1);
+            }
+            builder.SbcAFromA();
+            if (predicate.Invert)
+            {
+                builder.IncrementA();
+            }
+            else
+            {
+                builder.AndImmediate(1);
+            }
+            Save(predicate.To, false);
+        }
+
+        protected override void Emit(Instruction.Binary binary)
+        {
+            if (TryComputePair(binary, !preserveDe.Contains(Index)))
+            {
+                return;
+            }
+            Compute(binary.Operator, binary.Left, binary.Right, binary.To);
+        }
+
+        private ScalarValue? StoredPair(int index, ScalarLocation source)
         {
             while (index > 0 && code[index - 1] is Instruction.EnterBranch or Instruction.ValidateNarrowing)
             {
@@ -430,76 +407,20 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 write.Destination == source && Available(write.Value) ? write.Value : null;
         }
 
-        bool Available(ScalarValue source) =>
+        private bool Available(ScalarValue source) =>
             homes.TryGetValue(source, out var home) && home is { Low: < 6, Address: null } &&
             resident[home.Low] == source && (!source.Word || resident[home.Register(true)] == source);
 
-        void EmitBlockScope(ForSyntax? loop)
-        {
-            scopes.PushBlockScope();
-            try
-            {
-                if (loop is not null)
-                {
-                    targetLowering.EnterForBody(loop);
-                }
-                EmitRegion();
-            }
-            finally
-            {
-                if (loop is not null)
-                {
-                    targetLowering.LeaveForBody();
-                }
-                scopes.PopScope();
-            }
-        }
-
-        void EmitExpansion(Instruction.Enter enter)
-        {
-            userFunctionCallStack.Add(enter.Function.Name);
-            try
-            {
-                if (!enter.Statement)
-                {
-                    EmitRegion();
-                    return;
-                }
-
-                scopes.PushInlineScope();
-                try
-                {
-                    targetLowering.EnterExpandedCall(enter.Site, enter.Function);
-                    try
-                    {
-                        EmitRegion();
-                    }
-                    finally
-                    {
-                        targetLowering.LeaveExpandedCall();
-                    }
-                }
-                finally
-                {
-                    scopes.PopScope();
-                }
-            }
-            finally
-            {
-                userFunctionCallStack.Remove(enter.Function.Name);
-            }
-        }
-
-        bool SamePage(Instruction.Element element) =>
+        private bool SamePage(Instruction.Element element) =>
             (storage.Address(element.First) & 255) + element.Offset.MaximumIndex * element.Offset.Stride < 255;
 
-        void NextLane(Instruction.Element element)
+        private void NextLane(Instruction.Element element)
         {
             if (SamePage(element)) builder.Emit(0x2C); // INC L preserves carry.
             else builder.IncrementHl();
         }
 
-        void StoreLow(Instruction.Element element)
+        private void StoreLow(Instruction.Element element)
         {
             if (builder.Dialect.StoreAToHlIncrement().Bytes.Length == 1)
             {
@@ -513,9 +434,9 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
 
         // Fold a forward move into this load only on a straight path.
-        bool Advance(Instruction.Element source)
+        private bool Advance(Instruction.Element source)
         {
-            int next = position;
+            int next = Index + 1;
             while (next < code.Count && code[next] is Instruction.Read) ++next;
             if (!held.TryGetValue(next, out var previous) || previous.Address != source.Address ||
                 code[next] is not Instruction.LoadElement load ||
@@ -527,13 +448,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
             return true;
         }
 
-        void ElementAddress(Instruction.Element element, bool saveDe)
+        private void ElementAddress(Instruction.Element element, bool saveDe)
         {
             var stride = element.Offset.Stride;
-            var field = EmitAddress(storage.Address(element.First));
-            if (held.TryGetValue(position - 1, out var previous))
+            var field = cpu.EmitAddress(storage.Address(element.First));
+            if (held.TryGetValue(Index, out var previous))
             {
-                var origin = EmitAddress(storage.Address(previous.Address.First)) + previous.Lane;
+                var origin = cpu.EmitAddress(storage.Address(previous.Address.First)) + previous.Lane;
                 var delta = field - origin;
                 var lastOffset = element.Offset.MaximumIndex * element.Offset.Stride;
                 // Both endpoints must stay in the same page for every
@@ -567,23 +488,23 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 {
                     if (saveDe)
                     {
-                        PushTemporaryDe();
+                        cpu.PushTemporaryDe();
                     }
                     builder.LoadDe(unchecked((ushort)delta));
                     builder.AddHlDe();
                     if (saveDe)
                     {
-                        PopTemporaryDe();
+                        cpu.PopTemporaryDe();
                     }
                 }
                 return;
             }
             if (offsets.TryGetValue(element.Offset, out var saved))
             {
-                if (saved.InitializeAt == position - 1)
+                if (saved.InitializeAt == Index)
                 {
                     Load(element.Index, false);
-                    EmitMultiplyA(stride);
+                    cpu.EmitMultiplyA(stride);
                     builder.StoreA(saved.Address);
                 }
                 else
@@ -599,16 +520,16 @@ internal sealed partial class Z80FamilyLanguageCompiler
             saveDe &= stride == 2;
             if (saveDe)
             {
-                PushTemporaryDe();
+                cpu.PushTemporaryDe();
             }
-            EmitElementAddressFromAToHl(field, stride, element.Offset.MaximumIndex * element.Offset.Stride);
+            cpu.EmitElementAddressFromAToHl(field, stride, element.Offset.MaximumIndex * element.Offset.Stride);
             if (saveDe)
             {
-                PopTemporaryDe();
+                cpu.PopTemporaryDe();
             }
         }
 
-        void StorePair(Home pair, ushort destination)
+        private void StorePair(Home pair, ushort destination)
         {
             if (pair.Low == 5)
             {
@@ -620,7 +541,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
-        void EmitPrimitive(Instruction.Primitive primitive)
+        protected override void Emit(Instruction.Primitive primitive)
         {
             var call = EvaluatedCall.Materialize(primitive, argument =>
             {
@@ -629,16 +550,16 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     throw new InternalCompilerError("A primitive needs fixed storage for its argument.");
                 if (home.ArgumentSlot.HasValue)
                 {
-                    StorePair(home, EmitAddress(address));
+                    StorePair(home, cpu.EmitAddress(address));
                 }
                 return address;
             }, storage.Address);
             var value = primitive.Value;
-            var emitted = value is null ? targetLowering.TryEmitCall(call)
-                : value.Word ? targetLowering.TryEmitWordValueCall(call) : targetLowering.TryEmitValueCall(call);
+            var emitted = value is null ? cpu.targetLowering.TryEmitCall(call)
+                : value.Word ? cpu.targetLowering.TryEmitWordValueCall(call) : cpu.targetLowering.TryEmitValueCall(call);
             if (!emitted)
             {
-                throw UnsupportedCall(call);
+                throw cpu.UnsupportedCall(call);
             }
             if (value is null)
             {
@@ -656,7 +577,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         // A supply, a representation change and a proven resident read
         // all transfer the same lanes. No intermediate accumulator copy.
-        void Transfer(ScalarValue input, ScalarValue output)
+        private void Transfer(ScalarValue input, ScalarValue output)
         {
             var to = homes[output];
             bool word = output.Word && !to.ZeroHigh;
@@ -674,13 +595,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
-        void Move(Home from, Home to, bool word)
+        private void Move(Home from, Home to, bool word)
         {
             if (to.Address is { } address)
             {
                 if (word)
                 {
-                    StorePair(from, EmitAddress(address));
+                    StorePair(from, cpu.EmitAddress(address));
                 }
                 else
                 {
@@ -688,7 +609,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     {
                         builder.Emit((byte)(0x78 + from.Low));
                     }
-                    builder.StoreA(EmitAddress(address));
+                    builder.StoreA(cpu.EmitAddress(address));
                 }
             }
             else if (from.Low != to.Low)
@@ -701,7 +622,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
-        void MoveWord(ScalarValue value, bool toBc)
+        private void MoveWord(ScalarValue value, bool toBc)
         {
             if (value.Constant is { } bits)
             {
@@ -720,11 +641,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 if (toBc)
                 {
-                    builder.LoadBcAbsolute(EmitAddress(address));
+                    builder.LoadBcAbsolute(cpu.EmitAddress(address));
                 }
                 else
                 {
-                    builder.LoadDeAbsolute(EmitAddress(address));
+                    builder.LoadDeAbsolute(cpu.EmitAddress(address));
                 }
             }
             else if (toBc)
@@ -737,7 +658,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
-        void Load(ScalarValue value, bool high)
+        private void Load(ScalarValue value, bool high)
         {
             if (value.Constant is { } number)
             {
@@ -759,7 +680,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
             else if (home.Address is { } address)
             {
-                builder.LoadA(EmitAddress(address + (high ? 1 : 0)));
+                builder.LoadA(cpu.EmitAddress(address + (high ? 1 : 0)));
             }
             else if (home != Home.Accumulator && (high || !home.LowInA))
             {
@@ -767,12 +688,12 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
-        void Save(ScalarValue value, bool high)
+        private void Save(ScalarValue value, bool high)
         {
             var home = homes[value];
             if (home.Address is { } address)
             {
-                builder.StoreA(EmitAddress(address + (high ? 1 : 0)));
+                builder.StoreA(cpu.EmitAddress(address + (high ? 1 : 0)));
             }
             else if (home != Home.Accumulator)
             {
@@ -782,8 +703,9 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
-        void Branch(Instruction.Branch branch, string target, Instruction? previous)
+        protected override void Branch(Instruction.Branch branch, string target)
         {
+            var previous = Index > 0 ? code[Index - 1] : null;
             const byte z = 0xCA, nz = 0xC2, carry = 0xDA, noCarry = 0xD2;
             var (left, test, right, when, _) = branch;
             // All byte ALU operations set Z on the result on both machines.
@@ -904,7 +826,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             builder.Label(end);
         }
 
-        bool TryComputePair(Instruction.Binary binary, bool freeDe)
+        private bool TryComputePair(Instruction.Binary binary, bool freeDe)
         {
             if (!binary.To.Word || binary.Operator is not ("+" or "-") ||
                 homes.GetValueOrDefault(binary.Left) is not { Low: 3 or 5, ZeroHigh: false } pair)
@@ -976,7 +898,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         // A byte used immediately can stay in A. The second operand is either encoded
         // in the instruction, already in a register or fetched from a spill through B.
-        void Compute(string op, ScalarValue? left, ScalarValue right, ScalarValue? result, Instruction.Element? destination = null)
+        private void Compute(string op, ScalarValue? left, ScalarValue right, ScalarValue? result, Instruction.Element? destination = null)
         {
             // With a memory destination HL points at the low byte. Moving
             // to the next lane must preserve carry or borrow.
@@ -1343,26 +1265,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
             var until = lastUse.GetValueOrDefault(result, i);
             spills.Add(result, i, until);
         }
-        return homes;
-    }
-
-    private Dictionary<ScalarValue, Home> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
-        out HashSet<int> preserveDe)
-    {
-        var homes = PlanRegisters(code, costs, out preserveDe, out var spills);
-        spills.Assign((slot, word) =>
-        {
-            var name = scopes.DeclareScopedVariableName($"$spill{slot}");
-            var address = DeclareVariable(name, word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
-                scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
-            // This slot is shared by unrelated expressions in the function.
-            // No single source location describes all of its uses.
-            storageRecorder.Record(word ? 2 : 1, address, "expression value",
-                "needed at or across a call, or out of registers", default);
-            return address;
-        }, (result, address) => homes[result] = homes.TryGetValue(result, out var pair)
-            ? pair with { ArgumentSlot = address }
-            : new Home(0, address));
         return homes;
     }
 

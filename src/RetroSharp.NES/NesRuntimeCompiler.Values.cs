@@ -9,407 +9,313 @@ internal sealed partial class NesRuntimeCompiler
     // A and X are both overwritten by a table or queue-room read.
     private const int IndexX = 2, AccumulatorAndX = 1 | IndexX, AllRegisters = AccumulatorAndX | 4;
 
-    private int dynamicDepth;
-
     private int unitNumber;
 
-    private IReadOnlyList<int>? ResourceOperands(FunctionSyntax function) =>
+    IReadOnlyList<int>? ICallEffects.ResourceOperands(FunctionSyntax function) =>
         SdkResourceDeclarationResolver.TryResolve(function, out var resource, program.ResourceDeclarations)
             ? resource.Declaration.RuntimeOperands : null;
 
-    private void CompileValues(BlockSyntax block, IReadOnlyDictionary<string, ushort>? bytes = null)
+    Instruction.CallSummary ICallEffects.SharedEffects(SharedBody body) => builder.MayBankCalls
+        ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(AllRegisters);
+
+    Instruction.CallSummary ICallEffects.TableEffects(string label) => Instruction.CallSummary.Reader(AccumulatorAndX);
+
+    Instruction.CallSummary ICallEffects.PrimitiveEffects(TargetIntrinsicOperation? operation) =>
+        operation == TargetIntrinsicOperation.ReadCellWriteRoom ? Instruction.CallSummary.Reader(AccumulatorAndX) : Instruction.CallSummary.Unknown;
+
+    private void CompileValues(BlockSyntax block, LocalBindings? frame = null, IReadOnlyDictionary<string, ushort>? bytes = null)
     {
-        var lowering = new FunctionLowering(program.Functions, program.SharedBodyPlan, OperandLeafType, declarations, program.Enums,
-            storageAccess, storageRecorder.Spell,
-            name => program.GeneratedRomTables.GetValueOrDefault(name)?.Label, ResourceOperands,
-            program.TargetIntrinsics,
-            _ => builder.MayBankCalls ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(AllRegisters),
-            _ => Instruction.CallSummary.Reader(AccumulatorAndX),
-            operation => operation == TargetIntrinsicOperation.ReadCellWriteRoom
-                ? Instruction.CallSummary.Reader(AccumulatorAndX) : Instruction.CallSummary.Unknown);
-        var code = lowering.Lower(block, bytes);
+        frame ??= locals;
+        var code = new FunctionLowering(program, frame.Access, this).Lower(block, bytes);
+        new Selector(this, frame, code).EmitRegion();
+    }
 
-        var blocks = FunctionBlock.Partition(code);
-        var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
-        var indexed = new Dictionary<ScalarValue, ushort>();
-        var locations = new Dictionary<ScalarValue, ScalarLocation>();
-        var costs = new ValueCosts(code);
-        var tables = new Dictionary<ScalarValue, string>();
-        var homes = AllocateValues(code, costs, locations, indexed, tables);
-        var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
-        var held = HeldIndices(code);
-        var offsets = AddressValues.Allocate(code, costs, 3, 2,
-            slot => EmitAddress(storage.OffsetSlot($"$offset{unitNumber}_{slot}")), held, out var redundant);
-        var position = 0;
-        var loops = new Stack<int>();
-        EmitRegion();
+    private sealed class Selector : FunctionSelector
+    {
+        private readonly NesRuntimeCompiler cpu;
+        private PrgBuilder builder => cpu.builder;
+        private readonly Dictionary<ScalarValue, ushort> indexed = [];
+        private readonly Dictionary<ScalarValue, ScalarLocation> locations = [];
+        private readonly Dictionary<ScalarValue, string> tables = [];
+        private readonly Dictionary<ScalarValue, int> homes;
+        private readonly HashSet<int> held;
+        private readonly Dictionary<Instruction.ScaledOffset, (ushort Address, int InitializeAt)> offsets;
+        private readonly HashSet<ScalarValue> redundant;
+        private readonly Stack<int> loops = [];
 
-        void EmitRegion()
+        public Selector(NesRuntimeCompiler cpu, LocalBindings frame, IReadOnlyList<Instruction> code)
+            : base(code, frame, cpu, cpu.userFunctionCallStack, cpu.builder.CreateLabel)
         {
-            while (position < code.Count)
+            this.cpu = cpu;
+            var costs = new ValueCosts(code);
+            homes = cpu.AllocateValues(code, costs, locations, indexed, tables, storage);
+            held = HeldIndices(code);
+            offsets = AddressValues.Allocate(code, costs, 3, 2,
+                slot => cpu.EmitAddress(storage.OffsetSlot($"$offset{cpu.unitNumber}_{slot}")), held, out redundant);
+        }
+
+        protected override IDisposable Record(Instruction.Enter enter) =>
+            cpu.callRecorder.EnterCall(enter.Function.Name, loops.Count, cpu.ClassifyCallArguments(enter.Function, enter.Site));
+
+        protected override void Start(BlockLabel block, string? label)
+        {
+            if (block.OpensLoop) loops.Push(builder.StartLoop());
+            if (block.ClosesLoop) builder.EndLoop(loops.Pop());
+            builder.Label(label ?? builder.CreateLabel(block.Name));
+        }
+
+        protected override void Jump(string label) => builder.JumpAbsolute(label);
+
+        protected override void Emit(Instruction.TableRead lookup)
+        {
+            if (lookup.Index.Constant is null && RawSlot(lookup.Index) != Accumulator)
             {
-                var index = position++;
-                storage.Enter(index);
-                var instruction = code[index];
-                switch (instruction)
-                {
-                    case Instruction.TextSink sink:
-                        if (!TryEmitTextSinkCall(sink.Site, EmitRegion))
-                        {
-                            EmitRegion();
-                        }
-                        break;
-                    case Instruction.Alias alias:
-                        scopes.MapScopedVariableName(alias.Name, scopes.ScopedVariableName(alias.Source));
-                        break;
-                    case Instruction.Declare declare:
-                        storage.Declare(index, declare);
-                        break;
-                    case Instruction.OpenScope scope:
-                        EmitBlockScope(scope.Loop);
-                        break;
-                    case Instruction.Enter enter:
-                        EmitExpansion(enter);
-                        break;
-                    case Instruction.Leave:
-                    case Instruction.EndText:
-                        return;
-                    case Instruction.EnterBranch:
-                        ++dynamicDepth;
-                        try
-                        {
-                            EmitRegion();
-                        }
-                        finally
-                        {
-                            --dynamicDepth;
-                        }
-                        break;
-                    case Instruction.ValidateNarrowing check:
-                        ValidateNarrowing(check.Expression, check.DestinationType);
-                        break;
-                    case Instruction.Primitive primitive:
-                        EmitPrimitive(primitive);
-                        break;
-                    case Instruction.TableRead lookup:
-                        if (lookup.Index.Constant is null && RawSlot(lookup.Index) != Accumulator)
-                        {
-                            builder.LoadXUnlessHeld(Slot(lookup.Index, false));
-                        }
-                        else
-                        {
-                            Load(lookup.Index);
-                            builder.TransferAToX();
-                        }
-                        if (!tables.ContainsKey(lookup.Value))
-                        {
-                            builder.LdaAbsoluteX(lookup.Table);
-                            Save(lookup.Value, false);
-                        }
-
-                        break;
-                    case Instruction.Supply edge:
-                        // Only the branch to the join can follow this edge. Move its
-                        // value directly to the home chosen for the continuation.
-                        if (locations.TryGetValue(edge.Input, out var input) && locations.GetValueOrDefault(edge.Joined) == input) break;
-                        Load(edge.Input, false);
-                        Save(edge.Joined, false);
-                        if (edge.Joined.Word)
-                        {
-                            Load(edge.Input, true);
-                            Save(edge.Joined, true);
-                        }
-                        break;
-                    case Instruction.Join:
-                        break;
-                    case Instruction.Start start:
-                        if (start.Label.OpensLoop)
-                        {
-                            loops.Push(builder.StartLoop());
-                        }
-                        if (start.Label.ClosesLoop)
-                        {
-                            builder.EndLoop(loops.Pop());
-                        }
-                        builder.Label(labels[start.Label]);
-                        break;
-                    case Instruction.Jump jump:
-                        builder.JumpAbsolute(labels[jump.Target]);
-                        break;
-                    case Instruction.Branch branch:
-                        Branch(branch, labels[branch.Target]);
-                        break;
-                    case Instruction.LoadElement load:
-                        Element(load.Source, address =>
-                        {
-                            if (indexed.ContainsKey(load.Value))
-                            {
-                                indexed[load.Value] = address;
-                                return;
-                            }
-                            builder.LoadAIndexedX(address);
-                            Save(load.Value, false);
-                            if (load.Value.Word)
-                            {
-                                builder.LoadAIndexedX(HighAddress(address));
-                                Save(load.Value, true);
-                            }
-                        });
-                        break;
-                    case Instruction.StoreElement store:
-                        RequireMutableAssignmentTarget(store.Target);
-                        Element(store.Destination, address =>
-                        {
-                            if (store.Update == "+") builder.ClearCarry();
-                            if (store.Update == "-") builder.SetCarry();
-                            StoreLane(address, false);
-                            if (store.Value.Word) StoreLane(HighAddress(address), true);
-
-                            void StoreLane(ushort destination, bool high)
-                            {
-                                if (store.Update is { } op)
-                                {
-                                    builder.LoadAIndexedX(destination);
-                                    Apply(op, store.Value, high);
-                                }
-                                else
-                                {
-                                    Load(store.Value, high);
-                                }
-                                builder.StoreAIndexedX(destination);
-                            }
-                        });
-                        break;
-                    case Instruction.Read read:
-                        if (redundant.Contains(read.Value) || !homes.ContainsKey(read.Value))
-                        {
-                            break;
-                        }
-                        builder.LoadA(EmitAddress(storage.Address(read.Source)));
-                        Save(read.Value, false);
-                        if (read.Value.Word)
-                        {
-                            builder.LoadA(EmitAddress(storage.Address(read.Source) + 1));
-                            Save(read.Value, true);
-                        }
-                        break;
-                    case Instruction.Write write:
-                        if (write.Target is { } target)
-                        {
-                            RequireMutableAssignmentTarget(target);
-                        }
-                        int producer = index - 1;
-                        while (producer >= 0 && code[producer] is Instruction.Leave or Instruction.ValidateNarrowing) --producer;
-                        if (producer >= 0 && code[producer] is not Instruction.Read && code[producer].Result == write.Value &&
-                            locations.GetValueOrDefault(write.Value) == write.Destination)
-                        {
-                            break;
-                        }
-                        // A direct store preserves A. Repeated constants, especially
-                        // clears of consecutive fields, need one load per run.
-                        int prior = index - 1;
-                        while (prior >= 0 && code[prior] is Instruction.ValidateNarrowing) --prior;
-                        if (write.Value.Constant is not int value || prior < 0 ||
-                            code[prior] is not Instruction.Write { Value: { Constant: int previous } before } ||
-                            Part(previous, before.Word) != Part(value, false))
-                        {
-                            Load(write.Value);
-                        }
-                        builder.StoreA(EmitAddress(storage.Address(write.Destination)));
-                        if (write.Value.Word)
-                        {
-                            if (write.Value.Constant is not int number || Part(number, false) != Part(number, true))
-                            {
-                                Load(write.Value, true);
-                            }
-                            builder.StoreA(EmitAddress(storage.Address(write.Destination) + 1));
-                        }
-                        break;
-                    case Instruction.Invoke call:
-                        var label = SdkSubroutineBody.Label(call.Body.Name);
-                        using (callRecorder.EnterCall(call.Body.Name, loops.Count,
-                            ClassifyCallArguments(call.Body.Function, call.Site), NesUserFunctionEmission.SharedCall, label))
-                        {
-                            localStorage.CallDetachedBody(call.Body.Name);
-                            builder.CallSubroutine(label);
-                        }
-                        break;
-                    case Instruction.Convert cast:
-                        if (locations.TryGetValue(cast.Value, out var stored) &&
-                            locations.GetValueOrDefault(cast.To) == stored && cast.To.Word && !cast.Value.Word)
-                        {
-                            break;
-                        }
-                        if (cast.Value.Constant is null && cast.Value.Word == cast.To.Word &&
-                            RawSlot(cast.Value) == RawSlot(cast.To) && !locations.ContainsKey(cast.Value))
-                        {
-                            break;
-                        }
-                        Load(cast.Value, cast.HighByte);
-                        Save(cast.To, false);
-                        if (cast.To.Word)
-                        {
-                            if (cast.Value.Word)
-                            {
-                                Load(cast.Value, true);
-                            }
-                            else if (cast.Value.Signed)
-                            {
-                                EmitSignExtensionFromA();
-                            }
-                            else
-                            {
-                                builder.LoadAImmediate(0);
-                            }
-                            Save(cast.To, true);
-                        }
-                        break;
-                    case Instruction.Arithmetic arithmetic:
-                        Calculate(arithmetic, Load, Save, Slot);
-                        break;
-                    case Instruction.Predicate predicate:
-                        if (!predicate.Invert && predicate.Left.Constant is null && RawSlot(predicate.Left) != Accumulator &&
-                            predicate.Right.Constant is int bound &&
-                            (predicate.Test == Relation.Less ? bound > 0 : bound == 0))
-                        {
-                            // k - 1 >= x leaves the desired truth value in carry.
-                            builder.LoadAImmediate(predicate.Test == Relation.Equal ? 0 : bound - 1);
-                            builder.Compare(Slot(predicate.Left, false));
-                            builder.LoadAImmediate(0);
-                            builder.RotateLeftA();
-                            Save(predicate.To, false);
-                            break;
-                        }
-                        Load(predicate.Left);
-                        if (predicate.Test == Relation.Equal)
-                        {
-                            if (predicate.Right.Constant is int rhs)
-                            {
-                                if (rhs != 0)
-                                {
-                                    builder.XorImmediate(rhs);
-                                }
-                            }
-                            else
-                            {
-                                builder.Xor(Slot(predicate.Right, false));
-                            }
-                            builder.CompareImmediate(1);
-                        }
-                        else if (predicate.Right.Constant is int limit)
-                        {
-                            builder.CompareImmediate(limit);
-                        }
-                        else
-                        {
-                            builder.Compare(Slot(predicate.Right, false));
-                        }
-                        builder.LoadAImmediate(0);
-                        builder.RotateLeftA();
-                        if (!predicate.Invert)
-                        {
-                            builder.XorImmediate(1);
-                        }
-                        Save(predicate.To, false);
-                        break;
-                    case Instruction.Binary binary:
-                        if (!binary.To.Word && binary.Right.Constant == 1 && binary.Operator is "+" or "-" &&
-                            binary.Left.Constant is null && RawSlot(binary.Left) != Accumulator && RawSlot(binary.Left) == RawSlot(binary.To))
-                        {
-                            if (binary.Operator == "+")
-                            {
-                                builder.Increment(Slot(binary.Left, false));
-                            }
-                            else
-                            {
-                                builder.Decrement(Slot(binary.Left, false));
-                            }
-                            break;
-                        }
-                        if (binary.Operator == "+")
-                        {
-                            builder.ClearCarry();
-                        }
-                        if (binary.Operator == "-")
-                        {
-                            builder.SetCarry();
-                        }
-                        Compute(binary, false);
-                        if (binary.To.Word)
-                        {
-                            Compute(binary, true);
-                        }
-                        break;
-                    default:
-                        throw new InternalCompilerError($"Missing NES instruction selection for {instruction}.");
-                }
-                storage.Finish(index);
+                builder.LoadXUnlessHeld(Slot(lookup.Index, false));
+            }
+            else
+            {
+                Load(lookup.Index);
+                builder.TransferAToX();
+            }
+            if (!tables.ContainsKey(lookup.Value))
+            {
+                builder.LdaAbsoluteX(lookup.Table);
+                Save(lookup.Value, false);
             }
         }
 
-        void EmitBlockScope(ForSyntax? loop)
+        protected override void Emit(Instruction.Supply edge)
         {
-            scopes.PushBlockScope();
-            try
+            // Only the branch to the join can follow this edge. Move its
+            // value directly to the home chosen for the continuation.
+            if (locations.TryGetValue(edge.Input, out var input) && locations.GetValueOrDefault(edge.Joined) == input) return;
+            Load(edge.Input, false);
+            Save(edge.Joined, false);
+            if (edge.Joined.Word)
             {
-                if (loop is not null)
-                {
-                    EnterForBody(loop);
-                }
-                EmitRegion();
-            }
-            finally
-            {
-                if (loop is not null)
-                {
-                    LeaveForBody();
-                }
-                scopes.PopScope();
+                Load(edge.Input, true);
+                Save(edge.Joined, true);
             }
         }
 
-        void EmitExpansion(Instruction.Enter enter)
+        protected override void Emit(Instruction.LoadElement load)
         {
-            using var recording = callRecorder.EnterCall(enter.Function.Name, loops.Count,
-                ClassifyCallArguments(enter.Function, enter.Site));
-            userFunctionCallStack.Add(enter.Function.Name);
-            try
+            Element(load.Source, address =>
             {
-                if (!enter.Statement)
+                if (indexed.ContainsKey(load.Value))
                 {
-                    EmitRegion();
+                    indexed[load.Value] = address;
                     return;
                 }
+                builder.LoadAIndexedX(address);
+                Save(load.Value, false);
+                if (load.Value.Word)
+                {
+                    builder.LoadAIndexedX(HighAddress(address));
+                    Save(load.Value, true);
+                }
+            });
+        }
 
-                scopes.PushInlineScope();
-                try
-                {
-                    EnterExpandedCall(enter.Site, enter.Function);
-                    try
-                    {
-                        EmitRegion();
-                    }
-                    finally
-                    {
-                        LeaveExpandedCall();
-                    }
-                }
-                finally
-                {
-                    scopes.PopScope();
-                }
-            }
-            finally
+        protected override void Emit(Instruction.StoreElement store)
+        {
+            Element(store.Destination, address =>
             {
-                userFunctionCallStack.Remove(enter.Function.Name);
+                if (store.Update == "+") builder.ClearCarry();
+                if (store.Update == "-") builder.SetCarry();
+                StoreLane(address, false);
+                if (store.Value.Word) StoreLane(HighAddress(address), true);
+
+                void StoreLane(ushort destination, bool high)
+                {
+                    if (store.Update is { } op)
+                    {
+                        builder.LoadAIndexedX(destination);
+                        Apply(op, store.Value, high);
+                    }
+                    else
+                    {
+                        Load(store.Value, high);
+                    }
+                    builder.StoreAIndexedX(destination);
+                }
+            });
+        }
+
+        protected override void Emit(Instruction.Read read)
+        {
+            if (redundant.Contains(read.Value) || !homes.ContainsKey(read.Value))
+            {
+                return;
+            }
+            builder.LoadA(cpu.EmitAddress(storage.Address(read.Source)));
+            Save(read.Value, false);
+            if (read.Value.Word)
+            {
+                builder.LoadA(cpu.EmitAddress(storage.Address(read.Source) + 1));
+                Save(read.Value, true);
             }
         }
 
-        void Element(Instruction.Element element, Action<ushort> access)
+        protected override void Emit(Instruction.Write write)
+        {
+            int producer = Index - 1;
+            while (producer >= 0 && code[producer] is Instruction.Leave or Instruction.ValidateNarrowing) --producer;
+            if (producer >= 0 && code[producer] is not Instruction.Read && code[producer].Result == write.Value &&
+                locations.GetValueOrDefault(write.Value) == write.Destination)
+            {
+                return;
+            }
+            // A direct store preserves A. Repeated constants, especially
+            // clears of consecutive fields, need one load per run.
+            int prior = Index - 1;
+            while (prior >= 0 && code[prior] is Instruction.ValidateNarrowing) --prior;
+            if (write.Value.Constant is not int value || prior < 0 ||
+                code[prior] is not Instruction.Write { Value: { Constant: int previous } before } ||
+                Part(previous, before.Word) != Part(value, false))
+            {
+                Load(write.Value);
+            }
+            builder.StoreA(cpu.EmitAddress(storage.Address(write.Destination)));
+            if (write.Value.Word)
+            {
+                if (write.Value.Constant is not int number || Part(number, false) != Part(number, true))
+                {
+                    Load(write.Value, true);
+                }
+                builder.StoreA(cpu.EmitAddress(storage.Address(write.Destination) + 1));
+            }
+        }
+
+        protected override void Emit(Instruction.Invoke call)
+        {
+            var label = SdkSubroutineBody.Label(call.Body.Name);
+            using (cpu.callRecorder.EnterCall(call.Body.Name, loops.Count,
+                cpu.ClassifyCallArguments(call.Body.Function, call.Site), NesUserFunctionEmission.SharedCall, label))
+            {
+                builder.CallSubroutine(label);
+            }
+        }
+
+        protected override void Emit(Instruction.Convert cast)
+        {
+            if (locations.TryGetValue(cast.Value, out var stored) &&
+                locations.GetValueOrDefault(cast.To) == stored && cast.To.Word && !cast.Value.Word)
+            {
+                return;
+            }
+            if (cast.Value.Constant is null && cast.Value.Word == cast.To.Word &&
+                RawSlot(cast.Value) == RawSlot(cast.To) && !locations.ContainsKey(cast.Value))
+            {
+                return;
+            }
+            Load(cast.Value, cast.HighByte);
+            Save(cast.To, false);
+            if (cast.To.Word)
+            {
+                if (cast.Value.Word)
+                {
+                    Load(cast.Value, true);
+                }
+                else if (cast.Value.Signed)
+                {
+                    cpu.EmitSignExtensionFromA();
+                }
+                else
+                {
+                    builder.LoadAImmediate(0);
+                }
+                Save(cast.To, true);
+            }
+        }
+
+        protected override void Emit(Instruction.Arithmetic arithmetic)
+        {
+            cpu.Calculate(arithmetic, Load, Save, Slot);
+        }
+
+        protected override void Emit(Instruction.Predicate predicate)
+        {
+            if (!predicate.Invert && predicate.Left.Constant is null && RawSlot(predicate.Left) != Accumulator &&
+                predicate.Right.Constant is int bound &&
+                (predicate.Test == Relation.Less ? bound > 0 : bound == 0))
+            {
+                // k - 1 >= x leaves the desired truth value in carry.
+                builder.LoadAImmediate(predicate.Test == Relation.Equal ? 0 : bound - 1);
+                builder.Compare(Slot(predicate.Left, false));
+                builder.LoadAImmediate(0);
+                builder.RotateLeftA();
+                Save(predicate.To, false);
+                return;
+            }
+            Load(predicate.Left);
+            if (predicate.Test == Relation.Equal)
+            {
+                if (predicate.Right.Constant is int rhs)
+                {
+                    if (rhs != 0)
+                    {
+                        builder.XorImmediate(rhs);
+                    }
+                }
+                else
+                {
+                    builder.Xor(Slot(predicate.Right, false));
+                }
+                builder.CompareImmediate(1);
+            }
+            else if (predicate.Right.Constant is int limit)
+            {
+                builder.CompareImmediate(limit);
+            }
+            else
+            {
+                builder.Compare(Slot(predicate.Right, false));
+            }
+            builder.LoadAImmediate(0);
+            builder.RotateLeftA();
+            if (!predicate.Invert)
+            {
+                builder.XorImmediate(1);
+            }
+            Save(predicate.To, false);
+        }
+
+        protected override void Emit(Instruction.Binary binary)
+        {
+            if (!binary.To.Word && binary.Right.Constant == 1 && binary.Operator is "+" or "-" &&
+                binary.Left.Constant is null && RawSlot(binary.Left) != Accumulator && RawSlot(binary.Left) == RawSlot(binary.To))
+            {
+                if (binary.Operator == "+")
+                {
+                    builder.Increment(Slot(binary.Left, false));
+                }
+                else
+                {
+                    builder.Decrement(Slot(binary.Left, false));
+                }
+                return;
+            }
+            if (binary.Operator == "+")
+            {
+                builder.ClearCarry();
+            }
+            if (binary.Operator == "-")
+            {
+                builder.SetCarry();
+            }
+            Compute(binary, false);
+            if (binary.To.Word)
+            {
+                Compute(binary, true);
+            }
+        }
+
+        private void Element(Instruction.Element element, Action<ushort> access)
         {
             var stride = element.Offset.Stride;
-            var first = EmitAddress(storage.Address(element.First));
-            if (held.Contains(position - 1))
+            var first = cpu.EmitAddress(storage.Address(element.First));
+            if (held.Contains(Index))
             {
                 access(first);
                 return;
@@ -430,10 +336,10 @@ internal sealed partial class NesRuntimeCompiler
             }
             if (offsets.TryGetValue(element.Offset, out var saved))
             {
-                if (saved.InitializeAt == position - 1)
+                if (saved.InitializeAt == Index)
                 {
                     Load(element.Index);
-                    EmitMultiplyA(stride);
+                    cpu.EmitMultiplyA(stride);
                     builder.StoreA(saved.Address);
                 }
                 builder.LoadXUnlessHeld(saved.Address);
@@ -443,24 +349,24 @@ internal sealed partial class NesRuntimeCompiler
             Load(element.Index);
             if (element.Offset.Wide)
             {
-                EmitWideWordAccess(first, access);
+                cpu.EmitWideWordAccess(first, access);
                 return;
             }
-            EmitMultiplyA(stride);
+            cpu.EmitMultiplyA(stride);
             builder.TransferAToX();
             access(first);
         }
 
-        void EmitPrimitive(Instruction.Primitive primitive)
+        protected override void Emit(Instruction.Primitive primitive)
         {
             var call = EvaluatedCall.Materialize(primitive, RawSlot, storage.Address);
             var value = primitive.Value;
-            var emitted = value is null ? TryEmitResourceDeclarationCall(call) || TryEmitTargetIntrinsic(call)
-                : value.Word ? TryEmitExtensionWordValueCall(call) || TryEmitTargetValueIntrinsic(call, true)
-                : TryEmitTargetValueIntrinsic(call);
+            var emitted = value is null ? cpu.TryEmitResourceDeclarationCall(call) || cpu.TryEmitTargetIntrinsic(call)
+                : value.Word ? cpu.TryEmitExtensionWordValueCall(call) || cpu.TryEmitTargetValueIntrinsic(call, true)
+                : cpu.TryEmitTargetValueIntrinsic(call);
             if (!emitted)
             {
-                throw UnsupportedCall(call);
+                throw cpu.UnsupportedCall(call);
             }
             if (value is not null)
             {
@@ -472,13 +378,13 @@ internal sealed partial class NesRuntimeCompiler
             }
         }
 
-        int RawSlot(ScalarValue v) => indexed.ContainsKey(v) ? IndexedOperand
+        private int RawSlot(ScalarValue v) => indexed.ContainsKey(v) ? IndexedOperand
             : locations.TryGetValue(v, out var source) ? storage.Address(source) : homes[v];
-        ushort Slot(ScalarValue v, bool high) => EmitAddress(RawSlot(v) + (high ? 1 : 0));
-        bool ZeroHigh(ScalarValue v) => v.Word && locations.TryGetValue(v, out var original) &&
+        private ushort Slot(ScalarValue v, bool high) => cpu.EmitAddress(RawSlot(v) + (high ? 1 : 0));
+        private bool ZeroHigh(ScalarValue v) => v.Word && locations.TryGetValue(v, out var original) &&
             !LocalStorageTypes.IsWordBackedType(original.Type);
 
-        void Load(ScalarValue v, bool high = false)
+        private void Load(ScalarValue v, bool high = false)
         {
             if (high && ZeroHigh(v))
             {
@@ -498,7 +404,7 @@ internal sealed partial class NesRuntimeCompiler
             }
         }
 
-        void Save(ScalarValue v, bool high)
+        private void Save(ScalarValue v, bool high)
         {
             if (RawSlot(v) != Accumulator)
             {
@@ -507,7 +413,7 @@ internal sealed partial class NesRuntimeCompiler
         }
 
         // The linker relaxes out-of-range branches. Leave the deciding flags for the common branch.
-        void Branch(Instruction.Branch branch, string target)
+        protected override void Branch(Instruction.Branch branch, string target)
         {
             const byte z = 0xF0, nz = 0xD0, carry = 0x90, noCarry = 0xB0;
             var (left, test, right, when, _) = branch;
@@ -520,8 +426,8 @@ internal sealed partial class NesRuntimeCompiler
                 return;
             }
             if (test == Relation.Equal && right.Constant == 0 && !left.Word && left.Constant is null &&
-                RawSlot(left) == Accumulator && (code[position - 2] is Instruction.LoadElement or Instruction.TableRead ||
-                 code[position - 2] is Instruction.Binary operation && !Identity(operation, false)))
+                RawSlot(left) == Accumulator && (code[Index - 1] is Instruction.LoadElement or Instruction.TableRead ||
+                 code[Index - 1] is Instruction.Binary operation && !Identity(operation, false)))
             {
                 builder.BranchTo(when ? z : nz, target);
                 return;
@@ -603,11 +509,11 @@ internal sealed partial class NesRuntimeCompiler
         }
 
         // An omitted lane leaves the previous flags, even when A holds the result.
-        static bool Identity(Instruction.Binary binary, bool high) =>
+        private static bool Identity(Instruction.Binary binary, bool high) =>
             binary.Right.Constant is { } bits && binary.Operator is "&" or "|" or "^" &&
             Part(bits, high) == (binary.Operator == "&" ? 255 : 0);
 
-        void Compute(Instruction.Binary binary, bool high)
+        private void Compute(Instruction.Binary binary, bool high)
         {
             if (Identity(binary, high))
             {
@@ -624,7 +530,7 @@ internal sealed partial class NesRuntimeCompiler
             Save(binary.To, high);
         }
 
-        void Apply(string op, ScalarValue right, bool high)
+        private void Apply(string op, ScalarValue right, bool high)
         {
             if ((high && ZeroHigh(right) ? 0 : right.Constant) is { } number)
             {
@@ -633,7 +539,7 @@ internal sealed partial class NesRuntimeCompiler
                 {
                     case "+": builder.AddImmediate(part); break;
                     case "-": builder.SubtractImmediate(part); break;
-                    default: EmitBitwiseImmediate(op, part); break;
+                    default: cpu.EmitBitwiseImmediate(op, part); break;
                 }
             }
             else
@@ -643,7 +549,7 @@ internal sealed partial class NesRuntimeCompiler
                 {
                     case "+": builder.Add(operand); break;
                     case "-": builder.Subtract(operand); break;
-                    default: EmitBitwise(op, operand); break;
+                    default: cpu.EmitBitwise(op, operand); break;
                 }
             }
         }
@@ -690,7 +596,7 @@ internal sealed partial class NesRuntimeCompiler
 
     private Dictionary<ScalarValue, int> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
         Dictionary<ScalarValue, ScalarLocation> locations, Dictionary<ScalarValue, ushort> indexed,
-        Dictionary<ScalarValue, string> tables)
+        Dictionary<ScalarValue, string> tables, FunctionStorage storage)
     {
         ++unitNumber;
         var lastUse = new Dictionary<ScalarValue, int>();
@@ -904,15 +810,7 @@ internal sealed partial class NesRuntimeCompiler
                 spills.Add(result, i, until);
             }
         }
-        spills.Assign((slot, word) =>
-        {
-            var name = scopes.DeclareScopedVariableName($"$spill{unitNumber}_{slot}");
-            var address = DeclareVariable(name, word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
-                scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
-            storageRecorder.Record(word ? 2 : 1, address, "expression value",
-                "needed at or across a call, or out of registers", default);
-            return address;
-        }, homes.Add);
+        spills.Assign((slot, word) => storage.Spill($"$spill{unitNumber}_{slot}", word), homes.Add);
         return homes;
     }
 }

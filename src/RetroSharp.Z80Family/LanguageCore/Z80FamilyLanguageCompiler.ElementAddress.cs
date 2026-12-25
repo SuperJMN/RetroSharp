@@ -27,7 +27,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     {
         var runtime = location.RuntimeAccess
                       ?? throw new InternalCompilerError($"SDK storage '{location.ToDisplayString()}' has no runtime index.");
-        var layout = storageAccess.StructArrayLayoutFor(runtime.BaseName);
+        var layout = locals.Access.StructArrayLayoutFor(runtime.BaseName);
         var baseAddress = VariableAddress(location);
         if (MatchesRuntimeIndexedAddressReuse(runtime))
         {
@@ -62,7 +62,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     private void EmitRuntimeIndexedAddressReuseOffset(Z80FamilyIndexedAddressReuse reuse)
     {
         EmitSdkStorageLocationToA(new SdkStorageLocation.Local(reuse.IndexName));
-        EmitMultiplyA(storageAccess.StructArrayLayoutFor(reuse.BaseName).Stride);
+        EmitMultiplyA(locals.Access.StructArrayLayoutFor(reuse.BaseName).Stride);
         builder.LoadEFromA();
         builder.LoadDImmediate(0);
     }
@@ -94,18 +94,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
     }
 
-    internal ushort VariableAddress(string name) => EmitAddress(RawVariableAddress(name));
+    internal ushort VariableAddress(string name) => EmitAddress(locals.VariableAddress(name));
 
-    private int RawVariableAddress(string name)
-    {
-        var scopedName = scopes.ScopedVariableName(name);
-        if (!variables.TryGetValue(scopedName, out var address))
-        {
-            throw LocalScopes.NoStorage(name);
-        }
-
-        return address;
-    }
 
     // Word arrays can span more than 256 bytes. Add the zero-extended index twice in HL
     // so the ninth bit survives. Larger strides belong to struct arrays, limited to 255 bytes.

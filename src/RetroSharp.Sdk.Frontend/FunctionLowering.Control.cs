@@ -121,7 +121,7 @@ internal sealed partial class FunctionLowering
                 }
                 return;
             }
-            if (LocalStorageTypes.IsByteBackedLocalType(fieldType, enums))
+            if (LocalStorageTypes.IsByteBackedLocalType(fieldType, declarations.Enums))
             {
                 locations.Add(name, new ScalarLocation(null, fieldType, arrayLayout) { Independent = independent });
                 return;
@@ -352,12 +352,12 @@ internal sealed partial class FunctionLowering
         var resolved = Operands.WithFixedAnswer(expression);
         switch (resolved)
         {
-            case FunctionCall call when tableLabel(call.Name) is null &&
+            case FunctionCall call when TableLabel(call.Name) is null &&
                 functions.TryGetValue(call.Name, out var function) &&
                 function is { IsExtern: false, Type: "bool", Block.Statements: [ReturnSyntax { Expression.HasValue: true }] }
-                && shared.Of(function, call) is null:
+                && program.SharedBodyPlan.Of(function, call) is null:
                 code.Add(new Instruction.Enter(call, function, false));
-                var returned = LanguageFrontend.ExpandValueHelper(function, call, functions, spell);
+                var returned = LanguageFrontend.ExpandValueHelper(function, call, functions, storage.Spell);
                 Condition(returned, when, target);
                 code.Add(new Instruction.Leave());
                 return;

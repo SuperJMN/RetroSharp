@@ -195,13 +195,13 @@ internal sealed partial class NesRuntimeCompiler
                 try
                 {
                     userFunctionCallStack.Add(body.Function.Name);
-                    scopes.PushInlineScope();
+                    locals.Scopes.PushInlineScope();
                     CompileValues(body.Expand(storageRecorder.Spell));
                     builder.Return();
                 }
                 finally
                 {
-                    scopes.PopScope();
+                    locals.Scopes.PopScope();
                     localStorage.EndDetachedBody();
                     userFunctionCallStack.Remove(body.Function.Name);
                 }
@@ -212,6 +212,6 @@ internal sealed partial class NesRuntimeCompiler
         RequireUserRamFits();
     }
 
-    private void ValidateNarrowing(ExpressionSyntax expression, string destinationType) =>
+    public void ValidateNarrowing(ExpressionSyntax expression, string destinationType) =>
         ForEachExtension((extension, context) => extension.ValidateNarrowing(expression, destinationType, context));
 }

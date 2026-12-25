@@ -9,12 +9,6 @@ namespace RetroSharp.Z80Family;
 internal sealed partial class Z80FamilyLanguageCompiler
 {
 
-    private void CallSharedBody(SharedBody body)
-    {
-        localStorage.CallDetachedBody(body.Name);
-        builder.CallSubroutine(SdkSubroutineBody.Label(body.Name));
-    }
-
     /// <summary>
     /// Emits, once each, the bodies the program shares (<see cref="Z80FamilyLanguageProgram.SharedBodyPlan"/>), which
     /// every call of them enters: after the main program, each with its storage in place and its value parameters in
@@ -38,13 +32,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
             try
             {
                 // A scope of its own, as a copy of the function has: two bodies of one function declare the same locals.
-                scopes.PushInlineScope();
-                CompileValues(bodies.TryGetValue(body, out var cached) ? cached.Code : LowerValues(body.Expand(storageRecorder.Spell)));
+                locals.Scopes.PushInlineScope();
+                CompileValues(locals, bodies.TryGetValue(body, out var cached) ? cached.Code : LowerValues(body.Expand(storageRecorder.Spell)));
                 builder.Emit(0xC9); // RET
             }
             finally
             {
-                scopes.PopScope();
+                locals.Scopes.PopScope();
                 userFunctionCallStack.Remove(body.Function.Name);
                 localStorage.EndDetachedBody();
             }
@@ -70,13 +64,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
     {
         // A slot holds a scalar or an enum (SharedBodies). It is a variable of the program's, whether this compile
         // declares it or a storage plan placed it.
-        if (!variables.TryGetValue(name, out var address))
+        if (!locals.Variables.TryGetValue(name, out var address))
         {
             var placement = program.SharedBodyPlan.PreferExtendedParameters ? StoragePlacement.Extended : StoragePlacement.Scalar;
-            return EmitAddress(DeclareVariable(name, type, StorageOrigin.Variable, placement, pinned: true));
+            return EmitAddress(locals.DeclareVariable(name, type, StorageOrigin.Variable, placement, pinned: true));
         }
 
-        variableOrigins.TryAdd(name, StorageOrigin.Variable);
+        locals.Origins.TryAdd(name, StorageOrigin.Variable);
         return EmitAddress(address);
     }
 
