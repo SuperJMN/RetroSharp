@@ -443,6 +443,57 @@ public class SharedBodiesTests
     }
 
     [Fact]
+    public void Nested_loop_estimates_leave_room_for_the_work_between_calls()
+    {
+        var source = Work + """
+            void Scan(u8 amount) {
+                for (u8 k in 0..128) { Work(amount); Work(k); Work(total); }
+            }
+            void Main() {
+                u8 total = 0;
+                while (true) {
+                    for (u8 i in 0..80) {
+                        for (u8 j in 0..80) {
+                            Scan(i); Scan(j); Scan(total); Scan(i);
+                        }
+                    }
+                }
+            }
+            """;
+
+        var scan = Choice(source, "Scan");
+
+        scan.CyclesAFrame.Should().BeInRange(1, 29_780);
+        scan.Shared.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_cold_loop_folded_out_of_the_hot_calls_does_not_discount_their_price()
+    {
+        var source = Work + """
+            void Scan(bool full) {
+                if (full) {
+                    for (u8 k in 0..128) { Work(k); Work(total); }
+                }
+                total++;
+            }
+            void Main() {
+                u8 total = 0;
+                Scan(true); Scan(true);
+                while (true) {
+                    for (u8 i in 0..80) { Scan(false); }
+                }
+            }
+            """;
+
+        var shortCalls = Choice(source, "Scan");
+        var fullCalls = Choice(source.Replace("Scan(false)", "Scan(true)"), "Scan");
+
+        shortCalls.Reason.Should().Be(SharedBodyChoice.CallsCostMore);
+        shortCalls.CyclesAFrame.Should().BeGreaterThan(fullCalls.CyclesAFrame);
+    }
+
+    [Fact]
     public void A_large_body_called_in_the_frame_loop_is_shared()
     {
         var large = "void Large(u8 amount) {\n" + string.Concat(Enumerable.Repeat("    total += amount;\n", 12)) + "}\n";

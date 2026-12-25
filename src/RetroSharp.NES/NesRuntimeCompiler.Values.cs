@@ -506,8 +506,7 @@ internal sealed partial class NesRuntimeCompiler
             }
         }
 
-        // The linker relaxes out-of-range branches. Compare words from the
-        // high byte down and leave the deciding flags for the common branch.
+        // The linker relaxes out-of-range branches. Leave the deciding flags for the common branch.
         void Branch(Instruction.Branch branch, string target)
         {
             const byte z = 0xF0, nz = 0xD0, carry = 0x90, noCarry = 0xB0;
@@ -572,7 +571,16 @@ internal sealed partial class NesRuntimeCompiler
                 }
             }
 
-            if (left.Word)
+            if (left.Word && !left.Signed && !right.Signed && test == Relation.Less &&
+                right.Constant is { } bound && (bound & 255) != 0)
+            {
+                // CMP supplies the low-byte borrow. LDA preserves it for SBC,
+                // leaving the whole comparison in carry without a second branch.
+                Compare(false);
+                Load(left, true);
+                builder.SubtractImmediate(Part(bound, true));
+            }
+            else if (left.Word)
             {
                 Compare(true);
                 if (test == Relation.Less && right.Constant is { } limit && (limit & 255) == 0)
