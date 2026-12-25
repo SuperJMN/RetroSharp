@@ -151,6 +151,7 @@ internal static class MasterSystemRomBuilder
             CodeMap = new MasterSystemCodeMap(placed.Labels, bankedBuilder.OwnerRuns(), bankedBuilder.CodeSegments(), bankedData.FirstCodeBank)
             {
                 Layout = codeLayout,
+                BankedCodeBytes = Math.Max(0, banked.Length - codeLayout.FixedCodeBytes),
                 BankCuts = bankedBuilder.Banking.BankCuts(),
             },
         };
@@ -939,6 +940,8 @@ internal sealed record MasterSystemCodeMap(
     Z80FamilyCodeSegments Segments,
     int? FirstCodeBank)
 {
+    internal int BankedCodeBytes { get; init; }
+
     internal MasterSystemCodeLayout Layout { get; init; } = MasterSystemCodeLayout.Cartridge;
 
     /// <summary>The code-bank cuts placed by the linker (#4807); empty for a flat or single-bank program.</summary>

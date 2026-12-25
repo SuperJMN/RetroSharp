@@ -1165,8 +1165,12 @@ Rationale:
   function is emitted once and called, its scalar and enum parameters in
   fixed slots, when the copies that expansion would emit cost more bytes than
   one body and a call at each, and those bytes pay for the cycles the calls can
-  add to a frame: every cycle must save two bytes. Both sides are estimates
-  taken before anything is emitted: 3 bytes for each expression and statement
+  add to a frame. Each cycle normally has to save two bytes. On Master System
+  and Game Gear, when the linked program could fit the next smaller cartridge
+  at one byte per cycle, the compiler retries with that price, preferring
+  the second RAM region for parameter slots. It keeps the result only if
+  the physical ROM shrinks. Both sides are estimates taken before emission,
+  with 3 bytes for each expression and statement
   of the body, with the functions it calls expanded in it; 4 bytes for a call
   and its return and 4 bytes and 4 cycles for each parameter byte; the cycles
   of a call and its return are the target's, in cycles of a 6502's frame, 12 on
