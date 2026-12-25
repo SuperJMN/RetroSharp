@@ -219,17 +219,17 @@ class Camera
 class ClearArea
 {
     // Left edge in world pixels.
-    i16 x;
+    i16 clearLeft;
     // Top edge in world pixels.
-    i16 y;
+    i16 clearTop;
     // Exclusive right edge, or zero when no area is known.
-    i16 right;
+    i16 clearRight;
     // Exclusive bottom edge.
-    i16 bottom;
+    i16 clearBottom;
 
     // Whether a positive box fits entirely inside this empty area.
     inline bool Covers(i16 left, i16 top, i16 width, i16 height) =>
-        left >= x && top >= y && left <= right - width && top <= bottom - height;
+        left >= clearLeft && top >= clearTop && left <= clearRight - width && top <= clearBottom - height;
 
     // Round out to authored cells, whose subtiles all share a kind.
     void Remember(i16 left, i16 top, i16 width, i16 height)
@@ -237,10 +237,10 @@ class ClearArea
         if (left < 0 || top < 0 || left >= __rs_scene_Width() || top >= __rs_scene_Height()) { return; }
         i16 dx = 1 << __rs_scene_ShiftX();
         i16 dy = 1 << __rs_scene_ShiftY();
-        x = left & -dx;
-        y = top & -dy;
-        right = (left + width + dx - 1) & -dx;
-        bottom = (top + height + dy - 1) & -dy;
+        clearLeft = left & -dx;
+        clearTop = top & -dy;
+        clearRight = (left + width + dx - 1) & -dx;
+        clearBottom = (top + height + dy - 1) & -dy;
     }
 }
 
@@ -253,10 +253,11 @@ class ChangedBox
     // Last rectangle of changed and original cells proved to hold no kinds.
     static ClearArea kinds;
 
-    // Forget the previous scan when tile contents can change.
+    // A replacement or restore can introduce a kind in an empty area.
+    // Collect only takes nonzero kinds, so it cannot change that area.
     static inline void Invalidate()
     {
-        kinds.right = 0;
+        kinds.clearRight = 0;
     }
     // A tile-kind scan covers at most eight eight-pixel rows. Translate
     // the conservative interval [low - 63, high) to start at zero.
@@ -389,7 +390,7 @@ class ChangedBox
     {
         i16 width = (i16)columns << 3;
         i16 height = (i16)rows << 3;
-        if (kinds.right != 0 && rows <= 8 && kinds.Covers(left, top, width, height)) { return 0; }
+        if (kinds.clearRight != 0 && rows <= 8 && kinds.Covers(left, top, width, height)) { return 0; }
         u8 start = ChangedBox.Find(left, top, width, height);
         if (start == 255) { return portable2d_world_tile_kind_scan(left, top, columns, rows); }
         i16 answer = ChangedBox.Scan(left, top, columns, rows, start);

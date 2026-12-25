@@ -709,6 +709,25 @@ internal sealed partial class NesRuntimeCompiler
             return true;
         }
 
+        // A low store can overwrite a high byte still needed by the
+        // next lane, e.g. two views of a union offset by one byte.
+        // Equal locations have aligned lanes. Scratch values and
+        // independent locations cannot partially overlap a destination.
+        bool CanStream(Instruction producer, ScalarLocation destination)
+        {
+            if (destination.Independent || producer.Result is not { Word: true }) return true;
+            if (producer is Instruction.LoadElement) return false;
+            foreach (var input in producer.Inputs)
+            {
+                if (input.Word && (indexed.ContainsKey(input) ||
+                    locations.TryGetValue(input, out var source) && !source.Independent && source != destination))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         var outputs = new Dictionary<ScalarValue, ScalarLocation>();
         for (int i = 0; i < code.Count; ++i)
         {
@@ -772,7 +791,7 @@ internal sealed partial class NesRuntimeCompiler
             }
             int after = i + 1;
             while (after < until && code[after] is Instruction.Leave or Instruction.ValidateNarrowing) ++after;
-            if (until == after && code[until] is Instruction.Write destination &&
+            if (until == after && code[until] is Instruction.Write destination && CanStream(code[i], destination.Destination) &&
                 (code[i] is Instruction.Binary or Instruction.Convert or Instruction.Predicate or Instruction.LoadElement or Instruction.Primitive ||
                  code[i] is Instruction.Arithmetic && destination.Destination.Independent))
             {
@@ -817,6 +836,12 @@ internal sealed partial class NesRuntimeCompiler
 
             if (code[i] is Instruction.Read read && until > i && firstUse[result] == until &&
                 code[until] is not Instruction.EndText &&
+                (!result.Word || read.Source.Independent || code[until] switch
+                {
+                    Instruction.Write write => write.Destination.Independent || write.Destination == read.Source,
+                    Instruction.StoreElement => false,
+                    _ => true,
+                }) &&
                 costs.Stable(i, until))
             {
                 locations.Add(result, read.Source);
