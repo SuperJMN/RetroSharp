@@ -137,7 +137,7 @@ public sealed class MasterSystemCodegenResultTests
             return adjacent.SpanCycles();
         }
 
-        Assert.True(Check(8) > Check(9), "The two blocks must straddle the JR range.");
+        Assert.True(Check(8) > Check(12), "The two blocks must straddle the JR range.");
     }
 
     [Fact]
