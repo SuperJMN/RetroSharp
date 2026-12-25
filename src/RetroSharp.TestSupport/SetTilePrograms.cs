@@ -389,9 +389,15 @@ internal static class SetTilePrograms
         public override string ToString() => Name;
     }
 
+    private static string ChangeListSource()
+    {
+        using var source = new StreamReader(typeof(RetroSharp.Sdk.Portable2D.ChangeList).Assembly.GetManifestResourceStream("ChangeList.rcs")!);
+        return source.ReadToEnd();
+    }
+
     // Erasure is an internal list operation. SetTile itself always retains a slot.
     public static Case Erase { get; } = new("Removing a change compacts the triples and reuses the slot",
-        Program(File.ReadAllText(TestRepository.File("src/RetroSharp.Sdk.Portable2D/OperationModel/ChangeList.rcs")),
+        Program(ChangeListSource(),
             """
             Changes cells;
             cells.row = 160;
