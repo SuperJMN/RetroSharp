@@ -62,7 +62,7 @@ internal static class AddressValues
     // Only cache an offset when all uses of each replaced read use that
     // offset. In particular a captured index may also survive an effect.
     internal static Dictionary<ScalarValue, (ushort Address, int? InitializeAt)> Allocate(
-        IReadOnlyList<Instruction> code, Func<int, ushort> allocate)
+        IReadOnlyList<Instruction> code, ValueCosts costs, int storeCost, int addCost, Func<int, ushort> allocate)
     {
         var counts = code.SelectMany(op => op.Inputs).CountBy(value => value).ToDictionary();
         var groups = new Dictionary<ScaledOffset, List<(int Position, ScalarValue Index)>>(ReferenceEqualityComparer.Instance);
@@ -86,9 +86,9 @@ internal static class AddressValues
         }
         var result = new Dictionary<ScalarValue, (ushort, int?)>();
         var slots = new List<(ushort Address, int Last)>();
-        foreach (var group in groups.Values)
+        foreach (var (offset, group) in groups)
         {
-            if (group.Count < 2 || group.Select(u => u.Index).Distinct().Count() == 1 ||
+            if (group.Count < 2 || !costs.SaveOffset(offset.Stride, group, storeCost, addCost) || group.Select(u => u.Index).Distinct().Count() == 1 ||
                 group.CountBy(u => u.Index).Any(pair => pair.Value != counts[pair.Key]))
             {
                 continue;

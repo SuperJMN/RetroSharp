@@ -26,9 +26,10 @@ internal sealed partial class NesRuntimeCompiler
         var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
         var indexed = new Dictionary<ScalarValue, ushort>();
         var locations = new Dictionary<ScalarValue, ScalarLocation>();
-        var homes = AllocateValues(code, locations, indexed);
+        var costs = new ValueCosts(code);
+        var homes = AllocateValues(code, costs, locations, indexed);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
-        var offsets = AddressValues.Allocate(code, slot => EmitAddress(storage.OffsetSlot($"$offset{unitNumber}_{slot}")));
+        var offsets = AddressValues.Allocate(code, costs, 3, 2, slot => EmitAddress(storage.OffsetSlot($"$offset{unitNumber}_{slot}")));
         var position = 0;
         var loops = new Stack<int>();
         EmitRegion();
@@ -534,7 +535,7 @@ internal sealed partial class NesRuntimeCompiler
     private const int IndexedOperand = -2;
     private static int Part(int number, bool high) => (number >> (high ? 8 : 0)) & 255;
 
-    private Dictionary<ScalarValue, int> AllocateValues(IReadOnlyList<Instruction> code,
+    private Dictionary<ScalarValue, int> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
         Dictionary<ScalarValue, ScalarLocation> locations, Dictionary<ScalarValue, ushort> indexed)
     {
         ++unitNumber;
@@ -553,7 +554,7 @@ internal sealed partial class NesRuntimeCompiler
         // can use the variable itself, but never across a write or effect.
         // Keep short-lived bytes in A. The rest share fixed slots by last use.
         var homes = new Dictionary<ScalarValue, int>();
-        var spills = new List<(bool Word, int Address, int Until)>();
+        var spills = new ValueCosts.Slots(costs);
         for (var i = 0; i < code.Count; ++i)
         {
             var result = code[i] switch
@@ -597,7 +598,7 @@ internal sealed partial class NesRuntimeCompiler
             }
             if (code[i] is Instruction.Read read && until > i && firstUse[result] == until &&
                 code[until] is not Instruction.EndText &&
-                !code.Skip(i + 1).Take(until - i - 1).Any(op => (op.Effects & ~InstructionEffects.Read) != 0))
+                costs.Stable(i, until))
             {
                 locations.Add(result, read.Source);
                 continue;
@@ -616,21 +617,17 @@ internal sealed partial class NesRuntimeCompiler
                 homes.Add(result, Accumulator);
                 continue;
             }
-            var slot = spills.FindIndex(s => s.Word == result.Word && s.Until <= i);
-            if (slot < 0)
-            {
-                slot = spills.Count;
-                var name = scopes.DeclareScopedVariableName($"$spill{unitNumber}_{slot}");
-                var address = DeclareVariable(name, result.Word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
-                    scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
-                storageRecorder.Record(result.Word ? 2 : 1, address, "expression value",
-                    "needed at or across a call, or out of registers", default);
-                spills.Add((result.Word, address, until));
-            }
-            var spill = spills[slot];
-            spills[slot] = (spill.Word, spill.Address, until);
-            homes.Add(result, spill.Address);
+            spills.Add(result, i, until);
         }
+        spills.Assign((slot, word) =>
+        {
+            var name = scopes.DeclareScopedVariableName($"$spill{unitNumber}_{slot}");
+            var address = DeclareVariable(name, word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
+                scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
+            storageRecorder.Record(word ? 2 : 1, address, "expression value",
+                "needed at or across a call, or out of registers", default);
+            return address;
+        }, homes.Add);
         return homes;
     }
 }

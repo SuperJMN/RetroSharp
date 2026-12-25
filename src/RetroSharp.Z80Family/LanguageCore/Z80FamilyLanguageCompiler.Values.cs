@@ -22,9 +22,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         var blocks = FunctionBlock.Partition(code);
         var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
-        var homes = AllocateValues(code, out var preserveDe);
+        var costs = new ValueCosts(code);
+        var homes = AllocateValues(code, costs, out var preserveDe);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
-        var offsets = AddressValues.Allocate(code, slot => EmitAddress(storage.OffsetSlot($"$offset{slot}")));
+        var offsets = AddressValues.Allocate(code, costs, 3, 1, slot => EmitAddress(storage.OffsetSlot($"$offset{slot}")));
         var resident = new ScalarValue?[6];
         var uses = code.SelectMany(op => op.Inputs).CountBy(v => v).ToDictionary();
         var entries = blocks.ToDictionary(b => b.Start);
@@ -62,7 +63,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
                 // Only trust the value of an expired register if nothing in
                 // the intervening code could have overwritten either lane.
-                if (instruction is Instruction.Arithmetic or Instruction.Call or Instruction.TableRead
+                if (instruction is Instruction.Start or Instruction.Arithmetic or Instruction.Call or Instruction.TableRead
                     or Instruction.TextSink or Instruction.EndText or Instruction.Declare or Instruction.Supply)
                 {
                     Array.Clear(resident);
@@ -188,6 +189,9 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         builder.StoreHlA();
                         break;
                     case Instruction.Read read when offsets.TryGetValue(read.Value, out var offset) && offset.InitializeAt is null:
+                        break;
+                    case Instruction.Read read when homes[read.Value] == Home.Reload:
+                        homes[read.Value] = new Home(0, storage.Address(read.Source));
                         break;
                     case Instruction.Read { Available: { } sourceValue } read when Available(sourceValue):
                         if (homes[sourceValue] != homes[read.Value])
@@ -815,11 +819,12 @@ internal sealed partial class Z80FamilyLanguageCompiler
     // survives a shared call. Its callee must also avoid every live spill in its caller.
     private readonly record struct Home(int Low, int? Address = null, int? ArgumentSlot = null)
     {
+        public static Home Reload => new(8);
         public static Home Accumulator => new(7);
         public int Register(bool high) => high ? Low - 1 : Low;
     }
 
-    private Dictionary<ScalarValue, Home> AllocateValues(IReadOnlyList<Instruction> code,
+    private Dictionary<ScalarValue, Home> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
         out HashSet<int> preserveDe)
     {
         preserveDe = [];
@@ -850,18 +855,14 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
 
         var homes = new Dictionary<ScalarValue, Home>();
-        var registers = new int[6];
-        var spills = new List<(bool Word, int Address, int Until)>();
-        for (var i = 0; i < code.Count; ++i)
+        // A lane is occupied between its definition and its last use. Both
+        // operands die before the result, so their lanes are free at that point.
+        var occupied = new byte[code.Count];
+        var liveDe = new bool[code.Count];
+        var arguments = new HashSet<ScalarValue>();
+        var candidates = new List<(int Start, int End, ScalarValue Value, int Benefit)>();
+        for (int i = 0; i < code.Count; ++i)
         {
-            // Element addressing clobbers HL, A, B and DE. Keep C live and
-            // protect DE only while forming the address, including a store's value.
-            if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary &&
-                (registers[2] > i || registers[3] > i ||
-                 code[i] is Instruction.StoreElement write && homes.GetValueOrDefault(write.Value).Low is 2 or 3))
-            {
-                preserveDe.Add(i);
-            }
             if (code[i].Result is not { } result)
             {
                 continue;
@@ -888,62 +889,95 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 continue;
             }
 
-            // A result may take the dying input's registers. Both lanes are consumed
-            // low first, and a word only ever occupies an aligned pair.
-            // A word consumed at the call can be stored in its argument slot
-            // with a single pair transfer. Do not keep it across an earlier call.
             var pairArgument = result.Word && until == nextClobber[i] && code[until] is Instruction.Primitive;
             var lastOperand = until == nextClobber[i] && code[until] is Instruction.Arithmetic;
+            if (pairArgument)
+            {
+                arguments.Add(result);
+            }
+            // An independent read already has a fixed home. Moving it to
+            // the consumer costs one read per use and no store. Do not
+            // lengthen its storage lifetime through a declaration or call.
+            int traffic = costs.Traffic(result, i);
+            int spill = 3 * traffic;
+            if (code[i] is Instruction.Read { Source.Independent: true } && until > i &&
+                costs.Stable(i, until) && code[until] is Instruction.Binary or Instruction.Branch or Instruction.Arithmetic)
+            {
+                homes.Add(result, Home.Reload);
+                spill -= 3 * costs.Weight(i) * (result.Word ? 2 : 1);
+            }
             if (until < nextClobber[i] || pairArgument || lastOperand)
             {
-                var candidates = !result.Word ? ByteRegisters
-                    : code[i] is Instruction.LoadElement && code[until] is not (Instruction.Binary { Right.Constant: not null } or Instruction.Write)
-                        ? ElementRegisters : WordRegisters;
-                foreach (var low in candidates)
-                {
-                    if (until > nextAddress[i] && low >= 4 ||
-                        until == nextAddress[i] && low >= 4 &&
-                        code[until] is Instruction.StoreElement store && store.Value == result)
-                    {
-                        continue;
-                    }
-                    if (registers[low] <= i && (!result.Word || registers[low - 1] <= i))
-                    {
-                        registers[low] = until;
-                        if (result.Word)
-                        {
-                            registers[low - 1] = until;
-                        }
-                        homes.Add(result, new Home(low));
-                        break;
-                    }
-                }
+                int benefit = spill - traffic;
+                candidates.Add((i, until, result, benefit));
             }
+        }
 
-            if (!pairArgument && homes.ContainsKey(result))
+        // Price conflicting intervals before assigning either one. Prefer
+        // greater savings per occupied instruction, including both lanes.
+        foreach (var (i, until, result, benefit) in candidates.OrderByDescending(c =>
+            (double)c.Benefit / Math.Max(1, c.End - c.Start)))
+        {
+            var choices = !result.Word ? ByteRegisters
+                : code[i] is Instruction.LoadElement && code[until] is not (Instruction.Binary { Right.Constant: not null } or Instruction.Write)
+                    ? ElementRegisters : WordRegisters;
+            int end = Math.Max(i + 1, until);
+            foreach (var low in choices)
+            {
+                if (until > nextAddress[i] && low >= 4 ||
+                    until == nextAddress[i] && low >= 4 && code[until] is Instruction.StoreElement store && store.Value == result)
+                {
+                    continue;
+                }
+                int mask = result.Word ? 3 << (low - 1) : 1 << low;
+                int j = i;
+                while (j < end && (occupied[j] & mask) == 0)
+                {
+                    ++j;
+                }
+                if (j != end)
+                {
+                    continue;
+                }
+                for (j = i; j < end; ++j)
+                {
+                    occupied[j] |= (byte)mask;
+                    liveDe[j] |= j > i && low is 2 or 3;
+                }
+                homes[result] = new Home(low);
+                break;
+            }
+        }
+
+        var spills = new ValueCosts.Slots(costs);
+        for (int i = 0; i < code.Count; ++i)
+        {
+            if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary &&
+                (liveDe[i] ||
+                 code[i] is Instruction.StoreElement write && homes.GetValueOrDefault(write.Value).Low is 2 or 3))
+            {
+                preserveDe.Add(i);
+            }
+            if (code[i].Result is not { } result || homes.ContainsKey(result) && !arguments.Contains(result))
             {
                 continue;
             }
-
-            var slot = spills.FindIndex(s => s.Word == result.Word && s.Until <= i);
-            if (slot < 0)
-            {
-                slot = spills.Count;
-                var name = scopes.DeclareScopedVariableName($"$spill{slot}");
-                var address = DeclareVariable(name, result.Word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
-                    scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
-                // This slot is shared by unrelated expressions in the function.
-                // No single source location describes all of its uses.
-                storageRecorder.Record(result.Word ? 2 : 1, address, "expression value",
-                    "needed at or across a call, or out of registers", default);
-                spills.Add((result.Word, address, until));
-            }
-            var spill = spills[slot];
-            spills[slot] = (spill.Word, spill.Address, until);
-            homes[result] = homes.TryGetValue(result, out var pair)
-                ? pair with { ArgumentSlot = spill.Address }
-                : new Home(0, spill.Address);
+            var until = lastUse.GetValueOrDefault(result, i);
+            spills.Add(result, i, until);
         }
+        spills.Assign((slot, word) =>
+        {
+            var name = scopes.DeclareScopedVariableName($"$spill{slot}");
+            var address = DeclareVariable(name, word ? "u16" : "u8", StorageOrigin.CompilerTemporary,
+                scopes.IsInsideScope ? StoragePlacement.Temporary : StoragePlacement.Scalar, pinned: false);
+            // This slot is shared by unrelated expressions in the function.
+            // No single source location describes all of its uses.
+            storageRecorder.Record(word ? 2 : 1, address, "expression value",
+                "needed at or across a call, or out of registers", default);
+            return address;
+        }, (result, address) => homes[result] = homes.TryGetValue(result, out var pair)
+            ? pair with { ArgumentSlot = address }
+            : new Home(0, address));
         return homes;
     }
 
