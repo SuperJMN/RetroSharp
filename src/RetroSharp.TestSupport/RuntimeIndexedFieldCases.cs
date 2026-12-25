@@ -57,6 +57,11 @@ internal static class RuntimeIndexedFieldCases
         { "walkers[1].y", "walkers[index].y += Twice(walkers[other].z);", 48 },
 
         // Word fields.
+        { "walkers[1].x", "walkers[index].x = 253; walkers[index].x += 5;", 258 },
+        { "walkers[1].x", "walkers[index].x = 256; walkers[index].x--;", 255 },
+        { "walkers[1].x", "walkers[index].x = 0; walkers[index].x -= a;", 65336 },
+        { "walkers[1].x", "walkers[index].x = walkers[other].x - walkers[index].x;", 64836 },
+        { "walkers[1].x", "walkers[index].x = walkers[index].x ^ (walkers[other].x | 1);", 709 },
         { "walkers[1].x", "walkers[index].x = 256; walkers[index].x += walkers[index].step;", 249 },
         { "walkers[1].x", "walkers[index].y = 255; walkers[index].x += walkers[index].y;", 1255 },
         { "walkers[2].x", "if (walkers[index].y > 1) { index = other; } walkers[index].x += walkers[index].step;", 305 },

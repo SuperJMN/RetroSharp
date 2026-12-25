@@ -160,7 +160,9 @@ internal static class AddressValues
         var slots = new List<(ushort Address, int Last)>();
         foreach (var (offset, group) in groups)
         {
-            if (group.Count < 2 || !costs.SaveOffset(offset.Stride, group, storeCost, addCost) ||
+            // Selection may have consumed the original load in an update.
+            // A later use need not dominate both arms of a branch.
+            if (group.Count < 2 || group[0].Index != offset.Index || !costs.SaveOffset(offset.Stride, group, storeCost, addCost) ||
                 group.All(use => use.Index == group[0].Index) ||
                 group.CountBy(u => u.Index).Any(pair => pair.Value != counts[pair.Key]))
             {

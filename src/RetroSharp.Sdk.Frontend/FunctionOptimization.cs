@@ -16,6 +16,10 @@ internal sealed class FunctionOptimization
     {
         var uses = code.SelectMany(instruction => instruction.Inputs).CountBy(value => value).ToDictionary();
         var borrowed = code.OfType<Instruction.Call>().SelectMany(call => call.References).ToHashSet();
+        // Preserve the fixed input of a primitive so UseStableArguments
+        // can bind its existing slot instead of needing another snapshot.
+        var arguments = code.OfType<Instruction.Primitive>().SelectMany(call => call.Inputs).ToHashSet();
+        var forwarded = new HashSet<ScalarLocation>();
         var exits = new Dictionary<FunctionBlock, Dictionary<ScalarLocation, ScalarValue>>();
         foreach (var block in FunctionBlock.Partition(code))
         {
@@ -32,7 +36,9 @@ internal sealed class FunctionOptimization
                 {
                     computed.Clear();
                     known.Clear();
-                    localStores.Clear();
+                    // An unborrowed compiler slot cannot be named by
+                    // a call. Its unread initializer can still be killed
+                    // by a subsequent write in the same block.
                 }
                 switch (instruction)
                 {
@@ -61,11 +67,13 @@ internal sealed class FunctionOptimization
                         }
                         result.Add(new Instruction.Write(write.Destination, value, write.Target));
                         break;
-                    case Instruction.Read read when localStores.ContainsKey(read.Source) &&
+                    case Instruction.Read read when localStores.ContainsKey(read.Source) && !arguments.Contains(read.Value) &&
                         known.TryGetValue(read.Source, out var assigned):
+                        forwarded.Add(read.Source);
                         replacements.Add(read.Value, assigned);
                         break;
                     case Instruction.Read read when read.Source.Independent:
+                        localStores.Remove(read.Source);
                         result.Add(read with { Available = known.GetValueOrDefault(read.Source) });
                         break;
                     case Instruction.Convert cast:
@@ -127,6 +135,10 @@ internal sealed class FunctionOptimization
             }
         }
 
+        // The temporary still has a source name for diagnostics. If every
+        // read was forwarded and no call borrows it, the consumer owns
+        // the only copy. Check across blocks before dropping any write.
+        forwarded.ExceptWith(result.OfType<Instruction.Read>().Select(read => read.Source));
         UseStableArguments();
 
         // Values are defined before use. A single backwards walk drops entire dead chains.
@@ -134,7 +146,8 @@ internal sealed class FunctionOptimization
         for (var i = result.Count - 1; i >= 0; --i)
         {
             var instruction = result[i];
-            if (removed.Contains(i) || instruction.Effects == InstructionEffects.None &&
+            if (removed.Contains(i) || instruction is Instruction.Write write && forwarded.Contains(write.Destination) ||
+                instruction.Effects == InstructionEffects.None &&
                 instruction.Result is { } output && !live.Contains(output))
             {
                 removed.Add(i);
@@ -151,7 +164,6 @@ internal sealed class FunctionOptimization
     private void UseStableArguments()
     {
         var uses = result.SelectMany(op => op.Inputs).CountBy(value => value).ToDictionary();
-        var laterReads = new HashSet<ScalarLocation>();
         var candidates = new Dictionary<ScalarValue, int>();
         for (var i = result.Count - 1; i >= 0; --i)
         {
@@ -185,7 +197,7 @@ internal sealed class FunctionOptimization
                 continue;
             }
             if (op is Instruction.Read { Source.Address: null } read &&
-                !laterReads.Add(read.Source) && candidates.TryGetValue(read.Value, out var at))
+                candidates.TryGetValue(read.Value, out var at))
             {
                 var consumer = (Instruction.Primitive)result[at];
                 var arguments = consumer.Arguments.Select(a =>

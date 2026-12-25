@@ -496,27 +496,23 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     /// reads back what was stored, unlike a hardware register, and LD changes no flag, so leaving it
     /// out changes nothing but the time and the byte count.
     /// </summary>
-    public void LoadA(ushort address)
+    public void LoadA(ushort address, bool ordered = false)
     {
-        if (aRamAddress == address && Dialect.ReadsBackStores(address))
+        // A shared body's external storage may have been written by an
+        // interrupt since our store. Only a local read can use the proof.
+        if (!ordered && aRamAddress == address && Dialect.ReadsBackStores(address))
         {
             return;
         }
 
-        ReadA(address);
+        Emit(Dialect.LoadAAbsolute(address));
         aRamAddress = Dialect.ReadsBackStores(address) ? address : null;
     }
-
-    // An ordered read must reach memory even if A still holds the last byte stored.
-    internal void ReadA(ushort address) => Emit(Dialect.LoadAAbsolute(address));
 
     public void StoreA(ushort address)
     {
         EmitKeepingA(Dialect.StoreAAbsolute(address));
-        if (Dialect.ReadsBackStores(address))
-        {
-            aRamAddress = address;
-        }
+        aRamAddress = Dialect.ReadsBackStores(address) ? address : null;
     }
 
     /// <summary>Stores A at a label's address, which the build resolves, an external one included.</summary>

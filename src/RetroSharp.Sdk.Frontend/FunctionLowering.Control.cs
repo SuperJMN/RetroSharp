@@ -329,7 +329,8 @@ internal sealed partial class FunctionLowering
 
     private void Condition(ExpressionSyntax expression, bool when, BlockLabel target)
     {
-        switch (Operands.WithFixedAnswer(expression))
+        var resolved = Operands.WithFixedAnswer(expression);
+        switch (resolved)
         {
             case FunctionCall call when tableLabel(call.Name) is null &&
                 functions.TryGetValue(call.Name, out var function) &&
@@ -339,6 +340,11 @@ internal sealed partial class FunctionLowering
                 var returned = LanguageFrontend.ExpandValueHelper(function, call, functions, spell);
                 Condition(returned, when, target);
                 code.Add(new Instruction.Leave());
+                return;
+            case BoundArgumentsExpressionSyntax or TransientCaptureExpressionSyntax:
+                // A condition consumes control flow directly even when
+                // the expression must evaluate a helper's arguments first.
+                WithBindings(resolved, value => Condition(value, when, target));
                 return;
             case UnaryExpressionSyntax { OperatorSymbol: "!" } negation:
                 Condition(negation.Operand, !when, target);

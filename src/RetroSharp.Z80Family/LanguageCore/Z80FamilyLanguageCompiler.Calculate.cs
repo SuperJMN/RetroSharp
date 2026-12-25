@@ -9,7 +9,7 @@ using RetroSharp.Sdk;
 // operand first since DE can still hold it. No scalar is allocated in B or BC.
 internal sealed partial class Z80FamilyLanguageCompiler
 {
-    private void Calculate(Instruction.Arithmetic arithmetic, Action<ScalarValue, bool> load, Action<ScalarValue, bool> moveWord)
+    private Home Calculate(Instruction.Arithmetic arithmetic, Action<ScalarValue, bool> load, Action<ScalarValue, bool> moveWord)
     {
         var (op, left, right, result) = arithmetic;
         var word = result.Word;
@@ -63,7 +63,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 builder.Emit(constant is { } factor
                     ? Z80FamilyArithmetic.MultiplyWordByConstant(factor) : Z80FamilyArithmetic.MultiplyWords());
-                builder.LoadDeFromHl();
+                return new Home(5);
             }
             else if (constant is { } multiplier)
             {
@@ -83,7 +83,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             builder.Emit(signed ? Z80FamilyArithmetic.DivideSignedWords(remainder) : Z80FamilyArithmetic.DivideWords());
             if (remainder)
             {
-                builder.LoadDeFromHl();
+                return new Home(5);
             }
         }
         else if (signed)
@@ -98,6 +98,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 builder.LoadAFromE();
             }
         }
+        return word ? new Home(3) : Home.Accumulator;
     }
 
     private void DivideByPowerOfTwo(int divisor, bool word, bool signed, bool remainder)

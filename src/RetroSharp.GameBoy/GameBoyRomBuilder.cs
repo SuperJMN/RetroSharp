@@ -183,7 +183,7 @@ internal static class GameBoyRomBuilder
             out programBytes,
             out var bankedUserStorage);
         var programTailBanks = CalculateProgramTailBanks(builder, programBytes.Length, capacity);
-        if (programTailBanks > 1)
+        if (programTailBanks > 1 && !bankReadOnlyData)
         {
             bankReadOnlyData = true;
             bankedLayout = GameBoyRomLayout.CreateBankedLayout(

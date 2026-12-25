@@ -414,7 +414,7 @@ public sealed class EmberwickRegionsChangedCellTests
         public (int Steps, int X) StepsHolding(int column, int row, string button, int frames)
         {
             Place(column * Cell, row * Cell);
-            Settle($"on cell ({column}, {row})");
+            Settle($"on cell ({column}, {row})", preventKnockback: true);
             // Keep an enemy hit from knocking the hero onto a different row during the push.
             machine.Write(symbols["game.player.hurt"], frames + 1);
             var before = machine.Read(symbols["game.sceneTick"]);
@@ -462,12 +462,17 @@ public sealed class EmberwickRegionsChangedCellTests
         }
 
         // Until the camera has stood still for half a second.
-        private void Settle(string context)
+        private void Settle(string context, bool preventKnockback = false)
         {
             var still = 0;
             var camera = (Word2(cameraX), Word2(cameraY));
             for (var frame = 0; frame < 600 && still < 30; frame++)
             {
+                // A hit on the last settling frame would start a stun that outlasts the setup.
+                if (preventKnockback)
+                {
+                    machine.Write(symbols["game.player.hurt"], 2);
+                }
                 Run(1, context);
                 var now = (Word2(cameraX), Word2(cameraY));
                 still = now == camera ? still + 1 : 0;

@@ -90,8 +90,8 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record LoadElement(Element Source, ScalarValue Value)
         : Instruction(InstructionEffects.Read, Value, Source.Index);
 
-    internal sealed record StoreElement(Element Destination, ScalarValue Value, LValue Target)
-        : Instruction(InstructionEffects.Write, null, Destination.Index, Value);
+    internal sealed record StoreElement(Element Destination, ScalarValue Value, LValue Target, string? Update = null)
+        : Instruction(Update is null ? InstructionEffects.Write : InstructionEffects.Read | InstructionEffects.Write, null, Destination.Index, Value);
 
     internal sealed record Convert(ScalarValue Value, ScalarValue To)
         : Instruction(InstructionEffects.None, To, Value);
