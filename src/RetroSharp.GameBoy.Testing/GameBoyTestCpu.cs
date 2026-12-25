@@ -1296,6 +1296,7 @@ public sealed class GameBoyTestCpu
             case 0x30: { var off = (sbyte)NextByte(); if ((f & FlagC) == 0) pc = (ushort)(pc + off); else cycles -= 4; break; } // JR NC,e
             case 0x38: { var off = (sbyte)NextByte(); if ((f & FlagC) != 0) pc = (ushort)(pc + off); else cycles -= 4; break; } // JR C,e
             case 0xCB: StepCb(NextByte()); break;
+            case 0x3F: f = (byte)((f & FlagZ) | ((f ^ FlagC) & FlagC)); break; // CCF
             case 0x37: f = (byte)((f & FlagZ) | FlagC); break; // SCF
             case 0x17: a = RotateCb(0x10, a); f &= FlagC; break; // RLA: Z is always clear
             case 0x1F: a = RotateCb(0x18, a); f &= FlagC; break; // RRA: Z is always clear

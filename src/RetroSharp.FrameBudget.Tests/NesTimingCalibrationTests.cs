@@ -32,6 +32,11 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
         var root = TestRepository.Root();
         var benchmark = BenchmarkManifest.Load(root).Benchmarks.SingleOrDefault(entry => entry.Id == id);
         var script = InputScript.Load(Path.Combine(root, benchmark?.Script ?? $"samples/{id}/budget-script.json"));
+        // Give the asynchronous sample reader more than one phase of the pad loop.
+        if (playsSamples)
+        {
+            script = script with { MeasuredSteps = script.MeasuredSteps * 3 };
+        }
         var build = benchmark is null ? FrameBudgetBuilds.Sample(id, "nes") : FrameBudgetBuilds.Project(benchmark.Project, "nes");
         List<string> states = [];
         List<string> otherStates = [];

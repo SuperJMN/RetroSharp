@@ -292,6 +292,25 @@ internal static class CodegenResultCases
             "below=9 above=54 equal=1 past=1 under=1 over=0 edge=0 beyond=1 through=1 after=0 live=5",
             []),
         new(
+            "signed word ordering keeps the borrow across both sign boundaries",
+            Fragment(
+                "",
+                "i16 min = -32768; i16 max = 32767; i16 negative = -256; i16 zero = 0; i16 above = 257;",
+                """
+                bool first = min < max;
+                bool last = max < min;
+                bool borrow = negative < -255;
+                bool same = negative < -256;
+                bool cross = min < 1;
+                bool positive = max >= -1;
+                bool near = above < 258;
+                bool reversed = 256 < above;
+                bool pair = negative < zero + 1;
+                bool below = zero < negative + 1;
+                """),
+            "first=1 last=0 borrow=1 same=0 cross=1 positive=1 near=1 reversed=1 pair=1 below=0",
+            []),
+        new(
             "word boundaries leave signed ordering and calls through aliases intact",
             Fragment(
                 "struct Pos { u16 x; } u16 Next(ref Pos p) { u16 old = p.x; p.x += 1; return old; }",

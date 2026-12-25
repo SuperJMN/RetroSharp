@@ -962,11 +962,14 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     }
 
     // Load the little-endian word at HL before replacing the address.
-    internal void LoadHlFromMemoryAtHl()
+    internal void LoadHlFromMemoryAtHl(bool lowInA = false)
     {
         LoadAFromHlIncrement();
         EmitKeepingA(0x66); // LD H,(HL)
-        LoadLFromA();
+        if (!lowInA)
+        {
+            LoadLFromA();
+        }
     }
 
     /// <summary>LD E,(HL).</summary>
