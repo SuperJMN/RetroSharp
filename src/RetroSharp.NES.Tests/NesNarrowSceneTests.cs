@@ -381,7 +381,7 @@ public sealed class NesNarrowSceneTests
         // left wall at the screen X that shows world X 0.
         SetWord("target", start);
         cpu.SetRam(Address("restart"), 1);
-        Run(8);
+        Run(6);
         Assert.Equal(2, cpu.Ram(Address("restart")));
         Assert.Equal(start, Word("restartX"));
         cpu.SetRam(Address("probe"), (byte)-start);

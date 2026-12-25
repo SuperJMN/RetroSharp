@@ -55,7 +55,7 @@
       "script": "benchmarks/emberwick/script.json",
       "baseline": "benchmarks/emberwick/baseline.json",
       "targets": ["gb", "nes", "sms", "gg"],
-      "minimumStepsIn60Frames": { "gb": 49, "nes": 57, "sms": 51, "gg": 54 }
+      "minimumStepsIn60Frames": { "gb": 57, "nes": 57, "sms": 57, "gg": 57 }
     },
     {
       "id": "emberwick-regions",
@@ -64,7 +64,7 @@
       "script": "benchmarks/emberwick-regions/script.json",
       "baseline": "benchmarks/emberwick-regions/baseline.json",
       "targets": ["gb", "nes", "sms", "gg"],
-      "minimumStepsIn60Frames": { "gb": 56, "nes": 57, "sms": 57, "gg": 57 }
+      "minimumStepsIn60Frames": { "gb": 57, "nes": 57, "sms": 57, "gg": 57 }
     }
   ]
 }

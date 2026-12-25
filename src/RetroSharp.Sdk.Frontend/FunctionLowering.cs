@@ -334,8 +334,8 @@ internal sealed partial class FunctionLowering(
             {
                 foreach (var (name, location) in scope)
                 {
-                    if (name == path || name.StartsWith(path + ".", StringComparison.Ordinal) ||
-                        name.StartsWith(path + "[", StringComparison.Ordinal))
+                    if (name.StartsWith(path, StringComparison.Ordinal) &&
+                        (name.Length == path.Length || name[path.Length] is '.' or '['))
                     {
                         references.Add(location);
                     }

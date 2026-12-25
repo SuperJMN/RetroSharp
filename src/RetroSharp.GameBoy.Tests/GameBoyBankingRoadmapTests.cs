@@ -433,7 +433,10 @@ public sealed class GameBoyBankingRoadmapTests
     [Fact]
     public void The_build_report_gives_each_helper_the_compiler_jumps_into_the_owner_of_its_bytes()
     {
-        var build = GameBoyBankCrossing.Compile(ProgramWithMultipleSharedSubroutines(), GameBoyBankCrossing.SmallBanks);
+        // A whole page happens to cut exactly between the shorter instructions.
+        // Leave an odd-sized window to exercise the padding entry as well.
+        var banks = GameBoyBankCrossing.SmallBanks with { SwitchableBankProgramBytes = GameBoyBankCrossing.SmallBankBytes - 1 };
+        var build = GameBoyBankCrossing.Compile(ProgramWithMultipleSharedSubroutines(), banks);
         using var report = System.Text.Json.JsonDocument.Parse(GameBoyBuildReportProjection.Serialize(build));
         var symbols = report.RootElement.GetProperty("symbols").EnumerateArray().ToList();
         var owners = report.RootElement.GetProperty("codeOwners").EnumerateArray().ToList();

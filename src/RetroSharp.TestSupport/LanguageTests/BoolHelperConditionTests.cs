@@ -48,7 +48,6 @@ public abstract class BoolHelperConditionTests
         var predicateBytes = Target.Build(CameraAabbOverlapProgram.Source(predicate)).CodeBytes;
         var queryBytes = Target.Build(CameraAabbOverlapProgram.Source(query)).CodeBytes;
 
-        var allowance = Target.Id switch { "nes" => 25, "gb" => 15, _ => 18 };
-        Assert.True(predicateBytes <= queryBytes + allowance, $"The predicate took {predicateBytes} bytes; the query compared with zero took {queryBytes}.");
+        Assert.True(predicateBytes <= queryBytes, $"The predicate took {predicateBytes} bytes; the query compared with zero took {queryBytes}.");
     }
 }

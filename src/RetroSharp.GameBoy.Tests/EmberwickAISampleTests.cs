@@ -2725,22 +2725,22 @@ public sealed partial class EmberwickAISampleTests
         }
 
         Track("down", 64);
-        FollowTo("right", 512, 400, 100);
+        FollowTo("right", 512, 400, 96);
         var (startX, startY) = lyraPath[^1];
         Assert.True(startY == 400, $"Lyra is not on the hero's eastward leg under the block: ({startX}, {startY}).");
-        FollowTo("right", 544, 400, 36);
+        FollowTo("right", 544, 400, 32);
         var (walkedX, walkedY) = lyraPath[^1];
         Assert.True(walkedY == 400 && walkedX - startX == 32, $"Lyra did not walk the hero's path at his speed: ({startX}, 400) -> ({walkedX}, {walkedY}).");
         Assert.Equal("Right", Villager(session).Facing);
 
         // The hero stops just past the block's corner, 16 px up its east face: she stops 32 steps of his path behind him,
         // at the foot of the block, though the straight line to him is shorter.
-        FollowTo("right", 560, 400, 20);
-        FollowTo("up", 560, 384, 20);
+        FollowTo("right", 560, 400, 16);
+        FollowTo("up", 560, 384, 16);
         Track(null, 60);
         Assert.True(lyraPath[^1].Y == 400 && lyraPath[^1].X >= 540, $"Lyra stopped at {lyraPath[^1]}, not 32 steps of the hero's path behind him.");
 
-        FollowTo("up", 560, 336, 56);
+        FollowTo("up", 560, 336, 48);
         Track(null, 60);
         Assert.Equal((560, 368), lyraPath[^1]);
         var joined = lyraPath.FindIndex(heroPath.Contains);

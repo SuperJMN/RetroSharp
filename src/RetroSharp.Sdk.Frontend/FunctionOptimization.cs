@@ -14,11 +14,22 @@ internal sealed class FunctionOptimization
 
     public IReadOnlyList<Instruction> Run(IReadOnlyList<Instruction> code)
     {
+        // A lexical end with no incoming jump is not a join. It can
+        // otherwise force a temporary to memory just before its sole read.
+        var targets = new HashSet<BlockLabel>();
+        foreach (var op in code)
+        {
+            if (op is Instruction.Branch test) targets.Add(test.Target);
+            if (op is Instruction.Jump jump) targets.Add(jump.Target);
+        }
+        code = code.Where(op => op is not Instruction.Start { Label: { OpensLoop: false, ClosesLoop: false } label } ||
+            targets.Contains(label)).ToArray();
         var uses = code.SelectMany(instruction => instruction.Inputs).CountBy(value => value).ToDictionary();
         var borrowed = code.OfType<Instruction.Call>().SelectMany(call => call.References).ToHashSet();
         // Preserve the fixed input of a primitive so UseStableArguments
         // can bind its existing slot instead of needing another snapshot.
         var arguments = code.OfType<Instruction.Primitive>().SelectMany(call => call.Inputs).ToHashSet();
+        var temporaries = new HashSet<ScalarLocation>();
         var forwarded = new HashSet<ScalarLocation>();
         var exits = new Dictionary<FunctionBlock, Dictionary<ScalarLocation, ScalarValue>>();
         foreach (var block in FunctionBlock.Partition(code))
@@ -27,7 +38,7 @@ internal sealed class FunctionOptimization
             definitions.Clear();
             var known = block.Incoming(exits);
             exits.Add(block, known);
-            var localStores = new Dictionary<ScalarLocation, int>();
+            var localStores = new HashSet<ScalarLocation>();
             for (var index = block.Start; index < block.End; ++index)
             {
                 var instruction = code[index];
@@ -45,36 +56,34 @@ internal sealed class FunctionOptimization
                     case Instruction.Declare declaration when
                         declaration.Locations.TryGetValue(declaration.Local.Name, out var slot):
                         if (declaration.Local.CompilerStorage is { WholeProgram: false, Variable: null, SelectsElement: false }
-                            && !borrowed.Contains(slot))
+                            && slot.Independent && !borrowed.Contains(slot))
                         {
-                            localStores.Add(slot, -1);
+                            temporaries.Add(slot);
+                            localStores.Add(slot);
                         }
                         result.Add(declaration);
                         break;
                     case Instruction.Write write:
                         var value = Resolve(write.Value);
-                        if (localStores.TryGetValue(write.Destination, out var previous))
-                        {
-                            if (previous >= 0)
-                            {
-                                removed.Add(previous);
-                            }
-                            localStores[write.Destination] = result.Count;
-                        }
                         if (write.Destination.Independent)
                         {
                             known[write.Destination] = value;
                         }
                         result.Add(new Instruction.Write(write.Destination, value, write.Target));
                         break;
-                    case Instruction.Read read when localStores.ContainsKey(read.Source) && !arguments.Contains(read.Value) &&
+                    case Instruction.Read read when localStores.Contains(read.Source) && !arguments.Contains(read.Value) &&
                         known.TryGetValue(read.Source, out var assigned):
                         forwarded.Add(read.Source);
                         replacements.Add(read.Value, assigned);
                         break;
                     case Instruction.Read read when read.Source.Independent:
                         localStores.Remove(read.Source);
-                        result.Add(read with { Available = known.GetValueOrDefault(read.Source) });
+                        var current = read with { Available = known.GetValueOrDefault(read.Source) };
+                        result.Add(current);
+                        if (current.Available?.Constant is 0 or 1)
+                        {
+                            definitions.Add(read.Value, current);
+                        }
                         break;
                     case Instruction.Convert cast:
                         var source = Resolve(cast.Value);
@@ -99,7 +108,9 @@ internal sealed class FunctionOptimization
                         {
                             (first, second) = (second, first);
                         }
-                        result.Add(new Instruction.Arithmetic(arithmetic.Operator, first, second, arithmetic.To));
+                        var calculation = new Instruction.Arithmetic(arithmetic.Operator, first, second, arithmetic.To);
+                        result.Add(calculation);
+                        definitions.Add(arithmetic.To, calculation);
                         break;
                     case Instruction.Binary binary:
                         replacements.Add(binary.To, Binary(binary.Operator, Resolve(binary.Left), Resolve(binary.Right), binary.To));
@@ -121,6 +132,28 @@ internal sealed class FunctionOptimization
                         break;
                     case Instruction.Supply edge:
                         result.Add(new Instruction.Supply(Resolve(edge.Input), edge.Joined));
+                        break;
+                    case Instruction.Predicate test:
+                        var a = Resolve(test.Left);
+                        var b = Resolve(test.Right);
+                        // A bool read through overlapping storage may contain any
+                        // byte. The comparison itself must normalize the result.
+                        if (test.Test == Relation.Equal && IsBit(a) && IsBit(b))
+                        {
+                            var different = Binary("^", a, b, new ScalarValue(test.To.Type));
+                            replacements.Add(test.To, test.Invert ? different :
+                                Binary("^", different, Constant(test.To, 1), test.To));
+                        }
+                        else if (test.Test == Relation.Less && a.Constant is int limit && limit < 255 && b.Constant is null)
+                        {
+                            result.Add(new Instruction.Predicate(b, test.Test, Constant(a, limit + 1), !test.Invert, test.To));
+                        }
+                        else
+                        {
+                            var predicate = new Instruction.Predicate(a, test.Test, b, test.Invert, test.To);
+                            definitions.Add(test.To, predicate);
+                            result.Add(predicate);
+                        }
                         break;
                     case Instruction.Branch branch:
                         var comparison = Compare(branch);
@@ -147,6 +180,7 @@ internal sealed class FunctionOptimization
         // read was forwarded and no call borrows it, the consumer owns
         // the only copy. Check across blocks before dropping any write.
         forwarded.ExceptWith(result.OfType<Instruction.Read>().Select(read => read.Source));
+        RemoveOverwritten(temporaries);
         UseStableArguments();
 
         // Values are defined before use. A single backwards walk drops entire dead chains.
@@ -164,6 +198,57 @@ internal sealed class FunctionOptimization
             live.UnionWith(instruction.Inputs);
         }
         return AddressValues.Number(result.Where((_, i) => !removed.Contains(i)).ToArray());
+    }
+
+    // A compiler temporary is private unless passed by reference. An
+    // initializer is dead when every path replaces it before a read,
+    // including the separate returns from an expanded helper.
+    private void RemoveOverwritten(HashSet<ScalarLocation> temporaries)
+    {
+        if (temporaries.Count == 0)
+        {
+            return;
+        }
+        var blocks = FunctionBlock.Partition(result);
+        var entries = new Dictionary<FunctionBlock, HashSet<ScalarLocation>>();
+        for (var b = blocks.Count - 1; b >= 0; --b)
+        {
+            var block = blocks[b];
+            // A back edge has no proof yet.
+            var changed = new HashSet<ScalarLocation>();
+            if (block.Successors.Count > 0 && entries.TryGetValue(block.Successors[0], out var first))
+            {
+                changed.UnionWith(first);
+                if (block.Successors.Count == 2)
+                {
+                    if (entries.TryGetValue(block.Successors[1], out var second))
+                    {
+                        changed.IntersectWith(second);
+                    }
+                    else
+                    {
+                        changed.Clear();
+                    }
+                }
+            }
+            for (var i = block.End - 1; i >= block.Start; --i)
+            {
+                if (result[i] is Instruction.Read read)
+                {
+                    changed.Remove(read.Source);
+                }
+                if (result[i] is Instruction.Write write && temporaries.Contains(write.Destination) &&
+                    !changed.Add(write.Destination))
+                {
+                    removed.Add(i);
+                }
+                if (result[i] is Instruction.Declare declaration)
+                {
+                    changed.ExceptWith(declaration.Locations.Values);
+                }
+            }
+            entries.Add(block, changed);
+        }
     }
 
     // A runtime argument normally needs a snapshot. A single-use read
@@ -238,6 +323,14 @@ internal sealed class FunctionOptimization
     {
         var left = Resolve(branch.Left);
         var right = Resolve(branch.Right);
+        if (branch.Test == Relation.Equal && right.Constant is 0 or 1 &&
+            definitions.GetValueOrDefault(left) is Instruction.Predicate predicate)
+        {
+            bool positive = branch.When == (right.Constant == 1);
+            return new Instruction.Branch(predicate.Left, predicate.Test, predicate.Right,
+                positive != predicate.Invert, branch.Target);
+        }
+
         // k < x is the complement of x < k + 1 in the same integer domain.
         // Keep the original direction at the maximum and for mixed signs.
         if (branch.Test == Relation.Less && left.Constant is { } bits && right.Constant is null &&
@@ -247,6 +340,9 @@ internal sealed class FunctionOptimization
         }
         return new Instruction.Branch(left, branch.Test, right, branch.When, branch.Target);
     }
+
+    private bool IsBit(ScalarValue value) => value.Constant is 0 or 1 ||
+        definitions.GetValueOrDefault(value) is Instruction.Read { Available.Constant: 0 or 1 };
 
     private ScalarValue Resolve(ScalarValue value) => value.Constant is { } number
         ? Constant(value, number)
@@ -266,7 +362,7 @@ internal sealed class FunctionOptimization
 
     private ScalarValue Convert(ScalarValue source, ScalarValue to)
     {
-        if (source.Type == to.Type)
+        if (source.Type == to.Type || source.Type == "bool" && to.Type == "u8")
         {
             return source;
         }
@@ -274,7 +370,17 @@ internal sealed class FunctionOptimization
         {
             return Constant(to, source.Signed && !source.Word ? unchecked((sbyte)number) : number);
         }
-        if (definitions.GetValueOrDefault(source) is Instruction.Convert earlier &&
+        if (!to.Word && definitions.GetValueOrDefault(source) is Instruction.Arithmetic
+            { Operator: ">>", Left.Word: true, Right.Constant: 8 } shift)
+        {
+            var word = shift.Left;
+            if (definitions.GetValueOrDefault(word) is Instruction.Convert { Value.Word: true } bits)
+            {
+                word = bits.Value;
+            }
+            return word.Constant is int n ? Constant(to, n >> 8) : Compute("high", word, null, to);
+        }
+        if (definitions.GetValueOrDefault(source) is Instruction.Convert { HighByte: false } earlier &&
             earlier.Value.Type == to.Type && (!to.Word || source.Word))
         {
             return earlier.Value;
@@ -300,6 +406,16 @@ internal sealed class FunctionOptimization
         {
             (left, right) = (right, left);
         }
+        // A chain in one fixed-width domain wraps modulo the same
+        // power of two whether its constant offsets are added once or twice.
+        if (op is "+" or "-" && right.Constant is int increment &&
+            definitions.GetValueOrDefault(left) is Instruction.Binary
+                { Operator: "+" or "-", Right.Constant: int offset } prior && prior.To.Type == to.Type)
+        {
+            left = prior.Left;
+            right = Constant(to, (prior.Operator == "+" ? offset : -offset) + (op == "+" ? increment : -increment));
+            op = "+";
+        }
         if (right.Constant == 0 && op is "+" or "-" or "|" or "^")
         {
             return left;
@@ -318,7 +434,7 @@ internal sealed class FunctionOptimization
         {
             return existing;
         }
-        Instruction definition = right is null ? new Instruction.Convert(left, to) : new Instruction.Binary(op, left, right, to);
+        Instruction definition = right is null ? new Instruction.Convert(left, to, op == "high") : new Instruction.Binary(op, left, right, to);
         result.Add(definition);
         definitions.Add(to, definition);
         computed.Add(key, to);

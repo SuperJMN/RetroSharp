@@ -1345,52 +1345,65 @@ internal sealed partial class Portable2DNesCamera
 
         builder.LoadAAbsolute(Rows.Row);
         EmitSetStagedColumnAddress();
-        builder.LoadAImmediate(Math.Min(NesPackedCameraRuntime.NameTableRows, ringRows));
-        if (ringRows > NesPackedCameraRuntime.NameTableRows)
+        // A whole column starts at row zero. Pair consecutive writes
+        // when neither source nor destination crosses a boundary.
+        var pairs = !ShowsBand && SceneWriteWholeRows > 0 && SceneWriteWholeRows <= Math.Min(NesPackedCameraRuntime.NameTableRows, ringRows)
+            && ScenePayloadStreamY == 0 && SceneWriteWholeRows % 2 == 0;
+        if (pairs)
         {
-            builder.LoadXAbsolute(Rows.Row);
-            builder.CompareXImmediate(NesPackedCameraRuntime.NameTableRows);
-            builder.BranchRelative(0x90, upper);
-            builder.LoadAImmediate(ringRows);
-            builder.Label(upper);
+            builder.LoadXImmediate(SceneWriteWholeRows / 2);
+            builder.LoadYImmediate(0);
+            builder.CallSubroutine(SceneRowsCopyLabel);
         }
+        else
+        {
+            builder.LoadAImmediate(Math.Min(NesPackedCameraRuntime.NameTableRows, ringRows));
+            if (ringRows > NesPackedCameraRuntime.NameTableRows)
+            {
+                builder.LoadXAbsolute(Rows.Row);
+                builder.CompareXImmediate(NesPackedCameraRuntime.NameTableRows);
+                builder.BranchRelative(0x90, upper);
+                builder.LoadAImmediate(ringRows);
+                builder.Label(upper);
+            }
 
-        builder.SetCarry();
-        builder.SubtractAbsolute(Rows.Row);
-        builder.CompareAbsolute(Rows.Count);
-        builder.BranchRelative(0x90, end);
-        builder.LoadAAbsolute(Rows.Count);
-        builder.Label(end);
-        builder.PushA();
-        builder.TransferAToX();
-        builder.LoadAAbsolute(Rows.Row);
-        EmitRingRowToPayloadIndex();
-        builder.TransferAToY();
-        builder.CallSubroutine(SceneRowsCopyLabel);
+            builder.SetCarry();
+            builder.SubtractAbsolute(Rows.Row);
+            builder.CompareAbsolute(Rows.Count);
+            builder.BranchRelative(0x90, end);
+            builder.LoadAAbsolute(Rows.Count);
+            builder.Label(end);
+            builder.PushA();
+            builder.TransferAToX();
+            builder.LoadAAbsolute(Rows.Row);
+            EmitRingRowToPayloadIndex();
+            builder.TransferAToY();
+            builder.CallSubroutine(SceneRowsCopyLabel);
 
-        builder.PullA();
-        builder.TransferAToX();
-        builder.XorImmediate(0xFF);
-        builder.SetCarry();
-        builder.AddAbsolute(Rows.Count);
-        builder.BranchRelative(0xF0, oneRun);
-        builder.PushA();
-        if (ScenePayloadStreamY != 0) { builder.TransferYToA(); builder.PushA(); }
-        builder.TransferXToA();
-        builder.ClearCarry();
-        builder.AddAbsolute(Rows.Row);
-        builder.CompareImmediate(ringRows);
-        builder.BranchRelative(0x90, second);
-        builder.LoadAImmediate(0);
-        builder.Label(second);
-        if (ScenePayloadStreamY == 0) builder.PushA();
-        EmitSetStagedColumnAddress();
-        builder.PullA();
-        builder.TransferAToY();
-        builder.PullA();
-        builder.TransferAToX();
-        builder.CallSubroutine(SceneRowsCopyLabel);
-        builder.Label(oneRun);
+            builder.PullA();
+            builder.TransferAToX();
+            builder.XorImmediate(0xFF);
+            builder.SetCarry();
+            builder.AddAbsolute(Rows.Count);
+            builder.BranchRelative(0xF0, oneRun);
+            builder.PushA();
+            if (ScenePayloadStreamY != 0) { builder.TransferYToA(); builder.PushA(); }
+            builder.TransferXToA();
+            builder.ClearCarry();
+            builder.AddAbsolute(Rows.Row);
+            builder.CompareImmediate(ringRows);
+            builder.BranchRelative(0x90, second);
+            builder.LoadAImmediate(0);
+            builder.Label(second);
+            if (ScenePayloadStreamY == 0) builder.PushA();
+            EmitSetStagedColumnAddress();
+            builder.PullA();
+            builder.TransferAToY();
+            builder.PullA();
+            builder.TransferAToX();
+            builder.CallSubroutine(SceneRowsCopyLabel);
+            builder.Label(oneRun);
+        }
 
         var select = NesLoweringMemory.Runtime.ByteScratch;
         // The collision scratch, which no query uses while the scene rows commit.
@@ -1571,10 +1584,13 @@ internal sealed partial class Portable2DNesCamera
         var copy = builder.CreateLabel("nes_scene_rows_copy_loop");
         builder.Label(SceneRowsCopyLabel);
         builder.Label(copy);
-        if (Reader == NesBackgroundReaderKind.Lead) builder.LoadAIndirectY(pointer);
-        else builder.LoadAAbsoluteY(SingleSceneSlotStart);
-        builder.StoreAAbsolute(0x2007);
-        builder.IncrementY();
+        for (var i = 0; i < (pairs ? 2 : 1); ++i)
+        {
+            if (Reader == NesBackgroundReaderKind.Lead) builder.LoadAIndirectY(pointer);
+            else builder.LoadAAbsoluteY(SingleSceneSlotStart);
+            builder.StoreAAbsolute(0x2007);
+            builder.IncrementY();
+        }
         if (ScenePayloadStreamY != 0)
         {
             var inRing = builder.CreateLabel("nes_scene_rows_copy_in_ring");

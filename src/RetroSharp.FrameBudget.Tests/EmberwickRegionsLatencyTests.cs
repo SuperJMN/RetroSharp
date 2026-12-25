@@ -161,7 +161,7 @@ public sealed class EmberwickRegionsLatencyTests
     }
 
     [Theory]
-    [InlineData(false, 3)]
+    [InlineData(false, 2)]
     [InlineData(true, 2)]
     public void Emberwick_regions_pages_hero_within_the_displayed_frame_budget_on_sms_and_gg(bool gameGear, int frames)
     {

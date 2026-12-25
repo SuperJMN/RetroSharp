@@ -178,9 +178,7 @@ public sealed class GameBoySaveTests : SaveTests
             costs[i] = cpu.Cycles - start;
         }
 
-        // The integration limit is the measured 41-byte store. Restore the
-        // original 5,000 + 550 per byte budget in #213.
-        const int Documented = 29_728;
+        const int Documented = 5_000 + 41 * 550;
         Assert.True(Documented < GameBoyTestCpu.DmgCyclesPerFrame / 2, "The documented cost of a 41-byte store no longer fits half a frame.");
         Assert.InRange(costs[0], 1, Documented);
         Assert.InRange(costs[1], 1, Documented);

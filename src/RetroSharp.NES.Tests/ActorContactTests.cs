@@ -28,14 +28,13 @@ public sealed class ActorContactTests
 
     public static TheoryData<string, string> SizeComparisons => ActorContactProgram.SizeComparisons;
 
-    // Bound the extra cost of the query until the hand-written limit returns in #213.
     [Theory]
     [MemberData(nameof(SizeComparisons))]
     public void A_contact_query_stays_within_its_size_budget_over_the_written_statement(string query, string written)
     {
         var writtenBytes = CodeBytes(ActorContactProgram.SizeProgram(written));
         var queryBytes = CodeBytes(ActorContactProgram.SizeProgram(query));
-        Assert.True(queryBytes <= writtenBytes + 33, $"The query takes {queryBytes} bytes of code, over the {writtenBytes} of the statement written by hand.");
+        Assert.True(queryBytes <= writtenBytes, $"The query takes {queryBytes} bytes of code, over the {writtenBytes} of the statement written by hand.");
     }
 
     private static int CodeBytes(string source) =>
