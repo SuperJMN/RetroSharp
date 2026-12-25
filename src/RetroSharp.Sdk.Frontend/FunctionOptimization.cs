@@ -170,9 +170,20 @@ internal sealed class FunctionOptimization
                     }
                 }
             }
-            // Do not lengthen the last read in emission order. This is a cost
-            // choice only. The call reference below keeps the owner live even
-            // when the later read is on another path.
+            // The SDK already knows how to extend a byte in storage.
+            // Keep the conversion at its single word consumer, and only
+            // bypass a read under the same lifetime proof as other arguments.
+            if (op is Instruction.Convert { Value.Word: false, To.Word: true } cast &&
+                candidates.TryGetValue(cast.To, out var callIndex) && uses[cast.Value] == 1)
+            {
+                var primitive = (Instruction.Primitive)result[callIndex];
+                result[callIndex] = new Instruction.Primitive(primitive.Site, primitive.Value,
+                    primitive.Arguments.Select(a => a.Value == cast.To ? a with { Value = cast.Value } : a).ToArray(),
+                    primitive.References, primitive.Contract);
+                candidates[cast.Value] = callIndex;
+                removed.Add(i);
+                continue;
+            }
             if (op is Instruction.Read { Source.Address: null } read &&
                 !laterReads.Add(read.Source) && candidates.TryGetValue(read.Value, out var at))
             {

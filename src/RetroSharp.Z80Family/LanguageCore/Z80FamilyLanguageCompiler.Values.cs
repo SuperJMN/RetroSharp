@@ -865,6 +865,22 @@ internal sealed partial class Z80FamilyLanguageCompiler
             else
             {
                 var right = homes[binary.Right];
+                if (right == Home.Accumulator)
+                {
+                    var other = homes[binary.Left];
+                    if (other.Address.HasValue)
+                    {
+                        builder.LoadBFromA();
+                        Load(binary.Left, false);
+                        builder.Emit((byte)opcode);
+                    }
+                    else
+                    {
+                        builder.Emit((byte)(opcode + other.Low));
+                    }
+                    Save(binary.To, false);
+                    return;
+                }
                 var register = right.Register(high);
                 if (right.Address is not null)
                 {
@@ -943,7 +959,8 @@ internal sealed partial class Z80FamilyLanguageCompiler
             if (!result.Word && until == next && code[until] switch
             {
                 Instruction.Write or Instruction.Convert or Instruction.TableRead or Instruction.Supply or Instruction.LoadElement => true,
-                Instruction.Binary binary => binary.Left == result && binary.Right.Constant.HasValue,
+                Instruction.Binary binary => binary.Left == result && binary.Right.Constant.HasValue ||
+                    binary.Right == result && binary.Left != result && binary.Operator is "+" or "&" or "|" or "^",
                 Instruction.Branch branch => branch.Left == result && branch.Right.Constant.HasValue,
                 _ => false,
             })

@@ -12,14 +12,15 @@ internal sealed class FunctionBlock(int start, int end)
     // A missing exit (including a back edge) or disagreement invalidates
     // the fact. No value can be assumed on just one arm of a diamond.
     internal Dictionary<TKey, TValue> Incoming<TKey, TValue>(
-        Dictionary<FunctionBlock, Dictionary<TKey, TValue>> exits) where TKey : notnull where TValue : class
+        Dictionary<FunctionBlock, Dictionary<TKey, TValue>> exits, Func<TKey, bool>? invariant = null) where TKey : notnull where TValue : class
     {
         var known = new Dictionary<TKey, TValue>();
         if (Predecessors.Count > 0 && exits.TryGetValue(Predecessors[0], out var first))
         {
             foreach (var (key, value) in first)
             {
-                if (Predecessors.All(p => exits.TryGetValue(p, out var end) && end.GetValueOrDefault(key) == value))
+                if (Predecessors.All(p => exits.TryGetValue(p, out var end)
+                    ? end.GetValueOrDefault(key) == value : invariant?.Invoke(key) == true))
                 {
                     known.Add(key, value);
                 }

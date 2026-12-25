@@ -8,18 +8,39 @@ internal sealed class ValueCosts
     private readonly int[] weight;
     private readonly int[] nextEffect;
 
+    private readonly List<(int Start, int End)> loops = [];
+
+    internal int LiveThroughLoop(int first, int last)
+    {
+        foreach (var loop in loops)
+        {
+            if (first < loop.Start && last >= loop.Start && last < loop.End)
+            {
+                last = loop.End;
+            }
+        }
+        return last;
+    }
+
     internal ValueCosts(IReadOnlyList<Instruction> code)
     {
         weight = new int[code.Count];
         nextEffect = new int[code.Count];
-        int depth = 0;
+        var nested = new Stack<int>();
         for (int i = 0; i < code.Count; ++i)
         {
             if (code[i] is Instruction.Start start)
             {
-                depth += start.Label.OpensLoop ? 1 : start.Label.ClosesLoop ? -1 : 0;
+                if (start.Label.OpensLoop)
+                {
+                    nested.Push(i);
+                }
+                if (start.Label.ClosesLoop)
+                {
+                    loops.Add((nested.Pop(), i));
+                }
             }
-            weight[i] = 1 << (2 * Math.Clamp(depth, 0, 4));
+            weight[i] = 1 << (2 * Math.Min(nested.Count, 4));
             foreach (var input in code[i].Inputs)
             {
                 demand[input] = demand.GetValueOrDefault(input) + weight[i];

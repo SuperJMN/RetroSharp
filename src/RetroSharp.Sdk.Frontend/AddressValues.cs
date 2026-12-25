@@ -9,9 +9,39 @@ internal static class AddressValues
     internal static Instruction[] Number(Instruction[] code)
     {
         var exits = new Dictionary<FunctionBlock, Dictionary<(ScalarLocation, int, bool), ScaledOffset>>();
-        foreach (var block in FunctionBlock.Partition(code))
+        var blocks = FunctionBlock.Partition(code);
+        foreach (var block in blocks)
         {
-            var known = block.Incoming(exits);
+            // The first forward predecessor supplies a candidate. Every
+            // other entry must agree. Disregard a back edge only for a
+            // single-entry loop that cannot change the underlying scalar.
+            var known = block.Incoming(exits, key => Invariant(key.Item1));
+
+            bool Invariant(ScalarLocation location)
+            {
+                if (code[block.Start] is not Start { Label.OpensLoop: true })
+                {
+                    return false;
+                }
+                int end = block.Predecessors.Max(p => p.End);
+                foreach (var inner in blocks.Where(b => b.Start > block.Start && b.Start < end))
+                {
+                    if (inner.Predecessors.Any(p => p.Start < block.Start || p.Start >= end))
+                    {
+                        return false;
+                    }
+                }
+                for (int j = block.Start; j < end; j++)
+                {
+                    if (code[j].InvalidatesMemory || code[j] is TextSink or EndText ||
+                        code[j] is Write write && write.Destination == location)
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
             var reads = new Dictionary<ScalarValue, ScalarLocation>();
             for (int i = block.Start; i < block.End; i++)
             {
@@ -99,7 +129,10 @@ internal static class AddressValues
                 slot = slots.Count;
                 slots.Add((allocate(slot), 0));
             }
-            slots[slot] = (slots[slot].Address, group[^1].Position);
+            // An offset defined before a loop is live through the last
+            // back edge, including iterations that skip its last use.
+            int last = costs.LiveThroughLoop(group[0].Position, group[^1].Position);
+            slots[slot] = (slots[slot].Address, last);
             foreach (var use in group)
             {
                 result.TryAdd(use.Index, (slots[slot].Address, use == group[0] ? use.Position : null));
