@@ -42,7 +42,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         // Slots of a closed body are already bound. Plan its actual lanes
         // bottom up, leaving RAM allocation in caller-before-callee order.
         var code = LowerValues(body.Expand(storageRecorder.Spell));
-        var plan = PlanRegisters(code, new ValueCosts(code), out _, out _);
+        var plan = PlanRegisters(code, new ValueCosts(code), SelectUpdates(code), out _, out _);
         int mask = 0;
         foreach (var op in code)
         {
@@ -77,24 +77,16 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var blocks = FunctionBlock.Partition(code);
         var storage = new FunctionStorage(code, blocks, this, declarations, scopes, localStorage);
         var costs = new ValueCosts(code);
-        var homes = AllocateValues(code, costs, out var preserveDe);
+        var updates = SelectUpdates(code);
+        var homes = AllocateValues(code, costs, updates, out var preserveDe);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
         var resident = new ScalarValue?[6];
-        var uses = code.SelectMany(op => op.Inputs).CountBy(v => v).ToDictionary();
-        var updates = new HashSet<int>();
         var held = HeldAddresses(code, blocks, homes);
         var reused = held.Keys.ToHashSet();
-        for (int i = 0; i < code.Count; i++)
+        foreach (var (start, end) in updates)
         {
-            if (code[i] is Instruction.LoadElement left && CanUpdate(left, i))
-            {
-                updates.Add(i);
-                reused.Add(i + 2);
-                if (left.Value.Word)
-                {
-                    reused.Add(i + 5);
-                }
-            }
+            reused.Add(start + 2);
+            reused.Add(end);
         }
         var offsets = AddressValues.Allocate(code, costs, 3, 1, slot => EmitAddress(storage.OffsetSlot($"$offset{slot}")),
             reused, out var redundant);
@@ -447,40 +439,26 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
-        bool CanUpdate(Instruction.LoadElement left, int i)
-        {
-            if (!left.Value.Word)
-            {
-                return i + 2 < code.Count && code[i + 1] is Instruction.Binary { Operator: "+" or "-", Right.Constant: 1 } change &&
-                    change.Left == left.Value && code[i + 2] is Instruction.StoreElement write &&
-                    write.Value == change.To && write.Destination == left.Source && uses[left.Value] == 1 && uses[change.To] == 1;
-            }
-            if (i + 5 >= code.Count || homes[left.Value] is not { Low: 3, Address: null } ||
-                code[i + 1] is not Instruction.Read read ||
-                code[i + 2] is not Instruction.LoadElement { Value.Word: false } right || right.Source.Index != read.Value ||
-                code[i + 3] is not Instruction.Convert cast || cast.Value != right.Value || !cast.To.Word ||
-                code[i + 4] is not Instruction.Binary { Operator: "+" } sum || sum.Left != left.Value || sum.Right != cast.To ||
-                code[i + 5] is not Instruction.StoreElement store || store.Value != sum.To || store.Destination != left.Source ||
-                uses[left.Value] != 1 || uses[right.Value] != 1 || uses[cast.To] != 1 || uses[sum.To] != 1 ||
-                left.Source.Offset != right.Source.Offset || uses[read.Value] != 1)
-            {
-                return false;
-            }
-            return true;
-        }
-
         bool TryUpdate(Instruction.LoadElement left, int i)
         {
-            if (!updates.Contains(i))
+            if (!updates.TryGetValue(i, out var end))
             {
                 return false;
             }
-            var end = i + (left.Value.Word ? 5 : 2);
             RequireMutableAssignmentTarget(((Instruction.StoreElement)code[end]).Target);
-            ElementAddress(left.Source, preserveDe.Contains(i));
+            bool saveDe = preserveDe.Contains(i);
+            if (saveDe && left.Value.Word)
+            {
+                PushTemporaryDe();
+            }
+            ElementAddress(left.Source, saveDe && !left.Value.Word);
             if (left.Value.Word)
             {
                 AddAtHl(left, (Instruction.LoadElement)code[i + 2]);
+                if (saveDe)
+                {
+                    PopTemporaryDe();
+                }
             }
             else if (code[i + 1] is Instruction.Binary { Operator: "+" })
             {
@@ -961,7 +939,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     }
                     pointer = next;
                 }
-                if (homes is not null && op.Result is { } value && homes[value] is { Low: 4 or 5, Address: null })
+                if (homes is not null && op.Result is { } value && homes.GetValueOrDefault(value) is { Low: 4 or 5, Address: null })
                 {
                     pointer = null;
                 }
@@ -979,11 +957,55 @@ internal sealed partial class Z80FamilyLanguageCompiler
         public int Register(bool high) => high ? Low - 1 : Low;
     }
 
+    // Decide which updates consume their intermediates in memory before
+    // pricing intervals. Neither those values nor a second copy of the
+    // original index needs a register or a spill slot.
+    private static Dictionary<int, int> SelectUpdates(IReadOnlyList<Instruction> code)
+    {
+        var uses = code.SelectMany(op => op.Inputs).CountBy(v => v).ToDictionary();
+        var updates = new Dictionary<int, int>();
+        for (int i = 0; i < code.Count; i++)
+        {
+            if (code[i] is Instruction.LoadElement left && CanUpdate(left, i))
+            {
+                updates.Add(i, i + (left.Value.Word ? 5 : 2));
+            }
+        }
+        return updates;
+
+        bool CanUpdate(Instruction.LoadElement left, int i)
+        {
+            if (!left.Value.Word)
+            {
+                return i + 2 < code.Count && code[i + 1] is Instruction.Binary { Operator: "+" or "-", Right.Constant: 1 } change &&
+                    change.Left == left.Value && code[i + 2] is Instruction.StoreElement write &&
+                    write.Value == change.To && write.Destination == left.Source && uses[left.Value] == 1 && uses[change.To] == 1;
+            }
+            if (i + 5 >= code.Count ||
+                code[i + 1] is not Instruction.Read read ||
+                code[i + 2] is not Instruction.LoadElement { Value.Word: false } right || right.Source.Index != read.Value ||
+                code[i + 3] is not Instruction.Convert cast || cast.Value != right.Value || !cast.To.Word ||
+                code[i + 4] is not Instruction.Binary { Operator: "+" } sum || sum.Left != left.Value || sum.Right != cast.To ||
+                code[i + 5] is not Instruction.StoreElement store || store.Value != sum.To || store.Destination != left.Source ||
+                uses[left.Value] != 1 || uses[right.Value] != 1 || uses[cast.To] != 1 || uses[sum.To] != 1 ||
+                left.Source.Offset != right.Source.Offset || uses[read.Value] != 1)
+            {
+                return false;
+            }
+            return true;
+        }
+    }
+
     private static Dictionary<ScalarValue, Home> PlanRegisters(IReadOnlyList<Instruction> code, ValueCosts costs,
-        out HashSet<int> preserveDe, out ValueCosts.Slots spills)
+        Dictionary<int, int> updates, out HashSet<int> preserveDe, out ValueCosts.Slots spills)
     {
         preserveDe = [];
         var lastUse = new Dictionary<ScalarValue, int>();
+        var folded = new bool[code.Count];
+        foreach (var (start, end) in updates)
+        {
+            Array.Fill(folded, true, start, end - start + 1);
+        }
         var nextClobber = new int[code.Count];
         var clobber = code.Count;
         // Price the index reload, scaling and base addition lost by putting
@@ -1012,6 +1034,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 clobber = i;
             }
+            if (folded[i] && !updates.ContainsKey(i))
+            {
+                continue;
+            }
             foreach (var input in code[i].Inputs)
             {
                 lastUse.TryAdd(input, i);
@@ -1027,7 +1053,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var candidates = new List<(int Start, int End, ScalarValue Value, int Benefit)>();
         for (int i = 0; i < code.Count; ++i)
         {
-            if (code[i].Result is not { } result)
+            if (folded[i] || code[i].Result is not { } result)
             {
                 continue;
             }
@@ -1124,7 +1150,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 preserveDe.Add(i);
             }
-            if (code[i].Result is not { } result || homes.ContainsKey(result) && !arguments.Contains(result))
+            if (folded[i] || code[i].Result is not { } result || homes.ContainsKey(result) && !arguments.Contains(result))
             {
                 continue;
             }
@@ -1135,9 +1161,9 @@ internal sealed partial class Z80FamilyLanguageCompiler
     }
 
     private Dictionary<ScalarValue, Home> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
-        out HashSet<int> preserveDe)
+        Dictionary<int, int> updates, out HashSet<int> preserveDe)
     {
-        var homes = PlanRegisters(code, costs, out preserveDe, out var spills);
+        var homes = PlanRegisters(code, costs, updates, out preserveDe, out var spills);
         spills.Assign((slot, word) =>
         {
             var name = scopes.DeclareScopedVariableName($"$spill{slot}");
