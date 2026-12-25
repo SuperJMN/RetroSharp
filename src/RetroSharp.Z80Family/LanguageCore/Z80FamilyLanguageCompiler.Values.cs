@@ -56,6 +56,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 mask |= De | Hl;
             }
+            if (op is Instruction.Write { Value: { Word: true, Constant: not null } })
+            {
+                mask |= De;
+            }
             if (op is Instruction.Arithmetic)
             {
                 mask = -1;
@@ -91,6 +95,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         var reused = held.Keys.ToHashSet();
         var offsets = AddressValues.Allocate(code, costs, 3, 1, slot => EmitAddress(storage.OffsetSlot($"$offset{slot}")),
             reused, out var redundant);
+        bool pairStores = builder.Dialect.StoreDeAbsolute(0).Cycles < 2 * builder.Dialect.StoreAAbsolute(0).Cycles;
         var position = 0;
         EmitRegion();
 
@@ -281,6 +286,13 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         if (write.Target is { } target)
                         {
                             RequireMutableAssignmentTarget(target);
+                        }
+                        if (pairStores && write.Value is { Word: true, Constant: int bits } && bits != 0 && !preserveDe.Contains(index))
+                        {
+                            Array.Clear(resident, 2, 2);
+                            builder.LoadDe((ushort)bits);
+                            builder.StoreDeAbsolute(EmitAddress(storage.Address(write.Destination)));
+                            break;
                         }
                         if (write.Value.Constant is null && homes[write.Value].Address == storage.Address(write.Destination))
                         {
@@ -851,7 +863,34 @@ internal sealed partial class Z80FamilyLanguageCompiler
         bool TryComputePair(Instruction.Binary binary, bool freeDe)
         {
             if (!binary.To.Word || binary.Operator is not ("+" or "-") ||
-                homes.GetValueOrDefault(binary.Left) is not { Low: 5, ZeroHigh: false } || homes[binary.To].Low != 5)
+                homes.GetValueOrDefault(binary.Left) is not { Low: 3 or 5, ZeroHigh: false } pair ||
+                homes[binary.To].Low != pair.Low)
+            {
+                return false;
+            }
+            if (binary.Right.Constant is 1 or 2)
+            {
+                // Both pairs can step a dying value without touching the
+                // other pair, which may still hold an element address.
+                for (int step = 0; step < binary.Right.Constant.Value; ++step)
+                {
+                    if (pair.Low == 3)
+                    {
+                        if (binary.Operator == "+") builder.IncrementDe();
+                        else builder.DecrementDe();
+                    }
+                    else if (binary.Operator == "+")
+                    {
+                        builder.IncrementHl();
+                    }
+                    else
+                    {
+                        builder.DecrementHl();
+                    }
+                }
+                return true;
+            }
+            if (pair.Low != 5)
             {
                 return false;
             }
@@ -867,31 +906,12 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 }
                 return true;
             }
-            if (binary.Right.Constant is not { } number)
+            if (!freeDe || binary.Right.Constant is not { } number)
             {
                 return false;
             }
-            if (number is not (1 or 2))
-            {
-                if (!freeDe)
-                {
-                    return false;
-                }
-                builder.LoadDe(unchecked((ushort)(binary.Operator == "+" ? number : -number)));
-                builder.AddHlDe();
-                return true;
-            }
-            for (var step = 0; step < number; ++step)
-            {
-                if (binary.Operator == "+")
-                {
-                    builder.IncrementHl();
-                }
-                else
-                {
-                    builder.DecrementHl();
-                }
-            }
+            builder.LoadDe(unchecked((ushort)(binary.Operator == "+" ? number : -number)));
+            builder.AddHlDe();
             return true;
         }
 
@@ -1274,7 +1294,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         spills = new ValueCosts.Slots(costs);
         for (int i = 0; i < code.Count; ++i)
         {
-            if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary &&
+            if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary or Instruction.Write &&
                 (liveDe[i] ||
                  code[i] is Instruction.StoreElement write && homes.GetValueOrDefault(write.Value).Low is 2 or 3))
             {

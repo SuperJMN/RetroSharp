@@ -7,7 +7,7 @@ public sealed class NesBoolValueTests : BoolValueTests
 {
     internal override ITargetUnderTest Target => NesUnderTest.Instance;
 
-    // Includes the store that closes the span. Restore the original limits in #213.
+    // Includes the store that closes the span.
     [Theory]
     [InlineData("r = !a;", "r=0", 15)]
     [InlineData("v = x >= 3;", "v=1", 19)]

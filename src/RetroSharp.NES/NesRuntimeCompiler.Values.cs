@@ -230,7 +230,8 @@ internal sealed partial class NesRuntimeCompiler
                         Calculate(arithmetic, Load, Save, Slot);
                         break;
                     case Instruction.Predicate predicate:
-                        if (!predicate.Invert && predicate.Left.Constant is null && predicate.Right.Constant is int bound &&
+                        if (!predicate.Invert && predicate.Left.Constant is null && RawSlot(predicate.Left) != Accumulator &&
+                            predicate.Right.Constant is int bound &&
                             (predicate.Test == Relation.Less ? bound > 0 : bound == 0))
                         {
                             // k - 1 >= x leaves the desired truth value in carry.
@@ -482,7 +483,8 @@ internal sealed partial class NesRuntimeCompiler
                 return;
             }
             if (test == Relation.Equal && right.Constant == 0 && !left.Word && left.Constant is null &&
-                RawSlot(left) == Accumulator && code[position - 2] is Instruction.Binary { Operator: "+" or "-" or "&" or "|" or "^" } or Instruction.LoadElement or Instruction.TableRead)
+                RawSlot(left) == Accumulator && (code[position - 2] is Instruction.LoadElement or Instruction.TableRead ||
+                 code[position - 2] is Instruction.Binary operation && !Identity(operation, false)))
             {
                 builder.BranchTo(when ? z : nz, target);
                 return;
@@ -549,10 +551,14 @@ internal sealed partial class NesRuntimeCompiler
             builder.Label(end);
         }
 
+        // An omitted lane leaves the previous flags, even when A holds the result.
+        static bool Identity(Instruction.Binary binary, bool high) =>
+            binary.Right.Constant is { } bits && binary.Operator is "&" or "|" or "^" &&
+            Part(bits, high) == (binary.Operator == "&" ? 255 : 0);
+
         void Compute(Instruction.Binary binary, bool high)
         {
-            if (binary.Right.Constant is { } bits && binary.Operator is "&" or "|" or "^" &&
-                Part(bits, high) == (binary.Operator == "&" ? 255 : 0))
+            if (Identity(binary, high))
             {
                 if (binary.Left.Constant is null && RawSlot(binary.Left) == RawSlot(binary.To) && !locations.ContainsKey(binary.Left))
                 {
@@ -702,6 +708,7 @@ internal sealed partial class NesRuntimeCompiler
             {
                 Instruction.Write or Instruction.Convert or Instruction.TableRead or Instruction.Supply or Instruction.LoadElement => true,
                 Instruction.Binary binary => binary.Left == result && binary.Right != result,
+                Instruction.Predicate test => test.Left == result && test.Right != result,
                 Instruction.Branch branch => branch.Left == result && branch.Right.Constant.HasValue,
                 _ => false,
             })

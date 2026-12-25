@@ -7,8 +7,7 @@ public sealed class GameBoyBoolValueTests : BoolValueTests
 {
     internal override ITargetUnderTest Target => GameBoyUnderTest.Instance;
 
-    // Include the store closing each span. The integration budgets raised for #211
-    // are measured costs without headroom. The original limits are tracked for #213.
+    // Include the store closing each span.
     [Theory]
     [InlineData("r = !a;", "r=0", 72)]
     [InlineData("v = x < y;", "v=1", 100)]

@@ -201,7 +201,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     void ILocalDeclarationPort.EmitZeroToStorage(int address, string type)
     {
         var storageAddress = EmitAddress(address);
-        builder.LoadAImmediate(0);
+        builder.LoadAConstant(0);
         builder.StoreA(storageAddress);
         if (IsWordBackedType(type))
         {
@@ -211,7 +211,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     void ILocalDeclarationPort.EmitZeroBytes(IReadOnlyList<int> addresses)
     {
-        builder.LoadAImmediate(0);
+        builder.LoadAConstant(0);
         foreach (var address in addresses)
         {
             builder.StoreA(EmitAddress(address));

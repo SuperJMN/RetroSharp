@@ -30,8 +30,7 @@ public sealed class MasterSystemBoolValueTests : BoolValueTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
 
-    // Include the store closing each span. The integration budgets raised for #211
-    // are measured costs without headroom. The original limits are tracked for #213.
+    // Include the store closing each span.
     [Theory]
     [InlineData("r = !a;", "r=0", 60)]
     [InlineData("v = x < y;", "v=1", 85)]
@@ -299,7 +298,6 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
 
         // bytes[1]: 20 + 3 - 4 = 19; bytes[2]: 90 + (300 >> 3 = 37) - ((300 & 255 = 44) >> 2 = 11) = 116.
         run.AssertValues("sx=382 sy=270 copy=300 imm=4660 outX=410 outY=190 outB1=19 outB2=116");
-        // The first access now saves the scaled index for y outside this span (+13 T until #213).
         run.AssertSpanWithin(178, "(pts[i].x + 2) - camX");
     }
 
@@ -361,7 +359,6 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
         var run = MasterSystemCodegenRun.Run(source);
 
         run.AssertValues("x0a=256 y0a=255 x0=518 y0=-2 t0=40 tagExpr=40 byteExpr=6 b0=5 wExpr=0 x1=0 y1=-1");
-        // Includes separate address calculations for the reads and stores.
         run.AssertSpanWithin(189, "runtime-indexed word/byte constant steps");
     }
 }
