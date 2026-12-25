@@ -24,7 +24,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     private readonly Portable2DNesSpriteEffects effects;
     private readonly INesCodeBuilder builder;
     private readonly IReadOnlyDictionary<SharedDrawLogicalSpriteShape, string> sharedDrawLogicalSpriteSubroutines;
-    private readonly HashSet<SharedDrawLogicalSpriteShape> referencedSharedDrawLogicalSpriteSubroutines = [];
+    private readonly Dictionary<SharedDrawLogicalSpriteShape, (bool WordX, bool WordY)> sharedWidths = [];
 
     // The draw's operands, whose high bytes the shared box queries' operands reuse (DrawOperandsBlock).
     private Portable2DNesRam.DrawOperandsBlock Operands => ram.DrawOperands.Required();
@@ -308,13 +308,15 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     {
         var sharedShape = SharedDrawLogicalSpriteShapeFor(operation);
 
-        // Coordinates are evaluated at the primitive's parameter width. The
-        // shared body takes both lanes, including for a literal on either axis.
         if (allowShared
             && !asset.HasFrameLocalComposition
             && operation.FlipY is null
             && sharedDrawLogicalSpriteSubroutines.TryGetValue(sharedShape, out var sharedSubroutine))
         {
+            // The body is emitted after its callers. Only omit a high byte
+            // when every caller on that axis has a byte coordinate.
+            var widths = sharedWidths.GetValueOrDefault(sharedShape);
+            sharedWidths[sharedShape] = (widths.WordX || fullWordX, widths.WordY || fullWordY);
             EmitSharedDrawLogicalSpriteCall(operation, firstHardwareSprite, sharedShape, sharedSubroutine);
             return;
         }
@@ -708,16 +710,15 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
 
         builder.LoadXImmediate(firstHardwareSprite * 4);
         builder.CallSubroutine(subroutine);
-        referencedSharedDrawLogicalSpriteSubroutines.Add(shape);
     }
 
     internal void EmitRoutines()
     {
         foreach (var pair in sharedDrawLogicalSpriteSubroutines.OrderBy(pair => pair.Value, StringComparer.Ordinal))
         {
-            if (referencedSharedDrawLogicalSpriteSubroutines.Contains(pair.Key))
+            if (sharedWidths.TryGetValue(pair.Key, out var widths))
             {
-                EmitSharedDrawLogicalSpriteSubroutine(pair.Key, pair.Value);
+                EmitSharedDrawLogicalSpriteSubroutine(pair.Key, pair.Value, widths.WordX, widths.WordY);
             }
         }
 
@@ -737,7 +738,8 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         }
     }
 
-    private void EmitSharedDrawLogicalSpriteSubroutine(SharedDrawLogicalSpriteShape shape, string subroutine)
+    private void EmitSharedDrawLogicalSpriteSubroutine(
+        SharedDrawLogicalSpriteShape shape, string subroutine, bool wordX, bool wordY)
     {
         var asset = patterns.Assets[shape.SpriteId];
         var useDeduplicatedPath = !asset.UsesContiguousArithmeticTiles;
@@ -786,7 +788,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                     builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
                 }
 
-                EmitBumpSpriteYOffScanlineZero(DistinctYOffsets(asset.Pieces), fullWord: true);
+                EmitBumpSpriteYOffScanlineZero(DistinctYOffsets(asset.Pieces), wordY);
 
                 for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
                 {
@@ -794,7 +796,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                     var oamOffset = pieceIndex * 4;
                     EmitStagedSpriteDrawY(
                         piece.YOffset,
-                        fullWordCoordinates: true,
+                        wordY,
                         () => EmitSharedStoreOamByte(oamOffset),
                         () => builder.LoadAAbsoluteX(checked((ushort)(NesLoweringMemory.Sprite.OamShadow + oamOffset))));
 
@@ -842,7 +844,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                         }
                     }
 
-                    EmitSharedSpriteDrawX(shape.FlipX, asset, piece, oamOffset + 3);
+                    EmitSharedSpriteDrawX(shape.FlipX, asset, piece, oamOffset + 3, wordX);
                 }
             }
         }
@@ -853,7 +855,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 EmitSharedSpriteTileBaseFromA(asset);
             }
 
-            EmitBumpSpriteYOffScanlineZero(DistinctYOffsets(asset.Pieces), fullWord: true);
+            EmitBumpSpriteYOffScanlineZero(DistinctYOffsets(asset.Pieces), wordY);
 
             for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
             {
@@ -861,7 +863,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 var oamOffset = pieceIndex * 4;
                 EmitStagedSpriteDrawY(
                     piece.YOffset,
-                    fullWordCoordinates: true,
+                    wordY,
                     () => EmitSharedStoreOamByte(oamOffset),
                     () => builder.LoadAAbsoluteX(checked((ushort)(NesLoweringMemory.Sprite.OamShadow + oamOffset))));
                 EmitSharedSpriteTile(shape.Frame, asset, piece.TileOffset, cacheDynamicTileBase);
@@ -870,7 +872,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                     shape.FlipX,
                     shape.PhysicalPaletteSlot + piece.PaletteSlotOffset,
                     oamOffset + 2);
-                EmitSharedSpriteDrawX(shape.FlipX, asset, piece, oamOffset + 3);
+                EmitSharedSpriteDrawX(shape.FlipX, asset, piece, oamOffset + 3, wordX);
             }
         }
 
@@ -1149,7 +1151,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         SharedByteOperandShape flipX,
         NesCompiledSpriteAsset asset,
         NesMetaspritePiece piece,
-        int oamOffset)
+        int oamOffset, bool wordX)
     {
         var normalOffset = piece.XOffset;
         var flippedOffset = asset.LogicalWidth - 8 - piece.XOffset;
@@ -1157,13 +1159,13 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
             flipX is { Kind: SharedByteOperandKind.Constant, Constant: 0 } ||
             normalOffset == flippedOffset)
         {
-            EmitSharedSpriteDrawXAtOffset(normalOffset, oamOffset);
+            EmitSharedSpriteDrawXAtOffset(normalOffset, oamOffset, wordX);
             return;
         }
 
         if (flipX.Kind is SharedByteOperandKind.Constant)
         {
-            EmitSharedSpriteDrawXAtOffset(flippedOffset, oamOffset);
+            EmitSharedSpriteDrawXAtOffset(flippedOffset, oamOffset, wordX);
             return;
         }
 
@@ -1172,18 +1174,24 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         builder.LoadAAbsolute(Operands.FlipX);
         builder.CompareImmediate(0);
         builder.BranchRelative(0xF0, normalLabel);
-        EmitSharedSpriteDrawXAtOffset(flippedOffset, oamOffset);
+        EmitSharedSpriteDrawXAtOffset(flippedOffset, oamOffset, wordX);
         builder.JumpAbsolute(endLabel);
         builder.Label(normalLabel);
-        EmitSharedSpriteDrawXAtOffset(normalOffset, oamOffset);
+        EmitSharedSpriteDrawXAtOffset(normalOffset, oamOffset, wordX);
         builder.Label(endLabel);
     }
 
-    private void EmitSharedSpriteDrawXAtOffset(int offset, int oamOffset)
+    private void EmitSharedSpriteDrawXAtOffset(int offset, int oamOffset, bool wordX)
     {
         builder.LoadAAbsolute(Operands.X);
         EmitAddSignedImmediate(offset);
         EmitSharedStoreOamByte(oamOffset);
+
+        if (!wordX)
+        {
+            EmitHidePieceCarriedOffScreen(offset, () => EmitSharedStoreOamByte(oamOffset - 3));
+            return;
+        }
 
         var endLabel = builder.CreateLabel("shared_piece_x_end");
         builder.LoadAAbsolute(SpriteXHigh);

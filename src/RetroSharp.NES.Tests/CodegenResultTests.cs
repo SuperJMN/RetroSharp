@@ -61,6 +61,33 @@ public sealed class CodegenResultTests
     }
 
     [Fact]
+    public void Comparing_to_a_word_boundary_needs_only_one_extra_byte_comparison()
+    {
+        static string Program(int boundary) => $$"""
+            void Main() {
+                u16 below = 511;
+                u16 edge = 512;
+                u16 above = 513;
+                u8 hits = 0;
+                if (below < {{boundary}}) { hits += 1; }
+                if (edge < {{boundary}}) { hits += 2; }
+                if (above >= {{boundary}}) { hits += 4; }
+                u8 done = 1;
+                while (true) { }
+            }
+            """;
+
+        var aligned = NesCodegenRun.Run(Program(512));
+        var both = NesCodegenRun.Run(Program(513));
+
+        aligned.AssertValues("hits=5");
+        both.AssertValues("hits=7");
+        // Per comparison there is room for a load and a compare, including
+        // an absolute address, without another conditional branch.
+        Assert.True(both.ProgramBytes <= aligned.ProgramBytes + 3 * 5);
+    }
+
+    [Fact]
     public void Word_updates_carry_and_borrow_directly_from_stored_operands()
     {
         var source = CodegenResultCases.Fragment(
