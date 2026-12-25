@@ -44,6 +44,8 @@ internal abstract class FunctionSelector
     protected virtual void Before(Instruction instruction) { }
     protected virtual void After(Instruction instruction) { }
     protected virtual IDisposable? Record(Instruction.Enter enter) => null;
+    protected abstract CopyLoop.Costs CopyCosts { get; }
+    protected abstract void Emit(CopyLoop copy, string fallback, string exit);
     protected abstract void Start(BlockLabel block, string? label);
     protected abstract void Jump(string label);
     protected abstract void Branch(Instruction.Branch branch, string target);
@@ -97,6 +99,12 @@ internal abstract class FunctionSelector
                     target.ValidateNarrowing(check.Expression, check.DestinationType);
                     break;
                 case Instruction.Start start:
+                    if (start.Label.OpensLoop && index > 0 && code[index - 1] is Instruction.Branch guard &&
+                        labels.TryGetValue(start.Label, out var loop) &&
+                        CopyLoop.Select(code, blocks.Single(b => b.Start == index), storage, CopyCosts) is { } copy)
+                    {
+                        Emit(copy, loop, labels[guard.Target]);
+                    }
                     Start(start.Label, labels.GetValueOrDefault(start.Label));
                     break;
                 case Instruction.Jump jump: Jump(labels[jump.Target]); break;

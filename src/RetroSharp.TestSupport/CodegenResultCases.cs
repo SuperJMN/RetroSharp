@@ -136,6 +136,9 @@ internal static class CodegenResultCases
         + "u8 a = Animation.Advance(Walk, 7); u8 b = Animation.Advance(Walk, 3); u8 c = Animation.Advance(Pop, 2); u8 d = Animation.Advance(Pop, 0); u8 late = 201; u8 e = Animation.Frame(Pop, late); "
         + "u8 ticks[2]; ticks[1] = wt; u8 k = 1; i16 wide = Animation.Frame(High, ticks[k]);";
 
+    public const string Overlap = "an overlapping byte copy reads each preceding write in loop order";
+    public const string AliasedLimit = "an unchecked byte copy can overwrite its own limit";
+    public const string WrappedOffset = "a displaced byte index wraps before the array access";
     public const string ReusedArrayName = "reusing an array name cannot write past the new array";
     public const string ShadowedArray = "a shadowing array uses its own stride and leaves the outer selection intact";
     public const string FieldReadThroughAParameter = "a field read through a receiver, a ref or an aggregate parameter keeps its value when the call to its right writes it";
@@ -258,6 +261,68 @@ internal static class CodegenResultCases
 
     public static IReadOnlyList<CodegenCase> All { get; } =
     [
+        new(
+            Overlap,
+            Fragment(
+                "",
+                """
+                u8 left[17];
+                u8 right[17];
+                left[0] = 9;
+                right[16] = 37;
+                u8 first = 0;
+                u8 past = 16;
+                u8 i = first;
+                u8 j = past;
+                """,
+                """
+                while (i < past)
+                {
+                    left[i + 1] = left[i];
+                    i += 1;
+                }
+                while (j > first)
+                {
+                    j -= 1;
+                    right[j] = right[j + 1];
+                }
+                """),
+            "i=16 j=0 left[1]=9 left[16]=9 right[15]=37 right[0]=37",
+            [Span(2600, 900, 2600)]),
+        new(
+            AliasedLimit,
+            Fragment(
+                "struct Buffer { u8 entries[4]; u8 limit; u8 sentinel; }",
+                """
+                Buffer buffer;
+                buffer.entries[3] = 1;
+                buffer.limit = 5;
+                buffer.sentinel = 83;
+                u8 i = 3;
+                """,
+                """
+                while (i < buffer.limit)
+                {
+                    buffer.entries[i + 1] = buffer.entries[i];
+                    i += 1;
+                }
+                """),
+            "i=4 buffer.limit=1 buffer.sentinel=83",
+            []),
+        new(
+            WrappedOffset,
+            Fragment(
+                "",
+                "u8 data[12]; data[8] = 29; u8 i = 8; u8 past = 9;",
+                """
+                while (i < past)
+                {
+                    data[i + 248] = data[i];
+                    i += 1;
+                }
+                """),
+            "i=9 data[0]=29",
+            []),
         new(
             "equal high bytes decide at 256 but still need the low byte at 257",
             Fragment(

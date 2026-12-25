@@ -148,6 +148,50 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
+        // Two pointers and a trip count replace both address calculations on each pass.
+        protected override CopyLoop.Costs CopyCosts => new(180, 90,
+            address => 0x2000 - address % 0x2000);
+
+        protected override void Emit(CopyLoop copy, string fallback, string exit)
+        {
+            if (preserveDe.Contains(Index)) return;
+            var cursor = cpu.EmitAddress(copy.Cursor);
+            var limit = cpu.EmitAddress(copy.Limit);
+            builder.LoadA(copy.Backward ? limit : cursor);
+            builder.LoadBFromA();
+            builder.LoadA(copy.Backward ? cursor : limit);
+            if (copy.Maximum < 255)
+            {
+                builder.CompareImmediate(copy.Maximum + 1);
+                builder.JumpAbsolute(0xD2, fallback);
+            }
+            builder.SubtractB();
+            builder.LoadBFromA();
+            builder.LoadA(cursor);
+            if (copy.Backward) builder.DecrementA();
+            cpu.EmitElementAddressFromAToHl(cpu.EmitAddress(copy.Source), 1);
+            builder.LoadDeFromHl();
+            builder.LoadHl(unchecked((ushort)(copy.Destination - copy.Source)));
+            builder.AddHlDe();
+            var loop = builder.CreateLabel("copy");
+            builder.Label(loop);
+            builder.Emit(0x1A); // LD A,(DE)
+            if (copy.Backward)
+            {
+                builder.StoreAToHlDecrement();
+                builder.DecrementDe();
+            }
+            else
+            {
+                builder.StoreAToHlIncrement();
+                builder.IncrementDe();
+            }
+            builder.DecrementBJumpIfNotZero(loop);
+            builder.LoadA(limit);
+            builder.StoreA(cursor);
+            Jump(exit);
+        }
+
         protected override void Start(BlockLabel block, string? label)
         {
             // A lexical return without an incoming jump preserves the resident values.
@@ -1241,7 +1285,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         spills = new ValueCosts.Slots(costs);
         for (int i = 0; i < code.Count; ++i)
         {
-            if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary or Instruction.Write &&
+            if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary or Instruction.Write or Instruction.Start &&
                 (liveDe[i] ||
                  code[i] is Instruction.StoreElement write && homes.GetValueOrDefault(write.Value).Low is 2 or 3))
             {
