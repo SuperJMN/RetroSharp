@@ -65,8 +65,7 @@ internal sealed partial class NesRuntimeCompiler
             arithmeticRecorder.Record(binary.Operator, word: false);
             var loop = builder.CreateLabel("multiply_loop");
             var skip = builder.CreateLabel("multiply_skip");
-            builder.LoadAImmediate(8);
-            builder.StoreA(ArithmeticCounter);
+            builder.LoadXImmediate(8);
             builder.LoadAImmediate(0);
             builder.Label(loop);
             builder.ShiftLeftA();
@@ -75,7 +74,7 @@ internal sealed partial class NesRuntimeCompiler
             builder.ClearCarry();
             builder.Add(ArithmeticLeft);
             builder.Label(skip);
-            builder.Decrement(ArithmeticCounter);
+            builder.DecrementX();
             builder.BranchRelative(0xD0, loop); // BNE
         }
 
@@ -154,9 +153,8 @@ internal sealed partial class NesRuntimeCompiler
             builder.CompareImmediate(8);
             builder.BranchRelative(0x90, counted); // BCC
             builder.LoadAImmediate(8);
-            builder.StoreA(ArithmeticRight);
             builder.Label(counted);
-            builder.LoadA(ArithmeticRight);
+            builder.TransferAToX();
             builder.BranchRelative(0xF0, done); // BEQ
             builder.Label(loop);
             if (left)
@@ -174,7 +172,7 @@ internal sealed partial class NesRuntimeCompiler
                 builder.ShiftRight(ArithmeticLeft);
             }
 
-            builder.Decrement(ArithmeticRight);
+            builder.DecrementX();
             builder.BranchRelative(0xD0, loop); // BNE
             builder.Label(done);
             builder.LoadA(ArithmeticLeft);
@@ -222,15 +220,14 @@ internal sealed partial class NesRuntimeCompiler
             var loop = builder.CreateLabel("multiply_loop");
             var skip = builder.CreateLabel("multiply_skip");
             EmitStoreWordImmediate(ArithmeticAccumulator, 0);
-            builder.LoadAImmediate(16);
-            builder.StoreA(ArithmeticCounter);
+            builder.LoadXImmediate(16);
             builder.Label(loop);
             EmitShiftWordOnce(ArithmeticAccumulator, left: true, arithmetic: false);
             EmitShiftWordOnce(ArithmeticRight, left: true, arithmetic: false);
             builder.BranchRelative(0x90, skip); // BCC
             EmitAddAreaLeftToAccumulator();
             builder.Label(skip);
-            builder.Decrement(ArithmeticCounter);
+            builder.DecrementX();
             builder.BranchRelative(0xD0, loop); // BNE
             EmitCopyToWordStorage(ArithmeticAccumulator, "u16", address);
         }
@@ -309,13 +306,12 @@ internal sealed partial class NesRuntimeCompiler
             builder.BranchRelative(0x90, counted); // BCC
             builder.Label(clamp);
             builder.LoadAImmediate(16);
-            builder.StoreA(ArithmeticRight);
             builder.Label(counted);
-            builder.LoadA(ArithmeticRight);
+            builder.TransferAToX();
             builder.BranchRelative(0xF0, done); // BEQ
             builder.Label(loop);
             EmitShiftWordOnce(ArithmeticLeft, left, arithmetic);
-            builder.Decrement(ArithmeticRight);
+            builder.DecrementX();
             builder.BranchRelative(0xD0, loop); // BNE
             builder.Label(done);
             EmitCopyToWordStorage(ArithmeticLeft, "u16", address);

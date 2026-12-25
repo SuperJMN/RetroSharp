@@ -42,7 +42,7 @@ internal static class SdkOperationFamilyLedger
                     [typeof(Portable2DGameBoyRam.TileChangesBlock), typeof(Portable2DMasterSystemRam.TileChangesBlock), typeof(Portable2DNesRam.TileChangesBlock)]),
             ],
             Hooks(Portable2DPlugin.WorldSetTileOperationId, Portable2DPlugin.WorldTileChangeOperationId,
-                Portable2DPlugin.ChangeCountOperationId, Portable2DPlugin.ChangeCellOperationId, Portable2DPlugin.ChangeFlagsOperationId)),
+                Portable2DPlugin.ChangeCountOperationId, Portable2DPlugin.ChangeCellOperationId, Portable2DPlugin.ChangeFlagsOperationId, Portable2DPlugin.ChangeRowOperationId)),
         // Scene.Collect and the redraw runtime Scene.SetTile shares: the queue's enqueue and drain, and the edge lists
         // the camera fills and commits, which the camera's code reaches through the roots below.
         Migrated(

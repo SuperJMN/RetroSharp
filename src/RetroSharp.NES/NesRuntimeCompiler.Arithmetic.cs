@@ -6,19 +6,17 @@ namespace RetroSharp.NES;
 // sequences below implement those operations on A or little-endian pairs.
 internal sealed partial class NesRuntimeCompiler
 {
-    // Seven bytes reserved from the user locals the first time an operation needs them:
+    // Six bytes reserved from the user locals the first time an operation needs them:
     // the left operand (and quotient), the right operand (and shift count), the accumulator
-    // (product and remainder) and the loop counter. Operands are evaluated before a sequence
+    // (product and remainder). X counts the loop iterations. Operands are evaluated before a sequence
     // fills these bytes, so nested operations share them.
     private ushort? arithmeticArea;
 
-    private ushort ArithmeticLeft => arithmeticArea ??= ReservePinnedStorage(7, UserStorageRequest.Scratch(7));
+    private ushort ArithmeticLeft => arithmeticArea ??= ReservePinnedStorage(6, UserStorageRequest.Scratch(6));
 
     private ushort ArithmeticRight => checked((ushort)(ArithmeticLeft + 2));
 
     private ushort ArithmeticAccumulator => checked((ushort)(ArithmeticLeft + 4));
-
-    private ushort ArithmeticCounter => checked((ushort)(ArithmeticLeft + 6));
 
     /// <summary>The runtime multiply, divide and shift loops emitted so far, by the function that holds each.</summary>
     internal IReadOnlyList<RuntimeArithmeticSequence> ArithmeticSequences => arithmeticRecorder.Sequences;
@@ -70,8 +68,7 @@ internal sealed partial class NesRuntimeCompiler
         var loop = builder.CreateLabel("divide_loop");
         var subtract = builder.CreateLabel("divide_subtract");
         var skip = builder.CreateLabel("divide_skip");
-        builder.LoadAImmediate(8);
-        builder.StoreA(ArithmeticCounter);
+        builder.LoadXImmediate(8);
         builder.LoadAImmediate(0);
         builder.Label(loop);
         builder.ShiftLeft(ArithmeticLeft);
@@ -83,7 +80,7 @@ internal sealed partial class NesRuntimeCompiler
         builder.Subtract(ArithmeticRight); // carry is set on both paths here
         builder.Increment(ArithmeticLeft);
         builder.Label(skip);
-        builder.Decrement(ArithmeticCounter);
+        builder.DecrementX();
         builder.BranchRelative(0xD0, loop); // BNE
     }
 
@@ -329,8 +326,7 @@ internal sealed partial class NesRuntimeCompiler
         var subtract = builder.CreateLabel("divide_subtract");
         var skip = builder.CreateLabel("divide_skip");
         EmitStoreWordImmediate(ArithmeticAccumulator, 0);
-        builder.LoadAImmediate(16);
-        builder.StoreA(ArithmeticCounter);
+        builder.LoadXImmediate(16);
         builder.Label(loop);
         EmitShiftWordOnce(ArithmeticLeft, left: true, arithmetic: false);
         builder.RotateLeft(ArithmeticAccumulator);
@@ -351,7 +347,7 @@ internal sealed partial class NesRuntimeCompiler
         builder.StoreA(HighAddress(ArithmeticAccumulator));
         builder.Increment(ArithmeticLeft);
         builder.Label(skip);
-        builder.Decrement(ArithmeticCounter);
+        builder.DecrementX();
         builder.BranchRelative(0xD0, loop); // BNE
     }
 

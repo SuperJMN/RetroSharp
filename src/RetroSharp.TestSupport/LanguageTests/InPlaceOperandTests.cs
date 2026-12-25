@@ -14,13 +14,13 @@ public abstract class InPlaceOperandTests
         "i16 x = px + py; Camera.SetPosition(x, 0);")]
     [InlineData(
         "Camera.SetPosition((u8)(px + py), py * 2);",
-        "i16 x = px + py; i16 y = py * 2; Camera.SetPosition((u8)x, y);", 14)]
+        "i16 x = px + py; i16 y = py * 2; Camera.SetPosition((u8)x, y);")]
     [InlineData(
         "if (Scene.AabbTiles(px * 2, py - 1, 8, 8, 1)) { hits = hits + 1; }",
         "i16 x = px * 2; if (Scene.AabbTiles(x, py - 1, 8, 8, 1)) { hits = hits + 1; }")]
     [InlineData(
         "hits = Scene.AabbHitTop(px + 1, py * 2, 8, 8, 1);",
-        "i16 y = py * 2; hits = Scene.AabbHitTop(px + 1, y, 8, 8, 1);", 3)]
+        "i16 y = py * 2; hits = Scene.AabbHitTop(px + 1, y, 8, 8, 1);")]
     [InlineData(
         "if (Camera.AabbOverlaps(px + py, py + 8, 8, 8, 1)) { hits = hits + 1; }",
         "i16 x = px + py; if (Camera.AabbOverlaps(x, py + 8, 8, 8, 1)) { hits = hits + 1; }")]
@@ -30,8 +30,8 @@ public abstract class InPlaceOperandTests
     [InlineData(
         "if (Blocked(px + py, py + 2)) { hits = hits + 1; }",
         "i16 x = px + py; i16 y = py + 2; if (Blocked(x, y)) { hits = hits + 1; }")]
-    public void An_expression_operand_matches_the_result_of_its_handwritten_local(string expression, string handwritten, int gameBoyExtraBytes = 0) =>
-        CheckOperands(expression, handwritten, Target.Id == "gb" ? gameBoyExtraBytes : Target.Id == "nes" ? 27 : 0);
+    public void An_expression_operand_matches_the_result_of_its_handwritten_local(string expression, string handwritten) =>
+        CheckOperands(expression, handwritten);
 
     protected void CheckOperands(string expression, string handwritten, int extraBytes = 0)
     {

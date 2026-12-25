@@ -493,10 +493,10 @@ public static partial class Portable2DAnalysis
         SdkTileChangeOperation? operation = kind switch
         {
             SdkTileChangeOperationKind.WorldCollect => ReadCollectWorldTiles(resolved),
-            SdkTileChangeOperationKind.ChangeCount => new SdkReadChangeListCall(SdkAabbQuery.DefaultWorldId, null, false),
-            SdkTileChangeOperationKind.ChangeCell or SdkTileChangeOperationKind.ChangeFlags =>
+            SdkTileChangeOperationKind.ChangeCount => new SdkReadChangeListCall(SdkAabbQuery.DefaultWorldId, null, kind),
+            SdkTileChangeOperationKind.ChangeCell or SdkTileChangeOperationKind.ChangeFlags or SdkTileChangeOperationKind.ChangeRow =>
                 new SdkReadChangeListCall(SdkAabbQuery.DefaultWorldId, ReadByteExpression(resolved.RuntimeOperands.Single().Expression, "tile change index"),
-                    kind == SdkTileChangeOperationKind.ChangeCell),
+                    kind),
             SdkTileChangeOperationKind.WorldSetTile => ReadSetWorldTile(resolved),
             SdkTileChangeOperationKind.WorldTileChange => ReadWorldTileChange(resolved),
             _ => null,

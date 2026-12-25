@@ -160,7 +160,7 @@ public sealed class NesAbsoluteUserAddressingTests
 
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
             source,
-            userLocalsOverride: new RuntimeRamRange("test small zero-page locals", 0x0000, 0x0018));
+            userLocalsOverride: new RuntimeRamRange("test small zero-page locals", 0x0000, 0x0010));
 
         var varsByName = build.Report.UserVariables.ToDictionary(v => v.Name, StringComparer.Ordinal);
         string[] mustBeAbsolute =

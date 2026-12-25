@@ -43,7 +43,7 @@ public sealed partial class ChangedCellQueryCostTests
 
         var name = $"geometry_{width}_{height}_{last}";
         var build = GeometryBuild(target, name, width, height, GeometrySource(left, top, last, boxes));
-        var script = InputScript.Parse("""{ "warmupSteps": 90, "measuredSteps": 30, "hold": [] }""", name);
+        var script = InputScript.Parse("""{ "warmupSteps": 90, "measuredSteps": 42, "hold": [] }""", name);
         // A streaming column can leave the NES redraw queue full and SetTile must then refuse
         // the change. Let the camera settle and check it before the first write and at every insertion.
         List<(int Camera, int Writes, int Count)> setup = [];
@@ -66,7 +66,8 @@ public sealed partial class ChangedCellQueryCostTests
 
             Assert.Equal(answers.Count + 1, number);
             var (x, y) = boxes[(number - 1) % boxes.Length];
-            var marked = number <= boxes.Length;
+            var pass = (number - 1) / boxes.Length;
+            var marked = pass != 1;
             var expected = marked && x < right && x + 8 > left && y < bottom && y + 8 > top;
             var aabb = read("aabb");
             var touches = read("touches");
@@ -74,13 +75,13 @@ public sealed partial class ChangedCellQueryCostTests
             answers.Add(new { x, y, marked, expected, count, writes, camera, aabb, touches, wrapped });
             Assert.Equal(last ? -8 : MapWidth - 8, (int)camera);
             Assert.Equal(25, count);
-            Assert.Equal(marked ? 25 : 26, writes);
+            Assert.Equal(25 + pass, writes);
             Assert.Equal(expected ? 1 : 0, aabb);
             Assert.Equal(expected ? 1 : 0, touches);
             Assert.Equal(marked ? 1 : 0, wrapped);
         });
         Assert.Equal(Enumerable.Range(0, 26).Select(n => (last ? -8 : MapWidth - 8, n, n)), setup);
-        Assert.Equal(boxes.Length * 2, answers.Count);
+        Assert.Equal(boxes.Length * 3, answers.Count);
         Assert.Equal(0, report.Safety.Resets);
         Assert.Equal(0, report.Safety.UnsafeVideoWrites);
         Save($"{name}_{target}", new { target, width, height, left, top, setup = setup.Select(s => new { s.Camera, s.Writes, s.Count }), answers });
@@ -113,7 +114,8 @@ public sealed partial class ChangedCellQueryCostTests
                 if (frame >= 64 && frame < 88 && Scene.SetTile(((i16)frame - 64) * 16, 64, "filler")) { writes += 1; }
                 if (frame == 88 && Scene.SetTile({{left}}, {{top}}, "gem")) { writes += 1; }
                 if (frame == {{90 + boxes.Length}} && Scene.SetTile({{left}}, {{top}}, "empty")) { writes += 1; }
-                if (frame >= 90 && number < {{boxes.Length * 2}})
+                if (frame == {{90 + boxes.Length * 2}} && Scene.SetTile({{left}}, {{top}}, "gem")) { writes += 1; }
+                if (frame >= 90 && number < {{boxes.Length * 3}})
                 {
                     u8 index = number % {{boxes.Length}};
                     i16 x = 0;

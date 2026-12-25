@@ -296,7 +296,7 @@ public static partial class Portable2DAnalysis
                 return tileChangeKind switch
                 {
                     SdkTileChangeOperationKind.WorldCollect or SdkTileChangeOperationKind.WorldTileChange => [InPlaceWithOffset, InPlaceWithOffset],
-                    SdkTileChangeOperationKind.ChangeCell or SdkTileChangeOperationKind.ChangeFlags => [InPlace],
+                    SdkTileChangeOperationKind.ChangeCell or SdkTileChangeOperationKind.ChangeFlags or SdkTileChangeOperationKind.ChangeRow => [InPlace],
                     SdkTileChangeOperationKind.WorldSetTile => [InPlaceWithOffset, InPlaceWithOffset, InPlace],
                     _ => [],
                 };

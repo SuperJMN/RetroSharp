@@ -159,7 +159,7 @@ public sealed class SdkRuntimeTilemapSets
         SdkHud? hud = null)
     {
         hud ??= SdkHud.None;
-        var finder = new Finder(functions, resources);
+        var finder = new Finder(functions, resources, new RelevantCalls(functions, resources));
         finder.Visit(main);
 
         var late = Late(finder.Writes, hud);
@@ -385,9 +385,45 @@ public sealed class SdkRuntimeTilemapSets
     // A write of constants in setup position: the copy of its call and the cell it writes.
     private readonly record struct SetupWrite(Sdk2DCallSite Site, int X, int Y);
 
+    // Expansion is only needed for helpers that can reach a setup
+    // declaration, a print or a run-time operation on the tilemap.
+    // Inspect defaults too. VisitFunctionCall still visits the actual
+    // arguments at each site before consulting this summary.
+    private sealed class RelevantCalls(ProgramFunctions functions, SdkResourceDeclarationRegistry resources) : SyntaxWalker
+    {
+        private readonly Dictionary<string, bool> reaches = [];
+        private bool found;
+
+        internal bool In(FunctionSyntax function)
+        {
+            if (reaches.TryGetValue(function.Name, out var known)) return known;
+            reaches.Add(function.Name, true);
+            var caller = found;
+            found = false;
+            Visit(function);
+            var result = found;
+            found = caller;
+            return reaches[function.Name] = result;
+        }
+
+        protected override void VisitFunctionCall(FunctionCall node)
+        {
+            if (found) return;
+            if (!functions.TryGetValue(node.Name, out var callee) ||
+                SdkResourceDeclarationResolver.TryResolve(callee, out _, resources) ||
+                SdkScenePageOperation.IsDeclaredBy(callee) || Finder.QueueOperation(callee) is not null ||
+                !callee.IsExtern && In(callee))
+            {
+                found = true;
+                return;
+            }
+            base.VisitFunctionCall(node);
+        }
+    }
+
     private sealed class Finder(
         ProgramFunctions functions,
-        SdkResourceDeclarationRegistry resources) : SyntaxWalker
+        SdkResourceDeclarationRegistry resources, RelevantCalls relevant) : SyntaxWalker
     {
         // The cells the run-time writes before the node being visited may set, in the order the static setup walks;
         // null is an x or a y that is not a constant. Only the writes that run at run time whatever the verdict: a
@@ -495,7 +531,7 @@ public sealed class SdkRuntimeTilemapSets
         // the function's body holds them; what it writes is left out.
         private void Unrun(BlockSyntax arm)
         {
-            var unrun = new Finder(functions, resources)
+            var unrun = new Finder(functions, resources, relevant)
             {
                 text = text,
                 nested = nested,
@@ -666,7 +702,7 @@ public sealed class SdkRuntimeTilemapSets
                         OutOfSetup.Add(new SetupCallOutOfSetup(node, holder, statementOrdinal, leftAt, leftIn, entered));
                     }
                 }
-                else if (!function.IsExtern)
+                else if (!function.IsExtern && relevant.In(function))
                 {
                     WalkHelper(function, node, isStatement);
                 }
@@ -678,7 +714,7 @@ public sealed class SdkRuntimeTilemapSets
         // The operation of the queue of cell writes that function declares, when it is an extern of the intrinsic every
         // target lowers as a cell write or as a read of the queue's room: its declared id names that operation among the
         // intrinsics every target's catalog holds. Null for any other function.
-        private static TargetIntrinsicOperation? QueueOperation(FunctionSyntax function) =>
+        internal static TargetIntrinsicOperation? QueueOperation(FunctionSyntax function) =>
             function.IsExtern && TargetAttributeReader.StringArgument(function, "intrinsic") is { } id
                 ? TargetIntrinsicCatalog.PortableIntrinsics
                     .Where(intrinsic => intrinsic.IntrinsicId == id)

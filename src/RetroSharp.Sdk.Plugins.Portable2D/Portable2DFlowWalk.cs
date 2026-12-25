@@ -71,10 +71,19 @@ internal abstract class Portable2DFlowWalk<TState> where TState : struct
 
     protected HashSet<TState> Run(SdkPluginFlow flow, HashSet<TState> input, SdkPluginRun entry)
     {
-        var stopped = input.Where(state => ExitOf(state) != Portable2DFlowExit.None).ToHashSet();
-        var live = input.Where(state => ExitOf(state) == Portable2DFlowExit.None).ToHashSet();
-        if (!flow.IsReachable) live = OnUnreachable(live);
-        if (live.Count == 0) return stopped;
+        // A walk owns its input. Only fork a set where control actually
+        // splits, and leave the common all-live path allocation-free.
+        HashSet<TState>? stopped = null;
+        foreach (var state in input)
+        {
+            if (ExitOf(state) != Portable2DFlowExit.None)
+            {
+                (stopped ??= []).Add(state);
+            }
+        }
+        if (stopped is not null) input.ExceptWith(stopped);
+        var live = flow.IsReachable ? input : OnUnreachable(input);
+        if (live.Count == 0) return stopped ?? live;
 
         HashSet<TState> output;
         switch (flow.Kind)
@@ -97,7 +106,7 @@ internal abstract class Portable2DFlowWalk<TState> where TState : struct
                 output.UnionWith(Run(flow.Children[2], no, entry));
                 break;
             case SdkPluginFlowKind.Choice:
-                output = flow.Children.SelectMany(child => Run(child, live, entry))
+                output = flow.Children.SelectMany(child => Run(child, new HashSet<TState>(live), entry))
                     .Select(state => ExitOf(state) == Portable2DFlowExit.Break ? WithExit(state, Portable2DFlowExit.None) : state).ToHashSet();
                 break;
             case SdkPluginFlowKind.Loop:
@@ -138,7 +147,7 @@ internal abstract class Portable2DFlowWalk<TState> where TState : struct
                 break;
         }
 
-        output.UnionWith(stopped);
+        if (stopped is not null) output.UnionWith(stopped);
         return output;
     }
 
@@ -168,12 +177,12 @@ internal abstract class Portable2DFlowWalk<TState> where TState : struct
             case SdkPluginFlowKind.Call when Guard(flow, input, entry) is { } split:
                 return split;
             case SdkPluginFlowKind.Constant when FoldConstants && flow.Constant is bool taken:
-                return taken ? (new HashSet<TState>(input), []) : ([], new HashSet<TState>(input));
+                return taken ? (input, []) : ([], input);
             case SdkPluginFlowKind.Constant:
-                return (new HashSet<TState>(input), new HashSet<TState>(input));
+                return (input, new HashSet<TState>(input));
             default:
                 var evaluated = Run(flow, input, entry);
-                return (new HashSet<TState>(evaluated), new HashSet<TState>(evaluated));
+                return (evaluated, new HashSet<TState>(evaluated));
         }
     }
 }

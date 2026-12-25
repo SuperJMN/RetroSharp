@@ -28,6 +28,9 @@ pure extern u8 portable2d_world_tile_change(i16 x, i16 y);
 // Read indices 0 to count - 1. Both indexed reads return zero outside that range.
 [intrinsic("RetroSharp.Portable2D.ChangeCount")]
 pure extern u8 portable2d_change_count();
+// Index of the first list entry on or after an authored row, or count.
+[intrinsic("RetroSharp.Portable2D.ChangeRow")]
+pure extern u8 portable2d_change_row(u8 row);
 // Packed authored coordinates of a change, or zero past the end.
 [intrinsic("RetroSharp.Portable2D.ChangeCell")]
 pure extern i16 portable2d_change_cell(u8 index);
@@ -242,7 +245,7 @@ class TileTouch
                 if (rowsKnown == 0 || setsKnown != sets)
                 {
                     i16 answer = 0;
-                    if (__rs_scene_UsesChanges() && ChangedBox.MayHitBox(left, nextY, (i16)columns << 3, (i16)rowsLeft << 3))
+                    if (__rs_scene_UsesChanges() && ChangedBox.MayHitBox(left, nextY, (i16)columns << 3, 64))
                     {
                         answer = ChangedBox.Rows(left, nextY, columns, rowsLeft);
                     }
@@ -507,6 +510,7 @@ class Scene
     // covered (Scene.Cover), it takes nothing.
     static u8 Collect(i16 x, i16 y, i16 width, i16 height, i16 kind)
     {
+        if (__rs_scene_UsesChanges()) { ChangedBox.Invalidate(); }
         return __rs_scene_Take(x, y, width, height, kind);
     }
 

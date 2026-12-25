@@ -282,11 +282,17 @@ internal sealed partial class FunctionLowering
         // The first test stays outside the loop so its initial values are known.
         var constant = test is null ? true : LanguageFrontend.ConstantCondition(test);
         var step = constant != true || increment is not null ? new BlockLabel("loop_step") : head;
+        bool shared = false;
         if (!testAtEnd && constant != true)
         {
+            var guard = code.Count;
             Condition(test!, false, end);
+            // Do not duplicate a complete decision tree at both ends.
+            // A shared test also keeps a single entry for invariant offsets.
+            shared = constant is null && code.Skip(guard).OfType<Instruction.Branch>().Skip(1).Any();
+            if (shared) code.Insert(guard, new Instruction.Start(head));
         }
-        Place(head);
+        if (!shared) Place(head);
 
         loops.Push((step, end));
         Block(body, loop: forLoop);
@@ -300,11 +306,11 @@ internal sealed partial class FunctionLowering
         {
             Execute(increment);
         }
-        if (constant is null)
+        if (constant is null && !shared)
         {
             Condition(test!, true, head);
         }
-        else if (constant.Value)
+        else if (shared || constant == true)
         {
             code.Add(new Instruction.Jump(head));
         }

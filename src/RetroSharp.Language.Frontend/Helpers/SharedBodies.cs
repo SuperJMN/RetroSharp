@@ -17,7 +17,7 @@ namespace RetroSharp.Language.Frontend;
 /// </summary>
 public sealed record SharedBodyChoice(string Function, IReadOnlyList<string>? Storage, bool Shared, int Copies, int Bytes, int SavedBytes, int CyclesAFrame, string? Reason)
 {
-    /// <summary>A size retry accepts one byte saved per extra cycle.</summary>
+    /// <summary>A size retry accepts one byte saved per two extra cycles.</summary>
     public long CompactSaving() => CompactCandidate ? SavedBytes : 0;
 
     internal bool CompactCandidate { get; init; }
@@ -453,7 +453,7 @@ internal static class SharedBodies
         IReadOnlyDictionary<string, string> expanded,
         int callCycles,
         SharedBodyRoom room,
-        Func<FunctionSyntax, int>? externBytes = null)
+        Func<FunctionSyntax, int>? externBytes = null, int minimumSaving = 0)
     {
         var entry = functions.Values.Single(LanguageFrontend.IsEntry);
         var program = new Program(functions, FixedRoots(entry), externBytes ?? (_ => 0));
@@ -487,7 +487,7 @@ internal static class SharedBodies
                 if ((function.Type == "void" || body.Bound.Result is not null) && body.Copies >= 2)
                 {
                     var copyCosts = body.Calls.Select(copy => program.MeasureCopy(body.Bound, copy.Call)).ToList();
-                    var choice = Choose(body, copyCosts, expanded, callCycles, room);
+                    var choice = Choose(body, copyCosts, expanded, callCycles, room, minimumSaving);
                     choices.Add(choice);
                     isShared = choice.Shared;
                 }
@@ -535,7 +535,7 @@ internal static class SharedBodies
         IReadOnlyList<Cost> copyCosts,
         IReadOnlyDictionary<string, string> expanded,
         int callCycles,
-        SharedBodyRoom room)
+        SharedBodyRoom room, int minimumSaving)
     {
         var function = body.Function;
         var parameterBytes = body.Bound.Slots.Sum(slot => ConstantFolder.ScalarSizes.GetValueOrDefault(slot.Type, 1));
@@ -557,8 +557,8 @@ internal static class SharedBodies
         bool compactCandidate = false;
         if (reason is null && saved < BytesACycle * cycles)
         {
-            compactCandidate = saved >= cycles;
-            if (room != SharedBodyRoom.Compact || !compactCandidate)
+            compactCandidate = saved * 2 >= cycles;
+            if (room != SharedBodyRoom.Compact || !compactCandidate || saved < minimumSaving)
             {
                 reason = SharedBodyChoice.CallsCostMore;
             }

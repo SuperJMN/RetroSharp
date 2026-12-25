@@ -275,9 +275,9 @@ public sealed class NesScenePauseSampleTests
     [Theory]
     [InlineData(22, 3, 55)]
     [InlineData(25, 7, 57)]
-    [InlineData(27, 8, 47)]
-    [InlineData(29, 9, 46)]
-    [InlineData(33, 13, 45)]
+    [InlineData(27, 8, 57)]
+    [InlineData(29, 9, 57)]
+    [InlineData(33, 13, 57)]
     public void Emberwicks_hero_keeps_his_steps_walking_into_the_cut_field(int column, int row, int least)
     {
         var game = Game.Start(NesSampleProjectBuilds.Build("validation/fixtures/emberwick-v1/emberwick.retrosharp.json"));

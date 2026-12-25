@@ -62,7 +62,7 @@ addresses, saved registers, bank veneers, linked runtime routines, and
 enabled NMI/IRQ handlers); a build whose bound exceeds 64 bytes fails naming
 the deepest call chain, and `--capacity-report` reports `locals`,
 `userStorage`, and `stack`. The first multiply, divide, remainder or shift
-that needs an arithmetic work area reserves seven bytes of user zero page.
+that needs an arithmetic work area reserves six bytes of user zero page.
 Subsequent operations reuse them. See the [language specification](RetroSharp.Language.md)
 for the costs.
 

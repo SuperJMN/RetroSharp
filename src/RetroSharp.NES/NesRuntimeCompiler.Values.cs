@@ -34,7 +34,8 @@ internal sealed partial class NesRuntimeCompiler
         var indexed = new Dictionary<ScalarValue, ushort>();
         var locations = new Dictionary<ScalarValue, ScalarLocation>();
         var costs = new ValueCosts(code);
-        var homes = AllocateValues(code, costs, locations, indexed);
+        var tables = new Dictionary<ScalarValue, string>();
+        var homes = AllocateValues(code, costs, locations, indexed, tables);
         var labels = code.OfType<Instruction.Start>().ToDictionary(start => start.Label, start => builder.CreateLabel(start.Label.Name));
         var held = HeldIndices(code);
         var offsets = AddressValues.Allocate(code, costs, 3, 2,
@@ -91,14 +92,26 @@ internal sealed partial class NesRuntimeCompiler
                         EmitPrimitive(primitive);
                         break;
                     case Instruction.TableRead lookup:
-                        Load(lookup.Index);
-                        builder.TransferAToX();
-                        builder.LdaAbsoluteX(lookup.Table);
-                        Save(lookup.Value, false);
+                        if (lookup.Index.Constant is null && RawSlot(lookup.Index) != Accumulator)
+                        {
+                            builder.LoadXUnlessHeld(Slot(lookup.Index, false));
+                        }
+                        else
+                        {
+                            Load(lookup.Index);
+                            builder.TransferAToX();
+                        }
+                        if (!tables.ContainsKey(lookup.Value))
+                        {
+                            builder.LdaAbsoluteX(lookup.Table);
+                            Save(lookup.Value, false);
+                        }
+
                         break;
                     case Instruction.Supply edge:
                         // Only the branch to the join can follow this edge. Move its
                         // value directly to the home chosen for the continuation.
+                        if (locations.TryGetValue(edge.Input, out var input) && locations.GetValueOrDefault(edge.Joined) == input) break;
                         Load(edge.Input, false);
                         Save(edge.Joined, false);
                         if (edge.Joined.Word)
@@ -147,12 +160,23 @@ internal sealed partial class NesRuntimeCompiler
                         RequireMutableAssignmentTarget(store.Target);
                         Element(store.Destination, address =>
                         {
-                            Load(store.Value);
-                            builder.StoreAIndexedX(address);
-                            if (store.Value.Word)
+                            if (store.Update == "+") builder.ClearCarry();
+                            if (store.Update == "-") builder.SetCarry();
+                            StoreLane(address, false);
+                            if (store.Value.Word) StoreLane(HighAddress(address), true);
+
+                            void StoreLane(ushort destination, bool high)
                             {
-                                Load(store.Value, true);
-                                builder.StoreAIndexedX(HighAddress(address));
+                                if (store.Update is { } op)
+                                {
+                                    builder.LoadAIndexedX(destination);
+                                    Apply(op, store.Value, high);
+                                }
+                                else
+                                {
+                                    Load(store.Value, high);
+                                }
+                                builder.StoreAIndexedX(destination);
                             }
                         });
                         break;
@@ -174,16 +198,30 @@ internal sealed partial class NesRuntimeCompiler
                         {
                             RequireMutableAssignmentTarget(target);
                         }
-                        if (index > 0 && code[index - 1].Result == write.Value &&
-                            code[index - 1] is not Instruction.Read && locations.ContainsKey(write.Value))
+                        int producer = index - 1;
+                        while (producer >= 0 && code[producer] is Instruction.Leave or Instruction.ValidateNarrowing) --producer;
+                        if (producer >= 0 && code[producer] is not Instruction.Read && code[producer].Result == write.Value &&
+                            locations.GetValueOrDefault(write.Value) == write.Destination)
                         {
                             break;
                         }
-                        Load(write.Value);
+                        // A direct store preserves A. Repeated constants, especially
+                        // clears of consecutive fields, need one load per run.
+                        int prior = index - 1;
+                        while (prior >= 0 && code[prior] is Instruction.ValidateNarrowing) --prior;
+                        if (write.Value.Constant is not int value || prior < 0 ||
+                            code[prior] is not Instruction.Write { Value: { Constant: int previous } before } ||
+                            Part(previous, before.Word) != Part(value, false))
+                        {
+                            Load(write.Value);
+                        }
                         builder.StoreA(EmitAddress(storage.Address(write.Destination)));
                         if (write.Value.Word)
                         {
-                            Load(write.Value, true);
+                            if (write.Value.Constant is not int number || Part(number, false) != Part(number, true))
+                            {
+                                Load(write.Value, true);
+                            }
                             builder.StoreA(EmitAddress(storage.Address(write.Destination) + 1));
                         }
                         break;
@@ -516,6 +554,11 @@ internal sealed partial class NesRuntimeCompiler
                 {
                     builder.XorImmediate(128);
                 }
+                if (tables.TryGetValue(right, out var table))
+                {
+                    builder.CompareAbsoluteX(table);
+                    return;
+                }
                 if (right.Constant is { } n)
                 {
                     if (test != Relation.Equal || Part(n, high) != 0 || left.Constant is null && RawSlot(left) == Accumulator)
@@ -569,27 +612,32 @@ internal sealed partial class NesRuntimeCompiler
                 return;
             }
             Load(binary.Left, high);
-            if ((high && ZeroHigh(binary.Right) ? 0 : binary.Right.Constant) is { } number)
+            Apply(binary.Operator, binary.Right, high);
+            Save(binary.To, high);
+        }
+
+        void Apply(string op, ScalarValue right, bool high)
+        {
+            if ((high && ZeroHigh(right) ? 0 : right.Constant) is { } number)
             {
                 var part = Part(number, high);
-                switch (binary.Operator)
+                switch (op)
                 {
                     case "+": builder.AddImmediate(part); break;
                     case "-": builder.SubtractImmediate(part); break;
-                    default: EmitBitwiseImmediate(binary.Operator, part); break;
+                    default: EmitBitwiseImmediate(op, part); break;
                 }
             }
             else
             {
-                var operand = Slot(binary.Right, high);
-                switch (binary.Operator)
+                var operand = Slot(right, high);
+                switch (op)
                 {
                     case "+": builder.Add(operand); break;
                     case "-": builder.Subtract(operand); break;
-                    default: EmitBitwise(binary.Operator, operand); break;
+                    default: EmitBitwise(op, operand); break;
                 }
             }
-            Save(binary.To, high);
         }
     }
 
@@ -633,7 +681,8 @@ internal sealed partial class NesRuntimeCompiler
     }
 
     private Dictionary<ScalarValue, int> AllocateValues(IReadOnlyList<Instruction> code, ValueCosts costs,
-        Dictionary<ScalarValue, ScalarLocation> locations, Dictionary<ScalarValue, ushort> indexed)
+        Dictionary<ScalarValue, ScalarLocation> locations, Dictionary<ScalarValue, ushort> indexed,
+        Dictionary<ScalarValue, string> tables)
     {
         ++unitNumber;
         var lastUse = new Dictionary<ScalarValue, int>();
@@ -647,11 +696,38 @@ internal sealed partial class NesRuntimeCompiler
             }
         }
 
+        bool PlainParts(int first, int end)
+        {
+            for (int j = first; j < end; ++j)
+            {
+                if (code[j] is not (Instruction.Enter or Instruction.Leave or Instruction.OpenScope or
+                    Instruction.Read or Instruction.ValidateNarrowing or Instruction.Primitive { References.Count: 0, Value: null }))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        var outputs = new Dictionary<ScalarValue, ScalarLocation>();
+        for (int i = 0; i < code.Count; ++i)
+        {
+            if (code[i] is not Instruction.Join join || !lastUse.TryGetValue(join.Value, out int end) ||
+                firstUse[join.Value] != end || code[end] is not Instruction.Write { Destination.Independent: true } store) continue;
+            int next = i + 1;
+            while (next < end && code[next] is Instruction.Leave or Instruction.ValidateNarrowing) ++next;
+            if (next == end) outputs[join.Value] = store.Destination;
+        }
+
         // An adjacent store can be the result's home. A single delayed read
         // can use the variable itself, but never across a write or effect.
         // Keep short-lived bytes in A. The rest share fixed slots by last use.
         var homes = new Dictionary<ScalarValue, int>();
         var spills = new ValueCosts.Slots(costs);
+        // The NMI leaves these three main-thread scratch bytes alone.
+        // Plain ALU operations only borrow IndexScratch and ExpressionScratch.
+        // Stop at any other operation, including control transfers and SDK calls.
+        int lastByte = -1, lastPair = -1, lastHalf = -1;
         var assigned = new HashSet<ScalarValue>();
         for (var i = 0; i < code.Count; ++i)
         {
@@ -665,13 +741,45 @@ internal sealed partial class NesRuntimeCompiler
                 continue;
             }
             var until = lastUse.GetValueOrDefault(result, i);
-            if (until == i + 1 && code[until] is Instruction.Write destination &&
-                code[i] is Instruction.Binary or Instruction.Convert or Instruction.Predicate or Instruction.LoadElement or Instruction.Primitive)
+            if (outputs.TryGetValue(result, out var output))
+            {
+                locations.Add(result, output);
+                continue;
+            }
+            if (until == i + 1 && code[until] is Instruction.Supply supply &&
+                outputs.TryGetValue(supply.Joined, out var destinationSlot) && code[i] is Instruction.Binary or Instruction.Convert)
+            {
+                locations.Add(result, destinationSlot);
+                continue;
+            }
+            // The join emits nothing and an edge only jumps to the join.
+            // Carry the selected byte through both arms in A.
+            if (code[i] is Instruction.Supply && !result.Word && until > i && firstUse[result] == until &&
+                code[until - 1] is Instruction.Join join && join.Value == result &&
+                code[until] is Instruction.Write or Instruction.Convert or Instruction.Supply)
+            {
+                homes.Add(result, Accumulator);
+                continue;
+            }
+            // CMP table,X consumes a ROM byte directly. Both operands must
+            // use the ordinary unsigned comparison, with no pending bias.
+            if (code[i] is Instruction.TableRead table && until == i + 1 &&
+                code[until] is Instruction.Branch check && check.Right == result && check.Left != result &&
+                !check.Left.Word && !check.Left.Signed && !result.Word && !result.Signed)
+            {
+                tables.Add(result, table.Table);
+                continue;
+            }
+            int after = i + 1;
+            while (after < until && code[after] is Instruction.Leave or Instruction.ValidateNarrowing) ++after;
+            if (until == after && code[until] is Instruction.Write destination &&
+                (code[i] is Instruction.Binary or Instruction.Convert or Instruction.Predicate or Instruction.LoadElement or Instruction.Primitive ||
+                 code[i] is Instruction.Arithmetic && destination.Destination.Independent))
             {
                 locations.Add(result, destination.Destination);
                 continue;
             }
-            if (code[i] is Instruction.LoadElement { Source.First.ArrayLayout: not null } &&
+            if (code[i] is Instruction.LoadElement { Source.Offset.Wide: false } &&
                 until > i && firstUse[result] == until &&
                 (until == i + 1 || until == i + 2 && code[i + 1] is Instruction.Read) &&
                 code[until] switch
@@ -687,13 +795,26 @@ internal sealed partial class NesRuntimeCompiler
             // The high lane of a zero-extended byte is an immediate zero. Keep
             // the low lane at its original address through this one operation.
             if (code[i] is Instruction.Convert { Value: { Signed: false, Word: false } input, To.Word: true } &&
-                until == i + 1 && code[until] is Instruction.Binary &&
+                until == i + 1 && (code[until] is Instruction.Binary or Instruction.StoreElement { Update: not null } ||
+                    code[until] is Instruction.Arithmetic arithmetic && arithmetic.Right == result) &&
                 i > 0 && code[i - 1] is Instruction.Read previous && previous.Value == input &&
                 locations.TryGetValue(input, out var source))
             {
                 locations.Add(result, source);
                 continue;
             }
+            // The opening argument of a text group is retained through
+            // the last part. A fixed outer local remains allocated. Reuse
+            // it only for groups made entirely of by-value primitive calls.
+            if (code[i] is Instruction.Read { Source.Address: { } address } retained &&
+                until > i && code[until] is Instruction.EndText &&
+                address >= UserLocalsRange.Start && address + (result.Word ? 2 : 1) <= UserLocalsRange.Start + UserLocalsRange.Length &&
+                PlainParts(i + 1, until))
+            {
+                locations.Add(result, retained.Source);
+                continue;
+            }
+
             if (code[i] is Instruction.Read read && until > i && firstUse[result] == until &&
                 code[until] is not Instruction.EndText &&
                 costs.Stable(i, until))
@@ -701,22 +822,54 @@ internal sealed partial class NesRuntimeCompiler
                 locations.Add(result, read.Source);
                 continue;
             }
+            // Entering or leaving an inlined expression emits no code.
+            // A can carry a byte straight through those lexical markers.
+            var consumer = i + 1;
+            while (consumer < until && code[consumer] is Instruction.Enter or Instruction.Leave or Instruction.ValidateNarrowing)
+            {
+                ++consumer;
+            }
             if (!result.Word && until > i && firstUse[result] == until &&
-                (until == i + 1 || until == i + 2 && code[i + 1] is Instruction.Read next &&
+                (until == consumer || until == consumer + 1 && code[consumer] is Instruction.Read next &&
                  code[until] is Instruction.Binary pair && pair.Right == next.Value && lastUse[next.Value] == until) &&
                 code[until] switch
             {
                 Instruction.Write or Instruction.Convert or Instruction.TableRead or Instruction.Supply or Instruction.LoadElement => true,
                 Instruction.Binary binary => binary.Left == result && binary.Right != result,
                 Instruction.Predicate test => test.Left == result && test.Right != result,
-                Instruction.Branch branch => branch.Left == result && branch.Right.Constant.HasValue,
+                Instruction.Branch branch => branch.Left == result &&
+                    (branch.Right.Constant.HasValue || !branch.Left.Signed && !branch.Right.Signed && branch.Right != result),
                 _ => false,
             })
             {
                 homes.Add(result, Accumulator);
                 continue;
             }
-            spills.Add(result, i, until);
+            bool local = until > i;
+            for (int j = i; local && j <= until; ++j)
+            {
+                local = code[j] is Instruction.Read or Instruction.Write or Instruction.Convert or Instruction.Binary
+                    or Instruction.Arithmetic or Instruction.Predicate or Instruction.ValidateNarrowing;
+            }
+            if (local && result.Word && lastPair <= i && lastHalf < i)
+            {
+                homes.Add(result, NesRuntimeMemoryLayout.Runtime.TransferLow);
+                lastPair = until;
+            }
+            else if (local && !result.Word && lastByte <= i)
+            {
+                homes.Add(result, NesRuntimeMemoryLayout.Runtime.ByteScratch);
+                lastByte = until;
+            }
+            else if (local && !result.Word && lastPair < i && lastHalf <= i)
+            {
+                homes.Add(result, NesRuntimeMemoryLayout.Runtime.TransferLow);
+                lastHalf = until;
+            }
+            else
+            {
+                spills.Add(result, i, until);
+            }
         }
         spills.Assign((slot, word) =>
         {

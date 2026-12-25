@@ -8,7 +8,7 @@ using Xunit;
 
 public sealed class Portable2DAnimationClipBaselineTests
 {
-    private const long MaximumAnimationFrameCpuCycles = 355;
+    private const long MaximumAnimationFrameCpuCycles = 341;
 
     [Fact]
     public void Explicit_portable2d_animation_clip_maps_typed_frames_safely_on_nes()

@@ -204,18 +204,18 @@ public sealed class MasterSystemScenePauseSampleTests
     }
 
     // validation/fixtures/emberwick-v1 (#4127): with the whole field cut, the hero walking right beside and through its cut clumps
-    // targets 57 steps per 60 frames. Restore the measured exception in #213.
+    // targets 57 steps per 60 frames.
     [Theory]
-    [InlineData(false, 22, 3, 39)]
-    [InlineData(false, 25, 7, 37)]
-    [InlineData(false, 27, 8, 33)]
-    [InlineData(false, 29, 9, 36)]
-    [InlineData(false, 33, 13, 30)]
-    [InlineData(true, 22, 3, 53)]
-    [InlineData(true, 25, 7, 39)]
-    [InlineData(true, 27, 8, 37)]
-    [InlineData(true, 29, 9, 38)]
-    [InlineData(true, 33, 13, 45)]
+    [InlineData(false, 22, 3, 57)]
+    [InlineData(false, 25, 7, 57)]
+    [InlineData(false, 27, 8, 57)]
+    [InlineData(false, 29, 9, 57)]
+    [InlineData(false, 33, 13, 57)]
+    [InlineData(true, 22, 3, 57)]
+    [InlineData(true, 25, 7, 57)]
+    [InlineData(true, 27, 8, 57)]
+    [InlineData(true, 29, 9, 57)]
+    [InlineData(true, 33, 13, 57)]
     public void Emberwicks_hero_keeps_his_steps_walking_into_the_cut_field(bool gameGear, int column, int row, int minimum = 57)
     {
         var game = Game.Start(gameGear, "validation/fixtures/emberwick-v1", out _);

@@ -703,7 +703,7 @@ internal static class NesRomBuilder
                 payloadRuntime,
                 plan.PayloadPlacement,
                 program.StreamsColumnsAtRuntime ? runtimeCompiler.ScrollEmitter : null,
-                optimizeBankedRawAccess: plan.LinksBankedProgram,
+                optimizeBankedRawAccess: plan.PayloadPlacement is not null,
                 usesSeparateTables: plan.UsesSeparateTables,
                 hasStraddlingVisualPlanes: plan.HasStraddlingVisualPlanes,
                 emitsColumnAnimationTables: plan.EmitsColumnAnimationTables);

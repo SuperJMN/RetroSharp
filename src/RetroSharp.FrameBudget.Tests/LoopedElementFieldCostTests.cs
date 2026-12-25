@@ -20,9 +20,9 @@ public sealed class LoopedElementFieldCostTests(ITestOutputHelper output)
     private static readonly Dictionary<string, int> MaxExtraPerShot = new()
     {
         ["gb"] = 230,
-        ["nes"] = 502,
-        ["sms"] = 1969,
-        ["gg"] = 1969,
+        ["nes"] = 130,
+        ["sms"] = 250,
+        ["gg"] = 250,
     };
 
     private static readonly InputScript Idle = InputScript.Parse(

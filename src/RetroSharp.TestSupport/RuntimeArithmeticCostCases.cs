@@ -185,10 +185,10 @@ internal static class RuntimeArithmeticCostCases
         source.AppendLine("void Main()");
         source.AppendLine("{");
         source.AppendLine("    u8 mark = 0;");
-        source.AppendLine("    u8 pad = 0;");
+        source.AppendLine("    u8 pad = 255;");
         for (var statement = 0; statement < padding; statement++)
         {
-            source.AppendLine(CultureInfo.InvariantCulture, $"    pad = {statement & 0xFF};");
+            source.AppendLine(CultureInfo.InvariantCulture, $"    pad = {1 + statement % 2};");
         }
 
         foreach (var type in types)

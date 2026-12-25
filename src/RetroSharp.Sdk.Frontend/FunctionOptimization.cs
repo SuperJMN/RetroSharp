@@ -88,7 +88,7 @@ internal sealed class FunctionOptimization
                     case Instruction.Convert cast:
                         var source = Resolve(cast.Value);
                         if (!cast.To.Word && source.Word && uses.GetValueOrDefault(cast.Value) == 1 &&
-                            definitions.GetValueOrDefault(source) is Instruction.Binary { Operator: "+" or "-" or "&" or "|" or "^" } wide)
+                            result.LastOrDefault() is Instruction.Binary { Operator: "+" or "-" or "&" or "|" or "^" } wide && wide.To == source)
                         {
                             // The low lane of addition, subtraction and bitwise operations
                             // is independent of the high lane. Keep both operand effects.
@@ -197,7 +197,7 @@ internal sealed class FunctionOptimization
             }
             live.UnionWith(instruction.Inputs);
         }
-        return AddressValues.Number(result.Where((_, i) => !removed.Contains(i)).ToArray());
+        return AddressValues.SelectUpdates(AddressValues.Number(result.Where((_, i) => !removed.Contains(i)).ToArray()));
     }
 
     // A compiler temporary is private unless passed by reference. An

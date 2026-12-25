@@ -126,7 +126,11 @@ internal static class AddressValues
                 if (!known.TryGetValue(key, out var offset))
                 {
                     offset = limits.TryGetValue(source, out var bound)
-                        ? element.Offset with { MaximumIndex = bound.Maximum }
+                        ? element.Offset with
+                        {
+                            MaximumIndex = bound.Maximum,
+                            Wide = element.Offset.Wide && bound.Maximum * element.Offset.Stride > 255
+                        }
                         : element.Offset;
                     known.Add(key, offset);
                 }
@@ -134,6 +138,50 @@ internal static class AddressValues
             }
         }
         return code;
+    }
+
+    // Fuse single-use definitions before pricing live ranges. Only pure
+    // values and ordinary reads may separate the read from the write.
+    internal static IReadOnlyList<Instruction> SelectUpdates(IReadOnlyList<Instruction> code)
+    {
+        var uses = code.SelectMany(op => op.Inputs).CountBy(v => v).ToDictionary();
+        var definitions = new Dictionary<ScalarValue, int>();
+        var selected = new List<Instruction>(code.Count);
+        var removed = new HashSet<int>();
+        foreach (var op in code)
+        {
+            if (op is Instruction.StoreElement store && definitions.TryGetValue(store.Value, out int arithmetic) &&
+                selected[arithmetic] is Instruction.Binary binary && uses[store.Value] == 1 &&
+                (TryUpdate(binary.Left, binary.Right) || binary.Operator != "-" && TryUpdate(binary.Right, binary.Left)))
+            {
+                definitions.Clear();
+                continue;
+            }
+            if (op is Instruction.Read or Instruction.LoadElement or Instruction.Convert or Instruction.Binary)
+            {
+                definitions[op.Result!] = selected.Count;
+            }
+            else if (op is not Instruction.ValidateNarrowing)
+            {
+                definitions.Clear();
+            }
+            selected.Add(op);
+
+            bool TryUpdate(ScalarValue source, ScalarValue operand)
+            {
+                if (!definitions.TryGetValue(source, out int index) || uses[source] != 1 ||
+                    selected[index] is not Instruction.LoadElement load || load.Source.Address != store.Destination.Address ||
+                    operand.Word != store.Value.Word || source.Word != store.Value.Word)
+                {
+                    return false;
+                }
+                removed.Add(index);
+                removed.Add(arithmetic);
+                selected.Add(new Instruction.StoreElement(store.Destination, operand, store.Target, binary.Operator));
+                return true;
+            }
+        }
+        return selected.Where((_, i) => !removed.Contains(i)).ToArray();
     }
 
     // A selector may already have the effective address. Charge only

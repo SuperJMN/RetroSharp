@@ -175,13 +175,13 @@ public sealed class ScenePauseSampleTests
     }
 
     // validation/fixtures/emberwick-v1 (#4127): with the whole field cut, the hero walking right beside and through its cut clumps
-    // keeps the measured minimum number of steps over 60 frames. Restore 57 in #213.
+    // keeps the measured minimum number of steps over 60 frames.
     [Theory]
-    [InlineData(22, 3, 54)]
-    [InlineData(25, 7, 43)]
-    [InlineData(27, 8, 39)]
-    [InlineData(29, 9, 43)]
-    [InlineData(33, 13, 44)]
+    [InlineData(22, 3, 57)]
+    [InlineData(25, 7, 57)]
+    [InlineData(27, 8, 57)]
+    [InlineData(29, 9, 57)]
+    [InlineData(33, 13, 57)]
     public void Emberwicks_hero_keeps_his_steps_walking_into_the_cut_field(int column, int row, int minimum)
     {
         var game = Game.Start("validation/fixtures/emberwick-v1");

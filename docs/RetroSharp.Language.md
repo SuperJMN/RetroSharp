@@ -757,14 +757,14 @@ Rationale:
 
   | Operation (build report id) | Game Boy (T-cycles) | Master System (T-states) | NES (CPU cycles) |
   | --- | --- | --- | --- |
-  | 8-bit `*` (`multiply-8`) | 380 | 370 | 210 |
-  | 8-bit unsigned `/` or `%` (`divide-8`) | 520 | 490 | 280 |
-  | 8-bit signed `/` or `%` (`signed-divide-8`) | 640 | 600 | 350 |
-  | 16-bit `*` (`multiply-16`) | 976 | 1,032 | 890 |
-  | 16-bit unsigned `/` or `%` (`divide-16`) | 2,320 | 2,150 | 1,190 |
-  | 16-bit signed `/` or `%` (`signed-divide-16`) | 2,490 | 2,300 | 1,280 |
-  | 8-bit `<<` or `>>` by a runtime count (`shift-8`) | 288 | 280 | 190 |
-  | 16-bit `<<` or `>>` by a runtime count (`shift-16`) | 650 | 630 | 460 |
+  | 8-bit `*` (`multiply-8`) | 380 | 370 | 185 |
+  | 8-bit unsigned `/` or `%` (`divide-8`) | 520 | 490 | 255 |
+  | 8-bit signed `/` or `%` (`signed-divide-8`) | 640 | 600 | 325 |
+  | 16-bit `*` (`multiply-16`) | 976 | 1,032 | 840 |
+  | 16-bit unsigned `/` or `%` (`divide-16`) | 2,320 | 2,150 | 1,140 |
+  | 16-bit signed `/` or `%` (`signed-divide-16`) | 2,490 | 2,300 | 1,230 |
+  | 8-bit `<<` or `>>` by a runtime count (`shift-8`) | 288 | 280 | 165 |
+  | 16-bit `<<` or `>>` by a runtime count (`shift-16`) | 650 | 630 | 380 |
 
   The Game Gear costs what the Master System does. A shift loop runs once per
   bit of its count, up to the width, so its price is the full-width shift and a

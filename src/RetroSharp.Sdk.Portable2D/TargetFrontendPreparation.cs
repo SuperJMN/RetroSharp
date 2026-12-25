@@ -54,8 +54,8 @@ public sealed record Portable2DPlans(SdkStaticSetupPlan Setup, Portable2DPrepare
 internal sealed class PreparedTargetProgram : IFrontendProgram
 {
     public (SharedBodyPlan Plan, IReadOnlyList<SharedBodyChoice> Report) PlanSharedBodies(
-        SdkProgramIndex index, int callCycles, SharedBodyRoom room, IEnumerable<string> romTables) =>
-        SdkSharedBodies.Plan(index, Capabilities, TargetIntrinsics, ResourceDeclarations, callCycles, room, romTables);
+        SdkProgramIndex index, int callCycles, SharedBodyRoom room, IEnumerable<string> romTables, int minimumSaving = 0) =>
+        SdkSharedBodies.Plan(index, Capabilities, TargetIntrinsics, ResourceDeclarations, callCycles, room, romTables, minimumSaving);
 
     public void PrepareExtensions(IEnumerable<IMachineExtension> extensions)
     {

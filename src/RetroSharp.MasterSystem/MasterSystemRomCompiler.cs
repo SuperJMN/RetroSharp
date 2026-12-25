@@ -165,7 +165,7 @@ public static class MasterSystemRomCompiler
             OnWarnings = onFrontendWarnings,
         }).WithBatteryRamBytes(profile.Capabilities.BatteryRamBytes);
         // The static setup is materialized for each attempt: the program's operations plan sprites and the camera in it.
-        var normal = SharedBodyCompilation.WhereTheyFit(Compile);
+        var normal = SharedBodyCompilation.WhereTheyFit(room => Compile(room, 0));
         // Try the lower price only if projected savings can cross
         // the next cartridge boundary. The linker decides whether they did.
         if (normal.CodeMap?.BytesToSmallerRom is not int excess ||
@@ -175,7 +175,15 @@ public static class MasterSystemRomCompiler
         }
         try
         {
-            var compact = Compile(SharedBodyRoom.Compact);
+            // Try the largest saving first when it can cover the whole
+            // gap. Keep smaller hot helpers inline if this suffices.
+            var largest = normal.SharedBodies.Max(choice => choice.CompactSaving());
+            if (largest >= excess)
+            {
+                var focused = Compile(SharedBodyRoom.Compact, checked((int)largest));
+                if (focused.Rom.Length < normal.Rom.Length) return focused;
+            }
+            var compact = Compile(SharedBodyRoom.Compact, 0);
             return compact.Rom.Length < normal.Rom.Length ? compact : normal;
         }
         catch (CompilerDiagnosticException failure) when (failure.Diagnostics.All(d =>
@@ -186,7 +194,7 @@ public static class MasterSystemRomCompiler
             return normal;
         }
 
-        MasterSystemCompileResult Compile(SharedBodyRoom sharedBodyRoom)
+        MasterSystemCompileResult Compile(SharedBodyRoom sharedBodyRoom, int minimumSaving)
         {
             var index = prepared.ProgramIndex;
             index.Require();
@@ -196,7 +204,7 @@ public static class MasterSystemRomCompiler
                 index,
                 Z80FamilyWindowedBankingModel.SubroutineCallCycles,
                 sharedBodyRoom,
-                prepared.GeneratedRomTables.Keys);
+                prepared.GeneratedRomTables.Keys, minimumSaving);
             var program = new Z80FamilyLanguageProgram(
                 index.Functions,
                 index.Enums,

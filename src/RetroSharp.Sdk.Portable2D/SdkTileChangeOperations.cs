@@ -8,6 +8,7 @@ public enum SdkTileChangeOperationKind
     ChangeCount,
     ChangeCell,
     ChangeFlags,
+    ChangeRow,
     WorldCollect,
     WorldSetTile,
     WorldTileChange,
@@ -34,6 +35,9 @@ public static class SdkTileChangeOperations
                 return true;
             case Portable2DIds.ChangeFlagsOperationId:
                 kind = SdkTileChangeOperationKind.ChangeFlags;
+                return true;
+            case Portable2DIds.ChangeRowOperationId:
+                kind = SdkTileChangeOperationKind.ChangeRow;
                 return true;
             case Portable2DIds.WorldCollectOperationId:
                 kind = SdkTileChangeOperationKind.WorldCollect;
