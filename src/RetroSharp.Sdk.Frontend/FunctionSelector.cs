@@ -23,6 +23,7 @@ internal abstract class FunctionSelector
     private readonly UserFunctionCallStack calls;
     private readonly Dictionary<BlockLabel, string> labels;
     private int position;
+    private bool copied;
 
     protected FunctionSelector(IReadOnlyList<Instruction> code, LocalBindings locals, IFunctionTarget target,
         UserFunctionCallStack calls, Func<string, string> createLabel)
@@ -44,8 +45,8 @@ internal abstract class FunctionSelector
     protected virtual void Before(Instruction instruction) { }
     protected virtual void After(Instruction instruction) { }
     protected virtual IDisposable? Record(Instruction.Enter enter) => null;
-    protected abstract CopyLoop.Costs CopyCosts { get; }
-    protected abstract void Emit(CopyLoop copy, string fallback, string exit);
+    protected abstract CopyLoop.Costs? CopyCosts { get; }
+    protected abstract void Emit(CopyLoop copy, string fallback);
     protected abstract void Start(BlockLabel block, string? label);
     protected abstract void Jump(string label);
     protected abstract void Branch(Instruction.Branch branch, string target);
@@ -99,14 +100,28 @@ internal abstract class FunctionSelector
                     target.ValidateNarrowing(check.Expression, check.DestinationType);
                     break;
                 case Instruction.Start start:
+                    copied = false;
                     if (start.Label.OpensLoop && index > 0 && code[index - 1] is Instruction.Branch guard &&
-                        labels.TryGetValue(start.Label, out var loop) &&
-                        CopyLoop.Select(code, blocks.Single(b => b.Start == index), storage, CopyCosts) is { } copy)
+                        labels.TryGetValue(start.Label, out var loop) && CopyCosts is { } costs &&
+                        CopyLoop.Select(code, blocks.Single(b => b.Start == index), storage, costs) is { } copy)
                     {
-                        Emit(copy, loop, labels[guard.Target]);
+                        Emit(copy, loop);
+                        // If every endpoint is safe there is no fallback block.
+                        // Walk its scopes and validations without emitting the body.
+                        if (copy.Guarded) Jump(labels[guard.Target]);
+                        else copied = true;
                     }
                     Start(start.Label, labels.GetValueOrDefault(start.Label));
                     break;
+                case Instruction.Write write:
+                    if (write.Target is { } destination) RequireMutable(destination);
+                    if (!copied) Emit(write);
+                    break;
+                case Instruction.StoreElement store:
+                    RequireMutable(store.Target);
+                    if (!copied) Emit(store);
+                    break;
+                case Instruction when copied: break;
                 case Instruction.Jump jump: Jump(labels[jump.Target]); break;
                 case Instruction.Branch branch: Branch(branch, labels[branch.Target]); break;
                 case Instruction.Join: break;
@@ -114,15 +129,7 @@ internal abstract class FunctionSelector
                 case Instruction.TableRead lookup: Emit(lookup); break;
                 case Instruction.Supply edge: Emit(edge); break;
                 case Instruction.LoadElement load: Emit(load); break;
-                case Instruction.StoreElement store:
-                    RequireMutable(store.Target);
-                    Emit(store);
-                    break;
                 case Instruction.Read read: Emit(read); break;
-                case Instruction.Write write:
-                    if (write.Target is { } destination) RequireMutable(destination);
-                    Emit(write);
-                    break;
                 case Instruction.Invoke call:
                     locals.Storage.CallDetachedBody(call.Body.Name);
                     Emit(call);

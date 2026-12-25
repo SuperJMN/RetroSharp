@@ -149,18 +149,25 @@ internal sealed partial class Z80FamilyLanguageCompiler
         }
 
         // Two pointers and a trip count replace both address calculations on each pass.
-        protected override CopyLoop.Costs CopyCosts => new(180, 90,
-            address => 0x2000 - address % 0x2000);
+        protected override CopyLoop.Costs? CopyCosts => preserveDe.Contains(Index) ? null : new(180, 90, Remaining);
 
-        protected override void Emit(CopyLoop copy, string fallback, string exit)
+        private int Remaining(int address)
         {
-            if (preserveDe.Contains(Index)) return;
+            var layout = cpu.storageLayout;
+            if (layout.UserFastLocals is { } fast && fast.Contains(address)) return fast.EndExclusive - address;
+            if (layout.UserLocals.Contains(address)) return layout.UserLocals.EndExclusive - address;
+            // Library arrays are allocated from the front of the storage pool.
+            return (layout.UserStorage?.EndExclusive ?? 0) - address;
+        }
+
+        protected override void Emit(CopyLoop copy, string fallback)
+        {
             var cursor = cpu.EmitAddress(copy.Cursor);
             var limit = cpu.EmitAddress(copy.Limit);
             builder.LoadA(copy.Backward ? limit : cursor);
             builder.LoadBFromA();
             builder.LoadA(copy.Backward ? cursor : limit);
-            if (copy.Maximum < 255)
+            if (copy.Guarded)
             {
                 builder.CompareImmediate(copy.Maximum + 1);
                 builder.JumpAbsolute(0xD2, fallback);
@@ -176,7 +183,6 @@ internal sealed partial class Z80FamilyLanguageCompiler
             builder.CopyBBytesFromDeToHl(copy.Backward);
             builder.LoadA(limit);
             builder.StoreA(cursor);
-            Jump(exit);
         }
 
         protected override void Start(BlockLabel block, string? label)

@@ -295,6 +295,11 @@ internal static class CodegenResultCases
                 "",
                 """
                 u8 buffer[6];
+                u8 index[6];
+                u8 output[6];
+                index[3] = 7;
+                index[4] = 3;
+                u8 stop = 4;
                 buffer[3] = 1;
                 buffer[4] = 5;
                 buffer[5] = 83;
@@ -306,22 +311,42 @@ internal static class CodegenResultCases
                     buffer[i + 1] = buffer[i];
                     i += 1;
                 }
+                while (index[4] < stop)
+                {
+                    index[index[4] + 1] = index[index[4]];
+                    index[4] += 1;
+                }
+                u8 written = index[4];
+                index[4] = 3;
+                stop = 5;
+                while (index[4] < stop)
+                {
+                    output[index[4]] = index[index[4]];
+                    index[4] += 1;
+                }
                 """),
-            "i=4 buffer[4]=1 buffer[5]=83",
+            "i=4 buffer[4]=1 buffer[5]=83 written=8 output[4]=4",
             []),
         new(
             WrappedOffset,
-            Fragment(
-                "",
-                "u8 data[12]; data[8] = 29; u8 i = 8; u8 past = 9;",
-                """
+            """
+            void Main()
+            {
+                u8 i = 8;
+                u8 past = 9;
+                u8 data[12];
+                data[8] = 29;
                 while (i < past)
                 {
                     data[i + 248] = data[i];
                     i += 1;
                 }
-                """),
-            "i=9 data[0]=29",
+                u8 result = data[0];
+                u8 done = 1;
+                while (true) { }
+            }
+            """,
+            "result=29",
             []),
         new(
             "equal high bytes decide at 256 but still need the low byte at 257",

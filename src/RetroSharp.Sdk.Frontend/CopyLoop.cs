@@ -6,6 +6,8 @@ using static Instruction;
 // handles wrapped indices and possible aliases of either control byte.
 internal sealed record CopyLoop(int Cursor, int Limit, int Source, int Destination, bool Backward, int Maximum)
 {
+    internal bool Guarded => Maximum < byte.MaxValue;
+
     internal readonly record struct Costs(int Setup, int SavedPerByte, Func<int, int> Remaining);
 
     internal static CopyLoop? Select(IReadOnlyList<Instruction> code, FunctionBlock block, FunctionStorage storage,
