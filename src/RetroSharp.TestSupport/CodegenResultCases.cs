@@ -281,10 +281,10 @@ internal static class CodegenResultCases
         new(
             BoundBytes,
             Fragment("",
-                "u8 b[9]; b[2] = 8; b[3] = 11; b[4] = 17; b[7] = 23; u8 i = 8;",
+                "u8 b[9]; b[0] = 8; b[3] = 11; b[4] = 17; b[7] = 23; u8 i = b[0];",
                 """
                 while (i > 3) { b[i] = b[i - 1]; i -= 1; }
-                while (i < 3) { b[i] = b[i - 1]; i += 1; }
+                while (i < 3) { b[i] = b[i + 2]; i += 1; }
                 """),
             "i=3 b[3]=11 b[4]=11 b[5]=17 b[8]=23",
             []),
