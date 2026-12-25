@@ -42,6 +42,9 @@ public sealed class MasterSystemCodegenResultTests
     }
 
     [Theory]
+    [InlineData(CodegenResultCases.Overlap)]
+    [InlineData(CodegenResultCases.AliasedLimit)]
+    [InlineData(CodegenResultCases.WrappedOffset)]
     [InlineData(CodegenResultCases.ReusedArrayName)]
     [InlineData(CodegenResultCases.ShadowedArray)]
     [InlineData(CodegenResultCases.FieldReadThroughAParameter)]

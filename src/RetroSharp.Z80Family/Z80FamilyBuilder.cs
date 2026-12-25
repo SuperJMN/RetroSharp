@@ -419,13 +419,13 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     }
 
     /// <summary>
-    /// Copies B bytes (1..255) from DE to HL, advances both pointers, and leaves B zero.
+    /// Copies B bytes (1..255) from DE to HL, steps both pointers in the given direction, and leaves B zero.
     /// The backward branch and its target must remain in one program bank.
     /// </summary>
-    public void CopyBBytesFromDeToHl()
+    public void CopyBBytesFromDeToHl(bool backward = false)
     {
         // One Emit reserves the whole loop before a target inserts any placement bytes.
-        Emit(Dialect.CopyBBytesFromDeToHl());
+        Emit(Dialect.CopyBBytesFromDeToHl(backward));
     }
 
     public void EmitLabelLowByte(string label)

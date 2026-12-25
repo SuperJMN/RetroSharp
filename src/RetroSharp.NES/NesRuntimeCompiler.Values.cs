@@ -57,6 +57,37 @@ internal sealed partial class NesRuntimeCompiler
         protected override IDisposable Record(Instruction.Enter enter) =>
             cpu.callRecorder.EnterCall(enter.Function.Name, loops.Count, cpu.ClassifyCallArguments(enter.Function, enter.Site));
 
+        // Include the guard and final store. X replaces two index loads and the RAM update.
+        protected override CopyLoop.Costs? CopyCosts => new(22, 16,
+            address => (address < 256 ? 256 : cpu.UserStorageRange.Contains(address)
+                ? cpu.UserStorageRange.EndExclusive : NesRuntimeMemoryLayout.Ram.EndExclusive) - address);
+
+        protected override void Emit(CopyLoop copy, string fallback)
+        {
+            var loop = builder.CreateLabel("copy");
+            builder.LoadXUnlessHeld(cpu.EmitAddress(copy.Cursor));
+            if (copy.Guarded)
+            {
+                if (copy.Backward) builder.CompareXImmediate(copy.Maximum + 1);
+                else
+                {
+                    builder.LoadA(cpu.EmitAddress(copy.Limit));
+                    builder.CompareImmediate(copy.Maximum + 1);
+                }
+                builder.BranchTo(0xB0, fallback);
+            }
+            var start = builder.StartLoop();
+            builder.Label(loop);
+            if (copy.Backward) builder.DecrementX();
+            builder.LoadAIndexedX(cpu.EmitAddress(copy.Source));
+            builder.StoreAIndexedX(cpu.EmitAddress(copy.Destination));
+            if (!copy.Backward) builder.IncrementX();
+            builder.CompareXAbsolute(cpu.EmitAddress(copy.Limit));
+            builder.BranchTo(0xD0, loop);
+            builder.EndLoop(start);
+            builder.StoreX(cpu.EmitAddress(copy.Cursor));
+        }
+
         protected override void Start(BlockLabel block, string? label)
         {
             if (block.OpensLoop) loops.Push(builder.StartLoop());

@@ -148,6 +148,43 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
         }
 
+        // Two pointers and a trip count replace both address calculations on each pass.
+        protected override CopyLoop.Costs? CopyCosts => preserveDe.Contains(Index) ? null : new(180, 90, Remaining);
+
+        private int Remaining(int address)
+        {
+            var layout = cpu.storageLayout;
+            if (layout.UserFastLocals is { } fast && fast.Contains(address)) return fast.EndExclusive - address;
+            if (layout.UserLocals.Contains(address)) return layout.UserLocals.EndExclusive - address;
+            // Library arrays are allocated from the front of the storage pool.
+            return (layout.UserStorage?.EndExclusive ?? 0) - address;
+        }
+
+        protected override void Emit(CopyLoop copy, string fallback)
+        {
+            var cursor = cpu.EmitAddress(copy.Cursor);
+            var limit = cpu.EmitAddress(copy.Limit);
+            builder.LoadA(copy.Backward ? limit : cursor);
+            builder.LoadBFromA();
+            builder.LoadA(copy.Backward ? cursor : limit);
+            if (copy.Guarded)
+            {
+                builder.CompareImmediate(copy.Maximum + 1);
+                builder.JumpAbsolute(0xD2, fallback);
+            }
+            builder.SubtractB();
+            builder.LoadBFromA();
+            builder.LoadA(cursor);
+            if (copy.Backward) builder.DecrementA();
+            cpu.EmitElementAddressFromAToHl(cpu.EmitAddress(copy.Source), 1);
+            builder.LoadDeFromHl();
+            builder.LoadHl(unchecked((ushort)(copy.Destination - copy.Source)));
+            builder.AddHlDe();
+            builder.CopyBBytesFromDeToHl(copy.Backward);
+            builder.LoadA(limit);
+            builder.StoreA(cursor);
+        }
+
         protected override void Start(BlockLabel block, string? label)
         {
             // A lexical return without an incoming jump preserves the resident values.
@@ -1241,7 +1278,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         spills = new ValueCosts.Slots(costs);
         for (int i = 0; i < code.Count; ++i)
         {
-            if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary or Instruction.Write &&
+            if (code[i] is Instruction.LoadElement or Instruction.StoreElement or Instruction.Binary or Instruction.Write or Instruction.Start &&
                 (liveDe[i] ||
                  code[i] is Instruction.StoreElement write && homes.GetValueOrDefault(write.Value).Low is 2 or 3))
             {
