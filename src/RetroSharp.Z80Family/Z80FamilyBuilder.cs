@@ -464,7 +464,7 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     /// <summary>A = <paramref name="value"/>: XOR A for zero, a byte shorter, which changes the flags; else LD A,n.</summary>
     public void LoadAConstant(int value)
     {
-        if (value == 0)
+        if (value == 0 && aConstant != 0)
         {
             XorA();
             return;

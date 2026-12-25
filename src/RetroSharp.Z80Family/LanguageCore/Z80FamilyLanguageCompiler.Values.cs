@@ -304,6 +304,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     case Instruction.Invoke call:
                         CallSharedBody(call.Body);
                         break;
+                    case Instruction.Convert { HighByte: true } extract:
+                        Load(extract.Value, true);
+                        Save(extract.To, false);
+                        break;
                     case Instruction.Convert cast:
                         if (!cast.To.Word || cast.Value.Word || homes[cast.To].ZeroHigh)
                         {
@@ -319,12 +323,60 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         }
                         else
                         {
-                            builder.LoadAImmediate(0);
+                            builder.XorA();
                         }
                         Save(cast.To, true);
                         break;
                     case Instruction.Arithmetic arithmetic:
                         Move(Calculate(arithmetic, Load, MoveWord), homes[arithmetic.To], arithmetic.To.Word);
+                        break;
+                    case Instruction.Predicate predicate:
+                        // CP sets carry for less-than. Comparing the XOR with
+                        // one gives the same convention for equality.
+                        var equal = predicate.Test == Relation.Equal;
+                        if (predicate.Right.Constant is int rhs)
+                        {
+                            Load(predicate.Left, false);
+                            if (equal)
+                            {
+                                if (rhs != 0)
+                                {
+                                    builder.XorImmediate(rhs);
+                                }
+                            }
+                            else
+                            {
+                                builder.CompareImmediate(rhs);
+                            }
+                        }
+                        else
+                        {
+                            Load(predicate.Right, false);
+                            builder.LoadBFromA();
+                            Load(predicate.Left, false);
+                            if (equal)
+                            {
+                                builder.XorAFromB();
+                            }
+                            else
+                            {
+                                builder.CompareB();
+                            }
+                        }
+                        if (equal)
+                        {
+                            builder.CompareImmediate(1);
+                        }
+                        builder.SbcAFromA();
+                        if (predicate.Invert)
+                        {
+                            builder.IncrementA();
+                        }
+                        else
+                        {
+                            builder.AndImmediate(1);
+                        }
+                        Save(predicate.To, false);
                         break;
                     case Instruction.Binary binary:
                         if (TryComputePair(binary, !preserveDe.Contains(index)))
@@ -425,12 +477,21 @@ internal sealed partial class Z80FamilyLanguageCompiler
             var field = EmitAddress(storage.Address(element.First));
             if (held.TryGetValue(position - 1, out var previous))
             {
-                var delta = field - EmitAddress(storage.Address(previous.Address.First)) - previous.Lane;
+                var origin = EmitAddress(storage.Address(previous.Address.First)) + previous.Lane;
+                var delta = field - origin;
+                var lastOffset = element.Offset.MaximumIndex * element.Offset.Stride;
+                // Both endpoints must stay in the same page for every
+                // reachable offset, including the previous word's high byte.
+                bool samePage = Math.Min(origin, field) >> 8 == (Math.Max(origin, field) + lastOffset) >> 8;
                 if (Math.Abs(delta) <= 3)
                 {
                     for (int step = 0; step < Math.Abs(delta); ++step)
                     {
-                        if (delta > 0)
+                        if (samePage)
+                        {
+                            builder.Emit((byte)(delta > 0 ? 0x2C : 0x2D)); // INC / DEC L
+                        }
+                        else if (delta > 0)
                         {
                             builder.IncrementHl();
                         }
@@ -439,6 +500,12 @@ internal sealed partial class Z80FamilyLanguageCompiler
                             builder.DecrementHl();
                         }
                     }
+                }
+                else if (samePage)
+                {
+                    builder.LoadAFromL();
+                    builder.AddAImmediate(unchecked((byte)delta));
+                    builder.LoadLFromA();
                 }
                 else
                 {
@@ -618,7 +685,14 @@ internal sealed partial class Z80FamilyLanguageCompiler
         {
             if (value.Constant is { } number)
             {
-                builder.LoadAImmediate((number >> (high ? 8 : 0)) & 255);
+                if (high)
+                {
+                    builder.LoadAImmediate((number >> 8) & 255);
+                }
+                else
+                {
+                    builder.LoadAConstant(number & 255);
+                }
                 return;
             }
 
@@ -859,10 +933,18 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 };
                 if (right.Constant.HasValue || high && homes[right].ZeroHigh)
                 {
-                    LoadLeft();
                     var part = (byte)(right.Constant.GetValueOrDefault() >> (high ? 8 : 0));
-                    if (!word && part == 1 && op is "+" or "-")
+                    if (left is not null && word && (op == "&" && part == 0 || op == "|" && part == 255))
                     {
+                        builder.LoadAConstant(part);
+                    }
+                    else if (word && (op == "&" && part == 255 || op is "|" or "^" && part == 0))
+                    {
+                        LoadLeft();
+                    }
+                    else if (!word && part == 1 && op is "+" or "-")
+                    {
+                        LoadLeft();
                         if (op == "+")
                         {
                             builder.IncrementA();
@@ -874,6 +956,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                     }
                     else
                     {
+                        LoadLeft();
                         builder.Emit((byte)(opcode + 0x46), part);
                     }
                 }
@@ -1129,10 +1212,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
             int traffic = costs.Traffic(result, i);
             int spill = 3 * traffic;
             if (code[i] is Instruction.Read { Source.Independent: true } && until > i &&
-                costs.Stable(i, until) && code[until] is Instruction.Binary or Instruction.Branch or Instruction.Arithmetic)
+                costs.Stable(i, until) && code[until] is Instruction.Binary or Instruction.Branch or Instruction.Arithmetic or Instruction.Predicate or Instruction.Convert { HighByte: true })
             {
                 homes.Add(result, Home.Reload);
-                if (until == i + 1 && code[until] is Instruction.Branch or Instruction.Binary &&
+                if (code[until] is Instruction.Predicate or Instruction.Convert { HighByte: true } ||
+                    until == i + 1 && code[until] is Instruction.Branch or Instruction.Binary &&
                     !(nativeStores && result.Word && code[until] is Instruction.Binary { Right.Constant: not null }))
                 {
                     continue;

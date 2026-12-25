@@ -11,8 +11,8 @@ public sealed class GameBoyBoolValueTests : BoolValueTests
     // are measured costs without headroom. The original limits are tracked for #213.
     [Theory]
     [InlineData("r = !a;", "r=0", 72)]
-    [InlineData("v = x < y;", "v=1", 104)]
-    [InlineData("v = x >= 3;", "v=1", 84)]
+    [InlineData("v = x < y;", "v=1", 100)]
+    [InlineData("v = x >= 3;", "v=1", 80)]
     [InlineData("v = x > 3;", "v=0", 80)]
     [InlineData("v = x == 3;", "v=1", 88)]
     [InlineData("r = a & b;", "r=0", 83)]

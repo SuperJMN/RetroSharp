@@ -33,17 +33,17 @@ public sealed class MasterSystemBoolValueTests : BoolValueTests
     // Include the store closing each span. The integration budgets raised for #211
     // are measured costs without headroom. The original limits are tracked for #213.
     [Theory]
-    [InlineData("r = !a;", "r=0", 69)]
-    [InlineData("v = x < y;", "v=1", 101)]
-    [InlineData("v = x >= 3;", "v=1", 79)]
-    [InlineData("v = x > 3;", "v=0", 72)]
-    [InlineData("v = x == 3;", "v=1", 79)]
-    [InlineData("r = a & b;", "r=0", 75)]
-    [InlineData("r = a | b;", "r=1", 75)]
-    [InlineData("r = a ^ b;", "r=1", 75)]
+    [InlineData("r = !a;", "r=0", 60)]
+    [InlineData("v = x < y;", "v=1", 85)]
+    [InlineData("v = x >= 3;", "v=1", 68)]
+    [InlineData("v = x > 3;", "v=0", 68)]
+    [InlineData("v = x == 3;", "v=1", 75)]
+    [InlineData("r = a & b;", "r=0", 69)]
+    [InlineData("r = a | b;", "r=1", 69)]
+    [InlineData("r = a ^ b;", "r=1", 69)]
     [InlineData("if (a) { v = 1; }", "v=1", 69)]
-    [InlineData("if (a & b) { v = 1; }", "v=0", 81)]
-    [InlineData("if ((x & 4) != 0) { v = 1; }", "v=0", 59)]
+    [InlineData("if (a & b) { v = 1; }", "v=0", 66)]
+    [InlineData("if ((x & 4) != 0) { v = 1; }", "v=0", 52)]
     public void Boolean_values_and_zero_tests_take_a_few_instructions(string statement, string expected, int budget)
     {
         var run = MasterSystemCodegenRun.Run(BoolValueCodegenProgram.Source(statement));
@@ -202,10 +202,10 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
     [InlineData("a -= b; r = a;", "r=190", 145)]
     [InlineData("a = b - a; r = a;", "r=65346", 145)]
     [InlineData("r = a;", "r=300", 64)]
-    [InlineData("r = 0x1234;", "r=4660", 60)]
+    [InlineData("r = 0x1234;", "r=4660", 54)]
     [InlineData("if ((u16)(a - b) < 200) { f = 1; }", "f=1", 162)]
     [InlineData("if ((u16)(a - b) < 100) { f = 1; }", "f=0", 162)]
-    [InlineData("f = (u8)((((a & 7) + 18) - 1) >> 3);", "f=2", 174)]
+    [InlineData("f = (u8)((((a & 7) + 18) - 1) >> 3);", "f=2", 164)]
     [InlineData("r = a & 0xFFF8;", "r=296", 90)]
     [InlineData("r = a | 0x00FF;", "r=511", 88)]
     [InlineData("r = ((u16)hi << 8) + lo;", "r=1031", 150)]
@@ -300,7 +300,7 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
         // bytes[1]: 20 + 3 - 4 = 19; bytes[2]: 90 + (300 >> 3 = 37) - ((300 & 255 = 44) >> 2 = 11) = 116.
         run.AssertValues("sx=382 sy=270 copy=300 imm=4660 outX=410 outY=190 outB1=19 outB2=116");
         // The first access now saves the scaled index for y outside this span (+13 T until #213).
-        run.AssertSpanWithin(193, "(pts[i].x + 2) - camX");
+        run.AssertSpanWithin(178, "(pts[i].x + 2) - camX");
     }
 
     [Fact]
@@ -362,7 +362,7 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
 
         run.AssertValues("x0a=256 y0a=255 x0=518 y0=-2 t0=40 tagExpr=40 byteExpr=6 b0=5 wExpr=0 x1=0 y1=-1");
         // Includes separate address calculations for the reads and stores.
-        run.AssertSpanWithin(660, "runtime-indexed word/byte constant steps");
+        run.AssertSpanWithin(189, "runtime-indexed word/byte constant steps");
     }
 }
 

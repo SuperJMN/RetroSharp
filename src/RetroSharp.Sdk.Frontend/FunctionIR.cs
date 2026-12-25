@@ -93,8 +93,11 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record StoreElement(Element Destination, ScalarValue Value, LValue Target, string? Update = null)
         : Instruction(Update is null ? InstructionEffects.Write : InstructionEffects.Read | InstructionEffects.Write, null, Destination.Index, Value);
 
-    internal sealed record Convert(ScalarValue Value, ScalarValue To)
+    internal sealed record Convert(ScalarValue Value, ScalarValue To, bool HighByte = false)
         : Instruction(InstructionEffects.None, To, Value);
+
+    internal sealed record Predicate(ScalarValue Left, Relation Test, ScalarValue Right, bool Invert, ScalarValue To)
+        : Instruction(InstructionEffects.None, To, Left, Right);
 
     internal sealed record Binary(string Operator, ScalarValue Left, ScalarValue Right, ScalarValue To)
         : Instruction(InstructionEffects.None, To, Left, Right);

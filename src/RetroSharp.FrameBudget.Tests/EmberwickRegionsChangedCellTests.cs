@@ -85,7 +85,7 @@ public sealed class EmberwickRegionsChangedCellTests
     [Theory]
     [InlineData("gb", 57)]
     [InlineData("nes", 57)]
-    [InlineData("sms", 53)]
+    [InlineData("sms", 57)]
     [InlineData("gg", 57)]
     public void Pushing_against_Halls_pots_keeps_the_step_budget_with_a_change_kept_and_without(string target, int withChange)
     {

@@ -320,7 +320,18 @@ internal sealed partial class FunctionLowering
         var other = new BlockLabel("select_false");
         var end = new BlockLabel("select_end");
         var result = new ScalarValue(type);
+        int start = code.Count;
         Condition(condition, false, other);
+        // Keep a single unsigned byte test as data. A short circuit may
+        // also reach the false edge, in which case both paths must stay.
+        if (!result.Word && whenTrue is ConstantSyntax { Value: "1" } && whenFalse is ConstantSyntax { Value: "0" } &&
+            code[^1] is Instruction.Branch { Left: { Word: false, Signed: false }, Right.Signed: false } test &&
+            test.Target == other && code.FindIndex(start, op => op is Instruction.Branch b && b.Target == other ||
+                op is Instruction.Jump j && j.Target == other) == code.Count - 1)
+        {
+            code[^1] = new Instruction.Predicate(test.Left, test.Test, test.Right, test.When, result);
+            return result;
+        }
         code.Add(new Instruction.Supply(Value(whenTrue, type), result));
         code.Add(new Instruction.Jump(end));
         Place(other);

@@ -92,10 +92,15 @@ internal sealed class LocationLifetimes
         }
 
         var boundaries = new List<(int At, int Owner)>();
+        var liveOut = new HashSet<int>();
         foreach (var block in blocks)
         {
             var usage = uses[block];
-            var liveOut = block.Successors.SelectMany(next => uses[next].LiveIn).ToHashSet();
+            liveOut.Clear();
+            foreach (var next in block.Successors)
+            {
+                liveOut.UnionWith(uses[next].LiveIn);
+            }
             foreach (var owner in liveOut)
             {
                 last[owner] = block.End - 1;

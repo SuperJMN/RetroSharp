@@ -207,7 +207,7 @@ internal sealed partial class NesRuntimeCompiler
                         {
                             break;
                         }
-                        Load(cast.Value);
+                        Load(cast.Value, cast.HighByte);
                         Save(cast.To, false);
                         if (cast.To.Word)
                         {
@@ -228,6 +228,50 @@ internal sealed partial class NesRuntimeCompiler
                         break;
                     case Instruction.Arithmetic arithmetic:
                         Calculate(arithmetic, Load, Save, Slot);
+                        break;
+                    case Instruction.Predicate predicate:
+                        if (!predicate.Invert && predicate.Left.Constant is null && predicate.Right.Constant is int bound &&
+                            (predicate.Test == Relation.Less ? bound > 0 : bound == 0))
+                        {
+                            // k - 1 >= x leaves the desired truth value in carry.
+                            builder.LoadAImmediate(predicate.Test == Relation.Equal ? 0 : bound - 1);
+                            builder.Compare(Slot(predicate.Left, false));
+                            builder.LoadAImmediate(0);
+                            builder.RotateLeftA();
+                            Save(predicate.To, false);
+                            break;
+                        }
+                        Load(predicate.Left);
+                        if (predicate.Test == Relation.Equal)
+                        {
+                            if (predicate.Right.Constant is int rhs)
+                            {
+                                if (rhs != 0)
+                                {
+                                    builder.XorImmediate(rhs);
+                                }
+                            }
+                            else
+                            {
+                                builder.Xor(Slot(predicate.Right, false));
+                            }
+                            builder.CompareImmediate(1);
+                        }
+                        else if (predicate.Right.Constant is int limit)
+                        {
+                            builder.CompareImmediate(limit);
+                        }
+                        else
+                        {
+                            builder.Compare(Slot(predicate.Right, false));
+                        }
+                        builder.LoadAImmediate(0);
+                        builder.RotateLeftA();
+                        if (!predicate.Invert)
+                        {
+                            builder.XorImmediate(1);
+                        }
+                        Save(predicate.To, false);
                         break;
                     case Instruction.Binary binary:
                         if (!binary.To.Word && binary.Right.Constant == 1 && binary.Operator is "+" or "-" &&
@@ -438,7 +482,7 @@ internal sealed partial class NesRuntimeCompiler
                 return;
             }
             if (test == Relation.Equal && right.Constant == 0 && !left.Word && left.Constant is null &&
-                RawSlot(left) == Accumulator && code[position - 2] is Instruction.Binary { Operator: "+" or "-" } or Instruction.LoadElement or Instruction.TableRead)
+                RawSlot(left) == Accumulator && code[position - 2] is Instruction.Binary { Operator: "+" or "-" or "&" or "|" or "^" } or Instruction.LoadElement or Instruction.TableRead)
             {
                 builder.BranchTo(when ? z : nz, target);
                 return;
@@ -616,7 +660,7 @@ internal sealed partial class NesRuntimeCompiler
             }
             var until = lastUse.GetValueOrDefault(result, i);
             if (until == i + 1 && code[until] is Instruction.Write destination &&
-                code[i] is Instruction.Binary or Instruction.Convert or Instruction.LoadElement or Instruction.Primitive)
+                code[i] is Instruction.Binary or Instruction.Convert or Instruction.Predicate or Instruction.LoadElement or Instruction.Primitive)
             {
                 locations.Add(result, destination.Destination);
                 continue;

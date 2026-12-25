@@ -74,7 +74,12 @@ internal sealed class FunctionOptimization
                         break;
                     case Instruction.Read read when read.Source.Independent:
                         localStores.Remove(read.Source);
-                        result.Add(read with { Available = known.GetValueOrDefault(read.Source) });
+                        var current = read with { Available = known.GetValueOrDefault(read.Source) };
+                        result.Add(current);
+                        if (current.Available?.Constant is 0 or 1)
+                        {
+                            definitions.Add(read.Value, current);
+                        }
                         break;
                     case Instruction.Convert cast:
                         var source = Resolve(cast.Value);
@@ -99,7 +104,9 @@ internal sealed class FunctionOptimization
                         {
                             (first, second) = (second, first);
                         }
-                        result.Add(new Instruction.Arithmetic(arithmetic.Operator, first, second, arithmetic.To));
+                        var calculation = new Instruction.Arithmetic(arithmetic.Operator, first, second, arithmetic.To);
+                        result.Add(calculation);
+                        definitions.Add(arithmetic.To, calculation);
                         break;
                     case Instruction.Binary binary:
                         replacements.Add(binary.To, Binary(binary.Operator, Resolve(binary.Left), Resolve(binary.Right), binary.To));
@@ -121,6 +128,26 @@ internal sealed class FunctionOptimization
                         break;
                     case Instruction.Supply edge:
                         result.Add(new Instruction.Supply(Resolve(edge.Input), edge.Joined));
+                        break;
+                    case Instruction.Predicate test:
+                        var a = Resolve(test.Left);
+                        var b = Resolve(test.Right);
+                        // A bool read through overlapping storage may contain any
+                        // byte. The comparison itself must normalize the result.
+                        if (test.Test == Relation.Equal && IsBit(a) && IsBit(b))
+                        {
+                            var different = Binary("^", a, b, new ScalarValue(test.To.Type));
+                            replacements.Add(test.To, test.Invert ? different :
+                                Binary("^", different, Constant(test.To, 1), test.To));
+                        }
+                        else if (test.Test == Relation.Less && a.Constant is int limit && limit < 255 && b.Constant is null)
+                        {
+                            result.Add(new Instruction.Predicate(b, test.Test, Constant(a, limit + 1), !test.Invert, test.To));
+                        }
+                        else
+                        {
+                            result.Add(new Instruction.Predicate(a, test.Test, b, test.Invert, test.To));
+                        }
                         break;
                     case Instruction.Branch branch:
                         var comparison = Compare(branch);
@@ -248,6 +275,9 @@ internal sealed class FunctionOptimization
         return new Instruction.Branch(left, branch.Test, right, branch.When, branch.Target);
     }
 
+    private bool IsBit(ScalarValue value) => value.Constant is 0 or 1 ||
+        definitions.GetValueOrDefault(value) is Instruction.Read { Available.Constant: 0 or 1 };
+
     private ScalarValue Resolve(ScalarValue value) => value.Constant is { } number
         ? Constant(value, number)
         : replacements.GetValueOrDefault(value, value);
@@ -266,7 +296,7 @@ internal sealed class FunctionOptimization
 
     private ScalarValue Convert(ScalarValue source, ScalarValue to)
     {
-        if (source.Type == to.Type)
+        if (source.Type == to.Type || source.Type == "bool" && to.Type == "u8")
         {
             return source;
         }
@@ -274,7 +304,17 @@ internal sealed class FunctionOptimization
         {
             return Constant(to, source.Signed && !source.Word ? unchecked((sbyte)number) : number);
         }
-        if (definitions.GetValueOrDefault(source) is Instruction.Convert earlier &&
+        if (!to.Word && definitions.GetValueOrDefault(source) is Instruction.Arithmetic
+            { Operator: ">>", Left.Word: true, Right.Constant: 8 } shift)
+        {
+            var word = shift.Left;
+            if (definitions.GetValueOrDefault(word) is Instruction.Convert { Value.Word: true } bits)
+            {
+                word = bits.Value;
+            }
+            return word.Constant is int n ? Constant(to, n >> 8) : Compute("high", word, null, to);
+        }
+        if (definitions.GetValueOrDefault(source) is Instruction.Convert { HighByte: false } earlier &&
             earlier.Value.Type == to.Type && (!to.Word || source.Word))
         {
             return earlier.Value;
@@ -300,6 +340,16 @@ internal sealed class FunctionOptimization
         {
             (left, right) = (right, left);
         }
+        // A chain in one fixed-width domain wraps modulo the same
+        // power of two whether its constant offsets are added once or twice.
+        if (op is "+" or "-" && right.Constant is int increment &&
+            definitions.GetValueOrDefault(left) is Instruction.Binary
+                { Operator: "+" or "-", Right.Constant: int offset } prior && prior.To.Type == to.Type)
+        {
+            left = prior.Left;
+            right = Constant(to, (prior.Operator == "+" ? offset : -offset) + (op == "+" ? increment : -increment));
+            op = "+";
+        }
         if (right.Constant == 0 && op is "+" or "-" or "|" or "^")
         {
             return left;
@@ -318,7 +368,7 @@ internal sealed class FunctionOptimization
         {
             return existing;
         }
-        Instruction definition = right is null ? new Instruction.Convert(left, to) : new Instruction.Binary(op, left, right, to);
+        Instruction definition = right is null ? new Instruction.Convert(left, to, op == "high") : new Instruction.Binary(op, left, right, to);
         result.Add(definition);
         definitions.Add(to, definition);
         computed.Add(key, to);

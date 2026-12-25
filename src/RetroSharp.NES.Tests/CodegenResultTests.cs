@@ -127,8 +127,7 @@ public sealed class CodegenResultTests
     public void Initializer_assignments_stay_within_budget_over_field_stores()
     {
         var (initialized, byHand, values, what) = CodegenResultCases.InitializerAssignmentPrograms;
-        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(initialized), NesCodegenRun.Run(byHand), values, what,
-            extraBytes: 12, extraCycles: 16);
+        CodegenResultCases.AssertCostsWhatWrittenByHand(NesCodegenRun.Run(initialized), NesCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]

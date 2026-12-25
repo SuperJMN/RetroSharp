@@ -9,11 +9,11 @@
     "gg": {
       "unit": "t-states",
       "meanCycles": 17856.1,
-      "maxCycles": 28969
+      "maxCycles": 26762
     },
     "nes": {
       "unit": "cpu-cycles",
-      "meanCycles": 13378.8,
+      "meanCycles": 12736.2,
       "maxCycles": 19762
     },
     "sms": {

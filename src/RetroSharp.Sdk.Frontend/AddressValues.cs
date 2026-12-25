@@ -60,7 +60,7 @@ internal static class AddressValues
 
             // An unchecked index need not be inside the declared array.
             // Only a known assignment or an actual comparison bounds it.
-            var limits = block.Incoming(bounds);
+            var limits = block.Incoming(bounds, Invariant);
             foreach (var predecessor in block.Predecessors)
             {
                 if (!guards.TryGetValue((predecessor, block), out var guard))
