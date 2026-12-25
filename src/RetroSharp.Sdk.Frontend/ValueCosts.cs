@@ -50,7 +50,7 @@ internal sealed class ValueCosts
         for (int i = code.Count - 1; i >= 0; --i)
         {
             nextEffect[i] = effect;
-            if ((code[i].Effects & ~InstructionEffects.Read) != 0)
+            if (code[i] is not Instruction.ValidateNarrowing && (code[i].Effects & ~InstructionEffects.Read) != 0)
             {
                 effect = i;
             }

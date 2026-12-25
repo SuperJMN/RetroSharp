@@ -4,32 +4,43 @@ using static Instruction;
 
 // Version a unit-stride byte copy after its entry test. The original loop
 // handles wrapped indices and possible aliases of either control byte.
-internal sealed record CopyLoop(int Cursor, int Limit, int Source, int Destination, bool Backward, int Maximum)
+internal sealed record CopyLoop(int Cursor, int Limit, bool Immediate, int Source, int Destination,
+    bool Backward, int Maximum, BlockLabel? GuardedExit)
 {
-    internal bool Guarded => Maximum < byte.MaxValue;
-
     internal readonly record struct Costs(int Setup, int SavedPerByte, Func<int, int> Remaining);
 
     internal static CopyLoop? Select(IReadOnlyList<Instruction> code, FunctionBlock block, FunctionStorage storage,
         Costs costs)
     {
         int start = block.Start, end = block.End;
-        if (start < 3 || end >= code.Count || end - start < 6 ||
+        if (start < 1 || end >= code.Count || end - start < 6 ||
             code[start] is not Start head || code[end] is not Start { Label.ClosesLoop: true } exit ||
-            Test(start, false, exit.Label) is not { } entry || Test(end, true, head.Label) != entry)
+            Test(end, true, head.Label) is not { } bounds)
         {
             return null;
         }
 
-        (ScalarLocation Low, ScalarLocation High)? Test(int at, bool when, BlockLabel target)
+        (ScalarLocation? Low, ScalarLocation? High, int? Constant)? Test(int at, bool when, BlockLabel target)
         {
-            if (code[at - 1] is Branch { Test: Relation.Less } test && test.When == when && test.Target == target &&
-                code[at - 3] is Read { Source.Type: "u8" } a && code[at - 2] is Read { Source.Type: "u8" } b)
-            {
-                if (test.Left == a.Value && test.Right == b.Value) return (a.Source, b.Source);
-                if (test.Right == a.Value && test.Left == b.Value) return (b.Source, a.Source);
-            }
+            if (at < 2 || code[at - 1] is not Branch { Test: Relation.Less, Left.Type: "u8", Right.Type: "u8" } test ||
+                test.Target != target || code[at - 2] is not Read { Source.Type: "u8" } b) return null;
+            // Comparison canonicalizes k < i to !(i < k + 1).
+            if (test.Left == b.Value && test.Right.Constant is > 0 and <= 255)
+                return test.When == when ? (b.Source, null, test.Right.Constant) : (null, b.Source, test.Right.Constant - 1);
+            if (test.When != when || at < 3 || code[at - 3] is not Read { Source.Type: "u8" } a) return null;
+            if (test.Left == a.Value && test.Right == b.Value) return (a.Source, b.Source, null);
+            if (test.Right == a.Value && test.Left == b.Value) return (b.Source, a.Source, null);
             return null;
+        }
+
+        // A proven nonempty loop may already have lost its entry branch.
+        int? initial = null;
+        if (Test(start, false, exit.Label) != bounds)
+        {
+            if (bounds.Constant is not int limitValue || code[start - 1] is not Write { Value.Constant: int value } init ||
+                init.Destination != (bounds.Low ?? bounds.High) || (bounds.Low is null ? value <= limitValue : value >= limitValue))
+                return null;
+            initial = value;
         }
 
         ScalarLocation? index = null;
@@ -38,16 +49,16 @@ internal sealed record CopyLoop(int Cursor, int Limit, int Source, int Destinati
         LoadElement? load = null;
         StoreElement? store = null;
         bool stepped = false;
-        for (int i = start + 1; i < end - 3; ++i)
+        for (int i = start + 1; i < end - (bounds.Constant.HasValue ? 2 : 3); ++i)
         {
             switch (code[i])
             {
                 case OpenScope or Leave or ValidateNarrowing:
                     break;
-                case Read read when read.Source == entry.Low || read.Source == entry.High:
+                case Read read when read.Source == bounds.Low || read.Source == bounds.High:
                     index ??= read.Source;
                     if (index != read.Source) return null;
-                    stride = index == entry.High ? -1 : 1;
+                    stride = index == bounds.High ? -1 : 1;
                     offsets.Add(read.Value, stepped ? stride : 0);
                     break;
                 case Binary { Operator: "+" or "-", Right.Constant: int delta, To.Type: "u8" } sum
@@ -81,7 +92,8 @@ internal sealed record CopyLoop(int Cursor, int Limit, int Source, int Destinati
             ++to;
         }
         if (from < 0 || to < 0) return null;
-        int cursor = storage.Address(index), limit = storage.Address(backward ? entry.Low : entry.High);
+        int cursor = storage.Address(index);
+        int limit = bounds.Constant ?? storage.Address((backward ? bounds.Low : bounds.High)!);
         int sourceBase = storage.Address(load.Source.First), destinationBase = storage.Address(store.Destination.First);
         int source = sourceBase + from, destination = destinationBase + to;
         int maximum = 256 - Math.Max(from, to);
@@ -91,8 +103,14 @@ internal sealed record CopyLoop(int Cursor, int Limit, int Source, int Destinati
         maximum = Math.Min(maximum, costs.Remaining(destinationBase) - to);
         if (cursor >= source) maximum = Math.Min(maximum, cursor - source);
         if (cursor >= destination) maximum = Math.Min(maximum, cursor - destination);
-        if (limit >= destination) maximum = Math.Min(maximum, limit - destination);
-        if (maximum <= costs.Setup / costs.SavedPerByte || cursor == limit) return null;
-        return new(cursor, limit, source, destination, backward, maximum);
+        if (bounds.Constant is null)
+        {
+            if (cursor == limit) return null;
+            if (limit >= destination) maximum = Math.Min(maximum, limit - destination);
+        }
+        int? high = backward ? initial : bounds.Constant;
+        if (high > maximum || (high ?? maximum) <= costs.Setup / costs.SavedPerByte) return null;
+        return new(cursor, limit, bounds.Constant.HasValue, source, destination, backward, maximum,
+            high is null && maximum < byte.MaxValue ? exit.Label : null);
     }
 }

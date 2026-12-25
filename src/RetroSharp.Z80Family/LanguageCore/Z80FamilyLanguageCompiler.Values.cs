@@ -163,11 +163,15 @@ internal sealed partial class Z80FamilyLanguageCompiler
         protected override void Emit(CopyLoop copy, string fallback)
         {
             var cursor = cpu.EmitAddress(copy.Cursor);
-            var limit = cpu.EmitAddress(copy.Limit);
-            builder.LoadA(copy.Backward ? limit : cursor);
+            void LoadLimit()
+            {
+                if (copy.Immediate) builder.LoadAConstant(copy.Limit);
+                else builder.LoadA(cpu.EmitAddress(copy.Limit));
+            }
+            if (copy.Backward) LoadLimit(); else builder.LoadA(cursor);
             builder.LoadBFromA();
-            builder.LoadA(copy.Backward ? cursor : limit);
-            if (copy.Guarded)
+            if (copy.Backward) builder.LoadA(cursor); else LoadLimit();
+            if (copy.GuardedExit is not null)
             {
                 builder.CompareImmediate(copy.Maximum + 1);
                 builder.JumpAbsolute(0xD2, fallback);
@@ -181,7 +185,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             builder.LoadHl(unchecked((ushort)(copy.Destination - copy.Source)));
             builder.AddHlDe();
             builder.CopyBBytesFromDeToHl(copy.Backward);
-            builder.LoadA(limit);
+            LoadLimit();
             builder.StoreA(cursor);
         }
 
