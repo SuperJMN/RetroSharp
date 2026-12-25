@@ -26,7 +26,7 @@ void FirstRow(ref Changes list)
         return;
     }
     list.position = list.count + list.count + list.count;
-    // The first row is smaller. Never probe it again or move the cursor below 3.
+    // The first row is smaller. Skip jumps that could move the cursor below 3.
     if (list.position > 48 && list.entries[list.position - 47] >= list.row) { list.position -= 48; }
     if (list.position > 24 && list.entries[list.position - 23] >= list.row) { list.position -= 24; }
     if (list.position > 12 && list.entries[list.position - 11] >= list.row) { list.position -= 12; }
