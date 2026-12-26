@@ -120,7 +120,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         var call = primitive.Site;
         if (!Functions.TryGetValue(call.Name, out var function) || !function.IsExtern ||
             primitive.Arguments is not [var input] ||
-            program.ResolveByteOperation(function, call, input.Value.Constant) is not { } operation) throw UnsupportedCall(call);
+            program.ResolveByteOperation(function, call, input.Value.ConstantNumber) is not { } operation) throw UnsupportedCall(call);
         if (operation is ByteOperation.Lookup lookup) tables.TryAdd(lookup.Table.Label, lookup.Table);
         return operation;
     }

@@ -32,9 +32,8 @@ public sealed class EvaluatedCall : FunctionCall
         foreach (var (slot, argument, location) in primitive.Arguments)
         {
             var source = arguments[slot];
-            if (argument.Constant is { } bits)
+            if (argument.ConstantNumber is { } number)
             {
-                var number = argument.Signed ? argument.Word ? (short)bits : (sbyte)bits : bits;
                 arguments[slot] = new ConstantSyntax(number).From(source);
             }
             else

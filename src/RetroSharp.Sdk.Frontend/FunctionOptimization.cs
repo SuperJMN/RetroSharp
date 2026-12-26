@@ -311,7 +311,7 @@ internal sealed class FunctionOptimization
         int? Number(ScalarValue operand)
         {
             var bits = operand == initial.Value ? initial.Available!.Constant : operand.Constant;
-            return !operand.Signed ? bits : operand.Word ? (short?)bits : (sbyte?)bits;
+            return operand.Interpret(bits);
         }
 
         return (branch.Left == initial.Value || branch.Right == initial.Value) &&

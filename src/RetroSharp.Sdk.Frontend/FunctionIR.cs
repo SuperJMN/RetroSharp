@@ -10,6 +10,11 @@ internal sealed class ScalarValue(string type, int? constant = null)
     public int? Constant { get; } = constant;
     public bool Word => LocalStorageTypes.IsWordBackedType(Type);
     public bool Signed => Type is "i8" or "i16";
+
+    // The optimizer interns bit patterns. A source argument or a comparison
+    // needs their numeric value in the operand's own type.
+    public int? ConstantNumber => Interpret(Constant);
+    public int? Interpret(int? bits) => !Signed ? bits : Word ? (short?)bits : (sbyte?)bits;
 }
 
 internal sealed class ScalarLocation(int? address, string type, StructArrayLayout? arrayLayout = null)
