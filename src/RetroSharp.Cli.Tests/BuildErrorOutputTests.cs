@@ -20,9 +20,11 @@ public sealed class BuildErrorOutputTests : IDisposable
     [InlineData("import RetroSharp.Portable2D;", "Input.Poll();", "RetroSharp.Portable2D.Input.Poll")]
     [InlineData("", "u16 total = 4;", "u16")]
     [InlineData("", "u8 x = 200; u8 y = (u8)((u16)x / 100);", "u16", 29)]
-    public void Mega_Drive_names_an_unsupported_operation_at_its_source(string imports, string statement, string name, int column = 5)
+    [InlineData("u16 Read(u8 x) => (u16)x / 100 + x + x + x;", "u8 x = 200; u8 y = (u8)Read(x) + (u8)Read(x) + (u8)Read(x);", "u16", 28)]
+    [InlineData("", "u8 x = 200; i8 y = -1; bool test = x + 1 > y;", "i16", 40)]
+    public void Mega_Drive_names_an_unsupported_operation_at_its_source(string preamble, string statement, string name, int column = 5)
     {
-        var source = Write("probe.rcs", $"{imports}\nvoid Main()\n{{\n    {statement}\n}}\n");
+        var source = Write("probe.rcs", $"{preamble}\nvoid Main()\n{{\n    {statement}\n}}\n");
         var (exitCode, _, stderr) = Run("--target", "md", source);
 
         Assert.Equal(1, exitCode);

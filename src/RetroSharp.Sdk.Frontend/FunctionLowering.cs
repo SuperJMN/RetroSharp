@@ -307,6 +307,7 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
     // this invocation. Commit the slots only after nested calls can no longer overwrite them.
     private void Invoke(FunctionCall call, SharedBody body)
     {
+        requireScalar?.Invoke(call.Span, body.Function.Type);
         var frame = new Dictionary<string, ScalarValue>(StringComparer.Ordinal);
         var stores = new List<Instruction.Write>();
         foreach (var (slot, type, expression, isDefault) in body.OrderedArguments(call))

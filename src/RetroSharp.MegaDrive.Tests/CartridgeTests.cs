@@ -50,7 +50,7 @@ public sealed class CartridgeTests
     {
         var session = new MegaDriveDebugSession();
         session.LoadRomBytes(Build("void Main() { }").Rom);
-        Assert.NotEqual(0, session.ReadMemory(0xA10001, 1).Bytes[0] & 15);
+        Assert.True((session.CurrentMachine!.Core.Bus.ReadByte(0xA10001) & 15) != 0, "The emulator no longer models a console with TMSS.");
 
         session.RunFrame();
 
