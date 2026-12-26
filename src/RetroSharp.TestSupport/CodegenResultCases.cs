@@ -268,20 +268,24 @@ internal static class CodegenResultCases
     [
         new(
             "word loop accumulates a signed velocity across carry and borrow",
+            // The values live across frames, so the frame code sees already allocated storage.
             """
+            import RetroSharp.Portable2D;
             void Main()
             {
+                Video.Init();
+                Video.Present();
                 u8 mark = 0;
                 u8 done = 0;
                 i16 x = 250;
                 i16 v = 7;
                 while (true)
                 {
+                    Video.WaitVBlank();
                     mark = 1;
                     for (u8 i = 0; i < 24; i += 1) { x += v; v -= 1; }
                     mark = 2;
                     done = 1;
-                    while (true) { }
                 }
             }
             """,
