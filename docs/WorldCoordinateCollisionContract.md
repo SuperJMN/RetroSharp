@@ -105,7 +105,8 @@ supplies the count, packed cell coordinates and flags, and reads horizontal
 runs of the original map. A run uses a word column even on targets that limit
 public world boxes to 256 columns. Camera queries can reach wider maps.
 
-Insertion and scene restoration refresh four pixel bounds.
+Scene restoration reads the list to set four pixel bounds. An insertion widens
+the column bounds with its cell and takes the rows from the first and last entries.
 Replacing an existing entry leaves its coordinates and the bounds unchanged.
 An empty list or a box outside those bounds uses the original query.
 Otherwise the SDK locates the first candidate row by binary search and

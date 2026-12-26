@@ -523,7 +523,7 @@ class Scene
         if (__rs_scene_UsesChanges())
         {
             if (count == portable2d_change_count()) { ChangedBox.Invalidate(); }
-            else { ChangedBox.Refresh(); }
+            else { ChangedBox.Added(x); }
         }
         return true;
     }

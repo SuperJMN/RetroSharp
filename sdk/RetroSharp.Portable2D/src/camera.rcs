@@ -294,30 +294,55 @@ class ChangedBox
         secondStrip.height = 0;
     }
 
-    // Only successful writes and restoration after a scene commit can add entries.
-    // An empty list skips the bounds altogether, including after a change of scene.
+    // A scene commit restores the entries of remembered cells, or leaves the list empty, which skips the bounds.
     static void Refresh()
     {
         if (!__rs_scene_UsesChanges()) { return; }
         ChangedBox.Invalidate();
         u8 count = portable2d_change_count();
         if (count == 0) { return; }
+        ChangedBox.NoColumns();
+        for (u8 i = 0; i < count; i += 1)
+        {
+            ChangedBox.Widen((i16)(u8)portable2d_change_cell(i) << __rs_scene_ShiftX());
+        }
+        ChangedBox.RefreshRows();
+    }
+
+    // A write inserted the change at world column x. The list only grows until the next commit, so the column
+    // bounds widen without reading it again.
+    static void Added(i16 x)
+    {
+        ChangedBox.Invalidate();
+        if (portable2d_change_count() == 1) { ChangedBox.NoColumns(); }
+        ChangedBox.Widen(x & -(1 << __rs_scene_ShiftX()));
+        ChangedBox.RefreshRows();
+    }
+
+    // Column bounds that hold no change.
+    static inline void NoColumns()
+    {
+        westEdge = 32767;
+        eastEdge = 0;
+    }
+
+    // Takes the changed cell whose left edge is x into the column bounds.
+    static void Widen(i16 x)
+    {
+        if (x < westEdge) { westEdge = x; }
+        x += 1 << __rs_scene_ShiftX();
+        if (x > eastEdge) { eastEdge = x; }
+    }
+
+    // The list is in order of rows, so its first and last entries bound them.
+    static void RefreshRows()
+    {
         i16 first = portable2d_change_cell(0);
-        i16 last = portable2d_change_cell(count - 1);
+        i16 last = portable2d_change_cell(portable2d_change_count() - 1);
         low = (i16)(u8)(first >> 8) << __rs_scene_ShiftY();
         high = ((i16)(u8)(last >> 8) + 1) << __rs_scene_ShiftY();
         bias = 63 - low;
         span = (u16)(high + bias);
-        u8 west = (u8)first;
-        u8 east = (u8)last;
-        for (u8 i = 0; i < count; i += 1)
-        {
-            u8 column = (u8)portable2d_change_cell(i);
-            if (column < west) { west = column; }
-            if (column > east) { east = column; }
-        }
-        westEdge = (i16)west << __rs_scene_ShiftX();
-        eastEdge = ((i16)east + 1) << __rs_scene_ShiftX();
     }
 
     // Reject empty lists and boxes outside the changed rows before resolving camera X.
