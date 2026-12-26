@@ -17,7 +17,7 @@ internal static partial class GuideCommand
         ("language", "LanguageReference.md", "the language, and what differs from C#"),
         ("sdk", "Portable2DSdk.md", "the Portable2D SDK: every game-facing call"),
         ("examples", "GuideExamples.md", "complete programs without art, to copy and build"),
-        ("debug", "RuntimeDebugging.md", "play and debug the running game with the debugging MCP servers"),
+        ("debug", "RuntimeDebugging.md", "play and inspect a ROM with retrodebug"),
     ];
 
     // The art-free samples the csproj embeds, as guide/samples/<sample>/<file>, which the examples topic prints.
@@ -51,7 +51,7 @@ internal static partial class GuideCommand
 
     private static void WriteIndex(TextWriter stdout)
     {
-        stdout.WriteLine("RetroSharp is a C#-inspired language and portable 2D SDK that compile to Game Boy, NES, Master System and Game Gear ROMs.");
+        stdout.WriteLine("RetroSharp is a C#-inspired language and portable 2D SDK that compile to Game Boy, NES, Master System, Game Gear and Mega Drive ROMs.");
         stdout.WriteLine();
         stdout.WriteLine("Topics (retrosharp guide <topic>):");
         foreach (var (name, _, description) in Topics)

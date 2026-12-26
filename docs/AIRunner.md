@@ -29,7 +29,7 @@ checkout, with Emberwick's Game Boy ROM with Lyra built, which writes its catalo
 dotnet run --project src/RetroSharp.AI.Runner -- --provider claude-code -- \
   dotnet run --project src/RetroSharp.AI.Mcp -- --catalog samples/emberwick-ai/bin/emberwick-ai.gb.ai-catalog --role CompanionActions
 
-# On the Game Boy debugging server: the port its get_command_endpoint reports, bus addresses
+# For Game Boy use the port from retrodebug endpoint and bus addresses
 dotnet run --project src/RetroSharp.AI.Runner -- --provider claude-code -- \
   dotnet run --project src/RetroSharp.AI.Mcp -- --catalog samples/emberwick-ai/bin/emberwick-ai.gb.ai-catalog --role CompanionActions \
   --port <port> --addressing bus

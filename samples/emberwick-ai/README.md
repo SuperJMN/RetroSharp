@@ -300,8 +300,8 @@ Without it she sees those builds' scenes drawn from their maps, with no sprite.
 To let Lyra play on her own on this machine, give her a brain: the runner
 ([`docs/AIRunner.md`](../../docs/AIRunner.md)), which starts the host itself, on your Claude
 subscription through Claude Code (`--provider codex` for ChatGPT's, or an API key: [Try a game you
-are building](../../docs/AIMcpServer.md#try-a-game-you-are-building) has the lines, also for the
-Game Boy debugging server). No service, token or configuration file:
+are building](../../docs/AIMcpServer.md#try-a-game-you-are-building) has the lines, also for a
+Game Boy session in `retrodebug`). No service, token or configuration file:
 
 ```bash
 dotnet run --project src/RetroSharp.AI.Runner -- --provider claude-code -- \

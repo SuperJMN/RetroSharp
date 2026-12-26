@@ -4,7 +4,7 @@ using Zafiro.GameBoy.Debug.Core;
 using Zafiro.GameBoy.Debug.Emulator;
 
 /// <summary>
-/// A ROM on the emulator of the Zafiro.GameBoy.Debug.Mcp debugger, which has a real PPU and gives the frame it drew:
+/// A ROM on the Game Boy emulator used by retrodebug, which has a real PPU and gives the frame it drew:
 /// the reference for a test that compares a picture with what the hardware shows. <see cref="GameBoyTestCpu"/> runs
 /// the target's other tests and draws no frame.
 /// </summary>

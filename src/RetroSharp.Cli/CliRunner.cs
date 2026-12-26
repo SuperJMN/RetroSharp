@@ -4,8 +4,7 @@ namespace RetroSharp.Cli;
 
 public static class CliRunner
 {
-    /// <summary>Printed after a successful build when nobody is at a terminal (an agent), and by <c>--help</c>.</summary>
-    private const string DebugHint = "To play and debug the game at runtime (input, screen, game state), see `retrosharp guide debug` (`retrosharp debug install` registers the servers).";
+    private const string DebugHint = "Play and inspect ROMs with retrodebug. See `retrodebug --help` and `retrosharp guide debug`.";
 
     public static int Run(string[] args) => Run(args, Console.Out, Console.Error, !Console.IsErrorRedirected);
 
@@ -29,7 +28,6 @@ public static class CliRunner
             stdout.WriteLine("retrosharp check [--json] [--target target] [--lib-path path] <source.rcs|retrosharp.json>  compiles every target without writing outputs");
             stdout.WriteLine("retrosharp targets  prints the targets as JSON: each id, name, ROM extension and the sidecars its builds can write");
             stdout.WriteLine("retrosharp guide [topic]  prints the documentation for making games: start, language, sdk, examples, debug");
-            stdout.WriteLine("retrosharp debug install [--agent claude|codex|cursor] [retrosharp.json]  registers the debugging MCP servers of the game's targets in your agent");
             stdout.WriteLine("retrosharp lsp  serves the Language Server Protocol over stdin/stdout");
             stdout.WriteLine("Project localOverrides replace a source package or complete source+plugin SDK relative to the project; locked mode requires allowLocalOverridesInLockedMode in that project.");
             stdout.WriteLine(DebugHint);
@@ -45,9 +43,6 @@ public static class CliRunner
 
         if (args[0] == "guide")
             return GuideCommand.Run(args[1..], stdout, stderr);
-
-        if (args[0] == "debug")
-            return DebugCommand.Run(args[1..], stdout, stderr);
 
         if (args[0] == "templates")
             return TemplateCommands.Run(args[1..], stdout, stderr);
@@ -104,7 +99,7 @@ public static class CliRunner
         // The record's path is claimed first, so a ROM or sidecar that names it fails before anything is written.
         var claimedOutputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (options.InputsOutputPath is not null) claimedOutputs.Add(Path.GetFullPath(options.InputsOutputPath));
-        var completed = new List<(TargetBuildResult Result, string PrimaryPath)>();
+        var completed = new List<(TargetBuildResult Result, RetroSharpBuildInput Input)>();
         try
         {
             foreach (var buildInput in buildInputs)
@@ -158,23 +153,32 @@ public static class CliRunner
                 completed.Add((finalOutput is null ? result : result with
                 {
                     Outputs = result.Outputs.Select(output => output.Path == executedInput.OutputPath ? output with { Path = finalOutput } : output).ToArray(),
-                }, buildInput.PrimaryPath));
+                }, buildInput));
             }
 
             if (reads is not null)
             {
                 // --inputs-out builds a single target, so the files read are those of its one ROM.
                 BuildInputsRecord.Write(options.InputsOutputPath!, reads.Paths, Environment.CurrentDirectory);
-                var (built, primaryPath) = completed[^1];
-                completed[^1] = (built with { Outputs = [.. built.Outputs, new WrittenOutput("build inputs", options.InputsOutputPath!)] }, primaryPath);
+                var (built, input) = completed[^1];
+                completed[^1] = (built with { Outputs = [.. built.Outputs, new WrittenOutput("build inputs", options.InputsOutputPath!)] }, input);
             }
 
             foreach (var (staged, final) in stagedOutputs)
             {
                 BuildOutputWriter.MoveIntoPlace(staged, final);
             }
-            foreach (var (result, primaryPath) in completed) BuildDiagnostics.Write(result, primaryPath, stderr);
-            if (!stderrIsTerminal) stderr.WriteLine(DebugHint);
+            foreach (var (result, input) in completed) BuildDiagnostics.Write(result, input.PrimaryPath, stderr);
+            if (!stderrIsTerminal)
+            {
+                stderr.WriteLine(DebugHint);
+                foreach (var (result, input) in completed)
+                {
+                    var rom = result.Outputs.Single(output => output.IsRom).Path;
+                    var symbols = input.SymbolsOutputPath is { } path ? $" --symbols {Quote(path)}" : "";
+                    stderr.WriteLine($"retrodebug open {Quote(rom)}{symbols} --system {SupportedTargets.Find(input.Target)!.Id}");
+                }
+            }
             return 0;
         }
         catch (Exception ex)
@@ -188,6 +192,10 @@ public static class CliRunner
                 BuildOutputWriter.Remove(staged);
         }
     }
+
+    // Quote paths for a POSIX shell or PowerShell so filenames stay literal.
+    private static string Quote(string path) =>
+        "'" + path.Replace("'", OperatingSystem.IsWindows() ? "''" : "'\\''") + "'";
 
     /// <summary>
     /// Warns when the command line names plugin assemblies. The plugins of SDK dependencies and local overrides come

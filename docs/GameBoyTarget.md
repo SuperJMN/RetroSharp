@@ -1211,7 +1211,7 @@ ROM and played lives in `GameBoyMusicStream.md`.
 `--symbols-out <path>` emits deterministic debugger symbols derived from the
 same layout and blocks plus compiled user variables, and where `Main` and each copy of a
 function begin (`Name()`, `Name()~2`...; `README.md`), as `BB:AAAA Name()` in a
-switchable bank (the `gameboy-debug` server's breakpoints do not check the
+switchable bank (`retrodebug` breakpoints do not check the
 bank: `RuntimeDebugging.md`). Both outputs are metadata only: they add no cartridge
 instrumentation and do not change ROM behavior. Other code labels are not part
 of the symbol projection.

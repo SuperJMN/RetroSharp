@@ -23,7 +23,7 @@ public sealed class SymbolFileProjectionTests
             text);
     }
 
-    // The debug MCPs read BANK:ADDR as the bank a symbol needs mapped at its address; a symbol in fixed memory has none.
+    // The debugger reads BANK:ADDR as the bank a symbol needs mapped at its address; a symbol in fixed memory has none.
     [Fact]
     public void Serialize_symbols_writes_the_bank_of_a_code_symbol_in_a_bank_after_those_in_fixed_memory()
     {
@@ -120,7 +120,7 @@ public sealed class SymbolFileProjectionTests
             SymbolFileProjection.ParseSymbols(text));
     }
 
-    // A line the debug MCP servers would skip, or a name given twice, is no line of the format: the reader refuses it.
+    // A line the debugger would skip, or a name given twice, is no line of the format: the reader refuses it.
     [Theory]
     [InlineData("C000")]
     [InlineData("C000 ")]

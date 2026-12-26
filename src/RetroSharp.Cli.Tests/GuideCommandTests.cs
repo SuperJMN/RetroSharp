@@ -115,6 +115,8 @@ public sealed partial class GuideCommandTests
         Assert.Equal("If you are an AI agent, start with `retrosharp guide`.", lines[^1].Trim());
         Assert.Contains(lines, line => line.StartsWith("retrosharp guide [topic]", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains("retrosharp guide debug", StringComparison.Ordinal));
+        Assert.Contains("retrodebug --help", output);
+        Assert.DoesNotContain("debug install", output);
         Assert.DoesNotContain("deploy", output, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("RETROSHARP_AI", output, StringComparison.Ordinal);
     }
@@ -136,6 +138,42 @@ public sealed partial class GuideCommandTests
         Assert.Equal(expected, error.ToString().Contains("retrosharp guide debug", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void The_build_hint_opens_the_written_cartridge_with_its_symbols()
+    {
+        using var workspace = new TempDirectory();
+        var source = Path.Combine(workspace.Path, "test.rcs");
+        var rom = Path.Combine(workspace.Path, "custom name.bin");
+        var symbols = Path.Combine(workspace.Path, "my game.sym");
+        File.WriteAllText(source, "void Main() { }");
+        using var error = new StringWriter();
+
+        var exit = CliRunner.Run(["--target", "md", "--out", rom, "--symbols-out", symbols, source],
+            TextWriter.Null, error, stderrIsTerminal: false);
+
+        Assert.Equal(0, exit);
+        Assert.Contains($"retrodebug open '{rom}' --symbols '{symbols}' --system md", error.ToString());
+    }
+
+    [Fact]
+    public void Each_cartridge_has_its_own_final_path_and_only_requested_symbols()
+    {
+        using var workspace = new TempDirectory();
+        var project = Path.Combine(workspace.Path, "game.retrosharp.json");
+        File.WriteAllText(Path.Combine(workspace.Path, "game.rcs"), "void Main() { }");
+        File.WriteAllText(project, """{"targets":["gb","nes"],"sources":["game.rcs"]}""");
+        using var error = new StringWriter();
+
+        var exit = CliRunner.Run([project], TextWriter.Null, error, stderrIsTerminal: false);
+
+        Assert.Equal(0, exit);
+        var hints = error.ToString().Split(Environment.NewLine).Where(line => line.Contains("retrodebug open")).ToArray();
+        Assert.Equal(2, hints.Length);
+        Assert.Contains(hints, line => line.Contains(".gb' --system gb"));
+        Assert.Contains(hints, line => line.Contains(".nes' --system nes"));
+        Assert.All(hints, line => Assert.DoesNotContain("--symbols", line));
+    }
+
     private sealed class TempDirectory : IDisposable
     {
         private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("retrosharp-guide-");
@@ -150,11 +188,10 @@ public sealed partial class GuideCommandTests
         .Select(parts => (parts[0], parts[1]))
         .ToArray();
 
-    // Files a created project carries, the printed samples and wire-protocol names.
+    // Files a created project carries and the printed samples.
     private static readonly string[] AllowedReferences =
     [
         "AGENTS.md", "CLAUDE.md", "src/main.rcs", "src/player.rcs", "src/player/Rules.rcs", "src/player/State.rcs",
-        "tools/list", "tools/call",
         .. EmbeddedSamples.Select(sample => "samples/" + sample.Name).Distinct(),
     ];
 
