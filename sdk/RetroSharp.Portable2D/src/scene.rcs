@@ -517,8 +517,14 @@ class Scene
     static bool SetTile(i16 x, i16 y, [tile_name] i16 tile)
     {
         TileTouch.sets += 1;
+        u8 count = 0;
+        if (__rs_scene_UsesChanges()) { count = portable2d_change_count(); }
         if (__rs_scene_Set(x, y, tile) == 0) { return false; }
-        ChangedBox.Refresh();
+        if (__rs_scene_UsesChanges())
+        {
+            if (count == portable2d_change_count()) { ChangedBox.Invalidate(); }
+            else { ChangedBox.Refresh(); }
+        }
         return true;
     }
 

@@ -269,13 +269,19 @@ class ChangedBox
     // Exclusive right bound, unrestricted across multiple rows.
     static i16 eastEdge;
 
+    // Replacing an entry keeps its coordinates but can change the kind.
+    static inline void Invalidate()
+    {
+        firstStrip.height = 0;
+        secondStrip.height = 0;
+    }
+
     // Only successful writes and restoration after a scene commit can add entries.
     // An empty list skips the bounds altogether, including after a change of scene.
     static void Refresh()
     {
         if (!__rs_scene_UsesChanges()) { return; }
-        firstStrip.height = 0;
-        secondStrip.height = 0;
+        ChangedBox.Invalidate();
         u8 count = portable2d_change_count();
         if (count == 0) { return; }
         i16 first = portable2d_change_cell(0);
@@ -318,17 +324,13 @@ class ChangedBox
     {
         u8 count = portable2d_change_count();
         if (count == 1) { return 0; }
-        // Compare in authored cells. Convert the box once for the whole list.
-        i16 first = x >> __rs_scene_ShiftX();
-        i16 last = (x + width - 1) >> __rs_scene_ShiftX();
-        i16 bottom = (y + height - 1) >> __rs_scene_ShiftY();
         u8 start = ChangedBox.FirstRow(y);
         while (start < count)
         {
             i16 cell = portable2d_change_cell(start);
-            if ((u8)(cell >> 8) > bottom) { return 255; }
-            u8 col = (u8)cell;
-            if (col >= first && col <= last) { return start; }
+            if (y <= ((i16)(u8)(cell >> 8) << __rs_scene_ShiftY()) - height) { return 255; }
+            i16 cx = (i16)(u8)cell << __rs_scene_ShiftX();
+            if (x > cx - width && x < cx + (1 << __rs_scene_ShiftX())) { return start; }
             start += 1;
         }
         return 255;
