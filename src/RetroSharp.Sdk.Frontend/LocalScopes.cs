@@ -41,9 +41,6 @@ public sealed class LocalScopes(
     /// <summary>Whether declarations made now live for the whole program (outside every scope and detached body).</summary>
     public bool IsProgramLifetime => storage.IsProgramLifetime;
 
-    /// <summary>The underlying user RAM allocator shared by this scope tracker and <see cref="Statements{TWord, TLoop, TFlow}"/>.</summary>
-    internal ScopedLocalStorage Storage => storage;
-
     public void PushInlineScope()
     {
         storage.Enter();
