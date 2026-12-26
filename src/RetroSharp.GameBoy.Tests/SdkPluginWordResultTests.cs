@@ -10,14 +10,11 @@ using Xunit;
 public sealed class SdkPluginWordResultTests
 {
     [Fact]
-    public void Complete_word_plugin_results_preserve_257_and_ffff_in_hl()
+    public void Complete_word_plugin_results_preserve_both_bytes_in_storage()
     {
-        var rom = GameBoyRomCompiler.CompileSource(Source, sdkPluginRegistry: Registry());
-
-        Assert.True(ContainsSequence(rom, [0x21, 0x01, 0x01, 0x7D, 0xEA, 0x00, 0xC0, 0x7C, 0xEA, 0x01, 0xC0]),
-            "A complete 257 result must remain in HL through the word store.");
-        Assert.True(ContainsSequence(rom, [0x21, 0xFF, 0xFF, 0x7D, 0xEA, 0x02, 0xC0, 0x7C, 0xEA, 0x03, 0xC0]),
-            "A complete FFFF result must remain in HL through the word store.");
+        var build = RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithReport(
+            Portable2DFrontend.Instance, Source, sdkPluginRegistry: Registry());
+        GameBoyCodegenRun.Run(build).AssertValues("above=4660 minusOne=-1");
     }
 
     [Fact]
@@ -38,12 +35,12 @@ public sealed class SdkPluginWordResultTests
         const string pluginId = "Test.Results";
         var operations = new[]
         {
-            new SdkPluginOperationDescriptor("Test.Results.Word257", SdkPluginReturnKind.I16, 0, SdkPluginOperationCallKind.Value, [], []),
+            new SdkPluginOperationDescriptor("Test.Results.Word1234", SdkPluginReturnKind.I16, 0, SdkPluginOperationCallKind.Value, [], []),
             new SdkPluginOperationDescriptor("Test.Results.WordFfff", SdkPluginReturnKind.I16, 0, SdkPluginOperationCallKind.Value, [], []),
         };
         var hooks = new[]
         {
-            SdkPluginTargetLoweringDescriptor.Integer("gb", "Test.Results.Word257", context => { completeWordInvoked?.Invoke(); context.Result.EmitWord(0x0101); }, []),
+            SdkPluginTargetLoweringDescriptor.Integer("gb", "Test.Results.Word1234", context => { completeWordInvoked?.Invoke(); context.Result.EmitWord(0x1234); }, []),
             SdkPluginTargetLoweringDescriptor.Integer("gb", "Test.Results.WordFfff", context => context.Result.EmitWord(0xffff), []),
         };
         return new SdkPluginRegistry([new SdkPluginDescriptor(
@@ -52,11 +49,13 @@ public sealed class SdkPluginWordResultTests
     }
 
     private const string Source = """
-        [intrinsic("Test.Results.Word257")] extern i16 word_257();
+        [intrinsic("Test.Results.Word1234")] extern i16 word_1234();
         [intrinsic("Test.Results.WordFfff")] extern i16 word_ffff();
         void Main() {
-            i16 above = word_257();
+            i16 above = word_1234();
             i16 minusOne = word_ffff();
+            u8 done = 1;
+            while (true) { }
         }
         """;
 }

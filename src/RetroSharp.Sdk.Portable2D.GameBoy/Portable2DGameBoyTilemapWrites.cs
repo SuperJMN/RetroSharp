@@ -74,7 +74,7 @@ internal sealed class Portable2DGameBoyTilemapWrites
 
     internal bool IsUsed => sets?.IsUsed ?? setup.IsUsed;
 
-    internal void EmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit) =>
+    internal void EmitTextSinkCall(TextSinkCallSyntax call, Action emit) =>
         RequireTextCells().EmitTextSinkCall(call, emit);
 
     internal void EmitResourceDeclarationCall(FunctionCall call, Sdk2DCallSite site, GameBoyLoweringContext context) =>

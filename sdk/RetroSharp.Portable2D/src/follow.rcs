@@ -422,7 +422,7 @@ static class __rs_follow_Camera
         i16 delta = position - x;
         if (delta > 2) { x += 2; }
         else if (delta < -2) { x -= 2; }
-        else { x += delta; }
+        else { x = position; }
     }
 
     // At most two pixels per frame toward the requested Y.
@@ -431,7 +431,7 @@ static class __rs_follow_Camera
         i16 delta = position - y;
         if (delta > 2) { y += 2; }
         else if (delta < -2) { y -= 2; }
-        else { y += delta; }
+        else { y = position; }
     }
 
     // Keeps the camera X within the world; scenes that repeat horizontally have no left or right end to keep it within.
@@ -579,6 +579,13 @@ static class __rs_follow_Camera
     // Moves the camera X after the target, whose half width is half, under the policy.
     static void FollowX(i16 sample, i16 half)
     {
+        // A centred scene can pin this axis. Avoid moving it out of
+        // bounds and clamping it back to the same position each frame.
+        if (!__rs_follow_RepeatsX() && __rs_follow_Activation() && __rs_follow_Narrows() && minX < 0 && minX == maxX)
+        {
+            x = minX;
+            return;
+        }
         if (__rs_follow_Camera.WindowOnX()) { __rs_follow_Camera.KeepX(sample, Viewport.Width / 2 + __rs_follow_Camera.LeadX() - half, Viewport.Width / 2 + __rs_follow_Camera.ThresholdX() - half); }
         else if (__rs_follow_Camera.CentersX()) { __rs_follow_Camera.MoveX(sample - (Viewport.Width / 2 - half)); }
         else if (__rs_follow_Camera.Directional() && __rs_follow_Camera.LeadX() == 0) { __rs_follow_Camera.KeepX(sample, Viewport.Width * 3 / 8 - half, Viewport.Width * 5 / 8 - half); }
@@ -590,6 +597,13 @@ static class __rs_follow_Camera
     // Moves the camera Y after the target, whose half height is half, under the policy.
     static void FollowY(i16 sample, i16 half)
     {
+        // A centred scene can pin this axis. Avoid moving it out of
+        // bounds and clamping it back to the same position each frame.
+        if (!__rs_follow_RepeatsY() && __rs_follow_Activation() && __rs_follow_Shortens() && minY < 0 && minY == maxY)
+        {
+            y = minY;
+            return;
+        }
         if (__rs_follow_Camera.BottomLocked()) { __rs_follow_Camera.MoveY(__rs_follow_Camera.MaxY()); }
         else if (__rs_follow_Camera.WindowOnY()) { __rs_follow_Camera.KeepY(sample, Viewport.Height / 2 + __rs_follow_Camera.LeadY() - half, Viewport.Height / 2 + __rs_follow_Camera.ThresholdY() - half); }
         else if (__rs_follow_Camera.CentersY()) { __rs_follow_Camera.MoveY(sample - (Viewport.Height / 2 - half)); }

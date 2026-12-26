@@ -10,21 +10,15 @@ using Rt = RetroSharp.NES.Lowering.NesLoweringMemory.Runtime;
 /// <summary>
 /// The kinds of a box of cells on the NES (#3703), behind <c>Scene.TileKindAt</c> and <c>Scene.TouchTiles</c>
 /// (<see cref="SdkWorldTileKindScanCall"/>), plus the shared row/box read (<c>nes_cell_rows</c> / <c>nes_cell_box</c>)
-/// used by <c>Scene.Aabb*</c> and <c>nes_settile_split</c>.
+/// used by <c>Scene.Aabb*</c>.
 /// </summary>
 internal sealed partial class Portable2DNesCollision
 {
     private const string CellRowsLabel = "nes_cell_rows";
     private const string CellBoxLabel = "nes_cell_box";
-    private const string TouchRowsLabel = "nes_touch_rows";
-    private const byte BoxRowsMode = 2;
 
     private bool rowsMarked;
     private bool rowsEnded;
-
-    internal void MarkBoxRowsEnded() => rowsEnded = true;
-
-    internal (string BoxEntryLabel, NesCellRowsBox Box) FlagRowsBoxTarget => (RowsRead.BoxEntry, RowsRead.Box);
 
     // Whether some read of a box of one cell may find a kind: over scenes, or tiles SetTile may draw, that carry one.
     private bool ReadsTileKindCells =>
@@ -128,14 +122,6 @@ internal sealed partial class Portable2DNesCollision
         builder.StoreAAbsolute(box.Columns);
         context.Expressions.EmitExpressionToA(operation.Rows);
         builder.StoreAAbsolute(box.Rows);
-        if (tileChanges.HasChangeMaps)
-        {
-            tileChanges.MarkTouchRowsSplit();
-            rowsEnded = true;
-            builder.CallSubroutine(TouchRowsLabel);
-            return;
-        }
-
         box.EmitPixelsToCells(builder);
         builder.LoadAImmediate(0);
         builder.StoreAAbsolute(read.Known);
@@ -152,7 +138,8 @@ internal sealed partial class Portable2DNesCollision
         SdkWordExpression worldX,
         int worldXOffset,
         SdkWordExpression worldY,
-        int worldYOffset)
+        int worldYOffset,
+        SdkWorldRun? run = null)
     {
         var builder = context.Builder;
         var read = RowsRead;
@@ -160,11 +147,13 @@ internal sealed partial class Portable2DNesCollision
         rowsEnded = true;
         EmitStoreWord(context, worldX, worldXOffset, box.ColumnLow, box.ColumnHigh);
         EmitStoreWord(context, worldY, worldYOffset, box.RowLow, box.RowHigh);
-        builder.LoadAImmediate(plan.Probes.Width - 1);
+        if (run is null) builder.LoadAImmediate(plan.Probes.Width - 1);
+        else context.Expressions.EmitExpressionToA(run.Last);
         builder.StoreAAbsolute(box.Columns);
         builder.LoadAImmediate(plan.Probes.Height - 1);
         builder.StoreAAbsolute(box.Rows);
-        builder.LoadAImmediate((int)plan.Query.Flags);
+        if (run is null) builder.LoadAImmediate((int)plan.Query.Flags);
+        else context.Expressions.EmitExpressionToA(run.Mask);
         builder.CallSubroutine(read.BoxEntry);
         if (!plan.Query.HitTop)
         {
@@ -211,101 +200,6 @@ internal sealed partial class Portable2DNesCollision
         {
             EmitCellRowsRoutine(context, entries);
         }
-
-        if (rowsMarked && tileChanges.HasChangeMaps)
-        {
-            EmitTouchRowsRoutine(context);
-        }
-    }
-
-    private void EmitTouchRowsRoutine(NesLoweringContext context)
-    {
-        var builder = context.Builder;
-        var read = RowsRead;
-        var box = read.Box;
-        var world = builder.CreateLabel("nes_touch_rows_world");
-        var capped = builder.CreateLabel("nes_touch_rows_capped");
-        var done = builder.CreateLabel("nes_touch_rows_done");
-        builder.Label(TouchRowsLabel);
-        builder.LoadAAbsolute(Tc.Count);
-        builder.JumpIf(0xF0, world); // BEQ: no change
-        builder.LoadAAbsolute(box.RowLow);
-        builder.StoreAAbsolute(Tcs.CornerYLow);
-        builder.LoadAAbsolute(box.RowHigh);
-        builder.StoreAAbsolute(Tcs.CornerYHigh);
-        builder.LoadYImmediate((SdkWorldTileKindScanCall.RowsAnswered * 8) - 1);
-        builder.CallSubroutine(Portable2DNesTileChanges.SetTileRowsLabel);
-        builder.JumpIf(0xB0, world); // BCS: no change on the box's rows
-
-        // CornerX = Left & ~7, EndX = CornerX + Columns * 8 - 1 (16-bit); skip split when outside changed columns.
-        builder.LoadAAbsolute(box.ColumnLow);
-        builder.AndImmediate(0xF8);
-        builder.StoreAAbsolute(Tcs.CornerXLow);
-        builder.LoadAAbsolute(box.ColumnHigh);
-        builder.StoreAAbsolute(Tcs.CornerXHigh);
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(Tcs.EndXHigh);
-        builder.LoadAAbsolute(box.Columns);
-        for (var shift = 0; shift < 3; shift++)
-        {
-            builder.ShiftLeftA();
-            builder.RotateLeftAbsolute(Tcs.EndXHigh);
-        }
-
-        builder.SetCarry();
-        builder.SubtractImmediate(1);
-        builder.StoreAAbsolute(Tcs.EndXLow);
-        builder.LoadAAbsolute(Tcs.EndXHigh);
-        builder.SubtractImmediate(0);
-        builder.StoreAAbsolute(Tcs.EndXHigh);
-        builder.LoadAAbsolute(Tcs.EndXLow);
-        builder.ClearCarry();
-        builder.AddAbsolute(Tcs.CornerXLow);
-        builder.StoreAAbsolute(Tcs.EndXLow);
-        builder.LoadAAbsolute(Tcs.EndXHigh);
-        builder.AddAbsolute(Tcs.CornerXHigh);
-        builder.StoreAAbsolute(Tcs.EndXHigh);
-        builder.CallSubroutine(Portable2DNesTileChanges.SetTileColumnsOverlapLabel);
-        builder.JumpIf(0xB0, world); // BCS: outside changed columns
-
-        // CornerY = Top & ~7, EndY = CornerY + min(Rows, 8) * 8 - 1.
-        builder.LoadAAbsolute(Tcs.CornerYLow);
-        builder.AndImmediate(0xF8);
-        builder.StoreAAbsolute(Tcs.CornerYLow);
-        builder.LoadAAbsolute(box.Rows);
-        builder.CompareImmediate(SdkWorldTileKindScanCall.RowsAnswered + 1);
-        builder.BranchRelative(0x90, capped); // BCC
-        builder.LoadAImmediate(SdkWorldTileKindScanCall.RowsAnswered);
-        builder.Label(capped);
-        builder.ShiftLeftA();
-        builder.ShiftLeftA();
-        builder.ShiftLeftA();
-        builder.SetCarry();
-        builder.SubtractImmediate(1);
-        builder.ClearCarry();
-        builder.AddAbsolute(Tcs.CornerYLow);
-        builder.StoreAAbsolute(Tcs.EndYLow);
-        builder.LoadAAbsolute(Tcs.CornerYHigh);
-        builder.AddImmediate(0);
-        builder.StoreAAbsolute(Tcs.EndYHigh);
-        builder.LoadAImmediate(WorldTileKinds.Mask);
-        builder.StoreAAbsolute(Tcs.SplitMask);
-        builder.LoadAImmediate(BoxRowsMode);
-        builder.StoreAAbsolute(Tcs.SplitMode);
-        builder.CallSubroutine(Portable2DNesTileChanges.SetTileSplitLabel);
-        builder.BranchRelative(0x90, done); // BCC: answered (X = rows, A = 0)
-
-        builder.Label(world);
-        box.EmitPixelsToCells(builder);
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(read.Known);
-        builder.LoadAImmediate(0xFF); // past every column
-        builder.StoreAAbsolute(read.FirstColumn);
-        builder.CallSubroutine(read.Rows);
-        builder.TransferAToX();
-        builder.LoadAAbsolute(read.FirstColumn);
-        builder.Label(done);
-        builder.Return();
     }
 
     private int GetPlacedSceneR6Bank(byte sceneIndex) =>

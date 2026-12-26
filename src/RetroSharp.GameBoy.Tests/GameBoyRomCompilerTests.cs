@@ -59,11 +59,6 @@ public partial class GameBoyRomCompilerTests
         return directory;
     }
 
-    private static int ReadLittleEndian16(byte[] bytes, int offset)
-    {
-        return bytes[offset] | bytes[offset + 1] << 8;
-    }
-
     private static SdkLibraryRegistry Portable2DRegistry { get; } =
         SdkLibraryRegistry.FromDirectories([TestRepository.Directory("sdk/RetroSharp.Portable2D")]);
 

@@ -50,6 +50,22 @@ public static class StoragePath
     };
 
     /// <summary>
+    /// The fixed union a lowered access reads through, <c>mode</c> for <c>mode.__rs_union_case_0_slot</c>: the target of the
+    /// access nearest the root that reads a member of a union's layout (<see cref="MemberAccessSyntax.Union"/>); null for
+    /// any other. Its cases share their bytes, so what reads or writes one of them does so of the whole union.
+    /// </summary>
+    public static ExpressionSyntax? UnionOf(ISyntax target) => target switch
+    {
+        MemberAccessSyntax member => UnionOf(member.Target) ?? (member.Union is null ? null : member.Target),
+        IndexExpressionSyntax index => UnionOf(index.Base),
+        IndexLValue indexed => UnionOf(indexed.Base),
+        MemberAccessLValue member => UnionOf(member.MemberAccess),
+        RefArgumentSyntax reference => UnionOf(reference.Target),
+        NamedArgumentSyntax named => UnionOf(named.Expression),
+        _ => null,
+    };
+
+    /// <summary>
     /// Whether a path is the owner's or lies inside it, as a field of an object or an element of an array: the
     /// owner's names begin it, any element meeting any other.
     /// </summary>

@@ -117,51 +117,16 @@ cycle totals, and historical cadence measurements are diagnostics kept under
 
 ## Array Element Access
 
-The Game Boy shares the Z80-family language core with the Master System
-(`MasterSystemTarget.md`, Array Element Access): an element selected at run
-time is reached through HL. For byte elements, `LD A,(nn)`, `LD HL,nn`, `LD E,A`,
-`LD D,0` and `ADD HL,DE` cost 48 cycles and 10 bytes. Two-byte elements take a
-second `ADD HL,DE` (8 cycles and 1 byte) to keep all nine bits of the offset.
-Larger elements multiply the index in A first with `LD B,A` and one
-`ADD A,A` or `ADD A,B` per step, 4 cycles and a byte each. Since
-#1272 the core follows the element address HL holds here too, so a later
-access through the same index moves HL instead: nothing for the same byte,
-`INC HL` or `DEC HL`, 8 cycles and a byte each, up to three bytes away, and
-`LD DE,d; ADD HL,DE`, 20 cycles and 4 bytes, further. Paths that meet with HL
-on nearby fields of one element are lined up, and a jump taken through a
-transfer to another bank keeps HL, as on the Master System (#1284). Since
-#1374 the address also holds after the `PUSH HL`/`POP HL` around a right side
-that needs HL, after the return label of an inline call no `return` reaches,
-and at a `while` head whose condition reads through it. A byte combined into a
-16-bit element is widened in B and C, and an `i8` is sign-extended with
-`ADD A,A; SBC A,A`, 8 cycles and 2 bytes (`MasterSystemTarget.md`, Array
-Element Access); a shot body like `frost-arena`'s costs about 201 cycles more
-per shot in a loop than with a named slot, down from 588. A 16-bit element or field
-read as a word operand goes from HL into DE (`LD E,(HL)`, `INC HL`,
-`LD D,(HL)`, 24 cycles) instead of through the word scratch, and two bytes of
-fixed storage compared are loaded right first, so neither waits on
-the stack.
+Game Boy shares the [Z80-family array lowering](MasterSystemTarget.md#array-element-access).
+For `array[i] += Next()`, it preserves both the index and the old element
+value across the call, including a call to another bank. The store uses
+the captured index even if `Next` changed `i`.
 
-A word sum or difference of constants, fixed storage and a runtime-indexed
-element or field (`x - 32`, `a + b - c`, `walkers[i].y + 16`) is evaluated in DE
-through A, byte by byte with the carry kept across the two, and is the
-operand of a comparison or of an add or subtract without the word scratch
-(#1476).
-
-A method called on an element selects it once per call
-(`RetroSharp.Language.md`); its first access computes the address and the
-following ones move HL while it holds it. An SDK argument read from an element
-field, such as a probe's `y + 8`, follows HL too, so its high byte is one
-`INC HL` from its low one (#1277). A word comparison between an element or
-field and a computed operand computes the other operand into the word scratch
-first and reads the element through HL into DE, so neither waits on the stack,
-and every word comparison loads its right byte into B before its left one into
-A instead of saving A around it.
-
-A load of what A already holds is left out when no label lies between them, as
-on the Master System (#1285): `LD A,(nn)` right after `LD (nn),A` to the same
-work RAM address, 16 cycles and 3 bytes, and `LD A,n` when A already holds the
-constant, 8 cycles and 2 bytes.
+On Game Boy the address calculation for a byte element takes 48 T-cycles
+and 10 bytes when the index must first be loaded from a fixed work RAM
+address. A second `ADD HL,DE` for word elements costs 8 T-cycles and one
+byte. The totals change when the index is already in a register or the
+calculation has to preserve a live value in DE.
 
 ## Runtime Memory Map
 
@@ -185,7 +150,9 @@ which library HRAM blocks reserve first and the remainder serves
 `UserFastLocals` (#4505): a scoped local, which the generated code reuses most
 (an inlined call's temporaries, a function's locals), takes the lowest free
 span there that fits and `UserLocals` otherwise, under the same liveness rules;
-Main's own locals and pinned storage stay in work RAM, where a debugger and the
+Main can reserve fixed expression slots in the fast range before any calls.
+Those bytes stay occupied throughout the program. Main's own variables and
+pinned storage stay in work RAM, where a debugger and the
 AI host read them by name. Every library-reserved block is reported under the
 reserving library in the capacity report (`libraryRam`), the build report
 (`libraryRam`), `.sym`, and `.runtime-abi.json`. The stack sits at the top of
@@ -898,9 +865,8 @@ column, and fails with a diagnostic.
 
 `Scene.SetTile` (see the [Portable2D reference](Portable2DSdk.md#changing-tiles))
 keeps its 25 changes, each an authored cell and a tile number, with their count
-and its scratch, in 112 bytes of WRAM (the `tile_changes` block),
-and the first and the last pixel rows and columns the changes cover in 8 bytes of high RAM
-(`tile_change_bounds`), and shares `Scene.Collect`'s queue, edge lists and scratch, which a
+and its scratch, in 89 bytes of WRAM (the `tile_changes` block),
+and shares `Scene.Collect`'s queue, edge lists and scratch, which a
 program that sets tiles reserves and drains as one that collects does. A change
 redraws its cell's tiles through `Scene.Collect`'s enqueue, and queueing a column
 fills its edge list with the column's changed cells after its collected ones.
@@ -911,15 +877,9 @@ after the copies of the edges it commits, so the edge's copy keeps its place in
 the vertical blank. That drain writes only what the rest of the vertical blank
 holds, so in an activated scene as wide as the screen, whose column the
 camera's window of 21 holds twice, the two copies of a changed cell may show one frame apart; neither
-is ever written outside the vertical blank. Each box query of such a program
-and `Scene.TileFlagsAt` test the change count first, about 100
-T-cycles, and while a change is kept test the rows the changes cover, under 150
-T-cycles more (#3933); only a box whose rows hold a change looks for one under
-it, about 1,150 T-cycles, then answers a box over a change from its parts (#4127): each authored row it
-covers, cut by that row's changes, its runs of columns through `world_box` and each changed cell from its tile,
-about 5,700 T-cycles more for a 16x16 box over one changed cell; `Scene.TileKindAt` reads a changed cell as its
-tile, the walk of `Scene.TouchTiles` reads the rows of a box over a change from its parts in the same way, the
-runs through `world_box` asking for the kind bits, so a changed cell whose tile has no kind marks no row, and `Scene.Collect`'s probes read a changed cell as its tile.
+is ever written outside the vertical blank. The [SDK walk](WorldCoordinateCollisionContract.md#changed-cells-scenesettile)
+reads runs through `world_box`. Single-cell flag and kind reads and
+`Scene.Collect` probes read the replacement tile.
 Over a scene whose rows the camera streams (#1503, #3651), queueing a row fills its list with the row's changed cells after its collected
 ones, and the list goes into the staged row. The capacity report's `tile-changes` resource counts
 the tiles the program names.

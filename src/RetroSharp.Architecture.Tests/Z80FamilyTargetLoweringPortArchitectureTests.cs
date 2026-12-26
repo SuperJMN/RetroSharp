@@ -9,17 +9,8 @@ using RetroSharp.Z80Family;
 // library unchanged.
 public sealed class Z80FamilyTargetLoweringPortArchitectureTests
 {
-    private static readonly string[] CoreFiles =
-    [
-        "src/RetroSharp.Z80Family/LanguageCore/Z80FamilyLanguageCompiler.cs",
-        "src/RetroSharp.Z80Family/LanguageCore/Z80FamilyLanguageCompiler.Calls.cs",
-        "src/RetroSharp.Z80Family/LanguageCore/Z80FamilyLanguageCompiler.ControlFlow.cs",
-        "src/RetroSharp.Z80Family/LanguageCore/Z80FamilyLanguageCompiler.Expressions.cs",
-        "src/RetroSharp.Z80Family/LanguageCore/Z80FamilyLanguageCompiler.Functions.cs",
-        "src/RetroSharp.Z80Family/LanguageCore/Z80FamilyLanguageCompiler.Storage.cs",
-        "src/RetroSharp.Z80Family/LanguageCore/Z80FamilyLanguageCompiler.SdkStorage.cs",
-        "src/RetroSharp.Z80Family/LanguageCore/IZ80FamilyTargetLowering.cs",
-    ];
+    internal static string[] CoreFiles() =>
+        Directory.GetFiles(Path.Combine(TestRepository.Root(), "src", "RetroSharp.Z80Family", "LanguageCore"), "*.cs");
 
     private static readonly string[] HardwareTokens =
     [
@@ -46,11 +37,10 @@ public sealed class Z80FamilyTargetLoweringPortArchitectureTests
     [Fact]
     public void Language_core_reaches_target_hardware_only_through_the_port()
     {
-        var root = TestRepository.Root();
-        var leaks = CoreFiles
+        var leaks = CoreFiles()
             .SelectMany(path =>
             {
-                var source = File.ReadAllText(Path.Combine(root, path));
+                var source = File.ReadAllText(path);
                 return HardwareTokens
                     .Where(token => source.Contains(token, StringComparison.Ordinal))
                     .Select(token => $"{path}: {token}");
@@ -63,11 +53,10 @@ public sealed class Z80FamilyTargetLoweringPortArchitectureTests
     [Fact]
     public void Language_core_takes_locals_and_scratch_from_the_core_storage_layout()
     {
-        var root = TestRepository.Root();
 
-        Assert.All(CoreFiles, path =>
+        Assert.All(CoreFiles(), path =>
         {
-            var source = File.ReadAllText(Path.Combine(root, path));
+            var source = File.ReadAllText(path);
             Assert.DoesNotContain("MemoryLayout", source, StringComparison.Ordinal);
             // No literal work-RAM address ($C000-$DFFF) or Game Boy I/O register ($FF00-$FF7F) either.
             Assert.DoesNotMatch(@"0x[CD][0-9A-Fa-f]{3}\b", source);
@@ -101,11 +90,13 @@ public sealed class Z80FamilyTargetLoweringPortArchitectureTests
         var types = port.GetMethods()
             .SelectMany(method => method.GetParameters().Select(parameter => parameter.ParameterType).Append(method.ReturnType))
             .Select(type => type.IsByRef ? type.GetElementType()! : type)
+            .SelectMany(TypeAndArguments)
             .Distinct()
             .ToArray();
 
         Assert.All(types, type => Assert.True(
-            type.Namespace is "System" or "RetroSharp.Parser",
+            type.Namespace is "System" or "RetroSharp.Parser" ||
+            type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>),
             $"{port.Name} exposes {type.FullName}."));
         Assert.True(port.IsAssignableFrom(typeof(GameBoyRuntimeCompiler)));
     }

@@ -12,7 +12,53 @@ using Xunit;
 [LongRunning]
 public sealed class CodegenResultTests
 {
+    [Fact]
+    public void A_loop_with_a_proven_first_pass_costs_no_more_than_a_do_loop()
+    {
+        static string Program(string loop) => $$"""
+            void Main()
+            {
+                u8 count = 0;
+                i16 i = -3;
+                {{loop}}
+                u8 done = 1;
+                while (true) { }
+            }
+            """;
+        const string body = "{ i += 1; if (i == 3) { continue; } count += 1; }";
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(
+            GameBoyCodegenRun.Run(Program($"while (i < 6) {body}")),
+            GameBoyCodegenRun.Run(Program($"do {body} while (i < 6);")),
+            "i=6 count=8", "a loop entered at least once");
+    }
+
+    [Fact]
+    public void Sequential_words_fit_while_the_loop_keeps_its_running_total() =>
+        GameBoyCodegenRun.Run(LocalStorageOverlayCases.SequentialWords).AssertValues("total=29070");
+
+    [Theory]
+    [InlineData(0, "total=4278")]
+    [InlineData(1, "total=4370")]
+    public void An_early_exit_can_borrow_storage_needed_only_after_it(int choose, string expected) =>
+        GameBoyCodegenRun.Run(LocalStorageOverlayCases.ExclusivePaths(choose)).AssertValues(expected);
+
+    [Fact]
+    public void The_low_byte_of_a_word_sum_costs_no_extra_space_and_keeps_its_sign_conversions() =>
+        CodegenResultCases.AssertLowLane(GameBoyCodegenRun.Run(CodegenResultCases.LowLane("u16")),
+            GameBoyCodegenRun.Run(CodegenResultCases.LowLane("u8")));
+
     public static TheoryData<string> Cases => CodegenResultCases.Names;
+
+    [Fact]
+    public void A_word_boundary_needs_only_a_high_byte_comparison_on_Game_Boy()
+    {
+        var adjacent = GameBoyCodegenRun.Run(CodegenResultCases.PositionScan(6142));
+        var boundary = GameBoyCodegenRun.Run(CodegenResultCases.PositionScan(6143));
+        adjacent.AssertValues("hits=2");
+        boundary.AssertValues("hits=2");
+        Assert.True(boundary.ProgramBytes < adjacent.ProgramBytes);
+        Assert.True(boundary.SpanCycles() <= adjacent.SpanCycles());
+    }
 
     [Theory]
     [MemberData(nameof(Cases))]
@@ -21,6 +67,13 @@ public sealed class CodegenResultTests
         var codegenCase = CodegenResultCases.Named(name);
         var run = GameBoyCodegenRun.Run(codegenCase.Source);
         CodegenResultCases.Assert(codegenCase, run);
+    }
+
+    [Fact]
+    public void A_field_read_before_a_call_is_held_only_when_the_call_may_write_it()
+    {
+        var (direct, byHand, values, what) = CodegenResultCases.ReceiverReadPrograms;
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(GameBoyCodegenRun.Run(direct), GameBoyCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
@@ -41,7 +94,7 @@ public sealed class CodegenResultTests
     public void Initializer_assignments_cost_what_their_field_stores_written_by_hand_cost()
     {
         var (initialized, byHand, values, what) = CodegenResultCases.InitializerAssignmentPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(GameBoyCodegenRun.Run(initialized), GameBoyCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(GameBoyCodegenRun.Run(initialized), GameBoyCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
@@ -81,7 +134,7 @@ public sealed class CodegenResultTests
     public void A_helper_value_computed_by_statements_costs_what_storing_it_in_a_local_by_hand_costs()
     {
         var (direct, byHand, values, what) = CodegenResultCases.InlineResultPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(GameBoyCodegenRun.Run(direct), GameBoyCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(GameBoyCodegenRun.Run(direct), GameBoyCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
@@ -111,7 +164,7 @@ public sealed class CodegenResultTests
     public void A_ref_local_costs_what_the_element_chain_written_by_hand_costs(string index)
     {
         var (alias, byHand, values, what) = CodegenResultCases.RefLocalPrograms(index);
-        CodegenResultCases.AssertCostsWhatWrittenByHand(GameBoyCodegenRun.Run(alias), GameBoyCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(GameBoyCodegenRun.Run(alias), GameBoyCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]

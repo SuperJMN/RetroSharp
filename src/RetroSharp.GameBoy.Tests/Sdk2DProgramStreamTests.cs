@@ -206,13 +206,12 @@ public sealed class Sdk2DProgramStreamTests
         Assert.Equal(located, span.Document!.Text.Substring(span.Start, span.Length));
     }
 
-    // The call is what the author wrote wrong, so the diagnostic of a scene box with unknown flags is placed on it.
     [Fact]
-    public void A_scene_box_with_flags_out_of_range_is_placed_on_the_call() =>
+    public void A_scene_box_with_flags_out_of_range_is_placed_on_the_flags_argument() =>
         PrepareExpecting(
             "import RetroSharp.Portable2D; void Main() { i16 hit = Scene.AabbTiles(0, 0, 8, 8, 4096); }",
             DiagnosticCodes.SdkArgumentOutOfRange,
-            "Scene.AabbTiles(0, 0, 8, 8, 4096)");
+            "4096");
 
     // A frame over its limit through two nested loops is reported at the draw inside them.
     [Fact]

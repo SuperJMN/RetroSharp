@@ -59,5 +59,5 @@ public interface IFrontendProgram
     void PrepareExtensions(IEnumerable<IMachineExtension> extensions);
 
     (SharedBodyPlan Plan, IReadOnlyList<SharedBodyChoice> Report) PlanSharedBodies(
-        SdkProgramIndex index, int callCycles, SharedBodyRoom room, IEnumerable<string> romTables);
+        SdkProgramIndex index, int callCycles, SharedBodyRoom room, IEnumerable<string> romTables, int minimumSaving = 0);
 }

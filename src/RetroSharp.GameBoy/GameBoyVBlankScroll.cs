@@ -24,9 +24,9 @@ internal static class GameBoyVBlankScroll
         }
 
         var args = call.Parameters.ToArray();
-        core.EmitExpressionToA(args[0]);
+        core.LoadByteArgument(args[0]);
         core.PushTemporaryAf();
-        core.EmitExpressionToA(args[1]);
+        core.LoadByteArgument(args[1]);
         if (boundary.PublishesVBlankScroll)
         {
             builder.StoreA(GameBoyRuntimeMemoryLayout.VBlankScroll.Y);

@@ -545,13 +545,20 @@ public sealed class CrossTargetCliAcceptanceTests
         using var json = JsonDocument.Parse(File.ReadAllText(report));
         // Main holds the fields in turn, so each starts where the one before it ends.
         var slots = json.RootElement.GetProperty("compilerStorage").EnumerateArray().ToList();
+        const string Overlap = "value of Camera.AabbOverlaps, computed by its statements before the statement that uses it";
+        var tiles = ("Camera.AabbOverlaps", 1, "Camera.AabbTiles(screenX, worldY, width, height, flags)",
+            "value of Camera.AabbTiles, computed by its statements before the statement that uses it", (string?)null);
+        const string Spill = "needed at or across a call, or out of registers";
         Assert.Equal(
             [
+                .. (target == "nes" ? new[] { 2, 1 } : new[] { 2 }).Select(bytes => ("Main", bytes, "expression value", Spill, (string?)null)),
                 // The fields of Input, which Portable2D's source declares and the program reads, with no position in it.
                 ("Main", 1, "Input.held", "static field 'Input.held', stored for the whole program", null),
                 ("Main", 1, "Input.previous", "static field 'Input.previous', stored for the whole program", null),
                 ("Main", 8, "Input.holds", "static field 'Input.holds', stored for the whole program", null),
+                ("Main", 1, "Camera.AabbOverlaps(px + py, py + 8, 8, 8, 1)", Overlap, "probe.rcs:45:13"),
                 ("Main", 2, "px + py", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:45:33"),
+                tiles,
                 ("Main", 1, "points[0].X", "index of the struct copy 'points[points[0].X] = p', evaluated once", "probe.rcs:46:16"),
                 ("Main", 1, "points[i + 1]", "index of the element passed to 'Bump', fixed for the call", "probe.rcs:47:18"),
                 ("Main", 1, "points[i + 1]", "index of the element passed to 'Bump', fixed for the call", "probe.rcs:48:18"),
@@ -559,10 +566,18 @@ public sealed class CrossTargetCliAcceptanceTests
                 ("Put", 1, "Pick(b.items[1].Y)", "index of the struct copy 'b.items[Pick(b.items[1].Y)] = q', evaluated once", "probe.rcs:15:47"),
                 ("Main", 1, "points[i + 3]", "index of the element passed to 'Gear.Nudge', fixed for the call", "probe.rcs:49:41"),
                 ("Main", 3, "p", "'Point' converted to the union 'Shape' for Measure parameter shape, built once before the call", "probe.rcs:50:27"),
+                ("Hero.Check", 1, "Camera.AabbOverlaps(x + y, y, 8, 8, 1)", Overlap, "probe.rcs:21:45"),
                 ("Hero.Check", 2, "x + y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:21:65"),
+                tiles,
+                ("Foe.Check", 1, "Camera.AabbOverlaps(x - y, y, 8, 8, 1)", Overlap, "probe.rcs:22:44"),
                 ("Foe.Check", 2, "x - y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:22:64"),
+                tiles,
                 ("Main", 2, "px + py", "argument for Hero.Near parameter y, which reads it in place, stored once before the call", "probe.rcs:53:19"),
+                ("Hero.Near", 1, "Camera.AabbOverlaps(y, y, 8, 8, 1)", Overlap, "probe.rcs:21:121"),
+                tiles,
                 ("Main", 2, "px + py", "argument for Foe.Near parameter y, which reads it in place, stored once before the call", "probe.rcs:54:18"),
+                ("Foe.Near", 1, "Camera.AabbOverlaps(y, y, 8, 8, 1)", Overlap, "probe.rcs:22:120"),
+                tiles,
                 ("Main", 1, "size.Grow()", "value of Grow, computed by its statements before the statement that uses it", "probe.rcs:55:22"),
                 ("Main", 1, "rng.Next(4)", "value of Random.Next, computed by its statements before the statement that uses it", "probe.rcs:56:23"),
                 ("Main", 1, "Input.IsDown(Button.A)", "argument for WaitFor parameter pressed, held as the value at the call", "probe.rcs:57:17"),
@@ -577,8 +592,14 @@ public sealed class CrossTargetCliAcceptanceTests
                 ("Main", 1, "hits", "argument for Zero parameter n, held as the value at the call", "probe.rcs:64:14"),
                 ("Tail", 1, "crew[i]", "index of the alias 'other', fixed for its block", "probe.rcs:83:27"),
                 ("Tail", 2, "lead.x + px", "argument for Hero.Near parameter y, which reads it in place, stored once before the call", "probe.rcs:87:15"),
+                ("Hero.Near", 1, "Camera.AabbOverlaps(y, y, 8, 8, 1)", Overlap, "probe.rcs:21:121"),
+                tiles,
+                ("Tail", 1, "Camera.AabbOverlaps(x + y, y, 8, 8, 1)", Overlap, "probe.rcs:93:54"),
                 ("Tail", 2, "x + y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:93:74"),
+                tiles,
+                ("Tail", 1, "Camera.AabbOverlaps(x - y, y, 8, 8, 1)", Overlap, "probe.rcs:94:53"),
                 ("Tail", 2, "x - y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:94:73"),
+                tiles,
                 ("Tail", 1, "1", "argument for Zero parameter n, held as the value at the call", "probe.rcs:89:32"),
                 ("Tail", 1, "1", "argument for Zero parameter n, held as the value at the call", "probe.rcs:89:32"),
                 ("Tail", 1, "1", "argument for Zero parameter n, held as the value at the call", "probe.rcs:89:32"),
@@ -588,9 +609,10 @@ public sealed class CrossTargetCliAcceptanceTests
                 ("Aliases", 1, "sy", "argument for Zero parameter n, held as the value at the call", "probe.rcs:108:10"),
                 ("Aliases", 1, "sy", "argument for Zero parameter n, held as the value at the call", "probe.rcs:109:10"),
                 ("Outer", 1, "hits", "argument for Zero parameter n, held as the value at the call", "probe.rcs:65:15"),
-                ("Main", 1, "points[i].X + 1", "argument for Wide parameter v, read more than once, evaluated once where it is first read", "probe.rcs:65:34"),
             ],
-            slots.Select(slot => (
+            slots.OrderByDescending(slot => slot.GetProperty("reason").GetString() == Spill)
+                .ThenByDescending(slot => slot.GetProperty("reason").GetString() == Spill ? slot.GetProperty("bytes").GetInt32() : 0)
+                .Select(slot => (
                 slot.GetProperty("function").GetString(),
                 slot.GetProperty("bytes").GetInt32(),
                 slot.GetProperty("construct").GetString(),

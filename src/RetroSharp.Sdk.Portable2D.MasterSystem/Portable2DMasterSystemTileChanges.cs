@@ -56,18 +56,14 @@ internal sealed partial class Portable2DMasterSystemTileChanges
 
     private bool QueriesReadFlags => collision.IsUsed;
 
-    private bool AsksBoxQueries => collision.AsksBoxQueries;
-
-    private bool WalksBoxRows => collision.WalksCells;
-
-    private SdkAabbColumnWrap BoxColumnWrap => collision.BoxColumnWrap;
-
     // The shared emission of the queries (ADR 0016 D3.2), over the Master System's primitives.
     private Z80FamilyTileChanges TileChangeEmitter =>
         tileChangeEmitter ??= new Z80FamilyTileChanges(new MasterSystemTileChangePrimitives(this), changePlan, setTileFlags, setTileNames.Count);
 
     /// <summary>Scene.SetTile: the pixel into the change scratch, the tile's number, then the change; A = 1 or 0.</summary>
     internal void EmitSetTile(SdkSetWorldTileCall operation) => TileChangeEmitter.EmitSetTile(operation);
+
+    internal void EmitReadChangeList(SdkReadChangeListCall list) => TileChangeEmitter.EmitReadChangeList(list);
 
     /// <summary>Reads a cell's current entry in the change list: its tile number plus 1, or 0 (#4074).</summary>
     internal void EmitReadTileChange(SdkReadWorldTileChangeCall operation) => TileChangeEmitter.EmitReadTileChange(operation);
@@ -76,49 +72,10 @@ internal sealed partial class Portable2DMasterSystemTileChanges
 
     internal string? KindFixupLabel => IsUsed ? CollectibleEmitter.KindFixup : null;
 
-    internal void EmitJumpUnlessChangeOnRows(int heightLess1, string none) =>
-        TileChangeEmitter.EmitJumpUnlessChangeOnRows(heightLess1, none);
-
-    internal void EmitJumpUnlessRangeOverlapsChangeColumns(string none, string overlap) =>
-        TileChangeEmitter.EmitJumpUnlessRangeOverlapsChangeColumns(none, overlap);
-
     internal void EmitLocateAndFlagRoutines()
     {
         TileChangeEmitter.EmitLocateRoutine();
         TileChangeEmitter.EmitWorldFlagsRoutine();
-    }
-
-    /// <summary>
-    /// A box query in a program that sets tiles: while the list holds a change, settile_box answers when a change lies
-    /// under the box; otherwise the query reads the world as it does without Scene.SetTile. World queries take their
-    /// corner as world pixels (evaluated once into OriginXLow/OriginYLow), camera queries the camera's X plus their
-    /// screen X, both reading column wrap from <paramref name="queryPlan"/>.
-    /// </summary>
-    internal void EmitBoxGuard(SdkCollisionOperation operation, SdkAabbQueryPlan queryPlan, Action emitOrigin, Action emitCall)
-    {
-        if (!SetsTiles)
-        {
-            emitOrigin();
-            emitCall();
-            return;
-        }
-
-        var plan = queryPlan.Probes;
-        var flags = queryPlan.Query.Flags;
-        switch (operation)
-        {
-            case SdkWorldAabbCall query:
-                TileChangeEmitter.EmitWorldBoxGuard(query.WorldX, query.WorldXOffset, query.WorldY, query.WorldYOffset, plan, flags, query.HitTop, emitCall);
-                return;
-            // A camera box's world X is the camera's plus its screen X, signed when a word (#4131).
-            case SdkCameraAabbCall query:
-                TileChangeEmitter.EmitCameraBoxGuard(query.ScreenX, query.WorldY, query.WorldYOffset, plan, flags, query.HitTop, queryPlan.Coordinates, () => { emitOrigin(); emitCall(); });
-                return;
-            default:
-                emitOrigin();
-                emitCall();
-                return;
-        }
     }
 
     // The Master System's side of the shared queries, collectibles and edge lists: its RAM, the collectibles' located
@@ -188,42 +145,24 @@ internal sealed partial class Portable2DMasterSystemTileChanges
 
         public bool ReadsTileChanges => owner.ReadsTileChanges;
 
-        public bool AsksBoxQueries => owner.AsksBoxQueries;
-
-        public bool WalksBoxRows => owner.WalksBoxRows;
-
         public Z80FamilyCollectibleLayout CollectibleLayout => owner.CollectibleLayout;
 
         // A change of a column the camera has queued goes into the staged column, and one of a row it has queued
         // replaces its write in the row's list: neither edge runs out of room.
         public string? RoomLabel => null;
 
+        // The column list uses ListLow through Tile while checking room and filling an edge.
+        public ushort ListScratch => owner.ram.ColumnList.Required().ListLow;
+
+        public IZ80FamilyExpressionEmitter Expressions => owner.Context.Expressions;
+
         public void EmitByteExpressionToA(SdkByteExpression expression) => owner.Context.Expressions.EmitByteExpressionToA(expression);
 
         public void EmitWordExpressionToA(SdkWordExpression expression, bool highByte) =>
             owner.Context.Expressions.EmitWordExpressionToA(expression, highByte);
 
-        public void EmitWordExpressionToDe(SdkWordExpression expression, int offset = 0) =>
-            owner.Context.Expressions.EmitWordExpressionToDe(expression, offset);
-
         public void EmitWordExpressionToHl(SdkWordExpression expression, int offset = 0, bool keepDe = false) =>
             owner.Context.Expressions.EmitWordExpressionToHl(expression, offset, keepDe);
-
-        public void EmitWorldBoxCorner(SdkWordExpression x, int xOffset, SdkWordExpression y, int yOffset)
-        {
-            owner.Context.Expressions.EmitWordExpressionToHl(y, yOffset);
-            Builder.StoreHlAbsolute(Box.OriginYLow);
-            owner.Context.Expressions.EmitWordExpressionToHl(x, xOffset);
-        }
-
-        public void EmitWorldBoxXWithYInDe(SdkWordExpression x, int xOffset)
-        {
-            Builder.StoreDeAbsolute(Box.OriginYLow);
-            owner.Context.Expressions.EmitWordExpressionToHl(x, xOffset);
-        }
-
-        public void EmitWorldBoxYFromDe() =>
-            Builder.StoreDeAbsolute(Box.OriginYLow);
 
         // The program's world's size, or the active world's when the worlds it activates differ in size (#2271).
         public void EmitJumpUnlessBelowWorldSize(bool rows, string outside)
@@ -264,37 +203,6 @@ internal sealed partial class Portable2DMasterSystemTileChanges
             Builder.Emit(0xD8); // RET C
             Builder.XorA();
             Builder.Emit(0xC9); // RET
-        }
-
-        // The world query routine over the box, with HL = its corner X, DE = its corner Y, B = width-1, C = height-1,
-        // A = flags: StoreDeAbsolute on Z80 preserves A, B, C and HL.
-        public void EmitCallWorldBox()
-        {
-            Builder.StoreDeAbsolute(Box.OriginYLow);
-            Builder.Emit(0x51); // LD D,C
-            Builder.Emit(0x58); // LD E,B
-            Builder.JumpAbsolute(0xCD, Portable2DMasterSystemCollision.WorldBoxLabel); // CALL: carry for a hit
-        }
-
-        // The camera's X, which a camera query's screen X counts from.
-        public void EmitCameraLeftToHl() => owner.camera.EmitPositionToHl(isX: true);
-
-        public bool WorldBoxReturnsRelativeRow => true;
-
-        public SdkAabbColumnWrap BoxColumnWrap => owner.BoxColumnWrap;
-
-        public void EmitWrapColumnAndWidthToDe(string? unwrappedLabel)
-        {
-            if (unwrappedLabel is not null)
-            {
-                owner.camera.EmitCarryWhenActiveSceneRepeats();
-                Builder.JumpAbsolute(0xD2, unwrappedLabel); // JP NC
-            }
-
-            owner.Context.Hardware.EmitHlModulo(
-                owner.singleOrFirstMap!.Width,
-                owner.background.WorldSizes is not null ? Activation.WidthLow : null,
-                signed: true);
         }
 
         // The camera queues one column at a time and commits it at the next frame wait, before it queues another, so
@@ -344,11 +252,7 @@ internal sealed partial class Portable2DMasterSystemTileChanges
 
                 Builder.LoadLFromA();
                 Builder.LoadHImmediate(0);
-                for (var shift = 0; shift < 6; shift++)
-                {
-                    Builder.Emit(0x29); // ADD HL,HL
-                }
-
+                Builder.ShiftHlLeft(6);
                 Builder.LoadA(ColumnList.TargetColumn);
                 Builder.AddAFromA();
                 Builder.Emit(0x85); // ADD A,L

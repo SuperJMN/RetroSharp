@@ -72,6 +72,142 @@ public abstract class LanguageFunctionTests
         }
         """;
 
+    // The fixture supplies the interrupt's write between the store and the condition.
+    internal const string InterruptedRead = """
+        struct Mailbox { u8 signal; u8 seen; u16 total; }
+        void Check(ref Mailbox box, u8 value)
+        {
+            box.signal = value;
+            if (box.signal == 42) { box.seen += 1; }
+            box.total += value;
+            box.total += value;
+            box.total += value;
+            box.total += value;
+            box.total += value;
+            box.total += value;
+        }
+        void Main()
+        {
+            Mailbox mailbox;
+            Check(ref mailbox, 37);
+            Check(ref mailbox, 99);
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
+    // The second call compares -108 with the unsigned word with the same bits.
+    internal const string SharedLoop = """
+        class Tally { static i16 value; static u8 count; static u16 total; }
+        void Collect(u16 seed, u16 limit)
+        {
+            Tally.value = (i16)(i8)(seed + 128);
+            Tally.count = 0;
+            do
+            {
+                Tally.count += 1;
+                if (Tally.count == 2) { continue; }
+                if (Tally.value < limit && !(Tally.value == limit))
+                {
+                    Tally.total += 1;
+                }
+                else
+                {
+                    Tally.total += 10;
+                }
+                if (Tally.count >= 4) { break; }
+            } while (Tally.count < 7);
+            if (limit <= Tally.value) { return; }
+            Tally.total += 100;
+        }
+        void Main()
+        {
+            Collect(130, 1);
+            Collect(20, 65428);
+            u16 total = Tally.total;
+            i16 last = Tally.value;
+            u8 count = Tally.count;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
+    internal const string SignedTable = """
+        const i8 Deltas[] = [-3, 5];
+        class Tally { static i16 total; static u16 pad; }
+        void Collect(u8 seed)
+        {
+            Tally.total += Deltas[seed];
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+        }
+        void Main()
+        {
+            Collect(1);
+            Collect(0);
+            i16 total = Tally.total;
+            u16 pad = Tally.pad;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
+    // The supplied a in the inner call belongs to the outer invocation, even after evaluating 7.
+    internal const string NestedDefault = """
+        class Tally { static u16 total; static u16 pad; static u16 converted; }
+        u16 Mix(u16 a, u16 b = Mix(7, a)) =>
+            a + b + a - a + a - a + a - a + b - b + b - b + b - b + a - a + b - b + a - a;
+        void Collect(u16 seed)
+        {
+            Tally.total += Mix(seed);
+            Tally.total += Mix(seed);
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.pad += seed;
+            Tally.converted = (u16)(u8)-1;
+        }
+        void Main()
+        {
+            Collect(10);
+            Collect(20);
+            u16 total = Tally.total;
+            u16 pad = Tally.pad;
+            u16 converted = Tally.converted;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
+    // Both caller and callee are shared. The left operand and the first argument of the outer
+    // call are live across another call of the same body. The default refers to that first argument.
+    internal static string NestedBankCalls { get; } = $$"""
+        class Tally { static u16 total; static u16 pad; }
+        u16 Combine(u16 a, u16 b, u16 c = a + 1) =>
+            a + b + c + a + b + c + a + b + c + a - b + b - c + c - a + a - b + b - c + c - a;
+        void Collect(u16 seed)
+        {
+            Tally.total += Combine(seed, Combine(seed + 1, 2, 3));
+        {{string.Concat(Enumerable.Repeat("    Tally.pad += seed;\n", 48))}}
+        }
+        void Main()
+        {
+            Tally.total = 300;
+            Collect(10);
+            Collect(20);
+            u16 total = Tally.total;
+            u16 pad = Tally.pad;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
     /// <summary>
     /// A function a target emits once whose <c>if</c> holds more code than a small test bank: the jump over it
     /// crosses banks. It leaves <c>words=2900 calls=2</c>.
@@ -867,6 +1003,47 @@ public abstract class LanguageFunctionTests
         Target.RunToDone(Source(tightHalf)).AssertValues("total=3");
         Assert.Contains("Churn@counter", Target.CalledFunctions(Source(tightHalf - 60)));
         Target.RunToDone(Source(tightHalf - 60)).AssertValues("total=3");
+    }
+
+    [Fact]
+    public void A_default_can_write_an_earlier_value_parameter_without_changing_the_caller()
+    {
+        const string source = """
+            inline u8 Sum(u8 x, u8 y = (x = x + 1), u8 z = x + y) => x + y + z;
+            void Main()
+            {
+                u8 x = 20;
+                u8 n = 2;
+                u8 local = Sum(n);
+                u8 literal = Sum(3);
+                u8 effect = Sum(x: (n = n + 2));
+                u8 done = 1;
+                while (true) { }
+            }
+            """;
+
+        Target.RunToDone(source).AssertValues("x=20 n=4 local=12 literal=16 effect=20");
+    }
+
+    [Fact]
+    public void An_expression_helper_can_write_its_parameter_without_changing_the_caller()
+    {
+        const string source = """
+            inline u8 Step(u8 p) => (p = p + 3) + p;
+            inline u8 Replace(u8 p) => p + (p = 10);
+            void Main()
+            {
+                u8 x = 5;
+                u8 direct = Step(x);
+                u8 computed = Step(x + 1);
+                u8 literal = Step(7);
+                u8 before = Replace(x);
+                u8 done = 1;
+                while (true) { }
+            }
+            """;
+
+        Target.RunToDone(source).AssertValues("x=5 direct=16 computed=18 literal=20 before=15");
     }
 
     // Expanded call binding preserves evaluation order under same-type ref/global aliasing, omitted defaults that write,
@@ -1966,6 +2143,7 @@ public abstract class LanguageFunctionTests
                 jumping = 0;
                 velocityY += 1;
                 playerY += velocityY;
+                u8 done = 1; while (true) { }
             }
             """;
 
@@ -1999,10 +2177,12 @@ public abstract class LanguageFunctionTests
                 PlayerState player;
                 player.Reset();
                 player.ApplyGravity();
+                u8 done = 1; while (true) { }
             }
             """;
 
-        Assert.Equal(Target.Compile(flatSource), Target.Compile(receiverSource));
+        Target.RunToDone(flatSource).AssertValues("playerY=74 velocityY=1 grounded=1 jumping=0 displayFrame=0");
+        Target.RunToDone(receiverSource).AssertValues("player.y=74 player.velocityY=1 player.grounded=1 player.jumping=0 player.displayFrame=0");
     }
 
     [Fact]

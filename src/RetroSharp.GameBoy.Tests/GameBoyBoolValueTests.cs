@@ -7,12 +7,7 @@ public sealed class GameBoyBoolValueTests : BoolValueTests
 {
     internal override ITargetUnderTest Target => GameBoyUnderTest.Instance;
 
-    // Each statement costs a few instructions: XOR 1 negates a bool, a compare leaves the result in
-    // carry for SBC A,A to turn into 0 or 1, two bools combine with the bitwise instruction alone, and
-    // OR A or the bitwise result tests for zero. Each budget, in T-cycles and with the store that
-    // closes the span, is today's cost plus less than the longer form would add: 8 for a value, where
-    // a branch to materialize 0 or 1 adds 20 or more, and 3 for a zero test or a bitwise result,
-    // where CP 0 for OR A or a test after it adds 4.
+    // Include the store closing each span.
     [Theory]
     [InlineData("r = !a;", "r=0", 72)]
     [InlineData("v = x < y;", "v=1", 100)]

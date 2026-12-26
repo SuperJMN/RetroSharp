@@ -58,14 +58,22 @@ Whole-program arrays, `ActorSlots` pools, and SDK/library state prefer
 unnamed runtime scratch stay strictly in zero-page `user-locals`. The 6502
 hardware stack keeps the top 64 bytes of page 1 (`$01C0-$01FF`), proved at
 build time by a static upper bound over the linked program's call graph (return
-addresses, expression transients, bank veneers, linked runtime routines, and
+addresses, saved registers, bank veneers, linked runtime routines, and
 enabled NMI/IRQ handlers); a build whose bound exceeds 64 bytes fails naming
 the deepest call chain, and `--capacity-report` reports `locals`,
-`userStorage`, and `stack`. The first `*`, `/`, `%`, or shift that needs more
-than direct shift, add, or mask instructions, or the first 16-bit `&`, `|`, or
-`^` between two non-constant values, reserves seven of the user zero-page
-bytes, which every later such operation shares; the language specification
-lists their cost.
+`userStorage`, and `stack`. The first multiply, divide, remainder or shift
+that needs an arithmetic work area reserves six bytes of user zero page.
+Subsequent operations reuse them. See the [language specification](RetroSharp.Language.md)
+for the costs.
+
+The NES selector consumes the same typed operations as the Z80 family. It
+keeps immediate results in A, uses X for indexing and addresses operands
+directly when their values cannot change before use. Values that outlive a
+register use fixed slots, reused after their last use. These slots and saved
+element offsets count against user RAM and appear in `compilerStorage`.
+They follow scalar placement in the main program and temporary placement
+inside a scope. The selector leaves the pad snapshots, rendering hold and
+runtime scratch outside the allocator.
 
 The active scene's background uses pattern table `$0000`; sprites use `$1000`
 (the MMC3's CHR inversion; a mapper-0 image holds its CHR halves in that order),
@@ -517,49 +525,28 @@ are diagnostics under `docs/history/`, not target support criteria.
 
 ## Array Element Access
 
-An element selected at run time is read and written at its field's address
-plus X, with X loaded with the index times the element size: `LDA index`, the
-multiply and `TAX`. The multiply is nothing for one-byte elements, `ASL A` per
-doubling for a power of two, and otherwise goes through a zero-page scratch
-(19 cycles and 11 bytes for a 13-byte element), so an access costs 24 cycles
-and 15 bytes before its `LDA zp,X` or `STA zp,X`.
+An access at a runtime index uses X as a byte offset. The selector can
+load a byte index directly into X. It doubles an index for word arrays and
+uses the carry to select the upper page. For arrays of structs it multiplies
+by the stride with shifts and adds. The frontend checks that the offset fits.
 
-A method called on an element, or a statement helper that takes one, selects
-the element once per call (`RetroSharp.Language.md`). When the body accesses
-the element on every path through it and at least twice, the call computes the
-offset once into a zero-page byte, `LDA index`, the multiply and `STA zp`
-(25 cycles and 15 bytes for a 13-byte element), and every access then loads X
-with `LDX zp`, 3 cycles and 2 bytes. A path that reaches only one access pays 4
-cycles more than computing it; every further access saves 21. The byte belongs
-to the call's nesting depth, so sibling calls share it and nested calls take
-the next one; a shared body, which a call at any depth may `JSR` to, keeps
-computing its offsets. The builder follows which of these bytes X holds
-(#1277), so an access right after another one through the same offset loads
-nothing: X is forgotten at a label, a call, a jump or a return, at any
-instruction that writes X or that byte or stores through a pointer, and at any
-instruction the builder does not know.
+Repeated accesses to fields of an array of structs can share one saved
+offset. The same index and array declaration must reach the use on every
+incoming path. A call, a loop back edge or a write to the index ends reuse.
+The builder can omit a load of X while X still holds that offset.
 
-A 16-bit element or field compared with a word reads its bytes at its
-address,X, with X loaded once for both, instead of copying them through the
-word scratch. When both operands are computed, this holds for the one whose
-call keeps its offset: the other is computed into the scratch first, which
-moves the evaluation of a left operand after its right one only when the right
-one has no side effects. A byte compared with a variable compares with it
-where it lives, `CMP zp`. Word comparisons also use `CMP` directly against
-each available right-hand byte in zero page, absolute memory or at an
-address indexed by X. A high byte that needs widening or a sign-bit flip
-still goes through scratch storage. The low byte can be compared directly
-even for signed ordering.
+## Word comparisons and arithmetic
 
-## Word addition and subtraction
+Comparisons start with the high byte. Equal high bytes require the low
+byte as well, unless the bound already decides the result. Signed ordering
+flips the sign bit before the unsigned compare. A comparison with zero can
+test the sign directly. The linker checks the reach of each relative branch.
 
-The NES applies each stored byte of a right operand directly with `ADC` or
-`SBC`. A `u8` supplies an immediate zero for the high byte. An `i8` needs
-its sign extended before the low-byte operation so the carry or borrow
-survives. If that extension or a nested expression needs the scratch word
-that holds the left operand, the compiler saves the left operand on the
-stack. An assignment that reads its destination on the right computes
-the result separately before overwriting it.
+Addition and subtraction run from low to high byte, preserving carry or
+borrow between them. An unsigned byte can supply an immediate zero for the
+high byte. A signed byte is extended before the low-byte operation. The
+selector can store the result directly at its destination. When a later
+operation can change an earlier operand, the earlier value has its own slot.
 
 ## Library RAM Blocks
 
@@ -608,9 +595,7 @@ work RAM; the target reads only the shown scroll, in its own
 vertical-blank scroll shadow. A camera that streams a packed world keeps its
 column slots, the commit it stages, its lead and the scroll the screen shows in
 `packed_camera`, 79 bytes of work RAM, and the library's tile transfer reads
-that shown scroll from `Portable2DNesRam.PackedCameraBlock`; the scratch of
-tile changes and world boxes comes with `tile_change_split`, the 24 bytes that
-split a change into the rows the scene shows. A program without a camera reads its position as
+that shown scroll from `Portable2DNesRam.PackedCameraBlock`. A program without a camera reads its position as
 the world's origin, at no RAM. The target reads the bytes its sprites
 and frame boundary need through
 `NesMachineExtension` members such as `OamHold` and `SplitRowsCoveredFlag`. A program whose scenes are packed
@@ -1267,9 +1252,9 @@ band comes back a column at a time:
   band still being written.
 
 `Scene.Collect` (see the [Portable2D reference](Portable2DSdk.md#collectibles))
-keeps its state in four of Portable2D's [library RAM blocks](#library-ram-blocks),
-160 bytes: `collectibles`, 32 bytes of bits; `tile_change_scratch`, 27 bytes,
-and `tile_change_split`, 24; and `redraw_queue`, a queue of 5 name-table writes (4 tiles and a changed cell's
+keeps its state in three of Portable2D's [library RAM blocks](#library-ram-blocks),
+136 bytes in all. These are `collectibles`, 32 bytes of bits,
+`tile_change_scratch`, 27 bytes, and `redraw_queue`, a queue of 5 name-table writes (4 tiles and a changed cell's
 attribute), each stamped with the camera's
 tile column, or beside a lead with its own column's low byte, and two edge lists
 of 8 writes. With `Scene.SetTile`'s `tile_changes` after them, they take the
@@ -1353,8 +1338,7 @@ fails with a diagnostic. The capacity report shows the bits as its `collectibles
 
 `Scene.SetTile` (see the [Portable2D reference](Portable2DSdk.md#changing-tiles))
 keeps its 25 changes and their count, in order of row, then column (#4125),
-the first and the last pixel rows they cover, the first change of the row the
-last search of the list reached, and a few bytes of scratch, in the 90 bytes of
+and four bytes of scratch in the 80 bytes of
 Portable2D's `tile_changes` block, beside `Scene.Collect`'s three, which a
 program that only sets tiles reserves too: it shares their queue, edge lists
 and scratch; the rest of its scratch reuses
@@ -1371,13 +1355,8 @@ each column that waits. A change that would put more than the
 queue's 4 writes in a frame (one 16x16 cell) answers `false` too, and so does
 one made while a scene activation is under way, as on every target (#1694):
 the NES clears the changes in `Scene.BeginActivate`, so a change made before
-the copy ends would otherwise reach the new scene. Each box query of such a program tests the change
-count first, about 10 cycles, and while a change is kept tests the rows the
-changes cover, under 100 cycles more (#3933); only a box whose rows hold a
-change looks for one under it, about 450 cycles, passing the changes of the
-rows above it, about 25 cycles each, unless the last search of the list reached
-its first row, then reads a box over a change one tile at a time, about 100
-cycles a tile, each tile's search starting at the first change of its row. In a scene drawn with more than one background palette, its
+the copy ends would otherwise reach the new scene. The [SDK walk](WorldCoordinateCollisionContract.md#changed-cells-scenesettile)
+uses the NES map reader for the gaps between changes. In a scene drawn with more than one background palette, its
 cells and the tiles `Scene.SetTile` draws, a changed 16x16 cell whose rows start
 on an even name-table row is a quadrant of an attribute byte, and its change
 writes the quadrant with its tile's palette (#3709, #3996): the queue takes a

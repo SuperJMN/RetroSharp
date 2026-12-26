@@ -172,6 +172,8 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
         callsSubroutinesThroughHelper = true;
     }
 
+    public override bool MaySwitchOnCall => true;
+
     public override void EmitSubroutineCall(string label)
     {
         if (!callsSubroutinesThroughHelper)
@@ -417,7 +419,7 @@ internal abstract class Z80FamilyWindowedBankingModel : Z80FamilyBankingModel
             return;
         }
 
-        Builder.EmitKeepingHl(new byte[BankContinuationStubLength]);
+        Builder.Emit(new byte[BankContinuationStubLength]);
         WriteContinuationStub(Builder.Length - BankContinuationStubLength, firstSwitchableBank);
         fixedEnd = Builder.EmitCount;
     }

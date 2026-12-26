@@ -1,4 +1,3 @@
-using System.Globalization;
 using RetroSharp.Core;
 using RetroSharp.Parser;
 using RetroSharp.Sdk;
@@ -63,14 +62,6 @@ internal sealed partial class NesRuntimeCompiler
         }
     }
 
-    public void EmitValueCallToA(FunctionCall call)
-    {
-        if (!TryEmitTargetValueIntrinsic(call) && !TryEmitUserValueFunction(call))
-        {
-            throw UnsupportedCall(call);
-        }
-    }
-
     // A word intrinsic leaves its low byte in A and its high byte in X; a byte one, its value in A.
     private bool TryEmitTargetValueIntrinsic(FunctionCall call, bool word = false)
     {
@@ -104,7 +95,7 @@ internal sealed partial class NesRuntimeCompiler
                 break;
             case TargetIntrinsicOperation.ReadPalette:
                 SdkCallReader.RequireArity(call, intrinsic.Arity);
-                EmitExpressionToA(call.Parameters.Single());
+                LoadByteArgument(call.Parameters.Single());
                 sdkOperationLowerer.EmitPaletteReadToA();
                 break;
             case TargetIntrinsicOperation.ReadBankByte:
@@ -124,7 +115,7 @@ internal sealed partial class NesRuntimeCompiler
             romDataAllocator,
             multiBankReadPlacements,
             isMmc3,
-            (expression, zeroPageAddress, targetType) => EmitWordExpressionToStorage(expression, zeroPageAddress, targetType),
+            (expression, address, _) => LoadWordArgument(expression, address),
             function,
             call);
 
@@ -181,5 +172,4 @@ internal sealed partial class NesRuntimeCompiler
 
         return false;
     }
-
 }

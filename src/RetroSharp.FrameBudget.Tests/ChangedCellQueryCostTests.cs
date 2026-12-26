@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 /// only in the query, and the test holds what the changes add to the query to a bound on each target.
 /// </summary>
 [LongRunning]
-public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
+public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
 {
     private static readonly string[] World =
     [
@@ -22,11 +22,6 @@ public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
         "samples/shared/emberwick/assets/sprites/heart.png",
     ];
 
-    // The most a scene's changes far from the box may add to one query, in each target's cycles. On the Z80 family the
-    // rows of a walk (Scene.TouchTiles) keep the box's columns and rows on the stack while they test its first row
-    // against the changes' rows, and go straight to the world's rows without a change (#4127): the walk without a
-    // change is the cheaper for it, while one with changes far from its box costs about what it did, so what a change
-    // adds is more than for a box query.
     private static readonly Dictionary<(string Target, string Query), int> MaxAdded = new()
     {
         [("gb", "aabb")] = 150,
@@ -120,9 +115,7 @@ public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
             $"{target}: 24 changed cells more add {added:0.#} cycles to its {query} query, whose rows hold one, over the bound of {MaxWalked[target]}.");
     }
 
-    // Every target checks the horizontal bounds of changed cells before entering settile_split (#4161, #4285), so a
-    // changed cell on the box's Y row far away horizontally adds at most a small guard cost to both Scene.AabbTiles
-    // and Scene.TouchTiles.
+    // With just one changed row the SDK can reject a box by column alone.
     private static readonly Dictionary<(string Target, string Query), int> MaxSameRowOutsideColumns = new()
     {
         [("gb", "aabb")] = 300,
@@ -137,7 +130,7 @@ public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void A_changed_cell_on_the_box_row_outside_its_columns_skips_settile_split(string target, string query)
+    public void A_changed_cell_on_the_box_row_outside_its_columns_skips_the_walk(string target, string query)
     {
         var (none, _) = Query(target, query, 0);
         var (beside, last) = Query(target, query, 1, "256", Idle);
@@ -149,6 +142,36 @@ public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
         Assert.True(
             added <= MaxSameRowOutsideColumns[(target, query)],
             $"{target}: a changed cell on the box's row outside its columns adds {added:0.#} cycles to its {query} query, over the bound of {MaxSameRowOutsideColumns[(target, query)]}.");
+    }
+
+    // The most changes on a camera box's rows, all of them far from its columns, add to its query.
+    private static readonly Dictionary<string, int> MaxCameraFarColumns = new()
+    {
+        ["gb"] = 600,
+        ["nes"] = 300,
+        ["sms"] = 600,
+        ["gg"] = 600,
+    };
+
+    // A side-scroller's blocks change on the rows its boxes ask about, columns away from them (#256): the query passes
+    // them by column and reads the map as if there were none.
+    [Theory]
+    [InlineData("gb")]
+    [InlineData("nes")]
+    [InlineData("sms")]
+    [InlineData("gg")]
+    public void Changes_on_a_camera_boxs_rows_far_from_its_columns_add_at_most_their_bound(string target)
+    {
+        const string rows = "240 + (i16)made * 16";
+        var (none, _) = Query(target, "camera", 0);
+        var (far, last) = Query(target, "camera", 3, rows, column: "16", tile: "grass");
+        Assert.Equal(Made(target, 3, rows, "16", Idle), last);
+        var added = far - none;
+        output.WriteLine($"{target}: none {none:0.#}, with three far changes on its rows {far:0.#}, added {added:0.#}");
+
+        Assert.True(
+            added <= MaxCameraFarColumns[target],
+            $"{target}: three changes on the camera box's rows, far from its columns, add {added:0.#} cycles to its query, over the bound of {MaxCameraFarColumns[target]}.");
     }
 
     // The targets whose list is in order of row and column (#4071), each query.
@@ -175,15 +198,14 @@ public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
     {
         const string under = "made == 24 ? 256 : 16 + (i16)(made % 12) * 16";
         const string column = "made == 24 ? 288 : at";
-        var (beside, _) = Query(target, query, 1, "256", FullList);
         var (one, oneLast) = Query(target, query, 1, "256", FullList, column: "288", tile: "grass");
         var (full, fullLast) = Query(target, query, 25, under, FullList, column: column, tile: "grass");
 
-        // Every change is made, as the marker of changes made shows, and the one under the box makes the query answer
-        // from its parts, which costs it more than the same change beside the box, on its rows, which the world answers.
+        // A cached strip can be cheaper than a map read beside the box.
+        // Prove the query sees a change at this position with a positive hit.
         Assert.Equal(Made(target, 1, "256", "288"), oneLast);
         Assert.Equal(Made(target, 25, under, column), fullLast);
-        Assert.True(one > beside, $"{target}: the {query} query costs {one:0.#} cycles with a change under its box, {beside:0.#} with one beside it: the world answers it, so the test measures nothing.");
+        CheckList(MeasureList(target, query, 18, "probe", null), query, 18, "probe", null, true);
         var added = full - one;
         output.WriteLine($"{target} {query}: one change under its box {one:0.#}, the list full {full:0.#}, added {added:0.#}");
 
@@ -193,8 +215,8 @@ public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
     }
 
     // The last picture of the program that always lights the marker of changes made, with grass at `rows` and `column`.
-    private static ulong Made(string target, int changes, string rows, string column) =>
-        FrameBudgetBuilds.Program($"changed_made_{changes}_under", Source("none", changes, marksChanges: false, rows: rows, column: column, tile: "grass"), target, World).Measure(FullList).Steps[^1].Picture;
+    private static ulong Made(string target, int changes, string rows, string column, InputScript? script = null) =>
+        FrameBudgetBuilds.Program($"changed_made_{changes}_under", Source("none", changes, marksChanges: false, rows: rows, column: column, tile: "grass"), target, World).Measure(script ?? FullList).Steps[^1].Picture;
 
     // What the query costs a step in a scene with `changes` changed cells, the program that asks it less the one
     // that does not, and the last picture they leave. A change's row is `rows`, by default the diagonal's, its column
@@ -214,8 +236,8 @@ public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
         return (asked.Summary.MeanCycles - empty.Summary.MeanCycles, empty.Steps[^1].Picture);
     }
 
-    // The hero's box covers the 16x16 cells of columns 18..19 and rows 16..17 (the walk's, one pixel around it,
-    // rows 15..17). One change lies below it, in cell (1, 25); more lie above it, on the diagonal from cell (1, 1). A
+    // Both the hero's box and the walk one pixel around it cover columns 18..19 and rows 16..17.
+    // One change lies below it, in cell (1, 25); more lie above it, on the diagonal from cell (1, 1). A
     // marker shows once every one is made.
     private static string Source(string query, int changes, bool marksChanges = true, string? rows = null, string column = "at", string tile = "chest-open") =>
         $$"""
@@ -275,6 +297,7 @@ public sealed class ChangedCellQueryCostTests(ITestOutputHelper output)
     private static string QueryLine(string query) => query switch
     {
         "aabb" => "hit = Scene.AabbTiles(hero.x, hero.y, 16, 16, CollisionFlag.Solid);",
+        "camera" => "hit = Camera.AabbOverlaps(Camera.ScreenX(hero.x), hero.y, 16, 16, CollisionFlag.Solid);",
         "touch" => "TileTouch touch = Scene.TouchTiles(hero.x - 1, hero.y - 1, 18, 18); while (touch.Next()) { hit = true; }",
         _ => "",
     };

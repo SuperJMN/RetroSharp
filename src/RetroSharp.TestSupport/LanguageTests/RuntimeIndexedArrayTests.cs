@@ -30,6 +30,29 @@ public abstract class RuntimeIndexedArrayTests
     }
 
     [Fact]
+    public void The_last_field_of_a_byte_scaled_array_carries_into_the_next_page()
+    {
+        var run = Target.RunToDone("""
+            struct Entry { u16 position; u8 age; }
+            void Main() {
+                u8 guard[8];
+                guard[6] = 37;
+                Entry entries[85];
+                entries[0].age = 17;
+                entries[84].age = 254;
+                u8 i = 84;
+                do { break; } while (i >= 4);
+                entries[i].age++;
+                u8 last = entries[i].age;
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+
+        run.AssertValues("guard[6]=37 entries[0].age=17 entries[84].age=255 last=255");
+    }
+
+    [Fact]
     public void Updating_words_across_127_and_128_returns_the_stored_values_and_preserves_zero()
     {
         var run = Target.RunToDone("""

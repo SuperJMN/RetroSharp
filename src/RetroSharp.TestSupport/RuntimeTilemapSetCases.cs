@@ -214,6 +214,9 @@ internal static class RuntimeTilemapSetCases
             ["a run-time tile number shows the tileset's tile"] = (_ => RunTimeNumberProgram, () => NumberedWorld.Value, machine => AssertTilesetTiles(
                 machine,
                 [(0, 0, 6), (1, 0, 3), (2, 0, 1), .. Enumerable.Range(0, 8).Select(tile => (4 + tile, 4, tile))])),
+            ["a folded operand keeps its run-time write in setup and a resource binds by slot"] = (
+                _ => FoldedSetupProgram, () => NumberedWorld.Value,
+                machine => AssertTilesetTiles(machine, [(4, 4, 3), (5, 4, 6), (6, 4, 3)])),
             ["a setup tile number shows the tileset's tile"] = (_ => SetupNumberProgram, () => NumberedWorld.Value, machine => AssertTilesetTiles(
                 machine,
                 [(0, 0, 6), (1, 0, 3), (4, 6, 8), (5, 6, 1), (6, 6, 7), (7, 6, 7)])),
@@ -270,6 +273,10 @@ internal static class RuntimeTilemapSetCases
                 _ => VariablePositionPrintProgram,
                 () => TestRepository.Path("samples/text-print/assets/fonts"),
                 machine => AssertPrintedScreen(machine, [(3, 2, "R W"), (3, 17, "END"), (-2, 5, "ABCD"), (30, 5, "WXYZ"), (18, 6, "WXYZ"), (-1, 7, "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?ABCDEF"), (-1, 10, "ABC"), (0, 11, "VWXYZ!?ABC")])),
+            ["a runtime column folded after planning still prints in setup"] = (
+                _ => FoldedPositionProgram,
+                () => TestRepository.Path("samples/text-print/assets/fonts"),
+                machine => AssertPrintedScreen(machine, [(0, 3, "L")])),
             [WholeScreenPrintCase] = (
                 _ => WholeScreenPrintProgram,
                 () => TestRepository.Path("samples/text-print/assets/fonts"),
@@ -838,6 +845,18 @@ internal static class RuntimeTilemapSetCases
         }
         """;
 
+    private const string FoldedPositionProgram = """
+        import RetroSharp.Portable2D;
+        FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?");
+        void Main()
+        {
+            Video.Init();
+            u8 column = 2;
+            Text.Print(Ui, column & 0, 3, "L");
+            while (true) { Video.WaitVBlank(); }
+        }
+        """;
+
     // Prints at a row that is not a constant, at a constant column, and at a column that is not a constant, on a
     // constant row (#3264): row 2; row 258, whose byte is 2, after it; row -1; row 17, the last of the narrowest screen;
     // row 40, past every screen; column -2, whose last two characters show; column 30, whose last two pass the right
@@ -1088,7 +1107,7 @@ internal static class RuntimeTilemapSetCases
                 Tilemap.Set((i16)a, 7, 1);
                 Row7();
                 Tilemap.Set((i16)a, 3, 1);
-                Tilemap.Fill(4, 3, 4, 1, 2);
+                Tilemap.Fill(tile: 2, width: 4, height: 1, x: 4, y: 3);
                 Tilemap.Set(6, 3, 1);
                 if (true) { Tilemap.Set(5, 5, 1); }
                 Tilemap.Fill(4, 5, 4, 1, 2);
@@ -1449,6 +1468,23 @@ internal static class RuntimeTilemapSetCases
                     if (set) { done = 1; }
                 }
             }
+        }
+        """;
+
+    private const string FoldedSetupProgram = """
+        import RetroSharp.Portable2D;
+        inline [resource("tilemap_set")] void Paint(i16 column, i16 row, i16 number) { }
+        void Main()
+        {
+            Video.Init();
+            Scene.Load("level.tmj");
+            u8 tile = 6;
+            Tilemap.Set((tile & 0) + 36, 4, (tile & 0) + 3);
+            u8 other = 3;
+            Paint(5, 4, tile);
+            Paint(6, 4, other);
+            u8 done = 0;
+            while (true) { Video.WaitVBlank(); done = 1; }
         }
         """;
 

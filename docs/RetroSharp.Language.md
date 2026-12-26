@@ -401,28 +401,13 @@ Literals:
   `walkers[i].y = walkers[i].z + (Input.IsDown(Button.A) ? 1 : 0);`, and 16-bit
   elements and fields take `=`, `+=`, `-=`, `&=`, `|=` and `^=`; so a receiver
   method called on `walkers[i]` behaves as it does on a field. The index is
-  evaluated before the right side, and a compound assignment reads the element
-  after the right side, as a compound assignment to a field does. The cost
-  depends on whether the right side needs the register the target addresses the
-  element with. On Game Boy and Master System the element address is in HL: a
-  right side that leaves HL alone (constants, locals, fields, constant-index
-  elements and arithmetic over them) is combined with the element directly, and
-  a 16-bit compound adds a constant or a word variable without scratch storage;
-  a right side that needs HL (a runtime-indexed read or a call) runs between
-  `push hl` and `pop hl`, 2 bytes and 28 cycles on Game Boy or 21 T-states on
-  Master System, after which HL still holds the element for the next access
-  unless the right side may have written the index; a byte variable or field
-  combined into a 16-bit element or field is widened in registers, and any other
-  16-bit value goes through the word scratch (#1374). On Game Boy, Master System
-  and Game Gear, while HL still holds an element's address, a later access
-  through the same index moves HL to its field, for at most 20 cycles on Game
-  Boy or 21 T-states on Master System, instead of computing the address again,
-  also where the arms of an `if`, `||` or `&&` meet with HL on nearby fields of
-  the element, past the end of an inline call no `return` leaves, and at the
-  head of a `while` loop whose condition reads the element HL holds on entry,
-  and a 16-bit element or field read as a word operand goes from HL into DE
-  without the word scratch (`MasterSystemTarget.md` and `GameBoyTarget.md`,
-  Array Element Access). On NES a method call on an element keeps the element's
+  evaluated once before the right side. A compound assignment also reads the
+  old element value before evaluating the right side. A call on that side can
+  change the index variable or the element, and the final store still uses the
+  captured index and value. On Game Boy, Master System and Game Gear, the
+  compiler computes addresses in HL and keeps live operands in
+  registers or fixed storage. An indexed store can compute the address again
+  from the saved index. On NES a method call on an element keeps the element's
   offset in a zero-page byte for the whole call when its body accesses the
   element on every path at least twice, so each access loads X with `LDX zp`, 3
   cycles and 2 bytes, instead of the index, its multiply and `TAX`, and a 16-bit
@@ -627,7 +612,8 @@ Literals:
   only in code the program never runs (such as a `[target]` variant of another
   target), takes no ROM. An element read at a runtime index is one indexed load from the table,
   with no call or helper: `ld e,a; ld d,0; ld hl,table; add hl,de; ld a,(hl)` on
-  Game Boy, Master System and Game Gear, and `tax; lda table,x` on NES. On Game
+  Game Boy, Master System and Game Gear, and `lda table,x` on NES. The index can stay in X
+  across columns. Otherwise the compiler loads X directly or transfers A to X. On Game
   Boy the table stays in the fixed bank when other read-only data is banked, so
   no read switches banks. As for an ordinary array, a runtime index is
   unchecked: an index past the end reads the bytes after the table. An `i8`
@@ -697,9 +683,8 @@ Rationale:
 - The current cartridge targets support byte-backed subtraction and
   comparison operators (`==`, `!=`, `<`, `>`, `<=`, `>=`) between constants,
   locals, fields, array elements, and nested byte-backed expressions.
-  Variable-vs-variable combinations preserve operands through nested
-  sub-expression evaluation with target CPU stack operations, not shared
-  expression temporaries.
+  All four targets keep values in registers where possible and
+  report fixed slots for values that outlive the registers holding them.
 - Byte-backed `&`, `|`, and `^` lower to direct target bit operations for flag
   masks. Constant masks, including `~Mask`, fold before target lowering;
   byte-backed runtime masks use direct register or zero-page/WRAM operations
@@ -760,8 +745,8 @@ Rationale:
   divisions, and runtime shift counts emit a loop inline at each use, with no
   call, heap, or table; the loop runs a fixed number of iterations (8 for bytes,
   16 for words), so its cost varies only slightly with the operand values. On
-  NES these loops, 16-bit multiplication by a constant that is not a power of
-  two, and 16-bit `&`, `|`, or `^` between two computed or stored values use
+  NES these loops and 16-bit multiplication by a constant that is not a power of
+  two use
   seven zero-page bytes reserved from the user locals the first time a program
   needs them; the Z80-family targets use registers and the stack. Worst-case
   cost per operation over variable operands of the destination's width, measured
@@ -773,14 +758,14 @@ Rationale:
 
   | Operation (build report id) | Game Boy (T-cycles) | Master System (T-states) | NES (CPU cycles) |
   | --- | --- | --- | --- |
-  | 8-bit `*` (`multiply-8`) | 380 | 370 | 220 |
-  | 8-bit unsigned `/` or `%` (`divide-8`) | 520 | 490 | 290 |
-  | 8-bit signed `/` or `%` (`signed-divide-8`) | 640 | 600 | 350 |
-  | 16-bit `*` (`multiply-16`) | 1,040 | 1,090 | 870 |
-  | 16-bit unsigned `/` or `%` (`divide-16`) | 2,320 | 2,150 | 1,180 |
-  | 16-bit signed `/` or `%` (`signed-divide-16`) | 2,490 | 2,300 | 1,250 |
-  | 8-bit `<<` or `>>` by a runtime count (`shift-8`) | 290 | 280 | 190 |
-  | 16-bit `<<` or `>>` by a runtime count (`shift-16`) | 650 | 630 | 440 |
+  | 8-bit `*` (`multiply-8`) | 380 | 370 | 185 |
+  | 8-bit unsigned `/` or `%` (`divide-8`) | 520 | 490 | 255 |
+  | 8-bit signed `/` or `%` (`signed-divide-8`) | 640 | 600 | 325 |
+  | 16-bit `*` (`multiply-16`) | 976 | 1,032 | 840 |
+  | 16-bit unsigned `/` or `%` (`divide-16`) | 2,320 | 2,150 | 1,140 |
+  | 16-bit signed `/` or `%` (`signed-divide-16`) | 2,490 | 2,300 | 1,230 |
+  | 8-bit `<<` or `>>` by a runtime count (`shift-8`) | 288 | 280 | 165 |
+  | 16-bit `<<` or `>>` by a runtime count (`shift-16`) | 650 | 630 | 380 |
 
   The Game Gear costs what the Master System does. A shift loop runs once per
   bit of its count, up to the width, so its price is the full-width shift and a
@@ -877,48 +862,28 @@ Rationale:
   target; a violation there is an internal compiler error. This is stricter than
   earlier versions, which accepted any integer in `bool` storage, accepted `+=`
   and `++` on a `bool`, and inferred `let x = a & b;` over two `bool`s as `u8`.
-- The targets rely on that invariant when a boolean expression is used as a
-  value rather than as a condition. `!flag` flips bit 0 (`XOR 1` / `EOR #1`).
-  `&`, `|` and `^` on two `bool`s are the bitwise instruction alone, and `==` /
-  `!=` between two `bool`s are `XOR` / `EOR`, with one more flip for `==`. A
-  byte comparison whose answer is the carry flag turns it into 0/1 without a
-  branch: on Game Boy, Master System and Game Gear every byte `<`, `<=`, `>`,
-  `>=` (signed ones after the usual sign-bit flip; `>` and `<=` against a
-  constant move the bound by one, and between two side-effect-free operands swap
-  them) and every byte `==` / `!=` (subtract, then turn "A is zero" into carry);
-  on NES `>=`, `>` against a constant, `<` and `<=` between an unsigned
-  zero-page value and a constant, and `<=` between two side-effect-free
-  operands. A condition that tests a byte for zero uses `OR A` instead of
-  `CP $00` on the Z80 family and drops `CMP #0` after an `LDA` on NES; after
-  `&`, `|` or `^` neither target adds a test. Every other value shape, including
-  `&&` and `||` and 16-bit comparisons, keeps the branch materialization; none
-  of these forms is larger or slower than it.
+- A boolean expression used as a value produces 0 or 1. Bitwise `&`, `|`
+  and `^` on two booleans preserve that invariant. The Z80 family lowers
+  comparisons and short-circuit conditions to branches. When a byte
+  operation leaves its result in A, a following zero test can use the flags
+  it set. Signed comparisons with zero can test the sign bit through carry.
+  On NES a zero test drops `CMP #0` after an `LDA`.
 - Conditions are strictly `bool`, like C#. Use the `bool` type for genuine flags
   (values that are logically `true`/`false`) and write `if (flag)`,
   `while (running)`, `flag switch { false => ..., _ => ... }`, and `!flag`
   instead of C-style `if (flag != 0)` / `if (flag == 0)`. There is no integer
   truthiness: `if (someByte)` for an arbitrary non-boolean number is not
-  accepted. A byte-backed `bool` lowers identically to the equivalent `!= 0`
-  comparison on a 1-byte flag, so adopting `bool` is zero-cost.
+  accepted. A byte-backed `bool` takes one byte and its condition tests that byte.
   Boolean-returning SDK predicates are tracked separately.
 - `condition ? whenTrue : whenFalse` is a byte-backed conditional value
   expression. The current cartridge targets lower it to the same direct branch
   machinery as `if`: evaluate the condition, emit only the selected branch
-  expression on each path, and store the selected byte. There is no helper call,
-  hidden local, or eager evaluation of both branches.
+  expression on each path, and store the selected byte. The branches can
+  share a fixed result slot.
 - `for (init; condition; increment) { ... }` is structured control-flow sugar.
-  The current cartridge targets emit the initializer once, the body, the
-  increment, and the condition check, which branches back to the body while it
-  holds, so a pass costs no jump of its own; the loop enters with a jump to the
-  check, or straight into the body when the frontend proves the condition holds
-  on entry: the initializer declares the loop variable with a constant its type
-  holds and the condition reads nothing but that variable and constants, as in
-  `for (i8 slot in 0..2)`. The variable keeps its type there, so a condition
-  whose value depends on the width the target computes it at, such as
-  `i * i != 0` for a `u16 i = 256`, is checked on entry. When the increment steps a byte loop variable by one,
-  it is `INC` in place (`LD A,(i); INC A; LD (i),A` on Game Boy, Master System
-  and Game Gear, which the check after it then reads from A; `INC zp` on NES).
-  There is no iterator object, hidden call, or runtime helper.
+  The initializer runs once. Each iteration tests the condition before
+  entering the body and runs the increment after it. A `continue` also
+  reaches the increment. The targets use labels and direct branches.
 - `for (u8 i in start..end) { ... }` is half-open range sugar for
   `for (u8 i = start; i < end; i++) { ... }`. The range start initializes the
   loop local once; the end expression is the loop condition's exclusive upper
@@ -1184,7 +1149,10 @@ Rationale:
   they may reference constants or earlier parameters visible at that point. An
   omitted default is bound by the same rule after the written arguments
   (#3199), in parameter order: one that names an earlier parameter reads that
-  parameter's bound value without evaluating it again. A default may also read
+  parameter's bound value without evaluating it again. A default that writes
+  an earlier scalar value parameter changes the copy for this invocation.
+  Later defaults and the body see the new value. The caller retains its
+  original variable. A default may also read
   a static field or call a static method of a class, `u8 a = n` inside the
   class or `u8 b = Box.n` and `u8 b = Box.Twice(2)` anywhere, and an omitted
   one reads its value at the call. A default binds the names its declaration
@@ -1198,8 +1166,12 @@ Rationale:
   function is emitted once and called, its scalar and enum parameters in
   fixed slots, when the copies that expansion would emit cost more bytes than
   one body and a call at each, and those bytes pay for the cycles the calls can
-  add to a frame: every cycle must save two bytes. Both sides are estimates
-  taken before anything is emitted: 3 bytes for each expression and statement
+  add to a frame. Each cycle normally has to save two bytes. On Master System
+  and Game Gear, when the linked program could fit the next smaller cartridge
+  at one byte per cycle, the compiler retries with that price, preferring
+  the second RAM region for parameter slots. It keeps the result only if
+  the physical ROM shrinks. Both sides are estimates taken before emission,
+  with 3 bytes for each expression and statement
   of the body, with the functions it calls expanded in it; 4 bytes for a call
   and its return and 4 bytes and 4 cycles for each parameter byte; the cycles
   of a call and its return are the target's, in cycles of a 6502's frame, 12 on
@@ -1210,8 +1182,13 @@ Rationale:
   the functions that reach the call, multiplies that by its passes: a `for`
   loop that counts with constants (`for (u8 i in 0..4)`, or `i < 20` by
   `i += 5`) and whose body does not write its variable by the passes it
-  counts, any other loop by 8. A function called from a shared body has that
-  body's one copy.
+  counts, any other loop by 8. When those calls and their work exceed
+  one frame (29,780 cycles in the same units), the price of sharing
+  counts only the fraction that fits. The estimate averages the work of
+  the general body and each copy with the caller's constants folded. It
+  counts four cycles per expression and statement directly in a body,
+  including loop repetitions, plus run-time indexing and shifting.
+  A function called from a shared body has that body's one copy.
 - A function that returns a number, a bool or an enum as one returned
   expression is chosen for as a `void` one is (#3819). Its one body leaves the
   value in a slot of its own, which each call reads, and the choice counts each
@@ -1260,9 +1237,10 @@ Rationale:
   gives its constant. The parameter and result slots of the shared bodies are bytes of
   RAM that no other variable shares, while a shared body's locals take the
   bytes above those live at its calls and above every variable that lives as
-  long as the program: a program whose RAM for locals has no room for the
-  slots is compiled with every function that has such a parameter expanded,
-  and one that still does not fit with every function expanded, as it fits.
+  long as the program. If locals overflow and the second RAM region has
+  free space, the compiler first tries placing the fixed slots there. If
+  the program still does not fit, the compiler expands the functions that
+  need slots, then tries expanding all functions.
   The build report's
   `sharedBodies` section lists each function the choice is taken for with two copies or more,
   once for each storage its calls give it (`storage`: `slots[]` for the
@@ -1424,7 +1402,8 @@ Rationale:
   root no helper names without declaring it, such as a field of the game the
   entry function declares. An index in a fixed union's case view is read in
   place only when the body writes no part of the union. Otherwise the index
-  costs one byte of storage, a load and a store. A value helper (`=> expr`)
+  costs one byte of storage, a load and a store. For statement captures the
+  Z80 family lists that byte in the build report as a captured value. A value helper (`=> expr`)
   keeps evaluating the index where its expression reads it, and so does a
   parameter of a built-in scalar type (`i8`, `u8`, `i16`, `u16`, `bool`):
   `Bump(values[i])` substitutes `values[i]` where the body reads the parameter,
@@ -1434,8 +1413,8 @@ Rationale:
   the body makes through the element then costs what the target's
   runtime-indexed access costs (see the fixed-array paragraph above); the Z80
   family keeps the element address in HL from one access to the next, and NES
-  keeps the element's offset for the whole call when the body accesses the
-  element on every path at least twice.
+  can reuse a saved offset when the same array and unchanged index reach
+  another field access on every incoming path.
 - An operand that a call reads where it is stored, such as the position, frame
   and flip of a sprite draw or the box of a camera query, takes the forms the
   SDK names for it: a constant, a variable, a field path or an element with a

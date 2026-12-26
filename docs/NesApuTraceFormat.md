@@ -19,10 +19,13 @@ The v1 NES path supports frame-driven writes for:
 - Channel enable/status `$4015`
 - Frame counter `$4017`
 
-Writes keep their authored values, but for two bits that would let the APU
+Writes keep their authored values, but for three bits. Two would let the APU
 raise an IRQ, which an MMC3 program, running with interrupts enabled, must
 never take: bit 6 of every `$4017` write is set (frame IRQ inhibited) and bit 7
-of every `$4010` write is clear (DMC IRQ off). Neither changes the sound.
+of every `$4010` write is clear (DMC IRQ off). Neither changes the sound. The
+third is bit 4 of `$4015`, clear in every write of a log that never starts a
+sample after setting both `$4012` and `$4013`: the DMC would fetch whatever
+lies at `$C000`, and a fetch can spoil a pad read.
 
 NES DPCM data blocks are imported from VGM stream data (`0x07`) and NES APU RAM
 writes (`0xC2`). C2 starts in `0..$3FFF` are interpreted relative to the NES

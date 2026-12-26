@@ -36,10 +36,10 @@ public static class SdkSharedBodies
         SdkResourceDeclarationRegistry resourceDeclarations,
         int callCycles,
         SharedBodyRoom room,
-        IEnumerable<string> romTables)
+        IEnumerable<string> romTables, int minimumSaving)
     {
         var options = new Sdk2DCollectionOptions(targetIntrinsics, resourceDeclarations) { Declarations = program.Declarations };
-        var plan = Decide(program.Main!.Block, program.Functions, capabilities, options, callCycles, room, romTables);
+        var plan = Decide(program.Main!.Block, program.Functions, capabilities, options, callCycles, room, romTables, minimumSaving);
         var spell = LanguageFrontend.FunctionSpelling(program.Functions.Values, program.Structs.Values, program.Declarations);
         var spellVariable = LanguageFrontend.VariableSpelling(program.Functions.Values, program.Structs.Values, program.Declarations);
         return (plan, plan.Choices
@@ -74,7 +74,7 @@ public static class SdkSharedBodies
         Sdk2DCollectionOptions options,
         int callCycles,
         SharedBodyRoom room,
-        IEnumerable<string> romTables)
+        IEnumerable<string> romTables, int minimumSaving)
     {
         var (expanded, externBytes) = BasePolicy(functions, options.TargetIntrinsics, options.ResourceDeclarations, romTables);
 
@@ -82,7 +82,7 @@ public static class SdkSharedBodies
         // functions it calls its copies, which can share them in turn, so the choice is taken again until none draws.
         while (true)
         {
-            var plan = LanguageFrontend.SharedBodies(functions, expanded, callCycles, room, externBytes);
+            var plan = LanguageFrontend.SharedBodies(functions, expanded, callCycles, room, externBytes, minimumSaving);
             var drawing = SpriteDrawers(mainBlock, functions, plan, capabilities, options);
             if (drawing.Count == 0)
             {

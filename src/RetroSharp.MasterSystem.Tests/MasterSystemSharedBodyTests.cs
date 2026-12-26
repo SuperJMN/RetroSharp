@@ -19,6 +19,100 @@ public sealed class MasterSystemSharedBodyTests
     private const ushort MapperBankMirror = 0xDFFF;
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Sharing_a_hot_body_must_save_a_cartridge_size(bool gameGear, bool flat)
+    {
+        var source = $$"""
+            class Tally { static u8 total; }
+            void Add() { {{string.Concat(Enumerable.Repeat("Tally.total += 1;", 8))}} }
+            void Main()
+            {
+                u8 count = 0;
+                u8 done = 0;
+                while (true)
+                {
+                    Tally.total = 0;
+                    {{string.Concat(Enumerable.Repeat("Add();", 24))}}
+                    count = Tally.total;
+                    done = 1;
+                }
+            }
+            """;
+        var profile = Profile(gameGear);
+        var normal = MasterSystemCodegenRun.Compile(source, profile);
+        var bytes = normal.CodeMap!.OwnerRuns.Max(run => run.Start + run.Length);
+        var capacity = flat
+            ? MasterSystemBankCrossing.MainInCodeBank with { UnbankedProgramBytes = bytes - 1 }
+            : MasterSystemBankCrossing.SmallBanks;
+        var expanded = MasterSystemBankCrossing.Compile(source.Replace("void Add", "inline void Add"), capacity: capacity, profile: profile);
+        var compact = MasterSystemBankCrossing.Compile(source, capacity: capacity, profile: profile);
+
+        Assert.False(Assert.Single(normal.SharedBodies).Shared);
+        Assert.True(compact.Rom.Length < expanded.Rom.Length);
+        Assert.Equal(flat, compact.CodeMap!.FirstCodeBank is null);
+        AssertShared(compact, gameGear, "Add");
+        MasterSystemCodegenRun.Run(compact, gameGear: gameGear).AssertValues("count=192");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_branch_observes_an_interrupt_write_after_a_store(bool gameGear)
+    {
+        var compiled = Compile(LanguageFunctionTests.InterruptedRead, gameGear);
+        using var report = JsonDocument.Parse(MasterSystemBuildReportProjection.Serialize(compiled, Profile(gameGear)));
+        Assert.Contains(report.RootElement.GetProperty("sharedBodies").EnumerateArray(), body => body.GetProperty("shared").GetBoolean());
+        var addresses = compiled.UserVariables.ToDictionary(v => v.Name, v => (ushort)v.Address);
+        var machine = new MasterSystemTestMachine(compiled.Rom, gameGear);
+        var signal = addresses["mailbox.signal"];
+        machine.TraceWritesTo(signal);
+        machine.OnTracedWrite = write =>
+        {
+            if (write.Value == 37)
+            {
+                machine.Poke(signal, 42);
+            }
+        };
+        machine.RunFrames(12);
+        Assert.Equal(1, machine.Peek(addresses["done"]));
+        Assert.Equal(1, machine.Peek(addresses["mailbox.seen"]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_shared_loop_compares_signed_and_unsigned_words_by_value(bool gameGear)
+    {
+        var compiled = Compile(LanguageFunctionTests.SharedLoop, gameGear);
+        AssertShared(compiled, gameGear, "Collect");
+        MasterSystemCodegenRun.Run(compiled, gameGear: gameGear).AssertValues("total=133 last=-108 count=4");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_shared_function_extends_signed_table_entries_before_adding_them(bool gameGear)
+    {
+        var compiled = Compile(LanguageFunctionTests.SignedTable, gameGear);
+        AssertShared(compiled, gameGear, "Collect");
+        MasterSystemCodegenRun.Run(compiled, gameGear: gameGear).AssertValues("total=2 pad=6");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_nested_default_reads_the_outer_argument_and_casts_keep_their_width(bool gameGear)
+    {
+        var compiled = Compile(LanguageFunctionTests.NestedDefault, gameGear);
+        AssertShared(compiled, gameGear, "Collect");
+        AssertShared(compiled, gameGear, "Mix");
+        MasterSystemCodegenRun.Run(compiled, gameGear: gameGear).AssertValues("total=148 pad=180 converted=255");
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void A_function_the_decision_shares_is_one_body_that_keeps_two_calls_arguments_apart(bool gameGear)
@@ -70,6 +164,18 @@ public sealed class MasterSystemSharedBodyTests
         Assert.Equal(
             [(true, bodyBank, bodyBank), (false, callerBank, callerBank), (true, bodyBank, bodyBank), (false, callerBank, callerBank)],
             banks);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_shared_caller_keeps_live_words_across_nested_banked_calls(bool gameGear)
+    {
+        var compiled = MasterSystemBankCrossing.Compile(LanguageFunctionTests.NestedBankCalls,
+            capacity: MasterSystemBankCrossing.SmallBanks, profile: Profile(gameGear));
+        var bodies = compiled.CodeMap!.Symbols().Where(symbol => symbol.Name is "user_fn_Collect" or "user_fn_Combine");
+        Assert.Equal(2, bodies.Select(body => body.Bank).Distinct().Count());
+        MasterSystemCodegenRun.Run(compiled, gameGear: gameGear).AssertValues("total=864 pad=1440");
     }
 
     // A call inside an expression enters a body in another bank through the same helper, which takes A and HL

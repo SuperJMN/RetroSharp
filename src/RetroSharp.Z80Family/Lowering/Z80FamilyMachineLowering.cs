@@ -16,15 +16,11 @@ public enum Z80FamilyCpuKind
 /// Library-neutral Z80-family assembler and code-building surface exposed to target machine extensions
 /// without targets referencing any library assembly.
 /// </summary>
-public interface IZ80FamilyCodeBuilder
+public interface IZ80FamilyCodeBuilder : ICodeLabels
 {
     Z80FamilyCpuKind CpuKind { get; }
 
     int CurrentOffset { get; }
-
-    string CreateLabel(string prefix);
-
-    void Label(string name);
 
     void ExternalLabel(string name, ushort address);
 
@@ -248,6 +244,9 @@ public interface IZ80FamilyCodeBuilder
 /// </summary>
 public interface IZ80FamilyExpressionEmitter
 {
+    /// <summary>Compile a leaf routine over bytes in the runtime's fixed RAM.</summary>
+    void EmitRuntime(RuntimeRoutine routine);
+
     bool IsSetupPosition { get; }
 
     CompilerStorageRecorder StorageRecorder { get; }

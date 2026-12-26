@@ -10,6 +10,17 @@ public sealed class GameBoyFixedUnionTests : FixedUnionTests
     internal override ITargetUnderTest Target => GameBoyUnderTest.Instance;
 
     [Fact]
+    public void The_build_accounts_for_index_storage_across_nested_switches()
+    {
+        var report = Compiler.CompileSourceWithReport(EvaluationAndInlineSource).Report;
+        var captures = report.CompilerStorage.Where(slot => slot.Construct == "captured value").ToArray();
+
+        Assert.NotEmpty(captures);
+        Assert.All(captures, slot => Assert.Equal(1, slot.Bytes));
+        Assert.True(captures.Select(slot => slot.Address).Distinct().Count() >= 2);
+    }
+
+    [Fact]
     public void Runtime_tilemap_set_preserves_active_transient_union_capture_offsets()
     {
         var build = Compiler.CompileSourceWithReport(TilemapCaptureSource, sdkLibraryImports: [Portable2DTestLibrary.Import]);

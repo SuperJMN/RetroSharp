@@ -165,7 +165,40 @@ public static class MasterSystemRomCompiler
             OnWarnings = onFrontendWarnings,
         }).WithBatteryRamBytes(profile.Capabilities.BatteryRamBytes);
         // The static setup is materialized for each attempt: the program's operations plan sprites and the camera in it.
-        return SharedBodyCompilation.WhereTheyFit(sharedBodyRoom =>
+        var normal = SharedBodyCompilation.WhereTheyFit(room => Compile(room, 0));
+        // Try the lower price only if projected savings can cross
+        // the next cartridge boundary. The linker decides whether they did.
+        if (normal.CodeMap?.BytesToSmallerRom is not int excess ||
+            normal.SharedBodies.Sum(choice => choice.CompactSaving()) < excess)
+        {
+            return normal;
+        }
+        // Try the largest saving first when it can cover the whole
+        // gap. Keep smaller hot helpers inline if this suffices.
+        var largest = normal.SharedBodies.Max(choice => choice.CompactSaving());
+        if (largest >= excess && TrySmaller(checked((int)largest)) is { } focused)
+        {
+            return focused;
+        }
+        return TrySmaller(0) ?? normal;
+
+        MasterSystemCompileResult? TrySmaller(int minimumSaving)
+        {
+            try
+            {
+                var compact = Compile(SharedBodyRoom.Compact, minimumSaving);
+                return compact.Rom.Length < normal.Rom.Length ? compact : null;
+            }
+            catch (CompilerDiagnosticException failure) when (failure.Diagnostics.All(d =>
+                d.Code is DiagnosticCodes.TargetCapacityExceeded or DiagnosticCodes.TargetLinkError))
+            {
+                // A different resource may run out on this attempt.
+                // Keep the remaining choices, including the ordinary build.
+                return null;
+            }
+        }
+
+        MasterSystemCompileResult Compile(SharedBodyRoom sharedBodyRoom, int minimumSaving)
         {
             var index = prepared.ProgramIndex;
             index.Require();
@@ -175,7 +208,7 @@ public static class MasterSystemRomCompiler
                 index,
                 Z80FamilyWindowedBankingModel.SubroutineCallCycles,
                 sharedBodyRoom,
-                prepared.GeneratedRomTables.Keys);
+                prepared.GeneratedRomTables.Keys, minimumSaving);
             var program = new Z80FamilyLanguageProgram(
                 index.Functions,
                 index.Enums,
@@ -265,6 +298,6 @@ public static class MasterSystemRomCompiler
                 LibraryCapacityLimits = emission.LibraryCapacityLimits,
                 LibraryCapacityNotes = emission.LibraryCapacityNotes,
             };
-        });
+        }
     }
 }

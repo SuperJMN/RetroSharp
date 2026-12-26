@@ -46,8 +46,8 @@ public abstract class MachineCallLoweringExtension<TContext> : IMachineExtension
     /// <summary>Lowers a call of a resource declaration the extension owns at run time, returning true when handled.</summary>
     public virtual bool TryEmitResourceDeclarationCall(FunctionCall call, TContext context) => false;
 
-    /// <summary>Lowers a <c>[text_sink]</c> call in the extension's own order, or returns false for the shared default order.</summary>
-    public virtual bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit, TContext context) => false;
+    /// <summary>Wraps a <c>[text_sink]</c> call. Invoke emit once for its ordered children, or return false without emitting.</summary>
+    public virtual bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit, TContext context) => false;
 
     /// <summary>
     /// Emits the extension's work at a gameplay frame boundary before it waits for the vertical blank, such as its moves

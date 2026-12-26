@@ -539,6 +539,11 @@ internal static class ConstantEvaluator
             ConstantSyntax constant => (string.Empty, constant),
             _ => throw new InternalCompilerError($"Constant '{context ?? "expression"}' has no value."),
         };
+        if (operand.Value is int number && sign.Length == 0)
+        {
+            return ConstantValue.Untyped(number);
+        }
+
         if (operand.StringValue is { } stringValue && sign.Length == 0)
         {
             return new ConstantValue(stringValue, ConstantValue.StringType);

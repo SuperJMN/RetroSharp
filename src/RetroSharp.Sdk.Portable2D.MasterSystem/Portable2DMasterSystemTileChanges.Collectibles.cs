@@ -149,9 +149,8 @@ internal sealed partial class Portable2DMasterSystemTileChanges
         return WorldTileChanges.Limit(
             changes.Start,
             changes.Length,
-            "with the pixel bounds of the changed cells",
-            $"beside the {scratch.Length} bytes of its routines' scratch from ${scratch.Start:X4}, the {queue.Length} bytes of the redraw queue it shares with Scene.Collect from ${queue.Start:X4}, and the {list.Length} bytes from ${list.Start:X4} of the edge list of the column a camera that streams columns queues",
-            "With no change kept a box query tests the count, about 30 T-states; while one is kept it tests the rows the changes cover, about 150 T-states more, and only when one lies on its rows looks for a change under its box, passing the changes of the rows above it, about 70 T-states each, in the list's order of row and column, and reads a box over a change one tile at a time, about 750 T-states a tile, each tile's search starting at the first change of its row.");
+            "in the change list",
+            $"beside the {scratch.Length} bytes of its routines' scratch from ${scratch.Start:X4}, the {queue.Length} bytes of the redraw queue it shares with Scene.Collect from ${queue.Start:X4}, and the {list.Length} bytes from ${list.Start:X4} of the edge list of the column a camera that streams columns queues");
     }
 
     /// <summary>The name-table column of the column the camera queued, or of the cell a write redraws.</summary>
@@ -170,23 +169,13 @@ internal sealed partial class Portable2DMasterSystemTileChanges
             scratch.Tile,
             scratch.Column,
             scratch.Row,
-            scratch.BoxLeft,
-            scratch.BoxRight,
-            scratch.BoxTop,
-            scratch.BoxBottom,
-            scratch.WidthLess1,
-            scratch.HeightLess1,
             scratch.Mask,
-            scratch.Mode,
+            scratch.SubColumn,
             scratch.TilesLow,
             scratch.XLow,
             scratch.YLow,
-            scratch.CornerXLow,
-            scratch.CornerYLow,
-            ram.TileChanges?.ChangeTopLow,
             scratch.LocatedColumnLow,
             scratch.LocatedRow,
-            scratch.Parts,
             ram.RedrawQueue is not null ? QueueState(ColumnCopies) : null,
             ram.WorldActivation?.ActiveWorld,
             ram.WorldActivation?.PendingWorld);

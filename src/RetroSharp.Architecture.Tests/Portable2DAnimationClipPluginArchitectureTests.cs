@@ -52,7 +52,7 @@ public sealed class Portable2DAnimationClipPluginArchitectureTests
             "src/RetroSharp.GameBoy/GameBoyTarget.cs",
             "src/RetroSharp.NES/NesTarget.cs",
             .. ArchitecturePhysicalAssertions.Portable2DAnalysisFiles(),
-            "src/RetroSharp.Z80Family/LanguageCore/Z80FamilyLanguageCompiler.Expressions.cs",
+            .. Z80FamilyTargetLoweringPortArchitectureTests.CoreFiles(),
             "src/RetroSharp.GameBoy/GameBoyRuntimeCompiler.TargetLowering.cs",
             "src/RetroSharp.NES/NesRuntimeCompiler.Calls.cs",
         ];

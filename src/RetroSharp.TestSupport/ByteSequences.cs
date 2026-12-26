@@ -5,7 +5,7 @@ namespace RetroSharp.TestSupport;
 /// code. A codegen test checks what the compiled program does (<c>CodegenRun</c>),
 /// not the instructions it emits; keep an exact sequence only where the sequence is the contract,
 /// such as a data encoding, a builder peephole or a branch encoding, and search the bytes a build
-/// report's symbols name (<see cref="SymbolBytes"/>) rather than the whole ROM at an absolute address.
+/// report's symbols name rather than the whole ROM at an absolute address.
 /// The test projects import it with a global static using.
 /// </summary>
 internal static class ByteSequences
@@ -73,40 +73,5 @@ internal static class ByteSequences
         }
 
         return count;
-    }
-
-    /// <summary>
-    /// The bytes a build report's symbols delimit: from where it placed <paramref name="start"/> up
-    /// to where it placed <paramref name="end"/>, or up to the next symbol it placed after
-    /// <paramref name="start"/> when <paramref name="end"/> is null, whatever addresses the build gave
-    /// them. <paramref name="symbols"/> are the report's labels with their offsets in
-    /// <paramref name="bytes"/>, which each target's tests read from its own report.
-    /// </summary>
-    public static ArraySegment<byte> SymbolBytes(
-        byte[] bytes,
-        IEnumerable<(string Name, int Offset)> symbols,
-        string start,
-        string? end = null)
-    {
-        var placed = symbols.ToArray();
-        var from = Placed(placed, start);
-        var to = end is null
-            ? placed.Select(symbol => symbol.Offset).Where(offset => offset > from).DefaultIfEmpty(bytes.Length).Min()
-            : Placed(placed, end);
-        if (to < from)
-        {
-            throw new InvalidOperationException($"The build report places '{end}' before '{start}': the test no longer finds the code it checks.");
-        }
-
-        return new ArraySegment<byte>(bytes, from, to - from);
-    }
-
-    private static int Placed((string Name, int Offset)[] symbols, string name)
-    {
-        var matches = symbols.Where(symbol => symbol.Name == name).ToArray();
-        return matches.Length == 1
-            ? matches[0].Offset
-            : throw new InvalidOperationException(
-                $"The build report places {matches.Length} symbols named '{name}', not one: the test no longer finds the code it checks.");
     }
 }

@@ -21,29 +21,9 @@ public interface IPortable2DZ80FamilyTileTouchPrimitives
 
     ushort YLowAddress { get; }
 
-    ushort WidthLess1Address { get; }
-
-    ushort HeightLess1Address { get; }
-
-    ushort CornerXLowAddress { get; }
-
-    ushort CornerYLowAddress { get; }
-
-    ushort EndXLowAddress { get; }
-
-    ushort EndYLowAddress { get; }
-
-    ushort MaskAddress { get; }
-
-    ushort ModeAddress { get; }
-
     void EmitWordToAddress(SdkWordExpression value, ushort address);
 
     void EmitByteToA(SdkByteExpression value);
-
-    void EmitJumpUnlessChangeOnRows(int heightLess1, string none);
-
-    void EmitJumpUnlessRangeOverlapsChangeColumns(string none, string overlap);
 
     void EmitLocateAndWorldFlagsRoutines();
 
@@ -76,8 +56,6 @@ public sealed class Portable2DZ80FamilyTileTouch(IPortable2DZ80FamilyTileTouchPr
 
     private const string KindAtLabel = "settile_kind_at";
     private const string WorldFlagsLabel = "world_cell_flags";
-    private const string SplitLabel = "settile_split";
-    private const byte BoxRowsMode = 2;
 
     private IZ80FamilyCodeBuilder Builder => target.Builder;
 
@@ -136,7 +114,9 @@ public sealed class Portable2DZ80FamilyTileTouch(IPortable2DZ80FamilyTileTouchPr
 
         if (box)
         {
-            EmitBoxRoutine();
+            Builder.Label(BoxLabel);
+            Builder.Label(RowsLabel);
+            target.EmitKindRowsRoutine();
         }
     }
 
@@ -159,11 +139,7 @@ public sealed class Portable2DZ80FamilyTileTouch(IPortable2DZ80FamilyTileTouchPr
 
         Builder.Label(world);
         Builder.Call(WorldFlagsLabel);
-        for (var shift = 0; shift < WorldTileKinds.Shift; shift++)
-        {
-            Builder.ShiftRightLogicalA();
-        }
-
+        Builder.ShiftARight(WorldTileKinds.Shift);
         if (target.KindFixupLabel is { } fixup)
         {
             Builder.Call(fixup);
@@ -177,97 +153,5 @@ public sealed class Portable2DZ80FamilyTileTouch(IPortable2DZ80FamilyTileTouchPr
         Builder.LoadHl(0);
         Builder.Return();
         target.EmitLocateAndWorldFlagsRoutines();
-    }
-
-    // XLow, YLow = the world pixel of a box's first cell, D = its rows, E = its columns: H = the rows that hold a
-    // kind and L = the first column, as the scene shows them: while a change lies under the box, the rows settile_split
-    // finds in its parts (#4127), the world's runs between its changed cells and the changed cells whose tiles have a
-    // kind, and column 0; otherwise those the target finds, as the world holds them.
-    private void EmitBoxRoutine()
-    {
-        Builder.Label(BoxLabel);
-        if (!target.ReadsChangedCells)
-        {
-            Builder.Label(RowsLabel);
-            target.EmitKindRowsRoutine();
-            return;
-        }
-
-        var world = Builder.CreateLabel("touch_rows_world");
-        var restore = Builder.CreateLabel("touch_rows_restore");
-        var xOverlap = Builder.CreateLabel("touch_rows_x_overlap");
-        var capped = Builder.CreateLabel("touch_rows_capped");
-        Builder.LoadA(target.CountAddress);
-        Builder.Emit(0xB7); // OR A
-        Builder.JumpAbsolute(0xCA, RowsLabel); // JP Z: no change
-
-        // No change on the rows the answer is for, from the box's first pixel, leaves the box to the world.
-        Builder.PushDe();
-        Builder.LoadDeAbsolute(target.YLowAddress);
-        target.EmitJumpUnlessChangeOnRows((SdkWorldTileKindScanCall.RowsAnswered * 8) - 1, world);
-        Builder.PopDe();
-        Builder.LoadAFromE();
-        Builder.StoreA(target.WidthLess1Address);
-        Builder.LoadAFromD();
-        Builder.StoreA(target.HeightLess1Address);
-
-        // The box's columns, from its first cell's first pixel to its last pixel column: skip settile_split when they
-        // miss the changed cells' horizontal bounds (#4161).
-        Builder.LoadHlAbsolute(target.XLowAddress);
-        Builder.LoadAFromL();
-        Builder.AndImmediate(0xF8);
-        Builder.LoadLFromA();
-        Builder.StoreHlAbsolute(target.CornerXLowAddress);
-        Builder.LoadDeFromHl();
-        Builder.LoadA(target.WidthLess1Address);
-        Builder.LoadLFromA();
-        Builder.LoadHImmediate(0);
-        Builder.AddHlHl();
-        Builder.AddHlHl();
-        Builder.AddHlHl();
-        Builder.DecrementHl();
-        Builder.AddHlDe();
-        Builder.StoreHlAbsolute(target.EndXLowAddress);
-        target.EmitJumpUnlessRangeOverlapsChangeColumns(restore, xOverlap);
-
-        // The box from its first cell's first pixel to the last pixel row of the last row the answer is for.
-        Builder.Label(xOverlap);
-        Builder.LoadHlAbsolute(target.YLowAddress);
-        Builder.LoadAFromL();
-        Builder.AndImmediate(0xF8);
-        Builder.LoadLFromA();
-        Builder.StoreHlAbsolute(target.CornerYLowAddress);
-        Builder.Emit(0x54, 0x5D); // LD D,H; LD E,L
-        Builder.LoadA(target.HeightLess1Address);
-        Builder.CompareImmediate(SdkWorldTileKindScanCall.RowsAnswered + 1);
-        Builder.JumpRelative(0x38, capped); // JR C
-        Builder.LoadAImmediate(SdkWorldTileKindScanCall.RowsAnswered);
-        Builder.Label(capped);
-        Builder.AddAFromA();
-        Builder.AddAFromA();
-        Builder.AddAFromA();
-        Builder.DecrementA();
-        Builder.LoadLFromA();
-        Builder.LoadHImmediate(0);
-        Builder.AddHlDe();
-        Builder.StoreHlAbsolute(target.EndYLowAddress);
-        Builder.LoadAImmediate(WorldTileKinds.Mask);
-        Builder.StoreA(target.MaskAddress);
-        Builder.LoadAImmediate(BoxRowsMode);
-        Builder.StoreA(target.ModeAddress);
-        Builder.Call(SplitLabel);
-        Builder.Emit(0xD0); // RET NC: answered
-
-        // No change under the box: the world's rows, D = its rows and E = its columns again.
-        Builder.Label(restore);
-        Builder.LoadA(target.HeightLess1Address);
-        Builder.LoadDFromA();
-        Builder.LoadA(target.WidthLess1Address);
-        Builder.LoadEFromA();
-        Builder.JumpRelative(0x18, RowsLabel); // JR
-        Builder.Label(world);
-        Builder.PopDe();
-        Builder.Label(RowsLabel);
-        target.EmitKindRowsRoutine();
     }
 }

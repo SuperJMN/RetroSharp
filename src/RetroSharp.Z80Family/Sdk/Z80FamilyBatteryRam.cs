@@ -116,7 +116,7 @@ internal sealed class Z80FamilyBatteryRam
     /// <summary>battery_ram_read(at): A = the byte at at. Clobbers DE and what evaluating at clobbers.</summary>
     internal void EmitRead(FunctionCall call)
     {
-        core.EmitWordOperandToDe(call.Parameters.Single());
+        core.LoadWordArgument(call.Parameters.Single());
         builder.JumpAbsolute(0xCD, ReadLabel); // CALL
     }
 
@@ -124,9 +124,9 @@ internal sealed class Z80FamilyBatteryRam
     internal void EmitWrite(FunctionCall call)
     {
         var args = call.Parameters.ToList();
-        core.EmitWordOperandToDe(args[0]);
+        core.LoadWordArgument(args[0]);
         core.PushTemporaryDe();
-        core.EmitExpressionToA(args[1]);
+        core.LoadByteArgument(args[1]);
         core.PopTemporaryDe();
         builder.LoadBFromA();
         builder.JumpAbsolute(0xCD, WriteLabel); // CALL

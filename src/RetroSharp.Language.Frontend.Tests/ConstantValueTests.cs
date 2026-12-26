@@ -10,6 +10,14 @@ namespace RetroSharp.Language.Frontend.Tests;
 /// </summary>
 public sealed class ConstantValueTests
 {
+    [Theory]
+    [InlineData(-32768)]
+    [InlineData(-128)]
+    [InlineData(255)]
+    [InlineData(65535)]
+    public void Evaluated_operands_keep_their_integer_value(int value) =>
+        Assert.Equal(value, LanguageFrontend.ConstantValue(new ConstantSyntax(value)));
+
     private const string Declarations = """
         const u8 Top = 7;
         const string Sky = "sky";

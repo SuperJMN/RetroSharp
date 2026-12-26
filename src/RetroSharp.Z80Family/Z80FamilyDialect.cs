@@ -65,11 +65,11 @@ internal abstract class Z80FamilyDialect
     public abstract Z80FamilyInstruction LoadHlFromSpOffset(sbyte offset);
 
     /// <summary>
-    /// Copies B bytes (1..255) from DE to HL, advances both pointers, leaves B zero, and clobbers A;
+    /// Copies B bytes (1..255) from DE to HL, steps both pointers in the given direction, leaves B zero, and clobbers A;
     /// flags are undefined afterwards. The loop branches backward over itself, so it must stay in one
     /// program bank. Cycles are per copied byte, counting the taken branch.
     /// </summary>
-    public abstract Z80FamilyInstruction CopyBBytesFromDeToHl();
+    public abstract Z80FamilyInstruction CopyBBytesFromDeToHl(bool backward = false);
 
     /// <summary>
     /// B -= 1, then a relative jump by <paramref name="displacement"/> when B is not zero. Flags are
@@ -131,8 +131,9 @@ internal sealed class Sm83Dialect : Z80FamilyDialect
 
     public override Z80FamilyInstruction LoadHlFromSpOffset(sbyte offset) => new([0xF8, unchecked((byte)offset)], 3);
 
-    // LD A,(DE); LD (HL+),A; INC DE; DEC B; JR NZ,-6.
-    public override Z80FamilyInstruction CopyBBytesFromDeToHl() => new([0x1A, 0x22, 0x13, 0x05, 0x20, 0xFA], 10);
+    // LD A,(DE); LD (HL+/-),A; INC/DEC DE; DEC B; JR NZ,-6.
+    public override Z80FamilyInstruction CopyBBytesFromDeToHl(bool backward = false) =>
+        new([0x1A, backward ? (byte)0x32 : (byte)0x22, backward ? (byte)0x1B : (byte)0x13, 0x05, 0x20, 0xFA], 10);
 
     // DEC B; JR NZ,d.
     public override Z80FamilyInstruction DecrementBJumpIfNotZero(sbyte displacement) =>
@@ -145,8 +146,9 @@ internal sealed class Sm83Dialect : Z80FamilyDialect
     // LD A,L; LD (address),A; LD A,H; LD (address+1),A.
     public override Z80FamilyInstruction StoreHlAbsolute(ushort address)
     {
-        var high = unchecked((ushort)(address + 1));
-        return new([0x7D, 0xEA, Low(address), High(address), 0x7C, 0xEA, Low(high), High(high)], 10);
+        var low = StoreAAbsolute(address);
+        var high = StoreAAbsolute(unchecked((ushort)(address + 1)));
+        return new([0x7D, .. low.Bytes, 0x7C, .. high.Bytes], 1 + low.Cycles + 1 + high.Cycles);
     }
 
     // LD A,(address); LD E,A; LD A,(address+1); LD D,A.
@@ -222,9 +224,10 @@ internal sealed class Z80Dialect : Z80FamilyDialect
         return new([0x21, Low(value), High(value), 0x39], 21);
     }
 
-    // LD A,(DE); LD (HL),A; INC HL; INC DE; DJNZ -6. LDIR would be faster but counts in BC and copies
+    // LD A,(DE); LD (HL),A; INC/DEC HL; INC/DEC DE; DJNZ -6. LDIR would be faster but counts in BC and copies
     // from HL to DE, so it cannot keep this operation's contract.
-    public override Z80FamilyInstruction CopyBBytesFromDeToHl() => new([0x1A, 0x77, 0x23, 0x13, 0x10, 0xFA], 39);
+    public override Z80FamilyInstruction CopyBBytesFromDeToHl(bool backward = false) =>
+        new([0x1A, 0x77, backward ? (byte)0x2B : (byte)0x23, backward ? (byte)0x1B : (byte)0x13, 0x10, 0xFA], 39);
 
     // DJNZ d.
     public override Z80FamilyInstruction DecrementBJumpIfNotZero(sbyte displacement) =>

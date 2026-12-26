@@ -204,7 +204,7 @@ public sealed class MasterSystemScenePauseSampleTests
     }
 
     // validation/fixtures/emberwick-v1 (#4127): with the whole field cut, the hero walking right beside and through its cut clumps
-    // keeps a step on 57 frames of 60 or more, as the benchmark's walk does.
+    // targets 57 steps per 60 frames.
     [Theory]
     [InlineData(false, 22, 3)]
     [InlineData(false, 25, 7)]

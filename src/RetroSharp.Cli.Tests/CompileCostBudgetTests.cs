@@ -34,8 +34,7 @@ using Xunit;
 /// paged hero) allocates ~4.3 GiB warm / ~4.9 GiB cold on <c>nes</c> (down from 10,355 MB after #4599 deferred
 /// battery-RAM constant folding to target emission, reused frontend operations, replanned shared bodies in place,
 /// cached MMC3 PRG emission across board escalations, and removed inner-loop allocation hotspots), so it carries a
-/// 5 GiB bound on <c>nes</c> and 6 GiB on <c>gb</c>/<c>sms</c>/<c>gg</c> without loosening the 4 GiB bound for any
-/// smaller benchmark or fixture.
+/// 5 GiB bound on <c>nes</c> and 6 GiB elsewhere.
 /// </para>
 /// </summary>
 [LongRunning]

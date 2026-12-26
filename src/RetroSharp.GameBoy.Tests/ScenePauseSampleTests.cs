@@ -175,7 +175,7 @@ public sealed class ScenePauseSampleTests
     }
 
     // validation/fixtures/emberwick-v1 (#4127): with the whole field cut, the hero walking right beside and through its cut clumps
-    // keeps a step on 57 frames of 60 or more, as the benchmark's walk does.
+    // keeps the measured minimum number of steps over 60 frames.
     [Theory]
     [InlineData(22, 3)]
     [InlineData(25, 7)]

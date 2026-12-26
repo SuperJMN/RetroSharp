@@ -10,6 +10,17 @@ using Xunit;
 // give; InPlaceOperandTests and KinematicControllerTests use SDK calls this target does not take
 // (a world that starts below the top row) or a fixture of their own.
 
+public sealed class MutableUnionIndexTests
+{
+    [Fact]
+    public void Nested_switches_keep_both_indices_on_master_system() =>
+        FixedUnionTests.CheckMutableIndices(MasterSystemUnderTest.MasterSystem);
+
+    [Fact]
+    public void Nested_switches_keep_both_indices_on_game_gear() =>
+        FixedUnionTests.CheckMutableIndices(MasterSystemUnderTest.GameGear);
+}
+
 public sealed class MasterSystemBoolHelperConditionTests : BoolHelperConditionTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
@@ -19,12 +30,7 @@ public sealed class MasterSystemBoolValueTests : BoolValueTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
 
-    // Each statement costs a few instructions: XOR 1 negates a bool, a compare leaves the result in
-    // carry for SBC A,A to turn into 0 or 1, two bools combine with the bitwise instruction alone, and
-    // OR A or the bitwise result tests for zero. Each budget, in T-states and with the store that
-    // closes the span, is today's cost plus less than the longer form would add: 7 for a value, where
-    // a branch to materialize 0 or 1 adds 12 or more, and 2 for a zero test or a bitwise result,
-    // where CP 0 for OR A or a test after it adds 3 or more.
+    // Include the store closing each span.
     [Theory]
     [InlineData("r = !a;", "r=0", 60)]
     [InlineData("v = x < y;", "v=1", 85)]
@@ -272,7 +278,6 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
                 i16 copy = a;
                 i16 imm = 0x1234;
                 i16 sy = pts[i].y - camY;
-                // Computed index leaves ElementAddresses.Hl null while HL holds the target pointer (liveHlStoreDepth).
                 pts[i + j].x = a + b;
                 pts[i + j].y = a - b;
                 // PreservesHl is true here, so C holds bytes[i] across a BC word step and an i8 hoist (savedCDepth);
@@ -293,7 +298,6 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
 
         // bytes[1]: 20 + 3 - 4 = 19; bytes[2]: 90 + (300 >> 3 = 37) - ((300 & 255 = 44) >> 2 = 11) = 116.
         run.AssertValues("sx=382 sy=270 copy=300 imm=4660 outX=410 outY=190 outB1=19 outB2=116");
-        // Includes index computation (pts[i].x), INC DE x2, LoadBcAbsolute (20T vs 34T), direct store, and mark writes.
         run.AssertSpanWithin(178, "(pts[i].x + 2) - camX");
     }
 
@@ -318,11 +322,11 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
                 u8 mark = 0;
                 u8 done = 0;
 
-                // Carry / borrow / wrap on runtime-indexed words and INC/DEC (HL) on runtime-indexed bytes.
+                // Carry, borrow and wrap on runtime-indexed words and bytes.
                 mark = 1;
                 entries[i].x += 1;      // 0x00FF -> 0x0100 (carry)
                 entries[i].y -= 1;      // 0x0100 -> 0x00FF (borrow)
-                entries[i].tag += 1;    // 40 -> 41 (INC (HL))
+                entries[i].tag += 1;    // 40 -> 41
                 mark = 2;
 
                 u16 x0a = entries[0].x; // 0x0100 (carry)
@@ -333,10 +337,10 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
                 entries[i].x += 245;    // 0x0206 (carry)
                 entries[i].y -= 16;     // 0x00EE (no borrow)
                 entries[i].y -= 240;    // 0xFFFE (-2, borrow)
-                entries[i].tag += 255;  // 40 (DEC (HL))
-                entries[i].tag -= 255;  // 41 (INC (HL))
-                u8 tagExpr = (entries[i].tag -= 1); // 40 via EmitAssignmentValueToA
-                u8 byteExpr = (bytes[i] += 1);      // 6 via EmitAssignmentValueToA
+                entries[i].tag += 255;  // 40
+                entries[i].tag -= 255;  // 41
+                u8 tagExpr = (entries[i].tag -= 1); // 40
+                u8 byteExpr = (bytes[i] += 1);      // 6
                 bytes[i] -= 1;                      // 5
 
                 i = 1;
@@ -355,7 +359,6 @@ public sealed class MasterSystemWordScratchArithmeticTests : WordScratchArithmet
         var run = MasterSystemCodegenRun.Run(source);
 
         run.AssertValues("x0a=256 y0a=255 x0=518 y0=-2 t0=40 tagExpr=40 byteExpr=6 b0=5 wExpr=0 x1=0 y1=-1");
-        // Fast INC/DEC (HL) + JR NZ/NC paths + element address reuse + mark writes.
         run.AssertSpanWithin(189, "runtime-indexed word/byte constant steps");
     }
 }

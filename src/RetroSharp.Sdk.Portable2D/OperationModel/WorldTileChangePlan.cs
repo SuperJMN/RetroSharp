@@ -1,4 +1,5 @@
 using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
 
 namespace RetroSharp.Sdk.Portable2D;
 
@@ -25,6 +26,28 @@ public sealed record WorldTileChangeSource(int Id, WorldTileChanges Changes, IRe
     /// a change writes.
     /// </summary>
     public IReadOnlyDictionary<uint, byte>? Attributes { get; init; }
+}
+
+/// <summary>
+/// The map and redraw operations surrounding the shared change list.
+/// </summary>
+public interface IWorldTileChangePort
+{
+    /// <summary>Jumps unless the active world has the cell and the tile and, where the plan refuses it, no activation is pending.</summary>
+    void EmitJumpUnlessDrawable(string refused);
+
+    /// <summary>Jumps unless the redraw of every 8x8 tile of the cell has room this frame.</summary>
+    void EmitJumpUnlessRedrawFits(string refused);
+
+    void EmitLookup();
+
+    void EmitUpdate(string refused);
+
+    /// <summary>Queues the redraw of the 8x8 tile at a column and row of the cell; the last one ends the cell's redraw.</summary>
+    void EmitRedraw(int x, int y);
+
+    /// <summary>Returns 1 when the cell changed, else 0.</summary>
+    void EmitReturn(bool changed);
 }
 
 /// <summary>
@@ -156,6 +179,29 @@ public sealed class WorldTileChangePlan
         }
 
         return plan;
+    }
+
+    /// <summary>
+    /// The routine at <paramref name="label"/>: the cell under a pixel takes a tile. The list keeps one change a cell, in
+    /// order of row, then column (#4071), so a cell that has one takes the tile in place, also when the list is full. A
+    /// refused change leaves the list, its bounds and the picture as they were.
+    /// </summary>
+    public void EmitSet(string label, ICodeLabels code, IWorldTileChangePort port)
+    {
+        var refused = code.CreateLabel("settile_set_refused");
+        code.Label(label);
+        port.EmitJumpUnlessDrawable(refused);
+        port.EmitLookup();
+        port.EmitJumpUnlessRedrawFits(refused);
+        port.EmitUpdate(refused);
+        for (var cell = 0; cell < Cells; cell++)
+        {
+            port.EmitRedraw(cell % CellWidth, cell / CellWidth);
+        }
+
+        port.EmitReturn(changed: true);
+        code.Label(refused);
+        port.EmitReturn(changed: false);
     }
 
     /// <summary>Invariant: every emitted constant SetTile index was numbered by the tile-name binder (<paramref name="names"/>).</summary>

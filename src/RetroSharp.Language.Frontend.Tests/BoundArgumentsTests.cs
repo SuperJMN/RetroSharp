@@ -335,6 +335,24 @@ public sealed class BoundArgumentsTests
             .Which.Left.Should().BeOfType<ConditionalExpressionSyntax>();
     }
 
+    // #181: a struct passed by value is copied before a later argument that may write it, but one with a struct inside has
+    // no copy yet, so the call is reported rather than given what the later argument left.
+    [Fact]
+    public void A_nested_struct_passed_before_a_call_that_may_write_it_is_reported()
+    {
+        const string helpers =
+            """
+            class Body { Point at; i16 mass; }
+            Body body;
+            i16 Grow() { hits += 1; body.mass = 9; return 2; }
+            i16 Weigh(Body b, i16 v) => b.mass + v;
+            i16 Weighed(ref Body b) => Weigh(b, Grow());
+            """;
+        var source = Source("hits = Weighed(ref body);", helpers);
+
+        DiagnosticAssert.Throws(() => Finalized(source), DiagnosticCodes.ArgumentEvaluationOrder, source, "b");
+    }
+
     private static ExpressionSyntax ExpandSingleValueCall(string statement, string helpers = "")
     {
         var program = Finalized(Source(statement, helpers));

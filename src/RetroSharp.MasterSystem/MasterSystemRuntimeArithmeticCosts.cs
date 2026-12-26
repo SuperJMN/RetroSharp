@@ -17,7 +17,7 @@ internal static class MasterSystemRuntimeArithmeticCosts
             [RuntimeArithmeticOperation.Multiply8] = 370,
             [RuntimeArithmeticOperation.UnsignedDivide8] = 490,
             [RuntimeArithmeticOperation.SignedDivide8] = 600,
-            [RuntimeArithmeticOperation.Multiply16] = 1_090,
+            [RuntimeArithmeticOperation.Multiply16] = 1_032,
             [RuntimeArithmeticOperation.UnsignedDivide16] = 2_150,
             [RuntimeArithmeticOperation.SignedDivide16] = 2_300,
             [RuntimeArithmeticOperation.Shift8] = 280,

@@ -43,7 +43,7 @@ public abstract class BoolHelperConditionTests
 
     [Theory]
     [MemberData(nameof(CameraComparisons))]
-    public void Camera_aabb_overlap_predicates_cost_no_more_than_comparing_the_tile_query_with_zero(string predicate, string query)
+    public void Camera_aabb_overlap_predicates_stay_within_the_byte_budget_of_comparing_the_tile_query_with_zero(string predicate, string query)
     {
         var predicateBytes = Target.Build(CameraAabbOverlapProgram.Source(predicate)).CodeBytes;
         var queryBytes = Target.Build(CameraAabbOverlapProgram.Source(query)).CodeBytes;

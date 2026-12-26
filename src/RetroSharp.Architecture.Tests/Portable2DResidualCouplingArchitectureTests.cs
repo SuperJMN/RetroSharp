@@ -82,6 +82,11 @@ public sealed class Portable2DResidualCouplingArchitectureTests
 
     private static readonly string[] PluginOperationIds =
     [
+        Portable2DPlugin.WorldRunOperationId,
+        Portable2DPlugin.ChangeCountOperationId,
+        Portable2DPlugin.ChangeCellOperationId,
+        Portable2DPlugin.ChangeFlagsOperationId,
+        Portable2DPlugin.ChangeRowOperationId,
         Portable2DPlugin.WorldAabbTilesOperationId,
         Portable2DPlugin.WorldAabbHitTopOperationId,
         Portable2DPlugin.WorldTileKindScanOperationId,

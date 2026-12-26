@@ -9,12 +9,13 @@ internal sealed partial class NesSdkOperationLowerer
     private static readonly byte[] ControllerReadBits = [0x01, 0x02, 0x04, 0x08, 0x40, 0x80, 0x20, 0x10];
 
     /// <summary>
-    /// pad_read: A = the buttons held now, in the portable order. While the packed camera's DMC samples play, a DMC fetch
-    /// can corrupt a read of $4016, so the read takes snapshots until two in a row agree, three tries at most. Clobbers X.
+    /// pad_read: A = the buttons held now, in the portable order. While DMC samples play, a fetch can corrupt a
+    /// read of $4016, so in a program that has any the read takes snapshots until two in a row agree, three tries at most,
+    /// and clobbers X. A program with packed columns reads this way without samples too, which it does not need.
     /// </summary>
     internal void EmitReadPadToA()
     {
-        if (!usePackedColumns)
+        if (!usePackedColumns && !playsDpcmSamples)
         {
             EmitControllerSnapshot(NesRuntimeMemoryLayout.Pad.Read);
             builder.LoadAZeroPage(NesRuntimeMemoryLayout.Pad.Read);

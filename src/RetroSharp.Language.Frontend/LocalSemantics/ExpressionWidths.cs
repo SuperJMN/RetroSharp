@@ -167,7 +167,8 @@ internal sealed class ExpressionWidths(ExpressionTypes types, NameTypes names)
         }
     }
 
-    private static readonly ValuePlace Index = new(ComputedWidth.Byte, null);
+    /// <summary>The place of an index: a byte, of its own type.</summary>
+    public static readonly ValuePlace Index = new(ComputedWidth.Byte, null);
 
     // The type of the field a path of names reaches from a struct or a class; null when a name is no field of it.
     private string? FieldType(string? type, IEnumerable<string> path) =>

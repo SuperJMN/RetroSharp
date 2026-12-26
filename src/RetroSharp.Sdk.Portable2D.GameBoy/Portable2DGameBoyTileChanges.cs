@@ -36,7 +36,6 @@ internal sealed partial class Portable2DGameBoyTileChanges
     private const int BackgroundTileMapWidth = 32;
     private const int VisibleScreenTileHeight = 18;
     private const string SetTileRoomLabel = "settile_room";
-    private const string BoxWalkLabel = "world_box";
 
     private readonly GameBoyTileChangeSetup setup;
     private readonly SdkTileChangeProgram tileChangeProgram;
@@ -91,17 +90,9 @@ internal sealed partial class Portable2DGameBoyTileChanges
     /// <summary>Whether the program changes world tiles at run time, so the shared queue and edge lists are emitted.</summary>
     internal bool ChangesTiles => camera.ChangesTiles;
 
-    internal bool HasTileChangeMaps => SetsTiles && ChangePlan.Worlds.Count != 0;
-
     internal bool ReadsChangedCells => SetsTiles && TileChanges.ReadsChangedCells;
 
     internal string? KindFixupLabel => CollectsTiles ? Collectibles.KindFixup : null;
-
-    internal void EmitJumpUnlessChangeOnRows(int heightLess1, string none) =>
-        TileChanges.EmitJumpUnlessChangeOnRows(heightLess1, none);
-
-    internal void EmitJumpUnlessRangeOverlapsChangeColumns(string none, string overlap) =>
-        TileChanges.EmitJumpUnlessRangeOverlapsChangeColumns(none, overlap);
 
     internal void EmitLocateAndFlagRoutines()
     {
@@ -190,25 +181,10 @@ internal sealed partial class Portable2DGameBoyTileChanges
     /// <summary>SetTile: the pixel into the change scratch, the tile's number, then the change.</summary>
     internal void EmitSetWorldTile(SdkSetWorldTileCall operation) => TileChanges.EmitSetTile(operation);
 
+    internal void EmitReadChangeList(SdkReadChangeListCall list) => TileChanges.EmitReadChangeList(list);
+
     /// <summary>Reads a cell's current entry in the change list: its tile number plus 1, or 0 (#4074).</summary>
     internal void EmitReadWorldTileChange(SdkReadWorldTileChangeCall operation) => TileChanges.EmitReadTileChange(operation);
-
-    // Scene.Aabb* read a world box at a word corner plus its offset: in a program that sets
-    // tiles, settile_box answers while a change lies under the box, evaluating coordinates at most once.
-    internal void EmitSetTileWorldBoxGuard(SdkWordExpression x, int xOffset, SdkWordExpression y, int yOffset, SdkAabbProbePlan probes, WorldTileFlags flags, bool hitTop, Action emitWorldBoxCall) =>
-        TileChanges.EmitWorldBoxGuard(x, xOffset, y, yOffset, probes, flags, hitTop, emitWorldBoxCall);
-
-    // Camera.Aabb* read a box at a screen X over a world Y.
-    internal void EmitSetTileCameraBoxGuard(SdkWordExpression screenX, SdkWordExpression y, int yOffset, SdkAabbProbePlan probes, SdkAabbBoxCoordinates coordinates, WorldTileFlags flags, bool hitTop, Action emitWorldQuery)
-    {
-        if (!SetsTiles)
-        {
-            emitWorldQuery();
-            return;
-        }
-
-        TileChanges.EmitCameraBoxGuard(screenX, y, yOffset, probes, flags, hitTop, coordinates, emitWorldQuery);
-    }
 
     // Scene.TileFlagsAt in a program that sets tiles: while the list holds a change, settile_read answers the cell's
     // flags.
@@ -319,23 +295,13 @@ internal sealed partial class Portable2DGameBoyTileChanges
                 tc.Tile,
                 tc.Column,
                 tc.Row,
-                tc.BoxLeft,
-                tc.BoxRight,
-                tc.BoxTop,
-                tc.BoxBottom,
-                tc.WidthLess1,
-                tc.HeightLess1,
                 tc.Mask,
-                tc.Mode,
+                tc.SubColumn,
                 tc.TilesLow,
                 tc.XLow,
                 tc.YLow,
-                tc.CornerXLow,
-                tc.CornerYLow,
-                owner.ram.TileChangeBounds?.ChangeTopLow,
                 Col.ColumnLow,
                 Col.Row,
-                tc.Parts,
                 QueueState(owner.CollectStreamsRows, owner.CollectColumnCopies),
                 owner.ram.WorldActivation?.ActiveWorld,
                 owner.ram.WorldActivation?.PendingWorld)
@@ -348,20 +314,10 @@ internal sealed partial class Portable2DGameBoyTileChanges
                 null,
                 null,
                 null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
                 owner.ram.TileTouchXLow,
                 owner.ram.TileTouchYLow,
-                null,
-                null,
-                null,
                 owner.ram.TileTouchLocatedColumnLow,
                 owner.ram.TileTouchLocatedRow,
-                null,
                 null,
                 owner.ram.WorldActivation?.ActiveWorld,
                 owner.ram.WorldActivation?.PendingWorld);
@@ -369,10 +325,6 @@ internal sealed partial class Portable2DGameBoyTileChanges
         public bool QueriesReadFlags => (owner.collision?.ReadsFlags ?? false) || owner.CollectsTiles;
 
         public bool ReadsTileChanges => owner.tileChangeProgram.ReadsTileChanges;
-
-        public bool AsksBoxQueries => owner.collision?.AsksBoxQueries ?? false;
-
-        public bool WalksBoxRows => owner.collision?.ReadsKindRows ?? false;
 
         public Z80FamilyCollectibleLayout CollectibleLayout => CollectibleState;
 
@@ -513,29 +465,18 @@ internal sealed partial class Portable2DGameBoyTileChanges
 
         public void EmitTilemapColumnFromAddressLow() => owner.Builder.AndImmediate(BackgroundTileMapWidth - 1);
 
+        // Index through Scratch are idle outside the collectible search and edge fill.
+        public ushort ListScratch => Col.Index;
+
+        public IZ80FamilyExpressionEmitter Expressions => owner.Context.Expressions;
+
         public void EmitByteExpressionToA(SdkByteExpression expression) => owner.Context.Expressions.EmitByteExpressionToA(expression);
 
         public void EmitWordExpressionToA(SdkWordExpression expression, bool highByte) =>
             owner.Context.Expressions.EmitWordExpressionToA(expression, highByte);
 
-        public void EmitWordExpressionToDe(SdkWordExpression expression, int offset = 0) =>
-            owner.Context.Expressions.EmitWordExpressionToDe(expression, offset);
-
         public void EmitWordExpressionToHl(SdkWordExpression expression, int offset = 0, bool keepDe = false) =>
             owner.Context.Expressions.EmitWordExpressionToHl(expression, offset, keepDe);
-
-        public void EmitWorldBoxCorner(SdkWordExpression x, int xOffset, SdkWordExpression y, int yOffset)
-        {
-            owner.Context.Expressions.EmitWordExpressionToDe(y, yOffset);
-            owner.Context.Expressions.EmitWordExpressionToHl(x, xOffset, keepDe: true);
-        }
-
-        public void EmitWorldBoxXWithYInDe(SdkWordExpression x, int xOffset) =>
-            owner.Context.Expressions.EmitWordExpressionToHl(x, xOffset, keepDe: true);
-
-        public void EmitWorldBoxYFromDe()
-        {
-        }
 
         public void EmitJumpUnlessBelowWorldSize(bool rows, string outside)
         {
@@ -588,73 +529,6 @@ internal sealed partial class Portable2DGameBoyTileChanges
             builder.Label(outside);
             builder.XorA();
             builder.Emit(0xC9); // RET
-        }
-
-        public void EmitCallWorldBox() =>
-            owner.Builder.JumpAbsolute(0xCD, BoxWalkLabel); // CALL
-
-        public bool WorldBoxReturnsRelativeRow => false;
-
-        public void EmitCameraLeftToHl()
-        {
-            var cam = owner.ram.Camera.Required();
-            var builder = owner.Builder;
-            builder.LoadA(cam.ScreenLeftColumn);
-            builder.LoadLFromA();
-            if (owner.CollectWideCursor)
-            {
-                builder.LoadA(owner.ram.ExtendedCameraStreaming.Required().ScreenLeftColumnHigh);
-                builder.LoadHFromA();
-            }
-            else
-            {
-                builder.LoadHImmediate(0);
-            }
-
-            if (owner.HasMultiMap)
-            {
-                var activation = owner.ram.WorldActivation.Required();
-                builder.LoadA(activation.OriginTileXLow);
-                builder.LoadEFromA();
-                builder.LoadA(activation.OriginTileXHigh);
-                builder.LoadDFromA();
-                builder.LoadAFromL();
-                builder.Emit(0x93); // SUB E
-                builder.LoadLFromA();
-                builder.LoadAFromH();
-                builder.Emit(0x9A); // SBC A,D
-                builder.LoadHFromA();
-            }
-
-            builder.Emit(0x29, 0x29, 0x29); // ADD HL,HL three times: the column's pixel
-            builder.LoadA(cam.FineX);
-            builder.Emit(0xB5); // OR L
-            builder.LoadLFromA();
-        }
-
-        public SdkAabbColumnWrap BoxColumnWrap => owner.collision?.BoxColumnWrap ?? SdkAabbColumnWrap.Bounded;
-
-        public void EmitWrapColumnAndWidthToDe(string? unwrappedLabel)
-        {
-            var builder = owner.Builder;
-            if (unwrappedLabel is not null)
-            {
-                owner.camera.EmitJumpIfActiveSceneShowsOnce(unwrappedLabel);
-            }
-
-            if (owner.camera.CameraWalksActiveWorld)
-            {
-                owner.camera.EmitCallActiveWorldLocalColumn();
-                return;
-            }
-
-            builder.LoadA(Col.MapWidthLow);
-            builder.LoadEFromA();
-            builder.LoadA(Col.MapWidthHigh);
-            builder.LoadDFromA();
-            owner.camera.EmitWrapSignedHlByDe(
-                builder.CreateLabel("settile_round_x_below"),
-                builder.CreateLabel("settile_round_x_above"));
         }
     }
 }

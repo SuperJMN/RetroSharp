@@ -21,9 +21,7 @@ public sealed class NesAbsoluteUserAddressingTests
         Assert.Equal(185, userStorage.Length);
 
         // Arrays and ActorSlots take StoragePlacement.Extended and go straight to AbsoluteStorage.
-        // The small zero-page reserve (16 bytes) holds `done`, the pinned 7-byte arithmetic area,
-        // the held element offset slot and scalar padding so all test scalars below spill into
-        // AbsoluteStorage through ScopedLocalStorage's own two-region placement rule.
+        // Leave space for the arithmetic area and expression values in zero page.
         const string source = """
             import RetroSharp.Portable2D;
 
@@ -73,11 +71,11 @@ public sealed class NesAbsoluteUserAddressingTests
                     bytes[0] = warm;
                 }
 
-                // Fill the remaining 7 bytes of the 16-byte zero-page locals reserve (done=1,
-                // element_offset=1, arithmetic=7 -> 9 bytes used; 7 bytes left) so every scalar
-                // declared below spills to AbsoluteStorage.
+                // Fill any remaining zero page so the following operands are absolute.
                 u8 pad0 = 0; u8 pad1 = 0; u8 pad2 = 0; u8 pad3 = 0;
-                u8 pad4 = 0; u8 pad5 = 0; u8 pad6 = 0;
+                u8 pad4 = 0; u8 pad5 = 0; u8 pad6 = 0; u8 pad7 = 0;
+                u8 pad8 = 0; u8 pad9 = 0; u8 pad10 = 0; u8 pad11 = 0;
+                u8 pad12 = 0; u8 pad13 = 0; u8 pad14 = 0; u8 pad15 = 0;
 
                 // Byte scalars in absolute RAM (including non-constant AND/ORA/EOR abs).
                 u8 byteScalar = 42;
@@ -89,7 +87,7 @@ public sealed class NesAbsoluteUserAddressingTests
                 u8 byteAnd = byteScalar & byteOther;
                 u8 byteOr = byteScalar | byteOther;
                 u8 byteXor = byteScalar ^ byteOther;
-                // Boolean value comparisons exercise branchless CMP abs (BoolValues); both true
+                // Boolean value comparisons exercise CMP abs; both true
                 // and false outcomes ensure truncating CMP to zero page (0) fails.
                 bool byteLeTrue = byteScalar <= 42;
                 bool byteLeFalse = byteScalar <= 41;

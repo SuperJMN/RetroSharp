@@ -278,15 +278,21 @@ internal static class SetTilePrograms
             [Tile(0, ("name", "sky")), Tile(1, ("retrosharpCollision", "Solid"), ("name", "ground"))])));
 
     // 144x4 tiles of 16x16 (samples/shared/collectibles), 2304 pixels wide, so its right end lies past 256 8x8 columns:
-    // sky ("sky") and ground on row 3 (solid). The Game Boy refuses the box queries over a world wider than 256 8x8
-    // columns, so its case only changes cells; its Scene.TileFlagsAt, at byte pixels, reads the first columns.
+    // sky ("sky") and ground on row 3 except at column 2, so losing the high byte at column 130 turns a hit into a miss.
+    // Camera queries reach the far end even where a target limits Scene.AabbTiles to a narrower scene.
     private static readonly Lazy<string> FarDirectory = new(() => CollectiblePrograms.Worlds(
         "collectibles", 16, 144, 4,
         (MapFileName, Enumerable.Range(0, 144 * 4).Select(cell => (Column: cell % 144, Row: cell / 144) switch
         {
-            { Row: 3 } => 2,
+            { Row: 3, Column: not 2 } => 2,
             _ => 1,
         }).ToArray(), [Tile(0, ("name", "sky")), Tile(1, ("retrosharpCollision", "Solid"))])));
+
+    // 250x4 tiles of 8x8, all sky: a box at its right end reaches past the 256th column.
+    private static readonly Lazy<string> LongRowDirectory = new(() => CollectiblePrograms.Worlds(
+        "tile-pieces", 8, 250, 4,
+        (MapFileName, Enumerable.Repeat(1, 250 * 4).ToArray(),
+            [Tile(0, ("name", "sky")), Tile(1, ("retrosharpCollision", "Solid"), ("name", "wall"))])));
 
     // 2x128 tiles of 16x16 (samples/shared/collectibles), 256 8x8 rows tall, the tallest scene whose tiles change
     // (WorldCollectiblePlan.CellRows): sky ("sky") and ground on the last row (solid).
@@ -391,6 +397,13 @@ internal static class SetTilePrograms
 
     public static IReadOnlyList<Case> All { get; } =
     [
+        new("A tile write preserves immutable locals that share names with the list",
+            Program("""
+                let list = (i16)480;
+                let position = 16;
+                bool placed = Scene.SetTile(list, position, "wall");
+                i16 solid = Scene.AabbTiles(list, position, 8, 8, 1);
+                """), "placed=1 solid=1"),
         new(
             "A changed cell collides and reads as its new tile, and the cells around it do not change",
             Program(
@@ -415,6 +428,14 @@ internal static class SetTilePrograms
             // The wall at column 60 of row 2 tops at 16; the ledge at column 62 of row 1 at 8.
             "before=0 set=1 after=1 unaligned=1 beside=0 top=16 kind=0 spring=1 springKind=2 springSolid=0 open=1 opened=0 ground=1 ledge=1 ledgeTop=8 ledgeSolid=0"),
         new(
+            "A box in one opened column still reaches the ground in the next row",
+            Program(
+                """
+                bool open = Scene.SetTile(320, 16, "sky");
+                i16 cell = Scene.AabbTiles(320, 16, 8, 8, 1);
+                i16 ground = Scene.AabbTiles(320, 16, 8, 9, 1);
+                """), "open=1 cell=0 ground=1"),
+        new(
             "A box over a changed cell reads the world's cells beside it on its row, left of the scene too (#4127)",
             Program(
                 """
@@ -422,6 +443,7 @@ internal static class SetTilePrograms
                 i16 before = Scene.AabbTiles(520, 24, 16, 8, 1);
                 i16 after = Scene.AabbTiles(528, 24, 16, 8, 1);
                 i16 opened = Scene.AabbTiles(528, 24, 8, 8, 1);
+                i16 bottom = Scene.AabbTiles(528, 24, 8, 9, 1);
                 i16 top = Scene.AabbHitTop(528, 8, 16, 24, 1);
                 bool edge = Scene.SetTile(8, 24, "sky");
                 i16 edgeOpened = Scene.AabbTiles(8, 24, 8, 8, 1);
@@ -430,7 +452,7 @@ internal static class SetTilePrograms
             // The ground of column 66 opens to the sky, between the ground of columns 65 and 67, which the boxes over
             // it read from the world; the box over rows 1 to 3 hits on row 3, at 24. The ground of column 1 opens too:
             // the box from pixel -8 covers it and the ground of column 0 before it.
-            "open=1 before=1 after=1 opened=0 top=24 edge=1 edgeOpened=0 leftGround=1"),
+            "open=1 before=1 after=1 opened=0 bottom=0 top=24 edge=1 edgeOpened=0 leftGround=1"),
         new(
             "A walk of Scene.TouchTiles over a changed cell reads the kinds of a row longer than 256 pixels past it (#4127)",
             Program(
@@ -448,6 +470,35 @@ internal static class SetTilePrograms
             // The box covers columns 0..63 of row 2, whose cell of column 1 changed: past it, more than 256 pixels of
             // the row hold the Coins (1) of columns 44 and 45 and the Spring (2) of column 50.
             "cut=1 touched=3 kinds=22"),
+        new(
+            "A repeated walk of Scene.TouchTiles meets the kind a changed cell takes between the two walks (#256)",
+            Program(
+                """
+                bool walled = Scene.SetTile(480, 16, "wall");
+                u8 before = 0;
+                TileTouch first = Scene.TouchTiles(480, 16, 16, 8);
+                while (first.Next()) { before += 1; }
+                bool sprung = Scene.SetTile(480, 16, "spring");
+                u8 after = 0;
+                i16 kind = 0;
+                TileTouch second = Scene.TouchTiles(480, 16, 16, 8);
+                while (second.Next()) { after += 1; kind = second.kind; }
+                """),
+            // The wall and the sky beside it have no kind. The Spring (2) takes the wall's entry in the change list.
+            "walled=1 before=0 sprung=1 after=1 kind=2"),
+        new(
+            "A box that passes the first or the last column of a scene 250 tiles wide meets the change beside its edge (#256)",
+            Program(
+                """
+                bool west = Scene.SetTile(0, 8, "wall");
+                bool east = Scene.SetTile(1992, 16, "wall");
+                i16 pastWest = Scene.AabbTiles(-20, 8, 30, 8, 1);
+                i16 pastEast = Scene.AabbTiles(1980, 16, 100, 8, 1);
+                i16 beside = Scene.AabbTiles(1880, 16, 100, 8, 1);
+                """),
+            // The second box ends in column 259, whose low byte lies left of the box's first column.
+            "west=1 east=1 pastWest=1 pastEast=1 beside=0",
+            LongRowDirectory),
         new(
             "The change list keeps 25 changes, refuses a 26th, and a changed cell takes a new tile in its own entry",
             Program(
@@ -635,6 +686,21 @@ internal static class SetTilePrograms
             // writes to c, under an operator and a cast, run before the queries that find the wall with the new c,
             // and the one in the argument Twice reads twice runs once.
             "back=17 left=1 x=160 moved=161 pair=548 c=4 added=7 cast=4 twice=24"),
+        new(
+            "Camera box reads a changed cell and original ground beyond column 255",
+            Program(
+                """
+                Camera.Init(288, 0, 8);
+                Camera.SetPosition(2048, 0);
+                Video.WaitVBlank();
+                Camera.Apply();
+                bool set = Scene.SetTile(2064, 48, "sky");
+                i16 screen = 2064 - Camera.X();
+                bool cleared = Camera.AabbOverlaps(screen, 48, 16, 16, 1);
+                i16 neighbor = Camera.AabbHitTop(screen, 48, 24, 16, 1);
+                """),
+            "set=1 cleared=0 neighbor=48",
+            FarDirectory),
         new(
             FarChange,
             Program(
@@ -1640,6 +1706,113 @@ internal static class SetTilePrograms
         {
             Xunit.Assert.True(machine.ShownTile(column * 2, 2) == coin, $"The cell at authored column {column}, row 1 shows tile {machine.ShownTile(column * 2, 2)}, not the coin's {coin}, once Scene.SetTile changed it.");
         }
+    }
+
+    // The changes ListProgram asks for, by authored cell of the queue world: into the empty list, last, first and between
+    // others until 25 are kept, some changed again on the way; then new cells at every place of the full list, the kept
+    // ones again, both ways, and cells outside the world.
+    private static readonly (int Column, int Row, string Tile)[] ListChanges = CreateListChanges();
+
+    private static (int Column, int Row, string Tile)[] CreateListChanges()
+    {
+        int[] cells = [14, 29, 1, .. Enumerable.Range(1, 29).Select(step => (14 + (step * 7)) % 30).Except([29, 1])];
+        (int, int, string) At(int cell, string tile) => (cell % 10, cell / 10, tile);
+        return
+        [
+            .. cells.Take(3).Select(cell => At(cell, "ground")),
+            .. cells.Take(3).Select(cell => At(cell, "coin")),
+            .. cells.Take(3).Select(cell => At(cell, "ground")),
+            .. cells.Skip(3).Take(22).Select(cell => At(cell, "ground")),
+            .. cells.Skip(25).Select(cell => At(cell, "ground")),
+            .. cells.Take(25).Select(cell => At(cell, "sky")),
+            .. cells.Skip(25).Select(cell => At(cell, "ground")),
+            At(cells[0], "ground"),
+            At(cells[24], "coin"),
+            (16, 1, "ground"),
+            (3, 4, "ground"),
+        ];
+    }
+
+    /// <summary>
+    /// A program over the queue world that asks for one change every four frames, first, last and between the ones it
+    /// keeps, past the end of its change list and again in the cells it keeps, and reads each cell's collision
+    /// (<see cref="AssertList"/>).
+    /// </summary>
+    public static string ListProgram { get; } = $$"""
+        import RetroSharp.Portable2D;
+
+        void Main()
+        {
+            u8 step = 0;
+            u8 taken = 0;
+            i16 solid = 0;
+            Scene.Load("{{MapFileName}}");
+            Video.WaitVBlank();
+            {{string.Join("\n    ", ListChanges.Select(change => $$"""
+                if (Scene.SetTile({{change.Column * 16}}, {{change.Row * 16}}, "{{change.Tile}}")) { taken += 1; }
+                solid = Scene.AabbTiles({{change.Column * 16}}, {{change.Row * 16}}, 16, 16, 1);
+                step += 1;
+                Video.WaitVBlank(); Video.WaitVBlank(); Video.WaitVBlank(); Video.WaitVBlank();
+                """))}}
+            while (true) { Video.WaitVBlank(); }
+        }
+        """;
+
+    /// <summary>
+    /// The list program on a target, against a model of its own: a map of at most 25 changed cells, which takes a new
+    /// tile for a cell it holds even when full. After every change the game has taken as many as the model, the cell
+    /// collides as the model's tile, and every cell of the first three rows shows it, with every frame safe.
+    /// </summary>
+    public static void AssertList(TileChangeMachine machine)
+    {
+        var frame = 0;
+        string Picture(int column, int row) =>
+            string.Join(",", Enumerable.Range(0, 4).Select(tile => machine.ShownTile((column * 2) + (tile % 2), (row * 2) + (tile / 2))));
+        void RunTo(int step)
+        {
+            for (var i = 0; i < 60 && machine.Byte("step") < step; i++)
+            {
+                machine.Frame($"frame {++frame} (change {step})");
+            }
+
+            machine.Frame($"frame {++frame} (change {step} redrawn)");
+            Xunit.Assert.Equal(step, machine.Byte("step"));
+        }
+
+        RunTo(1);
+        var pictures = new Dictionary<string, string> { ["sky"] = Picture(0, 0), ["coin"] = Picture(7, 0), ["ground"] = Picture(0, 3) };
+        Xunit.Assert.Equal(3, pictures.Values.Distinct().Count());
+
+        var changed = new Dictionary<(int Column, int Row), string>();
+        var taken = 0;
+        for (var step = 1; step <= ListChanges.Length; step++)
+        {
+            if (step > 1)
+            {
+                RunTo(step);
+            }
+
+            var (column, row, tile) = ListChanges[step - 1];
+            var inside = column < 16 && row < 4;
+            if (inside && (changed.ContainsKey((column, row)) || changed.Count < 25))
+            {
+                changed[(column, row)] = tile;
+                taken++;
+            }
+
+            var what = $"change {step}, '{tile}' at ({column}, {row}), {changed.Count} kept";
+            Xunit.Assert.True(machine.Byte("taken") == taken, $"{what}: the game has taken {machine.Byte("taken")} changes, not {taken}.");
+            var solid = changed.GetValueOrDefault((column, row)) == "ground" ? 1 : 0;
+            Xunit.Assert.True(!inside || machine.Word("solid") == solid, $"{what}: the cell reads solid {machine.Word("solid")}, not {solid}.");
+            for (var cell = 0; cell < 16 * 3; cell++)
+            {
+                var (x, y) = (cell % 16, cell / 16);
+                var expected = pictures[changed.GetValueOrDefault((x, y), (x, y) == (7, 0) ? "coin" : "sky")];
+                Xunit.Assert.True(Picture(x, y) == expected, $"{what}: cell ({x}, {y}) shows {Picture(x, y)}, not {expected}.");
+            }
+        }
+
+        Xunit.Assert.Equal(25, changed.Count);
     }
 
     /// <summary>

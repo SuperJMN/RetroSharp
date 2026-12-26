@@ -308,11 +308,7 @@ public sealed class Z80FamilyColumnLists
             Builder.LoadA(Cells.Column);
             Builder.LoadLFromA();
             Builder.LoadHImmediate(0);
-            for (var step = 0; step < plan.ShiftX; step++)
-            {
-                Builder.Emit(0x29); // ADD HL,HL
-            }
-
+            Builder.ShiftHlLeft(plan.ShiftX);
             if (x != 0)
             {
                 Builder.LoadAFromL();
@@ -563,21 +559,14 @@ public sealed class Z80FamilyColumnLists
         Builder.LoadHl($"{prefix}_rows");
         Builder.AddHlDe();
         Builder.LoadAFromHl();
-        for (var shift = 0; shift < collectibles.ShiftY; shift++)
-        {
-            Builder.AddAFromA();
-        }
-
+        Builder.ShiftALeft(collectibles.ShiftY);
         Builder.StoreA(Cells.LocatedRow);
         if (collectibles.Kinds.Count > 1)
         {
             Builder.LoadHl($"{prefix}_kinds");
             Builder.AddHlDe();
             Builder.LoadAFromHl();
-            for (var shift = 0; shift < collectibles.ShiftX + collectibles.ShiftY; shift++)
-            {
-                Builder.AddAFromA();
-            }
+            Builder.ShiftALeft(collectibles.ShiftX + collectibles.ShiftY);
         }
         else
         {
@@ -670,18 +659,10 @@ public sealed class Z80FamilyColumnLists
         Builder.PushHl();
         Builder.IncrementHl();
         Builder.LoadAFromHlIncrement(); // its row
-        for (var shift = 0; shift < plan.ShiftY; shift++)
-        {
-            Builder.AddAFromA();
-        }
-
+        Builder.ShiftALeft(plan.ShiftY);
         Builder.StoreA(Lists.CellRow);
         Builder.LoadAFromHl(); // its tile
-        for (var shift = 0; shift < plan.ShiftX + plan.ShiftY; shift++)
-        {
-            Builder.AddAFromA();
-        }
-
+        Builder.ShiftALeft(plan.ShiftX + plan.ShiftY);
         Builder.LoadBFromA();
         Builder.LoadA(Lists.SubColumn);
         Builder.AddAFromB();

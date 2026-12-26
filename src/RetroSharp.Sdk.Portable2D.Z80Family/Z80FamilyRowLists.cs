@@ -206,11 +206,7 @@ public sealed class Z80FamilyRowLists
         {
             var fits = Builder.CreateLabel("settile_room_row_fits");
             Builder.LoadA(Cells.Row);
-            for (var shift = 0; shift < plan.ShiftY; shift++)
-            {
-                Builder.AddAFromA();
-            }
-
+            Builder.ShiftALeft(plan.ShiftY);
             if (y + target.EdgeListRowPadding != 0)
             {
                 Builder.AddAImmediate(y + target.EdgeListRowPadding);
@@ -727,11 +723,7 @@ public sealed class Z80FamilyRowLists
         var noCarry = Builder.CreateLabel($"{prefix}_row_fill_no_carry");
         Builder.Label($"{prefix}_row_fill");
         EmitSourceWorldRowToA();
-        for (var shift = 0; shift < collectibles.ShiftY; shift++)
-        {
-            Builder.ShiftRightLogicalA();
-        }
-
+        Builder.ShiftARight(collectibles.ShiftY);
         Builder.CompareImmediate(collectibles.AuthoredRows);
         Builder.Emit(0xD0); // RET NC: a row past the world
         Builder.LoadEFromA();
@@ -769,10 +761,7 @@ public sealed class Z80FamilyRowLists
             Builder.LoadHl($"{prefix}_kinds");
             Builder.AddHlDe();
             Builder.LoadAFromHl();
-            for (var shift = 0; shift < collectibles.ShiftX + collectibles.ShiftY; shift++)
-            {
-                Builder.AddAFromA();
-            }
+            Builder.ShiftALeft(collectibles.ShiftX + collectibles.ShiftY);
         }
         else
         {
@@ -781,11 +770,7 @@ public sealed class Z80FamilyRowLists
 
         Builder.LoadBFromA();
         Builder.LoadA(Rows.SubRow);
-        for (var shift = 0; shift < collectibles.ShiftX; shift++)
-        {
-            Builder.AddAFromA();
-        }
-
+        Builder.ShiftALeft(collectibles.ShiftX);
         Builder.AddAFromB();
         Builder.LoadHl($"{prefix}_tiles");
         Builder.Emit(0x85); // ADD A,L
@@ -854,10 +839,7 @@ public sealed class Z80FamilyRowLists
     {
         Builder.LoadLFromA();
         Builder.LoadHImmediate(0);
-        for (var step = 0; step < shift; step++)
-        {
-            Builder.Emit(0x29); // ADD HL,HL
-        }
+        Builder.ShiftHlLeft(shift);
     }
 
     // SourceRow = the local row a list fills: the list gets the tile of each changed cell of the row in its span.
@@ -882,11 +864,7 @@ public sealed class Z80FamilyRowLists
         Builder.AndImmediate(plan.CellHeight - 1);
         Builder.StoreA(Rows.SubRow);
         EmitSourceWorldRowToA();
-        for (var shift = 0; shift < plan.ShiftY; shift++)
-        {
-            Builder.ShiftRightLogicalA();
-        }
-
+        Builder.ShiftARight(plan.ShiftY);
         Builder.StoreA(Cells.Row);
         Builder.LoadA(Cells.Count);
         Builder.StoreA(Columns.Left);
@@ -904,18 +882,10 @@ public sealed class Z80FamilyRowLists
         Builder.StoreA(Cells.Column);
         Builder.IncrementHl();
         Builder.LoadAFromHl(); // its tile
-        for (var shift = 0; shift < plan.ShiftX + plan.ShiftY; shift++)
-        {
-            Builder.AddAFromA();
-        }
-
+        Builder.ShiftALeft(plan.ShiftX + plan.ShiftY);
         Builder.LoadBFromA();
         Builder.LoadA(Rows.SubRow);
-        for (var shift = 0; shift < plan.ShiftX; shift++)
-        {
-            Builder.AddAFromA();
-        }
-
+        Builder.ShiftALeft(plan.ShiftX);
         Builder.AddAFromB();
         Builder.LoadEFromA();
         Builder.LoadDImmediate(0);

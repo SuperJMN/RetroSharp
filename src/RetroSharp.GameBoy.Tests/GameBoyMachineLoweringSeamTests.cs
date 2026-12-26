@@ -33,6 +33,61 @@ public sealed class GameBoyMachineLoweringSeamTests
         public override GameBoyVideoWork PrepareVideo(GameBoyVideoSetup setup) => GameBoyVideoWork.Empty;
     }
 
+    [Theory]
+    [InlineData("u8 low = (u8)first;")]
+    [InlineData("u8 low[1] = [(u8)first];")]
+    [InlineData("Pair values[1] = [{low:(u8)first}];")]
+    public void A_word_primitive_sees_setup_until_the_first_dynamic_branch(string declaration)
+    {
+        var probe = new ProbeExtension { ReportSetup = true };
+        var build = targetGameBoy::RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithReport(
+            Portable2DFrontend.Instance,
+            $$"""
+            struct Pair { u8 low; }
+            inline i16 Read() => probe_read_word();
+            void Main()
+            {
+                i16 first = 0;
+                i16 second = 0;
+                if (true) { first = Read(); }
+                if (first > 0)
+                {
+                    {{declaration}}
+                    second = Read();
+                }
+                u8 done = 1;
+                while (true) { }
+            }
+            """,
+            sdkLibraryRegistry: Portable2DTestLibrary.Registry,
+            sdkLibraryImports: [Portable2DTestLibrary.Import, MachineLoweringSeamProbePlugin.Import],
+            sdkPluginRegistry: new SdkPluginRegistry([Portable2DPlugin.Create(), MachineLoweringSeamProbePlugin.Create("gb")]),
+            machineExtensions: Portable2DGameBoyLowering.CreateExtensions().With(probe));
+        GameBoyCodegenRun.Run(build).AssertValues("first=4661 second=4660");
+        Assert.True(probe.SawWordInBranch);
+    }
+
+    [Fact]
+    public void Reading_an_argument_twice_runs_its_effect_once()
+    {
+        var probe = new ProbeExtension { RepeatArgument = true };
+        var extensions = Portable2DGameBoyLowering.CreateExtensions().With(probe);
+        var plugins = new SdkPluginRegistry([Portable2DPlugin.Create(), MachineLoweringSeamProbePlugin.Create("gb")]);
+
+        var build = targetGameBoy::RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithReport(
+            Portable2DFrontend.Instance,
+            MachineLoweringSeamProbePlugin.RepeatedArgument,
+            sdkLibraryRegistry: Portable2DTestLibrary.Registry,
+            sdkLibraryImports: [Portable2DTestLibrary.Import, MachineLoweringSeamProbePlugin.Import],
+            sdkPluginRegistry: plugins,
+            machineExtensions: extensions);
+        var vars = build.Report.UserVariables.ToDictionary(v => v.Name, v => v.Address);
+        var cpu = new GameBoyTestCpu(build.Rom);
+        cpu.RunUntilWramEquals(vars["done"], 1);
+
+        Assert.Equal(9, cpu.Wram(probe.CallSlot.Start));
+    }
+
     [Fact]
     public void Library_neutral_extension_runs_startup_call_word_rom_table_hram_and_vblank_hooks()
     {
@@ -187,6 +242,11 @@ public sealed class GameBoyMachineLoweringSeamTests
 
         public bool SawBankedProgram { get; private set; } = true;
 
+        public bool ReportSetup { get; init; }
+        public bool SawWordInBranch { get; private set; }
+
+        public bool RepeatArgument { get; init; }
+
         public bool SawForBody { get; private set; }
 
         public bool SawExpandedCall { get; private set; }
@@ -256,6 +316,10 @@ public sealed class GameBoyMachineLoweringSeamTests
                 SawPokeConstant = true;
             }
 
+            if (RepeatArgument)
+            {
+                context.Expressions.EmitSourceExpressionToA(arg);
+            }
             context.Expressions.EmitSourceExpressionToA(arg);
             context.Builder.StoreA(CallSlot.Start);
             return true;
@@ -268,6 +332,13 @@ public sealed class GameBoyMachineLoweringSeamTests
                 return false;
             }
 
+            if (RepeatArgument)
+            {
+                context.Builder.LoadA(CallSlot.Start);
+                context.Builder.Emit(0x3C); // INC A
+                context.Builder.StoreA(CallSlot.Start);
+                return true;
+            }
             context.Builder.Call(HelperLabel);
             return true;
         }
@@ -279,12 +350,19 @@ public sealed class GameBoyMachineLoweringSeamTests
                 return false;
             }
 
-            context.Builder.LoadHl(0x1234);
+            context.Builder.LoadHl(ReportSetup && context.Expressions.IsSetupPosition ? (ushort)0x1235 : (ushort)0x1234);
             return true;
         }
 
-        public override void ValidateNarrowing(ExpressionSyntax expression, string destinationType, GameBoyLoweringContext context) =>
+        public override void ValidateNarrowing(ExpressionSyntax expression, string destinationType, GameBoyLoweringContext context)
+        {
             SawNarrowing = true;
+            if (ReportSetup && expression is CastSyntax { Expression: IdentifierSyntax { Identifier: "first" } })
+            {
+                SawWordInBranch = !context.Expressions.IsSetupPosition &&
+                    context.Expressions.IsWordStorage(new SdkStorageLocation.Local("first"));
+            }
+        }
 
         public override void EnterForBody(ForSyntax loop) => SawForBody = true;
 

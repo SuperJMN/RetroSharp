@@ -18,6 +18,60 @@ public sealed class SetTileTests
     public static TheoryData<string> Cases => SetTilePrograms.Names;
 
     [Fact]
+    public void A_default_writes_the_parameter_and_neither_local_of_the_caller()
+    {
+        const string source = """
+            import RetroSharp.Portable2D;
+            inline [resource("tilemap_set")] void Paint(i16 column = 1, i16 row = (column = column + 1), i16 tile = 3) { }
+            void Main()
+            {
+                Video.Init();
+                i16 column = 8;
+                i16 i = 1;
+                Paint(column: i);
+                Paint(column: 3, tile: 5);
+                while (true) { Video.WaitVBlank(); }
+            }
+            """;
+        var build = Compile(source, null);
+        var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
+        cpu.RunFrames(4);
+        Assert.Equal(8, cpu.Wram(build.Report.UserVariables.Single(variable => variable.Name == "column").Address));
+        Assert.Equal(1, cpu.Wram(build.Report.UserVariables.Single(variable => variable.Name == "i").Address));
+        Assert.Equal(3, cpu.Vram(0x9842));
+        Assert.Equal(5, cpu.Vram(0x9884));
+        Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
+    }
+
+    [Fact]
+    public void Runtime_resource_defaults_read_the_written_argument_once()
+    {
+        const string source = """
+            import RetroSharp.Portable2D;
+            static class Counter {
+                static u8 calls;
+                static u8 Next() { calls += 1; return calls; }
+            }
+            inline [resource("tilemap_set")] void Paint(i16 column = 1, i16 row = column + 1, i16 tile = 3) { }
+            void Main()
+            {
+                Video.Init();
+                Paint(tile: 3);
+                Paint(tile: 5, column: Counter.Next() + 2);
+                u8 calls = Counter.calls;
+                while (true) { Video.WaitVBlank(); }
+            }
+            """;
+        var build = Compile(source, null);
+        var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
+        cpu.RunFrames(4);
+        Assert.Equal(1, cpu.Wram(build.Report.UserVariables.Single(variable => variable.Name == "calls").Address));
+        Assert.Equal(3, cpu.Vram(0x9841));
+        Assert.Equal(5, cpu.Vram(0x9883));
+        Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
+    }
+
+    [Fact]
     public void A_switch_opens_the_gate_which_stays_open_while_the_camera_scrolls_and_closes_with_the_level()
     {
         var directory = TestRepository.Directory(TileSwitchesSampleScenario.SampleDirectory);
@@ -365,6 +419,11 @@ public sealed class SetTileTests
     public void Changes_past_what_one_vertical_blank_redraws_are_refused_until_the_queue_drains() =>
         SetTilePrograms.AssertQueue(new Machine(Compile(SetTilePrograms.QueueGame, SetTilePrograms.QueueWorldDirectory)) { StreamY = 5 }, changesPerFrame: 2);
 
+    // Every place of the change list, against an independent model (#184).
+    [Fact]
+    public void A_change_list_keeps_replaces_refuses_and_redraws_as_its_model() =>
+        SetTilePrograms.AssertList(new Machine(Compile(SetTilePrograms.ListProgram, SetTilePrograms.QueueWorldDirectory)) { StreamY = 5 });
+
     [Fact]
     public void A_coin_set_tile_draws_shows_and_once_collected_shows_its_collected_tile() =>
         SetTilePrograms.AssertDrop(new Machine(Compile(SetTilePrograms.DropGame, SetTilePrograms.DropWorldDirectory)) { StreamY = 5 });
@@ -384,7 +443,7 @@ public sealed class SetTileTests
         Assert.Equal((2L, 32L, "tiles", "tile"), (changes.Used, changes.Capacity, changes.Unit, changes.NextUnit));
         Assert.Matches(@"^Name fewer different tiles .* names at most 32\.$", changes.Remedy);
         var tileChangesStart = build.RamBlock("tile_changes").Address;
-        Assert.Contains(report.Notes, note => note.StartsWith("tile-changes counts the tiles Scene.SetTile names, of at most 32.", StringComparison.Ordinal) && note.Contains($"keeps at most 25 changes, 76 bytes of RAM with their count, from ${tileChangesStart:X4} among 112 bytes with its scratch, beside", StringComparison.Ordinal));
+        Assert.Contains(report.Notes, note => note.StartsWith("tile-changes counts the tiles Scene.SetTile names, of at most 32.", StringComparison.Ordinal) && note.Contains($"keeps at most 25 changes, 76 bytes of RAM with their count, from ${tileChangesStart:X4} among 89 bytes with its scratch, beside", StringComparison.Ordinal));
 
         var coins = TestRepository.Directory(CollectiblesSampleScenario.SampleDirectory);
         var plain = GameBoyCapacityReportProjection.Create(Compile(File.ReadAllText(Path.Combine(coins, CollectiblesSampleScenario.SourcePath)), coins));
@@ -690,6 +749,9 @@ public sealed class SetTileTests
                 }
             }
             """;
+
+        // A named constant still selects a single tile, even with a runtime column.
+        Compile(source.Replace("Tilemap.Set(i, 2, i)", "Tilemap.Set(tile: 1, x: i, y: 2)"), directory);
 
         var error = DiagnosticAssert.ThrowsAt(
             () => Compile(source, directory),

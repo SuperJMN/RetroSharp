@@ -49,7 +49,7 @@ internal static class GameBoyBankRead
 
         var (table, offset) = BankReadWork.ResolveCall(
             function, call, program.TargetIntrinsics, program.ResourceDeclarations, program.GeneratedRomTables);
-        core.EmitWordOperandToDe(offset);
+        core.LoadWordArgument(offset);
         string? done = null;
         if (upload)
         {

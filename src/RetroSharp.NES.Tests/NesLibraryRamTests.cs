@@ -15,18 +15,17 @@ using Xunit;
 public sealed class NesLibraryRamTests
 {
     // Each program reserves the blocks its own paths read: the bits and the redraw queue come with any tile change, the
-    // change list only with Scene.SetTile, and the split of a change into the rows the scene shows with the scratch that
-    // computes it, which a program that only reads the tiles' kinds keeps alone.
+    // change list only with Scene.SetTile. Reading tile kinds needs just the shared scratch.
     [Theory]
-    [InlineData("samples/collectibles", "coins.rcs", "collectibles 033C+32, tile_change_scratch 035C+27, tile_change_split 0377+24, redraw_queue 038F+77")]
-    [InlineData("samples/tile-switches", "gate.rcs", "collectibles 033C+32, tile_change_scratch 035C+27, tile_change_split 0377+24, redraw_queue 038F+77, tile_changes 044C+90")]
-    [InlineData("samples/tile-kinds", "kinds.rcs", "tile_change_scratch 031F+27, tile_change_split 033A+24")]
+    [InlineData("samples/collectibles", "coins.rcs", "collectibles 033C+32, tile_change_scratch 035C+27, redraw_queue 0377+77")]
+    [InlineData("samples/tile-switches", "gate.rcs", "collectibles 033C+32, tile_change_scratch 035C+27, redraw_queue 0377+77, tile_changes 044C+80")]
+    [InlineData("samples/tile-kinds", "kinds.rcs", "tile_change_scratch 031F+27")]
     [InlineData("samples/static-drawing", "drawing.rcs", "")]
     public void A_program_reserves_the_tile_change_blocks_its_calls_read(string sample, string source, string expected)
     {
         var build = BuildSample(sample, source);
 
-        string[] names = ["collectibles", "tile_change_scratch", "tile_change_split", "redraw_queue", "tile_changes"];
+        string[] names = ["collectibles", "tile_change_scratch", "redraw_queue", "tile_changes"];
         Assert.All(
             build.Report.Libraries.Ram.Where(block => names.Contains(block.Name)),
             block => Assert.Equal(("RetroSharp.Portable2D", "RAM"), (block.Library, block.MemoryClass)));
@@ -180,7 +179,7 @@ public sealed class NesLibraryRamTests
 
         using var report = JsonDocument.Parse(NesBuildReportProjection.Serialize(build));
         Assert.Equal(
-            ["camera", "camera_control", "column_slot", "draw_operands", "collectibles", "tile_change_scratch", "tile_change_split", "redraw_queue", "tile_changes", "world_activation", "world_activation_upload", "display_hold"],
+            ["camera", "camera_control", "column_slot", "draw_operands", "collectibles", "tile_change_scratch", "redraw_queue", "tile_changes", "world_activation", "world_activation_upload", "display_hold"],
             report.RootElement.GetProperty("libraryRam").EnumerateArray()
                 .Where(block => block.GetProperty("library").GetString() == "RetroSharp.Portable2D")
                 .Select(block => block.GetProperty("name").GetString()!));

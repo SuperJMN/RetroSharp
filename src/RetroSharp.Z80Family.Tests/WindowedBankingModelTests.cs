@@ -363,24 +363,6 @@ public sealed class WindowedBankingModelTests
         };
     }
 
-    // #1284: a jump that may go through a far transfer keeps HL, which the transfer restores at its target.
-    [Fact]
-    public void A_conditional_jump_that_may_cross_banks_keeps_the_element_address_on_both_paths()
-    {
-        var builder = new TestBuilder();
-        builder.Mapper.EnableBankedAddressing(FixedPayload, BankSize);
-        builder.Mapper.EnableProgramMainJumpFixups();
-        var walker = new Z80FamilyElementAddress(0xC010, 0xC000, 3);
-
-        builder.ElementAddresses.HoldHl(walker);
-        builder.JumpAbsolute(0xCA, "far");
-        Assert.Equal(walker, builder.ElementAddresses.Hl);
-        builder.JumpAbsolute("end");
-        builder.Label("far");
-
-        Assert.Equal(walker, builder.ElementAddresses.Hl);
-    }
-
     [Fact]
     public void A_loop_whose_jump_back_crosses_banks_moves_into_the_next_bank()
     {

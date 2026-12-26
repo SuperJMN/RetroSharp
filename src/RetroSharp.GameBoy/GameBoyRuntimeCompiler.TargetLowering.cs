@@ -12,7 +12,7 @@ namespace RetroSharp.GameBoy;
 // Game Boy side of the target lowering port: SDK, world activation, camera and banking.
 internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
 {
-    bool IZ80FamilyTargetLowering.TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit)
+    bool IFunctionTarget.TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
     {
         if (extensionContext is null)
         {
@@ -29,6 +29,10 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
 
         return false;
     }
+
+    IReadOnlyList<int>? IZ80FamilyTargetLowering.ResourceOperands(FunctionSyntax function) =>
+        SdkResourceDeclarationResolver.TryResolve(function, out var resource, program.ResourceDeclarations)
+            ? resource.Declaration.RuntimeOperands : null;
 
     bool IZ80FamilyTargetLowering.TryEmitCall(FunctionCall call)
     {
@@ -52,16 +56,10 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
         Z80FamilyMachineExtensionDispatch.TryEmitWordValueCall(machineExtensions, call, extensionContext) || TryEmitTargetValueIntrinsic(call, word: true);
 
     // A table placed in a switchable bank is read through its generated reader, index in A.
-    bool IZ80FamilyTargetLowering.TryEmitPlacedTableByteRead(string label)
-    {
-        if (!romLayout.TryReadOnlyDataPlacement(label, out _))
-        {
-            return false;
-        }
+    bool IZ80FamilyTargetLowering.RequiresTableReader(string label) => romLayout.TryReadOnlyDataPlacement(label, out _);
 
-        builder.JumpAbsolute(0xCD, ReadOnlyDataByteReaderLabel(label)); // CALL nn
-        return true;
-    }
+    void IZ80FamilyTargetLowering.EmitPlacedTableByteRead(string label) =>
+        builder.JumpAbsolute(0xCD, ReadOnlyDataByteReaderLabel(label));
 
     void ICallExpansion.EnterForBody(ForSyntax loop) =>
         MachineCallLoweringDispatch.EnterForBody(machineExtensions.Extensions, loop);
@@ -136,7 +134,7 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
                 GameBoyBankRead.EmitCall(builder, core, program, romLayout, function, call, upload: true);
                 return true;
             case TargetIntrinsicOperation.HoldTileUploads:
-                core.EmitExpressionToA(call.Parameters.Single());
+                core.LoadByteArgument(call.Parameters.Single());
                 builder.StoreA(GameBoyRuntimeMemoryLayout.TileUploads.Held);
                 return true;
             case TargetIntrinsicOperation.SetScroll:
@@ -192,7 +190,7 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
     }
 
     // A world hit-top row only fits a byte while the world has at most 32 rows.
-    void IZ80FamilyTargetLowering.ValidateNarrowing(ExpressionSyntax expression, string destinationType)
+    void IFunctionTarget.ValidateNarrowing(ExpressionSyntax expression, string destinationType)
     {
         Z80FamilyMachineExtensionDispatch.ValidateNarrowing(machineExtensions, expression, destinationType, extensionContext);
     }

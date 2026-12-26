@@ -54,7 +54,6 @@ internal sealed partial class Portable2DGameBoyCollision
 
         var operations = collisionProgram.EachOnce();
         ReadsFlags = collisionProgram.ReadsWorldFlags;
-        AsksBoxQueries = collisionProgram.AsksBoxQueries;
 
         var scans = operations.OfType<SdkWorldTileKindScanCall>().ToArray();
         ReadsOneCellKinds = scans
@@ -66,12 +65,10 @@ internal sealed partial class Portable2DGameBoyCollision
             .Select(TouchPlan)
             .Any(plan => !plan.AlwaysMisses);
 
-        var splitsBoxes = tileChanges.HasTileChangeMaps && ReadsFlags && (AsksBoxQueries || ReadsKindRows);
         UsesWorldBoxRoutine = operations
             .OfType<SdkWorldAabbCall>()
             .Select(SdkAabbQuery.Of)
-            .Any(query => !SdkAabbQueryPlan.AlwaysMiss(query.Probes(spriteWidth), query.Flags, flagMaps))
-            || splitsBoxes;
+            .Any(query => !SdkAabbQueryPlan.AlwaysMiss(query.Probes(spriteWidth), query.Flags, flagMaps));
         WalksWorldBoxes = UsesWorldBoxRoutine || ReadsKindRows;
 
         UsesCameraWordColumnRoutine = (camera?.HasCameraSetup ?? false)
@@ -80,12 +77,6 @@ internal sealed partial class Portable2DGameBoyCollision
                 .Where(call => call.ScreenX.MayBeWord)
                 .Select(SdkAabbQuery.Of)
                 .Any(query => !SdkAabbQueryPlan.AlwaysMiss(query.Probes(spriteWidth), query.Flags, flagMaps));
-
-        var hasProbingCameraBox = operations
-            .OfType<SdkCameraAabbCall>()
-            .Select(SdkAabbQuery.Of)
-            .Any(query => !SdkAabbQueryPlan.AlwaysMiss(query.Probes(spriteWidth), query.Flags, flagMaps));
-        BoxColumnWrap = hasProbingCameraBox ? CameraColumnWrap : SdkAabbColumnWrap.Bounded;
 
         if (WalksWorldBoxes)
         {
@@ -103,12 +94,7 @@ internal sealed partial class Portable2DGameBoyCollision
         }
     }
 
-    /// <summary>How the box routine wraps its columns: as the camera's boxes that probe do, or bounded without one.</summary>
-    internal SdkAabbColumnWrap BoxColumnWrap { get; }
-
     internal bool ReadsFlags { get; }
-
-    internal bool AsksBoxQueries { get; }
 
     internal bool ReadsOneCellKinds { get; }
 
@@ -233,8 +219,18 @@ internal sealed partial class Portable2DGameBoyCollision
         {
             var miss = builder.CreateLabel("world_aabb_miss");
             var end = builder.CreateLabel("world_aabb_end");
-            builder.LoadBc((ushort)(((plan.Probes.Width - 1) << 8) | (plan.Probes.Height - 1)));
-            builder.LoadAImmediate((int)flags);
+            if (operation.Run is { } run)
+            {
+                builder.LoadBc(0);
+                context.Expressions.EmitByteExpressionToA(run.Last);
+                builder.LoadBFromA();
+                context.Expressions.EmitByteExpressionToA(run.Mask);
+            }
+            else
+            {
+                builder.LoadBc((ushort)(((plan.Probes.Width - 1) << 8) | (plan.Probes.Height - 1)));
+                builder.LoadAImmediate((int)flags);
+            }
             builder.JumpAbsolute(0xCD, WorldBoxLabel);
             builder.JumpAbsolute(0xD2, miss); // JP NC: no tile with a flag asked
             if (hitTop)
@@ -255,22 +251,8 @@ internal sealed partial class Portable2DGameBoyCollision
             builder.Label(end);
         };
 
-        if (!tileChanges.ReadsChangedCells && !tileChanges.HasTileChangeMaps)
-        {
-            EmitWorldBoxCorner(context, operation.WorldX, operation.WorldXOffset, operation.WorldY, operation.WorldYOffset);
-            emitWorldBoxCall();
-            return;
-        }
-
-        AttachTileChanges(context).EmitSetTileWorldBoxGuard(
-            operation.WorldX,
-            operation.WorldXOffset,
-            operation.WorldY,
-            operation.WorldYOffset,
-            plan.Probes,
-            flags,
-            hitTop,
-            emitWorldBoxCall);
+        EmitWorldBoxCorner(context, operation.WorldX, operation.WorldXOffset, operation.WorldY, operation.WorldYOffset);
+        emitWorldBoxCall();
     }
 
     // Game Boy world_box takes X in HL and Y in DE.
@@ -446,15 +428,7 @@ internal sealed partial class Portable2DGameBoyCollision
         }
 
         var config = activeCamera.SetupCameraRuntimeConfig;
-        AttachTileChanges(context).EmitSetTileCameraBoxGuard(
-            operation.ScreenX,
-            operation.WorldY,
-            operation.WorldYOffset,
-            query.Probes,
-            query.Coordinates,
-            operation.Flags,
-            operation.HitTop,
-            () => EmitCameraAabbProbes(context, activeCamera, operation.ScreenX, operation.WorldY, operation.WorldYOffset, (int)operation.Flags, config, query, operation.HitTop));
+        EmitCameraAabbProbes(context, activeCamera, operation.ScreenX, operation.WorldY, operation.WorldYOffset, (int)operation.Flags, config, query, operation.HitTop);
     }
 
     // The world-space probe walk shared by the tiles and hit-top queries: rows, columns, the constant-world-Y

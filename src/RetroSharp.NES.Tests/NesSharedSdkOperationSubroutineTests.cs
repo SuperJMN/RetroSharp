@@ -70,6 +70,11 @@ public sealed class NesSharedSdkOperationSubroutineTests
         Assert.StartsWith("nes_sdk_shared_draw_logical_sprite_", helper.Label, StringComparison.Ordinal);
         Assert.Equal(3, helper.CallSites);
         Assert.Empty(unrolled.Report.SharedSdkSubroutines);
+        var wide = BuildSprites(source.Replace("u8 x =", "i16 x ="), baseDirectory, shareRepeatedSdkOperations: true);
+        var wideHelper = Assert.Single(wide.Report.SharedSdkSubroutines);
+        Assert.True(
+            shared.Report.CodeOwners.Single(range => range.Owner == helper.Label).Length <
+            wide.Report.CodeOwners.Single(range => range.Owner == wideHelper.Label).Length);
         var banked = Assert.Single(ExplicitPortable2DTestHost.Nes.CompileSourceForMmc3TvromCodeBankTestsWithReport(source, baseDirectory)
             .Report.SharedSdkSubroutines);
         // The callers run from the R6 window ($8000-$9FFF), which banks; the body lives above it.

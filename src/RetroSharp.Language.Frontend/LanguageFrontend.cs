@@ -81,16 +81,6 @@ public static class LanguageFrontend
         ConstantFolder.SubstituteConstantCalls(RequireLowered(program), values);
 
     /// <summary>
-    /// Whether evaluating an expression writes nothing its caller can see, by the fact of what each function of
-    /// <paramref name="functions"/> it calls writes, <c>pure</c> or not; an extern by its <c>pure</c>, and a call of no
-    /// function there writes the target's state. A target may then evaluate it earlier or later without changing the
-    /// result. A program whose enums are lowered reads a by-value parameter of an enum type it no longer knows as one its
-    /// caller may see written.
-    /// </summary>
-    public static Func<ExpressionSyntax, bool> SideEffectFree(IReadOnlyDictionary<string, FunctionSyntax> functions) =>
-        ProgramEffects.Of(functions, []).WritesNothing;
-
-    /// <summary>
     /// What the code of a program reads and writes before the static interface lowering names one function in each call:
     /// a call runs the functions of the program the bind chose for it (<see cref="FunctionEffects.TargetsOf"/>), so a
     /// local a call writes through its receiver is written however the call is spelled (#4662), and one a call only reads
@@ -104,50 +94,8 @@ public static class LanguageFrontend
     /// </summary>
     public static int FirstArgumentSlot(Syntax call, FunctionSyntax callee) => BoundCalls.FirstArgumentSlot(call, callee);
 
-    /// <summary>
-    /// Whether the expression is a value the language keeps at exactly 0 or 1, given the declared
-    /// type <paramref name="leafType"/> reports for a variable, field, element or call. A target
-    /// may then flip, combine or compare it as one bit.
-    /// </summary>
-    public static bool IsBoolValue(ExpressionSyntax expression, Func<ExpressionSyntax, string?> leafType) =>
-        BoolValues.IsBool(expression, leafType);
-
     /// <summary>Whether the operator compares its operands: <c>==</c>, <c>!=</c>, <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c> or <c>&gt;=</c>.</summary>
     public static bool IsComparisonOperator(string symbol) => BoolValues.IsComparison(symbol);
-
-    /// <summary>
-    /// Whether a word operation takes the operator's runtime sequence or bitwise form: <c>*</c>, <c>/</c>, <c>%</c>,
-    /// <c>&lt;&lt;</c>, <c>&gt;&gt;</c>, <c>&amp;</c>, <c>|</c> or <c>^</c>.
-    /// </summary>
-    public static bool IsWordArithmeticOrBitwiseOperator(string symbol) =>
-        OperandTypes.IsRuntimeArithmetic(symbol) || BoolValues.IsBitwise(symbol);
-
-    /// <summary>The relational operator that compares the same operands swapped: <c>a &lt; b</c> is <c>b &gt; a</c>.</summary>
-    public static string SwappedRelationalOperator(string symbol) => BoolValues.SwappedRelational(symbol);
-
-    /// <summary>
-    /// The branchless form of <c>!operand</c> as a value: compute <paramref name="value"/>, then flip
-    /// bit 0 when <paramref name="flipBit"/>. A comparison <paramref name="value"/> is the inverted
-    /// comparison and needs a branchless form of its own.
-    /// </summary>
-    public static bool TryPlanBoolNegation(
-        ExpressionSyntax operand,
-        Func<ExpressionSyntax, string?> leafType,
-        out ExpressionSyntax value,
-        out bool flipBit) =>
-        BoolValues.TryPlanNegation(operand, leafType, out value, out flipBit);
-
-    /// <summary>
-    /// <c>==</c> or <c>!=</c> between two bools as <c>left ^ right</c> (or <c>left</c> alone when
-    /// <paramref name="right"/> is null), flipped once more when <paramref name="flip"/>.
-    /// </summary>
-    public static bool TryPlanBoolEquality(
-        BinaryExpressionSyntax binary,
-        Func<ExpressionSyntax, string?> leafType,
-        out ExpressionSyntax left,
-        out ExpressionSyntax? right,
-        out bool flip) =>
-        BoolValues.TryPlanEquality(binary, leafType, out left, out right, out flip);
 
     /// <summary>
     /// Expands a statement helper using the language's argument binding, default, capture, and
@@ -193,16 +141,6 @@ public static class LanguageFrontend
         IReadOnlyList<StatementSyntax> scope,
         ProgramFunctions functions) =>
         SelectedElementAnalysis.InPlaceIndex(capture, scope, functions.FreelyNamedRoots, functions.Effects);
-
-    /// <summary>
-    /// The array elements that statements access through an index capture, with how many accesses
-    /// they spell and whether every path through them accesses the element.
-    /// </summary>
-    public static IReadOnlyList<(ExpressionSyntax ArrayBase, string IndexCapture, int Accesses, bool AccessedOnEveryPath)> SelectedElements(
-        IReadOnlyList<StatementSyntax> statements) =>
-        SelectedElementAnalysis.Find(statements)
-            .Select(element => (element.ArrayBase, element.IndexCapture, element.Accesses, element.AccessedOnEveryPath))
-            .ToList();
 
     /// <summary>
     /// Expands a value helper using the language's argument binding and substitution rules.
@@ -435,8 +373,8 @@ public static class LanguageFrontend
         IReadOnlyDictionary<string, string> expanded,
         int callCycles = PlainCallCycles,
         SharedBodyRoom room = SharedBodyRoom.All,
-        Func<FunctionSyntax, int>? externBytes = null) =>
-        Language.Frontend.SharedBodies.Decide(functions, expanded, callCycles, room, externBytes);
+        Func<FunctionSyntax, int>? externBytes = null, int minimumSaving = 0) =>
+        Language.Frontend.SharedBodies.Decide(functions, expanded, callCycles, room, externBytes, minimumSaving);
 
     /// <summary>What a plain call and its return cost, in cycles of a 6502's frame: 0.04 % of a frame.</summary>
     public const int PlainCallCycles = Language.Frontend.SharedBodies.CallCycles;

@@ -68,7 +68,7 @@ public sealed class MasterSystemCameraTests
         var build = CompileFile(sourcePath);
         var rom = build.Rom;
         var scenario = FunctionalScenarioLoader.Load(TestRepository.Path($"validation/scenarios/{sampleId}.sms.json"));
-        var factory = new CameraSampleMachineFactory(build, SourceCameraSignals(sampleId), ImageStartsX.GetValueOrDefault(sampleId));
+        var factory = new CameraSampleMachineFactory(build, SourceCameraSignals(sampleId, build), ImageStartsX.GetValueOrDefault(sampleId));
         var adapter = new MasterSystemFunctionalRomAdapter(
             factory,
             new FunctionalAdapterCapabilities(GameplayTicks: true, InputTimeline: true, CameraLifecycle: true, Background: true, BankRestoration: true, VideoWriteTiming: true));
@@ -1207,16 +1207,15 @@ public sealed class MasterSystemCameraTests
         return offset < 0 ? 0 : ((y / 3 + offset) % 5) + 1;
     }
 
-    // The samples' camera variables are their first locals.
-    private static IReadOnlyDictionary<string, ushort> SourceCameraSignals(string sampleId) => sampleId switch
+    private static IReadOnlyDictionary<string, ushort> SourceCameraSignals(string sampleId, MasterSystemCompileResult build) => sampleId switch
     {
         "source-free-scroll" => new Dictionary<string, ushort>
         {
-            ["sourceCameraX"] = Layout.UserLocals.Start,
-            ["sourceCameraY"] = (ushort)(Layout.UserLocals.Start + 1),
+            ["sourceCameraX"] = (ushort)build.UserVariables.Single(v => v.Name == "cameraX").Address,
+            ["sourceCameraY"] = (ushort)build.UserVariables.Single(v => v.Name == "cameraY").Address,
         },
-        "source-vscroll" => new Dictionary<string, ushort> { ["sourceCameraY"] = Layout.UserLocals.Start },
-        "cross-target-camera" => new Dictionary<string, ushort> { ["sourceCameraX"] = Layout.UserLocals.Start },
+        "source-vscroll" => new Dictionary<string, ushort> { ["sourceCameraY"] = (ushort)build.UserVariables.Single(v => v.Name == "cameraY").Address },
+        "cross-target-camera" => new Dictionary<string, ushort> { ["sourceCameraX"] = (ushort)build.UserVariables.Single(v => v.Name == "cameraX").Address },
         _ when TiledMaps.ContainsKey(sampleId) => Enumerable.Range(0, 6).ToDictionary(index => $"user{index}", index => (ushort)(Layout.UserLocals.Start + index)),
         _ => throw new ArgumentOutOfRangeException(nameof(sampleId), sampleId, null),
     };

@@ -451,14 +451,15 @@ internal static class NesRomLayoutPlanner
         return placed.ToArray();
     }
 
+    internal const int DpcmSampleAlignment = 64;
+
     /// <summary>
     /// The address a DPCM sample takes at or after <paramref name="address"/>: the next one the DMC channel can
     /// read, 64-byte aligned at or above <c>$C000</c>.
     /// </summary>
     internal static int DpcmSampleAddress(int address)
     {
-        const int alignment = 64;
-        return (Math.Max(address, 0xC000) + alignment - 1) / alignment * alignment;
+        return (Math.Max(address, 0xC000) + DpcmSampleAlignment - 1) / DpcmSampleAlignment * DpcmSampleAlignment;
     }
 
     // Each submitted blob suits this attempt: R6 data and R7 bank segments need MMC3, and the R7 data takes the

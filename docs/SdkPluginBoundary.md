@@ -474,7 +474,10 @@ No author-facing signature contains a compiler catalog or internal intrinsic typ
 A resource declaration is library-neutral (#3424): the plugin declares its id,
 its factory and declaration type, its forms, whether it is a set-up statement
 (`Statement`) or may be declared block-local in `Main` (`BlockLocal`), and the
-resources it consumes. What a named resource means in C# is its library's: the
+resources it consumes. List scalar parameters evaluated at run time by zero-based
+slot in `RuntimeOperands`. The typed function path evaluates them once in source order
+and binds each value to its parameter slot. Other arguments retain their source
+form for the resource binder. What a named resource means in C# is its library's: the
 compile-time assembly hands `SdkResourceBinder.Bind` a `SdkResourceDeclarationBinder`
 per id, which builds the typed declaration from the `SdkResourceDeclaration` the
 host reads (its handle, operands, asset paths and text). Portable2D's binders

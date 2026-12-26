@@ -67,6 +67,8 @@ internal abstract class Z80FamilyBankingModel
     /// </summary>
     public virtual bool MayContinueInAnotherBank => false;
 
+    public virtual bool MaySwitchOnCall => false;
+
     /// <summary>
     /// Emits a runtime routine that need not stay visible to all its callers: one that starts at a label, never falls
     /// into or out of the code around it, maps no bank and runs on an event, not every frame nor inside a bounded

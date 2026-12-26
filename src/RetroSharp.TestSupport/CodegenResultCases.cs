@@ -53,6 +53,29 @@ internal static class CodegenResultCases
 {
     private const string FragmentKeepMarker = "// __fragment_keep__";
 
+    // Both sums wrap to 150. Widening that byte again must observe the intervening
+    // sign conversion, even if the addition itself only needs the low lane.
+    internal static string LowLane(string type) => $$"""
+        void Main()
+        {
+            u8 a = 201;
+            u8 b = 205;
+            u8 sum = (u8)(({{type}})a + ({{type}})b);
+            i16 negative = (i16)(i8)sum;
+            u16 positive = (u16)sum;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
+    internal static void AssertLowLane<T>(CodegenRun<T> wide, CodegenRun<T> narrow)
+    {
+        const string values = "sum=150 negative=-106 positive=150";
+        wide.AssertValues(values);
+        narrow.AssertValues(values);
+        Xunit.Assert.True(wide.ProgramBytes <= narrow.ProgramBytes);
+    }
+
     /// <summary>
     /// Wraps a fragment in a program: <paramref name="declarations"/> before <c>Main</c>, then two
     /// passes of <paramref name="setup"/> and the measured <paramref name="measured"/> between
@@ -113,11 +136,405 @@ internal static class CodegenResultCases
         + "u8 a = Animation.Advance(Walk, 7); u8 b = Animation.Advance(Walk, 3); u8 c = Animation.Advance(Pop, 2); u8 d = Animation.Advance(Pop, 0); u8 late = 201; u8 e = Animation.Frame(Pop, late); "
         + "u8 ticks[2]; ticks[1] = wt; u8 k = 1; i16 wide = Animation.Frame(High, ticks[k]);";
 
+    public const string CopyBytes = "byte loop copies to a constant and a variable bound";
+    public const string BoundBytes = "byte loop stops at a nonzero constant and skips an empty range";
+    public const string ShiftBytes = "byte loop shifts overlapping elements down from the last index";
+    public const string FillBytes = "byte loop clears exactly the selected elements";
+    public const string SumBytes = "byte loop adds each element once with wraparound";
+    public const string Overlap = "an overlapping byte copy reads each preceding write in loop order";
+    public const string AliasedLimit = "an unchecked byte copy can overwrite its own limit";
+    public const string WrappedOffset = "a displaced byte index wraps before the array access";
+    public const string ReusedArrayName = "reusing an array name cannot write past the new array";
+    public const string ShadowedArray = "a shadowing array uses its own stride and leaves the outer selection intact";
+    public const string FieldReadThroughAParameter = "a field read through a receiver, a ref or an aggregate parameter keeps its value when the call to its right writes it";
+
+    public const string TargetReadBeforeItsValue = "an assignment reads its target and its index before its value, and a receiver is the place it names";
+
+    public const string PartPassedBesideAWrite = "a part passed by value stays where it is when the call to its right writes a part beside it";
+
+    // Both 6142 and 6143 split these positions alike and take the same paths,
+    // even at 6141 where the high bytes tie. Only 6143 permits dropping a jump.
+    public static string PositionScan(int bound, string op = ">", string declarations = "", string after = "") => KeepFragmentExpectedAlive(Fragment(
+        declarations,
+        """
+        u16 positions[6];
+        positions[0] = 0; positions[1] = 255; positions[2] = 256;
+        positions[3] = 6141; positions[4] = 6144; positions[5] = 65535;
+        u8 hits = 0;
+        """,
+        $"for (u8 i = 0; i < 6; i++) {{ if (positions[i] {op} {bound}) {{ hits += 1; }} }}",
+        after), "hits");
+
+    private const string ReceiverOrderDeclarations = """
+        struct Part { u8 kind; u16 size; }
+        struct Dot { u8 r; u16 w; }
+        struct Box { u16 s; u8 t; }
+        union Shape(Dot, Box);
+        class Cell
+        {
+            u16 value;
+            u8 slot;
+            bool Less() { return value < Store.Replace(); }
+            bool LessLow() => value < Store.Low();
+            u16 Sum() => value + Store.Replace();
+            u16 Returned() { u16 r = value + Store.Replace(); return r; }
+            u16 Passed() => Pair(value, Store.Replace());
+            u16 SumElement() => value + Store.ReplaceElement();
+            u16 Own() { Store.calls += 1; value = 999; return 268; }
+            u16 Overwritten() => (value = 5) + Store.Replace();
+            u8 Passes() { u8 n = 0; while (value < Store.Replace()) { n += 1; } return n; }
+            void Add() { value += Store.Replace(); }
+            void Put(u16 v) { value = value + v; }
+            u16 Get() { return value; }
+            u16 ReadBack() { u16 r = (value = 5) + Store.ReadByMethod(); return r; }
+            u16 ReadAtNext() { u16 r = (slot = 2) + Store.ReadAtSlot(); return r; }
+            u16 BeforeDefault() { u16 r = value + Store.GivenDefault(); return r; }
+            void PutHere() { Put(Store.Replace()); }
+            void StoreWord() { Store.words[slot] = Store.Move(); }
+            void PutElement() { Store.cells[slot].Put(Store.Move()); }
+            u16 Late() => Twice(value, Store.Leave());
+            u16 LateRead() => Flipped(value, Store.Leave());
+            inline u16 Plus(u16 v) { u16 r = value + v; return r; }
+            u16 PlusLeft() => Plus(Store.Leave());
+            u16 LateWrite() => Twice(value, (Store.cell.value = 5));
+            u16 LateAssigned() { u16 r = 0; r = Twice(value, Store.Leave()); return r; }
+            void AddLeft() { value += Store.Leave(); }
+            void StoreLeft() { Store.words[slot] = Store.MoveOn(); }
+            void AddAtNext() { Store.words[(slot = slot + 1)] += Store.Replace(); }
+        }
+        class Outer { u8 pad; Cell inner; Part part; u16 OwnInner() { Store.calls += 1; inner.value = 999; return 268; } u16 PartPassed() => PartOf(part, Store.ReplacePart()); bool Less() => inner.value < Store.ReplaceNested(); u16 Sum() => inner.value + Store.ReplaceNested(); }
+        class Holder
+        {
+            u16 value; Shape shape;
+            u16 Read() => ShapeRead(shape);
+            void Rebox() { shape = Box { s: 999, t: 9 }; }
+            u16 ReadNamed() { ref u16 named = ref value; u16 r = 0; switch (shape) { case Dot d { r = Late(d, named, (Store.holder.value = 5)); } case Box b { } } return r; }
+            u16 WriteNamed() { ref u16 named = ref value; u16 r = 0; switch (shape) { case Dot d { r = Late(d, Store.holder.value, (named = 5)); } case Box b { } } return r; }
+        }
+        static class Store
+        {
+            static Cell cell; static Cell cells[3]; static Outer outer; static Cell other; static Shape shape; static Holder holder; static u16 words[4]; static u8 bytes[2]; static u8 at; static u8 calls;
+            static void Reset()
+            {
+                calls = 0; at = 1; cell.value = 267; cell.slot = 1; outer.inner.value = 267;
+                cells[0].value = 1; cells[1].value = 267; cells[2].value = 1; words[1] = 10; words[2] = 20; words[3] = 30;
+                outer.part.size = 300; bytes[1] = 5; other.value = 267; shape = Dot { r: 4, w: 267 }; holder.shape = Dot { r: 4, w: 267 }; holder.value = 267;
+            }
+            static u16 Replace() { calls += 1; cell.value = 999; return 268; }
+            static u16 ReadByMethod() { u16 seen = cell.Get(); return seen; }
+            static u16 ReadAtSlot() { u16 seen = cells[cell.slot].Get(); return seen; }
+            static u16 GivenDefault() { u16 given = Store.Given(); return given; }
+            static u16 Given(u16 v = Store.Replace()) { u16 given = v; return given; }
+            static u16 Low() { calls += 1; cell.value = 100; return 200; }
+            static u16 ReplaceElement() { calls += 1; cells[at].value = 999; return 268; }
+            static u16 ReplaceNested() { calls += 1; outer.inner.value = 999; return 268; }
+            static u16 Move() { calls += 1; cell.slot = 2; return 268; }
+            static u16 Leave() => (cell.value = 999);
+            static u8 MoveOn() => (cell.slot = 3);
+            static u16 ReplacePart() { calls += 1; outer.part.size = 999; return 268; }
+            static u8 Fill() { calls += 1; bytes[1] = 200; return 4; }
+            static u16 Smash() { calls += 1; shape = Dot { r: 9, w: 999 }; return 268; }
+            static u16 SmashHeld() { calls += 1; holder.shape = Dot { r: 9, w: 999 }; return 268; }
+        }
+        inline u16 Pair(u16 a, u16 b) => a + b;
+        u16 ByRef(ref Cell c) => c.value + Store.Replace();
+        u16 Two(ref Cell a, ref Cell b) => a.value + b.Own();
+        u16 Inside(ref Outer o, ref Cell c) => o.inner.value + c.Own();
+        u16 Around(ref Cell c, ref Outer o) => c.value + o.OwnInner();
+        u16 ByValue(Cell c) => c.value + Store.Replace();
+        inline u16 Flipped(u16 a, u16 b) { u16 r = b; r += a; return r; }
+        inline u16 Twice(u16 a, u16 b) { u16 r = b; r += b; r += a; return r; }
+        u16 CellOf(Cell c, u16 v) => c.value + v;
+        u16 PartOf(Part p, u16 v) => p.size + v;
+        u16 ShapeOf(Shape s, u16 v) => s switch { Dot d => d.w + v, Box b => 0 };
+        u16 Late(Dot d, u16 a, u16 b) => b + b + a + d.r;
+        void Rebox(ref Shape s) { s = Box { s: 999, t: 9 }; }
+        u16 AfterCall(ref Shape s, u16 v) { Rebox(ref s); return v + 70; }
+        u16 AfterWrite(ref Shape s, u16 v) { s = Box { s: 999, t: 9 }; return v + 70; }
+        u16 AfterMethod(ref Holder h, u16 v) { h.Rebox(); return v + 70; }
+        u16 ShapeRead(Shape s) => s switch { Dot d => d.w + Store.SmashHeld(), Box b => 0 };
+        u16 SecondOf(u8 xs[2], u8 v) => xs[1] + v;
+        u16 Listed(u8 xs[2]) => SecondOf(xs, Store.Fill());
+        u16 Copied(ref Cell c) => CellOf(c, Store.Replace());
+        u8 CopiedInDo(ref Cell c) { u8 n = 0; do { n += 1; } while (CellOf(c, Store.Replace()) < 1000 && n < 5); return n; }
+        u16 CopiedInFor(ref Cell c) { u16 t = 0; for (u8 i = 0; i < 2; t += CellOf(c, Store.Replace())) { i += 1; } return t; }
+        u8 ShapeInDo(ref Shape s) { u8 n = 0; do { n += 1; } while (ShapeOf(s, Store.Smash()) < 1000 && n < 5); return n; }
+        """;
+
     private static CodegenSpanBudget Span(int gameBoy, int nes, int masterSystem, string what = "the fragment") =>
         new(what, 1, gameBoy, nes, masterSystem);
 
     public static IReadOnlyList<CodegenCase> All { get; } =
     [
+        new(
+            "word loop accumulates a signed velocity across carry and borrow",
+            // The values live across frames, so the frame code sees already allocated storage.
+            """
+            import RetroSharp.Portable2D;
+            void Main()
+            {
+                Video.Init();
+                Video.Present();
+                u8 mark = 0;
+                u8 done = 0;
+                i16 x = 250;
+                i16 v = 7;
+                while (true)
+                {
+                    Video.WaitVBlank();
+                    mark = 1;
+                    for (u8 i = 0; i < 24; i += 1) { x += v; v -= 1; }
+                    mark = 2;
+                    done = 1;
+                }
+            }
+            """,
+            "x=142 v=-17",
+            [Span(6000, 1300, 3850)]),
+        new(
+            "word loop indexes bytes and preserves the full cursor",
+            Fragment("",
+                "u8 a[24]; u8 b[25]; a[0] = 13; a[23] = 42; b[24] = 99; i16 cursor = 0;",
+                "while (cursor < 24) { b[cursor] = a[cursor]; cursor += 1; }"),
+            "b[0]=13 b[23]=42 b[24]=99 cursor=24",
+            [Span(5900, 1700, 5500)]),
+        new(
+            "word loop updates both lanes of each element",
+            Fragment("",
+                "i16 a[25]; a[0] = 255; a[23] = -500; i16 delta = 257;",
+                "for (u8 i = 0; i < 24; i += 1) { a[i] += delta; }"),
+            "a[0]=512 a[1]=257 a[23]=-243 a[24]=0",
+            [Span(4100, 1200, 4200)]),
+        new(
+            CopyBytes,
+            Fragment("",
+                """
+                u8 a[24]; u8 b[25]; u8 c[25]; u8 n = 24;
+                a[0] = 17; a[12] = 49; a[23] = 83;
+                b[24] = 101; c[24] = 102;
+                """,
+                "for (u8 i = 0; i < 24; i += 1) { b[i] = a[i]; }",
+                "for (u8 i = 0; i < n; i += 1) { c[i] = a[i]; }"),
+            "b[0]=17 b[12]=49 b[23]=83 b[24]=101 c[0]=17 c[12]=49 c[23]=83 c[24]=102",
+            [new("variable copy", 3, 1400, 820, 1400), new("constant compared to variable", 1, 0, 0, 0, RelativeTo: 3)]),
+        new(
+            BoundBytes,
+            Fragment("",
+                "u8 b[9]; b[0] = 8; b[3] = 11; b[4] = 17; b[7] = 23; u8 i = b[0];",
+                """
+                while (i > 3) { b[i] = b[i - 1]; i -= 1; }
+                while (i < 3) { b[i] = b[i + 2]; i += 1; }
+                """),
+            "i=3 b[3]=11 b[4]=11 b[5]=17 b[8]=23",
+            []),
+        new(
+            ShiftBytes,
+            Fragment("",
+                "u8 b[24]; b[0] = 11; b[1] = 22; b[21] = 33; b[22] = 44; b[23] = 55;",
+                "for (u8 i = 23; i > 0; i -= 1) { b[i] = b[i - 1]; }"),
+            "b[0]=11 b[1]=11 b[2]=22 b[22]=33 b[23]=44",
+            [Span(1400, 550, 1400)]),
+        new(
+            FillBytes,
+            Fragment("",
+                "u8 b[25]; b[0] = 11; b[10] = 22; b[23] = 33; b[24] = 44;",
+                "for (u8 i = 0; i < 24; i += 1) { b[i] = 0; }"),
+            "b[0]=0 b[10]=0 b[23]=0 b[24]=44",
+            [Span(2700, 590, 2700)]),
+        new(
+            SumBytes,
+            Fragment("",
+                "u8 a[24]; for (u8 j = 0; j < 24; j += 1) { a[j] = j; } u8 sum = 7;",
+                "for (u8 i = 0; i < 24; i += 1) { sum += a[i]; }"),
+            "sum=27",
+            [Span(3500, 710, 3500)]),
+        new(
+            Overlap,
+            Fragment(
+                "",
+                """
+                u8 left[17];
+                u8 right[17];
+                left[0] = 9;
+                right[16] = 37;
+                u8 first = 0;
+                u8 past = 16;
+                u8 i = first;
+                u8 j = past;
+                """,
+                """
+                while (i < past)
+                {
+                    left[i + 1] = left[i];
+                    i += 1;
+                }
+                while (j > first)
+                {
+                    j -= 1;
+                    right[j] = right[j + 1];
+                }
+                """),
+            "i=16 j=0 left[1]=9 left[16]=9 right[15]=37 right[0]=37",
+            [Span(2600, 900, 2600)]),
+        new(
+            AliasedLimit,
+            Fragment(
+                "",
+                """
+                u8 buffer[6];
+                u8 index[6];
+                u8 output[6];
+                index[3] = 7;
+                index[4] = 3;
+                u8 stop = 4;
+                buffer[3] = 1;
+                buffer[4] = 5;
+                buffer[5] = 83;
+                u8 i = 3;
+                """,
+                """
+                while (i < buffer[4])
+                {
+                    buffer[i + 1] = buffer[i];
+                    i += 1;
+                }
+                while (index[4] < stop)
+                {
+                    index[index[4] + 1] = index[index[4]];
+                    index[4] += 1;
+                }
+                u8 written = index[4];
+                index[4] = 3;
+                stop = 5;
+                while (index[4] < stop)
+                {
+                    output[index[4]] = index[index[4]];
+                    index[4] += 1;
+                }
+                """),
+            "i=4 buffer[4]=1 buffer[5]=83 written=8 output[4]=4",
+            []),
+        new(
+            WrappedOffset,
+            """
+            void Main()
+            {
+                u8 i = 8;
+                u8 past = 9;
+                u8 data[12];
+                data[8] = 29;
+                while (i < past)
+                {
+                    data[i + 248] = data[i];
+                    i += 1;
+                }
+                u8 result = data[0];
+                u8 done = 1;
+                while (true) { }
+            }
+            """,
+            "result=29",
+            []),
+        new(
+            "equal high bytes decide at 256 but still need the low byte at 257",
+            Fragment(
+                "",
+                "u16 a = 255; u16 b = 256; u16 c = 257; u16 d = 258; u8 zero = 0;",
+                """
+                u8 below = 0;
+                if (a < 256) { below += 1; }
+                if (b < 256) { below += 2; }
+                if (c < 256) { below += 4; }
+                if (b < 257) { below += 8; }
+                if (c < 257) { below += 16; }
+                if (d < 257) { below += 32; }
+                u8 above = 0;
+                if (a >= 256 || zero != 0) { above += 1; }
+                if (b >= 256 || zero != 0) { above += 2; }
+                if (c >= 256 || zero != 0) { above += 4; }
+                if (b >= 257 || zero != 0) { above += 8; }
+                if (c >= 257 || zero != 0) { above += 16; }
+                if (d >= 257 || zero != 0) { above += 32; }
+                bool equal = b <= 256; bool past = c > 256;
+                u16 prior = 6142; u16 last = 6143; u16 next = 6144;
+                bool under = prior <= 6143; bool over = prior > 6143;
+                bool edge = last > 6143; bool beyond = next > 6143;
+                bool through = last <= 6143; bool after = next <= 6143;
+                u8 live = 0;
+                if (last > 6142) { live += 1; }
+                if (last <= 6142) { live += 2; }
+                if (c >= 257) { live += 4; }
+                if (c < 257) { live += 8; }
+                """),
+            "below=9 above=54 equal=1 past=1 under=1 over=0 edge=0 beyond=1 through=1 after=0 live=5",
+            []),
+        new(
+            "signed word ordering keeps the borrow across both sign boundaries",
+            Fragment(
+                "",
+                "i16 min = -32768; i16 max = 32767; i16 negative = -256; i16 zero = 0; i16 above = 257;",
+                """
+                bool first = min < max;
+                bool last = max < min;
+                bool borrow = negative < -255;
+                bool same = negative < -256;
+                bool cross = min < 1;
+                bool positive = max >= -1;
+                bool near = above < 258;
+                bool reversed = 256 < above;
+                bool pair = negative < zero + 1;
+                bool below = zero < negative + 1;
+                """),
+            "first=1 last=0 borrow=1 same=0 cross=1 positive=1 near=1 reversed=1 pair=1 below=0",
+            []),
+        new(
+            "word boundaries leave signed ordering and calls through aliases intact",
+            Fragment(
+                "struct Pos { u16 x; } u16 Next(ref Pos p) { u16 old = p.x; p.x += 1; return old; }",
+                "i16 min = -32768; i16 max = 32767; Pos pos; pos.x = 255; ref Pos alias = ref pos;",
+                """
+                bool low = min < 256;
+                bool high = max >= 256;
+                bool before = Next(ref alias) < 256;
+                bool at = Next(ref alias) >= 256;
+                bool same = pos.x <= Next(ref alias);
+                bool within = Next(ref alias) <= 511;
+                u16 afterCalls = pos.x;
+                u8 earlier = 0;
+                if (pos.x < (alias.x = 511)) { earlier = 1; }
+                """),
+            "low=1 high=1 before=1 at=1 same=1 within=1 afterCalls=259 earlier=1 pos.x=511",
+            []),
+        new(
+            "word comparisons either side of a full low byte keep both answers",
+            Fragment(
+                "",
+                """
+                u16 first = 0; u16 a = 254; u16 b = 255; u16 c = 256;
+                u16 d = 510; u16 e = 511; u16 f = 512; u16 last = 65535;
+                """,
+                """
+                u8 upto = 0;
+                if (first <= 255) { upto += 1; }
+                if (a <= 255) { upto += 2; }
+                if (b <= 255) { upto += 4; }
+                if (c <= 255) { upto += 8; }
+                if (d <= 511) { upto += 16; }
+                if (e <= 511) { upto += 32; }
+                if (f <= 511) { upto += 64; }
+                if (last <= 511) { upto += 128; }
+                u8 over = 0;
+                if (first > 255) { over += 1; }
+                if (a > 255) { over += 2; }
+                if (b > 255) { over += 4; }
+                if (c > 255) { over += 8; }
+                if (d > 511) { over += 16; }
+                if (e > 511) { over += 32; }
+                if (f > 511) { over += 64; }
+                if (last > 511) { over += 128; }
+                """),
+            "upto=55 over=200",
+            []),
         new(
             "a ping-pong and a one-pass animation clip answer their frames and next ticks at run time",
             Fragment(
@@ -240,10 +657,146 @@ internal static class CodegenResultCases
                 """),
             "wlt=0 weq=1 difference=65535 counter=258 spRes=16 nested=12 wrapped=14 guardedOn=18 guardedOff=0 a=9 b=5",
             []),
-        // On the Z80 family the second access through actors[i] moves HL from the first one (#1272):
-        // the runtime index costs about one index computation over a constant one (about 76 T-cycles
-        // on the Game Boy, 71 T-states on the Master System), and computing it again for the second
-        // field would add about 50 more. The NES computes X for each access.
+        new(
+            "a stored word reaches both arms until an arm replaces it, and each loop trip reads the latest value",
+            Fragment("", "u16 input = 255; u8 i = 0; u16 total = 0;", """
+                u16 value = input + 3;
+                while (i < 3)
+                {
+                    value = value + 1;
+                    if (i == 1) { value = value + 256; }
+                    total += value;
+                    i++;
+                }
+                """),
+            "value=517 total=1292",
+            []),
+        // #181: inside a method or a helper a field is read through a receiver, a ref or an aggregate parameter, which the
+        // call to its right may name as a variable of its own. The left side is read first all the same: 267 against 268
+        // is less and adds to 535, though the call has left 999 there. Low returns 200, for the branch not taken. Twice
+        // and Flipped read their first parameter last and Leave is one expression, so all are expanded in place. A struct
+        // or a union passed by value is copied before the call too, on each pass where a loop evaluates it after its body.
+        new(
+            FieldReadThroughAParameter,
+            Fragment(
+                ReceiverOrderDeclarations,
+                "",
+                """
+                Store.Reset(); u8 less = 2; if (Store.cell.Less()) { less = 1; } else { less = 0; } u16 written = Store.cell.value; u8 calls = Store.calls;
+                Store.Reset(); u8 low = 2; if (Store.cell.LessLow()) { low = 1; } else { low = 0; } u8 lowCalls = Store.calls;
+                Store.Reset(); u16 sum = Store.cell.Sum();
+                Store.Reset(); u16 returned = Store.cell.Returned();
+                Store.Reset(); u16 passed = Store.cell.Passed();
+                Store.Reset(); u16 element = Store.cells[1].SumElement(); u16 elementWritten = Store.cells[1].value;
+                Store.Reset(); u16 selected = Store.cells[Store.at].SumElement();
+                Store.Reset(); bool nestedLess = Store.outer.Less(); u16 nestedWritten = Store.outer.inner.value;
+                Store.Reset(); u16 nested = Store.outer.Sum();
+                Store.Reset(); u16 byRef = ByRef(ref Store.cell);
+                Store.Reset(); u16 two = Two(ref Store.cell, ref Store.cell); u8 twoCalls = Store.calls;
+                Store.Reset(); u16 inside = Inside(ref Store.outer, ref Store.outer.inner);
+                Store.Reset(); u16 around = Around(ref Store.outer.inner, ref Store.outer);
+                Store.Reset(); u16 byValue = ByValue(Store.cell);
+                Store.Reset(); u16 overwritten = Store.cell.Overwritten(); u16 last = Store.cell.value;
+                Store.Reset(); u8 passes = Store.cell.Passes(); u8 passCalls = Store.calls;
+                Store.Reset(); u16 late = Store.cell.Late();
+                Store.Reset(); u16 lateRead = Store.cell.LateRead();
+                Store.Reset(); u16 lateWrite = Store.cell.LateWrite();
+                Store.Reset(); u16 lateNamed = Store.holder.ReadNamed(); Store.Reset(); u16 lateWriteNamed = Store.holder.WriteNamed();
+                Store.Reset(); u16 lateAssigned = Store.cell.LateAssigned();
+                Store.Reset(); u16 copied = Copied(ref Store.cell);
+                Store.Reset(); u16 copiedApart = Copied(ref Store.other);
+                Store.Reset(); u8 copiedInDo = CopiedInDo(ref Store.cell);
+                Store.Reset(); u16 copiedInFor = CopiedInFor(ref Store.cell);
+                Store.Reset(); u8 shapeInDo = ShapeInDo(ref Store.shape);
+                Store.Reset(); u16 part = Store.outer.PartPassed();
+                Store.Reset(); u16 shape = ShapeOf(Store.shape, Store.Smash());
+                Store.Reset(); u16 heldShape = Store.holder.Read();
+                Store.Reset(); u16 afterCall = 0; switch (Store.shape) { case Dot d { afterCall = AfterCall(ref Store.shape, d.w); } case Box b { } }
+                Store.Reset(); u16 afterWrite = 0; switch (Store.shape) { case Dot d { afterWrite = AfterWrite(ref Store.shape, d.w); } case Box b { } }
+                Store.Reset(); u16 afterMethod = 0; switch (Store.holder.shape) { case Dot d { afterMethod = AfterMethod(ref Store.holder, d.w); } case Box b { } }
+                Store.Reset(); u16 readBack = Store.cell.ReadBack();
+                Store.Reset(); u16 readAtNext = Store.cell.ReadAtNext();
+                Store.Reset(); u16 beforeDefault = Store.cell.BeforeDefault();
+                """),
+            "less=1 written=999 calls=1 low=0 lowCalls=1 sum=535 returned=535 passed=535 element=535 elementWritten=999 selected=535 "
+            + "nestedLess=1 nestedWritten=999 nested=535 byRef=535 two=535 twoCalls=1 inside=535 around=535 byValue=535 overwritten=273 last=999 passes=1 passCalls=2 "
+            + "late=2265 lateRead=1266 lateWrite=277 lateNamed=281 lateWriteNamed=281 lateAssigned=2265 copied=535 copiedApart=535 copiedInDo=2 copiedInFor=1802 shapeInDo=2 part=568 shape=535 heldShape=535 afterCall=337 afterWrite=337 afterMethod=337 readBack=10 readAtNext=3 beforeDefault=535",
+            []),
+        // The same call to the right of an assignment: what a compound assignment reads of its target and the index of its
+        // element are read before it, and a receiver or an array is a place, whose method or helper sees what the call wrote. Each is written
+        // over the variable itself and through a receiver.
+        new(
+            TargetReadBeforeItsValue,
+            Fragment(
+                ReceiverOrderDeclarations,
+                "",
+                """
+                Store.Reset(); Store.cell.value += Store.Replace(); u16 added = Store.cell.value;
+                Store.Reset(); Store.cell.Add(); u16 addedThrough = Store.cell.value;
+                Store.Reset(); Store.words[Store.cell.slot] = Store.Move(); u16 stored = Store.words[1];
+                Store.Reset(); Store.cell.StoreWord(); u16 storedThrough = Store.words[1];
+                Store.Reset(); Store.words[Store.cell.slot] += Store.Move(); u16 both = Store.words[1]; u16 moved = Store.words[2];
+                Store.Reset(); Store.cell.Put(Store.Replace()); u16 put = Store.cell.value;
+                Store.Reset(); Store.cell.PutHere(); u16 putThrough = Store.cell.value;
+                Store.Reset(); u16 plusLeft = Store.cell.PlusLeft();
+                Store.Reset(); Store.cells[Store.cell.slot].Put(Store.Move()); u16 placed = Store.cells[1].value;
+                Store.Reset(); Store.cell.PutElement(); u16 placedThrough = Store.cells[1].value;
+                Store.Reset(); Store.cell.value += Store.Leave(); u16 left = Store.cell.value;
+                Store.Reset(); Store.cell.AddLeft(); u16 leftThrough = Store.cell.value;
+                Store.Reset(); Store.words[Store.cell.slot] = Store.MoveOn(); u16 on = Store.words[1]; u16 past = Store.words[3];
+                Store.Reset(); Store.cell.StoreLeft(); u16 onThrough = Store.words[1]; u16 pastThrough = Store.words[3];
+                Store.Reset(); u16 listed = SecondOf(Store.bytes, Store.Fill()); Store.Reset(); u16 listedThrough = Listed(Store.bytes);
+                Store.Reset(); Store.cell.AddAtNext(); u16 next = Store.words[2]; u8 nextSlot = Store.cell.slot;
+                """),
+            "added=535 addedThrough=535 stored=268 storedThrough=268 both=278 moved=20 put=1267 putThrough=1267 plusLeft=1998 placed=535 placedThrough=535 "
+            + "left=1266 leftThrough=1266 on=3 past=30 onThrough=3 pastThrough=30 listed=204 listedThrough=204 next=288 nextSlot=2",
+            []),
+        // #181: the call writes only the other Body, so the one passed, which the compiler could not copy, needs no copy;
+        // the same whether it writes the field itself, through a method or a ref, or reads a sibling through one.
+        new(
+            PartPassedBesideAWrite,
+            """
+            class Point { u8 x; }
+            class Body { Point at; u16 mass; void Grow(u16 to) { mass = to; } u16 Weight() => mass; }
+            class Pair
+            {
+                Body left; Body right;
+                u16 M() => Weigh(left, Store.Grow());
+                u16 ByMethod() => Weigh(left, Store.GrowByMethod());
+                u16 ByRef() => Weigh(left, Store.GrowByRef());
+                u16 BesideAUnion() => Weigh(left, Store.Calm());
+            }
+            struct Walk { u8 n; u16 w; }
+            struct Rest { u16 s; }
+            union Mode(Walk, Rest);
+            class Foe { u16 hp; Mode mode; u16 Step() { u16 to = 0; switch (mode) { case Walk k { to = k.w + Store.CalmOther(); } case Rest r { } } return to; } }
+            union Outfit(Point, Rest);
+            class Friend { u16 hp; Outfit outfit; }
+            static class Store
+            {
+                static Pair pair; static u8 calls; static Foe foe; static Friend friend;
+                static u16 Grow() { calls += 1; pair.right.mass = 999; return 268; }
+                static u16 GrowByMethod() { calls += 1; pair.right.Grow(998); return 268; }
+                static u16 GrowByRef() { calls += 1; Enlarge(ref pair.right); return pair.left.Weight(); }
+                static u16 Calm() { foe.mode = Rest { s: 5 }; return 268; }
+                static u16 CalmOther() { friend.outfit = Rest { s: 6 }; return 268; }
+            }
+            void Enlarge(ref Body body) { body.mass = 997; }
+            u16 Weigh(Body b, u16 v) => b.mass + v;
+            void Main()
+            {
+                Store.pair.left.mass = 267; Store.pair.right.mass = 1; Store.calls = 0;
+                u16 result = Store.pair.M();
+                u16 written = Store.pair.right.mass; u8 calls = Store.calls;
+                u16 byMethod = Store.pair.ByMethod(); u16 byMethodWritten = Store.pair.right.mass;
+                u16 besideAUnion = Store.pair.BesideAUnion(); Store.foe.mode = Walk { n: 1, w: 267 }; u16 step = Store.foe.Step();
+                u16 byRef = Store.pair.ByRef(); u16 byRefWritten = Store.pair.right.mass;
+                u8 done = 1; while (true) { }
+            }
+            """,
+            "result=535 written=999 calls=1 byMethod=535 byMethodWritten=998 besideAUnion=535 step=535 byRef=534 byRefWritten=997",
+            []),
+        // Compare both fields with their constant-index equivalents.
         new(
             "struct array fields take a runtime index times the stride",
             Fragment(
@@ -267,11 +820,9 @@ internal static class CodegenResultCases
             "actors[1].active=1 copy=1 actors[2].y=5 runtimeCopy=5 constantCopy=5 actors[0].y=0 actors[1].y=0 actors[2].active=0",
             [
                 Span(250, 85, 220),
-                new("the runtime index over a constant one, reading the second field from the first's address", 1, 100, 55, 95, RelativeTo: 3),
+                new("the runtime index over a constant one for two fields", 1, 100, 55, 95, RelativeTo: 3),
             ]),
-        // The update moves HL from the active test on the Z80 family (#1272), so it costs a few
-        // cycles over updating a constant element on each active pass, not a second index
-        // computation (about 45 cycles more on each).
+        // Include the index work on every active pass.
         new(
             "a hand-written actor pool loop works on fixed storage",
             Fragment(
@@ -331,6 +882,29 @@ internal static class CodegenResultCases
             "holder.points[0].x=7 holder.points[0].y=300 holder.points[1].x=9 holder.points[1].y=500 "
             + "holder.points[2].x=9 holder.points[2].y=500 holder.pt.x=7 holder.pt.y=300 counter.calls=1",
             [Span(1060, 300, 900)]),
+        new(
+            "an array store can change a fixed index without changing a sibling field",
+            Fragment(
+                """
+                struct Point { u8 x; u8 y; }
+                class Cursor { u8 current; u8 keys[2]; }
+                """,
+                """
+                Cursor c; c.current = 1; c.keys[0] = 0;
+                Point points[2];
+                points[0].x = 2; points[0].y = 3;
+                points[1].x = 4; points[1].y = 5;
+                u8 at = 0;
+                """,
+                """
+                u8 x = points[c.current].x;
+                u8 first = points[c.keys[0]].x;
+                c.keys[at] = 1;
+                u8 second = points[c.keys[0]].y;
+                u8 y = points[c.current].y;
+                """),
+            "x=4 first=2 second=5 y=5",
+            []),
         // An index that reads a field of the element being written, through a local's array field and through a
         // class method's implicit field, is stored once before the copy: storing x first would otherwise move the
         // y store to another element (#1318).
@@ -484,7 +1058,7 @@ internal static class CodegenResultCases
                 }
                 """),
             "results[0]=1 results[1]=3 results[2]=5",
-            [Span(1_090, 245, 900)]),
+            [Span(1090, 245, 900)]),
         new(
             "bitwise compound assignment masks its target directly",
             Fragment(
@@ -568,7 +1142,7 @@ internal static class CodegenResultCases
                 }
                 """),
             "values[0]=10 values[1]=20 values[2]=30 values[3]=30",
-            [Span(1_370, 290, 1_130)]),
+            [Span(1370, 290, 1130)]),
         new(
             "a switch case with several values shares one body",
             Fragment(
@@ -587,7 +1161,7 @@ internal static class CodegenResultCases
                 }
                 """),
             "values[0]=10 values[1]=10 values[2]=30",
-            [Span(1_030, 210, 860)]),
+            [Span(1030, 210, 860)]),
         // A switch computes its subject at one width (#3854): 16 bits when a case's constant fits no byte, so 200 + 101
         // is 301 for every case, and no case of 45, its low byte, matches it, whatever the order of the cases, the form
         // (a parameter's default included) or a range, whose end alone fits no byte; -100 + -100 is -200, not the 56 of
@@ -952,7 +1526,7 @@ internal static class CodegenResultCases
                 u8 viaCopy = hero.ViaCopy(hero.held, ref hero);
                 """),
             "sum=3 waited=4 after=2 drain=3 outer=3 forwarded=3 mix=1 spin=3 run=3 viaRef=3 viaCopy=3 counter.calls=6",
-            [Span(6_800, 1_600, 5_600)]),
+            [Span(6800, 1600, 5600)]),
         // The innermost declaration wins (#2213): inside the scope of a parameter or local named like a static class,
         // 'Anim.First', 'Anim.Table[i]' and 'Anim.Twice()' are the variable's, and outside it they are the class's. A
         // variable of the type of its own name, 'Big Big', still sees that enum's members.
@@ -1715,6 +2289,12 @@ internal static class CodegenResultCases
                 """),
             "sb=24 ub=1",
             [Span(1_380, 620, 1_320)]),
+        new(
+            "shift counts beyond a word saturate before conversion to the operand width",
+            Fragment("", "u16 n = 33; i16 s = -17; u8 b = 1;",
+                "u16 l = n << 65536; u16 r = n >> 65536; i16 a = s >> 65537; u8 small = b << 256;"),
+            "l=0 r=0 a=-1 small=0",
+            []),
         // A shift is arithmetic when its type is signed, and a shifted constant has the type it gives arithmetic, so a
         // negative one shifts its sign in by a runtime count as folded, into a word or a byte; a typed u16 and a
         // constant only a u8 holds shift logically, and an i16 200, which no i8 holds, shifts at word width into a byte.
@@ -1733,7 +2313,7 @@ internal static class CodegenResultCases
                 u8 wb = (u8)((i16)200 >> n);
                 """),
             "sf=-4 sh=-4 sb=-4 sl=-4 ub=50 uw=16380 wb=50",
-            [Span(1_360, 535, 1_210)]),
+            [Span(1360, 535, 1210)]),
         // A word in fixed storage shifted right by 8 into a byte is its high byte, signed or not, cast or not, a local's
         // or a field's (#3756); into a word it still shifts, with the sign of its type.
         new(
@@ -1924,7 +2504,58 @@ internal static class CodegenResultCases
                 u8 half = (u8)(ws[i] / 2);
                 """),
             "ws[2]=301 ns[2]=-211 ks[2]=301 wide=100 signed=156 near=1 onWord=2 onSigned=2 onEnum=2 other=1 same=0 pick=2 high=1 half=150",
-            [Span(4_700, 1_300, 3_900)]),
+            [Span(4700, 1300, 3900)]),
+        new(
+            ReusedArrayName,
+            """
+            struct Wide { u16 x; u8 y; }
+            struct Narrow { u16 x; }
+            void Main()
+            {
+                u8 i = 2;
+                u16 first = 0;
+                u16 adjacent = 0;
+                u16 last = 0;
+                {
+                    Wide slots[3];
+                    slots[2].x = 9;
+                    first = slots[i].x;
+                }
+                {
+                    Narrow slots[3];
+                    u16 guard = 42;
+                    slots[i].x = 1234;
+                    adjacent = guard;
+                    last = slots[2].x;
+                }
+                u8 done = 1;
+                while (true) { }
+            }
+            """,
+            "first=9 adjacent=42 last=1234", []),
+        new(
+            ShadowedArray,
+            """
+            struct Small { u8 x; u8 y; }
+            struct Big { u8 x; u8 y; u8 z; }
+            void Main()
+            {
+                u8 i = 1;
+                Small slots[3];
+                slots[1].x = 9;
+                u8 first = slots[i].x;
+                u8 inner = 0;
+                {
+                    Big slots[3];
+                    slots[1].x = 11;
+                    inner = slots[i].x;
+                }
+                u8 last = slots[i].x;
+                u8 done = 1;
+                while (true) { }
+            }
+            """,
+            "first=9 inner=11 last=9", []),
         new(
             "a struct array index costs about the same for a wide stride as for a narrow one",
             StrideSource(),
@@ -2730,6 +3361,99 @@ internal static class CodegenResultCases
         """,
         "p.x=3 p.y=500 q.x=5 q.y=3 b.n=13 b.at.x=0 b.at.y=0",
         "struct declarations with an initializer");
+
+    /// <summary>
+    /// Methods that read a field before a call, and the same with what must be held first stored by hand (#181): nothing
+    /// but the call's value when no storage it writes can be the receiver's, when it writes another field of it, itself or
+    /// through a method, when it only reads, or when the field is of the method's own local; and the field too, once, when
+    /// it can.
+    /// </summary>
+    public static (string Direct, string ByHand, string Values, string What) ReceiverReadPrograms { get; } = (
+        ReceiverReadProgram(call => $"u16 r = {call.Read} + {call.Call}; return r;"),
+        ReceiverReadProgram(call => (call.Held ? $"u16 held = {call.Read}; " : "") + $"u16 call = {call.Call}; u16 r = {(call.Held ? "held" : call.Read)} + call; return r;"),
+        "apart=535 ticks=1 held=535 still=535 local=535 sibling=535 slot=9 byMethod=535 slotByMethod=8 readBeside=275 element=535 elementSlot=7 "
+        + "nested=535 far=999 besideUnion=535 reshaped=999 anotherUnion=535 shared=535 written=999 sharedElement=535",
+        "fields read before a call");
+
+    private static string ReceiverReadProgram(Func<(string Read, string Call, bool Held), string> body) => $$"""
+        struct Dot { u8 r; u16 w; }
+        struct Box { u8 s; }
+        union Shape(Dot, Box);
+        class Cell
+        {
+            u16 value; u8 slot; Dot near; Dot far;
+            u16 Own() { value = 267; return 268; }
+            void Mark(u8 to) { slot = to; }
+            u8 Slot() { return slot; }
+            u16 Apart() { {{body(("value", "Store.Tick()", false))}} }
+            u16 Held() { {{body(("value", "Store.TickBeside()", false))}} }
+            u16 BesideAnotherUnion() { {{body(("value", "Store.Reshape()", false))}} }
+            u16 Pure() { {{body(("value", "Store.Peek()", false))}} }
+            u16 Local() { Cell mine; mine.value = 267; {{body(("mine.value", "Own()", false))}} }
+            u16 Sibling() { {{body(("value", "Store.Mark()", false))}} }
+            u16 ByMethod() { {{body(("value", "Store.MarkByMethod()", false))}} }
+            u16 ReadBeside() { {{body(("(value = 267)", "Store.SlotByMethod()", false))}} }
+            u16 Element() { {{body(("value", "Store.MarkElement()", false))}} }
+            u16 Nested() { {{body(("near.w", "Store.WriteFar()", false))}} }
+            u16 Shared() { {{body(("value", "Store.Replace()", true))}} }
+            u16 SharedElement() { {{body(("value", "Store.ReplaceElement()", true))}} }
+        }
+        class Morph
+        {
+            u16 value; Shape shape;
+            u16 BesideUnion() { {{body(("value", "Store.Reshape()", false))}} }
+        }
+        class Clock { u16 ticks; }
+        class Frame { Cell inner; Clock beside; }
+        static class Store
+        {
+            static Frame frame; static Cell cell; static Cell cells[2]; static Morph morph; static Clock clock; static u16 kept; static u8 at;
+            static u16 Tick() { clock.ticks += 1; return 268; }
+            static u16 TickBeside() { frame.beside.ticks = 6; return 268; }
+            static u16 Peek() { u16 seen = kept; if (cell.value == 0) { seen = 0; } return seen; }
+            static u16 Mark() { cell.slot = 9; return 268; }
+            static u16 MarkByMethod() { cell.Mark(8); return 268; }
+            static u16 SlotByMethod() { u16 seen = cell.Slot(); return seen; }
+            static u16 MarkElement() { cells[at].slot = 7; return 268; }
+            static u16 WriteFar() { cell.far.w = 999; return 268; }
+            static u16 Reshape() { morph.shape = Dot { r: 1, w: 999 }; return 268; }
+            static u16 Replace() { cell.value = 999; return 268; }
+            static u16 ReplaceElement() { cells[at].value = 999; return 268; }
+        }
+        void Main()
+        {
+            Store.cell.value = 267;
+            Store.clock.ticks = 0;
+            Store.kept = 268;
+            Store.at = 1;
+            Store.cells[1].value = 267;
+            Store.cell.near.w = 267;
+            Store.morph.value = 267;
+            Store.frame.inner.value = 267;
+            u16 apart = Store.cell.Apart();
+            u16 ticks = Store.clock.ticks;
+            u16 held = Store.frame.inner.Held();
+            u16 still = Store.cell.Pure();
+            u16 local = Store.cell.Local();
+            u16 sibling = Store.cell.Sibling();
+            u8 slot = Store.cell.slot;
+            u16 byMethod = Store.cell.ByMethod();
+            u8 slotByMethod = Store.cell.slot;
+            u16 readBeside = Store.cell.ReadBeside();
+            u16 element = Store.cells[Store.at].Element();
+            u8 elementSlot = Store.cells[1].slot;
+            u16 nested = Store.cell.Nested();
+            u16 far = Store.cell.far.w;
+            u16 besideUnion = Store.morph.BesideUnion();
+            u16 reshaped = Store.morph.shape switch { Dot d => d.w, Box b => 0 };
+            u16 anotherUnion = Store.cell.BesideAnotherUnion();
+            u16 shared = Store.cell.Shared();
+            u16 written = Store.cell.value;
+            u16 sharedElement = Store.cells[Store.at].SharedElement();
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
 
     /// <summary>
     /// Checks that a program and the same program written by hand both leave <paramref name="values"/> and take the

@@ -9,98 +9,43 @@ using RetroSharp.Sdk.CompilerModel;
 /// <summary>The stride and field offsets of an array of structs, which indexing it at run time reads.</summary>
 public sealed record StructArrayLayout(int Stride, IReadOnlyDictionary<string, int> FieldOffsets);
 
-/// <summary>
-/// What a backend lends <see cref="LocalDeclarations"/>, <see cref="TransientCaptures"/> and <see cref="LocalStorageAccess"/>: its variable
-/// table, its allocator, the code that zeroes or stores a slot, the push and pop of a transient capture,
-/// the evaluation of a value to A and whether an index is read in place. Addresses are plain integers
-/// here; each backend narrows them to its own address width, and fails the declaration when one does
-/// not fit it.
-/// </summary>
-public interface ILocalDeclarationPort
+// Type and layout queries available before there is any allocation.
+internal interface ILocalLayout
 {
-    string TargetName { get; }
-
     IReadOnlyDictionary<string, StructSyntax> Structs { get; }
-
-    ProgramFunctions Functions { get; }
-
-    CompilerStorageRecorder StorageRecorder { get; }
-
     IReadOnlyDictionary<string, EnumSyntax> Enums { get; }
-
-    /// <summary>Declares a variable for what <paramref name="origin"/> says using <paramref name="placement"/> and returns its address.</summary>
-    int DeclareVariable(string name, string type, StorageOrigin origin, StoragePlacement placement);
-
-    /// <summary>
-    /// Binds a field or element of a reserved contiguous block to the address its offset gives, and returns the
-    /// address it takes, which a backend that planned its storage beforehand may have placed already.
-    /// </summary>
-    int BindExplicitVariable(string name, string type, int expectedAddress, StorageOrigin origin);
-
-    /// <summary>Reserves contiguous storage for a whole array or explicit layout using <paramref name="placement"/> and returns its first address.</summary>
-    int ReserveStorage(int size, UserStorageRequest request, StoragePlacement placement);
-
-    int VariableAddress(string name);
-
-    /// <summary>The address and type of the variable a scoped name declares; false when none does.</summary>
-    bool TryGetVariable(string scopedName, out int address, out string type);
-
-    void EmitZeroToStorage(int address, string type);
-
-    /// <summary>Zeroes each address, given distinct and in ascending order.</summary>
-    void EmitZeroBytes(IReadOnlyList<int> addresses);
-
-    void EmitExpressionToStorage(ExpressionSyntax expression, int address, string type);
-
-    /// <summary>Whether an element index capture may read <paramref name="index"/> where it lives instead of a copy.</summary>
-    bool ReadsIndexInPlace(ExpressionSyntax index);
-
-    /// <summary>Pushes the byte value of a <see cref="TransientCaptures"/> capture on the CPU stack.</summary>
-    void EmitTransientPush(ExpressionSyntax value);
-
-    /// <summary>Pops one <see cref="TransientCaptures"/> capture off the CPU stack.</summary>
-    void EmitTransientPop();
-
-    /// <summary>Evaluates the byte value of <paramref name="value"/> to A.</summary>
-    void EmitExpressionToA(ExpressionSyntax value);
-
-    /// <summary>Keeps the value A holds in a register that <see cref="EmitTransientPop"/> leaves alone.</summary>
-    void EmitSaveA();
-
-    /// <summary>Restores A from the register <see cref="EmitSaveA"/> keeps it in.</summary>
-    void EmitRestoreA();
+    void RequireByteBackedCast(CastSyntax cast);
+    int ArrayLength(ExpressionSyntax length, string name);
+    StructElementLayout ElementLayout(StructSyntax structure);
+    Exception UnstorableType(string kind, DeclarationSyntax declaration);
+    Exception InvalidStructElement(DeclarationSyntax declaration, int index, ExpressionSyntax element);
 }
 
 /// <summary>
 /// The one rule that declares a local of every backend: a scalar, an array, a struct or an array of
 /// structs, nested to any depth and with an explicit layout or not. It names each field and element,
-/// takes its storage, zeroes it and runs its initializer, through the backend's
-/// <see cref="ILocalDeclarationPort"/>, under the names its <see cref="LocalScopes"/> give it. It
+/// takes its storage and clears aggregates, through the backend's
+/// <see cref="LocalBindings"/>, under the names its <see cref="LocalScopes"/> give it. It
 /// keeps where each field and element lives, for the SDK operations that name them.
 /// </summary>
-public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes scopes)
+public sealed class LocalDeclarations : ILocalLayout
 {
+    private readonly LocalBindings port;
+    private readonly LocalScopes scopes;
+
+    internal LocalDeclarations(LocalBindings port)
+    {
+        this.port = port;
+        scopes = port.Scopes;
+    }
+
+    public IReadOnlyDictionary<string, EnumSyntax> Enums => port.Enums;
     private readonly Dictionary<string, StructArrayLayout> structArrays = [];
     private readonly Dictionary<SdkStorageLocation, (int Address, string Type)> sdkStorage = [];
 
     public IReadOnlyDictionary<string, StructArrayLayout> StructArrays => structArrays;
 
-    internal ProgramFunctions Functions => port.Functions;
-
-    /// <summary>
-    /// The address and type of the storage each element of an array takes, or each field of one, by the array's
-    /// scoped name; none for a name that declares no array. Read from what the declarations recorded, never from names.
-    /// </summary>
-    public IEnumerable<(int Address, string Type)> ArrayElementStorage(string scopedArrayName) =>
-        sdkStorage.Where(storage => ElementOf(storage.Key)?.BaseName == scopedArrayName).Select(storage => storage.Value);
-
-    // The element a recorded location is, or holds as a field at any depth.
-    private static SdkStorageLocation.IndexedElement? ElementOf(SdkStorageLocation location) => location switch
-    {
-        SdkStorageLocation.IndexedElement element => element,
-        SdkStorageLocation.Field field => ElementOf(field.Target),
-        _ => null,
-    };
+    public IReadOnlyDictionary<string, StructSyntax> Structs => port.Structs;
 
     public static string IndexedElementName(string baseIdentifier, int index) => $"{baseIdentifier}[{index}]";
 
@@ -239,26 +184,8 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
         _ => throw new InternalCompilerError($"Unsupported SDK storage location '{location.GetType().Name}'."),
     };
 
-    /// <summary>
-    /// Declares the index capture of a method call on a runtime-indexed element (#1272). Inside a
-    /// scope, a capture of an index that the rest of <paramref name="scope"/> cannot write, that no
-    /// helper body can name and that the backend reads in place takes that index's name instead of
-    /// storage of its own.
-    /// </summary>
-    public void EmitElementIndexCapture(DeclarationSyntax capture, IReadOnlyList<StatementSyntax> scope)
-    {
-        if (scopes.IsInsideScope
-            && LanguageFrontend.InPlaceElementIndex(capture, scope, port.Functions) is { } path
-            && port.ReadsIndexInPlace(capture.Initialization.Value))
-        {
-            scopes.MapScopedVariableName(capture.Name, scopes.ScopedVariableName(path));
-            return;
-        }
-
-        Emit(capture);
-    }
-
-    public void Emit(DeclarationSyntax declaration)
+    // Typed functions carry their initializer stores as instructions of their own.
+    internal void ReserveAggregate(DeclarationSyntax declaration)
     {
         if (declaration.CompilerStorage?.Variable is { } authored)
         {
@@ -270,12 +197,6 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
         if (declaration.ArrayLength.HasValue)
         {
             EmitArrayDeclaration(declaration, origin, isLibraryState);
-            return;
-        }
-
-        if (LocalStorageTypes.IsByteBackedLocalType(declaration.Type, port.Enums))
-        {
-            EmitByteBackedDeclaration(declaration, origin, isLibraryState);
             return;
         }
 
@@ -323,7 +244,7 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
     // name, so the message lands on it and not on the type's first mention elsewhere. A local that holds a variable of
     // the author's, as a static field, is named as that variable. Any other type the program declares, since the bind
     // reports a type that names nothing in scope (#2882).
-    private Exception UnstorableType(string kind, DeclarationSyntax declaration)
+    public Exception UnstorableType(string kind, DeclarationSyntax declaration)
     {
         if (!LanguageFrontend.IsBuiltInType(declaration.Type))
         {
@@ -334,6 +255,10 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
         return Diagnostics.Error(declaration.Span, DiagnosticCodes.TargetConstructUnsupported, $"{port.TargetName} target cannot store {authored?.Kind ?? kind} '{declaration.Type} {authored?.Name ?? declaration.Name}': '{declaration.Type}' " +
             "is not u8, i8, u16, i16, bool or a struct, class, union or enum the program declares; use one of those, such as u8 or i16.");
     }
+
+    public Exception InvalidStructElement(DeclarationSyntax declaration, int index, ExpressionSyntax element) =>
+        Diagnostics.Error(element.Span, DiagnosticCodes.InvalidLocalInitializer,
+            $"Element {index} of the struct array '{scopes.Spell(declaration.Name)}' must be a struct initializer; write '{declaration.Type} {{ ... }}'.");
 
     private void EmitArrayDeclaration(DeclarationSyntax declaration, StorageOrigin origin, bool isLibraryState)
     {
@@ -350,51 +275,40 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
 
         var declarationName = DeclareAggregateName(declaration);
         var length = ArrayLength(declaration.ArrayLength.Value, declaration.Name);
-        var elementAddresses = EmitScalarArrayElements(declaration.Name, declarationName, declaration.Type, length, origin, isLibraryState);
+        EmitScalarArrayElements(declaration.Name, declarationName, declaration.Type, length, origin, isLibraryState);
         RecordAggregateStorage(declaration, declarationName);
-        if (declaration.Initialization.HasValue)
-        {
-            EmitArrayInitializer(declaration, declaration.Initialization.Value, elementAddresses);
-        }
     }
 
     private void EmitStructArrayDeclaration(DeclarationSyntax declaration, StructSyntax structSyntax, StorageOrigin origin, bool isLibraryState)
     {
         var declarationName = DeclareAggregateName(declaration);
         var length = ArrayLength(declaration.ArrayLength.Value, declaration.Name);
-        var fieldNames = EmitStructArrayElements(declaration.Name, declarationName, structSyntax, length, origin, isLibraryState);
+        EmitStructArrayElements(declaration.Name, declarationName, structSyntax, length, origin, isLibraryState);
         RecordAggregateStorage(declaration, declarationName);
-        if (declaration.Initialization.HasValue)
-        {
-            EmitStructArrayInitializer(declaration, declaration.Initialization.Value, fieldNames);
-        }
     }
 
     // An array of scalars, a local or a field, by its source and scoped names: reserves the whole contiguous
     // span once in one region so elements stay contiguous even when free-list holes exist (#1485), then binds
     // and zeroes each element.
-    private List<int> EmitScalarArrayElements(string sourceName, string scopedName, string type, int length, StorageOrigin origin, bool isLibraryState)
+    private void EmitScalarArrayElements(string sourceName, string scopedName, string type, int length, StorageOrigin origin, bool isLibraryState)
     {
         scopes.MapScopedVariableName(sourceName, scopedName);
         var placement = PlacementOf(origin, isArray: true, isLibraryState);
         var elementSize = LocalStorageTypes.StorageSize(type);
         var baseAddress = port.ReserveStorage(length * elementSize, UserStorageRequest.Array(scopedName, length, elementSize, origin), placement);
-        var addresses = new List<int>(length);
         for (var index = 0; index < length; index++)
         {
             scopes.MapScopedVariableName(IndexedElementName(sourceName, index), IndexedElementName(scopedName, index));
             var address = port.BindExplicitVariable(IndexedElementName(scopedName, index), type, baseAddress + (index * elementSize), origin.OfElement(index));
             RecordSdkStorage(new SdkStorageLocation.IndexedElement(scopedName, index), address, type);
-            addresses.Add(address);
             port.EmitZeroToStorage(address, type);
         }
 
-        return addresses;
     }
 
     // An array of structs, a local or a field, by its source and scoped names: reserves the whole contiguous
     // span once in one region so every element sits at base + index * stride, then binds and zeroes each field.
-    private IReadOnlyList<string> EmitStructArrayElements(
+    private void EmitStructArrayElements(
         string sourceName,
         string scopedName,
         StructSyntax elementStruct,
@@ -431,7 +345,7 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
             }
 
             EmitZeroBytes(physicalBytes);
-            return elementStruct.Fields.Select(field => field.Name).ToList();
+            return;
         }
 
         for (var index = 0; index < length; index++)
@@ -453,56 +367,18 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
             }
         }
 
-        return layout.Fields.Select(field => field.Path).ToList();
     }
 
-    private void EmitStructArrayInitializer(
-        DeclarationSyntax declaration,
-        ExpressionSyntax initialization,
-        IReadOnlyList<string> fieldNames)
+    internal int ReserveScalar(DeclarationSyntax declaration)
     {
-        if (initialization is not ArrayInitializerSyntax arrayInitializer)
+        if (declaration.CompilerStorage?.Variable is { } authored)
         {
-            throw new InternalCompilerError($"The struct array '{declaration.Name}' is initialized with one value, which the bind rules out (ValuePositions).");
+            scopes.NameAuthored(declaration.Name, authored.Name);
         }
-
-        // The language frontend has checked the initializer's length and fields.
-        for (var index = 0; index < arrayInitializer.Elements.Count; index++)
-        {
-            if (arrayInitializer.Elements[index] is not StructInitializerSyntax structInitializer)
-            {
-                throw Diagnostics.Error(arrayInitializer.Elements[index].Span, DiagnosticCodes.InvalidLocalInitializer, $"Element {index} of the struct array '{scopes.Spell(declaration.Name)}' must be a struct initializer; write '{declaration.Type} {{ ... }}'.");
-            }
-
-            var initializedFields = structInitializer.Fields.ToDictionary(field => field.Name, field => field.Expression, StringComparer.Ordinal);
-            foreach (var fieldName in fieldNames)
-            {
-                if (!initializedFields.TryGetValue(fieldName, out var expression))
-                {
-                    continue;
-                }
-
-                var storageName = IndexedMemberName(declaration.Name, index, fieldName);
-                port.EmitExpressionToStorage(expression, port.VariableAddress(storageName), scopes.VariableStorageType(storageName));
-            }
-        }
+        return ReserveScalar(declaration, Origin(declaration), declaration.Span.Document is { IsLibrary: true });
     }
 
-    private void EmitArrayInitializer(DeclarationSyntax declaration, ExpressionSyntax initialization, IReadOnlyList<int> elementAddresses)
-    {
-        if (initialization is not ArrayInitializerSyntax arrayInitializer)
-        {
-            throw new InternalCompilerError($"The array '{declaration.Name}' is initialized with one value, which the bind rules out (ValuePositions).");
-        }
-
-        // The language frontend has checked the initializer's length.
-        for (var index = 0; index < arrayInitializer.Elements.Count; index++)
-        {
-            port.EmitExpressionToStorage(arrayInitializer.Elements[index], elementAddresses[index], declaration.Type);
-        }
-    }
-
-    private void EmitByteBackedDeclaration(DeclarationSyntax declaration, StorageOrigin origin, bool isLibraryState)
+    private int ReserveScalar(DeclarationSyntax declaration, StorageOrigin origin, bool isLibraryState)
     {
         var scopedName = scopes.DeclareScopedVariableName(declaration.Name);
         var address = port.DeclareVariable(scopedName, declaration.Type, origin, PlacementOf(origin, isArray: false, isLibraryState));
@@ -512,20 +388,7 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
         }
 
         scopes.TrackImmutable(declaration);
-
-        if (declaration.Initialization.HasValue)
-        {
-            port.EmitExpressionToStorage(declaration.Initialization.Value, address, declaration.Type);
-            return;
-        }
-
-        // A local every read of which follows its assignment needs no value of its own.
-        if (declaration.CompilerStorage is { AssignedBeforeRead: true })
-        {
-            return;
-        }
-
-        port.EmitZeroToStorage(address, declaration.Type);
+        return address;
     }
 
     private void EmitStructDeclaration(DeclarationSyntax declaration, StructSyntax structSyntax, StorageOrigin origin, bool isLibraryState)
@@ -587,7 +450,7 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
                 .FirstOrDefault(address => address.HasValue);
         }
 
-        return port.TryGetVariable(scopedName, out var address, out _)
+        return port.Variables.TryGetValue(scopedName, out var address)
             ? address
             : throw new InternalCompilerError($"Variable '{scopedName}' has no storage.");
     }
@@ -711,12 +574,12 @@ public sealed class LocalDeclarations(ILocalDeclarationPort port, LocalScopes sc
     }
 
     // The array is named as its author spells it, a local named apart (DeclarationKind.Local) included.
-    private int ArrayLength(ExpressionSyntax length, string name) =>
+    public int ArrayLength(ExpressionSyntax length, string name) =>
         SdkCallReader.ConstRange(length, 1, 255, $"{scopes.Spell(name)} array length");
 
     // One layout for every back end (StructElementLayout): an aggregate field of the element is flattened
     // into its scalar fields, by dotted path, at the offsets they follow on from.
-    private StructElementLayout ElementLayout(StructSyntax structSyntax)
+    public StructElementLayout ElementLayout(StructSyntax structSyntax)
     {
         var layout = StructElementLayout.Of(structSyntax, port.Structs, LocalStorageTypes.StorageSize);
         foreach (var field in layout.Fields)

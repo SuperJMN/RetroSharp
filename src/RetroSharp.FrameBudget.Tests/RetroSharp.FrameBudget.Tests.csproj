@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
+    <PackageReference Include="Zafiro.Nes.Debug.Emulator" />
     <PackageReference Include="xunit.runner.visualstudio">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
@@ -29,6 +30,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\RetroSharp.TestSupport\TestPng.cs" Link="TestPng.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\AprNesMachine.cs" Link="AprNesMachine.cs" />
     <Compile Include="..\RetroSharp.TestSupport\LongRunningTestFramework.cs" Link="LongRunningTestFramework.cs" />
     <Compile Include="..\RetroSharp.TestSupport\GameBoySafetyLoopRom.cs" Link="GameBoySafetyLoopRom.cs" />
     <Compile Include="..\RetroSharp.TestSupport\MasterSystemSafetyLoopRom.cs" Link="MasterSystemSafetyLoopRom.cs" />

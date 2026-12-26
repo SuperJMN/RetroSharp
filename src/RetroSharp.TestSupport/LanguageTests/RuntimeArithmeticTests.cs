@@ -25,6 +25,22 @@ public abstract class RuntimeArithmeticTests
 
     public static TheoryData<string, string, int> Cases => RuntimeArithmeticCases.All;
 
+    [Fact]
+    public void A_captured_word_keeps_its_sign_for_each_use_in_an_inline_expression()
+    {
+        var run = Target.RunToDone("""
+            inline i16 Split(i16 n) => n / 2 + n % 2;
+            void Main()
+            {
+                i16 x = -17;
+                i16 result = Split(x - 2);
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+        run.AssertValues("result=-10");
+    }
+
     [Theory]
     [MemberData(nameof(Cases))]
     public void Runtime_arithmetic_computes_the_language_result(string type, string expression, int expected)
