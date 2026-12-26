@@ -1194,7 +1194,7 @@ public sealed class GameBoyNarrowSceneTests
         Assert.Equal(origin, world?.OriginTileX ?? 0);
         var shownScene = plan is null ? SceneTiles(program) : null;
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
-        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name.Split('.')[^1], variable => variable.Address, StringComparer.Ordinal);
+        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
         var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true, LyReadsZeroWhileLcdOff = true };
         cpu.SetIoRegister(0xFF40, 0x91);
         int Signed(string name) => (short)(cpu.Wram(variables[name]) | cpu.Wram((ushort)(variables[name] + 1)) << 8);
@@ -1578,8 +1578,8 @@ public sealed class GameBoyNarrowSceneTests
             "second = Camera.AabbHitTop(-8 - Camera.X(), 32, 8, 16, 1); done = 1;");
         var (_, cpu, variables, _) = Run(source, Rooms());
         cpu.RunFrames(60);
-        Assert.Equal(1, cpu.Wram(variables["done"]));
-        Assert.Equal((top, top), (Signed(cpu, variables, "first"), Signed(cpu, variables, "second")));
+        Assert.Equal(1, cpu.Wram(variables["game.done"]));
+        Assert.Equal((top, top), (Signed(cpu, variables, "game.first"), Signed(cpu, variables, "game.second")));
     }
 
     // A game whose camera follows a target over the cropped tower 7 cells high ("low.tmj", Rooms), narrower and shorter
@@ -1618,7 +1618,7 @@ public sealed class GameBoyNarrowSceneTests
         var (lowId, scene) = SceneOf(source, directory, "Low");
         var (build, cpu, variables, _) = Run(source, directory);
         var pictures = 0;
-        for (var frame = 0; cpu.Wram(variables["done"]) == 0; frame++)
+        for (var frame = 0; cpu.Wram(variables["game.done"]) == 0; frame++)
         {
             Assert.True(frame < 600, "the game did not end its script in 600 frames.");
             cpu.RunPhysicalFrame();
@@ -1635,7 +1635,7 @@ public sealed class GameBoyNarrowSceneTests
         Assert.True(pictures >= 60, $"the screen showed the scene in {pictures} frames.");
         Assert.Equal(
             (-16, -16, -16, -16),
-            (Signed(cpu, variables, "startX"), Signed(cpu, variables, "startY"), Signed(cpu, variables, "walkedX"), Signed(cpu, variables, "walkedY")));
+            (Signed(cpu, variables, "game.startX"), Signed(cpu, variables, "game.startY"), Signed(cpu, variables, "game.walkedX"), Signed(cpu, variables, "game.walkedY")));
         Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
     }
 
@@ -1820,11 +1820,11 @@ public sealed class GameBoyNarrowSceneTests
         var tower = plan.Maps.Single(world => world.Name == "Tower");
         Assert.Equal(0, tower.OriginTileX);
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
-        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name.Split('.')[^1], variable => variable.Address, StringComparer.Ordinal);
+        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
         var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true, LyReadsZeroWhileLcdOff = true };
         cpu.SetIoRegister(0xFF40, 0x91);
         int Signed(string name) => (short)(cpu.Wram(variables[name]) | cpu.Wram((ushort)(variables[name] + 1)) << 8);
-        for (var frame = 0; cpu.Wram(variables["done"]) == 0; frame++)
+        for (var frame = 0; cpu.Wram(variables["game.done"]) == 0; frame++)
         {
             Assert.True(frame < 600, "the game did not end its script in 600 frames.");
             cpu.RunPhysicalFrame();
@@ -1836,7 +1836,7 @@ public sealed class GameBoyNarrowSceneTests
             }
         }
 
-        Assert.Equal((-16, -16), (Signed("startX"), Signed("walkedX")));
+        Assert.Equal((-16, -16), (Signed("game.startX"), Signed("game.walkedX")));
         Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
     }
 
@@ -2104,7 +2104,7 @@ public sealed class GameBoyNarrowSceneTests
             GameBoyBankCrossing.AssertDataBankedApartFromProgram(build, "read-only:map_data");
         }
 
-        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name.Split('.')[^1], variable => variable.Address, StringComparer.Ordinal);
+        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
         var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true, LyReadsZeroWhileLcdOff = true };
         cpu.SetIoRegister(0xFF40, 0x91);
         return (build, cpu, variables, SceneTiles(program));

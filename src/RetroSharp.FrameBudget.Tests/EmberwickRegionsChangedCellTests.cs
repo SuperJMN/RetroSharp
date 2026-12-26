@@ -22,6 +22,25 @@ public sealed class EmberwickRegionsChangedCellTests
     private const string ProjectFile = "benchmarks/emberwick-regions/emberwick-regions.retrosharp.json";
     private const int Cell = 16;
 
+    // Cutting the bushes and walking right (steps 348–421) happens during the usual warm-up.
+    // Keep the original buttons and measure the entire route after startup.
+    [Theory]
+    [InlineData("gb", 52)]
+    [InlineData("nes", 54)]
+    [InlineData("sms", 52)]
+    [InlineData("gg", 53)]
+    public void Walking_through_cut_bushes_keeps_the_step_budget(string target, int minimum)
+    {
+        var route = InputScript.Load(TestRepository.File($"{ProjectDirectory}/script.json"));
+        var script = route with { WarmupSteps = 4, MeasuredSteps = route.WarmupSteps + route.MeasuredSteps - 4 };
+
+        var report = FrameBudgetBuilds.Project(ProjectFile, target).Measure(script);
+
+        Assert.Equal(script.MeasuredSteps, report.Steps.Count);
+        Assert.True(report.Summary.FewestStepsIn60Frames >= minimum,
+            $"{target} took {report.Summary.FewestStepsIn60Frames} steps in 60 frames, expected at least {minimum}.");
+    }
+
     [Theory]
     [InlineData("gb")]
     [InlineData("nes")]

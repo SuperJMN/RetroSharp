@@ -105,15 +105,20 @@ supplies the count, packed cell coordinates and flags, and reads horizontal
 runs of the original map. A run uses a word column even on targets that limit
 public world boxes to 256 columns. Camera queries can reach wider maps.
 
-A successful write or scene restoration refreshes four pixel bounds.
+Insertion and scene restoration refresh four pixel bounds.
+Replacing an existing entry leaves its coordinates and the bounds unchanged.
 An empty list or a box outside those bounds uses the original query.
 Otherwise the SDK locates the first candidate row by binary search.
 It clips bounded boxes and splits a repeating camera span at the active
 scene's horizontal seam. An explicit camera width can set a shorter
 period than the map width. In each piece it tests replacement flags and
 only reads the gaps from the original map. The highest hit across both
-pieces wins. The tile walk uses the same row logic to identify rows that
-may hold a kind before testing individual tiles in order.
+pieces wins. The tile walk scans unchanged rectangles between edits and
+adds the rows of replacements that carry a kind. It remembers two strips of
+up to eight rows so alternating walks can reuse their candidate rows while
+they stay within the scanned columns. A successful write or scene restoration
+invalidates both strips. The walk checks each candidate tile in order, so a
+collected tile returns its current kind.
 
 `Scene.TileKindAt`, `Scene.TouchTiles`, and Game Boy `Scene.TileFlagsAt` read
 changed cells through the same table, and a changed collectible cell ceases to

@@ -2492,19 +2492,23 @@ public sealed partial class EmberwickAISampleTests
         Assert.Contains(pollAfterBush.Events, ev => ev.Name == "BushCut");
 
         // Through the gap, the hero opens the wand's chest, at column 34 of row 5 (#4280): the host's world view of the
-        // overworld shows the two bushes the swing cut as grass and the chest open, and every other cell as Tiled drew it.
+        // overworld shows every bush cut by the swing as grass, the chest open and every other cell as Tiled drew it.
+        // Whether the blade reaches the next column depends on how many updates ran in the 16 settle frames.
         session.WalkTo(480, 96, keepUnhurt: true);
         session.WalkTo(480, 80, keepUnhurt: true);
         session.WalkTo(528, 80, keepUnhurt: true);
         session.Hold("right", 4, keepUnhurt: true);
-        Assert.Contains((await runtime.PollAndRecordAsync()).Events, ev => ev.Name == "ChestOpened");
+        var pollAfterChest = await runtime.PollAndRecordAsync();
+        Assert.Contains(pollAfterChest.Events, ev => ev.Name == "ChestOpened");
+        var cuts = pollAfterBush.Events.Concat(pollAfterChest.Events).Count(ev => ev.Name == "BushCut");
+        Assert.InRange(cuts, 1, 2);
         var designedWorld = runtime.GetWorldSummary().Scenes.Single(scene => scene.Name == "World");
         var live = await runtime.ReadWorldAsync();
         var liveWorld = live.Scenes.Single(scene => scene.Name == "World");
         Assert.Equal(
-            [(30, 6, "grass"), (31, 6, "grass"), (34, 5, "chest-open")],
+            Enumerable.Range(30, cuts).Select(x => (x, 6, "grass")).Append((34, 5, "chest-open")),
             liveWorld.Changes.Select(change => (change.Column, change.Row, change.Tile)).Order());
-        Assert.Equal(designedWorld.Terrain["bush"] - 2, liveWorld.Terrain["bush"]);
+        Assert.Equal(designedWorld.Terrain["bush"] - cuts, liveWorld.Terrain["bush"]);
         Assert.Equal(designedWorld.Terrain.Where(entry => entry.Key != "bush"), liveWorld.Terrain.Where(entry => entry.Key != "bush"));
         Assert.All(live.Scenes.Where(scene => scene.Name != "World"), scene => Assert.Empty(scene.Changes));
         session.Press("a", settle: 8); // closes the chest's "WAND!" box

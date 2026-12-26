@@ -1507,7 +1507,7 @@ public sealed class NesNarrowSceneTests
                 directory.FullName,
                 sdkLibraryImports: [Portable2DTestLibrary.Import]);
             Assert.True(build.Report.CodeSymbols.ContainsKey(Portable2DNesHeldPlaceEmitter.PlaceHeldCameraLabel), "Expected held-place subroutine.");
-            var vars = build.Report.UserVariables.ToDictionary(v => v.Name.Split('.')[^1], v => v.Address, StringComparer.Ordinal);
+            var vars = build.Report.UserVariables.ToDictionary(v => v.Name, v => v.Address, StringComparer.Ordinal);
             var cpu = new NesTestCpu(build.Rom);
             var frame = 0;
             short Word(string name) => (short)(cpu.Ram(vars[name]) | (cpu.Ram((ushort)(vars[name] + 1)) << 8));
@@ -1518,14 +1518,14 @@ public sealed class NesNarrowSceneTests
             }
 
             // Boot activates Repeating with target.x = 1400 -> camera jumps to X = 1400 - 120 = 1280 (linear col 160 = 2 * W wraps to 0!).
-            for (var i = 0; i < 300 && cpu.Ram(vars["done"]) == 0; i++)
+            for (var i = 0; i < 300 && cpu.Ram(vars["game.done"]) == 0; i++)
             {
                 cpu.RunFrames(++frame);
             }
 
             for (var i = 0; i < 12; i++) cpu.RunFrames(++frame);
-            Assert.Equal(1280, Word("shownX"));
-            Assert.Equal(1, cpu.Ram(vars["seamHit"]));
+            Assert.Equal(1280, Word("game.shownX"));
+            Assert.Equal(1, cpu.Ram(vars["game.seamHit"]));
             for (var col = 160; col < 192; col++)
             {
                 Assert.Null(NesNameTableRing.Difference(cpu, repeatingWorld, col));
@@ -1536,26 +1536,26 @@ public sealed class NesNarrowSceneTests
             var chestTile = repeatingWorld.SetTilePictures.Single().Value[0];
             var beforeTile = cpu.PpuVram(NesNameTableRing.NameTableAddress(160, 4));
             Assert.NotEqual(chestTile, beforeTile);
-            cpu.SetRam(vars["action"], 5);
-            for (var i = 0; i < 20 && cpu.Ram(vars["action"]) != 6; i++) cpu.RunFrames(++frame);
+            cpu.SetRam(vars["game.action"], 5);
+            for (var i = 0; i < 20 && cpu.Ram(vars["game.action"]) != 6; i++) cpu.RunFrames(++frame);
             for (var i = 0; i < 12; i++) cpu.RunFrames(++frame);
-            Assert.Equal(6, cpu.Ram(vars["action"]));
+            Assert.Equal(6, cpu.Ram(vars["game.action"]));
             Assert.Equal(chestTile, cpu.PpuVram(NesNameTableRing.NameTableAddress(160, 4)));
 
             // Activate Bounded, then reactivate Repeating with negative target.x = -520 -> camera jumps to X = -640 (col -80 -> 0, solid wall!).
-            SetWord("nextTargetX", 32);
-            cpu.SetRam(vars["action"], 1);
-            for (var i = 0; i < 300 && cpu.Ram(vars["action"]) != 2; i++) cpu.RunFrames(++frame);
+            SetWord("game.nextTargetX", 32);
+            cpu.SetRam(vars["game.action"], 1);
+            for (var i = 0; i < 300 && cpu.Ram(vars["game.action"]) != 2; i++) cpu.RunFrames(++frame);
             for (var i = 0; i < 20; i++) cpu.RunFrames(++frame);
 
-            SetWord("nextTargetX", -520);
-            cpu.SetRam(vars["action"], 3);
-            for (var i = 0; i < 300 && cpu.Ram(vars["action"]) != 4; i++) cpu.RunFrames(++frame);
-            for (var i = 0; i < 200 && Word("shownX") != -640; i++) cpu.RunFrames(++frame);
+            SetWord("game.nextTargetX", -520);
+            cpu.SetRam(vars["game.action"], 3);
+            for (var i = 0; i < 300 && cpu.Ram(vars["game.action"]) != 4; i++) cpu.RunFrames(++frame);
+            for (var i = 0; i < 200 && Word("game.shownX") != -640; i++) cpu.RunFrames(++frame);
             for (var i = 0; i < 12; i++) cpu.RunFrames(++frame);
 
-            Assert.Equal(-640, Word("shownX"));
-            Assert.Equal(1, cpu.Ram(vars["seamHit"]));
+            Assert.Equal(-640, Word("game.shownX"));
+            Assert.Equal(1, cpu.Ram(vars["game.seamHit"]));
             for (var col = -80; col < -48; col++)
             {
                 Assert.Null(NesNameTableRing.Difference(cpu, repeatingWorld, col));
