@@ -33,6 +33,8 @@ internal sealed record CodegenCase
 
     public string Source { get; }
 
+    public string? DisplayOffSource { get; init; }
+
     public string Expected { get; }
 
     public IReadOnlyList<CodegenSpanBudget> Budgets { get; }
@@ -134,6 +136,7 @@ internal static class CodegenResultCases
         + string.Concat(Enumerable.Range(0, 12).Select(step => $"u8 w{step} = Animation.Frame(Walk, wt); wt = Animation.Advance(Walk, wt); "))
         + string.Concat(Enumerable.Range(0, 6).Select(step => $"u8 p{step} = Animation.Frame(Pop, pt); pt = Animation.Advance(Pop, pt); "))
         + "u8 a = Animation.Advance(Walk, 7); u8 b = Animation.Advance(Walk, 3); u8 c = Animation.Advance(Pop, 2); u8 d = Animation.Advance(Pop, 0); u8 late = 201; u8 e = Animation.Frame(Pop, late); "
+        + "u8 farFrame = Animation.Frame(Pop, 256); u8 farTick = Animation.Advance(Pop, 256); u8 before = Animation.Advance(Pop, -2); "
         + "u8 ticks[2]; ticks[1] = wt; u8 k = 1; i16 wide = Animation.Frame(High, ticks[k]);";
 
     public const string CopyBytes = "byte loop copies to a constant and a variable bound";
@@ -264,6 +267,28 @@ internal static class CodegenResultCases
     private static CodegenSpanBudget Span(int gameBoy, int nes, int masterSystem, string what = "the fragment") =>
         new(what, 1, gameBoy, nes, masterSystem);
 
+    // The values live across frames on machines with video. The display-off
+    // runner stops at the first write of done, after the same 24 steps.
+    private static string Velocity(bool display) => $$"""
+        {{(display ? "import RetroSharp.Portable2D;" : "")}}
+        void Main()
+        {
+            {{(display ? "Video.Init(); Video.Present();" : "")}}
+            u8 mark = 0;
+            u8 done = 0;
+            i16 x = 250;
+            i16 v = 7;
+            while (true)
+            {
+                {{(display ? "Video.WaitVBlank();" : "")}}
+                mark = 1;
+                for (u8 i = 0; i < 24; i += 1) { x += v; v -= 1; }
+                mark = 2;
+                done = 1;
+            }
+        }
+        """;
+
     public static IReadOnlyList<CodegenCase> All { get; } =
     [
         new(
@@ -286,29 +311,9 @@ internal static class CodegenResultCases
             []),
         new(
             "word loop accumulates a signed velocity across carry and borrow",
-            // The values live across frames, so the frame code sees already allocated storage.
-            """
-            import RetroSharp.Portable2D;
-            void Main()
-            {
-                Video.Init();
-                Video.Present();
-                u8 mark = 0;
-                u8 done = 0;
-                i16 x = 250;
-                i16 v = 7;
-                while (true)
-                {
-                    Video.WaitVBlank();
-                    mark = 1;
-                    for (u8 i = 0; i < 24; i += 1) { x += v; v -= 1; }
-                    mark = 2;
-                    done = 1;
-                }
-            }
-            """,
+            Velocity(display: true),
             "x=142 v=-17",
-            [Span(6000, 1300, 3850)]),
+            [Span(6000, 1300, 3850)]) { DisplayOffSource = Velocity(display: false) },
         new(
             "word loop indexes bytes and preserves the full cursor",
             Fragment("",
@@ -561,7 +566,7 @@ internal static class CodegenResultCases
                 AnimationSteps),
             // Walk is 0 0 1 1 2 2 1 1 and starts over; Pop is 3 3 4 and holds the 4; High shows 200, then 201 from tick 4.
             "w0=0 w1=0 w2=1 w3=1 w4=2 w5=2 w6=1 w7=1 w8=0 w9=0 w10=1 w11=1 wt=4 "
-            + "p0=3 p1=3 p2=4 p3=4 p4=4 p5=4 pt=2 a=0 b=4 c=2 d=1 e=4 wide=201",
+            + "p0=3 p1=3 p2=4 p3=4 p4=4 p5=4 pt=2 a=0 b=4 c=2 d=1 e=4 farFrame=4 farTick=2 before=255 wide=201",
             []),
         new(
             "a cast keeps its type in a comparison, folded or not, as a constant or written out",

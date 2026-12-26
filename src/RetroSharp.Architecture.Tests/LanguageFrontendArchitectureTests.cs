@@ -58,6 +58,7 @@ public sealed class LanguageFrontendArchitectureTests
                 typeof(VisibleName),
                 typeof(CompiledCodeWalker),
                 typeof(SharedBodyChoice),
+                typeof(SharedBodyCosts),
                 typeof(SharedBody),
                 typeof(SharedBodyPlan),
                 typeof(SharedBodyRoom),

@@ -362,8 +362,7 @@ public static class LanguageFrontend
     /// once, which the calls of their functions enter, and the choice for each body of a <c>void</c> function that the
     /// program would emit two copies or more of, shared or a copy at each call with the reason
     /// (<see cref="Language.Frontend.SharedBodies"/>, #3485). <paramref name="expanded"/> gives, by function, the reason
-    /// a layer above has to keep it expanded, and <paramref name="callCycles"/> what a call of a shared body and its
-    /// return cost on the target, in cycles of a 6502's frame (29,780): <see cref="PlainCallCycles"/> for a plain call.
+    /// a layer above has to keep it expanded, and <paramref name="prices"/> the target estimates for code size and frame work.
     /// A shared body's parameters take bytes of RAM of their own, and a target keeps the bodies where it can: a target
     /// whose program does not fit asks again with the <paramref name="room"/> it has, and what does not fit stays
     /// expanded.
@@ -371,13 +370,13 @@ public static class LanguageFrontend
     public static SharedBodyPlan SharedBodies(
         ProgramFunctions functions,
         IReadOnlyDictionary<string, string> expanded,
-        int callCycles = PlainCallCycles,
+        SharedBodyCosts? prices = null,
         SharedBodyRoom room = SharedBodyRoom.All,
         Func<FunctionSyntax, int>? externBytes = null, int minimumSaving = 0) =>
-        Language.Frontend.SharedBodies.Decide(functions, expanded, callCycles, room, externBytes, minimumSaving);
+        Language.Frontend.SharedBodies.Decide(functions, expanded, prices ?? new(PlainCallCycles), room, externBytes, minimumSaving);
 
     /// <summary>What a plain call and its return cost, in cycles of a 6502's frame: 0.04 % of a frame.</summary>
-    public const int PlainCallCycles = Language.Frontend.SharedBodies.CallCycles;
+    public const int PlainCallCycles = 12;
 
     /// <summary>
     /// The function each call of a lowered program names, by its name, which static interface lowering makes one

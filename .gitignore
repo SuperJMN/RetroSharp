@@ -397,12 +397,14 @@ games/**/*.gb
 games/**/*.nes
 games/**/*.sms
 games/**/*.gg
+games/**/*.gen
 games/**/*.runtime-abi.json
 games/**/*.sym
 samples/**/*.gb
 samples/**/*.nes
 samples/**/*.sms
 samples/**/*.gg
+samples/**/*.gen
 samples/**/*.runtime-abi.json
 samples/**/*.sym
 packages/

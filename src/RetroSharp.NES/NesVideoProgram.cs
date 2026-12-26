@@ -232,7 +232,7 @@ internal sealed partial class NesVideoProgram : ILocalProgram
         {
             var (sharedBodyPlan, sharedBodies) = Frontend.PlanSharedBodies(
                 resolvedIndex,
-                sharedBodyCallCycles,
+                new(sharedBodyCallCycles),
                 sharedBodyRoom,
                 GeneratedRomTables.Keys);
             planned = new PlannedSharedBodies(sharedBodyPlan, sharedBodies);

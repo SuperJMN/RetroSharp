@@ -53,9 +53,19 @@ public sealed record Portable2DPlans(SdkStaticSetupPlan Setup, Portable2DPrepare
 
 internal sealed class PreparedTargetProgram : IFrontendProgram
 {
+    private readonly SdkSpriteOperations.ClipTables clipTables = new();
+
+    public ByteOperation? ResolveByteOperation(FunctionSyntax function, FunctionCall call, int? constant)
+    {
+        var descriptor = TargetIntrinsicResolver.Resolve(function, TargetIntrinsics);
+        return descriptor.BuiltInOperation == TargetIntrinsicOperation.ReadBankByte
+            ? new ByteOperation.Lookup(BankReadWork.ResolveCall(function, call, TargetIntrinsics, ResourceDeclarations, GeneratedRomTables, ImportedRomTables).Table)
+            : clipTables.Resolve(this, descriptor, function, call, constant);
+    }
+
     public (SharedBodyPlan Plan, IReadOnlyList<SharedBodyChoice> Report) PlanSharedBodies(
-        SdkProgramIndex index, int callCycles, SharedBodyRoom room, IEnumerable<string> romTables, int minimumSaving = 0) =>
-        SdkSharedBodies.Plan(index, Capabilities, TargetIntrinsics, ResourceDeclarations, callCycles, room, romTables, minimumSaving);
+        SdkProgramIndex index, SharedBodyCosts prices, SharedBodyRoom room, IEnumerable<string> romTables, int minimumSaving = 0) =>
+        SdkSharedBodies.Plan(index, Capabilities, TargetIntrinsics, ResourceDeclarations, prices, room, romTables, minimumSaving);
 
     public void PrepareExtensions(IEnumerable<IMachineExtension> extensions)
     {
@@ -313,10 +323,9 @@ internal static class TargetFrontendPreparation
             mergedSource.LibraryDocuments.ContainsKey(Portable2DLibrary.PluginId))
         {
             Diagnostics.ThrowIfAny(programView.CallsTo(Portable2DLibrary.PluginId)
+                .Where(call => call.Function.Container?.Name != "Animation")
                 .Select(call => Diagnostics.At(call.Span, DiagnosticCodes.SdkTargetUnsupported,
-                    $"{targetIntrinsics.TargetName} does not yet support '{call.Name}'. Select another target.")).ToArray());
-            throw Diagnostics.Error(SourceSpan.Program, DiagnosticCodes.SdkTargetUnsupported,
-                $"{targetIntrinsics.TargetName} does not yet support '{Portable2DLibrary.PluginId}'. Remove the import or select another target.");
+                    $"{targetIntrinsics.TargetName} does not yet support '{call.Function.QualifiedName}'. Select another target.")).ToArray());
         }
         var analyses = Analyze();
         while (rounds.Again(analyses.Constants))

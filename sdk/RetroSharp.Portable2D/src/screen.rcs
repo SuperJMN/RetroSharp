@@ -464,6 +464,10 @@ static class __rs_screen
     // The Game Gear takes the colors the scene wrote (TakeWritten).
     static [target("gg")] bool Activated(bool done) { return __rs_screen.TakeWritten(done); }
 
+    // The display-off backend has no scene colors to take. Scene activation
+    // itself remains unavailable, diagnosed at the caller.
+    static [target("md")] bool Activated(bool done) { return done; }
+
     // Activated's colors on the Master System and the Game Gear: once done, the bytes of CRAM the scene's activation
     // wrote, its colors transfer's; the rest, which a scene of fewer sprite colors leaves, keep the game's colors they
     // had, as CRAM does. Games do not call it.

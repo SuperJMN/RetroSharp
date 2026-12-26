@@ -56,7 +56,7 @@ internal sealed class Cartridge(int origin) : IFunctionCopies
         Instruction(0x4238, Fault); // CLR.B
     }
 
-    public MegaDriveImage Link(IEnumerable<BuildReportSymbol> variables, IReadOnlyList<CompilerStorageSlot> slots,
+    public MegaDriveImage Link(IReadOnlyList<MegaDriveVariable> variables, IReadOnlyList<CompilerStorageSlot> slots,
         IEnumerable<BuildReportSection> sections, IEnumerable<Sdk.CompilerGeneratedRomTable> tables)
     {
         Begin(BuildReportOwners.Runtime);
@@ -106,17 +106,22 @@ internal sealed class Cartridge(int origin) : IFunctionCopies
         var costs = tracker.Copies().Costs(runs.Select((run, i) => (run.Segment, placed[i].Length)));
         return new MegaDriveImage(rom,
             [.. labels.Select(pair => new BuildReportSymbol(pair.Key, null, pair.Value)),
-             new("$fault", null, 0xFF0000 | Fault), .. variables],
-            [.. placed.Where(run => run.Length != 0)], costs, slots, [.. sections]);
+             new("$fault", null, 0xFF0000 | Fault), .. variables.Select(v => new BuildReportSymbol(v.Name, null, v.Address))],
+            [.. placed.Where(run => run.Length != 0)], costs, slots, [.. sections], variables);
 
         void Long(int offset, int value) => BinaryPrimitives.WriteInt32BigEndian(rom.AsSpan(offset), value);
         void Text(int offset, string value) => Encoding.ASCII.GetBytes(value, rom.AsSpan(offset));
     }
 }
 
+public sealed record MegaDriveVariable(string Name, string Type, int Address)
+{
+    public int Size => Sdk.LocalStorageTypes.StorageSize(Type);
+}
+
 public sealed record MegaDriveImage(byte[] Rom, IReadOnlyList<BuildReportSymbol> Symbols,
     IReadOnlyList<BuildReportCodeOwner> Owners, BuildReportFunctionCosts Costs,
-    IReadOnlyList<CompilerStorageSlot> Storage, IReadOnlyList<BuildReportSection> Sections)
+    IReadOnlyList<CompilerStorageSlot> Storage, IReadOnlyList<BuildReportSection> Sections, IReadOnlyList<MegaDriveVariable> Variables)
 {
     public string SymbolFile() => SymbolFileProjection.SerializeSymbols("Mega Drive", [], Symbols);
 

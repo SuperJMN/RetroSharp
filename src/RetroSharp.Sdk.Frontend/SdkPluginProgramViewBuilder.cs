@@ -282,7 +282,7 @@ public sealed class SdkPluginProgramViewBuilder
     public string? WrittenName(NameSymbol symbol) => View(symbol)?.Name;
 
     /// <summary>Calls from outside a library to its functions, before expansion or target selection.</summary>
-    public IEnumerable<(SourceSpan Span, string Name)> CallsTo(string library)
+    public IEnumerable<(SourceSpan Span, SdkPluginSymbol Function)> CallsTo(string library)
     {
         foreach (var (node, symbol) in binding.References)
         {
@@ -290,7 +290,7 @@ public sealed class SdkPluginProgramViewBuilder
                 node.Span.Document is { } caller && packages.GetValueOrDefault(caller) != library &&
                 symbol.Declarations.Any(d => d.Name.Document is { } file && packages.GetValueOrDefault(file) == library) &&
                 View(symbol) is { } target)
-                yield return (node.Span, target.QualifiedName);
+                yield return (node.Span, target);
         }
     }
 

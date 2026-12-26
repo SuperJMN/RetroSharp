@@ -22,8 +22,7 @@ internal interface ICallEffects
 }
 
 // Lower one bound function in evaluation order before assigning any target storage.
-internal sealed partial class FunctionLowering(IFunctionProgram program, LocalStorageAccess storage, ICallEffects calls,
-    Action<SourceSpan, string>? requireScalar = null)
+internal sealed partial class FunctionLowering(IFunctionProgram program, LocalStorageAccess storage, ICallEffects calls)
 {
     private ProgramFunctions functions => program.Functions;
     private ILocalLayout declarations => storage.Layout;
@@ -307,7 +306,6 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
     // this invocation. Commit the slots only after nested calls can no longer overwrite them.
     private void Invoke(FunctionCall call, SharedBody body)
     {
-        requireScalar?.Invoke(call.Span, body.Function.Type);
         var frame = new Dictionary<string, ScalarValue>(StringComparer.Ordinal);
         var stores = new List<Instruction.Write>();
         foreach (var (slot, type, expression, isDefault) in body.OrderedArguments(call))
@@ -431,7 +429,6 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
 
     private ScalarValue Value(ExpressionSyntax expression, string type)
     {
-        requireScalar?.Invoke(expression.Span, type);
         if (expression is not CastSyntax && Operands.TryConstant(expression, out var number))
         {
             return new ScalarValue(type, number);

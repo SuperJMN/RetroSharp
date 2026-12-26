@@ -660,7 +660,7 @@ public class SharedBodiesTests
         var plan = LanguageFrontend.SharedBodies(
             LanguageFrontend.FunctionsByName(program),
             new Dictionary<string, string>(),
-            LanguageFrontend.PlainCallCycles,
+            new(LanguageFrontend.PlainCallCycles),
             SharedBodyRoom.All);
 
         var body = plan.Bodies.Should().ContainSingle().Subject;
@@ -924,7 +924,7 @@ public class SharedBodiesTests
         return LanguageFrontend.SharedBodies(
             LanguageFrontend.FunctionsByName(program),
             expanded ?? new Dictionary<string, string>(),
-            callCycles,
+            new(callCycles),
             room,
             externBytes);
     }

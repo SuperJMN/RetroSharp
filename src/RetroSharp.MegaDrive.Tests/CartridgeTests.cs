@@ -2,8 +2,10 @@ namespace RetroSharp.MegaDrive.Tests;
 
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.Json;
 using RetroSharp.Sdk;
 using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Plugin;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.TestSupport;
 using Xunit;
@@ -11,10 +13,215 @@ using Zafiro.MegaDrive.Debug.Emulator;
 
 public sealed class CartridgeTests
 {
-    private static IFrontendProgram Prepare(string source) => Portable2DFrontend.Instance.Prepare(
-        new(source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities));
+    private static IFrontendProgram Prepare(string source, SdkPluginRegistry? plugins = null) => Portable2DFrontend.Instance.Prepare(
+        new(source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
+        {
+            BaseLibraryRegistry = Portable2DTestLibrary.Registry,
+            PluginRegistry = Portable2DTestLibrary.WithPortable2D(plugins),
+        });
 
     private static MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source));
+
+    public static TheoryData<string> Cases => CodegenResultCases.Names;
+
+    [Fact]
+    public void Flat_ROM_tables_accept_unsigned_offsets_through_the_last_byte_of_64_KiB()
+    {
+        var data = new byte[65536];
+        data[255] = 17;
+        data[32768] = 66;
+        data[65535] = 201;
+        var plugins = SdkPluginRegistry.Empty.Register(new SdkPluginDescriptor(
+            "Tests.Data", "1", SdkPluginDescriptor.StaticCompilerAbi, new("Tests.Data", ""),
+            [], [], [], [], [], SdkPluginCompatibilityDescriptor.Unspecified,
+            ProgramAnalyzers: [new SdkPluginProgramAnalyzer("Tests.Data.Table", a => a.DeclareBankedData("payload", data))]));
+        var program = Prepare("""
+            [intrinsic("bank_read")]
+            pure extern u8 Read(string table, u16 offset);
+            void Main()
+            {
+                u8 index = 255;
+                i8 last = -1;
+                u16 top = 65535;
+                u8 high = Read("payload", top);
+                u8 low = Read("payload", index);
+                u8 middle = Read("payload", 32768);
+                u8 fromSigned = Read("payload", (u16)last);
+            }
+            """, plugins);
+        var read = Run(MegaDriveRomCompiler.Compile(program));
+        Assert.Equal(0, read("$fault"));
+        Assert.Equal(17, read("low"));
+        Assert.Equal(66, read("middle"));
+        Assert.Equal(201, read("high"));
+        Assert.Equal(201, read("fromSigned"));
+    }
+
+    [Fact]
+    public void Shared_calls_charge_the_68000_jump_return_and_packed_argument_stores()
+    {
+        var image = Build("""
+            static class G { static u16 sum; }
+            void Add(u16 x, u8 y) { G.sum += x; G.sum += y; }
+            void Main()
+            {
+                u16 value = 513;
+                u8 step = 2;
+                while (true) { Add(value, step); Add(value, step); }
+            }
+            """);
+        using var report = JsonDocument.Parse(image.Report(slot => slot));
+        var choice = Assert.Single(report.RootElement.GetProperty("sharedBodies").EnumerateArray());
+        Assert.Equal(2 * (20 + 16 + 46 + 12), choice.GetProperty("cyclesAFrame").GetInt32());
+    }
+
+    [Fact]
+    public void A_whole_struct_copy_preserves_fields_beyond_256_bytes()
+    {
+        var fields = string.Join(" ", Enumerable.Range(0, 130).Select(i => $"u16 n{i};"));
+        AssertResults($$"""
+            struct Packet { {{fields}} }
+            void Main()
+            {
+                Packet source;
+                Packet copy;
+                source.n0 = 17;
+                source.n127 = 255;
+                source.n128 = 256;
+                source.n129 = 52719;
+                copy = source;
+                source.n129 = 0;
+                u8 done = 1;
+            }
+            """, "copy.n0=17 copy.n127=255 copy.n128=256 copy.n129=52719");
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void The_cartridge_leaves_the_shared_results(string name)
+    {
+        var test = CodegenResultCases.Named(name);
+        AssertResults(test.DisplayOffSource ?? test.Source, test.Expected);
+    }
+
+    public static TheoryData<string, string, int> Arithmetic => RuntimeArithmeticCases.All;
+
+    [Fact]
+    public void The_shared_value_function_and_its_inlined_copy_agree()
+    {
+        var (source, inline, _, _, values) = CodegenResultCases.SharedValueFunctionProgram;
+        var shared = AssertResults(source, values);
+        var expanded = AssertResults(inline, values);
+        Assert.True(shared.ProgramBytes < expanded.ProgramBytes);
+    }
+
+    [Fact]
+    public void Aliases_and_low_lane_conversions_preserve_values()
+    {
+        var (alias, plain, longer) = CodegenResultCases.AliasPrograms;
+        CodegenResultCases.AssertAliasesCostNothing(RunToDone(alias), RunToDone(plain), RunToDone(longer));
+        CodegenResultCases.AssertLowLane(RunToDone(CodegenResultCases.LowLane("u16")), RunToDone(CodegenResultCases.LowLane("u8")));
+        AssertResults(CodegenResultCases.PositionScan(6141), "hits=2");
+    }
+
+    public static IEnumerable<object[]> EquivalentPrograms()
+    {
+        (string Source, string ByHand, string Expected, string What)[] pairs =
+        [
+            CodegenResultCases.StructCopyPrograms, CodegenResultCases.InitializerAssignmentPrograms,
+            CodegenResultCases.DeclarationInitializerPrograms, CodegenResultCases.ReceiverReadPrograms,
+            CodegenResultCases.UnionNestedAggregatePrograms, CodegenResultCases.InlineResultPrograms,
+            CodegenResultCases.AggregateResultPrograms, CodegenResultCases.ConstArrayConstantIndexPrograms,
+            CodegenResultCases.BoundArgumentPrograms, CodegenResultCases.RepeatedLoopAndValueHelperPrograms,
+            .. new[] { "constant", "named constant", "constant expression", "runtime", "in a helper", "nested field",
+                "value helper", "value helper at a parameter index", "runtime, written after" }.Select(CodegenResultCases.RefLocalPrograms),
+        ];
+        foreach (var pair in pairs) yield return [pair.Source, pair.ByHand, pair.Expected];
+    }
+
+    [Theory]
+    [MemberData(nameof(EquivalentPrograms))]
+    public void Equivalent_programs_agree(string source, string byHand, string expected)
+    {
+        AssertResults(source, expected);
+        AssertResults(byHand, expected);
+    }
+
+    [Theory]
+    [MemberData(nameof(Arithmetic))]
+    public void Runtime_arithmetic_returns_the_language_result(string type, string expression, int expected) =>
+        AssertResults(RuntimeArithmeticCases.Source(type, expression), $"result={expected}");
+
+    private static CodegenRun<MegaDriveMachine> AssertResults(string source, string expected)
+    {
+        var run = RunToDone(source);
+        run.AssertValues(expected);
+        return run;
+    }
+
+    private static CodegenRun<MegaDriveMachine> RunToDone(string source)
+    {
+        var image = Build(source);
+        var session = new MegaDriveDebugSession();
+        session.LoadRomBytes(image.Rom, standard: "ntsc");
+        var machine = session.CurrentMachine!;
+        var bus = machine.Core.Bus;
+        var variables = image.Variables.Select(v => new CodegenVariable(v.Name, v.Type, v.Address, v.Size)).ToArray();
+        var done = variables.Single(v => CodegenRun<MegaDriveMachine>.IsDone(v.Name));
+        session.WriteMemory(0xFF8000, Enumerable.Repeat((byte)0x99, 0x8000).ToArray());
+        for (int i = 0; i < 1_000_000 && bus.ReadByte((uint)done.Address) != 1; ++i)
+            machine.StepInstruction(out _);
+        Assert.Equal(0, bus.ReadByte(0xFF8000));
+        var run = new CodegenRun<MegaDriveMachine>("Mega Drive", machine, variables, address => bus.ReadByte((uint)address),
+            [], machine.Cycles, image.Owners.Sum(owner => owner.Length));
+        run.AssertValues("done=1");
+        return run;
+    }
+
+    [Fact]
+    public void Word_arithmetic_keeps_the_full_count_and_handles_signed_overflow_and_zero()
+    {
+        AssertResults("""
+            void Main()
+            {
+                i16 min = -32768; i16 minus = -1; i16 zero = 0;
+                i16 quotient = min / minus; i16 rest = min % minus;
+                i16 q = min / zero; i16 r = min % zero;
+                u16 count = 256; u16 n = 40001; u16 d = 3;
+                i16 sign = min >> count; u16 shifted = n << count;
+                u16 product = n * d; u16 whole = n / d; u16 part = n % d;
+                u8 done = 1;
+            }
+            """, "quotient=-32768 rest=0 q=1 r=-32768 sign=-1 shifted=0 product=54467 whole=13333 part=2");
+    }
+
+    [Fact]
+    public void Packed_fields_and_array_elements_work_at_odd_addresses_and_copy_past_byte_256()
+    {
+        var run = AssertResults("""
+            struct Packet { u8 tag; u16 value; }
+            void Main()
+            {
+                Packet packets[2];
+                u16 a[130];
+                u16 b[130];
+                u8 i = 1;
+                packets[i].value = 4660;
+                a[0] = packets[i].value;
+                a[129] = 43981;
+                for (u8 k = 0; k < 130; k++) { b[k] = a[k]; }
+                i = 129;
+                b[i] += 1;
+                u16 result = b[i];
+                u8 done = 1;
+            }
+            """, "packets[0].value=0 packets[1].value=4660 b[0]=4660 b[128]=0 a[129]=43981 result=43982");
+        var field = run.Variables["packets[1].value"].Address;
+        var element = run.Variables["b[129]"].Address;
+        Assert.True((field & element & 1) != 0, "The test needs odd addresses for both words.");
+        Assert.Equal(0xCE, run.Machine.Core.Bus.ReadByte((uint)element));
+        Assert.Equal(0xAB, run.Machine.Core.Bus.ReadByte((uint)element + 1));
+    }
 
     private static Func<string, byte> Run(MegaDriveImage image)
     {

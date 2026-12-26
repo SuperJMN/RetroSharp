@@ -39,6 +39,14 @@ public sealed record FrontendRequest(
     public Action<IReadOnlyList<Diagnostic>>? OnWarnings { get; init; }
 }
 
+/// <summary>A byte result for a flat cartridge with a single input.</summary>
+public abstract record ByteOperation
+{
+    public sealed record Constant(int Value) : ByteOperation;
+    public sealed record Lookup(CompilerGeneratedRomTable Table) : ByteOperation;
+    public sealed record Increment(int Limit, int AtLimit) : ByteOperation;
+}
+
 /// <summary>The target-facing result. Library plans go directly to their extensions on each materialization.</summary>
 public interface IFrontendProgram
 {
@@ -58,6 +66,8 @@ public interface IFrontendProgram
 
     void PrepareExtensions(IEnumerable<IMachineExtension> extensions);
 
+    ByteOperation? ResolveByteOperation(FunctionSyntax function, FunctionCall call, int? constant);
+
     (SharedBodyPlan Plan, IReadOnlyList<SharedBodyChoice> Report) PlanSharedBodies(
-        SdkProgramIndex index, int callCycles, SharedBodyRoom room, IEnumerable<string> romTables, int minimumSaving = 0);
+        SdkProgramIndex index, SharedBodyCosts prices, SharedBodyRoom room, IEnumerable<string> romTables, int minimumSaving = 0);
 }

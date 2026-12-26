@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\RetroSharp.TestSupport\CodegenResultCases.cs" Link="CodegenResultCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\CodegenRun.cs" Link="CodegenRun.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\RuntimeArithmeticCases.cs" Link="RuntimeArithmeticCases.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\Portable2DTestLibrary.cs" Link="Portable2DTestLibrary.cs" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Plugins.Portable2D\RetroSharp.Sdk.Plugins.Portable2D.csproj" />
     <ProjectReference Include="..\RetroSharp.Sdk.Portable2D\RetroSharp.Sdk.Portable2D.csproj" />
     <ProjectReference Include="..\RetroSharp.MegaDrive\RetroSharp.MegaDrive.csproj" />
   </ItemGroup>

@@ -441,7 +441,7 @@ public sealed class CrossTargetCliAcceptanceTests
 
     public static TheoryData<string> AllTargetIds => new(SupportedTargets.Ids);
 
-    // These projects require word storage, including the text sink's numeric arguments.
+    // These scenarios assume display support, banked memory or software arithmetic loops.
     public static TheoryData<string> SupportedTargetIds => new(SupportedTargets.Ids.Except([SupportedTargets.MegaDrive.Id]));
 
     // The runtime arithmetic cost table of each target, which the language specification (§5) prints, and the unit

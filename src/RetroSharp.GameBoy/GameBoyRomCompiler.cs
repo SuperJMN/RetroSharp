@@ -292,7 +292,7 @@ internal sealed partial class GameBoyVideoProgram
         var structs = programIndex.Structs;
         var (sharedBodyPlan, sharedBodies) = prepared.PlanSharedBodies(
             programIndex,
-            Z80FamilyWindowedBankingModel.SubroutineCallCycles,
+            new(Z80FamilyWindowedBankingModel.SubroutineCallCycles),
             sharedBodyRoom,
             generatedRomTables.Keys);
         var fullBaseDirectory = Path.GetFullPath(prepared.BaseDirectory ?? Directory.GetCurrentDirectory());
