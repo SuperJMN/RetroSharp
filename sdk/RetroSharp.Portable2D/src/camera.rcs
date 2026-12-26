@@ -336,28 +336,26 @@ class ChangedBox
         return 255;
     }
 
-    // A miss or hit for a changed box, or 255 to read the original map.
-    static u8 Overlap(i16 x, i16 y, i16 width, i16 height, u8 flags)
+    // A world box that overlaps the change at start.
+    static bool Overlap(i16 x, i16 y, i16 width, i16 height, u8 flags, u8 start)
     {
-        u8 start = ChangedBox.Find(x, y, width, height);
-        if (start == 255) { return 255; }
-        if (width <= 0 || height <= 0) { return 0; }
+        if (width <= 0 || height <= 0) { return false; }
         // Find proved overlap. A changed hit decides any box. A miss
         // decides it too when that cell covers the entire box.
-        if (ChangedBox.Matches(start, flags)) { return 1; }
+        if (ChangedBox.Matches(start, flags)) { return true; }
         if (ChangedBox.Fits(x, width, 1 << __rs_scene_ShiftX()))
         {
-            if (ChangedBox.Fits(y, height, 1 << __rs_scene_ShiftY())) { return 0; }
+            if (ChangedBox.Fits(y, height, 1 << __rs_scene_ShiftY())) { return false; }
             // In the last changed row the rest of this column can only
             // reach unmodified cells. One point covers the next cell.
             if (y >= ChangedBox.high - (1 << __rs_scene_ShiftY()) &&
                 y + height - ChangedBox.high <= (1 << __rs_scene_ShiftY()))
             {
-                if (ChangedBox.high >= __rs_scene_Height()) { return 0; }
-                return portable2d_world_run(x, ChangedBox.high, 0, flags) != 0 ? 1 : 0;
+                if (ChangedBox.high >= __rs_scene_Height()) { return false; }
+                return portable2d_world_run(x, ChangedBox.high, 0, flags) != 0;
             }
         }
-        return ChangedBox.Read(x, y, width, height, flags, true, false, start) >= 0 ? 1 : 0;
+        return ChangedBox.Read(x, y, width, height, flags, true, false, start) >= 0;
     }
 
     // A nonempty span lies in one authored cell when its last pixel

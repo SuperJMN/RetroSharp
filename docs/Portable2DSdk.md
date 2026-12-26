@@ -829,8 +829,10 @@ The capacity report's `tile-changes` resource counts the tile names a
 program uses, up to 32. The list stores one count byte and up to 25 triples
 of authored column, row and tile number. Box queries use up to 12 bytes
 of static storage for the bounds and their row test. Tile walks can reuse
-two strips of candidate rows in 19 more bytes. Successful writes and scene
-restoration refresh the bounds and invalidate both strips. Without `Scene.SetTile` the program needs no change list.
+two strips of candidate rows in 19 more bytes. Inserting a change or
+restoring a scene refreshes the bounds and invalidates both strips.
+Replacing an entry invalidates the strips and keeps the bounds.
+Without `Scene.SetTile` the program needs no change list.
 The build report includes generated helper code and compiler storage.
 
 The changed-cell benchmark
