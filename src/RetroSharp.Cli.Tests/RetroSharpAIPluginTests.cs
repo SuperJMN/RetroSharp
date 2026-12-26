@@ -24,7 +24,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
 
     public void Dispose() => workspace.Delete(recursive: true);
 
-    public static TheoryData<string> SupportedTargetIds => new(SupportedTargets.Ids);
+    public static TheoryData<string> SupportedTargetIds => new(SupportedTargets.Ids.Except([SupportedTargets.MegaDrive.Id]));
 
     private const string FullFeatureProgram = """
         import RetroSharp.Portable2D;
@@ -2096,5 +2096,5 @@ public sealed class RetroSharpAIPluginTests : IDisposable
         string.Join(Environment.NewLine, result.Errors.Concat(result.Diagnostics.Select(d => d.ToString())));
 
     private static Dictionary<string, ushort> ParseSymbolFile(string path) =>
-        SymbolFileProjection.ParseSymbols(File.ReadAllText(path)).ToDictionary(symbol => symbol.Key, symbol => symbol.Value.Address, StringComparer.Ordinal);
+        SymbolFileProjection.ParseSymbols(File.ReadAllText(path)).ToDictionary(symbol => symbol.Key, symbol => checked((ushort)symbol.Value.Address), StringComparer.Ordinal);
 }

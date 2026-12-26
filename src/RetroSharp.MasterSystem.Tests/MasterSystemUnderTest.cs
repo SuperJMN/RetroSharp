@@ -257,7 +257,7 @@ internal sealed class MasterSystemUnderTest(MasterSystemProfile profile) : ITarg
 
         public override int CameraTargetX => MasterSystemSampleObservation.Word(machine, SymbolAddress("camera.TargetXLow"));
 
-        internal ushort SymbolAddress(string name) => symbols[name].Address;
+        internal ushort SymbolAddress(string name) => checked((ushort)symbols[name].Address);
 
         // The VDP has no sprite DMA: the program publishes its sprites by uploading the SAT in the vertical blank,
         // which a frame has done by the time it ends at the first active line, so each frame's end gives a table.
@@ -298,7 +298,7 @@ internal sealed class MasterSystemUnderTest(MasterSystemProfile profile) : ITarg
 
         public override void RunUntilExecuting(DebuggerSymbol symbol) =>
             Assert.True(
-                machine.RunUntilExecuting(symbol.Address, symbol.Bank, FramesToReachAnInstruction),
+                machine.RunUntilExecuting(checked((ushort)symbol.Address), symbol.Bank, FramesToReachAnInstruction),
                 $"{Target} never executed ${symbol.Address:X4} in {FramesToReachAnInstruction} frames.");
 
         protected override void RunUntilByte(int address, byte value)

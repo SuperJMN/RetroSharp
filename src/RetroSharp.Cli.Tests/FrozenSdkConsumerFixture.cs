@@ -787,7 +787,7 @@ internal sealed class FrozenSdkConsumerFixture : IDisposable
 
     /// <summary>The address the build named <paramref name="name"/> gives the variable <paramref name="variable"/>.</summary>
     public ushort SymbolAddress(string name, string extension, string variable) =>
-        RetroSharp.Sdk.CompilerModel.SymbolFileProjection.ParseSymbols(File.ReadAllText(SymbolsPath(name, extension)))[variable].Address;
+        checked((ushort)RetroSharp.Sdk.CompilerModel.SymbolFileProjection.ParseSymbols(File.ReadAllText(SymbolsPath(name, extension)))[variable].Address);
 
     public void AssertFrozen()
     {

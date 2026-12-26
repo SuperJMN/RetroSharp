@@ -127,8 +127,17 @@ public sealed class CompilerOnlyCliBuildAcceptanceTests
             var output = Path.Combine(temp.Path, "bundled." + target);
             var bundled = FrozenSdkConsumerFixture.RunProcess(
                 temp.Path, "dotnet", cli, "--target", target, "--out", output, source);
-            Assert.True(bundled.ExitCode == 0, bundled.CombinedOutput);
-            Assert.True(File.Exists(output));
+            if (target == SupportedTargets.MegaDrive.Id)
+            {
+                Assert.Equal(1, bundled.ExitCode);
+                Assert.Contains("RS3402", bundled.CombinedOutput);
+                Assert.False(File.Exists(output));
+            }
+            else
+            {
+                Assert.True(bundled.ExitCode == 0, bundled.CombinedOutput);
+                Assert.True(File.Exists(output));
+            }
 
             var optedOutOutput = Path.Combine(temp.Path, "opted-out." + target);
             var optedOut = FrozenSdkConsumerFixture.RunProcess(

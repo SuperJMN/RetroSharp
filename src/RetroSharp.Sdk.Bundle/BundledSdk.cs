@@ -15,6 +15,8 @@ using RetroSharp.Sdk.Portable2D.NES;
 /// </summary>
 public static class BundledSdk
 {
+    public static ITargetFrontend ForMegaDrive => Portable2DFrontend.Instance;
+
     public const string PluginId = Portable2DLibrary.PluginId;
 
     public static (ITargetFrontend Frontend, MachineExtensionSet<GameBoyMachineExtension> Extensions) ForGameBoy(SdkPluginRegistry plugins) =>

@@ -119,7 +119,7 @@ public sealed class OperandTypes
         || IsWord(comparison.Left) || IsWord(comparison.Right)
         || Constant(operand) is not null
             ? operand
-            : new CastSyntax(IsSignedArithmetic(operand) ? "i8" : "u8", operand);
+            : new CastSyntax(IsSignedArithmetic(operand) ? "i8" : "u8", operand).From(operand);
 
     // Whether a byte operand holds values above 127: a constant 128..255, or a value that computes as unsigned.
     private bool IsUnsignedByte(ExpressionSyntax expression) =>

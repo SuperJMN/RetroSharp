@@ -3,7 +3,7 @@
   "rootNamespace": "RetroSharp.Portable2D",
   "sourceRoot": "src",
   "namespaceMode": "physical",
-  "targets": [ "gb", "nes", "sms", "gg" ],
+  "targets": [ "gb", "nes", "sms", "gg", "md" ],
   "requirementEffects": [
     { "intrinsicId": "RetroSharp.Portable2D.WorldTileFlagsAt", "kind": "immutableAffinity", "bindings": [] },
     { "intrinsicId": "RetroSharp.Portable2D.MusicPlay", "kind": "persistentStart", "channel": "music", "bindings": [ { "parameter": "theme", "resourceId": "music_asset" } ] },

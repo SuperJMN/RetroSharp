@@ -93,8 +93,8 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
         localStorage = new ScopedLocalStorage(UserLocalsRange, UserStorageRange);
         var spell = LanguageFrontend.FunctionSpelling(program.Functions.Values, program.Structs.Values, program.Declarations);
         userFunctionCallStack = new UserFunctionCallStack(builder, spell);
-        arithmeticRecorder = new RuntimeArithmeticRecorder(userFunctionCallStack, IsAuthored, spell);
-        storageRecorder = new CompilerStorageRecorder(userFunctionCallStack, IsAuthored, spell);
+        arithmeticRecorder = new RuntimeArithmeticRecorder(userFunctionCallStack, program.Functions.IsAuthored, spell);
+        storageRecorder = new CompilerStorageRecorder(userFunctionCallStack, program.Functions.IsAuthored, spell);
         locals = new(program, "NES", localStorage, storageRecorder, EmitZeroToStorage, EmitZeroBytes);
         usePackedColumns = frameScheduler.UsesPackedColumns;
         callRecorder = new NesUserFunctionCallRecorder(builder);
@@ -513,9 +513,7 @@ internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
     private void PushTemporaryA() => builder.PushA();
     private void PopTemporaryA() => builder.PullA();
 
-    private bool IsAuthored(string name) => !program.Functions.TryGetValue(name, out var function) || !function.IsCompilerGenerated;
-
     // A call no target lowering or function of the program takes.
     private Exception UnsupportedCall(FunctionCall call) =>
-        program.TargetIntrinsics.UnsupportedCall(call.Span, call.Name, userFunctionCallStack.InnermostAuthored(IsAuthored, "Main"));
+        program.TargetIntrinsics.UnsupportedCall(call.Span, call.Name, userFunctionCallStack.InnermostAuthored(program.Functions.IsAuthored, "Main"));
 }

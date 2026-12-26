@@ -31,8 +31,7 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
     }
 
     IReadOnlyList<int>? IZ80FamilyTargetLowering.ResourceOperands(FunctionSyntax function) =>
-        SdkResourceDeclarationResolver.TryResolve(function, out var resource, program.ResourceDeclarations)
-            ? resource.Declaration.RuntimeOperands : null;
+        SdkResourceDeclarationResolver.RuntimeOperands(function, program.ResourceDeclarations);
 
     bool IZ80FamilyTargetLowering.TryEmitCall(FunctionCall call)
     {

@@ -39,7 +39,7 @@ internal sealed record TargetBuildResult(bool Failed)
 }
 
 /// <summary>
-/// Compiles a single <see cref="RetroSharpBuildInput"/> for its target (nes, gb, sms or gg), writes the ROM and any
+/// Compiles a single <see cref="RetroSharpBuildInput"/> for its target, writes the ROM and any
 /// requested sidecars (runtime ABI, symbols, build report), prints a requested capacity report on <c>stdout</c>, and
 /// returns what it wrote and how it failed as a <see cref="TargetBuildResult"/>.
 /// </summary>
@@ -66,6 +66,7 @@ internal static class TargetBuildExecutor
         {
             switch (SupportedTargets.Find(buildInput.Target)?.Id)
             {
+                case "md": ExecuteMegaDrive(buildInput, sdkPluginRegistry, outputs, warnings, finalRomOutputPath, claimed); break;
                 case "nes": ExecuteNes(buildInput, sdkPluginRegistry, stdout, outputs, warnings, stagedOutputs, finalRomOutputPath, claimed); break;
                 case "gb": ExecuteGameBoy(buildInput, sdkPluginRegistry, stdout, outputs, warnings, stagedOutputs, finalRomOutputPath, claimed); break;
                 case "sms": ExecuteMasterSystem(buildInput, sdkPluginRegistry, stdout, outputs, warnings, RetroSharp.MasterSystem.MasterSystemProfile.MasterSystem, stagedOutputs, finalRomOutputPath, claimed); break;
@@ -116,6 +117,39 @@ internal static class TargetBuildExecutor
     {
         warnings.Clear();
         warnings.AddRange(placed);
+    }
+
+    private static void ExecuteMegaDrive(
+        RetroSharpBuildInput input, SdkPluginRegistry plugins, List<WrittenOutput> outputs,
+        List<RetroSharp.Core.Diagnostic> warnings, string? finalRomOutputPath, HashSet<string> claimed)
+    {
+        var target = SupportedTargets.MegaDrive;
+        var program = BundledSdk.ForMegaDrive.Prepare(new FrontendRequest(
+            input.Sources, MegaDrive.MegaDriveRomCompiler.Intrinsics, MegaDrive.MegaDriveRomCompiler.Capabilities)
+        {
+            BaseDirectory = input.BaseDirectory,
+            BaseLibraryRegistry = SdkRegistryResolver.ResolveLibraries(input.LibraryPaths, includeHostDefault: !input.NoDefaultLibraries),
+            LibraryImports = input.LibraryImports,
+            PluginRegistry = plugins,
+            AssetImports = input.AssetImports,
+            ProjectImmutableData = input.ProjectImmutableData,
+            OnWarnings = placed => ReplaceWarnings(warnings, placed),
+        });
+        var result = MegaDrive.MegaDriveRomCompiler.Compile(program);
+        var path = input.OutputPath ?? BuildOutputWriter.DefaultOutputPath(input, target.RomExtension);
+        ClaimOutputPaths(claimed, input, finalRomOutputPath ?? path, program.Sidecars);
+        BuildOutputWriter.WriteBytes(path, result.Rom);
+        outputs.Add(new WrittenOutput($"{target.DisplayName} ROM", path) { IsRom = true });
+        if (input.SymbolsOutputPath is { } symbols)
+        {
+            BuildOutputWriter.WriteText(symbols, result.SymbolFile());
+            outputs.Add(new WrittenOutput($"{target.DisplayName} symbols", symbols));
+        }
+        if (input.BuildReportOutputPath is { } report)
+        {
+            BuildOutputWriter.WriteText(report, result.Report(BuildDiagnostics.PlaceStorage(input.PrimaryPath, input.SourcePaths)));
+            outputs.Add(new WrittenOutput($"{target.DisplayName} build report", report));
+        }
     }
 
     private static void ExecuteNes(

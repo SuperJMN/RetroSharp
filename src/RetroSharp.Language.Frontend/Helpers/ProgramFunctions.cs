@@ -42,6 +42,9 @@ public sealed class ProgramFunctions : ReadOnlyDictionary<string, FunctionSyntax
     /// <summary>What each function of the program reads and writes, and so what any piece of its code does.</summary>
     public FunctionEffects Effects { get; }
 
+    /// <summary>Whether a call frame belongs to the author, including entries without a generated function.</summary>
+    public bool IsAuthored(string name) => !TryGetValue(name, out var function) || !function.IsCompilerGenerated;
+
     internal IReadOnlyDictionary<string, StructSyntax> Structs { get; }
 
     internal IReadOnlyDictionary<string, string> Globals { get; }

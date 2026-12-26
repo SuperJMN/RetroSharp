@@ -130,7 +130,7 @@ public sealed class SdkPluginPostLinkSidecarTests : IDisposable
 
     public void Dispose() => workspace.Delete(recursive: true);
 
-    public static TheoryData<string> SupportedTargetIds => new(SupportedTargets.Ids);
+    public static TheoryData<string> SupportedTargetIds => new(SupportedTargets.Ids.Except([SupportedTargets.MegaDrive.Id]));
 
     [Theory]
     [MemberData(nameof(SupportedTargetIds))]
@@ -808,5 +808,5 @@ public sealed class SdkPluginPostLinkSidecarTests : IDisposable
             ProgramAnalyzers: [new SdkPluginProgramAnalyzer($"{pluginId}.Emit", analyze)]);
 
     private static Dictionary<string, ushort> ParseSymbolFile(string path) =>
-        SymbolFileProjection.ParseSymbols(File.ReadAllText(path)).ToDictionary(symbol => symbol.Key, symbol => symbol.Value.Address, StringComparer.Ordinal);
+        SymbolFileProjection.ParseSymbols(File.ReadAllText(path)).ToDictionary(symbol => symbol.Key, symbol => checked((ushort)symbol.Value.Address), StringComparer.Ordinal);
 }

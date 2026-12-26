@@ -34,7 +34,7 @@ public sealed class GameBoySpriteEffectTests : SpriteEffectTests
         var build = Target.Build(source, fixture.DirectoryPath);
         var clock = Assert.Single(SymbolFileProjection.ParseSymbols(build.Symbols), symbol => symbol.Key.EndsWith("__rs_clock::ticks", StringComparison.Ordinal)).Value.Address;
         var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true };
-        cpu.TracedWramBytes.Add(clock);
+        cpu.TracedWramBytes.Add(checked((ushort)clock));
         cpu.RunFrames(40);
 
         var firstPicture = cpu.IoWrites.First(write => write.Register == 0xFF40 && (write.Value & 0x80) != 0);

@@ -40,7 +40,7 @@ public sealed class MasterSystemSymbolFileProjectionTests
             ExpectedSymbols(result).OrderBy(symbol => symbol.Key, StringComparer.Ordinal),
             symbols.OrderBy(symbol => symbol.Key, StringComparer.Ordinal));
 
-        var addresses = symbols.ToDictionary(symbol => symbol.Key, symbol => symbol.Value.Address, StringComparer.Ordinal);
+        var addresses = symbols.ToDictionary(symbol => symbol.Key, symbol => checked((ushort)symbol.Value.Address), StringComparer.Ordinal);
         Assert.Equal(MasterSystemRuntimeMemoryLayout.Interrupts.FramePending, addresses["interrupts.FramePending"]);
         Assert.Equal(MasterSystemRuntimeMemoryLayout.UserStorage.Start, addresses["UserStorage"]);
         Assert.Equal(

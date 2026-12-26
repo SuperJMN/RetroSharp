@@ -17,8 +17,8 @@ internal static class FrameBudgetBuilds
     private static readonly ConcurrentDictionary<(string Key, string Target), Lazy<Build>> Cache = new();
     private static readonly string Directory = CreateDirectory();
 
-    /// <summary>Every target the CLI builds for: the tool must measure each one.</summary>
-    internal static IEnumerable<string> Targets => SupportedTargets.Ids;
+    /// <summary>Targets with frame measurement. Mega Drive joins with its emulator adapter (#269).</summary>
+    internal static IEnumerable<string> Targets => SupportedTargets.Ids.Except([SupportedTargets.MegaDrive.Id]);
 
     /// <summary>
     /// Compiles <paramref name="source"/>, a one-file program named <paramref name="name"/>, for

@@ -37,10 +37,16 @@ public sealed class SdkSemanticsBrakeArchitectureTests
         ("nes", typeof(NesSdkOperationLowerer).Assembly),
         ("sms", typeof(MasterSystemRomCompiler).Assembly),
         ("gg", typeof(MasterSystemRomCompiler).Assembly),
+        ("md", typeof(MegaDrive.MegaDriveRomCompiler).Assembly),
     ];
 
     // The target assemblies, each named by the first target it builds.
     private static IEnumerable<(string Target, Assembly Assembly)> TargetAssemblies => Targets.DistinctBy(target => target.Assembly);
+
+    // A target that rejects graphics before lowering has no emission roots or state blocks.
+    private static IEnumerable<(string Target, Assembly Assembly)> GraphicsTargets =>
+        TargetAssemblies.Where(target => target.Assembly != typeof(MegaDrive.MegaDriveRomCompiler).Assembly ||
+            MegaDrive.MegaDriveRomCompiler.Capabilities.SupportsGraphics);
 
     // A call name a target routes by: lower-case words joined by underscores.
     private static readonly Regex CallName = new("^[a-z0-9]+(_[a-z0-9]+)+$", RegexOptions.CultureInvariant);
@@ -89,7 +95,7 @@ public sealed class SdkSemanticsBrakeArchitectureTests
         var violations = new List<string>();
         foreach (var family in MigratedFamilies)
         {
-            violations.AddRange(TargetAssemblies
+            violations.AddRange(GraphicsTargets
                 .Where(target => family.Roots.All(root => !BelongsToTarget(root.Type.Assembly, target.Assembly)))
                 .Select(target => $"Migrated family {family.Name} names no root on {target.Target}; name the target methods that handle it, so R2 and R3 check them ({Adr}, D8)."));
             violations.AddRange(family.Roots
@@ -236,7 +242,7 @@ public sealed class SdkSemanticsBrakeArchitectureTests
                     violations.Add($"The span of {plan} in {nameof(SdkOperationFamilyLedger)} names fields of {span.Fields.Sum(field => field.Bytes)} bytes, and the plan keeps {span.StateBytes}; name the fields that hold the plan's state ({Adr}, D2.4, R6).");
                 }
 
-                violations.AddRange(TargetAssemblies
+                violations.AddRange(GraphicsTargets
                     .Where(target => span.Blocks.All(block => !BelongsToTarget(block.Assembly, target.Assembly)))
                     .Select(target => $"Migrated family {family.Name} names no layout block of {target.Target} for the span of {plan}; name the block that places it ({Adr}, D2.4, R6)."));
                 violations.AddRange(span.Blocks.SelectMany(block => SpanViolations(span, block)));

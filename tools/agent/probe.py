@@ -472,7 +472,8 @@ def report(selection: Selection, targets: dict[str, build_all.Target], head: Com
             results[program.path][target][side] = {**results[program.path][target][side], "build": failure}
 
     diffs = None if base is None else diff_roms.compare(directories[1], directories[0], diff_roms.extensions(targets),
-                                                        diff_roms.OWNERS_SHOWN)
+                                                        diff_roms.OWNERS_SHOWN,
+                                                        {rom_name(p, targets[t]) for p, t, _ in builds})
     changed_roms = {diff.name for diff in diffs or [] if diff.status == "changed"}
     roms: dict[Path, set[str]] = {}
     for program, target, _ in builds:

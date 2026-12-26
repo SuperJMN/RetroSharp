@@ -4,7 +4,7 @@ using RetroSharp.Core;
 namespace RetroSharp.Sdk.CompilerModel;
 
 /// <summary>A symbol of a debugger symbol file: its CPU address, and the bank that must be mapped there when it has one.</summary>
-public readonly record struct DebuggerSymbol(int? Bank, ushort Address);
+public readonly record struct DebuggerSymbol(int? Bank, int Address);
 
 // Target-neutral resolution, serialization and reading of the debugger symbol files
 // emitted by `--symbols-out` and of post-link symbol tables. This is an
@@ -25,7 +25,7 @@ public static class SymbolFileProjection
     {
         ArgumentNullException.ThrowIfNull(symbols);
         return Resolve(targetLabel, symbols.Select(symbol => (symbol.Name, new DebuggerSymbol(null, symbol.Address))))
-            .ToDictionary(symbol => symbol.Key, symbol => symbol.Value.Address, StringComparer.Ordinal);
+            .ToDictionary(symbol => symbol.Key, symbol => checked((ushort)symbol.Value.Address), StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -72,7 +72,7 @@ public static class SymbolFileProjection
             }
 
             int? bank = place.Length == 2 ? Hex(place[0], line, int.MaxValue) : null;
-            if (!symbols.TryAdd(parts[1], new DebuggerSymbol(bank, (ushort)Hex(place[^1], line, ushort.MaxValue))))
+            if (!symbols.TryAdd(parts[1], new DebuggerSymbol(bank, Hex(place[^1], line, bank is null ? 0xFFFFFF : ushort.MaxValue))))
             {
                 throw new InvalidDataException($"The symbol line '{line}' names '{parts[1]}' a second time.");
             }

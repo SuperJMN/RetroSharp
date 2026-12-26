@@ -40,6 +40,7 @@ public sealed class CompilerModelArchitectureTests
         "src/RetroSharp.Sdk.Bundle/RetroSharp.Sdk.Bundle.csproj",
         "src/RetroSharp.GameBoy/RetroSharp.GameBoy.csproj",
         "src/RetroSharp.MasterSystem/RetroSharp.MasterSystem.csproj",
+        "src/RetroSharp.MegaDrive/RetroSharp.MegaDrive.csproj",
         "src/RetroSharp.NES/RetroSharp.NES.csproj",
         "src/RetroSharp.Sdk.Frontend/RetroSharp.Sdk.Frontend.csproj",
     ];
@@ -133,6 +134,7 @@ public sealed class CompilerModelArchitectureTests
             "src/RetroSharp.Z80Family/RetroSharp.Z80Family.csproj",
             "src/RetroSharp.GameBoy/RetroSharp.GameBoy.csproj",
             "src/RetroSharp.MasterSystem/RetroSharp.MasterSystem.csproj",
+            "src/RetroSharp.MegaDrive/RetroSharp.MegaDrive.csproj",
             "src/RetroSharp.NES/RetroSharp.NES.csproj",
         ];
 

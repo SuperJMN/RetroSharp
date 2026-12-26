@@ -122,7 +122,7 @@ public static partial class Portable2DPlugin
     public const string WorldStripResourceId = "world_strip";
 
     /// <summary>The targets that lower every Portable2D operation, each through the operation's one hook.</summary>
-    internal static readonly IReadOnlyList<string> AllTargets = ["gb", "nes", "sms", "gg"];
+    internal static readonly IReadOnlyList<string> AllTargets = ["gb", "nes", "sms", "gg", "md"];
 
     // Each operation declares its lowering hook once; every target receives the same hook, in operation order.
     private static SdkPluginTargetLoweringDescriptor[] OnAllTargets(params Func<string, SdkPluginTargetLoweringDescriptor>[] hooks) =>

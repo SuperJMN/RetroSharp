@@ -47,7 +47,7 @@ register is. Those concepts belong in the SDK or in explicit target intrinsics.
 ## Compilation paths
 
 RetroSharp parses and prepares source through a shared target-neutral frontend,
-then lowers it directly for one of four targets (the Game Gear is a profile of
+then lowers it directly for one of five targets (the Game Gear is a profile of
 the Master System backend). The CLI requires an explicit `--target` for standalone source files and manifests that do not
 declare `target` or `targets`:
 
@@ -65,6 +65,8 @@ declare `target` or `targets`:
   Gear and writes a `.gg` ROM: the program sees the 160x144 LCD window, colours
   are 12-bit, and Start is a held button. The camera scrolls inside the window.
   See [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md) (Game Gear).
+- `--target md` builds a Mega Drive cartridge for byte programs without
+  Portable2D. See [Mega Drive support](docs/MegaDriveTarget.md).
 
 An SDK operation the selected target does not support fails with a capability
 diagnostic.
@@ -76,7 +78,7 @@ bytes. Game Boy `ranges` holds the target's own ranges and the RAM blocks a libr
 reserved for the program, so its `runtimeRegions` collection is empty;
 NES adds the ROM-specific regions allocated by its build.
 
-All four targets (`gb`, `nes`, `sms`, `gg`) accept `--symbols-out <path>` for a
+The four 8-bit targets (`gb`, `nes`, `sms`, `gg`) accept `--symbols-out <path>` for a
 deterministic UTF-8 debugger symbol file. Each line has the MCP-compatible form `AAAA name`, or
 `BB:AAAA name` for code in a switchable bank, which must be mapped there, and
 names may contain spaces. The export includes the target's runtime-memory

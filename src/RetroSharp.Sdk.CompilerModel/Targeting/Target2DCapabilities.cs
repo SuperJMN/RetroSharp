@@ -18,6 +18,9 @@ public sealed record Target2DCapabilities(
     int BackgroundPaletteSlots,
     SpriteTransform SupportedSpriteTransforms)
 {
+    /// <summary>Whether this backend can execute operations of the portable graphics library.</summary>
+    public bool SupportsGraphics { get; init; } = true;
+
     public required TargetColorCapabilities Color { get; init; }
 
     /// <summary>

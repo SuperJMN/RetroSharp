@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("RetroSharp.CrossTarget.Tests")]
 [assembly: InternalsVisibleTo("RetroSharp.NES")]
 [assembly: InternalsVisibleTo("RetroSharp.NES.Tests")]
+[assembly: InternalsVisibleTo("RetroSharp.MegaDrive")]
 [assembly: InternalsVisibleTo("RetroSharp.MasterSystem")]
 [assembly: InternalsVisibleTo("RetroSharp.MasterSystem.Tests")]
 [assembly: InternalsVisibleTo("RetroSharp.Sdk.Frontend.Tests")]

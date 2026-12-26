@@ -18,7 +18,8 @@ It is a diagnostic to run before opening a pull request, not a gate: it exits
 0 whatever changed, 3 when it has nothing to build, and another non-zero code only
 when a side fails to build. Use
 --from-dirs to compare two existing directories of ROMs, such as build_all.py's or tools/agent/probe.py's. Either way
-it finds the ROMs by the extensions of the targets the current checkout's CLI lists, so it builds that CLI.
+it builds the current checkout's CLI to get the ROM extensions. A raw --from-dirs comparison treats every file with
+one of those extensions as a ROM, so use directories free of unrelated files such as Markdown documents.
 
 --inputs builds nothing and prints a digest of what a run on HEAD reads from the checkout: each committed file a ROM
 is built from, and the scripts it loads. issue.py takes it as the input of a version's checks, so that a version
@@ -184,6 +185,12 @@ def main(argv: list[str]) -> int:
                 print(f"The current checkout did not build (exit {status}).", file=sys.stderr)
                 return status
 
+        # build_all writes ROMs directly under each kind. Sidecar directories
+        # can contain files with ROM extensions, including Markdown prompts.
+        if compared is None:
+            compared = {f"{kind}/{path.name}" for side in (base_dir, head_dir)
+                        for kind in build_all.KINDS for path in (side / kind).glob("*")}
+
     print()
     print(render(compare(base_dir, head_dir, extensions(targets), args.owners, compared)))
     return 0
@@ -342,10 +349,12 @@ def extensions(targets: dict[str, build_all.Target]) -> set[str]:
 
 def compare(base_dir: Path, head_dir: Path, rom_extensions: set[str], owner_limit: int,
             roms: set[str] | None = None) -> list[RomDiff]:
-    """The differences between the ROMs of two directories of ROMs, those with one of `rom_extensions` (rom_names):
-    those of `roms`, by their paths in such a directory, or every one."""
-    base_roms = rom_names(base_dir, rom_extensions, roms)
-    head_roms = rom_names(head_dir, rom_extensions, roms)
+    """Compare the requested ROM paths, or all files with a ROM extension in raw directories."""
+    def rom_names(directory: Path) -> set[str]:
+        paths = directory.rglob("*") if roms is None else (directory / name for name in roms)
+        return {p.relative_to(directory).as_posix() for p in paths if p.suffix in rom_extensions and p.is_file()}
+
+    base_roms, head_roms = rom_names(base_dir), rom_names(head_dir)
     diffs = []
     for name in sorted(base_roms | head_roms):
         if name not in head_roms:
@@ -370,16 +379,6 @@ def compare(base_dir: Path, head_dir: Path, rom_extensions: set[str], owner_limi
             diff.lines.extend(arithmetic_lines(base_report, head_report))
         diffs.append(diff)
     return diffs
-
-
-def rom_names(directory: Path, rom_extensions: set[str], roms: set[str] | None = None) -> set[str]:
-    """The ROMs of a directory, the files with one of `rom_extensions` at any depth, by their paths in it: those of
-    `roms`, or every one. build_all.py puts them in <kind>/, and tools/agent/probe.py at its programs' paths."""
-    return {
-        path.relative_to(directory).as_posix()
-        for path in directory.rglob("*")
-        if path.suffix in rom_extensions and path.is_file() and (roms is None or path.relative_to(directory).as_posix() in roms)
-    }
 
 
 def load_report(rom: Path) -> dict | None:

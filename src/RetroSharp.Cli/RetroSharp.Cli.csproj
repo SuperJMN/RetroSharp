@@ -75,6 +75,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.MegaDrive\RetroSharp.MegaDrive.csproj" />
     <ProjectReference Include="..\RetroSharp.NES\RetroSharp.NES.csproj" />
     <ProjectReference Include="..\RetroSharp.GameBoy\RetroSharp.GameBoy.csproj" />
     <ProjectReference Include="..\RetroSharp.MasterSystem\RetroSharp.MasterSystem.csproj" />
