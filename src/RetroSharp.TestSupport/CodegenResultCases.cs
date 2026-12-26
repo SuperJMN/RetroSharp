@@ -4149,14 +4149,13 @@ internal static class CodegenResultCases
     /// bytes or cycles than <paramref name="byHand"/>: a form the compiler writes may share, inside one statement,
     /// what the statements written by hand compute again, such as an element's address.
     /// </summary>
-    public static void AssertCostsNoMoreThanWrittenByHand<TMachine>(CodegenRun<TMachine> direct, CodegenRun<TMachine> byHand, string values, string what,
-        int extraBytes = 0, int extraCycles = 0)
+    public static void AssertCostsNoMoreThanWrittenByHand<TMachine>(CodegenRun<TMachine> direct, CodegenRun<TMachine> byHand, string values, string what)
     {
         direct.AssertValues(values);
         byHand.AssertValues(values);
         var byHandBytes = byHand.ProgramBytes ?? throw new InvalidOperationException($"{byHand.Target}: the build does not tell the program's size.");
-        Xunit.Assert.True(direct.ProgramBytes <= byHandBytes + extraBytes, $"{direct.Target}: {what} take {direct.ProgramBytes} bytes, over the {byHandBytes} of the same program written by hand.");
-        Xunit.Assert.True(direct.Cycles <= byHand.Cycles + extraCycles, $"{direct.Target}: {what} run in {direct.Cycles} cycles, over the {byHand.Cycles} of the same program written by hand.");
+        Xunit.Assert.True(direct.ProgramBytes <= byHandBytes, $"{direct.Target}: {what} take {direct.ProgramBytes} bytes, over the {byHandBytes} of the same program written by hand.");
+        Xunit.Assert.True(direct.Cycles <= byHand.Cycles, $"{direct.Target}: {what} run in {direct.Cycles} cycles, over the {byHand.Cycles} of the same program written by hand.");
     }
 
     private static string AggregateResultProgram(string helpers, string uses) => $$"""

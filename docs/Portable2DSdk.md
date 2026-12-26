@@ -845,8 +845,16 @@ so its strip is already cached.
 
 | Query | Game Boy T-cycles | NES CPU cycles | Master System and Game Gear T-states |
 | --- | ---: | ---: | ---: |
-| `Scene.AabbTiles` | 7,868 / 9,964 | 3,199 / 3,865 | 5,369 / 7,239 |
-| `Scene.TouchTiles` | 3,208 / 2,780 | 957 / 813 | 2,691 / 2,318 |
+| `Scene.AabbTiles` | 7,584 / 9,924 | 3,134 / 3,914 | 5,188 / 7,275 |
+| `Scene.TouchTiles` | 3,028 / 3,036 | 905 / 909 | 2,540 / 2,548 |
+
+A box with no change under it reads the original map after looking for one.
+Beside those same changes, on the box's rows, `Scene.AabbTiles` costs
+2,920 / 5,512 T-cycles, 1,607 / 2,451 cycles and 1,567 / 3,892 T-states,
+against 2,464, 1,466 and 1,213 with no change kept. Changes whose columns all
+lie to one side of the box are passed together, however many they are: a camera
+query then costs up to about 360 T-cycles, 210 cycles or 580 T-states more than
+with no change kept.
 
 #### Tile pieces
 

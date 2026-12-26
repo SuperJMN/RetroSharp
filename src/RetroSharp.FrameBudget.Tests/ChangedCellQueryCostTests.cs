@@ -144,6 +144,36 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
             $"{target}: a changed cell on the box's row outside its columns adds {added:0.#} cycles to its {query} query, over the bound of {MaxSameRowOutsideColumns[(target, query)]}.");
     }
 
+    // The most changes on a camera box's rows, all of them far from its columns, add to its query.
+    private static readonly Dictionary<string, int> MaxCameraFarColumns = new()
+    {
+        ["gb"] = 600,
+        ["nes"] = 300,
+        ["sms"] = 600,
+        ["gg"] = 600,
+    };
+
+    // A side-scroller's blocks change on the rows its boxes ask about, columns away from them (#256): the query passes
+    // them by column and reads the map as if there were none.
+    [Theory]
+    [InlineData("gb")]
+    [InlineData("nes")]
+    [InlineData("sms")]
+    [InlineData("gg")]
+    public void Changes_on_a_camera_boxs_rows_far_from_its_columns_add_at_most_their_bound(string target)
+    {
+        const string rows = "240 + (i16)made * 16";
+        var (none, _) = Query(target, "camera", 0);
+        var (far, last) = Query(target, "camera", 3, rows, column: "16", tile: "grass");
+        Assert.Equal(Made(target, 3, rows, "16", Idle), last);
+        var added = far - none;
+        output.WriteLine($"{target}: none {none:0.#}, with three far changes on its rows {far:0.#}, added {added:0.#}");
+
+        Assert.True(
+            added <= MaxCameraFarColumns[target],
+            $"{target}: three changes on the camera box's rows, far from its columns, add {added:0.#} cycles to its query, over the bound of {MaxCameraFarColumns[target]}.");
+    }
+
     // The targets whose list is in order of row and column (#4071), each query.
     public static TheoryData<string, string> PassedCases()
     {
@@ -185,8 +215,8 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
     }
 
     // The last picture of the program that always lights the marker of changes made, with grass at `rows` and `column`.
-    private static ulong Made(string target, int changes, string rows, string column) =>
-        FrameBudgetBuilds.Program($"changed_made_{changes}_under", Source("none", changes, marksChanges: false, rows: rows, column: column, tile: "grass"), target, World).Measure(FullList).Steps[^1].Picture;
+    private static ulong Made(string target, int changes, string rows, string column, InputScript? script = null) =>
+        FrameBudgetBuilds.Program($"changed_made_{changes}_under", Source("none", changes, marksChanges: false, rows: rows, column: column, tile: "grass"), target, World).Measure(script ?? FullList).Steps[^1].Picture;
 
     // What the query costs a step in a scene with `changes` changed cells, the program that asks it less the one
     // that does not, and the last picture they leave. A change's row is `rows`, by default the diagonal's, its column
@@ -267,6 +297,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
     private static string QueryLine(string query) => query switch
     {
         "aabb" => "hit = Scene.AabbTiles(hero.x, hero.y, 16, 16, CollisionFlag.Solid);",
+        "camera" => "hit = Camera.AabbOverlaps(Camera.ScreenX(hero.x), hero.y, 16, 16, CollisionFlag.Solid);",
         "touch" => "TileTouch touch = Scene.TouchTiles(hero.x - 1, hero.y - 1, 18, 18); while (touch.Next()) { hit = true; }",
         _ => "",
     };

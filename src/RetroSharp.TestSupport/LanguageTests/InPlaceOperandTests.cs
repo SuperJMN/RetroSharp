@@ -33,7 +33,7 @@ public abstract class InPlaceOperandTests
     public void An_expression_operand_matches_the_result_of_its_handwritten_local(string expression, string handwritten) =>
         CheckOperands(expression, handwritten);
 
-    protected void CheckOperands(string expression, string handwritten, int extraBytes = 0)
+    protected void CheckOperands(string expression, string handwritten)
     {
         var manual = Target.Build(Program(handwritten));
         var direct = Target.Build(Program(expression));
@@ -44,7 +44,7 @@ public abstract class InPlaceOperandTests
         Assert.Equal(expected.Unsigned("hits"), actual.Unsigned("hits"));
         Assert.Equal(expected.Unsigned("cameraX"), actual.Unsigned("cameraX"));
         Assert.Equal(expected.Unsigned("cameraY"), actual.Unsigned("cameraY"));
-        Assert.True(direct.CodeBytes <= manual.CodeBytes + extraBytes, $"{direct.CodeBytes} vs {manual.CodeBytes} bytes");
+        Assert.True(direct.CodeBytes <= manual.CodeBytes, $"{direct.CodeBytes} vs {manual.CodeBytes} bytes");
     }
 
     [Theory]

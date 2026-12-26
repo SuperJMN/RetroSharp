@@ -154,8 +154,7 @@ public sealed class CodegenResultTests
     public void Initializer_assignments_stay_within_budget_over_field_stores()
     {
         var (initialized, byHand, values, what) = CodegenResultCases.InitializerAssignmentPrograms;
-        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(initialized), NesCodegenRun.Run(byHand), values, what,
-            extraBytes: 0, extraCycles: 0);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(initialized), NesCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
@@ -169,8 +168,7 @@ public sealed class CodegenResultTests
     public void A_value_helper_evaluates_an_argument_it_reads_more_than_once_once_within_budget()
     {
         var (direct, byHand, values, what) = CodegenResultCases.BoundArgumentPrograms;
-        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what,
-            extraBytes: 0, extraCycles: 0);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]
@@ -189,8 +187,7 @@ public sealed class CodegenResultTests
     public void Repeated_loop_positions_and_value_helpers_bind_held_values_within_budget()
     {
         var (direct, byHand, values, what) = CodegenResultCases.RepeatedLoopAndValueHelperPrograms;
-        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what,
-            extraBytes: 0, extraCycles: 0);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]

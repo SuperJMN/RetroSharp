@@ -206,21 +206,21 @@ public sealed class MasterSystemScenePauseSampleTests
     // validation/fixtures/emberwick-v1 (#4127): with the whole field cut, the hero walking right beside and through its cut clumps
     // targets 57 steps per 60 frames.
     [Theory]
-    [InlineData(false, 22, 3, 57)]
-    [InlineData(false, 25, 7, 57)]
-    [InlineData(false, 27, 8, 57)]
-    [InlineData(false, 29, 9, 57)]
-    [InlineData(false, 33, 13, 57)]
-    [InlineData(true, 22, 3, 57)]
-    [InlineData(true, 25, 7, 57)]
-    [InlineData(true, 27, 8, 57)]
-    [InlineData(true, 29, 9, 57)]
-    [InlineData(true, 33, 13, 57)]
-    public void Emberwicks_hero_keeps_his_steps_walking_into_the_cut_field(bool gameGear, int column, int row, int minimum = 57)
+    [InlineData(false, 22, 3)]
+    [InlineData(false, 25, 7)]
+    [InlineData(false, 27, 8)]
+    [InlineData(false, 29, 9)]
+    [InlineData(false, 33, 13)]
+    [InlineData(true, 22, 3)]
+    [InlineData(true, 25, 7)]
+    [InlineData(true, 27, 8)]
+    [InlineData(true, 29, 9)]
+    [InlineData(true, 33, 13)]
+    public void Emberwicks_hero_keeps_his_steps_walking_into_the_cut_field(bool gameGear, int column, int row)
     {
         var game = Game.Start(gameGear, "validation/fixtures/emberwick-v1", out _);
         var steps = game.UnhurtRoute.StepsRightThroughTheCutField(column, row, game.ChangedCells);
-        Assert.True(steps >= minimum, $"From cell ({column}, {row}) the hero took {steps} steps in 60 frames.");
+        Assert.True(steps >= 57, $"From cell ({column}, {row}) the hero took {steps} steps in 60 frames.");
         game.AssertSafe();
     }
 

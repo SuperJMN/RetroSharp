@@ -288,6 +288,12 @@ internal static class SetTilePrograms
             _ => 1,
         }).ToArray(), [Tile(0, ("name", "sky")), Tile(1, ("retrosharpCollision", "Solid"))])));
 
+    // 250x4 tiles of 8x8, all sky: a box at its right end reaches past the 256th column.
+    private static readonly Lazy<string> LongRowDirectory = new(() => CollectiblePrograms.Worlds(
+        "tile-pieces", 8, 250, 4,
+        (MapFileName, Enumerable.Repeat(1, 250 * 4).ToArray(),
+            [Tile(0, ("name", "sky")), Tile(1, ("retrosharpCollision", "Solid"), ("name", "wall"))])));
+
     // 2x128 tiles of 16x16 (samples/shared/collectibles), 256 8x8 rows tall, the tallest scene whose tiles change
     // (WorldCollectiblePlan.CellRows): sky ("sky") and ground on the last row (solid).
     private static readonly Lazy<string> TallDirectory = new(() => CollectiblePrograms.Worlds(
@@ -480,6 +486,19 @@ internal static class SetTilePrograms
                 """),
             // The wall and the sky beside it have no kind. The Spring (2) takes the wall's entry in the change list.
             "walled=1 before=0 sprung=1 after=1 kind=2"),
+        new(
+            "A box that passes the first or the last column of a scene 250 tiles wide meets the change beside its edge (#256)",
+            Program(
+                """
+                bool west = Scene.SetTile(0, 8, "wall");
+                bool east = Scene.SetTile(1992, 16, "wall");
+                i16 pastWest = Scene.AabbTiles(-20, 8, 30, 8, 1);
+                i16 pastEast = Scene.AabbTiles(1980, 16, 100, 8, 1);
+                i16 beside = Scene.AabbTiles(1880, 16, 100, 8, 1);
+                """),
+            // The second box ends in column 259, whose low byte lies left of the box's first column.
+            "west=1 east=1 pastWest=1 pastEast=1 beside=0",
+            LongRowDirectory),
         new(
             "The change list keeps 25 changes, refuses a 26th, and a changed cell takes a new tile in its own entry",
             Program(

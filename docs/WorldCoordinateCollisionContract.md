@@ -108,9 +108,12 @@ public world boxes to 256 columns. Camera queries can reach wider maps.
 Insertion and scene restoration refresh four pixel bounds.
 Replacing an existing entry leaves its coordinates and the bounds unchanged.
 An empty list or a box outside those bounds uses the original query.
-Otherwise the SDK locates the first candidate row by binary search.
-It clips bounded boxes and splits a repeating camera span at the active
-scene's horizontal seam. An explicit camera width can set a shorter
+Otherwise the SDK locates the first candidate row by binary search and
+walks the changes on the box's rows; with none under the box it uses the
+original query too. A camera box turns its left edge into a world column
+first and then follows the same path. It
+clips bounded boxes and splits a camera span that crosses the edge where
+a scene repeats at that seam. An explicit camera width can set a shorter
 period than the map width. In each piece it tests replacement flags and
 only reads the gaps from the original map. The highest hit across both
 pieces wins. The tile walk scans unchanged rectangles between edits and
