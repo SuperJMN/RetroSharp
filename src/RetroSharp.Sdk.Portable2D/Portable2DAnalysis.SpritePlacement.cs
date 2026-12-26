@@ -129,16 +129,21 @@ public static partial class Portable2DAnalysis
             containers.Peek().Add(node);
         }
 
-        protected override void LoopBody(StatementSyntax loop, BlockSyntax body)
+        protected override void LoopBody(StatementSyntax loop, BlockSyntax body) =>
+            CollectLoop(body, frameRegions.RequireLoopFacts(Sites.Loop(loop, body)));
+
+        private void CollectLoop(BlockSyntax body, LoopDrawFacts facts, int? id = null)
         {
-            // A while or do loop can take both arms before the same wait.
-            // Reuse the counted-loop matching with one pass so a smaller
-            // replacement hides the whole previous pose in its shared slot.
-            var facts = frameRegions.RequireLoopFacts(Sites.Loop(loop, body));
-            if (facts.WaitsEveryPass || loops.EnclosingBand() is { Count: > 1 } band && !loopFacts[band.Loop].WaitsEveryPass)
-                _ = Block(body);
-            else
-                CollectBands(body, null, 1);
+            // A counted band owns the complete slot for its pass. For
+            // unbanded draws sharing a frame across passes, match the arms
+            // in one slot so a smaller pose also hides its predecessor’s tail.
+            if (loops.EnclosingBand() is { Count: > 1 } band && !loopFacts[band.Loop].WaitsEveryPass)
+            {
+                if (band.Loop == id) CollectBands(body, id, band.Count);
+                else _ = Block(body);
+            }
+            else if (facts.DrawsCrossBackEdge) CollectBands(body, null, 1);
+            else _ = Block(body);
         }
 
         private void CollectBands(BlockSyntax body, int? id, int count)
@@ -159,13 +164,12 @@ public static partial class Portable2DAnalysis
 
         protected override void ForBody(ForSyntax loop)
         {
-            var (id, band, _) = loops.Enter(loop);
+            var (id, _, _) = loops.Enter(loop);
             var facts = frameRegions.RequireLoopFacts(Sites.Loop(loop));
             loopFacts[id] = facts;
             try
             {
-                if (band is { Count: > 1 } && !facts.WaitsEveryPass) CollectBands(loop.Body, id, band.Count);
-                else _ = Block(loop.Body);
+                CollectLoop(loop.Body, facts, id);
             }
             finally
             {
@@ -286,6 +290,11 @@ public static partial class Portable2DAnalysis
                     break;
                 case DrawNode draw:
                     PlaceSingleDraw(draw);
+                    break;
+                case BandLoopNode { LoopId: null } loop when namesPassesByFirstSprite:
+                    // A table allocated at run time already replaces an
+                    // entire pass by its first sprite, or skips it if full.
+                    Place(loop.Body);
                     break;
                 case BandLoopNode loop:
                     PlaceBandLoop(loop);

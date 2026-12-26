@@ -1677,9 +1677,10 @@ A draw inside a `for` loop that runs a constant number of times, such as
 pass shows. The loop must step by one and its body must not write
 the loop variable. Since each pass runs one arm of an `if`/`else` inside the loop, mutually
 exclusive arms share bands sized to the largest arm regardless of arm order,
-and smaller arms hide their spare pieces. A `while` or `do` loop that can
-repeat before a frame wait reuses one such slot per draw, so changing arms
-replaces a whole sprite even if the new one is smaller. Mutually exclusive `if`/`else` arms
+and smaller arms hide their spare pieces. When two passes of
+a loop draw into the same frame without separate bands, changing arms
+replaces a whole sprite even if the new one is smaller. This includes a
+draw after a wait in one pass and a draw before the wait in the next. Mutually exclusive `if`/`else` arms
 outside a loop never run in the same frame, so their draws share hardware
 sprites across different pass counts, band sizes and unbanded draws on every
 target. Each pass writes its pieces straight

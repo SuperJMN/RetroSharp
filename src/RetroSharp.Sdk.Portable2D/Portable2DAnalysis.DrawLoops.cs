@@ -9,12 +9,10 @@ using RetroSharp.Sdk.CompilerModel;
 public static partial class Portable2DAnalysis
 {
     /// <summary>
-    /// What is known of a loop only once its body is read, and decides the band of its draws: whether it
-    /// waits for a frame on every pass, so each pass draws in a frame of its own and its draws keep the single
-    /// reservation of their sites, and whether an array element owns some of its draws, so its other draws own the
-    /// band of their pass.
+    /// Whether a loop waits on every pass, whether an array element owns a draw, and whether
+    /// consecutive passes can write to the same sprite table before publication.
     /// </summary>
-    internal readonly record struct LoopDrawFacts(bool WaitsEveryPass, bool HasOwnedDraws)
+    internal readonly record struct LoopDrawFacts(bool WaitsEveryPass, bool HasOwnedDraws, bool DrawsCrossBackEdge)
     {
         /// <summary>The band a draw of the loop keeps, of the <paramref name="band"/> the loop gives it.</summary>
         public DrawBand? Settle(DrawBand band) =>

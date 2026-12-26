@@ -223,6 +223,37 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Theory]
+    [InlineData("u8 n = 0; while (n < 2)", "n++;", "Video.WaitVBlank();")]
+    [InlineData("for (u8 n in 0..2)", "", "Video.WaitVBlank();")]
+    [InlineData("u8 n = 0; while (n < 2)", "n++;", "break;")]
+    [InlineData("u8 n = 0; while (n < 2)", "n++;", "return;")]
+    public void Draws_on_either_side_of_a_loop_boundary_can_share_a_frame(string loop, string increment, string exit)
+    {
+        TestPng.Write(PathOf("wide.png"), 48, 16, Ink);
+        TestPng.Write(PathOf("small.png"), 16, 16, Ink);
+        var screen = new Screen(Build($$"""
+            SpriteAsset Wide = Sprite.Asset("wide.png");
+            SpriteAsset Small = Sprite.Asset("small.png");
+            void Pose()
+            {
+                {{loop}}
+                {
+                    if (n == 0) { Video.WaitVBlank(); Sprite.Draw(Wide, 16, 20, 0); }
+                    else { Sprite.Draw(Small, 180, 40, 0); {{exit}} }
+                    {{increment}}
+                }
+            }
+            void Main()
+            {
+                Video.Init();
+                Pose();
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal(Picture(180, 40, false, false, 16, 16), screen.FirstPicture());
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("for (u8 i in 0..8) { Sprite.Draw(Small, -100, 64, 0); }")]
     public void Switching_arms_before_the_wait_replaces_every_piece_of_the_previous_pose(string extra)
