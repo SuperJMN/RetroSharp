@@ -1659,9 +1659,11 @@ was already published. Draw every sprite that should stay visible on every
 tick. A target may skip publication at a frame boundary whose VBlank is already
 spent; its draws then join the next publication. The arms of an if/else share
 their hardware sprites, since a frame runs one of them; a loop that goes round
-before its frame wait and runs both arms in one frame shows the later arm over
-the earlier on NES and Mega Drive, and on Game Boy, Master System and Game Gear only where the
-arm written first draws as many pieces or more, both arms showing otherwise.
+before its frame wait can run both arms in one frame. On NES and Mega Drive
+the later draw replaces the earlier one when both use the same unbanded slot.
+A counted group in its own bands stays separate. On Game Boy, Master System
+and Game Gear the later draw replaces the earlier one only where the arm
+written first draws as many pieces or more, both arms showing otherwise.
 
 Each draw in the source keeps hardware sprites of its own, as many as the
 widest frame it may show takes, only the named frame's when the frame is a
