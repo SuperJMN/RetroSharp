@@ -51,7 +51,7 @@ public static class SymbolFileProjection
     /// The symbols of a symbol file by name, as retrodebug loads it: one <c>ADDR name</c> or
     /// <c>BANK:ADDR name</c> line per symbol, both in hexadecimal, the name being the rest of the line.
     /// </summary>
-    /// <exception cref="InvalidDataException">A line the servers would skip, or a name given twice.</exception>
+    /// <exception cref="InvalidDataException">A line the debugger would skip, or a name given twice.</exception>
     public static IReadOnlyDictionary<string, DebuggerSymbol> ParseSymbols(string text)
     {
         ArgumentNullException.ThrowIfNull(text);

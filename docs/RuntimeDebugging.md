@@ -88,16 +88,19 @@ retrodebug registers
 retrodebug disassemble --count 8
 ```
 
-Use `retrodebug find Name` to see the addresses emitted for a function.
-The first copy is `Name()`, followed by `Name()~2`, `Name()~3` and so on.
+Use `retrodebug find Name` to see the exact labels and addresses emitted for
+a function. Mega Drive uses the cartridge's code labels. On the four 8-bit
+targets the first copy is `Name()`, followed by `Name()~2`, `Name()~3` and so on.
 A copy that emits no bytes has no label. A switchable bank appears as
 `BB:AAAA Name()`. On Master System and Game Gear a banked breakpoint
 checks slot 2. On Game Boy and NES the CPU address can refer to several
 banks. Check the code at the stop. On NES, inspect `banking.Mmc3R6Shadow`
 for $8000–$9FFF or `banking.Mmc3R7Shadow` for $A000–$BFFF.
 
-Use `retrodebug watchpoint x --access write` and `retrodebug continue` to
-stop at the next write to a variable. For a hardware-specific operation,
+Clear the breakpoint with `retrodebug clear-break bp-1`, using the ID
+returned by `break`. If your game has a variable named `x`, use
+`retrodebug watchpoint x --access write` and `retrodebug continue` to
+stop at its next write. For a hardware-specific operation,
 inspect its arguments with a command such as
 `retrodebug call trace_writes --system md --help`.
 
