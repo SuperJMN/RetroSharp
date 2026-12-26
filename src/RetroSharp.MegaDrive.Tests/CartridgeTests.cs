@@ -41,11 +41,11 @@ public sealed class CartridgeTests
             void Main()
             {
                 u8 index = 255;
+                i8 last = -1;
                 u16 top = 65535;
+                u8 high = Read("payload", top);
                 u8 low = Read("payload", index);
                 u8 middle = Read("payload", 32768);
-                u8 high = Read("payload", top);
-                i8 last = -1;
                 u8 fromSigned = Read("payload", (u16)last);
             }
             """, plugins);
@@ -120,7 +120,7 @@ public sealed class CartridgeTests
     {
         var (alias, plain, longer) = CodegenResultCases.AliasPrograms;
         CodegenResultCases.AssertAliasesCostNothing(RunToDone(alias), RunToDone(plain), RunToDone(longer));
-        AssertResults(CodegenResultCases.LowLane("u16"), "sum=150 negative=-106 positive=150");
+        CodegenResultCases.AssertLowLane(RunToDone(CodegenResultCases.LowLane("u16")), RunToDone(CodegenResultCases.LowLane("u8")));
         AssertResults(CodegenResultCases.PositionScan(6141), "hits=2");
     }
 

@@ -27,8 +27,9 @@ stack, cartridge header, vectors and instruction stream remain big-endian.
 
 Constant arrays and data tables live in flat ROM. A `bank_read` offset
 can span all 65,536 bytes of a table. Portable2D's `Animation.Clip`,
-`Animation.Frame` and `Animation.Advance` work without a display. Each
-clip operation used at run time takes one 256-byte table per clip.
+`Animation.Frame` and `Animation.Advance` work without a display. Constant ticks fold at compile time. For a byte
+counter, `Advance` compares and increments or resets the tick. `Frame`
+uses a 256-byte table for each clip queried at run time.
 
 ## Cartridge layout
 

@@ -115,12 +115,14 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         Diagnostics.Error(span, DiagnosticCodes.TargetConstructUnsupported,
             $"Mega Drive does not yet support '{operation}'. Select another target.");
 
-    internal CompilerGeneratedRomTable Lookup(FunctionCall call)
+    internal ByteOperation Resolve(Instruction.Primitive primitive)
     {
+        var call = primitive.Site;
         if (!Functions.TryGetValue(call.Name, out var function) || !function.IsExtern ||
-            program.LookupTable(function, call) is not { } table) throw UnsupportedCall(call);
-        tables.TryAdd(table.Label, table);
-        return table;
+            primitive.Arguments is not [var input] ||
+            program.ResolveByteOperation(function, call, input.Value.Constant) is not { } operation) throw UnsupportedCall(call);
+        if (operation is ByteOperation.Lookup lookup) tables.TryAdd(lookup.Table.Label, lookup.Table);
+        return operation;
     }
 
     private Exception UnsupportedCall(FunctionCall call) =>

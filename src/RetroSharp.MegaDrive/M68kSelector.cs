@@ -55,10 +55,27 @@ internal sealed class M68kSelector : FunctionSelector
     protected override void Emit(CopyLoop copy, string fallback) => throw new System.Diagnostics.UnreachableException();
     protected override void Emit(Instruction.Primitive primitive)
     {
-        var table = compiler.Lookup(primitive.Site);
+        var operation = compiler.Resolve(primitive);
+        if (operation is ByteOperation.Constant constant)
+        {
+            rom.Word(0x7000 | (byte)constant.Value); // MOVEQ
+            Save(primitive.Value!);
+            return;
+        }
         var index = primitive.Arguments.Single();
         if (index.Storage is { } location) Read(index.Value.Word, storage.Address(location));
         else Load(index.Value);
+        if (operation is ByteOperation.Increment increment)
+        {
+            rom.Instruction(0x0C00, increment.Limit); // CMP.B
+            rom.Word(0x6504); // BCS.S
+            rom.Word(0x7000 | increment.AtLimit);
+            rom.Word(0x6002);
+            rom.Word(0x5200); // ADDQ.B #1,D0
+            Save(primitive.Value!);
+            return;
+        }
+        var table = ((ByteOperation.Lookup)operation).Table;
         if (table.IsBanked) Widen(index.Value);
         Lookup(table.Label, table.IsBanked, primitive.Value!);
     }

@@ -312,8 +312,8 @@ Literals:
   by hand
   (`holder.points[i].x = p.x; holder.points[i].y = p.y;`), also inside a class
   method that names the array as an implicit field, so it costs exactly what
-  they cost. A copy of 16 bytes or more, 4 to 6 bytes of code per byte copied on
-  the targets, is named in a cost warning at the assignment, quoted as the
+  they cost. A copy of 16 bytes or more (4 to 6 bytes of code per byte copied
+  on the 8-bit targets) triggers a cost warning at the assignment, quoted as the
   author wrote it (inside a class method, without the implicit receiver) and
   with the function that holds it, such as
   `'q = p' in function 'Main' copies 16 bytes of 'Big', one load and store per byte; assign only the fields that change.`
@@ -739,8 +739,11 @@ Rationale:
   argument that a target substitutes into a helper body gives the runtime
   result, and arguments whose product leaves the destination wrap at its width,
   so `Square(50000)` with `u16 Square(u16 v) => v * v;` gives `0xF900`.
-- Constant operands lower to direct code: shifts to shift instructions, `*` by a
-  constant to shifts and adds, and `/` and `%` by a power of two to shifts and
+- Mega Drive uses 68000 multiply, divide and shift instructions. A remainder
+  uses the high word of the division result. These operations have no software
+  loop to price in the build report.
+- On the 8-bit targets, constant shifts use shift instructions, `*` by a
+  constant uses shifts and adds, and `/` and `%` by a power of two use shifts and
   masks (a signed dividend adds a bias or a sign fix-up). Other multiplications,
   divisions, and runtime shift counts emit a loop inline at each use, with no
   call, heap, or table; the loop runs a fixed number of iterations (8 for bytes,
@@ -775,7 +778,7 @@ Rationale:
   once and then compares its bytes, so `if (score / 10 == best)` pays for one
   division; constant and stored operands are read in place.
 - The build report (`--build-report-out`) prices these loops in its
-  `runtimeArithmetic` section, on every target: for each function, the loops its
+  `runtimeArithmetic` section on 8-bit targets. It lists each function and the loops its
   body emits, by operation and operator, with their count, the price above, and
   their total, in the target's unit. A loop belongs to the function written
   around it, not to a source line; a helper expanded at each call site counts
