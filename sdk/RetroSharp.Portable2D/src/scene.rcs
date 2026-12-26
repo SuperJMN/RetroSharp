@@ -382,17 +382,8 @@ class Scene
     {
         if (__rs_scene_UsesChanges() && ChangedBox.MayHitBox(x, y, width, height))
         {
-            u8 start = ChangedBox.Find(x, y, width, height);
-            if (start != 255)
-            {
-                if (width <= 0 || height <= 0) { return false; }
-                // Find proved overlap. A changed hit decides any box. A miss
-                // decides it too when that cell covers the entire box.
-                if (ChangedBox.Matches(start, (u8)flags)) { return true; }
-                if (ChangedBox.Fits(x, width, 1 << __rs_scene_ShiftX()) &&
-                    ChangedBox.Fits(y, height, 1 << __rs_scene_ShiftY())) { return false; }
-                return ChangedBox.Read(x, y, width, height, (u8)flags, true, false, start) >= 0;
-            }
+            u8 result = ChangedBox.Overlap(x, y, width, height, (u8)flags);
+            if (result != 255) { return result != 0; }
         }
         return portable2d_world_aabb_tiles(x, y, width, height, flags) != 0;
     }

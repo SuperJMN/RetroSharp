@@ -330,6 +330,30 @@ class ChangedBox
         return 255;
     }
 
+    // A miss or hit for a changed box, or 255 to read the original map.
+    static u8 Overlap(i16 x, i16 y, i16 width, i16 height, u8 flags)
+    {
+        u8 start = ChangedBox.Find(x, y, width, height);
+        if (start == 255) { return 255; }
+        if (width <= 0 || height <= 0) { return 0; }
+        // Find proved overlap. A changed hit decides any box. A miss
+        // decides it too when that cell covers the entire box.
+        if (ChangedBox.Matches(start, flags)) { return 1; }
+        if (ChangedBox.Fits(x, width, 1 << __rs_scene_ShiftX()))
+        {
+            if (ChangedBox.Fits(y, height, 1 << __rs_scene_ShiftY())) { return 0; }
+            // In the last changed row the rest of this column can only
+            // reach unmodified cells. One point covers the next cell.
+            if (y >= ChangedBox.high - (1 << __rs_scene_ShiftY()) &&
+                y + height - ChangedBox.high <= (1 << __rs_scene_ShiftY()))
+            {
+                if (ChangedBox.high >= __rs_scene_Height()) { return 0; }
+                return portable2d_world_run(x, ChangedBox.high, 0, flags) != 0 ? 1 : 0;
+            }
+        }
+        return ChangedBox.Read(x, y, width, height, flags, true, false, start) >= 0 ? 1 : 0;
+    }
+
     // A nonempty span lies in one authored cell when its last pixel
     // stays in the space remaining in the cell containing the first.
     static inline bool Fits(i16 at, i16 length, i16 span) =>
@@ -393,6 +417,12 @@ class ChangedBox
         i16 mask = -(1 << __rs_scene_ShiftX());
         i16 first = left & mask;
         i16 last = (left + ((i16)columns << 3) - 1) & mask;
+        // The last row within one authored cell needs only a point lookup.
+        if (rows == 1 && first == last)
+        {
+            if (Scene.TileKindAt(left, top) != 0) { return 256; }
+            return 0;
+        }
         if (firstStrip.Matches(first, last, top, rows)) { return firstStrip.result; }
         if (secondStrip.Matches(first, last, top, rows)) { return secondStrip.result; }
         u8 start = ChangedBox.Find(left, top, (i16)columns << 3, (i16)rows << 3);
@@ -444,10 +474,10 @@ class ChangedBox
                 {
                     if (x == left && first > y)
                     {
-                        answer = answer | ChangedBox.Part(left, y, columns, first - y, y - top);
+                        answer = answer | ChangedBox.MapRows(left, y, columns, first - y, y - top);
                     }
                     if (x == left) { y = next; }
-                    if (cx > x) { found = found | ChangedBox.Part(x, first, (u8)((cx - x) >> 3), next - first, first - top); }
+                    if (cx > x) { found = found | ChangedBox.MapRows(x, first, (u8)((cx - x) >> 3), next - first, first - top); }
                     if (ChangedBox.Matches(cursor, 248)) { found = found | ChangedBox.Bits(next - first, first - top); }
                     x = past;
                 }
@@ -456,15 +486,15 @@ class ChangedBox
                 cell = portable2d_change_cell(cursor);
                 if ((u8)(cell >> 8) != row) { break; }
             }
-            if (x != left && x < end) { found = found | ChangedBox.Part(x, first, (u8)((end - x) >> 3), next - first, first - top); }
+            if (x != left && x < end) { found = found | ChangedBox.MapRows(x, first, (u8)((end - x) >> 3), next - first, first - top); }
             answer = answer | found;
         }
-        if (y < bottom) { answer = answer | ChangedBox.Part(left, y, columns, bottom - y, y - top); }
+        if (y < bottom) { answer = answer | ChangedBox.MapRows(left, y, columns, bottom - y, y - top); }
         return (i16)answer << 8;
     }
 
     // Scan a rectangle of original tiles and align its row bits to the strip.
-    static u8 Part(i16 x, i16 y, u8 columns, i16 height, i16 offset)
+    static u8 MapRows(i16 x, i16 y, u8 columns, i16 height, i16 offset)
     {
         u8 found = (u8)(portable2d_world_tile_kind_scan(x, y, columns, (u8)(height >> 3)) >> 8);
         u8 at = (u8)offset;

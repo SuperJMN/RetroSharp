@@ -422,6 +422,14 @@ internal static class SetTilePrograms
             // The wall at column 60 of row 2 tops at 16; the ledge at column 62 of row 1 at 8.
             "before=0 set=1 after=1 unaligned=1 beside=0 top=16 kind=0 spring=1 springKind=2 springSolid=0 open=1 opened=0 ground=1 ledge=1 ledgeTop=8 ledgeSolid=0"),
         new(
+            "A box in one opened column still reaches the ground in the next row",
+            Program(
+                """
+                bool open = Scene.SetTile(320, 16, "sky");
+                i16 cell = Scene.AabbTiles(320, 16, 8, 8, 1);
+                i16 ground = Scene.AabbTiles(320, 16, 8, 9, 1);
+                """), "open=1 cell=0 ground=1"),
+        new(
             "A box over a changed cell reads the world's cells beside it on its row, left of the scene too (#4127)",
             Program(
                 """
@@ -429,6 +437,7 @@ internal static class SetTilePrograms
                 i16 before = Scene.AabbTiles(520, 24, 16, 8, 1);
                 i16 after = Scene.AabbTiles(528, 24, 16, 8, 1);
                 i16 opened = Scene.AabbTiles(528, 24, 8, 8, 1);
+                i16 bottom = Scene.AabbTiles(528, 24, 8, 9, 1);
                 i16 top = Scene.AabbHitTop(528, 8, 16, 24, 1);
                 bool edge = Scene.SetTile(8, 24, "sky");
                 i16 edgeOpened = Scene.AabbTiles(8, 24, 8, 8, 1);
@@ -437,7 +446,7 @@ internal static class SetTilePrograms
             // The ground of column 66 opens to the sky, between the ground of columns 65 and 67, which the boxes over
             // it read from the world; the box over rows 1 to 3 hits on row 3, at 24. The ground of column 1 opens too:
             // the box from pixel -8 covers it and the ground of column 0 before it.
-            "open=1 before=1 after=1 opened=0 top=24 edge=1 edgeOpened=0 leftGround=1"),
+            "open=1 before=1 after=1 opened=0 bottom=0 top=24 edge=1 edgeOpened=0 leftGround=1"),
         new(
             "A walk of Scene.TouchTiles over a changed cell reads the kinds of a row longer than 256 pixels past it (#4127)",
             Program(
