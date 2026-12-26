@@ -35,7 +35,7 @@ public sealed class EvaluatedCall : FunctionCall
             if (argument.Constant is { } bits)
             {
                 var number = argument.Signed ? argument.Word ? (short)bits : (sbyte)bits : bits;
-                arguments[slot] = new ConstantSyntax(number.ToString(System.Globalization.CultureInfo.InvariantCulture)).From(source);
+                arguments[slot] = new ConstantSyntax(number).From(source);
             }
             else
             {

@@ -32,9 +32,14 @@ public sealed class NesFixedUnionTests : FixedUnionTests
     internal override ITargetUnderTest Target => NesUnderTest.Instance;
 
     [Fact]
-    public void Mutable_union_indices_keep_no_index_slot() =>
-        Assert.DoesNotContain(Target.Build(EvaluationAndInlineSource).Variables,
-            variable => variable.Name.Contains("$__rs_union_index_", StringComparison.Ordinal));
+    public void The_build_accounts_for_index_storage_across_nested_switches()
+    {
+        var report = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(EvaluationAndInlineSource).Report;
+        var captures = report.CompilerStorage.Where(slot => slot.Construct == "captured value").ToArray();
+
+        Assert.All(captures, slot => Assert.Equal(1, slot.Bytes));
+        Assert.True(captures.Select(slot => slot.Address).Distinct().Count() >= 2);
+    }
 }
 
 public sealed class NesInPlaceOperandTests : InPlaceOperandTests

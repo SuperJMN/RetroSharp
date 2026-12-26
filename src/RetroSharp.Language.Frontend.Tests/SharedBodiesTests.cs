@@ -200,10 +200,11 @@ public class SharedBodiesTests
 
         var body = plan.Bodies.Should().ContainSingle().Subject;
         calls.Select(call => plan.Of(functions["Work"], call)).Should().AllBeEquivalentTo(body);
+        body.StorageRoots.Should().Equal("boxes");
         body.Slots.Should().Equal((SharedBody.SlotName("Work@boxes[]", "box"), "u8"), (SharedBody.SlotName("Work@boxes[]", "amount"), "u16"));
-        calls.Select(call => body.Arguments(call).Select(argument => (argument.Slot, argument.Type)).ToList())
+        calls.Select(call => body.OrderedArguments(call).Select(argument => (argument.Slot, argument.Type)).ToList())
             .Should().AllSatisfy(written => written.Should().Equal(body.Slots));
-        calls.Select(call => string.Join(" ", body.Arguments(call).Select(argument => LanguageFrontend.SourceText(argument.Value))))
+        calls.Select(call => string.Join(" ", body.OrderedArguments(call).Select(argument => LanguageFrontend.SourceText(argument.Value))))
             .Should().Equal("i 300", "i - 1 2");
     }
 
@@ -672,8 +673,8 @@ public class SharedBodiesTests
             .ToList();
         body.Result.Should().Be(($"$result${body.Name}", "u8"));
         body.Slots.Should().Equal(($"$parameter${body.Name}$a", "u8"), ($"$parameter${body.Name}$b", "u8"));
-        calls.Select(call => body.Arguments(call).Select(argument => (argument.Slot, argument.Kept)))
-            .Should().AllBeEquivalentTo(body.Slots.Select(slot => (slot.Name, false)));
+        calls.Select(call => body.OrderedArguments(call).Select(argument => argument.Slot))
+            .Should().AllSatisfy(written => written.Should().Equal(body.Slots.Select(slot => slot.Name)));
         calls.Select(call => Assert.IsType<AssignmentSyntax>(body.Returned(call)!.Expression))
             .Select(store => (Assert.IsType<IdentifierLValue>(store.Left).Identifier, Assert.IsType<IdentifierSyntax>(store.Right).Identifier))
             .Should().Equal(("first", body.Result!.Value.Name), ("second", body.Result!.Value.Name), ("third", body.Result!.Value.Name));

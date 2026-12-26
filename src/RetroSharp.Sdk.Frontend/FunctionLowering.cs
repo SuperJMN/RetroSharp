@@ -68,9 +68,12 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
         {
             return null;
         }
-        return LocalNamed(Element(expression) is { } element && !Operands.TryConstant(element.Index, out _)
-            ? element.First : LocalDeclarations.StorageName(expression));
+        return LocalNamed(StorageKey(expression));
     }
+
+    private string StorageKey(ExpressionSyntax expression) =>
+        Element(expression) is { } element && !Operands.TryConstant(element.Index, out _)
+            ? element.First : LocalDeclarations.StorageName(expression);
 
     private static (string First, ExpressionSyntax Index, string? Aggregate)? Element(ExpressionSyntax expression) =>
         expression switch
@@ -238,7 +241,7 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
         // The target identifies resources and other compile-time slots. Only runtime
         // values consume registers or storage, in the order written at the call site.
         var inputs = new List<Instruction.Operand>();
-        var paths = new List<string>();
+        var roots = new List<string>();
         var supplied = call.Parameters.ToArray();
         var kinds = runtime is null ? ClassifyOperands(function) : function.Parameters.Select((_, slot) =>
             runtime.Contains(slot) ? OperandKind.Value : OperandKind.Constant).ToArray();
@@ -252,10 +255,9 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
             if (kind == OperandKind.Storage)
             {
                 var target = expression is RefArgumentSyntax byRef ? byRef.Target : expression;
-                // A runtime index cannot identify fixed storage. Keep the owner live
-                // and let the target report the operand error at the original call.
-                paths.Add(Element(target) is { } element && !Operands.TryConstant(element.Index, out _)
-                    ? element.First : LocalDeclarations.StorageName(target));
+                // Validate the operand as before, but borrow its declaration even for a dynamic index.
+                var key = StorageKey(target);
+                roots.Add(StoragePath.Root(target) ?? key);
             }
             else if (parameter.IsRef)
             {
@@ -294,10 +296,10 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
             arguments.Pop();
         }
         var site = supplied.SequenceEqual(ordered) ? call : call.WithParameters(ordered).From(call);
-        var contract = runtime is null && paths.Count == 0
+        var contract = runtime is null && roots.Count == 0
             ? calls.PrimitiveEffects(TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics).BuiltInOperation)
             : Instruction.CallSummary.Unknown;
-        code.Add(new Instruction.Primitive(site, result, inputs, References(paths), contract));
+        code.Add(new Instruction.Primitive(site, result, inputs, References(roots), contract));
     }
 
     // Evaluate arguments in source order. Defaults see the values already evaluated in
@@ -324,7 +326,7 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
         }
 
         code.AddRange(stores);
-        var references = References(body.Storage.Concat(functions.FreelyNamedRootsOf(call.Name)));
+        var references = References(body.StorageRoots.Concat(functions.FreelyNamedRootsOf(call.Name)));
         // FunctionEffects walks defaults and transitive callees. Closed
         // value-only bodies can touch their own slots, never an independent
         // local of this caller. The target still checks placement and calls.
@@ -336,17 +338,16 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
         code.Add(new Instruction.Invoke(call, body, references, contract));
     }
 
-    private IReadOnlyList<ScalarLocation> References(IEnumerable<string> paths)
+    private IReadOnlyList<ScalarLocation> References(IEnumerable<string> roots)
     {
         var references = new HashSet<ScalarLocation>();
-        foreach (var path in paths)
+        foreach (var root in roots)
         {
             foreach (var scope in locals)
             {
                 foreach (var (name, location) in scope)
                 {
-                    if (name.StartsWith(path, StringComparison.Ordinal) &&
-                        (name.Length == path.Length || name[path.Length] is '.' or '['))
+                    if (name == root || location.DeclarationRoot == root)
                     {
                         references.Add(location);
                     }

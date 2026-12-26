@@ -405,26 +405,6 @@ internal static class Z80FamilyArithmetic
         return code.ToArray();
     }
 
-    /// <summary>DE = DE op BC for a bitwise operator.</summary>
-    public static byte[] BitwiseWords(string op)
-    {
-        var code = new Sequence();
-        var opcode = op switch
-        {
-            "&" => 0xA0,
-            "|" => 0xB0,
-            "^" => 0xA8,
-            _ => throw new InternalCompilerError($"Unsupported bitwise operator '{op}'."),
-        };
-        code.Emit(0x7B);                         // LD A,E
-        code.Emit((byte)(opcode + RegisterC));   // op C
-        code.Emit(0x5F);                         // LD E,A
-        code.Emit(0x7A);                         // LD A,D
-        code.Emit((byte)(opcode + RegisterB));   // op B
-        code.Emit(0x57);                         // LD D,A
-        return code.ToArray();
-    }
-
     private static void MaskPair(Sequence code, int mask)
     {
         code.Emit(0x7B);               // LD A,E

@@ -69,7 +69,6 @@ public sealed class SharedBody
 
     private readonly IReadOnlyDictionary<string, ExpressionSyntax> storage;
     private readonly IReadOnlySet<string> elements;
-    private readonly Func<ExpressionSyntax, bool> callsBody;
     private readonly HashSet<string> dropped = new(StringComparer.Ordinal);
 
     // The parameter that receives the value of a function lowered from a value function computed by statements
@@ -78,22 +77,19 @@ public sealed class SharedBody
 
     // storage holds, by storage parameter, the argument of the call that first named the body: an element chosen at
     // run time there is one in every call that names it, which binds the parameter to the array's elements.
-    // callsBody says whether an expression holds a call of a function with a body, and returnsValue whether the
-    // function returns a value a slot holds: a scalar or an enum, as one returned expression. A result form is void,
+    // returnsValue says whether a slot holds a scalar or enum returned as one expression. A result form is void,
     // and its result parameter gives the slot.
     internal SharedBody(
         string name,
         FunctionSyntax function,
         IReadOnlyDictionary<string, ExpressionSyntax> storage,
         IReadOnlyList<string> paths,
-        bool returnsValue,
-        Func<ExpressionSyntax, bool> callsBody)
+        bool returnsValue)
     {
         Name = name;
         Function = function;
         resultParameter = InlineValueStatementLowerer.ResultParameter(function);
         Result = returnsValue || resultParameter is not null ? ($"$result${name}", resultParameter?.Type ?? function.Type) : null;
-        this.callsBody = callsBody;
         this.storage = storage;
         elements = storage.Where(given => ElementAtRunTime(given.Value) is not null).Select(given => given.Key).ToHashSet(StringComparer.Ordinal);
         Storage = paths;
@@ -112,6 +108,9 @@ public sealed class SharedBody
     /// of an array as <c>array[]</c>.
     /// </summary>
     public IReadOnlyList<string> Storage { get; }
+
+    /// <summary>The declarations borrowed by the body, including arrays indexed at run time.</summary>
+    public IEnumerable<string> StorageRoots => storage.Values.Select(argument => StoragePath.Root(argument)!);
 
     /// <summary>
     /// The variables a call writes before it enters the body, in the parameters' order, each with its type: a value
@@ -138,22 +137,7 @@ public sealed class SharedBody
     /// order, then omitted defaults in parameter order, with omitted defaults reading already-populated parameter
     /// slots rather than re-evaluating earlier arguments): the argument of a value parameter, and the index of the
     /// element the call gives a parameter bound to an array's elements, evaluated once, at the call.
-    /// A call of a function that returns a value stands inside an expression, so an argument can hold a call that
-    /// reaches the same body, which would write the slots this call already wrote: a slot is <c>Kept</c> when an
-    /// argument after it holds a call of a function with a body, and the call then saves it once written and
-    /// restores it after the last argument.
     /// </summary>
-    public IEnumerable<(string Slot, string Type, ExpressionSyntax Value, bool Kept)> Arguments(FunctionCall call)
-    {
-        var ordered = OrderedArguments(call);
-        return ordered.Select((argument, at) => (
-            argument.Slot,
-            argument.Type,
-            argument.Value,
-            Function.Type != "void" && ordered.Skip(at + 1).Any(later => callsBody(later.Value))));
-    }
-
-    // Supplied expressions belong to the caller. Only a default sees this invocation's earlier arguments.
     public IReadOnlyList<(string Slot, string Type, ExpressionSyntax Value, bool IsDefault)> OrderedArguments(FunctionCall call)
     {
         var parameters = Function.Parameters.ToList();
@@ -193,11 +177,6 @@ public sealed class SharedBody
 
         return ordered;
     }
-
-    public bool CallsBody(ExpressionSyntax value) => callsBody(value);
-
-    public static bool ReadsAnySlot(ExpressionSyntax value, IReadOnlySet<string> slots) =>
-        slots.Count > 0 && ReadCount.RootsIn(value).Overlaps(slots);
 
     /// <summary>
     /// What a call of a result form runs once the body has returned: the store of the <see cref="Result"/> in the
@@ -681,20 +660,13 @@ internal static class SharedBodies
         }
 
         private SharedBody Named(string name, FunctionSyntax function, IReadOnlyDictionary<string, ExpressionSyntax> storage, IReadOnlyList<string> paths) =>
-            bound.TryGetValue(name, out var known) ? known : bound[name] = new SharedBody(name, function, storage, paths, ReturnsValue(function), CallsBody);
+            bound.TryGetValue(name, out var known) ? known : bound[name] = new SharedBody(name, function, storage, paths, ReturnsValue(function));
 
         // Whether a slot holds what the function returns: a scalar or an enum, as one returned expression.
         private bool ReturnsValue(FunctionSyntax function) =>
             function.Type != "void"
             && functions.Effects.IsScalar(function.Type)
             && InlineValueStatementContract.SingleReturnExpression(function) is not null;
-
-        private bool CallsBody(ExpressionSyntax expression)
-        {
-            var walk = new CompiledCodeWalker(pruneConstantArms: false);
-            walk.Visit(expression);
-            return walk.Calls.Any(call => functions.TryGetValue(call.Name, out var callee) && !callee.IsExtern);
-        }
 
         // The storage an argument names, as a body is bound to it: a fixed root, then fields and at most one element,
         // which the grammar allows a path: a constant one, storage of its own (array[2]), or one chosen at run time,
