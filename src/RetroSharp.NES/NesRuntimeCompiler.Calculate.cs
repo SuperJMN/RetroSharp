@@ -2,6 +2,22 @@ namespace RetroSharp.NES;
 
 internal sealed partial class NesRuntimeCompiler
 {
+    // The constant forms emitted without the arithmetic area.
+    private static int? DirectConstant(Instruction.Arithmetic op)
+    {
+        if (op.Operator == "*")
+        {
+            var factor = op.Right.Constant ?? op.Left.Constant;
+            return !op.To.Word || factor is 0 || factor is int n && int.IsPow2(n) ? factor : null;
+        }
+        if (op.Right.Constant is not int value) return null;
+        if (op.Operator is "<<" or ">>") return value >= 0 ? value : null;
+
+        if (op.To.Word) value &= 0xFFFF;
+        // The sign bit alone is a negative divisor, not a positive power of two.
+        return int.IsPow2(value) && (!op.To.Signed || value <= (op.To.Word ? 0x4000 : 64)) ? value : null;
+    }
+
     private void Calculate(Instruction.Arithmetic binary, Action<ScalarValue, bool> load,
         Action<ScalarValue, bool> save, Func<ScalarValue, bool, ushort> slot)
     {
@@ -31,6 +47,7 @@ internal sealed partial class NesRuntimeCompiler
 
         var address = binary.To.Word ? slot(binary.To, false) : (ushort)0;
         var remainder = binary.Operator == "%";
+        var direct = DirectConstant(binary);
         switch (binary.To.Word, binary.Operator)
         {
             case (true, "*"): MultiplyWord(); break;
@@ -47,17 +64,10 @@ internal sealed partial class NesRuntimeCompiler
 
         void MultiplyByte()
         {
-            if (binary.Right.Constant is { } rightConstant)
+            if (direct is { } multiplier)
             {
-                load(binary.Left, false);
-                EmitMultiplyAByConstant(rightConstant);
-                return;
-            }
-
-            if (binary.Left.Constant is { } leftConstant)
-            {
-                load(binary.Right, false);
-                EmitMultiplyAByConstant(leftConstant);
+                load(binary.Right.Constant.HasValue ? binary.Left : binary.Right, false);
+                EmitMultiplyAByConstant(multiplier);
                 return;
             }
 
@@ -81,11 +91,11 @@ internal sealed partial class NesRuntimeCompiler
         void DivideByte()
         {
             var signed = binary.To.Signed;
-            if (binary.Right.Constant is { } divisor)
+            if (direct is { } divisor)
             {
+                load(binary.Left, false);
                 if (divisor == 1)
                 {
-                    load(binary.Left, false);
                     if (remainder)
                     {
                         builder.LoadAImmediate(0);
@@ -94,27 +104,19 @@ internal sealed partial class NesRuntimeCompiler
                     return;
                 }
 
-                if (signed && divisor <= 64 && int.IsPow2(divisor))
+                if (signed)
                 {
-                    load(binary.Left, false);
                     EmitSignedByteDivideByPowerOfTwo(int.Log2(divisor), remainder);
-                    return;
                 }
-
-                if (!signed && int.IsPow2(divisor))
+                else if (remainder)
                 {
-                    load(binary.Left, false);
-                    if (remainder)
-                    {
-                        builder.AndImmediate(divisor - 1);
-                    }
-                    else
-                    {
-                        EmitShiftAByConstant(int.Log2(divisor), left: false, arithmetic: false);
-                    }
-
-                    return;
+                    builder.AndImmediate(divisor - 1);
                 }
+                else
+                {
+                    EmitShiftAByConstant(int.Log2(divisor), left: false, arithmetic: false);
+                }
+                return;
             }
 
             Prepare();
@@ -136,7 +138,7 @@ internal sealed partial class NesRuntimeCompiler
         {
             var left = binary.Operator == "<<";
             var arithmetic = binary.To.Signed;
-            if (binary.Right.Constant is { } count && count >= 0)
+            if (direct is { } count)
             {
                 load(binary.Left, false);
                 EmitShiftAByConstant(count, left, arithmetic);
@@ -184,7 +186,7 @@ internal sealed partial class NesRuntimeCompiler
             var constantOperand = binary.Right.Constant.HasValue ? binary.Left : binary.Right;
             if (multiplier is { } value)
             {
-                if (value == 0 || int.IsPow2(value))
+                if (direct.HasValue)
                 {
                     CopyWord(constantOperand, address);
                     if (value == 0)
@@ -235,36 +237,27 @@ internal sealed partial class NesRuntimeCompiler
         void DivideWord()
         {
             var signed = binary.To.Signed;
-            if (binary.Right.Constant is { } divisor)
+            if (direct is { } value)
             {
-                var value = divisor & 0xFFFF;
-                // A signed divisor of 32768 does not exist at 16 bits; it takes the general path.
-                if (signed && int.IsPow2(value) && value <= 0x4000)
+                CopyWord(binary.Left, address);
+                if (signed)
                 {
-                    CopyWord(binary.Left, address);
                     EmitSignedWordDivideByPowerOfTwo(address, int.Log2(value), remainder);
-                    return;
                 }
-
-                if (!signed && int.IsPow2(value))
+                else if (remainder)
                 {
-                    CopyWord(binary.Left, address);
-                    if (remainder)
-                    {
-                        builder.LoadA(address);
-                        builder.AndImmediate((value - 1) & 0xFF);
-                        builder.StoreA(address);
-                        builder.LoadA(HighAddress(address));
-                        builder.AndImmediate((value - 1) >> 8);
-                        builder.StoreA(HighAddress(address));
-                    }
-                    else
-                    {
-                        EmitShiftWordByConstant(address, int.Log2(value), left: false, arithmetic: false);
-                    }
-
-                    return;
+                    builder.LoadA(address);
+                    builder.AndImmediate((value - 1) & 0xFF);
+                    builder.StoreA(address);
+                    builder.LoadA(HighAddress(address));
+                    builder.AndImmediate((value - 1) >> 8);
+                    builder.StoreA(HighAddress(address));
                 }
+                else
+                {
+                    EmitShiftWordByConstant(address, int.Log2(value), left: false, arithmetic: false);
+                }
+                return;
             }
 
             Prepare();
@@ -285,7 +278,7 @@ internal sealed partial class NesRuntimeCompiler
         {
             var left = binary.Operator == "<<";
             var arithmetic = binary.To.Signed;
-            if (binary.Right.Constant is { } count && count >= 0)
+            if (direct is { } count)
             {
                 CopyWord(binary.Left, address);
                 EmitShiftWordByConstant(address, count, left, arithmetic);

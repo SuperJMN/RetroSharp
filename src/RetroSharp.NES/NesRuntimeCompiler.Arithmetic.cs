@@ -6,13 +6,23 @@ namespace RetroSharp.NES;
 // sequences below implement those operations on A or little-endian pairs.
 internal sealed partial class NesRuntimeCompiler
 {
-    // Six bytes reserved from the user locals the first time an operation needs them:
+    // Six bytes reserved before emitting the first function that needs them:
     // the left operand (and quotient), the right operand (and shift count), the accumulator
     // (product and remainder). X counts the loop iterations. Operands are evaluated before a sequence
     // fills these bytes, so nested operations share them.
     private ushort? arithmeticArea;
 
-    private ushort ArithmeticLeft => arithmeticArea ??= ReservePinnedStorage(6, UserStorageRequest.Scratch(6));
+    // A forwarded read can outlive its binding. Reserve scratch before
+    // emission can release that binding and reuse its address.
+    private void ReserveArithmeticArea(IReadOnlyList<Instruction> code)
+    {
+        if (arithmeticArea is null && code.Any(op => op is Instruction.Arithmetic a && DirectConstant(a) is null))
+        {
+            arithmeticArea = ReservePinnedStorage(6, UserStorageRequest.Scratch(6));
+        }
+    }
+
+    private ushort ArithmeticLeft => arithmeticArea!.Value;
 
     private ushort ArithmeticRight => checked((ushort)(ArithmeticLeft + 2));
 
