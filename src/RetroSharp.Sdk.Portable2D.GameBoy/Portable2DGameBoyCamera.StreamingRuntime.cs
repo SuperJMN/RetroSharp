@@ -135,7 +135,7 @@ internal sealed partial class Portable2DGameBoyCamera
     /// The unpacked camera streams its visible-world columns of an unbanked, non-repeating map through the column
     /// copy routine, in its vertical blank: a column it stages before the vertical blank takes the loop instead.
     /// </summary>
-    internal bool UsesMapColumnCopyRoutine => CommitsUnpackedCamera && MapColumnCopyRows > 0 && !StagesUnpackedColumns;
+    internal bool UsesMapColumnCopyRoutine => CommitsUnpackedCamera && Streaming.StreamsColumns && MapColumnCopyRows > 0 && !StagesUnpackedColumns;
 
     /// <summary>
     /// The column copy routine, emitted once in the fixed bank. Private ABI: HL = first source

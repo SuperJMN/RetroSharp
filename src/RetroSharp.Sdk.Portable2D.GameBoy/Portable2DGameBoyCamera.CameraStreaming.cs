@@ -629,7 +629,11 @@ internal sealed partial class Portable2DGameBoyCamera
         // Commit the columns and rows the camera's walk queued while this VBlank still holds them; an edge it does not
         // hold commits first in the next frame wait (EmitFrameWaitCommit). This replaces the per-crossing extra
         // WaitVBlank, so a scrolling frame no longer costs two VBlanks for a single audio update.
-        builder.JumpAbsolute(0xCD, CommitLabel); // CALL
+        // A camera that never moves queues none, so its program has no commit.
+        if (CommitsUnpackedCamera)
+        {
+            builder.JumpAbsolute(0xCD, CommitLabel); // CALL
+        }
 
         if (QueuesDiagonalEdges)
         {
