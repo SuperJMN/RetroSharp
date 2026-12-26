@@ -1228,10 +1228,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
             {
                 homes.Add(result, Home.Reload);
                 var justStored = i > 0 && code[i - 1] is Instruction.Write prev && prev.Destination == read.Source;
-                // Native pairs pay off in word arithmetic. A branch can instead read
-                // stable operands in place, unless a prior result is already available.
+                // Keep native pairs available for word arithmetic and comparison.
+                // A byte branch can read in place unless a store just made the value available.
                 if (code[until] is Instruction.Predicate or Instruction.Convert or Instruction.StoreElement ||
-                    code[until] is Instruction.Branch && (until == i + 1 || nativeStores && !justStored) ||
+                    code[until] is Instruction.Branch && (until == i + 1 || nativeStores && !result.Word && !justStored) ||
                     until == i + 1 && code[until] is Instruction.Binary &&
                     !(nativeStores && result.Word && code[until] is Instruction.Binary { Operator: "+" or "-" }))
                 {
