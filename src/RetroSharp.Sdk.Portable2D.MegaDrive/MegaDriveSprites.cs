@@ -30,11 +30,21 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
     private SpritePlacementPlan placement = null!;
     private IFrontendProgram program = null!;
 
+    private SdkTextPrintEmission prints = null!;
+    private SdkKeptCells kept = null!;
+    private SdkGlyphTiles glyphs = null!;
+    private int attributes;
+    private bool publishAfterPrint;
+
     public void Prepare(Portable2DPlans plans) => this.plans = plans;
 
     public VdpArt Build(IFrontendProgram program, SharedBodyPlan bodies)
     {
         this.program = program;
+        prints = new(program.ProgramIndex.Functions, program.ResourceDeclarations);
+        kept = plans.KeptCells(Capabilities.ScreenTiles);
+        publishAfterPrint = kept.HudCells != 0 &&
+            !TargetIntrinsicResolver.Calls(program.ProgramIndex.Functions, program.TargetIntrinsics, TargetIntrinsicOperation.WaitVBlank);
         patterns.Clear();
         widths.Clear();
         var index = program.ProgramIndex;
@@ -55,7 +65,7 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
         var strip = plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.WorldStrip>().SingleOrDefault();
         if (strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
             throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive camera movement needs a Scene.Strip.");
-        if (sheets.Count == 0 && strip is null) return new([], [], 0);
+        if (sheets.Count == 0 && strip is null && kept.HudCells == 0) return new([], [], 0);
         var sets = sheets.Select(s => new PaletteColorSet(s.Symbol, PaletteKind.Sprite, s.ColorCounts)).ToList();
         SpriteSheet? background = null;
         if (strip != null)
@@ -64,9 +74,15 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
             background = SpriteSheet.Read(Target.Name, "$strip", SdkWorldStrip.Declaration, path, null, null);
             sets.Add(new(background.Symbol, PaletteKind.Background, background.ColorCounts));
         }
+        if (kept.HudCells != 0)
+            sets.Add(new("$window", PaletteKind.Background, plans.Setup.Fonts.SelectMany(font => font.OpaquePixels)
+                .Append(default).CountBy(color => color).ToDictionary()));
         var palette = PalettePlan.Create(PalettePlanProfile.From(Capabilities.Color), sets);
         foreach (var diagnostic in palette.Diagnostics)
         {
+            if (diagnostic.SetId == "$window")
+                throw Diagnostics.Error(plans.Setup.Hud.At, DiagnosticCodes.ResourceLimitExceeded,
+                    $"Mega Drive window: {diagnostic.Message} Use fewer colors in the fonts or other art.");
             var path = sheets.SingleOrDefault(s => s.Symbol == diagnostic.SetId)?.SourcePath
                 ?? background?.SourcePath ?? sheets[0].SourcePath;
             throw ResourceFiles.Error(path, DiagnosticCodes.ResourceLimitExceeded,
@@ -84,11 +100,12 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
         }
 
         var tiles = new List<byte>();
+        var window = kept.HudCells == 0 ? null : PackWindow(palette.AssignmentFor("$window"), tiles);
         foreach (var sheet in sheets)
             patterns.Add(sheet.Symbol, Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn[sheet.Symbol]));
 
         var plane = background == null ? null : PackStrip(operations.CameraProgram, strip!, background, palette.AssignmentFor(background.Symbol), tiles);
-        if (sheets.Count == 0) return new(tiles.ToArray(), colors, 0, plane);
+        if (sheets.Count == 0) return new(tiles.ToArray(), colors, 0, plane, window);
         placement = SpritePlacementPlan.Create(index.Main!.Block, index.Functions, Capabilities, bodies, options, Target,
             symbol =>
             {
@@ -101,11 +118,55 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
             var asset = Target.Asset(patterns, draw.SpriteId);
             return SdkSpriteBudget.Draw(budget, draw, SpriteDrawPlan.Flips(draw).Select(asset.Budget));
         }, options, plans.Program.FrameRegions);
-        return new(tiles.ToArray(), colors, SpriteHidePlan.Create(Target, placement.MaxEnd).End, plane);
+        return new(tiles.ToArray(), colors, SpriteHidePlan.Create(Target, placement.MaxEnd).End, plane, window);
     }
 
-    public bool Prepared(SdkResourceDeclarationDescriptor resource) =>
-        plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.WorldStrip>().Any(strip => strip.Descriptor == resource);
+    private VdpWindow PackWindow(PaletteSetAssignment palette, List<byte> tiles)
+    {
+        // Tile 1 backs even a space with opaque black. Priority alone cannot hide a sprite through color zero.
+        attributes = 0x8000 | palette.Palettes.Single() << 13;
+        glyphs = new(plans.Setup.Fonts, 2, Target.Name, 1536);
+        int Ink(PaletteRgb? color) => palette.EntryFor(color ?? default).Entry;
+        tiles.AddRange(Enumerable.Repeat((byte)(Ink(null) * 17), 32));
+        foreach (var pixels in plans.Setup.Fonts.SelectMany(font => font.Pixels))
+        for (int i = 0; i < 64; i += 2)
+            tiles.Add((byte)(Ink(pixels[i]) << 4 | Ink(pixels[i + 1])));
+        return new(kept.HudTop, kept.HudCells, attributes | 1);
+    }
+
+    public void EmitSink(TextSinkCallSyntax call, Action emit) => prints.Emit(call, emit);
+
+    public bool Resource(SdkResourceDeclarationDescriptor resource, FunctionCall call, Action<VdpWrite> write)
+    {
+        prints.Read(call, out var print, out var digit, out bool hud);
+        if (!hud) return resource.ResourceId == Portable2DIds.FontAssetResourceId ||
+            plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.WorldStrip>().Any(strip => strip.Descriptor == resource);
+
+        int[] Cells(int[] tiles) => tiles.Select(tile => attributes | Math.Max(1, tile)).ToArray();
+        int Start(int row) => kept.Slot(0, row) - kept.HudFirst;
+        if (resource.ResourceId == Portable2DIds.TextBeginResourceId)
+            write(new VdpWrite.Column());
+        if (digit is { } number)
+        {
+            var font = plans.Setup.PrintFont(number.Begin);
+            var row = SdkTextPrint.Position(number.Begin.Parameters.ElementAt(2))!.Value;
+            if (number.IsAscii)
+            {
+                var ascii = glyphs.AsciiTables.Single(table => table.Font == font);
+                write(new VdpWrite.Indexed(Start(row), number.Offset, ascii.FirstCode, Cells(ascii.Tiles)));
+            }
+            else
+                write(new VdpWrite.Indexed(Start(row), number.Offset, 0, Cells(glyphs.NumberTiles.Single(table => table.Font == font).Tiles)));
+        }
+        if (print != null)
+        {
+            var text = plans.Setup.RuntimePrint(print);
+            foreach (var (offset, tiles) in glyphs.Copied(text, kept.Screen))
+                write(new VdpWrite.Run(Start(text.Y!.Value), text.X, offset, Cells(tiles)));
+            if (publishAfterPrint) write(new VdpWrite.Publish());
+        }
+        return true;
+    }
 
     public VdpScroll? Scroll(TargetIntrinsicDescriptor descriptor) =>
         SdkCameraOperations.TryClassify(descriptor, out var kind) ? kind switch
@@ -127,7 +188,7 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
         if (SdkCameraInit.Setup(camera, SdkCollisionProgram.Empty, () => rules) is { } init)
             SdkCameraInit.Require(rules, SdkVerticalRepeat.Camera(rules, init));
         var stream = SdkCameraStreamPlan.Create(screen.Width, height, Math.Min(height, buffer.Height),
-            screen, buffer, bufferStreamsRows: true, repeatsVertically: true);
+            new(screen.Width, kept.HudTop), buffer, bufferStreamsRows: true, repeatsVertically: true);
         var step = SdkCameraStepPlan.Create(stream, 0, plans.Setup.Camera,
             new() { HorizontalEdgesPerFrame = 1, VerticalEdgesPerFrame = 1 });
 

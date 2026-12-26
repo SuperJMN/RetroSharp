@@ -1,21 +1,22 @@
 namespace RetroSharp.MegaDrive;
 
 // H32, 224 lines. Tile zero is blank. Plane A starts at
-// C000, B stays blank at E000, the sprite attribute table starts at F000 and scroll at FC00.
-internal sealed class Vdp(Cartridge rom, VdpArt? art)
+// C000, the window at D000, B stays blank at E000, the sprite attribute table starts at F000 and scroll at FC00.
+internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
 {
     private bool waits;
     private const int Loaded = Cartridge.Fault + 1;
     private const int Shadow = Loaded + 1;
     private int Entries => art?.Entries ?? 0;
-    private bool Display => Entries != 0 || art?.Strip != null;
+    private bool Display => Entries != 0 || art?.Strip != null || Window != null;
     private bool applies;
     private int Target => Shadow + Entries * 8;
     private int Pending => Target + 2;
     private int Y => Pending + 2;
     private int Phase => Y + 2;
     private int Restart => Phase + 2;
-    internal int FirstFree => !Display ? Loaded : art?.Strip == null ? Target : Restart + 1;
+    private int AfterScroll => art?.Strip == null ? Target : Restart + 1;
+    internal int FirstFree => !Display ? Loaded : Window == null ? AfterScroll : QueueEnd + 2;
 
     private void Ports()
     {
@@ -36,7 +37,7 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
         if (!Display) return;
         Ports();
         rom.Word(0x3011); // clear control latch
-        int[] registers = [0x04, 0x04, 0x30, 0x38, 7, 0x78, 0, 0, 0, 0, 255, 0, 0, 0x3F, 0, 2, 0, 0, 0];
+        int[] registers = [0x04, 0x04, 0x30, 0x34, 7, 0x78, 0, 0, 0, 0, 255, 0, 0, 0x3F, 0, 2, 0, 0, 0];
         for (int i = 0; i < registers.Length; i++) Register(0x8000 | i << 8 | registers[i]);
         Write(0);
         rom.Word(0x7000); // MOVEQ #0,D0
@@ -64,6 +65,7 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             ResetScroll();
             rom.Reference(0x4EB9, "$seed");
         }
+        if (Window != null) BootWindow(Window);
         Register(0x8144); // display on, mode 5
     }
 
@@ -108,7 +110,7 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
 
     internal void Routines()
     {
-        if (!waits && art?.Strip == null) return;
+        if (!waits && art?.Strip == null && Window == null) return;
         rom.Begin(Sdk.CompilerModel.BuildReportOwners.Runtime);
         if (art?.Strip is { } strip)
         {
@@ -121,7 +123,7 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
                 rom.Reference(0x45F9, "$rows");
                 Copy(64 * Math.Min(strip.Rows, strip.Bottom + 1 - row));
             }
-            if (!waits && !applies)
+            if (!waits && !applies && Window == null)
             {
                 // With no frame boundary the boot is the only publication.
                 Write(32);
@@ -161,6 +163,7 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             }
         }
 
+        if (Window != null) PrepareWindow(Window);
         Edge();
         if (art?.Strip != null)
         {
@@ -193,8 +196,9 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             remaining = slice - bytes;
         }
 
-        // Publish the palette and complete SAT in the same blank.
-        if (remaining < art.Colors.Length + Entries * 8 + (art.Strip == null ? 0 : 64)) Edge();
+        // Publish the palette and complete SAT in the same blank. A full
+        // window queue reserves a fresh blank after the pattern upload.
+        if (Window != null || remaining < art.Colors.Length + Entries * 8 + (art.Strip == null ? 0 : 64)) Edge();
         Palette();
         rom.Instruction(0x11FC, 1); rom.Word(Loaded);
         rom.Label("$resident");
@@ -205,6 +209,7 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             Copy(Entries * 8);
         }
         if (art.Strip != null) Scroll(art.Strip);
+        if (Window != null) DrainWindow();
         for (int i = 0; i < Entries; i++) rom.Instruction(0x4278, Shadow + 8 * i);
         rom.Word(0x4E75);
         Patterns();
@@ -222,6 +227,11 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             rom.Data(art!.Tiles);
             rom.Label("$colors");
             rom.Data(art.Colors);
+            foreach (var (table, label) in tables)
+            {
+                rom.Label(label);
+                foreach (int cell in table) rom.Word(cell);
+            }
         }
     }
 

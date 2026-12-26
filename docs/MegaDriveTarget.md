@@ -25,7 +25,7 @@ and `Input.IsDown` reads that sample. See also the
 
 Call `Video.Init()` before the loop. Each `Video.WaitVBlank()` shows the
 draws since the previous wait. Redraw every sprite you want to keep.
-`Viewport.Width` and `Viewport.Height` are 256 and 224. Signed coordinates
+The playfield is 256 pixels wide and 224 high before the HUD. Signed coordinates
 clip at each edge, including the part of a sprite that starts above or
 left of the screen.
 
@@ -52,7 +52,7 @@ A strip fills the 32 columns of plane A. The left border reflects at
 the right edge unless you supply an end border. The floor repeats
 between the borders. Use a PNG whose dimensions are multiples of eight,
 up to 255 rows of tiles. The strip takes one palette and shares the
-1,535 pattern slots and four palettes with sprites. A reflected tile
+1,535 pattern slots and four palettes with sprites and the HUD. A reflected tile
 uses the VDP flip bit and the original pattern.
 
 ```csharp
@@ -88,10 +88,34 @@ waits, `Apply` waits for vertical blank itself. Calling `Camera.Init`
 again brings the camera back to the origin and reloads the plane with
 the display off.
 
-The strip and the plane wrap independently. The VDP reads 28 complete
-rows, or parts of 29 when the first row starts above the screen. On a
+The strip and the plane wrap independently. Without a HUD the VDP reads
+28 complete rows, or parts of 29 when the first row starts above the screen.
+Each HUD row takes one row off that count. On a
 tile crossing the program replaces the new top or bottom row, so a
 ten-row strip repeats continuously on the 32-row plane.
+
+## Fixed HUD
+
+Declare a font with `Font.Asset`. Use `Hud.Print(Ui, 0, 0, $"SC{score,5:D4}")`
+to show a label and a number. The highest row used plus one determines
+`Hud.Rows`. Two rows leave `Viewport.Height` at 208 pixels. The window
+replaces plane A below the playfield, with its own table at $D000.
+Plane B stays empty at $E000. Every window cell has priority and uses
+opaque black behind the ink, so sprites disappear even under spaces.
+The fonts share a palette with up to 14 ink colors plus black.
+
+A print updates the cells it covers. Print spaces to erase any remaining
+letters of a longer label. Before each frame wait the program compares
+the pending and displayed cells in RAM. Up to 64 changes go to VRAM in
+the same vertical blank as the sprite table, scroll and entering row.
+The next scan resumes where the queue filled. Without frame waits each
+print waits for vertical blank itself. The first publication with a
+window uses a fresh blank after the last pattern upload.
+
+![The frozen ship with its two score rows](mega-drive-hud.png)
+
+The [frozen ship](../benchmarks/ship/) runs with just its target and output
+changed in the manifest. See the [art license](../benchmarks/ship/LICENSE).
 
 ## Language data
 

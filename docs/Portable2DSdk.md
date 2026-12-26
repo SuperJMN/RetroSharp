@@ -2799,6 +2799,12 @@ in a function only that branch calls, has that branch's rows where it holds and
 the other's elsewhere. A program without a live `Hud.Print` has no HUD and
 builds as it would without the call.
 
+On Mega Drive the VDP window covers the bottom `Hud.Rows` rows, including
+the parts of sprites that cross into them. Even a blank cell hides sprites.
+`Hud.UsesSprites` is false. The window shows up to 64 changed cells per
+vertical blank. It supports `Font.Asset` and `Hud.Print` with text and
+numbers. Icons and `Text.Print` are unavailable on this target.
+
 The HUD's rows are not playfield: `Viewport.Height` is the screen's height
 less 8 pixels for each HUD row and for the NES's row below the HUD, the
 camera's vertical limit
