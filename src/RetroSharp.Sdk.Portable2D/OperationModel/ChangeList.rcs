@@ -58,21 +58,6 @@ void Lookup(ref Changes list)
     }
 }
 
-// Removing is separate from changing a picture. Even the authored picture keeps a slot.
-void Remove(ref Changes list)
-{
-    if (list.missing != 0) { return; }
-    u8 first = list.position;
-    list.count -= 1;
-    u8 past = list.count + list.count + list.count;
-    while (first < past)
-    {
-        list.entries[first] = list.entries[first + 3];
-        first += 1;
-    }
-    list.missing = 1;
-}
-
 void Update(ref Changes list)
 {
     if (list.missing != 0)
