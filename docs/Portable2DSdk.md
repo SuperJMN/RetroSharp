@@ -845,8 +845,8 @@ so its strip is already cached.
 
 | Query | Game Boy T-cycles | NES CPU cycles | Master System and Game Gear T-states |
 | --- | ---: | ---: | ---: |
-| `Scene.AabbTiles` | 7,824 / 9,920 | 3,187 / 3,850 | 5,328 / 7,198 |
-| `Scene.TouchTiles` | 3,148 / 2,664 | 931 / 775 | 2,634 / 2,215 |
+| `Scene.AabbTiles` | 7,868 / 9,964 | 3,199 / 3,865 | 5,369 / 7,239 |
+| `Scene.TouchTiles` | 3,208 / 2,780 | 957 / 813 | 2,691 / 2,318 |
 
 #### Tile pieces
 
