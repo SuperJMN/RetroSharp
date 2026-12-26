@@ -5,15 +5,10 @@ internal sealed partial class NesRuntimeCompiler
     // The constant forms emitted without the arithmetic area.
     private static int? DirectConstant(Instruction.Arithmetic op)
     {
-        if (op.Operator == "*")
-        {
-            var factor = op.Right.Constant ?? op.Left.Constant;
-            return !op.To.Word || factor is 0 || factor is int n && int.IsPow2(n) ? factor : null;
-        }
         if (op.Right.Constant is not int value) return null;
-        if (op.Operator is "<<" or ">>") return value >= 0 ? value : null;
+        if (op.Operator == "*") return !op.To.Word || value == 0 || int.IsPow2(value) ? value : null;
+        if (op.Operator is "<<" or ">>") return value;
 
-        if (op.To.Word) value &= 0xFFFF;
         // The sign bit alone is a negative divisor, not a positive power of two.
         return int.IsPow2(value) && (!op.To.Signed || value <= (op.To.Word ? 0x4000 : 64)) ? value : null;
     }
@@ -66,7 +61,7 @@ internal sealed partial class NesRuntimeCompiler
         {
             if (direct is { } multiplier)
             {
-                load(binary.Right.Constant.HasValue ? binary.Left : binary.Right, false);
+                load(binary.Left, false);
                 EmitMultiplyAByConstant(multiplier);
                 return;
             }
@@ -182,13 +177,11 @@ internal sealed partial class NesRuntimeCompiler
 
         void MultiplyWord()
         {
-            var multiplier = binary.Right.Constant ?? binary.Left.Constant;
-            var constantOperand = binary.Right.Constant.HasValue ? binary.Left : binary.Right;
-            if (multiplier is { } value)
+            if (binary.Right.Constant is { } value)
             {
                 if (direct.HasValue)
                 {
-                    CopyWord(constantOperand, address);
+                    CopyWord(binary.Left, address);
                     if (value == 0)
                     {
                         EmitStoreWordImmediate(address, 0);
@@ -202,7 +195,7 @@ internal sealed partial class NesRuntimeCompiler
                 }
 
                 // Shift and add over the constant's bits, from the highest.
-                CopyWord(constantOperand, ArithmeticLeft);
+                CopyWord(binary.Left, ArithmeticLeft);
                 EmitCopyToWordStorage(ArithmeticLeft, "u16", ArithmeticAccumulator);
                 for (var bit = int.Log2(value) - 1; bit >= 0; bit--)
                 {
