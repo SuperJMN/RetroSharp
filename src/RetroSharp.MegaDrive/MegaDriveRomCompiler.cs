@@ -13,10 +13,10 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
 
     public static Target2DCapabilities Capabilities { get; } = new(
         "md", new(256, 224), new(32, 28), new(8, 8), new(32, 32),
-        0, false, false, 0, 0, 64, SpriteSizeMode.Sprite8x8 | SpriteSizeMode.Sprite8x16 | SpriteSizeMode.Sprite16x16,
+        ScrollAxes.Vertical, false, true, 32, 0, 64, SpriteSizeMode.Sprite8x8 | SpriteSizeMode.Sprite8x16 | SpriteSizeMode.Sprite16x16,
         16, 4, 4, SpriteTransform.FlipX | SpriteTransform.FlipY)
     {
-        SupportsBackground = false,
+        SupportsBackgroundUpdates = false,
         ClipsSpritesAtLeftEdge = true,
         PadButtons = 0xFB,
         PaletteBytes = 128,
@@ -72,7 +72,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         // detached body is on the stack. Leave room for the publication call and an exception frame.
         int start = Video.FirstFree;
         if (start > Cartridge.Fault + 1)
-            recorder.Record(start - Cartridge.Fault - 1, Cartridge.Fault + 1, "sprite table", "pending VDP publication", Index.Main!.Span);
+            recorder.Record(start - Cartridge.Fault - 1, Cartridge.Fault + 1, "VDP", "pending VDP publication", Index.Main!.Span);
         int available = Cartridge.Stack - start - 20 - 4 * SharedBodyPlan.Bodies.Count;
         if (available <= 0) throw CapacityExceededException.Stack("Mega Drive", 4 * SharedBodyPlan.Bodies.Count, Cartridge.Stack - start - 20, "");
         locals = new(this, "Mega Drive", new(start, available), recorder,
@@ -132,12 +132,22 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
     internal bool TryHardware(Instruction.Primitive primitive, Action<int, int> load)
     {
         var call = primitive.Site;
-        if (!Functions.TryGetValue(call.Name, out var function) || !function.IsExtern) return false;
+        if (!Functions.TryGetValue(call.Name, out var function)) return false;
+        if (SdkResourceDeclarationResolver.TryResolve(function, out var resource, program.ResourceDeclarations))
+            return graphics?.Prepared(resource) == true;
+        if (!function.IsExtern) return false;
         var descriptor = TargetIntrinsicResolver.Resolve(function, TargetIntrinsics);
         switch (descriptor.BuiltInOperation)
         {
             case TargetIntrinsicOperation.ReadPad: Video.ReadPad(); return true;
             case TargetIntrinsicOperation.WaitVBlank: Video.Wait(); return true;
+        }
+
+        switch (graphics?.Scroll(descriptor))
+        {
+            case VdpScroll.Init: Video.ResetScroll(); return true;
+            case VdpScroll.Position: load(1, 0); Video.Position(); return true;
+            case VdpScroll.Apply: Video.Apply(); return true;
         }
 
         if (graphics?.Width(function, descriptor, call) is int width)
