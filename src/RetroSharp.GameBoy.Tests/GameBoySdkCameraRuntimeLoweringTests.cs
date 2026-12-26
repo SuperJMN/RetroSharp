@@ -32,11 +32,6 @@ public sealed class GameBoySdkCameraRuntimeLoweringTests
         Camera.Apply();
         """));
 
-    private static readonly Lazy<GameBoyRomBuildResult> VerticalCamera = new(() => Compile(Tall, """
-        Camera.SetPosition(0, cameraY);
-        Camera.Apply();
-        """));
-
     // Camera.SetPosition picks its direction from the whole 16-bit coordinate: from x 200 to 260
     // the low byte drops from 200 to 4 while the camera has to go right, and from 260 to 100 the
     // low byte rises while it has to go left. A request for the current position leaves the
@@ -61,13 +56,34 @@ public sealed class GameBoySdkCameraRuntimeLoweringTests
         session.AssertShowsTheWorld(cameraX: 100, cameraY: 0, "after asking for the current position");
     }
 
-    // Down to y 240 the camera streams the rows below its window over the world's first rows; up
-    // through y 264 and back to 0 it streams them back above. From 240 to 264 the low byte drops
-    // while the camera has to go down. It checks the screen on every frame of the walk (#1898).
-    [Fact]
-    public void Camera_set_position_streams_the_rows_it_reveals_going_down_and_up()
+    // A camera that never moves shows its scene from any bank: it streams no edge, so its build asks for no routine that
+    // copies one (#262).
+    [Theory]
+    [InlineData("Camera.Apply();")]
+    [InlineData("Camera.SetPosition(0, 0); Camera.Apply();")]
+    public void A_camera_that_never_moves_shows_a_scene_whose_map_is_in_a_switchable_bank(string frame)
     {
-        var session = new CameraSession(VerticalCamera.Value, Tall);
+        var session = new CameraSession(Compile(Placed, frame, banked: true), Placed);
+
+        session.Frames(8);
+
+        session.AssertShowsTheWorld(cameraX: 0, cameraY: 0, "with a still camera");
+        Assert.Equal(0, session.Cpu.ResetCount);
+    }
+
+    // Down to y 240 the camera streams the rows below its window over the world's first rows; up
+    // through y 264 and back to 0 it streams them back above, from the fixed bank or a switchable one
+    // (#262). From 240 to 264 the low byte drops while the camera has to go down. It checks the screen
+    // on every frame of the walk (#1898).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Camera_set_position_streams_the_rows_it_reveals_going_down_and_up(bool banked)
+    {
+        var session = new CameraSession(Compile(Tall, """
+            Camera.SetPosition(0, cameraY);
+            Camera.Apply();
+            """, banked), Tall);
         session.AssertShowsTheWorld(cameraX: 0, cameraY: 0, "after Camera.Init");
 
         foreach (var y in new[] { 8, 240, 264, 0 })
@@ -106,7 +122,7 @@ public sealed class GameBoySdkCameraRuntimeLoweringTests
 
     private static ushort TilemapAddress(int column, int row) => (ushort)(0x9800 + row * 32 + column);
 
-    private static GameBoyRomBuildResult Compile(WorldShape shape, string frame)
+    private static GameBoyRomBuildResult Compile(WorldShape shape, string frame, bool banked = false)
     {
         var source = new StringBuilder();
         source.AppendLine("void Main() {");
@@ -132,7 +148,14 @@ public sealed class GameBoySdkCameraRuntimeLoweringTests
         source.AppendLine(frame);
         source.AppendLine("    }");
         source.AppendLine("}");
-        return ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source.ToString());
+        if (!banked)
+        {
+            return ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source.ToString());
+        }
+
+        var build = GameBoyBankCrossing.Compile(source.ToString(), GameBoyBankCrossing.DataBanks);
+        GameBoyBankCrossing.AssertDataBankedApartFromProgram(build, "read-only:map_data");
+        return build;
     }
 
     /// <summary>
