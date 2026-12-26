@@ -663,6 +663,10 @@ internal sealed partial class NesRuntimeCompiler
         // next lane, e.g. two views of a union offset by one byte.
         // Equal locations have aligned lanes. Scratch values and
         // independent locations cannot partially overlap a destination.
+        static bool CanCopy(ScalarLocation source, ScalarLocation destination) =>
+            source.Independent || destination.Independent || source == destination ||
+            source.Address is int start && destination.Address is int low && start + 1 != low;
+
         bool CanStream(Instruction producer, ScalarLocation destination)
         {
             if (destination.Independent || producer.Result is not { Word: true }) return true;
@@ -670,7 +674,7 @@ internal sealed partial class NesRuntimeCompiler
             foreach (var input in producer.Inputs)
             {
                 if (input.Word && (indexed.ContainsKey(input) ||
-                    locations.TryGetValue(input, out var source) && !source.Independent && source != destination))
+                    locations.TryGetValue(input, out var source) && !CanCopy(source, destination)))
                 {
                     return false;
                 }
@@ -788,8 +792,9 @@ internal sealed partial class NesRuntimeCompiler
                 code[until] is not Instruction.EndText &&
                 (!result.Word || read.Source.Independent || code[until] switch
                 {
-                    Instruction.Write write => write.Destination.Independent || write.Destination == read.Source,
-                    Instruction.StoreElement => false,
+                    Instruction.Write write => CanCopy(read.Source, write.Destination),
+                    Instruction.StoreElement store => read.Source.Address is int start &&
+                        store.Destination.First.Address is int first && start + 1 < first,
                     _ => true,
                 }) &&
                 costs.Stable(i, until))
@@ -810,6 +815,7 @@ internal sealed partial class NesRuntimeCompiler
                 code[until] switch
             {
                 Instruction.Write or Instruction.Convert or Instruction.TableRead or Instruction.Supply or Instruction.LoadElement => true,
+                Instruction.Arithmetic { Operator: "<<" or ">>", Right.Constant: not null } shift => shift.Left == result,
                 Instruction.Binary binary => binary.Left == result && binary.Right != result,
                 Instruction.Predicate test => test.Left == result && test.Right != result,
                 Instruction.Branch branch => branch.Left == result &&

@@ -107,10 +107,9 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         protected override void Before(Instruction instruction)
         {
-            if (instruction.Result is { } assigned && homes.GetValueOrDefault(assigned) == Home.Destination)
+            if (instruction.Result is { } assigned && homes.GetValueOrDefault(assigned).Destination is { } destination)
             {
-                var write = (Instruction.Write)code[Index + 1];
-                homes[assigned] = new Home(0, storage.Address(write.Destination));
+                homes[assigned] = new Home(0, storage.Address(destination));
             }
             // Only trust the value of an expired register if nothing in
             // the intervening code could have overwritten either lane.
@@ -737,9 +736,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
             else if (home != Home.Accumulator)
             {
-                var register = home.Register(high);
-                var move = (byte)(0x47 + 8 * register); // LD r,A
-                builder.Emit(move);
+                builder.LoadRegisterFromA(home.Register(high));
             }
         }
 
@@ -817,7 +814,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             // CP supplies the low borrow to SBC. Biasing the two sign bits
             // orders the full signed domain, including differences that overflow.
             if (left.Word && test == Relation.Less && left.Signed == right.Signed &&
-                (right.Constant is { } bits ? (bits & 255) != 0 : homes[right].Address is null))
+                (right.Constant is { } bits ? (bits & 255) != 0 && (bits < 256 || pairStores && !left.Signed) : homes[right].Address is null))
             {
                 bool immediate = right.Constant.HasValue || homes[right].ZeroHigh;
                 bool signed = left.Signed;
@@ -1001,6 +998,11 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         builder.Emit((byte)(opcode + 0x46), part);
                     }
                 }
+                else if (left is null && homes[right].Address is not null && op is "+" or "&" or "|" or "^")
+                {
+                    Load(right, high);
+                    builder.Emit((byte)(opcode + 6)); // A op (HL)
+                }
                 else if (homes[right] == Home.Accumulator && left is not null && homes[left] is { Address: null } other)
                 {
                     builder.Emit((byte)(opcode + other.Low));
@@ -1109,7 +1111,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     private readonly record struct Home(int Low, int? Address = null, int? ArgumentSlot = null, bool ZeroHigh = false, bool LowInA = false)
     {
         public static Home Reload => new(8);
-        public static Home Destination => new(9);
+        public ScalarLocation? Destination { get; init; }
         public static Home Accumulator => new(7);
         public int Register(bool high) => high ? Low - 1 : Low;
     }
@@ -1169,13 +1171,14 @@ internal sealed partial class Z80FamilyLanguageCompiler
             }
 
             var until = lastUse.GetValueOrDefault(result, i);
-            // An empty expression expansion only records source context. It
-            // cannot change the accumulator between a definition and its use.
+            // A store may consume a return value across the end of the inline scope.
+            // Other consumers only skip an empty expansion.
             var next = i + 1;
-            while (next + 1 < until && code[next] is Instruction.Enter { Statement: false } &&
-                code[next + 1] is Instruction.Leave)
+            while (next < until)
             {
-                next += 2;
+                if (code[until] is Instruction.Write && code[next] is Instruction.Leave or Instruction.ValidateNarrowing) ++next;
+                else if (next + 1 < until && code[next] is Instruction.Enter { Statement: false } && code[next + 1] is Instruction.Leave) next += 2;
+                else break;
             }
             if (!result.Word && until == next && code[until] switch
             {
@@ -1193,10 +1196,10 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
             // Emit lanes straight into their final home when a pair store
             // would itself unpack both bytes through the accumulator.
-            if (!nativeStores && result.Word && until == i + 1 && code[until] is Instruction.Write { Destination.Independent: true } &&
+            if (!nativeStores && result.Word && until == next && code[until] is Instruction.Write { Destination.Independent: true } write &&
                 code[i] is Instruction.Convert or Instruction.Binary or Instruction.Read or Instruction.LoadElement)
             {
-                homes.Add(result, Home.Destination);
+                homes.Add(result, new Home(9) { Destination = write.Destination });
                 continue;
             }
             var pairArgument = nativeStores && result.Word && until <= nextClobber[i] && code[until] is Instruction.Primitive;
@@ -1219,13 +1222,18 @@ internal sealed partial class Z80FamilyLanguageCompiler
                 homes.Add(result, Home.Reload);
                 continue;
             }
-            if (code[i] is Instruction.Read { Source.Independent: true } && until > i &&
-                costs.Stable(i, until) && code[until] is Instruction.Binary or Instruction.Branch or Instruction.Arithmetic or Instruction.Predicate or Instruction.Convert { HighByte: true })
+            if (code[i] is Instruction.Read { Source.Independent: true } read && until > i &&
+                costs.Stable(i, until) && code[until] is Instruction.Binary or Instruction.Branch or Instruction.Arithmetic
+                    or Instruction.Predicate or Instruction.Convert { To.Word: false } or Instruction.StoreElement)
             {
                 homes.Add(result, Home.Reload);
-                if (code[until] is Instruction.Predicate or Instruction.Convert { HighByte: true } ||
-                    until == i + 1 && code[until] is Instruction.Branch or Instruction.Binary &&
-                    !(nativeStores && result.Word && code[until] is Instruction.Binary { Right.Constant: not null }))
+                var justStored = i > 0 && code[i - 1] is Instruction.Write prev && prev.Destination == read.Source;
+                // Keep native pairs available for word arithmetic and comparison.
+                // A byte branch can read in place unless a store just made the value available.
+                if (code[until] is Instruction.Predicate or Instruction.Convert or Instruction.StoreElement ||
+                    code[until] is Instruction.Branch && (until == i + 1 || nativeStores && !result.Word && !justStored) ||
+                    until == i + 1 && code[until] is Instruction.Binary &&
+                    !(nativeStores && result.Word && code[until] is Instruction.Binary { Operator: "+" or "-" }))
                 {
                     continue;
                 }

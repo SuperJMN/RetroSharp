@@ -267,6 +267,45 @@ internal static class CodegenResultCases
     public static IReadOnlyList<CodegenCase> All { get; } =
     [
         new(
+            "word loop accumulates a signed velocity across carry and borrow",
+            // The values live across frames, so the frame code sees already allocated storage.
+            """
+            import RetroSharp.Portable2D;
+            void Main()
+            {
+                Video.Init();
+                Video.Present();
+                u8 mark = 0;
+                u8 done = 0;
+                i16 x = 250;
+                i16 v = 7;
+                while (true)
+                {
+                    Video.WaitVBlank();
+                    mark = 1;
+                    for (u8 i = 0; i < 24; i += 1) { x += v; v -= 1; }
+                    mark = 2;
+                    done = 1;
+                }
+            }
+            """,
+            "x=142 v=-17",
+            [Span(6000, 1300, 3850)]),
+        new(
+            "word loop indexes bytes and preserves the full cursor",
+            Fragment("",
+                "u8 a[24]; u8 b[25]; a[0] = 13; a[23] = 42; b[24] = 99; i16 cursor = 0;",
+                "while (cursor < 24) { b[cursor] = a[cursor]; cursor += 1; }"),
+            "b[0]=13 b[23]=42 b[24]=99 cursor=24",
+            [Span(5900, 1700, 5500)]),
+        new(
+            "word loop updates both lanes of each element",
+            Fragment("",
+                "i16 a[25]; a[0] = 255; a[23] = -500; i16 delta = 257;",
+                "for (u8 i = 0; i < 24; i += 1) { a[i] += delta; }"),
+            "a[0]=512 a[1]=257 a[23]=-243 a[24]=0",
+            [Span(4100, 1200, 4200)]),
+        new(
             CopyBytes,
             Fragment("",
                 """
