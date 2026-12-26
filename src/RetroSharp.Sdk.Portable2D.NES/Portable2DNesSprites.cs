@@ -99,65 +99,18 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     // is always 0 (NesCameraConfig.InsetsBottomOverscan), so OAM Y >= PlayfieldOamYLimit starts in the HUD's rows.
     private int PlayfieldOamYLimit => (sprites.PlayfieldRows * NesTarget.Capabilities.TileSize.Height) - 1;
 
-    public void EmitAnimationFrame(string clipSymbol, ExpressionSyntax tickExpression)
+    public void EmitAnimationFrame(string clipSymbol, ExpressionSyntax tick) => EmitAnimation(clipSymbol, tick, false);
+    public void EmitAnimationAdvance(string clipSymbol, ExpressionSyntax tick) => EmitAnimation(clipSymbol, tick, true);
+
+    private void EmitAnimation(string symbol, ExpressionSyntax tick, bool advance)
     {
-        var clip = SpriteAnimationClip.Find(patterns.AnimationClips, clipSymbol);
-        if (context.Expressions.TrySourceConstant(tickExpression, out var tick)) builder.LoadAImmediate(clip.FrameAtTick(tick));
-        else { context.Expressions.EmitExpressionToA(tickExpression); EmitAnimationFrameFromTickInA(clip); }
-    }
-
-    // Animation.Advance: the tick after the tick, which a tick before the clip's last increments and the last
-    // sends back to the first (a looping clip) or keeps (a one-pass clip).
-    public void EmitAnimationAdvance(string clipSymbol, ExpressionSyntax tickExpression)
-    {
-        var clip = SpriteAnimationClip.Find(patterns.AnimationClips, clipSymbol);
-        if (context.Expressions.TrySourceConstant(tickExpression, out var tick))
-        {
-            builder.LoadAImmediate(clip.NextTick(tick));
-            return;
-        }
-
-        var incrementLabel = builder.CreateLabel("animation_advance_increment");
-        var endLabel = builder.CreateLabel("animation_advance_end");
-        context.Expressions.EmitExpressionToA(tickExpression);
-        builder.CompareImmediate(clip.DurationTicks - 1);
-        builder.BranchRelative(0x90, incrementLabel); // BCC incrementLabel
-        builder.LoadAImmediate(clip.NextTick(clip.DurationTicks - 1));
-        builder.JumpAbsolute(endLabel);
-        builder.Label(incrementLabel);
-        builder.AddImmediate(1); // the carry is clear after the branch
-        builder.Label(endLabel);
-    }
-
-    private void EmitAnimationFrameFromTickInA(SpriteAnimationClip clip)
-    {
-        var moduloLabel = builder.CreateLabel("animation_frame_modulo");
-        var afterModuloLabel = builder.CreateLabel("animation_frame_after_modulo");
-        var endLabel = builder.CreateLabel("animation_frame_end");
-
-        builder.Label(moduloLabel);
-        if (clip.Loops)
-        {
-            builder.CompareImmediate(clip.DurationTicks);
-            builder.BranchRelative(0x90, afterModuloLabel); // BCC afterModuloLabel
-            builder.SetCarry();
-            builder.SubtractImmediate(clip.DurationTicks);
-            builder.JumpAbsolute(moduloLabel);
-        }
-
-        builder.Label(afterModuloLabel);
-        for (var i = 0; i < clip.FrameCount - 1; i++)
-        {
-            var nextFrameLabel = builder.CreateLabel("animation_frame_next");
-            builder.CompareImmediate(clip.FrameStartTicks[i + 1]);
-            builder.BranchRelative(0xB0, nextFrameLabel); // BCS nextFrameLabel
-            builder.LoadAImmediate(clip.FrameIndices[i]);
-            builder.JumpAbsolute(endLabel);
-            builder.Label(nextFrameLabel);
-        }
-
-        builder.LoadAImmediate(clip.FrameIndices[^1]);
-        builder.Label(endLabel);
+        var clip = SpriteAnimationClip.Find(patterns.AnimationClips, symbol);
+        clip.Emit(advance, context.Expressions.TrySourceConstant(tick, out var value) ? value : null,
+            () => context.Expressions.EmitExpressionToA(tick),
+            new(builder.CreateLabel, builder.Label, builder.JumpAbsolute, builder.LoadAImmediate, builder.CompareImmediate,
+                label => builder.BranchRelative(0x90, label), () => builder.AddImmediate(1), // BCC leaves carry clear
+                duration => { builder.SetCarry(); builder.SubtractImmediate(duration); },
+                label => builder.BranchRelative(0xB0, label)));
     }
 
     private void EmitDrawLogicalSprite(SpriteDraw operation)
@@ -172,8 +125,8 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 .Concat(asset.Frames.SelectMany(frame => frame.Pieces))
                 .SelectMany(piece => new[]
                 {
-                    flip.HasFlag(SpriteTransform.FlipX) ? asset.LogicalWidth - 8 - piece.XOffset : piece.XOffset,
-                    flip.HasFlag(SpriteTransform.FlipY) ? asset.LogicalHeight - 8 - piece.YOffset : piece.YOffset,
+                    SpriteDrawPlan.Offset(flip, SpriteTransform.FlipX, asset.LogicalWidth, 8, piece.XOffset),
+                    SpriteDrawPlan.Offset(flip, SpriteTransform.FlipY, asset.LogicalHeight, 8, piece.YOffset),
                 })));
         // NesPalettes placed every draw's palette slots and refused an overlay past the last (#1687).
         var physicalPaletteSlot = sprites.PaletteSlots(operation.SpriteId, operation.PaletteSlot)[0];
@@ -925,7 +878,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         pieces.Select(piece => piece.YOffset).Distinct().Order().ToArray();
 
     private static int[] DistinctFlippedYOffsets(NesCompiledSpriteAsset asset, IReadOnlyList<NesMetaspritePiece> pieces) =>
-        pieces.Select(piece => asset.LogicalHeight - 8 - piece.YOffset).Distinct().Order().ToArray();
+        pieces.Select(piece => SpriteDrawPlan.Mirror(asset.LogicalHeight, 8, piece.YOffset)).Distinct().Order().ToArray();
 
     // Y coordinates that place at least one piece of the drawn frame on physical scanline 0
     // (y + offset - BottomOverscanInset() == 0), where the NES PPU cannot render sprites (OAM Y would be -1).
@@ -1154,7 +1107,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         int oamOffset, bool wordX)
     {
         var normalOffset = piece.XOffset;
-        var flippedOffset = asset.LogicalWidth - 8 - piece.XOffset;
+        var flippedOffset = SpriteDrawPlan.Mirror(asset.LogicalWidth, 8, piece.XOffset);
         if (flipX.Kind is SharedByteOperandKind.None ||
             flipX is { Kind: SharedByteOperandKind.Constant, Constant: 0 } ||
             normalOffset == flippedOffset)
@@ -1313,7 +1266,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         ushort oamAddress)
     {
         var normalOffset = piece.YOffset;
-        var flippedOffset = asset.LogicalHeight - 8 - piece.YOffset;
+        var flippedOffset = SpriteDrawPlan.Mirror(asset.LogicalHeight, 8, piece.YOffset);
         var flipY = StaticFlip(flipYExpression);
         if (flipY == false)
         {
@@ -1414,7 +1367,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         ushort oamAddress)
     {
         var normalOffset = piece.XOffset;
-        var flippedOffset = asset.LogicalWidth - 8 - piece.XOffset;
+        var flippedOffset = SpriteDrawPlan.Mirror(asset.LogicalWidth, 8, piece.XOffset);
         if (flipXExpression is null || normalOffset == flippedOffset)
         {
             EmitSpriteDrawXAtOffset(xExpression, normalOffset, oamAddress);
@@ -1635,7 +1588,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     }
 
     private static int OamFlipBits(SpriteTransform flip) =>
-        (flip.HasFlag(SpriteTransform.FlipX) ? 0x40 : 0) | (flip.HasFlag(SpriteTransform.FlipY) ? 0x80 : 0);
+        SpriteDrawPlan.FlipBits(flip, 0x40, 0x80);
 
     private static byte[] PieceTileBytes(NesCompiledSpriteAsset asset, int pieceIndex)
     {

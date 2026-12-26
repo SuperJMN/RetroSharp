@@ -55,6 +55,19 @@ internal sealed class M68kSelector : FunctionSelector
     protected override void Emit(CopyLoop copy, string fallback) => throw new System.Diagnostics.UnreachableException();
     protected override void Emit(Instruction.Primitive primitive)
     {
+        void Argument(int slot, int reg)
+        {
+            var input = primitive.Arguments.Single(arg => arg.Slot == slot);
+            if (input.Storage is { } location) Read(input.Value.Word, storage.Address(location), reg);
+            else Load(input.Value, reg);
+        }
+
+        if (compiler.TryHardware(primitive, Argument))
+        {
+            if (primitive.Value != null) Save(primitive.Value);
+            return;
+        }
+
         var operation = compiler.Resolve(primitive);
         if (operation is ByteOperation.Constant constant)
         {
@@ -63,8 +76,7 @@ internal sealed class M68kSelector : FunctionSelector
             return;
         }
         var index = primitive.Arguments.Single();
-        if (index.Storage is { } location) Read(index.Value.Word, storage.Address(location));
-        else Load(index.Value);
+        Argument(index.Slot, 0);
         if (operation is ByteOperation.Increment increment)
         {
             rom.Instruction(0x0C00, increment.Limit); // CMP.B

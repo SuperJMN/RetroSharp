@@ -115,6 +115,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RetroSharp.MegaDrive", "src
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RetroSharp.MegaDrive.Tests", "src\RetroSharp.MegaDrive.Tests\RetroSharp.MegaDrive.Tests.csproj", "{6A2AEAC3-DBBF-412C-9276-6DF9C155397B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RetroSharp.Sdk.Portable2D.MegaDrive", "src\RetroSharp.Sdk.Portable2D.MegaDrive\RetroSharp.Sdk.Portable2D.MegaDrive.csproj", "{0455835A-9132-4330-9D74-DFD6E650AC12}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -773,6 +775,18 @@ Global
 		{6A2AEAC3-DBBF-412C-9276-6DF9C155397B}.Release|x64.Build.0 = Release|Any CPU
 		{6A2AEAC3-DBBF-412C-9276-6DF9C155397B}.Release|x86.ActiveCfg = Release|Any CPU
 		{6A2AEAC3-DBBF-412C-9276-6DF9C155397B}.Release|x86.Build.0 = Release|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Debug|x64.Build.0 = Debug|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Debug|x86.Build.0 = Debug|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Release|x64.ActiveCfg = Release|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Release|x64.Build.0 = Release|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Release|x86.ActiveCfg = Release|Any CPU
+		{0455835A-9132-4330-9D74-DFD6E650AC12}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -831,6 +845,7 @@ Global
 		{A1E18E82-1523-4CEC-9F50-7C5A07EAABED} = {2CF2EAAB-E568-432A-B6A3-FF79D471B785}
 		{04F1642D-AD7B-47ED-87BB-8AE797F36781} = {2CF2EAAB-E568-432A-B6A3-FF79D471B785}
 		{6A2AEAC3-DBBF-412C-9276-6DF9C155397B} = {2CF2EAAB-E568-432A-B6A3-FF79D471B785}
+		{0455835A-9132-4330-9D74-DFD6E650AC12} = {2CF2EAAB-E568-432A-B6A3-FF79D471B785}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {D913E0AD-76F5-46F9-9F9A-378CC38F61EF}

@@ -2,7 +2,7 @@ namespace RetroSharp.Sdk.Portable2D;
 
 /// <summary>
 /// The rule that a sprite not drawn since the last publication is not seen (#1684), for a target whose draws write
-/// the hardware sprites they reserve, the NES: each publication of the sprites hides every hardware sprite the
+/// the hardware sprites they reserve (NES and Mega Drive): each publication of the sprites hides every hardware sprite the
 /// program's draws reserve right after it, so the next publication shows only the sprites drawn since. A frame
 /// boundary that skips its publication hides none, so the sprites drawn before it join the next publication. A sprite
 /// is hidden by its Y alone; its other bytes keep what the last draw wrote. Such a target emits the hide right after

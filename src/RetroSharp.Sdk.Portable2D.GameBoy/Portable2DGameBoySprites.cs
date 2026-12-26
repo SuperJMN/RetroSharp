@@ -106,13 +106,13 @@ internal sealed class Portable2DGameBoySprites(
         IReadOnlyList<SpriteTransform> flips)
     {
         byte FlipAttributes(SpriteTransform flip) =>
-            (byte)((flip.HasFlag(SpriteTransform.FlipX) ? FlipXAttribute : 0) | (flip.HasFlag(SpriteTransform.FlipY) ? FlipYAttribute : 0));
+            (byte)SpriteDrawPlan.FlipBits(flip, FlipXAttribute, FlipYAttribute);
 
         Z80FamilySpriteFrame BuildFrame(IReadOnlyList<GameBoyMetaspritePiece> framePieces, SpriteTransform flip, int bufferBase, int sliceFirstTile) =>
             new(
                 framePieces.Select(piece => new Z80FamilySpritePiece(
-                    flip.HasFlag(SpriteTransform.FlipX) ? asset.LogicalWidth - 8 - piece.XOffset : piece.XOffset,
-                    flip.HasFlag(SpriteTransform.FlipY) ? asset.LogicalHeight - 16 - piece.YOffset : piece.YOffset,
+                    SpriteDrawPlan.Offset(flip, SpriteTransform.FlipX, asset.LogicalWidth, 8, piece.XOffset),
+                    SpriteDrawPlan.Offset(flip, SpriteTransform.FlipY, asset.LogicalHeight, 16, piece.YOffset),
                     [
                         checked((byte)(bufferBase + (piece.TileOffset - sliceFirstTile))),
                         FlipAttributes(flip),

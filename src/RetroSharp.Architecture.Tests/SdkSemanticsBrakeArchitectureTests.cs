@@ -43,10 +43,9 @@ public sealed class SdkSemanticsBrakeArchitectureTests
     // The target assemblies, each named by the first target it builds.
     private static IEnumerable<(string Target, Assembly Assembly)> TargetAssemblies => Targets.DistinctBy(target => target.Assembly);
 
-    // A target that rejects graphics before lowering has no emission roots or state blocks.
-    private static IEnumerable<(string Target, Assembly Assembly)> GraphicsTargets =>
-        TargetAssemblies.Where(target => target.Assembly != typeof(MegaDrive.MegaDriveRomCompiler).Assembly ||
-            MegaDrive.MegaDriveRomCompiler.Capabilities.SupportsGraphics);
+    // Mega Drive currently supports the sprite family only.
+    private static IEnumerable<(string Target, Assembly Assembly)> GraphicsTargets(string family) =>
+        TargetAssemblies.Where(target => target.Target != "md" || family == "Sprites");
 
     // A call name a target routes by: lower-case words joined by underscores.
     private static readonly Regex CallName = new("^[a-z0-9]+(_[a-z0-9]+)+$", RegexOptions.CultureInvariant);
@@ -95,7 +94,7 @@ public sealed class SdkSemanticsBrakeArchitectureTests
         var violations = new List<string>();
         foreach (var family in MigratedFamilies)
         {
-            violations.AddRange(GraphicsTargets
+            violations.AddRange(GraphicsTargets(family.Name)
                 .Where(target => family.Roots.All(root => !BelongsToTarget(root.Type.Assembly, target.Assembly)))
                 .Select(target => $"Migrated family {family.Name} names no root on {target.Target}; name the target methods that handle it, so R2 and R3 check them ({Adr}, D8)."));
             violations.AddRange(family.Roots
@@ -242,7 +241,7 @@ public sealed class SdkSemanticsBrakeArchitectureTests
                     violations.Add($"The span of {plan} in {nameof(SdkOperationFamilyLedger)} names fields of {span.Fields.Sum(field => field.Bytes)} bytes, and the plan keeps {span.StateBytes}; name the fields that hold the plan's state ({Adr}, D2.4, R6).");
                 }
 
-                violations.AddRange(GraphicsTargets
+                violations.AddRange(GraphicsTargets(family.Name)
                     .Where(target => span.Blocks.All(block => !BelongsToTarget(block.Assembly, target.Assembly)))
                     .Select(target => $"Migrated family {family.Name} names no layout block of {target.Target} for the span of {plan}; name the block that places it ({Adr}, D2.4, R6)."));
                 violations.AddRange(span.Blocks.SelectMany(block => SpanViolations(span, block)));
@@ -365,6 +364,7 @@ public sealed class SdkSemanticsBrakeArchitectureTests
         candidate == targetAssembly
         || (targetAssembly == typeof(GameBoySdkOperationLowerer).Assembly && candidate == typeof(Portable2DGameBoyExtension).Assembly)
         || (targetAssembly == typeof(MasterSystemRomCompiler).Assembly && candidate == typeof(Portable2DMasterSystemExtension).Assembly)
+        || (targetAssembly == typeof(MegaDrive.MegaDriveRomCompiler).Assembly && candidate == typeof(Sdk.Portable2D.MegaDrive.MegaDriveSprites).Assembly)
         || (targetAssembly == typeof(NesSdkOperationLowerer).Assembly && candidate == typeof(Portable2DNesExtension).Assembly);
 
     private static bool IsZ80Target(Type type) =>

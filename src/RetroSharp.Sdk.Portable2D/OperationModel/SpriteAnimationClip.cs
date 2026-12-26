@@ -86,6 +86,80 @@ public sealed record SpriteAnimationClip
     /// <summary>The tick Animation.Advance gives after <paramref name="tick"/>: the next, then the first (a looping clip) or the last (a one-pass clip) at the end.</summary>
     public int NextTick(int tick) => tick < DurationTicks - 1 ? tick + 1 : Loops ? 0 : DurationTicks - 1;
 
+    public ByteOperation.Increment Advance => new(DurationTicks - 1, NextTick(DurationTicks - 1));
+
+    // The accumulator machines branch on the same timeline. The 6502 has
+    // short conditional branches. Z80 can jump directly to distant matches.
+    public void Emit(bool advance, int? constant, Action readTick, Accumulator cpu)
+    {
+        if (constant is int tick)
+        {
+            cpu.Load(advance ? NextTick(tick) : FrameAtTick(tick));
+            return;
+        }
+
+        readTick();
+        var end = cpu.NewLabel("animation_end");
+        if (advance)
+        {
+            var step = Advance;
+            var add = cpu.NewLabel("animation_increment");
+            cpu.Compare(step.Limit);
+            cpu.Below(add);
+            cpu.Load(step.AtLimit);
+            cpu.Jump(end);
+            cpu.Label(add);
+            cpu.Increment();
+        }
+        else
+        {
+            if (Loops)
+            {
+                var repeat = cpu.NewLabel("animation_modulo");
+                var done = cpu.NewLabel("animation_wrapped");
+                cpu.Label(repeat);
+                cpu.Compare(DurationTicks);
+                cpu.Below(done);
+                cpu.Subtract(DurationTicks);
+                cpu.Jump(repeat);
+                cpu.Label(done);
+            }
+
+            var matches = new List<(string Label, int Frame)>();
+            for (int i = 1; i < FrameCount; i++)
+            {
+                var label = cpu.NewLabel("animation_frame");
+                cpu.Compare(FrameStartTicks[i]);
+                if (cpu.SkipIfAtLeast is { } skip)
+                {
+                    skip(label);
+                    cpu.Load(FrameIndices[i - 1]);
+                    cpu.Jump(end);
+                    cpu.Label(label);
+                }
+                else
+                {
+                    cpu.Below(label);
+                    matches.Add((label, FrameIndices[i - 1]));
+                }
+            }
+
+            cpu.Load(FrameIndices[^1]);
+            if (cpu.SkipIfAtLeast is null) cpu.Jump(end);
+            foreach (var (label, frame) in matches)
+            {
+                cpu.Label(label);
+                cpu.Load(frame);
+                cpu.Jump(end);
+            }
+        }
+        cpu.Label(end);
+    }
+
+    public sealed record Accumulator(Func<string, string> NewLabel, Action<string> Label, Action<string> Jump,
+        Action<int> Load, Action<int> Compare, Action<string> Below, Action Increment, Action<int> Subtract,
+        Action<string>? SkipIfAtLeast = null);
+
     /// <summary>The frame at <paramref name="tick"/>, which wraps around a looping clip and stops at the end of a one-pass one.</summary>
     public int FrameAtTick(int tick)
     {

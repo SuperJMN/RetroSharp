@@ -1,7 +1,6 @@
 namespace RetroSharp.Sdk.Portable2D.MasterSystem;
 
 using RetroSharp.Core;
-using RetroSharp.Core.Imaging;
 using RetroSharp.MasterSystem;
 using RetroSharp.MasterSystem.Lowering;
 using RetroSharp.Sdk.CompilerModel;
@@ -34,29 +33,6 @@ internal sealed record MasterSystemSpriteAsset(
         flip == SpriteTransform.None ? Frames : Mirrored[flip];
 }
 
-/// <summary>
-/// A sprite sheet read from its PNG before palettes are planned: frames of opaque RGB pixels
-/// (null where transparent), with the pixel count of every color for the palette plan.
-/// </summary>
-internal sealed record MasterSystemSpriteSource(
-    string Symbol,
-    string Name,
-    string SourcePath,
-    int FrameWidth,
-    int FrameHeight,
-    IReadOnlyList<PaletteRgb?[,]> Frames,
-    IReadOnlyDictionary<PaletteRgb, int> ColorCounts)
-{
-    /// <summary>
-    /// The box a draw places and flips: the frame itself, or, in the explicit layout form, a logical
-    /// box whose origin sits at <see cref="OriginX"/>, <see cref="OriginY"/> inside the source frame.
-    /// </summary>
-    public MasterSystemSpriteLayout Layout { get; init; } = new(FrameWidth, FrameHeight, 0, 0);
-}
-
-/// <summary>A sprite's logical box and where its origin sits in each source frame.</summary>
-internal readonly record struct MasterSystemSpriteLayout(int Width, int Height, int OriginX, int OriginY);
-
 internal static class MasterSystemSpriteAssetCompiler
 {
     private const int TileSize = 8;
@@ -68,59 +44,8 @@ internal static class MasterSystemSpriteAssetCompiler
         CellHeight: TileSize,
         MasterSystemTarget.Capabilities.SpriteCount);
 
-    // The PNG alpha a pixel needs to count as opaque.
-    private const byte OpaqueAlpha = 128;
-
-    internal static MasterSystemSpriteSource Read(string symbol, string name, string path, int? frameWidth, int? frameHeight)
-    {
-        if (!File.Exists(path))
-        {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceFileInvalid, $"Master System sprite asset file '{path}' does not exist.");
-        }
-
-        var image = PngImage.Read(path);
-        var width = frameWidth ?? image.Width;
-        var height = frameHeight ?? image.Height;
-        if (width <= 0 || height <= 0 || image.Width % width != 0 || image.Height % height != 0)
-        {
-            throw ResourceFiles.Error(
-                path,
-                DiagnosticCodes.ResourceContentInvalid,
-                $"Master System sprite asset '{name}' frames of {width}x{height} do not tile its {image.Width}x{image.Height} image.");
-        }
-
-        var frames = new List<PaletteRgb?[,]>();
-        var counts = new Dictionary<PaletteRgb, int>();
-        for (var top = 0; top < image.Height; top += height)
-        {
-            for (var left = 0; left < image.Width; left += width)
-            {
-                var pixels = new PaletteRgb?[height, width];
-                for (var y = 0; y < height; y++)
-                {
-                    for (var x = 0; x < width; x++)
-                    {
-                        var offset = image.PixelOffset(left + x, top + y);
-                        if (image.RgbaPixels[offset + 3] < OpaqueAlpha)
-                        {
-                            continue;
-                        }
-
-                        var color = new PaletteRgb(image.RgbaPixels[offset], image.RgbaPixels[offset + 1], image.RgbaPixels[offset + 2]);
-                        pixels[y, x] = color;
-                        counts[color] = counts.GetValueOrDefault(color) + 1;
-                    }
-                }
-
-                frames.Add(pixels);
-            }
-        }
-
-        return new MasterSystemSpriteSource(symbol, name, path, width, height, frames, counts);
-    }
-
     internal sealed record RawCompiledSprite(
-        MasterSystemSpriteSource Source,
+        SpriteSheet Source,
         byte[] TileData,
         IReadOnlyList<MasterSystemSpriteFrame> Frames,
         IReadOnlyDictionary<SpriteTransform, IReadOnlyList<MasterSystemSpriteFrame>> Mirrored)
@@ -170,7 +95,7 @@ internal static class MasterSystemSpriteAssetCompiler
     /// mirrored inside the logical box so a flipped sprite keeps its bounds.
     /// </summary>
     internal static RawCompiledSprite CutRaw(
-        MasterSystemSpriteSource source,
+        SpriteSheet source,
         Func<PaletteRgb, int> entryOf,
         IReadOnlyList<SpriteTransform> flips,
         IReadOnlyDictionary<(string SpriteId, SpriteTransform Flip), IReadOnlySet<int>?>? flippedFrames = null)
@@ -194,8 +119,8 @@ internal static class MasterSystemSpriteAssetCompiler
                         : Cut(
                             Mirror(pixels, flip),
                             source,
-                            flip.HasFlag(SpriteTransform.FlipX) ? source.FrameWidth - layout.Width - layout.OriginX : layout.OriginX,
-                            flip.HasFlag(SpriteTransform.FlipY) ? source.FrameHeight - layout.Height - layout.OriginY : layout.OriginY,
+                            SpriteDrawPlan.Offset(flip, SpriteTransform.FlipX, source.FrameWidth, layout.Width, layout.OriginX),
+                            SpriteDrawPlan.Offset(flip, SpriteTransform.FlipY, source.FrameHeight, layout.Height, layout.OriginY),
                             entryOf,
                             tiles))
                     .ToArray();
@@ -238,10 +163,10 @@ internal static class MasterSystemSpriteAssetCompiler
     // a program uses when it draws sprite tiles as background on NES, whose sprite tiles take every
     // cell of the frame padded to 8 pixels.
     /// <summary>The tiles a sprite's copy in the background's numbering takes: every cell of each source frame.</summary>
-    internal static int BackgroundTileCount(MasterSystemSpriteSource source) =>
+    internal static int BackgroundTileCount(SpriteSheet source) =>
         source.Frames.Count * CellGrid.Cells(source.FrameWidth, source.FrameHeight).Count();
 
-    internal static byte[] BackgroundTiles(MasterSystemSpriteSource source, Func<PaletteRgb, int> entryOf)
+    internal static byte[] BackgroundTiles(SpriteSheet source, Func<PaletteRgb, int> entryOf)
     {
         var cells = CellGrid.Cells(source.FrameWidth, source.FrameHeight);
         return source.Frames
@@ -253,7 +178,7 @@ internal static class MasterSystemSpriteAssetCompiler
     // Each piece's offset is from the logical origin, at (originX, originY) in the source frame.
     private static MasterSystemSpriteFrame Cut(
         PaletteRgb?[,] pixels,
-        MasterSystemSpriteSource source,
+        SpriteSheet source,
         int originX,
         int originY,
         Func<PaletteRgb, int> entryOf,
@@ -297,7 +222,7 @@ internal static class MasterSystemSpriteAssetCompiler
 
     // A 4bpp tile: four bytes per row, one per bit plane, leftmost pixel in bit 7. Null when the
     // 8x8 cell has no opaque pixel; pixels past the frame edge are transparent.
-    private static byte[]? Tile(PaletteRgb?[,] pixels, int left, int top, MasterSystemSpriteSource source, Func<PaletteRgb, int> entryOf)
+    private static byte[]? Tile(PaletteRgb?[,] pixels, int left, int top, SpriteSheet source, Func<PaletteRgb, int> entryOf)
     {
         var tile = new byte[MasterSystemVram.TileBytes];
         var opaque = false;
@@ -406,12 +331,12 @@ internal static class MasterSystemSpritePalette
     /// </summary>
     internal static MasterSystemSpritePlanResult PlanProgram(
         MasterSystemProfile machine,
-        IReadOnlyList<MasterSystemSpriteSource> drawnSources,
+        IReadOnlyList<SpriteSheet> drawnSources,
         IReadOnlyDictionary<string, SpriteResidency> drawnResidency,
         IReadOnlyDictionary<string, IReadOnlyList<SpriteTransform>> flips,
         IReadOnlySet<int>? declaredFixedEntries = null,
         ushort[]? initialSpriteCram = null,
-        IReadOnlyList<MasterSystemSpriteSource>? backgroundSources = null,
+        IReadOnlyList<SpriteSheet>? backgroundSources = null,
         IReadOnlyList<string>? declaredScenes = null,
         IReadOnlyDictionary<string, string>? sceneNames = null,
         IReadOnlyDictionary<string, SpriteAssetResidency>? assetResidency = null,
@@ -539,7 +464,7 @@ internal static class MasterSystemSpritePalette
                 var perAssetEntryOf = new Dictionary<string, Func<PaletteRgb, int>>(StringComparer.Ordinal);
 
                 var unheldSets = new List<PaletteColorSet>();
-                var unheldSources = new List<MasterSystemSpriteSource>();
+                var unheldSources = new List<SpriteSheet>();
                 foreach (var source in sourcesInScene)
                 {
                     var unheldCounts = source.ColorCounts
@@ -839,7 +764,7 @@ internal static class MasterSystemSpritePalette
             : [];
         var backgroundExplicit = bgSources.Count > 0
             ? bgSources
-                .Where(source => source.Layout != new MasterSystemSpriteLayout(source.FrameWidth, source.FrameHeight, 0, 0))
+                .Where(source => source.Layout != new SpriteSheetLayout(source.FrameWidth, source.FrameHeight, 0, 0))
                 .Select(source => source.Name)
                 .ToArray()
             : [];
@@ -864,7 +789,7 @@ internal static class MasterSystemSpritePalette
     }
 
     // The sprites a sentence names: 'A', 'A' and 'B', or 'A', 'B' and 'C'.
-    private static string Named(IReadOnlyList<MasterSystemSpriteSource> sources)
+    private static string Named(IReadOnlyList<SpriteSheet> sources)
     {
         var names = sources.Select(source => $"'{source.Name}'").ToArray();
         return names.Length == 1 ? names[0] : $"{string.Join(", ", names[..^1])} and {names[^1]}";
@@ -898,7 +823,7 @@ internal static class MasterSystemSpritePalette
     private static void ThrowIfPalettePlanOverflow(
         MasterSystemProfile machine,
         PalettePlan plan,
-        IReadOnlyList<MasterSystemSpriteSource> sources,
+        IReadOnlyList<SpriteSheet> sources,
         int freeEntryCount,
         int colorsPerPalette,
         string? sceneName)
@@ -919,7 +844,7 @@ internal static class MasterSystemSpritePalette
 
     private static void ThrowPaletteOverflow(
         MasterSystemProfile machine,
-        IReadOnlyList<MasterSystemSpriteSource> culprits,
+        IReadOnlyList<SpriteSheet> culprits,
         int freeEntryCount,
         int colorsPerPalette,
         string? sceneName)

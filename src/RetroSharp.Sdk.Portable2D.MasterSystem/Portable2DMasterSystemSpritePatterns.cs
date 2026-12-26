@@ -144,7 +144,7 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
         DrawnOrientations = drawnOrientations;
         var staticSetup = plans.Setup;
         var usesSpriteTilesAsBackground = staticSetup.UsesSpriteTilesAsBackground(window.FirstBackgroundTile);
-        var sources = new List<MasterSystemSpriteSource>();
+        var sources = new List<SpriteSheet>();
         foreach (var declaration in staticSetup.TypedResources)
         {
             switch (declaration)
@@ -155,7 +155,7 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
                     logicalWidths[sprite.Handle.Symbol] = metadata.LogicalWidth;
                     if (drawnOrientations.ContainsKey(sprite.Handle.Symbol) || usesSpriteTilesAsBackground)
                     {
-                        sources.Add(ReadSprite(sprite, path, metadata));
+                        sources.Add(SpriteSheet.Read(profile.DisplayName, sprite, path, metadata));
                     }
 
                     break;
@@ -176,7 +176,7 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
             drawn => (IReadOnlyList<SpriteTransform>)drawn.Value.Where(flip => flip != SpriteTransform.None).ToArray(),
             StringComparer.Ordinal);
         var drawnSources = sources.Where(source => drawnOrientations.ContainsKey(source.Symbol)).ToArray();
-        IReadOnlyList<MasterSystemSpriteSource> backgroundSources = usesSpriteTilesAsBackground ? sources : [];
+        IReadOnlyList<SpriteSheet> backgroundSources = usesSpriteTilesAsBackground ? sources : [];
         if (backgroundSources.Count != 0 && staticSetup.SetupWritesSpriteTilesAsBackground(window.FirstBackgroundTile))
         {
             SdkStaticSetupPlan.RequireSpriteBackgroundTilesFit(
@@ -291,43 +291,6 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
 
             return used.Count;
         });
-
-    // Reads a Portable2D sprite asset, preferring the machine's own variant (.sms.png or .gg.png), and checks that it
-    // decodes to the geometry the SDK interpreted.
-    private static MasterSystemSpriteSource ReadSprite(
-        SdkPluginSpriteAssetResourceDeclaration declaration,
-        string path,
-        SdkPluginSpriteAssetMetadata metadata)
-    {
-        var sprite = declaration.Descriptor;
-        var source = MasterSystemSpriteAssetCompiler.Read(
-            declaration.Handle.Symbol,
-            declaration.Handle.Name,
-            path,
-            sprite.SourceFrameWidth,
-            sprite.SourceFrameHeight);
-        if (sprite.HasExplicitLayout)
-        {
-            // The explicit layout form names the logical box and its origin inside each source frame; the SDK binds
-            // the four layout values together.
-            source = source with
-            {
-                Layout = new MasterSystemSpriteLayout(
-                    sprite.LogicalWidth!.Value,
-                    sprite.LogicalHeight!.Value,
-                    sprite.LogicalOriginX!.Value,
-                    sprite.LogicalOriginY!.Value),
-            };
-        }
-
-        if (source.Layout.Width != metadata.LogicalWidth || source.Layout.Height != metadata.LogicalHeight || source.Frames.Count != metadata.FrameCount)
-        {
-            throw new InternalCompilerError(
-                $"Master System sprite asset '{sprite.DisplayName}' decoded geometry disagrees with the Portable2D interpretation.");
-        }
-
-        return source;
-    }
 }
 
 /// <summary>

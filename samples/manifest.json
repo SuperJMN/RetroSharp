@@ -172,7 +172,7 @@
       "path": "samples/sprite-draw/sprite.rcs",
       "readme": "samples/sprite-draw/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "text-print",
@@ -221,7 +221,7 @@
       "path": "samples/input-response/input.rcs",
       "readme": "samples/input-response/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "music-switch",

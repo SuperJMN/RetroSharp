@@ -9,6 +9,7 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out input.nes input.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out input.sms input.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gg --out input.gg input.rcs
+dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target md --out input.gen input.rcs
 ```
 
 Once per frame the program waits for VBlank, calls `Input.Poll()`, and updates

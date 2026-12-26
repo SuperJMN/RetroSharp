@@ -1,0 +1,242 @@
+namespace RetroSharp.MegaDrive.Tests;
+
+using RetroSharp.Core;
+using RetroSharp.Sdk.Portable2D;
+using RetroSharp.Sdk.Portable2D.MegaDrive;
+using RetroSharp.TestSupport;
+using Xunit;
+using Zafiro.MegaDrive.Debug.Emulator;
+
+public sealed class SpriteTests : IDisposable
+{
+    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory();
+    public void Dispose() => folder.Delete(true);
+    private string PathOf(string name) => Path.Combine(folder.FullName, name);
+
+    private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Portable2DFrontend.Instance.Prepare(
+        new("import RetroSharp.Portable2D;\n" + source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
+        {
+            BaseDirectory = folder.FullName,
+            BaseLibraryRegistry = Portable2DTestLibrary.Registry,
+            PluginRegistry = Portable2DTestLibrary.WithPortable2D(null),
+        }), new MegaDriveSprites());
+
+    private static (byte R, byte G, byte B)? Ink(int x, int y) =>
+        (x + 3 * y) % 7 == 0 ? null : x < y ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)255, (byte)0);
+
+    private static byte[] Picture(int left, int top, bool horizontal, bool vertical, int width = 24)
+    {
+        var rgb = new byte[256 * 224 * 3];
+        for (int y = Math.Max(0, top); y < Math.Min(top + 24, 224); y++)
+        for (int x = Math.Max(0, left); x < Math.Min(left + width, 256); x++)
+        {
+            var color = Ink(horizontal ? width - 1 - (x - left) : x - left, vertical ? 23 - (y - top) : y - top);
+            int i = (256 * y + x) * 3;
+            rgb[i] = color?.R ?? 0;
+            rgb[i + 1] = color?.G ?? 0;
+        }
+        return rgb;
+    }
+
+    private sealed class Screen
+    {
+        private readonly MegaDriveMachine machine;
+        private readonly HashSet<long> uploadFrames = [];
+        private int unsafeWrites;
+        public int UploadFrames => uploadFrames.Count;
+
+        public Screen(MegaDriveImage image)
+        {
+            machine = new(image.Rom, "ntsc");
+            var vdp = machine.Core.Vdp;
+            vdp.DebugWriteObserver += (space, address, _) =>
+            {
+                if ((vdp.Registers[1] & 64) == 0 || space == "vdp") return;
+                if ((vdp.Status & 8) == 0) unsafeWrites++;
+                if (space == "vram" && address is >= 32 and < 0xC000) uploadFrames.Add(machine.Frames);
+            };
+        }
+
+        public byte[] Frame(string buttons = "")
+        {
+            machine.SetController(buttons);
+            machine.RunWholeFrameFast();
+            Assert.Equal(0, machine.PeekM68k(0xFF8000));
+            Assert.Equal(0, unsafeWrites);
+            // The core centers H32 on its 320-wide raster. CaptureScreen crops
+            // from column zero and would lose the last 32 active columns.
+            var raster = machine.Core.RenderFrameRgb();
+            var active = new byte[256 * 224 * 3];
+            for (int y = 0; y < 224; y++)
+                Array.Copy(raster, (y * 320 + 32) * 3, active, y * 256 * 3, 256 * 3);
+            return active;
+        }
+
+        public byte[] FirstPicture()
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                var rgb = Frame();
+                if (rgb.AsSpan().ContainsAnyExcept((byte)0)) return rgb;
+            }
+            throw new InvalidOperationException("The screen stayed blank.");
+        }
+    }
+
+    [Fact]
+    public void The_pad_moves_and_flips_the_whole_24_pixel_picture_through_all_four_edges()
+    {
+        TestPng.Write(PathOf("art.png"), 24, 24, Ink);
+        var screen = new Screen(Build("""
+            SpriteAsset Art = Sprite.Asset("art.png");
+            void Main()
+            {
+                Video.Init();
+                while (true)
+                {
+                    Video.WaitVBlank();
+                    Input.Poll();
+                    i16 x = 70;
+                    i16 y = 80;
+                    if (Input.IsDown(Button.Left)) { x = -13; }
+                    if (Input.IsDown(Button.Right)) { x = Viewport.Width - 9; }
+                    if (Input.IsDown(Button.Up)) { y = -7; }
+                    if (Input.IsDown(Button.Down)) { y = Viewport.Height - 12; }
+                    if (!Input.IsDown(Button.Start))
+                    {
+                        Sprite.DrawTransformed(Art, x, y, 0, Input.IsDown(Button.A), Input.IsDown(Button.B));
+                    }
+                }
+            }
+            """));
+        var center = Picture(70, 80, false, false);
+        Assert.Equal(center, screen.FirstPicture());
+        // The pad sampled after publication supplies the next SAT. The
+        // emulator returns the completed raster before that SAT is scanned.
+        Assert.Equal(center, screen.Frame("left A"));
+        Assert.Equal(center, screen.Frame("right B"));
+        Assert.Equal(Picture(-13, 80, true, false), screen.Frame("up A B"));
+        Assert.Equal(Picture(247, 80, false, true), screen.Frame("down"));
+        Assert.Equal(Picture(70, -7, true, true), screen.Frame("start"));
+        Assert.Equal(Picture(70, 212, false, false), screen.Frame());
+        Assert.Equal(new byte[center.Length], screen.Frame());
+        Assert.Equal(center, screen.Frame());
+    }
+
+    [Fact]
+    public void A_sheet_larger_than_blank_appears_whole_then_changes_frame_or_hides_without_stale_pieces()
+    {
+        TestPng.Write(PathOf("art.png"), 16 * 48, 24, (x, y) => x < 15 * 48 ? Ink(47 - x % 48, y) : Ink(x % 48, y));
+        var screen = new Screen(Build("""
+            SpriteAsset Art = Sprite.Asset("art.png", 48, 24);
+            void Main()
+            {
+                Video.Init();
+                u8 frame = 15;
+                while (true)
+                {
+                    Sprite.Draw(Art, 20, 10, frame);
+                    Video.WaitVBlank();
+                    frame++;
+                    if (frame == 17) { frame = 0; }
+                }
+            }
+            """));
+        Assert.Equal(Picture(20, 10, false, false, 48), screen.FirstPicture());
+        Assert.True(screen.UploadFrames > 1);
+        Assert.Equal(new byte[256 * 224 * 3], screen.Frame());
+        Assert.Equal(Picture(20, 10, true, false, 48), screen.Frame());
+    }
+
+    [Fact]
+    public void Four_full_banks_keep_their_colors_and_far_coordinates_do_not_wrap()
+    {
+        static byte Level(int n) => (byte)Math.Round(n * 255.0 / 7);
+        static (byte R, byte G, byte B) Color(int bank, int x) => (Level(x % 8), Level(x / 8), Level(bank + 1));
+        var expected = new byte[256 * 224 * 3];
+        for (int bank = 0; bank < 4; bank++)
+        {
+            TestPng.Write(PathOf($"p{bank}.md.png"), 15, 8, (x, _) => Color(bank, x));
+            for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 15; x++)
+            {
+                var (r, g, b) = Color(bank, x);
+                int i = (256 * y + x + bank * 15) * 3;
+                expected[i] = r;
+                expected[i + 1] = g;
+                expected[i + 2] = b;
+            }
+        }
+        var screen = new Screen(Build("""
+            SpriteAsset A = Sprite.Asset("p0.png");
+            SpriteAsset B = Sprite.Asset("p1.png");
+            SpriteAsset C = Sprite.Asset("p2.png");
+            SpriteAsset D = Sprite.Asset("p3.png");
+            void Main()
+            {
+                Sprite.Draw(A, 0, 0, 0);
+                Sprite.Draw(B, Sprite.Width(A), 0, 0);
+                Sprite.Draw(C, 30, 0, 0);
+                Sprite.Draw(D, 45, 0, 0);
+                Sprite.Draw(A, -512, 16, 0);
+                Sprite.Draw(D, 70, 512, 0);
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal(expected, screen.FirstPicture());
+    }
+
+    [Fact]
+    public void A_crowded_strip_drops_the_whole_last_draw_and_recovers_on_the_next_frame()
+    {
+        TestPng.Write(PathOf("art.png"), 24, 24, Ink);
+        var screen = new Screen(Build("""
+            SpriteAsset Art = Sprite.Asset("art.png");
+            void Main()
+            {
+                Video.Init();
+                u8 y = 16;
+                while (true)
+                {
+                    for (u8 i in 1..11) { Sprite.Draw(Art, 0, 16, 0); }
+                    Sprite.Draw(Art, 90, y, 0);
+                    Video.WaitVBlank();
+                    y = 40;
+                }
+            }
+            """));
+        var first = Picture(0, 16, false, false);
+        Assert.Equal(first, screen.FirstPicture());
+        var second = Picture(90, 40, false, false);
+        Array.Copy(first, second, 40 * 256 * 3);
+        Assert.Equal(second, screen.Frame());
+    }
+
+    [Fact]
+    public void A_sixteenth_opaque_color_reports_the_art_limit()
+    {
+        TestPng.Write(PathOf("art.png"), 16, 8, (x, _) => ((byte)(x % 8 * 36), (byte)(x / 8 * 255), (byte)0));
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            SpriteAsset Art = Sprite.Asset("art.png");
+            void Main() { Sprite.Draw(Art, 0, 0, 0); Video.WaitVBlank(); }
+            """));
+        Assert.Equal(DiagnosticCodes.ResourceLimitExceeded, Assert.Single(error.Diagnostics).Code);
+        Assert.Contains("15 opaque colors", error.Message);
+    }
+
+    [Fact]
+    public void Too_many_draws_report_the_table_limit()
+    {
+        TestPng.Write(PathOf("art.png"), 24, 24, Ink);
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            SpriteAsset Art = Sprite.Asset("art.png");
+            void Main()
+            {
+                for (u8 i in 0..65) { Sprite.Draw(Art, i, 0, 0); }
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.SdkOperationTarget, Assert.Single(error.Diagnostics).Code);
+        Assert.Contains("65 Mega Drive hardware sprites", error.Message);
+    }
+}

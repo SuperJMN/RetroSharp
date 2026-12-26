@@ -195,6 +195,9 @@ public sealed class TargetColorPalette
     /// <summary>Master System's 64 RGB222 colors, identity %RRGGBB.</summary>
     public static TargetColorPalette Rgb222 { get; } = new(BuildChannelCube(levels: 4, scale: 85, shift: 2));
 
+    /// <summary>Mega Drive’s 512 RGB333 colors, identity %RRRGGGBBB.</summary>
+    public static TargetColorPalette Rgb333 { get; } = new(BuildChannelCube(8, 255.0 / 7, 3));
+
     /// <summary>Game Gear's 4096 RGB444 colors, identity 0xRGB.</summary>
     public static TargetColorPalette Rgb444 { get; } = new(BuildChannelCube(levels: 16, scale: 17, shift: 4));
 
@@ -202,6 +205,7 @@ public sealed class TargetColorPalette
     {
         TargetColorSpace.Grayscale4 => Grayscale4,
         TargetColorSpace.Rgb222 => Rgb222,
+        TargetColorSpace.Rgb333 => Rgb333,
         TargetColorSpace.Rgb444 => Rgb444,
         _ => throw new InternalCompilerError(
             $"Color space {colorSpace} needs the target's own hardware color table to build a palette plan."),
@@ -242,7 +246,7 @@ public sealed class TargetColorPalette
         return best;
     }
 
-    private static TargetHardwareColor[] BuildChannelCube(int levels, int scale, int shift)
+    private static TargetHardwareColor[] BuildChannelCube(int levels, double scale, int shift)
     {
         var colors = new TargetHardwareColor[levels * levels * levels];
         var index = 0;
@@ -253,7 +257,7 @@ public sealed class TargetColorPalette
                 for (var b = 0; b < levels; b++)
                 {
                     var id = (r << (2 * shift)) | (g << shift) | b;
-                    colors[index++] = new(id, new((byte)(r * scale), (byte)(g * scale), (byte)(b * scale)));
+                    colors[index++] = new(id, new((byte)Math.Round(r * scale), (byte)Math.Round(g * scale), (byte)Math.Round(b * scale)));
                 }
             }
         }

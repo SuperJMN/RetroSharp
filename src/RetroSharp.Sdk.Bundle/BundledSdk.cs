@@ -17,6 +17,8 @@ public static class BundledSdk
 {
     public static ITargetFrontend ForMegaDrive => Portable2DFrontend.Instance;
 
+    public static RetroSharp.MegaDrive.IMegaDriveGraphics MegaDriveGraphics() => new Portable2D.MegaDrive.MegaDriveSprites();
+
     public const string PluginId = Portable2DLibrary.PluginId;
 
     public static (ITargetFrontend Frontend, MachineExtensionSet<GameBoyMachineExtension> Extensions) ForGameBoy(SdkPluginRegistry plugins) =>
