@@ -58,6 +58,9 @@ public interface IFrontendProgram
 
     void PrepareExtensions(IEnumerable<IMachineExtension> extensions);
 
+    /// <summary>A byte lookup a flat cartridge can emit for this operation, indexed by its single runtime operand.</summary>
+    CompilerGeneratedRomTable? LookupTable(FunctionSyntax function, FunctionCall call);
+
     (SharedBodyPlan Plan, IReadOnlyList<SharedBodyChoice> Report) PlanSharedBodies(
-        SdkProgramIndex index, int callCycles, SharedBodyRoom room, IEnumerable<string> romTables, int minimumSaving = 0);
+        SdkProgramIndex index, SharedBodyCosts prices, SharedBodyRoom room, IEnumerable<string> romTables, int minimumSaving = 0);
 }

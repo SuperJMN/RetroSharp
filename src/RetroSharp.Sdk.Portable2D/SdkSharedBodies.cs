@@ -34,12 +34,12 @@ public static class SdkSharedBodies
         Target2DCapabilities capabilities,
         TargetIntrinsicCatalog targetIntrinsics,
         SdkResourceDeclarationRegistry resourceDeclarations,
-        int callCycles,
+        SharedBodyCosts prices,
         SharedBodyRoom room,
         IEnumerable<string> romTables, int minimumSaving)
     {
         var options = new Sdk2DCollectionOptions(targetIntrinsics, resourceDeclarations) { Declarations = program.Declarations };
-        var plan = Decide(program.Main!.Block, program.Functions, capabilities, options, callCycles, room, romTables, minimumSaving);
+        var plan = Decide(program.Main!.Block, program.Functions, capabilities, options, prices, room, romTables, minimumSaving);
         var spell = LanguageFrontend.FunctionSpelling(program.Functions.Values, program.Structs.Values, program.Declarations);
         var spellVariable = LanguageFrontend.VariableSpelling(program.Functions.Values, program.Structs.Values, program.Declarations);
         return (plan, plan.Choices
@@ -61,7 +61,7 @@ public static class SdkSharedBodies
         SdkResourceDeclarationRegistry resourceDeclarations)
     {
         var (expanded, externBytes) = BasePolicy(functions, targetIntrinsics, resourceDeclarations, []);
-        return LanguageFrontend.SharedBodies(functions, expanded, callCycles: 0, SharedBodyRoom.All, externBytes)
+        return LanguageFrontend.SharedBodies(functions, expanded, new(0), SharedBodyRoom.All, externBytes)
             .Bodies.Select(body => body.Function.Name)
             .ToHashSet(StringComparer.Ordinal);
     }
@@ -72,7 +72,7 @@ public static class SdkSharedBodies
         ProgramFunctions functions,
         Target2DCapabilities capabilities,
         Sdk2DCollectionOptions options,
-        int callCycles,
+        SharedBodyCosts prices,
         SharedBodyRoom room,
         IEnumerable<string> romTables, int minimumSaving)
     {
@@ -82,7 +82,7 @@ public static class SdkSharedBodies
         // functions it calls its copies, which can share them in turn, so the choice is taken again until none draws.
         while (true)
         {
-            var plan = LanguageFrontend.SharedBodies(functions, expanded, callCycles, room, externBytes, minimumSaving);
+            var plan = LanguageFrontend.SharedBodies(functions, expanded, prices, room, externBytes, minimumSaving);
             var drawing = SpriteDrawers(mainBlock, functions, plan, capabilities, options);
             if (drawing.Count == 0)
             {

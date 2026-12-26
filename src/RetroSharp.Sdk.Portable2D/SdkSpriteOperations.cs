@@ -71,9 +71,7 @@ public static class SdkSpriteOperations
         }
 
         // The asset or clip the call names, and the tick after it.
-        var resolved = TargetIntrinsicResolver.ResolveCall(function, call, targetIntrinsics, resourceDeclarations: resourceDeclarations);
-        var asset = resolved.CompileTimeOperands.Single().Identifier
-            ?? throw new InternalCompilerError($"SDK operation '{descriptor.PluginOperation.OperationId}' reached its emitter without its compile-time operand.");
+        var asset = Asset(function, descriptor, call, targetIntrinsics, resourceDeclarations);
         var emitter = sprites();
         switch (kind)
         {
@@ -88,6 +86,30 @@ public static class SdkSpriteOperations
                 return true;
             default:
                 throw new InternalCompilerError($"Portable2D's sprites have no value lowering for {kind}.");
+        }
+    }
+
+    private static string Asset(FunctionSyntax function, TargetIntrinsicDescriptor descriptor, FunctionCall call,
+        TargetIntrinsicCatalog targetIntrinsics, SdkResourceDeclarationRegistry resourceDeclarations) =>
+        TargetIntrinsicResolver.ResolveCall(function, call, targetIntrinsics, resourceDeclarations).CompileTimeOperands.Single().Identifier
+        ?? throw new InternalCompilerError($"SDK operation '{descriptor.PluginOperation.OperationId}' reached its emitter without its compile-time operand.");
+
+    // A flat ROM can answer every tick with a single indexed byte load.
+    internal sealed class ClipTables
+    {
+        private readonly Dictionary<(Kind, string), CompilerGeneratedRomTable> tables = [];
+
+        public CompilerGeneratedRomTable? Lookup(PreparedTargetProgram program, TargetIntrinsicDescriptor descriptor,
+            FunctionSyntax function, FunctionCall call)
+        {
+            if (!TryClassify(descriptor, out var kind) || kind is not (Kind.AnimationFrame or Kind.AnimationAdvance)) return null;
+            var symbol = Asset(function, descriptor, call, program.TargetIntrinsics, program.ResourceDeclarations);
+            if (tables.TryGetValue((kind, symbol), out var table)) return table;
+            var declaration = program.TypedResources.OfType<SdkPluginAnimationClipResourceDeclaration>().Single(c => c.Handle.Symbol == symbol);
+            var clip = SpriteAnimationClip.From(declaration.Descriptor);
+            Func<int, int> lookup = kind == Kind.AnimationFrame ? clip.FrameAtTick : clip.NextTick;
+            return tables[(kind, symbol)] = new CompilerGeneratedRomTable($"$lookup{tables.Count}",
+                [.. Enumerable.Range(0, 256).Select(tick => (byte)lookup(tick))]);
         }
     }
 

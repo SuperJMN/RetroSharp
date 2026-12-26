@@ -9,17 +9,15 @@ internal sealed class M68kSelector : FunctionSelector
 {
     private readonly MegaDriveRomCompiler compiler;
     private readonly Cartridge rom;
-    private readonly SourceSpan span;
     private readonly Dictionary<ScalarValue, int> registers = [];
     private readonly Dictionary<ScalarValue, int> spills = [];
 
     public M68kSelector(IReadOnlyList<Instruction> code, LocalBindings locals, MegaDriveRomCompiler compiler,
-        Sdk.CompilerModel.UserFunctionCallStack calls, Cartridge rom, SourceSpan span)
+        Sdk.CompilerModel.UserFunctionCallStack calls, Cartridge rom)
         : base(code, locals, compiler, calls, rom.NewLabel)
     {
         this.compiler = compiler;
         this.rom = rom;
-        this.span = span;
         var costs = new ValueCosts(code);
         var slots = new ValueCosts.Slots(costs);
         var last = new Dictionary<ScalarValue, int>();
@@ -53,46 +51,93 @@ internal sealed class M68kSelector : FunctionSelector
         slots.Assign((slot, word) => storage.Spill($"$spill{slot}", word), spills.Add);
     }
 
-    protected override void Before(Instruction instruction)
-    {
-        if (instruction is not Instruction.Primitive &&
-            (instruction.Result?.Word == true || instruction.Inputs.Any(value => value.Word)))
-            throw MegaDriveRomCompiler.Unsupported(span, "16-bit expression");
-    }
-
     protected override CopyLoop.Costs? CopyCosts => null;
     protected override void Emit(CopyLoop copy, string fallback) => throw new System.Diagnostics.UnreachableException();
-    protected override void Emit(Instruction.Primitive primitive) => throw compiler.UnsupportedCall(primitive.Site);
+    protected override void Emit(Instruction.Primitive primitive)
+    {
+        var table = compiler.Lookup(primitive.Site);
+        var index = primitive.Arguments.Single();
+        if (index.Storage is { } location) Read(index.Value.Word, storage.Address(location));
+        else Load(index.Value);
+        if (table.IsBanked) Widen(index.Value);
+        Lookup(table.Label, table.IsBanked, primitive.Value!);
+    }
 
     private void Load(ScalarValue value, int reg = 0)
     {
-        if (value.Constant is int n) rom.Word(0x7000 | reg << 9 | (byte)n); // MOVEQ
-        else if (spills.TryGetValue(value, out int address)) rom.Instruction(0x1038 | reg << 9, address);
-        else rom.Word(0x1000 | reg << 9 | registers[value]); // MOVE.B Dn,Dreg
+        if (value.Constant is int n)
+        {
+            if (value.Word) rom.Instruction(0x303C | reg << 9, n); // MOVE.W #n,Dreg
+            else rom.Word(0x7000 | reg << 9 | (byte)n); // MOVEQ
+        }
+        else if (spills.TryGetValue(value, out int address)) Read(value.Word, address, reg);
+        else rom.Word((value.Word ? 0x3000 : 0x1000) | reg << 9 | registers[value]);
     }
 
     private void Save(ScalarValue value)
     {
-        if (spills.TryGetValue(value, out int address)) rom.Instruction(0x11C0, address);
-        else if (registers.TryGetValue(value, out int reg)) rom.Word(0x1000 | reg << 9);
+        if (spills.TryGetValue(value, out int address)) Write(value.Word, address);
+        else if (registers.TryGetValue(value, out int reg)) rom.Word((value.Word ? 0x3000 : 0x1000) | reg << 9);
+    }
+
+    // Packed little-endian data can start at any byte. Use abs.W for a
+    // fixed address and d16(A0) for an indexed element. Only registers
+    // ever see a word access, even for an aligned pair.
+    private void Read(bool word, int? address = null, int reg = 0)
+    {
+        int move = (address.HasValue ? 0x1038 : 0x1028) | reg << 9;
+        int offset = address ?? 0;
+        if (word)
+        {
+            rom.Instruction(move, offset + 1);
+            rom.Word(0xE148 | reg); // LSL.W #8,Dreg
+        }
+        rom.Instruction(move, offset);
+    }
+
+    private void Write(bool word, int? address = null)
+    {
+        int move = address.HasValue ? 0x11C0 : 0x1140;
+        int offset = address ?? 0;
+        rom.Instruction(move, offset);
+        if (word)
+        {
+            rom.Word(0xE048); // LSR.W #8,D0
+            rom.Instruction(move, offset + 1);
+        }
     }
 
     protected override void Emit(Instruction.Read read)
     {
-        rom.Instruction(0x1038, storage.Address(read.Source));
+        Read(read.Value.Word, storage.Address(read.Source));
         Save(read.Value);
     }
 
     protected override void Emit(Instruction.Write write)
     {
         Load(write.Value);
-        rom.Instruction(0x11C0, storage.Address(write.Destination));
+        Write(write.Value.Word, storage.Address(write.Destination));
     }
 
     protected override void Emit(Instruction.Convert cast)
     {
         Load(cast.Value);
+        if (cast.HighByte) rom.Word(0xE048); // LSR.W #8,D0
+        else if (cast.To.Word) Widen(cast.Value);
         Save(cast.To);
+    }
+
+    private void Widen(ScalarValue value)
+    {
+        if (value.Word) return;
+        if (value.Signed) rom.Word(0x4880); // EXT.W D0
+        else rom.Instruction(0x0240, 255);
+    }
+
+    private void ZeroExtendLong(bool word, int reg = 0)
+    {
+        rom.Word(0x0280 | reg); // ANDI.L
+        rom.Instruction(0, word ? 65535 : 255);
     }
 
     protected override void Emit(Instruction.Supply edge)
@@ -113,7 +158,16 @@ internal sealed class M68kSelector : FunctionSelector
     {
         Load(left);
         Load(right, 1);
-        rom.Word(0xB001); // CMP.B D1,D0
+        if (left.Signed != right.Signed)
+        {
+            // Only a long can represent the full union of i16 and u16.
+            int negative = left.Signed ? 0 : 1;
+            rom.Word(0x48C0 | negative); // EXT.L
+            ZeroExtendLong(true, negative ^ 1);
+            rom.Word(0xB081); // CMP.L D1,D0
+            return test == Relation.Equal ? 7 : 13;
+        }
+        rom.Word(left.Word ? 0xB041 : 0xB001); // CMP D1,D0
         return test == Relation.Equal ? 7 : left.Signed ? 13 : 5; // EQ, LT, CS
     }
 
@@ -144,7 +198,7 @@ internal sealed class M68kSelector : FunctionSelector
     protected override void Emit(Instruction.LoadElement load)
     {
         IndexAddress(load.Source);
-        rom.Word(0x1010); // MOVE.B (A0),D0
+        Read(load.Value.Word);
         Save(load.Value);
     }
 
@@ -153,20 +207,25 @@ internal sealed class M68kSelector : FunctionSelector
         IndexAddress(store.Destination);
         if (store.Update is { } update)
         {
-            rom.Word(0x1010);
+            Read(store.Value.Word);
             Binary(update, store.Value);
         }
         else Load(store.Value);
-        rom.Word(0x1080); // MOVE.B D0,(A0)
+        Write(store.Value.Word);
     }
 
     protected override void Emit(Instruction.TableRead lookup)
     {
         Load(lookup.Index);
-        rom.Instruction(0x0240, 255);
-        rom.Reference(0x41F9, "$" + lookup.Table); // LEA table.L,A0
-        rom.Instruction(0x1030, 0); // MOVE.B (A0,D0.W),D0
-        Save(lookup.Value);
+        Lookup(lookup.Table, false, lookup.Value);
+    }
+
+    private void Lookup(string label, bool wide, ScalarValue result)
+    {
+        ZeroExtendLong(wide);
+        rom.Reference(0x41F9, "$" + label); // LEA table.L,A0
+        rom.Instruction(0x1030, 0x0800); // MOVE.B (A0,D0.L),D0
+        Save(result);
     }
 
     protected override void Emit(Instruction.Binary binary)
@@ -179,11 +238,12 @@ internal sealed class M68kSelector : FunctionSelector
     private void Binary(string op, ScalarValue right)
     {
         Load(right, 1);
-        rom.Word(op switch // byte operation D1,D0
+        int opcode = op switch // D1,D0
         {
             "+" => 0xD001, "-" => 0x9001, "&" => 0xC001, "|" => 0x8001, "^" => 0xB300,
-            _ => throw new InternalCompilerError($"Unknown byte operator {op}."),
-        });
+            _ => throw new InternalCompilerError($"Unknown binary operator {op}."),
+        };
+        rom.Word(opcode | (right.Word ? 0x40 : 0));
     }
 
     protected override void Emit(Instruction.Arithmetic arithmetic)
@@ -191,52 +251,65 @@ internal sealed class M68kSelector : FunctionSelector
         Load(arithmetic.Left);
         Load(arithmetic.Right, 1);
         bool signed = arithmetic.To.Signed;
+        bool word = arithmetic.To.Word;
         switch (arithmetic.Operator)
         {
             case "<<":
             case ">>":
-                // 68000 register shift counts wrap at 64. Saturate at eight first.
-                rom.Instruction(0x0C01, 8); // CMPI.B #8,D1
+                // 68000 register counts wrap at 64. Saturate before truncation.
+                int width = word ? 16 : 8;
+                rom.Instruction(word ? 0x0C41 : 0x0C01, width);
                 rom.Word(0x6502); // BCS.S
-                rom.Word(0x7208);
-                rom.Word(arithmetic.Operator == "<<" ? 0xE328 : signed ? 0xE220 : 0xE228);
+                rom.Word(0x7200 | width);
+                rom.Word((arithmetic.Operator == "<<" ? 0xE328 : signed ? 0xE220 : 0xE228) | (word ? 0x40 : 0));
                 break;
             case "*":
-                rom.Word(0xC0C1); // MULU.W D1,D0, low byte independent of upper bits
+                rom.Word(0xC0C1); // MULU.W D1,D0, low product independent of signedness
                 break;
             case "/":
             case "%":
-                Divide(signed, arithmetic.Operator == "%");
+                Divide(word, signed, arithmetic.Operator == "%");
                 break;
             default: throw new InternalCompilerError($"Unknown arithmetic {arithmetic.Operator}.");
         }
         Save(arithmetic.To);
     }
 
-    private void Divide(bool signed, bool remainder)
+    private void Divide(bool word, bool signed, bool remainder)
     {
         if (signed)
         {
-            rom.Word(0x4880); // EXT.W D0
+            if (!word) rom.Word(0x4880); // EXT.W D0
             rom.Word(0x48C0); // EXT.L D0
-            rom.Word(0x4881); // EXT.W D1
+            rom.Word(word ? 0x4A41 : 0x4881); // TST.W or EXT.W D1
         }
         else
         {
-            rom.Word(0x0280); rom.Instruction(0, 255); // ANDI.L #255,D0
-            rom.Instruction(0x0241, 255); // ANDI.W #255,D1
+            ZeroExtendLong(word);
+            if (word) rom.Word(0x4A41); // TST.W D1
+            else rom.Instruction(0x0241, 255);
         }
         // Z reflects D1. A zero divisor leaves the dividend as remainder
         // and gives all ones as quotient, negated for a negative dividend.
-        rom.Word(0x6704); // BEQ.S
+        rom.Word(remainder && signed && word ? 0x6708 : 0x6704); // BEQ.S
         rom.Word(signed ? 0x81C1 : 0x80C1); // DIVS/DIVU D1,D0
-        if (remainder) rom.Word(0x4840); // SWAP
+        if (remainder)
+        {
+            // -32768 / -1 overflows DIVS. The unchanged low word already
+            // holds the wrapped quotient, but the remainder must be zero.
+            if (signed && word)
+            {
+                rom.Word(0x6802); // BVC.S
+                rom.Word(0x4280); // CLR.L D0
+            }
+            rom.Word(0x4840); // SWAP
+        }
         else
         {
             rom.Word(signed ? 0x600A : 0x6002);
             if (signed)
             {
-                rom.Word(0x4A00); // TST.B D0
+                rom.Word(word ? 0x4A40 : 0x4A00); // TST D0
                 rom.Word(0x6A04); // BPL.S
                 rom.Word(0x7001);
                 rom.Word(0x6002);

@@ -48,7 +48,7 @@ public static class SupportedTargets
         WritesSymbols: true,
         SupportsCapacityReport: true);
 
-    public static SupportedTarget MegaDrive { get; } = new("md", "Mega Drive", ".md",
+    public static SupportedTarget MegaDrive { get; } = new("md", "Mega Drive", ".gen",
         WritesRuntimeAbi: false, WritesSymbols: true, SupportsCapacityReport: false);
 
     /// <summary>Every target, in the order the CLI lists them.</summary>

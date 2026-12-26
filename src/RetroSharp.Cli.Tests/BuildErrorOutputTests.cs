@@ -16,20 +16,27 @@ public sealed class BuildErrorOutputTests : IDisposable
 
     public void Dispose() => workspace.Delete(recursive: true);
 
-    [Theory]
-    [InlineData("import RetroSharp.Portable2D;", "Input.Poll();", "RetroSharp.Portable2D.Input.Poll")]
-    [InlineData("", "u16 total = 4;", "u16")]
-    [InlineData("", "u8 x = 200; u8 y = (u8)((u16)x / 100);", "u16", 29)]
-    [InlineData("u16 Read(u8 x) => (u16)x / 100 + x + x + x;", "u8 x = 200; u8 y = (u8)Read(x) + (u8)Read(x) + (u8)Read(x);", "u16", 28)]
-    [InlineData("", "u8 x = 200; i8 y = -1; bool test = x + 1 > y;", "i16", 40)]
-    public void Mega_Drive_names_an_unsupported_operation_at_its_source(string preamble, string statement, string name, int column = 5)
+    [Fact]
+    public void Mega_Drive_names_an_unsupported_operation_at_its_source()
     {
-        var source = Write("probe.rcs", $"{preamble}\nvoid Main()\n{{\n    {statement}\n}}\n");
+        var source = Write("probe.rcs", "import RetroSharp.Portable2D;\nvoid Main()\n{\n    Input.Poll();\n}\n");
         var (exitCode, _, stderr) = Run("--target", "md", source);
 
         Assert.Equal(1, exitCode);
-        Assert.Contains($"{source}:4:{column}: error: Mega Drive does not yet support '{name}'", stderr);
-        Assert.False(File.Exists(Path.ChangeExtension(source, ".md")));
+        Assert.Contains($"{source}:4:5: error: Mega Drive does not yet support 'RetroSharp.Portable2D.Input.Poll'", stderr);
+        Assert.False(File.Exists(Path.ChangeExtension(source, ".gen")));
+    }
+
+    [Fact]
+    public void Mega_Drive_default_output_preserves_a_neighboring_Markdown_document()
+    {
+        var source = Write("notes.rcs", "void Main() { }");
+        var notes = Write("notes.md", "# Notes");
+        var (exitCode, _, stderr) = Run("--target", "md", source);
+
+        Assert.True(exitCode == 0, stderr);
+        Assert.Equal("# Notes", File.ReadAllText(notes));
+        Assert.True(File.Exists(Path.ChangeExtension(source, ".gen")));
     }
 
     [Fact]

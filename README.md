@@ -65,8 +65,7 @@ declare `target` or `targets`:
   Gear and writes a `.gg` ROM: the program sees the 160x144 LCD window, colours
   are 12-bit, and Start is a held button. The camera scrolls inside the window.
   See [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md) (Game Gear).
-- `--target md` builds a Mega Drive cartridge for byte programs without
-  Portable2D. See [Mega Drive support](docs/MegaDriveTarget.md).
+- `--target md` builds a Mega Drive cartridge (`.gen`) with the display off. See [Mega Drive support](docs/MegaDriveTarget.md).
 
 An SDK operation the selected target does not support fails with a capability
 diagnostic.

@@ -206,7 +206,7 @@ public static class MasterSystemRomCompiler
             var targetIntrinsics = prepared.TargetIntrinsics;
             var (sharedBodyPlan, sharedBodies) = prepared.PlanSharedBodies(
                 index,
-                Z80FamilyWindowedBankingModel.SubroutineCallCycles,
+                new(Z80FamilyWindowedBankingModel.SubroutineCallCycles),
                 sharedBodyRoom,
                 prepared.GeneratedRomTables.Keys, minimumSaving);
             var program = new Z80FamilyLanguageProgram(

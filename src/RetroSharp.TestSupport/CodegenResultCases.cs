@@ -33,6 +33,8 @@ internal sealed record CodegenCase
 
     public string Source { get; }
 
+    public string? DisplayOffSource { get; init; }
+
     public string Expected { get; }
 
     public IReadOnlyList<CodegenSpanBudget> Budgets { get; }
@@ -264,6 +266,28 @@ internal static class CodegenResultCases
     private static CodegenSpanBudget Span(int gameBoy, int nes, int masterSystem, string what = "the fragment") =>
         new(what, 1, gameBoy, nes, masterSystem);
 
+    // The values live across frames on machines with video. The display-off
+    // runner stops at the first write of done, after the same 24 steps.
+    private static string Velocity(bool display) => $$"""
+        {{(display ? "import RetroSharp.Portable2D;" : "")}}
+        void Main()
+        {
+            {{(display ? "Video.Init(); Video.Present();" : "")}}
+            u8 mark = 0;
+            u8 done = 0;
+            i16 x = 250;
+            i16 v = 7;
+            while (true)
+            {
+                {{(display ? "Video.WaitVBlank();" : "")}}
+                mark = 1;
+                for (u8 i = 0; i < 24; i += 1) { x += v; v -= 1; }
+                mark = 2;
+                done = 1;
+            }
+        }
+        """;
+
     public static IReadOnlyList<CodegenCase> All { get; } =
     [
         new(
@@ -286,29 +310,9 @@ internal static class CodegenResultCases
             []),
         new(
             "word loop accumulates a signed velocity across carry and borrow",
-            // The values live across frames, so the frame code sees already allocated storage.
-            """
-            import RetroSharp.Portable2D;
-            void Main()
-            {
-                Video.Init();
-                Video.Present();
-                u8 mark = 0;
-                u8 done = 0;
-                i16 x = 250;
-                i16 v = 7;
-                while (true)
-                {
-                    Video.WaitVBlank();
-                    mark = 1;
-                    for (u8 i = 0; i < 24; i += 1) { x += v; v -= 1; }
-                    mark = 2;
-                    done = 1;
-                }
-            }
-            """,
+            Velocity(display: true),
             "x=142 v=-17",
-            [Span(6000, 1300, 3850)]),
+            [Span(6000, 1300, 3850)]) { DisplayOffSource = Velocity(display: false) },
         new(
             "word loop indexes bytes and preserves the full cursor",
             Fragment("",

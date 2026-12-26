@@ -21,6 +21,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
 
     private readonly IFrontendProgram program;
     private readonly Cartridge rom;
+    private readonly Dictionary<string, CompilerGeneratedRomTable> tables;
     private readonly UserFunctionCallStack calls;
     private readonly LocalBindings locals;
     private readonly IReadOnlyList<SharedBodyChoice> choices;
@@ -46,8 +47,14 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
     private MegaDriveRomCompiler(IFrontendProgram program, SharedBodyRoom room, int origin)
     {
         this.program = program;
+        tables = GeneratedRomTables.Values.ToDictionary(table => table.Label);
         rom = new(origin);
-        (SharedBodyPlan, choices) = program.PlanSharedBodies(Index, 36, room, GeneratedRomTables.Keys);
+        // JSR abs.L + RTS. A packed word transfer takes two MOVE.B abs.W
+        // and a shift by eight. Both literal and variable shifts use D1.
+        var prices = new SharedBodyCosts(CallCycles: 20 + 16, FrameCycles: 488 * 262, CallBytes: 6, ReturnBytes: 2,
+            ByteMoveBytes: 4, ByteCycles: 12, WordMoveBytes: 10, WordCycles: 46, NodeBytes: 6, NodeCycles: 20,
+            IndexBytes: 10, IndexCycles: 28, ShiftBytes: 0, ShiftCycles: 0);
+        (SharedBodyPlan, choices) = program.PlanSharedBodies(Index, prices, room, GeneratedRomTables.Keys);
         var spell = LanguageFrontend.FunctionSpelling(Functions.Values, Structs.Values, Declarations);
         calls = new(rom, spell);
         var recorder = new CompilerStorageRecorder(calls, Functions.IsAuthored, spell);
@@ -57,7 +64,11 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         int available = Cartridge.Stack - start - 16 - 4 * SharedBodyPlan.Bodies.Count;
         if (available <= 0) throw CapacityExceededException.Stack("Mega Drive", 4 * SharedBodyPlan.Bodies.Count, Cartridge.Stack - start - 16, "");
         locals = new(this, "Mega Drive", new(start, available), recorder,
-            (address, _) => Clear(address), bytes => { foreach (int address in bytes) Clear(address); });
+            (address, type) =>
+            {
+                Clear(address);
+                if (LocalStorageTypes.IsWordBackedType(type)) Clear(address + 1);
+            }, bytes => { foreach (int address in bytes) Clear(address); });
         void Clear(int address) => rom.Instruction(0x4238, address); // CLR.B abs.W
     }
 
@@ -83,32 +94,36 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         if (locals.Storage.HasOverflowed)
         {
             throw CapacityExceededException.UserRamExhausted("Mega Drive", "work RAM", locals.Storage,
-                locals.Variables.Select(pair => new UserStorageVariable(pair.Key, pair.Value, 1)), locals.Origins);
+                locals.Variables.Select(pair => new UserStorageVariable(pair.Key, pair.Value,
+                    LocalStorageTypes.StorageSize(locals.Types[pair.Key]))), locals.Origins);
         }
         if (program.Sidecars.Count != 0)
             throw Unsupported(main.Span, program.Sidecars[0].Owner + " sidecar");
         var variable = LanguageFrontend.VariableSpelling(Functions.Values, Structs.Values, Declarations);
-        return rom.Link(locals.Variables.Select(pair => new BuildReportSymbol(variable(pair.Key), null, 0xFF0000 | pair.Value)),
+        return rom.Link(locals.Variables.Select(pair => new MegaDriveVariable(variable(pair.Key), locals.Types[pair.Key], 0xFF0000 | pair.Value)).ToArray(),
             [.. locals.StorageRecorder.Slots.Select(slot => slot with { Address = 0xFF0000 | slot.Address })],
-            SharedBodyCompilation.ReportSection(choices), GeneratedRomTables.Values);
+            SharedBodyCompilation.ReportSection(choices), tables.Values);
     }
 
     private void Emit(BlockSyntax block)
     {
-        var code = new FunctionLowering(this, locals.Access, this, RequireScalar).Lower(block);
-        new M68kSelector(code, locals, this, calls, rom, block.Span).EmitRegion();
-    }
-
-    private static void RequireScalar(SourceSpan span, string type)
-    {
-        if (LocalStorageTypes.IsWordBackedType(type)) throw Unsupported(span, type);
+        var code = new FunctionLowering(this, locals.Access, this).Lower(block);
+        new M68kSelector(code, locals, this, calls, rom).EmitRegion();
     }
 
     internal static Exception Unsupported(SourceSpan span, string operation) =>
         Diagnostics.Error(span, DiagnosticCodes.TargetConstructUnsupported,
-            $"Mega Drive does not yet support '{operation}'. Use byte operations or select another target.");
+            $"Mega Drive does not yet support '{operation}'. Select another target.");
 
-    internal Exception UnsupportedCall(FunctionCall call) =>
+    internal CompilerGeneratedRomTable Lookup(FunctionCall call)
+    {
+        if (!Functions.TryGetValue(call.Name, out var function) || !function.IsExtern ||
+            program.LookupTable(function, call) is not { } table) throw UnsupportedCall(call);
+        tables.TryAdd(table.Label, table);
+        return table;
+    }
+
+    private Exception UnsupportedCall(FunctionCall call) =>
         Functions.ContainsKey(call.Name) ? Unsupported(call.Span, TargetIntrinsics.SpellFunction(call.Name))
         : TargetIntrinsics.UnsupportedCall(call.Span, call.Name, calls.InnermostAuthored(Functions.IsAuthored, "Main"));
 

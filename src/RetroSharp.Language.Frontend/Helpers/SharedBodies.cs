@@ -345,6 +345,18 @@ public sealed class SharedBodyPlan
         shared.Count > 0 ? shared.GetValueOrDefault(bound(function, call).Name) : null;
 }
 
+/// <summary>Estimates for a call-site expansion decision. Cycles use the target's frame clock.
+/// The default estimates use the 8-bit backends' common frame scale.</summary>
+public sealed record SharedBodyCosts(
+    int CallCycles, int FrameCycles = 29_780, int CallBytes = 4, int ReturnBytes = 1,
+    int ByteMoveBytes = 4, int ByteCycles = 4, int WordMoveBytes = 8, int WordCycles = 8,
+    int NodeBytes = 3, int NodeCycles = 4, int IndexBytes = 12, int IndexCycles = 12,
+    int ShiftBytes = 15, int ShiftCycles = 24)
+{
+    internal (int Bytes, int Cycles) Transfer(string type) =>
+        ConstantFolder.ScalarSizes.GetValueOrDefault(type, 1) == 2 ? (WordMoveBytes, WordCycles) : (ByteMoveBytes, ByteCycles);
+}
+
 /// <summary>
 /// Decides, once for every target, which functions are emitted once and called instead of expanded at each call
 /// (#3485), from the functions a target compiles and before it emits anything: a <c>void</c> function, and one that
@@ -378,10 +390,8 @@ public sealed class SharedBodyPlan
 /// is a copy.
 /// </para>
 /// <para>
-/// The sizes are estimates, as a reference compiler's inline cost is: <see cref="NodeBytes"/> for each expression
-/// and statement of the body, the functions it calls expanded in it, and the cost of a call the target gives, as
-/// cycles of a 6502's frame: <see cref="CallCycles"/> for a plain call and its return, 0.04 % of a frame, and more
-/// where a call goes through a helper. Heat is static: a
+/// The target supplies the estimates for expressions, statements, calls and slot transfers.
+/// Heat is static: a
 /// call outside every loop costs a frame nothing, one in the outermost loop, where a game's frames run, costs each
 /// frame once, and each loop nested in it multiplies that by its passes, along the chain of calls, every branch
 /// taken: a <c>for</c> loop that counts with constants and whose body does not write its variable
@@ -398,50 +408,28 @@ public sealed class SharedBodyPlan
 /// </summary>
 internal static class SharedBodies
 {
-    /// <summary>The bytes one expression or statement is estimated to emit.</summary>
-    public const int NodeBytes = 3;
-
-    /// <summary>The bytes of a call and its return, and of storing one parameter byte in its slot.</summary>
-    public const int CallBytes = 4, ParameterByteBytes = 4;
-
-    /// <summary>The cycles of a plain call and its return, and of storing one parameter byte, on a 6502.</summary>
-    public const int CallCycles = 12, ParameterByteCycles = 4;
-
-    /// <summary>
-    /// Extra bytes and per-call cycles of an array access with a run-time index, or a shift by a run-time count,
-    /// compared to a constant address or constant shift that call-site expansion folds (#3486).
-    /// </summary>
-    public const int RuntimeIndexBytes = 12, RuntimeIndexCycles = 12;
-
-    /// <summary>Extra bytes and per-call cycles of a shift by a run-time count compared to a constant shift.</summary>
-    public const int RuntimeShiftBytes = 15, RuntimeShiftCycles = 24;
-
     /// <summary>The passes a loop nested in the outermost one is taken to make when it does not count them with constants.</summary>
     public const int LoopPasses = 8;
 
-    /// <summary>The bytes a shared body must save for each cycle its calls can add to a frame.</summary>
-    public const int BytesACycle = 2;
-
-    // Like CallCycles, the frame and the estimated cost of executing
-    // one expression or statement are in 6502 cycles.
-    private const int FrameCycles = 29_780, NodeCycles = 4;
+    // The trade-off is two bytes per 1/29780 of a frame, whatever the CPU clock.
+    private const int ReferenceFrame = 29_780;
 
     /// <summary>
     /// The decision for <paramref name="functions"/>, with the choice for each body of a function the decision
     /// chooses for that the program would emit two copies or more of. <paramref name="expanded"/> gives, by function, the reason a layer
-    /// above has to keep it expanded, <paramref name="callCycles"/> what a call of a shared body and its return cost on
-    /// the target, in cycles of a 6502's frame, <paramref name="room"/> what the target has room for, and
+    /// above has to keep it expanded, <paramref name="prices"/> the target's size and work estimates,
+    /// <paramref name="room"/> what the target has room for, and
     /// <paramref name="externBytes"/> the bytes a target emits inline for an <c>extern</c> call beyond a plain call.
     /// </summary>
     public static SharedBodyPlan Decide(
         ProgramFunctions functions,
         IReadOnlyDictionary<string, string> expanded,
-        int callCycles,
+        SharedBodyCosts prices,
         SharedBodyRoom room,
         Func<FunctionSyntax, int>? externBytes = null, int minimumSaving = 0)
     {
         var entry = functions.Values.Single(LanguageFrontend.IsEntry);
-        var program = new Program(functions, FixedRoots(entry), externBytes ?? (_ => 0));
+        var program = new Program(functions, FixedRoots(entry), prices, externBytes ?? (_ => 0));
         var choices = new List<SharedBodyChoice>();
         var shared = new List<SharedBody>();
         program.Emit(program.Sites(entry.Block), coldEntries: 1, entriesAFrame: 0);
@@ -472,7 +460,7 @@ internal static class SharedBodies
                 if ((function.Type == "void" || body.Bound.Result is not null) && body.Copies >= 2)
                 {
                     var copyCosts = body.Calls.Select(copy => program.MeasureCopy(body.Bound, copy.Call)).ToList();
-                    var choice = Choose(body, copyCosts, expanded, callCycles, room, minimumSaving);
+                    var choice = Choose(body, copyCosts, expanded, prices, room, minimumSaving);
                     choices.Add(choice);
                     isShared = choice.Shared;
                 }
@@ -519,15 +507,16 @@ internal static class SharedBodies
         Body body,
         IReadOnlyList<Cost> copyCosts,
         IReadOnlyDictionary<string, string> expanded,
-        int callCycles,
+        SharedBodyCosts prices,
         SharedBodyRoom room, int minimumSaving)
     {
         var function = body.Function;
-        var parameterBytes = body.Bound.Slots.Sum(slot => ConstantFolder.ScalarSizes.GetValueOrDefault(slot.Type, 1));
-        var resultBytes = body.Bound.Result is { } result ? ConstantFolder.ScalarSizes.GetValueOrDefault(result.Type, 1) : 0;
+        var slots = body.Bound.Variables;
+        var transfers = slots.Sum(slot => prices.Transfer(slot.Type).Bytes);
         var copiesBytes = copyCosts.Sum(cost => cost.Bytes);
-        var saved = copiesBytes - body.Bytes - (body.Copies * (CallBytes + (ParameterByteBytes * (parameterBytes + resultBytes)))) - 1;
-        var baseCallCycles = callCycles + (ParameterByteCycles * (parameterBytes + (2 * resultBytes)));
+        var saved = copiesBytes - body.Bytes - body.Copies * (prices.CallBytes + transfers) - prices.ReturnBytes;
+        var baseCallCycles = prices.CallCycles + slots.Sum(slot => prices.Transfer(slot.Type).Cycles)
+            + (body.Bound.Result is { } result ? prices.Transfer(result.Type).Cycles : 0);
         double cycles = 0, work = 0;
         foreach (var (call, copy) in body.Calls.Zip(copyCosts))
         {
@@ -538,9 +527,9 @@ internal static class SharedBodies
         // Nested loops can predict more work than a frame holds. Price
         // only the fraction that fits. Use the midpoint between the folded
         // and general bodies so neither layout alone decides the budget.
-        if (work + cycles > FrameCycles)
+        if (work + cycles > prices.FrameCycles)
         {
-            cycles *= FrameCycles / (work + cycles);
+            cycles *= prices.FrameCycles / (work + cycles);
         }
 
         var reason =
@@ -549,13 +538,14 @@ internal static class SharedBodies
             : expanded.TryGetValue(function.Name, out var given) ? given
             : room == SharedBodyRoom.None ? SharedBodyChoice.NoRoomForBodies
             : IsRead(InlineValueStatementContract.SingleReturnExpression(function)) ? SharedBodyChoice.ReadsStorage
-            : parameterBytes + resultBytes > 0 && room == SharedBodyRoom.WithoutParameters ? SharedBodyChoice.NoRoomForParameters
+            : slots.Any() && room == SharedBodyRoom.WithoutParameters ? SharedBodyChoice.NoRoomForParameters
             : saved <= 0 ? SharedBodyChoice.SavesNothing
             : null;
         bool compactCandidate = false;
-        if (reason is null && saved < BytesACycle * cycles)
+        var relativeCycles = cycles * ((double)ReferenceFrame / prices.FrameCycles);
+        if (reason is null && saved < 2 * relativeCycles)
         {
-            compactCandidate = saved * 2 >= cycles;
+            compactCandidate = saved * 2 >= relativeCycles;
             if (room != SharedBodyRoom.Compact || !compactCandidate || saved < minimumSaving)
             {
                 reason = SharedBodyChoice.CallsCostMore;
@@ -595,7 +585,7 @@ internal static class SharedBodies
     private readonly record struct Cost(double Bytes, double RuntimeOpCycles, double BodyCycles = 0);
 
     // The functions of a program, the bodies its calls bind and those the entry reaches.
-    private sealed class Program(ProgramFunctions functions, IReadOnlySet<string> fixedRoots, Func<FunctionSyntax, int> externBytes)
+    private sealed class Program(ProgramFunctions functions, IReadOnlySet<string> fixedRoots, SharedBodyCosts prices, Func<FunctionSyntax, int> externBytes)
     {
         private static readonly IReadOnlyDictionary<string, ExpressionSyntax> EmptyStorage = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
         private readonly Dictionary<string, SharedBody> bound = new(StringComparer.Ordinal);
@@ -717,7 +707,7 @@ internal static class SharedBodies
         // The calls of emitted code, each with the loops around it.
         public IReadOnlyList<(FunctionCall Call, IReadOnlyList<double> Loops)> Sites(BlockSyntax code)
         {
-            var walk = new BodyWalk();
+            var walk = new BodyWalk(prices);
             walk.Visit(code);
             return walk.Sites;
         }
@@ -785,7 +775,7 @@ internal static class SharedBodies
         private Cost WalkCost(ISyntax code)
         {
             double calleeBytes = 0;
-            var walk = new BodyWalk(call =>
+            var walk = new BodyWalk(prices, call =>
             {
                 if (!functions.TryGetValue(call.Name, out var callee))
                 {
@@ -803,8 +793,8 @@ internal static class SharedBodies
                 return cost.RuntimeOpCycles;
             });
             walk.Visit(code);
-            double totalBytes = (walk.Nodes * NodeBytes) + (walk.RuntimeIndexes * RuntimeIndexBytes) + (walk.RuntimeShifts * RuntimeShiftBytes) + calleeBytes;
-            return new Cost(totalBytes, walk.RuntimeOpCycles, walk.ExecutedNodes * NodeCycles + walk.RuntimeOpCycles);
+            double totalBytes = (walk.Nodes * prices.NodeBytes) + (walk.RuntimeIndexes * prices.IndexBytes) + (walk.RuntimeShifts * prices.ShiftBytes) + calleeBytes;
+            return new Cost(totalBytes, walk.RuntimeOpCycles, walk.ExecutedNodes * prices.NodeCycles + walk.RuntimeOpCycles);
         }
     }
 
@@ -834,7 +824,7 @@ internal static class SharedBodies
     // The code a target compiles of one body: how many expressions and statements, its run-time array indexes and
     // run-time shifts, the heaviest path's run-time op cycles (taking the max across mutually exclusive branches),
     // and each call with the loops around it.
-    private sealed class BodyWalk(Func<FunctionCall, double>? callRuntimeOpCycles = null) : CompiledCodeWalker(pruneConstantArms: true)
+    private sealed class BodyWalk(SharedBodyCosts prices, Func<FunctionCall, double>? callRuntimeOpCycles = null) : CompiledCodeWalker(pruneConstantArms: true)
     {
         // The passes of each loop around the node being walked, the outermost first.
         private readonly List<double> loops = [];
@@ -872,7 +862,7 @@ internal static class SharedBodies
             if (!SharedBody.IsConstant(node.Index))
             {
                 RuntimeIndexes++;
-                RuntimeOpCycles += RuntimeIndexCycles * LoopMultiplier;
+                RuntimeOpCycles += prices.IndexCycles * LoopMultiplier;
             }
 
             base.VisitIndexExpression(node);
@@ -883,7 +873,7 @@ internal static class SharedBodies
             if (!SharedBody.IsConstant(node.Index))
             {
                 RuntimeIndexes++;
-                RuntimeOpCycles += RuntimeIndexCycles * LoopMultiplier;
+                RuntimeOpCycles += prices.IndexCycles * LoopMultiplier;
             }
 
             base.VisitIndexLValue(node);
@@ -894,7 +884,7 @@ internal static class SharedBodies
             if (node.Operator.Symbol is "<<" or ">>" && !SharedBody.IsConstant(node.Right))
             {
                 RuntimeShifts++;
-                RuntimeOpCycles += RuntimeShiftCycles * LoopMultiplier;
+                RuntimeOpCycles += prices.ShiftCycles * LoopMultiplier;
             }
 
             base.VisitBinaryExpression(node);
