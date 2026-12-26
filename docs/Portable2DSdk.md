@@ -1593,7 +1593,7 @@ budgets use the largest selectable frame. The selected backend owns hardware
 tiles, palettes, OAM pieces, and hiding unused reserved pieces. Generic PNG
 paths may resolve target variants such as `.gb.png`, `.nes.png`, `.sms.png` or `.md.png`.
 
-[Mega Drive](MegaDriveTarget.md) draws screen sprites in rectangles up to
+Mega Drive draws screen sprites in rectangles up to
 32×32. Its 256×224 viewport clips all four edges. The first wait can span
 several blanks while loading patterns. The sprite table appears with the
 palette once the whole upload has finished.
