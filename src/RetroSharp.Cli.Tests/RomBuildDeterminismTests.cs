@@ -131,11 +131,12 @@ public sealed class RomBuildDeterminismTests
         return root;
     }
 
-    // Build outputs a developer left beside the sources are not inputs.
+    // An input can share a ROM extension, for example a Markdown prompt.
+    // Both builds write their outputs to separate, empty directories.
     private static void CopyDirectory(string source, string destination)
     {
         Directory.CreateDirectory(destination);
-        foreach (var file in Directory.GetFiles(source).Where(file => !SupportedTargets.All.Any(target => target.RomExtension == Path.GetExtension(file))))
+        foreach (var file in Directory.GetFiles(source))
         {
             File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
         }

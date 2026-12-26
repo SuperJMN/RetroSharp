@@ -892,6 +892,7 @@ class RomSelectionTests(unittest.TestCase):
         self.enterContext(mock.patch.object(diff_roms.build_all, "checkout_root", return_value=self.repo))
         self.enterContext(mock.patch.object(diff_roms.build_all, "main", side_effect=self.build))
         self.enterContext(mock.patch.object(diff_roms.build_all, "checkout_targets", return_value=TARGETS))
+        self.enterContext(mock.patch.dict(TARGETS, {"md": build_all.Target("md", ".md", False, True)}))
         self.selections: list[list[str]] = []
         # The version of the records the stub writes; None writes none.
         self.version: int | None = build_all.INPUTS_VERSION
@@ -913,6 +914,9 @@ class RomSelectionTests(unittest.TestCase):
         for rom in build_all.select_builds(repo, ids, target, TARGETS):
             rom.rom(out).parent.mkdir(parents=True, exist_ok=True)
             rom.rom(out).write_text("rom")
+            catalog = out / rom.kind / (rom.name + ".ai-catalog")
+            catalog.mkdir()
+            (catalog / "companion.md").write_text("prompt")
             if self.version is not None:
                 rom.inputs(out).write_text(json.dumps({"version": self.version, "inputs": self.READS[rom.id]}))
         return 0
