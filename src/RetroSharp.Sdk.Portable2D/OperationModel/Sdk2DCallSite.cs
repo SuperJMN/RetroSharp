@@ -47,19 +47,17 @@ public sealed class Sdk2DCallSite : IEquatable<Sdk2DCallSite>
 }
 
 /// <summary>
-/// A <c>for</c> (or normalized range-<c>for</c>) loop in the program: the enclosing <see cref="Sdk2DCallSite"/>, the
-/// loop's own source span (falling back to its body span when the loop node carries none), and its ordinal among loops
-/// sharing the same call site and span. <c>while</c> and <c>do-while</c> loops have no loop site because only
-/// <c>for</c> loops carry band/loop-facts entries.
+/// A loop in the program. Uncounted loops have their own ordinals so a target
+/// that only visits for-loops still identifies the same bands as the frame walk.
 /// </summary>
-public readonly record struct Sdk2DLoopSite(Sdk2DCallSite CallSite, SourceSpan LoopSpan, int SiblingOrdinal);
+public readonly record struct Sdk2DLoopSite(Sdk2DCallSite CallSite, SourceSpan LoopSpan, int SiblingOrdinal, bool Counted);
 
 /// <summary>The expansions around the statement being read, by whoever follows them (<see cref="Sdk2DCallSite"/>).</summary>
 internal sealed class Sdk2DCallSites
 {
     private readonly Stack<Sdk2DCallSite> enclosing = new([Sdk2DCallSite.None]);
     private readonly Dictionary<(Sdk2DCallSite CallSite, SourceSpan Span), int> seenDraws = [];
-    private readonly Dictionary<(Sdk2DCallSite CallSite, SourceSpan LoopSpan), int> seenLoops = [];
+    private readonly Dictionary<(Sdk2DCallSite CallSite, SourceSpan LoopSpan, bool Counted), int> seenLoops = [];
 
     /// <summary>The site of <paramref name="call"/>, a call of the statement being read.</summary>
     public Sdk2DCallSite Of(FunctionCall call) => enclosing.Peek().Inside(call.Span);
@@ -78,14 +76,16 @@ internal sealed class Sdk2DCallSites
     }
 
     /// <summary>The site of <paramref name="loop"/> in the current expansion.</summary>
-    public Sdk2DLoopSite Loop(ForSyntax loop)
+    public Sdk2DLoopSite Loop(ForSyntax loop) => Loop(loop, loop.Body);
+
+    public Sdk2DLoopSite Loop(StatementSyntax loop, BlockSyntax body)
     {
         var callSite = enclosing.Peek();
-        var span = loop.Span.Document is not null ? loop.Span : loop.Body.Span;
-        var key = (callSite, span);
+        var span = loop.Span.Document is not null ? loop.Span : body.Span;
+        var key = (callSite, span, loop is ForSyntax);
         var ordinal = seenLoops.GetValueOrDefault(key);
         seenLoops[key] = ordinal + 1;
-        return new Sdk2DLoopSite(callSite, span, ordinal);
+        return new Sdk2DLoopSite(callSite, span, ordinal, loop is ForSyntax);
     }
 
     /// <summary>A statement call expanded where it stands, until <see cref="Leave"/>.</summary>

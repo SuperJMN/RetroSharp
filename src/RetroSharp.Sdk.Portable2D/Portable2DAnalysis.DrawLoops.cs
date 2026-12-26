@@ -9,7 +9,7 @@ using RetroSharp.Sdk.CompilerModel;
 public static partial class Portable2DAnalysis
 {
     /// <summary>
-    /// What is known of a <c>for</c> loop only once its body is read, and decides the band of its draws: whether it
+    /// What is known of a loop only once its body is read, and decides the band of its draws: whether it
     /// waits for a frame on every pass, so each pass draws in a frame of its own and its draws keep the single
     /// reservation of their sites, and whether an array element owns some of its draws, so its other draws own the
     /// band of their pass.

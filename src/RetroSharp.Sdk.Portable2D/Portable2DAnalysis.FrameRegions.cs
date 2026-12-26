@@ -732,13 +732,13 @@ public static partial class Portable2DAnalysis
 
         protected override void LoopBody(StatementSyntax loop, BlockSyntax body, bool runsAtLeastOnce, bool canExitOnCondition, int? constantIterations)
         {
+            var loopSite = Sites.Loop(loop, body);
             var before = current;
             current = FlowSummary.Empty;
             _ = Block(body);
-            var bodySummary = current;
-            current = CombineSequence(
-                before,
-                CombineLoop(bodySummary, constantIterations, runsAtLeastOnce, canExitOnCondition, out _));
+            var summary = CombineLoop(current, constantIterations, runsAtLeastOnce, canExitOnCondition, out var waitsEveryPass);
+            loopFacts[loopSite] = new LoopDrawFacts(waitsEveryPass, HasOwnedDraws: false);
+            current = CombineSequence(before, summary);
         }
 
         protected override void ForBody(ForSyntax loop)
