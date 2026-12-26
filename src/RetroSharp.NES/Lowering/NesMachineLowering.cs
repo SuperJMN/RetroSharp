@@ -89,6 +89,9 @@ public interface INesCodeBuilder : ICodeLabels
 
     void StoreYAbsolute(ushort address);
 
+    /// <summary>Set Z according to A. Use CompareImmediate(0) if either path needs carry set.</summary>
+    void TestA();
+
     void CompareImmediate(int value);
 
     void CompareZeroPage(byte address);

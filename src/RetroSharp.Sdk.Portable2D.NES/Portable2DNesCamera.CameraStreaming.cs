@@ -80,7 +80,7 @@ internal sealed partial class Portable2DNesCamera
         builder.Label(moveLeftLabel);
         builder.LoadAZeroPage(CameraRam.X);
         builder.AndImmediate(0x07);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, leftCrossedTileLabel); // BEQ leftCrossedTileLabel
         builder.JumpAbsolute(storeOnlyLeftLabel);
 
@@ -178,7 +178,7 @@ internal sealed partial class Portable2DNesCamera
         builder.Label(moveUpLabel);
         builder.LoadAZeroPage(CameraRam.Y);
         builder.AndImmediate(0x07);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, upCrossedTileLabel); // BEQ upCrossedTileLabel
         builder.JumpAbsolute(storeOnlyLabel);
         builder.Label(upCrossedTileLabel);
@@ -274,7 +274,7 @@ internal sealed partial class Portable2DNesCamera
             var storeLabel = builder.CreateLabel("nes_camera_tile_dec_store");
 
             builder.LoadAZeroPage(CameraRam.TileColumn);
-            builder.CompareImmediate(0);
+            builder.TestA();
             builder.BranchRelative(0xD0, decrementLabel); // BNE decrementLabel
             EmitKeepColumnPastAnActiveSceneShownOnce(decrementLabel);
             EmitLoadWidthMinusOne(mapWidth, high: false);
@@ -310,7 +310,7 @@ internal sealed partial class Portable2DNesCamera
         var storeLabel = builder.CreateLabel("nes_camera_row_dec_store");
 
         builder.LoadAZeroPage(CameraRam.TileRow);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xD0, decrementLabel); // BNE decrementLabel
         builder.LoadAImmediate(ringRows - 1);
         builder.JumpAbsolute(storeLabel);

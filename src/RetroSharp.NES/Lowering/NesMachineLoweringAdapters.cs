@@ -92,6 +92,8 @@ internal sealed class NesCodeBuilderAdapter(PrgBuilder builder) : INesCodeBuilde
 
     public void StoreYAbsolute(ushort address) => builder.StoreYAbsolute(address);
 
+    public void TestA() => builder.TestA();
+
     public void CompareImmediate(int value) => builder.CompareImmediate(value);
 
     public void CompareZeroPage(byte address) => builder.CompareZeroPage(address);

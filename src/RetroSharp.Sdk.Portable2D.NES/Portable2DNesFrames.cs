@@ -508,7 +508,7 @@ internal sealed partial class Portable2DNesFrames(NesLoweringContext context)
             builder.TransferYToA();
             builder.AddImmediate((width >> 8) & 0xFF);
             builder.Label(dReady);
-            builder.CompareImmediate(0);
+            builder.TestA();
             builder.JumpIf(0xD0, outside); // BNE: >= 256 columns past camera
             builder.TransferXToA();
         }

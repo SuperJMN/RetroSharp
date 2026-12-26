@@ -98,3 +98,12 @@ peak were already sufficient.
 Direct word addition and subtraction on NES (#164) lowered the mean and peak.
 The previous limits of 12,896.9 CPU cycles on average and 19,923 at the
 peak were already sufficient.
+
+Before the cheaper zero tests (#260), these cycle limits were already sufficient.
+
+| Target | Mean | Heaviest step |
+| --- | ---: | ---: |
+| GB | 32,128.5 | 45,868 |
+| GG | 17,856.1 | 26,762 |
+| NES | 12,736.2 | 19,762 |
+| SMS | 18,039 | 28,962 |

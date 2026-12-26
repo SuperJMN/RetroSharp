@@ -11,6 +11,37 @@ using Xunit;
 [LongRunning]
 public sealed class CodegenResultTests
 {
+    [Fact]
+    public void Zero_tests_recover_after_a_call_and_a_join_and_a_comparison_still_supplies_carry()
+    {
+        var builder = new PrgBuilder(0xE000);
+        builder.LoadAImmediate(0);
+        builder.CallSubroutine("changeFlags");
+        builder.TestA();
+        builder.BranchRelative(0xD0, "failed");
+        builder.LoadXImmediate(1);
+        builder.JumpAbsolute("join");
+        builder.LoadAImmediate(1);
+        builder.Label("join");
+        builder.TestA();
+        builder.BranchRelative(0xD0, "failed");
+        builder.LoadAImmediate(0);
+        builder.ClearCarry();
+        builder.CompareImmediate(0);
+        builder.RotateLeftA();
+        builder.Return();
+        builder.Label("failed");
+        builder.LoadAImmediate(2);
+        builder.Return();
+        builder.Label("changeFlags");
+        builder.LoadXImmediate(1);
+        builder.Return();
+
+        var rom = NesMmc3TestRomBuilder.Create();
+        NesMmc3TestRomBuilder.WritePrg(rom, NesMmc3TestRomBuilder.DefaultPrgBankCount - 1, 0xE000, builder.Build());
+        Assert.Equal(1, new NesTestCpu(rom).RunRoutine(0xE000).A);
+    }
+
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
     [Theory]

@@ -910,7 +910,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         builder.LoadAAbsolute(SpriteYHigh);
         if (totalOffset > 0) builder.AddImmediate(0);
         else if (totalOffset < 0) builder.SubtractImmediate(0);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xD0, hideLabel); // BNE hideLabel
         loadOam();
         builder.CompareImmediate(PlayfieldOamYLimit);
@@ -1090,7 +1090,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 var normalLabel = builder.CreateLabel("sprite_y_top_normal");
                 var endLabel = builder.CreateLabel("sprite_y_top_flip_end");
                 context.Expressions.EmitExpressionToA(flipYExpression!);
-                builder.CompareImmediate(0);
+                builder.TestA();
                 builder.BranchRelative(0xF0, normalLabel); // BEQ normalLabel
                 EmitBumpSpriteYOffScanlineZero(flippedOffsets, fullWordSpriteY);
                 builder.JumpAbsolute(endLabel);
@@ -1172,7 +1172,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         var normalLabel = builder.CreateLabel("shared_sprite_x_normal");
         var endLabel = builder.CreateLabel("shared_sprite_x_end");
         builder.LoadAAbsolute(Operands.FlipX);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, normalLabel);
         EmitSharedSpriteDrawXAtOffset(flippedOffset, oamOffset, wordX);
         builder.JumpAbsolute(endLabel);
@@ -1197,7 +1197,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         builder.LoadAAbsolute(SpriteXHigh);
         if (offset > 0) builder.AddImmediate(0);
         else if (offset < 0) builder.SubtractImmediate(0);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, endLabel);
         builder.LoadAImmediate(255);
         EmitSharedStoreOamByte(oamOffset - 3);
@@ -1229,7 +1229,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         var noFlipLabel = builder.CreateLabel("shared_sprite_flags_no_flip");
         var storeLabel = builder.CreateLabel("shared_sprite_flags_store");
         builder.LoadAAbsolute(Operands.FlipX);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, noFlipLabel);
         builder.LoadAImmediate(baseAttrs ^ 0x40);
         builder.JumpAbsolute(storeLabel);
@@ -1272,7 +1272,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         var noFlipLabel = builder.CreateLabel("shared_sprite_flags_no_flip");
         var storeLabel = builder.CreateLabel("shared_sprite_flags_store");
         builder.LoadAAbsolute(Operands.FlipX);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, noFlipLabel);
         EmitLeaf(paletteSlot | 0x40);
         builder.JumpAbsolute(storeLabel);
@@ -1347,7 +1347,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         var normalLabel = builder.CreateLabel("sprite_y_normal");
         var endLabel = builder.CreateLabel("sprite_y_end");
         context.Expressions.EmitExpressionToA(flipYExpression!);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, normalLabel); // BEQ normalLabel
         EmitPieceSpriteDrawY(constantY?.Flipped, flippedOffset, oamAddress);
         builder.JumpAbsolute(endLabel);
@@ -1425,7 +1425,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         var endLabel = builder.CreateLabel("sprite_x_end");
 
         context.Expressions.EmitExpressionToA(flipXExpression);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, normalLabel); // BEQ normalLabel
 
         EmitSpriteDrawXAtOffset(xExpression, flippedOffset, oamAddress);
@@ -1475,7 +1475,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 if (offset > 0) builder.AddImmediate(0);
                 else if (offset < 0) builder.SubtractImmediate(0);
 
-                builder.CompareImmediate(0);
+                builder.TestA();
                 builder.BranchRelative(0xF0, okLabel); // BEQ okLabel
 
                 builder.LoadAImmediate(255);
@@ -1511,7 +1511,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         var storeLabel = builder.CreateLabel("sprite_flags_store");
 
         context.Expressions.EmitExpressionToA(flipXExpression!);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, noFlipLabel); // BEQ noFlipLabel
 
         EmitSpriteDrawAttributesForFlipY(flipYExpression, baseAttrs ^ 0x40, oamAddress);
@@ -1546,7 +1546,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         var noFlipLabel = builder.CreateLabel("sprite_flags_no_flip_y");
         var endLabel = builder.CreateLabel("sprite_flags_end_y");
         context.Expressions.EmitExpressionToA(flipYExpression!);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, noFlipLabel);
         builder.LoadAImmediate(attributes ^ 0x80);
         EmitStoreOamByte(oamAddress);
@@ -1570,7 +1570,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         {
             var skipXLabel = builder.CreateLabel("sprite_mask_skip_x");
             context.Expressions.EmitExpressionToA(flipXExpression!);
-            builder.CompareImmediate(0);
+            builder.TestA();
             builder.BranchRelative(0xF0, skipXLabel);
             builder.LoadAImmediate(staticBits | 0x40);
             builder.StoreAAbsolute(Operands.FlipX);
@@ -1581,7 +1581,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         {
             var skipYLabel = builder.CreateLabel("sprite_mask_skip_y");
             context.Expressions.EmitExpressionToA(flipYExpression!);
-            builder.CompareImmediate(0);
+            builder.TestA();
             builder.BranchRelative(0xF0, skipYLabel);
             builder.LoadAAbsolute(Operands.FlipX);
             builder.OrImmediate(0x80);
