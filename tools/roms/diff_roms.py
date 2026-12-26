@@ -349,10 +349,12 @@ def extensions(targets: dict[str, build_all.Target]) -> set[str]:
 
 def compare(base_dir: Path, head_dir: Path, rom_extensions: set[str], owner_limit: int,
             roms: set[str] | None = None) -> list[RomDiff]:
-    """The differences between the ROMs of two directories of ROMs, those with one of `rom_extensions` (rom_names):
-    those of `roms`, by their paths in such a directory, or every one."""
-    base_roms = rom_names(base_dir, rom_extensions, roms)
-    head_roms = rom_names(head_dir, rom_extensions, roms)
+    """Compare the requested ROM paths, or all files with a ROM extension in raw directories."""
+    def rom_names(directory: Path) -> set[str]:
+        paths = directory.rglob("*") if roms is None else (directory / name for name in roms)
+        return {p.relative_to(directory).as_posix() for p in paths if p.suffix in rom_extensions and p.is_file()}
+
+    base_roms, head_roms = rom_names(base_dir), rom_names(head_dir)
     diffs = []
     for name in sorted(base_roms | head_roms):
         if name not in head_roms:
@@ -377,13 +379,6 @@ def compare(base_dir: Path, head_dir: Path, rom_extensions: set[str], owner_limi
             diff.lines.extend(arithmetic_lines(base_report, head_report))
         diffs.append(diff)
     return diffs
-
-
-def rom_names(directory: Path, rom_extensions: set[str], roms: set[str] | None = None) -> set[str]:
-    """The ROMs of a directory, the files with one of `rom_extensions` at any depth, by their paths in it: those of
-    `roms`, or every one. build_all.py puts them in <kind>/, and tools/agent/probe.py at its programs' paths."""
-    paths = directory.rglob("*") if roms is None else (directory / name for name in roms)
-    return {path.relative_to(directory).as_posix() for path in paths if path.suffix in rom_extensions and path.is_file()}
 
 
 def load_report(rom: Path) -> dict | None:
