@@ -1680,7 +1680,7 @@ which `tools/perf/frame_budget.py` runs) reads its `FramePending` address from i
 `--symbols-out <path>` emits deterministic debugger symbols from the same
 layout and final build report, and where `Main` and each copy of a function
 begin (`Name()`, `Name()~2`...; `README.md`), as `BB:AAAA Name()` with the
-physical 8 KiB PRG bank for code outside fixed PRG (the `nes-debug` server's
+physical 8 KiB PRG bank for code outside fixed PRG (`retrodebug`
 breakpoints check the bank only through a condition on the mapper shadow:
 `RuntimeDebugging.md`). Both outputs are metadata
 only and do not change cartridge behavior; other code labels remain outside

@@ -25,7 +25,7 @@ starts a local server. From a checkout, with Emberwick's Game Boy ROM with Lyra 
 dotnet run --project src/RetroSharp.AI.Runner -- --provider claude-code -- \
   dotnet run --project src/RetroSharp.AI.Mcp -- --catalog samples/emberwick-ai/bin/emberwick-ai.gb.ai-catalog --role CompanionActions
 
-# The same on the Game Boy debugging server: the port its get_command_endpoint reports, bus addresses
+# For Game Boy use the port from retrodebug endpoint and bus addresses
 dotnet run --project src/RetroSharp.AI.Runner -- --provider claude-code -- \
   dotnet run --project src/RetroSharp.AI.Mcp -- --catalog samples/emberwick-ai/bin/emberwick-ai.gb.ai-catalog --role CompanionActions \
   --port <port> --addressing bus
@@ -38,9 +38,9 @@ dotnet run --project src/RetroSharp.AI.Runner -- --provider anthropic -- \
 - Everything after the runner's `--` is the server's command line, with the [options](#cli-options)
   of one console: `--role` in place of the endpoint's `?role=`, `--memory <dir>` to keep the
   companion's memory between runs.
-- RetroArch needs its network commands on (`./samples/emberwick-ai/play.sh` starts it so). The
-  debugging server answers them for its own emulator ([The Game Boy debugging
-  server](#the-game-boy-debugging-server)); run its game in real time (`start_realtime`).
+- RetroArch needs its network commands on (`./samples/emberwick-ai/play.sh` starts it so). A
+  [Game Boy session in retrodebug](#game-boy-with-retrodebug) answers them
+  too. Run the game with `retrodebug start-realtime`.
 - A rebuild replaces the catalog beside its ROM, and its game is served from the next start of its client.
 - How the runner signs in to Claude Code or Codex, and its other options, are in
   [AIRunner.md](AIRunner.md).
@@ -57,8 +57,7 @@ pack locally with `dotnet pack src/RetroSharp.AI.Mcp/RetroSharp.AI.Mcp.csproj -c
 dotnet run --project src/RetroSharp.AI.Mcp -- --catalog path/to/catalog
 ```
 
-Once published to NuGet, run directly with .NET 10's `dnx` launcher (matching
-`Zafiro.*.Debug.Mcp` in [`RuntimeDebugging.md`](RuntimeDebugging.md)) or
+Once published to NuGet, run directly with .NET 10's `dnx` launcher or
 install as a global .NET tool:
 
 ```sh
@@ -139,7 +138,7 @@ catalog is the games it [registered](#registering-a-game).
 | `--port <port>` | `55355` | RetroArch UDP port. |
 | `--addressing <mode>` | `auto` | RetroArch RAM addressing: `auto`, `bus`, `region`, or `core-memory`. |
 | `--frame-port <port>` | none | Listen on this TCP port for the frames RetroArch's AI Service posts, so that a look shows the screen of a console that gives no video memory ([The console's frame](#the-consoles-frame)). |
-| `--receive-timeout <ms>` | `800` | How long the host waits for each RetroArch answer before it takes the datagram as lost ([What each core lets a host read](#what-each-core-lets-a-host-read)); `auto` [addressing](#retroarch-ram-addressing) waits it on each unmatched recognition. `0` waits with no deadline, for an emulator paused in a debugger or stepped frame by frame by a test; then a command the console never answers, such as `READ_CORE_MEMORY` on the debugging server, waits for ever. |
+| `--receive-timeout <ms>` | `800` | How long the host waits for each RetroArch answer before it takes the datagram as lost ([What each core lets a host read](#what-each-core-lets-a-host-read)); `auto` [addressing](#retroarch-ram-addressing) waits it on each unmatched recognition. `0` waits with no deadline, for an emulator paused in a debugger or stepped frame by frame by a test; then a command the console never answers, such as `READ_CORE_MEMORY` in `retrodebug`, waits for ever. |
 | `--memory <dir>` | *(in-memory)* | Directory of persistent episodic memory: one JSON file per game, `<bundle>.json`, named after its bundle. |
 | `--role <actor>` | *(all actors)* | Scope `IAIActor` tools to one declared actor (`Name` or `QualifiedName`). |
 | `--fallback-text <text>` | `LET'S TALK LATER.` | Reply the host commits for a `Talk` or `Said` request no client takes within 10 s (see `dialogue_reply`). |
@@ -165,7 +164,7 @@ address through `READ_CORE_RAM` (`bus`), and then through `READ_CORE_MEMORY` (`c
 the game the way its header was found (when the mailbox's region starts at `0x0000`, `region` and `bus`
 coincide, so `region` is skipped and `bus` is read first). When none holds the header, `game://state`
 names each read attempted. On a console that never answers `READ_CORE_MEMORY` (such as the Game Boy
-debugging server), `auto` waits the receive timeout on each unmatched recognition; pass
+endpoint in `retrodebug`), `auto` waits the receive timeout on each unmatched recognition; pass
 `--addressing bus` there. `region`, `bus` and `core-memory` read it one way.
 
 Measured on RetroArch 1.22 with each target's manifest:
@@ -196,7 +195,7 @@ it: on the Game Boy, the video memory a look at the screen needs. Measured on Re
 | Game Boy | Gambatte | WRAM | The whole CPU bus: VRAM `8000-9FFF`, OAM `FE00-FE9F`, the I/O registers `FF40-FF4B` |
 | NES | FCEUmm | RAM | RAM and PRG-RAM only: no video memory |
 | Master System, Game Gear | PicoDrive | The 8 KiB of RAM | Refused: `READ_CORE_MEMORY <address> -1 no memory map defined` |
-| Game Boy, [debugging server](#the-game-boy-debugging-server) | — | The whole CPU bus | No answer (SuperJMN/Zafiro.GameBoy.Debug#42) |
+| Game Boy, [retrodebug](#game-boy-with-retrodebug) | — | The whole CPU bus | No answer (SuperJMN/Zafiro.GameBoy.Debug#42) |
 
 The host reads a set of ranges as one burst: it cuts them into reads of at most 400 bytes, whose
 answers (`READ_CORE_MEMORY ffff` and three characters a byte, 1,222 bytes at most) each fit one
@@ -214,7 +213,7 @@ game. A refused read of the game's RAM, by `READ_CORE_RAM` or `READ_CORE_MEMORY`
 makes the host read the console's game again ([Game catalogs](#game-catalogs)); when it reads the
 same game, the read still fails. No answer within the receive timeout is a lost datagram, not a
 refusal: the read fails, and the next one asks again. A console that never answers
-`READ_CORE_MEMORY`, such as the debugging server today, fails each read so.
+`READ_CORE_MEMORY`, such as the Game Boy endpoint in `retrodebug`, fails each read so.
 
 ### The screen as a picture
 
@@ -350,18 +349,17 @@ box closes, the game's answer to the resend (`applied`), with the resend's `seq`
 `RetroSharp.Timeline` (`docs/Timeline.md`) runs a scenario headless with the host attached and
 prints these lines between the game's own changes, frame by frame.
 
-### The Game Boy debugging server
+### Game Boy with retrodebug
 
-The Game Boy debugging MCP server (`Zafiro.GameBoy.Debug.Mcp`, which `retrosharp debug install`
-registers as `gameboy-debug`) answers the same UDP commands for its own emulator, at CPU bus
-addresses, so one emulator serves the debugger and the host, with no RetroArch. It is registered with
-`--command-port 0`: the system picks a free loopback port as the server starts, and the server's
-`get_command_endpoint` tool reports it, so the host of each session reaches that session's emulator.
+Open the ROM in `retrodebug` with a loopback UDP endpoint. Read its port
+and give that port and the matching catalog to the companion host.
+The endpoint uses CPU bus addresses.
 
 ```sh
-# 1. In the debugging session: load_rom the ROM, then get_command_endpoint -> { "port": <port> }
-# 2. The host on that port (bus addresses: the header read one way)
-retrosharp-ai-mcp --catalog catalog --port <port> --addressing bus
+retrodebug open game.gb --command-port 0
+retrodebug endpoint
+retrodebug start-realtime
+retrosharp-ai-mcp --catalog game.gb.ai-catalog --port <port> --addressing bus
 ```
 
 The runner or Claude Code starts that host itself as the companion's own ([Try a game you are
@@ -372,8 +370,8 @@ port.
 The host reads and writes the game's RAM while a breakpoint holds the game; the game answers once it
 runs again. Its heartbeat, perception and untaken-dialogue bound follow the game's frames (counted
 from `tick`), so fast-forwarded runs stay connected as long as the host serves the mailbox at least
-once every 180 frames (up to ~3600 fps at the default 50 ms poll). The debugger's `start_realtime`
-(or `--realtime`) runs the game at the Game Boy's speed between tool calls for play and wall-clock
+once every 180 frames (up to ~3600 fps at the default 50 ms poll). `retrodebug start-realtime`
+runs the game at the Game Boy's speed between tool calls for play and wall-clock
 waits. [`RuntimeDebugging.md`](RuntimeDebugging.md#attach-the-ai-host-game-boy) ("Attach the AI
 host") gives the debugger's side.
 
@@ -404,7 +402,7 @@ claude mcp add retrosharp-ai -- \
   --memory /abs/path/to/memory
 ```
 
-On Windows, prefix `dnx` with `cmd /c` (see [`RuntimeDebugging.md`](RuntimeDebugging.md)).
+On Windows, prefix `dnx` with `cmd /c`.
 
 To let Claude Code or Codex play a console's companion on your own subscription, run the
 [runner](AIRunner.md) with `--provider claude-code` or `--provider codex`; to add a console of

@@ -67,7 +67,7 @@ page when a diagnostic or hardware limit is target-specific.
 
 - [Standalone CLI packages](StandaloneCli.md)
 - [Language server, VS Code extension and Claude Code plugin](LanguageServer.md)
-- [Playing and debugging at runtime with the debugging MCP servers](RuntimeDebugging.md)
+- [Playing and debugging at runtime with `retrodebug`](RuntimeDebugging.md)
 - [SDK authoring and local consumption](SdkAuthoring.md)
 - [SDK architecture](SdkArchitecture.md)
 - [SDK plugin boundary](SdkPluginBoundary.md)

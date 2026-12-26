@@ -14,5 +14,5 @@ Requires the `retrosharp` CLI on `PATH`. Install from Claude Code:
 See [docs/LanguageServer.md](../../../docs/LanguageServer.md)
 for how diagnostics and navigation work and how to configure default targets.
 
-The plugin works on the source. To see and debug the running game, Claude needs
-the debugging MCP servers: run `retrosharp guide debug`.
+The plugin works on the source. To see and debug the running game, use
+`retrodebug`. Run `retrosharp guide debug` for examples.

@@ -1,8 +1,8 @@
 # RetroSharp
 
-RetroSharp is a .NET 10 compiler for a C#-like language targeting 8-bit retro
-machines. Its targets are the NES, the Game Boy and the Master System, whose
-backend also builds the Game Gear. Developers should get high-level, friendly
+RetroSharp is a .NET 10 compiler for a C#-like language targeting the NES,
+Game Boy, Master System, Game Gear and Mega Drive. The Master System and
+Game Gear share a backend. Developers should get high-level, friendly
 abstractions by default and opt into advanced control when needed, while the
 generated program remains predictable and free of hidden cost.
 
@@ -50,6 +50,15 @@ generated program remains predictable and free of hidden cost.
   even with its own earlier versions: nothing is set in stone. What a change
   replaces, internal or public, is deleted, with no migration errors, and no
   shims or rules kept only so that older code still compiles.
+
+## Runtime debugging
+
+Use `retrodebug` to play and inspect ROMs on all five targets. Start with
+`retrodebug --help` and `retrodebug capabilities --system <id>`. Build the ROM
+and its symbols together with `--symbols-out`. Prefer reproducible
+`retrodebug script <file.rdbg> --json` runs for input, memory and screenshots.
+Use the CLI directly without configuring debugger servers or writing a custom
+harness for operations it provides. See `docs/RuntimeDebugging.md`.
 
 ## Working in this repository
 

@@ -27,16 +27,11 @@ dotnet tool update --global RetroSharp.Tool
 The documentation travels with the CLI: `retrosharp guide` lists its topics
 (`start`, `language`, `sdk`, `examples`, `debug`) and needs no repository.
 
-## First, for an AI agent: the debugging tools
+## Playing the game from a terminal or coding agent
 
-Only if your session does not already have the `gameboy-debug`, `nes-debug` or
-`sms-debug` tools: before writing any code, ask the user once: "Shall I install
-the debugging tools so I can play and check the game?" If they accept, run
-`retrosharp debug install` (one command, no arguments: it registers the
-debugging MCP servers of the game's targets in your agent) and, if the session
-can be restarted, ask the user to open a new one: it is cheapest now. If they
-decline, build and check the game without them. More in
-[playing and debugging at runtime](RuntimeDebugging.md).
+Use `retrodebug` to drive the controller, capture frames and inspect
+variables. Start with `retrodebug --help`. For setup and a repeatable script,
+see [playing and debugging at runtime](RuntimeDebugging.md).
 
 ## Create and build a game
 
@@ -88,9 +83,11 @@ Inspect a template before creating it with
    `--json` for machine-readable output or `--target gb` for one target.
 3. `retrosharp game.retrosharp.json` builds the ROMs. While iterating, build
    one target with `retrosharp --target gb game.retrosharp.json` (or `nes`).
-4. Open the ROM in a Game Boy or NES emulator. An AI agent plays the ROM with
-   the debugging MCP servers: see
-   [playing and debugging at runtime](RuntimeDebugging.md).
+4. For a Game Boy session, build with
+   `retrosharp --target gb --out game.gb --symbols-out game.sym game.retrosharp.json`.
+   Run `retrodebug open game.gb --symbols game.sym`, then
+   `retrodebug press right --frames 60` and `retrodebug screenshot play.png`.
+   End the session with `retrodebug close`.
 
 A single `.rcs` file builds without a manifest or a template:
 `retrosharp --target gb --out game.gb game.rcs`. The `examples` topic of
