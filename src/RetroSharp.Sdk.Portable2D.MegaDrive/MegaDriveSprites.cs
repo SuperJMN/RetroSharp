@@ -139,12 +139,11 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
     public bool Resource(SdkResourceDeclarationDescriptor resource, FunctionCall call, Action<VdpWrite> write)
     {
         prints.Read(call, out var print, out var digit, out bool hud);
-        if (!hud) return resource.ResourceId == Portable2DIds.FontAssetResourceId ||
-            plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.WorldStrip>().Any(strip => strip.Descriptor == resource);
+        if (!hud) return plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.WorldStrip>().Any(strip => strip.Descriptor == resource);
 
         int[] Cells(int[] tiles) => tiles.Select(tile => attributes | Math.Max(1, tile)).ToArray();
         int Start(int row) => kept.Slot(0, row) - kept.HudFirst;
-        if (resource.ResourceId == Portable2DIds.TextBeginResourceId)
+        if (call == prints.Begin)
             write(new VdpWrite.Column());
         if (digit is { } number)
         {
