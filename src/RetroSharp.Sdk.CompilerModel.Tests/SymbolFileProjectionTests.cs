@@ -125,7 +125,7 @@ public sealed class SymbolFileProjectionTests
     [InlineData("C000")]
     [InlineData("C000 ")]
     [InlineData("C0G0 score")]
-    [InlineData("1C000 score")]
+    [InlineData("1000000 score")]
     [InlineData("FFFFC000 score")]
     [InlineData("01:02:4000 Far()")]
     [InlineData("C000 score ; note")]

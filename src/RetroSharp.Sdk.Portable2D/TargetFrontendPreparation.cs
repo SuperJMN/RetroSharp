@@ -307,6 +307,14 @@ internal static class TargetFrontendPreparation
         // other value binds and runs them once.
         var rounds = new SdkConstantRounds(Portable2DConstants.All, Portable2DConstants.Values(options.Capabilities, hudSprites));
         var (binding, programView) = Bind(mergedSource, rounds.Bound);
+        // Diagnose the call as written, before analyzers or target selection
+        // can replace it with a call inside a library that has no backend here.
+        if (!options.Capabilities.SupportsGraphics && Portable2DLibrary.IsActiveIn(pluginRegistry))
+        {
+            Diagnostics.ThrowIfAny(programView.CallsTo(Portable2DLibrary.PluginId)
+                .Select(call => Diagnostics.At(call.Span, DiagnosticCodes.SdkTargetUnsupported,
+                    $"{targetIntrinsics.TargetName} does not yet support '{call.Name}'. Select another target.")).ToArray());
+        }
         var analyses = Analyze();
         while (rounds.Again(analyses.Constants))
         {

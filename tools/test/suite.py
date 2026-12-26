@@ -98,7 +98,7 @@ RUNTIME_DATA = {
     "src/": ["Architecture"],
     "src/RetroSharp.Sdk.Plugins.Portable2D/": ["Architecture", "Cli"],
     "games/": [],
-    "samples/": ["AI.Host", "Architecture", "Cli", "Core", "CrossTarget", "FrameBudget", "FunctionalAcceptance", "GameBoy", "MasterSystem", "NES"],
+    "samples/": ["AI.Host", "Architecture", "Cli", "Core", "CrossTarget", "FrameBudget", "FunctionalAcceptance", "GameBoy", "MasterSystem", "MegaDrive", "NES"],
     "validation/": ["Cli", "CrossTarget", "FunctionalAcceptance", "GameBoy", "MasterSystem", "NES", "Sdk.CompilerModel"],
     "validation/generated-code-performance/": ["FrameBudget", "FunctionalAcceptance"],
     "sdk/": ["Architecture", "Cli", "CrossTarget", "FrameBudget", "GameBoy", "LanguageServer", "MasterSystem", "NES"],
@@ -127,7 +127,7 @@ RUNTIME_DATA = {
 # manifest entry's folder only reach its listed targets (plus CrossTarget when 2+ target projects apply), so target
 # tests and cross-sample references must stay within the entry's declared targets; shared/unregistered paths and
 # manifest edits fall back to all targets.
-MANIFEST_TARGETS = {"gb": "GameBoy", "nes": "NES", "sms": "MasterSystem", "gg": "MasterSystem"}
+MANIFEST_TARGETS = {"gb": "GameBoy", "nes": "NES", "sms": "MasterSystem", "gg": "MasterSystem", "md": "MegaDrive"}
 MANIFEST_DATA = {"samples/": ("samples/manifest.json", "samples"), "benchmarks/": ("benchmarks/manifest.json", "benchmarks")}
 
 # The guards of a project: tests of a slow test project that check what a change to the project, or to a file it

@@ -142,7 +142,7 @@ internal sealed class NesUnderTest : ITargetUnderTest
 
         public override ISet<string> Held => cpu.Held;
 
-        internal ushort SymbolAddress(string name) => symbols[name].Address;
+        internal ushort SymbolAddress(string name) => checked((ushort)symbols[name].Address);
 
         internal bool HasSymbol(string name) => symbols.ContainsKey(name);
 
@@ -253,7 +253,7 @@ internal sealed class NesUnderTest : ITargetUnderTest
         public override void RunUntilExecuting(DebuggerSymbol symbol)
         {
             var end = cpu.PhysicalFrames + FramesToReachAnInstruction;
-            while (cpu.ProgramCounter != symbol.Address || (symbol.Bank is { } bank && cpu.PrgBankAt(symbol.Address) != bank))
+            while (cpu.ProgramCounter != symbol.Address || (symbol.Bank is { } bank && cpu.PrgBankAt(checked((ushort)symbol.Address)) != bank))
             {
                 Assert.True(cpu.PhysicalFrames < end, $"{Target} never executed ${symbol.Address:X4} in {FramesToReachAnInstruction} frames.");
                 cpu.StepInstruction();

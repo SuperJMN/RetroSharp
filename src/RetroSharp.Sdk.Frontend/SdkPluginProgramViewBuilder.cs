@@ -281,6 +281,19 @@ public sealed class SdkPluginProgramViewBuilder
     /// <summary>The name a symbol of the bind is written with, as the view gives it: null for one it does not give.</summary>
     public string? WrittenName(NameSymbol symbol) => View(symbol)?.Name;
 
+    /// <summary>Calls from outside a library to its functions, before expansion or target selection.</summary>
+    public IEnumerable<(SourceSpan Span, string Name)> CallsTo(string library)
+    {
+        foreach (var (node, symbol) in binding.References)
+        {
+            if (symbol.Kind is NameSymbolKind.Function or NameSymbolKind.Method &&
+                node.Span.Document is { } caller && packages.GetValueOrDefault(caller) != library &&
+                symbol.Declarations.Any(d => d.Name.Document is { } file && packages.GetValueOrDefault(file) == library) &&
+                View(symbol) is { } target)
+                yield return (node.Span, target.QualifiedName);
+        }
+    }
+
     private SdkPluginSymbol? View(NameSymbol symbol)
     {
         // A parameter or a local of the language (a type pattern's designation is a copy of its case: no place a store

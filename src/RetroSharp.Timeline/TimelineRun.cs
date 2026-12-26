@@ -127,7 +127,7 @@ internal sealed class TimelineRun
                 $"{options.Symbols}: '{watch.Name}' (${address:X4}-${address + watch.Length - 1:X4}) is outside the RAM the run reads, {machine.Ram}.");
         }
 
-        return (watch.Name, address, watch.Length);
+        return (watch.Name, checked((ushort)address), watch.Length);
     }
 
     // Runs a step's frames, up to the run's last, and after each one serves the host (ServeAsync), but for the last, whose

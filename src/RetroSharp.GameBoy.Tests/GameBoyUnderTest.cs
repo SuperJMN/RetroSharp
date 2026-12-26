@@ -134,7 +134,7 @@ internal sealed class GameBoyUnderTest : ITargetUnderTest
 
         internal GameBoyTestCpu Cpu => cpu;
 
-        internal ushort SymbolAddress(string name) => symbols[name].Address;
+        internal ushort SymbolAddress(string name) => checked((ushort)symbols[name].Address);
 
         public override int Resets => cpu.ResetCount;
 
@@ -181,7 +181,7 @@ internal sealed class GameBoyUnderTest : ITargetUnderTest
         public override int White => 0x00;
 
         public override int CameraTargetX =>
-            cpu.Wram(symbols["camera.SetPositionTarget"].Address) | cpu.Wram(symbols["camera.SetPositionTargetHigh"].Address) << 8;
+            cpu.Wram(SymbolAddress("camera.SetPositionTarget")) | cpu.Wram(SymbolAddress("camera.SetPositionTargetHigh")) << 8;
 
         public override IReadOnlyList<IReadOnlyList<ShownCell>> PublishedSprites =>
             [.. cpu.OamDmaTransfers.Select(transfer => Table(transfer.SourceSnapshot))];

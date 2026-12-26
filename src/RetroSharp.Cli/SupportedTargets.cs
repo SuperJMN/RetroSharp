@@ -48,8 +48,11 @@ public static class SupportedTargets
         WritesSymbols: true,
         SupportsCapacityReport: true);
 
+    public static SupportedTarget MegaDrive { get; } = new("md", "Mega Drive", ".md",
+        WritesRuntimeAbi: false, WritesSymbols: true, SupportsCapacityReport: false);
+
     /// <summary>Every target, in the order the CLI lists them.</summary>
-    public static IReadOnlyList<SupportedTarget> All { get; } = [Nes, GameBoy, MasterSystem, GameGear];
+    public static IReadOnlyList<SupportedTarget> All { get; } = [Nes, GameBoy, MasterSystem, GameGear, MegaDrive];
 
     /// <summary>The id of every target, in the order of <see cref="All"/>.</summary>
     public static IReadOnlyList<string> Ids { get; } = All.Select(target => target.Id).ToArray();

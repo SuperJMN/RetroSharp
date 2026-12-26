@@ -196,7 +196,7 @@ public sealed class CrossTargetCliAcceptanceTests
         var baselineRom = Path.Combine(workspace.Path, $"baseline{extension}");
         var rom = Path.Combine(workspace.Path, $"with-symbols{extension}");
         var symbols = Path.Combine(workspace.Path, "diagnostics", "probe.sym");
-        File.WriteAllText(source, "void Main() { i16 playerX = 0; }");
+        File.WriteAllText(source, "void Main() { u8 playerX = 0; }");
 
         var baseline = RunCli("--target", target, "--out", baselineRom, source);
         var result = RunCli(
@@ -264,7 +264,7 @@ public sealed class CrossTargetCliAcceptanceTests
         var baselineRom = Path.Combine(workspace.Path, $"baseline{extension}");
         var rom = Path.Combine(workspace.Path, $"with-report{extension}");
         var report = Path.Combine(workspace.Path, "diagnostics", "probe.build-report.json");
-        File.WriteAllText(source, "void Main() { i16 playerX = 0; playerX = playerX + 1; }");
+        File.WriteAllText(source, "void Main() { u8 playerX = 0; playerX = playerX + 1; }");
 
         var baseline = RunCli("--target", target, "--out", baselineRom, source);
         var result = RunCli("--target", target, "--out", rom, "--build-report-out", report, source);
@@ -295,7 +295,7 @@ public sealed class CrossTargetCliAcceptanceTests
     // the copies nested in them included in their bytes and not in their own, and the functions' own bytes with the
     // bytes no function owns are the program's code, as its code owners place it.
     [Theory]
-    [MemberData(nameof(SupportedTargetIds))]
+    [MemberData(nameof(AllTargetIds))]
     public void Cli_build_report_prices_each_function_by_its_copies(string target)
     {
         using var workspace = TemporaryWorkspace();
@@ -439,7 +439,10 @@ public sealed class CrossTargetCliAcceptanceTests
         }
     }
 
-    public static TheoryData<string> SupportedTargetIds => new(SupportedTargets.Ids);
+    public static TheoryData<string> AllTargetIds => new(SupportedTargets.Ids);
+
+    // These projects require word storage, including the text sink's numeric arguments.
+    public static TheoryData<string> SupportedTargetIds => new(SupportedTargets.Ids.Except([SupportedTargets.MegaDrive.Id]));
 
     // The runtime arithmetic cost table of each target, which the language specification (§5) prints, and the unit
     // its build report names: a per-target contract.

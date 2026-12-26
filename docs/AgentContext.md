@@ -56,6 +56,7 @@ genuinely crosses that boundary.
 | Proposed: how the Game Boy packed camera shares each vertical blank (the 4-pixel guarantee, one routine in one order, animation tile by tile, measured prices) | `docs/adr/0017-game-boy-shares-each-vblank-in-one-order.md` |
 | Where the packed camera's window, lead, stop and invalidation policy live for Game Boy and NES, with the census and the migration order | `docs/adr/0018-packed-camera-policy-once-for-game-boy-and-nes.md` |
 | Compile-time resource declarations | `docs/ResourceDeclarationContract.md` |
+| Current Mega Drive support | `docs/MegaDriveTarget.md` |
 | Current Game Boy support | `docs/GameBoyTarget.md` |
 | Current NES support | `docs/NesTarget.md` |
 | Current Master System and Game Gear support | `docs/MasterSystemTarget.md` |

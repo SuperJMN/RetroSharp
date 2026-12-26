@@ -1,0 +1,28 @@
+class Checksum
+{
+    static u8 sum;
+
+    static void Add(u8 value)
+    {
+        sum = (sum << 1) | (sum >> 7);
+        sum += value;
+    }
+}
+
+void Main()
+{
+    u8 packet[4];
+    u8 index = 0;
+    while (index < 4)
+    {
+        packet[index] = index + 30;
+        packet[index] += 1;
+        index += 1;
+    }
+
+    Checksum.Add(packet[0]);
+    Checksum.Add(packet[1]);
+    Checksum.Add(packet[2]);
+    Checksum.Add(packet[3]);
+    u8 result = Checksum.sum;
+}

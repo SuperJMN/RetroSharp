@@ -151,7 +151,7 @@ public sealed record BuildReportSection(string Name, object Content);
 public sealed record BuildReportSegment(string Owner, int Bank, ushort CpuAddress, int Length);
 
 /// <summary>A code or data label; <paramref name="Bank"/> is null when the label lives in fixed memory.</summary>
-public sealed record BuildReportSymbol(string Name, int? Bank, ushort Address);
+public sealed record BuildReportSymbol(string Name, int? Bank, int Address);
 
 /// <summary>
 /// A run of code bytes that belong to <paramref name="Owner"/>. An owner begins where a routine is
@@ -164,7 +164,7 @@ public sealed record BuildReportSymbol(string Name, int? Bank, ushort Address);
 /// is named by the prefix it was generated from, so two of them share a name. An inlined function
 /// belongs to its caller. <paramref name="Bank"/> is null in fixed memory.
 /// </summary>
-public sealed record BuildReportCodeOwner(string Owner, int? Bank, ushort Address, int Length);
+public sealed record BuildReportCodeOwner(string Owner, int? Bank, int Address, int Length);
 
 /// <summary>A point of the code a tool must recognize, by <paramref name="Kind"/>; <paramref name="Bank"/> is null in fixed memory.</summary>
 public sealed record BuildReportMark(string Kind, int? Bank, ushort Address);

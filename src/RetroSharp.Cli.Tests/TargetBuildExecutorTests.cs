@@ -113,13 +113,13 @@ public sealed class TargetBuildExecutorTests
         // Adding or removing a target changes what the CLI accepts, the targets its messages list and what every
         // "all targets" test covers. When this fails on purpose, follow the "Adding a target" checklist in
         // docs/workflow/AddingATarget.md, then update this list and these messages. Every other test takes them from the registry.
-        Assert.Equal(["nes", "gb", "sms", "gg"], SupportedTargets.Ids);
+        Assert.Equal(["nes", "gb", "sms", "gg", "md"], SupportedTargets.Ids);
         Assert.Equal(["nes", "gb"], SupportedTargets.All.Where(target => target.WritesRuntimeAbi).Select(target => target.Id));
-        Assert.Equal(["nes", "gb", "sms", "gg"], SupportedTargets.All.Where(target => target.WritesSymbols).Select(target => target.Id));
-        Assert.Equal("Unknown target 'z80'. Supported targets: nes, gb, sms, gg", TargetBuildExecutor.UnknownTargetMessage("z80"));
+        Assert.Equal(["nes", "gb", "sms", "gg", "md"], SupportedTargets.All.Where(target => target.WritesSymbols).Select(target => target.Id));
+        Assert.Equal("Unknown target 'z80'. Supported targets: nes, gb, sms, gg, md", TargetBuildExecutor.UnknownTargetMessage("z80"));
         Assert.Equal(["nes", "gb", "sms", "gg"], SupportedTargets.All.Where(target => target.SupportsCapacityReport).Select(target => target.Id));
         Assert.Equal(
-            "No target has been specified. Use --target nes, --target gb, --target sms or --target gg.",
+            "No target has been specified. Use --target nes, --target gb, --target sms, --target gg or --target md.",
             ProjectBuildInputResolver.MissingTargetMessage);
     }
 

@@ -1,0 +1,125 @@
+namespace RetroSharp.MegaDrive;
+
+using System.Buffers.Binary;
+using System.Text;
+using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
+
+// A flat cartridge. Code references are absolute longs, including branches
+// (an inverted short branch skips the JMP). No distance-dependent relayout.
+internal sealed class Cartridge(int origin) : IFunctionCopies
+{
+    internal const int Fault = 0x8000;
+    internal const int Stack = 0xFFFC;
+    private const int Start = 0x200;
+    private readonly List<byte> bytes = new(new byte[origin]);
+    private readonly Dictionary<string, int> labels = [];
+    private readonly List<(int At, string Label)> links = [];
+    private readonly List<(int Segment, int Start)> runs = [(0, origin)];
+    private readonly CodeOwnerTracker tracker = new();
+    private int serial;
+
+    public string NewLabel(string prefix) => "$" + prefix + "." + serial++;
+    public void Label(string name) => labels.Add(name, bytes.Count);
+    public void Begin(string owner) => runs.Add((tracker.Begin(owner), bytes.Count));
+    public void EnterCopy(string function) => runs.Add((tracker.EnterCopy(function), bytes.Count));
+    public void LeaveCopy(string function) => runs.Add((tracker.LeaveCopy(function), bytes.Count));
+
+    public void Word(int value)
+    {
+        bytes.Add((byte)(value >> 8));
+        bytes.Add((byte)value);
+    }
+
+    public void Instruction(int opcode, int extension)
+    {
+        Word(opcode);
+        Word(extension);
+    }
+
+    public void Reference(int opcode, string label)
+    {
+        Word(opcode);
+        links.Add((bytes.Count, label));
+        Instruction(0, 0);
+    }
+
+    public void Boot()
+    {
+        Label("$reset");
+        Instruction(0x46FC, 0x2700); // MOVE #$2700,SR
+        Instruction(0x1039, 0x00A1); Word(0); // MOVE.B $A10000,D0
+        Instruction(0x0200, 15); // hardware revision
+        Word(0x670A); // BEQ past TMSS
+        Word(0x23FC); Instruction(0x5345, 0x4741); Instruction(0x00A1, 0x4000); // 'SEGA' -> $A14000
+        Instruction(0x4238, Fault); // CLR.B
+    }
+
+    public MegaDriveImage Link(IEnumerable<BuildReportSymbol> variables, IReadOnlyList<CompilerStorageSlot> slots,
+        IEnumerable<BuildReportSection> sections, IEnumerable<Sdk.CompilerGeneratedRomTable> tables)
+    {
+        Begin(BuildReportOwners.Runtime);
+        Label("$exception");
+        Instruction(0x11FC, 1); Word(Fault); // MOVE.B #1,Fault.W
+        Word(0x60FE); // BRA.S *
+
+        var codeEnd = bytes.Count;
+        foreach (var table in tables.Where(table => links.Any(link => link.Label == table.Label)))
+        {
+            Label(table.Label);
+            bytes.AddRange(table.Data);
+        }
+
+        if (bytes.Count > 0x400000)
+        {
+            throw Diagnostics.Error(SourceSpan.Program, DiagnosticCodes.TargetCapacityExceeded,
+                $"Mega Drive program needs {bytes.Count} bytes. Reduce it to fit a 4 MiB cartridge.");
+        }
+
+        var rom = new byte[Math.Max(0x8000, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)bytes.Count))];
+        bytes.CopyTo(rom);
+        foreach (var (at, label) in links) Long(at, labels[label]);
+        Long(0, 0xFF0000 | Stack);
+        Long(4, labels["$reset"]);
+        for (var vector = 8; vector < 0x100; vector += 4) Long(vector, labels["$exception"]);
+
+        rom.AsSpan(0x100, 0x100).Fill(0x20);
+        Text(0x100, "SEGA MEGA DRIVE");
+        Text(0x120, "RetroSharp");
+        Text(0x150, "RetroSharp");
+        Text(0x180, "GM 00000000-00");
+        Text(0x190, "J");
+        Long(0x1A0, 0);
+        Long(0x1A4, rom.Length - 1);
+        Long(0x1A8, 0xFF0000);
+        Long(0x1AC, 0xFFFFFF);
+        Text(0x1F0, "JUE");
+        int checksum = 0;
+        for (int i = Start; i < rom.Length; i += 2)
+            checksum += BinaryPrimitives.ReadUInt16BigEndian(rom.AsSpan(i));
+        BinaryPrimitives.WriteUInt16BigEndian(rom.AsSpan(0x18E), (ushort)checksum);
+
+        var owners = tracker.Owners();
+        var placed = runs.Select((run, i) => new BuildReportCodeOwner(owners[run.Segment], null, run.Start,
+            (i + 1 < runs.Count ? runs[i + 1].Start : codeEnd) - run.Start)).ToArray();
+        var costs = tracker.Copies().Costs(runs.Select((run, i) => (run.Segment, placed[i].Length)));
+        return new MegaDriveImage(rom,
+            [.. labels.Select(pair => new BuildReportSymbol(pair.Key, null, pair.Value)),
+             new("$fault", null, 0xFF0000 | Fault), .. variables],
+            [.. placed.Where(run => run.Length != 0)], costs, slots, [.. sections]);
+
+        void Long(int offset, int value) => BinaryPrimitives.WriteInt32BigEndian(rom.AsSpan(offset), value);
+        void Text(int offset, string value) => Encoding.ASCII.GetBytes(value, rom.AsSpan(offset));
+    }
+}
+
+public sealed record MegaDriveImage(byte[] Rom, IReadOnlyList<BuildReportSymbol> Symbols,
+    IReadOnlyList<BuildReportCodeOwner> Owners, BuildReportFunctionCosts Costs,
+    IReadOnlyList<CompilerStorageSlot> Storage, IReadOnlyList<BuildReportSection> Sections)
+{
+    public string SymbolFile() => SymbolFileProjection.SerializeSymbols("Mega Drive", [], Symbols);
+
+    public string Report(Func<CompilerStorageSlot, CompilerStorageSlot> place) =>
+        BuildReportProjection.Serialize("md", null, Rom, [], Symbols, Owners, [], null,
+            compilerStorage: Storage, placeStorage: place, sections: Sections, functions: Costs);
+}

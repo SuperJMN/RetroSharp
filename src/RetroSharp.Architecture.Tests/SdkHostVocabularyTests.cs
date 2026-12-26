@@ -25,6 +25,7 @@ public sealed class SdkHostVocabularyTests
         typeof(Language.Frontend.LanguageFrontend).Assembly,
         typeof(GameBoyRomCompiler).Assembly,
         typeof(MasterSystem.MasterSystemRomCompiler).Assembly,
+        typeof(MegaDrive.MegaDriveRomCompiler).Assembly,
         typeof(NES.NesRomCompiler).Assembly,
         typeof(Z80Family.Z80FamilyBuilder).Assembly,
         typeof(SdkLibraryRegistry).Assembly,

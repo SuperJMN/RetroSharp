@@ -1,6 +1,13 @@
 {
   "samples": [
     {
+      "id": "byte-checksum",
+      "path": "samples/byte-checksum/checksum.rcs",
+      "readme": "samples/byte-checksum/README.md",
+      "layer": "target-acceptance",
+      "targets": ["md"]
+    },
+    {
       "id": "managed-audio",
       "path": "samples/managed-audio/managed-audio.retrosharp.json",
       "readme": "samples/managed-audio/README.md",

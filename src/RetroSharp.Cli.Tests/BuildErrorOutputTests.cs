@@ -16,6 +16,19 @@ public sealed class BuildErrorOutputTests : IDisposable
 
     public void Dispose() => workspace.Delete(recursive: true);
 
+    [Theory]
+    [InlineData("import RetroSharp.Portable2D;", "Input.Poll();", "RetroSharp.Portable2D.Input.Poll")]
+    [InlineData("", "u16 total = 4;", "u16")]
+    public void Mega_Drive_names_an_unsupported_operation_at_its_source(string imports, string statement, string name)
+    {
+        var source = Write("probe.rcs", $"{imports}\nvoid Main()\n{{\n    {statement}\n}}\n");
+        var (exitCode, _, stderr) = Run("--target", "md", source);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains($"{source}:4:5: error: Mega Drive does not yet support '{name}'", stderr);
+        Assert.False(File.Exists(Path.ChangeExtension(source, ".md")));
+    }
+
     [Fact]
     public void A_syntax_error_is_printed_once_at_its_position()
     {
