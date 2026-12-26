@@ -326,8 +326,10 @@ public sealed class EmberwickRegionsChangedCellTests
     // everything else is the game's own, its doors, its lift and its sword.
     private sealed class Game(Machine machine, IReadOnlyDictionary<string, int> symbols)
     {
-        private readonly int cameraX = symbols.Single(symbol => symbol.Key.EndsWith("__rs_follow_Camera::x", StringComparison.Ordinal)).Value;
-        private readonly int cameraY = symbols.Single(symbol => symbol.Key.EndsWith("__rs_follow_Camera::y", StringComparison.Ordinal)).Value;
+        // The Sega machines' frame ends wherever the step is, and the follow moves its own x and y past the scene's edge
+        // before it clamps them, so there the camera is read where the target keeps the position it scrolls to.
+        private readonly int cameraX = machine is MasterSystemMachine ? symbols["camera.XLow"] : symbols.Single(symbol => symbol.Key.EndsWith("__rs_follow_Camera::x", StringComparison.Ordinal)).Value;
+        private readonly int cameraY = machine is MasterSystemMachine ? symbols["camera.YLow"] : symbols.Single(symbol => symbol.Key.EndsWith("__rs_follow_Camera::y", StringComparison.Ordinal)).Value;
         private int frames;
         private bool pacing;
 
