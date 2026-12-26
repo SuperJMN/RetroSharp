@@ -379,6 +379,14 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         protected override void Emit(Instruction.Predicate predicate)
         {
+            if (predicate is { Test: Relation.Equal, Invert: true, Right.Constant: 0, Left.Constant: null } &&
+                homes[predicate.Left] is { Address: null, LowInA: false, Low: < 6 } register)
+            {
+                // XOR A / SUB r / ADC A,r: -r + r leaves just the borrow from 0 - r.
+                builder.Emit(0xAF, (byte)(0x90 + register.Low), (byte)(0x88 + register.Low));
+                Save(predicate.To, false);
+                return;
+            }
             // CP sets carry for less-than. Comparing the XOR with
             // one gives the same convention for equality.
             var equal = predicate.Test == Relation.Equal;
@@ -781,14 +789,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
                         builder.XorImmediate(128);
                     }
                     var operand = ((constant >> (high ? 8 : 0)) & 255) ^ (bias ? 128 : 0);
-                    if (operand == 0)
-                    {
-                        builder.OrAFromA(); // Z and carry match CP 0 on both machines
-                    }
-                    else
-                    {
-                        builder.CompareImmediate(operand);
-                    }
+                    builder.CompareImmediate(operand);
                     return;
                 }
                 if (!bias && homes[right] is { Address: null } register)

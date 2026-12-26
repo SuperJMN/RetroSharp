@@ -172,6 +172,7 @@ internal sealed class PrgBuilder : IFunctionCopies
     private readonly List<NesFixedBankRoutines> fixedBankRoutines = [];
     private bool measuringFixedBankRoutines;
     private readonly NesXRegisterContents xRegister = new();
+    private bool zeroReflectsA;
     private int nextLabelId;
     private int? fixedAddressLimit;
     private Action? onFixedAddressLimitExceeded;
@@ -367,6 +368,7 @@ internal sealed class PrgBuilder : IFunctionCopies
     {
         owners.OnLabel(name);
         xRegister.Forget();
+        zeroReflectsA = false;
         if (!sectioned)
         {
             labels[name] = bytes.Count;
@@ -427,7 +429,9 @@ internal sealed class PrgBuilder : IFunctionCopies
         public void Dispose() => builder.yKeeper = null;
     }
 
-    public void Emit(params byte[] values)
+    public void Emit(params byte[] values) => Emit(false, values);
+
+    private void Emit(bool zeroForA, params byte[] values)
     {
         if (yKeeper is not null && values.Length > 0 && WritesY(values[0]))
         {
@@ -435,6 +439,7 @@ internal sealed class PrgBuilder : IFunctionCopies
                 $"Opcode ${values[0]:X2} changes Y while {yKeeper} indexes with it.");
         }
 
+        zeroReflectsA = zeroForA;
         xRegister.Observe(values);
         if (!sectioned)
         {
@@ -487,6 +492,7 @@ internal sealed class PrgBuilder : IFunctionCopies
         currentPlacementUnit = unit;
         owners.Continue();
         xRegister.Forget();
+        zeroReflectsA = false;
         return new PlacementUnitScope(this, unit);
     }
 
@@ -542,6 +548,7 @@ internal sealed class PrgBuilder : IFunctionCopies
         }
 
         xRegister.Forget();
+        zeroReflectsA = false;
 
         var targetOffset = address - baseAddress;
         if (targetOffset < CurrentBytes.Count)
@@ -578,7 +585,7 @@ internal sealed class PrgBuilder : IFunctionCopies
         AddByteRelocation(label, addend, high: true);
     }
 
-    public void LoadAImmediate(int value) => Emit(0xA9, CheckedByte(value));
+    public void LoadAImmediate(int value) => Emit(true, 0xA9, CheckedByte(value));
 
     public void LoadAImmediateLabelLowByte(string label, int addend = 0) =>
         EmitImmediateLabelByte(0xA9, label, addend, high: false);
@@ -656,52 +663,58 @@ internal sealed class PrgBuilder : IFunctionCopies
 
     public void LoadYZeroPage(byte address) => Emit(0xA4, address);
 
-    public void LoadAZeroPage(byte address) => Emit(0xA5, address);
+    public void LoadAZeroPage(byte address) => Emit(true, 0xA5, address);
 
-    public void LoadAZeroPageX(byte address) => Emit(0xB5, address);
+    public void LoadAZeroPageX(byte address) => Emit(true, 0xB5, address);
 
-    public void StoreAZeroPage(byte address) => Emit(0x85, address);
+    public void StoreAZeroPage(byte address) => Emit(zeroReflectsA, 0x85, address);
 
-    public void StoreXZeroPage(byte address) => Emit(0x86, address);
+    public void StoreXZeroPage(byte address) => Emit(zeroReflectsA, 0x86, address);
 
-    public void StoreAZeroPageX(byte address) => Emit(0x95, address);
+    public void StoreAZeroPageX(byte address) => Emit(zeroReflectsA, 0x95, address);
 
-    public void StoreYZeroPage(byte address) => Emit(0x84, address);
+    public void StoreYZeroPage(byte address) => Emit(zeroReflectsA, 0x84, address);
 
-    public void LoadAAbsolute(ushort address) => Emit(0xAD, Low(address), High(address));
+    public void LoadAAbsolute(ushort address) => Emit(true, 0xAD, Low(address), High(address));
 
-    public void StoreAAbsolute(ushort address) => Emit(0x8D, Low(address), High(address));
+    public void StoreAAbsolute(ushort address) => Emit(zeroReflectsA, 0x8D, Low(address), High(address));
 
-    public void StoreAAbsoluteX(ushort address) => Emit(0x9D, Low(address), High(address));
+    public void StoreAAbsoluteX(ushort address) => Emit(zeroReflectsA, 0x9D, Low(address), High(address));
 
 
-    public void StoreAAbsoluteY(ushort address) => Emit(0x99, Low(address), High(address));
+    public void StoreAAbsoluteY(ushort address) => Emit(zeroReflectsA, 0x99, Low(address), High(address));
 
-    public void StoreAIndirectY(byte address) => Emit(0x91, address);
+    public void StoreAIndirectY(byte address) => Emit(zeroReflectsA, 0x91, address);
 
-    public void StoreYAbsolute(ushort address) => Emit(0x8C, Low(address), High(address));
+    public void StoreYAbsolute(ushort address) => Emit(zeroReflectsA, 0x8C, Low(address), High(address));
 
-    public void StoreXAbsolute(ushort address) => Emit(0x8E, Low(address), High(address));
+    public void StoreXAbsolute(ushort address) => Emit(zeroReflectsA, 0x8E, Low(address), High(address));
 
     public void LoadYAbsolute(ushort address) => Emit(0xAC, Low(address), High(address));
 
     public void LoadYAbsoluteX(ushort address) => Emit(0xBC, Low(address), High(address));
 
-    public void AndImmediate(int value) => Emit(0x29, CheckedByte(value));
+    public void AndImmediate(int value) => Emit(true, 0x29, CheckedByte(value));
 
-    public void AndZeroPage(byte address) => Emit(0x25, address);
+    public void AndZeroPage(byte address) => Emit(true, 0x25, address);
 
-    public void OrImmediate(int value) => Emit(0x09, CheckedByte(value));
+    public void OrImmediate(int value) => Emit(true, 0x09, CheckedByte(value));
 
-    public void OrZeroPage(byte address) => Emit(0x05, address);
+    public void OrZeroPage(byte address) => Emit(true, 0x05, address);
 
-    public void OrAbsolute(ushort address) => Emit(0x0D, Low(address), High(address));
+    public void OrAbsolute(ushort address) => Emit(true, 0x0D, Low(address), High(address));
 
-    public void XorImmediate(int value) => Emit(0x49, CheckedByte(value));
+    public void XorImmediate(int value) => Emit(true, 0x49, CheckedByte(value));
 
-    public void XorAbsolute(ushort address) => Emit(0x4D, Low(address), High(address));
+    public void XorAbsolute(ushort address) => Emit(true, 0x4D, Low(address), High(address));
 
-    public void XorZeroPage(byte address) => Emit(0x45, address);
+    public void XorZeroPage(byte address) => Emit(true, 0x45, address);
+
+    /// <summary>Set Z for A. Use only when the carry from CMP is dead on both paths.</summary>
+    public void TestA()
+    {
+        if (!zeroReflectsA) CompareImmediate(0);
+    }
 
     public void CompareImmediate(int value) => Emit(0xC9, CheckedByte(value));
 
@@ -709,37 +722,37 @@ internal sealed class PrgBuilder : IFunctionCopies
 
     public void CompareAbsolute(ushort address) => Emit(0xCD, Low(address), High(address));
 
-    public void ClearCarry() => Emit(0x18);
+    public void ClearCarry() => Emit(zeroReflectsA, 0x18);
 
-    public void SetCarry() => Emit(0x38);
+    public void SetCarry() => Emit(zeroReflectsA, 0x38);
 
-    public void AddImmediate(int value) => Emit(0x69, CheckedByte(value));
+    public void AddImmediate(int value) => Emit(true, 0x69, CheckedByte(value));
 
-    public void AddZeroPage(byte address) => Emit(0x65, address);
+    public void AddZeroPage(byte address) => Emit(true, 0x65, address);
 
-    public void AddAbsolute(ushort address) => Emit(0x6D, Low(address), High(address));
+    public void AddAbsolute(ushort address) => Emit(true, 0x6D, Low(address), High(address));
 
-    public void SubtractImmediate(int value) => Emit(0xE9, CheckedByte(value));
+    public void SubtractImmediate(int value) => Emit(true, 0xE9, CheckedByte(value));
 
-    public void SubtractZeroPage(byte address) => Emit(0xE5, address);
+    public void SubtractZeroPage(byte address) => Emit(true, 0xE5, address);
 
-    public void SubtractAbsolute(ushort address) => Emit(0xED, Low(address), High(address));
+    public void SubtractAbsolute(ushort address) => Emit(true, 0xED, Low(address), High(address));
 
-    public void SubtractAbsoluteX(ushort address) => Emit(0xFD, Low(address), High(address));
+    public void SubtractAbsoluteX(ushort address) => Emit(true, 0xFD, Low(address), High(address));
 
-    public void PushA() => Emit(0x48);
+    public void PushA() => Emit(zeroReflectsA, 0x48);
 
-    public void PullA() => Emit(0x68);
+    public void PullA() => Emit(true, 0x68);
 
-    public void PushStatus() => Emit(0x08);
+    public void PushStatus() => Emit(zeroReflectsA, 0x08);
 
     public void PullStatus() => Emit(0x28);
 
     public void TransferStackPointerToX() => Emit(0xBA);
 
-    public void LoadAAbsoluteX(ushort address) => Emit(0xBD, Low(address), High(address));
+    public void LoadAAbsoluteX(ushort address) => Emit(true, 0xBD, Low(address), High(address));
 
-    public void LoadAAbsoluteY(ushort address) => Emit(0xB9, Low(address), High(address));
+    public void LoadAAbsoluteY(ushort address) => Emit(true, 0xB9, Low(address), High(address));
 
     public void DecrementZeroPage(byte address) => Emit(0xC6, address);
 
@@ -749,57 +762,57 @@ internal sealed class PrgBuilder : IFunctionCopies
 
     public void IncrementAbsolute(ushort address) => Emit(0xEE, Low(address), High(address));
 
-    public void LoadA(ushort address) => EmitMemory(0xA5, 0xAD, address);
+    public void LoadA(ushort address) => EmitMemory(true, 0xA5, 0xAD, address);
 
-    public void LoadAIndexedX(ushort address) => EmitMemory(0xB5, 0xBD, address);
+    public void LoadAIndexedX(ushort address) => EmitMemory(true, 0xB5, 0xBD, address);
 
-    public void StoreA(ushort address) => EmitMemory(0x85, 0x8D, address);
+    public void StoreA(ushort address) => EmitMemory(zeroReflectsA, 0x85, 0x8D, address);
 
-    public void StoreAIndexedX(ushort address) => EmitMemory(0x95, 0x9D, address);
+    public void StoreAIndexedX(ushort address) => EmitMemory(zeroReflectsA, 0x95, 0x9D, address);
 
-    public void StoreX(ushort address) => EmitMemory(0x86, 0x8E, address);
+    public void StoreX(ushort address) => EmitMemory(zeroReflectsA, 0x86, 0x8E, address);
 
-    public void Add(ushort address) => EmitMemory(0x65, 0x6D, address);
+    public void Add(ushort address) => EmitMemory(true, 0x65, 0x6D, address);
 
-    public void AddIndexedX(ushort address) => EmitMemory(0x75, 0x7D, address);
+    public void AddIndexedX(ushort address) => EmitMemory(true, 0x75, 0x7D, address);
 
-    public void Subtract(ushort address) => EmitMemory(0xE5, 0xED, address);
+    public void Subtract(ushort address) => EmitMemory(true, 0xE5, 0xED, address);
 
-    public void And(ushort address) => EmitMemory(0x25, 0x2D, address);
+    public void And(ushort address) => EmitMemory(true, 0x25, 0x2D, address);
 
-    public void AndIndexedX(ushort address) => EmitMemory(0x35, 0x3D, address);
+    public void AndIndexedX(ushort address) => EmitMemory(true, 0x35, 0x3D, address);
 
-    public void Or(ushort address) => EmitMemory(0x05, 0x0D, address);
+    public void Or(ushort address) => EmitMemory(true, 0x05, 0x0D, address);
 
-    public void OrIndexedX(ushort address) => EmitMemory(0x15, 0x1D, address);
+    public void OrIndexedX(ushort address) => EmitMemory(true, 0x15, 0x1D, address);
 
-    public void Xor(ushort address) => EmitMemory(0x45, 0x4D, address);
+    public void Xor(ushort address) => EmitMemory(true, 0x45, 0x4D, address);
 
-    public void XorIndexedX(ushort address) => EmitMemory(0x55, 0x5D, address);
+    public void XorIndexedX(ushort address) => EmitMemory(true, 0x55, 0x5D, address);
 
-    public void Compare(ushort address) => EmitMemory(0xC5, 0xCD, address);
+    public void Compare(ushort address) => EmitMemory(false, 0xC5, 0xCD, address);
 
-    public void Increment(ushort address) => EmitMemory(0xE6, 0xEE, address);
+    public void Increment(ushort address) => EmitMemory(false, 0xE6, 0xEE, address);
 
-    public void Decrement(ushort address) => EmitMemory(0xC6, 0xCE, address);
+    public void Decrement(ushort address) => EmitMemory(false, 0xC6, 0xCE, address);
 
-    public void ShiftLeft(ushort address) => EmitMemory(0x06, 0x0E, address);
+    public void ShiftLeft(ushort address) => EmitMemory(false, 0x06, 0x0E, address);
 
-    public void ShiftRight(ushort address) => EmitMemory(0x46, 0x4E, address);
+    public void ShiftRight(ushort address) => EmitMemory(false, 0x46, 0x4E, address);
 
-    public void RotateLeft(ushort address) => EmitMemory(0x26, 0x2E, address);
+    public void RotateLeft(ushort address) => EmitMemory(false, 0x26, 0x2E, address);
 
-    public void RotateRight(ushort address) => EmitMemory(0x66, 0x6E, address);
+    public void RotateRight(ushort address) => EmitMemory(false, 0x66, 0x6E, address);
 
-    private void EmitMemory(byte zeroPageOpcode, byte absoluteOpcode, ushort address)
+    private void EmitMemory(bool zeroForA, byte zeroPageOpcode, byte absoluteOpcode, ushort address)
     {
         if (address <= 0xFF)
         {
-            Emit(zeroPageOpcode, (byte)address);
+            Emit(zeroForA, zeroPageOpcode, (byte)address);
         }
         else
         {
-            Emit(absoluteOpcode, Low(address), High(address));
+            Emit(zeroForA, absoluteOpcode, Low(address), High(address));
         }
     }
 
@@ -809,13 +822,13 @@ internal sealed class PrgBuilder : IFunctionCopies
 
     public void IncrementY() => Emit(0xC8);
 
-    public void TransferAToX() => Emit(0xAA);
+    public void TransferAToX() => Emit(true, 0xAA);
 
-    public void TransferXToA() => Emit(0x8A);
+    public void TransferXToA() => Emit(true, 0x8A);
 
-    public void TransferAToY() => Emit(0xA8);
+    public void TransferAToY() => Emit(true, 0xA8);
 
-    public void TransferYToA() => Emit(0x98);
+    public void TransferYToA() => Emit(true, 0x98);
 
     public void CompareXImmediate(int value) => Emit(0xE0, CheckedByte(value));
 
@@ -823,17 +836,17 @@ internal sealed class PrgBuilder : IFunctionCopies
 
     public void Return() => Emit(0x60);
 
-    public void ShiftLeftA() => Emit(0x0A);
+    public void ShiftLeftA() => Emit(true, 0x0A);
 
-    public void ShiftRightA() => Emit(0x4A);
+    public void ShiftRightA() => Emit(true, 0x4A);
 
-    public void RotateLeftA() => Emit(0x2A);
+    public void RotateLeftA() => Emit(true, 0x2A);
 
     public void BitZeroPage(byte address) => Emit(0x24, address);
 
     public void BitAbsolute(ushort address) => Emit(0x2C, Low(address), High(address));
 
-    public void RotateRightA() => Emit(0x6A);
+    public void RotateRightA() => Emit(true, 0x6A);
 
     public void ShiftLeftZeroPage(byte address) => Emit(0x06, address);
 
@@ -853,45 +866,45 @@ internal sealed class PrgBuilder : IFunctionCopies
 
     public void RotateRightAbsolute(ushort address) => Emit(0x6E, Low(address), High(address));
 
-    public void LdaAbsoluteX(string label, int addend = 0) => EmitAbsoluteLabel(0xBD, label, addend);
+    public void LdaAbsoluteX(string label, int addend = 0) => EmitAbsoluteLabel(true, 0xBD, label, addend);
 
-    public void LdaAbsoluteY(string label) => EmitAbsoluteLabel(0xB9, label, 0);
+    public void LdaAbsoluteY(string label) => EmitAbsoluteLabel(true, 0xB9, label, 0);
 
-    public void LdyAbsoluteX(string label) => EmitAbsoluteLabel(0xBC, label, 0);
+    public void LdyAbsoluteX(string label) => EmitAbsoluteLabel(false, 0xBC, label, 0);
 
-    public void AndAbsoluteX(string label) => EmitAbsoluteLabel(0x3D, label, 0);
+    public void AndAbsoluteX(string label) => EmitAbsoluteLabel(true, 0x3D, label, 0);
 
-    public void AndAbsoluteY(string label) => EmitAbsoluteLabel(0x39, label, 0);
+    public void AndAbsoluteY(string label) => EmitAbsoluteLabel(true, 0x39, label, 0);
 
-    public void OrAbsoluteX(string label) => EmitAbsoluteLabel(0x1D, label, 0);
+    public void OrAbsoluteX(string label) => EmitAbsoluteLabel(true, 0x1D, label, 0);
 
-    public void OrAbsoluteY(string label) => EmitAbsoluteLabel(0x19, label, 0);
+    public void OrAbsoluteY(string label) => EmitAbsoluteLabel(true, 0x19, label, 0);
 
-    public void AddAbsoluteX(string label) => EmitAbsoluteLabel(0x7D, label, 0);
+    public void AddAbsoluteX(string label) => EmitAbsoluteLabel(true, 0x7D, label, 0);
 
-    public void SubtractAbsoluteX(string label) => EmitAbsoluteLabel(0xFD, label, 0);
+    public void SubtractAbsoluteX(string label) => EmitAbsoluteLabel(true, 0xFD, label, 0);
 
     public void CompareAbsoluteX(ushort address) => Emit(0xDD, Low(address), High(address));
 
-    public void CompareAbsoluteX(string label) => EmitAbsoluteLabel(0xDD, label, 0);
+    public void CompareAbsoluteX(string label) => EmitAbsoluteLabel(false, 0xDD, label, 0);
 
-    public void CompareAbsolute(string label, int addend = 0) => EmitAbsoluteLabel(0xCD, label, addend);
+    public void CompareAbsolute(string label, int addend = 0) => EmitAbsoluteLabel(false, 0xCD, label, addend);
 
-    public void AddAbsolute(string label, int addend = 0) => EmitAbsoluteLabel(0x6D, label, addend);
+    public void AddAbsolute(string label, int addend = 0) => EmitAbsoluteLabel(true, 0x6D, label, addend);
 
-    public void SubtractAbsolute(string label, int addend = 0) => EmitAbsoluteLabel(0xED, label, addend);
+    public void SubtractAbsolute(string label, int addend = 0) => EmitAbsoluteLabel(true, 0xED, label, addend);
 
     public void CompareXAbsolute(ushort address) => Emit(0xEC, Low(address), High(address));
 
     public void CompareYAbsolute(ushort address) => Emit(0xCC, Low(address), High(address));
 
-    private void EmitAbsoluteLabel(byte opcode, string label, int addend)
+    private void EmitAbsoluteLabel(bool zeroForA, byte opcode, string label, int addend)
     {
-        Emit(opcode, 0x00, 0x00);
+        Emit(zeroForA, opcode, 0x00, 0x00);
         AddAbsoluteRelocation(label, addend, NesPrgRelocationKind.AbsoluteAddress);
     }
 
-    public void LoadAIndirectY(byte address) => Emit(0xB1, address);
+    public void LoadAIndirectY(byte address) => Emit(true, 0xB1, address);
 
     public void JumpAbsolute(string label)
     {
@@ -914,7 +927,7 @@ internal sealed class PrgBuilder : IFunctionCopies
 
     public void BranchRelative(byte opcode, string label)
     {
-        Emit(opcode, 0x00);
+        Emit(zeroReflectsA, opcode, 0x00);
         if (sectioned)
         {
             recordedRelocations.Add(new NesPrgRelocation(
@@ -1132,6 +1145,7 @@ internal sealed class PrgBuilder : IFunctionCopies
     private void ExitPlacementUnit(RecordedPlacementUnit unit)
     {
         xRegister.Forget();
+        zeroReflectsA = false;
         if (!ReferenceEquals(currentPlacementUnit, unit))
         {
             throw new InternalCompilerError($"NES PRG placement unit '{unit.Name}' is not active.");

@@ -227,7 +227,7 @@ internal sealed partial class Portable2DNesCollision
     private static void EmitAabbHit(INesCodeBuilder builder, int flags, string nextProbeLabel, bool hitTop, string foundLabel, string endLabel, Action emitTileTop)
     {
         builder.AndImmediate(flags);
-        builder.CompareImmediate(0);
+        builder.TestA();
         builder.BranchRelative(0xF0, nextProbeLabel); // BEQ nextProbeLabel
         if (hitTop)
         {

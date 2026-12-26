@@ -2,23 +2,23 @@
   "targets": {
     "gb": {
       "unit": "t-cycles",
-      "meanCycles": 53789.1,
-      "maxCycles": 87288
+      "meanCycles": 51118.9,
+      "maxCycles": 74856
     },
     "gg": {
       "unit": "t-states",
-      "meanCycles": 48776.5,
-      "maxCycles": 70816
+      "meanCycles": 42191.8,
+      "maxCycles": 54869
     },
     "nes": {
       "unit": "cpu-cycles",
-      "meanCycles": 24494.2,
-      "maxCycles": 33814
+      "meanCycles": 22439.9,
+      "maxCycles": 31812
     },
     "sms": {
       "unit": "t-states",
-      "meanCycles": 51631.4,
-      "maxCycles": 82411
+      "meanCycles": 45553.7,
+      "maxCycles": 67192
     }
   }
 }

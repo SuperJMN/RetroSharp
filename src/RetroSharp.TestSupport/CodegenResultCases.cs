@@ -267,6 +267,24 @@ internal static class CodegenResultCases
     public static IReadOnlyList<CodegenCase> All { get; } =
     [
         new(
+            "zero tests and low bytes survive borrow and overflow",
+            Fragment("u8 Difference(u16 a, u16 b) { return (u8)(a - b); }",
+                "u16 x = 512; u16 y = 257; u8 zero = 0; u8 full = 255;",
+                """
+                u8 borrow = Difference(x, y);
+                u8 overflow = (u8)(y + full);
+                u8 hits = 0;
+                if (zero == 0) { hits += 1; }
+                if ((u8)(full + 1) == 0) { hits += 2; }
+                if (Difference(x, 256) == 0) { hits += 4; }
+                if (full != 0) { zero = overflow; }
+                if (zero == 0) { hits += 8; }
+                bool empty = (zero & full) != 0;
+                bool present = (borrow & full) != 0;
+                """),
+            "borrow=255 overflow=0 hits=15 empty=0 present=1",
+            []),
+        new(
             "word loop accumulates a signed velocity across carry and borrow",
             // The values live across frames, so the frame code sees already allocated storage.
             """

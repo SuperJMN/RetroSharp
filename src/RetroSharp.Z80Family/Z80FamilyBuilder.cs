@@ -872,7 +872,9 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
 
     public void CompareImmediate(int value)
     {
-        EmitKeepingA(0xFE, (byte)value);
+        // OR A agrees with CP 0 on Z and carry. Neither dialect emits DAA.
+        if (value == 0) OrAFromA();
+        else EmitKeepingA(0xFE, (byte)value);
     }
 
     public void CompareB()

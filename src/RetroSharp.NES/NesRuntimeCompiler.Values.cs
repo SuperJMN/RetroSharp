@@ -457,13 +457,6 @@ internal sealed partial class NesRuntimeCompiler
                 builder.BranchTo(z, target);
                 return;
             }
-            if (test == Relation.Equal && right.Constant == 0 && !left.Word && left.Constant is null &&
-                RawSlot(left) == Accumulator && (code[Index - 1] is Instruction.LoadElement or Instruction.TableRead ||
-                 code[Index - 1] is Instruction.Binary operation && !Identity(operation, false)))
-            {
-                builder.BranchTo(when ? z : nz, target);
-                return;
-            }
             if (left.Constant is null && left.Signed && right.Constant == 0 && test == Relation.Less && RawSlot(left) != Accumulator)
             {
                 Load(left, left.Word);
@@ -498,7 +491,11 @@ internal sealed partial class NesRuntimeCompiler
                 }
                 if (right.Constant is { } n)
                 {
-                    if (test != Relation.Equal || Part(n, high) != 0 || left.Constant is null && RawSlot(left) == Accumulator)
+                    if (test == Relation.Equal && Part(n, high) == 0)
+                    {
+                        builder.TestA();
+                    }
+                    else
                     {
                         builder.CompareImmediate(Part(n, high) ^ (bias ? 128 : 0));
                     }
