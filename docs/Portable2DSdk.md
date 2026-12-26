@@ -1746,7 +1746,8 @@ A game keeps its enemies, lasers, explosions and shots this way.
 #### Sprites on a full line
 
 A line of the picture shows at most 10 sprites on Game Boy and 8 on NES,
-Master System and Game Gear: the hardware takes the first sprites in table
+Master System and Game Gear. Mega Drive allows 16 sprites or 256 sprite
+pixels, whichever limit comes first. The hardware takes the first sprites in table
 order whose rows cover the line, wherever they lie in X, and drops the rest.
 `pool.Draw` therefore rotates its slots through its bands, always: pass `p`
 draws slot `(start + p) mod N` into band `p`, and `start` steps one slot per
@@ -1755,7 +1756,7 @@ frames every actor shows (the usual flicker of these consoles) instead of the
 same one vanishing. Draws outside the pool, such as a player drawn on its own,
 keep their place in the table and never flicker; draw them before the pool so
 that they come first: on Game Boy, Master System and Game Gear the table
-holds the draws in the order they run in each frame, and on NES in the order
+holds the draws in the order they run in each frame, and on NES and Mega Drive in the order
 of their call sites in the program. Other loops keep their pass order. Because rotation only
 shares a line across multiple instances, a single draw whose busiest scanline
 exceeds that limit on its own fails the build, naming the actor (when it runs
@@ -1767,6 +1768,7 @@ inside an `ActorSlots` actor's `Draw`), the sprite and the target's limit.
 | NES | The first 8 in OAM order. | The first in OAM order: overlapping actors of the pool swap on every frame. |
 | Master System | The first 8 in SAT order. | The first in SAT order, as on NES. |
 | Game Gear | As the Master System; sprites outside the LCD window count too. | As the Master System. |
+| Mega Drive | The first 16 sprites or 256 sprite pixels in SAT order, whichever comes first. | The first in SAT order. |
 
 The rotation costs 2 bytes of RAM per pool, its `start` field and the `slot`
 local of its `Draw`, a temporary of each call of `pool.Draw` (see "RAM per slot

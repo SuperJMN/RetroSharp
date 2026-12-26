@@ -8,21 +8,7 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
     private const int Loaded = Cartridge.Fault + 1;
     private const int Shadow = Loaded + 1;
     private int Entries => art?.Entries ?? 0;
-    // Eight 32-pixel pieces always fit. Larger tables track the hardware's
-    // two independent scanline limits in the high and low bytes of a word.
-    private bool BudgetLines => Entries > 8;
-    private const int Lines = 224 + 2 * 32;
-    private int Counters => Shadow + Entries * 8;
-    internal int FirstFree => Entries == 0 ? Loaded : Counters + (BudgetLines ? Lines * 2 : 0);
-
-    private void ClearCounters()
-    {
-        if (!BudgetLines) return;
-        rom.Instruction(0x45F8, Counters);
-        rom.Instruction(0x303C, Lines / 2 - 1);
-        rom.Word(0x429A); // CLR.L (A2)+
-        rom.Instruction(0x51C8, -4);
-    }
+    internal int FirstFree => Entries == 0 ? Loaded : Shadow + Entries * 8;
 
     private void Ports()
     {
@@ -60,7 +46,6 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             rom.Instruction(0x11FC, i + 1 == Entries ? 0 : i + 1);
             rom.Word(Shadow + i * 8 + 3);
         }
-        ClearCounters();
         Register(0x8144); // display on, mode 5
     }
 
@@ -137,7 +122,6 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
         rom.Instruction(0x45F8, Shadow);
         Copy(Entries * 8);
         for (int i = 0; i < Entries; i++) rom.Instruction(0x4278, Shadow + 8 * i);
-        ClearCounters();
         rom.Word(0x4E75);
         rom.Label("$patterns");
         rom.Data(art!.Tiles);
@@ -179,10 +163,8 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             rom.Word(0xD0C0); // ADDA.W D0,A0
         }
 
-        // The last execution of a site before publication replaces the
-        // earlier pose, including its reservation on the old scanlines.
-        if (BudgetLines) ChargeLines(draw, undo: true);
-        else for (int i = 0; i < draw.Stride; i++) rom.Instruction(0x4268, i * 8);
+        // Replace any earlier pose at this site before publication.
+        for (int i = 0; i < draw.Stride; i++) rom.Instruction(0x4268, i * 8);
         var done = rom.NewLabel("drawn");
         load(3, 0);
         rom.Instruction(0x0C40, draw.Frames);
@@ -224,16 +206,6 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
                 rom.Instruction(0x3140, dest);
             }
         }
-        if (BudgetLines)
-        {
-            rom.Word(0x7000);
-            rom.Word(0x3440); // A2 is nonzero if any line overflowed
-            ChargeLines(draw, undo: false);
-            rom.Word(0x300A);
-            rom.Word(0x6606);
-            rom.Reference(0x4EF9, done);
-            ChargeLines(draw, undo: true);
-        }
         rom.Label(done);
 
         void Flip(int slot, int mask)
@@ -242,54 +214,6 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             rom.Word(0x4A01);
             rom.Word(0x6704);
             rom.Instruction(0x0040, mask);
-        }
-    }
-
-    // Reserve all visible pieces together. On overflow undo the entire
-    // reservation so a smaller draw later on the same line can still fit.
-    private void ChargeLines(VdpDraw draw, bool undo)
-    {
-        int slots = undo ? draw.Stride : draw.Pieces.Count;
-        for (int i = 0; i < slots; i++)
-        {
-            var next = rom.NewLabel("hidden");
-            rom.Instruction(0x3028, 8 * i); // MOVE.W Y(A0),D0
-            rom.Word(0x6606);
-            rom.Reference(0x4EF9, next);
-            if (undo) rom.Instruction(0x4268, 8 * i);
-            rom.Instruction(0x0440, 128 - 32); // one guard band above the raster
-            rom.Word(0xD040); // index words
-            rom.Instruction(0x43F8, Counters);
-            rom.Word(0xD2C0); // ADDA.W D0,A1
-            if (undo)
-            {
-                // A different arm can own these entries. Read its width
-                // and height from the SAT size byte (wwhh).
-                rom.Instruction(0x1228, 8 * i + 2);
-                rom.Word(0x3001);
-                rom.Word(0xE448); // LSR.W #2,D0
-                rom.Instruction(0x0240, 3);
-                rom.Instruction(0x0640, 257); // one sprite + width in cells
-                rom.Instruction(0x0241, 3);
-                rom.Word(0xE749); // LSL.W #3,D1
-                rom.Word(0x5E41); // ADDQ.W #7,D1
-                rom.Word(0x9159); // SUB.W D0,(A1)+
-                rom.Instruction(0x51C9, -4);
-            }
-            else
-            {
-                var piece = draw.Pieces[i];
-                rom.Word(0x7200 | (piece.Rows * 8 - 1));
-                rom.Instruction(0x0651, 256 + piece.Columns); // ADDI.W #cost,(A1)
-                rom.Word(0x3019);
-                rom.Instruction(0x0C40, 17 << 8);
-                rom.Word(0x6406);
-                rom.Instruction(0x0C00, 33);
-                rom.Word(0x6502);
-                rom.Word(0x3440); // MOVEA.W D0,A2
-                rom.Instruction(0x51C9, -22);
-            }
-            rom.Label(next);
         }
     }
 }

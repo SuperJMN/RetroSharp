@@ -325,7 +325,7 @@ internal static class TargetFrontendPreparation
             Diagnostics.ThrowIfAny(programView.CallsTo(Portable2DLibrary.PluginId)
                 .Where(call => call.Function.Container?.Name switch
                 {
-                    "Animation" or "Input" => false,
+                    "Animation" or "Input" or "Random" or "Contact" or "ActorSlots" => false,
                     "Sprite" => call.Function.Name is not ("Asset" or "Draw" or "DrawTransformed" or "Width"),
                     "Video" => call.Function.Name is not ("Init" or "Present" or "WaitVBlank"),
                     _ => true,
