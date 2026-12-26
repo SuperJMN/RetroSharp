@@ -200,6 +200,7 @@ public class SharedBodiesTests
 
         var body = plan.Bodies.Should().ContainSingle().Subject;
         calls.Select(call => plan.Of(functions["Work"], call)).Should().AllBeEquivalentTo(body);
+        body.StorageRoots.Should().Equal("boxes");
         body.Slots.Should().Equal((SharedBody.SlotName("Work@boxes[]", "box"), "u8"), (SharedBody.SlotName("Work@boxes[]", "amount"), "u16"));
         calls.Select(call => body.OrderedArguments(call).Select(argument => (argument.Slot, argument.Type)).ToList())
             .Should().AllSatisfy(written => written.Should().Equal(body.Slots));

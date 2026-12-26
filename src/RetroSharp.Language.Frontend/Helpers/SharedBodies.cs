@@ -109,6 +109,9 @@ public sealed class SharedBody
     /// </summary>
     public IReadOnlyList<string> Storage { get; }
 
+    /// <summary>The declarations borrowed by the body, including arrays indexed at run time.</summary>
+    public IEnumerable<string> StorageRoots => storage.Values.Select(argument => StoragePath.Root(argument)!);
+
     /// <summary>
     /// The variables a call writes before it enters the body, in the parameters' order, each with its type: a value
     /// parameter's, and the index of the element a call gives a parameter bound to an array's elements. A target
