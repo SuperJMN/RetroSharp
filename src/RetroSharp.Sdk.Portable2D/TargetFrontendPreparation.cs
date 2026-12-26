@@ -325,10 +325,10 @@ internal static class TargetFrontendPreparation
             Diagnostics.ThrowIfAny(programView.CallsTo(Portable2DLibrary.PluginId)
                 .Where(call => call.Function.Container?.Name switch
                 {
-                    "Animation" or "Input" => false,
-                    "Sprite" => call.Function.Name is not ("Asset" or "Draw" or "DrawTransformed" or "Width"),
-                    "Video" => call.Function.Name is not ("Init" or "Present" or "WaitVBlank"),
-                    _ => true,
+                    "Scene" or "Camera" or "Tilemap" or "BackgroundAnimation" or "Screen" or "Palette"
+                        or "Font" or "Icon" or "Hud" or "Text" or "Audio" or "Music" or "Sfx" or "Save" => true,
+                    "Sprite" => call.Function.Name == "DrawWorld",
+                    _ => false,
                 })
                 .Select(call => Diagnostics.At(call.Span, DiagnosticCodes.SdkTargetUnsupported,
                     $"{targetIntrinsics.TargetName} does not yet support '{call.Function.QualifiedName}'. Select another target.")).ToArray());

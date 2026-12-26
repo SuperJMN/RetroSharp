@@ -206,20 +206,33 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
-    public void A_seventeenth_sprite_is_hidden_even_on_the_lines_that_would_fit()
+    public void A_seeded_actor_draws_when_its_box_touches_the_player()
     {
         TestPng.Write(PathOf("art.png"), 8, 8, Ink);
         var screen = new Screen(Build("""
             SpriteAsset Art = Sprite.Asset("art.png");
+            class Dot : IActor
+            {
+                i16 x;
+                pure bool IsActive() => x != 0;
+                pure i16 X() => x;
+                pure i16 Y() => 16;
+                void Draw(i16 x, i16 y) { Sprite.Draw(Art, x, y, 0); }
+            }
             void Main()
             {
-                for (u8 i in 0..16) { Sprite.Draw(Art, 0, 0, 0); }
-                u8 y = 4;
-                Sprite.Draw(Art, 40, y, 0);
+                Random random;
+                random.Seed(1);
+                ActorSlots<Dot, 2> dots;
+                dots.slots[1].x = random.NextByte();
+                if (Contact.BoxesOverlap(dots.slots[1].X(), 16, 8, 8, 136, 16, 8, 8))
+                {
+                    dots.Draw(0, 0);
+                }
                 Video.WaitVBlank();
             }
             """));
-        Assert.Equal(Picture(0, 0, false, false, 8, 8), screen.FirstPicture());
+        Assert.Equal(Picture(129, 16, false, false, 8, 8), screen.FirstPicture());
     }
 
     [Theory]
@@ -310,41 +323,6 @@ public sealed class SpriteTests : IDisposable
         machine.RunWholeFrameFast();
         Assert.Equal(before + 3, Read("ticks"));
         Assert.Equal(2, Read("right"));
-    }
-
-    [Fact]
-    public void A_crowded_strip_drops_the_whole_last_draw_and_recovers_on_the_next_frame()
-    {
-        TestPng.Write(PathOf("art.png"), 24, 24, Ink);
-        var screen = new Screen(Build("""
-            SpriteAsset Art = Sprite.Asset("art.png");
-            void Main()
-            {
-                Video.Init();
-                u8 y = 16;
-                while (true)
-                {
-                    u8 n = 0;
-                    while (n < 12)
-                    {
-                        Sprite.Draw(Art, 60, 100, 0);
-                        n++;
-                    }
-                    for (u8 i in 1..11) { Sprite.Draw(Art, 0, 16, 0); }
-                    Sprite.Draw(Art, 90, y, 0);
-                    Video.WaitVBlank();
-                    y = 40;
-                }
-            }
-            """));
-        var first = Picture(0, 16, false, false);
-        var repeated = Picture(60, 100, false, false);
-        Array.Copy(repeated, 100 * 256 * 3, first, 100 * 256 * 3, 24 * 256 * 3);
-        Assert.Equal(first, screen.FirstPicture());
-        var second = Picture(90, 40, false, false);
-        Array.Copy(first, second, 40 * 256 * 3);
-        Array.Copy(repeated, 100 * 256 * 3, second, 100 * 256 * 3, 24 * 256 * 3);
-        Assert.Equal(second, screen.Frame());
     }
 
     [Fact]

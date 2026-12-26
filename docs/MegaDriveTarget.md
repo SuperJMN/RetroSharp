@@ -36,15 +36,15 @@ reports the logical width. `Sprite.Draw` and `Sprite.DrawTransformed` use
 hardware flips around the logical box. A 24×24 frame uses one sprite.
 Larger frames split into rectangles up to 32×32. The 64 table entries
 are shared across mutually exclusive draws. The compiler reports a
-known excess over 16 sprites on a scanline. At run time, a draw that
-would exceed 16 sprites or 256 pixels of sprite tiles on any line is
-left out in full. Omit the optional effect argument on Mega Drive.
+known excess over 16 sprites on a scanline. The VDP drops excess sprites
+on each full line (Portable2D, "Sprites on a full line"). Omit the optional
+effect argument on Mega Drive.
 
 The first wait uploads all drawn sheets in slices of up to 1 KiB per
 vertical blank. The palette and complete sprite table appear together
 once the last slice fits. All frames stay in VRAM (1,535 tiles plus
 blank tile zero), so changing frame needs only a table update. The
-build report includes the pending sprite table and any scanline counters.
+build report includes the pending sprite table.
 
 ## Language data
 
