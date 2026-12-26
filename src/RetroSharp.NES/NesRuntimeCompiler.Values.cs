@@ -46,6 +46,7 @@ internal sealed partial class NesRuntimeCompiler
             : base(code, frame, cpu, cpu.userFunctionCallStack, cpu.builder.CreateLabel)
         {
             this.cpu = cpu;
+            cpu.ReserveArithmeticArea(code);
             var costs = new ValueCosts(code);
             homes = cpu.AllocateValues(code, costs, locations, indexed, tables, storage);
             held = HeldIndices(code);

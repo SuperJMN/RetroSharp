@@ -44,6 +44,35 @@ public sealed class CodegenResultTests
 
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
+    [Fact]
+    public void An_inlined_argument_survives_a_variable_shift_in_the_other_operand()
+    {
+        NesCodegenRun.Run("""
+            static class G { static i8 t; static i8 r; }
+            i8 Clamp(i8 a, i8 top)
+            {
+                if (a > top) { return top; }
+                if (a < -100) { return -100; }
+                return a;
+            }
+            void Main()
+            {
+                u8 n = 9;
+                i8 top = 79;
+                G.t = -2;
+                u8 pass = 0;
+                while (pass < 2)
+                {
+                    G.r = (i8)(Clamp(G.t, top) & (i8)(top + (i8)(G.t << n)));
+                    pass += 1;
+                }
+                i8 result = G.r;
+                u8 done = 1;
+                while (true) { }
+            }
+            """).AssertValues("result=78");
+    }
+
     [Theory]
     [InlineData("i8 x = -128; i8 r = x / -128;", "r=1")]
     [InlineData("i8 x = -128; i8 r = x % -128;", "r=0")]

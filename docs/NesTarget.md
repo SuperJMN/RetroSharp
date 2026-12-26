@@ -61,9 +61,10 @@ build time by a static upper bound over the linked program's call graph (return
 addresses, saved registers, bank veneers, linked runtime routines, and
 enabled NMI/IRQ handlers); a build whose bound exceeds 64 bytes fails naming
 the deepest call chain, and `--capacity-report` reports `locals`,
-`userStorage`, and `stack`. The first multiply, divide, remainder or shift
-that needs an arithmetic work area reserves six bytes of user zero page.
-Subsequent operations reuse them. See the [language specification](RetroSharp.Language.md)
+`userStorage`, and `stack`. Before emitting the first function whose
+multiplies, divides, remainders or shifts need scratch, the compiler reserves
+six bytes of user zero page. All such operations reuse them.
+See the [language specification](RetroSharp.Language.md)
 for the costs.
 
 The NES selector consumes the same typed operations as the Z80 family. It
