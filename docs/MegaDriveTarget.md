@@ -37,7 +37,8 @@ hardware flips around the logical box. A 24×24 frame uses one sprite.
 Larger frames split into rectangles up to 32×32. The 64 table entries
 are shared across mutually exclusive draws. The compiler reports a
 known excess over 16 sprites on a scanline. The VDP drops excess sprites
-on each full line (Portable2D, "Sprites on a full line"). Omit the optional effect argument on Mega Drive.
+on each full line (Portable2D, "Sprites on a full line"). Omit the optional
+effect argument on Mega Drive.
 
 The first wait uploads all drawn sheets in slices of up to 1 KiB per
 vertical blank. The palette and complete sprite table appear together
