@@ -6,10 +6,10 @@ using RetroSharp.GameBoy.Lowering;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D.Tiled;
 
-internal sealed record Portable2DGameBoyFrame(SdkFrameBoundaryPlan Boundary, bool Packed, bool Applies)
+internal sealed record Portable2DGameBoyFrame(SdkFrameBoundaryPlan Boundary, bool Packed, bool Applies, bool Scrolls)
 {
     internal bool CommitsPackedCamera => Packed && Applies;
-    internal bool CommitsUnpackedCamera => !Packed && Applies;
+    internal bool CommitsUnpackedCamera => !Packed && Applies && Scrolls;
 }
 
 public sealed partial class Portable2DGameBoyExtension
@@ -33,7 +33,7 @@ public sealed partial class Portable2DGameBoyExtension
                 ShowsPage = Background.TilemapSets.ShowsPage,
             },
             new SdkFrameBoundaryTarget { UsesPackedCameraRuntime = frame.StreamsPackedMap });
-        currentFrame = new Portable2DGameBoyFrame(boundary, frame.StreamsPackedMap, Operations.CameraProgram.HasApply);
+        currentFrame = new Portable2DGameBoyFrame(boundary, frame.StreamsPackedMap, Operations.CameraProgram.HasApply, Background.StaticSetup.Camera.Scrolls);
 
         if (boundary.PublishesCameraScroll)
         {

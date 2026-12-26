@@ -15,8 +15,8 @@ internal sealed partial class Portable2DGameBoyCamera
 {
     internal const string CommitLabel = "camera_commit";
 
-    // A program that applies the unpacked camera commits its queued edges in one routine, which the camera application
-    // calls after its walk and every frame wait calls right after its publication (#3677).
+    // A program that applies an unpacked camera that scrolls commits its queued edges in one routine, which the camera
+    // application calls after its walk and every frame wait calls right after its publication (#3677).
     internal bool CommitsUnpackedCamera { get; }
 
     // camera_commit: streams the edges the camera's walk queued, each while the rest of the vertical blank holds it,
@@ -129,36 +129,43 @@ internal sealed partial class Portable2DGameBoyCamera
             return;
         }
 
-        // Rows are only ever queued by camera movement with a non-zero Y (the up/down move steps
-        // are unreachable otherwise), so only emit the large row streamer when the program can
-        // actually scroll vertically. The column streamer is small and always emitted.
-        var emitRowCommit = ProgramQueuesRowStreaming();
+        // The camera queues columns only where it moves horizontally and rows only where it moves vertically, so each
+        // streamer is emitted only for its axis.
+        var streamsColumns = Streaming.StreamsColumns;
+        var streamsRows = ProgramQueuesRowStreaming();
         builder.LoadA(Stream.PendingStreamKind);
         builder.CompareImmediate(PendingStreamNone);
         builder.JumpAbsolute(0xCA, doneLabel);      // JP Z,doneLabel: nothing queued
-        if (emitRowCommit)
+        if (streamsColumns && streamsRows)
         {
             builder.CompareImmediate(PendingStreamRow);
             builder.JumpAbsolute(0xCA, rowLabel);   // JP Z,rowLabel
         }
 
-        // Column crossing: the queued background and visible-world column(s).
-        emitColumns(
-            new PendingEdgeQueue(
-                Stream.PendingStreamKind,
-                Ext.PendingStreamCount,
-                Stream.PendingStreamTarget,
-                Stream.PendingStreamSource,
-                Ext.PendingStreamSourceHigh,
-                Ext.PendingStreamSecondTarget,
-                Ext.PendingStreamSecondSource,
-                Ext.PendingStreamSecondSourceHigh),
-            doneLabel);
-
-        if (emitRowCommit)
+        if (streamsColumns)
         {
-            builder.JumpAbsolute(doneLabel);
-            builder.Label(rowLabel);
+            // Column crossing: the queued background and visible-world column(s).
+            emitColumns(
+                new PendingEdgeQueue(
+                    Stream.PendingStreamKind,
+                    Ext.PendingStreamCount,
+                    Stream.PendingStreamTarget,
+                    Stream.PendingStreamSource,
+                    Ext.PendingStreamSourceHigh,
+                    Ext.PendingStreamSecondTarget,
+                    Ext.PendingStreamSecondSource,
+                    Ext.PendingStreamSecondSourceHigh),
+                doneLabel);
+        }
+
+        if (streamsRows)
+        {
+            if (streamsColumns)
+            {
+                builder.JumpAbsolute(doneLabel);
+                builder.Label(rowLabel);
+            }
+
             emitRows(
                 new PendingEdgeQueue(
                     Stream.PendingStreamKind,
