@@ -214,33 +214,33 @@ class Camera
     }
 }
 
-// A scan with no kinds proves all the authored cells it covered empty.
-// Reuse this rectangle while the map is unchanged.
-class ClearArea
+// A walk still checks individual tiles on candidate rows. Collect can only
+// remove kinds. Writes and scene changes invalidate the candidate rows.
+class KindStrip
 {
-    // Left edge in world pixels.
-    i16 clearLeft;
-    // Top edge in world pixels.
-    i16 clearTop;
-    // Exclusive right edge, or zero when no area is known.
-    i16 clearRight;
-    // Exclusive bottom edge.
-    i16 clearBottom;
+    // Left edge of the first authored column.
+    i16 first;
+    // Left edge of the last authored column.
+    i16 last;
+    // Top of the first eight-pixel row.
+    i16 y;
+    // Number of rows, or zero for an invalid strip.
+    u8 height;
+    // Candidate rows in the high byte, starting at column zero.
+    i16 result;
 
-    // Whether a positive box fits entirely inside this empty area.
-    inline bool Covers(i16 left, i16 top, i16 width, i16 height) =>
-        left >= clearLeft && top >= clearTop && left <= clearRight - width && top <= clearBottom - height;
+    // A narrower walk can only lose hits. Next checks the actual tiles.
+    inline bool Matches(i16 left, i16 right, i16 top, u8 rows) =>
+        height == rows && first <= left && last >= right && y == top;
 
-    // Round out to authored cells, whose subtiles all share a kind.
-    void Remember(i16 left, i16 top, i16 width, i16 height)
+    // Keep the candidate rows until the next write or scene change.
+    inline void Save(i16 left, i16 right, i16 top, u8 rows, i16 answer)
     {
-        if (left < 0 || top < 0 || left >= __rs_scene_Width() || top >= __rs_scene_Height()) { return; }
-        i16 dx = 1 << __rs_scene_ShiftX();
-        i16 dy = 1 << __rs_scene_ShiftY();
-        clearLeft = left & -dx;
-        clearTop = top & -dy;
-        clearRight = (left + width + dx - 1) & -dx;
-        clearBottom = (top + height + dy - 1) & -dy;
+        first = left;
+        last = right;
+        y = top;
+        height = rows;
+        result = answer;
     }
 }
 
@@ -250,15 +250,13 @@ class ChangedBox
 {
     // First pixel row that can contain a change.
     static i16 low;
-    // Last rectangle of changed and original cells proved to hold no kinds.
-    static ClearArea kinds;
+    // Two alternating walks, for example movement and interaction.
+    static KindStrip firstStrip;
+    // The other walk's most recent strip.
+    static KindStrip secondStrip;
+    // Which strip the next scan replaces.
+    static bool saveSecond;
 
-    // A replacement or restore can introduce a kind in an empty area.
-    // Collect only takes nonzero kinds, so it cannot change that area.
-    static inline void Invalidate()
-    {
-        kinds.clearRight = 0;
-    }
     // A tile-kind scan covers at most eight eight-pixel rows. Translate
     // the conservative interval [low - 63, high) to start at zero.
     static i16 bias;
@@ -270,6 +268,13 @@ class ChangedBox
     static i16 westEdge;
     // Exclusive right bound, unrestricted across multiple rows.
     static i16 eastEdge;
+
+    // Replacing an entry keeps its coordinates but can change the kind.
+    static inline void Invalidate()
+    {
+        firstStrip.height = 0;
+        secondStrip.height = 0;
+    }
 
     // Only successful writes and restoration after a scene commit can add entries.
     // An empty list skips the bounds altogether, including after a change of scene.
@@ -331,6 +336,28 @@ class ChangedBox
         return 255;
     }
 
+    // A world box that overlaps the change at start.
+    static bool Overlap(i16 x, i16 y, i16 width, i16 height, u8 flags, u8 start)
+    {
+        if (width <= 0 || height <= 0) { return false; }
+        // Find proved overlap. A changed hit decides any box. A miss
+        // decides it too when that cell covers the entire box.
+        if (ChangedBox.Matches(start, flags)) { return true; }
+        if (ChangedBox.Fits(x, width, 1 << __rs_scene_ShiftX()))
+        {
+            if (ChangedBox.Fits(y, height, 1 << __rs_scene_ShiftY())) { return false; }
+            // In the last changed row the rest of this column can only
+            // reach unmodified cells. One point covers the next cell.
+            if (y >= ChangedBox.high - (1 << __rs_scene_ShiftY()) &&
+                y + height - ChangedBox.high <= (1 << __rs_scene_ShiftY()))
+            {
+                if (ChangedBox.high >= __rs_scene_Height()) { return false; }
+                return portable2d_world_run(x, ChangedBox.high, 0, flags) != 0;
+            }
+        }
+        return ChangedBox.Read(x, y, width, height, flags, true, false, start) >= 0;
+    }
+
     // A nonempty span lies in one authored cell when its last pixel
     // stays in the space remaining in the cell containing the first.
     static inline bool Fits(i16 at, i16 length, i16 span) =>
@@ -388,78 +415,106 @@ class ChangedBox
     // A conservative first column of zero keeps individual kind reads in TileTouch.Next.
     static i16 Rows(i16 left, i16 top, u8 columns, u8 rows)
     {
-        i16 width = (i16)columns << 3;
-        i16 height = (i16)rows << 3;
-        if (kinds.clearRight != 0 && rows <= 8 && kinds.Covers(left, top, width, height)) { return 0; }
-        u8 start = ChangedBox.Find(left, top, width, height);
-        if (start == 255) { return portable2d_world_tile_kind_scan(left, top, columns, rows); }
-        i16 answer = ChangedBox.Scan(left, top, columns, rows, start);
-        // Remember empty rectangles only for a multi-entry overlay.
-        // A single replacement already has exact bounds.
-        if (rows <= 8 && answer == 0 && portable2d_change_count() > 1)
+        if (rows > 8) { rows = 8; }
+        // A kind spans all subcolumns of an authored cell. Only the key
+        // rounds the edges. The map returns a column relative to the walk.
+        i16 mask = -(1 << __rs_scene_ShiftX());
+        i16 first = left & mask;
+        i16 last = (left + ((i16)columns << 3) - 1) & mask;
+        // The last row within one authored cell needs only a point lookup.
+        if (rows == 1 && first == last)
         {
-            kinds.Remember(left, top, width, height);
+            if (Scene.TileKindAt(left, top) != 0) { return 256; }
+            return 0;
         }
+        if (firstStrip.Matches(first, last, top, rows)) { return firstStrip.result; }
+        if (secondStrip.Matches(first, last, top, rows)) { return secondStrip.result; }
+        u8 start = ChangedBox.Find(left, top, (i16)columns << 3, (i16)rows << 3);
+        i16 answer = 0;
+        if (start == 255)
+        {
+            // Keep the map's first column relative to the original walk.
+            i16 original = portable2d_world_tile_kind_scan(left, top, columns, rows);
+            if ((original & -256) != 0) { return original; }
+        }
+        else { answer = ChangedBox.Scan(left, top, columns, rows, start); }
+        if (saveSecond) { secondStrip.Save(first, last, top, rows, answer); }
+        else { firstStrip.Save(first, last, top, rows, answer); }
+        saveSecond = !saveSecond;
         return answer;
     }
 
     // Rows with a kind in the next strip of up to eight rows, starting at an overlapping edit.
-    static i16 Scan(i16 left, i16 top, u8 columns, u8 rows, u8 start)
+    // The map answers for the parts without changes, each changed cell for its own rows.
+    static i16 Scan(i16 left, i16 top, u8 columns, u8 rows, u8 cursor)
     {
-        // Clip before converting authored columns to bytes. A walk can start left of the scene
-        // or end past its last column, and only the columns inside the scene fit in a byte.
         i16 limit = __rs_scene_Width();
         if (left >= limit) { return 0; }
         i16 end = left + ((i16)columns << 3);
         if (end > limit) { end = limit; }
         if (left < 0) { left = 0; }
         if (left >= end) { return 0; }
-        i16 answer = 0;
-        i16 bit = 256;
-        i16 last = top + 56;
-        if (rows < 8) { last = top + ((i16)rows << 3) - 8; }
-        if (last >= __rs_scene_Height()) { last = __rs_scene_Height() - 1; }
-        while (top <= last)
+        columns = (u8)((end - left) >> 3);
+        u8 count = portable2d_change_count();
+        i16 bottom = top + ((i16)rows << 3);
+        i16 y = top;
+        u8 answer = 0;
+        while (cursor < count)
         {
-            // Search the remaining rows together. Piece returns the first
-            // matching row of each strip, or a miss for the whole strip.
-            i16 hit = -1;
+            i16 cell = portable2d_change_cell(cursor);
+            u8 row = (u8)(cell >> 8);
+            i16 first = (i16)row << __rs_scene_ShiftY();
+            if (first >= bottom) { break; }
+            i16 next = first + (1 << __rs_scene_ShiftY());
+            if (next > bottom) { next = bottom; }
+            if (first < y) { first = y; }
             i16 x = left;
-            while (top >= 0 && x < end)
-            {
-                i16 right = x + 255;
-                if (right >= end) { right = end - 1; }
-                i16 found = ChangedBox.Piece(x, right, top, last, 248, start);
-                if (found >= 0 && (hit < 0 || found < hit))
-                {
-                    hit = found;
-                    if (hit == top) { break; }
-                }
-                x = right + 1;
-            }
-            if (top >= 0)
-            {
-                if (hit < 0) { return answer; }
-                while (top < hit)
-                {
-                    top += 8;
-                    bit = bit << 1;
-                    rows -= 1;
-                }
-                answer = answer | bit;
-            }
-            // Kind is shared by all subrows of the authored cell.
+            u8 found = 0;
             while (true)
             {
-                top += 8;
-                rows -= 1;
-                if (rows == 0 || bit < 0) { return answer; }
-                bit = bit << 1;
-                if ((top & ((1 << __rs_scene_ShiftY()) - 1)) == 0) { break; }
-                if ((answer & (bit >> 1)) != 0) { answer = answer | bit; }
+                i16 cx = (i16)(u8)cell << __rs_scene_ShiftX();
+                i16 past = cx + (1 << __rs_scene_ShiftX());
+                if (next > first && past > left && cx < end)
+                {
+                    if (x == left && first > y)
+                    {
+                        answer = answer | ChangedBox.MapRows(left, y, columns, first - y, y - top);
+                    }
+                    if (x == left) { y = next; }
+                    if (cx > x) { found = found | ChangedBox.MapRows(x, first, (u8)((cx - x) >> 3), next - first, first - top); }
+                    if (ChangedBox.Matches(cursor, 248)) { found = found | ChangedBox.Bits(next - first, first - top); }
+                    x = past;
+                }
+                cursor += 1;
+                if (cursor >= count) { break; }
+                cell = portable2d_change_cell(cursor);
+                if ((u8)(cell >> 8) != row) { break; }
             }
+            if (x != left && x < end) { found = found | ChangedBox.MapRows(x, first, (u8)((end - x) >> 3), next - first, first - top); }
+            answer = answer | found;
         }
-        return answer;
+        if (y < bottom) { answer = answer | ChangedBox.MapRows(left, y, columns, bottom - y, y - top); }
+        return (i16)answer << 8;
+    }
+
+    // Scan a rectangle of original tiles and align its row bits to the strip.
+    static u8 MapRows(i16 x, i16 y, u8 columns, i16 height, i16 offset)
+    {
+        u8 found = (u8)(portable2d_world_tile_kind_scan(x, y, columns, (u8)(height >> 3)) >> 8);
+        u8 at = (u8)offset;
+        while (at != 0) { found = found << 1; at -= 8; }
+        return found;
+    }
+
+    // Mark all eight-pixel rows of a replacement within the strip.
+    static u8 Bits(i16 height, i16 offset)
+    {
+        u8 bits = 0;
+        u8 h = (u8)height;
+        while (h != 0) { bits = (bits << 1) | 1; h -= 8; }
+        u8 at = (u8)offset;
+        while (at != 0) { bits = bits << 1; at -= 8; }
+        return bits;
     }
 
     // Clip to the active scene and combine the hits on either side of a repeated edge.

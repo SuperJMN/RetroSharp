@@ -90,7 +90,8 @@ public sealed class WorldTileChanges
             $"tile-changes counts the tiles {Call} names, of at most {MaxTiles}. {Call} keeps at most " +
             $"{Capacity} changes, {StateBytes} bytes of RAM " +
             $"with their count, from ${start:X4} among {blockBytes} bytes {blockHolds}, {beside}. " +
-            "With box queries the SDK keeps four pixel bounds in eight bytes of static storage. Box queries skip empty or distant lists, " +
+            "Box queries use up to 12 bytes for bounds and 19 for two tile-walk strips in static storage. " +
+            "They skip empty or distant lists, " +
             "then search by row and read the map between changed cells. " +
             $"A program that never calls {Call} has none of it.",
             $"Name fewer different tiles in the {Call} calls: the program keeps the flags of each tile it names, " +

@@ -73,7 +73,7 @@ internal static class Portable2DManagedGameAnalyzer
         var walk = new Portable2DCallWalk(sdk.Frames, loaded, triggers, spawns);
         var reached = walk.Reached(main);
         var changes = reached.Any(function => function.IntrinsicId == Portable2DPlugin.WorldSetTileOperationId)
-            && sdk.Find("ChangedBox.Piece").Any(reached.Contains);
+            && reached.Any(function => function.IntrinsicId == Portable2DPlugin.ChangeFlagsOperationId);
         if (changes)
         {
             analysis.AddSource("uses_changes", "pure bool __rs_scene_UsesChanges() { return true; }");
