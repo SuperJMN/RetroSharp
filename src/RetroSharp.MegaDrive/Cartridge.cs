@@ -19,6 +19,7 @@ internal sealed class Cartridge(int origin) : IFunctionCopies
     private readonly CodeOwnerTracker tracker = new();
     private int serial;
 
+    public static string BodyLabel(string name) => "$" + Sdk.SdkSubroutineBody.Label(name);
     public string NewLabel(string prefix) => "$" + prefix + "." + serial++;
     public void Label(string name) => labels.Add(name, bytes.Count);
     public void Begin(string owner) => runs.Add((tracker.Begin(owner), bytes.Count));
@@ -48,7 +49,7 @@ internal sealed class Cartridge(int origin) : IFunctionCopies
     {
         Label("$reset");
         Instruction(0x46FC, 0x2700); // MOVE #$2700,SR
-        Instruction(0x1039, 0x00A1); Word(0); // MOVE.B $A10000,D0
+        Instruction(0x1039, 0x00A1); Word(1); // MOVE.B $A10001,D0
         Instruction(0x0200, 15); // hardware revision
         Word(0x670A); // BEQ past TMSS
         Word(0x23FC); Instruction(0x5345, 0x4741); Instruction(0x00A1, 0x4000); // 'SEGA' -> $A14000
@@ -64,9 +65,9 @@ internal sealed class Cartridge(int origin) : IFunctionCopies
         Word(0x60FE); // BRA.S *
 
         var codeEnd = bytes.Count;
-        foreach (var table in tables.Where(table => links.Any(link => link.Label == table.Label)))
+        foreach (var table in tables.Where(table => links.Any(link => link.Label == "$" + table.Label)))
         {
-            Label(table.Label);
+            Label("$" + table.Label);
             bytes.AddRange(table.Data);
         }
 

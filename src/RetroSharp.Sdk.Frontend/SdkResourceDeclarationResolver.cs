@@ -6,6 +6,9 @@ using RetroSharp.Sdk.CompilerModel;
 
 public static class SdkResourceDeclarationResolver
 {
+    public static IReadOnlyList<int>? RuntimeOperands(FunctionSyntax function, SdkResourceDeclarationRegistry registry) =>
+        TryResolve(function, out var resource, registry) ? resource.Declaration.RuntimeOperands : null;
+
     public static bool TryResolve(
         FunctionSyntax function,
         out SdkResourceDeclarationDescriptor descriptor,

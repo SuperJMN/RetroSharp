@@ -123,6 +123,7 @@ internal sealed partial class FunctionLowering
             }
             if (LocalStorageTypes.IsByteBackedLocalType(fieldType, declarations.Enums))
             {
+                requireScalar?.Invoke(declaration.Span, fieldType);
                 locations.Add(name, new ScalarLocation(null, fieldType, arrayLayout) { Independent = independent, DeclarationRoot = declaration.Name });
                 return;
             }

@@ -12,8 +12,7 @@ internal sealed partial class NesRuntimeCompiler
     private int unitNumber;
 
     IReadOnlyList<int>? ICallEffects.ResourceOperands(FunctionSyntax function) =>
-        SdkResourceDeclarationResolver.TryResolve(function, out var resource, program.ResourceDeclarations)
-            ? resource.Declaration.RuntimeOperands : null;
+        SdkResourceDeclarationResolver.RuntimeOperands(function, program.ResourceDeclarations);
 
     Instruction.CallSummary ICallEffects.SharedEffects(SharedBody body) => builder.MayBankCalls
         ? Instruction.CallSummary.Unknown : Instruction.CallSummary.Reader(AllRegisters);

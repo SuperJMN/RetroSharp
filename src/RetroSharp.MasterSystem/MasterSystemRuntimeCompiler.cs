@@ -206,8 +206,7 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
     public Z80FamilyLanguageCompiler Core { get; }
 
     public IReadOnlyList<int>? ResourceOperands(FunctionSyntax function) =>
-        SdkResourceDeclarationResolver.TryResolve(function, out var resource, resourceDeclarations)
-            ? resource.Declaration.RuntimeOperands : null;
+        SdkResourceDeclarationResolver.RuntimeOperands(function, resourceDeclarations);
 
     public bool TryEmitCall(FunctionCall call)
     {

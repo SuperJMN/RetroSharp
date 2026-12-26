@@ -22,7 +22,8 @@ internal interface ICallEffects
 }
 
 // Lower one bound function in evaluation order before assigning any target storage.
-internal sealed partial class FunctionLowering(IFunctionProgram program, LocalStorageAccess storage, ICallEffects calls)
+internal sealed partial class FunctionLowering(IFunctionProgram program, LocalStorageAccess storage, ICallEffects calls,
+    Action<SourceSpan, string>? requireScalar = null)
 {
     private ProgramFunctions functions => program.Functions;
     private ILocalLayout declarations => storage.Layout;
@@ -429,6 +430,7 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
 
     private ScalarValue Value(ExpressionSyntax expression, string type)
     {
+        requireScalar?.Invoke(expression.Span, type);
         if (expression is not CastSyntax && Operands.TryConstant(expression, out var number))
         {
             return new ScalarValue(type, number);

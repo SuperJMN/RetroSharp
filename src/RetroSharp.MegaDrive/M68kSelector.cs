@@ -55,11 +55,8 @@ internal sealed class M68kSelector : FunctionSelector
 
     protected override void Before(Instruction instruction)
     {
-        if (instruction is Instruction.Primitive) return;
-        if (instruction is Instruction.Declare declaration &&
-            declaration.Locations.Values.Any(field => LocalStorageTypes.IsWordBackedType(field.Type)))
-            throw MegaDriveRomCompiler.Unsupported(declaration.Local.Span, declaration.Local.Type);
-        if (instruction.Result?.Word == true || instruction.Inputs.Any(value => value.Word))
+        if (instruction is not Instruction.Primitive &&
+            (instruction.Result?.Word == true || instruction.Inputs.Any(value => value.Word)))
             throw MegaDriveRomCompiler.Unsupported(span, "16-bit expression");
     }
 
@@ -110,7 +107,7 @@ internal sealed class M68kSelector : FunctionSelector
     }
 
     protected override void Jump(string label) => rom.Reference(0x4EF9, label);
-    protected override void Emit(Instruction.Invoke call) => rom.Reference(0x4EB9, SdkSubroutineBody.Label(call.Body.Name));
+    protected override void Emit(Instruction.Invoke call) => rom.Reference(0x4EB9, Cartridge.BodyLabel(call.Body.Name));
 
     private int Compare(ScalarValue left, Relation test, ScalarValue right)
     {
@@ -167,7 +164,7 @@ internal sealed class M68kSelector : FunctionSelector
     {
         Load(lookup.Index);
         rom.Instruction(0x0240, 255);
-        rom.Reference(0x41F9, lookup.Table); // LEA table.L,A0
+        rom.Reference(0x41F9, "$" + lookup.Table); // LEA table.L,A0
         rom.Instruction(0x1030, 0); // MOVE.B (A0,D0.W),D0
         Save(lookup.Value);
     }

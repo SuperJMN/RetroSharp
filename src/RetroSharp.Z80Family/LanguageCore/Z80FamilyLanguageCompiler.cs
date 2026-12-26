@@ -64,8 +64,8 @@ internal sealed partial class Z80FamilyLanguageCompiler : ICallEffects
         this.targetLowering = targetLowering;
         var spell = LanguageFrontend.FunctionSpelling(program.Functions.Values, program.Structs.Values, program.Declarations);
         userFunctionCallStack = new UserFunctionCallStack(builder, spell);
-        arithmeticRecorder = new RuntimeArithmeticRecorder(userFunctionCallStack, IsAuthored, spell);
-        storageRecorder = new CompilerStorageRecorder(userFunctionCallStack, IsAuthored, spell);
+        arithmeticRecorder = new RuntimeArithmeticRecorder(userFunctionCallStack, program.Functions.IsAuthored, spell);
+        storageRecorder = new CompilerStorageRecorder(userFunctionCallStack, program.Functions.IsAuthored, spell);
         localStorage = new ScopedLocalStorage(storageLayout.UserLocals, storageLayout.UserStorage, storageLayout.UserFastLocals);
         locals = new(program, targetName, localStorage, storageRecorder, EmitZeroToStorage, EmitZeroBytes, storagePlan is not null);
         if (storagePlan is not null)
@@ -81,9 +81,7 @@ internal sealed partial class Z80FamilyLanguageCompiler : ICallEffects
         locals.DeclareSharedSlots();
     }
 
-    private bool IsAuthored(string name) => !program.Functions.TryGetValue(name, out var function) || !function.IsCompilerGenerated;
-
     // A call no target lowering or function of the program takes.
     private Exception UnsupportedCall(FunctionCall call) =>
-        program.TargetIntrinsics.UnsupportedCall(call.Span, call.Name, userFunctionCallStack.InnermostAuthored(IsAuthored, "Main"));
+        program.TargetIntrinsics.UnsupportedCall(call.Span, call.Name, userFunctionCallStack.InnermostAuthored(program.Functions.IsAuthored, "Main"));
 }

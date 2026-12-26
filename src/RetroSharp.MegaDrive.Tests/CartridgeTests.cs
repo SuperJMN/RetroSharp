@@ -41,7 +41,20 @@ public sealed class CartridgeTests
         Assert.Equal(0, read("$fault"));
         Assert.Equal(34, read("packet[3]"));
         Assert.Equal(221, read("Checksum.sum"));
+        Assert.Equal(image.Symbols.Single(s => s.Name == "Checksum.sum").Address, Assert.Single(image.Storage).Address);
         Assert.Equal(221, read("result"));
+    }
+
+    [Fact]
+    public void Startup_unlocks_the_video_ports_on_a_console_with_TMSS()
+    {
+        var session = new MegaDriveDebugSession();
+        session.LoadRomBytes(Build("void Main() { }").Rom);
+        Assert.NotEqual(0, session.ReadMemory(0xA10001, 1).Bytes[0] & 15);
+
+        session.RunFrame();
+
+        Assert.Equal("SEGA"u8.ToArray(), session.CurrentMachine!.Core.Bus.TmssRegister.ToArray());
     }
 
     [Fact]
@@ -83,14 +96,31 @@ public sealed class CartridgeTests
     }
 
     [Fact]
+    public void Indexed_fields_use_the_element_stride()
+    {
+        var read = Run(Build("""
+            struct Point { u8 x; u8 y; }
+            void Main()
+            {
+                Point path[3];
+                u8 index = 2;
+                path[index].y = 63;
+                u8 result = path[2].y;
+            }
+            """));
+
+        Assert.Equal(63, read("result"));
+    }
+
+    [Fact]
     public void A_caller_and_callee_keep_their_own_live_values_when_registers_run_out()
     {
         var image = Build("""
             u8 Mix(u8 x) => (x + 1) ^ ((x + 2) | ((x + 3) & ((x + 4) ^ ((x + 5) | ((x + 6) & (x + 7))))));
             void Main()
             {
-                u8 n = 21;
-                u8 result = n + Mix(n) + Mix(n) + Mix(n);
+                u8 user_fn_Mix = 21;
+                u8 result = user_fn_Mix + Mix(user_fn_Mix) + Mix(user_fn_Mix) + Mix(user_fn_Mix);
             }
             """);
         Assert.Single(image.Costs.Functions, f => f.Function == "Mix" && f.Copies == 1);

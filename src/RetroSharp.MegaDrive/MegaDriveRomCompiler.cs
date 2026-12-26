@@ -50,7 +50,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         (SharedBodyPlan, choices) = program.PlanSharedBodies(Index, 36, room, GeneratedRomTables.Keys);
         var spell = LanguageFrontend.FunctionSpelling(Functions.Values, Structs.Values, Declarations);
         calls = new(rom, spell);
-        var recorder = new CompilerStorageRecorder(calls, IsAuthored, spell);
+        var recorder = new CompilerStorageRecorder(calls, Functions.IsAuthored, spell);
         // No recursion. Each nested JSR takes four bytes, even if every
         // detached body is on the stack. Leave room for an exception frame.
         int start = Cartridge.Fault + 1;
@@ -60,8 +60,6 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
             (address, _) => Clear(address), bytes => { foreach (int address in bytes) Clear(address); });
         void Clear(int address) => rom.Instruction(0x4238, address); // CLR.B abs.W
     }
-
-    private bool IsAuthored(string name) => !Functions.TryGetValue(name, out var function) || !function.IsCompilerGenerated;
 
     private MegaDriveImage Build()
     {
@@ -75,7 +73,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         foreach (var body in SharedBodyPlan.Bodies)
         {
             rom.Begin(locals.StorageRecorder.Spell(body.Function.Name));
-            rom.Label(SdkSubroutineBody.Label(body.Name));
+            rom.Label(Cartridge.BodyLabel(body.Name));
             locals.EmitSharedBody(body, calls, () =>
             {
                 Emit(body.Expand(locals.StorageRecorder.Spell));
@@ -91,13 +89,19 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
             throw Unsupported(main.Span, program.Sidecars[0].Owner + " sidecar");
         var variable = LanguageFrontend.VariableSpelling(Functions.Values, Structs.Values, Declarations);
         return rom.Link(locals.Variables.Select(pair => new BuildReportSymbol(variable(pair.Key), null, 0xFF0000 | pair.Value)),
-            locals.StorageRecorder.Slots, SharedBodyCompilation.ReportSection(choices), GeneratedRomTables.Values);
+            [.. locals.StorageRecorder.Slots.Select(slot => slot with { Address = 0xFF0000 | slot.Address })],
+            SharedBodyCompilation.ReportSection(choices), GeneratedRomTables.Values);
     }
 
     private void Emit(BlockSyntax block)
     {
-        var code = new FunctionLowering(this, locals.Access, this).Lower(block);
+        var code = new FunctionLowering(this, locals.Access, this, RequireScalar).Lower(block);
         new M68kSelector(code, locals, this, calls, rom, block.Span).EmitRegion();
+    }
+
+    private static void RequireScalar(SourceSpan span, string type)
+    {
+        if (LocalStorageTypes.IsWordBackedType(type)) throw Unsupported(span, type);
     }
 
     internal static Exception Unsupported(SourceSpan span, string operation) =>
@@ -106,11 +110,10 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
 
     internal Exception UnsupportedCall(FunctionCall call) =>
         Functions.ContainsKey(call.Name) ? Unsupported(call.Span, TargetIntrinsics.SpellFunction(call.Name))
-        : TargetIntrinsics.UnsupportedCall(call.Span, call.Name, calls.InnermostAuthored(IsAuthored, "Main"));
+        : TargetIntrinsics.UnsupportedCall(call.Span, call.Name, calls.InnermostAuthored(Functions.IsAuthored, "Main"));
 
     IReadOnlyList<int>? ICallEffects.ResourceOperands(FunctionSyntax function) =>
-        SdkResourceDeclarationResolver.TryResolve(function, out var resource, program.ResourceDeclarations)
-            ? resource.Declaration.RuntimeOperands : null;
+        SdkResourceDeclarationResolver.RuntimeOperands(function, program.ResourceDeclarations);
     Instruction.CallSummary ICallEffects.PrimitiveEffects(TargetIntrinsicOperation? operation) => Instruction.CallSummary.Unknown;
     Instruction.CallSummary ICallEffects.SharedEffects(SharedBody body) => Instruction.CallSummary.Unknown;
     Instruction.CallSummary ICallEffects.TableEffects(string label) => Instruction.CallSummary.Reader(0);
