@@ -2104,7 +2104,11 @@ public sealed class GameBoyNarrowSceneTests
             GameBoyBankCrossing.AssertDataBankedApartFromProgram(build, "read-only:map_data");
         }
 
-        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name.Split('.')[^1], variable => variable.Address, StringComparer.Ordinal);
+        // A script exposes its fields under game. Keep nested fields qualified
+        // so two instances of the same type can coexist in the report.
+        var variables = build.Report.UserVariables.ToDictionary(
+            variable => variable.Name.StartsWith("game.", StringComparison.Ordinal) ? variable.Name[5..] : variable.Name,
+            variable => variable.Address, StringComparer.Ordinal);
         var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true, LyReadsZeroWhileLcdOff = true };
         cpu.SetIoRegister(0xFF40, 0x91);
         return (build, cpu, variables, SceneTiles(program));

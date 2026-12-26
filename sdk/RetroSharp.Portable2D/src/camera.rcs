@@ -229,9 +229,9 @@ class KindStrip
     // Candidate rows in the high byte, starting at column zero.
     i16 result;
 
-    // Whether the same authored columns cover the same rows.
+    // A narrower walk can only lose hits. Next checks the actual tiles.
     inline bool Matches(i16 left, i16 right, i16 top, u8 rows) =>
-        height == rows && first == left && last == right && y == top;
+        height == rows && first <= left && last >= right && y == top;
 
     // Keep the candidate rows until the next write or scene change.
     inline void Save(i16 left, i16 right, i16 top, u8 rows, i16 answer)
@@ -400,8 +400,8 @@ class ChangedBox
         if (start == 255)
         {
             // Keep the map's first column relative to the original walk.
-            answer = portable2d_world_tile_kind_scan(left, top, columns, rows);
-            if (answer != 0) { return answer; }
+            i16 original = portable2d_world_tile_kind_scan(left, top, columns, rows);
+            if ((original & -256) != 0) { return original; }
         }
         else { answer = ChangedBox.Scan(left, top, columns, rows, start); }
         if (saveSecond) { secondStrip.Save(first, last, top, rows, answer); }

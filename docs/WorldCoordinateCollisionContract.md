@@ -115,7 +115,7 @@ only reads the gaps from the original map. The highest hit across both
 pieces wins. The tile walk scans unchanged rectangles between edits and
 adds the rows of replacements that carry a kind. It remembers two strips of
 up to eight rows so alternating walks can reuse their candidate rows while
-their authored columns stay the same. A successful write or scene restoration
+they stay within the scanned columns. A successful write or scene restoration
 invalidates both strips. The walk checks each candidate tile in order, so a
 collected tile returns its current kind.
 
