@@ -67,6 +67,12 @@ internal static class SourceConstants
 
     private static bool TryParse(ConstantSyntax constant, out int value)
     {
+        if (constant.Value is int number)
+        {
+            value = number;
+            return true;
+        }
+
         var text = Convert.ToString(constant.Value, CultureInfo.InvariantCulture);
         return IntegerLiteral.TryParse(text switch { "true" => "1", "false" => "0", _ => text }, out value);
     }
