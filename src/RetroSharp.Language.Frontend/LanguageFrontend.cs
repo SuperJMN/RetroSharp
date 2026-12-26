@@ -94,50 +94,8 @@ public static class LanguageFrontend
     /// </summary>
     public static int FirstArgumentSlot(Syntax call, FunctionSyntax callee) => BoundCalls.FirstArgumentSlot(call, callee);
 
-    /// <summary>
-    /// Whether the expression is a value the language keeps at exactly 0 or 1, given the declared
-    /// type <paramref name="leafType"/> reports for a variable, field, element or call. A target
-    /// may then flip, combine or compare it as one bit.
-    /// </summary>
-    public static bool IsBoolValue(ExpressionSyntax expression, Func<ExpressionSyntax, string?> leafType) =>
-        BoolValues.IsBool(expression, leafType);
-
     /// <summary>Whether the operator compares its operands: <c>==</c>, <c>!=</c>, <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c> or <c>&gt;=</c>.</summary>
     public static bool IsComparisonOperator(string symbol) => BoolValues.IsComparison(symbol);
-
-    /// <summary>
-    /// Whether a word operation takes the operator's runtime sequence or bitwise form: <c>*</c>, <c>/</c>, <c>%</c>,
-    /// <c>&lt;&lt;</c>, <c>&gt;&gt;</c>, <c>&amp;</c>, <c>|</c> or <c>^</c>.
-    /// </summary>
-    public static bool IsWordArithmeticOrBitwiseOperator(string symbol) =>
-        OperandTypes.IsRuntimeArithmetic(symbol) || BoolValues.IsBitwise(symbol);
-
-    /// <summary>The relational operator that compares the same operands swapped: <c>a &lt; b</c> is <c>b &gt; a</c>.</summary>
-    public static string SwappedRelationalOperator(string symbol) => BoolValues.SwappedRelational(symbol);
-
-    /// <summary>
-    /// The branchless form of <c>!operand</c> as a value: compute <paramref name="value"/>, then flip
-    /// bit 0 when <paramref name="flipBit"/>. A comparison <paramref name="value"/> is the inverted
-    /// comparison and needs a branchless form of its own.
-    /// </summary>
-    public static bool TryPlanBoolNegation(
-        ExpressionSyntax operand,
-        Func<ExpressionSyntax, string?> leafType,
-        out ExpressionSyntax value,
-        out bool flipBit) =>
-        BoolValues.TryPlanNegation(operand, leafType, out value, out flipBit);
-
-    /// <summary>
-    /// <c>==</c> or <c>!=</c> between two bools as <c>left ^ right</c> (or <c>left</c> alone when
-    /// <paramref name="right"/> is null), flipped once more when <paramref name="flip"/>.
-    /// </summary>
-    public static bool TryPlanBoolEquality(
-        BinaryExpressionSyntax binary,
-        Func<ExpressionSyntax, string?> leafType,
-        out ExpressionSyntax left,
-        out ExpressionSyntax? right,
-        out bool flip) =>
-        BoolValues.TryPlanEquality(binary, leafType, out left, out right, out flip);
 
     /// <summary>
     /// Expands a statement helper using the language's argument binding, default, capture, and
