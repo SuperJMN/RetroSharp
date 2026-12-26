@@ -586,6 +586,8 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
         Emit(0xCB, 0x3F);
     }
 
+    internal void LoadRegisterFromA(int register) => EmitKeepingA((byte)(0x47 + 8 * register));
+
     public void LoadBFromA()
     {
         EmitKeepingA(0x47);
