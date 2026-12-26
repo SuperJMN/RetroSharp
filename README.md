@@ -78,7 +78,7 @@ reserved for the program, so its `runtimeRegions` collection is empty;
 NES adds the ROM-specific regions allocated by its build.
 
 The four 8-bit targets (`gb`, `nes`, `sms`, `gg`) accept `--symbols-out <path>` for a
-deterministic UTF-8 debugger symbol file. Each line has the MCP-compatible form `AAAA name`, or
+deterministic UTF-8 debugger symbol file. Each line has the debugger format `AAAA name`, or
 `BB:AAAA name` for code in a switchable bank, which must be mapped there, and
 names may contain spaces. The export includes the target's runtime-memory
 ranges and named addresses, compiled variables, any ROM-specific runtime
@@ -155,10 +155,17 @@ dotnet run --project src/RetroSharp.Cli/RetroSharp.Cli.csproj -- \
   benchmarks/runner/runner.retrosharp.json
 ```
 
-In the matching Game Boy or NES debug MCP, call `load_rom` with the generated
-ROM, `load_symbols` with its `.sym` file, then `resolve_symbol` or `read_symbol`
-with a canonical name such as `camera.XLow`, `camera.X`,
-`interrupts.FramePending`, `WorldPack.VisualSlot0`, or `player.x`.
+Use [retrodebug](docs/RuntimeDebugging.md) to play the ROM and inspect variables.
+Run `retrosharp guide debug` for installation and script examples.
+
+```sh
+retrodebug open /tmp/runner.nes --symbols /tmp/runner.nes.sym
+retrodebug run 60
+retrodebug find camera
+retrodebug press right --frames 30
+retrodebug screenshot runner.png
+retrodebug close
+```
 
 The actor acceptance slices live in `samples/actor-framework` and
 `samples/actor-contact-lifecycle`. The former fills an `ActorSlots` pool of the

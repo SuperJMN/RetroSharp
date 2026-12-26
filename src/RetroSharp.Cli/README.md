@@ -1,7 +1,7 @@
 # RetroSharp.Tool
 
 `retrosharp` compiles C#-like programs and a zero-cost 2D SDK into ROMs for the
-Game Boy, the NES, the Master System and the Game Gear. An SDK call the selected
+Game Boy, the NES, the Master System, the Game Gear and the Mega Drive. An SDK call the selected
 machine does not support fails with a clear diagnostic.
 
 ## Requirement
@@ -33,4 +33,5 @@ retrosharp templates create minimal --name MyGame --output MyGame
 retrosharp MyGame/game.retrosharp.json
 ```
 
-The ROMs are written to the project's `bin` folder.
+The ROMs are written to the project's `bin` folder. Use `retrodebug` to play
+a ROM and inspect its state. Run `retrosharp guide debug` for setup and scripts.

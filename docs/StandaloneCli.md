@@ -78,18 +78,9 @@ needed: `retrosharp guide` lists its topics (`start`, `language`, `sdk`,
 `docs/` and the art-free samples when the CLI is built and embedded in its
 assembly, so the .NET tool, the archive and the single-file executable all
 carry the same guide. After a successful build whose stderr is not a terminal,
-the CLI prints a line pointing to `retrosharp guide debug`.
-
-`retrosharp debug install [--agent claude|codex|cursor] [retrosharp.json]`
-registers the debugging MCP servers (`gameboy-debug`, `nes-debug`, `sms-debug`)
-of the game's targets in the agent that runs it, so a new session has them.
-Without arguments it detects the agent from its session variables or, failing
-that, from the `claude` and `codex` commands and a `.cursor` directory; it uses
-`claude mcp add --scope user`, `codex mcp add` or `.cursor/mcp.json`. The
-targets come from `game.retrosharp.json` (all of them without a project).
-Servers already registered are left alone and reported. It checks `dnx` (the
-.NET 10 SDK) before writing anything, and when the agent cannot write its
-configuration the error asks the user to approve running the command.
+the CLI prints a `retrodebug open` command for each ROM, including the target
+and any symbols written by the build. Run `retrosharp guide debug` for
+installation and scripts. The debugger runs separately from the compiler.
 
 The traditional `dotnet tool install RetroSharp.Tool` and `dotnet new install
 RetroSharp.Templates` integrations remain optional for developers who already

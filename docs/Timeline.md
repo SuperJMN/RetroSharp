@@ -15,9 +15,8 @@ RAM, so the game is connected as it is under `retrosharp-ai-mcp`.
 
 The tool steps frames itself, in process: the host's time is the ROM's frames, so a run gives the
 same lines every time and a test can assert on them. That is what to use it for, checking a
-scenario's frames and timing. To look into a live run (the screen, memory, breakpoints) use the
-debugging MCP servers (`docs/RuntimeDebugging.md`), whose own emulator runs apart from the
-host.
+scenario's frames and timing. To look into a live run (the screen, memory, breakpoints) use
+[`retrodebug`](RuntimeDebugging.md).
 
 ## Run it
 
@@ -58,7 +57,7 @@ Game Gear ($C000-$DFFF). Steps after the last frame do not run; a call made befo
 for the game may run past it.
 
 A step holds buttons for some frames (`up`, `down`, `left`, `right`, `a`, `b`, `start`, `select`),
-as the debugging servers' `run_input_timeline` steps do, or calls a host tool by the name the MCP
+as `retrodebug press` does, or calls a host tool by the name the MCP
 server gives it, as an MCP client or the runner's model would. `game_wait_event` is no step: the run
 prints what it would return in every frame (`rom_event`, `synthetic_event`). A `look` reads the
 screen as RetroArch with Gambatte gives it on the Game Boy, the whole CPU bus, and prints its caption,

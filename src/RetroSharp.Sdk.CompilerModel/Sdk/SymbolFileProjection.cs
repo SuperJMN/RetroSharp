@@ -8,7 +8,7 @@ public readonly record struct DebuggerSymbol(int? Bank, int Address);
 
 // Target-neutral resolution, serialization and reading of the debugger symbol files
 // emitted by `--symbols-out` and of post-link symbol tables. This is an
-// external-facing debugging artifact (consumed by the target debug MCPs), so
+// external-facing debugging artifact (read by retrodebug), so
 // its exact format — dedup-by-name, collision validation, ordering by bank
 // (none first), address then name, and the "{Address:X4} {Name}" line shape,
 // "{Bank:X2}:{Address:X4} {Name}" for a symbol in a bank — must stay
@@ -48,7 +48,7 @@ public static class SymbolFileProjection
         "\n";
 
     /// <summary>
-    /// The symbols of a symbol file by name, as the debug MCP servers load it: one <c>ADDR name</c> or
+    /// The symbols of a symbol file by name, as retrodebug loads it: one <c>ADDR name</c> or
     /// <c>BANK:ADDR name</c> line per symbol, both in hexadecimal, the name being the rest of the line.
     /// </summary>
     /// <exception cref="InvalidDataException">A line the servers would skip, or a name given twice.</exception>

@@ -51,6 +51,15 @@ generated program remains predictable and free of hidden cost.
   replaces, internal or public, is deleted, with no migration errors, and no
   shims or rules kept only so that older code still compiles.
 
+## Runtime debugging
+
+Use `retrodebug` to play and inspect ROMs on all five targets. Start with
+`retrodebug --help` and `retrodebug capabilities --system <id>`. Build the ROM
+and its symbols together with `--symbols-out`. Prefer reproducible
+`retrodebug script <file.rdbg> --json` runs for input, memory and screenshots.
+Use the CLI directly without configuring debugger servers or writing a custom
+harness for operations it provides. See `docs/RuntimeDebugging.md`.
+
 ## Working in this repository
 
 The live user request or issue defines the task. Current source and executable
