@@ -827,10 +827,10 @@ What changing tiles costs:
 
 The capacity report's `tile-changes` resource counts the tile names a
 program uses, up to 32. The list stores one count byte and up to 25 triples
-of authored column, row and tile number. The SDK box query
-keeps four pixel bounds in eight bytes of static storage when a program both
-changes tiles and queries boxes. It refreshes them on successful writes and
-restoration. Without `Scene.SetTile` the program needs no change list.
+of authored column, row and tile number. Box queries use up to 12 bytes
+of static storage for the bounds and their row test. Tile walks can reuse
+two strips of candidate rows in 19 more bytes. Successful writes and scene
+restoration refresh the bounds and invalidate both strips. Without `Scene.SetTile` the program needs no change list.
 The build report includes generated helper code and compiler storage.
 
 The changed-cell benchmark
@@ -838,12 +838,13 @@ measures a 16×16 box and a walk with a one-pixel border in the frozen
 Emberwick map. These costs subtract an otherwise identical step without
 the query. The change lies inside the box. Each pair shows the cost with
 one entry and the largest mean across all 25 positions in a full list,
-rounded to the nearest cycle.
+rounded to the nearest cycle. The walk repeats after 40 warm-up steps,
+so its strip is already cached.
 
 | Query | Game Boy T-cycles | NES CPU cycles | Master System and Game Gear T-states |
 | --- | ---: | ---: | ---: |
-| `Scene.AabbTiles` | 11,280 / 14,944 | 3,656 / 4,798 | 7,592 / 11,076 |
-| `Scene.TouchTiles` | 15,484 / 19,508 | 4,951 / 6,126 | 10,912 / 14,616 |
+| `Scene.AabbTiles` | 7,824 / 9,920 | 3,187 / 3,850 | 5,328 / 7,198 |
+| `Scene.TouchTiles` | 3,148 / 2,664 | 931 / 775 | 2,634 / 2,215 |
 
 #### Tile pieces
 

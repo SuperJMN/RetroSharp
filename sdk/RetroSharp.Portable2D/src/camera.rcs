@@ -218,15 +218,22 @@ class Camera
 // remove kinds. Writes and scene changes invalidate the candidate rows.
 class KindStrip
 {
+    // Left edge of the first authored column.
     i16 first;
+    // Left edge of the last authored column.
     i16 last;
+    // Top of the first eight-pixel row.
     i16 y;
+    // Number of rows, or zero for an invalid strip.
     u8 height;
+    // Candidate rows in the high byte, starting at column zero.
     i16 result;
 
+    // Whether the same authored columns cover the same rows.
     inline bool Matches(i16 left, i16 right, i16 top, u8 rows) =>
         height == rows && first == left && last == right && y == top;
 
+    // Keep the candidate rows until the next write or scene change.
     inline void Save(i16 left, i16 right, i16 top, u8 rows, i16 answer)
     {
         first = left;
@@ -245,7 +252,9 @@ class ChangedBox
     static i16 low;
     // Two alternating walks, for example movement and interaction.
     static KindStrip firstStrip;
+    // The other walk's most recent strip.
     static KindStrip secondStrip;
+    // Which strip the next scan replaces.
     static bool saveSecond;
 
     // A tile-kind scan covers at most eight eight-pixel rows. Translate
@@ -454,6 +463,7 @@ class ChangedBox
         return (i16)answer << 8;
     }
 
+    // Scan a rectangle of original tiles and align its row bits to the strip.
     static u8 Part(i16 x, i16 y, u8 columns, i16 height, i16 offset)
     {
         u8 found = (u8)(portable2d_world_tile_kind_scan(x, y, columns, (u8)(height >> 3)) >> 8);
@@ -462,6 +472,7 @@ class ChangedBox
         return found;
     }
 
+    // Mark all eight-pixel rows of a replacement within the strip.
     static u8 Bits(i16 height, i16 offset)
     {
         u8 bits = 0;
