@@ -25,6 +25,7 @@ public sealed class CodegenResultTests
         builder.Label("join");
         builder.TestA();
         builder.BranchRelative(0xD0, "failed");
+        builder.LoadAImmediate(0);
         builder.ClearCarry();
         builder.CompareImmediate(0);
         builder.RotateLeftA();
