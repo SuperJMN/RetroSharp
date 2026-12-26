@@ -21,7 +21,6 @@ internal sealed class Z80FamilyLayout
     private readonly bool[] relative;
     private readonly bool[] far;
     private readonly Dictionary<int, int> pads;
-    private HashSet<int>? omitted;
 
     public Z80FamilyLayout(Z80FamilyBuilder builder)
     {
@@ -70,8 +69,7 @@ internal sealed class Z80FamilyLayout
     /// <summary>The smallest an emission can be: a jump in its relative form.</summary>
     public int SmallestSize(int item) => jumpAt[item] >= 0 ? 2 : starts[item + 1] - starts[item];
 
-    public int Size(int item) => omitted?.Contains(item) == true ? 0
-        : jumpAt[item] is >= 0 and var jump ? (relative[jump] ? 2 : 3) : starts[item + 1] - starts[item];
+    public int Size(int item) => jumpAt[item] is >= 0 and var jump ? (relative[jump] ? 2 : 3) : starts[item + 1] - starts[item];
 
     /// <summary>Whether the emission is, as last placed, a jump through its bank's far transfer.</summary>
     public bool IsFar(int item) => jumpAt[item] is >= 0 and var jump && far[jump];
@@ -108,9 +106,9 @@ internal sealed class Z80FamilyLayout
     /// <summary>
     /// Places the emissions from <paramref name="from"/> up to <paramref name="to"/> from <paramref name="position"/>
     /// on, with <paramref name="gap"/> bytes of room before the emission <paramref name="gapAt"/>, and returns where
-    /// they end. Before removing unreachable jumps, every jump that <paramref name="direct"/> can reach in relative
-    /// range stays relative. Others take three bytes. In flat SMS/GG code without hardware access, removal preserves
-    /// every surviving jump's form because taking a JR instead of a JP would cost two more T-states.
+    /// they end. Every jump among them starts in its relative form and takes three bytes when its target is out of
+    /// reach or is not one <paramref name="direct"/> reaches without changing bank; inside the range distances only
+    /// grow with sizes, so a jump that grew stays out of reach and none is absolute where the relative form reaches.
     /// </summary>
     public int Place(int from, int to, int position, Func<int, bool> direct, int gapAt = -1, int gap = 0)
     {
@@ -148,16 +146,6 @@ internal sealed class Z80FamilyLayout
                     relative[jump] = false;
                     grew = true;
                 }
-            }
-
-            // Only after the original fits. Keep each jump's form: relaxing a JP to JR
-            // can cost two T-states. Past the last pad all internal distances only shrink.
-            if (!grew && omitted is null && placed[to] <= builder.FlatLimit && builder.UnreachableJumps.Count != 0
-                && builder.UnreachableJumps.Min() >= pads.Keys.DefaultIfEmpty().Max()
-                && targets.All(t => t.Item >= 0) && builder.RelativeFixups.All(f => builder.Labels.ContainsKey(f.Label)))
-            {
-                omitted = builder.UnreachableJumps;
-                continue;
             }
 
             if (!grew)
@@ -203,7 +191,6 @@ internal sealed class Z80FamilyLayout
         var image = new byte[placed[Count]];
         for (var item = 0; item < Count; item++)
         {
-            if (omitted?.Contains(item) == true) continue;
             if (jumpAt[item] is >= 0 and var jump && relative[jump])
             {
                 image[placed[item]] = Z80FamilyBuilder.RelativeJumpOpcode(builder.Bytes[starts[item]])!.Value;
@@ -224,7 +211,6 @@ internal sealed class Z80FamilyLayout
         for (var jump = 0; jump < targets.Length; jump++)
         {
             var (item, label, _, unit) = builder.Jumps[jump];
-            if (omitted?.Contains(item) == true) continue;
             if (relative[jump])
             {
                 builder.RelativeFixups.Add(new Z80FamilyRelativeFixup(placed[item] + 1, label, item, unit));

@@ -159,9 +159,6 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
 
     internal List<Z80FamilyJump> Jumps { get; } = [];
 
-    internal int FlatLimit { get; set; }
-    internal HashSet<int> UnreachableJumps { get; } = [];
-
     // The address the emission with the given index starts at, which the placement pads up to.
     internal List<(int Item, int Address)> Pads { get; } = [];
 
@@ -1093,9 +1090,8 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
     private static bool IsCall(byte opcode) => opcode is 0xCD or 0xC4 or 0xCC or 0xD4 or 0xDC or 0xE4 or 0xEC or 0xF4 or 0xFC;
 
     /// <summary>
-    /// Emits a JP or JP cc. Placement uses JR or JR cc wherever both CPUs support it and it reaches before dead jumps are
-    /// removed. Flat SMS/GG code without hardware access keeps those decisions after removal because a taken JR
-    /// costs two more T-states. With <paramref name="canUseFarJump"/>, a jump to another bank uses a far transfer.
+    /// Emits a JP or JP cc. Placement uses JR or JR cc wherever both CPUs support it and the target is in range.
+    /// With <paramref name="canUseFarJump"/>, a jump to another bank uses a far transfer.
     /// Calls and JP conditions unique to one CPU keep their original form.
     /// </summary>
     internal void EmitAbsoluteJump(byte opcode, string label, bool canUseFarJump)

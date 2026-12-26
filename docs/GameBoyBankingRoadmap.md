@@ -108,15 +108,12 @@ pointers in section 6 when extending that landed design.
   `GameBoyMbc1Banking`). The helper updates `ProgramCurrentBankAddress`, selects the
   next MBC1 bank, and jumps to `$4000`, so linear fall-through continues without source-level bank
   calls. The rest of the bank, after the stub and the veneers, never runs.
-- **Relative direct jumps (#1477):** before removing unreachable jumps, every direct `JP` and
+- **Relative direct jumps (#1477):** every direct `JP` and
   `JP cc` shared by both CPUs uses the shorter `JR` form wherever it reaches (-128 to +127 bytes
   in the same bank). Each jump starts relative and grows only when its target falls out of reach.
   Placement repeats until no jump grows. Calls, `JP (HL)`, continuation stubs and bank transfers
   keep their absolute forms. On the SM83, `JR` costs 12 or 8 cycles against 16 or 12 for `JP`.
   On the Z80, a taken `JR` costs 12 T-states against 10 for `JP`, and an untaken `JR` costs 7.
-  In a flat Master System or Game Gear program without hardware access, the linker can then
-  remove unreachable jumps (#186). It keeps every surviving jump's form, even when the shorter
-  layout brings a target into `JR` range, to avoid those two extra T-states.
 - **Main-flow jumps across banks:** a structural jump whose target lands in another switchable
   program bank is a `JP`/`JP cc` to a veneer in its own bank, after that bank's continuation stub
   (after the code, in the last bank of code): the transfer through the bank-0 `program_bank_jump`
