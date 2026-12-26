@@ -161,9 +161,9 @@ public sealed class EmberwickRegionsLatencyTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Emberwick_regions_pages_hero_within_two_displayed_frames_on_sms_and_gg(bool gameGear)
+    [InlineData(false, 2)]
+    [InlineData(true, 2)]
+    public void Emberwick_regions_pages_hero_within_the_displayed_frame_budget_on_sms_and_gg(bool gameGear, int frames)
     {
         var targetId = gameGear ? "gg" : "sms";
         var build = FrameBudgetBuilds.Project(ProjectFile, targetId);
@@ -182,7 +182,7 @@ public sealed class EmberwickRegionsLatencyTests
         var heroBufferStartAddr = smsSpritePatterns + (heroBufferRelativeTile * smsTileBytes);
         var heroBufferEndAddr = heroBufferStartAddr + (report.PagedBufferTiles * smsTileBytes);
 
-        var tracker = new LatencyTracker(targetId, maxAllowedDisplayedFrames: 2, SharedScript.Value, SharedSheet.Value);
+        var tracker = new LatencyTracker(targetId, frames, SharedScript.Value, SharedSheet.Value);
         var pagedWrites = 0;
         var unexpectedStaticWrites = new List<string>();
         HeroPose? updatedPose = null;

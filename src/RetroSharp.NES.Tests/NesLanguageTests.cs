@@ -30,6 +30,16 @@ public sealed class NesElementReceiverCallTests : ElementReceiverCallTests
 public sealed class NesFixedUnionTests : FixedUnionTests
 {
     internal override ITargetUnderTest Target => NesUnderTest.Instance;
+
+    [Fact]
+    public void The_build_accounts_for_index_storage_across_nested_switches()
+    {
+        var report = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(EvaluationAndInlineSource).Report;
+        var captures = report.CompilerStorage.Where(slot => slot.Construct == "captured value").ToArray();
+
+        Assert.All(captures, slot => Assert.Equal(1, slot.Bytes));
+        Assert.True(captures.Select(slot => slot.Address).Distinct().Count() >= 2);
+    }
 }
 
 public sealed class NesInPlaceOperandTests : InPlaceOperandTests

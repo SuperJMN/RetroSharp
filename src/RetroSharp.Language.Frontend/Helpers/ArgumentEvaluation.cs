@@ -47,7 +47,20 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
             .Select((parameter, slot) => (Parameter: parameter, Slot: slot))
             .Where(item => !supplied.Contains(item.Slot) && item.Parameter.DefaultValue.HasValue)
             .ToList();
-        if (omitted.Count == 0 || !omitted.Any(item => CallsStatementHelper(item.Parameter.DefaultValue.Value)))
+        if (omitted.Count == 0)
+        {
+            return;
+        }
+
+        // A default can mutate another parameter. Give each value in this
+        // invocation its own location before substituting names in defaults.
+        // The call consumes the final values, including those writes.
+        var mutable = omitted.Any(item =>
+        {
+            var access = Effects.AccessOf(item.Parameter.DefaultValue.Value);
+            return callee.Parameters.Take(item.Slot).Any(p => !p.IsRef && IsScalar(p.Type) && access.MayWrite(p.Name));
+        });
+        if (!mutable && !omitted.Any(item => CallsStatementHelper(item.Parameter.DefaultValue.Value)))
         {
             return;
         }
@@ -55,16 +68,25 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
         // Supply omitted defaults whose expressions invoke statement-bodied value helpers (and any earlier omitted
         // defaults so source-order spilling in Site.Order keeps them before later defaults' effects).
         var current = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
-        foreach (var (slot, _, value) in BoundArguments(callee, arguments))
+        foreach (var (slot, position, value) in BoundArguments(callee, arguments))
         {
-            current[callee.Parameters[slot].Name] = value is RefArgumentSyntax refArg ? refArg.Target : value;
+            var parameter = callee.Parameters[slot];
+            current[parameter.Name] = mutable && Hold(parameter)
+                ? site.HoldParameter(parameter, position)
+                : value is RefArgumentSyntax refArg ? refArg.Target : value;
         }
 
+        var next = arguments.Count;
         foreach (var (parameter, _) in omitted)
         {
             var value = ParameterSubstitution.Substitute(parameter.DefaultValue.Value, current, origins: null, Names);
-            current[parameter.Name] = site.Supply(parameter, value);
+            var suppliedValue = site.Supply(parameter, value);
+            current[parameter.Name] = mutable && Hold(parameter) ? site.HoldParameter(parameter, next) : suppliedValue;
+            ++next;
         }
+
+        bool Hold(ParameterSyntax parameter) => !parameter.IsRef && !parameter.IsCompileTime
+            && !parameter.ArrayLength.HasValue && IsScalar(parameter.Type);
     }
 
     private bool CallsStatementHelper(ExpressionSyntax expression) =>

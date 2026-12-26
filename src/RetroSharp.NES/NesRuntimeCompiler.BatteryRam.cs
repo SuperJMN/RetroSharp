@@ -203,7 +203,7 @@ internal sealed partial class NesRuntimeCompiler
             call,
             program.TargetIntrinsics,
             program.ResourceDeclarations,
-            declarations.StorageRuns,
+            locals.Declarations.StorageRuns,
             NesBatteryRam.Start,
             LongestBatteryRamCopy);
         foreach (var chunk in chunks)
@@ -218,7 +218,7 @@ internal sealed partial class NesRuntimeCompiler
     /// <summary>battery_ram_read(at): A = the byte at at.</summary>
     private void EmitBatteryRamRead(FunctionCall call)
     {
-        EmitWordExpressionToStorage(call.Parameters.Single(), NesRuntimeMemoryLayout.BatteryRam.PlaceLow, "u16");
+        LoadWordArgument(call.Parameters.Single(), NesRuntimeMemoryLayout.BatteryRam.PlaceLow);
         builder.CallSubroutine(BatteryRamReadLabel);
     }
 
@@ -226,12 +226,12 @@ internal sealed partial class NesRuntimeCompiler
     private void EmitBatteryRamWrite(FunctionCall call)
     {
         var args = call.Parameters.ToList();
-        EmitWordExpressionToStorage(args[0], NesRuntimeMemoryLayout.BatteryRam.PlaceLow, "u16");
+        LoadWordArgument(args[0], NesRuntimeMemoryLayout.BatteryRam.PlaceLow);
         builder.LoadAZeroPage(NesRuntimeMemoryLayout.BatteryRam.PlaceLow);
         PushTemporaryA();
         builder.LoadAZeroPage(NesRuntimeMemoryLayout.BatteryRam.PlaceHigh);
         PushTemporaryA();
-        EmitExpressionToA(args[1]);
+        LoadByteArgument(args[1]);
         builder.TransferAToX();
         PopTemporaryA();
         builder.StoreAZeroPage(NesRuntimeMemoryLayout.BatteryRam.PlaceHigh);

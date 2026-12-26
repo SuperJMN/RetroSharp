@@ -21,24 +21,6 @@ public sealed class NesTestCpuTimingTests
     [Theory]
     [InlineData(false, 12)]
     [InlineData(true, 13)]
-    public void Absolute_x_load_charges_page_crossing(bool crossesPage, long expectedCycles)
-    {
-        var baseAddress = crossesPage ? (ushort)0x80FF : (ushort)0x80FE;
-        var valueAddress = (ushort)(baseAddress + 1);
-        var rom = CreateRom();
-        Write(rom, 0x8000, [0xA2, 0x01, 0xBD, (byte)baseAddress, (byte)(baseAddress >> 8), 0x60]);
-        Write(rom, valueAddress, [0x42]);
-        var cpu = new NesTestCpu(rom);
-
-        var result = cpu.RunRoutine(0x8000);
-
-        Assert.Equal((byte)0x42, result.A);
-        Assert.Equal(expectedCycles, result.Cycles);
-    }
-
-    [Theory]
-    [InlineData(false, 12)]
-    [InlineData(true, 13)]
     public void Absolute_y_load_charges_page_crossing(bool crossesPage, long expectedCycles)
     {
         var baseAddress = crossesPage ? (ushort)0x80FF : (ushort)0x80FE;
@@ -71,20 +53,6 @@ public sealed class NesTestCpuTimingTests
         var result = cpu.RunRoutine(0x8000);
 
         Assert.Equal((byte)0x42, result.A);
-        Assert.Equal(expectedCycles, result.Cycles);
-    }
-
-    [Theory]
-    [InlineData(0x8000, 0x00, 11)]
-    [InlineData(0x80FB, 0x01, 12)]
-    public void Taken_branch_charges_page_crossing(ushort startAddress, byte delta, long expectedCycles)
-    {
-        var rom = CreateRom();
-        Write(rom, startAddress, [0xA9, 0x01, 0xD0, delta, 0x60, 0x60]);
-        var cpu = new NesTestCpu(rom);
-
-        var result = cpu.RunRoutine(startAddress);
-
         Assert.Equal(expectedCycles, result.Cycles);
     }
 

@@ -4,6 +4,9 @@ using RetroSharp.Core;
 using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
 
+/// <summary>A bound leaf in a machine runtime, with its byte locations and bounded temporary storage.</summary>
+public sealed record RuntimeRoutine(BlockSyntax Body, IReadOnlyDictionary<string, ushort> Bytes, RuntimeRamRange Scratch);
+
 /// <summary>
 /// The one scope rule of every backend: the name each local takes in the scope that declares it, the
 /// locals that cannot be assigned, and the type a name holds there. An inlined body prefixes every
@@ -28,15 +31,15 @@ public sealed class LocalScopes(
     // lowering of classes named apart from the variable it hides (#2995) from the start.
     private readonly Dictionary<string, string> authoredNames = new(LanguageFrontend.AuthoredLocals(declarations), StringComparer.Ordinal);
     private int nextScopeId;
+    private int nextOwner;
+
+    internal int NewOwner() => ++nextOwner;
 
     /// <summary>Whether a block or an inlined body is open.</summary>
     public bool IsInsideScope => scopes.Count > 0;
 
     /// <summary>Whether declarations made now live for the whole program (outside every scope and detached body).</summary>
     public bool IsProgramLifetime => storage.IsProgramLifetime;
-
-    /// <summary>The underlying user RAM allocator shared by this scope tracker and <see cref="Statements{TWord, TLoop, TFlow}"/>.</summary>
-    internal ScopedLocalStorage Storage => storage;
 
     public void PushInlineScope()
     {

@@ -45,8 +45,6 @@ internal sealed class Portable2DGameBoyRam
 
     internal TileChangesBlock? TileChanges { get; private set; }
 
-    internal TileChangeBoundsBlock? TileChangeBounds { get; private set; }
-
     internal WorldBoxBlock? WorldBox { get; private set; }
 
     internal TileFlagsScratchBlock? TileFlagsScratch { get; private set; }
@@ -148,10 +146,6 @@ internal sealed class Portable2DGameBoyRam
         }
 
         TileChanges = ram.Reserve(fields => new TileChangesBlock(fields));
-        if (setsTiles)
-        {
-            TileChangeBounds = ram.Reserve(fields => new TileChangeBoundsBlock(fields), Z80FamilyRamClass.HighRam);
-        }
     }
 
     internal void ReserveWorldBox(IZ80FamilyRamAllocator ram) =>
@@ -643,14 +637,7 @@ internal sealed class Portable2DGameBoyRam
         internal RamField Tile { get; } = ram.Field(1);
         internal RamField Column { get; } = ram.Field(1);
         internal RamField Row { get; } = ram.Field(1);
-        internal RamField BoxLeft { get; } = ram.Field(1);
-        internal RamField BoxRight { get; } = ram.Field(1);
-        internal RamField BoxTop { get; } = ram.Field(1);
-        internal RamField BoxBottom { get; } = ram.Field(1);
-        internal RamField WidthLess1 { get; } = ram.Field(1);
-        internal RamField HeightLess1 { get; } = ram.Field(1);
         internal RamField Mask { get; } = ram.Field(1);
-        internal RamField Mode { get; } = ram.Field(1);
         internal RamField TilesLow { get; } = ram.Field(1);
         internal RamField TilesHigh { get; } = ram.Field(1);
         internal RamField SubColumn { get; } = ram.Field(1);
@@ -658,23 +645,6 @@ internal sealed class Portable2DGameBoyRam
         internal RamField Left { get; } = ram.Field(1);
         internal RamField XLow { get; } = ram.Field(2);
         internal RamField YLow { get; } = ram.Field(2);
-        internal RamField CornerXLow { get; } = ram.Field(2);
-        internal RamField CornerYLow { get; } = ram.Field(2);
-        internal RamField Parts { get; } = ram.Field(Z80FamilyTileChanges.PartsBytes);
-
-        // A walk of Scene.TouchTiles keeps the far corner of its box in the split's first words.
-        internal RamField EndXLow { get; } = ram.Field(2, over: nameof(Parts));
-        internal RamField EndYLow { get; } = ram.Field(2, over: nameof(Parts));
-    }
-
-    internal sealed class TileChangeBoundsBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
-    {
-        public static string Name => "tile_change_bounds";
-
-        internal RamField ChangeTopLow { get; } = ram.Field(2, "tile changes");
-        internal RamField ChangeBottomLow { get; } = ram.Field(2, "tile changes");
-        internal RamField ChangeLeftLow { get; } = ram.Field(2, "tile changes");
-        internal RamField ChangeRightLow { get; } = ram.Field(2, "tile changes");
     }
 
     internal sealed class WorldBoxBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock

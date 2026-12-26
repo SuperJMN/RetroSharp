@@ -74,6 +74,31 @@ public sealed class MasterSystemMachineLoweringSeamTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Reading_an_argument_twice_runs_its_effect_once(bool gameGear)
+    {
+        var probe = new ProbeExtension { RepeatArgument = true };
+        var extensions = Portable2DMasterSystemLowering.CreateExtensions().With(probe);
+        var profile = gameGear ? MasterSystemProfile.GameGear : MasterSystemProfile.MasterSystem;
+        var plugins = new SdkPluginRegistry([Portable2DPlugin.Create(), MachineLoweringSeamProbePlugin.Create("sms", "gg")]);
+
+        var compiled = MasterSystemRomCompiler.CompileSourceWithReport(
+            MachineLoweringSeamProbePlugin.RepeatedArgument,
+            sdkLibraryRegistry: Portable2DTestLibrary.Registry,
+            sdkLibraryImports: [Portable2DTestLibrary.Import, MachineLoweringSeamProbePlugin.Import],
+            sdkPluginRegistry: plugins,
+            profile: profile,
+            machineExtensions: extensions);
+        var vars = compiled.UserVariables.ToDictionary(v => v.Name, v => v.Address);
+        var machine = new MasterSystemTestMachine(compiled.Rom, gameGear: gameGear);
+        machine.RunFrames(15);
+
+        Assert.Equal(1, machine.Peek(vars["done"]));
+        Assert.Equal(9, machine.Peek(probe.CallSlot.Start));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Library_neutral_extension_runs_startup_call_word_rom_table_ram_vdp_and_vblank_hooks(bool gameGear)
     {
         var probe = new ProbeExtension();
@@ -324,6 +349,8 @@ public sealed class MasterSystemMachineLoweringSeamTests
 
         public int TableBank { get; private set; } = -1;
 
+        public bool RepeatArgument { get; init; }
+
         public bool SawForBody { get; private set; }
 
         public bool SawExpandedCall { get; private set; }
@@ -389,6 +416,10 @@ public sealed class MasterSystemMachineLoweringSeamTests
                 SawPokeConstant = true;
             }
 
+            if (RepeatArgument)
+            {
+                context.Expressions.EmitSourceExpressionToA(arg);
+            }
             context.Expressions.EmitSourceExpressionToA(arg);
             context.Builder.StoreA(CallSlot.Start);
             return true;
@@ -401,6 +432,13 @@ public sealed class MasterSystemMachineLoweringSeamTests
                 return false;
             }
 
+            if (RepeatArgument)
+            {
+                context.Builder.LoadA(CallSlot.Start);
+                context.Builder.Emit(0x3C); // INC A
+                context.Builder.StoreA(CallSlot.Start);
+                return true;
+            }
             context.Builder.Call(HelperLabel);
             return true;
         }

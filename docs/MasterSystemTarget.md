@@ -168,8 +168,7 @@ outside the HUD again, #4788) and the state of a HUD drawn with sprites
 is drawn, 0 once a print to its cells may have changed them, #4515, #4517).
 `Scene.Collect` and `Scene.SetTile` keep there, each block only in a program
 whose paths read it: the change list (`tile_changes`, with `Scene.SetTile`: the
-count, up to 25 changes and the pixel bounds of the changed cells, the changes
-in one 256-byte page), the redraw queue (`redraw_queue`: up to 8 writes of a VDP
+count and up to 25 changes in 76 bytes on one 256-byte page), the redraw queue (`redraw_queue`: up to 8 writes of a VDP
 command word and a tile, their count and the name-table places a camera route
 drops from them), a bit per collectible of the active scene with the scratch of
 its routines (`collectibles`), the scratch of the shared cell routines
@@ -1666,15 +1665,10 @@ more than the queue's 8 writes in a frame answers `false` too. The tests load
 a busy column into one VBlank on both profiles: a full-height column with
 four collected 16x16 coins and three changed 16x16 cells beside 64 hardware
 sprites, an animated tile due that frame, a full queue of eight writes, or
-both; every write lands before the picture. Each box query of such a program tests the change count first, about
-30 T-states, and while a change is kept tests the rows the changes cover, under
-150 T-states more (#3933); only a box whose rows hold a change looks for one
-under it, about 900 T-states, then answers a box over a change from its parts (#4127): each authored
-row it covers, cut by that row's changes, its runs of columns through the world query routine
-`collision_probe`, which the program keeps for it, and each changed cell from its tile, about 4,100 T-states
-more for a 16x16 box over one changed cell, and the walk of `Scene.TouchTiles` reads such a box's rows so, the
-runs through `collision_probe` asking for the kind bits; `Scene.TileKindAt` and `Scene.Collect`'s probes read a changed cell as its
-tile. A scene that repeats vertically fails
+both; every write lands before the picture. The [SDK walk](WorldCoordinateCollisionContract.md#changed-cells-scenesettile)
+uses `collision_probe` to read runs of the original map.
+`Scene.TileKindAt` and `Scene.Collect` probes read the replacement tile.
+A scene that repeats vertically fails
 with a diagnostic. The capacity report's `tile-changes` resource counts the
 tiles the program names.
 
@@ -1828,109 +1822,29 @@ way.
 
 ## Array Element Access
 
-This applies to the Master System and the Game Gear alike. The Z80-family core
-computes the address of an element selected at run time as on Game Boy: it
-adds the index scaled by the element size to the array's base in HL. For byte
-elements, `LD A,(nn)`, `LD HL,nn`, `LD E,A`, `LD D,0` and `ADD HL,DE` cost 45
-T-states and 10 bytes. Two-byte elements take a second `ADD HL,DE` (11 T-states
-and 1 byte) to keep all nine bits of the offset. Larger elements multiply the
-index in A first with `LD B,A` and one `ADD A,A` or `ADD A,B` per step, 4 T-states
-and a byte each (24 T-states and 6 bytes for a 14-byte element).
+The Z80 family lowers every function to typed values and basic blocks before
+choosing instructions. An indexed compound assignment evaluates the index
+once, reads the old element, then evaluates the right side. A call on the
+right can change the original index variable or switch banks.
+The store computes its address from the captured index. Live values use
+registers or fixed slots listed as expression values in the build report.
 
-On the Z80 the core then follows which element address HL holds (#1166). An
-access through the same index and element size, to any field of the element or
-to the same field of another array, moves HL there instead of computing it
-again:
+For a byte element the core puts the base address in HL and adds the
+zero-extended index in DE. For a word it adds DE twice so the ninth bit of
+the byte offset survives. For larger elements the core scales the index
+by doubling and adding, then offsets the field base by that product.
 
-| Distance from the byte HL holds | Code | Cost |
-| --- | --- | --- |
-| 0 | nothing | 0 |
-| 1 to 3 bytes | `INC HL` or `DEC HL` per byte | 6 T-states and 1 byte each |
-| further | `LD DE,d; ADD HL,DE` | 21 T-states, 4 bytes |
+On Master System and Game Gear the address calculation for a byte element
+takes 45 T-states and 10 bytes when the index must first be loaded from a
+fixed work RAM address. A second `ADD HL,DE` for word elements costs 11
+T-states and one byte. The totals change when the index is already in a
+register or the calculation has to preserve a live value in DE.
 
-This is cheaper than computing the address in every case, so no access costs
-more than before, in T-states or bytes. An access HL does not hold is emitted
-exactly as before. The Game Boy follows the address the same way since #1272
-(`GameBoyTarget.md`, Array Element Access).
-
-Where paths meet, after an `if`, a `||` or an `&&`, HL keeps the address only
-if every path left it on the same byte. Since #1284 a path that left it on
-another field of the same element, at most three bytes away, moves HL with
-`INC HL` or `DEC HL` (6 T-states and a byte each, flags untouched) before it
-jumps or falls into the meeting point, and a condition that leaves for code in
-another bank keeps HL, since the transfer restores it. On `frost-arena` this
-saved about 700 T-states of game code per step.
-
-Since #1374 the address survives more of a body that touches many fields:
-
-- A right side that needs HL runs between `PUSH HL` and `POP HL`, and the
-  address HL held at the push holds again after the pop, unless something in
-  between may have written the index: a store to it, a call, bytes the core does
-  not follow, or a store through an HL it does not follow.
-- The return label of an inline call that no `return` jumps to keeps what the
-  code falling into it holds.
-- A `while` head keeps the address HL holds on entry when its condition reads
-  through it. Each jump back then holds it again: as it is, by a move from
-  another field of the element, or by computing it where the head would have.
-  When the condition does not read through it, the head assumes nothing, as
-  before, so a loop never pays for an address it does not use.
-- A byte variable or field combined into a 16-bit element or field, such as
-  `x += velocityX` with an `i8` speed, is widened in B and C rather than through
-  the word scratch, and every sign extension of an `i8` to a word is
-  `ADD A,A; SBC A,A`, 8 T-states and 2 bytes, instead of a test and two jumps.
-- A word sum or difference of constants, fixed storage and a runtime-indexed
-  element or field (`x - 32`, `a + b - c`, `walkers[i].y + 16`) is evaluated in
-  DE through A, with the carry kept across the two bytes, and is the operand of
-  a comparison or of an add or subtract without the word scratch (#1476).
-
-Stepping `frost-arena`'s two shots in a loop instead of naming each slot cost
-about 612 T-states more per step, and costs about 360 more since; a shot body
-like it costs about 222 T-states more per shot in a loop than with a named slot,
-down from 585 (`LoopedElementFieldCostTests`). What remains is computing the
-element's address once per pass, the loop's own counting, reads through HL
-where a named slot reads a fixed address, and computing the address again after
-a call.
-
-A method called on an element selects it once per call
-(`RetroSharp.Language.md`), so the address HL holds carries through the body's
-accesses. A 16-bit element or field read as a word operand goes from HL into DE
-(`LD E,(HL)`, `INC HL`, `LD D,(HL)`, 20 T-states) instead of through the word
-scratch, and two bytes of fixed storage compared are loaded right
-first, so neither waits on the stack. Since #1277 an SDK argument read from an
-element field follows HL as well, a word comparison between an element and a
-computed operand computes the other operand first and reads the element into
-DE without the stack, and each byte of a word comparison loads its right byte
-into B before the left one into A.
-
-Since #1285 the core leaves out a load of what A already holds, when no label
-lies between them: `LD A,(nn)` right after `LD (nn),A` to the same work RAM
-address, as a `for` loop's step and the test after it do, and `LD A,n` when the
-previous instruction loaded the same constant or stored A after loading it, as
-consecutive stores of one value do. Work RAM reads back what was stored, unlike
-a hardware register, and `LD` changes no flag, so only the time and the bytes
-change: 13 T-states and 3 bytes, or 7 T-states and 2 bytes, each time. On
-`frost-arena` this saved about 1,000 T-states per step.
-
-HL keeps the address only while the code the builder emits leaves HL alone.
-Each builder helper declares whether it does; bytes it does not know count as
-writing HL. The address is forgotten after:
-
-- a store to the index, and any call;
-- code that writes HL, such as another element's address, a 16-bit operation
-  or the code of an SDK operation;
-- a loop head, and a join of paths that do not all hold the same address.
-
-An index that is itself an array element is never followed, because a store
-into that array could change it unseen. The frame and pause interrupt handlers
-save only AF and leave HL alone.
-
-The frozen `frost-arena` benchmark (`benchmarks/`, run by `FrozenBenchmarkTests`)
-holds the CPU work of a game step, from the frame interrupt that ends the frame
-wait to the next wait, to its baseline on the Master System and the Game Gear.
-When this reuse landed, a scripted scenario of 150 steps measured a mean of
-about 62,700 T-states and a heaviest step of about 76,900 on the Master System,
-against 67,400 and 81,900 before; on the Game Gear 65,400 and 77,400, against
-70,100 and 82,300.
+Separate accesses may each compute the address. `LoopedElementFieldCostTests`
+measures the cost of accessing several fields through a loop index. SDK
+storage operations can reuse a known address in HL, for example when reading
+the high byte immediately after the low byte. A call or a possible write
+to the index invalidates that address.
 
 ## Games
 

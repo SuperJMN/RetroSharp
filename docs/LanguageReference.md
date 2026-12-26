@@ -412,14 +412,25 @@ call. Compilation fails, naming the argument and asking for it to be stored in
 a local first, where evaluating it before the statement would change how often
 it runs or what it sees: in a `do`-`while` condition, a `for` increment or a
 range end (a `while` or `for` condition evaluates it at the top of each pass), in the one expression of a value
-helper, or after an operand the compiler cannot store ahead of it, such as the
-index of the element an assignment writes. On the right of `&&` or `||`, in a
+helper, or after a struct passed by value that the argument could change and the
+compiler cannot copy, one with an array or another struct inside. A field a
+method reads through its receiver, or a helper through a parameter, is one the
+argument could change when it writes the same field of a variable that is or
+holds a value of the same type: in `Cell`, `value < Store.Replace()` compares
+the value from before the call though `Replace` writes that cell, and costs
+nothing more when `Replace` writes another field. A receiver, an array and a `ref`
+argument name storage, so only their index is evaluated before the call. The
+index an assignment writes at, and what `+=` and its kind read of their target,
+are evaluated before the value assigned. On the right of `&&` or `||`, in a
 branch of `?:` or in a switch arm it is evaluated only when that side, branch
 or arm is: the `&&`, `||`, `?:` or `switch` becomes a fixed local that an `if`
 or a `switch` statement assigns in each branch. A default value a call leaves out
 is evaluated the same way, as if the call wrote it after its other arguments:
 `void Twice(u8 n = Count())` called as `Twice()` runs `Count` once, whether
-the body reads `n` never, once or twice.
+the body reads `n` never, once or twice. If a default writes an earlier value
+parameter, later defaults and the function body see the updated value. For
+example, `u8 Sum(u8 x, u8 y = (x = x + 1)) => x + y;` called as `Sum(n)` with
+`n` equal to 2 returns 6 and leaves `n` equal to 2.
 
 A parameter is the value at the call, not the argument's expression. An
 argument without effects that reads a variable some function writes, such as a

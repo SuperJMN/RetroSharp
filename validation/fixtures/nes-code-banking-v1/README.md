@@ -1,7 +1,8 @@
 # NES code-banking v1 fixture
 
 This fixture is the stable executable-banking canary. `Main` runs a generated
-stream of 260 distinct branch folds over a running `u16` mixer; every fold has
+stream of 260 distinct branch folds over a running `u16` mixer. It repeats the first 140 folds with a fresh counter to keep the smaller
+6502 code above the fixed region capacity. Every fold has
 its own constants, so the program bulk is irreducible and survives any body
 sharing or user-function outlining the target performs. It also owns a small
 Tiled `WorldPack` and pinned NES music, so a

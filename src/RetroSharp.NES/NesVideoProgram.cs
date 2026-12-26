@@ -10,7 +10,7 @@ using RetroSharp.Sdk.CompilerModel;
 /// A NES program ready to build: its lowered syntax, the tenant of its object pattern table
 /// (<see cref="ObjectPatterns"/>), the background a library's static setup leaves it (<see cref="BackgroundImage"/>).
 /// </summary>
-internal sealed partial class NesVideoProgram
+internal sealed partial class NesVideoProgram : ILocalProgram
 {
     public const int FirstSpriteTile = NesObjectPatternTable.FirstTile;
 

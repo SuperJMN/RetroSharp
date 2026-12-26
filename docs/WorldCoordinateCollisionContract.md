@@ -36,8 +36,7 @@ than truncating it.
 
 `SdkAabbQueryPlan` in `RetroSharp.Sdk.Portable2D` owns the single box
 coordinate description (`SdkAabbBoxCoordinates`) read by every collision query
-emitter (`Portable2D{GameBoy,MasterSystem,NES}Collision`) and its
-`Scene.SetTile` changed-cell guard:
+emitter (`Portable2D{GameBoy,MasterSystem,NES}Collision`) for original map reads.
 
 - **Origin (`SdkAabbQueryOrigin`)**: `World` queries (`Scene.Aabb*`) start at
   world pixel `(worldX, worldY)`; `Camera` queries (`Camera.Aabb*`) start at
@@ -100,21 +99,26 @@ tile's kind.
 
 ### Changed Cells (`Scene.SetTile`)
 
-A cell changed by `Scene.SetTile` collides and reads as its new tile from one
-per-program flags table, ordered by row then column. While the change count is
-`0`, box queries bypass the guard and execute the unchanged scene query.
+The SDK's `ChangedBox` in [camera.rcs](../sdk/RetroSharp.Portable2D/src/camera.rcs)
+reads up to 25 replacements in authored row and column order. The target
+supplies the count, packed cell coordinates and flags, and reads horizontal
+runs of the original map. A run uses a word column even on targets that limit
+public world boxes to 256 columns. Camera queries can reach wider maps.
 
-While changes are present, every target (Game Boy, NES, Master System, Game
-Gear) splits the box against changed cells using `SdkAabbBoxCoordinates`:
-
-- **Bounded boxes** split each covered row around its changed cells into
-  unchanged column runs (answered by the scene's own box routine) and changed
-  cells (answered by their new flags).
-- **Repeating camera boxes** wrap the signed start column once modulo the
-  active scene's width and split seam-crossing spans into at most two
-  non-wrapping pieces over the same split routine, combining hit-top results by
-  taking the smaller (higher) hit top. `PerActiveScene` checks the active scene's
-  repeat flag before choosing between the wrapped split and the bounded split.
+Insertion and scene restoration refresh four pixel bounds.
+Replacing an existing entry leaves its coordinates and the bounds unchanged.
+An empty list or a box outside those bounds uses the original query.
+Otherwise the SDK locates the first candidate row by binary search.
+It clips bounded boxes and splits a repeating camera span at the active
+scene's horizontal seam. An explicit camera width can set a shorter
+period than the map width. In each piece it tests replacement flags and
+only reads the gaps from the original map. The highest hit across both
+pieces wins. The tile walk scans unchanged rectangles between edits and
+adds the rows of replacements that carry a kind. It remembers two strips of
+up to eight rows so alternating walks can reuse their candidate rows while
+they stay within the scanned columns. A successful write or scene restoration
+invalidates both strips. The walk checks each candidate tile in order, so a
+collected tile returns its current kind.
 
 `Scene.TileKindAt`, `Scene.TouchTiles`, and Game Boy `Scene.TileFlagsAt` read
 changed cells through the same table, and a changed collectible cell ceases to

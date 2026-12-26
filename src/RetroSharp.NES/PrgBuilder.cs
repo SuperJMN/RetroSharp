@@ -37,8 +37,12 @@ internal enum NesPrgRelocationKind
     HighByte,
 }
 
-/// <summary>One indivisible run of emitted bytes, with the owner segment (see <see cref="CodeOwnerTracker"/>) that emitted it.</summary>
-internal sealed record NesPrgAtom(int Offset, int Length, int OwnerSegment, int? PadToOffset = null);
+/// <summary>
+/// One indivisible run of emitted bytes, with the owner segment (see <see cref="CodeOwnerTracker"/>) that emitted it. Padding
+/// ends at <paramref name="PadToOffset"/> or, when it has an <paramref name="Alignment"/> and the link lengthens what comes
+/// before past that, at the next multiple of the alignment.
+/// </summary>
+internal sealed record NesPrgAtom(int Offset, int Length, int OwnerSegment, int? PadToOffset = null, int? Alignment = null);
 
 internal sealed record NesPrgLabelDefinition(
     string? PlacementUnitName,
@@ -155,6 +159,7 @@ internal sealed class PrgBuilder : IFunctionCopies
     private readonly List<(int Offset, string Label, int Addend, bool High)> byteFixups = [];
     private readonly List<(int Offset, string Label)> relativeFixups = [];
     private readonly bool sectioned;
+    internal bool MayBankCalls => sectioned;
     private readonly bool pinnedR7;
     private readonly RecordedSection recordedFixedSection = new();
     private readonly List<RecordedPlacementUnit> recordedPlacementUnits = [];
@@ -523,7 +528,8 @@ internal sealed class PrgBuilder : IFunctionCopies
             owners.Copies());
     }
 
-    public void PadToAddress(ushort address)
+    /// <param name="alignment">Lets the link move the end of the padding on, in steps of this many bytes (see <see cref="NesPrgAtom"/>).</param>
+    public void PadToAddress(ushort address, int? alignment = null)
     {
         if (address < baseAddress)
         {
@@ -546,9 +552,9 @@ internal sealed class PrgBuilder : IFunctionCopies
         if (sectioned)
         {
             var padding = targetOffset - CurrentBytes.Count;
-            if (padding > 0)
+            if (padding > 0 || alignment is not null)
             {
-                EmitRecordedPadding(padding, targetOffset);
+                EmitRecordedPadding(padding, targetOffset, alignment);
             }
 
             return;
@@ -924,6 +930,12 @@ internal sealed class PrgBuilder : IFunctionCopies
         }
     }
 
+    internal void BranchTo(byte opcode, string label)
+    {
+        if (sectioned) BranchRelative(opcode, label);
+        else JumpIf(opcode, label);
+    }
+
     public void JumpIf(byte branchOpcode, string label)
     {
         var inverse = branchOpcode switch
@@ -1074,12 +1086,12 @@ internal sealed class PrgBuilder : IFunctionCopies
         return offset;
     }
 
-    private int EmitRecordedPadding(int length, int targetOffset)
+    private int EmitRecordedPadding(int length, int targetOffset, int? alignment)
     {
         var section = CurrentRecordedSection;
         var offset = section.Bytes.Count;
         section.Bytes.AddRange(new byte[length]);
-        section.Atoms.Add(new NesPrgAtom(offset, length, owners.Segment, targetOffset));
+        section.Atoms.Add(new NesPrgAtom(offset, length, owners.Segment, targetOffset, alignment));
         return offset;
     }
 

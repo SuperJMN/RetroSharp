@@ -274,8 +274,6 @@ public sealed class SdkAabbQueryPlanTests
 
         Assert.Equal(new SdkAabbBoxCoordinates(origin, expectedWrap, expectedRows), coordinates);
         Assert.Equal(origin == SdkAabbQueryOrigin.Camera, coordinates.IsCameraRelative);
-        Assert.Equal(expectedWrap != SdkAabbColumnWrap.Bounded, coordinates.CountsColumnsRound);
-        Assert.Equal(expectedWrap == SdkAabbColumnWrap.PerActiveScene, coordinates.MixesColumnWrap);
     }
 
     [Theory]

@@ -900,6 +900,10 @@ internal static class SdkStaticSetupPlanner
     {
         // Only the world strip reads the lowered helper behind the name.
         var lowered = call;
+        if (descriptor.ResourceId is Portable2DIds.TilemapSetResourceId or Portable2DIds.TilemapFillResourceId)
+        {
+            call = SdkRuntimeTilemapSets.PlanOperands(call, functions);
+        }
         call = new FunctionCall(spell(call.Name), call.Parameters).From(lowered);
         // A palette is the one resource of its id, which says what it plans (#4950).
         switch (descriptor.ResourceId)

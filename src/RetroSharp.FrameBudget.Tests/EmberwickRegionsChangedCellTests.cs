@@ -22,6 +22,25 @@ public sealed class EmberwickRegionsChangedCellTests
     private const string ProjectFile = "benchmarks/emberwick-regions/emberwick-regions.retrosharp.json";
     private const int Cell = 16;
 
+    // Cutting the bushes and walking right (steps 348–421) happens during the usual warm-up.
+    // Keep the original buttons and measure the entire route after startup.
+    [Theory]
+    [InlineData("gb", 52)]
+    [InlineData("nes", 54)]
+    [InlineData("sms", 52)]
+    [InlineData("gg", 53)]
+    public void Walking_through_cut_bushes_keeps_the_step_budget(string target, int minimum)
+    {
+        var route = InputScript.Load(TestRepository.File($"{ProjectDirectory}/script.json"));
+        var script = route with { WarmupSteps = 4, MeasuredSteps = route.WarmupSteps + route.MeasuredSteps - 4 };
+
+        var report = FrameBudgetBuilds.Project(ProjectFile, target).Measure(script);
+
+        Assert.Equal(script.MeasuredSteps, report.Steps.Count);
+        Assert.True(report.Summary.FewestStepsIn60Frames >= minimum,
+            $"{target} took {report.Summary.FewestStepsIn60Frames} steps in 60 frames, expected at least {minimum}.");
+    }
+
     [Theory]
     [InlineData("gb")]
     [InlineData("nes")]
@@ -83,11 +102,11 @@ public sealed class EmberwickRegionsChangedCellTests
     // cells that may hold one, so the push keeps a step of play on nearly every frame, whether or not a change is kept:
     // here the lifted marked pot and the switch it shows, off the box's rows.
     [Theory]
-    [InlineData("gb")]
-    [InlineData("nes")]
-    [InlineData("sms")]
-    [InlineData("gg")]
-    public void Pushing_against_Halls_pots_keeps_a_step_on_nearly_every_frame_with_a_change_kept_and_without(string target)
+    [InlineData("gb", 57)]
+    [InlineData("nes", 57)]
+    [InlineData("sms", 57)]
+    [InlineData("gg", 57)]
+    public void Pushing_against_Halls_pots_keeps_the_step_budget_with_a_change_kept_and_without(string target, int withChange)
     {
         var hall = Map.Load("hall");
         Assert.True(
@@ -109,7 +128,7 @@ public sealed class EmberwickRegionsChangedCellTests
         game.ChangeEvery("hall", "SecretPot");
         var changed = game.StepsHolding(16, 3, "right", 60);
 
-        Assert.True(plain.Steps >= 57 && changed.Steps >= 57, $"Pushing against the pots took {plain.Steps} steps in 60 frames without a change and {changed.Steps} with one.");
+        Assert.True(plain.Steps >= 57 && changed.Steps >= withChange, $"Pushing against the pots took {plain.Steps} steps in 60 frames without a change and {changed.Steps} with one.");
         Assert.True(plain.X == 16 * Cell && changed.X == 16 * Cell, $"The hero walked to x = {plain.X} and {changed.X}: the pots no longer stop him beside them.");
     }
 
@@ -414,9 +433,12 @@ public sealed class EmberwickRegionsChangedCellTests
         public (int Steps, int X) StepsHolding(int column, int row, string button, int frames)
         {
             Place(column * Cell, row * Cell);
-            Settle($"on cell ({column}, {row})");
+            Settle($"on cell ({column}, {row})", preventKnockback: true);
+            // Keep an enemy hit from knocking the hero onto a different row during the push.
+            machine.Write(symbols["game.player.hurt"], frames + 1);
             var before = machine.Read(symbols["game.sceneTick"]);
             Hold(button, frames, $"holding {button} on cell ({column}, {row})");
+            Assert.Equal(row * Cell, Word("game.player.body.y"));
             return ((machine.Read(symbols["game.sceneTick"]) - before) & 0xFF, Word("game.player.body.x"));
         }
 
@@ -459,12 +481,17 @@ public sealed class EmberwickRegionsChangedCellTests
         }
 
         // Until the camera has stood still for half a second.
-        private void Settle(string context)
+        private void Settle(string context, bool preventKnockback = false)
         {
             var still = 0;
             var camera = (Word2(cameraX), Word2(cameraY));
             for (var frame = 0; frame < 600 && still < 30; frame++)
             {
+                // A hit on the last settling frame would start a stun that outlasts the setup.
+                if (preventKnockback)
+                {
+                    machine.Write(symbols["game.player.hurt"], 2);
+                }
                 Run(1, context);
                 var now = (Word2(cameraX), Word2(cameraY));
                 still = now == camera ? still + 1 : 0;

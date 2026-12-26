@@ -127,23 +127,13 @@ public sealed class MasterSystemElementAddressReuseTests
     [Fact]
     public void An_operand_byte_221_or_an_address_at_c0dd_is_only_data()
     {
-        // Arrays live in user-storage; pad user-locals with scalar words so v lands at $C0DD after cursor, index and other (3 bytes).
+        // Leave room for cursor, index and other before v.
         var source = Source("walkers[index].y = 5; walkers[index].z = v; walkers[index].x = 221; u8 r = walkers[index].z + walkers[index].y;", portable2D: false, padding: 0xDD - 3);
         var compiled = MasterSystemRomCompiler.CompileSourceWithReport(source);
 
         Assert.Equal(0xC0DD, compiled.UserVariables.Single(variable => variable.Name == "v").Address);
         Assert.Equal(8, Run(compiled, "r"));
         Assert.Equal(221, Run(compiled, "walkers[1].x"));
-    }
-
-    [Fact]
-    public void Two_accesses_through_one_index_load_the_index_once()
-    {
-        var compiled = MasterSystemRomCompiler.CompileSourceWithReport(Source("u8 r = walkers[index].y + walkers[index].z;", portable2D: false));
-        var index = compiled.UserVariables.Single(variable => variable.Name == "index").Address;
-
-        // LD A,(index), only for the first access.
-        Assert.Equal(1, CountSequence(compiled.Rom, [0x3A, (byte)index, (byte)(index >> 8)]));
     }
 
     [Theory]

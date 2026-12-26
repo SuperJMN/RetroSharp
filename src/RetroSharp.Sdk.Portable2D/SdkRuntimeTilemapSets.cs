@@ -159,7 +159,7 @@ public sealed class SdkRuntimeTilemapSets
         SdkHud? hud = null)
     {
         hud ??= SdkHud.None;
-        var finder = new Finder(functions, resources);
+        var finder = new Finder(functions, resources, new RelevantCalls(functions, resources));
         finder.Visit(main);
 
         var late = Late(finder.Writes, hud);
@@ -223,7 +223,7 @@ public sealed class SdkRuntimeTilemapSets
         SdkResourceDeclarationRegistry resources,
         bool inSetupPosition) =>
         TilemapKind(call, functions, resources) == Portable2DIds.TilemapSetResourceId
-        && RunsAtRunTime(call, site, inSetupPosition);
+        && RunsAtRunTime(PlanOperands(call, functions), site, inSetupPosition);
 
     /// <summary>
     /// The tilemap_set calls a target emits where it meets <paramref name="call"/> in Main, the copy of it at
@@ -239,10 +239,10 @@ public sealed class SdkRuntimeTilemapSets
     {
         switch (TilemapKind(call, functions, resources))
         {
-            case Portable2DIds.TilemapSetResourceId when RunsAtRunTime(call, site, inSetupPosition):
+            case Portable2DIds.TilemapSetResourceId when RunsAtRunTime(PlanOperands(call, functions), site, inSetupPosition):
                 return [call];
             case Portable2DIds.TilemapFillResourceId when inSetupPosition:
-                return FillCells(call).Where(cell => IsLate(new(site, cell.X, cell.Y))).Select(cell => new FunctionCall(
+                return FillCells(PlanOperands(call, functions)).Where(cell => IsLate(new(site, cell.X, cell.Y))).Select(cell => new FunctionCall(
                     Portable2DIds.TilemapSetResourceId,
                     [new ConstantSyntax(cell.X.ToString()), new ConstantSyntax(cell.Y.ToString()), new ConstantSyntax(cell.Tile.ToString())]));
             default:
@@ -256,8 +256,14 @@ public sealed class SdkRuntimeTilemapSets
     /// (#3235), whose digits are known only then, or one in setup position with a cell that a run-time write may set
     /// before it, or in the HUD's rows, as a tilemap_set (see the class summary), which takes in every Hud.Print.
     /// </summary>
-    public bool IsRuntimePrint(SdkTextPrint print, Sdk2DCallSite site, bool inSetupPosition) =>
-        !inSetupPosition || print.HasNumbers || PrintCells(print) is not { } cells || cells.Any(cell => IsLate(new(site, cell.X, cell.Y)));
+    public bool IsRuntimePrint(SdkTextPrint print, Sdk2DCallSite site, bool inSetupPosition)
+    {
+        if (print.Begin is EvaluatedCall begin)
+        {
+            print = print with { Begin = begin.Bound };
+        }
+        return !inSetupPosition || print.HasNumbers || PrintCells(print) is not { } cells || cells.Any(cell => IsLate(new(site, cell.X, cell.Y)));
+    }
 
     // The cells of a Text.Print whose column and row are constants, one a character of its text or a cell of its
     // numbers from the column along the row; null for one whose column or row is not.
@@ -293,7 +299,25 @@ public sealed class SdkRuntimeTilemapSets
     }
 
     private bool RunsAtRunTime(FunctionCall call, Sdk2DCallSite site, bool inSetupPosition) =>
-        !inSetupPosition || Cell(call) is not { } cell || IsLate(new(site, cell.X, cell.Y));
+        !inSetupPosition || Cell(call) is not { } cell ||
+        IsLate(new(site, cell.X, cell.Y));
+
+    // Tile selection, placement and range checks read slots. Runtime lowering
+    // still visits the original arguments in source order before binding them.
+    internal static FunctionCall PlanOperands(FunctionCall call, ProgramFunctions functions)
+    {
+        if (call is EvaluatedCall evaluated)
+        {
+            return evaluated.Bound;
+        }
+        if (!functions.TryGetValue(call.Name, out var function) ||
+            call.Parameters.Count() == function.Parameters.Count && !call.Parameters.Any(argument => argument is NamedArgumentSyntax))
+        {
+            return call;
+        }
+        var bound = LanguageFrontend.BindHelperArguments(function, call);
+        return call.WithParameters(function.Parameters.Select(parameter => bound[parameter.Name])).From(call);
+    }
 
     // Whether a write of constants in setup position runs at run time. Every walk that asks follows the expansions this
     // one does, so one it never met is a walk that disagrees, which would draw the cell twice or never.
@@ -324,6 +348,10 @@ public sealed class SdkRuntimeTilemapSets
     /// </summary>
     public static void Validate(FunctionCall call, int rows, string targetName, int scale)
     {
+        if (call is EvaluatedCall evaluated)
+        {
+            call = evaluated.Bound;
+        }
         SdkCallReader.RequireArity(call, 3);
         (string Name, int Max)[] arguments = [("x", SceneTileTable.GridCells(32, scale) - 1), ("y", SceneTileTable.GridCells(rows, scale) - 1), ("tile", 255)];
         foreach (var (argument, (name, max)) in call.Parameters.Zip(arguments))
@@ -357,9 +385,45 @@ public sealed class SdkRuntimeTilemapSets
     // A write of constants in setup position: the copy of its call and the cell it writes.
     private readonly record struct SetupWrite(Sdk2DCallSite Site, int X, int Y);
 
+    // Expansion is only needed for helpers that can reach a setup
+    // declaration, a print or a run-time operation on the tilemap.
+    // Inspect defaults too. VisitFunctionCall still visits the actual
+    // arguments at each site before consulting this summary.
+    private sealed class RelevantCalls(ProgramFunctions functions, SdkResourceDeclarationRegistry resources) : SyntaxWalker
+    {
+        private readonly Dictionary<string, bool> reaches = [];
+        private bool found;
+
+        internal bool In(FunctionSyntax function)
+        {
+            if (reaches.TryGetValue(function.Name, out var known)) return known;
+            reaches.Add(function.Name, true);
+            var caller = found;
+            found = false;
+            Visit(function);
+            var result = found;
+            found = caller;
+            return reaches[function.Name] = result;
+        }
+
+        protected override void VisitFunctionCall(FunctionCall node)
+        {
+            if (found) return;
+            if (!functions.TryGetValue(node.Name, out var callee) ||
+                SdkResourceDeclarationResolver.TryResolve(callee, out _, resources) ||
+                SdkScenePageOperation.IsDeclaredBy(callee) || Finder.QueueOperation(callee) is not null ||
+                !callee.IsExtern && In(callee))
+            {
+                found = true;
+                return;
+            }
+            base.VisitFunctionCall(node);
+        }
+    }
+
     private sealed class Finder(
         ProgramFunctions functions,
-        SdkResourceDeclarationRegistry resources) : SyntaxWalker
+        SdkResourceDeclarationRegistry resources, RelevantCalls relevant) : SyntaxWalker
     {
         // The cells the run-time writes before the node being visited may set, in the order the static setup walks;
         // null is an x or a y that is not a constant. Only the writes that run at run time whatever the verdict: a
@@ -467,7 +531,7 @@ public sealed class SdkRuntimeTilemapSets
         // the function's body holds them; what it writes is left out.
         private void Unrun(BlockSyntax arm)
         {
-            var unrun = new Finder(functions, resources)
+            var unrun = new Finder(functions, resources, relevant)
             {
                 text = text,
                 nested = nested,
@@ -546,6 +610,10 @@ public sealed class SdkRuntimeTilemapSets
             statementCall = null;
             base.VisitFunctionCall(node);
             var kind = TilemapKind(node, functions, resources);
+            if (kind is not null)
+            {
+                node = PlanOperands(node, functions);
+            }
             if (kind is { } placedKind
                 && node.Parameters.ElementAtOrDefault(placedKind == Portable2DIds.TilemapSetResourceId ? 2 : 4) is { } placed)
             {
@@ -634,7 +702,7 @@ public sealed class SdkRuntimeTilemapSets
                         OutOfSetup.Add(new SetupCallOutOfSetup(node, holder, statementOrdinal, leftAt, leftIn, entered));
                     }
                 }
-                else if (!function.IsExtern)
+                else if (!function.IsExtern && relevant.In(function))
                 {
                     WalkHelper(function, node, isStatement);
                 }
@@ -646,7 +714,7 @@ public sealed class SdkRuntimeTilemapSets
         // The operation of the queue of cell writes that function declares, when it is an extern of the intrinsic every
         // target lowers as a cell write or as a read of the queue's room: its declared id names that operation among the
         // intrinsics every target's catalog holds. Null for any other function.
-        private static TargetIntrinsicOperation? QueueOperation(FunctionSyntax function) =>
+        internal static TargetIntrinsicOperation? QueueOperation(FunctionSyntax function) =>
             function.IsExtern && TargetAttributeReader.StringArgument(function, "intrinsic") is { } id
                 ? TargetIntrinsicCatalog.PortableIntrinsics
                     .Where(intrinsic => intrinsic.IntrinsicId == id)

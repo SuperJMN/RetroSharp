@@ -11,8 +11,11 @@ using RetroSharp.Sdk;
 /// through this port; the opposite direction, the core services the target's SDK lowerers use, is
 /// the target's own lowering context.
 /// </summary>
-internal interface IZ80FamilyTargetLowering : ICallExpansion
+internal interface IZ80FamilyTargetLowering : IFunctionTarget
 {
+    /// <summary>Runtime parameters of a resource declaration, or null for an ordinary function.</summary>
+    IReadOnlyList<int>? ResourceOperands(FunctionSyntax function) => null;
+
     /// <summary>
     /// Lowers a statement call the target owns: SDK, audio and world calls and target intrinsics.
     /// Returns <see langword="false"/> when the call is not the target's, and throws for a target
@@ -29,18 +32,10 @@ internal interface IZ80FamilyTargetLowering : ICallExpansion
     /// <summary>Lowers a word-returning target intrinsic, leaving its result in HL.</summary>
     bool TryEmitWordValueCall(FunctionCall call);
 
-    /// <summary>Rejects storing a target value in a destination type too narrow for it.</summary>
-    void ValidateNarrowing(ExpressionSyntax expression, string destinationType);
+    /// <summary>Whether the target placed this table out of direct view.</summary>
+    bool RequiresTableReader(string label) => false;
 
-    /// <summary>
-    /// Reads the byte at index A of a read-only table the target placed out of direct view, leaving
-    /// it in A. Returns <see langword="false"/> when the table is directly addressable.
-    /// </summary>
-    bool TryEmitPlacedTableByteRead(string label);
-
-    /// <summary>
-    /// Intercepts a call that passes text to a sink, emitting its children through <paramref name="emit"/> when an
-    /// extension handles it; returns <see langword="false"/> to use the shared default order (#3404).
-    /// </summary>
-    bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit);
+    /// <summary>Read through the target's placement helper, index and result in A.</summary>
+    void EmitPlacedTableByteRead(string label) =>
+        throw new RetroSharp.Core.InternalCompilerError("Missing reader for a table outside direct view.");
 }

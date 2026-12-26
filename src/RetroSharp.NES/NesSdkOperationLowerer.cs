@@ -43,6 +43,7 @@ internal sealed partial class NesSdkOperationLowerer
     private readonly bool useFourScreenNametables;
     private readonly bool usePackedColumns;
     private readonly bool hasExtensionVBlank;
+    private readonly bool playsDpcmSamples;
     private readonly byte? firstNameTableShownFlag;
     private readonly NesSdkLowererExtensionHooks extensionHooks;
     private INesScrollEmitter scrollEmitter = NoScrollEmitter.Instance;
@@ -84,7 +85,8 @@ internal sealed partial class NesSdkOperationLowerer
         NesScrollSplit? scrollSplit,
         bool hasExtensionVBlank = false,
         NesSdkLowererExtensionHooks? extensionHooks = null,
-        byte? firstNameTableShownFlag = null)
+        byte? firstNameTableShownFlag = null,
+        bool playsDpcmSamples = false)
     {
         ArgumentNullException.ThrowIfNull(frameScheduler);
         this.builder = builder;
@@ -96,6 +98,7 @@ internal sealed partial class NesSdkOperationLowerer
         usePackedColumns = frameScheduler.UsesPackedColumns;
         this.hasExtensionVBlank = hasExtensionVBlank;
         this.firstNameTableShownFlag = firstNameTableShownFlag;
+        this.playsDpcmSamples = playsDpcmSamples;
         this.extensionHooks = extensionHooks ?? NesSdkLowererExtensionHooks.None;
     }
 

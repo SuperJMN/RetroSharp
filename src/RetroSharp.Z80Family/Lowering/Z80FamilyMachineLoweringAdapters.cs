@@ -243,6 +243,8 @@ internal sealed class Z80FamilyExpressionEmitterAdapter(Z80FamilyLanguageCompile
 {
     private readonly Z80FamilyLanguageCompiler core = core ?? throw new ArgumentNullException(nameof(core));
 
+    public void EmitRuntime(RuntimeRoutine routine) => core.EmitRuntime(routine);
+
     public bool IsSetupPosition => core.IsSetupPosition;
 
     public CompilerStorageRecorder StorageRecorder => core.StorageRecorder;
@@ -256,9 +258,9 @@ internal sealed class Z80FamilyExpressionEmitterAdapter(Z80FamilyLanguageCompile
     public void EmitWordExpressionToHl(SdkWordExpression expression, int offset = 0, bool keepDe = false) =>
         core.EmitSdkWordExpressionToHl(expression, offset, keepDe);
 
-    public void EmitSourceExpressionToA(ExpressionSyntax expression) => core.EmitExpressionToA(expression);
+    public void EmitSourceExpressionToA(ExpressionSyntax expression) => core.LoadByteArgument(expression);
 
-    public void EmitSourceWordExpressionToDe(ExpressionSyntax expression) => core.EmitWordOperandToDe(expression);
+    public void EmitSourceWordExpressionToDe(ExpressionSyntax expression) => core.LoadWordArgument(expression);
 
     public void EmitStoreSplitWordImmediate(ushort lowAddress, ushort highAddress, int value) =>
         core.EmitStoreSplitWordImmediate(lowAddress, highAddress, value);
@@ -682,6 +684,36 @@ public static class Z80FamilyCodeBuilderExtensions
     public static void CompareImmediate(this IZ80FamilyCodeBuilder builder, int value) => builder.CompareImmediate((byte)value);
 
     public static void AddAImmediate(this IZ80FamilyCodeBuilder builder, int value) => builder.AddAImmediate((byte)value);
+
+    /// <summary>A = A shifted left by <paramref name="shift"/>, plus <paramref name="add"/>, which takes no code when 0.</summary>
+    public static void ShiftALeft(this IZ80FamilyCodeBuilder builder, int shift, int add = 0)
+    {
+        for (; shift > 0; shift--)
+        {
+            builder.AddAFromA();
+        }
+
+        if (add != 0)
+        {
+            builder.AddAImmediate(add);
+        }
+    }
+
+    public static void ShiftHlLeft(this IZ80FamilyCodeBuilder builder, int shift)
+    {
+        for (; shift > 0; shift--)
+        {
+            builder.Emit(0x29); // ADD HL,HL
+        }
+    }
+
+    public static void ShiftARight(this IZ80FamilyCodeBuilder builder, int shift)
+    {
+        for (; shift > 0; shift--)
+        {
+            builder.ShiftRightLogicalA();
+        }
+    }
 
     public static void AdcAImmediate(this IZ80FamilyCodeBuilder builder, int value) => builder.AdcAImmediate((byte)value);
 

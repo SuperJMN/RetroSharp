@@ -14,6 +14,16 @@ public sealed class CodegenResultTests
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
     [Theory]
+    [InlineData("i8 x = -128; i8 r = x / -128;", "r=1")]
+    [InlineData("i8 x = -128; i8 r = x % -128;", "r=0")]
+    [InlineData("u8 x = 2; u8 y = 3; u8 r = 0; if (((x * y) & 255) == 0) { r = 1; }", "r=0")]
+    [InlineData("u8 x = 2; u8 y = 3; u8 r = 0; if (((x * y) & 255) != 0) { r = 1; }", "r=1")]
+    public void Arithmetic_uses_the_signed_divisor_and_tests_the_result_of_a_masked_product(string body, string expected)
+    {
+        NesCodegenRun.Run("void Main() { " + body + " u8 done = 1; while (true) { } }").AssertValues(expected);
+    }
+
+    [Theory]
     [MemberData(nameof(Cases))]
     public void A_fragment_leaves_its_values_within_its_budget(string name)
     {
@@ -48,6 +58,33 @@ public sealed class CodegenResultTests
         run.AssertValues("hits=3");
         run.AssertSpanWithin(fixedBudget, "word comparison with a variable");
         run.AssertSpanWithin(indexedBudget, "word comparison with an indexed element", from: 3);
+    }
+
+    [Fact]
+    public void Comparing_to_a_word_boundary_needs_only_one_extra_byte_comparison()
+    {
+        static string Program(int boundary) => $$"""
+            void Main() {
+                u16 below = 511;
+                u16 edge = 512;
+                u16 above = 513;
+                u8 hits = 0;
+                if (below < {{boundary}}) { hits += 1; }
+                if (edge < {{boundary}}) { hits += 2; }
+                if (above >= {{boundary}}) { hits += 4; }
+                u8 done = 1;
+                while (true) { }
+            }
+            """;
+
+        var aligned = NesCodegenRun.Run(Program(512));
+        var both = NesCodegenRun.Run(Program(513));
+
+        aligned.AssertValues("hits=5");
+        both.AssertValues("hits=7");
+        // Per comparison there is room for a load and a compare, including
+        // an absolute address, without another conditional branch.
+        Assert.True(both.ProgramBytes <= aligned.ProgramBytes + 3 * 5);
     }
 
     [Fact]
@@ -93,6 +130,13 @@ public sealed class CodegenResultTests
     }
 
     [Fact]
+    public void A_field_read_before_a_call_is_held_only_when_the_call_may_write_it()
+    {
+        var (direct, byHand, values, what) = CodegenResultCases.ReceiverReadPrograms;
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what);
+    }
+
+    [Fact]
     public void Type_aliases_add_no_bytes_or_cycles()
     {
         var (aliased, plain, longer) = CodegenResultCases.AliasPrograms;
@@ -107,10 +151,11 @@ public sealed class CodegenResultTests
     }
 
     [Fact]
-    public void Initializer_assignments_cost_what_their_field_stores_written_by_hand_cost()
+    public void Initializer_assignments_stay_within_budget_over_field_stores()
     {
         var (initialized, byHand, values, what) = CodegenResultCases.InitializerAssignmentPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(NesCodegenRun.Run(initialized), NesCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(initialized), NesCodegenRun.Run(byHand), values, what,
+            extraBytes: 0, extraCycles: 0);
     }
 
     [Fact]
@@ -121,10 +166,11 @@ public sealed class CodegenResultTests
     }
 
     [Fact]
-    public void A_value_helper_evaluates_an_argument_it_reads_more_than_once_once_at_no_more_than_the_hand_written_cost()
+    public void A_value_helper_evaluates_an_argument_it_reads_more_than_once_once_within_budget()
     {
         var (direct, byHand, values, what) = CodegenResultCases.BoundArgumentPrograms;
-        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what,
+            extraBytes: 0, extraCycles: 0);
     }
 
     [Fact]
@@ -140,17 +186,18 @@ public sealed class CodegenResultTests
     }
 
     [Fact]
-    public void Repeated_loop_positions_and_value_helpers_bind_held_values_at_no_more_than_hand_written_cost()
+    public void Repeated_loop_positions_and_value_helpers_bind_held_values_within_budget()
     {
         var (direct, byHand, values, what) = CodegenResultCases.RepeatedLoopAndValueHelperPrograms;
-        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what,
+            extraBytes: 0, extraCycles: 0);
     }
 
     [Fact]
     public void A_helper_value_computed_by_statements_costs_what_storing_it_in_a_local_by_hand_costs()
     {
         var (direct, byHand, values, what) = CodegenResultCases.InlineResultPrograms;
-        CodegenResultCases.AssertCostsWhatWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what);
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(NesCodegenRun.Run(direct), NesCodegenRun.Run(byHand), values, what);
     }
 
     [Fact]

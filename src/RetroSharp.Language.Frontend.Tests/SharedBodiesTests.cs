@@ -200,10 +200,11 @@ public class SharedBodiesTests
 
         var body = plan.Bodies.Should().ContainSingle().Subject;
         calls.Select(call => plan.Of(functions["Work"], call)).Should().AllBeEquivalentTo(body);
+        body.StorageRoots.Should().Equal("boxes");
         body.Slots.Should().Equal((SharedBody.SlotName("Work@boxes[]", "box"), "u8"), (SharedBody.SlotName("Work@boxes[]", "amount"), "u16"));
-        calls.Select(call => body.Arguments(call).Select(argument => (argument.Slot, argument.Type)).ToList())
+        calls.Select(call => body.OrderedArguments(call).Select(argument => (argument.Slot, argument.Type)).ToList())
             .Should().AllSatisfy(written => written.Should().Equal(body.Slots));
-        calls.Select(call => string.Join(" ", body.Arguments(call).Select(argument => LanguageFrontend.SourceText(argument.Value))))
+        calls.Select(call => string.Join(" ", body.OrderedArguments(call).Select(argument => LanguageFrontend.SourceText(argument.Value))))
             .Should().Equal("i 300", "i - 1 2");
     }
 
@@ -443,6 +444,57 @@ public class SharedBodiesTests
     }
 
     [Fact]
+    public void Nested_loop_estimates_leave_room_for_the_work_between_calls()
+    {
+        var source = Work + """
+            void Scan(u8 amount) {
+                for (u8 k in 0..128) { Work(amount); Work(k); Work(total); }
+            }
+            void Main() {
+                u8 total = 0;
+                while (true) {
+                    for (u8 i in 0..80) {
+                        for (u8 j in 0..80) {
+                            Scan(i); Scan(j); Scan(total); Scan(i);
+                        }
+                    }
+                }
+            }
+            """;
+
+        var scan = Choice(source, "Scan");
+
+        scan.CyclesAFrame.Should().BeInRange(1, 29_780);
+        scan.Shared.Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_cold_loop_folded_out_of_the_hot_calls_does_not_discount_their_price()
+    {
+        var source = Work + """
+            void Scan(bool full) {
+                if (full) {
+                    for (u8 k in 0..128) { Work(k); Work(total); }
+                }
+                total++;
+            }
+            void Main() {
+                u8 total = 0;
+                Scan(true); Scan(true);
+                while (true) {
+                    for (u8 i in 0..80) { Scan(false); }
+                }
+            }
+            """;
+
+        var shortCalls = Choice(source, "Scan");
+        var fullCalls = Choice(source.Replace("Scan(false)", "Scan(true)"), "Scan");
+
+        shortCalls.Reason.Should().Be(SharedBodyChoice.CallsCostMore);
+        shortCalls.CyclesAFrame.Should().BeGreaterThan(fullCalls.CyclesAFrame);
+    }
+
+    [Fact]
     public void A_large_body_called_in_the_frame_loop_is_shared()
     {
         var large = "void Large(u8 amount) {\n" + string.Concat(Enumerable.Repeat("    total += amount;\n", 12)) + "}\n";
@@ -621,8 +673,8 @@ public class SharedBodiesTests
             .ToList();
         body.Result.Should().Be(($"$result${body.Name}", "u8"));
         body.Slots.Should().Equal(($"$parameter${body.Name}$a", "u8"), ($"$parameter${body.Name}$b", "u8"));
-        calls.Select(call => body.Arguments(call).Select(argument => (argument.Slot, argument.Kept)))
-            .Should().AllBeEquivalentTo(body.Slots.Select(slot => (slot.Name, false)));
+        calls.Select(call => body.OrderedArguments(call).Select(argument => argument.Slot))
+            .Should().AllSatisfy(written => written.Should().Equal(body.Slots.Select(slot => slot.Name)));
         calls.Select(call => Assert.IsType<AssignmentSyntax>(body.Returned(call)!.Expression))
             .Select(store => (Assert.IsType<IdentifierLValue>(store.Left).Identifier, Assert.IsType<IdentifierSyntax>(store.Right).Identifier))
             .Should().Equal(("first", body.Result!.Value.Name), ("second", body.Result!.Value.Name), ("third", body.Result!.Value.Name));

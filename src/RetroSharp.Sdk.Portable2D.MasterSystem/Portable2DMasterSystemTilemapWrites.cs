@@ -124,7 +124,7 @@ internal sealed class Portable2DMasterSystemTilemapWrites
         + $"Its prints keep {kept} cells of the screen, and the {outsideHud} outside the HUD need as many again while the page shows, "
         + $"of {ScreenCells} in all. Print at constant columns and rows, which keep only the cells they write.";
 
-    internal void EmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit) =>
+    internal void EmitTextSinkCall(TextSinkCallSyntax call, Action emit) =>
         TextCells.EmitTextSinkCall(call, emit);
 
     internal void EmitResourceDeclarationCall(FunctionCall call, Sdk2DCallSite site, MasterSystemLoweringContext context) =>

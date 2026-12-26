@@ -8,26 +8,16 @@ using RetroSharp.Sdk.CompilerModel;
 
 namespace RetroSharp.NES;
 
-internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeCompiler.WordComparand, int>, ICallExpansion
+internal sealed partial class NesRuntimeCompiler : IFunctionTarget, ICallEffects
 {
     private readonly PrgBuilder builder;
     private readonly NesVideoProgram program;
-    private readonly Dictionary<string, int> variables = [];
-    private readonly Dictionary<string, string> variableTypes = [];
-    private readonly Dictionary<string, StorageOrigin> variableOrigins = [];
-    private readonly LocalScopes scopes;
-    private readonly LocalDeclarations declarations;
-    // The language's constants and operand types over this target's storage and casts.
-    private readonly OperandTypes operands;
-    private readonly LocalStorageAccess storageAccess;
-    private readonly ConditionJumps<WordComparand> conditionJumps;
-    private readonly Expressions<WordComparand> expressions;
-    private readonly Statements<WordComparand, int> statementEmitter;
+    private readonly LocalBindings locals;
     private readonly List<NesExpandedCall> activePlacementUnitCalls = [];
+    private OperandTypes operands => locals.Access.Operands;
     private readonly UserFunctionCallStack userFunctionCallStack;
     private readonly RuntimeArithmeticRecorder arithmeticRecorder;
     private readonly CompilerStorageRecorder storageRecorder;
-    private readonly TransientCaptures transientCaptures;
     private readonly bool usePackedColumns;
     private readonly NesSdkOperationLowerer sdkOperationLowerer;
     private readonly PluginCallLowering pluginCalls;
@@ -46,7 +36,6 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
     private readonly NesLoweringContext? extensionContext;
     private readonly NesCodeBuilderAdapter codeBuilder;
     private readonly NesExpressionEmitterAdapter expressionEmitter;
-    private int transientStackByteBias;
 
     public NesRuntimeCompiler(
         PrgBuilder builder,
@@ -102,18 +91,11 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
         UserLocalsRange = userLocalsOverride ?? NesRuntimeMemoryLayout.UserLocals;
         UserStorageRange = userStorageOverride ?? NesRuntimeMemoryLayout.UserStorage;
         localStorage = new ScopedLocalStorage(UserLocalsRange, UserStorageRange);
-        scopes = new LocalScopes(localStorage, variableTypes, program.Declarations, program.StorageGroupTypes);
-        declarations = new LocalDeclarations(this, scopes);
-        operands = new OperandTypes(OperandLeafType, declarations.RequireByteBackedCast, program.Enums.Values);
-        storageAccess = new LocalStorageAccess(this, scopes, declarations, operands);
-        transientCaptures = new TransientCaptures(this);
-        conditionJumps = new ConditionJumps<WordComparand>(this);
-        expressions = new Expressions<WordComparand>(this, storageAccess, declarations, transientCaptures, conditionJumps);
-        statementEmitter = new Statements<WordComparand, int>(this, scopes, declarations, transientCaptures, conditionJumps);
         var spell = LanguageFrontend.FunctionSpelling(program.Functions.Values, program.Structs.Values, program.Declarations);
         userFunctionCallStack = new UserFunctionCallStack(builder, spell);
         arithmeticRecorder = new RuntimeArithmeticRecorder(userFunctionCallStack, IsAuthored, spell);
         storageRecorder = new CompilerStorageRecorder(userFunctionCallStack, IsAuthored, spell);
+        locals = new(program, "NES", localStorage, storageRecorder, EmitZeroToStorage, EmitZeroBytes);
         usePackedColumns = frameScheduler.UsesPackedColumns;
         callRecorder = new NesUserFunctionCallRecorder(builder);
         nmiExtensions = this.machineExtensions.Extensions.Where(extension => extension.HasNmiVBlankWork).ToArray();
@@ -129,7 +111,7 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
             builder,
             program,
             new NesSdkLoweringContext(
-                EmitExpressionToA,
+                LoadByteArgument,
                 operands.TryConstant,
                 VariableStorageType,
                 VariableAddress,
@@ -147,7 +129,8 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
                 () => ForEachExtension((extension, context) => extension.EmitVBlankWork(context)),
                 () => ForEachExtension((extension, context) => extension.EmitAfterVBlank(context)),
                 () => ForEachExtension((extension, context) => extension.EmitPaletteRoutines(context))),
-            firstNameTableShownFlag: firstNameTableShown);
+            firstNameTableShownFlag: firstNameTableShown,
+            playsDpcmSamples: romDataAllocator?.Blobs.Any(blob => blob.Placement is NesRomDataPlacementKind.DpcmSample) ?? false);
         var setup = new NesVideoSetup(program.ObjectPatterns,
             frameScheduler.UseFourScreenNametables, usePackedColumns, usesSeparateTables,
             hasStraddlingVisualPlanes, emitsColumnAnimationTables, packedPlaced,
@@ -169,7 +152,7 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
             });
         pluginCalls = new PluginCallLowering(program.MainBlock, program.Functions, program.TargetIntrinsics, program.ResourceDeclarations,
             resultPort, new SdkPluginTargetEmitter(bytes => builder.Emit(bytes.ToArray())));
-        DeclareSharedBodyParameterSlots();
+        locals.DeclareSharedSlots();
         frameScheduler.OamHold = this.machineExtensions.SelectSingleOrDefault(extension => extension.OamHold, "NES OAM hold");
 
         var cellWriteSetup = CreateCellWriteSetup();
@@ -184,7 +167,8 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
         }
         codeBuilder = new NesCodeBuilderAdapter(builder);
         expressionEmitter = new NesExpressionEmitterAdapter(
-            EmitExpressionToA,
+            routine => locals.EmitRoutine(routine.Scratch, frame => CompileValues(routine.Body, frame, routine.Bytes)),
+            LoadByteArgument,
             operands.TryConstant,
             VariableStorageType,
             VariableAddress,
@@ -196,8 +180,8 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
             sdkOperationLowerer.IsWordStorage,
             PushTemporaryA,
             PopTemporaryA,
-            (expression, low) => EmitWordExpressionToStorage(expression, low, operands.WordTypeOf(expression)),
-            () => statementEmitter.IsSetupPosition,
+            (expression, low) => LoadWordArgument(expression, low),
+            () => locals.IsSetupPosition,
             storageRecorder);
         if (!this.machineExtensions.IsEmpty)
         {
@@ -476,7 +460,7 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
 
     public void Emit(BlockSyntax block)
     {
-        statementEmitter.EmitBlockWithReturnTarget(block, "main_return");
+        CompileValues(block);
         EmitSharedBodies(bankedInR6: false);
     }
 
@@ -485,7 +469,7 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
         foreach (var segment in unit.Segments)
         {
             SyncPlacementUnitCalls(segment.EnclosingCalls);
-            statementEmitter.EmitBlockWithReturnTarget(segment.Block, "placement_return");
+            CompileValues(segment.Block);
         }
     }
 
@@ -526,24 +510,8 @@ internal sealed partial class NesRuntimeCompiler : IStatementPort<NesRuntimeComp
     internal NesUserFunctionCallAccountingReport CreateCallAccountingReport(bool hasFrameLoop) =>
         NesUserFunctionCallAccounting.Create(callRecorder.Expansions, hasFrameLoop);
 
-    public void EmitTransientCaptureToA(string name)
-    {
-        var stackOffset = 0x0101 + transientStackByteBias + transientCaptures.CapturesAbove(name);
-        builder.TransferStackPointerToX();
-        builder.LoadAAbsoluteX(checked((ushort)stackOffset));
-    }
-
-    private void PushTemporaryA()
-    {
-        builder.PushA();
-        transientStackByteBias++;
-    }
-
-    private void PopTemporaryA()
-    {
-        transientStackByteBias--;
-        builder.PullA();
-    }
+    private void PushTemporaryA() => builder.PushA();
+    private void PopTemporaryA() => builder.PullA();
 
     private bool IsAuthored(string name) => !program.Functions.TryGetValue(name, out var function) || !function.IsCompilerGenerated;
 

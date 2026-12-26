@@ -11,13 +11,9 @@ using RetroSharp.Sdk.Plugin;
 /// Library-neutral 6502 assembler and PRG code-building surface exposed to NES machine extensions
 /// without the NES target referencing any library assembly (ADR 0016 D3.4 keeps NES separate from Z80).
 /// </summary>
-public interface INesCodeBuilder
+public interface INesCodeBuilder : ICodeLabels
 {
     int CurrentAddress { get; }
-
-    string CreateLabel(string prefix);
-
-    void Label(string name);
 
     void DefineExternalLabel(string name, ushort address);
 
@@ -253,6 +249,9 @@ public interface INesCodeBuilder
 /// <summary>Library-neutral 6502 expression and storage services offered by the NES runtime compiler.</summary>
 public interface INesExpressionEmitter
 {
+    /// <summary>Compile a leaf routine over bytes in the runtime's fixed RAM.</summary>
+    void EmitRuntime(RuntimeRoutine routine);
+
     void EmitExpressionToA(ExpressionSyntax expression);
 
     bool TrySourceConstant(ExpressionSyntax expression, out int value);

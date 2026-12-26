@@ -17,10 +17,10 @@ internal static class GameBoyRuntimeArithmeticCosts
             [RuntimeArithmeticOperation.Multiply8] = 380,
             [RuntimeArithmeticOperation.UnsignedDivide8] = 520,
             [RuntimeArithmeticOperation.SignedDivide8] = 640,
-            [RuntimeArithmeticOperation.Multiply16] = 1_040,
+            [RuntimeArithmeticOperation.Multiply16] = 976,
             [RuntimeArithmeticOperation.UnsignedDivide16] = 2_320,
             [RuntimeArithmeticOperation.SignedDivide16] = 2_490,
-            [RuntimeArithmeticOperation.Shift8] = 290,
+            [RuntimeArithmeticOperation.Shift8] = 288,
             [RuntimeArithmeticOperation.Shift16] = 650,
         });
 }

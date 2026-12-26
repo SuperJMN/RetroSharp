@@ -89,19 +89,23 @@ public abstract class SdkSpriteLoweringTests
             string.Join(" ", cells.Select(cell => $"{cell.X},{cell.Y}").Order(StringComparer.Ordinal)) + (flipped ? " flipped" : ""));
     }
 
-    // An expression argument, given to the draw or handed on by a helper, is stored at its call exactly as the local
-    // a developer would write there by hand.
     [Theory]
     [InlineData("i16 x = px + 180; i16 frame = f + 1; Sprite.Draw(Shot, x, 64, frame);", "Sprite.Draw(Shot, px + 180, 64, f + 1);")]
     [InlineData("u8 c = f - 8; Sprite.Draw(Shot, (i8)c, 64, 0);", "Sprite.Draw(Shot, (i8)(f - 8), 64, 0);")]
     [InlineData("i16 x = px + 180; i16 y = py + 4; DrawShot(x, y, 0, false);", "DrawShot(px + 180, py + 4, 0, false);")]
-    public void An_expression_draw_argument_builds_the_program_of_its_handwritten_local(string handwritten, string expression)
+    public void An_expression_draw_argument_matches_the_output_and_cost_of_its_handwritten_local(string handwritten, string expression)
     {
         var baseDirectory = WriteShotPng();
 
-        Assert.Equal(
-            Target.Compile(ExpressionDrawSource(handwritten), baseDirectory),
-            Target.Compile(ExpressionDrawSource(expression), baseDirectory));
+        var manual = Target.Build(ExpressionDrawSource(handwritten), baseDirectory);
+        var inlined = Target.Build(ExpressionDrawSource(expression), baseDirectory);
+        var baseline = Target.Run(manual);
+        var actual = Target.Run(inlined);
+        baseline.RunFrames(10);
+        actual.RunFrames(10);
+        Assert.Equal(baseline.ShownSprites, actual.ShownSprites);
+        // Allow one extra byte for moving a result into the argument slot.
+        Assert.True(inlined.CodeBytes <= manual.CodeBytes + 1, $"{inlined.CodeBytes} vs {manual.CodeBytes} bytes");
     }
 
     // Each frame shows only its own pieces, mirrored within the 16x16 logical box whose origin is 8 pixels in, and

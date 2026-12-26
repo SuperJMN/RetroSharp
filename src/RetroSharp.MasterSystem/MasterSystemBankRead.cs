@@ -69,7 +69,7 @@ internal static class MasterSystemBankRead
 
         var (table, offset) = BankReadWork.ResolveCall(
             function, call, program.TargetIntrinsics, resourceDeclarations, program.GeneratedRomTables);
-        core.EmitWordOperandToDe(offset);
+        core.LoadWordArgument(offset);
         if (table.IsBanked && table.Data.Length > BankSize)
         {
             var firstBank = data.BankOf(ChunkLabel(table.Label, 0))

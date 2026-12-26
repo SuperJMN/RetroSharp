@@ -83,68 +83,27 @@ public partial class GameBoyRomCompilerTests
     }
 
     [Fact]
-    public void Compiles_nested_variable_subtraction_without_reusing_expression_scratch()
+    public void Nested_differences_keep_their_left_operand_for_arithmetic_and_comparisons()
     {
         const string source = """
-                              void Main() {
-                                  u8 a = 10;
-                                  u8 b = 7;
-                                  u8 c = 2;
-                                  u8 result = a - (b - c);
-                              }
-                              """;
+            void Main()
+            {
+                u8 a = 9;
+                u8 b = 4;
+                u8 c = 8;
+                u8 d = 2;
+                u8 result = a - (b - d);
+                u8 flags = 0;
+                if ((a - b) < (c - d)) { flags |= 1; }
+                d = 3;
+                if ((a - b) == (c - d)) { flags |= 2; }
+                if ((a - b) != (c - d)) { flags |= 4; }
+                u8 done = 1;
+                while (true) { }
+            }
+            """;
 
-        var rom = GameBoyRomCompiler.CompileSource(source);
-
-        Assert.True(ContainsSequence(rom, [0xFA, 0x00, 0xC0, 0xF5, 0xFA, 0x01, 0xC0, 0xF5, 0xFA, 0x02, 0xC0, 0x47, 0xF1, 0x90, 0x47, 0xF1, 0x90, 0xEA, 0x03, 0xC0]), "Nested subtraction should preserve each left operand on the CPU stack while evaluating the right operand.");
-        Assert.False(ContainsSequence(rom, [0xEA, 0x1C, 0xC1]), "Nested subtraction must not store operands in the shared expression scratch address.");
-    }
-
-    [Fact]
-    public void Compiles_nested_variable_relational_compare_without_reusing_expression_scratch()
-    {
-        const string source = """
-                              void Main() {
-                                  u8 a = 9;
-                                  u8 b = 4;
-                                  u8 c = 8;
-                                  u8 d = 2;
-                                  u8 result = 0;
-                                  if ((a - b) < (c - d)) {
-                                      result = 1;
-                                  }
-                              }
-                              """;
-
-        var rom = GameBoyRomCompiler.CompileSource(source);
-
-        Assert.True(ContainsSequence(rom, [0xFA, 0x00, 0xC0, 0xF5, 0xFA, 0x01, 0xC0, 0x47, 0xF1, 0x90, 0xF5, 0xFA, 0x02, 0xC0, 0xF5, 0xFA, 0x03, 0xC0, 0x47, 0xF1, 0x90, 0x47, 0xF1, 0xB8]), "Nested relational compares should preserve the left expression on the CPU stack while evaluating the right expression.");
-        Assert.False(ContainsSequence(rom, [0xEA, 0x1C, 0xC1]), "Nested relational compare must not store operands in the shared expression scratch address.");
-    }
-
-    [Fact]
-    public void Compiles_nested_variable_equality_compare_without_reusing_expression_scratch()
-    {
-        const string source = """
-                              void Main() {
-                                  u8 a = 9;
-                                  u8 b = 4;
-                                  u8 c = 8;
-                                  u8 d = 3;
-                                  u8 result = 0;
-                                  if ((a - b) == (c - d)) {
-                                      result = 1;
-                                  }
-                                  if ((a - b) != (c - d)) {
-                                      result = 2;
-                                  }
-                              }
-                              """;
-
-        var rom = GameBoyRomCompiler.CompileSource(source);
-
-        Assert.True(ContainsSequence(rom, [0xFA, 0x00, 0xC0, 0xF5, 0xFA, 0x01, 0xC0, 0x47, 0xF1, 0x90, 0xF5, 0xFA, 0x02, 0xC0, 0xF5, 0xFA, 0x03, 0xC0, 0x47, 0xF1, 0x90, 0x47, 0xF1, 0xB8]), "Nested == and != should preserve the left expression on the CPU stack before comparing.");
-        Assert.False(ContainsSequence(rom, [0xEA, 0x1C, 0xC1]), "Nested equality compares must not store operands in the shared expression scratch address.");
+        GameBoyCodegenRun.Run(source).AssertValues("result=7 flags=3");
     }
 
     [Fact]
@@ -171,19 +130,4 @@ public partial class GameBoyRomCompilerTests
         Assert.True(ContainsSequence(rom, [0x3E, 0x1E, 0xEA, 0x01, 0xC0]), "Default switch case should remain a direct fallback body.");
     }
 
-    [Fact]
-    public void Compiles_explicit_casts_as_zero_cost_expression_markers()
-    {
-        const string source = """
-                              void Main() {
-                                  u8 flags = 0;
-                                  u16 wide = 1;
-                                  flags = (u8)(wide | 2);
-                              }
-                              """;
-
-        var rom = GameBoyRomCompiler.CompileSource(source);
-
-        Assert.True(ContainsSequence(rom, [0xFA, 0x01, 0xC0, 0xF6, 0x02, 0xEA, 0x00, 0xC0]), "Explicit casts should disappear before Game Boy lowering and leave the direct expression sequence.");
-    }
 }

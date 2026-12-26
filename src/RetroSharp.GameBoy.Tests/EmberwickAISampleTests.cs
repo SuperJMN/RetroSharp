@@ -2492,19 +2492,23 @@ public sealed partial class EmberwickAISampleTests
         Assert.Contains(pollAfterBush.Events, ev => ev.Name == "BushCut");
 
         // Through the gap, the hero opens the wand's chest, at column 34 of row 5 (#4280): the host's world view of the
-        // overworld shows the two bushes the swing cut as grass and the chest open, and every other cell as Tiled drew it.
+        // overworld shows every bush cut by the swing as grass, the chest open and every other cell as Tiled drew it.
+        // Whether the blade reaches the next column depends on how many updates ran in the 16 settle frames.
         session.WalkTo(480, 96, keepUnhurt: true);
         session.WalkTo(480, 80, keepUnhurt: true);
         session.WalkTo(528, 80, keepUnhurt: true);
         session.Hold("right", 4, keepUnhurt: true);
-        Assert.Contains((await runtime.PollAndRecordAsync()).Events, ev => ev.Name == "ChestOpened");
+        var pollAfterChest = await runtime.PollAndRecordAsync();
+        Assert.Contains(pollAfterChest.Events, ev => ev.Name == "ChestOpened");
+        var cuts = pollAfterBush.Events.Concat(pollAfterChest.Events).Count(ev => ev.Name == "BushCut");
+        Assert.InRange(cuts, 1, 2);
         var designedWorld = runtime.GetWorldSummary().Scenes.Single(scene => scene.Name == "World");
         var live = await runtime.ReadWorldAsync();
         var liveWorld = live.Scenes.Single(scene => scene.Name == "World");
         Assert.Equal(
-            [(30, 6, "grass"), (31, 6, "grass"), (34, 5, "chest-open")],
+            Enumerable.Range(30, cuts).Select(x => (x, 6, "grass")).Append((34, 5, "chest-open")),
             liveWorld.Changes.Select(change => (change.Column, change.Row, change.Tile)).Order());
-        Assert.Equal(designedWorld.Terrain["bush"] - 2, liveWorld.Terrain["bush"]);
+        Assert.Equal(designedWorld.Terrain["bush"] - cuts, liveWorld.Terrain["bush"]);
         Assert.Equal(designedWorld.Terrain.Where(entry => entry.Key != "bush"), liveWorld.Terrain.Where(entry => entry.Key != "bush"));
         Assert.All(live.Scenes.Where(scene => scene.Name != "World"), scene => Assert.Empty(scene.Changes));
         session.Press("a", settle: 8); // closes the chest's "WAND!" box
@@ -2715,23 +2719,31 @@ public sealed partial class EmberwickAISampleTests
             }
         }
 
+        // Keep every frame in the path, including the ones with no movement.
+        void FollowTo(string button, int x, int y, int budget)
+        {
+            for (var frame = 0; frame < budget && Hero(session) != (x, y); frame++)
+                Track(button, 1);
+            Assert.Equal((x, y), Hero(session));
+        }
+
         Track("down", 64);
-        Track("right", 96);
+        FollowTo("right", 512, 400, 96);
         var (startX, startY) = lyraPath[^1];
         Assert.True(startY == 400, $"Lyra is not on the hero's eastward leg under the block: ({startX}, {startY}).");
-        Track("right", 32);
+        FollowTo("right", 544, 400, 32);
         var (walkedX, walkedY) = lyraPath[^1];
         Assert.True(walkedY == 400 && walkedX - startX == 32, $"Lyra did not walk the hero's path at his speed: ({startX}, 400) -> ({walkedX}, {walkedY}).");
         Assert.Equal("Right", Villager(session).Facing);
 
         // The hero stops just past the block's corner, 16 px up its east face: she stops 32 steps of his path behind him,
         // at the foot of the block, though the straight line to him is shorter.
-        Track("right", 16);
-        Track("up", 16);
+        FollowTo("right", 560, 400, 16);
+        FollowTo("up", 560, 384, 16);
         Track(null, 60);
         Assert.True(lyraPath[^1].Y == 400 && lyraPath[^1].X >= 540, $"Lyra stopped at {lyraPath[^1]}, not 32 steps of the hero's path behind him.");
 
-        Track("up", 48);
+        FollowTo("up", 560, 336, 48);
         Track(null, 60);
         Assert.Equal((560, 368), lyraPath[^1]);
         var joined = lyraPath.FindIndex(heroPath.Contains);

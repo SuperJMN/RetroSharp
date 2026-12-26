@@ -17,30 +17,13 @@ using RetroSharp.Z80Family.Lowering;
 /// <param name="tile">The tile a change draws.</param>
 /// <param name="column">The authored column of the cell a routine reads or changes.</param>
 /// <param name="row">The authored row of that cell.</param>
-/// <param name="boxLeft">The first authored column a box covers.</param>
-/// <param name="boxRight">The last authored column a box covers.</param>
-/// <param name="boxTop">The first authored row a box covers.</param>
-/// <param name="boxBottom">The last authored row a box covers.</param>
-/// <param name="widthLess1">A box's width less one; the walk of Scene.TouchTiles keeps its column count there (#3708).</param>
-/// <param name="heightLess1">A box's height less one.</param>
-/// <param name="mask">The flags a box asks for; while a change is made, 0 when its cell changed already.</param>
-/// <param name="mode">How a box answers: whether it hits, or the top of its first row with a hit.</param>
+/// <param name="position">The lower bound returned by the search.</param>
+/// <param name="mask">Zero when the cell changed already.</param>
 /// <param name="tilesLow">The word of the active world's first tile picture.</param>
 /// <param name="xLow">The word of the world pixel X a routine reads or changes the cell under.</param>
 /// <param name="yLow">The word of that pixel's Y.</param>
-/// <param name="cornerXLow">The word of a box's corner X.</param>
-/// <param name="cornerYLow">The word of a box's corner Y.</param>
-/// <param name="changeTopLow">
-/// The first of four contiguous words giving the inclusive world-pixel bounds of the changed cells: top row, bottom
-/// row, left column and right column. While the list holds a change, every changed cell lies inside these bounds.
-/// </param>
 /// <param name="locatedColumnLow">The word of the local 8x8 column the locate routine finds under a pixel, which the collectibles read.</param>
 /// <param name="locatedRow">The local 8x8 row it finds.</param>
-/// <param name="parts">
-/// The first of the <see cref="Z80FamilyTileChanges.PartsBytes"/> bytes of the split of a box over changed cells into
-/// the parts the world answers and those its changes answer (#4127); a box that walks its probes instead keeps their
-/// offsets there.
-/// </param>
 /// <param name="queue">The queue of the redraws of collected and changed cells the tilemap holds.</param>
 /// <param name="activeWorld">The runtime id of the active world, read when more than one world holds a tile.</param>
 /// <param name="pendingWorld">
@@ -53,23 +36,13 @@ public sealed class Z80FamilyTileChangeLayout(
     ushort? tile,
     ushort? column,
     ushort? row,
-    ushort? boxLeft,
-    ushort? boxRight,
-    ushort? boxTop,
-    ushort? boxBottom,
-    ushort? widthLess1,
-    ushort? heightLess1,
     ushort? mask,
-    ushort? mode,
+    ushort? position,
     ushort? tilesLow,
     ushort? xLow,
     ushort? yLow,
-    ushort? cornerXLow,
-    ushort? cornerYLow,
-    ushort? changeTopLow,
     ushort? locatedColumnLow,
     ushort? locatedRow,
-    ushort? parts,
     Z80FamilyRedrawQueueLayout? queue,
     ushort? activeWorld,
     ushort? pendingWorld)
@@ -84,21 +57,9 @@ public sealed class Z80FamilyTileChangeLayout(
 
     public ushort Row => row ?? throw Absent(nameof(Row));
 
-    public ushort BoxLeft => boxLeft ?? throw Absent(nameof(BoxLeft));
-
-    public ushort BoxRight => boxRight ?? throw Absent(nameof(BoxRight));
-
-    public ushort BoxTop => boxTop ?? throw Absent(nameof(BoxTop));
-
-    public ushort BoxBottom => boxBottom ?? throw Absent(nameof(BoxBottom));
-
-    public ushort WidthLess1 => widthLess1 ?? throw Absent(nameof(WidthLess1));
-
-    public ushort HeightLess1 => heightLess1 ?? throw Absent(nameof(HeightLess1));
+    public ushort Position => position ?? throw Absent(nameof(Position));
 
     public ushort Mask => mask ?? throw Absent(nameof(Mask));
-
-    public ushort Mode => mode ?? throw Absent(nameof(Mode));
 
     public ushort TilesLow => tilesLow ?? throw Absent(nameof(TilesLow));
 
@@ -106,17 +67,9 @@ public sealed class Z80FamilyTileChangeLayout(
 
     public ushort YLow => yLow ?? throw Absent(nameof(YLow));
 
-    public ushort CornerXLow => cornerXLow ?? throw Absent(nameof(CornerXLow));
-
-    public ushort CornerYLow => cornerYLow ?? throw Absent(nameof(CornerYLow));
-
-    public ushort ChangeTopLow => changeTopLow ?? throw Absent(nameof(ChangeTopLow));
-
     public ushort LocatedColumnLow => locatedColumnLow ?? throw Absent(nameof(LocatedColumnLow));
 
     public ushort LocatedRow => locatedRow ?? throw Absent(nameof(LocatedRow));
-
-    public ushort Parts => parts ?? throw Absent(nameof(Parts));
 
     public Z80FamilyRedrawQueueLayout Queue => queue ?? throw Absent(nameof(Queue));
 
@@ -158,6 +111,11 @@ public sealed record Z80FamilyCollectibleLayout(
 /// </summary>
 public interface IZ80FamilyTileChangePrimitives
 {
+    /// <summary>Seven bytes used only during the search or update, never across a queue operation.</summary>
+    ushort ListScratch { get; }
+
+    IZ80FamilyExpressionEmitter Expressions { get; }
+
     IZ80FamilyCodeBuilder Builder { get; }
 
     Z80FamilyTileChangeLayout Layout { get; }
@@ -188,20 +146,8 @@ public interface IZ80FamilyTileChangePrimitives
 
     void EmitWordExpressionToA(SdkWordExpression expression, bool highByte);
 
-    /// <summary>DE = a word expression plus <paramref name="offset"/>, without touching WordScratch.</summary>
-    void EmitWordExpressionToDe(SdkWordExpression expression, int offset = 0);
-
     /// <summary>HL = a word expression plus <paramref name="offset"/>, without touching WordScratch, keeping DE when <paramref name="keepDe"/> is true.</summary>
     void EmitWordExpressionToHl(SdkWordExpression expression, int offset = 0, bool keepDe = false);
-
-    /// <summary>Loads the target's world box corner from <paramref name="x"/> and <paramref name="y"/>.</summary>
-    void EmitWorldBoxCorner(SdkWordExpression x, int xOffset, SdkWordExpression y, int yOffset);
-
-    /// <summary>Given Y already in DE, finishes loading the target's world box corner with <paramref name="x"/> in HL.</summary>
-    void EmitWorldBoxXWithYInDe(SdkWordExpression x, int xOffset);
-
-    /// <summary>Given X in HL and Y in DE, commits Y to the target's world box corner location.</summary>
-    void EmitWorldBoxYFromDe();
 
     /// <summary>
     /// HL = a local 8x8 column (or, for <paramref name="rows"/>, row) of the active world: jumps to
@@ -215,38 +161,4 @@ public interface IZ80FamilyTileChangePrimitives
     /// call the shared locate routine, <see cref="Z80FamilyTileChanges.LocateLabel"/>. May clobber every register.
     /// </summary>
     void EmitWorldFlags();
-
-    /// <summary>
-    /// A call of the target's walk of a box of cells as the world holds it, as its world box queries make (#4127):
-    /// HL = the box's first world pixel X, DE = its first world pixel Y, B = its width less one, C = its height less
-    /// one, A = the flags it asks for: carry when a cell of the box has one of them. A cell outside the active world
-    /// has none. May clobber every register.
-    /// </summary>
-    void EmitCallWorldBox();
-
-    /// <summary>Whether the program asks a box query of the world or the camera, whose guard calls settile_box.</summary>
-    bool AsksBoxQueries { get; }
-
-    /// <summary>Whether the program walks the rows of a box of more than one cell (Scene.TouchTiles), which touch_rows reads.</summary>
-    bool WalksBoxRows { get; }
-
-    /// <summary>HL = the world X of the screen's left edge, which a camera query's screen X counts from. May clobber A, D and E.</summary>
-    void EmitCameraLeftToHl();
-
-    /// <summary>
-    /// Whether <see cref="EmitCallWorldBox"/> returns a hit row relative to the box's top row (Master System) rather
-    /// than an absolute world row index (Game Boy).
-    /// </summary>
-    bool WorldBoxReturnsRelativeRow { get; }
-
-    /// <summary>
-    /// Column wrap mode of the program's camera box queries, read straight from <see cref="SdkAabbQueryPlan"/>.
-    /// </summary>
-    SdkAabbColumnWrap BoxColumnWrap { get; }
-
-    /// <summary>
-    /// Wraps the signed column in HL by the active width in columns, leaving the width in DE and keeping B.
-    /// In a mixed program jumps to <paramref name="unwrappedLabel"/> when the active scene shows once.
-    /// </summary>
-    void EmitWrapColumnAndWidthToDe(string? unwrappedLabel);
 }

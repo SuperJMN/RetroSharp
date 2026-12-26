@@ -13,6 +13,7 @@ public static partial class Portable2DPlugin
     public const string CameraAabbTilesCapabilityId = CameraAabbTilesOperationId;
     public const string CameraAabbHitTopOperationId = "RetroSharp.Portable2D.CameraAabbHitTop";
     public const string CameraAabbHitTopCapabilityId = CameraAabbHitTopOperationId;
+    public const string WorldRunOperationId = "RetroSharp.Portable2D.WorldRun";
     public const string WorldAabbTilesOperationId = "RetroSharp.Portable2D.WorldAabbTiles";
     public const string WorldAabbHitTopOperationId = "RetroSharp.Portable2D.WorldAabbHitTop";
     public const string WorldTileKindScanOperationId = "RetroSharp.Portable2D.WorldTileKindScan";
@@ -20,6 +21,10 @@ public static partial class Portable2DPlugin
     public const string WorldCollectOperationId = "RetroSharp.Portable2D.WorldCollect";
     public const string WorldSetTileOperationId = "RetroSharp.Portable2D.WorldSetTile";
     public const string WorldTileChangeOperationId = "RetroSharp.Portable2D.WorldTileChange";
+    public const string ChangeCountOperationId = "RetroSharp.Portable2D.ChangeCount";
+    public const string ChangeCellOperationId = "RetroSharp.Portable2D.ChangeCell";
+    public const string ChangeFlagsOperationId = "RetroSharp.Portable2D.ChangeFlags";
+    public const string ChangeRowOperationId = "RetroSharp.Portable2D.ChangeRow";
     public const string CameraVerticalScrollMaxOperationId = "RetroSharp.Portable2D.CameraVerticalScrollMax";
     public const string CameraVerticalScrollMaxCapabilityId = CameraVerticalScrollMaxOperationId;
     // Camera.Follow's own vertical limit, a word: the query's byte limit binds only a game's own call (#2270).
@@ -313,7 +318,7 @@ public static partial class Portable2DPlugin
             new(FontAssetResourceId, "Font.Asset", "FontAsset", FontAssetForms),
             new(BackgroundPaletteResourceId, "Palette.Background", "BackgroundPalette", PaletteForms, Statement: true),
             new(SpritePaletteResourceId, "Palette.Sprite", "SpritePalette", PaletteForms, Statement: true),
-            new(TilemapSetResourceId),
+            new(TilemapSetResourceId, RuntimeOperands: [0, 1, 2]),
             new(TilemapFillResourceId),
             new(WorldColumnResourceId),
             new(WorldFlagsResourceId),
@@ -323,10 +328,10 @@ public static partial class Portable2DPlugin
             new(WorldStripResourceId),
             new(TextPrintResourceId, ConsumedResources: [new("font", FontAssetResourceId)]),
             new(HudPrintResourceId, ConsumedResources: [new("font", FontAssetResourceId)]),
-            new(TextBeginResourceId, ConsumedResources: [new("font", FontAssetResourceId)]),
+            new(TextBeginResourceId, ConsumedResources: [new("font", FontAssetResourceId)], RuntimeOperands: [1, 2]),
             new(TextCellsResourceId),
             new(TextNumberResourceId),
-            new(TextDigitResourceId),
+            new(TextDigitResourceId, RuntimeOperands: [0, 1]),
             new(IconAssetResourceId, "Icon.Asset", "IconAsset", AssetPathForms),
             new(TextIconResourceId, ConsumedResources: [new("icon", IconAssetResourceId)]),
         ],
@@ -422,6 +427,8 @@ public static partial class Portable2DPlugin
                 CallKind: SdkPluginOperationCallKind.Value,
                 CompileTimeOperands: [new(4, SdkPluginOperandRole.EnumFlags)],
                 RequiredCapabilities: [CameraAabbHitTopCapabilityId]),
+            new SdkPluginOperationDescriptor(WorldRunOperationId, SdkPluginReturnKind.U8, 4,
+                SdkPluginOperationCallKind.Value, [], [WorldAabbTilesOperationId]),
             new SdkPluginOperationDescriptor(
                 OperationId: WorldAabbTilesOperationId,
                 ReturnKind: SdkPluginReturnKind.U8,
@@ -482,6 +489,10 @@ public static partial class Portable2DPlugin
                 CallKind: SdkPluginOperationCallKind.Value,
                 CompileTimeOperands: [],
                 RequiredCapabilities: []),
+            new SdkPluginOperationDescriptor(ChangeCountOperationId, SdkPluginReturnKind.U8, 0, SdkPluginOperationCallKind.Value, [], []),
+            new SdkPluginOperationDescriptor(ChangeCellOperationId, SdkPluginReturnKind.I16, 1, SdkPluginOperationCallKind.Value, [], []),
+            new SdkPluginOperationDescriptor(ChangeFlagsOperationId, SdkPluginReturnKind.U8, 1, SdkPluginOperationCallKind.Value, [], []),
+            new SdkPluginOperationDescriptor(ChangeRowOperationId, SdkPluginReturnKind.U8, 1, SdkPluginOperationCallKind.Value, [], []),
             new SdkPluginOperationDescriptor(SpriteWidthOperationId, SdkPluginReturnKind.U8, 0, SdkPluginOperationCallKind.Value,
                 [new(0, SdkPluginOperandRole.AssetRef, SpriteAssetResourceId)], [],
                 new SdkPluginOperationEffect(new SdkPluginRequirementEffect(SdkPluginRequirementEffectKind.CompileTimeOnly, [new("spriteId", SpriteAssetResourceId)]))),
@@ -561,6 +572,7 @@ public static partial class Portable2DPlugin
             new(MusicStopOperationId, ValidateNoOperands),
             new(CameraAabbTilesOperationId, ValidateCameraAabbTiles),
             new(CameraAabbHitTopOperationId, ValidateCameraAabbHitTop),
+            new(WorldRunOperationId, ValidateWorldTileKindScan),
             new(WorldAabbTilesOperationId, ValidateWorldAabb),
             new(WorldAabbHitTopOperationId, ValidateWorldAabb),
             new(WorldTileKindScanOperationId, ValidateWorldTileKindScan),
@@ -568,6 +580,10 @@ public static partial class Portable2DPlugin
             new(WorldCollectOperationId, ValidateWorldCollect),
             new(WorldSetTileOperationId, ValidateWorldSetTile),
             new(WorldTileChangeOperationId, ValidateWorldTileChange),
+            new(ChangeCountOperationId, ValidateNoOperands),
+            new(ChangeCellOperationId, ValidateChangeIndex),
+            new(ChangeFlagsOperationId, ValidateChangeIndex),
+            new(ChangeRowOperationId, ValidateChangeIndex),
             new(CameraVerticalScrollMaxOperationId, ValidateCameraVerticalScrollMax),
             new(CameraFollowVerticalLimitOperationId, ValidateCameraVerticalScrollMax),
             new(CameraInitOperationId, ValidateCameraInit),
@@ -609,6 +625,7 @@ public static partial class Portable2DPlugin
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, MusicStopOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, CameraAabbTilesOperationId, [CameraAabbTilesCapabilityId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, CameraAabbHitTopOperationId, [CameraAabbHitTopCapabilityId]),
+            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldRunOperationId, [WorldAabbTilesOperationId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldAabbTilesOperationId, [WorldAabbTilesOperationId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldAabbHitTopOperationId, [WorldAabbHitTopOperationId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldTileKindScanOperationId, []),
@@ -616,6 +633,10 @@ public static partial class Portable2DPlugin
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldCollectOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldSetTileOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldTileChangeOperationId, []),
+            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, ChangeCountOperationId, []),
+            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, ChangeCellOperationId, []),
+            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, ChangeFlagsOperationId, []),
+            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, ChangeRowOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, CameraVerticalScrollMaxOperationId, [CameraVerticalScrollMaxCapabilityId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, CameraFollowVerticalLimitOperationId, [CameraFollowVerticalLimitCapabilityId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, CameraInitOperationId, []),
@@ -729,6 +750,12 @@ public static partial class Portable2DPlugin
         {
             throw new SdkPluginContractException("Scene.SetTile requires three runtime operands.");
         }
+    }
+
+    private static void ValidateChangeIndex(SdkPluginValidationContext context)
+    {
+        if (context.RuntimeOperands is not [{ Slot: 0 }] || context.CompileTimeOperands.Count != 0)
+            throw new SdkPluginContractException("Reading a change requires a single index.");
     }
 
     private static void ValidateWorldTileChange(SdkPluginValidationContext context)

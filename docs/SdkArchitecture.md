@@ -59,7 +59,9 @@ effect at boot. `Video.Present()` needs no target policy or emitted code.
 The compiler sees only `IFrontendProgram`. It passes the resolved index, call
 cycles, room and ROM table names to `PlanSharedBodies`. The library makes
 the sharing decision. `SharedBodyCompilation` in the host retries on storage
-capacity errors and formats the decisions for the report. Game Boy and Sega
+capacity errors and formats the decisions for the report. When locals
+overflow with space left in the second region it first tries placing
+shared parameter and result slots there. Game Boy and Sega
 substitute battery size before materializing extensions. NES reuses a plan
 only for the same resolved index, room and call cost. No target assembly has
 friend access to the library.
@@ -521,6 +523,10 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   targets only encode.
   `AabbQueryConformanceCases` in `RetroSharp.TestSupport` runs the same
   programs on the three targets, so a divergence fails there.
+- `WorldTileChangePlan.EmitSet` writes once the order in which `Scene.SetTile`
+  refuses, looks up, replaces, inserts and redraws a changed cell, over the
+  operations each CPU implements (`IWorldTileChangePort`), whose contract says
+  which of them keep the place a lookup found.
 - `SdkCameraInit` owns the camera a program sets up (`Setup`): its first
   `Camera.Init`, or, in a program that uses the camera and names none, the
   camera over its scene (`World`, #1717), and the argument rules and

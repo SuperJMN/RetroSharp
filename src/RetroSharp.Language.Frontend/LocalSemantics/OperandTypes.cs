@@ -130,12 +130,6 @@ public sealed class OperandTypes
         (Constant(expression) is { } value && IsWordConstant(value)) || WordType(TypeOf(expression)) is not null;
 
     /// <summary>
-    /// The type a target gives the word it computes an operand in: the operand's own when it is a word, and
-    /// <c>u16</c> for an operand of a byte type computed at 16 bits.
-    /// </summary>
-    public string WordTypeOf(ExpressionSyntax expression) => WordType(TypeOf(expression)) ?? "u16";
-
-    /// <summary>
     /// Whether an operator computes an operand at 16 bits, when the operator itself computes in a word
     /// (<paramref name="inWord"/>) or in a byte: the one answer the targets emit by and the frontend stores a value
     /// by (<see cref="ExpressionWidths"/>). A logical operand is a bool. A comparison compares words or bytes by its

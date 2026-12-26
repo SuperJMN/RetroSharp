@@ -561,7 +561,7 @@ internal static class NesCapacityReportProjection
             "locals is the zero-page user-local reserve ($0000-$00F7, less the zero-page blocks libraries reserve from its top) and userStorage is the second user RAM " +
             $"region in the bottom of the stack page (${NesRuntimeMemoryLayout.UserStorage.Start:X4}-${NesRuntimeMemoryLayout.UserStorage.Start + NesRuntimeMemoryLayout.UserStorage.Length - 1:X4}): usedBytes is each allocator's high-water " +
             "mark, the figure the build checks against capacityBytes, and locals includes runtime scratch " +
-            "reserved from zero page (such as the seven bytes the arithmetic loops reserve the first time a " +
+            "reserved from zero page (such as the six bytes the arithmetic loops reserve the first time a " +
             "program needs them). A build past either region fails with an error that names the exhausted " +
             "region and both regions' occupancy.",
             "stack is the build-time static upper bound of the 6502 hardware stack ($01C0-$01FF, 64 bytes), " +

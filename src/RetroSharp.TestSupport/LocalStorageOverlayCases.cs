@@ -10,6 +10,56 @@ using Xunit;
 /// </summary>
 internal static class LocalStorageOverlayCases
 {
+    // Both groups fit separately. A path that returns before reading the first
+    // group can lend its bytes to the second, even while the first is in scope.
+    internal static string ExclusivePaths(int choose)
+    {
+        static string Group(string name, int bias) =>
+            string.Join("\n", Enumerable.Range(1, 92).Select(i => $"u16 {name}{i} = {i + bias};"));
+        static string Sum(string name) =>
+            string.Join("\n", Enumerable.Range(1, 92).Select(i => $"total += {name}{i};"));
+        return $$"""
+            void Main()
+            {
+                u16 total = 0;
+                u8 done = 0;
+                u8 choose = {{choose}};
+                {
+                    {{Group("left", 0)}}
+                    if (choose != 0)
+                    {
+                        {{Group("right", 1)}}
+                        {{Sum("right")}}
+                        done = 1;
+                        return;
+                    }
+                    {{Sum("left")}}
+                    done = 1;
+                }
+                while (true) { }
+            }
+            """;
+    }
+
+    // Keeping all 170 words would exceed both targets' local RAM. The running total
+    // and the counter have to survive the back edge even when a temporary goes dead.
+    internal static string SequentialWords => $$"""
+        void Main()
+        {
+            u16 total = 0;
+            {
+                u16 sum = 0;
+                for (u8 pass = 0; pass < 2; pass++)
+                {
+                    {{string.Join("\n", Enumerable.Range(1, 170).Select(i => $"u16 cell{i} = {i}; sum += cell{i};"))}}
+                }
+                total = sum;
+            }
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
     /// <summary>The shared body a nested block calls twice, large enough to pay for a call inside a loop on every target.</summary>
     internal const string Scribble = "Scribble";
 

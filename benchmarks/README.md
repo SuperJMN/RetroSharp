@@ -91,6 +91,45 @@ were written tile by tile with a cursor, which costs the frame about 330 T
 more; the minimum of 2 was enough until then); the other targets ask for 8, and
 every other copy leaves at least 31.
 
+## NES cycles against another emulator
+
+`NesTestCpu` counts the NES cycles of these reports. Two test classes check it
+against AprNes, an emulator written by others that shares no code with it (the
+`Zafiro.Nes.Debug.Emulator` package, driven by
+`src/RetroSharp.TestSupport/AprNesMachine.cs`). Both machines are NTSC, start
+from power-on with their RAM cleared and count CPU cycles from the first
+instruction. Run both after a change to `NesTestCpu`, to how the NES tool finds
+a step, or to the NES linker; each run prints both measurements in its results
+file under `out/test-results/`:
+
+```bash
+python3 tools/test/suite.py focus --project NES --project FrameBudget --filter NesTimingCalibrationTests
+```
+
+- In `RetroSharp.NES.Tests`, pairs of small programs that `NesPrgLinker` places:
+  branches taken and not, across a page and out of reach, indexed reads across a
+  page, jumps to another bank, and a shorter routine that costs more because its
+  loop then spans two banks. Both emulators must run the same path with the same
+  cycles in every instruction, equal to the 6502's documented ones. Each case
+  prints its instructions but the padding `NOP`s, with address, cost and how far
+  the next one is; page crossings, bank switches and the cycles of the bridge
+  between banks; and the bytes of code, linker jumps, veneers and padding apart.
+- In `RetroSharp.FrameBudget.Tests`, frozen copies and a sample played with their
+  script: without sound samples, with them, and with them in scenes that do not
+  stream packed columns. The steps are aligned by the same rule for a frame wait,
+  warm-up included, and the RAM must be equal at the end of every one. A step's
+  cycles run from the end of one frame wait to the start of the next. To compare
+  another copy or sample, add its line.
+
+`NesTestCpu` leaves out two things, so a step of a real console may cost more:
+
+- one cycle when the sprite DMA starts on an odd cycle (514, not 513);
+- the cycles the sound's sample channel takes from the CPU while it plays, at
+  most 4 for each byte, up to one byte every 432 cycles. If one lands on a pad
+  read, it spoils it and the runtime reads the pad again, some 230 cycles more,
+  and at most once more, when several buttons are held. The heaviest difference
+  seen in these copies is 411 cycles in a step of `runner-hud`, 1.4% of a frame.
+
 ## Test media measurements
 
 The graphics and audio changed together in the public workloads (#5058).

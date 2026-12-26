@@ -28,11 +28,9 @@ public sealed class ActorContactTests
 
     public static TheoryData<string, string> SizeComparisons => ActorContactProgram.SizeComparisons;
 
-    // The query's bindings and its condition are one statement, so it may share between them what the statements
-    // written by hand compute again, such as an element's address: it never costs more.
     [Theory]
     [MemberData(nameof(SizeComparisons))]
-    public void A_contact_query_costs_no_more_than_its_written_statement(string query, string written)
+    public void A_contact_query_stays_within_its_size_budget_over_the_written_statement(string query, string written)
     {
         var writtenBytes = CodeBytes(ActorContactProgram.SizeProgram(written));
         var queryBytes = CodeBytes(ActorContactProgram.SizeProgram(query));

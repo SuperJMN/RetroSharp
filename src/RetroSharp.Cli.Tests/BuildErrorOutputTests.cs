@@ -757,16 +757,16 @@ public sealed class BuildErrorOutputTests : IDisposable
         "make the write a statement before the call.")]
     [InlineData(
         "if (Wall(px)) { frames = 0; }",
-        4, 44,
-        "'x * 2' needs a local of its own to reach Scene.AabbTiles parameter x, but it is written in the body of value helper 'Wall', which is one " +
+        4, 45,
+        "'x * 2' needs a local of its own to reach Scene.TileKindAt parameter x, but it is written in the body of value helper 'Wall', which is one " +
         "expression, and the call 'Wall(px)' makes it 'px * 2'; compute it before the call and pass it to the helper as a parameter.")]
     public void Check_places_an_operand_a_2d_operation_cannot_store_at_the_argument(string statement, int line, int column, string message)
     {
         // Wall's argument is wrong whatever variable a call passes; the error points at the helper's argument.
         Write(
             "main.rcs",
-            "import RetroSharp.Portable2D;\n\ninline bool Blocked(i16 x) => Scene.AabbTiles(x, 0, 8, 8, 1);\n" +
-            "inline bool Wall(i16 x) => Scene.AabbTiles(x * 2, 0, 8, 8, 1);\n\n" +
+            "import RetroSharp.Portable2D;\n\ninline bool Blocked(i16 x) => Scene.TileKindAt(x, 0) != 0;\n" +
+            "inline bool Wall(i16 x) => Scene.TileKindAt(x * 2, 0) != 0;\n\n" +
             "void Main()\n{\n    Video.Init();\n    Scene.Column(0, 0, 4);\n    Scene.Map(1, 11, 2); Camera.Init(1, 11, 2);\n    u8 frames = 0;\n    i16 px = 4;\n    u16 wide = 8;\n" +
             $"    while (true)\n    {{\n        {statement}\n        Video.WaitVBlank();\n    }}\n}}\n");
         var project = Write("game.retrosharp.json", """{ "targets": ["gb", "nes"], "sources": ["main.rcs"] }""");

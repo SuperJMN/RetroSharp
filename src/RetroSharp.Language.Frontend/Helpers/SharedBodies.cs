@@ -17,6 +17,11 @@ namespace RetroSharp.Language.Frontend;
 /// </summary>
 public sealed record SharedBodyChoice(string Function, IReadOnlyList<string>? Storage, bool Shared, int Copies, int Bytes, int SavedBytes, int CyclesAFrame, string? Reason)
 {
+    /// <summary>A size retry accepts one byte saved per two extra cycles.</summary>
+    public long CompactSaving() => CompactCandidate ? SavedBytes : 0;
+
+    internal bool CompactCandidate { get; init; }
+
     public const string Inline = "it is inline: written so, or a call must give one of its parameters as a constant";
     public const string StorageChosenAtRunTime = "a call gives its receiver, a ref parameter or an aggregate parameter storage that is not a variable of Main's own block, or a field or an element of one";
     public const string NoRoomForParameters = "the program's RAM has no room for the parameters and results of the shared bodies, which take fixed bytes";
@@ -34,6 +39,12 @@ public enum SharedBodyRoom
 {
     /// <summary>Every body the decision shares.</summary>
     All,
+
+    /// <summary>Try to fit a smaller cartridge with the same storage and call safety requirements.</summary>
+    Compact,
+
+    /// <summary>Keep shared bodies but prefer the second RAM region for their persistent slots.</summary>
+    ExtendedParameters,
 
     /// <summary>The bodies without a parameter or a result in a slot: the RAM for locals has no room for the slots.</summary>
     WithoutParameters,
@@ -58,7 +69,6 @@ public sealed class SharedBody
 
     private readonly IReadOnlyDictionary<string, ExpressionSyntax> storage;
     private readonly IReadOnlySet<string> elements;
-    private readonly Func<ExpressionSyntax, bool> callsBody;
     private readonly HashSet<string> dropped = new(StringComparer.Ordinal);
 
     // The parameter that receives the value of a function lowered from a value function computed by statements
@@ -67,22 +77,19 @@ public sealed class SharedBody
 
     // storage holds, by storage parameter, the argument of the call that first named the body: an element chosen at
     // run time there is one in every call that names it, which binds the parameter to the array's elements.
-    // callsBody says whether an expression holds a call of a function with a body, and returnsValue whether the
-    // function returns a value a slot holds: a scalar or an enum, as one returned expression. A result form is void,
+    // returnsValue says whether a slot holds a scalar or enum returned as one expression. A result form is void,
     // and its result parameter gives the slot.
     internal SharedBody(
         string name,
         FunctionSyntax function,
         IReadOnlyDictionary<string, ExpressionSyntax> storage,
         IReadOnlyList<string> paths,
-        bool returnsValue,
-        Func<ExpressionSyntax, bool> callsBody)
+        bool returnsValue)
     {
         Name = name;
         Function = function;
         resultParameter = InlineValueStatementLowerer.ResultParameter(function);
         Result = returnsValue || resultParameter is not null ? ($"$result${name}", resultParameter?.Type ?? function.Type) : null;
-        this.callsBody = callsBody;
         this.storage = storage;
         elements = storage.Where(given => ElementAtRunTime(given.Value) is not null).Select(given => given.Key).ToHashSet(StringComparer.Ordinal);
         Storage = paths;
@@ -101,6 +108,9 @@ public sealed class SharedBody
     /// of an array as <c>array[]</c>.
     /// </summary>
     public IReadOnlyList<string> Storage { get; }
+
+    /// <summary>The declarations borrowed by the body, including arrays indexed at run time.</summary>
+    public IEnumerable<string> StorageRoots => storage.Values.Select(argument => StoragePath.Root(argument)!);
 
     /// <summary>
     /// The variables a call writes before it enters the body, in the parameters' order, each with its type: a value
@@ -127,12 +137,8 @@ public sealed class SharedBody
     /// order, then omitted defaults in parameter order, with omitted defaults reading already-populated parameter
     /// slots rather than re-evaluating earlier arguments): the argument of a value parameter, and the index of the
     /// element the call gives a parameter bound to an array's elements, evaluated once, at the call.
-    /// A call of a function that returns a value stands inside an expression, so an argument can hold a call that
-    /// reaches the same body, which would write the slots this call already wrote: a slot is <c>Kept</c> when an
-    /// argument after it holds a call of a function with a body, and the call then saves it once written and
-    /// restores it after the last argument.
     /// </summary>
-    public IEnumerable<(string Slot, string Type, ExpressionSyntax Value, bool Kept)> Arguments(FunctionCall call)
+    public IReadOnlyList<(string Slot, string Type, ExpressionSyntax Value, bool IsDefault)> OrderedArguments(FunctionCall call)
     {
         var parameters = Function.Parameters.ToList();
         var supplied = ParameterSubstitution.BindSuppliedArguments(Function, call);
@@ -142,7 +148,7 @@ public sealed class SharedBody
             slotSubs[parameter.Name] = Argument(parameter) is RefArgumentSyntax byRef ? byRef.Target : Argument(parameter);
         }
 
-        var ordered = new List<(string Slot, string Type, ExpressionSyntax Value)>();
+        var ordered = new List<(string Slot, string Type, ExpressionSyntax Value, bool IsDefault)>();
         foreach (var (slot, _, _) in ArgumentBinding.Slots(parameters.Select(p => p.Name).ToArray(), call.Parameters.ToList()).OrderBy(b => b.Position))
         {
             var parameter = parameters[slot];
@@ -154,7 +160,7 @@ public sealed class SharedBody
             var value = elements.Contains(parameter.Name)
                 ? ElementAtRunTime(supplied[parameter.Name])!.Value.Element.Index
                 : supplied[parameter.Name];
-            ordered.Add((SlotName(Name, parameter.Name), SlotType(parameter), value));
+            ordered.Add((SlotName(Name, parameter.Name), SlotType(parameter), value, false));
         }
 
         for (var slot = 0; slot < parameters.Count; slot++)
@@ -166,20 +172,11 @@ public sealed class SharedBody
             }
 
             var defaultValue = ParameterSubstitution.SubstituteDefault(parameter, slot, parameters, call, slotSubs, spell: null, ConstantNames.None);
-            ordered.Add((SlotName(Name, parameter.Name), SlotType(parameter), defaultValue));
+            ordered.Add((SlotName(Name, parameter.Name), SlotType(parameter), defaultValue, true));
         }
 
-        return ordered.Select((argument, at) => (
-            argument.Slot,
-            argument.Type,
-            argument.Value,
-            Function.Type != "void" && ordered.Skip(at + 1).Any(later => callsBody(later.Value))));
+        return ordered;
     }
-
-    public bool CallsBody(ExpressionSyntax value) => callsBody(value);
-
-    public static bool ReadsAnySlot(ExpressionSyntax value, IReadOnlySet<string> slots) =>
-        slots.Count > 0 && ReadCount.RootsIn(value).Overlaps(slots);
 
     /// <summary>
     /// What a call of a result form runs once the body has returned: the store of the <see cref="Result"/> in the
@@ -331,6 +328,8 @@ public sealed class SharedBodyPlan
 
     public IReadOnlyList<SharedBodyChoice> Choices { get; }
 
+    public bool PreferExtendedParameters { get; init; }
+
     /// <summary>
     /// The bodies emitted once, each after every body that calls it, so that a target that emits them in this order
     /// has seen every call of a body before it places the body's locals above those of its callers.
@@ -386,7 +385,9 @@ public sealed class SharedBodyPlan
 /// call outside every loop costs a frame nothing, one in the outermost loop, where a game's frames run, costs each
 /// frame once, and each loop nested in it multiplies that by its passes, along the chain of calls, every branch
 /// taken: a <c>for</c> loop that counts with constants and whose body does not write its variable
-/// (<see cref="CountedLoop"/>) by the passes it counts, any other loop by <see cref="LoopPasses"/>. The decision reads the code the targets emit: a shared body once, its storage in place and
+/// (<see cref="CountedLoop"/>) by the passes it counts, any other loop by <see cref="LoopPasses"/>.
+/// The price of sharing counts only the fraction of this work that fits in a frame.
+/// The decision reads the code the targets emit: a shared body once, its storage in place and
 /// its parameters in their slots, and a body that stays expanded once for each of its copies, with the constants
 /// that copy's call gives in place, as a reference compiler propagates constants into an inlined copy before it
 /// decides on the calls inside it. A call is therefore seen with the storage it gives where it is emitted: a
@@ -421,6 +422,10 @@ internal static class SharedBodies
     /// <summary>The bytes a shared body must save for each cycle its calls can add to a frame.</summary>
     public const int BytesACycle = 2;
 
+    // Like CallCycles, the frame and the estimated cost of executing
+    // one expression or statement are in 6502 cycles.
+    private const int FrameCycles = 29_780, NodeCycles = 4;
+
     /// <summary>
     /// The decision for <paramref name="functions"/>, with the choice for each body of a function the decision
     /// chooses for that the program would emit two copies or more of. <paramref name="expanded"/> gives, by function, the reason a layer
@@ -433,7 +438,7 @@ internal static class SharedBodies
         IReadOnlyDictionary<string, string> expanded,
         int callCycles,
         SharedBodyRoom room,
-        Func<FunctionSyntax, int>? externBytes = null)
+        Func<FunctionSyntax, int>? externBytes = null, int minimumSaving = 0)
     {
         var entry = functions.Values.Single(LanguageFrontend.IsEntry);
         var program = new Program(functions, FixedRoots(entry), externBytes ?? (_ => 0));
@@ -467,7 +472,7 @@ internal static class SharedBodies
                 if ((function.Type == "void" || body.Bound.Result is not null) && body.Copies >= 2)
                 {
                     var copyCosts = body.Calls.Select(copy => program.MeasureCopy(body.Bound, copy.Call)).ToList();
-                    var choice = Choose(body, copyCosts, expanded, callCycles, room);
+                    var choice = Choose(body, copyCosts, expanded, callCycles, room, minimumSaving);
                     choices.Add(choice);
                     isShared = choice.Shared;
                 }
@@ -494,7 +499,7 @@ internal static class SharedBodies
                 .ThenBy(choice => string.Join(",", choice.Storage ?? []), StringComparer.Ordinal)
                 .ToList(),
             shared,
-            program.Bound);
+            program.Bound) { PreferExtendedParameters = room is SharedBodyRoom.ExtendedParameters or SharedBodyRoom.Compact };
     }
 
     // The variables that live for the whole program at one address under one name: those Main declares in its own
@@ -515,7 +520,7 @@ internal static class SharedBodies
         IReadOnlyList<Cost> copyCosts,
         IReadOnlyDictionary<string, string> expanded,
         int callCycles,
-        SharedBodyRoom room)
+        SharedBodyRoom room, int minimumSaving)
     {
         var function = body.Function;
         var parameterBytes = body.Bound.Slots.Sum(slot => ConstantFolder.ScalarSizes.GetValueOrDefault(slot.Type, 1));
@@ -523,8 +528,21 @@ internal static class SharedBodies
         var copiesBytes = copyCosts.Sum(cost => cost.Bytes);
         var saved = copiesBytes - body.Bytes - (body.Copies * (CallBytes + (ParameterByteBytes * (parameterBytes + resultBytes)))) - 1;
         var baseCallCycles = callCycles + (ParameterByteCycles * (parameterBytes + (2 * resultBytes)));
-        var cycles = body.Calls.Zip(copyCosts, (call, copyCost) =>
-            call.EntriesAFrame * (baseCallCycles + Math.Max(0, body.SharedCost.RuntimeOpCycles - copyCost.RuntimeOpCycles))).Sum();
+        double cycles = 0, work = 0;
+        foreach (var (call, copy) in body.Calls.Zip(copyCosts))
+        {
+            cycles += call.EntriesAFrame * (baseCallCycles + Math.Max(0, body.SharedCost.RuntimeOpCycles - copy.RuntimeOpCycles));
+            work += call.EntriesAFrame * (copy.BodyCycles + body.SharedCost.BodyCycles) / 2;
+        }
+
+        // Nested loops can predict more work than a frame holds. Price
+        // only the fraction that fits. Use the midpoint between the folded
+        // and general bodies so neither layout alone decides the budget.
+        if (work + cycles > FrameCycles)
+        {
+            cycles *= FrameCycles / (work + cycles);
+        }
+
         var reason =
             function.IsInline ? SharedBodyChoice.Inline
             : !body.Bound.IsFixed ? SharedBodyChoice.StorageChosenAtRunTime
@@ -533,8 +551,16 @@ internal static class SharedBodies
             : IsRead(InlineValueStatementContract.SingleReturnExpression(function)) ? SharedBodyChoice.ReadsStorage
             : parameterBytes + resultBytes > 0 && room == SharedBodyRoom.WithoutParameters ? SharedBodyChoice.NoRoomForParameters
             : saved <= 0 ? SharedBodyChoice.SavesNothing
-            : saved < BytesACycle * cycles ? SharedBodyChoice.CallsCostMore
             : null;
+        bool compactCandidate = false;
+        if (reason is null && saved < BytesACycle * cycles)
+        {
+            compactCandidate = saved * 2 >= cycles;
+            if (room != SharedBodyRoom.Compact || !compactCandidate || saved < minimumSaving)
+            {
+                reason = SharedBodyChoice.CallsCostMore;
+            }
+        }
         return new SharedBodyChoice(
             function.Name,
             body.Bound.Storage.Count > 0 ? body.Bound.Storage : null,
@@ -543,7 +569,7 @@ internal static class SharedBodies
             Count(body.Bytes),
             Count(saved),
             Count(cycles),
-            reason);
+            reason) { CompactCandidate = compactCandidate };
     }
 
     // Whether a returned expression only reads storage or a constant (`bool IsActive() => on;`): a copy is the read
@@ -565,8 +591,8 @@ internal static class SharedBodies
     // A count as the report gives it; one past an int is a program no target can emit.
     private static int Count(double value) => (int)Math.Clamp(value, int.MinValue, int.MaxValue);
 
-    // The estimated size of a body or copy, and the extra per-call cycles its run-time indexing and shifting add.
-    private readonly record struct Cost(double Bytes, double RuntimeOpCycles);
+    // Static bytes, extra cycles for run-time indexing and shifting, and work per entry including those cycles.
+    private readonly record struct Cost(double Bytes, double RuntimeOpCycles, double BodyCycles = 0);
 
     // The functions of a program, the bodies its calls bind and those the entry reaches.
     private sealed class Program(ProgramFunctions functions, IReadOnlySet<string> fixedRoots, Func<FunctionSyntax, int> externBytes)
@@ -634,20 +660,13 @@ internal static class SharedBodies
         }
 
         private SharedBody Named(string name, FunctionSyntax function, IReadOnlyDictionary<string, ExpressionSyntax> storage, IReadOnlyList<string> paths) =>
-            bound.TryGetValue(name, out var known) ? known : bound[name] = new SharedBody(name, function, storage, paths, ReturnsValue(function), CallsBody);
+            bound.TryGetValue(name, out var known) ? known : bound[name] = new SharedBody(name, function, storage, paths, ReturnsValue(function));
 
         // Whether a slot holds what the function returns: a scalar or an enum, as one returned expression.
         private bool ReturnsValue(FunctionSyntax function) =>
             function.Type != "void"
             && functions.Effects.IsScalar(function.Type)
             && InlineValueStatementContract.SingleReturnExpression(function) is not null;
-
-        private bool CallsBody(ExpressionSyntax expression)
-        {
-            var walk = new CompiledCodeWalker(pruneConstantArms: false);
-            walk.Visit(expression);
-            return walk.Calls.Any(call => functions.TryGetValue(call.Name, out var callee) && !callee.IsExtern);
-        }
 
         // The storage an argument names, as a body is bound to it: a fixed root, then fields and at most one element,
         // which the grammar allows a path: a constant one, storage of its own (array[2]), or one chosen at run time,
@@ -785,7 +804,7 @@ internal static class SharedBodies
             });
             walk.Visit(code);
             double totalBytes = (walk.Nodes * NodeBytes) + (walk.RuntimeIndexes * RuntimeIndexBytes) + (walk.RuntimeShifts * RuntimeShiftBytes) + calleeBytes;
-            return new Cost(totalBytes, walk.RuntimeOpCycles);
+            return new Cost(totalBytes, walk.RuntimeOpCycles, walk.ExecutedNodes * NodeCycles + walk.RuntimeOpCycles);
         }
     }
 
@@ -822,6 +841,8 @@ internal static class SharedBodies
 
         public int Nodes { get; private set; }
 
+        public double ExecutedNodes { get; private set; }
+
         public int RuntimeIndexes { get; private set; }
 
         public int RuntimeShifts { get; private set; }
@@ -842,6 +863,7 @@ internal static class SharedBodies
             if (syntax is ExpressionSyntax or LValue || syntax is StatementSyntax and not (BlockSyntax or ExpressionStatementSyntax))
             {
                 Nodes++;
+                ExecutedNodes += LoopMultiplier;
             }
         }
 

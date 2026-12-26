@@ -47,9 +47,9 @@ internal sealed class MasterSystemVBlankScroll(
             return;
         }
 
-        core.EmitExpressionToA(args[0]);
+        core.LoadByteArgument(args[0]);
         core.PushTemporaryAf();
-        core.EmitExpressionToA(args[1]);
+        core.LoadByteArgument(args[1]);
         EmitRegister9FromY();
         builder.StoreA(Layout.VBlankScroll.Register9);
         core.PopTemporaryAf();
@@ -96,9 +96,9 @@ internal sealed class MasterSystemVBlankScroll(
     // interrupts off.
     private void EmitSetAtOnce(ExpressionSyntax[] args, Z80FamilyLanguageCompiler core)
     {
-        core.EmitExpressionToA(args[0]);
+        core.LoadByteArgument(args[0]);
         core.PushTemporaryAf();
-        core.EmitExpressionToA(args[1]);
+        core.LoadByteArgument(args[1]);
         builder.Emit(0xF3); // DI
         EmitRegister9FromY();
         MasterSystemRomBuilder.EmitRegisterFromA(builder, 9);

@@ -738,6 +738,115 @@ public abstract class SaveTests
     }
 
     // The hardware work, declared as a game would not: Save's own calls.
+    [Fact]
+    public void A_storage_argument_keeps_every_field_live_until_the_read()
+    {
+        var run = Target.RunToDone($$"""
+            {{RawWork}}
+            void Main()
+            {
+                u8 seen = 0;
+                {
+                    Pair pair;
+                    pair.first = 5;
+                    Pair second;
+                    second.first = 3;
+                    ram_out(2, pair);
+                    seen = ram_read(2);
+                }
+                u8 done = 1;
+                while (true) {}
+            }
+            """);
+        run.AssertValues("seen=5");
+    }
+
+    [Fact]
+    public void A_word_argument_survives_calls_while_evaluating_the_next_argument()
+    {
+        var run = Target.RunToDone($$"""
+            {{RawWork}}
+            void Main()
+            {
+                u16 basePos = 300;
+                ram_write(1, 21);
+                ram_write(2, 45);
+                ram_write(basePos + ram_read(1), ram_read(2) + 1);
+                u8 seen = ram_read(321);
+                u8 done = 1;
+                while (true) {}
+            }
+            """);
+        run.AssertValues("seen=46");
+    }
+
+    [Fact]
+    public void A_signed_byte_passed_to_a_word_reader_extends_like_its_literal()
+    {
+        var run = Target.RunToDone("""
+            [intrinsic("battery_ram_read")]
+            extern u8 ram_read(i8 at);
+            [intrinsic("battery_ram_write")]
+            extern void ram_write(u16 at, u8 value);
+            void Main()
+            {
+                i8 delta = -1;
+                ram_write(255, 7);
+                ram_write(8191, 23);
+                u8 seen = ram_read(delta);
+                u8 other = ram_read(-1);
+                u8 done = 1;
+                while (true) {}
+            }
+            """);
+        run.AssertValues("seen=23 other=23");
+    }
+
+    [Fact]
+    public void Argument_slots_fit_with_the_program_scalars_when_the_first_region_is_full()
+    {
+        var source = $$"""
+            {{RawWork}}
+            void Main()
+            {
+                u16 at = 300;
+                u8 from = 31;
+                u8 observed = 0;
+                u8 done = 0;
+                {{string.Join("\n", Enumerable.Range(0, 256).Select(i => $"u8 c{i} = {i};"))}}
+                ram_write(at, from);
+                observed = ram_read(at);
+                done = 1;
+                while (true) { }
+            }
+            """;
+        Target.RunToDone(source).AssertValues("observed=31");
+    }
+
+    [Fact]
+    public void Named_arguments_run_in_written_order_and_reach_the_declared_slots()
+    {
+        var run = Target.RunToDone($$"""
+            {{RawWork}}
+            u8 Next()
+            {
+                u8 n = ram_read(254);
+                ram_write(254, n + 1);
+                return n;
+            }
+            void Main()
+            {
+                ram_write(254, 21);
+                ram_write(value: Next(), at: Next());
+                u8 seen = ram_read(22);
+                u8 count = ram_read(254);
+                u8 done = 1;
+                while (true) {}
+            }
+            """);
+        run.AssertValues("seen=21 count=23");
+    }
+
     protected const string RawWork = """
         struct Pair { u8 first; u8 second; }
 

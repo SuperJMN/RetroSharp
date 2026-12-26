@@ -174,10 +174,11 @@ internal static class Portable2DMemory
             (true, false) => restoreTile,
             _ => restoreCollected,
         };
+        var bounds = sets ? $"{sdk.Find("ChangedBox.Refresh").Single().GlobalName}(); " : "";
         text.AppendLine(
             $"void {Restore}() {{ {State}.loaded = false; {choice}"
             + $"while (i < end) {{ u8 kept = {State}.kept.tiles[i]; if (kept != 0) {{ {place}{restoreCell} }} i += 1; }} "
-            + $"{(follows ? "" : "portable2d_world_show(); ")}}}");
+            + $"{bounds}{(follows ? "" : "portable2d_world_show(); ")}}}");
         // Scene.Forget empties every byte and snapshots the active scene's live changes and taken collectibles with
         // Forgotten so the next request or store ignores them unless they change again.
         text.AppendLine(CultureInfo.InvariantCulture,

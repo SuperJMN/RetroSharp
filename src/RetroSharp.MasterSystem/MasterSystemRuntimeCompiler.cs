@@ -205,6 +205,10 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
 
     public Z80FamilyLanguageCompiler Core { get; }
 
+    public IReadOnlyList<int>? ResourceOperands(FunctionSyntax function) =>
+        SdkResourceDeclarationResolver.TryResolve(function, out var resource, resourceDeclarations)
+            ? resource.Declaration.RuntimeOperands : null;
+
     public bool TryEmitCall(FunctionCall call)
     {
         if (Z80FamilyMachineExtensionDispatch.TryEmitCall(machineExtensions, call, extensionContext))
@@ -273,11 +277,11 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
                 return true;
             case TargetIntrinsicOperation.UploadTiles:
                 var (table, offset) = BankReadWork.ResolveCall(function, call, program.TargetIntrinsics, resourceDeclarations, program.GeneratedRomTables);
-                Core.EmitWordOperandToDe(offset);
+                Core.LoadWordArgument(offset);
                 TileUploads.EmitRequest(table);
                 return true;
             case TargetIntrinsicOperation.HoldTileUploads:
-                Core.EmitExpressionToA(call.Parameters.Single());
+                Core.LoadByteArgument(call.Parameters.Single());
                 TileUploads.EmitHold();
                 return true;
             case TargetIntrinsicOperation.WritePalette:
@@ -470,9 +474,7 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
         Z80FamilyMachineExtensionDispatch.ValidateNarrowing(machineExtensions, expression, destinationType, extensionContext);
     }
 
-    public bool TryEmitPlacedTableByteRead(string label) => false;
-
-    public bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit)
+    public bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
     {
         if (extensionContext is null)
         {

@@ -42,6 +42,19 @@ internal static class MachineLoweringSeamProbePlugin
         }
         """;
 
+    internal const string RepeatedArgument = """
+        import RetroSharp.Portable2D;
+        import Test.MachineProbe;
+        void Main()
+        {
+            Video.Init();
+            probe_poke(1);
+            probe_poke(probe_read() + 7);
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
     internal const string NoWaitProgramSource = """
         import RetroSharp.Portable2D;
         import Test.MachineProbe;

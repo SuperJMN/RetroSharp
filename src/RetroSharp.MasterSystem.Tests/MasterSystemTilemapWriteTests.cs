@@ -16,10 +16,12 @@ public sealed class MasterSystemTilemapWriteTests
     // Built-in tile 1 is solid, so a written cell shows on screen.
     private const int Solid = 1;
 
-    [Fact]
-    public void A_constant_cell_outside_the_name_table_fails_with_a_diagnostic()
+    [Theory]
+    [InlineData("3, 28, tile")]
+    [InlineData("tile: tile, y: 28, x: 3")]
+    public void A_constant_cell_outside_the_name_table_fails_with_a_diagnostic(string arguments)
     {
-        const string source = """
+        var source = $$"""
                               import RetroSharp.Portable2D;
 
                               void Main()
@@ -29,7 +31,7 @@ public sealed class MasterSystemTilemapWriteTests
                                   while (true)
                                   {
                                       Video.WaitVBlank();
-                                      Tilemap.Set(3, 28, tile);
+                                      Tilemap.Set({{arguments}});
                                   }
                               }
                               """;

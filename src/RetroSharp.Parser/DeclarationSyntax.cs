@@ -133,6 +133,9 @@ public sealed record CompilerStorageOrigin(string Construct, string Reason, Sour
     /// </summary>
     public bool EvaluatedAhead { get; init; }
 
+    /// <summary>The call evaluated into this temporary, for checks on the origin of its value.</summary>
+    public FunctionCall? StoredCall { get; init; }
+
     /// <summary>
     /// Holds a value read once before what its statement does can change what it reads, as the struct and union lowerings
     /// hold an initializer's field value or the index of the element their statement selects: nothing writes the local

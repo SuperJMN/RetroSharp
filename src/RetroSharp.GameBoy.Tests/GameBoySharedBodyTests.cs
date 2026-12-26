@@ -17,6 +17,100 @@ using Xunit;
 /// </summary>
 public sealed class GameBoySharedBodyTests
 {
+    [Fact]
+    public void Repeated_pad_reads_in_a_shared_body_observe_the_input_at_each_read()
+    {
+        const string source = """
+            class Samples { static u8 first; static u8 second; static u16 total; }
+            struct Marker { u8 phase; }
+            void Sample(ref Marker marker, u8 phase)
+            {
+                Samples.first = portable2d_pad_read();
+                marker.phase = phase;
+                Samples.second = portable2d_pad_read();
+                Samples.total += Samples.first;
+                Samples.total += Samples.second;
+                Samples.total += phase;
+                Samples.total += phase;
+                Samples.total += phase;
+                Samples.total += phase;
+            }
+            void Main()
+            {
+                Marker marker;
+                Sample(ref marker, 1);
+                Sample(ref marker, 2);
+                u16 total = Samples.total;
+                u8 done = 1;
+                while (true) { }
+            }
+            """;
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source,
+            sdkLibraryImports: [Portable2DTestLibrary.Import]);
+        var variables = build.Report.UserVariables.ToDictionary(v => v.Name, v => v.Address);
+        Assert.Contains(SharedBodies(build), body => body.GetProperty("function").GetString() == "Sample" && body.GetProperty("shared").GetBoolean());
+        var cpu = new GameBoyTestCpu(build.Rom) { TraceIoReads = true };
+        var phase = variables["marker.phase"];
+        cpu.RunUntilWramEquals(phase, 1);
+        cpu.Held.Add("a");
+        cpu.RunUntilWramEquals(phase, 2);
+        cpu.Held.Clear();
+        cpu.RunUntilWramEquals(variables["done"], 1);
+
+        Assert.Equal(14, cpu.Wram(variables["total"]));
+        Assert.Equal(32, cpu.IoReads.Count(read => read.Register == 0xFF00));
+        Assert.Equal(Enumerable.Repeat(new byte[] { 0x10, 0x20, 0x30 }, 4).SelectMany(row => row),
+            cpu.IoWrites.Where(write => write.Register == 0xFF00).Select(write => write.Value));
+    }
+
+    [Fact]
+    public void A_branch_observes_an_interrupt_write_after_a_store()
+    {
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(LanguageFunctionTests.InterruptedRead);
+        Assert.Contains(SharedBodies(build), body => body.GetProperty("shared").GetBoolean());
+        var addresses = build.Report.UserVariables.ToDictionary(v => v.Name, v => v.Address);
+        var cpu = new GameBoyTestCpu(build.Rom);
+        cpu.RunUntilWramEquals(addresses["mailbox.signal"], 37);
+        cpu.SetWram(addresses["mailbox.signal"], 42);
+        cpu.RunUntilWramEquals(addresses["done"], 1);
+        Assert.Equal(1, cpu.Wram(addresses["mailbox.seen"]));
+    }
+
+    [Fact]
+    public void Statements_after_a_shared_return_take_no_cartridge_space()
+    {
+        var source = LanguageFunctionTests.SharedLoop;
+        var withUnreachableStore = source.Replace("return;", "return; Tally.total += seed;");
+        var original = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source);
+        var extra = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(withUnreachableStore);
+        Assert.Equal(original.Rom, extra.Rom);
+    }
+
+    [Fact]
+    public void A_shared_loop_compares_signed_and_unsigned_words_by_value()
+    {
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(LanguageFunctionTests.SharedLoop);
+        Assert.Contains(build.Report.UserVariables, variable => variable.Name == SharedBody.SlotName("Collect", "seed"));
+        GameBoyCodegenRun.Run(build).AssertValues("total=133 last=-108 count=4");
+    }
+
+    [Fact]
+    public void A_shared_function_extends_signed_table_entries_before_adding_them()
+    {
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(LanguageFunctionTests.SignedTable);
+        Assert.Contains(build.Report.UserVariables, variable => variable.Name == SharedBody.SlotName("Collect", "seed"));
+        GameBoyCodegenRun.Run(build).AssertValues("total=2 pad=6");
+    }
+
+    [Fact]
+    public void A_nested_default_reads_the_outer_argument_and_casts_keep_their_width()
+    {
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(LanguageFunctionTests.NestedDefault);
+        Assert.Contains(build.Report.UserVariables, variable => variable.Name == SharedBody.SlotName("Collect", "seed"));
+        Assert.Contains(build.Report.UserVariables, variable => variable.Name == SharedBody.SlotName("Mix", "a"));
+        GameBoyCodegenRun.Run(build).AssertValues("total=148 pad=180 converted=255");
+    }
+
     // Statements that make a body large enough to be worth one copy and two calls.
     private const string Padding = """
             u8 pad = 1;

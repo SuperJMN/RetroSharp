@@ -63,6 +63,12 @@ internal static class CompileTimeParameters
             .Select(function =>
             {
                 var names = decided.GetValueOrDefault(function.Name);
+                if (function.IsExtern && markInline)
+                {
+                    var slots = readAtCompileTime(function).ToHashSet(StringComparer.Ordinal);
+                    return slots.Count == 0 ? function : function.WithParameters(function.Parameters
+                        .Select(p => p.WithCompileTime(slots.Contains(p.Name))).ToList());
+                }
                 var updated = markInline && !function.IsInline && names?.ContainsValue(true) == true ? function.AsInline() : function;
                 var parameters = updated.Parameters.Select(parameter => parameter.WithCompileTime(names?.ContainsKey(parameter.Name) == true)).ToList();
                 return parameters.SequenceEqual(updated.Parameters) ? updated : updated.WithParameters(parameters);

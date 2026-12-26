@@ -1606,6 +1606,7 @@ public sealed class NesTestCpu
         Push((byte)returnPc);
         Push(PackStatus());
         pc = ReadWord(0xFFFA);
+        cycles += 7;
         var entry = pc;
         var lowest = pc;
         var highest = pc;

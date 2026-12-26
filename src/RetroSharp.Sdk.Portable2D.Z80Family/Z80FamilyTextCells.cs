@@ -224,7 +224,7 @@ public sealed class Z80FamilyTextCells(
     /// Emits the start, each part and the call of a call that passes text to a sink through <paramref name="emit"/>,
     /// knowing which it emits when the call is a print (<see cref="SdkTextPrintEmission"/>, #3404).
     /// </summary>
-    public void EmitTextSinkCall(TextSinkCallSyntax call, Action<BlockSyntax> emit) => prints.Emit(call, emit);
+    public void EmitTextSinkCall(TextSinkCallSyntax call, Action emit) => prints.Emit(call, emit);
 
     /// <summary>
     /// Lowers a runtime resource-declaration call: first any print/digit part via <see cref="Emit"/>, then each runtime

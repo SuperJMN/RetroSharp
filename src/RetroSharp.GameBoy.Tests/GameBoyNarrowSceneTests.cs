@@ -186,7 +186,7 @@ public sealed class GameBoyNarrowSceneTests
             }
 
             var context = $"{scene} {placement} {setup} frame {frame} phase {cpu.Wram(variables["phase"])}";
-            var camera = GameBoyShownCamera.Read(cpu, build, context, previous);
+            var camera = GameBoyShownCamera.Read(cpu, build, context, previous ?? ((low?.OriginTileX ?? 0) * 8, 0));
             previous = camera;
             if (placement.StartsWith("Camera.SetY", StringComparison.Ordinal))
             {
@@ -901,7 +901,10 @@ public sealed class GameBoyNarrowSceneTests
             }
 
             var world = plan.Maps.Single(scene => scene.RuntimeId == active);
-            var shown = GameBoyShownCamera.Read(cpu, build, $"{narrow} frame {frame}");
+            // The held position may be between its two byte stores when the frame ends.
+            var origin = world.OriginTileX * 8;
+            var previous = last.Item1 == world.Name ? (last.Item2 + origin, last.Item3) : (origin, 0);
+            var shown = GameBoyShownCamera.Read(cpu, build, $"{narrow} frame {frame}", previous);
             GameBoyShownCamera.AssertScreenShowsWorld(
                 cpu, build, world, $"{narrow} frame {frame}, {world.Name}", shown, repeats: world.RepeatsHorizontally);
             last = (world.Name!, shown.X - world.OriginTileX * 8, shown.Y);
@@ -1025,6 +1028,7 @@ public sealed class GameBoyNarrowSceneTests
     [InlineData("wide.tmj", true, 2, new[] { -10, -6, 310, 158 }, new[] { 0, 1, 0, 1 }, 144, false)]
     [InlineData("wide.tmj", true, 2, new[] { -6, 158, -10, 250 }, new[] { 1, 0, 1, 0 }, 0, false)]
     [InlineData("wide.tmj", true, 2, new[] { 126, -6, -10, -26 }, new[] { 0, 0, 0, 0 }, 0, false, "Camera.Init(16, 0, 18);")]
+    [InlineData("wide.tmj", true, 2, new[] { -10, -6, -26, -42 }, new[] { 1, 1, 0, 0 }, 0, true, "Camera.Init(16, 0, 18);")]
     [InlineData("towerwide.tmj", true, 2, new[] { -10, -6, 2238, -26 }, new[] { 1, 1, 0, 0 }, 0, false)]
     [InlineData("towerwide.tmj", true, 2, new[] { -10, -6, 2222, 2238 }, new[] { 0, 1, 0, 1 }, 2224, false)]
     [InlineData("wide.tmj", true, 2, new[] { -6, -10, -26, -42 }, new[] { 1, 0, 0, 0 }, -1, false, "Camera.Init(16, 0, 18);")]
@@ -1190,7 +1194,7 @@ public sealed class GameBoyNarrowSceneTests
         Assert.Equal(origin, world?.OriginTileX ?? 0);
         var shownScene = plan is null ? SceneTiles(program) : null;
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
-        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name.Split('.')[^1], variable => variable.Address, StringComparer.Ordinal);
+        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
         var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true, LyReadsZeroWhileLcdOff = true };
         cpu.SetIoRegister(0xFF40, 0x91);
         int Signed(string name) => (short)(cpu.Wram(variables[name]) | cpu.Wram((ushort)(variables[name] + 1)) << 8);
@@ -1549,6 +1553,35 @@ public sealed class GameBoyNarrowSceneTests
         Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
     }
 
+    [Theory]
+    [InlineData("Camera.Follow(enemy);", -1)]
+    [InlineData("if (false) { Scene.Activate(Shown); }", 32)]
+    [InlineData("active = Scene.IsActive(Shown);", 32)]
+    public void Changing_a_cell_preserves_the_managed_cameras_repeat_width(string setup, int top)
+    {
+        var source = ScriptedGame.Source(
+            """
+            enum TileKind { None, Chest, Bush, Heart, Gem }
+            SceneAsset Shown = Scene.Load("wide.tmj");
+            class Enemy : ICameraTarget
+            {
+                i16 x;
+                i16 y;
+                inline pure i16 X() => x;
+                inline pure i16 Y() => y;
+            }
+            """,
+            "Enemy enemy; i16 first; i16 second; u8 done; bool active;",
+            $"Scene.RepeatHorizontally(Shown); Camera.Init(16, 0, 18); enemy.x = 80; enemy.y = 40; {setup}",
+            "first = Camera.AabbHitTop(-8 - Camera.X(), 32, 8, 16, 1);",
+            "Scene.SetTile(0, 32, \"floor\");",
+            "second = Camera.AabbHitTop(-8 - Camera.X(), 32, 8, 16, 1); done = 1;");
+        var (_, cpu, variables, _) = Run(source, Rooms());
+        cpu.RunFrames(60);
+        Assert.Equal(1, cpu.Wram(variables["game.done"]));
+        Assert.Equal((top, top), (Signed(cpu, variables, "game.first"), Signed(cpu, variables, "game.second")));
+    }
+
     // A game whose camera follows a target over the cropped tower 7 cells high ("low.tmj", Rooms), narrower and shorter
     // than the screen, the program's one scene or one it activates: the follow keeps the camera within the scene, so it
     // never moves it there (#3654), the image holds the start column, and every picture, while the target walks, shows
@@ -1585,7 +1618,7 @@ public sealed class GameBoyNarrowSceneTests
         var (lowId, scene) = SceneOf(source, directory, "Low");
         var (build, cpu, variables, _) = Run(source, directory);
         var pictures = 0;
-        for (var frame = 0; cpu.Wram(variables["done"]) == 0; frame++)
+        for (var frame = 0; cpu.Wram(variables["game.done"]) == 0; frame++)
         {
             Assert.True(frame < 600, "the game did not end its script in 600 frames.");
             cpu.RunPhysicalFrame();
@@ -1602,7 +1635,7 @@ public sealed class GameBoyNarrowSceneTests
         Assert.True(pictures >= 60, $"the screen showed the scene in {pictures} frames.");
         Assert.Equal(
             (-16, -16, -16, -16),
-            (Signed(cpu, variables, "startX"), Signed(cpu, variables, "startY"), Signed(cpu, variables, "walkedX"), Signed(cpu, variables, "walkedY")));
+            (Signed(cpu, variables, "game.startX"), Signed(cpu, variables, "game.startY"), Signed(cpu, variables, "game.walkedX"), Signed(cpu, variables, "game.walkedY")));
         Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
     }
 
@@ -1787,11 +1820,11 @@ public sealed class GameBoyNarrowSceneTests
         var tower = plan.Maps.Single(world => world.Name == "Tower");
         Assert.Equal(0, tower.OriginTileX);
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]);
-        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name.Split('.')[^1], variable => variable.Address, StringComparer.Ordinal);
+        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
         var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true, LyReadsZeroWhileLcdOff = true };
         cpu.SetIoRegister(0xFF40, 0x91);
         int Signed(string name) => (short)(cpu.Wram(variables[name]) | cpu.Wram((ushort)(variables[name] + 1)) << 8);
-        for (var frame = 0; cpu.Wram(variables["done"]) == 0; frame++)
+        for (var frame = 0; cpu.Wram(variables["game.done"]) == 0; frame++)
         {
             Assert.True(frame < 600, "the game did not end its script in 600 frames.");
             cpu.RunPhysicalFrame();
@@ -1803,7 +1836,7 @@ public sealed class GameBoyNarrowSceneTests
             }
         }
 
-        Assert.Equal((-16, -16), (Signed("startX"), Signed("walkedX")));
+        Assert.Equal((-16, -16), (Signed("game.startX"), Signed("game.walkedX")));
         Assert.DoesNotContain(cpu.VramWrites, write => write.Unsafe);
     }
 
@@ -2071,7 +2104,7 @@ public sealed class GameBoyNarrowSceneTests
             GameBoyBankCrossing.AssertDataBankedApartFromProgram(build, "read-only:map_data");
         }
 
-        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name.Split('.')[^1], variable => variable.Address, StringComparer.Ordinal);
+        var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
         var cpu = new GameBoyTestCpu(build.Rom) { CycleAccurateLy = true, EnforceVblankVramWrites = true, LyReadsZeroWhileLcdOff = true };
         cpu.SetIoRegister(0xFF40, 0x91);
         return (build, cpu, variables, SceneTiles(program));

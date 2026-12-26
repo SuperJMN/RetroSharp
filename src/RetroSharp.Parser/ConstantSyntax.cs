@@ -7,6 +7,11 @@ public class ConstantSyntax : ExpressionSyntax
         Value = text;
     }
 
+    public ConstantSyntax(int value)
+    {
+        Value = value;
+    }
+
     public object Value { get; set; }
 
     /// <summary>

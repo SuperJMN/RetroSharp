@@ -314,6 +314,14 @@ public sealed class GameBoyBankingRoadmapTests
         Assert.Equal(2, cpu.Wram(variables["calls"]));
     }
 
+    [Fact]
+    public void A_shared_caller_keeps_live_words_across_nested_banked_calls()
+    {
+        var build = GameBoyBankCrossing.Compile(LanguageFunctionTests.NestedBankCalls, GameBoyBankCrossing.SmallBanks);
+        Assert.Equal(2, SharedBodies(build).Select(body => body.Bank).Distinct().Count());
+        GameBoyCodegenRun.Run(build).AssertValues("total=864 pad=1440");
+    }
+
     // A call inside an expression enters a body in another bank through the same helper, which takes A and HL
     // (#3819): the operand the expression holds while the call runs and the slots a call keeps across the call in
     // its own argument come back as they were, and each call reads its own result, a byte or a word.
@@ -343,19 +351,16 @@ public sealed class GameBoyBankingRoadmapTests
         const string source = """
             void Main()
             {
-                u8 items[4];
                 u8 flag = 0;
                 u8 seed = 3;
                 u8 x = 5;
                 u8 y = 7;
-                u8 idx = 0;
                 for (u8 i = 0; i < 1; i = (u8)(i + 1))
                 {
                     flag = 1;
                     seed = (u8)(seed + 1);
                     x = (u8)(x + 1);
                     y = (u8)(y + 1);
-                    idx = 2;
                 }
 
                 // Live A across a far jump: the ternary's true arm holds 0x5A in A across the jump over the false arm.
@@ -363,19 +368,10 @@ public sealed class GameBoyBankingRoadmapTests
                     ? (u8)0x5A
                     : (u8)((seed + x) + (y + seed) + (x + y) + (seed + x + 1) + (y + seed + 2) + (x + y + 3) + (seed + x + 4) + (y + seed + 5))) + 1);
 
-                // Live HL across a far jump: writing items[idx] keeps its element address in HL across the untaken branch.
-                items[idx] = 0x33;
-                if (flag == 0)
-                {
-                    x = (u8)(seed + y + 1);
-                    y = (u8)(x + seed + 2);
-                    seed = (u8)(y + x + 3);
-                    x = (u8)(seed + y + 4);
-                    y = (u8)(x + seed + 5);
-                    seed = (u8)(y + x + 6);
-                }
-
-                u8 hlResult = items[idx];
+                // The second merge carries a word in HL over an arm larger than a bank.
+                u16 hlResult = flag != 0
+                    ? 0x1234u16
+                    : (u16)((seed + x) + (y + seed) + (x + y) + (seed + x + 1) + (y + seed + 2) + (x + y + 3));
                 u8 done = 1;
                 while (true) { }
             }
@@ -399,16 +395,17 @@ public sealed class GameBoyBankingRoadmapTests
         var sabotagedCpu = new GameBoyTestCpu(sabotagedRom);
         sabotagedCpu.RunUntilWramEquals(variables["done"], 1);
         var sabotagedByte = sabotagedCpu.Wram(variables["byteResult"]);
-        var sabotagedHl = sabotagedCpu.Wram(variables["hlResult"]);
+        int Word(GameBoyTestCpu machine) => machine.Wram(variables["hlResult"]) | (machine.Wram((ushort)(variables["hlResult"] + 1)) << 8);
+        var sabotagedHl = Word(sabotagedCpu);
         Assert.True(
-            sabotagedByte != 0x5B && sabotagedHl != 0x33,
-            $"Sabotaging program_bank_jump left byteResult=0x{sabotagedByte:X2} and hlResult=0x{sabotagedHl:X2}: the test no longer carries both live A and live HL across banks.");
+            sabotagedByte != 0x5B && sabotagedHl != 0x1234,
+            $"Sabotaging program_bank_jump left byteResult=0x{sabotagedByte:X2} and hlResult=0x{sabotagedHl:X4}: the test no longer carries both live A and live HL across banks.");
 
         var cpu = new GameBoyTestCpu(build.Rom);
         cpu.RunUntilWramEquals(variables["done"], 1);
 
         Assert.Equal(0x5B, cpu.Wram(variables["byteResult"]));
-        Assert.Equal(0x33, cpu.Wram(variables["hlResult"]));
+        Assert.Equal(0x1234, Word(cpu));
     }
 
     [Fact]
@@ -436,7 +433,10 @@ public sealed class GameBoyBankingRoadmapTests
     [Fact]
     public void The_build_report_gives_each_helper_the_compiler_jumps_into_the_owner_of_its_bytes()
     {
-        var build = GameBoyBankCrossing.Compile(ProgramWithMultipleSharedSubroutines(), GameBoyBankCrossing.SmallBanks);
+        // A whole page happens to cut exactly between the shorter instructions.
+        // Leave an odd-sized window to exercise the padding entry as well.
+        var banks = GameBoyBankCrossing.SmallBanks with { SwitchableBankProgramBytes = GameBoyBankCrossing.SmallBankBytes - 1 };
+        var build = GameBoyBankCrossing.Compile(ProgramWithMultipleSharedSubroutines(), banks);
         using var report = System.Text.Json.JsonDocument.Parse(GameBoyBuildReportProjection.Serialize(build));
         var symbols = report.RootElement.GetProperty("symbols").EnumerateArray().ToList();
         var owners = report.RootElement.GetProperty("codeOwners").EnumerateArray().ToList();
@@ -806,7 +806,8 @@ public sealed class GameBoyBankingRoadmapTests
             // Enough for one body to pay for two calls through the bank helper in every frame.
             for (var i = 0; i < 24; i++)
             {
-                builder.AppendLine($"    x{function} += 1;");
+                // Vary the width so the cuts also exercise padding between instructions.
+                builder.AppendLine($"    x{function} += {i % 2 + 1};");
             }
 
             builder.AppendLine("}");

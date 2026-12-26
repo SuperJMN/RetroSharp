@@ -245,6 +245,11 @@ public sealed class SetTileTests
     public void Changes_past_what_one_vertical_blank_redraws_are_refused_until_the_queue_drains() =>
         SetTilePrograms.AssertQueue(new Machine(Compile(SetTilePrograms.QueueGame, SetTilePrograms.QueueWorldDirectory)), changesPerFrame: 1);
 
+    // Every place of the change list, against an independent model (#184).
+    [Fact]
+    public void A_change_list_keeps_replaces_refuses_and_redraws_as_its_model() =>
+        SetTilePrograms.AssertList(new Machine(Compile(SetTilePrograms.ListProgram, SetTilePrograms.QueueWorldDirectory)));
+
     [Fact]
     public void A_coin_set_tile_draws_shows_and_once_collected_shows_its_collected_tile() =>
         SetTilePrograms.AssertDrop(new Machine(Compile(SetTilePrograms.DropGame, SetTilePrograms.DropWorldDirectory)));
@@ -263,7 +268,7 @@ public sealed class SetTileTests
         var changes = Assert.Single(report.Resources, resource => resource.Name == "tile-changes");
         Assert.Equal((2L, 32L, "tiles"), (changes.Used, changes.Capacity, changes.Unit));
         Assert.Matches(@"^Name fewer different tiles .* names at most 32\.$", changes.Remedy);
-        Assert.Contains(report.Notes, note => note.StartsWith("tile-changes counts the tiles Scene.SetTile names, of at most 32.", StringComparison.Ordinal) && note.Contains($"keeps at most 25 changes, 76 bytes of RAM with their count, from ${compiled.RamBlock("tile_changes").Address:X4} among 90 bytes with its scratch, beside", StringComparison.Ordinal));
+        Assert.Contains(report.Notes, note => note.StartsWith("tile-changes counts the tiles Scene.SetTile names, of at most 32.", StringComparison.Ordinal) && note.Contains($"keeps at most 25 changes, 76 bytes of RAM with their count, from ${compiled.RamBlock("tile_changes").Address:X4} among 80 bytes with its scratch, beside", StringComparison.Ordinal));
 
         var coins = TestRepository.Directory(CollectiblesSampleScenario.SampleDirectory);
         var plain = NesCapacityReportProjection.Create(Compile(File.ReadAllText(Path.Combine(coins, CollectiblesSampleScenario.SourcePath)), coins));
@@ -2215,6 +2220,7 @@ public sealed class SetTileTests
         }
 
         Assert.Equal(Run("Tilemap.Set(3, 4, 0);"), Run("Tilemap.Set(3, y, 7);"));
+        Assert.Equal(Run("Tilemap.Set(x, 2, 1);"), Run("Tilemap.Set(tile: 1, x: x, y: 2);"));
     }
 
     private static NesRomBuildResult Compile(string source, string? directory) =>

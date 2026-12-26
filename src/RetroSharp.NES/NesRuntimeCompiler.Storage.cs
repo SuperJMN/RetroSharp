@@ -1,4 +1,3 @@
-using System.Globalization;
 using RetroSharp.Core;
 using RetroSharp.Parser;
 using RetroSharp.Sdk;
@@ -9,48 +8,12 @@ namespace RetroSharp.NES;
 
 internal sealed partial class NesRuntimeCompiler
 {
-    // Storage a lazy, program-wide allocation names: no scope open now gives it back (#1433).
-    private int DeclarePinnedVariable(string name, string type, StorageOrigin origin, StoragePlacement placement) =>
-        DeclareVariable(name, type, origin, placement, pinned: true);
-
-    private int DeclareVariable(string name, string type, StorageOrigin origin, StoragePlacement placement, bool pinned)
-    {
-        if (!scopes.MarkDeclared(name))
-        {
-            throw new InternalCompilerError($"Variable '{name}' is already declared.");
-        }
-
-        if (variables.ContainsKey(name))
-        {
-            throw new InternalCompilerError($"Variable '{name}' is already declared.");
-        }
-
-        if (pinned)
-        {
-            localStorage.DeclarePinned(name);
-        }
-        else
-        {
-            localStorage.Declare(name);
-        }
-
-        var size = StorageSize(type);
-        var address = AllocateStorage(size, UserStorageRequest.Variable(name, size, origin), placement, pinned);
-        variables.Add(name, address);
-        variableTypes.Add(name, type);
-        variableOrigins.Add(name, origin);
-        return address;
-    }
-
     // Unnamed storage a lazy, program-wide allocation reserves: no scope open now gives it back (#1433).
     private ushort ReservePinnedStorage(int size, UserStorageRequest request) =>
-        EmitAddress(AllocateStorage(size, request, StoragePlacement.Temporary, pinned: true));
+        EmitAddress(localStorage.Allocate(size, StoragePlacement.Temporary, request, pinned: true));
 
     /// <summary>What each variable is for, by its name, as the declaration that took its storage says.</summary>
-    internal IReadOnlyDictionary<string, StorageOrigin> StorageOrigins => variableOrigins;
-
-    private int AllocateStorage(int size, UserStorageRequest request, StoragePlacement placement, bool pinned) =>
-        localStorage.Allocate(size, placement, request, pinned);
+    internal IReadOnlyDictionary<string, StorageOrigin> StorageOrigins => locals.Origins;
 
     /// <summary>
     /// Raises <see cref="CapacityExceededException"/> with the program's whole user RAM need once all
@@ -74,8 +37,8 @@ internal sealed partial class NesRuntimeCompiler
             NesRuntimeMemoryLayout.Map.Target,
             NesRuntimeMemoryLayout.Map.UserLocalsReserve,
             localStorage,
-            variables.Select(variable => new UserStorageVariable(variable.Key, variable.Value, StorageSize(variableTypes[variable.Key]))),
-            variableOrigins);
+            locals.Variables.Select(variable => new UserStorageVariable(variable.Key, variable.Value, StorageSize(locals.Types[variable.Key]))),
+            locals.Origins);
     }
 
     // Overflowed allocations live in synthetic high address spaces so regions never collide while
@@ -85,54 +48,7 @@ internal sealed partial class NesRuntimeCompiler
             ? NesRuntimeMemoryLayout.UserLocals.Start
             : checked((ushort)address);
 
-    string ILocalDeclarationPort.TargetName => "NES";
-
-    IReadOnlyDictionary<string, StructSyntax> ILocalDeclarationPort.Structs => program.Structs;
-
-    ProgramFunctions ILocalDeclarationPort.Functions => program.Functions;
-
-    CompilerStorageRecorder ILocalDeclarationPort.StorageRecorder => storageRecorder;
-
-    IReadOnlyDictionary<string, EnumSyntax> ILocalDeclarationPort.Enums => program.Enums;
-
-    int ILocalDeclarationPort.DeclareVariable(string name, string type, StorageOrigin origin, StoragePlacement placement) =>
-        DeclareVariable(name, type, origin, placement, pinned: false);
-
-    int ILocalDeclarationPort.BindExplicitVariable(string name, string type, int expectedAddress, StorageOrigin origin)
-    {
-        if (!scopes.MarkDeclared(name) || variables.ContainsKey(name))
-        {
-            throw new InternalCompilerError($"Variable '{name}' is already declared.");
-        }
-
-        localStorage.Declare(name);
-
-        variables.Add(name, expectedAddress);
-        variableTypes.Add(name, type);
-        variableOrigins.Add(name, origin);
-        return expectedAddress;
-    }
-
-    int ILocalDeclarationPort.ReserveStorage(int size, UserStorageRequest request, StoragePlacement placement) =>
-        AllocateStorage(size, request, placement, pinned: false);
-
-    int ILocalDeclarationPort.VariableAddress(string name) => RawVariableAddress(name);
-
-    bool ILocalDeclarationPort.TryGetVariable(string scopedName, out int address, out string type)
-    {
-        if (variables.TryGetValue(scopedName, out var variableAddress))
-        {
-            address = variableAddress;
-            type = variableTypes[scopedName];
-            return true;
-        }
-
-        address = 0;
-        type = string.Empty;
-        return false;
-    }
-
-    void ILocalDeclarationPort.EmitZeroToStorage(int address, string type)
+    private void EmitZeroToStorage(int address, string type)
     {
         var storageAddress = EmitAddress(address);
         builder.LoadAImmediate(0);
@@ -143,7 +59,7 @@ internal sealed partial class NesRuntimeCompiler
         }
     }
 
-    void ILocalDeclarationPort.EmitZeroBytes(IReadOnlyList<int> addresses)
+    private void EmitZeroBytes(IReadOnlyList<int> addresses)
     {
         builder.LoadAImmediate(0);
         foreach (var address in addresses)
@@ -152,175 +68,36 @@ internal sealed partial class NesRuntimeCompiler
         }
     }
 
-    void ILocalDeclarationPort.EmitExpressionToStorage(ExpressionSyntax expression, int address, string type) =>
-        EmitExpressionToStorage(expression, EmitAddress(address), type);
-
-    void ILocalDeclarationPort.EmitTransientPush(ExpressionSyntax value)
+    private void LoadByteArgument(ExpressionSyntax value)
     {
-        EmitExpressionToA(value);
-        builder.PushA();
-    }
-
-    void ILocalDeclarationPort.EmitTransientPop() => builder.PullA();
-
-    void ILocalDeclarationPort.EmitExpressionToA(ExpressionSyntax value) => EmitExpressionToA(value);
-
-    // Y keeps the value, which a pull overwrites in A.
-    void ILocalDeclarationPort.EmitSaveA() => builder.TransferAToY();
-
-    void ILocalDeclarationPort.EmitRestoreA() => builder.TransferYToA();
-
-    private void EmitExpressionToStorage(ExpressionSyntax expression, ushort address, string type)
-    {
-        if (IsWordBackedType(type))
+        if (value is EvaluatedArgument argument)
         {
-            EmitWordExpressionToStorage(expression, address, type);
-            return;
+            builder.LoadA(VariableAddress(argument.Location));
         }
-
-        ValidateNarrowing(expression, type);
-        EmitExpressionToA(expression);
-        builder.StoreA(address);
-    }
-
-    private void EmitWordExpressionToStorage(ExpressionSyntax expression, ushort address, string targetType)
-    {
-        if (expression is BoundArgumentsExpressionSyntax bound)
+        else if (operands.TryConstant(value, out var bits))
         {
-            EmitBoundArguments(bound, expr => EmitWordExpressionToStorage(expr, address, targetType));
-            return;
-        }
-
-        if (expression is AssignmentSyntax assignmentExpr)
-        {
-            EmitWordAssignmentValueToStorage(assignmentExpr, address);
-            return;
-        }
-
-        if (operands.TryConstant(expression, out var constant))
-        {
-            EmitStoreWordImmediate(address, constant);
-            return;
-        }
-
-        switch (expression)
-        {
-            case CastSyntax cast:
-                if (IsWordBackedType(cast.Type))
-                {
-                    EmitWordExpressionToStorage(cast.Expression, address, cast.Type);
-                    return;
-                }
-
-                EmitExpressionToA(cast.Expression);
-                builder.StoreA(address);
-                EmitHighByteFromLowAToStorage(HighAddress(address), cast.Type);
-                return;
-            case IdentifierSyntax { Identifier: "true" }:
-                EmitStoreWordImmediate(address, 1);
-                return;
-            case IdentifierSyntax { Identifier: "false" }:
-                EmitStoreWordImmediate(address, 0);
-                return;
-            case IdentifierSyntax or MemberAccessSyntax or IndexExpressionSyntax when TryDirectStorageExpression(expression, out var sourceAddress, out var sourceType):
-                EmitCopyToWordStorage(sourceAddress, sourceType, address);
-                return;
-            case MemberAccessSyntax memberAccess when storageAccess.TryRuntimeIndexedMemberAccess(memberAccess, out var indexedBase, out var fieldName):
-                EmitRuntimeMemberIndexToX(indexedBase);
-                EmitRuntimeStorageFromIndexedXToWordStorage(RuntimeIndexedMemberBaseAddress(indexedBase, fieldName), scopes.VariableStorageType(LocalDeclarations.IndexedMemberName(LocalDeclarations.StorageName(indexedBase.Base), 0, fieldName)), address);
-                return;
-            case IndexExpressionSyntax indexExpression:
-                EmitRuntimeArrayRead(LocalDeclarations.StorageName(indexExpression.Base), indexExpression.Index,
-                    (page, type) => EmitRuntimeStorageFromIndexedXToWordStorage(page, type, address));
-                return;
-            case FunctionCall call:
-                if (TryEmitWordValueFunctionToStorage(call, address, targetType))
-                {
-                    return;
-                }
-
-                EmitValueCallToA(call);
-                builder.StoreA(address);
-                builder.LoadAImmediate(0);
-                builder.StoreA(HighAddress(address));
-                return;
-            case ConditionalExpressionSyntax conditional:
-                EmitWordConditionalExpressionToStorage(conditional, address, targetType);
-                return;
-            case UnaryExpressionSyntax unary when expressions.IsBooleanValue(unary):
-                expressions.EmitBoolean(unary);
-                builder.StoreA(address);
-                builder.LoadAImmediate(0);
-                builder.StoreA(HighAddress(address));
-                return;
-            case BinaryExpressionSyntax binary when expressions.IsBooleanValue(binary):
-                expressions.EmitBoolean(binary);
-                builder.StoreA(address);
-                builder.LoadAImmediate(0);
-                builder.StoreA(HighAddress(address));
-                return;
-            case BinaryExpressionSyntax { Operator.Symbol: "+" or "-" } binary
-                when address != NesRuntimeMemoryLayout.Runtime.IndexScratch && storageAccess.ExpressionMayReadWordAt(binary.Right, address):
-                // The left operand is stored in the destination before the right operand is read, so
-                // a right operand that reads the destination is evaluated through the word scratch.
-                EmitWordExpressionToStorage(binary, NesRuntimeMemoryLayout.Runtime.IndexScratch, targetType);
-                EmitCopyToWordStorage(NesRuntimeMemoryLayout.Runtime.IndexScratch, "u16", address);
-                return;
-            case BinaryExpressionSyntax binary when LanguageFrontend.IsWordArithmeticOrBitwiseOperator(binary.Operator.Symbol):
-                EmitWordArithmeticToStorage(binary, address);
-                return;
-            case BinaryExpressionSyntax { Operator.Symbol: "+" or "-" } binary:
-                EmitWordExpressionToStorage(binary.Left, address, targetType);
-                EmitWordUpdate(address, binary.Operator.Symbol == "+" ? "+=" : "-=", binary.Right);
-                return;
-            default:
-                EmitExpressionToA(expression);
-                builder.StoreA(address);
-                builder.LoadAImmediate(0);
-                builder.StoreA(HighAddress(address));
-                return;
-        }
-    }
-
-    private void EmitRuntimeStorageFromIndexedXToWordStorage(ushort baseAddress, string sourceType, ushort targetAddress)
-    {
-        builder.LoadAIndexedX(baseAddress);
-        builder.StoreA(targetAddress);
-        if (IsWordBackedType(sourceType))
-        {
-            builder.LoadAIndexedX(HighAddress(baseAddress));
-        }
-        else if (sourceType == "i8")
-        {
-            EmitSignExtensionFromA();
+            builder.LoadAImmediate(bits & 255);
         }
         else
         {
-            builder.LoadAImmediate(0);
+            throw new InternalCompilerError("Expected an evaluated byte argument.");
         }
-
-        builder.StoreA(HighAddress(targetAddress));
     }
 
-    private void EmitWordConditionalExpressionToStorage(ConditionalExpressionSyntax conditional, ushort address, string targetType)
+    private void LoadWordArgument(ExpressionSyntax value, ushort address)
     {
-        // A selection the fold keeps for its type names the arm its constant condition selects, computed as the
-        // selection's value: the other arm is only its type and holds no code (ConditionalExpressionSyntax.Selects).
-        if (conditional.Selects is { } selectsTrue)
+        if (value is EvaluatedArgument argument)
         {
-            EmitWordExpressionToStorage(selectsTrue ? conditional.WhenTrue : conditional.WhenFalse, address, targetType);
-            return;
+            EmitCopyToWordStorage(VariableAddress(argument.Location), VariableStorageType(argument.Location), address);
         }
-
-        var falseLabel = builder.CreateLabel("word_conditional_false");
-        var endLabel = builder.CreateLabel("word_conditional_end");
-
-        conditionJumps.EmitFalse(conditional.Condition, falseLabel);
-        EmitWordExpressionToStorage(conditional.WhenTrue, address, targetType);
-        builder.JumpAbsolute(endLabel);
-        builder.Label(falseLabel);
-        EmitWordExpressionToStorage(conditional.WhenFalse, address, targetType);
-        builder.Label(endLabel);
+        else if (operands.TryConstant(value, out var bits))
+        {
+            EmitStoreWordImmediate(address, bits);
+        }
+        else
+        {
+            throw new InternalCompilerError("Expected an evaluated word argument.");
+        }
     }
 
     private void EmitStoreWordImmediate(ushort address, int value)
@@ -342,7 +119,6 @@ internal sealed partial class NesRuntimeCompiler
         }
         else if (sourceType == "i8")
         {
-            builder.LoadA(sourceAddress);
             EmitSignExtensionFromA();
         }
         else
@@ -353,139 +129,16 @@ internal sealed partial class NesRuntimeCompiler
         builder.StoreA(HighAddress(targetAddress));
     }
 
-    private void EmitWordUpdate(ushort address, string op, ExpressionSyntax right, bool indexed = false)
-    {
-        if (operands.TryConstant(right, out var constant))
-        {
-            EmitWordUpdateBytes(address, op, indexed, low: null, high: null, constant);
-            return;
-        }
-
-        const byte Scratch = NesRuntimeMemoryLayout.Runtime.IndexScratch;
-        var direct = TryDirectStorageExpression(right, out var source, out var type);
-        if (address == Scratch && (!direct || type == "i8"))
-        {
-            // Computing or sign-extending the right operand needs the same scratch
-            // word that holds the left. PLA preserves carry between the two bytes.
-            builder.LoadA(HighAddress(Scratch));
-            PushTemporaryA();
-            builder.LoadA(Scratch);
-            PushTemporaryA();
-            EmitWordExpressionToStorage(right, Scratch, operands.WordTypeOf(right));
-            PopTemporaryA();
-            EmitWordByteIntoA(op, Scratch, highByte: false);
-            builder.StoreA(Scratch);
-            PopTemporaryA();
-            EmitWordByteIntoA(op, HighAddress(Scratch), highByte: true);
-            builder.StoreA(HighAddress(Scratch));
-            return;
-        }
-
-        if (!direct)
-        {
-            EmitWordExpressionToStorage(right, Scratch, operands.WordTypeOf(right));
-            source = Scratch;
-            type = "u16";
-        }
-
-        // Sign extension changes carry, so finish it before starting the low byte.
-        if (type == "i8")
-        {
-            builder.LoadA(source);
-            EmitSignExtensionFromA();
-            builder.StoreAZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
-        }
-
-        ushort? high = IsWordBackedType(type) ? HighAddress(source)
-            : type == "i8" ? NesRuntimeMemoryLayout.Runtime.ExpressionScratch : null;
-        EmitWordUpdateBytes(address, op, indexed, source, high);
-    }
-
-    // Each byte with no source address comes from the immediate, including
-    // the zero high byte of an unsigned byte widened to a word.
-    private void EmitWordUpdateBytes(ushort address, string op, bool indexed, ushort? low, ushort? high, int immediate = 0)
-    {
-        UpdateByte(address, low, highByte: false);
-        UpdateByte(HighAddress(address), high, highByte: true);
-
-        void UpdateByte(ushort target, ushort? operand, bool highByte)
-        {
-            if (indexed) builder.LoadAIndexedX(target);
-            else builder.LoadA(target);
-
-            EmitWordByteIntoA(op, operand, highByte, WordByte(immediate, highByte));
-
-            if (indexed) builder.StoreAIndexedX(target);
-            else builder.StoreA(target);
-        }
-    }
-
-    // Initialize carry only for the low byte. The high byte consumes its carry or borrow.
-    private void EmitWordByteIntoA(string op, ushort? source, bool highByte, int immediate = 0)
-    {
-        switch (op)
-        {
-            case "+=":
-                if (!highByte) builder.ClearCarry();
-                if (source is { } addend) builder.Add(addend);
-                else builder.AddImmediate(immediate);
-                break;
-            case "-=":
-                if (!highByte) builder.SetCarry();
-                if (source is { } subtrahend) builder.Subtract(subtrahend);
-                else builder.SubtractImmediate(immediate);
-                break;
-            case "&=" or "|=" or "^=":
-                var bitwise = AssignmentSyntax.BinaryOperatorOf(op)!;
-                if (source is { } mask) EmitBitwise(bitwise, mask);
-                else EmitBitwiseImmediate(bitwise, immediate);
-                break;
-            default:
-                throw new InternalCompilerError($"Unsupported NES 16-bit assignment operator '{op}'.");
-        }
-    }
-
-    private void EmitHighByteFromLowAToStorage(ushort highAddress, string sourceType)
-    {
-        if (sourceType == "i8")
-        {
-            EmitSignExtensionFromA();
-        }
-        else
-        {
-            builder.LoadAImmediate(0);
-        }
-
-        builder.StoreA(highAddress);
-    }
-
     private void EmitSignExtensionFromA()
     {
-        var negativeLabel = builder.CreateLabel("sign_extend_negative");
-        var endLabel = builder.CreateLabel("sign_extend_end");
-
-        builder.AndImmediate(0x80);
-        builder.CompareImmediate(0);
-        builder.BranchRelative(0xD0, negativeLabel); // BNE negativeLabel
+        // Put the sign in carry. SBC with a clear carry borrows one.
+        builder.ShiftLeftA();
         builder.LoadAImmediate(0);
-        builder.JumpAbsolute(endLabel);
-        builder.Label(negativeLabel);
-        builder.LoadAImmediate(0xFF);
-        builder.Label(endLabel);
+        builder.SubtractImmediate(0);
+        builder.XorImmediate(255);
     }
 
     private static ushort HighAddress(ushort lowAddress) => checked((ushort)(lowAddress + 1));
-
-    private static bool HasIdentifierRoot(MemberAccessSyntax memberAccess)
-    {
-        ExpressionSyntax current = memberAccess;
-        while (current is MemberAccessSyntax member)
-        {
-            current = member.Target;
-        }
-
-        return current is IdentifierSyntax;
-    }
 
     /// <summary>
     /// The user-local high-water mark: every byte allocated from the reserve so far, named variables
@@ -505,466 +158,13 @@ internal sealed partial class NesRuntimeCompiler
 
     internal int UserStorageBytes => localStorage.ExtendedUsedBytes;
 
-    internal IReadOnlyList<NesRuntimeUserVariable> UserVariables => variables
+    internal IReadOnlyList<NesRuntimeUserVariable> UserVariables => locals.Variables
         .Select(variable => new NesRuntimeUserVariable(
             variable.Key,
-            variableTypes[variable.Key],
+            locals.Types[variable.Key],
             checked((ushort)variable.Value),
-            StorageSize(variableTypes[variable.Key])))
+            StorageSize(locals.Types[variable.Key])))
         .OrderBy(variable => variable.Address)
         .ThenBy(variable => variable.Name, StringComparer.Ordinal)
         .ToArray();
-
-    // The shared rule resolves the storage; the CPU address it finds narrows to ushort here.
-    private bool TryDirectStorageExpression(ExpressionSyntax expression, out ushort address, out string type)
-    {
-        var found = storageAccess.TryDirectStorageExpression(expression, out var storageAddress, out type);
-        address = found ? EmitAddress(storageAddress) : (ushort)0;
-        return found;
-    }
-
-    // The declared type of a variable, field, element or call: a helper's or an intrinsic's declared return type.
-    private string? OperandLeafType(ExpressionSyntax leaf) => leaf switch
-    {
-        FunctionCall call => program.Functions.TryGetValue(call.Name, out var function) ? function.Type : null,
-        IdentifierSyntax identifier => scopes.VariableStorageType(identifier.Identifier),
-        MemberAccessSyntax memberAccess when storageAccess.TryRuntimeIndexedMemberAccess(memberAccess, out var indexedBase, out var fieldName) =>
-            scopes.VariableStorageType(LocalDeclarations.IndexedMemberName(LocalDeclarations.StorageName(indexedBase.Base), 0, fieldName)),
-        MemberAccessSyntax memberAccess => scopes.VariableStorageType(LocalDeclarations.StorageName(memberAccess, "NES")),
-        IndexExpressionSyntax indexExpression when operands.TryConstant(indexExpression.Index, out _) =>
-            scopes.VariableStorageType(LocalDeclarations.ElementName(indexExpression.Base, indexExpression.Index)),
-        // Every element has the array's element type, so one read at a runtime index is as wide as it.
-        IndexExpressionSyntax indexExpression => scopes.VariableStorageType(LocalDeclarations.IndexedElementName(LocalDeclarations.StorageName(indexExpression.Base), 0)),
-        _ => null,
-    };
-
-    public void EmitExpressionStatement(ExpressionStatementSyntax expressionStatement)
-    {
-        switch (expressionStatement.Expression)
-        {
-            case AssignmentSyntax assignment:
-                EmitAssignment(assignment);
-                break;
-            case FunctionCall call when !program.Functions.TryGetValue(call.Name, out var callee) || callee.Type == "void":
-                EmitCall(call);
-                break;
-            default:
-                EmitExpressionToA(expressionStatement.Expression);
-                break;
-        }
-    }
-
-    public void EmitAssignmentValueToA(AssignmentSyntax assignment) =>
-        EmitAssignment(assignment, (address, type, indexed) =>
-        {
-            if (IsWordBackedType(type))
-            {
-                if (indexed) builder.LoadAIndexedX(address);
-                else builder.LoadA(address);
-            }
-        });
-
-    private void EmitWordAssignmentValueToStorage(AssignmentSyntax assignment, ushort address) =>
-        EmitAssignment(assignment, (source, type, indexed) =>
-        {
-            if (indexed) EmitRuntimeStorageFromIndexedXToWordStorage(source, type, address);
-            else EmitCopyToWordStorage(source, type, address);
-        });
-
-    // An assignment expression reads its result with the same address (including the page)
-    // the store selected. A statement needs no read back.
-    private void EmitAssignment(AssignmentSyntax assignment, Action<ushort, string, bool>? readBack = null)
-    {
-        RequireMutableAssignmentTarget(assignment.Left);
-
-        if (assignment.Left is IndexLValue indexLValue && !operands.TryConstant(indexLValue.Index, out _))
-        {
-            EmitRuntimeIndexedAssignment(indexLValue, assignment, readBack);
-            return;
-        }
-
-        if (assignment.Left is MemberAccessLValue memberLValue && storageAccess.TryRuntimeIndexedMemberAccess(memberLValue.MemberAccess, out var indexedBase, out var fieldName))
-        {
-            EmitRuntimeIndexedMemberAssignment(indexedBase, fieldName, assignment, readBack);
-            return;
-        }
-
-        var (storageAddress, targetType) = storageAccess.ResolveLValue(assignment.Left);
-        var address = EmitAddress(storageAddress);
-        if (IsWordBackedType(targetType))
-        {
-            EmitWordAssignment(assignment, address, targetType);
-        }
-        else
-        {
-            ValidateNarrowing(assignment.Right, targetType);
-            EmitAssignmentRightToA(assignment);
-            builder.StoreA(address);
-        }
-
-        readBack?.Invoke(address, targetType, false);
-    }
-
-    private void RequireMutableAssignmentTarget(LValue lValue)
-    {
-        if (LocalStorageAccess.AssignedRoot(lValue) is { } name)
-        {
-            scopes.RequireMutable(name, lValue.Span);
-        }
-    }
-
-    private void EmitRuntimeIndexedAssignment(IndexLValue target, AssignmentSyntax assignment, Action<ushort, string, bool>? readBack)
-    {
-        var array = LocalDeclarations.StorageName(target.Base);
-        var baseAddress = ArrayBaseAddress(array);
-        var elementType = scopes.VariableStorageType(LocalDeclarations.IndexedElementName(array, 0));
-        if (NeedsWideOffset(array, elementType))
-        {
-            // Save the unscaled index across a computed right side, then scale it once.
-            EmitExpressionToA(target.Index);
-            var direct = operands.TryConstant(assignment.Right, out _) || TryDirectStorageExpression(assignment.Right, out _, out _);
-            const byte Scratch = NesRuntimeMemoryLayout.Runtime.IndexScratch;
-            if (!direct)
-            {
-                PushTemporaryA();
-                EmitWordExpressionToStorage(assignment.Right, Scratch, elementType);
-                PopTemporaryA();
-            }
-
-            EmitWideWordAccess(baseAddress, page =>
-            {
-                if (direct) EmitRuntimeIndexedWordAssignment(page, assignment, elementType);
-                else EmitWordFromStorageIntoIndexedX(page, assignment.OperatorSymbol, Scratch);
-                readBack?.Invoke(page, elementType, true);
-            });
-            return;
-        }
-
-        if (!IsWordBackedType(elementType))
-        {
-            ValidateNarrowing(assignment.Right, elementType);
-        }
-
-        EmitRuntimeIndexedStore(baseAddress, target.Index, () => EmitRuntimeIndexToX(target.Index, StorageSize(elementType)), assignment, elementType);
-        readBack?.Invoke(baseAddress, elementType, true);
-    }
-
-    private void EmitRuntimeIndexedMemberAssignment(IndexExpressionSyntax indexExpression, string fieldName, AssignmentSyntax assignment, Action<ushort, string, bool>? readBack)
-    {
-        var baseAddress = RuntimeIndexedMemberBaseAddress(indexExpression, fieldName);
-        var fieldType = scopes.VariableStorageType(LocalDeclarations.IndexedMemberName(LocalDeclarations.StorageName(indexExpression.Base), 0, fieldName));
-        ValidateNarrowing(assignment.Right, fieldType);
-        if (assignment.OperatorSymbol == "="
-            && !IsWordBackedType(fieldType)
-            && assignment.Right is MemberAccessSyntax sourceMember
-            && storageAccess.TryRuntimeIndexedMemberAccess(sourceMember, out var sourceIndex, out var sourceField))
-        {
-            var sourceBaseAddress = RuntimeIndexedMemberBaseAddress(sourceIndex, sourceField);
-            EmitRuntimeMemberIndexToX(sourceIndex);
-            builder.LoadAIndexedX(sourceBaseAddress);
-            PushTemporaryA();
-            EmitRuntimeMemberIndexToX(indexExpression);
-            PopTemporaryA();
-            builder.StoreAIndexedX(baseAddress);
-        }
-        else
-        {
-            EmitRuntimeIndexedStore(
-                baseAddress,
-                indexExpression.Index,
-                () => EmitRuntimeMemberIndexToX(indexExpression),
-                assignment,
-                fieldType);
-        }
-
-        readBack?.Invoke(baseAddress, fieldType, true);
-    }
-
-    // Stores into the element at `baseAddress` + X, where `emitIndexToX` loads X. A right side that
-    // leaves X alone is computed with X already loaded. One that needs X itself, such as a read of a
-    // runtime-indexed element or a call, takes one of two paths:
-    // - when neither it nor the index has side effects, so their order cannot be observed, a byte
-    //   value is computed first and waits on the stack while X is loaded;
-    // - otherwise, and for every 16-bit value, X is loaded first, as for a field, and waits on the
-    //   stack while the value is computed, so the index keeps its source order and side effects.
-    //   A compound assignment then reads the element after the right side, as a field compound does.
-    // When the right side needs HL, the Z80 family always computes the address first and keeps it
-    // on the stack, because computing the value first would cost the same there; so only this
-    // target reorders, and only this target needs the side-effect check.
-    private void EmitRuntimeIndexedStore(
-        ushort baseAddress,
-        ExpressionSyntax index,
-        Action emitIndexToX,
-        AssignmentSyntax assignment,
-        string targetType)
-    {
-        var isWord = IsWordBackedType(targetType);
-        if (PreservesX(assignment.Right))
-        {
-            emitIndexToX();
-            if (isWord)
-            {
-                EmitRuntimeIndexedWordAssignment(baseAddress, assignment, targetType);
-                return;
-            }
-
-            EmitRuntimeIndexedByteAssignment(baseAddress, assignment);
-            return;
-        }
-
-        if (!isWord && storageAccess.IsSideEffectFree(assignment.Right) && storageAccess.IsSideEffectFree(index))
-        {
-            EmitExpressionToA(assignment.Right);
-            PushTemporaryA();
-            emitIndexToX();
-            PopTemporaryA();
-            EmitByteAIntoIndexedX(baseAddress, assignment.OperatorSymbol);
-            return;
-        }
-
-        emitIndexToX();
-        builder.TransferXToA();
-        PushTemporaryA();
-        if (isWord)
-        {
-            EmitWordExpressionToStorage(assignment.Right, NesRuntimeMemoryLayout.Runtime.IndexScratch, targetType);
-            PopTemporaryA();
-            builder.TransferAToX();
-            EmitWordFromStorageIntoIndexedX(baseAddress, assignment.OperatorSymbol, NesRuntimeMemoryLayout.Runtime.IndexScratch);
-            return;
-        }
-
-        EmitExpressionToA(assignment.Right);
-        builder.TransferAToY();
-        PopTemporaryA();
-        builder.TransferAToX();
-        builder.TransferYToA();
-        EmitByteAIntoIndexedX(baseAddress, assignment.OperatorSymbol);
-    }
-
-    // X is loaded and the right side leaves it alone.
-    private void EmitRuntimeIndexedByteAssignment(ushort baseAddress, AssignmentSyntax assignment)
-    {
-        switch (assignment.OperatorSymbol)
-        {
-            case "=":
-                EmitExpressionToA(assignment.Right);
-                builder.StoreAIndexedX(baseAddress);
-                return;
-            case "+=":
-                if (operands.TryConstant(assignment.Right, out var addRight))
-                {
-                    builder.LoadAIndexedX(baseAddress);
-                    builder.ClearCarry();
-                    builder.AddImmediate(addRight & 0xFF);
-                    builder.StoreAIndexedX(baseAddress);
-                    return;
-                }
-
-                if (TryDirectAddress(assignment.Right, out var addAddress))
-                {
-                    builder.LoadA(addAddress);
-                    builder.ClearCarry();
-                    builder.AddIndexedX(baseAddress);
-                    builder.StoreAIndexedX(baseAddress);
-                    return;
-                }
-
-                EmitExpressionToA(assignment.Right);
-                EmitByteAIntoIndexedX(baseAddress, "+=");
-                return;
-            case "-=":
-                if (operands.TryConstant(assignment.Right, out var subtractRight))
-                {
-                    builder.LoadAIndexedX(baseAddress);
-                    builder.SetCarry();
-                    builder.SubtractImmediate(subtractRight & 0xFF);
-                    builder.StoreAIndexedX(baseAddress);
-                    return;
-                }
-
-                if (TryDirectAddress(assignment.Right, out var subtractAddress))
-                {
-                    builder.LoadAIndexedX(baseAddress);
-                    builder.SetCarry();
-                    builder.Subtract(subtractAddress);
-                    builder.StoreAIndexedX(baseAddress);
-                    return;
-                }
-
-                EmitExpressionToA(assignment.Right);
-                EmitByteAIntoIndexedX(baseAddress, "-=");
-                return;
-            case "&=":
-            case "|=":
-            case "^=":
-                EmitRuntimeIndexedBitwiseCompoundAssignment(baseAddress, assignment.Right, AssignmentSyntax.BinaryOperatorOf(assignment.OperatorSymbol)!);
-                return;
-            default:
-                throw new InternalCompilerError($"Unsupported NES assignment operator '{assignment.OperatorSymbol}'.");
-        }
-    }
-
-    // Combines the value in A into the byte at `baseAddress` + X.
-    private void EmitByteAIntoIndexedX(ushort baseAddress, string operatorSymbol)
-    {
-        switch (operatorSymbol)
-        {
-            case "=":
-                break;
-            case "+=":
-                builder.ClearCarry();
-                builder.AddIndexedX(baseAddress);
-                break;
-            case "-=":
-                builder.StoreAZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
-                builder.LoadAIndexedX(baseAddress);
-                builder.SetCarry();
-                builder.SubtractZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
-                break;
-            case "&=":
-                builder.AndIndexedX(baseAddress);
-                break;
-            case "|=":
-                builder.OrIndexedX(baseAddress);
-                break;
-            case "^=":
-                builder.XorIndexedX(baseAddress);
-                break;
-            default:
-                throw new InternalCompilerError($"Unsupported NES assignment operator '{operatorSymbol}'.");
-        }
-
-        builder.StoreAIndexedX(baseAddress);
-    }
-
-    private void EmitRuntimeIndexedBitwiseCompoundAssignment(ushort baseAddress, ExpressionSyntax right, string op)
-    {
-        if (operands.TryConstant(right, out var constant))
-        {
-            builder.LoadAIndexedX(baseAddress);
-            EmitBitwiseImmediate(op, constant);
-            builder.StoreAIndexedX(baseAddress);
-            return;
-        }
-
-        if (TryDirectAddress(right, out var address))
-        {
-            builder.LoadAIndexedX(baseAddress);
-            EmitBitwise(op, address);
-            builder.StoreAIndexedX(baseAddress);
-            return;
-        }
-
-        EmitExpressionToA(right);
-        EmitByteAIntoIndexedX(baseAddress, $"{op}=");
-    }
-
-    // X is loaded and the right side leaves it alone.
-    private void EmitRuntimeIndexedWordAssignment(ushort baseAddress, AssignmentSyntax assignment, string targetType)
-    {
-        if (assignment.OperatorSymbol == "=")
-        {
-            EmitWordExpressionToIndexedX(baseAddress, assignment.Right, targetType);
-            return;
-        }
-
-        EmitWordUpdate(baseAddress, assignment.OperatorSymbol, assignment.Right, indexed: true);
-    }
-
-    // Stores or combines the word at `source` into the word at `baseAddress` + X.
-    private void EmitWordFromStorageIntoIndexedX(ushort baseAddress, string operatorSymbol, ushort source)
-    {
-        if (operatorSymbol == "=")
-        {
-            builder.LoadA(source);
-            builder.StoreAIndexedX(baseAddress);
-            builder.LoadA(HighAddress(source));
-            builder.StoreAIndexedX(HighAddress(baseAddress));
-            return;
-        }
-
-        EmitWordUpdateBytes(baseAddress, operatorSymbol, indexed: true, source, HighAddress(source));
-    }
-
-    private void EmitWordExpressionToIndexedX(ushort baseAddress, ExpressionSyntax expression, string targetType)
-    {
-        if (operands.TryConstant(expression, out var constant))
-        {
-            builder.LoadAImmediate(constant & 0xFF);
-            builder.StoreAIndexedX(baseAddress);
-            builder.LoadAImmediate((constant >> 8) & 0xFF);
-            builder.StoreAIndexedX(HighAddress(baseAddress));
-            return;
-        }
-
-        if (TryDirectStorageExpression(expression, out var sourceAddress, out var sourceType))
-        {
-            builder.LoadA(sourceAddress);
-            builder.StoreAIndexedX(baseAddress);
-            if (IsWordBackedType(sourceType))
-            {
-                builder.LoadA(HighAddress(sourceAddress));
-            }
-            else if (sourceType == "i8")
-            {
-                builder.LoadA(sourceAddress);
-                EmitSignExtensionFromA();
-            }
-            else
-            {
-                builder.LoadAImmediate(0);
-            }
-
-            builder.StoreAIndexedX(HighAddress(baseAddress));
-            return;
-        }
-
-        EmitWordExpressionToStorage(expression, NesRuntimeMemoryLayout.Runtime.IndexScratch, targetType);
-        builder.LoadAZeroPage(NesRuntimeMemoryLayout.Runtime.IndexScratch);
-        builder.StoreAIndexedX(baseAddress);
-        builder.LoadAZeroPage(NesRuntimeMemoryLayout.Runtime.ExpressionScratch);
-        builder.StoreAIndexedX(HighAddress(baseAddress));
-    }
-
-    private void EmitAssignmentRightToA(AssignmentSyntax assignment)
-    {
-        switch (assignment.OperatorSymbol)
-        {
-            case "=":
-                EmitExpressionToA(assignment.Right);
-                return;
-            case "+=" or "-=" or "&=" or "|=" or "^=":
-                EmitExpressionToA(assignment.LongForm()!);
-                return;
-            default:
-                throw new InternalCompilerError($"Unsupported NES assignment operator '{assignment.OperatorSymbol}'.");
-        }
-    }
-
-    private void EmitWordAssignment(AssignmentSyntax assignment, ushort address, string targetType)
-    {
-        switch (assignment.OperatorSymbol)
-        {
-            case "=":
-                EmitWordExpressionToStorage(assignment.Right, address, targetType);
-                return;
-            case "+=":
-            case "-=":
-                EmitWordUpdate(address, assignment.OperatorSymbol, assignment.Right);
-                return;
-            case "&=":
-            case "|=":
-            case "^=":
-                // Compiled as `w = w op x` is.
-                EmitWordExpressionToStorage(
-                    assignment.LongForm()!,
-                    address,
-                    targetType);
-                return;
-            default:
-                throw new InternalCompilerError($"Assignment operator '{assignment.OperatorSymbol}' is not one the grammar declares.");
-        }
-    }
-
 }

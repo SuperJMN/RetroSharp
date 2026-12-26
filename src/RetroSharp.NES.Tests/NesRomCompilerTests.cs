@@ -17,9 +17,4 @@ public partial class NesRomCompilerTests
         NesTestAssets.WritePngFromIndexedFrameFixture(directory, fileName, contents);
         return directory;
     }
-
-    private static int ReadLittleEndian16(IReadOnlyList<byte> bytes, int offset)
-    {
-        return bytes[offset] | bytes[offset + 1] << 8;
-    }
 }

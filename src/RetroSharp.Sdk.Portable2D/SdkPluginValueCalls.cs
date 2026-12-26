@@ -52,6 +52,11 @@ public static class SdkPluginValueCalls
             return ReturnsOperation(bound.Expression, functions, catalog, isOperation);
         }
 
+        if (expression is IdentifierSyntax { CompilerStorage.StoredCall: { } source })
+        {
+            expression = source;
+        }
+
         if (expression is not FunctionCall call || !functions.TryGetValue(call.Name, out var function))
         {
             return false;
@@ -63,6 +68,24 @@ public static class SdkPluginValueCalls
             return intrinsic.IsPluginOperation && isOperation(intrinsic.PluginOperation.OperationId);
         }
 
-        return ReturnsOperation(LanguageFrontend.ExpandValueHelper(function, call, functions), functions, catalog, isOperation);
+        if (function.Block.Statements is [ReturnSyntax { Expression.HasValue: true }])
+        {
+            return ReturnsOperation(LanguageFrontend.ExpandValueHelper(function, call, functions), functions, catalog, isOperation);
+        }
+
+        // Substitute arguments before pruning branches. A discarded return cannot narrow a hit top.
+        var walk = new ReturnedValues();
+        walk.Visit(LanguageFrontend.ExpandStatementHelper(function, call, functions));
+        return walk.Values.Any(value => ReturnsOperation(value, functions, catalog, isOperation));
+    }
+
+    private sealed class ReturnedValues() : CompiledCodeWalker(pruneConstantArms: true)
+    {
+        public List<ExpressionSyntax> Values { get; } = [];
+
+        protected override void VisitReturn(ReturnSyntax node)
+        {
+            if (node.Expression.HasValue) Values.Add(node.Expression.Value);
+        }
     }
 }

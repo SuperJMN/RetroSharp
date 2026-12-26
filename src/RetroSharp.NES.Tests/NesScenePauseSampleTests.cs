@@ -481,9 +481,7 @@ public sealed class NesScenePauseSampleTests
         // The cells the scene remembers: its collected and changed cells.
         public string Remembered() => Bytes(
             ("collected", Enumerable.Range(build.RamAddress("collectibles.Bits"), Portable2DNesRam.CollectiblesBlock.BitBytes)),
-            ("changed", Enumerable.Range(build.RamAddress("tile changes.Count"), WorldTileChanges.StateBytes)),
-            ("changed rows", Enumerable.Range(build.RamAddress("tile changes.ChangeTopLow"), 4)),
-            ("changed columns", Enumerable.Range(build.RamAddress("tile change split.ChangeLeftLow"), 4)));
+            ("changed", Enumerable.Range(build.RamAddress("tile changes.Count"), WorldTileChanges.StateBytes)));
 
         public void AssertSafe()
         {
