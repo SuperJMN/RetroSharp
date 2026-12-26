@@ -72,8 +72,9 @@ public sealed class GameBoySdkCameraRuntimeLoweringTests
     }
 
     // Down to y 240 the camera streams the rows below its window over the world's first rows; up
-    // through y 264 and back to 0 it streams them back above, from the fixed bank or a switchable one (#262). From 240 to 264 the low byte drops
-    // while the camera has to go down. It checks the screen on every frame of the walk (#1898).
+    // through y 264 and back to 0 it streams them back above, from the fixed bank or a switchable one
+    // (#262). From 240 to 264 the low byte drops while the camera has to go down. It checks the screen
+    // on every frame of the walk (#1898).
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
