@@ -27,8 +27,8 @@ flatpak run --command=retroarch org.libretro.RetroArch \
   drawing.nes
 ```
 
-The Master System ROM runs on the headless `MasterSystemTestMachine` and the
-`sms-debug` MCP server; `MasterSystemStaticDrawingTests` checks its name table,
+Use `retrodebug open drawing.sms` to inspect the Master System ROM.
+`MasterSystemStaticDrawingTests` checks its name table,
 colors, pixels, and write windows.
 The Game Gear ROM draws the Game Boy layout, which fits its 160x144 window, in the
 Master System colors; `MasterSystemGameGearTests` checks it on the same machine

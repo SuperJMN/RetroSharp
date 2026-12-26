@@ -7,7 +7,7 @@ RetroSharp `.rcs` sources. The editor, or Claude, then shows compiler diagnostic
 and navigates the code by symbol instead of by text search, and the editor
 completes names as they are typed and colours each name by what it declares. Any LSP client can
 start the same server. The server reports compile-time diagnostics; to play and
-debug the running game, an agent uses the debugging MCP servers described by
+debug the running game, use `retrodebug` as described by
 `retrosharp guide debug` ([source](RuntimeDebugging.md)).
 
 ## Visual Studio Code

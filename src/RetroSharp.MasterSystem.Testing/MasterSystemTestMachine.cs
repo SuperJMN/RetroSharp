@@ -4,8 +4,8 @@ using Zafiro.MasterSystem.Debug.Core;
 using Zafiro.MasterSystem.Debug.Emulator;
 
 /// <summary>
-/// Headless Master System or Game Gear for tests, backed by the in-process emulator session of the
-/// Zafiro.MasterSystem.Debug.Mcp debugger. Tests hold buttons, advance whole frames, and read RAM, VRAM, CRAM, VDP state,
+/// Headless Master System or Game Gear for tests, backed by the in-process emulator session
+/// used by retrodebug. Tests hold buttons, advance whole frames, and read RAM, VRAM, CRAM, VDP state,
 /// the screen, resets, and the video writes of a frame with the scanline they happened on.
 /// </summary>
 public sealed class MasterSystemTestMachine
@@ -212,7 +212,7 @@ public sealed class MasterSystemTestMachine
     }
 
     /// <summary>
-    /// The emulator's debug session for the operations the Zafiro.MasterSystem.Debug.Mcp debugger exposes: breakpoints,
+    /// The emulator's debug session for the operations retrodebug exposes: breakpoints,
     /// watchpoints, stepping, disassembly, sprite and tilemap dumps, and symbols.
     /// </summary>
     public SmsDebugSession Debugger => session;
@@ -401,7 +401,7 @@ public sealed class MasterSystemTestMachine
 
     /// <summary>
     /// Runs until the CPU is about to execute the instruction at <paramref name="address"/>, with <paramref name="bank"/>
-    /// in slot 2 when one is given, stopped at a breakpoint of the debugger the sms-debug server runs; the machine's own
+    /// in slot 2 when one is given, stopped at a breakpoint in the emulator; the machine's own
     /// stops go on as in a frame. False when the CPU does not get there within <paramref name="frames"/> frames.
     /// </summary>
     public bool RunUntilExecuting(ushort address, int? bank, int frames)

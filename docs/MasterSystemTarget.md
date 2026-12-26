@@ -1940,8 +1940,8 @@ variables, and the SHA-256 of the exact ROM. Address aliases and runtime regions
 are present and empty. User variables must lie inside the user-local range.
 The CLI writes debugger symbol files for Master System and Game Gear via
 `--symbols-out` (`MasterSystemSymbolFileProjection`, matching the `AAAA name`
-and `BB:AAAA name` format consumed by `sms-debug`'s `load_symbols` /
-`read_symbol`; where `Main` and each copy of a function begin, `Name()`,
+and `BB:AAAA name` format read by `retrodebug open` with `--symbols`,
+including where `Main` and each copy of a function begin, `Name()`,
 `Name()~2`... as `README.md` says, with the bank slot 2 must hold for code in a
 bank), and still
 rejects `--runtime-abi-out` for `--target sms` and `--target gg`.

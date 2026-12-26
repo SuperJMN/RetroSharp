@@ -75,7 +75,7 @@ Use original DMG hardware reports as backend evidence, not as sample quirks. Inp
 When the shared runner fails only on NES, reproduce it first with the in-process
 behavioral simulation (`NesTestCpu`) on a freshly compiled ROM. If independent
 emulator evidence would help isolate physical PPU/OAM timing, drive the ROM
-through the `nes-debug` MCP and inspect retained OAM, sensitive `$2000-$2007`
+with `retrodebug` and inspect retained OAM, sensitive `$2000-$2007`
 writes, PPU address/data order, and nametable state. Independent-emulator
 evidence is a forensic diagnostic; it is not a sample closeout gate and does not
 replace in-process gameplay acceptance. The closed multi-emulator #327
@@ -86,14 +86,14 @@ differential is preserved in
 
 Do not rewrite runner logic because one debug backend shows a blank screen.
 
-If SameBoy or a Game Boy debug MCP session renders white or blank output:
+If SameBoy or a Game Boy session in `retrodebug` renders white or blank output:
 
 - Inspect LCD/PPU state first.
 - A suspicious state is `LCDC=0x00` and `LY=0x00` after boot.
 - A valid post-boot rendering path for this runner has reached `LCDC=0x97` in prior debugging.
 - If the emulator bridge did not apply post-boot state correctly, fix the bridge before changing the ROM.
 
-If PyBoy and RetroArch agree but the debug MCP disagrees, treat the debug bridge
+If PyBoy and RetroArch agree but `retrodebug` disagrees, treat the debug bridge
 as suspect until register state proves otherwise. If hardware disagrees with
 emulators, inspect backend timing and I/O semantics before assuming the sample
 source is wrong.

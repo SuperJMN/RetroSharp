@@ -20,7 +20,7 @@ The same goes for `retrosharp-ai-mcp`, in `src/RetroSharp.AI.Mcp`.
 retrosharp-ai-runner --provider claude-code -- \
   retrosharp-ai-mcp --catalog bin/game.gb.ai-catalog --role CompanionActions
 
-# The same on the Game Boy debugging server (the port of its get_command_endpoint), on your
+# For Game Boy use the port from retrodebug endpoint, on your
 # ChatGPT subscription through Codex (sign the runner's Codex in once, as docs/AIRunner.md says)
 retrosharp-ai-runner --provider codex -- \
   retrosharp-ai-mcp --catalog bin/game.gb.ai-catalog --role CompanionActions --port <port> --addressing bus

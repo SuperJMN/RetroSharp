@@ -19,7 +19,7 @@ fidelity checks must not silently override an observed cadence defect.
 
 `RetroSharp.FunctionalAcceptance` is validation infrastructure. It does not
 belong to the language, portable SDK, or either target runtime, and it does not
-add gameplay APIs. Target-specific test CPUs and MCP sessions remain responsible
+add gameplay APIs. Target-specific test CPUs and emulator sessions remain responsible
 for executing hardware behavior; the shared runner owns scenario timing,
 integrity rules, and reports.
 
@@ -151,7 +151,7 @@ instead of disappearing into a final aggregate.
 `GameBoyFunctionalRomAdapter`, `NesFunctionalRomAdapter`, and
 `MasterSystemFunctionalRomAdapter` share `IFunctionalRomMachineFactory` and
 `IFunctionalRomMachine`. Each accepts in-process and external-emulator sources
-plus only its own target's MCP debugger. A machine receives the exact ROM bytes,
+plus its own target's debugger as an execution source. A machine receives the exact ROM bytes,
 captures frame zero, applies the runner's held-input set for each requested
 physical frame, and returns one actual `FunctionalFrameObservation` with the
 matching frame number and monotonic cumulative counters. Visual scenarios also
@@ -168,16 +168,15 @@ The adapters deliberately do not introduce target-specific acceptance rules:
   cycle-positioned PPU/OAM writes.
 - Master System and Game Gear scenarios run on `MasterSystemTestMachine`
   (`RetroSharp.MasterSystem.Testing`), which drives the in-process emulator
-  session of the `Zafiro.MasterSystem.Debug.Mcp` debugger
-  (`Zafiro.MasterSystem.Debug.Emulator` package): held input, whole frames,
+  session from `Zafiro.MasterSystem.Debug.Emulator` for held input, whole frames,
   RAM/VRAM/CRAM/VDP reads, screen capture, per-frame VRAM writes with cycle and
   scanline, and reset-vector re-entry detection. Its shared functional machine
   reports gameplay ticks and program signals from work RAM; a scenario that
   needs background or video-write observations supplies a target-test machine
   built on the same session, as `MasterSystemStaticDrawingTests` does for
   `static-drawing.sms.json`. Its `Debugger` exposes the same breakpoint,
-  watchpoint, disassembly, and sprite/tilemap operations as the `sms-debug` MCP
-  server.
+  watchpoint, disassembly, and sprite/tilemap operations available through
+  `retrodebug`.
 - Given the Master System audio runtime's music flag and effect channel mask,
   the same functional machine reports audio service and progress without runtime
   cost. A service is the one read of the music flag each `Audio.Update` makes. A
