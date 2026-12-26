@@ -319,13 +319,15 @@ internal static class TargetFrontendPreparation
         var (binding, programView) = Bind(mergedSource, rounds.Bound);
         // Diagnose the call as written, before analyzers or target selection
         // can replace it with a call inside a library that has no backend here.
-        if (!options.Capabilities.SupportsBackground && Portable2DLibrary.IsActiveIn(pluginRegistry) &&
+        if (!options.Capabilities.SupportsBackgroundUpdates && Portable2DLibrary.IsActiveIn(pluginRegistry) &&
             mergedSource.LibraryDocuments.ContainsKey(Portable2DLibrary.PluginId))
         {
             Diagnostics.ThrowIfAny(programView.CallsTo(Portable2DLibrary.PluginId)
                 .Where(call => call.Function.Container?.Name switch
                 {
-                    "Scene" or "Camera" or "Tilemap" or "BackgroundAnimation" or "Screen" or "Palette"
+                    "Scene" => call.Function.Name != "Strip",
+                    "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetY" or "Apply"),
+                    "Tilemap" or "BackgroundAnimation" or "Screen" or "Palette"
                         or "Font" or "Icon" or "Hud" or "Text" or "Audio" or "Music" or "Sfx" or "Save" => true,
                     "Sprite" => call.Function.Name == "DrawWorld",
                     _ => false,
@@ -378,7 +380,7 @@ internal static class TargetFrontendPreparation
             }
         }
         var effects = analyses.Facts.Where(fact => fact.Name == Portable2DIds.SpriteEffectDrawFactId).ToArray();
-        if (!options.Capabilities.SupportsBackground)
+        if (!options.Capabilities.SupportsBackgroundUpdates)
             Diagnostics.ThrowIfAny(effects.Select(effect => Diagnostics.At(effect.At, DiagnosticCodes.SdkTargetUnsupported,
                 $"{targetIntrinsics.TargetName} does not yet support sprite effects. Omit the effect argument.")).ToArray());
         var spriteEffectDraws = effects.Where(fact => fact.Value != 0).Select(fact => fact.At).ToArray();

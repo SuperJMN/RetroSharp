@@ -13,7 +13,7 @@ retrosharp --target md --out checksum.gen --symbols-out checksum.sym \
 Open the cartridge in a Mega Drive debugger and load the symbol file.
 After the first frame, `result` should hold 221. The program leaves the
 display off. The [sprite sample](../samples/sprite-draw/README.md)
-uses the 256×224 display. Backgrounds, sound and plugin sidecars remain unavailable.
+uses the 256×224 display. Sound and plugin sidecars remain unavailable.
 
 ## Sprites and input
 
@@ -45,6 +45,53 @@ vertical blank. The palette and complete sprite table appear together
 once the last slice fits. All frames stay in VRAM (1,535 tiles plus
 blank tile zero), so changing frame needs only a table update. The
 build report includes the pending sprite table.
+
+## Vertical scrolling
+
+A strip fills the 32 columns of plane A. The left border reflects at
+the right edge unless you supply an end border. The floor repeats
+between the borders. Use a PNG whose dimensions are multiples of eight,
+up to 255 rows of tiles. The strip takes one palette and shares the
+1,535 pattern slots and four palettes with sprites. A reflected tile
+uses the VDP flip bit and the original pattern.
+
+```csharp
+import RetroSharp.Portable2D;
+
+void Main()
+{
+    Video.Init();
+    Scene.Strip("assets/bg.png", border: 16, fill: 8);
+    Camera.Init(32, 0, 10);
+    i16 y = 0;
+    while (true)
+    {
+        y -= 4;
+        Camera.SetPosition(0, y);
+        Camera.Apply();
+        Video.WaitVBlank();
+    }
+}
+```
+
+![Ten-row corridor with two ships and a shot](mega-drive-scroll.png)
+
+The picture adds three sprites to the example, using the
+[ship artwork](../benchmarks/ship/assets/) under its
+[license](../benchmarks/ship/LICENSE).
+
+Use zero for X or call `Camera.SetY(y)`. Horizontal scrolling is
+unavailable. Each `Camera.Apply()` requests a step of up to eight
+pixels toward the target. The next frame wait publishes the step,
+any new row and the sprite table together. In a program without frame
+waits, `Apply` waits for vertical blank itself. Calling `Camera.Init`
+again brings the camera back to the origin and reloads the plane with
+the display off.
+
+The strip and the plane wrap independently. The VDP reads 28 complete
+rows, or parts of 29 when the first row starts above the screen. On a
+tile crossing the program replaces the new top or bottom row, so a
+ten-row strip repeats continuously on the 32-row plane.
 
 ## Language data
 

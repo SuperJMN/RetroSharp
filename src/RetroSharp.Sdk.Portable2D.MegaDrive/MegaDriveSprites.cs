@@ -4,6 +4,7 @@ using RetroSharp.Language.Frontend;
 using RetroSharp.Core;
 using RetroSharp.MegaDrive;
 using RetroSharp.Parser;
+using RetroSharp.Sdk.Portable2D.Tiled;
 using RetroSharp.Sdk.CompilerModel;
 
 public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparation
@@ -50,14 +51,26 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
             if (drawn.ContainsKey(sprite.Handle.Symbol)) sheets.Add(SpriteSheet.Read(Target.Name, sprite, path, metadata));
         }
 
-        if (sheets.Count == 0) return new([], [], 0);
-        var palette = PalettePlan.Create(PalettePlanProfile.From(Capabilities.Color),
-            [.. sheets.Select(s => new PaletteColorSet(s.Symbol, PaletteKind.Sprite, s.ColorCounts))]);
+        var operations = Portable2DAnalysis.CollectProgram(index.Main!.Block, index.Functions, Capabilities, bodies, options, plans.Program.FrameRegions);
+        var strip = plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.WorldStrip>().SingleOrDefault();
+        if (strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
+            throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive camera movement needs a Scene.Strip.");
+        if (sheets.Count == 0 && strip is null) return new([], [], 0);
+        var sets = sheets.Select(s => new PaletteColorSet(s.Symbol, PaletteKind.Sprite, s.ColorCounts)).ToList();
+        SpriteSheet? background = null;
+        if (strip != null)
+        {
+            var path = PlatformAssetPathResolver.ResolvePngVariant(strip.ResolvedPath, Capabilities.Name);
+            background = SpriteSheet.Read(Target.Name, "$strip", SdkWorldStrip.Declaration, path, null, null);
+            sets.Add(new(background.Symbol, PaletteKind.Background, background.ColorCounts));
+        }
+        var palette = PalettePlan.Create(PalettePlanProfile.From(Capabilities.Color), sets);
         foreach (var diagnostic in palette.Diagnostics)
         {
-            var path = diagnostic.SetId is { } id ? sheets.Single(s => s.Symbol == id).SourcePath : sheets[0].SourcePath;
+            var path = sheets.SingleOrDefault(s => s.Symbol == diagnostic.SetId)?.SourcePath
+                ?? background?.SourcePath ?? sheets[0].SourcePath;
             throw ResourceFiles.Error(path, DiagnosticCodes.ResourceLimitExceeded,
-                $"Mega Drive sprite art: {diagnostic.Message} Reduce the art to four palettes of 15 opaque colors, one per asset, or supply a .md.png variant.");
+                $"Mega Drive art: {diagnostic.Message} Reduce the art to four palettes of 15 opaque colors, one per asset, or supply a .md.png variant.");
         }
 
         var colors = new byte[128];
@@ -74,6 +87,8 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
         foreach (var sheet in sheets)
             patterns.Add(sheet.Symbol, Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn[sheet.Symbol]));
 
+        var plane = background == null ? null : PackStrip(operations.CameraProgram, strip!, background, palette.AssignmentFor(background.Symbol), tiles);
+        if (sheets.Count == 0) return new(tiles.ToArray(), colors, 0, plane);
         placement = SpritePlacementPlan.Create(index.Main!.Block, index.Functions, Capabilities, bodies, options, Target,
             symbol =>
             {
@@ -86,7 +101,67 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
             var asset = Target.Asset(patterns, draw.SpriteId);
             return SdkSpriteBudget.Draw(budget, draw, SpriteDrawPlan.Flips(draw).Select(asset.Budget));
         }, options, plans.Program.FrameRegions);
-        return new(tiles.ToArray(), colors, SpriteHidePlan.Create(Target, placement.MaxEnd).End);
+        return new(tiles.ToArray(), colors, SpriteHidePlan.Create(Target, placement.MaxEnd).End, plane);
+    }
+
+    public bool Prepared(SdkResourceDeclarationDescriptor resource) =>
+        plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.WorldStrip>().Any(strip => strip.Descriptor == resource);
+
+    public VdpScroll? Scroll(TargetIntrinsicDescriptor descriptor) =>
+        SdkCameraOperations.TryClassify(descriptor, out var kind) ? kind switch
+        {
+            SdkCameraOperationKind.Init => VdpScroll.Init,
+            SdkCameraOperationKind.SetPosition => VdpScroll.Position,
+            SdkCameraOperationKind.Apply => VdpScroll.Apply,
+            _ => null,
+        } : null;
+
+    private VdpStrip PackStrip(SdkCameraProgram camera, SdkStaticSetupStep.WorldStrip strip, SpriteSheet image, PaletteSetAssignment assignment, List<byte> tiles)
+    {
+        var screen = Capabilities.ScreenTiles;
+        var buffer = Capabilities.BackgroundBufferTiles;
+        var map = SdkWorldStrip.Compose(Capabilities.Name, image.SourcePath, image.FrameWidth, image.FrameHeight,
+            strip.Border, strip.Fill, strip.End, screen.Width, 0, strip.Span);
+        int height = map.Geometry.Height;
+        var rules = new SdkCameraInitRules(Capabilities.Name, screen.Width, height) { CoversWorldWidth = true };
+        if (SdkCameraInit.Setup(camera, SdkCollisionProgram.Empty, () => rules) is { } init)
+            SdkCameraInit.Require(rules, SdkVerticalRepeat.Camera(rules, init));
+        var stream = SdkCameraStreamPlan.Create(screen.Width, height, Math.Min(height, buffer.Height),
+            screen, buffer, bufferStreamsRows: true, repeatsVertically: true);
+        var step = SdkCameraStepPlan.Create(stream, 0, plans.Setup.Camera,
+            new() { HorizontalEdgesPerFrame = 1, VerticalEdgesPerFrame = 1 });
+
+        var cells = new List<byte>();
+        var numbers = new Dictionary<(int, int), int>();
+        foreach (var gid in map.WorldGids)
+        {
+            var set = LogicalTileset.FindTileset(map.Tilesets, gid);
+            int local = (int)gid - set.FirstGid;
+            int x = local % set.Columns, y = local / set.Columns;
+            if (set.MirrorsImageX) x = set.Columns - 1 - x;
+            if (!numbers.TryGetValue((x, y), out int number))
+            {
+                number = tiles.Count / 32 + 1;
+                numbers.Add((x, y), number);
+                Tile(image, image.Frames[0], assignment, x * 8, y * 8, tiles);
+            }
+            int cell = number | assignment.Palettes.SingleOrDefault() << 13 | (set.MirrorsImageX ? 0x800 : 0);
+            cells.Add((byte)(cell >> 8));
+            cells.Add((byte)cell);
+        }
+        return new(cells.ToArray(), stream.Rows.SourceCells, stream.Rows.LeadingEdge, step.Vertical.MaxPixels);
+    }
+
+    private static void Tile(SpriteSheet sheet, PaletteRgb?[,] pixels, PaletteSetAssignment assignment, int x, int y, List<byte> tiles)
+    {
+        if (tiles.Count >= 0xC000 - 32)
+            throw ResourceFiles.Error(sheet.SourcePath, DiagnosticCodes.ResourceLimitExceeded,
+                $"Mega Drive art exceeds 1535 tiles at '{sheet.Name}'. Use fewer or smaller frames.");
+        int Pixel(int col, int row) => col < sheet.FrameWidth && row < sheet.FrameHeight && pixels[row, col] is { } color
+            ? assignment.EntryFor(color).Entry : 0;
+        for (int row = y; row < y + 8; row++)
+        for (int col = x; col < x + 8; col += 2)
+            tiles.Add((byte)(Pixel(col, row) << 4 | Pixel(col + 1, row)));
     }
 
     // One contiguous run per frame, in VDP order (columns first within each
@@ -115,24 +190,11 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
             flip.HasFlag(SpriteTransform.FlipY) ? p.MirroredY : p.Y,
         })));
 
-        if (tiles.Count + (long)count * 32 * sheet.Frames.Count > 0xC000 - 32)
-            throw ResourceFiles.Error(sheet.SourcePath, DiagnosticCodes.ResourceLimitExceeded,
-                $"Mega Drive sprite tiles exceed 1535 tiles at '{sheet.Name}'. Use fewer or smaller frames.");
-
         foreach (var pixels in sheet.Frames)
-        {
-            int Pixel(int x, int y) => x < sheet.FrameWidth && y < sheet.FrameHeight && pixels[y, x] is { } color
-                ? assignment.EntryFor(color).Entry : 0;
-            foreach (var piece in pieces)
-            for (int col = 0; col < piece.Columns; col++)
-            for (int row = 0; row < piece.Rows * 8; row++)
-            for (int pair = 0; pair < 8; pair += 2)
-            {
-                int x = piece.X + box.OriginX + col * 8 + pair;
-                int y = piece.Y + box.OriginY + row;
-                tiles.Add((byte)(Pixel(x, y) << 4 | Pixel(x + 1, y)));
-            }
-        }
+        foreach (var piece in pieces)
+        for (int col = 0; col < piece.Columns; col++)
+        for (int row = 0; row < piece.Rows; row++)
+            Tile(sheet, pixels, assignment, piece.X + box.OriginX + col * 8, piece.Y + box.OriginY + row * 8, tiles);
         return new(sheet.Name, sheet.Frames.Count, count, pieces);
     }
 

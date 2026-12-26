@@ -1039,7 +1039,7 @@ floor composes like this:
 | Target | Columns shown | Composition |
 | --- | --- | --- |
 | Game Boy, Game Gear | 20 | 2 + 16 + 2 |
-| NES | 32 | 2 + 28 + 2 |
+| NES, Mega Drive | 32 | 2 + 28 + 2 |
 | Master System | 31 (column 0 is blanked while the camera scrolls) | 2 + 27 + 2 |
 
 - The scene is `Viewport.Width / 8` columns wide and the image's height tall,
@@ -1053,7 +1053,10 @@ floor composes like this:
 - A fill that does not divide the columns between the borders is centred:
   whole copies sit in the middle and the leftover columns split between both
   sides.
-- The mirrored border becomes tiles of its own on every target. Colors are
+- [Mega Drive](MegaDriveTarget.md#vertical-scrolling) supports vertical
+  scrolling of a strip with `Camera.SetPosition(0, y)` or `Camera.SetY(y)`.
+  It uses hardware flips for the mirrored border. Tile queries are unavailable.
+- The other targets store separate tiles for the mirrored border. Colors are
   quantized as for any image scene, with the usual warnings: on NES a border or
   fill edge that is not 16-pixel aligned and changes palette shares an
   attribute quadrant.

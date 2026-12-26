@@ -43,14 +43,16 @@ public sealed class SpriteTests : IDisposable
         private readonly MegaDriveMachine machine;
         private readonly HashSet<long> uploadFrames = [];
         private int unsafeWrites;
+        private readonly HashSet<uint> cleared = [];
         public int UploadFrames => uploadFrames.Count;
 
         public Screen(MegaDriveImage image)
         {
             machine = new(image.Rom, "ntsc");
             var vdp = machine.Core.Vdp;
-            vdp.DebugWriteObserver += (space, address, _) =>
+            vdp.DebugWriteObserver += (space, address, value) =>
             {
+                if (space == "vsram" && value == 0 && (vdp.Registers[1] & 64) == 0) cleared.Add(address);
                 if ((vdp.Registers[1] & 64) == 0 || space == "vdp") return;
                 if ((vdp.Status & 8) == 0) unsafeWrites++;
                 if (space == "vram" && address is >= 32 and < 0xC000) uploadFrames.Add(machine.Frames);
@@ -77,10 +79,132 @@ public sealed class SpriteTests : IDisposable
             for (int i = 0; i < 40; i++)
             {
                 var rgb = Frame();
-                if (rgb.AsSpan().ContainsAnyExcept((byte)0)) return rgb;
+                if (rgb.AsSpan().ContainsAnyExcept((byte)0))
+                {
+                    Assert.Equal(40, cleared.Count);
+                    return rgb;
+                }
             }
             throw new InvalidOperationException("The screen stayed blank.");
         }
+    }
+
+    private static (byte R, byte G, byte B) Stripe(int x, int y) =>
+        (x < 8 ? (byte)255 : (byte)0, (x + y) % 7 == 0 ? (byte)255 : (byte)0, y % 13 < 6 ? (byte)255 : (byte)0);
+
+    private static byte[] StripPicture(int top, bool sprites)
+    {
+        int block = 24 + (top & 7);
+        var picture = new byte[256 * 224 * 3];
+        for (int y = 0; y < 224; y++)
+        for (int x = 0; x < 256; x++)
+        {
+            int col = x < 8 ? x : x >= 248 ? 255 - x : 8 + x % 8;
+            var (r, g, b) = Stripe(col, (top + y + 800) % 80);
+            if (sprites && x >= block && x < block + 8 && y < 197) (r, g, b) = (255, 255, 255);
+            int i = 3 * (y * 256 + x);
+            picture[i] = r;
+            picture[i + 1] = g;
+            picture[i + 2] = b;
+        }
+        return picture;
+    }
+
+    [Fact]
+    public void The_strip_and_full_sprite_table_scroll_together_across_three_plane_turns_each_way()
+    {
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        TestPng.Write(PathOf("block.png"), 8, 8, (_, _) => ((byte)255, (byte)255, (byte)255));
+        var screen = new Screen(Build("""
+            SpriteAsset Block = Sprite.Asset("block.png");
+            void Main()
+            {
+                Video.Init();
+                Scene.Strip("strip.png", border: 8, fill: 8);
+                Camera.Init(32, 0, 10);
+                i16 y = 0;
+                i16 speed = -4;
+                while (true)
+                {
+                    y += speed;
+                    if (y == -768) { speed = 4; }
+                    Camera.SetPosition(0, y);
+                    Camera.Apply();
+                    for (u8 i in 0..64) { Sprite.Draw(Block, 24 + (y & 7), i * 3, 0); }
+                    Video.WaitVBlank();
+                }
+            }
+            """));
+        Assert.Equal(StripPicture(-4, true), screen.FirstPicture());
+        for (int y = -8; y >= -768; y -= 4) Assert.Equal(StripPicture(y, true), screen.Frame());
+        for (int y = -764; y <= 4; y += 4) Assert.Equal(StripPicture(y, true), screen.Frame());
+    }
+
+    [Fact]
+    public void The_strip_can_step_without_sprites_or_a_frame_wait_and_restart_at_the_origin()
+    {
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        var screen = new Screen(Build("""
+            void Main()
+            {
+                Scene.Strip("strip.png", border: 8, fill: 8);
+                Camera.Init(32, 0, 10);
+                Camera.SetPosition(0, 40);
+                Camera.Apply();
+                Camera.Apply();
+                Camera.Apply();
+                Camera.Apply();
+                Camera.Apply();
+                Camera.SetY(-40);
+                Camera.Apply();
+                Camera.SetPosition(0, 32);
+                Camera.Apply();
+                Camera.Init(32, 0, 10);
+                Camera.Apply();
+            }
+            """));
+        Assert.Equal(StripPicture(8, false), screen.FirstPicture());
+        for (int y = 16; y <= 40; y += 8) Assert.Equal(StripPicture(y, false), screen.Frame());
+        Assert.Equal(StripPicture(32, false), screen.Frame());
+        // The display is off while the origin reloads. Check the settled raster.
+        screen.Frame();
+        screen.Frame();
+        Assert.Equal(StripPicture(0, false), screen.Frame());
+    }
+
+    [Fact]
+    public void The_strip_is_visible_without_a_loop()
+    {
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        var screen = new Screen(Build("""
+            void Main() { Scene.Strip("strip.png", border: 8, fill: 8); }
+            """));
+        screen.FirstPicture();
+        Assert.Equal(StripPicture(0, false), screen.Frame());
+    }
+
+    [Fact]
+    public void The_strip_camera_requires_a_scene()
+    {
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            void Main() { Camera.Init(32, 0, 10); }
+            """));
+        Assert.Contains("Scene.Strip", error.Message);
+    }
+
+    [Fact]
+    public void The_strip_rejects_horizontal_scroll()
+    {
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            void Main()
+            {
+                Scene.Strip("strip.png", border: 8, fill: 8);
+                Camera.SetPosition(1, 0);
+                Camera.Apply();
+            }
+            """));
+        Assert.Contains("horizontal scrolling", error.Message);
     }
 
     [Fact]

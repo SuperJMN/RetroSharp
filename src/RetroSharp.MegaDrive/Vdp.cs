@@ -1,14 +1,21 @@
 namespace RetroSharp.MegaDrive;
 
-// H32, 224 lines. Tile zero is blank. Plane A/B share an empty map at
-// C000, the sprite attribute table starts at F000 and scroll at FC00.
+// H32, 224 lines. Tile zero is blank. Plane A starts at
+// C000, B stays blank at E000, the sprite attribute table starts at F000 and scroll at FC00.
 internal sealed class Vdp(Cartridge rom, VdpArt? art)
 {
     private bool waits;
     private const int Loaded = Cartridge.Fault + 1;
     private const int Shadow = Loaded + 1;
     private int Entries => art?.Entries ?? 0;
-    internal int FirstFree => Entries == 0 ? Loaded : Shadow + Entries * 8;
+    private bool Display => Entries != 0 || art?.Strip != null;
+    private bool applies;
+    private int Target => Shadow + Entries * 8;
+    private int Pending => Target + 2;
+    private int Y => Pending + 2;
+    private int Phase => Y + 2;
+    private int Restart => Phase + 2;
+    internal int FirstFree => !Display ? Loaded : art?.Strip == null ? Target : Restart + 1;
 
     private void Ports()
     {
@@ -26,18 +33,24 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
 
     internal void Boot()
     {
-        if (Entries == 0) return;
+        if (!Display) return;
         Ports();
         rom.Word(0x3011); // clear control latch
-        int[] registers = [0x04, 0x04, 0x30, 0x38, 6, 0x78, 0, 0, 0, 0, 255, 0, 0, 0x3F, 0, 2, 0, 0, 0];
+        int[] registers = [0x04, 0x04, 0x30, 0x38, 7, 0x78, 0, 0, 0, 0, 255, 0, 0, 0x3F, 0, 2, 0, 0, 0];
         for (int i = 0; i < registers.Length; i++) Register(0x8000 | i << 8 | registers[i]);
         Write(0);
         rom.Word(0x7000); // MOVEQ #0,D0
-        rom.Instruction(0x323C, 32767);
-        rom.Word(0x3080); // clear VRAM with the display disabled
-        rom.Instruction(0x51C9, -4); // DBRA D1
-        Register(0xC000); Register(0); // black backdrop
-        rom.Word(0x3080);
+        Clear(32768);
+        Register(0xC000); Register(0);
+        Clear(64);
+        Register(0x4000); Register(0x10);
+        Clear(40); // VSRAM has no guaranteed power-on values.
+        void Clear(int words)
+        {
+            rom.Instruction(0x323C, words - 1);
+            rom.Word(0x3080);
+            rom.Instruction(0x51C9, -4);
+        }
         rom.Instruction(0x11C0, Loaded);
         for (int i = 0; i < Entries; i++)
         {
@@ -46,7 +59,27 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             rom.Instruction(0x11FC, i + 1 == Entries ? 0 : i + 1);
             rom.Word(Shadow + i * 8 + 3);
         }
+        if (art?.Strip != null)
+        {
+            ResetScroll();
+            rom.Reference(0x4EB9, "$seed");
+        }
         Register(0x8144); // display on, mode 5
+    }
+
+    internal void ResetScroll()
+    {
+        rom.Instruction(0x11F8, Loaded); rom.Word(Restart);
+        rom.Instruction(0x42B8, Target); // target and pending
+        rom.Instruction(0x42B8, Y); // Y and source phase
+    }
+
+    internal void Position() => rom.Instruction(0x31C0, Target);
+
+    internal void Apply()
+    {
+        applies = true;
+        rom.Reference(0x4EB9, "$apply");
     }
 
     internal void Wait()
@@ -75,11 +108,48 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
 
     internal void Routines()
     {
-        if (!waits) return;
+        if (!waits && art?.Strip == null) return;
         rom.Begin(Sdk.CompilerModel.BuildReportOwners.Runtime);
+        if (art?.Strip is { } strip)
+        {
+            rom.Label("$rows");
+            rom.Data(strip.Map);
+            rom.Label("$seed");
+            Write(0xC000);
+            for (int row = 0; row <= strip.Bottom; row += strip.Rows)
+            {
+                rom.Reference(0x45F9, "$rows");
+                Copy(64 * Math.Min(strip.Rows, strip.Bottom + 1 - row));
+            }
+            if (!waits && !applies)
+            {
+                // With no frame boundary the boot is the only publication.
+                Write(32);
+                rom.Reference(0x45F9, "$patterns");
+                Copy(art.Tiles.Length);
+                Palette();
+                rom.Word(0x4E75);
+                Patterns();
+                return;
+            }
+            rom.Word(0x4E75);
+        }
+        if (applies)
+        {
+            rom.Label("$apply");
+            rom.Instruction(0x31F8, Target); rom.Word(Pending);
+            if (waits) rom.Word(0x4E75);
+        }
         rom.Label("$publish");
         Ports();
-        if (Entries == 0)
+        if (!Display)
+        {
+            CounterEdge();
+            rom.Word(0x4E75);
+            return;
+        }
+
+        void CounterEdge()
         {
             // With display disabled the blank flag can stay set. The V
             // counter still reaches line 224 once per NTSC frame.
@@ -89,16 +159,28 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
                 rom.Instruction(0x0C00, 224);
                 rom.Word(branch);
             }
-            rom.Word(0x4E75);
-            return;
         }
 
         Edge();
+        if (art?.Strip != null)
+        {
+            rom.Instruction(0x4A38, Restart);
+            rom.Word(0x6606);
+            rom.Reference(0x4EF9, "$ready");
+            // A restart replaces the whole visible plane. Keep the display
+            // off until a fresh blank so the new origin never shows old rows.
+            Register(0x8104);
+            rom.Reference(0x4EB9, "$seed");
+            rom.Instruction(0x4238, Restart);
+            CounterEdge();
+            Register(0x8144);
+            rom.Label("$ready");
+        }
         rom.Instruction(0x4A38, Loaded);
         rom.Word(0x6706);
         rom.Reference(0x4EF9, "$resident");
         rom.Reference(0x45F9, "$patterns");
-        // 38 NTSC blank lines, about 18,500 clocks. At 22 clocks per
+        // 37 full NTSC blank lines, about 18,000 clocks. At 22 clocks per
         // word even a full 1 KiB slice leaves over 6,000 clocks free.
         const int slice = 1024;
         int remaining = slice;
@@ -112,21 +194,99 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
         }
 
         // Publish the palette and complete SAT in the same blank.
-        if (remaining < art.Colors.Length + Entries * 8) Edge();
-        Register(0xC000); Register(0);
-        rom.Reference(0x45F9, "$colors");
-        Copy(art.Colors.Length);
+        if (remaining < art.Colors.Length + Entries * 8 + (art.Strip == null ? 0 : 64)) Edge();
+        Palette();
         rom.Instruction(0x11FC, 1); rom.Word(Loaded);
         rom.Label("$resident");
-        Write(0xF000);
-        rom.Instruction(0x45F8, Shadow);
-        Copy(Entries * 8);
+        if (Entries != 0)
+        {
+            Write(0xF000);
+            rom.Instruction(0x45F8, Shadow);
+            Copy(Entries * 8);
+        }
+        if (art.Strip != null) Scroll(art.Strip);
         for (int i = 0; i < Entries; i++) rom.Instruction(0x4278, Shadow + 8 * i);
         rom.Word(0x4E75);
-        rom.Label("$patterns");
-        rom.Data(art!.Tiles);
-        rom.Label("$colors");
-        rom.Data(art.Colors);
+        Patterns();
+
+        void Palette()
+        {
+            Register(0xC000); Register(0);
+            rom.Reference(0x45F9, "$colors");
+            Copy(art!.Colors.Length);
+        }
+
+        void Patterns()
+        {
+            rom.Label("$patterns");
+            rom.Data(art!.Tiles);
+            rom.Label("$colors");
+            rom.Data(art.Colors);
+        }
+    }
+
+    // A word delta takes the short way across wrap. Walk at most one
+    // tile per application, retaining the source phase across word wrap.
+    private void Scroll(VdpStrip strip)
+    {
+        int period = strip.Rows * 8;
+        rom.Instruction(0x3038, Pending);
+        rom.Instruction(0x9078, Y); // SUB.W Y,D0
+        rom.Instruction(0x0C40, strip.Step);
+        rom.Word(0x6F02); // BLE
+        rom.Word(0x7000 | strip.Step);
+        rom.Instruction(0x0C40, -strip.Step);
+        rom.Word(0x6C02); // BGE
+        rom.Word(0x7000 | (byte)-strip.Step);
+        rom.Instruction(0x3238, Phase);
+        rom.Word(0xD240); // ADD.W D0,D1
+        rom.Word(0x6A04); // BPL
+        rom.Instruction(0x0641, period);
+        Wrap();
+        rom.Instruction(0x31C1, Phase);
+        rom.Instruction(0x3238, Y);
+        rom.Word(0xD240);
+        rom.Instruction(0x31C1, Pending); // consume this step
+        rom.Instruction(0xB378, Y); // EOR.W D1,Y: bit 3 changes exactly on a crossing
+        rom.Instruction(0x0838, 3); rom.Word(Y + 1);
+        rom.Word(0x6606);
+        rom.Reference(0x4EF9, "$scroll");
+
+        rom.Word(0x4A40);
+        rom.Word(0x6A06); // down brings in the bottom row, up the new top
+        rom.Reference(0x4EF9, "$top");
+        rom.Word(0x3001);
+        rom.Instruction(0x3238, Phase);
+        rom.Instruction(0x0640, strip.Bottom * 8);
+        rom.Instruction(0x0641, strip.Bottom * 8 % period);
+        Wrap();
+
+        rom.Reference(0x4EF9, "$row");
+        rom.Label("$top");
+        rom.Word(0x3001);
+        rom.Instruction(0x3238, Phase);
+        rom.Label("$row");
+        rom.Instruction(0x0240, 0xF8);
+        rom.Word(0xE748); // LSL.W #3,D0: plane byte offset
+        rom.Instruction(0x0040, 0x4000);
+        rom.Word(0x3280);
+        Register(3); // VRAM C000 + offset
+        rom.Instruction(0x0241, -8);
+        rom.Word(0xE749);
+        rom.Reference(0x45F9, "$rows");
+        rom.Word(0xD4C1); // ADDA.W D1,A2
+        Copy(64);
+        rom.Label("$scroll");
+        rom.Instruction(0x31F8, Pending); rom.Word(Y);
+        Register(0x4000); Register(0x10);
+        rom.Instruction(0x30B8, Y); // plane A scroll
+
+        void Wrap()
+        {
+            rom.Instruction(0x0C41, period);
+            rom.Word(0x6504); // BCS
+            rom.Instruction(0x0441, period);
+        }
     }
 
     internal void ReadPad()
