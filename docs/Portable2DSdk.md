@@ -1053,7 +1053,7 @@ floor composes like this:
 - A fill that does not divide the columns between the borders is centred:
   whole copies sit in the middle and the leftover columns split between both
   sides.
-- [Mega Drive](MegaDriveTarget.md#vertical-scrolling) supports vertical
+- Mega Drive supports vertical
   scrolling of a strip with `Camera.SetPosition(0, y)` or `Camera.SetY(y)`.
   It uses hardware flips for the mirrored border. Tile queries are unavailable.
 - The other targets store separate tiles for the mirrored border. Colors are
