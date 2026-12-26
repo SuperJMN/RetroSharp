@@ -112,8 +112,12 @@ It clips bounded boxes and splits a repeating camera span at the active
 scene's horizontal seam. An explicit camera width can set a shorter
 period than the map width. In each piece it tests replacement flags and
 only reads the gaps from the original map. The highest hit across both
-pieces wins. The tile walk uses the same row logic to identify rows that
-may hold a kind before testing individual tiles in order.
+pieces wins. The tile walk scans unchanged rectangles between edits and
+adds the rows of replacements that carry a kind. It remembers two strips of
+up to eight rows so alternating walks can reuse their candidate rows while
+their authored columns stay the same. A successful write or scene restoration
+invalidates both strips. The walk checks each candidate tile in order, so a
+collected tile returns its current kind.
 
 `Scene.TileKindAt`, `Scene.TouchTiles`, and Game Boy `Scene.TileFlagsAt` read
 changed cells through the same table, and a changed collectible cell ceases to

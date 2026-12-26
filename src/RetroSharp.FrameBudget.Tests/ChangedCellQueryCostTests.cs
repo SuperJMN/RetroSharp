@@ -168,15 +168,14 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
     {
         const string under = "made == 24 ? 256 : 16 + (i16)(made % 12) * 16";
         const string column = "made == 24 ? 288 : at";
-        var (beside, _) = Query(target, query, 1, "256", FullList);
         var (one, oneLast) = Query(target, query, 1, "256", FullList, column: "288", tile: "grass");
         var (full, fullLast) = Query(target, query, 25, under, FullList, column: column, tile: "grass");
 
-        // Every change is made, as the marker of changes made shows, and the one under the box makes the query answer
-        // from its parts, which costs it more than the same change beside the box, on its rows, which the world answers.
+        // A cached strip can be cheaper than a map read beside the box.
+        // Prove the query sees a change at this position with a positive hit.
         Assert.Equal(Made(target, 1, "256", "288"), oneLast);
         Assert.Equal(Made(target, 25, under, column), fullLast);
-        Assert.True(one > beside, $"{target}: the {query} query costs {one:0.#} cycles with a change under its box, {beside:0.#} with one beside it: the world answers it, so the test measures nothing.");
+        CheckList(MeasureList(target, query, 18, "probe", null), query, 18, "probe", null, true);
         var added = full - one;
         output.WriteLine($"{target} {query}: one change under its box {one:0.#}, the list full {full:0.#}, added {added:0.#}");
 
