@@ -49,7 +49,7 @@ internal static class Portable2DSpriteEffects
         var names = effect.Members.Where(member => member.Value is not null).ToDictionary(member => member.Value!, member => member.Name);
         var draws = new[] { "Draw", "DrawWorld", "DrawTransformed" }.SelectMany(name => sdk.Find("Sprite." + name)).ToHashSet();
         var plays = sdk.Find("Screen.Play").ToHashSet();
-        var asking = new List<SdkPluginSourceSpan>();
+        SdkPluginSourceSpan? palette = null;
         SdkPluginSourceSpan? playing = null;
         foreach (var call in sdk.Functions.SelectMany(Portable2DViewSymbols.Calls).Where(call => call.Target is { } target && (draws.Contains(target) || plays.Contains(target))))
         {
@@ -74,24 +74,21 @@ internal static class Portable2DSpriteEffects
                 analysis.Report(argument.Span,
                     $"Sprite.{call.Target!.Name}: Effect.{constant} is a screen effect. Write Screen.Play(Effect.{constant}, frames) for the whole screen; a sprite plays Blink, Flash or Glow.");
             }
-            // A draw asks when its effect can be Flash or Glow: one of the values it can take is, or one is not known
-            // before the game runs. The fact names the draw, which the targets find among their draws by its call.
-            else if (argument.Values is not { } values || values.Any(each => names.GetValueOrDefault(each) is "Flash" or "Glow"))
+            // The fact identifies the authored draw. Blink only needs a
+            // clock. Flash, Glow and unknown effects also ask for colors.
+            else if (argument.Values is not { } values || values.Any(each => names.GetValueOrDefault(each) != "None"))
             {
-                asking.Add(call.Span);
+                bool colors = argument.Values is null || argument.Values.Any(each => names.GetValueOrDefault(each) is "Flash" or "Glow");
+                analysis.DeclareFact(Portable2DPlugin.SpriteEffectDrawFactId, colors ? 1 : 0, call.Span);
+                if (colors) palette ??= call.Span;
             }
-        }
-
-        foreach (var draw in asking)
-        {
-            analysis.DeclareFact(Portable2DPlugin.SpriteEffectDrawFactId, 0, draw);
         }
 
         // The effects show in colors of their own where a draw asks: SDK source steps them and reads them in a draw's
         // visibility (Video.WaitVBlank, __rs_sprite_shows), and the target looks for those colors.
-        if (asking.Count != 0)
+        if (palette is { } draw)
         {
-            analysis.DeclareConstant("", "__rs_sprite_palette_effects", 1, asking[0]);
+            analysis.DeclareConstant("", "__rs_sprite_palette_effects", 1, draw);
         }
 
         // A screen effect keeps the game's colors to darken them (__rs_screen.Load) where the program plays one.

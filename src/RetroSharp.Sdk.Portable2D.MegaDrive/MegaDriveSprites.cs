@@ -11,7 +11,17 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
     public string Id => Portable2DLibrary.PluginId;
     private static readonly Target2DCapabilities Capabilities = MegaDriveRomCompiler.Capabilities;
     private static readonly SpriteDrawTarget Target = new("Mega Drive", Capabilities.SpriteCount);
-    private sealed record Pattern(string Name, int Frames, int Tiles, List<VdpPiece> Pieces);
+    private sealed record Pattern(string Name, int Frames, int Tiles, List<VdpPiece> Pieces)
+    {
+        // Every frame has the same rectangles, including transparent padding.
+        public IReadOnlyList<SdkSpriteBudgetFrame> Budget(SpriteTransform flip)
+        {
+            var pieces = Pieces.Select(piece => new SdkSpriteBudgetPiece(
+                flip.HasFlag(SpriteTransform.FlipY) ? piece.MirroredY : piece.Y, Height: piece.Rows * 8));
+            return [new(pieces.ToArray())];
+        }
+    }
+
     private readonly Dictionary<string, Pattern> patterns = [];
     private readonly Dictionary<string, int> widths = [];
     private Portable2DPlans plans = null!;
@@ -62,7 +72,7 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
 
         var tiles = new List<byte>();
         foreach (var sheet in sheets)
-            patterns.Add(sheet.Symbol, Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles));
+            patterns.Add(sheet.Symbol, Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn[sheet.Symbol]));
 
         placement = SpritePlacementPlan.Create(index.Main!.Block, index.Functions, Capabilities, bodies, options, Target,
             symbol =>
@@ -70,12 +80,19 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
                 var asset = Target.Asset(patterns, symbol);
                 return (asset.Name, _ => Enumerable.Repeat(asset.Pieces.Count, asset.Frames).ToArray());
             }, plans.Program.FrameRegions);
+        var budget = new SdkSpriteBudgetTarget(SpriteSizeMode.None, Capabilities.ScreenPixels.Height);
+        Portable2DAnalysis.ValidateFrameBudgets(Capabilities, draw =>
+        {
+            var asset = Target.Asset(patterns, draw.SpriteId);
+            return SdkSpriteBudget.Draw(budget, draw, SpriteDrawPlan.Flips(draw).Select(asset.Budget));
+        }, options, plans.Program.FrameRegions);
         return new(tiles.ToArray(), colors, SpriteHidePlan.Create(Target, placement.MaxEnd).End);
     }
 
     // One contiguous run per frame, in VDP order (columns first within each
     // rectangle). A hardware flip mirrors the padding along with the pixels.
-    private static Pattern Pack(SpriteSheet sheet, PaletteSetAssignment assignment, List<byte> tiles)
+    private static Pattern Pack(SpriteSheet sheet, PaletteSetAssignment assignment, List<byte> tiles,
+        IReadOnlyList<SpriteTransform> orientations)
     {
         var pieces = new List<VdpPiece>();
         var box = sheet.Layout;
@@ -91,6 +108,12 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
                 bank << 13 | (tiles.Count / 32 + 1 + count)));
             count += w * h;
         }
+
+        SpriteDrawPlan.PieceOffsetsAreSigned(sheet.Name, orientations.SelectMany(flip => pieces.SelectMany(p => new[]
+        {
+            flip.HasFlag(SpriteTransform.FlipX) ? p.MirroredX : p.X,
+            flip.HasFlag(SpriteTransform.FlipY) ? p.MirroredY : p.Y,
+        })));
 
         if (tiles.Count + (long)count * 32 * sheet.Frames.Count > 0xC000 - 32)
             throw ResourceFiles.Error(sheet.SourcePath, DiagnosticCodes.ResourceLimitExceeded,

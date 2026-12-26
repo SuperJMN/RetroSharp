@@ -4,23 +4,20 @@ using RetroSharp.Sdk.CompilerModel;
 
 /// <summary>
 /// One hardware sprite of a metasprite frame as the sprite budget sees it: its row offset from the
-/// frame's origin, and whether it is optional. An optional piece (the NES overlay layer, drawn with a
+/// frame's origin, its height when the hardware permits different sizes, and whether it is
+/// optional. An optional piece (the NES overlay layer, drawn with a
 /// second palette slot) takes a hardware sprite in the frame like any other, but it does not count
 /// toward a scanline's sprites: on a busy line the hardware may drop it, and the base layer it adds
 /// colors to still shows.
 /// </summary>
-public readonly record struct SdkSpriteBudgetPiece(int YOffset, bool Optional = false);
+public readonly record struct SdkSpriteBudgetPiece(int YOffset, bool Optional = false, int? Height = null);
 
 /// <summary>A metasprite frame: the hardware sprites one draw of it takes.</summary>
 public sealed record SdkSpriteBudgetFrame(IReadOnlyList<SdkSpriteBudgetPiece> Pieces)
 {
     public int HardwareSprites => Pieces.Count;
 
-    /// <summary>The row offsets of the pieces a scanline counts: every piece but the optional ones.</summary>
-    public IReadOnlyList<int> ScanlinePieceOffsets => Pieces
-        .Where(piece => !piece.Optional)
-        .Select(piece => piece.YOffset)
-        .ToArray();
+    public IEnumerable<SdkSpriteBudgetPiece> Required => Pieces.Where(piece => !piece.Optional);
 }
 
 /// <summary>
@@ -66,7 +63,7 @@ public static class SdkSpriteBudget
         var byScanline = frames
             .Select(frame => SpriteScanlineBudget.HardwareSpriteScanlineCounts(
                 draw.Y,
-                frame.ScanlinePieceOffsets,
+                frame.Required,
                 target.SpriteHeight,
                 target.ScreenHeight))
             .MaximumPerScanline();
@@ -74,7 +71,7 @@ public static class SdkSpriteBudget
             ? byScanline.Values.DefaultIfEmpty(0).Max()
             : frames
                 .Select(frame => SpriteScanlineBudget.RelativeScanlineCounts(
-                    frame.ScanlinePieceOffsets,
+                    frame.Required,
                     target.SpriteHeight)
                     .Values.DefaultIfEmpty(0).Max())
                 .DefaultIfEmpty(0)

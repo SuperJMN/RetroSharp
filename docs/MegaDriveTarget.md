@@ -35,9 +35,10 @@ entry zero and 15 opaque colors from the machine's 512. `Sprite.Width`
 reports the logical width. `Sprite.Draw` and `Sprite.DrawTransformed` use
 hardware flips around the logical box. A 24×24 frame uses one sprite.
 Larger frames split into rectangles up to 32×32. The 64 table entries
-are shared across mutually exclusive draws. On a line with more than
-16 sprites or 256 pixels of sprite tiles, a draw that would overflow
-is left out in full.
+are shared across mutually exclusive draws. The compiler reports a
+known excess over 16 sprites on a scanline. At run time, a draw that
+would exceed 16 sprites or 256 pixels of sprite tiles on any line is
+left out in full. Omit the optional effect argument on Mega Drive.
 
 The first wait uploads all drawn sheets in slices of up to 1 KiB per
 vertical blank. The palette and complete sprite table appear together

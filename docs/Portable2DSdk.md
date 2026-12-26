@@ -1591,7 +1591,12 @@ The explicit sprite layout keeps logical size and origin stable while frame
 composition varies. Transforms mirror around that logical rectangle, and target
 budgets use the largest selectable frame. The selected backend owns hardware
 tiles, palettes, OAM pieces, and hiding unused reserved pieces. Generic PNG
-paths may resolve target variants such as `.gb.png`, `.nes.png`, or `.sms.png`.
+paths may resolve target variants such as `.gb.png`, `.nes.png`, `.sms.png` or `.md.png`.
+
+[Mega Drive](MegaDriveTarget.md) draws screen sprites in rectangles up to
+32×32. Its 256×224 viewport clips all four edges. The first wait can span
+several blanks while loading patterns. The sprite table appears with the
+palette once the whole upload has finished.
 
 ### Sprite residency and scene draw guards
 
@@ -1655,7 +1660,7 @@ tick. A target may skip publication at a frame boundary whose VBlank is already
 spent; its draws then join the next publication. The arms of an if/else share
 their hardware sprites, since a frame runs one of them; a loop that goes round
 before its frame wait and runs both arms in one frame shows the later arm over
-the earlier on NES, and on Game Boy, Master System and Game Gear only where the
+the earlier on NES and Mega Drive, and on Game Boy, Master System and Game Gear only where the
 arm written first draws as many pieces or more, both arms showing otherwise.
 
 Each draw in the source keeps hardware sprites of its own, as many as the
@@ -1664,8 +1669,8 @@ constant, and every call of a helper that draws, `inline` or not, gets its own
 copy of the helper's draws on every target, so a helper called once per enemy
 shows every enemy. The build stops, with the same message on every target, on
 a constant frame past the sprite's last and on draws that keep more hardware
-sprites than the target has (40 on the Game Boy, 64 on the NES, the Master
-System and the Game Gear).
+sprites than the target has (40 on the Game Boy, 64 on the NES, Master
+System, Game Gear and Mega Drive).
 
 A draw inside a `for` loop that runs a constant number of times, such as
 `for (u8 i in 0..3)`, keeps one band of hardware sprites per pass, so every

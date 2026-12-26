@@ -11,7 +11,7 @@ public sealed class SpriteScanlineBudgetTests
     {
         var counts = SpriteScanlineBudget.HardwareSpriteScanlineCounts(
             new SdkWordExpression.Constant(3),
-            [0, 4],
+            [new(0), new(4)],
             spriteHeight: 8,
             screenHeight: 12);
 
@@ -30,7 +30,7 @@ public sealed class SpriteScanlineBudgetTests
 
         var counts = SpriteScanlineBudget.HardwareSpriteScanlineCounts(
             y,
-            [0, 8],
+            [new(0), new(8)],
             spriteHeight: 8,
             screenHeight: 144);
 

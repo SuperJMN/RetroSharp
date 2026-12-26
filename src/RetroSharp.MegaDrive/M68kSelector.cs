@@ -55,14 +55,17 @@ internal sealed class M68kSelector : FunctionSelector
     protected override void Emit(CopyLoop copy, string fallback) => throw new System.Diagnostics.UnreachableException();
     protected override void Emit(Instruction.Primitive primitive)
     {
-        void Argument(int slot, int reg)
+        void Argument(int slot, int reg, bool word)
         {
             var input = primitive.Arguments.Single(arg => arg.Slot == slot);
             if (input.Storage is { } location) Read(input.Value.Word, storage.Address(location), reg);
             else Load(input.Value, reg);
+            // Stable arguments can retain byte storage. Word consumers
+            // need the original sign, even for a single-use argument.
+            if (word) Widen(input.Value);
         }
 
-        if (compiler.TryHardware(primitive, Argument))
+        if (compiler.TryHardware(primitive, (slot, reg) => Argument(slot, reg, word: reg == 0)))
         {
             if (primitive.Value != null) Save(primitive.Value);
             return;
@@ -76,7 +79,7 @@ internal sealed class M68kSelector : FunctionSelector
             return;
         }
         var index = primitive.Arguments.Single();
-        Argument(index.Slot, 0);
+        Argument(index.Slot, 0, operation is ByteOperation.Lookup { Table.IsBanked: true });
         if (operation is ByteOperation.Increment increment)
         {
             rom.Instruction(0x0C00, increment.Limit); // CMP.B
@@ -88,7 +91,6 @@ internal sealed class M68kSelector : FunctionSelector
             return;
         }
         var table = ((ByteOperation.Lookup)operation).Table;
-        if (table.IsBanked) Widen(index.Value);
         Lookup(table.Label, table.IsBanked, primitive.Value!);
     }
 

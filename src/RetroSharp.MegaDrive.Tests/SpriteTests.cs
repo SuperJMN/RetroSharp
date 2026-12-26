@@ -24,13 +24,13 @@ public sealed class SpriteTests : IDisposable
     private static (byte R, byte G, byte B)? Ink(int x, int y) =>
         (x + 3 * y) % 7 == 0 ? null : x < y ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)255, (byte)0);
 
-    private static byte[] Picture(int left, int top, bool horizontal, bool vertical, int width = 24)
+    private static byte[] Picture(int left, int top, bool horizontal, bool vertical, int width = 24, int height = 24)
     {
         var rgb = new byte[256 * 224 * 3];
-        for (int y = Math.Max(0, top); y < Math.Min(top + 24, 224); y++)
+        for (int y = Math.Max(0, top); y < Math.Min(top + height, 224); y++)
         for (int x = Math.Max(0, left); x < Math.Min(left + width, 256); x++)
         {
-            var color = Ink(horizontal ? width - 1 - (x - left) : x - left, vertical ? 23 - (y - top) : y - top);
+            var color = Ink(horizontal ? width - 1 - (x - left) : x - left, vertical ? height - 1 - (y - top) : y - top);
             int i = (256 * y + x) * 3;
             rgb[i] = color?.R ?? 0;
             rgb[i + 1] = color?.G ?? 0;
@@ -126,26 +126,45 @@ public sealed class SpriteTests : IDisposable
     [Fact]
     public void A_sheet_larger_than_blank_appears_whole_then_changes_frame_or_hides_without_stale_pieces()
     {
-        TestPng.Write(PathOf("art.png"), 16 * 48, 24, (x, y) => x < 15 * 48 ? Ink(47 - x % 48, y) : Ink(x % 48, y));
+        TestPng.Write(PathOf("art.png"), 16 * 41, 19, (x, y) => Ink(x % 41, y));
         var screen = new Screen(Build("""
-            SpriteAsset Art = Sprite.Asset("art.png", 48, 24);
+            SpriteAsset Art = Sprite.Asset("art.png", 41, 19);
             void Main()
             {
                 Video.Init();
                 u8 frame = 15;
                 while (true)
                 {
-                    Sprite.Draw(Art, 20, 10, frame);
+                    Sprite.DrawTransformed(Art, 20, 10, frame, frame == 15, true);
                     Video.WaitVBlank();
                     frame++;
                     if (frame == 17) { frame = 0; }
                 }
             }
             """));
-        Assert.Equal(Picture(20, 10, false, false, 48), screen.FirstPicture());
+        Assert.Equal(Picture(20, 10, true, true, 41, 19), screen.FirstPicture());
         Assert.True(screen.UploadFrames > 1);
         Assert.Equal(new byte[256 * 224 * 3], screen.Frame());
-        Assert.Equal(Picture(20, 10, true, false, 48), screen.Frame());
+        Assert.Equal(Picture(20, 10, false, true, 41, 19), screen.Frame());
+    }
+
+    [Fact]
+    public void Byte_coordinates_and_frame_select_the_right_pixels()
+    {
+        TestPng.Write(PathOf("art.png"), 48, 24, (x, y) => Ink(x < 24 ? 23 - x : x - 24, y));
+        var screen = new Screen(Build("""
+            SpriteAsset Art = Sprite.Asset("art.png", 24, 24);
+            void Main()
+            {
+                Video.Init();
+                i8 x = -6;
+                u8 y = 212;
+                u8 frame = 1;
+                Sprite.Draw(Art, x, y, frame);
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal(Picture(-6, 212, false, false), screen.FirstPicture());
     }
 
     [Fact]
@@ -187,6 +206,55 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_seventeenth_sprite_is_hidden_even_on_the_lines_that_would_fit()
+    {
+        TestPng.Write(PathOf("art.png"), 8, 8, Ink);
+        var screen = new Screen(Build("""
+            SpriteAsset Art = Sprite.Asset("art.png");
+            void Main()
+            {
+                for (u8 i in 0..16) { Sprite.Draw(Art, 0, 0, 0); }
+                u8 y = 4;
+                Sprite.Draw(Art, 40, y, 0);
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal(Picture(0, 0, false, false, 8, 8), screen.FirstPicture());
+    }
+
+    [Fact]
+    public void Input_only_loops_see_each_pad_sample_once_even_with_the_display_off()
+    {
+        var image = Build("""
+            void Main()
+            {
+                Video.Init();
+                u8 ticks = 0;
+                u8 right = 0;
+                while (true)
+                {
+                    Video.WaitVBlank();
+                    Input.Poll();
+                    ticks++;
+                    if (Input.IsDown(Button.Right)) { right++; }
+                }
+            }
+            """);
+        var machine = new MegaDriveMachine(image.Rom, "ntsc");
+        byte Read(string name) => machine.PeekM68k((uint)image.Variables.Single(v => v.Name == name).Address);
+        machine.RunWholeFrameFast();
+        machine.RunWholeFrameFast();
+        int before = Read("ticks");
+        machine.SetController("right");
+        machine.RunWholeFrameFast();
+        machine.RunWholeFrameFast();
+        machine.SetController("");
+        machine.RunWholeFrameFast();
+        Assert.Equal(before + 3, Read("ticks"));
+        Assert.Equal(2, Read("right"));
+    }
+
+    [Fact]
     public void A_crowded_strip_drops_the_whole_last_draw_and_recovers_on_the_next_frame()
     {
         TestPng.Write(PathOf("art.png"), 24, 24, Ink);
@@ -198,6 +266,12 @@ public sealed class SpriteTests : IDisposable
                 u8 y = 16;
                 while (true)
                 {
+                    u8 n = 0;
+                    while (n < 12)
+                    {
+                        Sprite.Draw(Art, 60, 100, 0);
+                        n++;
+                    }
                     for (u8 i in 1..11) { Sprite.Draw(Art, 0, 16, 0); }
                     Sprite.Draw(Art, 90, y, 0);
                     Video.WaitVBlank();
@@ -206,9 +280,12 @@ public sealed class SpriteTests : IDisposable
             }
             """));
         var first = Picture(0, 16, false, false);
+        var repeated = Picture(60, 100, false, false);
+        Array.Copy(repeated, 100 * 256 * 3, first, 100 * 256 * 3, 24 * 256 * 3);
         Assert.Equal(first, screen.FirstPicture());
         var second = Picture(90, 40, false, false);
         Array.Copy(first, second, 40 * 256 * 3);
+        Array.Copy(repeated, 100 * 256 * 3, second, 100 * 256 * 3, 24 * 256 * 3);
         Assert.Equal(second, screen.Frame());
     }
 
@@ -222,6 +299,42 @@ public sealed class SpriteTests : IDisposable
             """));
         Assert.Equal(DiagnosticCodes.ResourceLimitExceeded, Assert.Single(error.Diagnostics).Code);
         Assert.Contains("15 opaque colors", error.Message);
+    }
+
+    [Theory]
+    [InlineData("Glow")]
+    [InlineData("Blink")]
+    public void Unsupported_effects_report_the_draw(string effect)
+    {
+        TestPng.Write(PathOf("art.png"), 8, 8, Ink);
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build($$"""
+            SpriteAsset Art = Sprite.Asset("art.png");
+            void Main()
+            {
+                Video.Init();
+                Sprite.Draw(Art, 10, 0, 0, effect: Effect.{{effect}});
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.SdkTargetUnsupported, Assert.Single(error.Diagnostics).Code);
+        Assert.Contains("sprite effects", error.Message);
+    }
+
+    [Fact]
+    public void A_known_seventeenth_sprite_reports_the_first_crowded_line()
+    {
+        TestPng.Write(PathOf("art.png"), 8, 24, Ink);
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            SpriteAsset Art = Sprite.Asset("art.png");
+            void Main()
+            {
+                for (u8 i in 0..16) { Sprite.Draw(Art, i, 0, 0); }
+                Sprite.Draw(Art, 40, 23, 0);
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.SdkOperationTarget, Assert.Single(error.Diagnostics).Code);
+        Assert.Contains("17 are required on scanline 23", error.Message);
     }
 
     [Fact]

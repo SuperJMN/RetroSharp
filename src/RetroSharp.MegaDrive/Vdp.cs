@@ -179,7 +179,10 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             rom.Word(0xD0C0); // ADDA.W D0,A0
         }
 
-        for (int i = 0; i < draw.Stride; i++) rom.Instruction(0x4268, i * 8); // hide
+        // The last execution of a site before publication replaces the
+        // earlier pose, including its reservation on the old scanlines.
+        if (BudgetLines) ChargeLines(draw, undo: true);
+        else for (int i = 0; i < draw.Stride; i++) rom.Instruction(0x4268, i * 8);
         var done = rom.NewLabel("drawn");
         load(3, 0);
         rom.Instruction(0x0C40, draw.Frames);
@@ -246,9 +249,9 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
     // reservation so a smaller draw later on the same line can still fit.
     private void ChargeLines(VdpDraw draw, bool undo)
     {
-        for (int i = 0; i < draw.Pieces.Count; i++)
+        int slots = undo ? draw.Stride : draw.Pieces.Count;
+        for (int i = 0; i < slots; i++)
         {
-            var piece = draw.Pieces[i];
             var next = rom.NewLabel("hidden");
             rom.Instruction(0x3028, 8 * i); // MOVE.W Y(A0),D0
             rom.Word(0x6606);
@@ -258,14 +261,25 @@ internal sealed class Vdp(Cartridge rom, VdpArt? art)
             rom.Word(0xD040); // index words
             rom.Instruction(0x43F8, Counters);
             rom.Word(0xD2C0); // ADDA.W D0,A1
-            rom.Word(0x7200 | (piece.Rows * 8 - 1));
             if (undo)
             {
-                rom.Instruction(0x0459, 256 + piece.Columns); // SUBI.W #cost,(A1)+
-                rom.Instruction(0x51C9, -6);
+                // A different arm can own these entries. Read its width
+                // and height from the SAT size byte (wwhh).
+                rom.Instruction(0x1228, 8 * i + 2);
+                rom.Word(0x3001);
+                rom.Word(0xE448); // LSR.W #2,D0
+                rom.Instruction(0x0240, 3);
+                rom.Instruction(0x0640, 257); // one sprite + width in cells
+                rom.Instruction(0x0241, 3);
+                rom.Word(0xE749); // LSL.W #3,D1
+                rom.Word(0x5E41); // ADDQ.W #7,D1
+                rom.Word(0x9159); // SUB.W D0,(A1)+
+                rom.Instruction(0x51C9, -4);
             }
             else
             {
+                var piece = draw.Pieces[i];
+                rom.Word(0x7200 | (piece.Rows * 8 - 1));
                 rom.Instruction(0x0651, 256 + piece.Columns); // ADDI.W #cost,(A1)
                 rom.Word(0x3019);
                 rom.Instruction(0x0C40, 17 << 8);
