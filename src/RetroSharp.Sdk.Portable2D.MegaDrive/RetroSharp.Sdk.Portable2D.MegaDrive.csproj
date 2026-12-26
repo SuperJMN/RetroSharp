@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ReadsThroughInputFiles>true</ReadsThroughInputFiles>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RetroSharp.MegaDrive/RetroSharp.MegaDrive.csproj" />
+    <ProjectReference Include="../RetroSharp.Sdk.Portable2D/RetroSharp.Sdk.Portable2D.csproj" />
+  </ItemGroup>
+</Project>

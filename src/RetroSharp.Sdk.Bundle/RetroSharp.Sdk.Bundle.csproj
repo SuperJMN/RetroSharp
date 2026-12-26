@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../RetroSharp.Sdk.Portable2D.MegaDrive/RetroSharp.Sdk.Portable2D.MegaDrive.csproj" />
     <ProjectReference Include="..\RetroSharp.Sdk.CompilerModel\RetroSharp.Sdk.CompilerModel.csproj" />
     <ProjectReference Include="..\RetroSharp.Sdk.Portable2D.GameBoy\RetroSharp.Sdk.Portable2D.GameBoy.csproj" />
     <ProjectReference Include="..\RetroSharp.Sdk.Portable2D.MasterSystem\RetroSharp.Sdk.Portable2D.MasterSystem.csproj" />

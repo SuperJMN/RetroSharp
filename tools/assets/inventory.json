@@ -295,6 +295,13 @@
     ]
   },
   {
+    "origin": "Mega Drive emulator capture of RetroSharp's Sprite Draw sample",
+    "license": "MIT",
+    "files": [
+      "samples/sprite-draw/mega-drive.png"
+    ]
+  },
+  {
     "origin": "RetroArch captures of RetroSharp's static drawing sample",
     "license": "MIT",
     "files": [

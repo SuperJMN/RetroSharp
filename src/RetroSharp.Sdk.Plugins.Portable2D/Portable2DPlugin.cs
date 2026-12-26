@@ -74,7 +74,7 @@ public static partial class Portable2DPlugin
 
     // The facts Portable2D's analyzers declare of a program (SdkPluginProgramAnalysis.DeclareFact), which its compile-time
     // assembly reads back: the HUD's rows, at the Hud.Print that names the last (once at most), each sprite draw
-    // whose effect can be Flash or Glow, at its effect argument, and each reached Scene.Cover that covers a band of rows,
+    // with an effect (1 when it may need palette colors, 0 for blink alone), and each reached Scene.Cover that covers a band of rows,
     // the rows it names or 0 when they are computed at run time, at its rows argument (#4047), and each reached
     // Scene.Cover whose hud is not the constant false, at its hud argument (#4281).
     public const string HudRowsFactId = "RetroSharp.Portable2D.HudRows";

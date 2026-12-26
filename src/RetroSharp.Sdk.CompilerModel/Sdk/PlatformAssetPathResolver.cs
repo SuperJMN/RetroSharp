@@ -62,7 +62,7 @@ public static class PlatformAssetPathResolver
         return new(path, IsPlatformVariant: false);
     }
 
-    private static readonly string[] Platforms = ["gb", "nes", "sms", "gg"];
+    private static readonly string[] Platforms = ["gb", "nes", "sms", "gg", "md"];
 
     /// <summary>
     /// Every file any platform reads for <paramref name="path"/>: the path itself and the variant each platform picks,
@@ -190,6 +190,7 @@ public static class PlatformAssetPathResolver
             "nes" => [".nes", ".NES"],
             "sms" => [".sms", ".SMS"],
             "gg" => [".gg", ".GG"],
+            "md" => [".md", ".MD"],
             _ => throw new ArgumentOutOfRangeException(nameof(platform), platform, "Unknown asset platform."),
         };
     }
@@ -214,6 +215,6 @@ public static class PlatformAssetPathResolver
 
     private static IReadOnlyList<string> KnownPlatformSuffixes()
     {
-        return [".gb", ".gameboy", ".nes", ".sms", ".gg"];
+        return [".gb", ".gameboy", ".nes", ".sms", ".gg", ".md"];
     }
 }

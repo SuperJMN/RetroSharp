@@ -56,6 +56,7 @@ public sealed class CompilerModelArchitectureTests
         "src/RetroSharp.Sdk.Portable2D.GameBoy/RetroSharp.Sdk.Portable2D.GameBoy.csproj",
         "src/RetroSharp.Sdk.Portable2D.MasterSystem/RetroSharp.Sdk.Portable2D.MasterSystem.csproj",
         "src/RetroSharp.Sdk.Portable2D.NES/RetroSharp.Sdk.Portable2D.NES.csproj",
+        "src/RetroSharp.Sdk.Portable2D.MegaDrive/RetroSharp.Sdk.Portable2D.MegaDrive.csproj",
     ];
 
     private static readonly string[] Portable2DPerTargetAssemblyNames =
@@ -64,6 +65,7 @@ public sealed class CompilerModelArchitectureTests
         "RetroSharp.Sdk.Portable2D.GameBoy",
         "RetroSharp.Sdk.Portable2D.MasterSystem",
         "RetroSharp.Sdk.Portable2D.NES",
+        "RetroSharp.Sdk.Portable2D.MegaDrive",
     ];
 
     private const string Portable2DPluginProject =

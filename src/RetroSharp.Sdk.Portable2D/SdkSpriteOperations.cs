@@ -43,7 +43,7 @@ public static class SdkSpriteOperations
         SdkResourceDeclarationRegistry resourceDeclarations,
         Func<ISdkSpriteEmitter> sprites)
     {
-        if (!TryClassify(descriptor, out var kind) || kind != Kind.Draw)
+        if (!IsDraw(descriptor))
         {
             return false;
         }
@@ -89,6 +89,14 @@ public static class SdkSpriteOperations
         }
     }
 
+    public static bool IsDraw(TargetIntrinsicDescriptor descriptor) =>
+        TryClassify(descriptor, out var kind) && kind == Kind.Draw;
+
+    public static string? WidthAsset(FunctionSyntax function, TargetIntrinsicDescriptor descriptor, FunctionCall call,
+        TargetIntrinsicCatalog targetIntrinsics, SdkResourceDeclarationRegistry resourceDeclarations) =>
+        TryClassify(descriptor, out var kind) && kind == Kind.Width
+            ? Asset(function, descriptor, call, targetIntrinsics, resourceDeclarations) : null;
+
     private static string Asset(FunctionSyntax function, TargetIntrinsicDescriptor descriptor, FunctionCall call,
         TargetIntrinsicCatalog targetIntrinsics, SdkResourceDeclarationRegistry resourceDeclarations) =>
         TargetIntrinsicResolver.ResolveCall(function, call, targetIntrinsics, resourceDeclarations).CompileTimeOperands.Single().Identifier
@@ -107,11 +115,7 @@ public static class SdkSpriteOperations
             var clip = SpriteAnimationClip.From(declaration.Descriptor);
             if (constant is int tick)
                 return new ByteOperation.Constant(kind == Kind.AnimationFrame ? clip.FrameAtTick(tick) : clip.NextTick(tick));
-            if (kind == Kind.AnimationAdvance)
-            {
-                int last = clip.DurationTicks - 1;
-                return new ByteOperation.Increment(last, clip.NextTick(last));
-            }
+            if (kind == Kind.AnimationAdvance) return clip.Advance;
             if (tables.TryGetValue(symbol, out var table)) return table;
             return tables[symbol] = new ByteOperation.Lookup(new CompilerGeneratedRomTable($"$lookup{tables.Count}",
                 [.. Enumerable.Range(0, 256).Select(i => (byte)clip.FrameAtTick(i))]));

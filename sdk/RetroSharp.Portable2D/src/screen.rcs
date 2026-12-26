@@ -413,6 +413,9 @@ static class __rs_screen
     // The Game Gear takes the colors (LoadColors).
     static [target("gg")] void Load() { __rs_screen.LoadColors(__rs_screen_colors); }
 
+    // The Mega Drive keeps the colors in CRAM.
+    static [target("md")] void Load() { __rs_screen.LoadColors(__rs_screen_colors); }
+
     // Takes the first bytes of the palette as the game's colors, the rest keeping theirs, and writes them at the screen's
     // level at once (Load), not at the next frame wait: a scene's activation may show the scene before it, as a camera
     // that stopped following does. Games do not call it.

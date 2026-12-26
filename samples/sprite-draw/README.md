@@ -9,6 +9,7 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out sprite.nes sprite.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out sprite.sms sprite.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gg --out sprite.gg sprite.rcs
+dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target md --out sprite.gen sprite.rcs
 ```
 
 `hero.png` holds two 16x16 frames of a face: eyes open and eyes closed. Once
@@ -21,3 +22,5 @@ Each target turns the PNG into its own tiles and sprite palette and draws the
 metasprites through its own sprite table. The functional scenarios
 `validation/scenarios/sprite-draw.{gb,nes,sms}.json` walk the face with the same
 input timeline and expect the same position on every target.
+
+![Three faces while walking right on Mega Drive](mega-drive.png)

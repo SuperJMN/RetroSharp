@@ -12,8 +12,39 @@ retrosharp --target md --out checksum.gen --symbols-out checksum.sym \
 
 Open the cartridge in a Mega Drive debugger and load the symbol file.
 After the first frame, `result` should hold 221. The program leaves the
-display off. The intended screen is 256×224. Graphics, sound, input
-and plugin sidecars are unavailable.
+display off. The [sprite sample](../samples/sprite-draw/README.md)
+uses the 256×224 display. Backgrounds, sound and plugin sidecars remain unavailable.
+
+## Sprites and input
+
+Build with `retrosharp --target md --out sprite.gen samples/sprite-draw/sprite.rcs`.
+Use Left and Right to walk. The first pad supplies the four directions,
+A, B and Start. Select is unavailable. `Input.Poll()` samples the pad once
+and `Input.IsDown` reads that sample. See also the
+[input sample](../samples/input-response/README.md).
+
+Call `Video.Init()` before the loop. Each `Video.WaitVBlank()` shows the
+draws since the previous wait. Redraw every sprite you want to keep.
+`Viewport.Width` and `Viewport.Height` are 256 and 224. Signed coordinates
+clip at each edge, including the part of a sprite that starts above or
+left of the screen.
+
+`Sprite.Asset` accepts a PNG or a horizontal strip. A sibling `.md.png`
+takes precedence. Each sheet uses one of four palettes, with transparent
+entry zero and 15 opaque colors from the machine's 512. `Sprite.Width`
+reports the logical width. `Sprite.Draw` and `Sprite.DrawTransformed` use
+hardware flips around the logical box. A 24×24 frame uses one sprite.
+Larger frames split into rectangles up to 32×32. The 64 table entries
+are shared across mutually exclusive draws. The compiler reports a
+known excess over 16 sprites on a scanline. At run time, a draw that
+would exceed 16 sprites or 256 pixels of sprite tiles on any line is
+left out in full. Omit the optional effect argument on Mega Drive.
+
+The first wait uploads all drawn sheets in slices of up to 1 KiB per
+vertical blank. The palette and complete sprite table appear together
+once the last slice fits. All frames stay in VRAM (1,535 tiles plus
+blank tile zero), so changing frame needs only a table update. The
+build report includes the pending sprite table and any scanline counters.
 
 ## Language data
 

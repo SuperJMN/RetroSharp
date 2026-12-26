@@ -46,6 +46,15 @@ public sealed record SpriteDrawPlan(
     int Bands,
     int Pieces)
 {
+    /// <summary>Mirror a hardware piece inside the logical box, including any transparent padding.</summary>
+    public static int Mirror(int size, int extent, int offset) => size - extent - offset;
+
+    public static int Offset(SpriteTransform flip, SpriteTransform axis, int size, int extent, int offset) =>
+        flip.HasFlag(axis) ? Mirror(size, extent, offset) : offset;
+
+    public static int FlipBits(SpriteTransform flip, int horizontal, int vertical) =>
+        (flip.HasFlag(SpriteTransform.FlipX) ? horizontal : 0) | (flip.HasFlag(SpriteTransform.FlipY) ? vertical : 0);
+
     /// <summary>The call that draws a sprite, as diagnostics name it.</summary>
     public const string Call = "Sprite.Draw";
 

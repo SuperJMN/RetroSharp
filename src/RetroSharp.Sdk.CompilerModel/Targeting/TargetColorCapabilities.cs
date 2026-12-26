@@ -14,6 +14,7 @@ public enum TargetColorSpace
 
     /// <summary>Four bits per RGB channel (4096 colors).</summary>
     Rgb444,
+    Rgb333,
 }
 
 /// <summary>

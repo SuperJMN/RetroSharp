@@ -732,13 +732,13 @@ public static partial class Portable2DAnalysis
 
         protected override void LoopBody(StatementSyntax loop, BlockSyntax body, bool runsAtLeastOnce, bool canExitOnCondition, int? constantIterations)
         {
+            var loopSite = Sites.Loop(loop, body);
             var before = current;
             current = FlowSummary.Empty;
             _ = Block(body);
-            var bodySummary = current;
-            current = CombineSequence(
-                before,
-                CombineLoop(bodySummary, constantIterations, runsAtLeastOnce, canExitOnCondition, out _));
+            var summary = CombineLoop(current, constantIterations, runsAtLeastOnce, canExitOnCondition, out var facts);
+            loopFacts[loopSite] = facts;
+            current = CombineSequence(before, summary);
         }
 
         protected override void ForBody(ForSyntax loop)
@@ -779,9 +779,8 @@ public static partial class Portable2DAnalysis
             }
 
             var bodySummary = current;
-            var loopSummary = CombineLoop(bodySummary, count, runsAtLeastOnce, canExitOnCondition, out var waitsEveryPass);
-            var facts = new LoopDrawFacts(waitsEveryPass, band is not null && ownedDrawLoops.Contains(id));
-            loopFacts[loopSite] = facts;
+            var loopSummary = CombineLoop(bodySummary, count, runsAtLeastOnce, canExitOnCondition, out var facts);
+            loopFacts[loopSite] = facts with { HasOwnedDraws = band is not null && ownedDrawLoops.Contains(id) };
 
             current = CombineSequence(before, loopSummary);
             if (loop.Increment.HasValue)
@@ -955,13 +954,23 @@ public static partial class Portable2DAnalysis
             int? count,
             bool runsAtLeastOnce,
             bool canExitOnCondition,
-            out bool waitsEveryPass)
+            out LoopDrawFacts facts)
         {
             var loopBack = MergeExits(body.NormalOut, body.ContinueOut);
             var canRepeatWithoutWait = loopBack.Unwaited is not null;
             // A loop waits every pass when it contains a Frame.Wait and no repeating path reaches the loop header
             // without waiting (a loop that draws and always breaks without waiting still fails banding checks).
-            waitsEveryPass = body.PreWait is not null && !canRepeatWithoutWait;
+            // The tail after one wait and the prefix before the next may
+            // both draw, even when every pass waits. Those draws still
+            // occupy the same table until the second wait publishes it.
+            static bool Draws(Sdk2DFrameRegionSummary.RegionExpr? part) =>
+                part is not null && !ReferenceEquals(part, Sdk2DFrameRegionSummary.RegionExpr.Empty);
+            bool drawsBeforeExit = Draws(body.PreWait) || Draws(body.BreakOut.Unwaited) || Draws(body.ReturnOut.Unwaited);
+            facts = new(
+                WaitsEveryPass: body.PreWait is not null && !canRepeatWithoutWait,
+                HasOwnedDraws: false,
+                DrawsCrossBackEdge: count is not (0 or 1) &&
+                    (Draws(loopBack.Unwaited) || Draws(loopBack.Waited) && drawsBeforeExit));
 
             if (count == 0)
             {

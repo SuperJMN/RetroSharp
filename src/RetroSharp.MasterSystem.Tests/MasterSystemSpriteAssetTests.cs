@@ -89,7 +89,7 @@ public sealed class MasterSystemSpriteAssetTests
     {
         // Two 16x16 frames; frame 0 has red in its top-left cell and green in its bottom-right one,
         // frame 1 repeats the red cell at its top-right. Empty cells make no pieces.
-        var source = MasterSystemSpriteAssetCompiler.Read("hero", "hero", WritePngFile(32, 16, (x, y) => (x, y) switch
+        var source = SpriteSheet.Read("Master System", "hero", "hero", WritePngFile(32, 16, (x, y) => (x, y) switch
         {
             (< 8, < 8) => RedRgb,
             (>= 8 and < 16, >= 8) => GreenRgb,
@@ -453,9 +453,9 @@ public sealed class MasterSystemSpriteAssetTests
             ( >= 8, >= 8) => GreenRgb,
             _ => null,
         });
-        var source = MasterSystemSpriteAssetCompiler.Read("hero", "hero", path, 16, 16) with
+        var source = SpriteSheet.Read("Master System", "hero", "hero", path, 16, 16) with
         {
-            Layout = new MasterSystemSpriteLayout(8, 8, 0, 8),
+            Layout = new SpriteSheetLayout(8, 8, 0, 8),
         };
 
         var planned = MasterSystemSpritePalette.PlanProgram(
@@ -538,7 +538,7 @@ public sealed class MasterSystemSpriteAssetTests
     {
         // A 12x16 frame, so its right pieces are partial: red and green in the top-left cell, blue
         // in the partial right column, and a symmetric red cell at the bottom left.
-        var source = MasterSystemSpriteAssetCompiler.Read("hero", "hero", WritePngFile(12, 16, (x, y) => (x, y) switch
+        var source = SpriteSheet.Read("Master System", "hero", "hero", WritePngFile(12, 16, (x, y) => (x, y) switch
         {
             (< 8, < 8) => x < 3 ? RedRgb : GreenRgb,
             (>= 8, < 8) when y > 2 => BlueRgb,

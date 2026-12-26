@@ -135,7 +135,7 @@ internal static class TargetBuildExecutor
             ProjectImmutableData = input.ProjectImmutableData,
             OnWarnings = placed => ReplaceWarnings(warnings, placed),
         });
-        var result = MegaDrive.MegaDriveRomCompiler.Compile(program);
+        var result = MegaDrive.MegaDriveRomCompiler.Compile(program, BundledSdk.MegaDriveGraphics());
         var path = input.OutputPath ?? BuildOutputWriter.DefaultOutputPath(input, target.RomExtension);
         ClaimOutputPaths(claimed, input, finalRomOutputPath ?? path, program.Sidecars);
         BuildOutputWriter.WriteBytes(path, result.Rom);

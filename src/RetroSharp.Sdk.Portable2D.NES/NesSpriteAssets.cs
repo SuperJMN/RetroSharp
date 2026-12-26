@@ -568,13 +568,7 @@ internal static class NesSpriteAssetCompiler
         {
             for (var x = 0; x < image.Width; x++)
             {
-                var offset = image.PixelOffset(x, y);
-                if (image.RgbaPixels[offset + 3] < alphaThreshold)
-                {
-                    continue;
-                }
-
-                var color = new PaletteRgb(image.RgbaPixels[offset], image.RgbaPixels[offset + 1], image.RgbaPixels[offset + 2]);
+                if (SpriteSheet.Pixel(image, x, y, alphaThreshold) is not { } color) continue;
                 colorCounts[color] = colorCounts.TryGetValue(color, out var count) ? count + 1 : 1;
             }
         }
@@ -632,19 +626,8 @@ internal static class NesSpriteAssetCompiler
         IReadOnlyDictionary<int, int>? colorIndexes,
         int alphaThreshold)
     {
-        var offset = image.PixelOffset(x, y);
-        if (image.RgbaPixels[offset + 3] < alphaThreshold)
-        {
-            return 0;
-        }
-
-        var color = new SpriteColor(
-            image.RgbaPixels[offset],
-            image.RgbaPixels[offset + 1],
-            image.RgbaPixels[offset + 2]);
-
-        // Without a color map the image has no pixel at this alpha threshold, so nothing reaches here.
-        return colorIndexes is not null && colorIndexes.TryGetValue(color.ToRgbKey(), out var index) ? index : 0;
+        return SpriteSheet.Pixel(image, x, y, alphaThreshold) is { } color &&
+            colorIndexes is not null && colorIndexes.TryGetValue(color.Key, out var index) ? index : 0;
     }
 
     private static void ValidateLayerGeometry(
@@ -783,9 +766,4 @@ internal static class NesSpriteAssetCompiler
         byte[] BaseSuggestedPalette,
         IReadOnlyDictionary<int, int> OverlayColorIndexes,
         byte[]? OverlaySuggestedPalette);
-
-    private readonly record struct SpriteColor(byte R, byte G, byte B)
-    {
-        public int ToRgbKey() => (R << 16) | (G << 8) | B;
-    }
 }

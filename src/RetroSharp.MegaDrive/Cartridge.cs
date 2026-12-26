@@ -26,6 +26,8 @@ internal sealed class Cartridge(int origin) : IFunctionCopies
     public void EnterCopy(string function) => runs.Add((tracker.EnterCopy(function), bytes.Count));
     public void LeaveCopy(string function) => runs.Add((tracker.LeaveCopy(function), bytes.Count));
 
+    public void Data(byte[] data) => bytes.AddRange(data);
+
     public void Word(int value)
     {
         bytes.Add((byte)(value >> 8));

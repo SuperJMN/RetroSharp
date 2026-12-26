@@ -55,7 +55,7 @@ public static partial class Portable2DAnalysis
 
     private sealed record BranchNode(PlacementNode Then, PlacementNode Else) : PlacementNode;
 
-    private sealed record BandLoopNode(int LoopId, int Count, PlacementNode Body) : PlacementNode;
+    private sealed record BandLoopNode(int? LoopId, int Count, PlacementNode Body) : PlacementNode;
 
     private sealed record DrawNode(
         Sdk2DCallSite Site,
@@ -129,43 +129,51 @@ public static partial class Portable2DAnalysis
             containers.Peek().Add(node);
         }
 
-        protected override void LoopBody(StatementSyntax loop, BlockSyntax body) => _ = Block(body);
+        protected override void LoopBody(StatementSyntax loop, BlockSyntax body) =>
+            CollectLoop(body, frameRegions.RequireLoopFacts(Sites.Loop(loop, body)));
+
+        private void CollectLoop(BlockSyntax body, LoopDrawFacts facts, int? id = null)
+        {
+            // A counted band owns the complete slot for its pass. For
+            // unbanded draws sharing a frame across passes, match the arms
+            // in one slot so a smaller pose also hides its predecessor’s tail.
+            if (loops.EnclosingBand() is { Count: > 1 } band && !loopFacts[band.Loop].WaitsEveryPass)
+            {
+                if (band.Loop == id) CollectBands(body, id, band.Count);
+                else _ = Block(body);
+            }
+            else if (facts.DrawsCrossBackEdge) CollectBands(body, null, 1);
+            else _ = Block(body);
+        }
+
+        private void CollectBands(BlockSyntax body, int? id, int count)
+        {
+            var items = new List<PlacementNode>();
+            containers.Push(items);
+            try
+            {
+                _ = Block(body);
+            }
+            finally
+            {
+                containers.Pop();
+            }
+
+            if (items.Count > 0) containers.Peek().Add(new BandLoopNode(id, count, Compact(items)));
+        }
 
         protected override void ForBody(ForSyntax loop)
         {
-            var (id, band, _) = loops.Enter(loop);
+            var (id, _, _) = loops.Enter(loop);
             var facts = frameRegions.RequireLoopFacts(Sites.Loop(loop));
             loopFacts[id] = facts;
-            var isMultiPassBandLoop = band is { Count: > 1 } && !facts.WaitsEveryPass;
-            if (isMultiPassBandLoop)
+            try
             {
-                var bodyItems = new List<PlacementNode>();
-                containers.Push(bodyItems);
-                try
-                {
-                    _ = Block(loop.Body);
-                }
-                finally
-                {
-                    containers.Pop();
-                    loops.Leave();
-                }
-
-                if (bodyItems.Count > 0)
-                {
-                    containers.Peek().Add(new BandLoopNode(id, band!.Count, Compact(bodyItems)));
-                }
+                CollectLoop(loop.Body, facts, id);
             }
-            else
+            finally
             {
-                try
-                {
-                    _ = Block(loop.Body);
-                }
-                finally
-                {
-                    loops.Leave();
-                }
+                loops.Leave();
             }
 
             if (loop.Increment.HasValue)
@@ -283,6 +291,11 @@ public static partial class Portable2DAnalysis
                 case DrawNode draw:
                     PlaceSingleDraw(draw);
                     break;
+                case BandLoopNode { LoopId: null } loop when namesPassesByFirstSprite:
+                    // A table allocated at run time already replaces an
+                    // entire pass by its first sprite, or skips it if full.
+                    Place(loop.Body);
+                    break;
                 case BandLoopNode loop:
                     PlaceBandLoop(loop);
                     break;
@@ -348,7 +361,7 @@ public static partial class Portable2DAnalysis
         // arm order or draw order within an arm (#4544, #4563).
         private static List<int> BandDemands(
             PlacementNode node,
-            int loopId,
+            int? loopId,
             Dictionary<PlacementNode, List<int>> cache)
         {
             if (cache.TryGetValue(node, out var cached))
@@ -404,7 +417,7 @@ public static partial class Portable2DAnalysis
         // descending stride rank (preserving source order on ties), and slotOrder records each slot on its first draw.
         private static void MatchBandSlots(
             PlacementNode node,
-            int loopId,
+            int? loopId,
             IReadOnlyList<int> available,
             Dictionary<PlacementNode, List<int>> demandCache,
             Dictionary<DrawNode, int> drawSlots,
@@ -460,7 +473,7 @@ public static partial class Portable2DAnalysis
 
         private void RecordBandLoopDraws(
             PlacementNode node,
-            int loopId,
+            int? loopId,
             int loopCount,
             Dictionary<DrawNode, int> drawSlots,
             BandSlot[] slots)

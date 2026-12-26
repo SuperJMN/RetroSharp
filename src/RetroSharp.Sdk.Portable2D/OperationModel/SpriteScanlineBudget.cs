@@ -24,13 +24,13 @@ public static class SpriteScanlineBudget
 
     public static IReadOnlyDictionary<int, int> HardwareSpriteScanlineCounts(
         SdkWordExpression y,
-        IEnumerable<int> pieceOffsets,
+        IEnumerable<SdkSpriteBudgetPiece> pieces,
         int spriteHeight,
         int screenHeight)
     {
         if (y is SdkWordExpression.Variable { Location: SdkStorageLocation.RuntimeIndexedField _ })
         {
-            return RelativeScanlineCounts(pieceOffsets, spriteHeight);
+            return RelativeScanlineCounts(pieces, spriteHeight);
         }
 
         if (y is not SdkWordExpression.Constant constant)
@@ -39,7 +39,7 @@ public static class SpriteScanlineBudget
         }
 
         var result = new Dictionary<int, int>();
-        foreach (var (row, count) in RelativeScanlineCounts(pieceOffsets, spriteHeight))
+        foreach (var (row, count) in RelativeScanlineCounts(pieces, spriteHeight))
         {
             var scanline = constant.Value + row;
             if (scanline >= 0 && scanline < screenHeight)
@@ -52,17 +52,17 @@ public static class SpriteScanlineBudget
     }
 
     /// <summary>
-    /// The hardware sprites a draw of pieces at <paramref name="pieceOffsets"/> puts on each row
-    /// relative to its origin, counting each piece over <paramref name="spriteHeight"/> rows.
+    /// The hardware sprites a draw of pieces at <paramref name="pieces"/> puts on each row
+    /// relative to its origin, counting each piece over its own height or the target’s fixed <paramref name="spriteHeight"/>.
     /// </summary>
     public static IReadOnlyDictionary<int, int> RelativeScanlineCounts(
-        IEnumerable<int> pieceOffsets,
+        IEnumerable<SdkSpriteBudgetPiece> pieces,
         int spriteHeight)
     {
         var counts = new Dictionary<int, int>();
-        foreach (var offset in pieceOffsets)
+        foreach (var piece in pieces)
         {
-            for (var row = offset; row < offset + spriteHeight; row++)
+            for (var row = piece.YOffset; row < piece.YOffset + (piece.Height ?? spriteHeight); row++)
             {
                 counts[row] = counts.GetValueOrDefault(row) + 1;
             }
