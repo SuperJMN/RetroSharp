@@ -7,7 +7,8 @@
     "gb",
     "nes",
     "sms",
-    "gg"
+    "gg",
+    "md"
   ],
   "sources": [
     "src/kinematics.rcs",

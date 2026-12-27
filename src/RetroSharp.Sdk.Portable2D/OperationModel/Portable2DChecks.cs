@@ -22,7 +22,7 @@ public static class Portable2DChecks
     /// Checks every operation of a collected program against the target's capabilities: the main stream's and each
     /// shared body's, and the camera, collision and tile-change programs' calls, each once.
     /// </summary>
-    internal static void ValidateProgram(Target2DCapabilities capabilities, Sdk2DProgram program)
+    internal static void ValidateProgram(Target2DCapabilities capabilities, Sdk2DProgram program, SdkCameraStreamingFeatures? camera)
     {
         foreach (var operation in program.EachOnce())
         {
@@ -31,7 +31,7 @@ public static class Portable2DChecks
 
         foreach (var cameraOperation in program.CameraProgram.EachOnce())
         {
-            Validate(capabilities, cameraOperation);
+            Validate(capabilities, cameraOperation, camera);
         }
 
         foreach (var collisionOperation in program.CollisionProgram.EachOnce())
@@ -168,7 +168,7 @@ public static class Portable2DChecks
         }
     }
 
-    public static void Validate(Target2DCapabilities capabilities, SdkCameraOperation operation)
+    public static void Validate(Target2DCapabilities capabilities, SdkCameraOperation operation, SdkCameraStreamingFeatures? features = null)
     {
         switch (operation)
         {
@@ -178,9 +178,11 @@ public static class Portable2DChecks
                 var span = camera.Span;
                 ValidateWordExpression(span, camera.X, "camera X", allowNegative: true);
                 ValidateWordExpression(span, camera.Y, "camera Y", allowNegative: true);
-                RequireAxes(span, capabilities, camera.Moves);
-                RequireFineScroll(span, capabilities, camera.Moves);
-                RequireCameraMovementBudget(span, capabilities, camera.Moves);
+                // A bounded follow cannot move on an axis the scene fits on.
+                var moves = features == null ? camera.Moves : camera.MovesFrom(features.StartsOffOrigin) & (~camera.Within | features.MovingAxes);
+                RequireAxes(span, capabilities, moves);
+                RequireFineScroll(span, capabilities, moves);
+                RequireCameraMovementBudget(span, capabilities, moves);
                 return;
             case SdkCameraApplyCall apply:
                 RequireAxes(apply.Span, capabilities, apply.Axes);

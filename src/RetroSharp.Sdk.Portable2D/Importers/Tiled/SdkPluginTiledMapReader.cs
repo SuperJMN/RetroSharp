@@ -54,7 +54,7 @@ internal sealed class SdkPluginTiledMapReader(string targetId, IReadOnlyList<Wor
         if (resourceId != Portable2DIds.WorldAssetResourceId)
             throw new SdkPluginContractException($"Portable2D reads the file of a scene or font, not of a '{resourceId}' resource.");
         var map = LogicalTiledMapImporter.Load(resolvedPath);
-        var animations = Animations(map, resolvedPath, drawn);
+        var animations = map.Animations(Path.GetFileName(resolvedPath), drawn);
         read[resolvedPath] = (map, animations);
         return JsonSerializer.SerializeToElement(new
         {
@@ -101,15 +101,11 @@ internal sealed class SdkPluginTiledMapReader(string targetId, IReadOnlyList<Wor
     {
         try
         {
-            return Animations(map, resolvedPath, names).Definitions.Select(animation => (animation.TilesetIndex, animation.RootLocalTileId)).ToList();
+            return map.Animations(Path.GetFileName(resolvedPath), names).Definitions.Select(animation => (animation.TilesetIndex, animation.RootLocalTileId)).ToList();
         }
         catch (CompilerDiagnosticException)
         {
             return null;
         }
     }
-
-    // The plan the targets' imports build for the map with the names the program draws.
-    private static TiledBackgroundAnimationPlan Animations(LogicalTiledMap map, string resolvedPath, IReadOnlyList<WorldSetTileName> names) =>
-        TiledBackgroundAnimationPlan.Create(map, WorldTileChanges.Gids(map, Path.GetFileName(resolvedPath), names));
 }

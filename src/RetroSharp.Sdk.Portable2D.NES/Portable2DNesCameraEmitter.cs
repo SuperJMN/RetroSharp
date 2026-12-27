@@ -313,9 +313,9 @@ internal static class Portable2DNesCameraEmitter
     {
         var builder = context.Builder;
         var start = camera.FollowVerticalLimitStartRow();
-        if (start is < 0)
+        if (SdkCameraInit.FixedFollowY(start) is { } y)
         {
-            builder.LoadAImmediate((byte)((start.Value * SdkCameraStreamPlan.TilePixels) & 0xFF));
+            builder.LoadAImmediate(unchecked((byte)y));
             builder.LoadXImmediate(0xFF);
             return;
         }

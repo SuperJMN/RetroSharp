@@ -1,10 +1,11 @@
 {
-  "targets": ["gb", "nes", "sms", "gg"],
+  "targets": ["gb", "nes", "sms", "gg", "md"],
   "outputs": {
     "gb": "bin/frost-arena.gb",
     "nes": "bin/frost-arena.nes",
     "sms": "bin/frost-arena.sms",
-    "gg": "bin/frost-arena.gg"
+    "gg": "bin/frost-arena.gg",
+    "md": "bin/frost-arena.gen"
   },
   "libraries": ["RetroSharp.Portable2D", "RetroSharp.Kinematics"],
   "libraryPaths": ["../../sdk/RetroSharp.Kinematics"],

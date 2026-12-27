@@ -584,7 +584,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
         if (SdkCollisionOperations.TryClassify(descriptor, out var collisionKind)
             && collisionKind is SdkCollisionOperationKind.WorldRun or SdkCollisionOperationKind.WorldAabbTiles or SdkCollisionOperationKind.CameraAabbTiles)
         {
-            var operation = ReadCollision(function, call, context);
+            var operation = Calls.ReadCollision(call);
             RequireCollision().EmitQuery(operation, context);
             return true;
         }
@@ -657,10 +657,10 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
             {
                 case SdkCollisionOperationKind.WorldAabbHitTop:
                 case SdkCollisionOperationKind.CameraAabbHitTop:
-                    RequireCollision().EmitQuery(ReadCollision(function, call, context), context);
+                    RequireCollision().EmitQuery(Calls.ReadCollision(call), context);
                     return true;
                 case SdkCollisionOperationKind.WorldTileKindScan:
-                    RequireCollision().EmitKindScan((SdkWorldTileKindScanCall)ReadCollision(function, call, context), context);
+                    RequireCollision().EmitKindScan((SdkWorldTileKindScanCall)Calls.ReadCollision(call), context);
                     return true;
                 default:
                     return false;
@@ -685,13 +685,6 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
     private Portable2DMasterSystemCollision RequireCollision() =>
         currentCollision
         ?? throw new InternalCompilerError("Portable2DMasterSystemExtension was asked to lower a collision call before video preparation.");
-
-    private SdkCollisionOperation ReadCollision(FunctionSyntax function, FunctionCall call, MasterSystemLoweringContext context)
-    {
-        var resolved = TargetIntrinsicResolver.ResolveCall(function, call, context.Intrinsics, resourceDeclarations: context.ResourceDeclarations);
-        return Portable2DAnalysis.ReadCollisionOperation(
-            resolved, call, context.Functions, context.Intrinsics, context.ResourceDeclarations, Calls.Site(call));
-    }
 
     private Portable2DMasterSystemTileChanges TileChanges =>
         currentTileChanges ?? throw new InternalCompilerError("Master System tile changes used before video preparation.");

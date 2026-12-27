@@ -739,13 +739,13 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
             {
                 case SdkCollisionOperationKind.WorldRun:
                 case SdkCollisionOperationKind.WorldAabbTiles:
-                    RequireCollision().EmitWorldAabb((SdkWorldAabbCall)ReadCollision(function, call, context), context);
+                    RequireCollision().EmitWorldAabb((SdkWorldAabbCall)Calls.ReadCollision(call), context);
                     return true;
                 case SdkCollisionOperationKind.CameraAabbTiles:
-                    RequireCollision().EmitCameraAabb((SdkCameraAabbCall)ReadCollision(function, call, context), context, RequireCamera(context));
+                    RequireCollision().EmitCameraAabb((SdkCameraAabbCall)Calls.ReadCollision(call), context, RequireCamera(context));
                     return true;
                 case SdkCollisionOperationKind.WorldTileFlagsAt:
-                    RequireCollision().EmitReadWorldTileFlags((SdkWorldTileFlagsCall)ReadCollision(function, call, context), context);
+                    RequireCollision().EmitReadWorldTileFlags((SdkWorldTileFlagsCall)Calls.ReadCollision(call), context);
                     return true;
                 default:
                     return false;
@@ -812,13 +812,13 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
             switch (collisionKind)
             {
                 case SdkCollisionOperationKind.WorldAabbHitTop:
-                    RequireCollision().EmitWorldAabb((SdkWorldAabbCall)ReadCollision(function, call, context), context);
+                    RequireCollision().EmitWorldAabb((SdkWorldAabbCall)Calls.ReadCollision(call), context);
                     return true;
                 case SdkCollisionOperationKind.CameraAabbHitTop:
-                    RequireCollision().EmitCameraAabb((SdkCameraAabbCall)ReadCollision(function, call, context), context, RequireCamera(context));
+                    RequireCollision().EmitCameraAabb((SdkCameraAabbCall)Calls.ReadCollision(call), context, RequireCamera(context));
                     return true;
                 case SdkCollisionOperationKind.WorldTileKindScan:
-                    RequireCollision().EmitScanWorldTileKinds((SdkWorldTileKindScanCall)ReadCollision(function, call, context), context);
+                    RequireCollision().EmitScanWorldTileKinds((SdkWorldTileKindScanCall)Calls.ReadCollision(call), context);
                     return true;
                 default:
                     return false;
@@ -859,18 +859,6 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
     private Portable2DGameBoyCollision RequireCollision() =>
         currentCollision
         ?? throw new InternalCompilerError("Portable2DGameBoyExtension was asked to lower a collision call before AnalyzeFlagQueries ran.");
-
-    private SdkCollisionOperation ReadCollision(FunctionSyntax function, FunctionCall call, GameBoyLoweringContext context)
-    {
-        var resolved = TargetIntrinsicResolver.ResolveCall(function, call, context.Intrinsics, resourceDeclarations: context.ResourceDeclarations);
-        return Portable2DAnalysis.ReadCollisionOperation(
-            resolved,
-            call,
-            context.Functions,
-            context.Intrinsics,
-            context.ResourceDeclarations,
-            Calls.Site(call));
-    }
 
     private Portable2DGameBoyTileChanges RequireTileChanges(GameBoyLoweringContext context)
     {

@@ -23,6 +23,18 @@ public sealed class TiledTilesetCells
         }
     }
 
+    public static Dictionary<PaletteRgb, int> ColorCounts(IReadOnlyList<int[]> cells)
+    {
+        var counts = new Dictionary<PaletteRgb, int>();
+        foreach (var color in cells.SelectMany(cell => cell).Where(color => color != CanonicalTileGenerator.Transparent))
+        {
+            var rgb = PaletteRgb.FromKey(color);
+            counts[rgb] = counts.GetValueOrDefault(rgb) + 1;
+        }
+
+        return counts;
+    }
+
     public LogicalTileset Logical { get; }
 
     /// <summary>The image, or null for a tileset with none.</summary>

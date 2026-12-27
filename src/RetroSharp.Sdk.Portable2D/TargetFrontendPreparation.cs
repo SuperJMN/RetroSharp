@@ -315,12 +315,13 @@ internal static class TargetFrontendPreparation
             Diagnostics.ThrowIfAny(programView.CallsTo(Portable2DLibrary.PluginId)
                 .Where(call => call.Function.Container?.Name switch
                 {
-                    "Scene" => call.Function.Name != "Strip",
-                    "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetY" or "Apply"),
+                    "Scene" => call.Function.Name is not ("Strip" or "Load" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
+                    "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetY" or "Apply" or "Follow" or "SetFollowProfile"
+                        or "ScreenX" or "ScreenY" or "X" or "Y" or "VerticalScrollMax" or "AabbOverlaps" or "AabbTiles" or "AabbHitTop"),
                     "Tilemap" or "BackgroundAnimation" or "Screen" or "Palette"
                         or "Icon" or "Text" or "Save" => true,
                     "Sprite" => call.Function.Name == "DrawWorld",
-                    _ => false,
+                    _ => call.Function.IntrinsicId is { } id && !targetIntrinsics.TryResolve(id, out _),
                 })
                 .Select(call => Diagnostics.At(call.Span, DiagnosticCodes.SdkTargetUnsupported,
                     $"{targetIntrinsics.TargetName} does not yet support '{call.Function.QualifiedName}'. Select another target.")).ToArray());
@@ -537,13 +538,13 @@ internal static class TargetFrontendPreparation
         var tileKinds = SdkTileKindBinder.Bind(programIndex, writtenCollects, [.. tileChangeProgram.InCallOrder().OfType<SdkCollectWorldTilesCall>()]);
 
         // The Scene.Collect operations of the program the index reads, with every user function inlined.
-        SdkCollectWorldTilesCall[] CollectWorldTiles(SdkProgramIndex index) => [.. CollectOperations(index).TileChanges.InCallOrder().OfType<SdkCollectWorldTilesCall>()];
+        SdkCollectWorldTilesCall[] CollectWorldTiles(SdkProgramIndex index) => [.. CollectOperations(index, written: true).TileChanges.InCallOrder().OfType<SdkCollectWorldTilesCall>()];
 
         // The 2D, camera, collision, and tile-change operations of the program the index reads, with every user function inlined; those no run reaches left
         // out where reachable asks, as every target's run-time stream leaves them.
-        (IReadOnlyList<SpriteDraw> Operations, SdkCameraProgram Camera, SdkCollisionProgram Collision, SdkTileChangeProgram TileChanges) CollectOperations(SdkProgramIndex index, bool reachable = false) =>
+        (IReadOnlyList<SpriteDraw> Operations, SdkCameraProgram Camera, SdkCollisionProgram Collision, SdkTileChangeProgram TileChanges) CollectOperations(SdkProgramIndex index, bool reachable = false, bool written = false) =>
             index.Main is { } main
-                ? Portable2DAnalysis.CollectAll(main.Block, index.Functions, options.Capabilities, new Sdk2DCollectionOptions(targetIntrinsics, resourceDeclarations) { AuthoredLocals = authoredLocals, Declarations = index.Declarations, SkipUnreachableStatements = reachable })
+                ? Portable2DAnalysis.CollectAll(main.Block, index.Functions, options.Capabilities, new Sdk2DCollectionOptions(targetIntrinsics, resourceDeclarations) { AuthoredLocals = authoredLocals, Declarations = index.Declarations, SkipUnreachableStatements = reachable, BeforeFolding = written })
                 : ([], SdkCameraProgram.Empty, SdkCollisionProgram.Empty, SdkTileChangeProgram.Empty);
 
         var staticSetupPlan = SdkStaticSetupPlanner.Create(

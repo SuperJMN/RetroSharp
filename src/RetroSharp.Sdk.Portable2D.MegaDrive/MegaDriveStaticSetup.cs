@@ -29,11 +29,24 @@ public sealed class MegaDriveStaticSetup(Func<string, string> pathOf) : ISdkStat
         $"Unsupported {feature} reached Mega Drive static setup after capability checking.");
     public void ApplyMusicAsset(SdkPluginMusicAssetResourceDeclaration music) => Audio.AddMusic(music, TargetName, pathOf);
     public void ApplySoundEffectAsset(SoundEffectAssetDeclaration soundEffect) => Audio.AddSoundEffect(soundEffect, TargetName, pathOf);
-    public void ApplyWorldAsset(WorldAssetDeclaration world) => throw Unsupported("scene");
+    internal WorldAssetDeclaration? Scene { get; private set; }
+    internal SdkStaticSetupStep.WorldLoad? Load { get; private set; }
+
+    public void ApplyWorldAsset(WorldAssetDeclaration world)
+    {
+        if (Scene != null)
+            throw Diagnostics.Error(world.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive supports one Tiled room. Load a single scene.");
+        Scene = world;
+    }
+
     public void ApplyLogicalPalette(int slot, IReadOnlyList<int> tones, PaletteKind kind) => throw Unsupported("palette");
     public void SetRawPaletteColor(SdkStaticSetupStep.PluginRawPalette step) => throw Unsupported("palette");
     public void SetTile(int x, int y, int tile) => throw Unsupported("tile");
     public void UseWorldMap(WorldMap2D map, WorldTileGrid tiles, int streamY) => throw Unsupported("map");
     public void RepeatWorldVertically() => throw Unsupported("map");
-    public void LoadWorld(SdkStaticSetupStep.WorldLoad step) => throw Unsupported("scene");
+    public void LoadWorld(SdkStaticSetupStep.WorldLoad step)
+    {
+        ApplyWorldAsset(step.Scene);
+        Load = step;
+    }
 }

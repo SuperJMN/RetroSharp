@@ -54,6 +54,13 @@ public static partial class Portable2DAnalysis
         private PluginOperandScope OperandScope(FunctionCall call) =>
             new(Functions, Options.TargetIntrinsics!, ResourceDeclarations, runtimeLocals, Sites.Of(call));
 
+        // A library may guard an optional operation with a compile-time capability
+        // (e.g. ChangedBox). Resolve it after folding. Authored calls are always
+        // checked, even inside a constant-false arm.
+        private bool Deferred(FunctionSyntax function) =>
+            Options.BeforeFolding && function.Span.Document is { IsLibrary: true } &&
+            TargetAttributeReader.StringArgument(function, "intrinsic") is { } id && !Options.TargetIntrinsics!.TryResolve(id, out _);
+
         // An extern call reached as a statement or value (before any 2D operation it produces).
         protected virtual void OnExternCall(FunctionSyntax function, FunctionCall call)
         {
@@ -333,6 +340,7 @@ public static partial class Portable2DAnalysis
 
             if (Options.TargetIntrinsics is not null && function is { IsExtern: true })
             {
+                if (Deferred(function)) return;
                 OnExternCall(function, call);
                 var scope = OperandScope(call);
                 var resolved = TargetIntrinsicResolver.ResolveCall(function, call, scope.TargetIntrinsics, scope.ResourceDeclarations, scope.RuntimeLocals);
@@ -375,6 +383,7 @@ public static partial class Portable2DAnalysis
             {
                 if (function.IsExtern)
                 {
+                    if (Deferred(function)) return;
                     OnExternCall(function, call);
                 }
 

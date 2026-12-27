@@ -31,6 +31,13 @@ public sealed class Sdk2DCallReader(
     private readonly Stack<object> enclosing = [];
     private readonly Sdk2DCallSites sites = new();
 
+    public SdkCollisionOperation ReadCollision(FunctionCall call)
+    {
+        var intrinsics = options.TargetIntrinsics!;
+        var resolved = TargetIntrinsicResolver.ResolveCall(functions[call.Name], call, intrinsics, resourceDeclarations: options.ResourceDeclarations);
+        return Portable2DAnalysis.ReadCollisionOperation(resolved, call, functions, intrinsics, options.ResourceDeclarations, Site(call));
+    }
+
     /// <summary>The operation of <paramref name="call"/>, an SDK 2D call that produces one.</summary>
     public SpriteDraw ReadDraw(FunctionCall call)
     {

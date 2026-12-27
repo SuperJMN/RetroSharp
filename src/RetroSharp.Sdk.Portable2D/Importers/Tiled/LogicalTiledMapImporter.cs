@@ -12,6 +12,20 @@ namespace RetroSharp.Sdk.Portable2D.Tiled;
 // Every error is placed in the Tiled file: on its line for TMX, at its JSON path for TMJ.
 public static partial class LogicalTiledMapImporter
 {
+    public static (T Image, WorldTileChanges? Changes, WorldCollectibles? Collectibles) Import<T>(
+        string path, IReadOnlyList<string>? tileKinds, IReadOnlyList<WorldSetTileName>? setTileNames,
+        IReadOnlyCollection<int>? collectibleCodes, Func<LogicalTiledMap, string, T> encode)
+    {
+        var logical = Load(path, tileKinds);
+        var name = Path.GetFileName(path);
+        var image = encode(logical, name);
+        var changes = setTileNames is { Count: > 0 }
+            ? WorldTileChanges.Create(logical, name, setTileNames, tileKinds, collectibleCodes) : null;
+        var collectibles = tileKinds is null || collectibleCodes is null
+            ? null : WorldCollectibles.Create(logical, name, tileKinds, collectibleCodes);
+        return (image, changes, collectibles);
+    }
+
     public static LogicalTiledMap Load(string path) => Load(path, null);
 
     /// <summary>

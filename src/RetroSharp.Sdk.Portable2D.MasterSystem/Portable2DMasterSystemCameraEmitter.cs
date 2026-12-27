@@ -112,9 +112,9 @@ internal static class Portable2DMasterSystemCameraEmitter
     internal static void EmitFollowVerticalLimit(MasterSystemLoweringContext context, Portable2DMasterSystemCamera camera, SourceSpan at)
     {
         var builder = context.Builder;
-        if (camera.ConstantStartRow < 0)
+        if (SdkCameraInit.FixedFollowY(camera.ConstantStartRow) is { } y)
         {
-            builder.LoadHl(unchecked((ushort)(camera.ConstantStartRow * 8)));
+            builder.LoadHl(unchecked((ushort)y));
             return;
         }
 

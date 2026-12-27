@@ -43,6 +43,8 @@ public sealed record SdkCameraSetPositionCall(
     /// </summary>
     public ScrollAxes Moves => Sets & ~(Zero(X, ScrollAxes.Horizontal) | Zero(Y, ScrollAxes.Vertical));
 
+    internal ScrollAxes MovesFrom(ScrollAxes start) => Moves | (Sets & start);
+
     private static ScrollAxes Zero(SdkWordExpression value, ScrollAxes axis) =>
         value is SdkWordExpression.Constant { Value: 0 } ? axis : ScrollAxes.None;
 }

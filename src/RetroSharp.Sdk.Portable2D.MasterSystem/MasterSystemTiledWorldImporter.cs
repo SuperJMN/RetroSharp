@@ -135,16 +135,9 @@ internal static class MasterSystemTiledWorldImporter
         MasterSystemSceneRoom? room = null,
         string? sceneName = null)
     {
-        var logical = LogicalTiledMapImporter.Load(path, tileKinds);
-        var world = Import(profile, logical, Path.GetFileName(path), placedTiles, room, sceneName, setTileNames);
-        if (setTileNames is { Count: > 0 })
-        {
-            world = world with { TileChanges = WorldTileChanges.Create(logical, Path.GetFileName(path), setTileNames, tileKinds, collectibleCodes) };
-        }
-
-        return tileKinds is null || collectibleCodes is null
-            ? world
-            : world with { Collectibles = WorldCollectibles.Create(logical, Path.GetFileName(path), tileKinds, collectibleCodes) };
+        var (image, changes, collectibles) = LogicalTiledMapImporter.Import(path, tileKinds, setTileNames, collectibleCodes,
+            (logical, name) => Import(profile, logical, name, placedTiles, room, sceneName, setTileNames));
+        return image with { TileChanges = changes, Collectibles = collectibles };
     }
 
     // Also lowers a logical map composed in memory, such as a Scene.Strip, which places no tileset tile.
@@ -160,7 +153,7 @@ internal static class MasterSystemTiledWorldImporter
         placedTiles ??= TilemapPlacedTiles.None;
         room ??= MasterSystemSceneRoom.Whole;
         var geometry = logical.Geometry;
-        var animationPlan = TiledBackgroundAnimationPlan.Create(logical, WorldTileChanges.Gids(logical, name, setTileNames));
+        var animationPlan = logical.Animations(name, setTileNames);
 
         if (geometry.StreamY is < 0 or >= MasterSystemVram.NameTableRows)
         {
@@ -170,7 +163,6 @@ internal static class MasterSystemTiledWorldImporter
                 $"Tiled map '{name}' property 'retrosharpStreamY' must be between 0 and {MasterSystemVram.NameTableRows - 1} on the Master System.");
         }
 
-        var tilesets = logical.Tilesets.ToDictionary(tileset => tileset, tileset => new TiledTilesetCells(tileset, profile.Id));
         // An animated tile's frames take colors from the same palette as the tiles on screen.
         var animatedGids = animationPlan.Definitions
             .Select(definition => (Root: Gid(logical, definition, definition.RootLocalTileId), Frames: definition.Frames.Select(frame => Gid(logical, definition, frame.LocalTileId)).ToArray()))
@@ -178,13 +170,10 @@ internal static class MasterSystemTiledWorldImporter
         var shownGids = logical.ShownGids();
         // The tiles Tilemap.Set and Tilemap.Fill may place, and those Scene.SetTile draws, take colors from the same palette.
         var gids = logical.DrawnGids(animationPlan, placedTiles, name, setTileNames);
-        var cells = gids.ToDictionary(
-            gid => gid,
-            gid => tilesets[LogicalTileset.FindTileset(logical.Tilesets, gid)]
-                .Cells(gid, geometry.TileScaleX, geometry.TileScaleY, $"{name} tile gid {gid}"));
+        var cells = logical.Cells(profile.Id, name, gids);
         var paletteProfile = BackgroundProfile(profile, room);
         var placementWeights = logical.PlacementWeights(animationPlan);
-        var colorSets = gids.Select(gid => new PaletteColorSet(SetId(gid), PaletteKind.Background, ColorCounts(cells[gid]), placementWeights.GetValueOrDefault(gid, 1))).ToArray();
+        var colorSets = gids.Select(gid => new PaletteColorSet(SetId(gid), PaletteKind.Background, TiledTilesetCells.ColorCounts(cells[gid]), placementWeights.GetValueOrDefault(gid, 1))).ToArray();
         var backdrop = logical.BackgroundColor is { } color ? new PaletteRgb(color.R, color.G, color.B) : (PaletteRgb?)null;
         var inks = room.Inks.Select(ink => paletteProfile.HardwarePalette.Identity(ink.Color)).ToHashSet();
         var contacts = TiledPaletteContacts.Of(logical, cells, backdrop);
@@ -251,25 +240,14 @@ internal static class MasterSystemTiledWorldImporter
         var placed = placedTiles.TableFor(logical, name, tileRoom, PlacedTiles);
         var setTilePictures = WorldTileChanges.Pictures(logical, name, setTileNames, tileRoom, PlacedTiles);
 
-        var background = logical.BackgroundGids is { } backgroundGids
-            ? Expand(backgroundGids, geometry.SourceWidth, geometry.SourceHeight, geometry.BackgroundWidth, 0, geometry, tilesByGid, name)
-            : null;
-        var world = Expand(logical.WorldGids, geometry.SourceWidth, geometry.WorldHeight, geometry.Width, geometry.WorldY, geometry, tilesByGid, name);
+        var world = logical.Compose(tilesByGid);
         var tiles = new byte[geometry.Width * geometry.Height];
         var flags = new byte[geometry.Width * geometry.Height];
         for (var y = 0; y < geometry.Height; y++)
+        for (var x = 0; x < geometry.Width; x++)
         {
-            for (var x = 0; x < geometry.Width; x++)
-            {
-                var tile = world[(y * geometry.Width) + x];
-                if (tile == 0 && background is not null && geometry.BackgroundOverlayIndex(x, y) is >= 0 and var overlay)
-                {
-                    tile = background[overlay];
-                }
-
-                tiles[(x * geometry.Height) + y] = tile;
-                flags[(x * geometry.Height) + y] = (byte)logical.WorldFlags[(y * geometry.Width) + x];
-            }
+            tiles[x * geometry.Height + y] = world[y * geometry.Width + x];
+            flags[x * geometry.Height + y] = (byte)logical.WorldFlags[y * geometry.Width + x];
         }
 
         // The world's tile columns and its flag rows may each span several banks, but a bank must
@@ -378,47 +356,6 @@ internal static class MasterSystemTiledWorldImporter
     private static uint Gid(LogicalTiledMap logical, TiledAnimationDefinitionPlan definition, int localTileId) =>
         checked((uint)(logical.Tilesets[definition.TilesetIndex].FirstGid + localTileId));
 
-    // The tiles of a layer's source rows, expanded into 8x8 cells row by row; an empty gid is tile 0.
-    private static byte[] Expand(
-        uint[] gids,
-        int sourceWidth,
-        int rows,
-        int expandedWidth,
-        int firstRow,
-        LogicalTiledMapGeometry geometry,
-        IReadOnlyDictionary<uint, byte[]> tilesByGid,
-        string name)
-    {
-        var tiles = new byte[expandedWidth * rows * geometry.TileScaleY];
-        for (var y = 0; y < rows; y++)
-        {
-            for (var x = 0; x < sourceWidth; x++)
-            {
-                var gid = LogicalTileset.CleanTiledGid(gids[((firstRow + y) * sourceWidth) + x]);
-                // Background rows outside the slice are never shown, so their gids took no tiles.
-                var cellTiles = gid == 0 ? null : tilesByGid.GetValueOrDefault(gid);
-                TiledCellExpansion.ForEachSubcell(x, y, geometry.TileScaleX, geometry.TileScaleY, expandedWidth, (subcell, _, _, index) =>
-                {
-                    tiles[index] = cellTiles?[subcell] ?? 0;
-                });
-            }
-        }
-
-        return tiles;
-    }
-
-    private static Dictionary<PaletteRgb, int> ColorCounts(IReadOnlyList<int[]> cells)
-    {
-        var counts = new Dictionary<PaletteRgb, int>();
-        foreach (var color in cells.SelectMany(cell => cell).Where(color => color != CanonicalTileGenerator.Transparent))
-        {
-            var rgb = PaletteRgb.FromKey(color);
-            counts[rgb] = counts.GetValueOrDefault(rgb) + 1;
-        }
-
-        return counts;
-    }
-
     // A 4bpp tile; a transparent pixel takes entry 0, the background color. A color of the sprite palette takes the
     // sprite entry its plan entry is (#4157).
     private static byte[] Encode(int[] cell, PaletteSetAssignment assignment, IReadOnlyDictionary<int, int> spriteEntries)
@@ -489,11 +426,11 @@ internal static class MasterSystemTiledWorldImporter
 
         var sets = group.GroupBy(pair => pair.Value, pair => pair.Key)
             .Select(members => members.Count() == 1
-                ? new PaletteColorSet(SetId(members.Key), PaletteKind.Background, ColorCounts(cells[members.Key]), placementWeights.GetValueOrDefault(members.Key, 1))
+                ? new PaletteColorSet(SetId(members.Key), PaletteKind.Background, TiledTilesetCells.ColorCounts(cells[members.Key]), placementWeights.GetValueOrDefault(members.Key, 1))
                 : new PaletteColorSet(
                     SetId(members.Key),
                     PaletteKind.Background,
-                    members.SelectMany(gid => ColorCounts(cells[gid]).Select(pair => (Color: pair.Key, Count: pair.Value * placementWeights.GetValueOrDefault(gid, 1))))
+                    members.SelectMany(gid => TiledTilesetCells.ColorCounts(cells[gid]).Select(pair => (Color: pair.Key, Count: pair.Value * placementWeights.GetValueOrDefault(gid, 1))))
                         .GroupBy(pair => pair.Color)
                         .ToDictionary(colors => colors.Key, colors => colors.Sum(pair => pair.Count))))
             .ToArray();
