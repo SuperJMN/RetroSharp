@@ -1111,7 +1111,7 @@ centerHorizontal: true, centerVertical: false)` compiles to the same program as
 The camera guarantees a smooth picture up to 4 px per frame on each axis on
 every target. Above that it stays safe and shows the scene correctly, but its
 picture may stutter; it is not slowed to 4 px, and walks up to the walk cap.
-On [Mega Drive](MegaDriveTarget.md#vertical-blank), animated tiles and both
+On Mega Drive, animated tiles and both
 edges share the blank. An explicit jump across several tile boundaries
 refills the view with the display off.
 On the Game Boy the animated tiles of the scene keep running up to that speed
