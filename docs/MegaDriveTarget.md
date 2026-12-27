@@ -185,4 +185,6 @@ allocator can use $8000–$FFFF for $FF8000–$FFFFFF. Code and data in the
 cartridge use absolute long addresses and can cross $FFFF. Debugger symbols
 use hexadecimal bus addresses. The build report lists code owners, function
 copies, sharing decisions and compiler storage, including temporary values
-that could not stay in registers.
+that could not stay in registers. A value live across a call or primitive
+that can overwrite registers goes in work RAM. The linker resolves local
+68000 branches and rejects a displacement that cannot fit its encoding.

@@ -50,6 +50,29 @@ public sealed class CartridgeTests
         Assert.Contains("branch", error.Message);
     }
 
+    [Fact]
+    public void A_live_expression_survives_a_pad_read_that_clobbers_data_registers()
+    {
+        var image = Build("""
+            [intrinsic("pad_read")]
+            extern u8 Pad();
+            void Main()
+            {
+                u8 x = 20;
+                u8 result = (x + 7) + Pad();
+            }
+            """);
+        // Give the primitive a legal clobber in place of its two settling NOPs.
+        int main = image.Symbols.Single(s => s.Name == "Main()").Address;
+        int delay = ByteSequences.IndexOfSequence(image.Rom, [0x4E, 0x71, 0x4E, 0x71], main);
+        Assert.True(delay >= 0, "The pad read needs a delay where the test can clobber data registers.");
+        BinaryPrimitives.WriteUInt32BigEndian(image.Rom.AsSpan(delay), 0x74007600); // MOVEQ #0,D2 and D3
+
+        var read = Run(image);
+        Assert.Equal(0, read("$fault"));
+        Assert.Equal(27, read("result"));
+    }
+
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
     [Fact]

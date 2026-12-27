@@ -26,7 +26,7 @@ internal sealed class M68kSelector : FunctionSelector
         for (int i = code.Count - 1; i >= 0; --i)
         {
             nextCall[i] = call;
-            if (code[i] is Instruction.Invoke) call = i;
+            if (code[i].Clobbers != 0) call = i;
             foreach (var value in code[i].Inputs) last.TryAdd(value, i);
         }
 
