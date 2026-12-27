@@ -61,7 +61,7 @@ public sealed class FixedUnionErasurePreparationTests
                     ? values[index] switch
                     {
                         A selected => selected.value + 7,
-                        B other => Input.IsDown(Button.A),
+                        B other => (u8)Input.IsDown(Button.A),
                     }
                     : 0;
             }
