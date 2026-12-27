@@ -21,17 +21,23 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Word(0x2A42); rom.Word(0x2C43); // preserve D2/D3 in A5/A6
         rom.Instruction(0x4238, scroll.Restart);
         rom.Instruction(0x47F8, scroll.Edges);
-        rom.Instruction(0x3038, scroll.X);
-        rom.Instruction(0x3238, scroll.Y);
-        rom.Word(0xE640); rom.Word(0xE641); // signed tile coordinates
-        rom.Word(0x3F00); rom.Word(0x3F01);
-        Edge(scroll.Left, scene.Stream.Columns, scene.Step.Horizontal, 0, "$column");
-        rom.Word(0x3217); rom.Instruction(0x302F, 2);
-        Edge(scroll.Top, scene.Stream.Rows, scene.Step.Vertical, 1, "$row");
-        rom.Instruction(0x31DF, scroll.Top);
-        rom.Instruction(0x31DF, scroll.Left);
+        if (!scene.Resident) StageEdges();
+        if (scene.Items != null) StageChanges(scene);
         rom.Word(0x4253); // queue terminator
         rom.Word(0x240D); rom.Word(0x260E);
+
+        void StageEdges()
+        {
+            rom.Instruction(0x3038, scroll.X);
+            rom.Instruction(0x3238, scroll.Y);
+            rom.Word(0xE640); rom.Word(0xE641); // signed tile coordinates
+            rom.Word(0x3F00); rom.Word(0x3F01);
+            Edge(scroll.Left, scene.Stream.Columns, scene.Step.Horizontal, 0, "$column");
+            rom.Word(0x3217); rom.Instruction(0x302F, 2);
+            Edge(scroll.Top, scene.Stream.Rows, scene.Step.Vertical, 1, "$row");
+            rom.Instruction(0x31DF, scroll.Top);
+            rom.Instruction(0x31DF, scroll.Left);
+        }
 
         void Edge(int previous, SdkCameraCursorAxis axis, SdkCameraAxisStep step, int reg, string label)
         {
@@ -51,6 +57,21 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Reference(0x4EB9, label);
             rom.Label(same);
         }
+    }
+
+    private void BeginPlaneRead()
+    {
+        rom.Instruction(0x0280, 0); rom.Word(0xFFFF); // zero extend D0
+        rom.Reference(0x45F9, "$room");
+    }
+
+    private void ReadPlaneWord()
+    {
+        rom.Word(0x3401);
+        rom.Instruction(0xC4FC, room!.World.Width);
+        rom.Word(0xD480); // ADD.L D0,D2
+        rom.Word(0xD482);
+        rom.Instruction(0x3432, 0x2800); // MOVE.W (A2,D2.L),D2
     }
 
     // The same row writer fills the view at boot and on a jump with display off.
@@ -82,9 +103,9 @@ public sealed partial class Portable2DMegaDriveLowering
         void Span(string label, int last, int advance)
         {
             rom.Label(label);
-            rom.Instruction(0x0280, 0); rom.Word(0xFFFF); // ANDI.L #$FFFF,D0
-            rom.Reference(0x45F9, "$room");
             rom.Word(0x7600 | last);
+            if (scene.Items != null && advance == 0) rom.Label("$span");
+            BeginPlaneRead();
             var loop = rom.Here();
             rom.Word(0x3401);
             rom.Instruction(0x0242, stream.Rows.RingCells - 1);
@@ -100,11 +121,19 @@ public sealed partial class Portable2DMegaDriveLowering
             var outside = rom.Branch(0x6400);
             rom.Instruction(0x0C41, stream.MapHeight);
             rom.Branch(0x6400, outside);
-            rom.Word(0x3401);
-            rom.Instruction(0xC4FC, stream.MapWidth);
-            rom.Word(0xD480); // ADD.L D0,D2 (D0 must be zero extended)
-            rom.Word(0xD482);
-            rom.Instruction(0x3432, 0x2800); // MOVE.W (A2,D2.L),D2
+            ReadPlaneWord();
+            if (scene.Items != null)
+            {
+                rom.Branch(0x6A00, outside); // ordinary plane word
+                rom.Word(0x2F0A); // save map base
+                ReadCollectible();
+                rom.Word(0x0512); // BTST D2,(A2)
+                var present = rom.Branch(0x6700);
+                rom.Word(0x544C); // ADDQ.W #2,A4
+                rom.Label(present);
+                rom.Instruction(0x342C, 4);
+                rom.Word(0x245F);
+            }
             rom.Label(outside);
             rom.Word(0x36C2);
             rom.Word(0x5240 | advance);

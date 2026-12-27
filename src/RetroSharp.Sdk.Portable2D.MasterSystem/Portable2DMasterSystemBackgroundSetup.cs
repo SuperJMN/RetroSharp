@@ -908,7 +908,7 @@ internal sealed class Portable2DMasterSystemBackgroundSetup
         var plan = sprites.StaticSetup;
         var image = new MasterSystemVideoImage(setup.Profile, plan, sprites)
         {
-            CollectibleCodes = plan.WorldCollectibleKinds.Select(kind => plan.WorldTileKinds.ToList().IndexOf(kind)).ToArray(),
+            CollectibleCodes = plan.CollectibleCodes,
             SetTileNames = plan.WorldSetTileNames,
             PlacedTiles = plan.PlacedTiles,
         };

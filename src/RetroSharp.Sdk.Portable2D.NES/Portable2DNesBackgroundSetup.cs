@@ -196,7 +196,7 @@ internal sealed class NesStaticSetupTarget(
         NesBackgroundSetup setup)
     {
         program.Background.TileKinds = plan.WorldTileKinds;
-        program.Background.CollectibleKinds = plan.WorldCollectibleKinds;
+        program.Background.CollectibleCodes = plan.CollectibleCodes;
         program.Background.SetTileNames = plan.WorldSetTileNames;
         program.Background.PlacedTiles = plan.PlacedTiles;
         program.Background.SceneGlyphs = plan.SceneGlyphs;

@@ -229,6 +229,172 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal([0, 255, 0], Pixel(moved, 17, 0));
     }
 
+    private void Coins(int columns, int rows, int[] coins, int size = 8)
+    {
+        var gids = Enumerable.Repeat(2, columns * rows).ToArray();
+        foreach (int i in coins) gids[i] = 1;
+        File.WriteAllText(PathOf("room.tmx"), $$"""
+            <map orientation="orthogonal" width="{{columns}}" height="{{rows}}" tilewidth="{{size}}" tileheight="{{size}}" backgroundcolor="#000000">
+             <properties><property name="retrosharpStreamY" type="int" value="0"/></properties>
+             <tileset firstgid="1" name="tiles" tilewidth="{{size}}" tileheight="{{size}}" tilecount="2" columns="2">
+              <image source="tiles.png" width="{{size * 2}}" height="{{size}}"/>
+              <tile id="0"><properties><property name="kind" value="Coin"/><property name="collected" value="sky"/></properties></tile>
+              <tile id="1"><properties><property name="name" value="sky"/><property name="kind" value="Sky"/></properties></tile>
+             </tileset>
+             <layer name="scene" width="{{columns}}" height="{{rows}}"><data encoding="csv">{{string.Join(',', gids)}}</data></layer>
+            </map>
+            """);
+        TestPng.Write(PathOf("tiles.png"), size * 2, size, (x, _) =>
+            x < size ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)0, (byte)255));
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (0, 255, 0));
+    }
+
+    [Fact]
+    public void Collect_on_the_entering_column_survives_leaving_and_returning()
+    {
+        Coins(104, 40, [0, 1, 2, 3, 4, 5, 6, 32, 33, 96, 97, 32 * 104 + 32]);
+        var screen = new Screen(Build("""
+            enum TileKind { None, Coin, Sky, Key }
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Move(i16 x) { Camera.SetPosition(x, 0); Camera.Apply(); }
+            void Main()
+            {
+                Move(7);
+                Video.WaitVBlank();
+                Move(9);
+                // Both offscreen cells alias the still visible coin at x=256.
+                if (Scene.Collect(768, 0, 1, 1, TileKind.Coin) == 1
+                    && Scene.Collect(256, 256, 1, 1, TileKind.Coin) == 1
+                    && Scene.Collect(264, 0, 8, 8, TileKind.Key) == 0
+                    && Scene.TileKindAt(64, 0) == TileKind.Sky
+                    && Scene.TileKindAt(264, 0) == TileKind.Coin
+                    && Scene.Collect(264, 0, 8, 8, TileKind.Coin) == 1
+                    && Scene.Collect(264, 0, 8, 8, TileKind.Coin) == 0
+                    && Scene.TileKindAt(264, 0) == TileKind.Sky)
+                {
+                    Sprite.Draw(Dot, 0, 0, 0);
+                }
+                Video.WaitVBlank();
+                Move(7);
+                Video.WaitVBlank();
+                Move(9);
+                Video.WaitVBlank();
+                Video.WaitVBlank();
+                Move(521);
+                Video.WaitVBlank();
+                Video.WaitVBlank();
+                Move(9);
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal([255, 0, 0], Pixel(screen.FirstPicture(), 255, 0));
+        var entry = screen.Frame();
+        Assert.Equal([0, 255, 0], Pixel(entry, 0, 0));
+        Assert.Equal([255, 0, 0], Pixel(entry, 254, 0));
+        Assert.Equal([0, 0, 255], Pixel(entry, 255, 0));
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 255, 0));
+        Assert.Equal([0, 0, 255], Pixel(screen.Frame(), 255, 0));
+        screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(screen.FirstPicture(), 255, 0));
+        screen.Frame();
+        Assert.Equal([0, 0, 255], Pixel(screen.FirstPicture(), 255, 0));
+    }
+
+    [Fact]
+    public void Collect_reserves_whole_coins_and_leaves_the_excess_for_the_next_call()
+    {
+        Coins(16, 14, [0, 1, 16, 17, 18], 16);
+        var screen = new Screen(Build("""
+            enum TileKind { None, Coin, Sky }
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                Video.WaitVBlank();
+                if (Scene.Collect(0, 0, 32, 32, TileKind.Coin) == 4
+                    && Scene.Collect(32, 16, 1, 1, TileKind.Coin) == 0)
+                {
+                    Sprite.Draw(Dot, 64, 0, 0);
+                }
+                Video.WaitVBlank();
+                if (Scene.Collect(47, 31, 1, 1, TileKind.Coin) == 1) { Sprite.Draw(Dot, 72, 0, 0); }
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal([255, 0, 0], Pixel(screen.FirstPicture(), 0, 0));
+        var four = screen.Frame();
+        Assert.Equal([0, 255, 0], Pixel(four, 64, 0));
+        Assert.Equal([0, 0, 255], Pixel(four, 31, 31));
+        Assert.Equal([255, 0, 0], Pixel(four, 32, 16));
+        var last = screen.Frame();
+        Assert.Equal([0, 255, 0], Pixel(last, 72, 0));
+        Assert.Equal([0, 0, 255], Pixel(last, 32, 16));
+        Assert.Equal([0, 0, 255], Pixel(last, 47, 31));
+    }
+
+    [Fact]
+    public void Collect_without_a_wait_publishes_and_empty_maps_return_zero()
+    {
+        Coins(32, 28, [0]);
+        const string source = """
+            enum TileKind { None, Coin, Sky }
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                if (Scene.Collect(-1, -1, 2, 2, TileKind.Coin) == 0) { Sprite.Draw(Dot, 0, 0, 0); }
+            }
+            """;
+        var screen = new Screen(Build(source));
+        screen.FirstPicture();
+        Assert.Equal([0, 0, 255], Pixel(screen.Frame(), 0, 0));
+        Coins(32, 28, []);
+        var empty = new Screen(Build("""
+            enum TileKind { None, Coin, Sky }
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                if (Scene.Collect(0, 0, 8, 8, TileKind.Coin) == 0) { Sprite.Draw(Dot, 0, 0, 0); }
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal([0, 255, 0], Pixel(empty.FirstPicture(), 0, 0));
+    }
+
+    [Fact]
+    public void Collect_and_scroll_publish_together_and_the_window_finishes_next_frame()
+    {
+        Font();
+        Coins(48, 40, [49, 50, 97, 98], 16);
+        var screen = new Screen(Build("""
+            enum TileKind { None, Coin, Sky }
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Video.WaitVBlank();
+                Scene.Collect(16, 16, 32, 32, TileKind.Coin);
+                Camera.SetPosition(9, 9);
+                Camera.Apply();
+                for (u8 i in 0..64) { Sprite.Draw(Dot, 80, i * 3, 0); }
+                Hud.Print(Ui, 0, 0, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                Hud.Print(Ui, 0, 1, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                Video.WaitVBlank();
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal([255, 0, 0], Pixel(screen.FirstPicture(), 16, 16));
+        var entry = screen.Frame();
+        Assert.Equal([0, 0, 255], Pixel(entry, 7, 7));
+        Assert.Equal([0, 255, 0], Pixel(entry, 80, 0));
+        Assert.Equal([255, 0, 0], Pixel(entry, 2, 209));
+        Assert.Equal([0, 0, 0], Pixel(entry, 250, 217));
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 250, 217));
+    }
+
     [Fact]
     public void Diagonal_scroll_publishes_both_edges_with_animation_a_full_SAT_and_64_window_changes()
     {
@@ -359,7 +525,8 @@ public sealed class SpriteTests : IDisposable
             {
                 Camera.SetPosition(Scene.Width() - 256, Scene.Height() - 208);
                 Camera.Apply();
-                if (Camera.AabbOverlaps(248, 1016, 8, 8, CollisionFlag.Solid))
+                if (Camera.AabbOverlaps(248, 1016, 8, 8, CollisionFlag.Solid)
+                    && Camera.AabbHitTop(248, 1016, 8, 8, CollisionFlag.Solid) == 1016)
                 {
                     for (u8 i in 0..64) { Sprite.Draw(Dot, 24, i * 3, 0); }
                 }

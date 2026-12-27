@@ -187,7 +187,7 @@ internal sealed record NesTiledWorldPack(
         var replacements = WorldCollectibleReplacements.Of(collectibles, TileAt);
         var runs = plan.Runs.Select(run => (IReadOnlyList<NesAnimatedCollectibleCell?>)Enumerable.Range(0, run.SubcellIndices.Count)
             .Select(offset => collectibles.CellAt(replacements, (run.HardwareX + offset) % plan.MapWidth, run.HardwareY) is { } cell
-                ? new NesAnimatedCollectibleCell(cell.StateByte, cell.Mask, cell.ReplacementTile)
+                ? new NesAnimatedCollectibleCell(cell.StateByte, cell.Mask, checked((byte)cell.ReplacementTile))
                 : null)
             .ToArray()).ToArray();
         var animated = new NesAnimatedCollectibles(runs);

@@ -32,6 +32,9 @@ public sealed class WorldCollectibles
     /// <summary>The most collectibles one world holds: each index and the count past them fit a byte.</summary>
     public const int MaxCollectibles = 255;
 
+    internal static int[] Codes(IReadOnlyList<string> tileKinds, IReadOnlyList<string> collected) =>
+        collected.Select(kind => WorldTileKinds.CodeOf(tileKinds, kind)).ToArray();
+
     /// <summary>The bytes of RAM that remember the collectibles of any world: one bit each.</summary>
     public const int MaxStateBytes = (MaxCollectibles + 7) / 8;
 
@@ -267,13 +270,14 @@ public sealed class WorldCollectibles
     /// A world cell that a collectible covers: the collectible's <paramref name="Index"/>, whose bit remembers it, and
     /// the tile <paramref name="ReplacementTile"/> the cell shows once collected.
     /// </summary>
-    public sealed record Cell(int Index, byte ReplacementTile)
+    public sealed record Cell(int Index, int ReplacementTile)
     {
         /// <summary>The byte of the collectible bits, counted from their first, that holds this collectible's bit.</summary>
         public int StateByte => Index / 8;
 
         /// <summary>The mask of this collectible's bit in <see cref="StateByte"/>.</summary>
-        public byte Mask => (byte)(1 << (Index % 8));
+        public byte Mask => (byte)(1 << Bit);
+        public int Bit => Index % 8;
     }
 
     /// <summary>
@@ -303,7 +307,7 @@ public sealed class WorldCollectibles
                     continue;
                 }
 
-                var code = Code(tileKinds, kind);
+                var code = WorldTileKinds.CodeOf(tileKinds, kind);
                 if (!collectibleCodes.Contains(code))
                 {
                     continue;
@@ -330,7 +334,7 @@ public sealed class WorldCollectibles
             return null;
         }
 
-        if (!IsCollectibleScale(geometry.TileScaleX) || !IsCollectibleScale(geometry.TileScaleY))
+        if (!WorldTileChanges.IsChangeScale(geometry.TileScaleX) || !WorldTileChanges.IsChangeScale(geometry.TileScaleY))
         {
             throw new InvalidOperationException(
                 $"Tiled map '{displayName}' has collectibles on {geometry.TileScaleX * 8}x{geometry.TileScaleY * 8} tiles; Scene.Collect takes tiles of 8, 16 or 32 pixels each way.");
@@ -438,7 +442,7 @@ public sealed class WorldCollectibles
                 $"{where} is collected into tile {replacement} ('{name}'), whose collision flags ({tileset.FlagsForTile(replacement)}) differ from its own ({tileset.FlagsForTile(localId)}); collecting changes what a cell shows and its kind, not its collision, so give both tiles the same 'retrosharpCollision'.");
         }
 
-        var replacementCode = tileset.KindForTile(replacement) is { } replacementKind ? Code(tileKinds, replacementKind) : 0;
+        var replacementCode = tileset.KindForTile(replacement) is { } replacementKind ? WorldTileKinds.CodeOf(tileKinds, replacementKind) : 0;
         if (replacementCode == code)
         {
             throw new InvalidOperationException(
@@ -482,21 +486,4 @@ public sealed class WorldCollectibles
 
         return null;
     }
-
-    private static int Code(IReadOnlyList<string> tileKinds, string kind)
-    {
-        for (var code = 0; code < tileKinds.Count; code++)
-        {
-            if (string.Equals(tileKinds[code], kind, StringComparison.Ordinal))
-            {
-                return code;
-            }
-        }
-
-        // The import that gives cells their kinds already stopped the build on an undeclared name.
-        return 0;
-    }
-
-    // Tiles of 8, 16 or 32 pixels: 1, 2 or 4 cells of 8x8 each way, a shift the targets' cell lookups take.
-    private static bool IsCollectibleScale(int scale) => scale is 1 or 2 or 4;
 }

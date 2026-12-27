@@ -3,7 +3,7 @@
   "rootNamespace": "PilotPlatformer",
   "sourceRoot": "src",
   "namespaceMode": "physical",
-  "targets": [ "gb", "nes", "sms", "gg" ],
+  "targets": [ "gb", "nes", "sms", "gg", "md" ],
   "sources": [
     "src/pilot.rcs"
   ]

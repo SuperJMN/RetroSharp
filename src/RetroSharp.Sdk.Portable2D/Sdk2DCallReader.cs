@@ -31,6 +31,13 @@ public sealed class Sdk2DCallReader(
     private readonly Stack<object> enclosing = [];
     private readonly Sdk2DCallSites sites = new();
 
+    public SdkTileChangeOperation ReadTileChange(FunctionCall call)
+    {
+        var resolved = TargetIntrinsicResolver.ResolveCall(functions[call.Name], call, options.TargetIntrinsics!, resourceDeclarations: options.ResourceDeclarations);
+        SdkCallReader.RequireArity(call, resolved.Descriptor.Arity);
+        return Portable2DAnalysis.ReadTileChangeOperation(resolved, call, Site(call));
+    }
+
     public SdkCollisionOperation ReadCollision(FunctionCall call)
     {
         var intrinsics = options.TargetIntrinsics!;

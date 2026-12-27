@@ -7,13 +7,13 @@ public sealed partial class Portable2DMegaDriveLowering
 {
     private readonly List<(int[] Table, string Label)> codes = [];
     private VdpWindow? Window => art.Window;
-    private sealed class WindowRam(RamBlockFields fields, VdpWindow window) : RamBlock(fields)
+    private sealed class WindowRam(RamBlockFields fields, VdpWindow window, int capacity) : RamBlock(fields)
     {
         public RamField Column { get; } = fields.Field(2);
         public RamField Cursor { get; } = fields.Field(2);
         public RamField Wanted { get; } = fields.Field(window.Cells * 2);
         public RamField Shown { get; } = fields.Field(window.Cells * 2);
-        public RamField Queue { get; } = fields.Field(Math.Min(window.Cells, Capabilities.TilemapQueueCapacity) * 4);
+        public RamField Queue { get; } = fields.Field(capacity * 4);
         public RamField QueueEnd { get; } = fields.Field(2);
     }
 
@@ -22,9 +22,10 @@ public sealed partial class Portable2DMegaDriveLowering
     private void ReserveWindow(VdpWindow window)
     {
         var fields = new RamBlockFields("window");
-        windowRam = new(fields, window);
+        int capacity = Math.Min(window.Cells, Capabilities.TilemapQueueCapacity - (room?.ChangeSlots ?? 0));
+        windowRam = new(fields, window, capacity);
         video.Reserve(fields);
-        video.ExtraClocks += Vdp.CellClocks(Math.Min(window.Cells, Capabilities.TilemapQueueCapacity));
+        video.ExtraClocks += Vdp.CellClocks(capacity);
     }
 
     private void BootWindow(VdpWindow window)

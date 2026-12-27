@@ -773,9 +773,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
 
         if (SdkTileChangeOperations.TryClassify(descriptor, out _))
         {
-            SdkCallReader.RequireArity(call, descriptor.Arity);
-            var resolved = TargetIntrinsicResolver.ResolveCall(function, call, context.Intrinsics, resourceDeclarations: context.ResourceDeclarations);
-            var operation = Portable2DAnalysis.ReadTileChangeOperation(resolved, call, calls.Site(call));
+            var operation = calls.ReadTileChange(call);
             var activeTileChanges = RequireTileChanges(context);
             switch (operation)
             {

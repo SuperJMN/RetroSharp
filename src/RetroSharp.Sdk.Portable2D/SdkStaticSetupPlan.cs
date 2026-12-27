@@ -28,6 +28,9 @@ public sealed record SdkStaticSetupPlan(
     // The kinds the program collects with Scene.Collect (#1444), members of WorldTileKinds; empty when it collects none.
     public IReadOnlyList<string> WorldCollectibleKinds { get; init; } = [];
 
+    public IReadOnlyCollection<int> CollectibleCodes =>
+        WorldCollectibles.Codes(WorldTileKinds, WorldCollectibleKinds);
+
     // The names of the tiles the program draws with SetTile (#1502), in the numbering its calls carry; empty
     // when it draws none.
     public IReadOnlyList<WorldSetTileName> WorldSetTileNames { get; init; } = [];
@@ -838,7 +841,7 @@ internal static class SdkStaticSetupPlanner
             return names;
         }
 
-        var codes = collectedKinds.Select(kind => tileKinds.ToList().IndexOf(kind)).ToArray();
+        var codes = WorldCollectibles.Codes(tileKinds, collectedKinds);
         var maps = SdkStaticSetupPlan.TiledScenes(typed, steps, baseDirectory).Select(scene => LogicalTiledMapImporter.Load(scene.Path));
         return WorldTileChanges.WithCollectedTiles(names, maps, tileKinds, codes);
     }

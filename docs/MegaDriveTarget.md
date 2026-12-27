@@ -116,6 +116,19 @@ Every placement shows the same frame. Use
 to resume. The compiler looks for a `.md.png` variant first, then the
 portable PNG, then NES and Game Boy variants.
 
+### Collectibles
+
+`Scene.Collect(x, y, width, height, TileKind.Coin)` takes the coins in
+a world-pixel box and returns their count. Follow the [Tiled setup](Portable2DSdk.md#collectibles).
+The replacement keeps its own pattern and palette. `Scene.TileKindAt`
+reads the new kind immediately. One bit per collectible remembers the
+change when either axis scrolls or a jump rebuilds the plane.
+
+The next blank can redraw 16 cells of 8×8, for example four 16×16
+coins. A coin that does not fit stays available for a later call.
+Only the final view receives writes. Incoming edges already contain
+the replacements, even for coins taken on the step that brings them in.
+
 ### Vertical blank
 
 The 68000 prepares map cells, animation requests and HUD changes before
@@ -129,11 +142,14 @@ the picture waits for a fresh blank.
 | Palette | 128 bytes at boot or when the program writes colors | 1,500 |
 | Sprite table | 64 entries | 5,732 |
 | Map edges | 33 cells across and 29 down | 3,780 |
+| Collected cells | Up to 16 more words in the same transfer | 960 |
 | Scroll | Both axes | 200 |
 | Animated patterns | Four 8×8 patterns | 2,000 |
-| Window | 64 changed cells | 3,900 |
+| Window | 48 changed cells with collectibles, 64 otherwise | 2,940 or 3,900 |
 | Polling and margin | | 850 |
 
+A scene with collectibles reserves 16 of the 64 window writes for
+the map. In either case the maximum including margin is 17,962 clocks.
 A strip takes 1,300 clocks in place of map edges and scroll. The raw
 plane queue runs last, up to 64 cells (3,900 clocks). If its queued
 cells exceed the remaining allowance, they take a fresh blank.
@@ -155,6 +171,17 @@ no Select button, so the game's animation toggle stays on.
 ```sh
 retrosharp --target md --out runner.gen --symbols-out runner.sym benchmarks/runner/runner.retrosharp.json
 python3 tools/perf/frame_budget.py --benchmarks runner --target md
+```
+
+In [runner-hud](../benchmarks/runner-hud/), jump through the coins above
+the stairs. The bottom row tracks the count while both axes scroll.
+In [runner-lift](../benchmarks/runner-lift/), land on a crawler, press B
+to lift it and press B again to throw it.
+
+```sh
+retrosharp --target md --out runner-hud.gen --symbols-out runner-hud.sym benchmarks/runner-hud/runner-hud.retrosharp.json
+retrosharp --target md --out runner-lift.gen --symbols-out runner-lift.sym benchmarks/runner-lift/runner-lift.retrosharp.json
+python3 tools/perf/frame_budget.py --benchmarks runner-hud runner-lift --target md
 ```
 
 Build the [frozen frost-arena](../benchmarks/frost-arena/) from the repository root.
@@ -227,8 +254,9 @@ The fonts share a palette with up to 14 ink colors plus black.
 
 A print updates the cells it covers. Print spaces to erase any remaining
 letters of a longer label. Before each frame wait the program compares
-the pending and displayed cells in RAM. Up to 64 changes go to VRAM in
-the same vertical blank as the sprite table, scroll and entering row.
+the pending and displayed cells in RAM. Up to 64 changes (48 in a scene
+with collectibles) go to VRAM in the same vertical blank as the sprite
+table, scroll and entering edges.
 The next scan resumes where the queue filled. Without frame waits each
 print waits for vertical blank itself. The first publication with a
 window uses a fresh blank after the last pattern upload.

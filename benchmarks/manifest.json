@@ -33,7 +33,8 @@
       "readme": "benchmarks/runner-lift/README.md",
       "script": "benchmarks/runner-lift/script.json",
       "baseline": "benchmarks/runner-lift/baseline.json",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"],
+      "minimumStepsIn60Frames": { "md": 57 }
     },
     {
       "id": "ship",
@@ -50,7 +51,8 @@
       "readme": "benchmarks/runner-hud/README.md",
       "script": "benchmarks/runner-hud/script.json",
       "baseline": "benchmarks/runner-hud/baseline.json",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"],
+      "minimumStepsIn60Frames": { "md": 57 }
     },
     {
       "id": "emberwick",
