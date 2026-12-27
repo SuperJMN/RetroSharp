@@ -691,6 +691,30 @@ internal abstract class ArgumentCapture
         protected override ExpressionSyntax RewriteBinaryExpressionValue(BinaryExpressionSyntax node)
         {
             var place = PlaceOf(node);
+            if (node is { IsRangeMembership: true, Left: BinaryExpressionSyntax lower, Right: BinaryExpressionSyntax upper })
+            {
+                var subject = lower.Left;
+                bool ChangesSubject(ExpressionSyntax bound) =>
+                    owner.Meets(Scope, owner.WrittenOut(Scope, subject), owner.WrittenOut(Scope, bound));
+
+                // Both comparisons can reference the same syntax object. Ask each for its width
+                // directly, before choosing a single place for the subject.
+                var first = new ValuePlace(Widths.Operand(lower, subject, place.Width), null);
+                var last = new ValuePlace(Widths.Operand(upper, upper.Left, place.Width), null);
+                var at = first.Width == ComputedWidth.Word ? first : last;
+                if ((!FunctionEffects.OfNoFunction.WritesNothing(subject) || ChangesSubject(lower.Right) || ChangesSubject(upper.Right)
+                     || TypeAt(subject, first) != TypeAt(subject, last))
+                    && TypeAt(subject, at) is { } type && owner.IsScalar(type))
+                {
+                    var value = At(subject, at);
+                    var held = value is IdentifierSyntax { CompilerStorage.EvaluatedAhead: true } local ? local
+                        : Store(value, type, $"'{owner.Quote(subject)}' is tested against both range bounds",
+                            subject, "subject of 'in', evaluated once before testing the bounds");
+                    var test = new BinaryExpressionSyntax(lower.With(held, lower.Right), upper.With(ReadOf(held), upper.Right), node.Operator);
+                    return At(test.From(node), place);
+                }
+            }
+
             if (node.Operator.Symbol is "&&" or "||")
             {
                 var condition = (ExpressionSyntax)Rewrite(node.Left);
@@ -914,20 +938,43 @@ internal abstract class ArgumentCapture
 
         // Passes value, the default of a parameter the call leaves out, as a named argument written after what the call
         // passes so far, its own calls judged as a written argument's are.
-        public ExpressionSyntax Supply(ParameterSyntax parameter, ExpressionSyntax value)
+        public void Supply(ParameterSyntax parameter, ExpressionSyntax value)
         {
             var place = Widths.For(parameter.Type);
             var rewritten = At(value, place);
             frames.Peek().Add(new Entry(new NamedArgumentSyntax(parameter.Name, rewritten), place));
-            return rewritten;
         }
 
-        public IdentifierSyntax HoldParameter(ParameterSyntax parameter, int position)
+        // Substitution into a default must not repeat a supplied value or select a different element.
+        public ExpressionSyntax DefaultInput(ParameterSyntax parameter, int position, bool mutable, bool used, bool laterDefaultWrites)
         {
             var frame = frames.Peek();
             var entry = frame[position];
-            var value = Unnamed(entry.Value);
-            var reason = $"a default argument writes a parameter, so '{parameter.Name}' needs its own value";
+            var value = NamedPlace(entry.Value);
+            var reason = mutable ? $"a default argument writes a parameter, so '{parameter.Name}' needs its own value"
+                : $"the call and a default argument share '{parameter.Name}'";
+            if (entry.Storage || !owner.IsScalar(parameter.Type))
+            {
+                if (used && ParameterSubstitution.TrySplitSelectedElement(value, out var element, out _)
+                    && ParameterSubstitution.NeedsIndexCapture(element))
+                {
+                    var index = Store(element.Index, ParameterSubstitution.ElementIndexType, position, reason, element.Index, reason, grows: true);
+                    frame[position] = entry with { Value = (ExpressionSyntax)AtIndex(entry.Value, index) };
+                }
+
+                return NamedPlace(frame[position].Value);
+            }
+
+            bool Stable() => FunctionEffects.OfNoFunction.WritesNothing(value)
+                && (!laterDefaultWrites || value is ConstantSyntax)
+                && !frame.Skip(position + 1).Any(later =>
+                    owner.Meets(Scope, owner.WrittenOut(Scope, value), owner.WrittenOut(Scope, later.Value)));
+
+            if (parameter.IsCompileTime || !mutable && (!used || Stable()))
+            {
+                return value;
+            }
+
             var local = Store(value, parameter.Type, position, reason, value, reason, grows: true);
             // Later defaults can change this location before the call reads it.
             frame[position] = entry with

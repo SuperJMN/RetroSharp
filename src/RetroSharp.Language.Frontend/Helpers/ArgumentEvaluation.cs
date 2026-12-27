@@ -55,44 +55,52 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
         // A default can mutate another parameter. Give each value in this
         // invocation its own location before substituting names in defaults.
         // The call consumes the final values, including those writes.
-        var mutable = omitted.Any(item =>
-        {
-            var access = Effects.AccessOf(item.Parameter.DefaultValue.Value);
-            return callee.Parameters.Take(item.Slot).Any(p => !p.IsRef && IsScalar(p.Type) && access.MayWrite(p.Name));
-        });
-        if (!mutable && !omitted.Any(item => CallsStatementHelper(item.Parameter.DefaultValue.Value)))
+        var defaults = omitted.Select(item => Effects.AccessOf(item.Parameter.DefaultValue.Value)).ToList();
+        var mutable = omitted.Zip(defaults).Any(pair => callee.Parameters.Take(pair.First.Slot)
+            .Any(p => !p.IsRef && IsScalar(p.Type) && pair.Second.MayWrite(p.Name)));
+        if (!mutable && !omitted.Any(item => NeedsEvaluation(item.Parameter.DefaultValue.Value)))
         {
             return;
         }
 
-        // Supply omitted defaults whose expressions invoke statement-bodied value helpers (and any earlier omitted
+        // Supply defaults containing a range or a statement-bodied value helper (and any earlier omitted
         // defaults so source-order spilling in Site.Order keeps them before later defaults' effects).
         var current = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
-        foreach (var (slot, position, value) in BoundArguments(callee, arguments))
+        var used = defaults.SelectMany(access => access.Reads.Concat(access.Writes)).ToHashSet(StringComparer.Ordinal);
+        foreach (var (slot, position, _) in BoundArguments(callee, arguments))
         {
-            var parameter = callee.Parameters[slot];
-            current[parameter.Name] = mutable && Hold(parameter)
-                ? site.HoldParameter(parameter, position)
-                : value is RefArgumentSyntax refArg ? refArg.Target : value;
+            Bind(callee.Parameters[slot], position, defaults);
         }
 
-        var next = arguments.Count;
-        foreach (var (parameter, _) in omitted)
+        for (var index = 0; index < omitted.Count; index++)
         {
+            var parameter = omitted[index].Parameter;
             var value = ParameterSubstitution.Substitute(parameter.DefaultValue.Value, current, origins: null, Names);
-            var suppliedValue = site.Supply(parameter, value);
-            current[parameter.Name] = mutable && Hold(parameter) ? site.HoldParameter(parameter, next) : suppliedValue;
-            ++next;
+            site.Supply(parameter, value);
+            Bind(parameter, arguments.Count + index, defaults.Skip(index + 1));
         }
 
-        bool Hold(ParameterSyntax parameter) => !parameter.IsRef && !parameter.IsCompileTime
-            && !parameter.ArrayLength.HasValue && IsScalar(parameter.Type);
+        void Bind(ParameterSyntax parameter, int position, IEnumerable<Access> later) =>
+            current[parameter.Name] = site.DefaultInput(parameter, position, mutable, used.Contains(parameter.Name),
+                later.Any(access => access.WritesAnything));
     }
 
-    private bool CallsStatementHelper(ExpressionSyntax expression) =>
-        CallCollector.Collect(expression).Any(call =>
-            Functions.TryGetValue(call.Name, out var target)
-            && InlineValueStatementContract.IsStatementBodiedValueHelper(target, Names));
+    private bool NeedsEvaluation(ExpressionSyntax expression)
+    {
+        var scan = new DefaultEvaluation(this);
+        scan.Visit(expression);
+        return scan.Required;
+    }
+
+    private sealed class DefaultEvaluation(ArgumentEvaluation owner) : SyntaxWalker
+    {
+        public bool Required { get; private set; }
+
+        protected override void Enter(ISyntax syntax) =>
+            Required |= syntax is BinaryExpressionSyntax { IsRangeMembership: true }
+                || syntax is FunctionCall call && owner.Functions.TryGetValue(call.Name, out var target)
+                    && InlineValueStatementContract.IsStatementBodiedValueHelper(target, owner.Names);
+    }
 
     protected override ExpressionSyntax Value(Site site, FunctionCall written, FunctionCall call, FunctionSyntax? callee)
     {

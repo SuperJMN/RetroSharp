@@ -83,6 +83,9 @@ public sealed class MasterSystemLanguageFunctionTests : LanguageFunctionTests
 /// </summary>
 public sealed class MasterSystemRandomTests : RandomTests
 {
+    [Fact]
+    public void Range_subject_runs_once_on_game_gear() => CheckRangeSubject(MasterSystemUnderTest.GameGear);
+
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
 
     [Fact]
