@@ -98,8 +98,11 @@ the highest matching tile's world Y or −1. `Scene.TileKindAt` reads
 the kind at a world pixel.
 
 Sprites, map and window share four palettes and 1,535 patterns.
-An animated Tiled tile uses up to four 8×8 patterns. Its frames share
-one palette. Every placement shows the same frame. Use
+Equal static map patterns share a slot even across palette banks.
+A Tiled animation reserves its own slots, including any parts that
+start transparent. A 16×16 tile uses four 8×8 slots, the maximum per
+animation, however many frames it has. All frames share one palette.
+Every placement shows the same frame. Use
 `BackgroundAnimation.SetEnabled(false)` to pause, then pass `true`
 to resume. The compiler looks for a `.md.png` variant first, then the
 portable PNG, then NES and Game Boy variants.
