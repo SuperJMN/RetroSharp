@@ -13,11 +13,16 @@ using Xunit;
 public sealed class TileKindsSampleTests
 {
     [Fact]
-    public void The_runner_slows_in_the_mud_and_speeds_up_in_the_wind()
+    public void TileContactLoop() => TileKindsSampleObservation.CheckTileContactLoop(NesUnderTest.Instance);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_runner_slows_in_the_mud_and_speeds_up_in_the_wind(bool primed)
     {
         var directory = TestRepository.Directory("samples/tile-kinds");
         var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
-            File.ReadAllText(Path.Combine(directory, "kinds.rcs")),
+            TileKindsSampleObservation.Source(Path.Combine(directory, "kinds.rcs"), primed),
             directory,
             sdkLibraryImports: [Portable2DTestLibrary.Import]);
         var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
@@ -27,7 +32,8 @@ public sealed class TileKindsSampleTests
             () => (short)(Byte("game.runner.x") | cpu.Ram((ushort)(variables["game.runner.x"] + 1)) << 8),
             () => Byte("game.mudFrames"),
             () => Byte("game.windFrames"),
-            () => Byte("game.onMud") != 0);
+            () => Byte("game.onMud") != 0,
+            primed ? Byte : null);
 
         cpu.RunFrames(TileKindsSampleObservation.StartFrames);
         observation.Start();

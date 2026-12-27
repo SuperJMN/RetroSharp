@@ -16,14 +16,22 @@ using static RetroSharp.MasterSystem.Tests.MasterSystemSampleObservation;
 /// </summary>
 public sealed class MasterSystemTileKindsSampleTests
 {
+    [Fact]
+    public void TileContactLoop_on_game_gear() => TileKindsSampleObservation.CheckTileContactLoop(MasterSystemUnderTest.GameGear);
+
+    [Fact]
+    public void TileContactLoop() => TileKindsSampleObservation.CheckTileContactLoop(MasterSystemUnderTest.MasterSystem);
+
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void The_runner_slows_in_the_mud_and_speeds_up_in_the_wind(bool gameGear)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void The_runner_slows_in_the_mud_and_speeds_up_in_the_wind(bool gameGear, bool primed)
     {
         var path = TestRepository.Path("samples/tile-kinds/kinds.rcs");
         var compiled = MasterSystemRomCompiler.CompileSourceWithReport(
-            File.ReadAllText(path),
+            TileKindsSampleObservation.Source(path, primed),
             Path.GetDirectoryName(path),
             sdkLibraryRegistry: Portable2DTestLibrary.Registry,
             sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()),
@@ -35,7 +43,8 @@ public sealed class MasterSystemTileKindsSampleTests
             () => SignedWord(machine, variables["game.runner.x"]),
             () => Byte("game.mudFrames"),
             () => Byte("game.windFrames"),
-            () => Byte("game.onMud") != 0);
+            () => Byte("game.onMud") != 0,
+            primed ? Byte : null);
 
         for (var frame = 0; frame < TileKindsSampleObservation.StartFrames; frame++)
         {
