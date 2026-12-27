@@ -1083,7 +1083,8 @@ public sealed class SpriteTests : IDisposable
             }
             """));
         var center = Picture(70, 80, false, false);
-        Assert.Equal(center, screen.FirstPicture());
+        Assert.Equal(WhiteScreen(), screen.FirstPicture());
+        Assert.Equal(center, screen.Frame());
         // The pad sampled after publication supplies the next SAT. The
         // emulator returns the completed raster before that SAT is scanned.
         Assert.Equal(center, screen.Frame("left A"));
@@ -1236,7 +1237,8 @@ public sealed class SpriteTests : IDisposable
                 Video.WaitVBlank();
             }
             """));
-        Assert.Equal(Picture(180, 40, false, false, 16, 16), screen.FirstPicture());
+        Assert.Equal(WhiteScreen(), screen.FirstPicture());
+        Assert.Equal(Picture(180, 40, false, false, 16, 16), screen.Frame());
     }
 
     [Theory]

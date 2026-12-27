@@ -81,7 +81,8 @@ build report includes the pending sprite table.
 
 The backdrop (CRAM entry zero) defaults to white ($0EEE). A Tiled
 map uses its `backgroundcolor` or, when omitted, its most used opaque
-color weighted by tile placements. An empty map keeps white. The
+color weighted by tile placements. An empty map without `backgroundcolor`
+keeps white. The
 backdrop shows through transparent pixels, empty cells and beyond
 the map edges.
 

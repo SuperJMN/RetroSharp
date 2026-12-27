@@ -2627,7 +2627,6 @@ internal sealed class PalettePlanner
     private HashSet<int> IdentitiesOf(PaletteSlot slot) =>
         slot.Entries.Select(entry => entry.Hardware.Id).ToHashSet();
 
-    // The most used color of the kind's sets whose identity is not unshared, or the most used one when every color is.
     internal static IEnumerable<PaletteRgb?> BackgroundByUse(IEnumerable<PaletteColorSet> sets)
     {
         // A kept set's colors take entries of their own (#3478): the shared color stays the other sets'.
@@ -2640,6 +2639,7 @@ internal sealed class PalettePlanner
         return ByUse(counts).Select(pair => (PaletteRgb?)pair.Key);
     }
 
+    // Prefer a shareable identity, falling back to the most used color when all are excluded.
     private PaletteRgb? MostUsedColor(IReadOnlySet<int> unshared)
     {
         var byUse = BackgroundByUse(sets).ToArray();
