@@ -78,11 +78,9 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         runtime = extension?.Runtime;
         if (runtime != null)
         {
-            var storage = runtime.Storage;
-            int aligned = (start + 1) & ~1;
-            storage.Place(checked((ushort)aligned));
-            recorder.Record(storage.Bytes + aligned - start, start, runtime.Name, "library runtime", Index.Main!.Span);
-            start = aligned + storage.Bytes;
+            Video.Reserve(runtime.Storage);
+            recorder.Record(Video.FirstFree - start, start, runtime.Name, "library runtime", Index.Main!.Span);
+            start = Video.FirstFree;
         }
         int stackRoom = Cartridge.Stack - start - (runtime == null ? 20 : 22);
         int available = stackRoom - 4 * SharedBodyPlan.Bodies.Count;

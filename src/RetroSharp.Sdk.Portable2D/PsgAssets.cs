@@ -140,8 +140,7 @@ internal static class PsgTraceCompiler
     {
         // Music always loops, from the VGM loop point or else from its start, as on Game Boy and NES.
         var loopFrame = loops ? Math.Min(stream.LoopFrame, stream.DurationFrames - 1) : (int?)null;
-        var mask = ChannelMask(stream);
-        var frames = CanonicalFrames(stream, loopFrame, loops ? (byte)0 : mask);
+        var frames = CanonicalFrames(stream, loopFrame, out byte mask);
         if (frames.Count == 0)
         {
             throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"PSG audio asset '{name}' contains no SN76489 write.");
@@ -171,24 +170,6 @@ internal static class PsgTraceCompiler
         return new PsgAsset(symbol, name, events, loopEvent, mask, stream);
     }
 
-    // A bit per channel some latch byte of the stream names. Noise clocked by tone 2 (noise control
-    // rate 3) also needs channel 2, so an effect with that noise owns both.
-    private static byte ChannelMask(VgmFrameStream stream)
-    {
-        var latches = stream.Frames
-            .SelectMany(frame => frame.Writes)
-            .Where(write => (write.Value & 0x80) != 0)
-            .Select(write => write.Value)
-            .ToArray();
-        var mask = latches.Aggregate(0, (channels, latch) => channels | (1 << ((latch >> 5) & 3)));
-        if (latches.Any(latch => ((latch >> 4) & 7) == NoiseControlRegister && (latch & 3) == 3))
-        {
-            mask |= 1 << 2;
-        }
-
-        return (byte)mask;
-    }
-
     // An event: its PSG bytes and the frames until the next. A wait longer than 255 frames continues
     // through empty events.
     private static void AddEvent(List<byte[]> events, byte[] bytes, int frames)
@@ -203,50 +184,60 @@ internal static class PsgTraceCompiler
         events.Add([(byte)bytes.Length, .. bytes, (byte)frames]);
     }
 
-    // The PSG bytes of every frame that changes a register, in frame order. The loop frame writes
-    // every register, and the first frame that writes anything also writes every register of the
-    // channels in claimedChannels.
-    private static List<(int Index, byte[] Bytes)> CanonicalFrames(VgmFrameStream stream, int? loopFrame, byte claimedChannels)
+    // Decide channel ownership from the registers that actually play. A data byte
+    // can change the noise clock after the latch, even in the same frame.
+    private static List<(int Index, byte[] Bytes)> CanonicalFrames(VgmFrameStream stream, int? loopFrame, out byte mask)
     {
-        var chip = new int[Registers];
+        mask = 0;
+        var chip = SilentRegisters();
         var written = SilentRegisters();
         var latched = 0;
         var result = new List<(int, byte[])>();
+        (int Index, int[] Values)? firstEffect = null;
         var frames = stream.Frames.ToDictionary(frame => frame.Index);
         var lastFrame = stream.Frames.Count == 0 ? -1 : stream.Frames[^1].Index;
-        Array.Copy(written, chip, Registers);
         for (var index = 0; index <= Math.Max(lastFrame, loopFrame ?? -1); index++)
         {
             var noiseWritten = false;
-            VgmFrame? frame = null;
-            if (frames.TryGetValue(index, out frame))
+            if (frames.TryGetValue(index, out var frame))
             {
                 foreach (var write in frame.Writes)
                 {
                     latched = Apply(chip, latched, write.Value, ref noiseWritten);
+                    mask |= (byte)(1 << (latched >> 1));
+                }
+
+                if (noiseWritten && (chip[NoiseControlRegister] & 3) == 3) mask |= 1 << 2;
+                if (loopFrame == null && firstEffect == null && frame.Writes.Count != 0)
+                {
+                    // The initial event sets every channel the effect will use, even
+                    // one first touched later. Finish it once the mask is complete.
+                    firstEffect = (index, [.. chip]);
+                    chip.CopyTo(written, 0);
+                    continue;
                 }
             }
 
-            var fullState = index == loopFrame;
-            var claims = result.Count == 0 && frame is not null ? claimedChannels : 0;
             var bytes = new List<byte>();
             for (var register = 0; register < Registers; register++)
             {
-                var changed = chip[register] != written[register]
-                    || (register == NoiseControlRegister && noiseWritten);
-                if (changed || fullState || (claims & (1 << (register >> 1))) != 0)
+                if (index == loopFrame || chip[register] != written[register] || (register == NoiseControlRegister && noiseWritten))
                 {
                     bytes.AddRange(Encode(register, chip[register]));
                     written[register] = chip[register];
                 }
             }
 
-            if (bytes.Count != 0)
-            {
-                result.Add((index, bytes.ToArray()));
-            }
+            if (bytes.Count != 0) result.Add((index, bytes.ToArray()));
         }
 
+        if (firstEffect is { } first)
+        {
+            var bytes = new List<byte>();
+            for (int register = 0; register < Registers; register++)
+                if ((mask & (1 << (register >> 1))) != 0) bytes.AddRange(Encode(register, first.Values[register]));
+            result.Insert(0, (first.Index, bytes.ToArray()));
+        }
         return result;
     }
 

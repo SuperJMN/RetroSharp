@@ -338,14 +338,17 @@ public sealed class MasterSystemAudioTests
         Assert.Equal([[2, 0xE4, 0xF0, 1], [1, 0xE4, 2], [1, 0xE4, 1]], asset.Events);
     }
 
-    [Fact]
-    public void Noise_clocked_by_tone_2_makes_the_effect_own_channel_2_as_well()
+    [Theory]
+    [InlineData(new byte[] { 0xE7, 0xF0 }, 0b1100)]
+    [InlineData(new byte[] { 0xE0, 0x07, 0xF0 }, 0b1100)]
+    [InlineData(new byte[] { 0xE7, 0x00, 0xF0 }, 0b1000)]
+    public void Noise_owns_tone_2_only_when_it_uses_it_as_a_clock(byte[] writes, int channels)
     {
-        var stream = Stream([[0xE7, 0xF0], [0xFF]], loopFrame: null);
+        var stream = Stream([writes, [0xFF]], loopFrame: null);
 
         var asset = PsgTraceCompiler.Compile("tuned-noise", "tuned-noise", "trace.vgm", stream, loops: false);
 
-        Assert.Equal(0b1100, asset.ChannelMask);
+        Assert.Equal(channels, asset.ChannelMask);
     }
 
     [Fact]
