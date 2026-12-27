@@ -1,8 +1,10 @@
 namespace RetroSharp.FrameBudget.Tests;
 
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using RetroSharp.GameBoy.Testing;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.TestSupport;
 using Xunit;
 
@@ -33,6 +35,7 @@ public sealed class FrameBudgetSafetyTests
     [InlineData("nes")]
     [InlineData("sms")]
     [InlineData("gg")]
+    [InlineData("md")]
     public void A_loop_that_writes_video_memory_only_in_the_vertical_blank_reports_no_unsafe_write_and_no_reset(string target)
     {
         var safety = Measure(target, Loop.Clean);
@@ -46,6 +49,7 @@ public sealed class FrameBudgetSafetyTests
     [InlineData("nes", "PPU $2007 on scanline")]
     [InlineData("sms", "VRAM $3800 on line")]
     [InlineData("gg", "VRAM $3800 on line")]
+    [InlineData("md", "VRAM $0000 on line")]
     public void A_video_write_while_the_picture_is_drawn_is_counted_and_described(string target, string example)
     {
         var safety = Measure(target, Loop.UnsafeWrite);
@@ -68,17 +72,18 @@ public sealed class FrameBudgetSafetyTests
     }
 
     [Theory]
-    [InlineData("sms")]
-    [InlineData("gg")]
-    public void A_color_or_scroll_change_while_the_picture_is_drawn_is_counted_and_described(string target)
+    [InlineData("sms", "CRAM $00", "VDP register 8")]
+    [InlineData("gg", "CRAM $00", "VDP register 8")]
+    [InlineData("md", "CRAM $0000", "VSRAM $0000")]
+    public void A_color_or_scroll_change_while_the_picture_is_drawn_is_counted_and_described(string target, string color, string scroll)
     {
         var safety = Measure(target, Loop.UnsafeRegisterWrite);
 
         Assert.True(
             safety.UnsafeVideoWrites >= 2 * Script.MeasuredSteps,
             $"{target}: {safety.UnsafeVideoWrites} unsafe video writes, a color and a scroll write per frame expected.");
-        Assert.Contains(safety.Examples, text => text.StartsWith("CRAM $00 on line", StringComparison.Ordinal));
-        Assert.Contains(safety.Examples, text => text.StartsWith("VDP register 8 on line", StringComparison.Ordinal));
+        Assert.Contains(safety.Examples, text => text.StartsWith(color + " on line", StringComparison.Ordinal));
+        Assert.Contains(safety.Examples, text => text.StartsWith(scroll + " on line", StringComparison.Ordinal));
         Assert.Equal(0, safety.Resets);
     }
 
@@ -112,6 +117,7 @@ public sealed class FrameBudgetSafetyTests
     [InlineData("nes")]
     [InlineData("sms")]
     [InlineData("gg")]
+    [InlineData("md")]
     public void A_jump_to_the_reset_vector_after_power_on_is_counted_as_a_reset(string target)
     {
         // 75 steps with a reset every 32 frames: two resets, give or take the frames a reset takes.
@@ -125,10 +131,15 @@ public sealed class FrameBudgetSafetyTests
 
     private static FrameBudgetReport Report(string target, Loop loop)
     {
+        string? buildReport = target == "gb" ? FrameBudgetBuilds.WithMarks([
+            new(GameBoyTestCpu.FrameVBlankPollMark, null, GameBoySafetyLoopRom.FrameWaitPoll),
+            new(GameBoyTestCpu.FrameWaitEndMark, null, GameBoySafetyLoopRom.FrameWaitEnd),
+        ]) : null;
         var rom = target switch
         {
             "gb" => GameBoySafetyLoopRom.Build(unsafeWrite: loop == Loop.UnsafeWrite, reset: loop == Loop.Reset),
             "nes" => NesRom(loop),
+            "md" => MegaDriveRom(loop, out buildReport),
             _ => MasterSystemSafetyLoopRom.Build(
                 loop switch
                 {
@@ -140,10 +151,6 @@ public sealed class FrameBudgetSafetyTests
                 reset: loop == Loop.Reset,
                 MasterSystemFrameTarget.FramePending),
         };
-        var buildReport = target == "gb" ? GameBoyBuildReports.WithMarks([
-            new(GameBoyTestCpu.FrameVBlankPollMark, null, GameBoySafetyLoopRom.FrameWaitPoll),
-            new(GameBoyTestCpu.FrameWaitEndMark, null, GameBoySafetyLoopRom.FrameWaitEnd),
-        ]) : null;
         try
         {
             var report = FrameBudgetMeasurement.Measure(FrameTarget.Create(target, runtimeAbiPath: null), rom, buildReport, Script, 0, checkInput: false);
@@ -157,6 +164,47 @@ public sealed class FrameBudgetSafetyTests
                 File.Delete(buildReport);
             }
         }
+    }
+
+    // Place both marks above 64 KiB so a truncated PC cannot find the wait.
+    private static byte[] MegaDriveRom(Loop loop, out string report)
+    {
+        const int reset = 0x10200;
+        var rom = new byte[0x20000];
+        BinaryPrimitives.WriteInt32BigEndian(rom, 0x00FFFFFC);
+        BinaryPrimitives.WriteInt32BigEndian(rom.AsSpan(4), reset);
+        "SEGA MEGA DRIVE "u8.CopyTo(rom.AsSpan(0x100));
+        int pc = reset;
+        void Emit(params int[] words)
+        {
+            foreach (var word in words)
+            {
+                BinaryPrimitives.WriteUInt16BigEndian(rom.AsSpan(pc), (ushort)word);
+                pc += 2;
+            }
+        }
+
+        Emit(0x41F9, 0xC0, 0, 0x43E8, 4); // A0 data, A1 control
+        Emit(0x22BC, 0xC002, 0, 0x30BC, 0x0EEE); // white ink for tile zero
+        Emit(0x32BC, 0x8144, 0x741F); // display on, 32 iterations
+        int entry = pc;
+        Emit(0x3011, 0x0800, 3, 0x66F8, 0x3011, 0x0800, 3, 0x67F8); // wait for a rising edge
+        report = FrameBudgetBuilds.WithMarks([
+            new(BuildReportMark.FrameWaitEntry, null, entry),
+            new(BuildReportMark.FrameWaitEnd, null, pc),
+        ], rom.Length);
+        if (loop is Loop.UnsafeWrite or Loop.UnsafeRegisterWrite)
+            Emit(0x323C, 2600, 0x51C9, -2); // DBRA past the end of VBlank
+        if (loop == Loop.UnsafeRegisterWrite)
+        {
+            Emit(0x22BC, 0xC000, 0, 0x3082); // backdrop
+            Emit(0x22BC, 0x4000, 0x10, 0x3082); // scroll
+        }
+        else Emit(0x22BC, 0x4000, 0, 0x3082); // tile zero
+        Emit(0x51CA, entry - pc - 2); // DBRA D2,entry
+        int again = loop == Loop.Reset ? reset : entry;
+        Emit(0x4EF9, again >> 16, again);
+        return rom;
     }
 
     // NROM, 16 KiB of PRG at $C000 (mirrored at $8000), CHR RAM. The loop polls PPUSTATUS for the

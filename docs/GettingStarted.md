@@ -93,6 +93,15 @@ A single `.rcs` file builds without a manifest or a template:
 `retrosharp --target gb --out game.gb game.rcs`. The `examples` topic of
 `retrosharp guide` has complete programs to start from.
 
+## Mega Drive
+
+Use `retrosharp --target md --out game.gen game.rcs` for a standalone source
+file, or add `md` to a project's targets. The 256×224 display supports
+animated sprites, vertically scrolling backgrounds with `Scene.Strip` and a
+fixed text HUD. Pad 1 provides directions, A, B and Start. Tiled scenes
+(including the template above), horizontal scrolling, sprite effects,
+sound and saves are unavailable.
+
 ## Project anatomy
 
 A generated `minimal` project has this shape:

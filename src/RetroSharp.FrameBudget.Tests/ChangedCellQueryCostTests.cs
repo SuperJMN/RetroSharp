@@ -65,7 +65,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
     public static TheoryData<string, string> Cases()
     {
         var cases = new TheoryData<string, string>();
-        foreach (var target in FrameBudgetBuilds.Targets)
+        foreach (var target in FrameBudgetBuilds.TilemapTargets)
         {
             foreach (var query in new[] { "aabb", "touch" })
             {
@@ -178,7 +178,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
     public static TheoryData<string, string> PassedCases()
     {
         var cases = new TheoryData<string, string>();
-        foreach (var target in FrameBudgetBuilds.Targets.Where(MaxPassed.ContainsKey))
+        foreach (var target in FrameBudgetBuilds.TilemapTargets.Where(MaxPassed.ContainsKey))
         {
             foreach (var query in new[] { "aabb", "touch" })
             {

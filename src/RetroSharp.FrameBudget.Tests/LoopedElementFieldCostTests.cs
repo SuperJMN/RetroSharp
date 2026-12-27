@@ -29,7 +29,7 @@ public sealed class LoopedElementFieldCostTests(ITestOutputHelper output)
         """{ "warmupSteps": 10, "measuredSteps": 60, "hold": [] }""",
         "idle script");
 
-    public static TheoryData<string> Targets => new(FrameBudgetBuilds.Targets);
+    public static TheoryData<string> Targets => new(MaxExtraPerShot.Keys);
 
     [Theory]
     [MemberData(nameof(Targets))]

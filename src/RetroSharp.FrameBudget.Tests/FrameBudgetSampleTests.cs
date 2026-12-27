@@ -16,7 +16,7 @@ public sealed class FrameBudgetSampleTests
     private const string Sample = "samples/tile-pieces/tile-pieces.retrosharp.json";
     private const string Script = "samples/tile-pieces/budget-script.json";
 
-    public static TheoryData<string> Targets => new(FrameBudgetBuilds.Targets);
+    public static TheoryData<string> Targets => new(FrameBudgetBuilds.TilemapTargets);
 
     [Theory]
     [MemberData(nameof(Targets))]

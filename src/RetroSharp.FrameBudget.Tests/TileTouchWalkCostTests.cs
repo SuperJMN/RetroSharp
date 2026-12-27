@@ -37,7 +37,7 @@ public sealed class TileTouchWalkCostTests(ITestOutputHelper output)
         """{ "warmupSteps": 20, "measuredSteps": 30, "hold": [] }""",
         "idle script");
 
-    public static TheoryData<string> Targets => new(FrameBudgetBuilds.Targets);
+    public static TheoryData<string> Targets => new(FrameBudgetBuilds.TilemapTargets);
 
     [Theory]
     [MemberData(nameof(Targets))]

@@ -114,8 +114,46 @@ window uses a fresh blank after the last pattern upload.
 
 ![The frozen ship with its two score rows](mega-drive-hud.png)
 
-The [frozen ship](../benchmarks/ship/) runs with just its target and output
-changed in the manifest. See the [art license](../benchmarks/ship/LICENSE).
+## Play and measure ship
+
+Build the [frozen ship](../benchmarks/ship/) from the repository root.
+See the [art license](../benchmarks/ship/LICENSE).
+
+```sh
+retrosharp --target md --out ship.gen --symbols-out ship.sym \
+  --build-report-out ship.json benchmarks/ship/ship.retrosharp.json
+```
+
+Open `ship.gen` in a Mega Drive emulator. Move with Left and Right and
+hold A to fire. After an explosion, press A to launch the next ship.
+Press A after GAME OVER to start a new game.
+
+Use the symbols to inspect the running game by name. The score counts
+hundreds and uses the language's little-endian word layout.
+
+```sh
+retrodebug open ship.gen --symbols ship.sym
+retrodebug run 25
+retrodebug press right+a --frames 10
+retrodebug read game.playerX game.lives
+retrodebug read game.scoreHundreds --length 2 --endian little
+retrodebug screenshot ship.png
+retrodebug close
+```
+
+Run `python3 tools/perf/frame_budget.py --benchmarks ship --target md`
+to measure the same input as on the other machines. The tool measures
+68000 cycles between frame waits, including bus stalls, and uses the NTSC
+video clock to count frames. The build report marks the main wait so
+extra blanks spent loading patterns do not count as game steps.
+The benchmark requires at least 57 steps in every 60 frames, no return
+to the reset vector and no unsafe writes. With the display on, a write
+to VRAM, CRAM or VSRAM or a change to a picture register on lines 0–223
+counts as unsafe, even at startup.
+
+The target supports strip backgrounds only. Tiled scenes, independent
+tile edits, horizontal scrolling, sprite effects, sound and saves
+are unavailable.
 
 ## Language data
 

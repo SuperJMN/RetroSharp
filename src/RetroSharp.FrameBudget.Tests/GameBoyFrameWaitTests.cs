@@ -278,7 +278,7 @@ public sealed class GameBoyFrameWaitTests
 
     private static FrameBudgetReport Measure(GameBoyStepLoopRom.Loop rom, FrameTarget? target = null, bool profile = false)
     {
-        var buildReport = GameBoyBuildReports.WithMarks(rom.Marks);
+        var buildReport = FrameBudgetBuilds.WithMarks(rom.Marks);
         try
         {
             return FrameBudgetMeasurement.Measure(target ?? FrameTarget.Create("gb", runtimeAbiPath: null), rom.Rom, buildReport, Script, profile ? Script.MeasuredSteps : 0, checkInput: false);
@@ -287,21 +287,6 @@ public sealed class GameBoyFrameWaitTests
         {
             File.Delete(buildReport);
         }
-    }
-}
-
-/// <summary>
-/// A build report of a hand-assembled Game Boy ROM: one owner over its code, fixed in both windows as in a cartridge
-/// without banks, and its marks.
-/// </summary>
-internal static class GameBoyBuildReports
-{
-    internal static string WithMarks(IEnumerable<BuildReportMark> points)
-    {
-        var marks = string.Join(", ", points.Select(mark => $$"""{ "kind": "{{mark.Kind}}", "address": {{mark.Address}} }"""));
-        var path = Path.GetTempFileName();
-        File.WriteAllText(path, $$"""{ "version": 3, "codeOwners": [ { "owner": "Loop", "address": 0, "length": 32768 } ], "marks": [ {{marks}} ] }""");
-        return path;
     }
 }
 

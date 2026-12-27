@@ -23,6 +23,7 @@ internal sealed class StepRecorder
     // The cycles of each code owner in the step open now, when it is profiled.
     private readonly Dictionary<string, long> owners = new(StringComparer.Ordinal);
     private long? stepStart;
+    private long stepFrameClock;
     private bool stepStartWaited = true;
     private long stepStartVBlanks;
     private int step = -1;
@@ -99,8 +100,10 @@ internal sealed class StepRecorder
     /// ended on <paramref name="endCycle"/>: the step before it ends, the next one starts.
     /// <paramref name="waited"/> is false when the wait found its frame already begun and ended on
     /// entry, as a late step's does.
+    /// When instruction time can drift from video time, <paramref name="frameClock"/> dates the
+    /// start of the new step for cadence. Work and owner profiles stay in instruction cycles.
     /// </summary>
-    internal void FrameWait(long entryCycle, int entryScanline, long endCycle, bool waited)
+    internal void FrameWait(long entryCycle, int entryScanline, long endCycle, bool waited, long? frameClock = null)
     {
         var begun = vblanks();
         if (stepStart is { } previous && stepStartWaited && begun == stepStartVBlanks)
@@ -125,13 +128,14 @@ internal sealed class StepRecorder
         }
         else if (stepStart is { } start && !Done)
         {
-            measured.Add(new StepWork(entryCycle - start, entryScanline, start, picture(), displayOffInStep, Profiling ? LabelCycles.Of(owners) : null));
+            measured.Add(new StepWork(entryCycle - start, entryScanline, stepFrameClock, picture(), displayOffInStep, Profiling ? LabelCycles.Of(owners) : null));
         }
 
         owners.Clear();
 
         step++;
         stepStart = endCycle;
+        stepFrameClock = frameClock ?? endCycle;
         stepStartWaited = waited;
         stepStartVBlanks = begun;
         displayOffInStep = !displayOn;

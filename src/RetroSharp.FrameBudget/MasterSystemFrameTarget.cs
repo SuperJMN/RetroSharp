@@ -40,7 +40,7 @@ internal sealed class MasterSystemFrameTarget(bool gameGear) : FrameTarget
     /// <summary>Optional observer invoked on every VDP write alongside the display-on state before that write (tests only).</summary>
     internal Action<BusAccess, bool>? VideoWriteObserver { get; init; }
 
-    internal override ushort? WindowStart(ushort address) => address switch
+    internal override int? WindowStart(int address) => address switch
     {
         < 0x8000 => 0x0000,
         < 0xC000 => 0x8000,

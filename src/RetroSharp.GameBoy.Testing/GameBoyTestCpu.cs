@@ -139,7 +139,7 @@ public sealed class GameBoyTestCpu
         {
             field = value;
             HashSet<(ushort, int?)> Points(string kind) =>
-                value?.Where(mark => mark.Kind == kind).Select(mark => (mark.Address, mark.Bank)).ToHashSet() ?? [];
+                value?.Where(mark => mark.Kind == kind).Select(mark => (checked((ushort)mark.Address), mark.Bank)).ToHashSet() ?? [];
             frameEntries = Points(FrameWaitEntryMark);
             frameEnds = Points(FrameWaitEndMark);
             framePolls = Points(FrameWaitPollMark);

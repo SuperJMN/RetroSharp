@@ -5,7 +5,7 @@
 [Portable2D SDK reference](Portable2DSdk.md)
 
 RetroSharp is a C#-inspired language, compiler, and zero-cost 2D framework for
-small cartridge-style games on Game Boy, NES, Master System and Game Gear.
+small cartridge-style games on Game Boy, NES, Master System, Game Gear and Mega Drive.
 
 The project has three parts that should stay distinct:
 
@@ -14,16 +14,15 @@ The project has three parts that should stay distinct:
 - The portable 2D SDK: game-facing APIs for frames, input, tile scenes, cameras,
   sprites, palettes, music, animation, and actor-style platformer structure.
 - Target intrinsics and lowerers: the machine-specific work needed to turn SDK
-  intent into Game Boy, NES, Master System or Game Gear behavior.
+  intent into Game Boy, NES, Master System, Game Gear or Mega Drive behavior.
 
-The goal is not to hide 8-bit constraints. RetroSharp should make them explicit,
-checked, and pleasant to work with.
+RetroSharp checks hardware constraints and makes them visible to the developer.
 
 ## Language
 
 The language is deliberately small and close to the hardware. It borrows a
 C#-like shape where that improves readability, but every accepted feature has to
-lower to predictable 8-bit code.
+lower to predictable machine code.
 
 Current language work focuses on:
 
@@ -80,7 +79,7 @@ contract, and GB/NES cadence closeout plan live in
 
 ## Targets
 
-RetroSharp has three active cartridge targets:
+RetroSharp builds cartridges for five machines.
 
 - Game Boy: a direct ROM compiler that emits ROM-only or MBC1 cartridges,
   supports the runner sample, Tiled `Scene.Load(...)`, scrolling, sprites,
@@ -91,6 +90,8 @@ RetroSharp has three active cartridge targets:
 - Master System: a direct ROM compiler that shares its code generation with the
   Game Boy, emits 32 KiB or Sega mapper cartridges, and also builds the Game
   Gear.
+- [Mega Drive](MegaDriveTarget.md) emits flat 68000 cartridges with sprites,
+  input, vertically scrolling strips and a fixed window for the HUD.
 
 The retired Z80 compiler path and its external fork recovery points remain
 documented in [LegacyZ80Compiler.md](history/LegacyZ80Compiler.md), but they are not part

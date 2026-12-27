@@ -6,7 +6,7 @@ loads. It changes only by migration; see [../README.md](../README.md).
 
 It is the copy whose HUD is printed while the camera moves: the corridor scrolls
 down a pixel a frame, and the score, the high score and GAME OVER are printed
-with `Hud.Print` as they change. The HUD is the window on the Game Boy, an MMC3
+with `Hud.Print` as they change. The HUD uses the window on Game Boy and Mega Drive, an MMC3
 scanline split on the NES and sprites on the Master System and the Game Gear, so
 the copy measures each of them under a scrolling camera.
 
@@ -18,6 +18,13 @@ measured. A ship may be lost in them (on the Game Boy one is), and A deploys the
 next one, but never the last, so GAME OVER and the new game's prints are not
 measured; they go through the same per-frame text feed as the score's, at most 8
 cells a frame on the NES.
+
+On Mega Drive, run `python3 tools/perf/frame_budget.py --benchmarks ship --target md`
+from the repository root. The baseline is 16,628.9 cycles on average and
+25,130 at the peak. The minimum is 57 steps in every 60 frames.
+A separate test, `MegaDriveShipTests`, checks the ship, laser, score,
+GAME OVER and the next game against both memory and the rendered picture.
+See [how to play the cartridge](../../docs/MegaDriveTarget.md#play-and-measure-ship).
 
 On the NES the baseline's heaviest step was raised from 10,875 to 11,775 CPU
 cycles (#3477): the HUD ends on row 28 and keeps row 29, which a television may
