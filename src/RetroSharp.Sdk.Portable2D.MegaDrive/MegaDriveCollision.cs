@@ -24,13 +24,12 @@ public sealed partial class Portable2DMegaDriveLowering
         }
 
         readsFlags = true;
-        var miss = rom.NewLabel("miss");
         var found = rom.NewLabel("hit");
         var world = plan.ActiveWorld;
         // A0/A1 first/last column, A2/A3 current/last row. Compute signed
         // inclusive ends before rounding down. Skip tiles outside the map.
-        Bounds(0, plan.Coordinates.IsCameraRelative, plan.Probes.Width, world.Width);
-        Bounds(1, false, plan.Probes.Height, world.Height);
+        Bounds(0, plan.Coordinates.IsCameraRelative, plan.Probes.Width);
+        Bounds(1, false, plan.Probes.Height);
         rom.Reference(0x49F9, "$flags"); // A4
         var row = rom.Here();
         rom.Word(0x320A); // MOVE.W A2,D1
@@ -53,7 +52,6 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Word(0x524A); // ADDQ.W #1,A2
         rom.Word(0xB6CA); // CMPA.W A2,A3
         rom.Branch(0x6C00, row);
-        rom.Label(miss);
         Miss();
         var done = rom.Branch(0x6000);
         rom.Label(found);
@@ -73,16 +71,20 @@ public sealed partial class Portable2DMegaDriveLowering
 
         void Miss() => rom.Word(0x7000 | (byte)query.NoHit);
 
-        void Bounds(int axis, bool relative, int pixels, int cells)
+        void Bounds(int axis, bool relative, int pixels)
         {
+            // An i16 origin plus the camera or the box extent can cross
+            // either signed limit. Only narrow after dividing into tiles.
             operands.Word(axis, 0);
-            if (relative) rom.Instruction(0xD078, scroll.X);
-            rom.Instruction(0x0C40, SdkAabbWorldTiles.EndPixel(cells));
-            rom.Branch(0x6C00, miss);
-            rom.Word(0x3200);
-            rom.Instruction(0x0641, pixels - 1);
-            rom.Branch(0x6B00, miss); // BMI
-            rom.Word(0xE640); rom.Word(0xE641); // ASR.W #3,D0 / D1
+            rom.Word(0x48C0); // EXT.L D0
+            if (relative)
+            {
+                rom.Instruction(0x3278, scroll.X); // MOVEA.W (camera).W,A1
+                rom.Word(0xD089); // ADD.L A1,D0
+            }
+            rom.Word(0x2200);
+            rom.Instruction(0x0681, 0); rom.Word(pixels - 1);
+            rom.Word(0xE680); rom.Word(0xE681); // ASR.L #3,D0 / D1
             rom.Word(0x3040 | axis << 10);
             rom.Word(0x3241 | axis << 10);
         }

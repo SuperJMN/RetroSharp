@@ -14,7 +14,7 @@ internal sealed class MegaDriveRoom
     private readonly Dictionary<uint, IReadOnlyList<int[]>> cells;
     private readonly PaletteRgb? backdrop;
     private readonly Dictionary<uint, uint> group;
-    private readonly (uint Root, uint[] Frames)[] animations;
+    private readonly IReadOnlyList<TiledAnimationDefinitionPlan> animations;
     public bool Resident { get; }
     public SdkCameraStreamPlan Stream { get; }
     public SdkCameraStepPlan Step { get; }
@@ -43,13 +43,13 @@ internal sealed class MegaDriveRoom
             throw Diagnostics.Error(scene.Span, DiagnosticCodes.SdkOperationTarget,
                 $"Mega Drive streams from row zero. Set retrosharpStreamY to 0 in '{name}'.");
         var animation = map.Animations(name);
-        animations = animation.Gids(map);
+        animations = animation.Definitions;
         int parts = g.TileScaleX * g.TileScaleY;
-        if (animations.Length != 0 && parts > Vdp.AnimatedPatterns)
+        if (animations.Count != 0 && parts > Vdp.AnimatedPatterns)
             throw Overflow($"An animated tile needs {parts} patterns. Use at most {Vdp.AnimatedPatterns} cells per animated tile.");
         Timing = SdkTileAnimationPlan.Create(target.Name,
             animation.Definitions.Select(tile => tile.Frames.Select(frame => frame.DurationTicks)),
-            Enumerable.Repeat(parts, animations.Length), Vdp.AnimatedPatterns);
+            Enumerable.Repeat(parts, animations.Count), Vdp.AnimatedPatterns);
         if (Timing.Warning(scene.Handle.Name) is { } warning)
             Warning = Diagnostics.ResourceWarning(scene.Handle.Name, DiagnosticCodes.TileAnimationTooShort, warning);
         World = new(scene.Handle.Name, g.Width, g.Height, SdkCollisionWorld.FlagsOf(map.WorldFlags));
@@ -72,7 +72,7 @@ internal sealed class MegaDriveRoom
 
         var gids = map.DrawnGids(animation, TilemapPlacedTiles.None, name, null);
         cells = map.Cells(target.Name, name, gids);
-        group = TiledBackgroundAnimationPlan.PaletteGroups(gids, animations);
+        group = animation.PaletteGroups(gids);
         sets.AddRange(TiledTilesetCells.ColorSets(group, cells, map.PlacementWeights(animation), Id));
         if (map.BackgroundColor is { } color) backdrop = new(color.R, color.G, color.B);
     }
@@ -92,15 +92,17 @@ internal sealed class MegaDriveRoom
         if (backdrop is { } color) WriteColor(colors, 0, TargetColorPalette.Rgb333.Identity(color));
         var numbers = new Dictionary<uint, ushort[]>();
         FirstPattern = tiles.Count / 32 + 1;
-        foreach (var (root, frames) in animations)
+        var patterns = new GeneratedBackgroundTiles(FirstPattern, Vdp.PatternCount);
+        foreach (var tile in animations)
         {
             // Reserve stable slots even for transparent parts of the first frame.
-            numbers[root] = Allocate(frames[0], true);
-            Frames.Add(frames.SelectMany(frame => cells[frame].SelectMany(cell => Encode(frame, cell))).ToArray());
+            numbers[tile.RootGid] = Allocate(tile.Frames[0].Gid, true);
+            Frames.Add(tile.Frames.SelectMany(frame => cells[frame.Gid].SelectMany(cell => Encode(frame.Gid, cell))).ToArray());
         }
         foreach (var gid in map.ShownGids())
             if (!numbers.ContainsKey(gid)) numbers[gid] = Allocate(gid, false);
 
+        tiles.AddRange(patterns.Data);
         if (tiles.Count == 0) tiles.AddRange(new byte[32]);
         var image = map.Compose(numbers);
         var bytes = new byte[image.Length * 2];
@@ -113,12 +115,10 @@ internal sealed class MegaDriveRoom
             int bank = palette.AssignmentFor(Id(group[gid])).Palettes.SingleOrDefault();
             return cells[gid].Select(cell =>
             {
-                if (!animated && cell.All(pixel => pixel == CanonicalTileGenerator.Transparent)) return (ushort)0;
-                int tile = tiles.Count / 32 + 1;
-                if (tile >= Vdp.PatternCount)
+                var pattern = Encode(gid, cell);
+                if ((animated ? patterns.Reserve(pattern) : patterns.TileFor(pattern)) is not { } tile)
                     throw Overflow($"Tile gid {gid} exceeds the {Vdp.PatternCount - 1} patterns shared with sprites and the HUD. Use fewer tiles or sprite frames.");
-                tiles.AddRange(Encode(gid, cell));
-                return (ushort)(tile | bank << 13);
+                return tile == 0 ? (ushort)0 : (ushort)(tile | bank << 13);
             }).ToArray();
         }
 

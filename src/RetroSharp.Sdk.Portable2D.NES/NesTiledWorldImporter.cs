@@ -492,7 +492,6 @@ internal static class NesTiledWorldImporter
                     $"Tiled map '{displayName}' animation {definition.Id} requires {tableLength} NES frame-table entries, exceeding the v1 indexed-table limit of 256.");
             }
 
-            var tileset = logical.Tilesets[definition.TilesetIndex];
             var visualIds = worldPackPlan.VisualMetatiles
                 .Select((metatile, visualId) => (visualId, animationId: source.AnimationIdFor(metatile)))
                 .Where(item => item.animationId == definition.Id)
@@ -500,9 +499,8 @@ internal static class NesTiledWorldImporter
                 .ToArray();
             var resolvedFrames = definition.Frames.Select(frame =>
             {
-                var gid = checked((uint)(tileset.FirstGid + frame.LocalTileId));
                 var resolved = resolver.TilesFromTiledGid(
-                    gid,
+                    frame.Gid,
                     geometry.TileScaleX,
                     geometry.TileScaleY,
                     $"{displayName} animation {definition.Id} frame tile {frame.LocalTileId}");
@@ -955,12 +953,11 @@ internal static class NesTiledWorldImporter
                 : null;
             // Every frame of one NES background animation renders under the same static attribute slot,
             // so group animated frames into one PaletteColorSet (connected components if animations share a frame).
-            var animated = animations.Gids(logical);
-            var groupRoot = TiledBackgroundAnimationPlan.PaletteGroups(profiles.Keys, animated);
+            var groupRoot = animations.PaletteGroups(profiles.Keys);
             var animationsBySetId = new Dictionary<string, List<int>>(StringComparer.Ordinal);
             foreach (var definition in animations.Definitions)
             {
-                var groupIds = animated[definition.Id].Frames
+                var groupIds = definition.Frames.Select(frame => frame.Gid)
                     .Where(groupRoot.ContainsKey)
                     .Select(gid => SetId(groupRoot[gid]))
                     .Distinct(StringComparer.Ordinal);

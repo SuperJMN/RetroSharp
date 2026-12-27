@@ -68,7 +68,7 @@ public static class TiledPaletteContacts
             }
 
             var frames = tileset.AnimationForTile(checked((int)gid - tileset.FirstGid))?.Frames
-                .Select(frame => checked((uint)(tileset.FirstGid + frame.LocalTileId))) ?? [];
+                .Select(frame => tileset.Gid(frame.LocalTileId)) ?? [];
             return [.. frames.Prepend(gid).Distinct().Select(frame => (frame, subcell))];
         }
 

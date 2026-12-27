@@ -64,6 +64,36 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal([0, 255, 0], Pixel(image, 24, 0));
     }
 
+    [Fact]
+    public void Boxes_crossing_the_signed_pixel_limit_still_touch_the_last_tile()
+    {
+        var gids = new int[4096];
+        gids[^1] = 1;
+        Room(4096, 1, 1, gids, """<property name="retrosharpCollision" value="Solid"/>""");
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (255, 0, 0));
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (0, 255, 0));
+        var screen = new Screen(Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                Video.Init();
+                Camera.SetPosition(32518, 0);
+                Camera.Apply();
+                if (Camera.AabbOverlaps(240, 0, 16, 8, CollisionFlag.Solid)
+                    && Scene.AabbTiles(32758, 0, 16, 8, CollisionFlag.Solid)
+                    && !Camera.AabbOverlaps(250, 0, 6, 8, CollisionFlag.Solid))
+                {
+                    Sprite.Draw(Dot, 0, 0, 0);
+                }
+                Video.WaitVBlank();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(image, 249, 0));
+        Assert.Equal([0, 255, 0], Pixel(image, 0, 0));
+    }
+
     [Theory]
     [InlineData("SetPosition(0, -24)", -24, 0, 24)]
     [InlineData("SetY(40)", 40, 223, 199)]
@@ -290,7 +320,7 @@ public sealed class SpriteTests : IDisposable
     {
         Font();
         var gids = new int[320 * 128];
-        gids[^1] = 1;
+        gids[^1] = gids[^321] = 1;
         Room(320, 128, 1, gids, """<property name="retrosharpCollision" value="Solid"/>""");
         TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (255, 0, 0));
         TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (0, 255, 0));
@@ -309,7 +339,7 @@ public sealed class SpriteTests : IDisposable
                     for (u8 i in 0..64) { Sprite.Draw(Dot, 24, i * 3, 0); }
                 }
                 Color(0, 0);
-                for (u8 i in 0..64) { Cell(i, 0, 0); }
+                for (u8 i in 0..64) { Cell(i, 30, 0); }
                 Hud.Print(Ui, 0, 0, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
                 Hud.Print(Ui, 0, 1, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
                 Video.WaitVBlank();
@@ -318,7 +348,11 @@ public sealed class SpriteTests : IDisposable
         var image = screen.FirstPicture();
         Assert.Equal([255, 0, 0], Pixel(image, 255, 207));
         Assert.Equal([0, 255, 0], Pixel(image, 24, 0));
-        screen.Frame();
+        // The last two world rows occupy ring rows 30 and 31. The raw
+        // batch erases the tile at column 63 of row 30 and leaves 31 intact.
+        var settled = screen.Frame();
+        Assert.Equal([0, 0, 0], Pixel(settled, 255, 199));
+        Assert.Equal([255, 0, 0], Pixel(settled, 255, 207));
         Assert.Equal(64, screen.WindowWrites);
         Assert.Equal(64, screen.PlaneWrites);
     }
