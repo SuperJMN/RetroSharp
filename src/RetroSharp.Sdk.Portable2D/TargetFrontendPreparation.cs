@@ -53,16 +53,6 @@ public sealed record Portable2DPlans(SdkStaticSetupPlan Setup, Portable2DPrepare
 
 internal sealed class PreparedTargetProgram : IFrontendProgram
 {
-    private readonly SdkSpriteOperations.ClipTables clipTables = new();
-
-    public ByteOperation? ResolveByteOperation(FunctionSyntax function, FunctionCall call, int? constant)
-    {
-        var descriptor = TargetIntrinsicResolver.Resolve(function, TargetIntrinsics);
-        return descriptor.BuiltInOperation == TargetIntrinsicOperation.ReadBankByte
-            ? new ByteOperation.Lookup(BankReadWork.ResolveCall(function, call, TargetIntrinsics, ResourceDeclarations, GeneratedRomTables, ImportedRomTables).Table)
-            : clipTables.Resolve(this, descriptor, function, call, constant);
-    }
-
     public (SharedBodyPlan Plan, IReadOnlyList<SharedBodyChoice> Report) PlanSharedBodies(
         SdkProgramIndex index, SharedBodyCosts prices, SharedBodyRoom room, IEnumerable<string> romTables, int minimumSaving = 0) =>
         SdkSharedBodies.Plan(index, Capabilities, TargetIntrinsics, ResourceDeclarations, prices, room, romTables, minimumSaving);

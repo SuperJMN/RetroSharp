@@ -55,45 +55,21 @@ internal sealed class M68kSelector : FunctionSelector
     protected override void Emit(CopyLoop copy, string fallback) => throw new System.Diagnostics.UnreachableException();
     protected override void Emit(Instruction.Primitive primitive)
     {
-        void Argument(int slot, int reg, bool word)
-        {
-            var input = primitive.Arguments.Single(arg => arg.Slot == slot);
-            if (input.Storage is { } location) Read(input.Value.Word, storage.Address(location), reg);
-            else Load(input.Value, reg);
-            // Stable arguments can retain byte storage. Word consumers
-            // need the original sign, even for a single-use argument.
-            if (word) Widen(input.Value);
-        }
+        compiler.EmitPrimitive(primitive.Site, new M68kOperands(this, primitive, rom));
+        if (primitive.Value != null) Save(primitive.Value);
+    }
 
-        if (compiler.TryHardware(primitive, (slot, reg) => Argument(slot, reg, word: reg == 0)))
-        {
-            if (primitive.Value != null) Save(primitive.Value);
-            return;
-        }
+    internal void Argument(Instruction.Operand input, int reg, bool word)
+    {
+        if (input.Storage is { } location) Read(input.Value.Word, storage.Address(location), reg);
+        else Load(input.Value, reg);
+        if (word) Widen(input.Value, reg);
+    }
 
-        var operation = compiler.Resolve(primitive);
-        if (operation is ByteOperation.Constant constant)
-        {
-            rom.Word(0x7000 | (byte)constant.Value); // MOVEQ
-            Save(primitive.Value!);
-            return;
-        }
-        var index = primitive.Arguments.Single();
-        Argument(index.Slot, 0, operation is ByteOperation.Lookup { Table.IsBanked: true });
-        if (operation is ByteOperation.Increment increment)
-        {
-            rom.Instruction(0x0C00, increment.Limit); // CMP.B
-            var incrementTick = rom.Branch(0x6500); // BCS.S
-            rom.Word(0x7000 | increment.AtLimit);
-            var done = rom.Branch(0x6000);
-            rom.Label(incrementTick);
-            rom.Word(0x5200); // ADDQ.B #1,D0
-            rom.Label(done);
-            Save(primitive.Value!);
-            return;
-        }
-        var table = ((ByteOperation.Lookup)operation).Table;
-        Lookup(table.Label, table.IsBanked, primitive.Value!);
+    internal void Lookup(CompilerGeneratedRomTable table)
+    {
+        compiler.Register(table);
+        Lookup(table.Label, table.IsBanked);
     }
 
     private void Load(ScalarValue value, int reg = 0)
@@ -160,11 +136,11 @@ internal sealed class M68kSelector : FunctionSelector
         Save(cast.To);
     }
 
-    private void Widen(ScalarValue value)
+    private void Widen(ScalarValue value, int reg = 0)
     {
         if (value.Word) return;
-        if (value.Signed) rom.Word(0x4880); // EXT.W D0
-        else rom.Instruction(0x0240, 255);
+        if (value.Signed) rom.Word(0x4880 | reg); // EXT.W Dn
+        else rom.Instruction(0x0240 | reg, 255);
     }
 
     private void ZeroExtendLong(bool word, int reg = 0)
@@ -249,15 +225,15 @@ internal sealed class M68kSelector : FunctionSelector
     protected override void Emit(Instruction.TableRead lookup)
     {
         Load(lookup.Index);
-        Lookup(lookup.Table, false, lookup.Value);
+        Lookup(lookup.Table, false);
+        Save(lookup.Value);
     }
 
-    private void Lookup(string label, bool wide, ScalarValue result)
+    private void Lookup(string label, bool wide)
     {
         ZeroExtendLong(wide);
         rom.Reference(0x41F9, "$" + label); // LEA table.L,A0
         rom.Instruction(0x1030, 0x0800); // MOVE.B (A0,D0.L),D0
-        Save(result);
     }
 
     protected override void Emit(Instruction.Binary binary)

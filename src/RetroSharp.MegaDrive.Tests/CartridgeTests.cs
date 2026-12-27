@@ -7,6 +7,7 @@ using RetroSharp.Sdk;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Plugin;
 using RetroSharp.Sdk.Portable2D;
+using RetroSharp.Sdk.Portable2D.MegaDrive;
 using RetroSharp.TestSupport;
 using Xunit;
 using Zafiro.MegaDrive.Debug.Emulator;
@@ -20,7 +21,7 @@ public sealed class CartridgeTests
             PluginRegistry = Portable2DTestLibrary.WithPortable2D(plugins),
         });
 
-    private static MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source));
+    private static MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new MegaDriveSprites());
 
     [Theory]
     [InlineData(0)]
@@ -74,6 +75,44 @@ public sealed class CartridgeTests
     }
 
     public static TheoryData<string> Cases => CodegenResultCases.Names;
+
+    private sealed class Capture : MachineCallLoweringExtension<M68kOperands>
+    {
+        public override string Id => "Tests.Capture";
+
+        public override bool TryEmitCall(Parser.FunctionCall call, M68kOperands operands)
+        {
+            operands.Word(0, 0);
+            operands.Word(1, 1);
+            operands.Rom.Instruction(0x31C1, 0x8102); // MOVE.W D1,abs.W
+            operands.Word(2, 1);
+            operands.Rom.Instruction(0x31C1, 0x8104);
+            operands.Rom.Instruction(0x31C0, 0x8100);
+            return true;
+        }
+    }
+
+    [Theory]
+    [InlineData("i8", -7, 0xFFF9)]
+    [InlineData("u8", 201, 201)]
+    public void A_primitive_receives_two_words_and_a_byte_widened_in_D1(string type, int value, int expected)
+    {
+        var program = Prepare($$"""
+            [intrinsic("vblank_cell_write")]
+            extern void Capture(u16 a, u16 b, i16 c);
+            void Main()
+            {
+                u16 x = 4608;
+                {{type}} small = {{value}};
+                Capture(x + 52, 22136, small);
+            }
+            """);
+        var session = new MegaDriveDebugSession();
+        session.LoadRomBytes(MegaDriveRomCompiler.Compile(program, new Capture()).Rom, standard: "ntsc");
+        session.RunFrame(3);
+        Assert.Equal(new byte[] { 0x12, 0x34, 0x56, 0x78, (byte)(expected >> 8), (byte)expected },
+            session.ReadMemory(0xFF8100, 6).Bytes);
+    }
 
     [Fact]
     public void Flat_ROM_tables_accept_unsigned_offsets_through_the_last_byte_of_64_KiB()

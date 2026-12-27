@@ -27,12 +27,12 @@ internal sealed partial class Vdp
         rom.Dbcc(0x51C9, clear);
     }
 
-    internal void WindowWrite(VdpWrite write, Action<int, int> load)
+    internal void WindowWrite(VdpWrite write, M68kOperands operands)
     {
         switch (write)
         {
             case VdpWrite.Column:
-                load(1, 0);
+                operands.Word(1, 0);
                 rom.Instruction(0x31C0, Column);
                 break;
             case VdpWrite.Run run:
@@ -56,8 +56,8 @@ internal sealed partial class Vdp
                     label = rom.NewLabel("codes");
                     tables.Add((item.Table, label));
                 }
-                load(0, 0);
-                load(1, 1);
+                operands.Word(0, 0);
+                operands.Byte(1, 1);
                 rom.Instruction(0xD078, Column); // ADD.W column,D0
                 rom.Instruction(0x0241, 255);
                 if (item.First != 0)

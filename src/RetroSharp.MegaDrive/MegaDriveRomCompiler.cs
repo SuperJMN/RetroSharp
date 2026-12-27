@@ -26,6 +26,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
 
     private readonly IFrontendProgram program;
     private readonly Cartridge rom;
+    private readonly MachineCallLoweringExtension<M68kOperands>? extension;
     private readonly IMegaDriveGraphics? graphics;
     private Vdp Video { get; }
 
@@ -43,16 +44,16 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
     public TargetIntrinsicCatalog TargetIntrinsics => program.TargetIntrinsics;
     public IReadOnlyDictionary<string, CompilerGeneratedRomTable> GeneratedRomTables => program.GeneratedRomTables;
 
-    public static MegaDriveImage Compile(IFrontendProgram program, IMegaDriveGraphics? graphics = null) => Compile(program, 0x200, graphics);
+    public static MegaDriveImage Compile(IFrontendProgram program, MachineCallLoweringExtension<M68kOperands>? extension = null) => Compile(program, 0x200, extension);
 
     // Tests can put code beyond the first 64 KiB without a filler program.
-    internal static MegaDriveImage Compile(IFrontendProgram program, int origin, IMegaDriveGraphics? graphics = null)
+    internal static MegaDriveImage Compile(IFrontendProgram program, int origin, MachineCallLoweringExtension<M68kOperands>? extension = null)
     {
         program.ProgramIndex.Require();
-        return SharedBodyCompilation.WhereTheyFit(room => new MegaDriveRomCompiler(program, room, origin, graphics).Build());
+        return SharedBodyCompilation.WhereTheyFit(room => new MegaDriveRomCompiler(program, room, origin, extension).Build());
     }
 
-    private MegaDriveRomCompiler(IFrontendProgram program, SharedBodyRoom room, int origin, IMegaDriveGraphics? graphics)
+    private MegaDriveRomCompiler(IFrontendProgram program, SharedBodyRoom room, int origin, MachineCallLoweringExtension<M68kOperands>? extension)
     {
         this.program = program;
         tables = GeneratedRomTables.Values.ToDictionary(table => table.Label);
@@ -63,8 +64,9 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
             ByteMoveBytes: 4, ByteCycles: 12, WordMoveBytes: 10, WordCycles: 46, NodeBytes: 6, NodeCycles: 20,
             IndexBytes: 10, IndexCycles: 28, ShiftBytes: 0, ShiftCycles: 0);
         (SharedBodyPlan, choices) = program.PlanSharedBodies(Index, prices, room, GeneratedRomTables.Keys);
-        this.graphics = graphics;
-        if (graphics != null) program.PrepareExtensions([graphics]);
+        this.extension = extension;
+        graphics = extension as IMegaDriveGraphics;
+        if (extension != null) program.PrepareExtensions([extension]);
         Video = new Vdp(rom, graphics?.Build(program, SharedBodyPlan));
         var spell = LanguageFrontend.FunctionSpelling(Functions.Values, Structs.Values, Declarations);
         calls = new(rom, spell);
@@ -130,45 +132,41 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         Diagnostics.Error(span, DiagnosticCodes.TargetConstructUnsupported,
             $"Mega Drive does not yet support '{operation}'. Select another target.");
 
-    internal bool TryHardware(Instruction.Primitive primitive, Action<int, int> load)
+    internal void Register(CompilerGeneratedRomTable table) => tables.TryAdd(table.Label, table);
+
+    internal void EmitPrimitive(FunctionCall call, M68kOperands operands)
     {
-        var call = primitive.Site;
-        if (!Functions.TryGetValue(call.Name, out var function)) return false;
+        if (!Functions.TryGetValue(call.Name, out var function)) throw UnsupportedCall(call);
         if (SdkResourceDeclarationResolver.TryResolve(function, out var resource, program.ResourceDeclarations))
-            return graphics?.Resource(resource, call, write => Video.WindowWrite(write, load)) == true;
-        if (!function.IsExtern) return false;
+        {
+            if (graphics?.Resource(resource, call, write => Video.WindowWrite(write, operands)) == true) return;
+            throw UnsupportedCall(call);
+        }
+        if (!function.IsExtern) throw UnsupportedCall(call);
         var descriptor = TargetIntrinsicResolver.Resolve(function, TargetIntrinsics);
         switch (descriptor.BuiltInOperation)
         {
-            case TargetIntrinsicOperation.ReadPad: Video.ReadPad(); return true;
-            case TargetIntrinsicOperation.WaitVBlank: Video.Wait(); return true;
+            case TargetIntrinsicOperation.ReadPad: Video.ReadPad(); return;
+            case TargetIntrinsicOperation.WaitVBlank: Video.Wait(); return;
+            case TargetIntrinsicOperation.ReadBankByte:
+                var (table, _) = BankReadWork.ResolveCall(function, call, TargetIntrinsics, program.ResourceDeclarations,
+                    GeneratedRomTables, program.ImportedRomTables);
+                operands.Lookup(1, table);
+                return;
         }
 
         switch (graphics?.Scroll(descriptor))
         {
-            case VdpScroll.Init: Video.ResetScroll(); return true;
-            case VdpScroll.Position: load(1, 0); Video.Position(); return true;
-            case VdpScroll.Apply: Video.Apply(); return true;
+            case VdpScroll.Init: Video.ResetScroll(); return;
+            case VdpScroll.Position: operands.Word(1, 0); Video.Position(); return;
+            case VdpScroll.Apply: Video.Apply(); return;
         }
 
-        if (graphics?.Width(function, descriptor, call) is int width)
-        {
-            rom.Word(0x7000 | (byte)width);
-            return true;
-        }
-        if (graphics?.Resolve(function, descriptor, call) is not { } draw) return false;
-        Video.Draw(draw, load, locals.VariableAddress);
-        return true;
-    }
-
-    internal ByteOperation Resolve(Instruction.Primitive primitive)
-    {
-        var call = primitive.Site;
-        if (!Functions.TryGetValue(call.Name, out var function) || !function.IsExtern ||
-            primitive.Arguments is not [var input] ||
-            program.ResolveByteOperation(function, call, input.Value.ConstantNumber) is not { } operation) throw UnsupportedCall(call);
-        if (operation is ByteOperation.Lookup lookup) tables.TryAdd(lookup.Table.Label, lookup.Table);
-        return operation;
+        if (graphics?.Resolve(function, descriptor, call) is { } draw)
+            Video.Draw(draw, operands, locals.VariableAddress);
+        else if (extension == null || !(descriptor.ReturnKind == TargetIntrinsicReturnKind.Void
+            ? extension.TryEmitCall(call, operands) : extension.TryEmitValueCall(call, operands)))
+            throw UnsupportedCall(call);
     }
 
     private Exception UnsupportedCall(FunctionCall call) =>
@@ -187,8 +185,8 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         return true;
     }
     void IFunctionTarget.ValidateNarrowing(ExpressionSyntax expression, string destinationType) { }
-    void ICallExpansion.EnterForBody(ForSyntax loop) => graphics?.EnterForBody(loop);
-    void ICallExpansion.LeaveForBody() => graphics?.LeaveForBody();
-    void ICallExpansion.EnterExpandedCall(FunctionCall call, FunctionSyntax function) => graphics?.EnterExpandedCall(call, function);
-    void ICallExpansion.LeaveExpandedCall() => graphics?.LeaveExpandedCall();
+    void ICallExpansion.EnterForBody(ForSyntax loop) => extension?.EnterForBody(loop);
+    void ICallExpansion.LeaveForBody() => extension?.LeaveForBody();
+    void ICallExpansion.EnterExpandedCall(FunctionCall call, FunctionSyntax function) => extension?.EnterExpandedCall(call, function);
+    void ICallExpansion.LeaveExpandedCall() => extension?.LeaveExpandedCall();
 }
