@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../RetroSharp.TestSupport/ByteSequences.cs" Link="ByteSequences.cs" />
     <Compile Include="../RetroSharp.TestSupport/TestPng.cs" Link="TestPng.cs" />
     <Compile Include="..\RetroSharp.TestSupport\CodegenResultCases.cs" Link="CodegenResultCases.cs" />
     <Compile Include="..\RetroSharp.TestSupport\CodegenRun.cs" Link="CodegenRun.cs" />
