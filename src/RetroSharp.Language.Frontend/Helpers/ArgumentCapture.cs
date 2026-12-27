@@ -691,6 +691,24 @@ internal abstract class ArgumentCapture
         protected override ExpressionSyntax RewriteBinaryExpressionValue(BinaryExpressionSyntax node)
         {
             var place = PlaceOf(node);
+            if (node is { IsRangeMembership: true, Left: BinaryExpressionSyntax lower, Right: BinaryExpressionSyntax upper })
+            {
+                var subject = lower.Left;
+                bool ChangesSubject(ExpressionSyntax bound) =>
+                    owner.Meets(Scope, owner.WrittenOut(Scope, subject), owner.WrittenOut(Scope, bound));
+
+                if ((!SwitchExpressionValidator.IsSimpleSubject(subject) || ChangesSubject(lower.Right) || ChangesSubject(upper.Right))
+                    && TypeAt(subject, PlaceOf(subject)) is { } type && owner.IsScalar(type))
+                {
+                    var value = (ExpressionSyntax)Rewrite(subject);
+                    var held = value is IdentifierSyntax { CompilerStorage.EvaluatedAhead: true } local ? local
+                        : Store(value, type, $"'{owner.Quote(subject)}' is tested against both range bounds",
+                        subject, "subject of 'in', evaluated once before testing the bounds");
+                    var test = new BinaryExpressionSyntax(lower.With(held, lower.Right), upper.With(ReadOf(held), upper.Right), node.Operator);
+                    return At(test.From(node), place);
+                }
+            }
+
             if (node.Operator.Symbol is "&&" or "||")
             {
                 var condition = (ExpressionSyntax)Rewrite(node.Left);

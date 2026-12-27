@@ -1421,7 +1421,7 @@ public partial class RetroSharpParser
             var end = ParseShiftExpression(rangeMembership.shiftExpression(2));
             var lowerBound = Mark(new BinaryExpressionSyntax(subject, start, Operator.Get(">=")), rangeMembership);
             var upperBound = Mark(new BinaryExpressionSyntax(subject, end, Operator.Get("<")), rangeMembership);
-            return Mark(new BinaryExpressionSyntax(lowerBound, upperBound, Operator.Get("&&")), rangeMembership);
+            return Mark(new BinaryExpressionSyntax(lowerBound, upperBound, Operator.Get("&&")) { IsRangeMembership = true }, rangeMembership);
         }
 
         foreach (var comparison in rangeMembership.comparison())

@@ -26,6 +26,87 @@ public abstract class RandomTests
         Assert.Equal(RandomCases.ExpectedBytes(seed, mix, seeded), bytes);
     }
 
+    [Fact]
+    public void Range_subject_runs_once() => CheckRangeSubject(Target);
+
+    internal static void CheckRangeSubject(ITargetUnderTest target)
+    {
+        var run = target.RunToDone("""
+            class Counter {
+                u8 n;
+                u8 Next() { n++; return n; }
+            }
+            void Main() {
+                Counter counter;
+                counter.n = 0;
+                bool inside = counter.Next() in 1..2;
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+
+        Assert.Equal(1, run.Byte("counter.n"));
+        Assert.Equal(1, run.Byte("inside"));
+    }
+
+    [Fact]
+    public void Bounds_see_the_original_subject_and_short_circuit()
+    {
+        var run = Target.RunToDone("""
+            class Counter {
+                i8 n;
+                i8 Start() { n = 3; return -2; }
+            }
+            void Main() {
+                Counter counter;
+                counter.n = -1;
+                bool inside = counter.n in counter.Start()..0;
+                i8 after = counter.n;
+                counter.n = -3;
+                bool outside = counter.n in -2..counter.Start();
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+
+        run.AssertValues("inside=1 after=3 outside=0 counter.n=-3");
+    }
+
+    [Theory]
+    [InlineData(32, 1)]
+    [InlineData(96, 2)]
+    [InlineData(1, 4)]
+    [InlineData(33, 5)]
+    public void Loot_decisions_use_one_draw(int seed, int expectedRoll)
+    {
+        var run = Target.RunToDone($$"""
+            import RetroSharp.Portable2D;
+
+            void Main() {
+                Random rng;
+                rng.Seed({{seed}});
+                rng.Mix(0x5A);
+                bool inside = rng.Next(8) in 2..5;
+                u8 next = rng.NextByte();
+
+                rng.Seed({{seed}});
+                rng.Mix(0x5A);
+                u8 roll = rng.Next(8);
+                bool common = roll in 0..2;
+                bool rare = roll in 2..5;
+                u8 following = rng.NextByte();
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+
+        Assert.Equal(expectedRoll, run.Byte("roll"));
+        Assert.Equal(expectedRoll < 2 ? 1 : 0, run.Byte("common"));
+        Assert.Equal(expectedRoll is >= 2 and < 5 ? 1 : 0, run.Byte("rare"));
+        Assert.Equal(run.Byte("rare"), run.Byte("inside"));
+        Assert.Equal(run.Byte("following"), run.Byte("next"));
+    }
+
     public static TheoryData<int, bool> Bounds => RandomCases.Bounds;
 
     [Theory]

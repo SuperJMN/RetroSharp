@@ -8,6 +8,9 @@ public class BinaryExpressionSyntax : ExpressionSyntax
     public ExpressionSyntax Right { get; }
     public Operator Operator { get; }
 
+    /// <summary>The conjunction written as <c>in</c>, whose comparisons share one evaluation of their subject.</summary>
+    public bool IsRangeMembership { get; init; }
+
     /// <summary>The compound assignment (<c>/=</c>) this operation was written as, for messages that quote it.</summary>
     public CompoundForm? Compound { get; }
 
@@ -23,7 +26,7 @@ public class BinaryExpressionSyntax : ExpressionSyntax
     /// The same operation over other operands, which stands for this one (<see cref="Syntax.RebuiltFrom"/>), so a
     /// diagnostic of a copy or a lowering of it is known as one of the operation the author wrote.
     /// </summary>
-    public BinaryExpressionSyntax With(ExpressionSyntax left, ExpressionSyntax right) => new BinaryExpressionSyntax(left, right, Operator, Compound).Rebuilt(this);
+    public BinaryExpressionSyntax With(ExpressionSyntax left, ExpressionSyntax right) => new BinaryExpressionSyntax(left, right, Operator, Compound) { IsRangeMembership = IsRangeMembership }.Rebuilt(this);
 
     public override void Accept(ISyntaxVisitor visitor)
     {
