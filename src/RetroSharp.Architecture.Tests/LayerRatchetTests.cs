@@ -31,6 +31,7 @@ public sealed class LayerRatchetTests
             Portable2DIds.CameraFollowVerticalLimitOperationId, Portable2DIds.CameraVerticalScrollMaxOperationId,
             Portable2DIds.CameraAabbTilesOperationId, Portable2DIds.CameraAabbHitTopOperationId,
             Portable2DIds.WorldAabbTilesOperationId, Portable2DIds.WorldAabbHitTopOperationId, Portable2DIds.WorldTileKindScanOperationId,
+            Portable2DIds.WorldCollectOperationId,
             Portable2DIds.WorldHoldOperationId, Portable2DIds.WorldShowOperationId, Portable2DIds.WorldPlaceOperationId, Portable2DIds.WorldDisplayFramesOperationId,
             Portable2DIds.SpriteDrawOperationId, Portable2DIds.SpriteDrawTransformedOperationId,
             Portable2DIds.SpriteWidthOperationId, Portable2DIds.AnimationFrameOperationId, Portable2DIds.AnimationAdvanceOperationId,
