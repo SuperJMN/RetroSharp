@@ -22,6 +22,7 @@ TARGETS = {target.id: target for target in (
     build_all.Target("nes", ".nes", writes_runtime_abi=True, writes_symbols=True),
     build_all.Target("sms", ".sms", writes_runtime_abi=False, writes_symbols=True),
     build_all.Target("gg", ".gg", writes_runtime_abi=False, writes_symbols=True),
+    build_all.Target("md", ".gen", writes_runtime_abi=False, writes_symbols=True),
 )}
 # What `retrosharp targets` prints for TARGETS.
 TARGETS_JSON = json.dumps([{"id": target.id, "romExtension": target.rom_extension,
