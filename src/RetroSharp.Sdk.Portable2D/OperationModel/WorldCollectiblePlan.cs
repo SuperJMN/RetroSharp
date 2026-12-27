@@ -73,6 +73,11 @@ public sealed record WorldCollectibleReplacements(int[] Tiles)
             .Select(kind => checked((byte)paletteAt(kind.ReplacementColumn * collectibles.CellWidth, kind.ReplacementRow * collectibles.CellHeight)))
             .ToArray();
 
+    // The byte-wide targets enqueue the same parts, in the same order.
+    public IEnumerable<(int X, int Y, byte Tile)> Parts(WorldCollectibles collectibles, int kind) =>
+        Cells(collectibles, 0, 0).Select(cell => (cell.Column, cell.Row,
+            checked((byte)Tile(collectibles, kind, cell.Column, cell.Row))));
+
     // The 8x8 cells of an authored cell, row by row.
     private static IEnumerable<(int Column, int Row)> Cells(WorldCollectibles collectibles, int column, int row) =>
         Enumerable.Range(0, collectibles.CellWidth * collectibles.CellHeight)
@@ -126,6 +131,11 @@ public sealed class WorldCollectiblePlan
 
     /// <summary>The worlds with collectibles, in the order the target gave them.</summary>
     public IReadOnlyList<World> Worlds { get; }
+
+    // Create checks that a kind has one replacement across all worlds.
+    public IEnumerable<(int Code, int Replacement)> ReplacementKinds =>
+        Worlds.SelectMany(world => world.Collectibles.Kinds)
+            .Select(kind => (kind.Code, kind.ReplacementCode)).Distinct();
 
     /// <summary>
     /// Whether a collection asked for while a world activation is pending takes nothing, answering 0 (#1694): the

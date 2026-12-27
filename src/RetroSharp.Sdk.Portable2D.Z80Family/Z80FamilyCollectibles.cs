@@ -299,11 +299,7 @@ public sealed class Z80FamilyCollectibles
     private void EmitKindFixupRoutine()
     {
         Builder.Label(KindFixupLabel);
-        var replacements = plan.Worlds.SelectMany(world => world.Collectibles.Kinds)
-            .GroupBy(kind => kind.Code)
-            .Select(group => (Code: group.Key, Replacement: group.First().ReplacementCode))
-            .ToArray();
-        foreach (var (code, replacement) in replacements)
+        foreach (var (code, replacement) in plan.ReplacementKinds)
         {
             var other = Builder.CreateLabel("collect_kind_fixup_other");
             var kept = Builder.CreateLabel("collect_kind_fixup_kept");
@@ -444,31 +440,28 @@ public sealed class Z80FamilyCollectibles
         for (var kind = 0; kind < kindBlocks.Length; kind++)
         {
             Builder.Label(kindBlocks[kind]);
-            for (var y = 0; y < collectibles.CellHeight; y++)
+            foreach (var (x, y, tile) in world.Replacements.Parts(collectibles, kind))
             {
-                for (var x = 0; x < collectibles.CellWidth; x++)
+                Builder.LoadA(Cells.LocatedRow);
+                if (collectibles.CellHeight > 1)
                 {
-                    Builder.LoadA(Cells.LocatedRow);
-                    if (collectibles.CellHeight > 1)
-                    {
-                        Builder.AndImmediate(0xFF ^ (collectibles.CellHeight - 1));
-                        Builder.AddAImmediate(y);
-                    }
-
-                    Builder.LoadEFromA();
-                    Builder.LoadHlAbsolute(Cells.LocatedColumnLow);
-                    if (collectibles.CellWidth > 1)
-                    {
-                        // The collectible's first column leaves its low bits clear, so adding x never carries.
-                        Builder.LoadAFromL();
-                        Builder.AndImmediate(0xFF ^ (collectibles.CellWidth - 1));
-                        Builder.AddAImmediate(x);
-                        Builder.LoadLFromA();
-                    }
-
-                    Builder.Emit(0x0E, checked((byte)world.Replacements.Tile(collectibles, kind, x, y))); // LD C,n
-                    Builder.JumpAbsolute(0xCD, Z80FamilyRedrawQueue.EnqueueLabel); // CALL
+                    Builder.AndImmediate(0xFF ^ (collectibles.CellHeight - 1));
+                    Builder.AddAImmediate(y);
                 }
+
+                Builder.LoadEFromA();
+                Builder.LoadHlAbsolute(Cells.LocatedColumnLow);
+                if (collectibles.CellWidth > 1)
+                {
+                    // The collectible's first column leaves its low bits clear, so adding x never carries.
+                    Builder.LoadAFromL();
+                    Builder.AndImmediate(0xFF ^ (collectibles.CellWidth - 1));
+                    Builder.AddAImmediate(x);
+                    Builder.LoadLFromA();
+                }
+
+                Builder.Emit(0x0E, tile); // LD C,n
+                Builder.JumpAbsolute(0xCD, Z80FamilyRedrawQueue.EnqueueLabel); // CALL
             }
 
             if (kind != kindBlocks.Length - 1)

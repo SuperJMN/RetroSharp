@@ -95,7 +95,7 @@ internal sealed partial class Portable2DNesTileChanges
     // A world with collectibles: its activation index (-1 for a program's only world), its tables, its kinds'
     // replacement tiles, cell by cell, row by row, and, where a collected cell writes its palette, each kind's
     // replacement palette (#4002).
-    private sealed record NesCollectWorld(int Index, WorldCollectibles Collectibles, byte[] Tiles, int Width, string Prefix, byte[]? Palettes)
+    private sealed record NesCollectWorld(int Index, WorldCollectibles Collectibles, WorldCollectibleReplacements Replacements, int Width, string Prefix, byte[]? Palettes)
     {
         public int Cells => Collectibles.CellWidth * Collectibles.CellHeight;
     }
@@ -120,7 +120,7 @@ internal sealed partial class Portable2DNesTileChanges
         .Select(world => new NesCollectWorld(
             world.Id,
             world.Collectibles,
-            world.Replacements.Bytes,
+            world.Replacements,
             scenes.ChangedMaps.Single(source => source.Index == world.Id).Width,
             world.Id < 0 ? "nes_collect_w" : $"nes_collect_w{world.Id}",
             world.Palettes?.ToArray()))
@@ -421,7 +421,7 @@ internal sealed partial class Portable2DNesTileChanges
             }
 
             builder.Label($"{world.Prefix}_tiles");
-            builder.Emit(world.Tiles);
+            builder.Emit(world.Replacements.Bytes);
         }
 
         EmitCollectReadRoutine();
@@ -668,11 +668,7 @@ internal sealed partial class Portable2DNesTileChanges
         builder.CallSubroutine(CollectReadLabel);
         builder.AndImmediate(WorldTileKinds.Mask);
         builder.Label(CollectKindOfLabel);
-        var replacements = CollectWorlds.SelectMany(world => world.Collectibles.Kinds)
-            .GroupBy(kind => kind.Code)
-            .Select(group => (Code: group.Key, Replacement: group.First().ReplacementCode))
-            .ToArray();
-        foreach (var (code, replacement) in replacements)
+        foreach (var (code, replacement) in CollectPlan.ReplacementKinds)
         {
             var other = builder.CreateLabel("nes_collect_kind_at_other");
             var kept = builder.CreateLabel("nes_collect_kind_at_kept");
@@ -842,41 +838,38 @@ internal sealed partial class Portable2DNesTileChanges
         for (var kind = 0; kind < kindBlocks.Length; kind++)
         {
             builder.Label(kindBlocks[kind]);
-            for (var y = 0; y < collectibles.CellHeight; y++)
+            foreach (var (x, y, tile) in world.Replacements.Parts(collectibles, kind))
             {
-                for (var x = 0; x < collectibles.CellWidth; x++)
+                builder.LoadAAbsolute(Col.Row);
+                builder.AndImmediate(0xFF ^ (collectibles.CellHeight - 1));
+                builder.ClearCarry();
+                builder.AddImmediate(y);
+                builder.StoreAAbsolute(Col.EnqueueRow);
+                builder.LoadAAbsolute(Col.Column);
+                builder.AndImmediate(0xFF ^ (collectibles.CellWidth - 1));
+                builder.ClearCarry();
+                builder.AddImmediate(x);
+                builder.StoreAAbsolute(Col.EnqueueColumn);
+                builder.LoadAImmediate(tile);
+                builder.StoreAAbsolute(Col.Tile);
+                var last = world.Palettes is not null && y == collectibles.CellHeight - 1 && x == collectibles.CellWidth - 1;
+                if (last)
                 {
-                    builder.LoadAAbsolute(Col.Row);
-                    builder.AndImmediate(0xFF ^ (collectibles.CellHeight - 1));
-                    builder.ClearCarry();
-                    builder.AddImmediate(y);
-                    builder.StoreAAbsolute(Col.EnqueueRow);
-                    builder.LoadAAbsolute(Col.Column);
-                    builder.AndImmediate(0xFF ^ (collectibles.CellWidth - 1));
-                    builder.ClearCarry();
-                    builder.AddImmediate(x);
-                    builder.StoreAAbsolute(Col.EnqueueColumn);
-                    builder.LoadAImmediate(world.Tiles[(kind * collectibles.CellHeight + y) * collectibles.CellWidth + x]);
-                    builder.StoreAAbsolute(Col.Tile);
-                    var last = world.Palettes is not null && y == collectibles.CellHeight - 1 && x == collectibles.CellWidth - 1;
-                    if (last)
-                    {
-                        builder.LoadAAbsolute(Redraws.QueueCount);
-                        builder.PushA();
-                    }
+                    builder.LoadAAbsolute(Redraws.QueueCount);
+                    builder.PushA();
+                }
 
-                    builder.CallSubroutine(CollectEnqueueLabel);
-                    if (last)
-                    {
-                        // The cell's attribute follows its last tile into the queue; a cell whose tiles a column's commit
-                        // writes takes its palette there (EmitCellPaletteStaging).
-                        builder.PullA();
-                        builder.CompareAbsolute(Redraws.QueueCount);
-                        builder.JumpIf(0xF0, done); // BEQ: its last tile did not join the queue
-                        builder.LoadAImmediate(world.Palettes![kind]);
-                        builder.StoreAAbsolute(Col.Tile);
-                        builder.CallSubroutine(CellAttributeLabel);
-                    }
+                builder.CallSubroutine(CollectEnqueueLabel);
+                if (last)
+                {
+                    // The cell's attribute follows its last tile into the queue; a cell whose tiles a column's commit
+                    // writes takes its palette there (EmitCellPaletteStaging).
+                    builder.PullA();
+                    builder.CompareAbsolute(Redraws.QueueCount);
+                    builder.JumpIf(0xF0, done); // BEQ: its last tile did not join the queue
+                    builder.LoadAImmediate(world.Palettes![kind]);
+                    builder.StoreAAbsolute(Col.Tile);
+                    builder.CallSubroutine(CellAttributeLabel);
                 }
             }
 
