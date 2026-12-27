@@ -103,6 +103,7 @@ public abstract class RandomTests
             class Counter { u8 n; u8 Next() => n = n + 1; }
             void Mark(ref Counter c, bool hit = (c.n = 1) in 1..2) { if (hit) { c.n = 5; } }
             bool Shared(u8 v, u8 next, bool hit = v in 1..2) => v == 1 && hit && next == 2;
+            bool Selected(Counter c, bool hit = c.n in 5..6) => hit && c.n == 5;
             bool Chance(ref Counter c, bool hit = (c.n = c.n + 1) in 1..2) => hit;
             void Main() {
                 Counter counter;
@@ -119,12 +120,15 @@ public abstract class RandomTests
                 index.n = 0;
                 Mark(ref counters[index.Next()]);
                 u8 marked = counters[1].n;
+                Counter pick;
+                pick.n = 0;
+                bool selected = Selected(counters[pick.Next()]);
                 u8 done = 1;
                 while (true) { }
             }
             """);
 
-        run.AssertValues("calls=1 inside=1 supplied=0 counter.n=2 shared=1 before=1 index.n=1 marked=5");
+        run.AssertValues("calls=1 inside=1 supplied=0 counter.n=2 shared=1 before=1 index.n=1 marked=5 pick.n=1 selected=1");
     }
 
     [Theory]

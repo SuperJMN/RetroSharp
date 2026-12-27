@@ -953,7 +953,7 @@ internal abstract class ArgumentCapture
             var value = NamedPlace(entry.Value);
             var reason = mutable ? $"a default argument writes a parameter, so '{parameter.Name}' needs its own value"
                 : $"the call and a default argument share '{parameter.Name}'";
-            if (entry.Storage)
+            if (entry.Storage || !owner.IsScalar(parameter.Type))
             {
                 if (used && ParameterSubstitution.TrySplitSelectedElement(value, out var element, out _)
                     && ParameterSubstitution.NeedsIndexCapture(element))
@@ -970,7 +970,7 @@ internal abstract class ArgumentCapture
                 && !frame.Skip(position + 1).Any(later =>
                     owner.Meets(Scope, owner.WrittenOut(Scope, value), owner.WrittenOut(Scope, later.Value)));
 
-            if (parameter.IsCompileTime || !owner.IsScalar(parameter.Type) || !mutable && (!used || Stable()))
+            if (parameter.IsCompileTime || !mutable && (!used || Stable()))
             {
                 return value;
             }
