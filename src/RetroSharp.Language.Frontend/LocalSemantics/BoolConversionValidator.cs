@@ -832,6 +832,7 @@ internal static class BoolConversionValidator
                     break;
                 case SwitchExpressionSyntax switchExpression:
                     CheckExpression(switchExpression.Subject, scope);
+                    var kinds = new HashSet<ValueKind>();
                     foreach (var arm in switchExpression.Arms)
                     {
                         foreach (var pattern in arm.Patterns)
@@ -840,10 +841,22 @@ internal static class BoolConversionValidator
                             pattern.End.Execute(value => CheckExpression(value, scope));
                         }
 
-                        CheckExpression(arm.Value, scope.CreateCase(arm.Patterns));
+                        var armScope = scope.CreateCase(arm.Patterns);
+                        CheckExpression(arm.Value, armScope);
+                        kinds.Add(Kind(arm.Value, armScope));
                     }
 
-                    switchExpression.DefaultValue.Execute(value => CheckExpression(value, scope));
+                    switchExpression.DefaultValue.Execute(value =>
+                    {
+                        CheckExpression(value, scope);
+                        kinds.Add(Kind(value, scope));
+                    });
+                    if (kinds.Contains(ValueKind.Bool) && kinds.Contains(ValueKind.Integer))
+                    {
+                        errors.Add(Diagnostics.At(switchExpression.Span, DiagnosticCodes.InvalidSwitchExpression,
+                            "Switch arms mix bool and integer values. Use a comparison such as `value != 0` for a bool result or return numbers from every arm."));
+                    }
+
                     break;
                 case TransientCaptureExpressionSyntax capture:
                     CheckBindings(capture.Captures, capture.Expression, scope);

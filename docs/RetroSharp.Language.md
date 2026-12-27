@@ -2747,8 +2747,10 @@ Iteration 12 adds source ergonomics only when the lowering remains static and pr
   keyword. It emits no runtime code by itself.
 - `expr switch { Pattern => value, _ => fallback }` is an expression form of
   no-fallthrough switch lowering. Ordinary value-pattern switches require a
-  default arm, compatible scalar/boolean branch shapes, and a simple subject so
-  calls are not re-evaluated. A fixed-union switch instead requires exactly one
+  default arm and a simple subject so calls are not re-evaluated. The values
+  of the arms determine the result type. For example, `grounded switch {
+  true => moving, _ => false }` gives a `bool` when `moving` is a `bool`.
+  Mixing boolean and integer arms is an error. A fixed-union switch requires exactly one
   type/declaration arm per case and rejects a fallback as unreachable.
 - `using Root.Player;` opens a physical source namespace for unqualified type
   names, top-level function calls, and static-class references in the current
