@@ -80,11 +80,28 @@ public sealed partial class Vdp
         Register(address >> 14);
     }
 
+    private const int White = 0x0EEE;
+
+    public static byte[] DefaultColors()
+    {
+        var colors = new byte[128];
+        colors[0] = White >> 8;
+        colors[1] = White & 255;
+        return colors;
+    }
+
     internal void Boot()
     {
-        if (!Display) return;
         Ports();
         rom.Word(0x3011); // clear control latch
+        if (!Display)
+        {
+            Register(0x8104);
+            Register(0x8700);
+            Register(0xC000); Register(0);
+            rom.Instruction(0x30BC, White);
+            return;
+        }
         int[] registers = [0x04, 0x04, PlaneA >> 10, Window >> 10, PlaneB >> 13, Sat >> 9, 0, 0, 0, 0, 255, 0, 0, ScrollTable >> 10, 0, 2, WidePlane ? 1 : 0, 0, 0];
         for (int i = 0; i < registers.Length; i++) Register(0x8000 | i << 8 | registers[i]);
         Write(0);

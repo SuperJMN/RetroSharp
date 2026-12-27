@@ -73,8 +73,9 @@ internal sealed class MegaDriveRoom
         var gids = map.DrawnGids(animation, TilemapPlacedTiles.None, name, null);
         cells = map.Cells(target.Name, name, gids);
         group = animation.PaletteGroups(gids);
-        sets.AddRange(TiledTilesetCells.ColorSets(group, cells, map.PlacementWeights(animation), Id));
-        if (map.BackgroundColor is { } color) backdrop = new(color.R, color.G, color.B);
+        var tiles = TiledTilesetCells.ColorSets(group, cells, map.PlacementWeights(animation), Id);
+        sets.AddRange(tiles);
+        backdrop = map.BackgroundColor is { } color ? new(color.R, color.G, color.B) : PalettePlan.MostUsedBackground(tiles);
     }
 
     public Exception PaletteOverflow(PalettePlanDiagnostic diagnostic)

@@ -525,6 +525,9 @@ public sealed record PalettePlan(
     IReadOnlyDictionary<string, PaletteSetAssignment> Assignments,
     IReadOnlyList<PalettePlanDiagnostic> Diagnostics)
 {
+    public static PaletteRgb? MostUsedBackground(IEnumerable<PaletteColorSet> sets) =>
+        PalettePlanner.BackgroundByUse(sets).FirstOrDefault();
+
     /// <summary>The color every background palette shows at entry 0, when the target shares one.</summary>
     public PaletteRgb? SharedBackgroundColor { get; init; }
 
@@ -735,7 +738,7 @@ internal sealed class PalettePlanner
         if (profile.BackgroundPalettesShareFirstColor)
         {
             sharedColorForced = forcedSharedColor is not null;
-            sharedColor = forcedSharedColor ?? MostUsedColor(PaletteKind.Background, unsharedIdentities);
+            sharedColor = forcedSharedColor ?? MostUsedColor(unsharedIdentities);
             sharedHardware = sharedColor is { } shared ? SharedHardwareOf(shared, unsharedIdentities) : null;
         }
 
@@ -2625,16 +2628,21 @@ internal sealed class PalettePlanner
         slot.Entries.Select(entry => entry.Hardware.Id).ToHashSet();
 
     // The most used color of the kind's sets whose identity is not unshared, or the most used one when every color is.
-    private PaletteRgb? MostUsedColor(PaletteKind kind, IReadOnlySet<int> unshared)
+    internal static IEnumerable<PaletteRgb?> BackgroundByUse(IEnumerable<PaletteColorSet> sets)
     {
         // A kept set's colors take entries of their own (#3478): the shared color stays the other sets'.
         var counts = sets
-            .Where(set => set.Kind == kind && set.Palette is null)
+            .Where(set => set.Kind == PaletteKind.Background && set.Palette is null)
             .SelectMany(set => set.Colors.Select(pair => (Color: pair.Key, Count: (long)pair.Value * set.Weight)))
             .GroupBy(item => item.Color)
             .Select(group => new KeyValuePair<PaletteRgb, long>(group.Key, group.Sum(item => item.Count)))
             .ToArray();
-        var byUse = ByUse(counts).Select(pair => (PaletteRgb?)pair.Key).ToArray();
+        return ByUse(counts).Select(pair => (PaletteRgb?)pair.Key);
+    }
+
+    private PaletteRgb? MostUsedColor(IReadOnlySet<int> unshared)
+    {
+        var byUse = BackgroundByUse(sets).ToArray();
         return byUse.FirstOrDefault(color => !unshared.Contains(profile.HardwarePalette.Identity(color!.Value)), byUse.FirstOrDefault());
     }
 
