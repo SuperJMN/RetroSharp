@@ -14,17 +14,6 @@ internal static class SwitchExpressionValidator
         if (!switchExpression.DefaultValue.HasValue)
         {
             yield return RequireDefault(switchExpression);
-            yield break;
-        }
-
-        var branchShapes = switchExpression.Arms
-            .Select(arm => BranchShape(arm.Value))
-            .Append(BranchShape(switchExpression.DefaultValue.Value))
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        if (branchShapes.Count > 1)
-        {
-            yield return Invalid(switchExpression.Span, "switch expression branch results must be compatible.");
         }
     }
 
@@ -55,32 +44,5 @@ internal static class SwitchExpressionValidator
             SwitchExpressionSyntax nested => Validate(nested).Any() == false,
             _ => false,
         };
-    }
-
-    private static string BranchShape(ExpressionSyntax expression)
-    {
-        return expression switch
-        {
-            ConstantSyntax { Value: "true" or "false" } => "bool",
-            IdentifierSyntax { Identifier: "true" or "false" } => "bool",
-            BinaryExpressionSyntax { Operator.Symbol: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" } => "bool",
-            UnaryExpressionSyntax { OperatorSymbol: "!" } => "bool",
-            ConditionalExpressionSyntax conditional => CompatibleBranchShape(
-                BranchShape(conditional.WhenTrue),
-                BranchShape(conditional.WhenFalse)),
-            SwitchExpressionSyntax nested when nested.DefaultValue.HasValue => CompatibleBranchShape(
-                nested.Arms.Select(arm => BranchShape(arm.Value)).Append(BranchShape(nested.DefaultValue.Value)).Distinct(StringComparer.Ordinal).ToList()),
-            _ => "scalar",
-        };
-    }
-
-    private static string CompatibleBranchShape(string left, string right)
-    {
-        return left == right ? left : "incompatible";
-    }
-
-    private static string CompatibleBranchShape(IReadOnlyList<string> shapes)
-    {
-        return shapes.Count == 1 ? shapes[0] : "incompatible";
     }
 }

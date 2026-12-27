@@ -13,6 +13,59 @@ public abstract class BoolValueTests
 {
     internal abstract ITargetUnderTest Target { get; }
 
+    [Fact]
+    public void RunnerAnimationSwitch() => CheckRunnerAnimationSwitch(Target);
+
+    internal static void CheckRunnerAnimationSwitch(ITargetUnderTest target)
+    {
+        var run = target.RunToDone("""
+            import RetroSharp.Portable2D;
+            AnimationClip PlayerRun = Animation.Clip(1, 48, 48, 48);
+            class Player {
+                bool grounded;
+                u8 animTick;
+                u8 displayFrame;
+                inline void SelectDisplayFrame(bool moving) {
+                    bool run = grounded switch { true => moving, _ => false };
+                    displayFrame = grounded switch {
+                        false => 4,
+                        _ => run switch { false => 0, _ => Animation.Frame(PlayerRun, animTick) }
+                    };
+                }
+            }
+            void Main() {
+                bool flag = true;
+                u8 v = 2;
+                bool x = v switch { 0 => flag, _ => false };
+                Player player;
+                player.animTick = 48;
+                player.grounded = false;
+                player.SelectDisplayFrame(false);
+                u8 falling = player.displayFrame;
+                player.SelectDisplayFrame(true);
+                u8 jumping = player.displayFrame;
+                player.grounded = true;
+                player.SelectDisplayFrame(false);
+                u8 idle = player.displayFrame;
+                player.SelectDisplayFrame(true);
+                u8 running = player.displayFrame;
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+
+        run.AssertValues("x=0 falling=4 jumping=4 idle=0 running=2");
+    }
+
+    [Theory]
+    [InlineData("v switch { 0 => flag, _ => 1 }")]
+    [InlineData("v switch { 0 => v, _ => false }")]
+    public void RunnerAnimationSwitch_rejects_mixed_values(string selection)
+    {
+        var source = $"void Main() {{ bool flag = true; u8 v = 2; u8 frame = {selection}; while (true) {{ }} }}";
+        DiagnosticAssert.ThrowsAt(() => Target.Compile(source), DiagnosticCodes.InvalidSwitchExpression, selection);
+    }
+
     public static TheoryData<string> Groups => new(BoolValueProgram.Groups);
 
     [Theory]

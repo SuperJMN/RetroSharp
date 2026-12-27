@@ -28,6 +28,9 @@ public sealed class MasterSystemBoolHelperConditionTests : BoolHelperConditionTe
 
 public sealed class MasterSystemBoolValueTests : BoolValueTests
 {
+    [Fact]
+    public void RunnerAnimationSwitch_on_game_gear() => CheckRunnerAnimationSwitch(MasterSystemUnderTest.GameGear);
+
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
 
     // Include the store closing each span.
