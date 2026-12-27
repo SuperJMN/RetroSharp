@@ -68,7 +68,8 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
         // Supply defaults containing a range or a statement-bodied value helper (and any earlier omitted
         // defaults so source-order spilling in Site.Order keeps them before later defaults' effects).
         var current = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
-        var used = omitted.SelectMany(item => Effects.AccessOf(item.Parameter.DefaultValue.Value).Reads).ToHashSet(StringComparer.Ordinal);
+        var defaults = omitted.Select(item => Effects.AccessOf(item.Parameter.DefaultValue.Value)).ToList();
+        var used = defaults.SelectMany(access => access.Reads).ToHashSet(StringComparer.Ordinal);
         foreach (var (slot, position, _) in BoundArguments(callee, arguments))
         {
             Bind(callee.Parameters[slot], position);
@@ -83,7 +84,8 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
         }
 
         void Bind(ParameterSyntax parameter, int position) =>
-            current[parameter.Name] = site.DefaultInput(parameter, position, mutable, used.Contains(parameter.Name));
+            current[parameter.Name] = site.DefaultInput(parameter, position, mutable, used.Contains(parameter.Name),
+                defaults.Skip(Math.Max(0, position - arguments.Count + 1)).Any(access => access.WritesAnything));
     }
 
     private bool NeedsEvaluation(ExpressionSyntax expression)

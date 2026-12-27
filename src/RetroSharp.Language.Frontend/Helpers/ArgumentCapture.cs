@@ -946,7 +946,7 @@ internal abstract class ArgumentCapture
         }
 
         // Substitution into a default must not repeat a supplied value or select a different element.
-        public ExpressionSyntax DefaultInput(ParameterSyntax parameter, int position, bool mutable, bool used)
+        public ExpressionSyntax DefaultInput(ParameterSyntax parameter, int position, bool mutable, bool used, bool laterDefaultWrites)
         {
             var frame = frames.Peek();
             var entry = frame[position];
@@ -965,12 +965,15 @@ internal abstract class ArgumentCapture
                 return NamedPlace(frame[position].Value);
             }
 
-            if (parameter.IsCompileTime || !owner.IsScalar(parameter.Type)
-                || !mutable && (!used || FunctionEffects.OfNoFunction.WritesNothing(value)))
+            bool Stable() => FunctionEffects.OfNoFunction.WritesNothing(value)
+                && (!laterDefaultWrites || value is ConstantSyntax)
+                && !frame.Skip(position + 1).Any(later =>
+                    owner.Meets(Scope, owner.WrittenOut(Scope, value), owner.WrittenOut(Scope, later.Value)));
+
+            if (parameter.IsCompileTime || !owner.IsScalar(parameter.Type) || !mutable && (!used || Stable()))
             {
                 return value;
             }
-
 
             var local = Store(value, parameter.Type, position, reason, value, reason, grows: true);
             // Later defaults can change this location before the call reads it.
