@@ -31,6 +31,14 @@ public static class WorldTileKinds
         return flags | (WorldTileFlags)(code << Shift);
     }
 
+    // The importer has already diagnosed undeclared names.
+    internal static int CodeOf(IReadOnlyList<string> tileKinds, string kind)
+    {
+        for (int i = 0; i < tileKinds.Count; i++)
+            if (tileKinds[i] == kind) return i;
+        return 0;
+    }
+
     /// <summary>The kind code a cell's byte carries, 0 when it has none.</summary>
     public static int CodeOf(WorldTileFlags flags) => ((int)flags & Mask) >> Shift;
 }

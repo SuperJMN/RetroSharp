@@ -252,9 +252,9 @@ public sealed class SpriteTests : IDisposable
     [Fact]
     public void Collect_on_the_entering_column_survives_leaving_and_returning()
     {
-        Coins(104, 40, [33, 32, 96, 97, 32 * 104 + 32]);
+        Coins(104, 40, [0, 1, 2, 3, 4, 5, 6, 32, 33, 96, 97, 32 * 104 + 32]);
         var screen = new Screen(Build("""
-            enum TileKind { None, Coin, Sky }
+            enum TileKind { None, Coin, Sky, Key }
             SceneAsset Stage = Scene.Load("room.tmx");
             SpriteAsset Dot = Sprite.Asset("dot.png");
             void Move(i16 x) { Camera.SetPosition(x, 0); Camera.Apply(); }
@@ -266,7 +266,8 @@ public sealed class SpriteTests : IDisposable
                 // Both offscreen cells alias the still visible coin at x=256.
                 if (Scene.Collect(768, 0, 1, 1, TileKind.Coin) == 1
                     && Scene.Collect(256, 256, 1, 1, TileKind.Coin) == 1
-                    && Scene.TileKindAt(0, 0) == TileKind.Sky
+                    && Scene.Collect(264, 0, 8, 8, TileKind.Key) == 0
+                    && Scene.TileKindAt(64, 0) == TileKind.Sky
                     && Scene.TileKindAt(264, 0) == TileKind.Coin
                     && Scene.Collect(264, 0, 8, 8, TileKind.Coin) == 1
                     && Scene.Collect(264, 0, 8, 8, TileKind.Coin) == 0
@@ -390,6 +391,7 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal([0, 0, 255], Pixel(entry, 7, 7));
         Assert.Equal([0, 255, 0], Pixel(entry, 80, 0));
         Assert.Equal([255, 0, 0], Pixel(entry, 2, 209));
+        Assert.Equal([0, 0, 0], Pixel(entry, 250, 217));
         Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 250, 217));
     }
 
@@ -523,7 +525,8 @@ public sealed class SpriteTests : IDisposable
             {
                 Camera.SetPosition(Scene.Width() - 256, Scene.Height() - 208);
                 Camera.Apply();
-                if (Camera.AabbHitTop(248, 1016, 8, 8, CollisionFlag.Solid) == 1016)
+                if (Camera.AabbOverlaps(248, 1016, 8, 8, CollisionFlag.Solid)
+                    && Camera.AabbHitTop(248, 1016, 8, 8, CollisionFlag.Solid) == 1016)
                 {
                     for (u8 i in 0..64) { Sprite.Draw(Dot, 24, i * 3, 0); }
                 }

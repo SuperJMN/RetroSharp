@@ -254,8 +254,9 @@ The fonts share a palette with up to 14 ink colors plus black.
 
 A print updates the cells it covers. Print spaces to erase any remaining
 letters of a longer label. Before each frame wait the program compares
-the pending and displayed cells in RAM. Up to 64 changes go to VRAM in
-the same vertical blank as the sprite table, scroll and entering row.
+the pending and displayed cells in RAM. Up to 64 changes (48 in a scene
+with collectibles) go to VRAM in the same vertical blank as the sprite
+table, scroll and entering edges.
 The next scan resumes where the queue filled. Without frame waits each
 print waits for vertical blank itself. The first publication with a
 window uses a fresh blank after the last pattern upload.

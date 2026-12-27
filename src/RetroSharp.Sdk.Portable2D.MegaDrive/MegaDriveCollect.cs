@@ -13,7 +13,7 @@ public sealed partial class Portable2DMegaDriveLowering
         {
             var kind = items.Kinds[items.KindIndexes[cell.Index]];
             rom.Word(scroll.Taken + cell.StateByte);
-            rom.Word((kind.Code << (8 + WorldTileKinds.Shift)) | ((cell.Index % 8) << 8) | kind.ReplacementCode);
+            rom.Word((kind.Code << (8 + WorldTileKinds.Shift)) | (cell.Bit << 8) | kind.ReplacementCode);
             rom.Word(original);
             rom.Word(cell.ReplacementTile);
         }

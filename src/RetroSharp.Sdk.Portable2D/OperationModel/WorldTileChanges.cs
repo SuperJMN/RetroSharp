@@ -255,7 +255,7 @@ public sealed class WorldTileChanges
             int? collected = null;
             if (tileset.KindForTile(localId) is { } kind && tileKinds is { Count: > 0 })
             {
-                var code = Code(tileKinds, kind);
+                var code = WorldTileKinds.CodeOf(tileKinds, kind);
                 if (collectibleCodes?.Contains(code) == true)
                 {
                     // A changed cell that shows it is a collectible, which Scene.Collect changes into its replacement (#3710).
@@ -331,7 +331,7 @@ public sealed class WorldTileChanges
                 .SelectMany(tileset => tileset.TileNames
                     .Where(entry => string.Equals(entry.Value, name.Name, StringComparison.Ordinal)
                         && tileset.KindForTile(entry.Key) is { } kind
-                        && collectibleCodes.Contains(Code(tileKinds, kind)))
+                        && collectibleCodes.Contains(WorldTileKinds.CodeOf(tileKinds, kind)))
                     .Select(entry => tileset.CollectedTiles.GetValueOrDefault(entry.Key)))
                 .OfType<string>();
             foreach (var replacement in replacements)
@@ -502,19 +502,6 @@ public sealed class WorldTileChanges
         };
     }
 
-    private static int Code(IReadOnlyList<string> tileKinds, string kind)
-    {
-        for (var code = 0; code < tileKinds.Count; code++)
-        {
-            if (string.Equals(tileKinds[code], kind, StringComparison.Ordinal))
-            {
-                return code;
-            }
-        }
-
-        // The import that gives cells their kinds stops the build on an undeclared name.
-        return 0;
-    }
-
-    private static bool IsChangeScale(int scale) => scale is 1 or 2 or 4;
+    // Tiles of 8, 16 or 32 pixels, a shift for the cell lookup on each axis.
+    internal static bool IsChangeScale(int scale) => scale is 1 or 2 or 4;
 }
