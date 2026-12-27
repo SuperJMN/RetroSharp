@@ -44,7 +44,7 @@ public sealed class SpriteTests : IDisposable
             {
                 Video.Init();
                 Camera.Init(32, 0, 30);
-                Camera.SetPosition(0, 100);
+                Camera.SetPosition(0, 16);
                 Camera.Apply();
                 i16 row = Camera.AabbHitTop(-1, 0, 10, 17, CollisionFlag.Solid);
                 if (Camera.AabbOverlaps(7, 15, 2, 2, CollisionFlag.Solid)
@@ -62,6 +62,59 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal([255, 0, 0], Pixel(image, 0, 223));
         Assert.Equal([255, 0, 0], Pixel(image, 8, 0));
         Assert.Equal([0, 255, 0], Pixel(image, 24, 0));
+    }
+
+    [Theory]
+    [InlineData("SetPosition(0, -24)", -24, 0, 24)]
+    [InlineData("SetY(40)", 40, 223, 199)]
+    public void Manual_camera_shows_the_backdrop_outside_the_room(string request, int y, int outside, int inside)
+    {
+        Room(32, 30, 1, Enumerable.Repeat(1, 32 * 30).ToArray());
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (255, 0, 0));
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (0, 255, 0));
+        var screen = new Screen(Build($$"""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                while (true)
+                {
+                    Camera.{{request}};
+                    Camera.Apply();
+                    if (Camera.Y() == {{y}}) { Sprite.Draw(Dot, 8, 8, 0); }
+                    Video.WaitVBlank();
+                }
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([0, 255, 0], Pixel(image, 8, 8));
+        Assert.Equal([0, 0, 0], Pixel(image, 0, outside));
+        Assert.Equal([255, 0, 0], Pixel(image, 0, inside));
+    }
+
+    [Fact]
+    public void Crossing_one_row_blanks_the_wrapped_bottom_and_restores_it_on_the_way_back()
+    {
+        Room(32, 30, 1, Enumerable.Repeat(1, 32 * 30).ToArray());
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (255, 0, 0));
+        var screen = new Screen(Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Step(i16 y) { Camera.SetY(y); Camera.Apply(); Video.WaitVBlank(); }
+            void Main()
+            {
+                Step(-1); Step(-9); Step(-17);
+                Step(-9); Step(-1); Step(7); Step(9);
+            }
+            """));
+        screen.FirstPicture();
+        screen.Frame();
+        var above = screen.Frame();
+        Assert.Equal([0, 0, 0], Pixel(above, 0, 0));
+        Assert.Equal([255, 0, 0], Pixel(above, 0, 17));
+        screen.Frame();
+        screen.Frame();
+        screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 0, 223));
     }
 
     [Fact]

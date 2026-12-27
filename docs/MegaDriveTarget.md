@@ -87,7 +87,9 @@ room and the window share four palettes and 1,535 patterns. The compiler
 reports room overflow at the declaration. Tileset images accept a
 `.md.png` variant.
 
-The whole room stays in video memory. Use `Camera.SetPosition(0, y)`
+Manual positions show the backdrop beyond either vertical edge. A jump across
+several rows refills the view with the display off. Follow stays within the room.
+Use `Camera.SetPosition(0, y)`
 or `Camera.SetY(y)` and `Camera.Apply()` for vertical movement, or
 register `Camera.Follow` in the game's Start and choose a profile with
 `Camera.SetFollowProfile`. The first picture shows the followed sprite

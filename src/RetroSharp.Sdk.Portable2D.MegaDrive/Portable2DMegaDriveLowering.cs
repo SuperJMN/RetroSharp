@@ -192,13 +192,14 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             switch (kind)
             {
                 case SdkCameraOperationKind.Init: ResetScroll(); return true;
-                case SdkCameraOperationKind.SetPosition: operands.Word(1, 0); Position(); return true;
+                case SdkCameraOperationKind.SetPosition: operands.Word(1, 0); rom.Instruction(0x31C0, scroll.TargetY); return true;
                 case SdkCameraOperationKind.Apply: Apply(); return true;
             }
         }
         if (SdkWorldActivationOperations.TryClassify(descriptor, out var activation) && activation == SdkWorldActivationOperationKind.Show)
         {
             video.Show();
+            if (room != null) rom.Instruction(0x50F8, scroll.Visible); // ST
             return true;
         }
         if (!SdkSpriteOperations.IsDraw(descriptor)) return false;
