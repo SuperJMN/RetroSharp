@@ -69,6 +69,44 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_manual_activation_discards_sprites_drawn_for_the_old_room()
+    {
+        Coins(32, 28, [0, 1, 2]);
+        File.Copy(PathOf("room.tmx"), PathOf("other.tmx"));
+        var screen = new Screen(Build("""
+            SceneAsset Field = Scene.Load("room.tmx");
+            SceneAsset Another = Scene.Load("other.tmx");
+            enum TileKind { None, Coin, Sky }
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                if (Scene.AdvanceActivation()) { return; }
+                Scene.BeginActivate(Another);
+                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                if (Scene.Collect(0, 0, 1, 1, TileKind.Coin) != 1) { return; }
+                Sprite.Draw(Dot, 0, 0, 0);
+                Scene.BeginActivate(Field);
+                if (Scene.Collect(16, 0, 1, 1, TileKind.Coin) != 0) { return; }
+                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                Sprite.Draw(Dot, 8, 0, 0);
+                Video.WaitVBlank();
+            }
+            """));
+        for (int i = 0; i < 30; i++) screen.Frame();
+        var picture = screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(picture, 0, 0));
+        Assert.Equal([0, 255, 0], Pixel(picture, 8, 0));
+    }
+
+    [Fact]
+    public void Activation_without_a_declaration_names_the_call()
+    {
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("void Main() { bool ready = Scene.AdvanceActivation(); }"));
+        Assert.Contains("Scene.AdvanceActivation", error.Message);
+        Assert.Contains("SceneAsset", error.Message);
+    }
+
+    [Fact]
     public void An_empty_program_has_a_white_backdrop()
     {
         var screen = new Screen(Build("void Main() { Video.Init(); Video.WaitVBlank(); }"));

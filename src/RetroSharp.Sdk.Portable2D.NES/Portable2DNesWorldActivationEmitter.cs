@@ -369,17 +369,9 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         tilemapWrites?.EmitDiscard(context);
     }
 
-    internal void EmitAdvanceCall(NesLoweringContext context, FunctionCall call)
+    internal void EmitAdvanceCall(NesLoweringContext context)
     {
         var video = context.Video;
-        if (!video.HasCompiledWorlds)
-        {
-            throw Diagnostics.Error(
-                call.Span,
-                DiagnosticCodes.TargetConstructUnsupported,
-                "NES Scene.AdvanceActivation() requires a multiple-scene activation plan.");
-        }
-
         var nameTableChunkCount = video.NameTableUploadByteCount / 32;
         if (nameTableChunkCount is < 1 or > 128)
         {

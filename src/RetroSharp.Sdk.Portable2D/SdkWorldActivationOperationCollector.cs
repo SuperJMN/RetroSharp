@@ -26,7 +26,7 @@ internal static class SdkWorldActivationOperationCollector
             targetIntrinsics,
             resourceDeclarations,
             LanguageFrontend.AuthoredLocals(program.Declarations),
-            mayBeShared);
+            mayBeShared, catalog);
         collector.CollectBlock(main.Block);
         return new SdkWorldActivationProgram(catalog, collector.Operations, collector.ShowsHeldWorld);
     }
@@ -36,7 +36,7 @@ internal static class SdkWorldActivationOperationCollector
         TargetIntrinsicCatalog targetIntrinsics,
         SdkResourceDeclarationRegistry resourceDeclarations,
         IReadOnlyDictionary<string, string> authoredLocals,
-        IReadOnlySet<string> mayBeShared)
+        IReadOnlySet<string> mayBeShared, SdkWorldCatalog catalog)
     {
         private readonly List<SdkWorldActivationOperation> operations = [];
 
@@ -197,6 +197,10 @@ internal static class SdkWorldActivationOperationCollector
             {
                 return false;
             }
+
+            if (catalog.Worlds.Count == 0 && kind == SdkWorldActivationOperationKind.AdvanceActivation)
+                throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkOperationTarget,
+                    "Scene.AdvanceActivation works only over SceneAsset scenes. Declare a scene with SceneAsset Stage = Scene.Load(\"map.tmj\");");
 
             switch (kind)
             {

@@ -103,6 +103,7 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Instruction(0x4238, scroll.Visible);
         });
         // The last frame's sprites belong to the old scene.
+        video.ClearSprites();
         video.Write(Vdp.Sat);
         rom.Word(0x7000);
         for (int i = 0; i < 4; i++) rom.Word(0x3080);
@@ -113,7 +114,9 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Instruction(0x50F8, scroll.Visible);
         rom.Label(held);
         rom.Label("$activated");
-        rom.Word(0x7001);
+        rom.Word(0x7000);
+        rom.Instruction(0x4A78, scroll.Active);
+        rom.Word(0x56C0); rom.Word(0x4400);
         rom.Word(0x4E75);
     }
 

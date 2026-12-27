@@ -247,9 +247,8 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         context.Builder.Call(BeginLabel);
     }
 
-    internal void EmitAdvance(MasterSystemLoweringContext context, FunctionCall call)
+    internal static void EmitAdvance(MasterSystemLoweringContext context)
     {
-        RequireScenes(context, call, "Scene.AdvanceActivation");
         context.Builder.Call(AdvanceLabel);
     }
 

@@ -82,7 +82,7 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Instruction(0x0202, WorldTileKinds.Mask);
         rom.Instruction(0xB42F, 5); // CMP.B low byte of caller's kind,D2
         rom.JumpUnless(0x6700, skip);
-        if (Activates)
+        if (collectibles.RefusedWhileActivating)
         {
             rom.Instruction(0x4A78, scroll.Request);
             rom.JumpUnless(0x6700, skip);

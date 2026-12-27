@@ -271,7 +271,7 @@ public sealed partial class Vdp
         }
         // Clear only after the last VDP transfer, never when merely
         // making room for the next raw cell during a pending frame.
-        for (int i = 0; i < TransientSprites; i++) rom.Instruction(0x4278, Shadow + 8 * i);
+        ClearSprites();
         rom.Word(0x4E75);
         if (cells != 0)
         {
@@ -279,6 +279,11 @@ public sealed partial class Vdp
             DrainCells();
             rom.Word(0x4E75);
         }
+    }
+
+    public void ClearSprites()
+    {
+        for (int i = 0; i < TransientSprites; i++) rom.Instruction(0x4278, Shadow + 8 * i);
     }
 
     private void Data()
