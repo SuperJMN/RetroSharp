@@ -380,7 +380,7 @@ public sealed class FunctionEffects
 
         private void Unknown(Syntax call, IEnumerable<ExpressionSyntax> arguments)
         {
-            access.Calls = access.CallWrites = true;
+            access.Calls = true;
             access.ReadsTarget = true;
             WritesTarget(call);
             foreach (var argument in arguments.Where(argument => (argument is NamedArgumentSyntax named ? named.Expression : argument) is RefArgumentSyntax))
@@ -403,7 +403,6 @@ public sealed class FunctionEffects
                     access.ReadsTarget = true;
                     if (!callee.IsPure)
                     {
-                        access.CallWrites = true;
                         WritesTarget(call);
                     }
                 }
@@ -413,7 +412,6 @@ public sealed class FunctionEffects
                     access.AddNames(fact.Access);
                     if (fact.Access.WritesAnything)
                     {
-                        access.CallWrites = true;
                         Visible(call);
                     }
                 }
@@ -717,9 +715,6 @@ public sealed class Access(bool paths = false)
 
     /// <summary>Whether the walked code itself calls, so that some of what it reads may be a function's.</summary>
     public bool Calls { get; set; }
-
-    /// <summary>Whether a function the walked code itself calls writes other than through its parameters.</summary>
-    public bool CallWrites { get; set; }
 
     public bool ReadsTarget { get; set; }
 

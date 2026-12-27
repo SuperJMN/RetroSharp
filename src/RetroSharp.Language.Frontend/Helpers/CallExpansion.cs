@@ -401,10 +401,9 @@ internal static class CallExpansion
             argumentPaths ??= PathsOf(argument, plan);
             if (!parameters.IsEmpty && parameters.MayWrite(written, argumentPaths)) return true;
             if (!access.Writes.Overlaps(argAccess.Reads)) return false;
-            // In this last test, what a function reads for the argument, or writes of its own for the node, is judged
-            // by the variable alone. By its paths the argument would be read in place more often, between the body's
-            // stores, which took a frozen benchmark over its frame budget (#4656).
-            return access.CallWrites || argAccess.Calls || written.WritePaths.Any(w => argumentPaths.ReadPaths.Any(r =>
+            // Calls in the argument are still judged by variable to keep repeated queries within the frame
+            // budget (#4656). For a direct read use the actual paths, including writes inside a called function.
+            return argAccess.Calls || written.WritePaths.Any(w => argumentPaths.ReadPaths.Any(r =>
                 StoragePath.Under(w, r) || StoragePath.Under(r, w)));
         }
 

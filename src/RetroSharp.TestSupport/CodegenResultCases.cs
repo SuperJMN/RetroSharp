@@ -3421,21 +3421,21 @@ internal static class CodegenResultCases
         "fields read before a call");
 
     public static (string Direct, string ByHand, string Values, string What) StableInlinePrograms { get; } = (
-        StableInlineProgram("u16 i", "i", "Store.stable"),
-        StableInlineProgram("", "Store.stable", ""),
+        StableInlineProgram("u16 i", "i", "Store.pair.stable"),
+        StableInlineProgram("", "Store.pair.stable", ""),
         "r=270 changed=999", "an inline parameter untouched by the call");
 
     private static string StableInlineProgram(string parameter, string read, string argument) => $$"""
+        struct Pair { u16 w; u16 stable; }
         static class Store {
-            static u16 w;
-            static u16 stable;
-            static u16 W() { w = 999; return 70; }
+            static Pair pair;
+            static u16 W() { pair.w = 999; return 70; }
         }
         inline u16 Add({{parameter}}) { u16 o = Store.W(); o += {{read}}; return o; }
         void Main() {
-            Store.stable = 200;
+            Store.pair.stable = 200;
             u16 r = Add({{argument}});
-            u16 changed = Store.w;
+            u16 changed = Store.pair.w;
             u8 done = 1;
             while (true) { }
         }
