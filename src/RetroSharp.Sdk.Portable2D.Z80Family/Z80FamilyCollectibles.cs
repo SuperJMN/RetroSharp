@@ -82,21 +82,17 @@ public sealed class Z80FamilyCollectibles
 
         cells.EmitWord(operation.WorldX, operation.WorldXOffset, Layout.CornerXLow);
         cells.EmitWord(operation.WorldY, operation.WorldYOffset, Layout.CornerYLow);
-        Builder.LoadAImmediate(operation.KindCode << WorldTileKinds.Shift);
+        Builder.LoadAImmediate(operation.KindBits);
         Builder.StoreA(Layout.KindBits);
         Builder.XorA();
         Builder.StoreA(Layout.Count);
-        var step = plan.ProbeStep(cells.Plan);
-        foreach (var y in SdkCollectWorldTilesCall.ProbeOffsets(operation.Height, step.Height))
+        foreach (var (x, y) in plan.Probes(operation, cells.Plan))
         {
-            foreach (var x in SdkCollectWorldTilesCall.ProbeOffsets(operation.Width, step.Width))
-            {
-                Builder.LoadBc((ushort)((x << 8) | y)); // B = x offset, C = y offset
-                Builder.JumpAbsolute(0xCD, ProbeLabel); // CALL
-                Builder.LoadHl(Layout.Count);
-                Builder.AddAFromHl();
-                Builder.StoreHlA();
-            }
+            Builder.LoadBc((ushort)((x << 8) | y)); // B = x offset, C = y offset
+            Builder.JumpAbsolute(0xCD, ProbeLabel); // CALL
+            Builder.LoadHl(Layout.Count);
+            Builder.AddAFromHl();
+            Builder.StoreHlA();
         }
 
         Builder.LoadA(Layout.Count);
@@ -470,7 +466,7 @@ public sealed class Z80FamilyCollectibles
                         Builder.LoadLFromA();
                     }
 
-                    Builder.Emit(0x0E, world.Replacements.Bytes[(kind * collectibles.CellHeight + y) * collectibles.CellWidth + x]); // LD C,n
+                    Builder.Emit(0x0E, checked((byte)world.Replacements.Tile(collectibles, kind, x, y))); // LD C,n
                     Builder.JumpAbsolute(0xCD, Z80FamilyRedrawQueue.EnqueueLabel); // CALL
                 }
             }

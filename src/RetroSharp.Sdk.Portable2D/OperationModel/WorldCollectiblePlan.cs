@@ -6,8 +6,10 @@ using RetroSharp.Core;
 /// A world's Scene.Collect replacement tiles (#1444): the 8x8 tiles of each kind's replacement, kind by kind, cell by
 /// cell, row by row, as the world shows the replacement tile where it first places it.
 /// </summary>
-public sealed record WorldCollectibleReplacements(byte[] Bytes)
+public sealed record WorldCollectibleReplacements(int[] Tiles)
 {
+    public byte[] Bytes => Tiles.Select(tile => checked((byte)tile)).ToArray();
+
     /// <summary>
     /// The replacement tiles of <paramref name="collectibles"/>, read through the world's 8x8 tile at an 8x8 column and
     /// row (<c>TileAt(column, row)</c>), however the target stores the world.
@@ -16,7 +18,7 @@ public sealed record WorldCollectibleReplacements(byte[] Bytes)
     {
         var tiles = collectibles.Kinds
             .SelectMany(kind => Cells(collectibles, kind.ReplacementColumn, kind.ReplacementRow))
-            .Select(cell => checked((byte)tileAt(cell.Column, cell.Row)))
+            .Select(cell => tileAt(cell.Column, cell.Row))
             .ToArray();
         return new WorldCollectibleReplacements(tiles);
     }
@@ -26,8 +28,8 @@ public sealed record WorldCollectibleReplacements(byte[] Bytes)
     /// <see cref="WorldCollectibles.Kinds"/>) shows <paramref name="x"/> tiles across and <paramref name="y"/> down its
     /// cell of <paramref name="collectibles"/>.
     /// </summary>
-    public byte Tile(WorldCollectibles collectibles, int kind, int x, int y) =>
-        Bytes[(kind * collectibles.CellHeight + y) * collectibles.CellWidth + x];
+    public int Tile(WorldCollectibles collectibles, int kind, int x, int y) =>
+        Tiles[(kind * collectibles.CellHeight + y) * collectibles.CellWidth + x];
 
     /// <summary>
     /// The first kind of <paramref name="collectibles"/> whose replacement tile is drawn with another palette than one of
@@ -159,11 +161,20 @@ public sealed class WorldCollectiblePlan
     /// covers, one a world places or a changed cell of <paramref name="changes"/> that may be one (#3710), so each probe
     /// meets each cell the box covers; 8 with neither.
     /// </summary>
-    public (int Width, int Height) ProbeStep(WorldTileChangePlan changes)
+    private (int Width, int Height) ProbeStep(WorldTileChangePlan changes)
     {
         var drawn = changes.CollectsChanges ? [(changes.CellWidth, changes.CellHeight)] : Array.Empty<(int, int)>();
         var cells = Worlds.Select(world => (world.Collectibles.CellWidth, world.Collectibles.CellHeight)).Concat(drawn).ToArray();
         return cells.Length == 0 ? (8, 8) : (8 * cells.Min(cell => cell.Item1), 8 * cells.Min(cell => cell.Item2));
+    }
+
+    public IEnumerable<(int X, int Y)> Probes(SdkCollectWorldTilesCall call, WorldTileChangePlan changes)
+    {
+        var step = ProbeStep(changes);
+        var columns = SdkCollectWorldTilesCall.ProbeOffsets(call.Width, step.Width);
+        foreach (var y in SdkCollectWorldTilesCall.ProbeOffsets(call.Height, step.Height))
+        foreach (var x in columns)
+            yield return (x, y);
     }
 
     /// <summary>The most collected 8x8 tiles one streamed column of the program's worlds redraws; 0 without a world.</summary>

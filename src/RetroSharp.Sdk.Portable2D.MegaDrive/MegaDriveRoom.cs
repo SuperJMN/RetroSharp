@@ -15,6 +15,12 @@ internal sealed class MegaDriveRoom
     private readonly PaletteRgb? backdrop;
     private readonly Dictionary<uint, uint> group;
     private readonly IReadOnlyList<TiledAnimationDefinitionPlan> animations;
+    public const int ChangeCapacity = 16;
+    public WorldCollectibles? Items { get; }
+    public WorldCollectiblePlan? Collectibles { get; private set; }
+    public int ChangeSlots => Items == null ? 0 : ChangeCapacity;
+    public List<(WorldCollectibles.Cell Cell, int Original)> Changes { get; } = [];
+    private readonly SdkTileChangeProgram changes;
     public bool Resident { get; }
     public SdkCameraStreamPlan Stream { get; }
     public SdkCameraStepPlan Step { get; }
@@ -36,7 +42,8 @@ internal sealed class MegaDriveRoom
     {
         this.scene = scene;
         var plane = target.BackgroundBufferTiles;
-        map = LogicalTiledMapImporter.Load(path, setup.WorldTileKinds);
+        (map, _, Items) = LogicalTiledMapImporter.Import(path, setup.WorldTileKinds, null, setup.CollectibleCodes, (logical, _) => logical);
+        changes = operations.TileChangeProgram;
         var g = map.Geometry;
         var name = Path.GetFileName(path);
         if (g.StreamY != 0)
@@ -106,6 +113,21 @@ internal sealed class MegaDriveRoom
         tiles.AddRange(patterns.Data);
         if (tiles.Count == 0) tiles.AddRange(new byte[32]);
         var image = map.Compose(numbers);
+        if (Items != null)
+        {
+            Collectibles = WorldCollectiblePlan.Create(
+                [new(0, Items, (x, y) => image[y * World.Width + x])],
+                new("Mega Drive", ChangeCapacity, null), changes.EachOnce());
+            var world = Collectibles.Worlds.Single();
+            // The plane uses no priority bit. Negative words point back from
+            // the map to eight-byte records, at most 255 × 16 × 8 bytes.
+            for (int i = 0; i < image.Length; i++)
+            {
+                if (Items.CellAt(world.Replacements, i % World.Width, i / World.Width) is not { } cell) continue;
+                Changes.Add((cell, image[i]));
+                image[i] = unchecked((ushort)(-8 * Changes.Count));
+            }
+        }
         var bytes = new byte[image.Length * 2];
         for (int i = 0; i < image.Length; i++)
             BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(i * 2), image[i]);

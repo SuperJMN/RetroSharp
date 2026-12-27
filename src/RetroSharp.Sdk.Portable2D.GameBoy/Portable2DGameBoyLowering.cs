@@ -754,9 +754,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
 
         if (SdkTileChangeOperations.TryClassify(descriptor, out _))
         {
-            SdkCallReader.RequireArity(call, descriptor.Arity);
-            var resolved = TargetIntrinsicResolver.ResolveCall(function, call, context.Intrinsics, resourceDeclarations: context.ResourceDeclarations);
-            var operation = Portable2DAnalysis.ReadTileChangeOperation(resolved, call, Calls.Site(call));
+            var operation = Calls.ReadTileChange(call);
             var tileChanges = RequireTileChanges(context);
             switch (operation)
             {

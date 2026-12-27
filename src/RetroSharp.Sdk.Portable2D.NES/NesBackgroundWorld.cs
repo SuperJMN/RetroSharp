@@ -89,11 +89,8 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
     // The program's tile kinds (#1442), which every Tiled world it loads resolves its cells' kinds against.
     internal IReadOnlyList<string> TileKinds { get; set; } = [];
 
-    // The kinds the program collects with Scene.Collect (#1444), members of TileKinds.
-    internal IReadOnlyList<string> CollectibleKinds { get; set; } = [];
-
     /// <summary>The codes of the kinds the program collects with Scene.Collect.</summary>
-    internal IReadOnlyCollection<int> CollectibleCodes => CollectibleKinds.Select(kind => TileKinds.ToList().IndexOf(kind)).ToArray();
+    internal IReadOnlyCollection<int> CollectibleCodes { get; set; } = [];
 
     // The names of the tiles the program draws with SetTile (#1502), in the numbering its calls carry.
     internal IReadOnlyList<WorldSetTileName> SetTileNames { get; set; } = [];

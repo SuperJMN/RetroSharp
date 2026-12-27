@@ -267,7 +267,7 @@ public sealed class WorldCollectibles
     /// A world cell that a collectible covers: the collectible's <paramref name="Index"/>, whose bit remembers it, and
     /// the tile <paramref name="ReplacementTile"/> the cell shows once collected.
     /// </summary>
-    public sealed record Cell(int Index, byte ReplacementTile)
+    public sealed record Cell(int Index, int ReplacementTile)
     {
         /// <summary>The byte of the collectible bits, counted from their first, that holds this collectible's bit.</summary>
         public int StateByte => Index / 8;

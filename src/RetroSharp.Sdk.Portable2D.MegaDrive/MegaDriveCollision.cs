@@ -57,6 +57,24 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Label(found);
         if (query.ReadsKind)
         {
+            if (room?.Items != null)
+            {
+                rom.Word(0x3F02); // save D2
+                rom.Word(0x3F01); // original flags
+                rom.Word(0x320A);
+                var original = rom.NewLabel("original");
+                FindCollectible(original);
+                rom.Word(0x0512); // BTST D2,(A2)
+                rom.Branch(0x6700, original);
+                rom.Word(0x7000);
+                rom.Instruction(0x102C, 3); // replacement kind
+                rom.Word(0x548F);
+                rom.Word(0x341F);
+                rom.Branch(0x6000, done);
+                rom.Label(original);
+                rom.Word(0x321F);
+                rom.Word(0x341F);
+            }
             rom.Word(0x7000);
             rom.Word(0x1001);
             rom.Word(0xE608); // LSR.B #3,D0

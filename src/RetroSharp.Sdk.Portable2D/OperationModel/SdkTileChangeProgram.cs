@@ -34,6 +34,8 @@ public sealed record SdkCollectWorldTilesCall(
     /// <summary>The largest box width or height Scene.Collect takes, in pixels.</summary>
     public const int MaxExtent = 32;
 
+    public int KindBits => KindCode << WorldTileKinds.Shift;
+
     /// <summary>Where the author wrote the kind.</summary>
     public SourceSpan KindSpan { get; init; }
 

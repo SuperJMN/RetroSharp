@@ -3,13 +3,15 @@
     "gb",
     "nes",
     "sms",
-    "gg"
+    "gg",
+    "md"
   ],
   "outputs": {
     "gb": "bin/runner-lift.gb",
     "nes": "bin/runner-lift.nes",
     "sms": "bin/runner-lift.sms",
-    "gg": "bin/runner-lift.gg"
+    "gg": "bin/runner-lift.gg",
+    "md": "bin/runner-lift.gen"
   },
   "rootNamespace": "RunnerLift",
   "sourceRoot": "src",

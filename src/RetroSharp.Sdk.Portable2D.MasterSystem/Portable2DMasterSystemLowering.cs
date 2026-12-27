@@ -591,9 +591,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
 
         if (SdkTileChangeOperations.TryClassify(descriptor, out _))
         {
-            SdkCallReader.RequireArity(call, descriptor.Arity);
-            var resolved = TargetIntrinsicResolver.ResolveCall(function, call, context.Intrinsics, resourceDeclarations: context.ResourceDeclarations);
-            var operation = Portable2DAnalysis.ReadTileChangeOperation(resolved, call, Calls.Site(call));
+            var operation = Calls.ReadTileChange(call);
             var tileChanges = TileChanges;
             switch (operation)
             {

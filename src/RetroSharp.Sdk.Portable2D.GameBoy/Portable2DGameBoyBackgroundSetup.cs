@@ -133,7 +133,7 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
 
     internal bool SetsTiles => SetTileNames.Count != 0;
 
-    internal IReadOnlyCollection<int> CollectibleCodes => StaticSetup.WorldCollectibleKinds.Select(kind => TileKinds.ToList().IndexOf(kind)).ToArray();
+    internal IReadOnlyCollection<int> CollectibleCodes => StaticSetup.CollectibleCodes;
 
     // The names of the tiles the program draws with SetTile (#1502), in the numbering its calls carry.
     internal IReadOnlyList<WorldSetTileName> SetTileNames => StaticSetup.WorldSetTileNames;

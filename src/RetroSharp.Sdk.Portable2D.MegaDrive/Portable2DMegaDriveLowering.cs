@@ -309,6 +309,11 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     {
         var function = program.ProgramIndex.Functions[call.Name];
         var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
+        if (SdkTileChangeOperations.TryClassify(descriptor, out var change) && change == SdkTileChangeOperationKind.WorldCollect)
+        {
+            Collect((SdkCollectWorldTilesCall)reader.ReadTileChange(call), operands);
+            return true;
+        }
         if (SdkCollisionOperations.TryClassify(descriptor, out _))
         {
             Collision(call, operands);

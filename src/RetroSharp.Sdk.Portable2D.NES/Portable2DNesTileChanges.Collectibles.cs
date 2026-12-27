@@ -228,22 +228,18 @@ internal sealed partial class Portable2DNesTileChanges
     {
         WorldCollectiblePlan.RequireCollected(operation.KindCode, setup.CollectedKinds);
         EmitCollectCorner(operation.WorldX, operation.WorldXOffset, operation.WorldY, operation.WorldYOffset);
-        builder.LoadAImmediate(operation.KindCode << WorldTileKinds.Shift);
+        builder.LoadAImmediate(operation.KindBits);
         builder.StoreAAbsolute(Col.KindBits);
         builder.LoadAImmediate(0);
         builder.StoreAAbsolute(Col.Count);
-        var step = CollectPlan.ProbeStep(ChangePlan);
-        foreach (var y in SdkCollectWorldTilesCall.ProbeOffsets(operation.Height, step.Height))
+        foreach (var (x, y) in CollectPlan.Probes(operation, ChangePlan))
         {
-            foreach (var x in SdkCollectWorldTilesCall.ProbeOffsets(operation.Width, step.Width))
-            {
-                builder.LoadXImmediate(x);
-                builder.LoadYImmediate(y);
-                builder.CallSubroutine(CollectProbeLabel);
-                builder.ClearCarry();
-                builder.AddAbsolute(Col.Count);
-                builder.StoreAAbsolute(Col.Count);
-            }
+            builder.LoadXImmediate(x);
+            builder.LoadYImmediate(y);
+            builder.CallSubroutine(CollectProbeLabel);
+            builder.ClearCarry();
+            builder.AddAbsolute(Col.Count);
+            builder.StoreAAbsolute(Col.Count);
         }
 
         builder.LoadAAbsolute(Col.Count);
