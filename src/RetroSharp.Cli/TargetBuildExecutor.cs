@@ -124,7 +124,8 @@ internal static class TargetBuildExecutor
         List<RetroSharp.Core.Diagnostic> warnings, string? finalRomOutputPath, HashSet<string> claimed)
     {
         var target = SupportedTargets.MegaDrive;
-        var program = BundledSdk.ForMegaDrive.Prepare(new FrontendRequest(
+        var (frontend, extension) = BundledSdk.ForMegaDrive(plugins);
+        var program = frontend.Prepare(new FrontendRequest(
             input.Sources, MegaDrive.MegaDriveRomCompiler.Intrinsics, MegaDrive.MegaDriveRomCompiler.Capabilities)
         {
             BaseDirectory = input.BaseDirectory,
@@ -135,7 +136,7 @@ internal static class TargetBuildExecutor
             ProjectImmutableData = input.ProjectImmutableData,
             OnWarnings = placed => ReplaceWarnings(warnings, placed),
         });
-        var result = MegaDrive.MegaDriveRomCompiler.Compile(program, BundledSdk.MegaDriveGraphics());
+        var result = MegaDrive.MegaDriveRomCompiler.Compile(program, extension);
         var path = input.OutputPath ?? BuildOutputWriter.DefaultOutputPath(input, target.RomExtension);
         ClaimOutputPaths(claimed, input, finalRomOutputPath ?? path, program.Sidecars);
         BuildOutputWriter.WriteBytes(path, result.Rom);

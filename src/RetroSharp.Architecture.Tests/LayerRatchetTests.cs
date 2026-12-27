@@ -22,6 +22,17 @@ public sealed class LayerRatchetTests
     }
 
     [Fact]
+    public void Mega_Drive_registers_only_its_implemented_library_operations()
+    {
+        var operations = Sdk.Plugins.Portable2D.Portable2DPlugin.Create().TargetLoweringHooks
+            .Where(hook => hook.TargetId == "md").Select(hook => hook.OperationId);
+        string[] expected = [Portable2DIds.CameraInitOperationId, Portable2DIds.CameraSetPositionOperationId,
+            Portable2DIds.CameraApplyOperationId, Portable2DIds.SpriteDrawOperationId, Portable2DIds.SpriteDrawTransformedOperationId,
+            Portable2DIds.SpriteWidthOperationId, Portable2DIds.AnimationFrameOperationId, Portable2DIds.AnimationAdvanceOperationId];
+        Assert.Equal(expected.Order(), operations.Order());
+    }
+
+    [Fact]
     public void The_only_plugin_target_port_returns_an_integer()
     {
         var ports = new[] { typeof(SdkPluginIntegerResultTargetPort).Assembly, typeof(SpriteDraw).Assembly }

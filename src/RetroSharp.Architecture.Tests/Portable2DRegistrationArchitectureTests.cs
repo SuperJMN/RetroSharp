@@ -8,7 +8,7 @@ using RetroSharp.Sdk.Portable2D;
 /// <summary>
 /// A portable SDK 2D operation is declared once in the plugin, registered once in the neutral model (its
 /// <see cref="SpriteDraw"/> record, its catalog entry and its collector or contract entry) and emitted by
-/// each target. These keep the registrations that once repeated per target or per operation from coming back.
+/// each target that implements it. These keep the registrations that once repeated per target or per operation from coming back.
 /// </summary>
 public sealed class Portable2DRegistrationArchitectureTests
 {
@@ -69,15 +69,17 @@ public sealed class Portable2DRegistrationArchitectureTests
     }
 
     [Fact]
-    public void Every_portable2d_operation_lowers_through_one_hook_on_every_target()
+    public void Every_supported_portable2d_operation_lowers_through_one_hook()
     {
-        var hooks = Portable2DPlugin.Create().TargetLoweringHooks;
+        var plugin = Portable2DPlugin.Create();
+        var hooks = plugin.TargetLoweringHooks;
         var operations = hooks.GroupBy(hook => hook.OperationId, StringComparer.Ordinal).ToArray();
-        Assert.NotEmpty(operations);
+        Assert.Equal(plugin.Operations.Select(op => op.OperationId).Order(), operations.Select(group => group.Key).Order());
 
         Assert.All(operations, operation =>
         {
-            RegisteredTargets.AssertEveryTargetHas(operation.Select(hook => hook.TargetId), $"The lowering hook of '{operation.Key}'");
+            Assert.Equal(RegisteredTargets.FullPortable2D, operation.Select(hook => hook.TargetId)
+                .Where(id => id != "md").Order(StringComparer.Ordinal));
             var first = operation.First();
             Assert.All(operation, hook =>
             {
@@ -110,7 +112,7 @@ public sealed class Portable2DRegistrationArchitectureTests
             .ToArray();
         Assert.True(
             perTarget.Length == 0,
-            "Declare a lowering hook once inside OnAllTargets instead of once per target:"
+            "Declare a lowering hook once inside Lowerings instead of once per target:"
             + Environment.NewLine + string.Join(Environment.NewLine, perTarget));
     }
 

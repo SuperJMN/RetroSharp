@@ -1,0 +1,107 @@
+namespace RetroSharp.MegaDrive;
+
+using RetroSharp.Sdk.CompilerModel;
+
+public sealed partial class Vdp
+{
+    private static int Capacity => MegaDriveRomCompiler.Capabilities.TilemapQueueCapacity;
+
+    private void Builtins()
+    {
+        var patterns = new List<byte>();
+        for (int tile = 1; tile < BuiltinTilePatterns.Count; tile++)
+        for (int row = 0; row < 8; row++)
+        for (int x = 0; x < 8; x += 2)
+            patterns.Add((byte)(BuiltinTilePatterns.PixelColor(tile, x, row) << 4 | BuiltinTilePatterns.PixelColor(tile, x + 1, row)));
+        var cram = new byte[128];
+        cram[3] = 0xEE;
+        cram[5] = 0x0E;
+        cram[6] = 0x0E;
+        Patterns(patterns.ToArray(), cram, 0);
+    }
+
+    internal void WriteColor(M68kOperands input)
+    {
+        input.Word(0, 0);
+        rom.Instruction(0x0240, colors.Length - 1);
+        input.Byte(1, 1);
+        rom.Instruction(0x41F8, palette);
+        rom.Instruction(0x1181, 0); // MOVE.B D1,(A0,D0.W)
+        if (!HasWait) Publish();
+    }
+
+    internal void SetEntry(M68kOperands input)
+    {
+        input.Word(0, 0);
+        rom.Instruction(0x0C40, entries);
+        var done = rom.NewLabel("entry");
+        rom.JumpUnless(0x6500, done);
+        rom.Word(0xE748); // LSL.W #3,D0
+        rom.Instruction(0x41F8, Shadow);
+        rom.Word(0xD0C0); // ADDA.W D0,A0
+        Coordinate(1, 6);
+        Coordinate(2, 0);
+        rom.Instruction(0x4228, 2); // 8x8, preserve link
+        input.Byte(3, 0);
+        rom.Instruction(0x1140, 5);
+        input.Byte(4, 0);
+        rom.Instruction(0x1140, 4);
+        rom.Label(done);
+
+        void Coordinate(int slot, int offset)
+        {
+            input.Word(slot, 0);
+            rom.Instruction(0x0640, 128);
+            rom.Instruction(0x3140, offset);
+        }
+    }
+
+    // A byte count, then pairs of a VRAM command's low-address word and a cell, terminated by zero.
+    internal void QueueCell(M68kOperands input)
+    {
+        input.Word(1, 0);
+        rom.Instruction(0x0C40, 32);
+        var done = rom.NewLabel("cell");
+        rom.JumpUnless(0x6500, done);
+        rom.Instruction(0x0C78, 4 * Capacity); rom.Word(cells);
+        var room = rom.Branch(0x6500);
+        Publish();
+        input.Word(1, 0);
+        rom.Label(room);
+        rom.Word(0xED48); // LSL.W #6,D0
+        rom.Instruction(0x0040, WriteCommand(PlaneA));
+        input.Word(0, 1);
+        rom.Instruction(0x0241, 31);
+        rom.Word(0xD241);
+        rom.Word(0xD041);
+        rom.Instruction(0x41F8, cells + 2);
+        rom.Instruction(0xD0F8, cells); // ADDA.W count,A0
+        rom.Word(0x30C0);
+        input.Word(2, 0);
+        rom.Word(0x3080);
+        rom.Instruction(0x5878, cells); // ADDQ.W #4
+        rom.Label(done);
+    }
+
+    private void DrainCells()
+    {
+        rom.Instruction(0x49F8, cells + 2);
+        rom.Instruction(0xD8F8, cells);
+        rom.Word(0x4254);
+        Drain(cells + 2, PlaneA);
+        rom.Instruction(0x4278, cells);
+    }
+
+    public void Drain(int address, int plane)
+    {
+        rom.Instruction(0x49F8, address);
+        var drain = rom.Here();
+        rom.Word(0x301C);
+        var empty = rom.Branch(0x6700);
+        rom.Word(0x3280);
+        Register(plane >> 14);
+        rom.Word(0x309C);
+        rom.Branch(0x6000, drain);
+        rom.Label(empty);
+    }
+}

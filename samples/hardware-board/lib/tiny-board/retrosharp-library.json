@@ -4,5 +4,5 @@
   "sourceRoot": "src",
   "namespaceMode": "physical",
   "sources": ["src/board.rcs"],
-  "targets": ["gb", "nes", "sms", "gg"]
+  "targets": ["gb", "nes", "sms", "gg", "md"]
 }

@@ -15,6 +15,16 @@ After the first frame, `result` should hold 221. The program leaves the
 display off. The [sprite sample](../samples/sprite-draw/README.md)
 uses the 256×224 display. Sound and plugin sidecars remain unavailable.
 
+## Source libraries
+
+The [hardware board](../samples/hardware-board/README.md) runs with
+`--no-default-libraries`. Its source calls `pad_read`, `vblank_wait`,
+`vblank_cell_write`, `sprite_entry_set` and `vblank_palette_write`.
+The VDP publishes a queue of up to 64 plane A cells, a 64-entry sprite
+table and the palette in vertical blank. Raw sprite coordinates are
+screen pixels. The backend adds the VDP bias of 128. Colors use byte
+offsets into the 128-byte CRAM image, high byte first.
+
 ## Sprites and input
 
 Build with `retrosharp --target md --out sprite.gen samples/sprite-draw/sprite.rcs`.

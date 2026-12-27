@@ -11,6 +11,7 @@ using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.GameBoy;
 using RetroSharp.Sdk.Portable2D.MasterSystem;
 using RetroSharp.Sdk.Portable2D.NES;
+using RetroSharp.Sdk.Portable2D.MegaDrive;
 
 public sealed class StaticSetupArchitectureTests
 {
@@ -20,11 +21,11 @@ public sealed class StaticSetupArchitectureTests
         AssertParserFreeMaterializer(typeof(SdkStaticSetupWalk));
         AssertParserFreeMaterializer(typeof(Portable2DGameBoyBackgroundSetup));
         AssertParserFreeMaterializer(typeof(NesStaticSetupTarget));
+        AssertParserFreeMaterializer(typeof(MegaDriveStaticSetup));
         AssertParserFreeMaterializer(typeof(MasterSystemStaticSetupTarget));
     }
 
-    // The Game Boy's, NES's, Master System's and Game Gear's static setups are Portable2D's (#4971, #4976, #4985): each
-    // target reads its result as a background image.
+    // Each Portable2D implementation consumes the same setup walk.
     [Fact]
     public void Targets_take_static_setup_only_through_the_shared_walk()
     {
@@ -32,6 +33,7 @@ public sealed class StaticSetupArchitectureTests
         {
             typeof(Portable2DGameBoyBackgroundSetup).Assembly,
             typeof(NesStaticSetupTarget).Assembly,
+            typeof(MegaDriveStaticSetup).Assembly,
             typeof(Portable2DMasterSystemBackgroundSetup).Assembly,
         };
 
@@ -43,7 +45,7 @@ public sealed class StaticSetupArchitectureTests
             Assert.Empty(StepTypeTests(types));
         }
 
-        foreach (var target in new[] { typeof(GameBoyVideoProgram).Assembly, typeof(NesVideoProgram).Assembly, typeof(MasterSystemProfile).Assembly })
+        foreach (var target in new[] { typeof(GameBoyVideoProgram).Assembly, typeof(NesVideoProgram).Assembly, typeof(MasterSystemProfile).Assembly, typeof(MegaDrive.Vdp).Assembly })
         {
             var types = target.GetTypes();
             Assert.DoesNotContain(types, type => typeof(ISdkStaticSetupTarget).IsAssignableFrom(type));
@@ -102,7 +104,7 @@ public sealed class StaticSetupArchitectureTests
     {
         // The host's frontend and Portable2D's, its compile-time assembly.
         var src = Path.Combine(TestRepository.Root(), "src");
-        var forbidden = new[] { "\"gb\"", "\"nes\"", "\"Game Boy\"", "\"NES\"" };
+        var forbidden = new[] { "\"gb\"", "\"nes\"", "\"Game Boy\"", "\"NES\"", "\"md\"", "\"Mega Drive\"" };
         var offenders = new[] { "RetroSharp.Sdk.Frontend", "RetroSharp.Sdk.Portable2D" }
             .SelectMany(directory => Directory.EnumerateFiles(Path.Combine(src, directory), "*.cs", SearchOption.AllDirectories))
             .Select(path => new { Path = path, Source = File.ReadAllText(path) })

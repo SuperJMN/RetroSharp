@@ -51,7 +51,7 @@
       "path": "samples/hardware-board/board.retrosharp.json",
       "readme": "samples/hardware-board/README.md",
       "layer": "target-intrinsic",
-      "targets": ["gb", "nes", "sms", "gg"],
+      "targets": ["gb", "nes", "sms", "gg", "md"],
       "libraryPaths": ["samples/hardware-board/lib"]
     },
     {

@@ -10,7 +10,7 @@ using Xunit;
 public sealed class Portable2DSfxPlayPluginArchitectureTests
 {
     [Theory]
-    [MemberData(nameof(RegisteredTargets.Ids), MemberType = typeof(RegisteredTargets))]
+    [MemberData(nameof(RegisteredTargets.AudioTargets), MemberType = typeof(RegisteredTargets))]
     public void Sfx_play_is_a_product_descriptor_with_one_canonical_asset(string targetId)
     {
         var plugin = Portable2DPlugin.Create();
@@ -37,7 +37,7 @@ public sealed class Portable2DSfxPlayPluginArchitectureTests
     }
 
     [Theory]
-    [MemberData(nameof(RegisteredTargets.Ids), MemberType = typeof(RegisteredTargets))]
+    [MemberData(nameof(RegisteredTargets.AudioTargets), MemberType = typeof(RegisteredTargets))]
     public void Sfx_stop_is_a_product_descriptor_with_the_audio_stop_capability(string targetId)
     {
         var plugin = Portable2DPlugin.Create();

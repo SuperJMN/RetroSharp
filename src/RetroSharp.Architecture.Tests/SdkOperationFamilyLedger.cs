@@ -118,7 +118,7 @@ internal static class SdkOperationFamilyLedger
             [
                 Roots(typeof(Portable2DGameBoySprites), "EmitDraw", "EmitWidth", "EmitAnimationFrame", "EmitAnimationAdvance"),
                 Roots(typeof(Portable2DMasterSystemSprites), "EmitDraw", "EmitWidth", "EmitAnimationFrame", "EmitAnimationAdvance"),
-                Roots(typeof(Sdk.Portable2D.MegaDrive.MegaDriveSprites), "Resolve"),
+                Roots(typeof(Sdk.Portable2D.MegaDrive.Portable2DMegaDriveLowering), "Draw", "TryEmitValueCall"),
                 Roots(typeof(Portable2DNesSprites), "EmitDraw", "EmitWidth", "EmitAnimationFrame", "EmitAnimationAdvance"),
             ],
             emitters: [typeof(Z80FamilySpritePieces), typeof(Z80FamilySpriteAnimation)],
@@ -199,6 +199,8 @@ internal static class SdkOperationFamilyLedger
         Migrated("Tilemap writes", [typeof(SdkRuntimeTilemapSets)],
             [
                 Roots(typeof(Portable2DGameBoyTilemapWrites), "EmitResourceDeclarationCall", "EmitTextSinkCall", "EmitFrameCellFeed", "EmitBeforeCellQueueWrite", "EmitRoutines", "EmitErasePage", "EmitDropPagePrints", "EmitDiscard"),
+                Roots(typeof(Sdk.Portable2D.MegaDrive.Portable2DMegaDriveLowering), "TryEmitResourceDeclarationCall", "TryEmitTextSinkCall", "PrepareWindow", "FinishBlank"),
+                Roots(typeof(MegaDrive.Vdp), "QueueCell", "DrainCells"),
                 Roots(typeof(GameBoySdkOperationLowerer), "EmitTilemapWriteRoutines", "EmitTilemapDrainCall"),
                 Roots(typeof(Portable2DMasterSystemTilemapWrites), "EmitResourceDeclarationCall", "EmitTextSinkCall", "EmitBootCellInitialization", "EmitFrameCellFeed", "EmitBeforeCellQueueWrite", "EmitRoutines", "EmitKeepScenePrints", "EmitDropPagePrints", "EmitDiscard", "EmitPrintPageAgain", "EmitForgetColumnCall", "EmitForgetRowCall", "EmitPatchRowPrintsCall", "EmitStageHudRowCall"),
                 Roots(typeof(MasterSystemRuntimeCompiler), "EmitCellWriteRoutines", "EmitCellWriteDrainCall"),

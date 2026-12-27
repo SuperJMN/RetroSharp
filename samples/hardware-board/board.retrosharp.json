@@ -1,5 +1,5 @@
 {
-  "targets": ["gb", "nes", "sms", "gg"],
+  "targets": ["gb", "nes", "sms", "gg", "md"],
   "sources": ["src/main.rcs"],
   "libraryPaths": ["lib"],
   "libraries": ["Tiny.Board"]

@@ -59,6 +59,8 @@ internal sealed class M68kSelector : FunctionSelector
         if (primitive.Value != null) Save(primitive.Value);
     }
 
+    internal int Address(string name) => compiler.Address(name);
+
     internal void Argument(Instruction.Operand input, int reg, bool word)
     {
         if (input.Storage is { } location) Read(input.Value.Word, storage.Address(location), reg);

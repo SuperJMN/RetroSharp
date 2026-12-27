@@ -43,9 +43,8 @@ public sealed class SdkSemanticsBrakeArchitectureTests
     // The target assemblies, each named by the first target it builds.
     private static IEnumerable<(string Target, Assembly Assembly)> TargetAssemblies => Targets.DistinctBy(target => target.Assembly);
 
-    // Mega Drive currently supports the sprite family only.
     private static IEnumerable<(string Target, Assembly Assembly)> GraphicsTargets(string family) =>
-        TargetAssemblies.Where(target => target.Target != "md" || family == "Sprites");
+        TargetAssemblies.Where(target => target.Target != "md" || family is "Sprites" or "Tilemap writes");
 
     // A call name a target routes by: lower-case words joined by underscores.
     private static readonly Regex CallName = new("^[a-z0-9]+(_[a-z0-9]+)+$", RegexOptions.CultureInvariant);
@@ -364,7 +363,7 @@ public sealed class SdkSemanticsBrakeArchitectureTests
         candidate == targetAssembly
         || (targetAssembly == typeof(GameBoySdkOperationLowerer).Assembly && candidate == typeof(Portable2DGameBoyExtension).Assembly)
         || (targetAssembly == typeof(MasterSystemRomCompiler).Assembly && candidate == typeof(Portable2DMasterSystemExtension).Assembly)
-        || (targetAssembly == typeof(MegaDrive.MegaDriveRomCompiler).Assembly && candidate == typeof(Sdk.Portable2D.MegaDrive.MegaDriveSprites).Assembly)
+        || (targetAssembly == typeof(MegaDrive.MegaDriveRomCompiler).Assembly && candidate == typeof(Sdk.Portable2D.MegaDrive.Portable2DMegaDriveLowering).Assembly)
         || (targetAssembly == typeof(NesSdkOperationLowerer).Assembly && candidate == typeof(Portable2DNesExtension).Assembly);
 
     private static bool IsZ80Target(Type type) =>

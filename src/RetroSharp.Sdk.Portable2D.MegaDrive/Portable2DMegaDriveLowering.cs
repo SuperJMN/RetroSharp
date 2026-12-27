@@ -7,7 +7,7 @@ using RetroSharp.Parser;
 using RetroSharp.Sdk.Portable2D.Tiled;
 using RetroSharp.Sdk.CompilerModel;
 
-public sealed class MegaDriveSprites : MachineCallLoweringExtension<M68kOperands>, IMegaDriveGraphics, IPortable2DPreparation
+public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtension, IPortable2DPreparation
 {
     public override string Id => Portable2DLibrary.PluginId;
     private static readonly Target2DCapabilities Capabilities = MegaDriveRomCompiler.Capabilities;
@@ -32,19 +32,16 @@ public sealed class MegaDriveSprites : MachineCallLoweringExtension<M68kOperands
 
     private SdkTextPrintEmission prints = null!;
     private SdkKeptCells kept = null!;
-    private SdkGlyphTiles glyphs = null!;
+    private MegaDriveStaticSetup setup = null!;
     private int attributes;
-    private bool publishAfterPrint;
 
     public void Prepare(Portable2DPlans plans) => this.plans = plans;
 
-    public VdpArt Build(IFrontendProgram program, SharedBodyPlan bodies)
+    private VdpArt Build(IFrontendProgram program, SharedBodyPlan bodies)
     {
         this.program = program;
         prints = new(program.ProgramIndex.Functions, program.ResourceDeclarations);
         kept = plans.KeptCells(Capabilities.ScreenTiles);
-        publishAfterPrint = kept.HudCells != 0 &&
-            !TargetIntrinsicResolver.Calls(program.ProgramIndex.Functions, program.TargetIntrinsics, TargetIntrinsicOperation.WaitVBlank);
         patterns.Clear();
         tables.Clear();
         widths.Clear();
@@ -63,7 +60,9 @@ public sealed class MegaDriveSprites : MachineCallLoweringExtension<M68kOperands
         }
 
         var operations = Portable2DAnalysis.CollectProgram(index.Main!.Block, index.Functions, Capabilities, bodies, options, plans.Program.FrameRegions);
-        var strip = plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.WorldStrip>().SingleOrDefault();
+        setup = new();
+        plans.Setup.ApplyTo(setup);
+        var strip = setup.Strip;
         if (strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
             throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive camera movement needs a Scene.Strip.");
         if (sheets.Count == 0 && strip is null && kept.HudCells == 0) return new([], [], 0);
@@ -126,7 +125,6 @@ public sealed class MegaDriveSprites : MachineCallLoweringExtension<M68kOperands
     {
         // Tile 1 backs even a space with opaque black. Priority alone cannot hide a sprite through color zero.
         attributes = 0x8000 | palette.Palettes.Single() << 13;
-        glyphs = new(plans.Setup.Fonts, 2, Target.Name, 1536);
         int Ink(PaletteRgb? color) => palette.EntryFor(color ?? default).Entry;
         tiles.AddRange(Enumerable.Repeat((byte)(Ink(null) * 17), 32));
         foreach (var pixels in plans.Setup.Fonts.SelectMany(font => font.Pixels))
@@ -135,47 +133,64 @@ public sealed class MegaDriveSprites : MachineCallLoweringExtension<M68kOperands
         return new(kept.HudTop, kept.HudCells, attributes | 1);
     }
 
-    public void EmitSink(TextSinkCallSyntax call, Action emit) => prints.Emit(call, emit);
+    public override bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit, M68kOperands context)
+    {
+        prints.Emit(call, emit);
+        return true;
+    }
 
-    public bool Resource(SdkResourceDeclarationDescriptor resource, FunctionCall call, Action<VdpWrite> write)
+    public override bool TryEmitResourceDeclarationCall(FunctionCall call, M68kOperands operands)
     {
         prints.Read(call, out var print, out var digit, out bool hud);
-        if (!hud) return plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.WorldStrip>().Any(strip => strip.Descriptor == resource);
+        if (!hud) return setup.Strip is { } strip &&
+            SdkResourceDeclarationResolver.TryResolve(program.ProgramIndex.Functions[call.Name], out var resource, program.ResourceDeclarations)
+            && strip.Descriptor == resource;
 
         int[] Cells(int[] tiles) => tiles.Select(tile => attributes | Math.Max(1, tile)).ToArray();
         int Start(int row) => kept.Slot(0, row) - kept.HudFirst;
         if (call == prints.Begin)
-            write(new VdpWrite.Column());
+        {
+            operands.Word(1, 0);
+            rom.Instruction(0x31C0, windowRam.Column);
+        }
         if (digit is { } number)
         {
             var font = plans.Setup.PrintFont(number.Begin);
             var row = SdkTextPrint.Position(number.Begin.Parameters.ElementAt(2))!.Value;
             if (number.IsAscii)
             {
-                var ascii = glyphs.AsciiTables.Single(table => table.Font == font);
-                write(new VdpWrite.Indexed(Start(row), number.Offset, ascii.FirstCode, Cells(ascii.Tiles)));
+                var ascii = setup.Glyphs.AsciiTables.Single(table => table.Font == font);
+                WriteIndexed(operands, Start(row), number.Offset, ascii.FirstCode, Cells(ascii.Tiles));
             }
             else
-                write(new VdpWrite.Indexed(Start(row), number.Offset, 0, Cells(glyphs.NumberTiles.Single(table => table.Font == font).Tiles)));
+                WriteIndexed(operands, Start(row), number.Offset, 0, Cells(setup.Glyphs.NumberTiles.Single(table => table.Font == font).Tiles));
         }
         if (print != null)
         {
             var text = plans.Setup.RuntimePrint(print);
-            foreach (var (offset, tiles) in glyphs.Copied(text, kept.Screen))
-                write(new VdpWrite.Run(Start(text.Y!.Value), text.X, offset, Cells(tiles)));
-            if (publishAfterPrint) write(new VdpWrite.Publish());
+            foreach (var (offset, tiles) in setup.Glyphs.Copied(text, kept.Screen))
+                WriteRun(Start(text.Y!.Value), text.X, offset, Cells(tiles));
+            if (!video.HasWait) video.Publish();
         }
         return true;
     }
 
-    public VdpScroll? Scroll(TargetIntrinsicDescriptor descriptor) =>
-        SdkCameraOperations.TryClassify(descriptor, out var kind) ? kind switch
+    public override bool TryEmitCall(FunctionCall call, M68kOperands operands)
+    {
+        var descriptor = TargetIntrinsicResolver.Resolve(program.ProgramIndex.Functions[call.Name], program.TargetIntrinsics);
+        if (SdkCameraOperations.TryClassify(descriptor, out var kind))
         {
-            SdkCameraOperationKind.Init => VdpScroll.Init,
-            SdkCameraOperationKind.SetPosition => VdpScroll.Position,
-            SdkCameraOperationKind.Apply => VdpScroll.Apply,
-            _ => null,
-        } : null;
+            switch (kind)
+            {
+                case SdkCameraOperationKind.Init: ResetScroll(); return true;
+                case SdkCameraOperationKind.SetPosition: operands.Word(1, 0); Position(); return true;
+                case SdkCameraOperationKind.Apply: Apply(); return true;
+            }
+        }
+        if (!SdkSpriteOperations.IsDraw(descriptor)) return false;
+        Draw(call, operands);
+        return true;
+    }
 
     private VdpStrip PackStrip(SdkCameraProgram camera, SdkStaticSetupStep.WorldStrip strip, SpriteSheet image, PaletteSetAssignment assignment, List<byte> tiles)
     {
@@ -215,9 +230,9 @@ public sealed class MegaDriveSprites : MachineCallLoweringExtension<M68kOperands
 
     private static void Tile(SpriteSheet sheet, PaletteRgb?[,] pixels, PaletteSetAssignment assignment, int x, int y, List<byte> tiles)
     {
-        if (tiles.Count >= 0xC000 - 32)
+        if (tiles.Count >= Vdp.PlaneA - 32)
             throw ResourceFiles.Error(sheet.SourcePath, DiagnosticCodes.ResourceLimitExceeded,
-                $"Mega Drive art exceeds 1535 tiles at '{sheet.Name}'. Use fewer or smaller frames.");
+                $"Mega Drive art exceeds {Vdp.PatternCount - 1} tiles at '{sheet.Name}'. Use fewer or smaller frames.");
         int Pixel(int col, int row) => col < sheet.FrameWidth && row < sheet.FrameHeight && pixels[row, col] is { } color
             ? assignment.EntryFor(color).Entry : 0;
         for (int row = y; row < y + 8; row++)
@@ -257,22 +272,6 @@ public sealed class MegaDriveSprites : MachineCallLoweringExtension<M68kOperands
         for (int row = 0; row < piece.Rows; row++)
             Tile(sheet, pixels, assignment, piece.X + box.OriginX + col * 8, piece.Y + box.OriginY + row * 8, tiles);
         return new(sheet.Name, sheet.Frames.Count, count, pieces);
-    }
-
-    public VdpDraw? Resolve(FunctionSyntax function, TargetIntrinsicDescriptor descriptor, FunctionCall call)
-    {
-        if (!SdkSpriteOperations.IsDraw(descriptor)) return null;
-        var draw = reader.ReadDraw(call);
-        var plan = placement.ForDraw(draw.Site);
-        var pattern = Target.Asset(patterns, draw.SpriteId);
-        var counter = draw.Band?.Index switch
-        {
-            null => null,
-            SdkByteExpression.Variable { Location: SdkStorageLocation.Local local } => local.Name,
-            _ => throw new InternalCompilerError("A counted draw needs a loop variable."),
-        };
-        return new(pattern.Pieces, pattern.Frames, pattern.Tiles, plan.FirstSprite, plan.Stride, counter,
-            draw.Band?.Start ?? 0, draw.FlipY is not null);
     }
 
     private readonly Dictionary<string, CompilerGeneratedRomTable> tables = [];
