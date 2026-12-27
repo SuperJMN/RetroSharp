@@ -60,12 +60,12 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
             var access = Effects.AccessOf(item.Parameter.DefaultValue.Value);
             return callee.Parameters.Take(item.Slot).Any(p => !p.IsRef && IsScalar(p.Type) && access.MayWrite(p.Name));
         });
-        if (!mutable && !omitted.Any(item => CallsStatementHelper(item.Parameter.DefaultValue.Value)))
+        if (!mutable && !omitted.Any(item => NeedsEvaluation(item.Parameter.DefaultValue.Value)))
         {
             return;
         }
 
-        // Supply omitted defaults whose expressions invoke statement-bodied value helpers (and any earlier omitted
+        // Supply defaults containing a range or a statement-bodied value helper (and any earlier omitted
         // defaults so source-order spilling in Site.Order keeps them before later defaults' effects).
         var current = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
         foreach (var (slot, position, value) in BoundArguments(callee, arguments))
@@ -89,10 +89,22 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
             && !parameter.ArrayLength.HasValue && IsScalar(parameter.Type);
     }
 
-    private bool CallsStatementHelper(ExpressionSyntax expression) =>
-        CallCollector.Collect(expression).Any(call =>
-            Functions.TryGetValue(call.Name, out var target)
-            && InlineValueStatementContract.IsStatementBodiedValueHelper(target, Names));
+    private bool NeedsEvaluation(ExpressionSyntax expression)
+    {
+        var scan = new DefaultEvaluation(this);
+        scan.Visit(expression);
+        return scan.Required;
+    }
+
+    private sealed class DefaultEvaluation(ArgumentEvaluation owner) : SyntaxWalker
+    {
+        public bool Required { get; private set; }
+
+        protected override void Enter(ISyntax syntax) =>
+            Required |= syntax is BinaryExpressionSyntax { IsRangeMembership: true }
+                || syntax is FunctionCall call && owner.Functions.TryGetValue(call.Name, out var target)
+                    && InlineValueStatementContract.IsStatementBodiedValueHelper(target, owner.Names);
+    }
 
     protected override ExpressionSyntax Value(Site site, FunctionCall written, FunctionCall call, FunctionSyntax? callee)
     {

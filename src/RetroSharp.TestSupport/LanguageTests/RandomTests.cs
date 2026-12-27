@@ -96,6 +96,25 @@ public abstract class RandomTests
         run.AssertValues("counter.n=200 chosen=1 inside=1 outside=0");
     }
 
+    [Fact]
+    public void A_range_in_an_omitted_argument_runs_once_at_the_call()
+    {
+        var run = Target.RunToDone("""
+            class Counter { u8 n; }
+            bool Chance(ref Counter c, bool hit = (c.n = c.n + 1) in 1..2) => hit;
+            void Main() {
+                Counter counter;
+                counter.n = 0;
+                bool inside = Chance(ref counter);
+                bool supplied = Chance(ref counter, false);
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+
+        run.AssertValues("counter.n=1 inside=1 supplied=0");
+    }
+
     [Theory]
     [InlineData(32, 1)]
     [InlineData(96, 2)]
