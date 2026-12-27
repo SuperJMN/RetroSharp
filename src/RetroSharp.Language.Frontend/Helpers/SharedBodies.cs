@@ -72,7 +72,7 @@ public sealed class SharedBody
     private readonly HashSet<string> dropped = new(StringComparer.Ordinal);
 
     // The parameter that receives the value of a function lowered from a value function computed by statements
-    // (InlineValueStatementLowerer.ResultForm); null for any other function.
+    // (InlineValueStatementLowerer.ResultForms.Get); null for any other function.
     private readonly ParameterSyntax? resultParameter;
 
     // storage holds, by storage parameter, the argument of the call that first named the body: an element chosen at

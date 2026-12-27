@@ -6,7 +6,7 @@ namespace RetroSharp.Language.Frontend;
 /// Erases the calls of statement-bodied value helpers, inline or not, before target collectors and backends observe
 /// the program; any use of such a value but as the whole value of a local was first stored in a local of its own
 /// (<see cref="ArgumentEvaluation"/>). A helper that is not inline and returns a scalar or an enum is called through
-/// its result form (<see cref="ResultForm"/>, #3825), a void function a target shares or expands as any other; an
+/// its result form (<see cref="ResultForms.Get"/>, #3825), a void function a target shares or expands as any other; an
 /// inline one, and one that returns a struct or a class, is expanded here, in the local the call fills
 /// (<see cref="Fill"/>).
 /// A value function called as a statement of its own, and a <c>=&gt;</c> body of a void function,
