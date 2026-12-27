@@ -697,13 +697,19 @@ internal abstract class ArgumentCapture
                 bool ChangesSubject(ExpressionSyntax bound) =>
                     owner.Meets(Scope, owner.WrittenOut(Scope, subject), owner.WrittenOut(Scope, bound));
 
-                if ((!SwitchExpressionValidator.IsSimpleSubject(subject) || ChangesSubject(lower.Right) || ChangesSubject(upper.Right))
-                    && TypeAt(subject, PlaceOf(subject)) is { } type && owner.IsScalar(type))
+                // Both comparisons can reference the same syntax object. Ask each for its width
+                // directly, before choosing a single place for the subject.
+                var first = new ValuePlace(Widths.Operand(lower, subject, place.Width), null);
+                var last = new ValuePlace(Widths.Operand(upper, upper.Left, place.Width), null);
+                var at = first.Width == ComputedWidth.Word ? first : last;
+                if ((!FunctionEffects.OfNoFunction.WritesNothing(subject) || ChangesSubject(lower.Right) || ChangesSubject(upper.Right)
+                     || TypeAt(subject, first) != TypeAt(subject, last))
+                    && TypeAt(subject, at) is { } type && owner.IsScalar(type))
                 {
-                    var value = (ExpressionSyntax)Rewrite(subject);
+                    var value = At(subject, at);
                     var held = value is IdentifierSyntax { CompilerStorage.EvaluatedAhead: true } local ? local
                         : Store(value, type, $"'{owner.Quote(subject)}' is tested against both range bounds",
-                        subject, "subject of 'in', evaluated once before testing the bounds");
+                            subject, "subject of 'in', evaluated once before testing the bounds");
                     var test = new BinaryExpressionSyntax(lower.With(held, lower.Right), upper.With(ReadOf(held), upper.Right), node.Operator);
                     return At(test.From(node), place);
                 }

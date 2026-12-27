@@ -835,7 +835,8 @@ Rationale:
 - `value in start..end` evaluates `value` once, then tests the inclusive lower
   bound and, only if that succeeds, the exclusive upper bound. For example,
   `rng.Next(8) in 2..5` draws once and accepts 2, 3 or 4. A stable local uses
-  direct comparisons. When the subject must be saved, the build report lists
+  direct comparisons. A computed subject uses word width if either comparison
+  requires it. When the subject must be saved, the build report lists
   its fixed storage.
 - In conditions, `&&` and `||` use short-circuit control flow. `a && b` emits a
   false branch after `a` before evaluating `b`; `a || b` emits a true branch

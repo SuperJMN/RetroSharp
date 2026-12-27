@@ -72,6 +72,30 @@ public abstract class RandomTests
         run.AssertValues("inside=1 after=3 outside=0 counter.n=-3");
     }
 
+    [Fact]
+    public void A_computed_subject_has_one_value_at_the_width_of_both_bounds()
+    {
+        var run = Target.RunToDone("""
+            class Counter {
+                u8 n;
+                u8 Next() { n++; return n; }
+            }
+            void Main() {
+                Counter counter;
+                counter.n = 199;
+                u8 selector = 1;
+                u8 amount = 101;
+                bool chosen = (selector switch { 1 => counter.Next(), _ => 0 }) in 200..201;
+                bool inside = (counter.n + amount) in 100..310;
+                bool outside = (counter.n + amount) in 300..90;
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+
+        run.AssertValues("counter.n=200 chosen=1 inside=1 outside=0");
+    }
+
     [Theory]
     [InlineData(32, 1)]
     [InlineData(96, 2)]
