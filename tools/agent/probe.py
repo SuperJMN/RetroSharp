@@ -11,8 +11,8 @@ Each path is a program or a directory of programs. A program is a .rcs file or a
 - any other directory gives each .rcs it holds, and its subdirectories are walked.
 Hidden directories, bin, obj and out are skipped.
 
-A .rcs is checked once per selected target. A project is checked once, on the targets it declares, and the report
-keeps those that --target names: it still compiles all of them.
+A .rcs is checked once per selected target. A project is checked on the targets it declares. The CLI first checks
+them together with unrestricted libraries, then rechecks selected targets that have additional libraries.
 
 The tool builds the CLI of the checkout it belongs to, in Release, into that checkout's ignored bin/, and runs
 `retrosharp check --json` on each program. With --base it also builds the compiler of the merge base of HEAD with
@@ -295,7 +295,7 @@ def read_inputs(compiler: Compiler, source: Path, program: Program, target: buil
     """Runs `compiler` on `program` for `target` in `source` with --inputs-out via build_all.compile_rom; returns
     (inputs, None) on success or (None, failure) when the build failed or wrote no valid inputs record."""
     build = build_all.RomBuild("inputs", f"{index}-{program.path.stem}", target, program.path,
-                               library_paths=package_libraries(compiler))
+                               library_paths=package_libraries(compiler, target.id))
     failure = build_all.compile_rom(source, compiler.command, scratch, build, {"--inputs-out"},
                                     timeout_seconds=TIMEOUT_SECONDS, announce=False)
     if failure is not None:
@@ -375,8 +375,16 @@ def merge_base_compiler(repo: Path, commit: str) -> Compiler | None:
     return base
 
 
-def package_libraries(compiler: Compiler) -> tuple[Path, ...]:
-    return tuple(package.directory / "retrosharp" for package in compiler.packages)
+def package_libraries(compiler: Compiler, target: str | None) -> tuple[Path, ...]:
+    libraries = []
+    for package in compiler.packages:
+        library = package.directory / "retrosharp"
+        manifest = json.loads((library / LIBRARY_MANIFEST).read_text(encoding="utf-8-sig"))
+        declared = {key.lower(): value for key, value in manifest.items()}.get("targets")
+        supported = [name for name in declared or [] if name and name.strip()]
+        if not supported or target in supported:
+            libraries.append(library)
+    return tuple(libraries)
 
 
 def compiler_of(checkout: Path, cli: list[str] | None,
@@ -447,7 +455,7 @@ def report(selection: Selection, targets: dict[str, build_all.Target], head: Com
             for side in range(len(compilers))]
     # The checks take their workers from the budget of cores that the mutation runs, ROM diffs and probes of every
     # checkout share: the free ones, up to `jobs` and at least one.
-    outcomes = run_parallel(jobs, lambda run: check(compilers[run[2]], run[0], run[1]), runs)
+    outcomes = run_parallel(jobs, lambda run: check(compilers[run[2]], run[0], run[1], targets), runs)
 
     results: dict[Path, dict[str, list]] = {}
     for (program, target, side), outcome in zip(runs, outcomes):
@@ -504,7 +512,7 @@ def build(compiler: Compiler, program: Program, target: build_all.Target, direct
     built, else the first line of what the CLI said, with paths as `check` prints them."""
     name = Path(rom_name(program, target))
     rom = build_all.RomBuild(name.parent.as_posix(), name.name.removesuffix(target.rom_extension), target,
-                             program.path, library_paths=package_libraries(compiler))
+                             program.path, library_paths=package_libraries(compiler, target.id))
     rom.rom(directory).parent.mkdir(parents=True, exist_ok=True)
     failure = build_all.compile_rom(program.path.parent, compiler.command, directory, rom, set(BUILD_OUTPUTS),
                                     timeout_seconds=TIMEOUT_SECONDS, announce=False)
@@ -582,9 +590,20 @@ def is_project(path: Path) -> bool:
     return name == "retrosharp.json" or name.endswith(".retrosharp.json")
 
 
-def check(compiler: Compiler, program: Program, target: str | None) -> dict[str, dict]:
+def check(compiler: Compiler, program: Program, target: str | None, selected: dict[str, build_all.Target]) -> dict[str, dict]:
+    paths = package_libraries(compiler, target)
+    results = run_check(compiler, program, target, paths)
+    # Let the CLI read the project (including comments, singular target and invalid manifests).
+    if target is None:
+        for name in results:
+            if name in selected and (extra := package_libraries(compiler, name)) != paths:
+                results[name] = run_check(compiler, program, name, extra)[name]
+    return results
+
+
+def run_check(compiler: Compiler, program: Program, target: str | None, paths: tuple[Path, ...]) -> dict[str, dict]:
     """What `compiler` reports for `program`, per target (WHOLE_PROGRAM when it failed before any target compiled)."""
-    libraries = [argument for library in package_libraries(compiler) for argument in ("--lib-path", str(library))]
+    libraries = [argument for library in paths for argument in ("--lib-path", str(library))]
     command = [*compiler.command, "check", "--json", *(["--target", target] if target else []), *libraries, str(program.path)]
     try:
         result = subprocess.run(command, cwd=program.path.parent, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)

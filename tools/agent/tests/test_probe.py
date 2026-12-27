@@ -46,6 +46,10 @@ FAKE_CLI = textwrap.dedent("""
     data = json.loads(program.read_text())
     imports = data.get("imports", [])
     unknown = [f"Unknown import '{name}'." for name in imports if name not in libraries]
+    for name, path in libraries.items():
+        supported = json.loads((pathlib.Path(path) / "retrosharp-library.json").read_text()).get("targets")
+        if supported and any(t not in supported for t in ([target] if target else data["targets"])):
+            unknown.append(f"Unsupported library '{name}'.")
     def option(name):
         return pathlib.Path(arguments[arguments.index(name) + 1]) if name in arguments else None
     if "--out" in arguments:
@@ -189,12 +193,12 @@ class ProbeTests(unittest.TestCase):
             ROMs, symbols and build reports: {head}.
             """).format(head=self.out / "head", base=self.out / "base"), text)
 
-    def with_package(self, compiler: probe.Compiler, name: str, library: str) -> probe.Compiler:
+    def with_package(self, compiler: probe.Compiler, name: str, library: str, **manifest) -> probe.Compiler:
         """`compiler` with a plugin package of its own, holding `library`, outside the compiler's directory as a plugin
         project stages it beside the CLI's build and as the base's cache entry keeps it beside the CLI."""
         package = self.root / f"{compiler.directory.name}-packages" / name
         (package / "retrosharp").mkdir(parents=True)
-        (package / "retrosharp" / "retrosharp-library.json").write_text(json.dumps({"import": library}))
+        (package / "retrosharp" / "retrosharp-library.json").write_text(json.dumps({"import": library, **manifest}))
         return dataclasses.replace(compiler, packages=(*compiler.packages, probe.Package(name, package)))
 
     def test_a_probe_that_imports_a_plugin_product_checks_with_the_package_of_each_compiler(self) -> None:
@@ -216,6 +220,19 @@ class ProbeTests(unittest.TestCase):
 
             ROM diff: 1 unchanged
             """).format(head=self.out / "head", base=self.out / "base"), text)
+
+    def test_only_compatible_libraries_reach_each_project_target_and_loose_program(self) -> None:
+        self.head = self.with_package(self.head, "Plugin", "Extra", targets=["gb"])
+        self.program("game/retrosharp.json", {"imports": ["Extra"]}, targets=["gb"])
+        self.program("multi/retrosharp.json", {}, targets=["gb", "nes"])
+        self.program("plain.rcs", {})
+
+        text = self.run_probe(targets=("gb", "nes"))
+
+        self.assertIn("5 program-target results.", text)
+        self.assertNotIn("error", text)
+        self.assertIn("probes/multi/retrosharp.json.nes", self.built())
+        self.assertIn("probes/game/retrosharp.json.gb", self.built())
 
     def test_a_probe_that_imports_nothing_extra_reports_the_same_with_the_packages_as_without(self) -> None:
         self.program("plain.rcs", {"head": {"nes": [error("RS1400", str(self.probes / "plain.rcs"), 0, 0)]},
@@ -678,6 +695,7 @@ class CopyTests(unittest.TestCase):
         self.assertFalse((self.destination / "games").exists())
 
     def test_a_project_reading_a_sibling_projects_files_copies_only_those_files_and_no_other_manifest(self) -> None:
+        self.write("src/pkg/retrosharp/retrosharp-library.json", json.dumps({"import": "RetroSharp.AI", "targets": ["gb"]}))
         outside_file = self.root / "outside.png"
         outside_file.write_text("outside")
         self.write("samples/other/other.retrosharp.json", json.dumps({"targets": ["gb"], "paths": []}))
