@@ -100,19 +100,30 @@ public abstract class RandomTests
     public void A_range_in_an_omitted_argument_runs_once_at_the_call()
     {
         var run = Target.RunToDone("""
-            class Counter { u8 n; }
+            class Counter { u8 n; u8 Next() => n = n + 1; }
+            void Mark(ref Counter c, bool hit = c.Next() in 1..2) { if (hit) { c.n = 5; } }
+            bool Shared(u8 v, bool hit = v in 1..2) => v == 1 && hit;
             bool Chance(ref Counter c, bool hit = (c.n = c.n + 1) in 1..2) => hit;
             void Main() {
                 Counter counter;
                 counter.n = 0;
                 bool inside = Chance(ref counter);
                 bool supplied = Chance(ref counter, false);
+                u8 calls = counter.n;
+                counter.n = 0;
+                bool shared = Shared(counter.Next());
+                Counter counters[3];
+                counters[1].n = 0;
+                Counter index;
+                index.n = 0;
+                Mark(ref counters[index.Next()]);
+                u8 marked = counters[1].n;
                 u8 done = 1;
                 while (true) { }
             }
             """);
 
-        run.AssertValues("counter.n=1 inside=1 supplied=0");
+        run.AssertValues("calls=1 inside=1 supplied=0 counter.n=1 shared=1 index.n=1 marked=5");
     }
 
     [Theory]

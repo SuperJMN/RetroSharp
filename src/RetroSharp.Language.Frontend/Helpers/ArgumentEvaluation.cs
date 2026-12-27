@@ -68,25 +68,22 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
         // Supply defaults containing a range or a statement-bodied value helper (and any earlier omitted
         // defaults so source-order spilling in Site.Order keeps them before later defaults' effects).
         var current = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
-        foreach (var (slot, position, value) in BoundArguments(callee, arguments))
+        var used = omitted.SelectMany(item => Effects.AccessOf(item.Parameter.DefaultValue.Value).Reads).ToHashSet(StringComparer.Ordinal);
+        foreach (var (slot, position, _) in BoundArguments(callee, arguments))
         {
-            var parameter = callee.Parameters[slot];
-            current[parameter.Name] = mutable && Hold(parameter)
-                ? site.HoldParameter(parameter, position)
-                : value is RefArgumentSyntax refArg ? refArg.Target : value;
+            Bind(callee.Parameters[slot], position);
         }
 
         var next = arguments.Count;
         foreach (var (parameter, _) in omitted)
         {
             var value = ParameterSubstitution.Substitute(parameter.DefaultValue.Value, current, origins: null, Names);
-            var suppliedValue = site.Supply(parameter, value);
-            current[parameter.Name] = mutable && Hold(parameter) ? site.HoldParameter(parameter, next) : suppliedValue;
-            ++next;
+            site.Supply(parameter, value);
+            Bind(parameter, next++);
         }
 
-        bool Hold(ParameterSyntax parameter) => !parameter.IsRef && !parameter.IsCompileTime
-            && !parameter.ArrayLength.HasValue && IsScalar(parameter.Type);
+        void Bind(ParameterSyntax parameter, int position) =>
+            current[parameter.Name] = site.DefaultInput(parameter, position, mutable, used.Contains(parameter.Name));
     }
 
     private bool NeedsEvaluation(ExpressionSyntax expression)
