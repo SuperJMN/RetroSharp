@@ -30,7 +30,6 @@ internal sealed class MegaDriveAnimations
         queue = ram.Field(capacity * 8 + 2, name: "queue");
         shown = ram.Field(count, name: "shown");
         video.Reserve(ram);
-        video.ExtraClocks += 2000;
     }
 
     public void Initialize()
@@ -41,7 +40,7 @@ internal sealed class MegaDriveAnimations
 
     public void Data()
     {
-        rom.Label("$offsets");
+        rom.Label(scene.Label("offsets"));
         int offset = 0;
         int pattern = scene.FirstPattern * 32;
         foreach (var frames in scene.Frames)
@@ -51,7 +50,7 @@ internal sealed class MegaDriveAnimations
             rom.Instruction(offset >> 16, offset);
             offset += frames.Length;
         }
-        rom.Label("$frames");
+        rom.Label(scene.Label("frames"));
         foreach (var frames in scene.Frames) rom.Data(frames);
     }
 
@@ -63,7 +62,7 @@ internal sealed class MegaDriveAnimations
         var paused = rom.Branch(0x6600);
         rom.Instruction(0x45F8, address(LocalDeclarations.IndexedElementName(Field("frame"), 0)));
         rom.Instruction(0x47F8, shown);
-        rom.Reference(0x4BF9, "$offsets");
+        rom.Reference(0x4BF9, scene.Label("offsets"));
         rom.Instruction(0x3038, cursor);
         rom.Word(0x3F02);
         rom.Word(0x7400 | (count - 1));
@@ -101,7 +100,7 @@ internal sealed class MegaDriveAnimations
         var done = rom.Branch(0x6700);
         rom.Word(0x3280);
         rom.Word(0x329C);
-        rom.Reference(0x45F9, "$frames");
+        rom.Reference(0x45F9, scene.Label("frames"));
         rom.Word(0xD5DC); // ADDA.L (A4)+,A2
         video.Copy(bytes);
         rom.Branch(0x6000, next);

@@ -29,15 +29,10 @@ public sealed class MegaDriveStaticSetup(Func<string, string> pathOf) : ISdkStat
         $"Unsupported {feature} reached Mega Drive static setup after capability checking.");
     public void ApplyMusicAsset(SdkPluginMusicAssetResourceDeclaration music) => Audio.AddMusic(music, TargetName, pathOf);
     public void ApplySoundEffectAsset(SoundEffectAssetDeclaration soundEffect) => Audio.AddSoundEffect(soundEffect, TargetName, pathOf);
-    internal WorldAssetDeclaration? Scene { get; private set; }
+    internal List<WorldAssetDeclaration> Scenes { get; } = [];
     internal SdkStaticSetupStep.WorldLoad? Load { get; private set; }
 
-    public void ApplyWorldAsset(WorldAssetDeclaration world)
-    {
-        if (Scene != null)
-            throw Diagnostics.Error(world.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive supports one Tiled room. Load a single scene.");
-        Scene = world;
-    }
+    public void ApplyWorldAsset(WorldAssetDeclaration world) => Scenes.Add(world);
 
     public void ApplyLogicalPalette(int slot, IReadOnlyList<int> tones, PaletteKind kind) => throw Unsupported("palette");
     public void SetRawPaletteColor(SdkStaticSetupStep.PluginRawPalette step) => throw Unsupported("palette");

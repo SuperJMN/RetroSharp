@@ -22,7 +22,7 @@ public sealed partial class Portable2DMegaDriveLowering
     private void ReserveWindow(VdpWindow window)
     {
         var fields = new RamBlockFields("window");
-        int capacity = Math.Min(window.Cells, Capabilities.TilemapQueueCapacity - (room?.ChangeSlots ?? 0));
+        int capacity = Math.Min(window.Cells, Capabilities.TilemapQueueCapacity - ChangeSlots);
         windowRam = new(fields, window, capacity);
         video.Reserve(fields);
         video.ExtraClocks += Vdp.CellClocks(capacity);

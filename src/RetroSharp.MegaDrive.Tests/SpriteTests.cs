@@ -29,6 +29,46 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_door_replaces_the_whole_picture_and_returns_to_the_first_room()
+    {
+        Room(32, 28, 2, Enumerable.Repeat(1, 32 * 28).ToArray(),
+            """<property name="retrosharpCollision" value="Solid"/>""");
+        File.Move(PathOf("room.tmx"), PathOf("field.tmx"));
+        Room(2, 2, 2, [0, 2, 2, 0], background: """backgroundcolor="#00FF00" """);
+        TestPng.Write(PathOf("blocks.png"), 16, 8, (x, y) => x < 8 ? (255, 0, 0) : y < 4 ? (0, 0, 255) : null);
+        var screen = new Screen(Build("""
+            SceneAsset Field = Scene.Load("field.tmx");
+            SceneAsset Room = Scene.Load("room.tmx");
+            class Walk : IGame
+            {
+                void Start() { Scene.Activate(Field); }
+                void Draw() { }
+                void Update()
+                {
+                    if (Scene.IsActive(Field) && Scene.AabbTiles(248, 216, 8, 8, CollisionFlag.Solid)
+                        && Input.IsDown(Button.A)) { Scene.Activate(Room); }
+                    else if (Scene.IsActive(Room) && !Scene.AabbTiles(0, 0, 8, 8, CollisionFlag.Solid)
+                        && Input.IsDown(Button.B)) { Scene.Activate(Field); }
+                }
+            }
+            void Main() { Walk game; Game.Run(ref game); }
+            """));
+        var field = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(field, 255, 223));
+        screen.Frame("a");
+        for (int i = 0; i < 20; i++) screen.Frame();
+        var room = screen.Frame();
+        Assert.Equal([0, 255, 0], Pixel(room, 0, 0));
+        Assert.Equal([0, 255, 0], Pixel(room, 255, 223));
+        Assert.Equal([0, 0, 255], Pixel(room, 128, 104));
+        Assert.Equal([0, 255, 0], Pixel(room, 128, 108));
+        Assert.Equal([0, 0, 255], Pixel(room, 120, 112));
+        screen.Frame("b");
+        for (int i = 0; i < 20; i++) screen.Frame();
+        Assert.Equal(field, screen.Frame());
+    }
+
+    [Fact]
     public void An_empty_program_has_a_white_backdrop()
     {
         var screen = new Screen(Build("void Main() { Video.Init(); Video.WaitVBlank(); }"));

@@ -88,12 +88,25 @@ the map edges.
 
 ## Tiled rooms
 
-Load one Tiled map with `SceneAsset Stage = Scene.Load("stage.tmx");`
+Load a Tiled map with `SceneAsset Stage = Scene.Load("stage.tmx");`
 or call `Scene.Load("stage.tmj")` at setup. Set `retrosharpStreamY` to
 zero. Read dimensions in pixels with `Scene.Width()` and `Scene.Height()`.
 Tiled uses a 64×32 plane A at $C000–$CFFF. Bigger maps stay in the
 cartridge. The camera streams the entering column and row together
 and wraps the plane address on each axis.
+
+Declare several maps and request one with `Scene.Activate(Stage)` in
+`Game.Run`, as in [world-activation](../samples/world-activation/).
+A manual loop calls `Scene.BeginActivate(Stage)` and
+`Scene.AdvanceActivation()` until complete. `Scene.IsActivating()`
+reports a pending request and `Scene.IsActive(Stage)` the last commit.
+A single map starts active. With several, request the first in Start.
+
+Each activation blanks the display, replaces the room patterns after
+the resident fonts and sprites, loads the room palette and backdrop,
+and refills plane A. The camera centres shorter or narrower rooms on
+the 8-pixel grid. Their margins show the backdrop. The HUD survives.
+Each room shares the four palettes with the resident art independently.
 
 Call `Camera.SetPosition(x, y)`, `Camera.SetX(x)` or `Camera.SetY(y)`,
 then `Camera.Apply()`. Manual coordinates outside the map reveal the
@@ -300,7 +313,7 @@ to the reset vector and no unsafe writes. With the display on, a write
 to VRAM, CRAM or VSRAM or a change to a picture register on lines 0–223
 counts as unsafe, even at startup.
 
-Multiple scenes, independent tile edits, sprite effects and saves are unavailable.
+Independent tile edits, sprite effects and saves are unavailable.
 
 ## Language data
 

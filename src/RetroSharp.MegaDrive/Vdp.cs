@@ -25,6 +25,7 @@ public sealed partial class Vdp
     public int TransientSprites { get; set; }
     public bool WidePlane { get; set; }
     public bool HoldDisplay { get; set; }
+    public bool PollCounter { get; set; }
     // NTSC H32, 37 full lines. The cell loop takes 58 clocks per command.
     private const int BlankClocks = 18000, Margin = 850, PaletteClocks = 1500;
     public static int CellClocks(int count) => 60 + 60 * count;
@@ -64,7 +65,7 @@ public sealed partial class Vdp
 
     public void Reserve(RamBlockFields block) => block.Place(checked((ushort)Reserve(block.Bytes)));
 
-    private void Ports()
+    public void Ports()
     {
         rom.Instruction(0x41F9, 0xC0); rom.Word(0); // LEA $C00000,A0
         rom.Instruction(0x43E8, 4); // LEA 4(A0),A1
@@ -291,7 +292,7 @@ public sealed partial class Vdp
 
     private void FrameEdge()
     {
-        if (!Display || HoldDisplay) CounterEdge();
+        if (!Display || HoldDisplay || PollCounter) CounterEdge();
         else Edge();
     }
 

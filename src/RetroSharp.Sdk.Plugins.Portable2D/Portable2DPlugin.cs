@@ -126,6 +126,7 @@ public static partial class Portable2DPlugin
             .Where(hook => hook.TargetId != "md" || hook.OperationId is
                 CameraInitOperationId or CameraSetPositionOperationId or CameraApplyOperationId or
                 WorldAabbTilesOperationId or WorldAabbHitTopOperationId or WorldTileKindScanOperationId or WorldCollectOperationId or
+                WorldBeginActivateOperationId or WorldAdvanceActivationOperationId or WorldIsActiveOperationId or WorldIsActivatingOperationId or
                 WorldHoldOperationId or WorldShowOperationId or WorldPlaceOperationId or WorldDisplayFramesOperationId or
                 CameraXOperationId or CameraYOperationId or CameraFollowVerticalLimitOperationId or
                 CameraVerticalScrollMaxOperationId or CameraAabbTilesOperationId or CameraAabbHitTopOperationId or

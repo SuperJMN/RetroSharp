@@ -30,13 +30,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         var function = context.Functions.TryGetValue(call.Name, out var resolvedFunction)
             ? resolvedFunction
             : throw new InternalCompilerError($"Unknown Game Boy activation function '{call.Name}'.");
-        var resolved = TargetIntrinsicResolver.ResolveCall(
-            function,
-            call,
-            context.Intrinsics,
-            resourceDeclarations: context.ResourceDeclarations);
-        var name = resolved.CompileTimeOperands.Single().Identifier
-                   ?? throw new InternalCompilerError("Game Boy Scene.BeginActivate requires a compile-time SceneAsset handle.");
+        var name = SdkWorldActivationOperations.SceneSymbol(function, call, context.Intrinsics, context.ResourceDeclarations);
         context.Builder.LoadAImmediate(ResolveMap(mapSet, name).RuntimeId);
         context.Builder.Call(BeginHelperLabel);
     }
@@ -181,13 +175,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         var function = context.Functions.TryGetValue(call.Name, out var resolvedFunction)
             ? resolvedFunction
             : throw new InternalCompilerError($"Unknown Game Boy active-scene function '{call.Name}'.");
-        var resolved = TargetIntrinsicResolver.ResolveCall(
-            function,
-            call,
-            context.Intrinsics,
-            resourceDeclarations: context.ResourceDeclarations);
-        var name = resolved.CompileTimeOperands.Single().Identifier
-                   ?? throw new InternalCompilerError("Game Boy world_is_active requires a compile-time SceneAsset handle.");
+        var name = SdkWorldActivationOperations.SceneSymbol(function, call, context.Intrinsics, context.ResourceDeclarations);
         builder.LoadA(activation.ActiveWorld);
         builder.CompareImmediate(ResolveMap(mapSet, name).RuntimeId);
         var inactive = builder.CreateLabel("world_is_active_false");

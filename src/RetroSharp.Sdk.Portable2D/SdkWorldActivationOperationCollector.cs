@@ -201,17 +201,7 @@ internal static class SdkWorldActivationOperationCollector
             switch (kind)
             {
                 case SdkWorldActivationOperationKind.BeginActivate:
-                    var resolved = TargetIntrinsicResolver.ResolveCall(
-                        function,
-                        call,
-                        targetIntrinsics,
-                        resourceDeclarations,
-                        runtimeLocals);
-                    var worldName = resolved.CompileTimeOperands
-                        .Single(operand => operand.Role == TargetIntrinsicOperandRole.AssetRef)
-                        .Identifier
-                        ?? throw new InternalCompilerError(
-                            $"Intrinsic '{descriptor.IntrinsicId}' requires a compile-time SceneAsset operand.");
+                    var worldName = SdkWorldActivationOperations.SceneSymbol(function, call, targetIntrinsics, resourceDeclarations, runtimeLocals);
                     var world = resourceDeclarations.ResolveHandle(worldName, Portable2DIds.WorldAssetResourceId, call.Span);
                     operations.Add(new SdkWorldActivationOperation.BeginActivate(world));
                     return true;
@@ -225,17 +215,7 @@ internal static class SdkWorldActivationOperationCollector
                     operations.Add(new SdkWorldActivationOperation.AdvanceActivation());
                     return true;
                 case SdkWorldActivationOperationKind.IsActive:
-                    var activeCall = TargetIntrinsicResolver.ResolveCall(
-                        function,
-                        call,
-                        targetIntrinsics,
-                        resourceDeclarations,
-                        runtimeLocals);
-                    var activeWorldName = activeCall.CompileTimeOperands
-                        .Single(operand => operand.Role == TargetIntrinsicOperandRole.AssetRef)
-                        .Identifier
-                        ?? throw new InternalCompilerError(
-                            $"Intrinsic '{descriptor.IntrinsicId}' requires a compile-time SceneAsset operand.");
+                    var activeWorldName = SdkWorldActivationOperations.SceneSymbol(function, call, targetIntrinsics, resourceDeclarations, runtimeLocals);
                     operations.Add(new SdkWorldActivationOperation.IsActive(
                         resourceDeclarations.ResolveHandle(activeWorldName, Portable2DIds.WorldAssetResourceId, call.Span)));
                     return true;

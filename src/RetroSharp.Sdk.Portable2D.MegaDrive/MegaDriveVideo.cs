@@ -10,14 +10,14 @@ using RetroSharp.Language.Frontend;
 public sealed partial class Portable2DMegaDriveLowering
 {
     private MegaDriveAudio? audio;
-    private MegaDriveAnimations? animations;
-    public override IReadOnlyList<Diagnostic> Warnings => room?.Warning is { } warning ? [.. setup.Audio.Warnings, warning] : setup.Audio.Warnings;
+    private readonly Dictionary<int, MegaDriveAnimations> animations = [];
+    public override IReadOnlyList<Diagnostic> Warnings => [.. setup.Audio.Warnings, .. rooms.Select(scene => scene.Warning).OfType<Diagnostic>()];
     public override MegaDriveRuntime? Runtime => audio?.Runtime;
     private Vdp video = null!;
     private Cartridge rom => video.Rom;
     private VdpArt art = null!;
     private bool applies;
-    private sealed class ScrollRam(RamBlockFields fields, bool strip, MegaDriveRoom? scene) : RamBlock(fields)
+    private sealed class ScrollRam(RamBlockFields fields, bool strip, int changes, int taken, bool activates) : RamBlock(fields)
     {
         public RamField TargetY { get; } = fields.Field(2);
         public RamField Pending { get; } = fields.Field(2, used: strip);
@@ -26,11 +26,18 @@ public sealed partial class Portable2DMegaDriveLowering
         public RamField TargetX { get; } = fields.Field(2, used: !strip);
         public RamField X { get; } = fields.Field(2, used: !strip);
         public RamField Left { get; } = fields.Field(2, used: !strip);
-        public RamField Edges { get; } = fields.Field(4 * Math.Max(Capabilities.BackgroundBufferTiles.Width, Capabilities.MaxBackgroundTileWritesPerFrame + (scene?.ChangeSlots ?? 0)) + 2, used: !strip);
+        public RamField Edges { get; } = fields.Field(4 * Math.Max(Capabilities.BackgroundBufferTiles.Width, Capabilities.MaxBackgroundTileWritesPerFrame + changes) + 2, used: !strip);
         public RamField Top { get; } = fields.Field(2, used: !strip);
-        public RamField Queued { get; } = fields.Field(2, used: scene?.Items != null);
-        public RamField Changes { get; } = fields.Field(4 * MegaDriveRoom.ChangeCapacity, used: scene?.Items != null);
-        public RamField Taken { get; } = fields.Field(scene?.Items?.StateBytes ?? 1, used: scene?.Items != null);
+        public RamField Queued { get; } = fields.Field(2, used: changes != 0);
+        public RamField Changes { get; } = fields.Field(4 * MegaDriveRoom.ChangeCapacity, used: changes != 0);
+        public RamField Request { get; } = fields.Field(2, used: activates);
+        public RamField Active { get; } = fields.Field(2, used: activates);
+        public RamField Width { get; } = fields.Field(2, used: activates);
+        public RamField Height { get; } = fields.Field(2, used: activates);
+        public RamField Map { get; } = fields.Field(4, used: activates);
+        public RamField Flags { get; } = fields.Field(4, used: activates);
+        public RamField Held { get; } = fields.Field(1, used: activates);
+        public RamField Taken { get; } = fields.Field(Math.Max(taken, 1), used: taken != 0);
         public RamField Visible { get; } = fields.Field(1, used: !strip);
         public RamField Restart { get; } = fields.Field(1);
     }
@@ -40,8 +47,8 @@ public sealed partial class Portable2DMegaDriveLowering
     public override void Configure(IFrontendProgram program, SharedBodyPlan bodies, Vdp vdp)
     {
         video = vdp;
-        room = null;
-        animations = null;
+        rooms = [];
+        animations.Clear();
         readsFlags = false;
         applies = false;
         codes.Clear();
@@ -55,14 +62,18 @@ public sealed partial class Portable2DMegaDriveLowering
         if (art.Strip != null || room != null)
         {
             var fields = new RamBlockFields(room == null ? "strip" : "room");
-            scroll = new(fields, art.Strip != null, room);
+            scroll = new(fields, art.Strip != null, ChangeSlots, TakenBytes, Activates);
             video.Reserve(fields);
             video.ExtraClocks = room == null ? 1300 : 200;
-            if (room != null && (!room.Resident || room.Items != null))
-                video.ExtraClocks += Vdp.CellClocks((room.Resident ? 0 : Capabilities.MaxBackgroundTileWritesPerFrame) + room.ChangeSlots);
-            animations = room?.Frames.Count > 0 && SdkAnimationTimers.HasTimers(index) ? new(room, video) : null;
+            if (room != null && (Streams || ChangeSlots != 0))
+                video.ExtraClocks += Vdp.CellClocks((Streams ? Capabilities.MaxBackgroundTileWritesPerFrame : 0) + ChangeSlots);
+            if (SdkAnimationTimers.HasTimers(index))
+                foreach (var scene in rooms.Where(scene => scene.Frames.Count != 0))
+                    animations.Add(scene.Id, new(scene, video));
+            if (animations.Count != 0) video.ExtraClocks += 2000;
             video.WidePlane = room != null;
-            video.HoldDisplay = room != null && plans.Program.WorldActivation.HoldsBootDisplay;
+            video.HoldDisplay = room != null && (plans.Program.WorldActivation.HoldsBootDisplay || rooms.Length > 1);
+            video.PollCounter = Activates;
         }
         if (Window != null) ReserveWindow(Window);
     }
@@ -74,23 +85,31 @@ public sealed partial class Portable2DMegaDriveLowering
             ResetScroll();
             rom.Reference(0x4EB9, "$seed");
         }
-        if (art.Room != null)
+        if (room != null)
         {
-            ResetScroll();
-            if (room!.Items is { } items)
+            if (Activates)
             {
-                rom.Instruction(0x4278, scroll.Queued);
-                for (int i = 0; i < items.StateBytes; i++) rom.Instruction(0x4238, scroll.Taken + i);
+                rom.Instruction(0x4278, scroll.Request);
+                rom.Instruction(0x4278, scroll.Active);
+                rom.Instruction(0x4238, scroll.Held);
+                rom.Instruction(0x4238, scroll.Visible);
+                rom.Instruction(0x42B8, scroll.Width);
             }
-            rom.Instruction(0x31FC, room.X / 8); rom.Word(scroll.Left);
-            rom.Instruction(0x31FC, room.Y / 8); rom.Word(scroll.Top);
-            rom.Instruction(0x11FC, video.HoldDisplay ? 0 : 1); rom.Word(scroll.Visible);
-            rom.Reference(0x4EB9, "$seed");
-            RoomScroll();
-            animations?.Initialize();
-            if (!video.HasWait)
+            if (rooms.Length == 1) LoadRoom(room);
+            else
+            {
+                rom.Instruction(0x4278, scroll.Left); // no active map
+                rom.Instruction(0x4278, scroll.Top);
+                rom.Instruction(0x4278, scroll.X);
+                rom.Instruction(0x4278, scroll.Y);
+                rom.Instruction(0x4278, scroll.TargetX);
+                rom.Instruction(0x4278, scroll.TargetY);
+                if (ChangeSlots != 0) rom.Instruction(0x4278, scroll.Queued);
+            }
+            if (Activates || !video.HasWait)
             {
                 UploadArt();
+                rom.Instruction(0x50F8, Vdp.Loaded);
             }
         }
         if (Window != null) BootWindow(Window);
@@ -104,14 +123,19 @@ public sealed partial class Portable2DMegaDriveLowering
         video.Palette();
     }
 
-    private void ResetScroll()
+    private void ResetScroll(MegaDriveRoom? scene = null)
     {
         if (room != null)
         {
-            rom.Instruction(0x31FC, room.X); rom.Word(scroll.TargetX);
-            rom.Instruction(0x31FC, room.X); rom.Word(scroll.X);
-            rom.Instruction(0x31FC, room.Y); rom.Word(scroll.TargetY);
-            rom.Instruction(0x31FC, room.Y); rom.Word(scroll.Y);
+            void Reset(MegaDriveRoom start)
+            {
+                rom.Instruction(0x31FC, start.X); rom.Word(scroll.TargetX);
+                rom.Instruction(0x31FC, start.X); rom.Word(scroll.X);
+                rom.Instruction(0x31FC, start.Y); rom.Word(scroll.TargetY);
+                rom.Instruction(0x31FC, start.Y); rom.Word(scroll.Y);
+            }
+            if (scene == null) ForActive(Reset);
+            else Reset(scene);
             return;
         }
         rom.Instruction(0x11F8, Vdp.Loaded); rom.Word(scroll.Restart);
@@ -146,7 +170,8 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Word(0x4E75);
         }
         if (room != null) RoomRoutines(room);
-        if (room?.Items != null) CollectProbe(room.Items);
+        if (Activates) ActivationRoutine();
+        if (TakenBytes != 0) CollectProbe();
         if (applies)
         {
             rom.Label("$apply");
@@ -159,14 +184,14 @@ public sealed partial class Portable2DMegaDriveLowering
 
     public override void PrepareBlank(Func<string, int> address)
     {
-        if (room != null && (!room.Resident || room.Items != null)) PrepareEdges(room);
-        animations?.Prepare(program.ProgramIndex, address);
+        if (room != null && (Streams || ChangeSlots != 0)) PrepareEdges(room);
+        if (animations.Count != 0) ForActive(scene => animations.GetValueOrDefault(scene.Id)?.Prepare(program.ProgramIndex, address));
         if (Window != null) PrepareWindow(Window);
     }
 
     public override void EnterBlank()
     {
-        if (room is { Resident: false } || art.Strip != null)
+        if (Streams || art.Strip != null)
         {
             rom.Instruction(0x4A38, scroll.Restart);
             rom.JumpUnless(0x6600, "$ready");
@@ -191,27 +216,34 @@ public sealed partial class Portable2DMegaDriveLowering
         if (art.Strip != null) Scroll(art.Strip);
         if (room != null)
         {
-            if (!room.Resident || room.Items != null) video.Drain(scroll.Edges, Vdp.PlaneA);
+            if (Streams || ChangeSlots != 0) video.Drain(scroll.Edges, Vdp.PlaneA);
             RoomScroll();
         }
-        animations?.Upload();
+        if (animations.Count != 0) ForActive(scene => animations.GetValueOrDefault(scene.Id)?.Upload());
         if (Window != null) video.Drain(windowRam.Queue, Vdp.Window);
     }
 
     public override void EmitData()
     {
-        if (art.Room != null)
+        foreach (var scene in rooms)
         {
-            if (room!.Items != null) CollectibleData(room);
-            rom.Label("$room");
-            rom.Data(art.Room);
-            animations?.Data();
-        }
-        if (readsFlags)
-        {
-            rom.Label("$flags");
-            rom.Data(room!.Flags);
-            rom.AlignWord();
+            if (rooms.Length > 1)
+            {
+                rom.Label(scene.Label("patterns"));
+                rom.Data(scene.Patterns);
+                rom.Label(scene.Label("colors"));
+                rom.Data(scene.Colors);
+            }
+            if (scene.Items != null) CollectibleData(scene);
+            rom.Label(scene.Label("room"));
+            rom.Data(scene.Image);
+            animations.GetValueOrDefault(scene.Id)?.Data();
+            if (readsFlags || Activates && rooms.Length == 1)
+            {
+                rom.Label(scene.Label("flags"));
+                rom.Data(scene.Flags);
+                rom.AlignWord();
+            }
         }
         foreach (var (table, label) in codes)
         {
