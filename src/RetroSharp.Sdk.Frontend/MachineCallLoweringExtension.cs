@@ -41,6 +41,7 @@ public abstract class MachineCallLoweringExtension<TContext> : IMachineExtension
 
     public virtual bool TryEmitWordValueCall(FunctionCall call, TContext context) => false;
 
+    /// <summary>Checks a source expression during function lowering, before emission scopes or local storage exist.</summary>
     public virtual void ValidateNarrowing(ExpressionSyntax expression, string destinationType, TContext context) { }
 
     /// <summary>Lowers a call of a resource declaration the extension owns at run time, returning true when handled.</summary>

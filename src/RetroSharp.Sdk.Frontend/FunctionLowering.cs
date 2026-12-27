@@ -22,7 +22,7 @@ internal interface ICallEffects
 }
 
 // Lower one bound function in evaluation order before assigning any target storage.
-internal sealed partial class FunctionLowering(IFunctionProgram program, LocalStorageAccess storage, ICallEffects calls)
+internal sealed partial class FunctionLowering(IFunctionProgram program, LocalStorageAccess storage, ICallEffects calls, IFunctionTarget target)
 {
     private ProgramFunctions functions => program.Functions;
     private ILocalLayout declarations => storage.Layout;
@@ -119,7 +119,7 @@ internal sealed partial class FunctionLowering(IFunctionProgram program, LocalSt
     {
         if (!IsWordBackedType(type))
         {
-            code.Add(new Instruction.ValidateNarrowing(expression, type));
+            target.ValidateNarrowing(expression, type);
         }
     }
 

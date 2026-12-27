@@ -161,7 +161,7 @@ internal static class AddressValues
             {
                 definitions[op.Result!] = selected.Count;
             }
-            else if (op is not Instruction.ValidateNarrowing)
+            else
             {
                 definitions.Clear();
             }

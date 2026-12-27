@@ -53,7 +53,7 @@ internal sealed record CopyLoop(int Cursor, int Limit, bool Immediate, int Sourc
         {
             switch (code[i])
             {
-                case OpenScope or Leave or ValidateNarrowing:
+                case OpenScope or Leave:
                     break;
                 case Read read when read.Source == bounds.Low || read.Source == bounds.High:
                     index ??= read.Source;

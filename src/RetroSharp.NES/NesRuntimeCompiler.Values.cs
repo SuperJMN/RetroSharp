@@ -25,7 +25,7 @@ internal sealed partial class NesRuntimeCompiler
     private void CompileValues(BlockSyntax block, LocalBindings? frame = null, IReadOnlyDictionary<string, ushort>? bytes = null)
     {
         frame ??= locals;
-        var code = new FunctionLowering(program, frame.Access, this).Lower(block, bytes);
+        var code = new FunctionLowering(program, frame.Access, this, this).Lower(block, bytes);
         new Selector(this, frame, code).EmitRegion();
     }
 
@@ -192,7 +192,7 @@ internal sealed partial class NesRuntimeCompiler
         protected override void Emit(Instruction.Write write)
         {
             int producer = Index - 1;
-            while (producer >= 0 && code[producer] is Instruction.Leave or Instruction.ValidateNarrowing) --producer;
+            while (producer >= 0 && code[producer] is Instruction.Leave) --producer;
             if (producer >= 0 && code[producer] is not Instruction.Read && code[producer].Result == write.Value &&
                 locations.GetValueOrDefault(write.Value) == write.Destination)
             {
@@ -201,7 +201,6 @@ internal sealed partial class NesRuntimeCompiler
             // A direct store preserves A. Repeated constants, especially
             // clears of consecutive fields, need one load per run.
             int prior = Index - 1;
-            while (prior >= 0 && code[prior] is Instruction.ValidateNarrowing) --prior;
             if (write.Value.Constant is not int value || prior < 0 ||
                 code[prior] is not Instruction.Write { Value: { Constant: int previous } before } ||
                 Part(previous, before.Word) != Part(value, false))
@@ -648,7 +647,7 @@ internal sealed partial class NesRuntimeCompiler
             for (int j = first; j < end; ++j)
             {
                 if (code[j] is not (Instruction.Enter or Instruction.Leave or Instruction.OpenScope or
-                    Instruction.Read or Instruction.ValidateNarrowing or Instruction.Primitive { References.Count: 0, Value: null }))
+                    Instruction.Read or Instruction.Primitive { References.Count: 0, Value: null }))
                 {
                     return false;
                 }
@@ -685,7 +684,7 @@ internal sealed partial class NesRuntimeCompiler
             if (code[i] is not Instruction.Join join || !lastUse.TryGetValue(join.Value, out int end) ||
                 firstUse[join.Value] != end || code[end] is not Instruction.Write { Destination.Independent: true } store) continue;
             int next = i + 1;
-            while (next < end && code[next] is Instruction.Leave or Instruction.ValidateNarrowing) ++next;
+            while (next < end && code[next] is Instruction.Leave) ++next;
             if (next == end) outputs[join.Value] = store.Destination;
         }
 
@@ -741,7 +740,7 @@ internal sealed partial class NesRuntimeCompiler
                 continue;
             }
             int after = i + 1;
-            while (after < until && code[after] is Instruction.Leave or Instruction.ValidateNarrowing) ++after;
+            while (after < until && code[after] is Instruction.Leave) ++after;
             if (until == after && code[until] is Instruction.Write destination && CanStream(code[i], destination.Destination) &&
                 (code[i] is Instruction.Binary or Instruction.Convert or Instruction.Predicate or Instruction.LoadElement or Instruction.Primitive ||
                  code[i] is Instruction.Arithmetic && destination.Destination.Independent))
@@ -802,7 +801,7 @@ internal sealed partial class NesRuntimeCompiler
             // Entering or leaving an inlined expression emits no code.
             // A can carry a byte straight through those lexical markers.
             var consumer = i + 1;
-            while (consumer < until && code[consumer] is Instruction.Enter or Instruction.Leave or Instruction.ValidateNarrowing)
+            while (consumer < until && code[consumer] is Instruction.Enter or Instruction.Leave)
             {
                 ++consumer;
             }
@@ -827,7 +826,7 @@ internal sealed partial class NesRuntimeCompiler
             for (int j = i; local && j <= until; ++j)
             {
                 local = code[j] is Instruction.Read or Instruction.Write or Instruction.Convert or Instruction.Binary
-                    or Instruction.Arithmetic or Instruction.Predicate or Instruction.ValidateNarrowing;
+                    or Instruction.Arithmetic or Instruction.Predicate;
             }
             if (local && result.Word && lastPair <= i && lastHalf < i)
             {

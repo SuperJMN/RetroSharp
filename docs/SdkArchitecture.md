@@ -947,8 +947,9 @@ Adding one touches exactly these places:
    - its entry in `Portable2DOperationContracts`, checked during frontend preparation
      before emission. A box query that answers with a scene row, such as
      `Camera.AabbHitTop` or `Scene.AabbHitTop`, sets `AnswersWorldHitTop`.
-     Each library extension checks byte destinations in `ValidateNarrowing`
-     against the tallest scene.
+     During function lowering, before optimization, the compiler passes the
+     original expression and byte destination type to each library extension's
+     `ValidateNarrowing` hook. Portable2D checks against the tallest scene.
 3. **Each target's emitter** handles the operation in the Portable2D machine
    extension (for instance, `Portable2DNesCollision` for a box query). The emitter leaves the result where the operation's return
    kind says: a `U8` byte in A, which the target widens as any `u8`, or an

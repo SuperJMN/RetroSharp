@@ -96,9 +96,6 @@ internal abstract class FunctionSelector
                     try { EmitRegion(); }
                     finally { --locals.DynamicDepth; }
                     break;
-                case Instruction.ValidateNarrowing check:
-                    target.ValidateNarrowing(check.Expression, check.DestinationType);
-                    break;
                 case Instruction.Start start:
                     copied = false;
                     if (start.Label.OpensLoop &&
@@ -107,7 +104,7 @@ internal abstract class FunctionSelector
                     {
                         Emit(copy, loop);
                         // If every endpoint is safe there is no fallback block.
-                        // Walk its scopes and validations without emitting the body.
+                        // Walk its scopes and check mutability without emitting the body.
                         if (copy.GuardedExit is { } exit) Jump(labels[exit]);
                         else copied = true;
                     }
