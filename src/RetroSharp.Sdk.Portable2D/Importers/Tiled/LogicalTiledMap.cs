@@ -176,7 +176,7 @@ public sealed class LogicalTiledMap
         IReadOnlyList<WorldSetTileName>? setTileNames) =>
         ShownGids()
             .Concat(animations.Definitions.SelectMany(definition =>
-                definition.Frames.Select(frame => checked((uint)(Tilesets[definition.TilesetIndex].FirstGid + frame.LocalTileId)))))
+                definition.Frames.Select(frame => frame.Gid)))
             .Concat(placedTiles.Gids(this))
             .Concat(WorldTileChanges.Gids(this, displayName, setTileNames))
             .Select(LogicalTileset.CleanTiledGid)
@@ -226,10 +226,9 @@ public sealed class LogicalTiledMap
         foreach (var definition in animations.Definitions)
         {
             var placementWeight = Math.Max(1, animations.Placements.Count(placement => placement.AnimationId == definition.Id));
-            var tileset = Tilesets[definition.TilesetIndex];
             foreach (var frame in definition.Frames)
             {
-                var frameGid = checked((uint)(tileset.FirstGid + frame.LocalTileId));
+                var frameGid = frame.Gid;
                 result[frameGid] = result.TryGetValue(frameGid, out var count)
                     ? count + placementWeight
                     : placementWeight;

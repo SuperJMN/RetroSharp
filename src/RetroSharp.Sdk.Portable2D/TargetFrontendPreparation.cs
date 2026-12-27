@@ -316,9 +316,9 @@ internal static class TargetFrontendPreparation
                 .Where(call => call.Function.Container?.Name switch
                 {
                     "Scene" => call.Function.Name is not ("Strip" or "Load" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
-                    "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetY" or "Apply" or "Follow" or "SetFollowProfile"
+                    "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetX" or "SetY" or "SetFollowWindow" or "Apply" or "Follow" or "SetFollowProfile"
                         or "ScreenX" or "ScreenY" or "X" or "Y" or "VerticalScrollMax" or "AabbOverlaps" or "AabbTiles" or "AabbHitTop"),
-                    "Tilemap" or "BackgroundAnimation" or "Screen" or "Palette"
+                    "Tilemap" or "Screen" or "Palette"
                         or "Icon" or "Text" or "Save" => true,
                     "Sprite" => call.Function.Name == "DrawWorld",
                     _ => call.Function.IntrinsicId is { } id && !targetIntrinsics.TryResolve(id, out _),

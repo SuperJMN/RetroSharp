@@ -192,7 +192,19 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             switch (kind)
             {
                 case SdkCameraOperationKind.Init: ResetScroll(); return true;
-                case SdkCameraOperationKind.SetPosition: operands.Word(1, 0); rom.Instruction(0x31C0, scroll.TargetY); return true;
+                case SdkCameraOperationKind.SetPosition:
+                    var axes = Portable2DAnalysis.ReadSetCameraPosition(call).Sets;
+                    if (axes.HasFlag(ScrollAxes.Horizontal) && room != null)
+                    {
+                        operands.Word(0, 0);
+                        rom.Instruction(0x31C0, scroll.TargetX);
+                    }
+                    if (axes.HasFlag(ScrollAxes.Vertical))
+                    {
+                        operands.Word(1, 0);
+                        rom.Instruction(0x31C0, scroll.TargetY);
+                    }
+                    return true;
                 case SdkCameraOperationKind.Apply: Apply(); return true;
             }
         }
@@ -209,6 +221,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
 
     private VdpStrip PackStrip(SdkCameraProgram camera, SdkStaticSetupStep.WorldStrip strip, SpriteSheet image, PaletteSetAssignment assignment, List<byte> tiles)
     {
+        if (plans.Setup.Camera.StreamsColumns)
+            throw Diagnostics.Error(plans.Setup.Camera.ScrollsAt, DiagnosticCodes.SdkOperationTarget, "A vertical strip cannot use horizontal scrolling. Use Camera.SetY.");
         var screen = Capabilities.ScreenTiles;
         var buffer = Capabilities.BackgroundBufferTiles;
         var map = SdkWorldStrip.Compose(Capabilities.Name, image.SourcePath, image.FrameWidth, image.FrameHeight,
@@ -311,7 +325,10 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         {
             switch (camera)
             {
-                case SdkCameraOperationKind.ReadX: operands.Rom.Instruction(0x303C, room?.X ?? 0); return true;
+                case SdkCameraOperationKind.ReadX:
+                    if (room == null) operands.Rom.Word(0x7000);
+                    else operands.Rom.Instruction(0x3038, scroll.X);
+                    return true;
                 case SdkCameraOperationKind.ReadY:
                     if (setup.Strip != null)
                         throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkOperationTarget,

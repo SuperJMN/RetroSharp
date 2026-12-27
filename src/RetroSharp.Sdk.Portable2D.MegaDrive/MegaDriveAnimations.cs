@@ -1,0 +1,110 @@
+namespace RetroSharp.Sdk.Portable2D.MegaDrive;
+
+using RetroSharp.MegaDrive;
+using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Portable2D.Tiled;
+
+// The SDK timers select frames. All roots in one Tiled map have the same
+// dimensions. Compare against the last uploads, resuming after a full queue.
+internal sealed class MegaDriveAnimations
+{
+    private readonly Vdp video;
+    private readonly Cartridge rom;
+    private readonly MegaDriveRoom scene;
+    private readonly int count, bytes, capacity;
+    private readonly RamField cursor, queue, shown;
+
+    public MegaDriveAnimations(MegaDriveRoom scene, Vdp video)
+    {
+        this.scene = scene;
+        this.video = video;
+        rom = video.Rom;
+        var timing = scene.Timing;
+        count = timing.Count;
+        int parts = timing.TileCounts[0];
+        bytes = parts * 32;
+        capacity = timing.UploadsTogether ? count :
+            (timing.TilesPerVBlank + SdkTileAnimationPlan.BeginCharge) / (parts + SdkTileAnimationPlan.BeginCharge);
+        var ram = new RamBlockFields("animation");
+        cursor = ram.Field(2, name: "cursor");
+        queue = ram.Field(capacity * 8 + 2, name: "queue");
+        shown = ram.Field(count, name: "shown");
+        video.Reserve(ram);
+        video.ExtraClocks += 2000;
+    }
+
+    public void Initialize()
+    {
+        rom.Instruction(0x4278, cursor);
+        for (int i = 0; i < count; i++) rom.Instruction(0x4238, shown + i);
+    }
+
+    public void Data()
+    {
+        rom.Label("$offsets");
+        int offset = 0;
+        int pattern = scene.FirstPattern * 32;
+        foreach (var frames in scene.Frames)
+        {
+            rom.Instruction(Vdp.WriteCommand(pattern), pattern >> 14);
+            pattern += bytes;
+            rom.Instruction(offset >> 16, offset);
+            offset += frames.Length;
+        }
+        rom.Label("$frames");
+        foreach (var frames in scene.Frames) rom.Data(frames);
+    }
+
+    public void Prepare(SdkProgramIndex program, Func<string, int> address)
+    {
+        string Field(string name) => SdkAnimationTimers.Field(program.Declarations, name)!;
+        rom.Instruction(0x49F8, queue);
+        rom.Instruction(0x4A38, address(Field("paused")));
+        var paused = rom.Branch(0x6600);
+        rom.Instruction(0x45F8, address(LocalDeclarations.IndexedElementName(Field("frame"), 0)));
+        rom.Instruction(0x47F8, shown);
+        rom.Reference(0x4BF9, "$offsets");
+        rom.Instruction(0x3038, cursor);
+        rom.Word(0x3F02);
+        rom.Word(0x7400 | (count - 1));
+        var scan = rom.Here();
+        rom.Word(0x7200);
+        rom.Instruction(0x1232, 0); // MOVE.B (A2,D0.W),D1
+        rom.Instruction(0xB233, 0);
+        var same = rom.Branch(0x6700);
+        rom.Instruction(0x1781, 0);
+        rom.Instruction(0xC2FC, bytes);
+        rom.Word(0xE748); // slot * 8
+        rom.Instruction(0x28F5, 0); // MOVE.L (A5,D0.W),(A4)+
+        rom.Instruction(0xD2B5, 4); // ADD.L 4(A5,D0.W),D1
+        rom.Word(0xE648);
+        rom.Word(0x28C1);
+        rom.Label(same);
+        rom.Word(0x5240);
+        rom.Instruction(0x0C40, count);
+        var more = rom.Branch(0x6600);
+        rom.Word(0x7000);
+        rom.Label(more);
+        rom.Instruction(0x31C0, cursor);
+        rom.Instruction(0xB8FC, queue + capacity * 8);
+        rom.Dbcc(0x57CA, scan);
+        rom.Word(0x341F);
+        rom.Label(paused);
+        rom.Word(0x4254);
+    }
+
+    public void Upload()
+    {
+        rom.Instruction(0x49F8, queue);
+        var next = rom.Here();
+        rom.Word(0x301C);
+        var done = rom.Branch(0x6700);
+        rom.Word(0x3280);
+        rom.Word(0x329C);
+        rom.Reference(0x45F9, "$frames");
+        rom.Word(0xD5DC); // ADDA.L (A4)+,A2
+        video.Copy(bytes);
+        rom.Branch(0x6000, next);
+        rom.Label(done);
+    }
+}

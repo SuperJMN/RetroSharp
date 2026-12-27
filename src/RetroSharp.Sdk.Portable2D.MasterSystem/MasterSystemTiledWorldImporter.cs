@@ -164,9 +164,6 @@ internal static class MasterSystemTiledWorldImporter
         }
 
         // An animated tile's frames take colors from the same palette as the tiles on screen.
-        var animatedGids = animationPlan.Definitions
-            .Select(definition => (Root: Gid(logical, definition, definition.RootLocalTileId), Frames: definition.Frames.Select(frame => Gid(logical, definition, frame.LocalTileId)).ToArray()))
-            .ToArray();
         var shownGids = logical.ShownGids();
         // The tiles Tilemap.Set and Tilemap.Fill may place, and those Scene.SetTile draws, take colors from the same palette.
         var gids = logical.DrawnGids(animationPlan, placedTiles, name, setTileNames);
@@ -182,7 +179,7 @@ internal static class MasterSystemTiledWorldImporter
         // Art palette 0 shows with a loss may take the sprite palette's entries too (#4157), when that shows it closer.
         if ((palettes.Plan.Diagnostics.Count != 0 || palettes.Plan.Merges(colorSets).Count != 0)
             && room.Sprites is { } sprites
-            && WithSprites(profile, room, sprites, gids, cells, placementWeights, animatedGids, backdrop, inks, contacts) is { } withSprites
+            && WithSprites(profile, room, sprites, gids, cells, placementWeights, animationPlan, backdrop, inks, contacts) is { } withSprites
             && withSprites.ShowsCloser(palettes))
         {
             palettes = withSprites;
@@ -206,16 +203,15 @@ internal static class MasterSystemTiledWorldImporter
             $"Tiled map '{name}' needs more than the {MaxTiles - room.FirstTile} background tiles the Master System name table can address below the sprite patterns.")));
         var animations = new List<MasterSystemAnimatedTile>();
         var tilesByGid = new Dictionary<uint, byte[]>();
-        foreach (var (definition, animated) in animationPlan.Definitions.Zip(animatedGids))
+        foreach (var definition in animationPlan.Definitions)
         {
             var frames = definition.Frames
-                .Zip(animated.Frames)
-                .Select(frame => new MasterSystemAnimatedTileFrame(frame.First.DurationTicks, EncodeCells(frame.Second).SelectMany(cell => cell).ToArray()))
+                .Select(frame => new MasterSystemAnimatedTileFrame(frame.DurationTicks, EncodeCells(frame.Gid).SelectMany(cell => cell).ToArray()))
                 .ToArray();
-            var cellPatterns = EncodeCells(animated.Frames[0]);
-            var first = Taken(patterns.Reserve(cellPatterns, ShowsInSprites(animated.Frames[0])));
+            var cellPatterns = EncodeCells(definition.Frames[0].Gid);
+            var first = Taken(patterns.Reserve(cellPatterns, ShowsInSprites(definition.Frames[0].Gid)));
             var stable = Enumerable.Range(first, cellPatterns.Length).Select(tile => (byte)tile).ToArray();
-            tilesByGid[animated.Root] = stable;
+            tilesByGid[definition.RootGid] = stable;
             animations.Add(new MasterSystemAnimatedTile(stable[0], stable.Length, frames));
         }
 
@@ -297,7 +293,7 @@ internal static class MasterSystemTiledWorldImporter
             .Where(pair => room.Sprites!.Free.Contains(pair.Value))
             .ToDictionary(pair => pair.Value, pair => profile.CramFromIdentity(plan.Palettes[1].HardwareColors[pair.Key]!.Value.Id));
         var spriteTileNames = tilesByGid.Keys
-            .Where(gid => ShowsInSprites(animatedGids.FirstOrDefault(animated => animated.Root == gid).Frames?[0] ?? gid))
+            .Where(gid => ShowsInSprites(animationPlan.InitialVisualGid(logical, gid)))
             .Order()
             .Select(gid => TileName(logical, gid))
             .ToArray();
@@ -353,9 +349,6 @@ internal static class MasterSystemTiledWorldImporter
         return Array.IndexOf(counts, counts.Max());
     }
 
-    private static uint Gid(LogicalTiledMap logical, TiledAnimationDefinitionPlan definition, int localTileId) =>
-        checked((uint)(logical.Tilesets[definition.TilesetIndex].FirstGid + localTileId));
-
     // A 4bpp tile; a transparent pixel takes entry 0, the background color. A color of the sprite palette takes the
     // sprite entry its plan entry is (#4157).
     private static byte[] Encode(int[] cell, PaletteSetAssignment assignment, IReadOnlyDictionary<int, int> spriteEntries)
@@ -408,32 +401,13 @@ internal static class MasterSystemTiledWorldImporter
         IReadOnlyCollection<uint> gids,
         IReadOnlyDictionary<uint, IReadOnlyList<int[]>> cells,
         IReadOnlyDictionary<uint, int> placementWeights,
-        IReadOnlyList<(uint Root, uint[] Frames)> animatedGids,
+        TiledBackgroundAnimationPlan animationPlan,
         PaletteRgb? backdrop,
         IReadOnlySet<int> inks,
         IReadOnlyCollection<PaletteContact> contacts)
     {
-        var group = gids.ToDictionary(gid => gid, gid => gid);
-        foreach (var frames in animatedGids.Select(animated => animated.Frames))
-        {
-            var joined = frames.Select(frame => group[frame]).ToHashSet();
-            var into = joined.Min();
-            foreach (var gid in group.Keys.Where(gid => joined.Contains(group[gid])).ToArray())
-            {
-                group[gid] = into;
-            }
-        }
-
-        var sets = group.GroupBy(pair => pair.Value, pair => pair.Key)
-            .Select(members => members.Count() == 1
-                ? new PaletteColorSet(SetId(members.Key), PaletteKind.Background, TiledTilesetCells.ColorCounts(cells[members.Key]), placementWeights.GetValueOrDefault(members.Key, 1))
-                : new PaletteColorSet(
-                    SetId(members.Key),
-                    PaletteKind.Background,
-                    members.SelectMany(gid => TiledTilesetCells.ColorCounts(cells[gid]).Select(pair => (Color: pair.Key, Count: pair.Value * placementWeights.GetValueOrDefault(gid, 1))))
-                        .GroupBy(pair => pair.Color)
-                        .ToDictionary(colors => colors.Key, colors => colors.Sum(pair => pair.Count))))
-            .ToArray();
+        var group = animationPlan.PaletteGroups(gids);
+        var sets = TiledTilesetCells.ColorSets(group, cells, placementWeights, SetId);
 
         var hardware = profile.ColorPalette;
         var fixedByIdentity = sprites.Fixed

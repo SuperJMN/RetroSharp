@@ -23,6 +23,20 @@ public sealed class TiledTilesetCells
         }
     }
 
+    public static PaletteColorSet[] ColorSets(IReadOnlyDictionary<uint, uint> group,
+        IReadOnlyDictionary<uint, IReadOnlyList<int[]>> cells, IReadOnlyDictionary<uint, int> placementWeights,
+        Func<uint, string> setId) =>
+        group.GroupBy(pair => pair.Value, pair => pair.Key)
+            .Select(members => members.Count() == 1
+                ? new PaletteColorSet(setId(members.Key), PaletteKind.Background, ColorCounts(cells[members.Key]), placementWeights.GetValueOrDefault(members.Key, 1))
+                : new PaletteColorSet(
+                    setId(members.Key),
+                    PaletteKind.Background,
+                    members.SelectMany(gid => ColorCounts(cells[gid]).Select(pair => (Color: pair.Key, Count: pair.Value * placementWeights.GetValueOrDefault(gid, 1))))
+                        .GroupBy(pair => pair.Color)
+                        .ToDictionary(colors => colors.Key, colors => colors.Sum(pair => pair.Count))))
+            .ToArray();
+
     public static Dictionary<PaletteRgb, int> ColorCounts(IReadOnlyList<int[]> cells)
     {
         var counts = new Dictionary<PaletteRgb, int>();

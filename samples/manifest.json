@@ -277,7 +277,7 @@
       "path": "samples/tiled-hscroll/hscroll-short.rcs",
       "readme": "samples/tiled-hscroll/README.md",
       "layer": "target-acceptance",
-      "targets": ["gb", "nes", "sms"]
+      "targets": ["gb", "nes", "sms", "md"]
     },
     {
       "id": "tiled-animation",
@@ -291,28 +291,28 @@
       "path": "samples/tiled-hscroll/hscroll-full.rcs",
       "readme": "samples/tiled-hscroll/README.md",
       "layer": "target-acceptance",
-      "targets": ["gb", "nes", "sms"]
+      "targets": ["gb", "nes", "sms", "md"]
     },
     {
       "id": "tiled-hscroll-offset",
       "path": "samples/tiled-hscroll/hscroll-offset.rcs",
       "readme": "samples/tiled-hscroll/README.md",
       "layer": "target-acceptance",
-      "targets": ["gb", "nes", "sms"]
+      "targets": ["gb", "nes", "sms", "md"]
     },
     {
       "id": "tiled-stage1-diagonal-speed-sweep",
       "path": "samples/tiled-hscroll/stage1-diagonal-speed-sweep.rcs",
       "readme": "samples/tiled-hscroll/README.md",
       "layer": "target-acceptance",
-      "targets": ["gb", "nes", "sms"]
+      "targets": ["gb", "nes", "sms", "md"]
     },
     {
       "id": "tiled-vertical-scroll",
       "path": "samples/tiled-vertical-scroll/vertical-scroll.rcs",
       "readme": "samples/tiled-vertical-scroll/README.md",
       "layer": "target-acceptance",
-      "targets": ["gb", "nes", "sms"]
+      "targets": ["gb", "nes", "sms", "md"]
     },
     {
       "id": "tiled-gb-fast-diagonal",
@@ -344,7 +344,7 @@
       "path": "samples/tiled-cross-target-2d-scroll/cross-target-2d-scroll.rcs",
       "readme": "samples/tiled-cross-target-2d-scroll/README.md",
       "layer": "target-acceptance",
-      "targets": ["gb", "nes", "sms"]
+      "targets": ["gb", "nes", "sms", "md"]
     },
     {
       "id": "deadzone-follow",

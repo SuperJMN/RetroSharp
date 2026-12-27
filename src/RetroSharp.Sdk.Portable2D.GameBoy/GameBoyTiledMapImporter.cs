@@ -210,10 +210,9 @@ internal static class GameBoyTiledMapImporter
         var tileScaleY = geometry.TileScaleY;
         foreach (var definition in animationPlan.Definitions)
         {
-            var tileset = logical.Tilesets[definition.TilesetIndex];
             resolver.ReserveAnimationTiles(
-                checked((uint)(tileset.FirstGid + definition.RootLocalTileId)),
-                checked((uint)(tileset.FirstGid + definition.Frames[0].LocalTileId)),
+                definition.RootGid,
+                definition.Frames[0].Gid,
                 tileScaleX,
                 tileScaleY,
                 $"{displayName} animation {definition.Id} initial frame");
@@ -319,19 +318,17 @@ internal static class GameBoyTiledMapImporter
 
         var definitions = source.Definitions.Select(definition =>
         {
-            var tileset = logical.Tilesets[definition.TilesetIndex];
             var visualIds = worldPackPlan.VisualMetatiles
                 .Select((metatile, visualId) => (visualId, animationId: source.AnimationIdFor(metatile)))
                 .Where(item => item.animationId == definition.Id)
                 .Select(item => item.visualId)
                 .ToArray();
-            var rootGid = checked((uint)(tileset.FirstGid + definition.RootLocalTileId));
+            var rootGid = definition.RootGid;
             var stableTileIds = resolver.AnimationTileIds(rootGid);
             var frames = definition.Frames.Select(frame =>
             {
-                var gid = checked((uint)(tileset.FirstGid + frame.LocalTileId));
                 var sourceTileIds = resolver.StaticTileIdsFromTiledGid(
-                    gid,
+                    frame.Gid,
                     geometry.TileScaleX,
                     geometry.TileScaleY,
                     $"{displayName} animation {definition.Id} frame tile {frame.LocalTileId}");

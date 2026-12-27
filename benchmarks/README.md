@@ -26,7 +26,7 @@ The copies are not in `games/manifest.json`, so `tools/roms/build_all.py` and
 `FrozenBenchmarkTests` plays each copy on its declared targets with the
 same meter as `python3 tools/perf/frame_budget.py --benchmarks`.
 
-The timing rule depends on the benchmark **and** the target. For `ship` and
+The timing rule depends on the benchmark **and** the target. For `ship`, `runner` and
 `frost-arena` on Mega Drive, and for both Emberwick benchmarks on the four 8-bit
 machines, every 60 consecutive frames of measured play must contain at
 least 57 steps (`minimumStepsIn60Frames`). A run without a full window

@@ -3,12 +3,13 @@ namespace RetroSharp.Sdk.Portable2D.Tiled;
 using System.Collections.ObjectModel;
 using RetroSharp.Core;
 
-public readonly record struct TiledAnimationFramePlan(int LocalTileId, ushort DurationTicks);
+public readonly record struct TiledAnimationFramePlan(int LocalTileId, uint Gid, ushort DurationTicks);
 
 public sealed record TiledAnimationDefinitionPlan(
     int Id,
     int TilesetIndex,
     int RootLocalTileId,
+    uint RootGid,
     IReadOnlyList<TiledAnimationFramePlan> Frames);
 
 /// <summary>
@@ -41,6 +42,21 @@ public sealed class TiledBackgroundAnimationPlan
     }
 
     public IReadOnlyList<TiledAnimationDefinitionPlan> Definitions => readOnlyDefinitions;
+
+    // A placement keeps one palette across frames. Animations sharing a frame join the same group.
+    public Dictionary<uint, uint> PaletteGroups(IEnumerable<uint> gids)
+    {
+        var group = gids.ToDictionary(gid => gid);
+        foreach (var animation in Definitions)
+        {
+            var joined = animation.Frames.Select(frame => frame.Gid).Where(group.ContainsKey).Select(frame => group[frame]).ToHashSet();
+            if (joined.Count < 2) continue;
+            var into = joined.Min();
+            foreach (var gid in group.Keys.Where(gid => joined.Contains(group[gid])).ToArray())
+                group[gid] = into;
+        }
+        return group;
+    }
 
     public IReadOnlyList<TiledAnimationPlacement> Placements => readOnlyPlacements;
 
@@ -112,14 +128,16 @@ public sealed class TiledBackgroundAnimationPlan
             .ToDictionary(item => item.key, item => item.id);
         var definitions = ordered.Select(key =>
         {
-            var source = logical.Tilesets[key.TilesetIndex].TileAnimations[key.RootLocalTileId];
+            var tileset = logical.Tilesets[key.TilesetIndex];
+            var source = tileset.TileAnimations[key.RootLocalTileId];
             return new TiledAnimationDefinitionPlan(
                 definitionIds[key],
                 key.TilesetIndex,
                 key.RootLocalTileId,
+                tileset.Gid(key.RootLocalTileId),
                 source.Frames.Select(frame => new TiledAnimationFramePlan(
-                    frame.LocalTileId,
-                    QuantizeDuration(frame.DurationMilliseconds, logical.Tilesets[key.TilesetIndex]))).ToArray());
+                    frame.LocalTileId, tileset.Gid(frame.LocalTileId),
+                    QuantizeDuration(frame.DurationMilliseconds, tileset))).ToArray());
         }).ToArray();
         var placements = pendingPlacements
             .Select(placement => new TiledAnimationPlacement(
@@ -157,9 +175,7 @@ public sealed class TiledBackgroundAnimationPlan
             return cleanGid;
         }
 
-        var tileset = LogicalTileset.FindTileset(logical.Tilesets, cleanGid);
-        var firstFrame = definitions[animationId].Frames[0];
-        return checked((uint)(tileset.FirstGid + firstFrame.LocalTileId));
+        return definitions[animationId].Frames[0].Gid;
     }
 
     /// <summary>The animation of the tile <paramref name="gid"/> of <paramref name="logical"/>, or null when it has none.</summary>

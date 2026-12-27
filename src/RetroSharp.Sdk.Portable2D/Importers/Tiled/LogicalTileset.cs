@@ -157,6 +157,8 @@ public sealed class LogicalTileset
 
     public int FirstGid { get; }
 
+    public uint Gid(int localTileId) => checked((uint)(FirstGid + localTileId));
+
     public string Name { get; }
 
     public int TileWidth { get; }

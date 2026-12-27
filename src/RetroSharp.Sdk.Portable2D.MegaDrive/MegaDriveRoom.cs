@@ -13,13 +13,20 @@ internal sealed class MegaDriveRoom
     private readonly LogicalTiledMap map;
     private readonly Dictionary<uint, IReadOnlyList<int[]>> cells;
     private readonly PaletteRgb? backdrop;
-    private readonly Size2D plane;
+    private readonly Dictionary<uint, uint> group;
+    private readonly IReadOnlyList<TiledAnimationDefinitionPlan> animations;
+    public bool Resident { get; }
+    public SdkCameraStreamPlan Stream { get; }
+    public SdkCameraStepPlan Step { get; }
+    public SdkTileAnimationPlan Timing { get; }
+    public List<byte[]> Frames { get; } = [];
+    public int FirstPattern { get; private set; }
+    public Diagnostic? Warning { get; }
     public SdkCollisionWorld World { get; }
     public int X { get; }
     public int Y { get; }
     public int Rows { get; }
-    public int Limit { get; }
-    public int FollowLimit => SdkCameraInit.FixedFollowY(Y / 8) ?? Limit;
+    public int FollowLimit => SdkCameraInit.FixedFollowY(Y / 8) ?? Stream.LargestY(Rows);
     public byte[] Flags => map.WorldFlags.Select(flag => (byte)flag).ToArray();
     public IReadOnlyCollection<PaletteContact> Contacts => TiledPaletteContacts.Of(map, cells, backdrop);
     private static string Id(uint gid) => $"$tile{gid}";
@@ -28,17 +35,23 @@ internal sealed class MegaDriveRoom
         Target2DCapabilities target, int visibleRows, List<PaletteColorSet> sets)
     {
         this.scene = scene;
-        plane = target.BackgroundBufferTiles;
+        var plane = target.BackgroundBufferTiles;
         map = LogicalTiledMapImporter.Load(path, setup.WorldTileKinds);
         var g = map.Geometry;
         var name = Path.GetFileName(path);
-        if (g.Width > plane.Width || g.Height > plane.Height || g.StreamY != 0)
+        if (g.StreamY != 0)
             throw Diagnostics.Error(scene.Span, DiagnosticCodes.SdkOperationTarget,
-                $"Mega Drive needs a room up to {plane.Width}×{plane.Height} cells from row 0. '{name}' is {g.Width}×{g.Height} from row {g.StreamY}.");
+                $"Mega Drive streams from row zero. Set retrosharpStreamY to 0 in '{name}'.");
         var animation = map.Animations(name);
-        if (animation.Definitions.Count != 0)
-            throw Diagnostics.Error(scene.Span, DiagnosticCodes.SdkOperationTarget,
-                $"Mega Drive needs static tiles. Remove the animations from '{name}'.");
+        animations = animation.Definitions;
+        int parts = g.TileScaleX * g.TileScaleY;
+        if (animations.Count != 0 && parts > Vdp.AnimatedPatterns)
+            throw Overflow($"An animated tile needs {parts} patterns. Use at most {Vdp.AnimatedPatterns} cells per animated tile.");
+        Timing = SdkTileAnimationPlan.Create(target.Name,
+            animation.Definitions.Select(tile => tile.Frames.Select(frame => frame.DurationTicks)),
+            Enumerable.Repeat(parts, animations.Count), Vdp.AnimatedPatterns);
+        if (Timing.Warning(scene.Handle.Name) is { } warning)
+            Warning = Diagnostics.ResourceWarning(scene.Handle.Name, DiagnosticCodes.TileAnimationTooShort, warning);
         World = new(scene.Handle.Name, g.Width, g.Height, SdkCollisionWorld.FlagsOf(map.WorldFlags));
         var rules = new SdkCameraInitRules(target.Name, g.Width, g.Height) { CoversWorldWidth = true };
         var init = SdkCameraInit.Setup(operations.CameraProgram, operations.CollisionProgram, () => rules);
@@ -47,19 +60,26 @@ internal sealed class MegaDriveRoom
         var start = setup.Camera.StartOver(new(g.Width, g.Height));
         X = start.Column * 8;
         Y = start.Row * 8;
-        Limit = SdkCameraInit.LargestY(Rows, visibleRows);
+        Stream = SdkCameraStreamPlan.Create(g.Width, g.Height, Math.Min(Rows, plane.Height), target.ScreenTiles,
+            plane, bufferStreamsRows: true, playfieldRows: visibleRows, cameraLeavesWorld: true);
+        Resident = !Stream.CanStreamColumns && !Stream.CanStreamRows
+            && !setup.Camera.MovesFreely(ScrollAxes.Horizontal) && !setup.Camera.MovesFreely(ScrollAxes.Vertical);
+        Step = SdkCameraStepPlan.Create(Stream, 0, setup.Camera, new()
+        {
+            HorizontalEdgesPerFrame = 1, VerticalEdgesPerFrame = 1,
+            ColumnAndRowWaitTogether = true, CommitsColumnAndRowTogether = true
+        });
 
-        var gids = map.ShownGids();
+        var gids = map.DrawnGids(animation, TilemapPlacedTiles.None, name, null);
         cells = map.Cells(target.Name, name, gids);
-        var weights = map.PlacementWeights(animation);
-        foreach (var gid in gids)
-            sets.Add(new(Id(gid), PaletteKind.Background, TiledTilesetCells.ColorCounts(cells[gid]), weights.GetValueOrDefault(gid, 1)));
+        group = animation.PaletteGroups(gids);
+        sets.AddRange(TiledTilesetCells.ColorSets(group, cells, map.PlacementWeights(animation), Id));
         if (map.BackgroundColor is { } color) backdrop = new(color.R, color.G, color.B);
     }
 
     public Exception PaletteOverflow(PalettePlanDiagnostic diagnostic)
     {
-        var images = cells.Keys.Where(gid => diagnostic.SetId == null || Id(gid) == diagnostic.SetId)
+        var images = cells.Keys.Where(gid => diagnostic.SetId == null || Id(group[gid]) == diagnostic.SetId)
             .Select(gid => LogicalTileset.FindTileset(map.Tilesets, gid).ImageSource).Distinct();
         return Overflow($"Tileset art ({string.Join(", ", images)}) cannot fit. Use four shared palettes of 15 opaque colors, one per tile, or a .md.png tileset.");
     }
@@ -71,35 +91,46 @@ internal sealed class MegaDriveRoom
     {
         if (backdrop is { } color) WriteColor(colors, 0, TargetColorPalette.Rgb333.Identity(color));
         var numbers = new Dictionary<uint, ushort[]>();
-        foreach (var (gid, parts) in cells)
+        FirstPattern = tiles.Count / 32 + 1;
+        var patterns = new GeneratedBackgroundTiles(FirstPattern, Vdp.PatternCount);
+        foreach (var tile in animations)
         {
-            var assignment = palette.AssignmentFor(Id(gid));
-            numbers[gid] = parts.Select(Encode).ToArray();
-
-            ushort Encode(int[] cell)
-            {
-                if (cell.All(pixel => pixel == CanonicalTileGenerator.Transparent)) return 0;
-                int tile = tiles.Count / 32 + 1;
-                if (tile >= Vdp.PatternCount)
-                    throw Overflow($"Tile gid {gid} exceeds the {Vdp.PatternCount - 1} patterns shared with sprites and the HUD. Use fewer tiles or sprite frames.");
-                int Pixel(int key) => key == CanonicalTileGenerator.Transparent ? 0 : assignment.EntryFor(PaletteRgb.FromKey(key)).Entry;
-                for (int i = 0; i < cell.Length; i += 2)
-                    tiles.Add((byte)(Pixel(cell[i]) << 4 | Pixel(cell[i + 1])));
-                return (ushort)(tile | assignment.Palettes.Single() << 13);
-            }
+            // Reserve stable slots even for transparent parts of the first frame.
+            numbers[tile.RootGid] = Allocate(tile.Frames[0].Gid, true);
+            Frames.Add(tile.Frames.SelectMany(frame => cells[frame.Gid].SelectMany(cell => Encode(frame.Gid, cell))).ToArray());
         }
+        foreach (var gid in map.ShownGids())
+            if (!numbers.ContainsKey(gid)) numbers[gid] = Allocate(gid, false);
 
-        // Even a completely empty room needs a display.
+        tiles.AddRange(patterns.Data);
         if (tiles.Count == 0) tiles.AddRange(new byte[32]);
         var image = map.Compose(numbers);
-        var bytes = new byte[plane.Width * plane.Height * 2];
-        for (int row = 0; row < World.Height; row++)
-        for (int col = 0; col < World.Width; col++)
-        {
-            int at = (row - Y / 8) * plane.Width + col - X / 8;
-            BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(at * 2), image[row * World.Width + col]);
-        }
+        var bytes = new byte[image.Length * 2];
+        for (int i = 0; i < image.Length; i++)
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(i * 2), image[i]);
         return bytes;
+
+        ushort[] Allocate(uint gid, bool animated)
+        {
+            int bank = palette.AssignmentFor(Id(group[gid])).Palettes.SingleOrDefault();
+            return cells[gid].Select(cell =>
+            {
+                var pattern = Encode(gid, cell);
+                if ((animated ? patterns.Reserve(pattern) : patterns.TileFor(pattern)) is not { } tile)
+                    throw Overflow($"Tile gid {gid} exceeds the {Vdp.PatternCount - 1} patterns shared with sprites and the HUD. Use fewer tiles or sprite frames.");
+                return tile == 0 ? (ushort)0 : (ushort)(tile | bank << 13);
+            }).ToArray();
+        }
+
+        byte[] Encode(uint gid, int[] cell)
+        {
+            var assignment = palette.AssignmentFor(Id(group[gid]));
+            int Pixel(int key) => key == CanonicalTileGenerator.Transparent ? 0 : assignment.EntryFor(PaletteRgb.FromKey(key)).Entry;
+            var bytes = new byte[32];
+            for (int i = 0; i < cell.Length; i += 2)
+                bytes[i / 2] = (byte)(Pixel(cell[i]) << 4 | Pixel(cell[i + 1]));
+            return bytes;
+        }
     }
 
     internal static void WriteColor(byte[] colors, int at, int rgb)

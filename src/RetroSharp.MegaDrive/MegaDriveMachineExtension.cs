@@ -13,7 +13,7 @@ public abstract class MegaDriveMachineExtension : MachineCallLoweringExtension<M
     public virtual void Initialize() { }
     /// <summary>Returns true if execution falls through into the publication routine.</summary>
     public virtual bool EmitRoutines(bool waits) => false;
-    public virtual void PrepareBlank() { }
+    public virtual void PrepareBlank(Func<string, int> address) { }
     public virtual void EnterBlank() { }
     public virtual void FinishBlank() { }
     public virtual void EmitData() { }

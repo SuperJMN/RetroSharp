@@ -3,13 +3,15 @@
     "gb",
     "nes",
     "sms",
-    "gg"
+    "gg",
+    "md"
   ],
   "outputs": {
     "gb": "bin/runner.gb",
     "nes": "bin/runner.nes",
     "sms": "bin/runner.sms",
-    "gg": "bin/runner.gg"
+    "gg": "bin/runner.gg",
+    "md": "bin/runner.gen"
   },
   "rootNamespace": "Runner",
   "sourceRoot": "src",

@@ -79,24 +79,74 @@ build report includes the pending sprite table.
 
 ## Tiled rooms
 
-Load one static room with `SceneAsset Stage = Scene.Load("stage.tmx");`
-or call `Scene.Load("stage.tmj")` at setup. The scene slice starts at
-stream row zero and fits the 32×32 cells of plane A. The compiler expands
-Tiled tiles into 8×8 patterns. Each tile uses one palette. Sprites, the
-room and the window share four palettes and 1,535 patterns. The compiler
-reports room overflow at the declaration. Tileset images accept a
-`.md.png` variant.
+Load one Tiled map with `SceneAsset Stage = Scene.Load("stage.tmx");`
+or call `Scene.Load("stage.tmj")` at setup. Set `retrosharpStreamY` to
+zero. Read dimensions in pixels with `Scene.Width()` and `Scene.Height()`.
+Tiled uses a 64×32 plane A at $C000–$CFFF. Bigger maps stay in the
+cartridge. The camera streams the entering column and row together
+and wraps the plane address on each axis.
 
-Manual positions show the backdrop beyond either vertical edge. A jump across
-several rows refills the view with the display off. Follow stays within the room.
-Use `Camera.SetPosition(0, y)`
-or `Camera.SetY(y)` and `Camera.Apply()` for vertical movement, or
-register `Camera.Follow` in the game's Start and choose a profile with
-`Camera.SetFollowProfile`. The first picture shows the followed sprite
-at the requested start. Use `Camera.ScreenX` and `Camera.ScreenY` for
-drawing. `Camera.AabbOverlaps` and `Camera.AabbHitTop` take a screen X
-and a world Y. The latter returns the highest matching tile's world Y
-or −1. `Scene.TileKindAt` reads the kind at a world pixel.
+Call `Camera.SetPosition(x, y)`, `Camera.SetX(x)` or `Camera.SetY(y)`,
+then `Camera.Apply()`. Manual coordinates outside the map reveal the
+backdrop. To follow an actor, register `Camera.Follow` in Start and
+choose a profile or set a window with `Camera.SetFollowWindow(left,
+right, top, bottom)`. Follow stays within the scene. The first picture
+shows the followed sprite at the requested start. Use `Camera.ScreenX`
+and `Camera.ScreenY` for drawing. `Camera.AabbOverlaps` and
+`Camera.AabbHitTop` take a screen X and a world Y. The latter returns
+the highest matching tile's world Y or −1. `Scene.TileKindAt` reads
+the kind at a world pixel.
+
+Sprites, map and window share four palettes and 1,535 patterns.
+Equal static map patterns share a slot even across palette banks.
+A Tiled animation reserves its own slots, including any parts that
+start transparent. A 16×16 tile uses four 8×8 slots, the maximum per
+animation, however many frames it has. All frames share one palette.
+Every placement shows the same frame. Use
+`BackgroundAnimation.SetEnabled(false)` to pause, then pass `true`
+to resume. The compiler looks for a `.md.png` variant first, then the
+portable PNG, then NES and Game Boy variants.
+
+### Vertical blank
+
+The 68000 prepares map cells, animation requests and HUD changes before
+the wait. It budgets 18,000 clocks in 37 full NTSC blank lines.
+Boot copies up to 1 KiB of patterns per blank (11,364 clocks including
+setup). If the final slice and the pending picture cannot fit together,
+the picture waits for a fresh blank.
+
+| Order | Maximum | Clock allowance |
+| --- | --- | ---: |
+| Palette | 128 bytes at boot or when the program writes colors | 1,500 |
+| Sprite table | 64 entries | 5,732 |
+| Map edges | 33 cells across and 29 down | 3,780 |
+| Scroll | Both axes | 200 |
+| Animated patterns | Four 8×8 patterns | 2,000 |
+| Window | 64 changed cells | 3,900 |
+| Polling and margin | | 850 |
+
+A strip takes 1,300 clocks in place of map edges and scroll. The raw
+plane queue runs last, up to 64 cells (3,900 clocks). If its queued
+cells exceed the remaining allowance, they take a fresh blank.
+The HUD resumes at the next cell on the following frame. Animated tiles
+take turns when their patterns cannot all fit. Each turn uploads a
+whole tile using its current frame. The build warns when a frame may
+be skipped. No DMA is required.
+
+The camera guarantees 4 pixels per frame on each axis together.
+Crossing one tile boundary on each axis still fits a single blank.
+A larger jump across a streamed map refills the view with display off.
+
+### Playing the benchmarks
+
+Build the [frozen runner](../benchmarks/runner/) from the repository root.
+Move with Left and Right, hold B to run and press A to jump. The pad has
+no Select button, so the game's animation toggle stays on.
+
+```sh
+retrosharp --target md --out runner.gen --symbols-out runner.sym benchmarks/runner/runner.retrosharp.json
+python3 tools/perf/frame_budget.py --benchmarks runner --target md
+```
 
 Build the [frozen frost-arena](../benchmarks/frost-arena/) from the repository root.
 
@@ -213,9 +263,7 @@ to the reset vector and no unsafe writes. With the display on, a write
 to VRAM, CRAM or VSRAM or a change to a picture register on lines 0–223
 counts as unsafe, even at startup.
 
-Multiple scenes, animated tiles, independent tile edits, horizontal
-scrolling, sprite effects and saves
-are unavailable.
+Multiple scenes, independent tile edits, sprite effects and saves are unavailable.
 
 ## Language data
 

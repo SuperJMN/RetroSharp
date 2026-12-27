@@ -2,12 +2,6 @@ import RetroSharp.Portable2D;
 
 type Pixel = i16;
 
-inline pure [target("gb")] Pixel MaxCameraX() => 2336;
-
-inline pure [target("nes")] Pixel MaxCameraX() => 2240;
-
-inline pure [target("sms")] Pixel MaxCameraX() => 2240;
-
 enum SweepPhase
 {
     Slow = 0,
@@ -198,7 +192,7 @@ void Main()
 
     Scene.Load("../shared/platformer-assets/maps/stage1.tmx");
 
-    Pixel maxCameraX = MaxCameraX();
+    Pixel maxCameraX = Scene.Width() - Viewport.Width;
     Pixel maxCameraY = Camera.VerticalScrollMax();
     SweepState sweep;
     sweep.Reset();
