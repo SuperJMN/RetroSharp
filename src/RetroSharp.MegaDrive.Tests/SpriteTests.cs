@@ -110,6 +110,63 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void One_plane_cell_per_step_keeps_full_speed_with_a_static_hud()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Hud.Print(Ui, 0, 0, "A");
+                while (true)
+                {
+                    Video.WaitVBlank();
+                    Cell(0, 0, 1);
+                }
+            }
+            """));
+        for (int i = 0; i < 15; i++) screen.Frame();
+        Assert.Equal(1, screen.WindowWrites);
+        int before = screen.PlaneWrites;
+        for (int i = 0; i < 100; i++) screen.Frame();
+        Assert.Equal(100, screen.PlaneWrites - before);
+    }
+
+    [Fact]
+    public void Both_full_queues_reach_vram_in_blank_alongside_sprites_scroll_and_palette()
+    {
+        Font();
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        TestPng.Write(PathOf("block.png"), 8, 8, Ink);
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
+            [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            SpriteAsset Block = Sprite.Asset("block.png");
+            void Main()
+            {
+                Video.Init();
+                Scene.Strip("strip.png", border: 8, fill: 8);
+                Camera.Init(32, 0, 10);
+                Camera.SetY(-8);
+                Camera.Apply();
+                Color(1, 0);
+                for (u8 i in 0..64) {
+                    Sprite.Draw(Block, 24, i * 3, 0);
+                    Cell(i, i >> 5, 1);
+                }
+                Hud.Print(Ui, 0, 0, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                Hud.Print(Ui, 0, 1, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                Video.WaitVBlank();
+            }
+            """));
+        for (int i = 0; i < 20; i++) screen.Frame();
+        Assert.Equal(64, screen.WindowWrites);
+        Assert.Equal(32 + 64, screen.PlaneWrites);
+    }
+
+    [Fact]
     public void An_empty_cell_queue_leaves_the_window_updating_every_frame()
     {
         Font();

@@ -230,16 +230,10 @@ public sealed partial class Vdp
         extension?.FinishBlank();
         if (cells != 0)
         {
-            // A second full queue alongside the SAT and a library transfer can exceed one blank.
-            if (ExtraTransferBytes >= slice)
-            {
-                rom.Instruction(0x4A78, cells); // TST.W
-                rom.Branch(0x6700, "$doneCells");
-                Edge();
-            }
+            // Both 64-cell queues fit alongside the SAT, palette and entering row.
+            // The pattern upload already left this publication a fresh blank.
             rom.Label("$drainCells");
             DrainCells();
-            rom.Label("$doneCells");
         }
         rom.Word(0x4E75);
     }
