@@ -41,8 +41,18 @@ FAKE_CLI = textwrap.dedent("""
     arguments = sys.argv[1:]
     program = pathlib.Path(arguments[-1])
     target = arguments[arguments.index("--target") + 1] if "--target" in arguments else None
-    libraries = {json.loads((pathlib.Path(arguments[i + 1]) / "retrosharp-library.json").read_text())["import"]:
-                 arguments[i + 1] for i, argument in enumerate(arguments) if argument == "--lib-path"}
+    libraries = {}
+    for i, argument in enumerate(arguments):
+        if argument == "--lib-path":
+            path = arguments[i + 1]
+            try:
+                manifest = json.loads((pathlib.Path(path) / "retrosharp-library.json").read_text())
+                if not isinstance(manifest.get("targets", []), list):
+                    raise ValueError()
+            except ValueError:
+                print(json.dumps({"targets": [], "error": "Invalid library manifest."}))
+                sys.exit(1)
+            libraries[manifest["import"]] = path
     data = json.loads(program.read_text())
     imports = data.get("imports", [])
     unknown = [f"Unknown import '{name}'." for name in imports if name not in libraries]
@@ -233,6 +243,13 @@ class ProbeTests(unittest.TestCase):
         self.assertNotIn("error", text)
         self.assertIn("probes/multi/retrosharp.json.nes", self.built())
         self.assertIn("probes/game/retrosharp.json.gb", self.built())
+
+    def test_bad_library_manifests_are_diagnosed_by_the_compiler(self) -> None:
+        self.head = self.with_package(self.head, "Plugin", "Extra", targets="gb")
+        self.program("plain.rcs", {})
+        self.assertIn("Invalid library manifest.", self.run_probe(targets=("gb",)))
+        (self.head.packages[0].directory / "retrosharp/retrosharp-library.json").write_text("{")
+        self.assertIn("Invalid library manifest.", self.run_probe(targets=("gb",)))
 
     def test_a_probe_that_imports_nothing_extra_reports_the_same_with_the_packages_as_without(self) -> None:
         self.program("plain.rcs", {"head": {"nes": [error("RS1400", str(self.probes / "plain.rcs"), 0, 0)]},

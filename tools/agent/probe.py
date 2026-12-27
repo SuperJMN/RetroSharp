@@ -19,17 +19,12 @@ The tool builds the CLI of the checkout it belongs to, in Release, into that che
 origin/master, once, into a cache shared by every worktree of the machine: $XDG_CACHE_HOME/retrosharp/probe-cli, or
 ~/.cache/retrosharp/probe-cli, keeping the 8 most recently used. It never uses the CLI on PATH.
 
-Each compiler checks every program with the SDK products of its own checkout that ship outside the CLI: the plugin
-projects that checkout's games/manifest.json and samples/manifest.json declare (pluginProjects), which it builds as
-build_all.py does and whose staged package's library it passes with --lib-path, which brings the plugin too. So a probe
-can import RetroSharp.AI; a probe that imports none of them reports the same as without them.
+Each compiler builds the pluginProjects in its games and samples manifests as build_all.py does. It passes
+compatible staged libraries (such as RetroSharp.AI) with --lib-path, which also loads their plugins.
 
-Each compiler then builds every program-target result its check reports without an error, as build_all.py builds a
-ROM: the ROM, its symbols, its runtime ABI on the Game Boy and the NES, and its build report, into <out>/head for the
-checkout's compiler and <out>/base for the merge base's, at the program's path as the report prints it followed by the
-target's extension, such as <out>/head/probes/b.rcs.nes. --out defaults to the
-checkout's ignored out/probe; a run first empties both sides' directories, so give each concurrent run one of its own.
-A build that fails after a clean check is an error of that result.
+Clean checks build ROMs and sidecars as build_all.py does. Build failures count as errors. Each ROM uses the
+reported path plus the target extension under <out>/head or <out>/base, e.g. <out>/head/probes/b.rcs.nes.
+Give concurrent runs separate --out directories (default out/probe). Each run empties both sides first.
 
 Each program prints by its path from the directory that holds every path given, so a directory given alone prints its
 programs from its own name, and two programs never print, or build, alike. It prints, per program, each group of
@@ -114,9 +109,7 @@ class Package:
 
 @dataclass(frozen=True)
 class Compiler:
-    """A CLI to run: its command, its directory, whose paths both sides print as <compiler>, the plugin packages of
-    its checkout, the SDK products that ship outside the CLI, which it checks every program with, and the targets it
-    lists, by id."""
+    """A CLI command, its directory (printed as <compiler>), staged packages and targets by id."""
     command: list[str]
     directory: Path
     packages: tuple[Package, ...] = ()
@@ -379,9 +372,12 @@ def package_libraries(compiler: Compiler, target: str | None) -> tuple[Path, ...
     libraries = []
     for package in compiler.packages:
         library = package.directory / "retrosharp"
-        manifest = json.loads((library / LIBRARY_MANIFEST).read_text(encoding="utf-8-sig"))
-        declared = {key.lower(): value for key, value in manifest.items()}.get("targets")
-        supported = [name for name in declared or [] if name and name.strip()]
+        try:
+            manifest = json.loads((library / LIBRARY_MANIFEST).read_text(encoding="utf-8-sig"))
+            declared = {key.lower(): value for key, value in manifest.items()}.get("targets")
+            supported = [name for name in declared if name is not None and name.strip()] if isinstance(declared, list) else []
+        except (OSError, ValueError, AttributeError):
+            supported = []  # Pass malformed manifests through for the CLI's diagnostic.
         if not supported or target in supported:
             libraries.append(library)
     return tuple(libraries)
