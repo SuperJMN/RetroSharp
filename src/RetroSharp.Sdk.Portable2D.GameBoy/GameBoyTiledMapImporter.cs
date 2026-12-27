@@ -110,7 +110,7 @@ internal static class GameBoyTiledMapImporter
     {
         var logical = LogicalTiledMapImporter.Load(path, tileKinds);
         var plan = TiledWorldPackPlan.Create(logical);
-        var animationPlan = TiledBackgroundAnimationPlan.Create(logical, WorldTileChanges.Gids(logical, Path.GetFileName(path), setTileNames));
+        var animationPlan = logical.Animations(Path.GetFileName(path), setTileNames);
 
         // Load through the historical lowering first. Its traversal (complete
         // background, then playable world) owns pattern deduplication and tile IDs.
@@ -236,15 +236,8 @@ internal static class GameBoyTiledMapImporter
                 TiledCellExpansion.ForEachSubcell(x, y, tileScaleX, tileScaleY, expandedWidth, (subcellIndex, targetX, targetY, targetIndex) =>
                 {
                     var tileId = tileIds[subcellIndex];
-                    if (tileId == 0 && backgroundTiles is not null)
-                    {
-                        var backgroundIndex = geometry.BackgroundOverlayIndex(targetX, targetY);
-                        if (backgroundIndex >= 0)
-                        {
-                            tileId = backgroundTiles[backgroundIndex];
-                        }
-                    }
-
+                    var backgroundIndex = logical.Underlay(tileId == 0, targetX, targetY);
+                    if (backgroundIndex >= 0) tileId = backgroundTiles![backgroundIndex];
                     worldTileIds[targetIndex] = tileId;
                 });
             }

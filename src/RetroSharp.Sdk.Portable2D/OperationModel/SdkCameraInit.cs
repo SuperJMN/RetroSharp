@@ -210,6 +210,10 @@ public static class SdkCameraInit
         return inits.Skip(1).Select(init => init.Site).ToHashSet();
     }
 
+    /// <summary>A short scene keeps the follow at its centred start. Other scenes use the scroll limit.</summary>
+    public static int? FixedFollowY(int? startRow) =>
+        startRow < 0 ? startRow * SdkCameraStreamPlan.TilePixels : null;
+
     /// <summary>The refusal of a camera, its initialization or any step of it, in a program with no world to move over.</summary>
     public static InvalidOperationException NoWorld() => new(NoWorldText);
 

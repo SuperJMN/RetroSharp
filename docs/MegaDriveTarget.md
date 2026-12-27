@@ -77,6 +77,35 @@ once the last slice fits. All frames stay in VRAM (1,535 tiles plus
 blank tile zero), so changing frame needs only a table update. The
 build report includes the pending sprite table.
 
+## Tiled rooms
+
+Load one static room with `SceneAsset Stage = Scene.Load("stage.tmx");`
+or call `Scene.Load("stage.tmj")` at setup. The scene slice starts at
+stream row zero and fits the 32×32 cells of plane A. The compiler expands
+Tiled tiles into 8×8 patterns. Each tile uses one palette. Sprites, the
+room and the window share four palettes and 1,535 patterns. The compiler
+reports room overflow at the declaration. Tileset images accept a
+`.md.png` variant.
+
+The whole room stays in video memory. Use `Camera.SetPosition(0, y)`
+or `Camera.SetY(y)` and `Camera.Apply()` for vertical movement, or
+register `Camera.Follow` in the game's Start and choose a profile with
+`Camera.SetFollowProfile`. The first picture shows the followed sprite
+at the requested start. Use `Camera.ScreenX` and `Camera.ScreenY` for
+drawing. `Camera.AabbOverlaps` and `Camera.AabbHitTop` take a screen X
+and a world Y. The latter returns the highest matching tile's world Y
+or −1. `Scene.TileKindAt` reads the kind at a world pixel.
+
+Build the [frozen frost-arena](../benchmarks/frost-arena/) from the repository root.
+
+```sh
+retrosharp --target md --out frost-arena.gen --symbols-out frost-arena.sym benchmarks/frost-arena/frost-arena.retrosharp.json
+python3 tools/perf/frame_budget.py --benchmarks frost-arena --target md
+```
+
+Walk with Left and Right, jump with A and shoot with B. The 256×240 room
+scrolls through 16 vertical pixels on the 256×224 display.
+
 ## Vertical scrolling
 
 A strip fills the 32 columns of plane A. The left border reflects at
@@ -182,8 +211,8 @@ to the reset vector and no unsafe writes. With the display on, a write
 to VRAM, CRAM or VSRAM or a change to a picture register on lines 0–223
 counts as unsafe, even at startup.
 
-The target supports strip backgrounds only. Tiled scenes, independent
-tile edits, horizontal scrolling, sprite effects and saves
+Multiple scenes, animated tiles, independent tile edits, horizontal
+scrolling, sprite effects and saves
 are unavailable.
 
 ## Language data

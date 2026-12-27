@@ -59,10 +59,49 @@ public sealed class LogicalTiledMap
     // World layer GIDs at source-tile granularity (SourceWidth * SourceHeight).
     public uint[] WorldGids { get; }
 
+    public TiledBackgroundAnimationPlan Animations(string name, IReadOnlyList<WorldSetTileName>? setTileNames = null) =>
+        TiledBackgroundAnimationPlan.Create(this, WorldTileChanges.Gids(this, name, setTileNames));
+
     // Resolved collision flags for the expanded world slice (Width * Height).
     public WorldTileFlags[] WorldFlags { get; }
 
     public LogicalTiledMapGeometry Geometry { get; }
+
+    public Dictionary<uint, IReadOnlyList<int[]>> Cells(string platform, string name, IEnumerable<uint> gids)
+    {
+        var images = Tilesets.ToDictionary(set => set, set => new TiledTilesetCells(set, platform));
+        return gids.ToDictionary(gid => gid, gid => images[LogicalTileset.FindTileset(Tilesets, gid)]
+            .Cells(gid, Geometry.TileScaleX, Geometry.TileScaleY, $"{name} tile gid {gid}"));
+    }
+
+    // Only an empty scene cell reveals the corresponding cell of the background layer.
+    public int Underlay(bool empty, int x, int y) =>
+        empty && BackgroundGids != null ? Geometry.BackgroundOverlayIndex(x, y) : -1;
+
+    public T[] Compose<T>(IReadOnlyDictionary<uint, T[]> tiles) where T : struct
+    {
+        var g = Geometry;
+        var image = new T[g.Width * g.Height];
+        for (int y = 0; y < g.WorldHeight; y++)
+        for (int x = 0; x < g.SourceWidth; x++)
+        {
+            var gid = LogicalTileset.CleanTiledGid(WorldGids[(g.WorldY + y) * g.SourceWidth + x]);
+            TiledCellExpansion.ForEachSubcell(x, y, g.TileScaleX, g.TileScaleY, g.Width, (part, col, row, index) =>
+            {
+                var cell = gid == 0 ? default : tiles[gid][part];
+                var under = Underlay(EqualityComparer<T>.Default.Equals(cell, default), col, row);
+                if (under >= 0)
+                {
+                    var bx = under % g.BackgroundWidth;
+                    var by = under / g.BackgroundWidth;
+                    var bg = LogicalTileset.CleanTiledGid(BackgroundGids![(by / g.TileScaleY) * g.SourceWidth + bx / g.TileScaleX]);
+                    if (bg != 0) cell = tiles[bg][(by % g.TileScaleY) * g.TileScaleX + bx % g.TileScaleX];
+                }
+                image[index] = cell;
+            });
+        }
+        return image;
+    }
 
     public IReadOnlyDictionary<string, IReadOnlyList<LogicalActorSpawn>> ActorSpawnLayers { get; }
 

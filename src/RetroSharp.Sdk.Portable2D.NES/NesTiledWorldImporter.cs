@@ -225,16 +225,9 @@ internal static class NesTiledWorldImporter
         bool repeatsHorizontally = false,
         int minimumPresentedWidth = NesHardwareGeometry.RingColumns / 2)
     {
-        var logical = LogicalTiledMapImporter.Load(path, tileKinds);
-        var pack = CompileWorldPack(logical, Path.GetFileName(path), firstGeneratedTile, placedTiles, noRoom, hudFonts, setTileNames, repeatsHorizontally, minimumPresentedWidth);
-        if (setTileNames is { Count: > 0 })
-        {
-            pack = pack with { TileChanges = WorldTileChanges.Create(logical, Path.GetFileName(path), setTileNames, tileKinds, collectibleCodes) };
-        }
-
-        return tileKinds is null || collectibleCodes is null
-            ? pack
-            : pack with { Collectibles = WorldCollectibles.Create(logical, Path.GetFileName(path), tileKinds, collectibleCodes) };
+        var (image, changes, collectibles) = LogicalTiledMapImporter.Import(path, tileKinds, setTileNames, collectibleCodes,
+            (logical, name) => CompileWorldPack(logical, name, firstGeneratedTile, placedTiles, noRoom, hudFonts, setTileNames, repeatsHorizontally, minimumPresentedWidth));
+        return image with { TileChanges = changes, Collectibles = collectibles };
     }
 
     // Also lowers a logical map composed in memory, such as a Scene.Strip, which places no tileset tile.
@@ -250,7 +243,7 @@ internal static class NesTiledWorldImporter
         int minimumPresentedWidth = NesHardwareGeometry.RingColumns / 2)
     {
         var plan = TiledWorldPackPlan.Create(logical);
-        var animationPlan = TiledBackgroundAnimationPlan.Create(logical, WorldTileChanges.Gids(logical, displayName, setTileNames));
+        var animationPlan = logical.Animations(displayName, setTileNames);
 
         // Preserve the current palette plan plus first-encounter CHR dedup order,
         // then remap those target results into lexicographic WorldPack visual IDs.
@@ -341,15 +334,11 @@ internal static class NesTiledWorldImporter
                     var tileId = sourceTiles.TileIds[subcellIndex];
                     var paletteSlot = sourceTiles.PaletteSlots[subcellIndex];
                     var fromWorldLayer = cleanGid != 0 && tileId != 0;
-                    if (tileId == 0 && backgroundTiles is not null)
+                    var backgroundIndex = logical.Underlay(tileId == 0, targetX, targetY);
+                    if (backgroundIndex >= 0)
                     {
-                        var backgroundIndex = geometry.BackgroundOverlayIndex(targetX, targetY);
-                        if (backgroundIndex >= 0)
-                        {
-                            tileId = backgroundTiles.TileIds[backgroundIndex];
-                            paletteSlot = backgroundTiles.PaletteSlots[backgroundIndex];
-                            fromWorldLayer = false;
-                        }
+                        tileId = backgroundTiles!.TileIds[backgroundIndex];
+                        paletteSlot = backgroundTiles.PaletteSlots[backgroundIndex];
                     }
 
                     worldTileIds[targetIndex] = tileId;

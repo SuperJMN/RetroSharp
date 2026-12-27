@@ -70,7 +70,8 @@ public static partial class Portable2DAnalysis
         Target2DCapabilities capabilities,
         SharedBodyPlan sharedBodies,
         Sdk2DCollectionOptions options,
-        Sdk2DFrameRegionSummary frameRegions)
+        Sdk2DFrameRegionSummary frameRegions,
+        SdkCameraStreamingFeatures? camera = null)
     {
         var collector = new StreamCollector(
             functions,
@@ -81,7 +82,7 @@ public static partial class Portable2DAnalysis
             followsEmission: true);
         collector.WalkBlock(mainBlock);
         collector.RequireBands();
-        Portable2DChecks.ValidateProgram(capabilities, collector.Program);
+        Portable2DChecks.ValidateProgram(capabilities, collector.Program, camera);
         return collector.Program;
     }
 

@@ -21,6 +21,7 @@ public sealed partial class Vdp
     private bool Display => tiles.Length != 0;
     internal int FirstFree { get; private set; } = Loaded;
     public Cartridge Rom => rom;
+    public bool HoldDisplay { get; set; }
     public int ExtraTransferBytes { get; set; }
 
     internal Vdp(Cartridge rom, IFrontendProgram program, SharedBodyPlan bodies, MegaDriveMachineExtension? extension)
@@ -113,7 +114,7 @@ public sealed partial class Vdp
             rom.Dbcc(0x51C8, copy);
         }
         extension?.Initialize();
-        Register(0x8144);
+        if (!HoldDisplay) Register(0x8144);
     }
 
     public void Publish()
@@ -183,8 +184,7 @@ public sealed partial class Vdp
         Ports();
         extension?.PrepareBlank();
         rom.Mark(BuildReportMark.FrameWaitEntry);
-        if (Display) Edge();
-        else CounterEdge();
+        FrameEdge();
         rom.Mark(BuildReportMark.FrameWaitEnd);
         if (!Display)
         {
@@ -202,7 +202,7 @@ public sealed partial class Vdp
         int remaining = slice;
         for (int i = 0; i < tiles.Length; i += slice)
         {
-            if (i != 0) Edge();
+            if (i != 0) FrameEdge();
             Write(32 + i);
             int bytes = Math.Min(slice, tiles.Length - i);
             Copy(bytes);
@@ -211,7 +211,7 @@ public sealed partial class Vdp
 
         // Publish the palette and complete SAT in the same blank. A full
         // transfer queue reserves a fresh blank after the pattern upload.
-        if (remaining < colors.Length + entries * 8 + ExtraTransferBytes || cells != 0) Edge();
+        if (remaining < colors.Length + entries * 8 + ExtraTransferBytes || cells != 0) FrameEdge();
         if (palette == 0) Palette();
         rom.Instruction(0x11FC, 1); rom.Word(Loaded);
         rom.Label("$resident");
@@ -245,6 +245,19 @@ public sealed partial class Vdp
         rom.Label("$colors");
         rom.Data(colors);
         extension?.EmitData();
+    }
+
+    private void FrameEdge()
+    {
+        if (!Display || HoldDisplay) CounterEdge();
+        else Edge();
+    }
+
+    public void Show()
+    {
+        Ports();
+        CounterEdge();
+        Register(0x8144);
     }
 
     public void Palette()

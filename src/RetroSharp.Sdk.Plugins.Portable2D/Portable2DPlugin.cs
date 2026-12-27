@@ -125,6 +125,11 @@ public static partial class Portable2DPlugin
         [.. hooks.SelectMany(hook => new[] { "gb", "nes", "sms", "gg", "md" }.Select(hook))
             .Where(hook => hook.TargetId != "md" || hook.OperationId is
                 CameraInitOperationId or CameraSetPositionOperationId or CameraApplyOperationId or
+                WorldAabbTilesOperationId or WorldAabbHitTopOperationId or WorldTileKindScanOperationId or
+                WorldHoldOperationId or WorldShowOperationId or WorldPlaceOperationId or WorldDisplayFramesOperationId or
+                WorldRunOperationId or ChangeCountOperationId or ChangeCellOperationId or ChangeFlagsOperationId or ChangeRowOperationId or
+                CameraXOperationId or CameraYOperationId or CameraFollowVerticalLimitOperationId or
+                CameraVerticalScrollMaxOperationId or CameraAabbTilesOperationId or CameraAabbHitTopOperationId or
                 SpriteDrawOperationId or SpriteDrawTransformedOperationId or SpriteWidthOperationId or
                 AudioInitOperationId or AudioUpdateOperationId or MusicPlayOperationId or MusicStopOperationId or
                 SfxPlayOperationId or SfxStopOperationId or AnimationFrameOperationId or AnimationAdvanceOperationId)];

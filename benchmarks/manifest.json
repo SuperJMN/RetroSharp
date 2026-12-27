@@ -15,7 +15,8 @@
       "readme": "benchmarks/frost-arena/README.md",
       "script": "benchmarks/frost-arena/script.json",
       "baseline": "benchmarks/frost-arena/baseline.json",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"],
+      "minimumStepsIn60Frames": { "md": 57 }
     },
     {
       "id": "runner",

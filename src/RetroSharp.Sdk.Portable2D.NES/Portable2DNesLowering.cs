@@ -585,18 +585,6 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
     private Portable2DNesCollision RequireCollision() =>
         collision ?? throw new InternalCompilerError("Portable2D NES collision lowering session has not been initialized.");
 
-    private SdkCollisionOperation ReadCollision(FunctionSyntax function, FunctionCall call, NesLoweringContext context)
-    {
-        var resolved = TargetIntrinsicResolver.ResolveCall(function, call, context.Intrinsics, resourceDeclarations: context.ResourceDeclarations);
-        return Portable2DAnalysis.ReadCollisionOperation(
-            resolved,
-            call,
-            context.Functions,
-            context.Intrinsics,
-            context.ResourceDeclarations,
-            calls.Site(call));
-    }
-
     public override void ValidateNarrowing(ExpressionSyntax expression, string destinationType, NesLoweringContext context) =>
         SdkPluginValueCalls.RequireByteHitTop(expression, context.Functions, context.Intrinsics, Background.Image.Runtime.MapSize?.Height, destinationType);
 
@@ -769,14 +757,14 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
                 case SdkCollisionOperationKind.WorldRun:
                 case SdkCollisionOperationKind.WorldAabbTiles:
                 case SdkCollisionOperationKind.WorldAabbHitTop:
-                    RequireCollision().EmitWorldAabb((SdkWorldAabbCall)ReadCollision(function, call, context), context);
+                    RequireCollision().EmitWorldAabb((SdkWorldAabbCall)calls.ReadCollision(call), context);
                     return true;
                 case SdkCollisionOperationKind.CameraAabbTiles:
                 case SdkCollisionOperationKind.CameraAabbHitTop:
-                    RequireCollision().EmitCameraAabb((SdkCameraAabbCall)ReadCollision(function, call, context), context, RequireCamera());
+                    RequireCollision().EmitCameraAabb((SdkCameraAabbCall)calls.ReadCollision(call), context, RequireCamera());
                     return true;
                 case SdkCollisionOperationKind.WorldTileKindScan:
-                    RequireCollision().EmitScanWorldTileKinds((SdkWorldTileKindScanCall)ReadCollision(function, call, context), context);
+                    RequireCollision().EmitScanWorldTileKinds((SdkWorldTileKindScanCall)calls.ReadCollision(call), context);
                     return true;
                 default:
                     return false;
@@ -843,13 +831,13 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
             switch (collisionKind)
             {
                 case SdkCollisionOperationKind.WorldAabbHitTop:
-                    RequireCollision().EmitWorldAabb((SdkWorldAabbCall)ReadCollision(function, call, context), context);
+                    RequireCollision().EmitWorldAabb((SdkWorldAabbCall)calls.ReadCollision(call), context);
                     return true;
                 case SdkCollisionOperationKind.CameraAabbHitTop:
-                    RequireCollision().EmitCameraAabb((SdkCameraAabbCall)ReadCollision(function, call, context), context, RequireCamera());
+                    RequireCollision().EmitCameraAabb((SdkCameraAabbCall)calls.ReadCollision(call), context, RequireCamera());
                     return true;
                 case SdkCollisionOperationKind.WorldTileKindScan:
-                    RequireCollision().EmitScanWorldTileKinds((SdkWorldTileKindScanCall)ReadCollision(function, call, context), context);
+                    RequireCollision().EmitScanWorldTileKinds((SdkWorldTileKindScanCall)calls.ReadCollision(call), context);
                     return true;
                 default:
                     return false;

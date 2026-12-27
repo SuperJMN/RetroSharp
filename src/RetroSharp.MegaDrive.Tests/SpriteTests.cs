@@ -14,6 +14,163 @@ public sealed class SpriteTests : IDisposable
     public void Dispose() => folder.Delete(true);
     private string PathOf(string name) => Path.Combine(folder.FullName, name);
 
+    private void Room(int columns, int rows, int tiles, int[] gids, string properties = "")
+    {
+        File.WriteAllText(PathOf("room.tmx"), $$"""
+            <map orientation="orthogonal" width="{{columns}}" height="{{rows}}" tilewidth="8" tileheight="8">
+             <properties><property name="retrosharpStreamY" type="int" value="0"/></properties>
+             <tileset firstgid="1" name="blocks" tilewidth="8" tileheight="8" tilecount="{{tiles}}" columns="{{tiles}}">
+              <image source="blocks.png" width="{{tiles * 8}}" height="8"/>
+              <tile id="0"><properties>{{properties}}</properties></tile>
+             </tileset>
+             <layer name="scene" width="{{columns}}" height="{{rows}}"><data encoding="csv">{{string.Join(',', gids)}}</data></layer>
+            </map>
+            """);
+    }
+
+    [Fact]
+    public void The_room_scrolls_to_its_bottom_and_boxes_still_read_world_rows()
+    {
+        var gids = new int[32 * 30];
+        gids[2 * 32 + 1] = gids[29 * 32] = 1;
+        Room(32, 30, 1, gids, """<property name="retrosharpCollision" value="Solid"/><property name="kind" value="Ice"/>""");
+        TestPng.Write(PathOf("blocks.md.png"), 8, 8, (_, _) => (255, 0, 0));
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (0, 255, 0));
+        var screen = new Screen(Build("""
+            enum TileKind { None, Ice }
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                Video.Init();
+                Camera.Init(32, 0, 30);
+                Camera.SetPosition(0, 100);
+                Camera.Apply();
+                i16 row = Camera.AabbHitTop(-1, 0, 10, 17, CollisionFlag.Solid);
+                if (Camera.AabbOverlaps(7, 15, 2, 2, CollisionFlag.Solid)
+                    && Camera.AabbHitTop(0, 16, 8, 8, CollisionFlag.Solid) == -1
+                    && !Camera.AabbOverlaps(8, 16, 8, 8, CollisionFlag.Platform)
+                    && Scene.TileKindAt(8, 16) == TileKind.Ice
+                    && Scene.AabbTiles(0, 232, 8, 8, CollisionFlag.Solid))
+                {
+                    Sprite.Draw(Dot, Camera.ScreenX(24), Camera.ScreenY(row), 0);
+                }
+                Video.WaitVBlank();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(image, 0, 223));
+        Assert.Equal([255, 0, 0], Pixel(image, 8, 0));
+        Assert.Equal([0, 255, 0], Pixel(image, 24, 0));
+    }
+
+    [Fact]
+    public void A_small_room_centres_the_picture_and_the_camera_box_together()
+    {
+        Room(2, 2, 1, [1, 0, 0, 0], """<property name="retrosharpCollision" value="Solid"/>""");
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (255, 0, 0));
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (0, 255, 0));
+        var screen = new Screen(Build("""
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                Scene.Load("room.tmx");
+                Camera.SetY(-40);
+                Camera.Apply();
+                if (Camera.AabbOverlaps(120, 0, 1, 1, CollisionFlag.Solid))
+                {
+                    Sprite.Draw(Dot, Camera.ScreenX(8), Camera.ScreenY(8), 0);
+                }
+                Video.WaitVBlank();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(image, 120, 104));
+        Assert.Equal([0, 255, 0], Pixel(image, 128, 112));
+    }
+
+    [Fact]
+    public void The_first_room_picture_has_the_followed_sprite_and_the_camera_moves_with_it()
+    {
+        var gids = new int[32 * 30];
+        gids[0] = gids[29 * 32] = 1;
+        Room(32, 30, 1, gids);
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (255, 0, 0));
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (0, 255, 0));
+        var screen = new Screen(Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            class Player : ICameraTarget
+            {
+                i16 y;
+                pure i16 X() => 16;
+                pure i16 Y() => y;
+            }
+            class Walk : IGame
+            {
+                Player player;
+                void Start()
+                {
+                    player.y = 224;
+                    Camera.SetPosition(0, 16);
+                    Camera.Follow(player);
+                    Camera.SetFollowProfile(0, 0, 1, 1, true, true);
+                }
+                void Draw() { Sprite.Draw(Dot, 16, Camera.ScreenY(player.y), 0); }
+                void Update() { if (Input.IsDown(Button.Up)) { player.y = 8; } }
+            }
+            void Main() { Walk game; Game.Run(ref game); }
+            """));
+        var bottom = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(bottom, 0, 223));
+        Assert.Equal([0, 255, 0], Pixel(bottom, 16, 208));
+        for (int i = 0; i < 30; i++) screen.Frame("up");
+        var top = screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(top, 0, 0));
+        Assert.Equal([0, 255, 0], Pixel(top, 16, 8));
+    }
+
+    [Fact]
+    public void The_fifth_full_palette_reports_the_room_declaration()
+    {
+        Room(5, 1, 5, [1, 2, 3, 4, 5]);
+        TestPng.Write(PathOf("blocks.png"), 40, 8, (x, y) =>
+        {
+            int color = (x % 8 + y * 8) % 15;
+            return ((byte)(color % 8 * 36), (byte)(color / 8 * 255), (byte)(x / 8 * 36));
+        });
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main() { Video.Init(); Video.WaitVBlank(); }
+            """));
+        RoomLimit(error, "palette");
+        Assert.Contains("blocks.png", error.Message);
+    }
+
+    [Fact]
+    public void A_room_past_the_patterns_left_by_resident_sprites_reports_its_declaration()
+    {
+        Room(16, 1, 16, Enumerable.Range(1, 16).ToArray());
+        TestPng.Write(PathOf("blocks.png"), 128, 8, (x, y) => (x % 8 + y * 8 == x / 8 ? (byte)255 : (byte)0, 0, 0));
+        TestPng.Write(PathOf("actor.png"), 95 * 32, 32, Ink);
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Actor = Sprite.Asset("actor.png", 32, 32);
+            void Main() { Sprite.Draw(Actor, 0, 0, 94); Video.WaitVBlank(); }
+            """));
+        RoomLimit(error, "1535");
+    }
+
+    private static void RoomLimit(CompilerDiagnosticException error, string limit)
+    {
+        var diagnostic = Assert.Single(error.Diagnostics);
+        Assert.Equal(DiagnosticCodes.ResourceLimitExceeded, diagnostic.Code);
+        Assert.Contains("room.tmx", diagnostic.Message);
+        Assert.Contains(limit, diagnostic.Message);
+        Assert.Equal(1, diagnostic.Location.Document!.PositionOf(diagnostic.Location.Start).Line);
+    }
+
+
     private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Portable2DFrontend.Instance.Prepare(
         new("import RetroSharp.Portable2D;\n" + source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
         {
