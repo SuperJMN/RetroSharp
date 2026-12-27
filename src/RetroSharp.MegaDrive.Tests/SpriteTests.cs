@@ -14,10 +14,10 @@ public sealed class SpriteTests : IDisposable
     public void Dispose() => folder.Delete(true);
     private string PathOf(string name) => Path.Combine(folder.FullName, name);
 
-    private void Room(int columns, int rows, int tiles, int[] gids, string properties = "")
+    private void Room(int columns, int rows, int tiles, int[] gids, string properties = "", string background = """backgroundcolor="#000000" """)
     {
         File.WriteAllText(PathOf("room.tmx"), $$"""
-            <map orientation="orthogonal" width="{{columns}}" height="{{rows}}" tilewidth="8" tileheight="8">
+            <map {{background}} orientation="orthogonal" width="{{columns}}" height="{{rows}}" tilewidth="8" tileheight="8">
              <properties><property name="retrosharpStreamY" type="int" value="0"/></properties>
              <tileset firstgid="1" name="blocks" tilewidth="8" tileheight="8" tilecount="{{tiles}}" columns="{{tiles}}">
               <image source="blocks.png" width="{{tiles * 8}}" height="8"/>
@@ -26,6 +26,31 @@ public sealed class SpriteTests : IDisposable
              <layer name="scene" width="{{columns}}" height="{{rows}}"><data encoding="csv">{{string.Join(',', gids)}}</data></layer>
             </map>
             """);
+    }
+
+    [Fact]
+    public void An_empty_program_has_a_white_backdrop()
+    {
+        var screen = new Screen(Build("void Main() { Video.Init(); Video.WaitVBlank(); }"));
+        Assert.Equal([255, 255, 255], Pixel(screen.Frame(), 0, 0));
+    }
+
+    [Theory]
+    [InlineData("", 0, 0, 255)]
+    [InlineData("backgroundcolor=\"#00FF00\"", 0, 255, 0)]
+    public void The_backdrop_fills_transparency_empty_cells_and_space_outside_the_map(string background, byte r, byte g, byte b)
+    {
+        Room(4, 1, 2, [1, 2, 2, 0], background: background);
+        TestPng.Write(PathOf("blocks.png"), 16, 8, (x, _) => x == 8 ? null : x < 8 ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)0, (byte)255));
+        var screen = new Screen(Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main() { Camera.SetPosition(0, 0); Camera.Apply(); Video.WaitVBlank(); }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(image, 1, 0));
+        Assert.Equal(new[] { r, g, b }, Pixel(image, 8, 0));
+        Assert.Equal(new[] { r, g, b }, Pixel(image, 24, 0));
+        Assert.Equal(new[] { r, g, b }, Pixel(image, 32, 0));
     }
 
     [Fact]
@@ -502,7 +527,7 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal([255, 0, 0], Pixel(first, 32, 40));
         for (int i = 0; i < 5; i++) screen.Frame("right");
         var moved = screen.Frame("right");
-        Assert.Equal([0, 0, 0], Pixel(moved, 32, 40));
+        Assert.Equal([255, 255, 255], Pixel(moved, 32, 40));
         Assert.Equal([255, 0, 0], Pixel(moved, 48, 40));
         for (int i = 0; i < 5; i++) screen.Frame();
         Assert.Equal(first, screen.Frame());
@@ -533,7 +558,7 @@ public sealed class SpriteTests : IDisposable
         var picture = screen.Frame();
         Assert.Equal(65, screen.PlaneWrites);
         Assert.InRange(screen.PeakPlaneWrites, 1, MegaDriveRomCompiler.Capabilities.TilemapQueueCapacity);
-        Assert.Equal([0, 0, 0], Pixel(picture, 128, 128));
+        Assert.Equal([255, 255, 255], Pixel(picture, 128, 128));
         Assert.Equal([0, 255, 0], Pixel(picture, 0, 0));
         Assert.Equal([0, 255, 0], Pixel(picture, 248, 8));
         Assert.Equal([255, 0, 0], Pixel(picture, 0, 16));
@@ -564,7 +589,9 @@ public sealed class SpriteTests : IDisposable
                 Video.WaitVBlank();
             }
             """));
-        Assert.Equal([255, 0, 0], Pixel(screen.FirstPicture(), 124, 56));
+        var image = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(image, 124, 56));
+        Assert.Equal([255, 255, 255], Pixel(image, 0, 0));
     }
 
     [Fact]
@@ -674,19 +701,20 @@ public sealed class SpriteTests : IDisposable
             [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
             void Main() { Color(1, 224); }
             """));
-        Assert.Equal([0, 255, 0], Pixel(screen.FirstPicture(), 0, 0));
+        Assert.Equal([0, 255, 255], Pixel(screen.FirstPicture(), 0, 0));
     }
+
+    private static byte[] WhiteScreen() => Enumerable.Repeat((byte)255, 256 * 224 * 3).ToArray();
 
     private static byte[] Picture(int left, int top, bool horizontal, bool vertical, int width = 24, int height = 24)
     {
-        var rgb = new byte[256 * 224 * 3];
+        var rgb = WhiteScreen();
         for (int y = Math.Max(0, top); y < Math.Min(top + height, 224); y++)
         for (int x = Math.Max(0, left); x < Math.Min(left + width, 256); x++)
         {
             var color = Ink(horizontal ? width - 1 - (x - left) : x - left, vertical ? height - 1 - (y - top) : y - top);
             int i = (256 * y + x) * 3;
-            rgb[i] = color?.R ?? 0;
-            rgb[i + 1] = color?.G ?? 0;
+            if (color is { } ink) (rgb[i], rgb[i + 1], rgb[i + 2]) = ink;
         }
         return rgb;
     }
@@ -882,7 +910,7 @@ public sealed class SpriteTests : IDisposable
                 Hud.Print(Ui, x, 0, $"AB{n:D2}{text}");
             }
             """));
-        Assert.Equal(WithWindow(new byte[256 * 224 * 3], "B12 A B"), screen.FirstPicture());
+        Assert.Equal(WithWindow(WhiteScreen(), "B12 A B"), screen.FirstPicture());
     }
 
     [Fact]
@@ -1055,7 +1083,8 @@ public sealed class SpriteTests : IDisposable
             }
             """));
         var center = Picture(70, 80, false, false);
-        Assert.Equal(center, screen.FirstPicture());
+        Assert.Equal(WhiteScreen(), screen.FirstPicture());
+        Assert.Equal(center, screen.Frame());
         // The pad sampled after publication supplies the next SAT. The
         // emulator returns the completed raster before that SAT is scanned.
         Assert.Equal(center, screen.Frame("left A"));
@@ -1064,7 +1093,7 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal(Picture(247, 80, false, true), screen.Frame("down"));
         Assert.Equal(Picture(70, -7, true, true), screen.Frame("start"));
         Assert.Equal(Picture(70, 212, false, false), screen.Frame());
-        Assert.Equal(new byte[center.Length], screen.Frame());
+        Assert.Equal(WhiteScreen(), screen.Frame());
         Assert.Equal(center, screen.Frame());
     }
 
@@ -1089,7 +1118,7 @@ public sealed class SpriteTests : IDisposable
             """));
         Assert.Equal(Picture(20, 10, true, true, 41, 19), screen.FirstPicture());
         Assert.True(screen.UploadFrames > 1);
-        Assert.Equal(new byte[256 * 224 * 3], screen.Frame());
+        Assert.Equal(WhiteScreen(), screen.Frame());
         Assert.Equal(Picture(20, 10, false, true, 41, 19), screen.Frame());
     }
 
@@ -1117,7 +1146,7 @@ public sealed class SpriteTests : IDisposable
     {
         static byte Level(int n) => (byte)Math.Round(n * 255.0 / 7);
         static (byte R, byte G, byte B) Color(int bank, int x) => (Level(x % 8), Level(x / 8), Level(bank + 1));
-        var expected = new byte[256 * 224 * 3];
+        var expected = WhiteScreen();
         for (int bank = 0; bank < 4; bank++)
         {
             TestPng.Write(PathOf($"p{bank}.md.png"), 15, 8, (x, _) => Color(bank, x));
@@ -1208,7 +1237,8 @@ public sealed class SpriteTests : IDisposable
                 Video.WaitVBlank();
             }
             """));
-        Assert.Equal(Picture(180, 40, false, false, 16, 16), screen.FirstPicture());
+        Assert.Equal(WhiteScreen(), screen.FirstPicture());
+        Assert.Equal(Picture(180, 40, false, false, 16, 16), screen.Frame());
     }
 
     [Theory]

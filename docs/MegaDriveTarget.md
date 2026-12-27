@@ -77,6 +77,15 @@ once the last slice fits. All frames stay in VRAM (1,535 tiles plus
 blank tile zero), so changing frame needs only a table update. The
 build report includes the pending sprite table.
 
+## Background color
+
+The backdrop (CRAM entry zero) defaults to white ($0EEE). A Tiled
+map uses its `backgroundcolor` or, when omitted, its most used opaque
+color weighted by tile placements. An empty map without `backgroundcolor`
+keeps white. The
+backdrop shows through transparent pixels, empty cells and beyond
+the map edges.
+
 ## Tiled rooms
 
 Load one Tiled map with `SceneAsset Stage = Scene.Load("stage.tmx");`

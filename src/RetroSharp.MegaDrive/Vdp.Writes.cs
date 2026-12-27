@@ -13,7 +13,7 @@ public sealed partial class Vdp
         for (int row = 0; row < 8; row++)
         for (int x = 0; x < 8; x += 2)
             patterns.Add((byte)(BuiltinTilePatterns.PixelColor(tile, x, row) << 4 | BuiltinTilePatterns.PixelColor(tile, x + 1, row)));
-        var cram = new byte[128];
+        var cram = DefaultColors();
         cram[3] = 0xEE;
         cram[5] = 0x0E;
         cram[6] = 0x0E;

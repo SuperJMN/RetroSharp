@@ -99,7 +99,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
                 $"Mega Drive art: {diagnostic.Message} Reduce the art to four palettes of 15 opaque colors, one per asset, or supply a .md.png variant.");
         }
 
-        var colors = new byte[128];
+        var colors = Vdp.DefaultColors();
         foreach (var bank in palette.Palettes)
         for (int i = 1; i < bank.HardwareColors.Count; i++)
         {
