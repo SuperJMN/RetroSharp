@@ -93,6 +93,31 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void Crossing_one_row_blanks_the_wrapped_bottom_and_restores_it_on_the_way_back()
+    {
+        Room(32, 30, 1, Enumerable.Repeat(1, 32 * 30).ToArray());
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (255, 0, 0));
+        var screen = new Screen(Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Step(i16 y) { Camera.SetY(y); Camera.Apply(); Video.WaitVBlank(); }
+            void Main()
+            {
+                Step(-1); Step(-9); Step(-17);
+                Step(-9); Step(-1); Step(7); Step(9);
+            }
+            """));
+        screen.FirstPicture();
+        screen.Frame();
+        var above = screen.Frame();
+        Assert.Equal([0, 0, 0], Pixel(above, 0, 0));
+        Assert.Equal([255, 0, 0], Pixel(above, 0, 17));
+        screen.Frame();
+        screen.Frame();
+        screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 0, 223));
+    }
+
+    [Fact]
     public void A_short_room_starts_centred_and_setting_Y_to_zero_keeps_its_X_and_moves_it_to_the_top()
     {
         Room(2, 2, 1, [1, 0, 0, 0], """<property name="retrosharpCollision" value="Solid"/>""");
