@@ -84,7 +84,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         if (kept.HudCells != 0)
             sets.Add(new("$window", Activates ? PaletteKind.Sprite : PaletteKind.Background, plans.Setup.Fonts.SelectMany(font => font.OpaquePixels)
                 .Append(default).CountBy(color => color).ToDictionary()));
-        rooms = setup.Scenes.Select((scene, index) => new MegaDriveRoom(scene, index + 1,
+        rooms = setup.Scenes.Select(scene => new MegaDriveRoom(scene,
+            setup.Load == null ? plans.Program.WorldActivation.Catalog.OrdinalOf(scene.Handle) : 0,
             setup.Load?.ResolvedPath ?? SdkCallReader.ResolveHostPath(scene.DeclaredPath, program.BaseDirectory),
             plans.Setup, operations, Capabilities, kept.HudTop)).ToArray();
         // Sprites are planned first. Include the font in that pass when its cells survive a scene change.

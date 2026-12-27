@@ -1,6 +1,6 @@
 # Scene Activation
 
-Status: active contract; shared tracer and bounded Game Boy, NES and Master System runtime adapters.
+Status: active contract; shared tracer and Game Boy, NES, Master System, Game Gear and Mega Drive runtime adapters.
 
 This document owns the target-neutral contract for independently declared scenes
 and explicit stage activation. Target placement, banking, mapper state,
@@ -35,8 +35,11 @@ not poll input, advance gameplay or audio, restart music, or select a target
 bank exposed to source.
 
 There are deliberately no progress values, completion or cancellation calls,
-transition tokens, runtime paths, heap objects, or hidden waits; the only wait
-is the documented vertical-blank wait of the Game Boy advance.
+transition tokens, runtime paths or heap objects. On Mega Drive, one advance
+waits for vertical blank, disables the display and loads the requested
+room in full. It waits for a new blank to show the completed picture
+unless the SDK holds the display for restoration or camera placement.
+See [Mega Drive rooms](MegaDriveTarget.md#tiled-rooms).
 
 ## Startup Rule
 
@@ -67,7 +70,8 @@ frames come while it is off (not on the Game Boy, whose LCD is then off); and
 whether the picture around it is complete. Game Boy lowers them in
 `RetroSharp.Sdk.Portable2D.GameBoy` through `GameBoyMachineExtension`,
 Master System / Game Gear lower them in `RetroSharp.Sdk.Portable2D.MasterSystem`
-through `MasterSystemMachineExtension`, and NES lowers them in
+through `MasterSystemMachineExtension`, Mega Drive lowers them in
+`RetroSharp.Sdk.Portable2D.MegaDrive` through `MegaDriveMachineExtension`, and NES lowers them in
 `RetroSharp.Sdk.Portable2D.NES` through `Portable2DNesExtension` over
 `NesMachineExtension`, leaving no scene-activation types or lowering switches in
 `RetroSharp.GameBoy`, `RetroSharp.MasterSystem`, or `RetroSharp.NES`. The
