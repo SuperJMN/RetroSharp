@@ -328,7 +328,7 @@ internal static class TargetFrontendPreparation
                     "Scene" => call.Function.Name != "Strip",
                     "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetY" or "Apply"),
                     "Tilemap" or "BackgroundAnimation" or "Screen" or "Palette"
-                        or "Font" or "Icon" or "Hud" or "Text" or "Audio" or "Music" or "Sfx" or "Save" => true,
+                        or "Icon" or "Text" or "Audio" or "Music" or "Sfx" or "Save" => true,
                     "Sprite" => call.Function.Name == "DrawWorld",
                     _ => false,
                 })
@@ -662,7 +662,9 @@ internal static class TargetFrontendPreparation
                 // Once a print: the arms of a font's selector chain are prints of one call.
                 .. SdkTextPrints.ClipWarnings([.. staticSetupPlan.LegacySteps, .. staticSetupPlan.RuntimePrints], options.Capabilities.ScreenTiles, targetIntrinsics.TargetName)
                     .Concat(SdkKeptCells.FrameWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles, options.Capabilities.TilemapQueueCapacity, targetIntrinsics.TargetName))
-                    .Concat(SdkKeptCells.CostWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles))
+                    // A fixed window keeps whole rows regardless of the starting column.
+                    .Concat(options.Capabilities.SupportsBackgroundUpdates
+                        ? SdkKeptCells.CostWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles) : [])
                     .Concat(hud.SpriteRowWarnings([.. staticSetupPlan.HudPrints], options.Capabilities.ScreenTiles, options.Capabilities, targetIntrinsics.TargetName, camera))
                     .Concat(hud.HiddenColumnWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles, options.Capabilities, targetIntrinsics.TargetName))
                     .Concat(SdkTextPrints.ScrollWarnings([.. staticSetupPlan.LegacySteps, .. staticSetupPlan.RuntimePrints], hud, camera, staticSetupPlan.CoversScene))

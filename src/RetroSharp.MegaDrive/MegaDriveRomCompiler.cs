@@ -17,6 +17,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         16, 4, 4, SpriteTransform.FlipX | SpriteTransform.FlipY)
     {
         SupportsBackgroundUpdates = false,
+        TilemapQueueCapacity = 64,
         ClipsSpritesAtLeftEdge = true,
         PadButtons = 0xFB,
         PaletteBytes = 128,
@@ -134,7 +135,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         var call = primitive.Site;
         if (!Functions.TryGetValue(call.Name, out var function)) return false;
         if (SdkResourceDeclarationResolver.TryResolve(function, out var resource, program.ResourceDeclarations))
-            return graphics?.Prepared(resource) == true;
+            return graphics?.Resource(resource, call, write => Video.WindowWrite(write, load)) == true;
         if (!function.IsExtern) return false;
         var descriptor = TargetIntrinsicResolver.Resolve(function, TargetIntrinsics);
         switch (descriptor.BuiltInOperation)
@@ -179,7 +180,12 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
     Instruction.CallSummary ICallEffects.PrimitiveEffects(TargetIntrinsicOperation? operation) => Instruction.CallSummary.Unknown;
     Instruction.CallSummary ICallEffects.SharedEffects(SharedBody body) => Instruction.CallSummary.Unknown;
     Instruction.CallSummary ICallEffects.TableEffects(string label) => Instruction.CallSummary.Reader(0);
-    bool IFunctionTarget.TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit) => false;
+    bool IFunctionTarget.TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit)
+    {
+        if (graphics == null) return false;
+        graphics.EmitSink(call, emit);
+        return true;
+    }
     void IFunctionTarget.ValidateNarrowing(ExpressionSyntax expression, string destinationType) { }
     void ICallExpansion.EnterForBody(ForSyntax loop) => graphics?.EnterForBody(loop);
     void ICallExpansion.LeaveForBody() => graphics?.LeaveForBody();

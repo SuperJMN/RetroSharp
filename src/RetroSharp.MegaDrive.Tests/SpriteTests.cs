@@ -44,6 +44,7 @@ public sealed class SpriteTests : IDisposable
         private readonly HashSet<long> uploadFrames = [];
         private int unsafeWrites;
         private readonly HashSet<uint> cleared = [];
+        public int WindowWrites { get; private set; }
         public int UploadFrames => uploadFrames.Count;
 
         public Screen(MegaDriveImage image)
@@ -55,6 +56,7 @@ public sealed class SpriteTests : IDisposable
                 if (space == "vsram" && value == 0 && (vdp.Registers[1] & 64) == 0) cleared.Add(address);
                 if ((vdp.Registers[1] & 64) == 0 || space == "vdp") return;
                 if ((vdp.Status & 8) == 0) unsafeWrites++;
+                if (space == "vram" && address is >= 0xD000 and < 0xD800) WindowWrites++;
                 if (space == "vram" && address is >= 32 and < 0xC000) uploadFrames.Add(machine.Frames);
             };
         }
@@ -108,6 +110,133 @@ public sealed class SpriteTests : IDisposable
             picture[i + 2] = b;
         }
         return picture;
+    }
+
+    private const string Alphabet = "0123456789AB-";
+
+    private void Font() => TestPng.Write(PathOf("font.png"), Alphabet.Length * 8, 8,
+        (x, y) => Letter(x / 8, x % 8, y) ? ((byte)255, (byte)0, (byte)0) : null);
+
+    private static bool Letter(int glyph, int x, int y) => glyph >= 0 && y == glyph / 8 && x == glyph % 8;
+
+    private static byte[] WithWindow(byte[] picture, params string[] rows)
+    {
+        int top = 224 - rows.Length * 8;
+        Array.Clear(picture, top * 256 * 3, rows.Length * 8 * 256 * 3);
+        for (int y = 0; y < rows.Length * 8; y++)
+        for (int x = 0; x < rows[y / 8].Length * 8; x++)
+            if (Letter(Alphabet.IndexOf(rows[y / 8][x / 8]), x % 8, y % 8))
+                picture[3 * ((top + y) * 256 + x)] = 255;
+        return picture;
+    }
+
+    [Fact]
+    public void The_fixed_window_shows_labels_and_numeric_limits_above_a_descending_sprite_even_in_empty_cells()
+    {
+        Font();
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        TestPng.Write(PathOf("block.png"), 24, 8, (_, _) => ((byte)255, (byte)255, (byte)255));
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            SpriteAsset Block = Sprite.Asset("block.png");
+            void Main()
+            {
+                Video.Init();
+                Scene.Strip("strip.png", border: 8, fill: 8);
+                Camera.Init(32, 0, 10);
+                i16 y = 0;
+                u16 score = 0;
+                i16 value = -32768;
+                Hud.Print(Ui, 0, 0, "AB");
+                while (true)
+                {
+                    y += 4;
+                    Camera.SetY(y);
+                    Camera.Apply();
+                    Hud.Print(Ui, 3, 0, $"A{score,5:D4}B");
+                    Hud.Print(Ui, 0, 1, $"{value,6}");
+                    Sprite.Draw(Block, 0, Viewport.Height - 8 + y, 0);
+                    Video.WaitVBlank();
+                    Hud.Print(Ui, 0, 0, "B");
+                    score = 65535;
+                    value = 32767;
+                }
+            }
+            """));
+        var first = WithWindow(StripPicture(4, false), "AB A 0000B", "-32768");
+        for (int y = 204; y < 208; y++) Array.Fill(first, (byte)255, 3 * y * 256, 24 * 3);
+        Assert.Equal(first, screen.FirstPicture());
+        for (int y = 8; y <= 280; y += 4)
+            Assert.Equal(WithWindow(StripPicture(y, false), "BB A65535B", " 32767"), screen.Frame());
+        // Initially 14 glyphs. Then the first letter, five score cells, the sign and the last digit.
+        Assert.Equal(14 + 1 + 5 + 2, screen.WindowWrites);
+    }
+
+    [Fact]
+    public void A_full_sprite_table_row_scroll_and_64_window_changes_fit_and_the_next_row_gets_its_turn()
+    {
+        Font();
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        TestPng.Write(PathOf("block.png"), 8, 8, (_, _) => ((byte)255, (byte)255, (byte)255));
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            SpriteAsset Block = Sprite.Asset("block.png");
+            void Main()
+            {
+                Video.Init();
+                Scene.Strip("strip.png", border: 8, fill: 8);
+                Camera.Init(32, 0, 10);
+                i16 y = 0;
+                Hud.Print(Ui, 0, 2, "B");
+                while (true)
+                {
+                    y -= 4;
+                    Camera.SetY(y);
+                    Camera.Apply();
+                    for (u8 i in 0..64) { Sprite.Draw(Block, 24 + (y & 7), i * 3, 0); }
+                    Hud.Print(Ui, 0, 0, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                    Hud.Print(Ui, 0, 1, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                    Video.WaitVBlank();
+                }
+            }
+            """));
+        var row = new string('A', 32);
+        Assert.Equal(WithWindow(StripPicture(-4, true), row, row, ""), screen.FirstPicture());
+        Assert.Equal(WithWindow(StripPicture(-8, true), row, row, "B"), screen.Frame());
+        Assert.Equal(WithWindow(StripPicture(-12, true), row, row, "B"), screen.Frame());
+        Assert.Equal(65, screen.WindowWrites);
+    }
+
+    [Fact]
+    public void A_window_without_frame_waits_clips_a_variable_column_and_publishes_the_number()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                i16 x = -1;
+                u8 n = 12;
+                u8 text[3];
+                text[0] = 65;
+                text[1] = 255;
+                text[2] = 66;
+                Hud.Print(Ui, x, 0, $"AB{n:D2}{text}");
+            }
+            """));
+        Assert.Equal(WithWindow(new byte[256 * 224 * 3], "B12 A B"), screen.FirstPicture());
+    }
+
+    [Fact]
+    public void A_window_that_leaves_no_playfield_reports_the_print()
+    {
+        Font();
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main() { Hud.Print(Ui, 0, 27, "A"); }
+            """));
+        Assert.Equal(DiagnosticCodes.SdkArgumentForm, Assert.Single(error.Diagnostics).Code);
+        Assert.Contains("'Hud.Print' at row 27 makes a HUD of 28 rows", error.Message);
     }
 
     [Fact]

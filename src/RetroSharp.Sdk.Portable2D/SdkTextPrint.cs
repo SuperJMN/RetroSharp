@@ -204,6 +204,9 @@ public sealed class SdkTextPrintEmission(
     // be no print's.
     private Emitting? open;
 
+    /// <summary>The start read for the current text, where a target may capture its run-time position.</summary>
+    public FunctionCall? Begin => open?.Begin;
+
     private sealed class Emitting(TextSinkCallSyntax text, Func<IReadOnlyList<SdkTextPrintPart>> parts, Func<bool> hud)
     {
         internal TextSinkCallSyntax Text { get; } = text;

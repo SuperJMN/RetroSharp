@@ -867,6 +867,7 @@ public sealed class FontAssetTests : IDisposable
     [InlineData("nes", "while (true) { Text.Print(Ui, 32, 2, \"AB\"); Video.WaitVBlank(); }", "'Text.Print' writes 2 cells from column 32 of row 2, past the NES screen's 32 columns and 30 rows, so 2 of them do not show; move the text or shorten it.", 44)]
     [InlineData("gb", "while (true) { Text.Print(Ui, 0, 18, \"AB!AB!AB!AB!AB!AB!\"); Video.WaitVBlank(); }", "'Text.Print' writes 18 cells from column 0 of row 18, past the Game Boy screen's 20 columns and 18 rows, so 18 of them do not show; move the text or shorten it.", 44)]
     [InlineData("gb", "while (true) { Text.Print(Ui, 18, 2, \"AB!AB!AB!AB!AB!AB!\"); Video.WaitVBlank(); }", "'Text.Print' writes 18 cells from column 18 of row 2, past the Game Boy screen's 20 columns and 18 rows, so 16 of them do not show; move the text or shorten it.", 44)]
+    [InlineData("md", "Hud.Print(Ui, 31, 0, \"AB\");", "'Hud.Print' writes 2 cells from column 31 of row 27, past the Mega Drive screen's 32 columns and 28 rows, so 1 of them does not show; move the text or shorten it.")]
     public void A_print_that_passes_the_screen_edge_warns(string target, string print, string warning, int column = 29)
     {
         WriteFont("font.png", columns: 3, rows: 1);
@@ -885,6 +886,7 @@ public sealed class FontAssetTests : IDisposable
     [InlineData("gb", "Text.Print(Ui, 16, 17, \"AB!A\");")]
     [InlineData("gb", "u8 x = 1; if (x == 1) { Text.Print(Ui, 1, 1, \"AB\"); } Tilemap.Fill(0, 10, 20, 8, 1);")]
     [InlineData("nes", "while (true) { Text.Print(Ui, 0, 0, \"A\"); Text.Print(Ui, 31, 0, \"A\"); Text.Print(Ui, 0, 1, \"A\"); Text.Print(Ui, 31, 1, \"A\"); Text.Print(Ui, 0, 2, \"A\"); Text.Print(Ui, 31, 2, \"A\"); Text.Print(Ui, 0, 3, \"A\"); Text.Print(Ui, 31, 3, \"A\"); Text.Print(Ui, 0, 4, \"A\"); Text.Print(Ui, 31, 4, \"A\"); Text.Print(Ui, 0, 5, \"A\"); Text.Print(Ui, 31, 5, \"A\"); Text.Print(Ui, 0, 6, \"A\"); Text.Print(Ui, 31, 6, \"A\"); Text.Print(Ui, 0, 7, \"A\"); Text.Print(Ui, 31, 7, \"A\"); Video.WaitVBlank(); }")]
+    [InlineData("md", "i16 x = 1; Hud.Print(Ui, x, 0, \"AB\");")]
     public void A_print_that_fits_the_screen_builds_without_a_warning(string target, string statements)
     {
         WriteFont("font.png", columns: 3, rows: 1);
