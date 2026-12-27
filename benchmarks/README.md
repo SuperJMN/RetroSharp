@@ -23,27 +23,27 @@ The copies are not in `games/manifest.json`, so `tools/roms/build_all.py` and
 
 ## What fails
 
-`FrozenBenchmarkTests` (`src/RetroSharp.FrameBudget.Tests`) plays each copy on its
-declared targets with its script, measured by the same
-tool as `python3 tools/perf/frame_budget.py --benchmarks`, and fails when:
+`FrozenBenchmarkTests` plays each copy on its declared targets with the
+same meter as `python3 tools/perf/frame_budget.py --benchmarks`.
 
-- a measured step of play overruns its frame (the player sees a dropped frame);
-- the heaviest step leaves fewer scanlines before its frame ends than
-  `minimumMarginLines` for that target;
-- instead of those two, for a copy whose entry in `manifest.json` gives
-  `minimumStepsIn60Frames` (`emberwick` and `ship` on Mega Drive): any 60 displayed frames of the
-  measured play hold fewer steps than that target's minimum (the player sees
-  the game slow down), or the script measures no 60 frames of play in a row;
-- the mean or the heaviest step work is more than `costTolerancePercent` over
-  the target's baseline in `baseline.json`;
-- the program resets after power-on, or writes video memory while the picture
-  is drawn: VRAM, PPU or OAM on Game Boy and NES, and VRAM, CRAM or a VDP
-  register on an active line with the display on on Master System and Game
-  Gear (the Master System tests' rule, `MasterSystemVideoWriteSafety`), boot
-  included. Mega Drive checks VRAM, CRAM, VSRAM and changes to display
-  registers on active lines with the display enabled.
-- the script no longer changes what the player sees from the first measured
-  step on.
+The timing rule depends on the benchmark **and** the target. For `ship`
+on Mega Drive, and for both Emberwick benchmarks on the four 8-bit
+machines, every 60 consecutive frames of measured play must contain at
+least 57 steps (`minimumStepsIn60Frames`). A run without a full window
+fails too. For all other pairs, each step must fit its frame and the
+heaviest must leave at least `minimumMarginLines` scanlines.
+
+All runs also fail if the mean or peak work exceeds the recorded baseline
+by more than `costTolerancePercent`, if the script stops affecting the
+picture from the first measured step on, or if the game resets or makes
+an unsafe video write, including during boot.
+
+| Machine | Writes checked while drawing the picture |
+| --- | --- |
+| Game Boy | VRAM and OAM |
+| NES | PPU and OAM |
+| Master System and Game Gear | VRAM, CRAM and VDP registers (`MasterSystemVideoWriteSafety`) |
+| Mega Drive | VRAM, CRAM, VSRAM and changes to display registers |
 
 The copies of `runner` and `runner-lift` also guard what a player sees. The
 perception tests (`GameBoyGameplayPerceptionTests`, `NesGameplayPerceptionTests`
