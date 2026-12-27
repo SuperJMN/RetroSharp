@@ -137,6 +137,7 @@ internal static class TargetBuildExecutor
             OnWarnings = placed => ReplaceWarnings(warnings, placed),
         });
         var result = MegaDrive.MegaDriveRomCompiler.Compile(program, extension);
+        if (extension != null) warnings.AddRange(program.Locations.Place(extension.Warnings));
         var path = input.OutputPath ?? BuildOutputWriter.DefaultOutputPath(input, target.RomExtension);
         ClaimOutputPaths(claimed, input, finalRomOutputPath ?? path, program.Sidecars);
         BuildOutputWriter.WriteBytes(path, result.Rom);

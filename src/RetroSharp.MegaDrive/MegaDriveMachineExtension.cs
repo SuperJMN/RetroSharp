@@ -8,6 +8,8 @@ using RetroSharp.Language.Frontend;
 public abstract class MegaDriveMachineExtension : MachineCallLoweringExtension<M68kOperands>
 {
     public virtual void Configure(IFrontendProgram program, SharedBodyPlan bodies, Vdp vdp) { }
+    public virtual IReadOnlyList<Core.Diagnostic> Warnings => [];
+    public virtual MegaDriveRuntime? Runtime => null;
     public virtual void Initialize() { }
     /// <summary>Returns true if execution falls through into the publication routine.</summary>
     public virtual bool EmitRoutines(bool waits) => false;
@@ -16,3 +18,6 @@ public abstract class MegaDriveMachineExtension : MachineCallLoweringExtension<M
     public virtual void FinishBlank() { }
     public virtual void EmitData() { }
 }
+
+/// <summary>Library code and storage needed even in programs without a display.</summary>
+public sealed record MegaDriveRuntime(string Name, RamBlockFields Storage, Action Initialize, Action Emit);

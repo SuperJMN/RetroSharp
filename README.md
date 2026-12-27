@@ -66,7 +66,7 @@ declare `target` or `targets`:
   are 12-bit, and Start is a held button. The camera scrolls inside the window.
   See [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md) (Game Gear).
 - `--target md` builds a Mega Drive cartridge (`.gen`) with a 256×224
-  display, sprites, pad input, scrolling strips and a fixed HUD. See [Mega Drive support](docs/MegaDriveTarget.md).
+  display, sprites, pad input, scrolling strips, a fixed HUD and PSG audio. See [Mega Drive support](docs/MegaDriveTarget.md).
 
 An SDK operation the selected target does not support fails with a capability
 diagnostic.

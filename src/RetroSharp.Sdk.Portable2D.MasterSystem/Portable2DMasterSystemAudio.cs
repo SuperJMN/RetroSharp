@@ -17,51 +17,30 @@ using RetroSharp.Z80Family.Lowering;
 /// </summary>
 internal sealed class Portable2DMasterSystemAudio(
     MasterSystemLoweringContext context,
-    MasterSystemAudioAssets assets,
-    Portable2DMasterSystemRam.AudioBlock state) : ISdkAudioPlayer
+    PsgAssets assets,
+    Portable2DMasterSystemRam.AudioBlock state) : PsgPlayer(assets)
 {
-    private const string InitLabel = "audio_init";
-    private const string UpdateLabel = "audio_update";
-    private const string MusicPlayLabel = "music_play";
-    private const string MusicStopLabel = "music_stop";
-    private const string MusicSilenceLabel = "music_silence";
-    private const string SfxPlayLabel = "sfx_play";
-    private const string SfxStopLabel = "sfx_stop";
-    private const string SfxReleaseLabel = "sfx_release";
-    private const string RestoreLabel = "psg_restore";
-    private const string SilenceTableLabel = "psg_silence";
     private const string ChannelBitsLabel = "psg_channel_bits";
     private const string StreamEventLabel = "stream_event";
-
-    /// <summary>Where an event's count would be: the effect ends, or the music continues at its loop event.</summary>
-    internal const byte EndOfStream = 0xFF;
 
     /// <summary>Where an event's count would be: the stream continues at the start of the next bank.</summary>
     internal const byte NextBank = 0xFE;
 
-    private const int Channels = 4;
-    private const int ToneChannels = 3;
-
     private readonly IZ80FamilyCodeBuilder builder = context.Builder;
     private readonly IMasterSystemHardwarePrimitives hardware = context.Hardware;
 
-    /// <summary>Audio.Init: no music, no effect, every channel silent.</summary>
-    public void EmitInit() => builder.JumpAbsolute(0xCD, InitLabel); // CALL
-
-    /// <summary>Audio.Update: one frame of music, then one of the sound effect.</summary>
-    public void EmitUpdate() => builder.JumpAbsolute(0xCD, UpdateLabel); // CALL
-
-    public void EmitMusicStop() => builder.JumpAbsolute(0xCD, MusicStopLabel); // CALL
+    protected override void Label(string name) => builder.Label(name);
+    protected override void Call(string routine) => builder.JumpAbsolute(0xCD, routine);
 
     /// <summary>
     /// The music and effect streams as data blobs: the events and the end, labelled at the loop
     /// event. A stream larger than a bank splits between events into bank-aligned parts, which take
     /// consecutive banks; each part but the last ends with <see cref="NextBank"/>.
     /// </summary>
-    internal static IEnumerable<Z80FamilyRomDataBlob> Blobs(MasterSystemAudioAssets assets, int bankSize) =>
-        assets.Music.Concat(assets.SoundEffects).SelectMany(asset => Blobs(asset, bankSize));
+    internal static IEnumerable<Z80FamilyRomDataBlob> Blobs(PsgAssets assets, int bankSize) =>
+        assets.Streams.SelectMany(asset => Blobs(asset, bankSize));
 
-    internal static IEnumerable<Z80FamilyRomDataBlob> Blobs(MasterSystemAudioAsset asset, int bankSize)
+    internal static IEnumerable<Z80FamilyRomDataBlob> Blobs(PsgAsset asset, int bankSize)
     {
         var parts = new List<(string Label, List<byte> Bytes, Dictionary<string, int> Labels)>();
         void Start(string label) => parts.Add((label, [], new Dictionary<string, int> { [label] = 0 }));
@@ -97,45 +76,30 @@ internal sealed class Portable2DMasterSystemAudio(
     private bool banked => blobs.Any(blob => hardware.IsDataBanked(blob.Label));
 
     /// <summary>Music.Play: HL = the stream, DE = its loop event.</summary>
-    public void EmitMusicPlay(string symbol)
+    protected override void LoadMusic(PsgAsset asset)
     {
-        var asset = assets.MusicAsset(symbol);
         EmitStoreBank(EventsLabel(asset), state.MusicBank);
         EmitStoreBank(blobs.Single(blob => blob.Labels.ContainsKey(LoopLabel(asset))).Label, state.MusicLoopBank);
         builder.LoadHlLabel(EventsLabel(asset));
         builder.LoadDeLabel(LoopLabel(asset));
-        builder.JumpAbsolute(0xCD, MusicPlayLabel); // CALL
     }
 
     /// <summary>Sfx.Play: HL = the stream, A = the channels it owns.</summary>
-    public void EmitSfxPlay(string symbol)
+    protected override void LoadEffect(PsgAsset asset)
     {
-        var asset = assets.SoundEffectAsset(symbol);
         EmitStoreBank(EventsLabel(asset), state.SfxBank);
         builder.LoadHlLabel(EventsLabel(asset));
         builder.LoadAImmediate(asset.ChannelMask);
-        builder.JumpAbsolute(0xCD, SfxPlayLabel); // CALL
     }
-
-    public void EmitSfxStop() => builder.JumpAbsolute(0xCD, SfxStopLabel); // CALL
 
     /// <summary>The player routines, in the fixed region, and every audio stream, which may be in a data bank.</summary>
     internal void EmitRoutinesAndData()
     {
-        EmitInitAndMusicControl();
-        EmitUpdateRoutine();
-        EmitSfxControl();
-        EmitRestoreRoutine();
+        EmitPlayer();
         EmitStreamEventRoutine();
 
         builder.Label(SilenceTableLabel);
-        var silent = MasterSystemPsgTraceCompiler.SilentRegisters();
-        for (var register = 0; register < MasterSystemPsgTraceCompiler.Registers; register++)
-        {
-            builder.Emit(MasterSystemPsgTraceCompiler.Encode(register, silent[register])[0]);
-        }
-
-        builder.Emit(new byte[ToneChannels]); // tone data bytes
+        builder.Emit(SilentShadow());
         builder.Label(ChannelBitsLabel);
         builder.Emit(0x01, 0x02, 0x04, 0x08);
 
@@ -212,7 +176,7 @@ internal sealed class Portable2DMasterSystemAudio(
     // audio_init clears music and effect and silences every channel through the music shadow.
     // music_play starts a stream on its first event; music_stop ends the music. Both reset the
     // shadow to silence and write it to the channels no effect owns.
-    private void EmitInitAndMusicControl()
+    protected override void EmitMusicControl()
     {
         builder.Label(InitLabel);
         builder.XorA();
@@ -233,35 +197,25 @@ internal sealed class Portable2DMasterSystemAudio(
         builder.Label(MusicSilenceLabel);
         builder.LoadHlLabel(SilenceTableLabel);
         builder.LoadDe(state.ShadowLatches);
-        builder.LoadBc(Portable2DMasterSystemRam.AudioBlock.ShadowLength);
+        builder.LoadBc(ShadowLength);
         builder.Emit(0xED, 0xB0); // LDIR
-        builder.LoadA(state.SfxMask);
-        builder.Emit(0x2F); // CPL
-        builder.AndImmediate((1 << Channels) - 1);
-        builder.JumpAbsolute(RestoreLabel);
+        SilenceMusic();
     }
 
-    private void EmitUpdateRoutine()
+    private const string Sfx = UpdateLabel + "_sfx";
+
+    protected override void MusicEvent(Action emitByte)
     {
         var musicEvent = $"{UpdateLabel}_music_event";
         var musicBody = $"{UpdateLabel}_music_body";
         var musicByte = $"{UpdateLabel}_music_byte";
-        var musicData = $"{UpdateLabel}_music_data";
-        var musicOut = $"{UpdateLabel}_music_out";
-        var musicSkip = $"{UpdateLabel}_music_skip";
         var musicWait = $"{UpdateLabel}_music_wait";
-        var channelBit = $"{UpdateLabel}_channel_bit";
-        var sfx = $"{UpdateLabel}_sfx";
-        var sfxWait = $"{UpdateLabel}_sfx_wait";
-        var sfxEnd = $"{UpdateLabel}_sfx_end";
-
-        builder.Label(UpdateLabel);
         builder.LoadA(state.MusicActive);
         builder.Emit(0xB7);                 // OR A
-        builder.JumpRelative(0x28, sfx);    // JR Z: no music
+        builder.JumpRelative(0x28, Sfx);    // JR Z: no music
         builder.LoadHl(state.MusicWait);
         builder.Emit(0x35);                 // DEC (HL)
-        builder.JumpRelative(0x20, sfx);    // JR NZ: no event due
+        builder.JumpRelative(0x20, Sfx);    // JR NZ: no event due
         EmitSelectStreamBank(state.MusicBank);
         builder.LoadHlAbsolute(state.MusicPointer);
 
@@ -287,6 +241,22 @@ internal sealed class Portable2DMasterSystemAudio(
 
         // B = bytes left, C = channel of the last latch, D = nonzero while an effect owns it.
         builder.Label(musicByte);
+        emitByte();
+        builder.DecrementBJumpIfNotZero(musicByte);
+
+        builder.Label(musicWait);
+        builder.LoadAFromHl();
+        builder.IncrementHl();
+        builder.StoreA(state.MusicWait);
+        builder.StoreHlAbsolute(state.MusicPointer);
+        EmitRestoreFlowBank();
+    }
+
+    protected override void ShadowByte()
+    {
+        var musicData = $"{UpdateLabel}_music_data";
+        var musicOut = $"{UpdateLabel}_music_out";
+        var channelBit = $"{UpdateLabel}_channel_bit";
         builder.LoadAFromHl();
         builder.IncrementHl();
         builder.Emit(0xB7);                       // OR A
@@ -294,7 +264,7 @@ internal sealed class Portable2DMasterSystemAudio(
         builder.Emit(0xE5);                       // PUSH HL
         builder.LoadEFromA();
         builder.Emit(0x0F, 0x0F, 0x0F, 0x0F);     // RRCA x4
-        builder.AndImmediate(MasterSystemPsgTraceCompiler.Registers - 1); // register
+        builder.AndImmediate(Registers - 1); // register
         builder.AddAImmediate((byte)(state.ShadowLatches & 0xFF));
         builder.LoadLFromA();
         builder.LoadHImmediate(ShadowPage);
@@ -329,21 +299,22 @@ internal sealed class Portable2DMasterSystemAudio(
         builder.LoadAFromE();
 
         builder.Label(musicOut);
+    }
+
+    protected override void SkipIfOwned(string next)
+    {
         builder.Emit(0x14, 0x15);                 // INC D; DEC D: Z when the music owns the channel
-        builder.JumpRelative(0x20, musicSkip);    // JR NZ: the effect has it
-        hardware.EmitPsgByteFromA();
-        builder.Label(musicSkip);
-        builder.DecrementBJumpIfNotZero(musicByte);
+        builder.JumpRelative(0x20, next);    // JR NZ: the effect has it
+    }
 
-        builder.Label(musicWait);
-        builder.LoadAFromHl();
-        builder.IncrementHl();
-        builder.StoreA(state.MusicWait);
-        builder.StoreHlAbsolute(state.MusicPointer);
-        EmitRestoreFlowBank();
+    protected override void WriteByte() => hardware.EmitPsgByteFromA();
 
+    protected override void EffectEvent(string release)
+    {
+        var sfxWait = $"{UpdateLabel}_sfx_wait";
+        var sfxEnd = $"{UpdateLabel}_sfx_end";
         // The effect writes its bytes as they are; at its end its channels go back to the music.
-        builder.Label(sfx);
+        builder.Label(Sfx);
         builder.LoadA(state.SfxMask);
         builder.Emit(0xB7);                       // OR A
         builder.Emit(0xC8);                       // RET Z: no effect
@@ -370,21 +341,25 @@ internal sealed class Portable2DMasterSystemAudio(
         builder.Label(sfxEnd);
         EmitRestoreFlowBank();
         builder.LoadA(state.SfxMask);
-        builder.JumpAbsolute(SfxReleaseLabel);
+        builder.JumpAbsolute(release);
     }
 
-    // sfx_play: A = the channels of the new effect, HL = its stream. Channels the previous effect
-    // owned and the new one does not go back to the music. sfx_stop and sfx_release give every
-    // channel of the effect back.
-    private void EmitSfxControl()
+    protected override void LoadPreviousAndNewMasks()
     {
-        builder.Label(SfxPlayLabel);
         builder.LoadBFromA();
         builder.LoadA(state.SfxMask);
         builder.LoadCFromA();
         builder.LoadAFromB();
-        builder.Emit(0x2F); // CPL
-        builder.AndAFromC();
+    }
+
+    protected override void Complement() => builder.Emit(0x2F); // CPL
+    protected override void IntersectPrevious() => builder.AndAFromC();
+    protected override void KeepChannels() => builder.AndImmediate((1 << Channels) - 1);
+    protected override void LoadEffectMask() => builder.LoadA(state.SfxMask);
+    protected override void JumpToRestore() => builder.JumpAbsolute(RestoreLabel);
+
+    protected override void RestoreAndStartEffect()
+    {
         builder.Emit(0xE5);                       // PUSH HL
         builder.Emit(0xC5);                       // PUSH BC
         builder.JumpAbsolute(0xCD, RestoreLabel); // CALL
@@ -396,48 +371,35 @@ internal sealed class Portable2DMasterSystemAudio(
         builder.LoadAImmediate(1);
         builder.StoreA(state.SfxWait);
         builder.Emit(0xC9);                       // RET
+    }
 
-        builder.Label(SfxStopLabel);
-        builder.LoadA(state.SfxMask);
-        builder.Label(SfxReleaseLabel);
+    protected override void ClearEffectKeepingMask()
+    {
         builder.PushAf();
         builder.XorA();
         builder.StoreA(state.SfxMask);
         builder.PopAf();
-        builder.JumpAbsolute(RestoreLabel);
     }
 
-    // A = channel mask. Writes the music shadow of each channel in the mask: its tone (latch and
-    // data byte) or noise control, then its volume.
-    private void EmitRestoreRoutine()
+    protected override void RestoreChannels(Action emit)
     {
-        builder.Label(RestoreLabel);
         builder.LoadCFromA();
-        for (var channel = 0; channel < Channels; channel++)
-        {
-            var next = $"{RestoreLabel}_after_{channel}";
-            builder.Emit(0xCB, (byte)(0x41 | (channel << 3))); // BIT channel,C
-            builder.JumpRelative(0x28, next);                   // JR Z
-            builder.LoadA((ushort)(state.ShadowLatches + (channel * 2)));
-            hardware.EmitPsgByteFromA();
-            if (channel < ToneChannels)
-            {
-                builder.LoadA((ushort)(state.ShadowData + channel));
-                hardware.EmitPsgByteFromA();
-            }
-
-            builder.LoadA((ushort)(state.ShadowLatches + (channel * 2) + 1));
-            hardware.EmitPsgByteFromA();
-            builder.Label(next);
-        }
-
+        emit();
         builder.Emit(0xC9); // RET
+    }
+
+    protected override void SkipUnlessSelected(int channel, string next)
+    {
+        builder.Emit(0xCB, (byte)(0x41 | (channel << 3))); // BIT channel,C
+        builder.JumpRelative(0x28, next);
+    }
+
+    protected override void WriteShadow(int offset)
+    {
+        builder.LoadA((ushort)(state.ShadowLatches + offset));
+        hardware.EmitPsgByteFromA();
     }
 
     // The page of the music's shadow, which the block's alignment keeps whole.
     private byte ShadowPage => (byte)(state.ShadowLatches >> 8);
-
-    private static string EventsLabel(MasterSystemAudioAsset asset) => $"audio_{asset.Symbol}_events";
-
-    private static string LoopLabel(MasterSystemAudioAsset asset) => $"audio_{asset.Symbol}_loop";
 }

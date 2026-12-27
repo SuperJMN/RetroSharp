@@ -782,7 +782,7 @@ internal sealed class Portable2DMasterSystemBackgroundSetup
     private Portable2DMasterSystemBackgroundSetup(
         MasterSystemVideoImage video,
         MasterSystemBackgroundImage image,
-        MasterSystemAudioAssets audio,
+        PsgAssets audio,
         bool playsAudio)
     {
         this.video = video;
@@ -846,7 +846,7 @@ internal sealed class Portable2DMasterSystemBackgroundSetup
     }
 
     /// <summary>The music and sound effects the setup declares, compiled for the PSG.</summary>
-    internal MasterSystemAudioAssets Audio { get; }
+    internal PsgAssets Audio { get; }
 
     /// <summary>Whether the program plays music or sound effects, so the PSG player, its RAM and its streams exist.</summary>
     internal bool PlaysAudio { get; }
@@ -912,7 +912,7 @@ internal sealed class Portable2DMasterSystemBackgroundSetup
             SetTileNames = plan.WorldSetTileNames,
             PlacedTiles = plan.PlacedTiles,
         };
-        var audio = new MasterSystemAudioAssets();
+        var audio = new PsgAssets();
         var target = new MasterSystemStaticSetupTarget(image, setup, plan, sprites.WorldActivation, audio);
         plan.ApplyTo(target);
         target.Complete();
@@ -942,7 +942,7 @@ internal sealed class MasterSystemStaticSetupTarget(
     MasterSystemBackgroundSetup setup,
     SdkStaticSetupPlan plan,
     SdkWorldActivationProgram activation,
-    MasterSystemAudioAssets audio) : ISdkStaticSetupTarget
+    PsgAssets audio) : ISdkStaticSetupTarget
 {
     private const int MaxRgb222Color = 0x3F;
 

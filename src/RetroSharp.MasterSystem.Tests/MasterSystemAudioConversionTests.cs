@@ -103,7 +103,7 @@ public sealed class MasterSystemAudioConversionTests
             "blip",
             warnings);
 
-        var asset = MasterSystemPsgTraceCompiler.Compile("blip", "blip", "trace.vgm", stream, loops: false);
+        var asset = PsgTraceCompiler.Compile("blip", "blip", "trace.vgm", stream, loops: false);
 
         Assert.Equal(0x02, asset.ChannelMask);
         Assert.DoesNotContain(warnings, warning => warning.Message.Contains("duty", StringComparison.Ordinal) || warning.Message.Contains("triangle", StringComparison.Ordinal));
@@ -201,7 +201,7 @@ public sealed class MasterSystemAudioConversionTests
             "hit",
             warnings);
 
-        var asset = MasterSystemPsgTraceCompiler.Compile("hit", "hit", "trace.vgm", stream, loops: false);
+        var asset = PsgTraceCompiler.Compile("hit", "hit", "trace.vgm", stream, loops: false);
 
         Assert.Equal(0x08, asset.ChannelMask);
     }
@@ -544,20 +544,20 @@ public sealed class MasterSystemAudioConversionTests
             sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()));
     }
 
-    private static MasterSystemAudioAsset Load(string path, List<Diagnostic> warnings) =>
+    private static PsgAsset Load(string path, List<Diagnostic> warnings) =>
         LoadCandidates(
             PlatformAssetPathResolver.Logs(path, PlatformAssetPathResolver.AudioPlatforms("sms")),
             Path.GetFileNameWithoutExtension(path),
             warnings);
 
-    private static MasterSystemAudioAsset LoadCandidates(IReadOnlyList<string> candidates, string name, List<Diagnostic> warnings) =>
+    private static PsgAsset LoadCandidates(IReadOnlyList<string> candidates, string name, List<Diagnostic> warnings) =>
         VgmImporter.Load(
             candidates,
             VgmChip.Sn76489,
             name,
             warnings,
-            (file, stream) => MasterSystemPsgTraceCompiler.CompileAudible("fx", name, file, stream, loops: false),
-            (file, stream) => MasterSystemPsgTraceCompiler.TryCompileAudible("fx", name, file, stream, loops: false));
+            (file, stream) => PsgTraceCompiler.CompileAudible("fx", name, file, stream, loops: false),
+            (file, stream) => PsgTraceCompiler.TryCompileAudible("fx", name, file, stream, loops: false));
 
     // The PSG registers at the end of each frame of a converted trace, from silence.
     private static List<int[]> Convert(VgmChip chip, (int Address, int Value)[][] frames, out List<string> warnings)

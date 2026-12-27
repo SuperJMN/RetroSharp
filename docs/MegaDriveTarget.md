@@ -13,7 +13,28 @@ retrosharp --target md --out checksum.gen --symbols-out checksum.sym \
 Open the cartridge in a Mega Drive debugger and load the symbol file.
 After the first frame, `result` should hold 221. The program leaves the
 display off. The [sprite sample](../samples/sprite-draw/README.md)
-uses the 256×224 display. Sound and plugin sidecars remain unavailable.
+uses the 256×224 display. Plugin sidecars remain unavailable.
+
+## Music and effects
+
+Build a cartridge from the repository root and press Start to change songs.
+The sample plays with a blank screen.
+
+```sh
+dotnet run --project src/RetroSharp.Cli -c Release -- --target md --out music-switch.gen samples/music-switch/music-switch.rcs
+```
+
+The [effects sample](../samples/audio-sfx-priority/README.md) uses A and B
+to play effects over music. Both samples use the SN76489 PSG. Startup
+silences all four channels. The 68000 writes to $C00011 directly and
+leaves the Z80 and FM chip unused.
+
+Declare tracks with `Music.Asset` and effects with `Sfx.Asset`. The compiler
+uses the [same log selection and conversion as Master System](adr/0006-master-system-audio-transcoding.md),
+including `.sms.vgm` and `.sms.vgz` variants. Warnings describe conversion losses.
+Call `Music.Play`, `Music.Stop`, `Sfx.Play` and `Sfx.Stop` to control playback.
+`Game.Run` handles initialization and updates. In a manual loop, call
+`Audio.Init()` before starting music and `Audio.Update()` once per frame.
 
 ## Source libraries
 
@@ -162,7 +183,7 @@ to VRAM, CRAM or VSRAM or a change to a picture register on lines 0–223
 counts as unsafe, even at startup.
 
 The target supports strip backgrounds only. Tiled scenes, independent
-tile edits, horizontal scrolling, sprite effects, sound and saves
+tile edits, horizontal scrolling, sprite effects and saves
 are unavailable.
 
 ## Language data

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Tests that compile one program for the Game Boy and the NES and compare the results.
+  <!-- Tests that compile one program for several targets and compare the results.
        They live apart from the target suites so a change to one target does not run the
        other target's whole suite. -->
   <PropertyGroup>
@@ -11,6 +11,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\RetroSharp.TestSupport\PsgVgm.cs" Link="PsgVgm.cs" />
+    <PackageReference Include="Zafiro.MegaDrive.Debug.Emulator" />
+    <ProjectReference Include="..\RetroSharp.MasterSystem.Testing\RetroSharp.MasterSystem.Testing.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Portable2D.MasterSystem\RetroSharp.Sdk.Portable2D.MasterSystem.csproj" />
+    <ProjectReference Include="..\RetroSharp.Sdk.Portable2D.MegaDrive\RetroSharp.Sdk.Portable2D.MegaDrive.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio">

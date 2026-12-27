@@ -8,6 +8,9 @@ using RetroSharp.Language.Frontend;
 
 public sealed partial class Portable2DMegaDriveLowering
 {
+    private MegaDriveAudio? audio;
+    public override IReadOnlyList<Diagnostic> Warnings => setup.Audio.Warnings;
+    public override MegaDriveRuntime? Runtime => audio?.Runtime;
     private Vdp video = null!;
     private Cartridge rom => video.Rom;
     private VdpArt art = null!;
@@ -29,6 +32,9 @@ public sealed partial class Portable2DMegaDriveLowering
         applies = false;
         codes.Clear();
         art = Build(program, bodies);
+        var index = program.ProgramIndex;
+        audio = SdkAudioOperationCollector.Collect(index.Main!.Block, index.Functions, program.TargetIntrinsics,
+            program.ResourceDeclarations).Count == 0 ? null : new(rom, setup.Audio);
         if (art.Tiles.Length == 0) return;
         video.Patterns(art.Tiles, art.Colors, art.Entries);
         if (art.Strip != null)

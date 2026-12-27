@@ -31,6 +31,11 @@ public sealed class Cartridge(int origin) : IFunctionCopies
 
     public void Data(byte[] data) => bytes.AddRange(data);
 
+    public void AlignWord()
+    {
+        if ((bytes.Count & 1) != 0) bytes.Add(0);
+    }
+
     public void Word(int value)
     {
         bytes.Add((byte)(value >> 8));
@@ -86,6 +91,8 @@ public sealed class Cartridge(int origin) : IFunctionCopies
 
     public void Stop() => Branch(0x6000, Here());
 
+    public const int PsgPort = 0xC00011;
+
     public void Boot()
     {
         Label("$reset");
@@ -95,6 +102,12 @@ public sealed class Cartridge(int origin) : IFunctionCopies
         var unlocked = Branch(0x6700); // BEQ past TMSS
         Word(0x23FC); Instruction(0x5345, 0x4741); Instruction(0x00A1, 0x4000); // 'SEGA' -> $A14000
         Label(unlocked);
+        // The PSG can power up audible even in a program without sound.
+        for (int channel = 0; channel < 4; channel++)
+        {
+            Instruction(0x13FC, 0x9F | channel << 5); // MOVE.B #attenuation,$C00011
+            Instruction(PsgPort >> 16, PsgPort);
+        }
         Instruction(0x4238, Fault); // CLR.B
     }
 

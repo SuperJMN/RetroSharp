@@ -27,6 +27,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
     private readonly IFrontendProgram program;
     private readonly Cartridge rom;
     private readonly MegaDriveMachineExtension? extension;
+    private readonly MegaDriveRuntime? runtime;
     private Vdp Video { get; }
 
     private readonly Dictionary<string, CompilerGeneratedRomTable> tables;
@@ -70,12 +71,22 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         calls = new(rom, spell);
         var recorder = new CompilerStorageRecorder(calls, Functions.IsAuthored, spell);
         // No recursion. Each nested JSR takes four bytes, even if every
-        // detached body is on the stack. Leave room for the publication call and an exception frame.
+        // detached body is on the stack. Leave room for two nested runtime calls and an exception frame.
         int start = Video.FirstFree;
         if (start > Cartridge.Fault + 1)
             recorder.Record(start - Cartridge.Fault - 1, Cartridge.Fault + 1, "VDP", "pending VDP publication", Index.Main!.Span);
-        int available = Cartridge.Stack - start - 20 - 4 * SharedBodyPlan.Bodies.Count;
-        if (available <= 0) throw CapacityExceededException.Stack("Mega Drive", 4 * SharedBodyPlan.Bodies.Count, Cartridge.Stack - start - 20, "");
+        runtime = extension?.Runtime;
+        if (runtime != null)
+        {
+            var storage = runtime.Storage;
+            int aligned = (start + 1) & ~1;
+            storage.Place(checked((ushort)aligned));
+            recorder.Record(storage.Bytes + aligned - start, start, runtime.Name, "library runtime", Index.Main!.Span);
+            start = aligned + storage.Bytes;
+        }
+        int stackRoom = Cartridge.Stack - start - (runtime == null ? 20 : 22);
+        int available = stackRoom - 4 * SharedBodyPlan.Bodies.Count;
+        if (available <= 0) throw CapacityExceededException.Stack("Mega Drive", 4 * SharedBodyPlan.Bodies.Count, stackRoom, "");
         locals = new(this, "Mega Drive", new(start, available), recorder,
             (address, type) =>
             {
@@ -90,6 +101,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         var main = Index.Main!;
         locals.DeclareSharedSlots();
         rom.Boot();
+        runtime?.Initialize();
         Video.Boot();
         rom.Begin(BuildReportOwners.Main);
         rom.Label("Main()");
@@ -106,6 +118,11 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
             });
         }
         Video.Routines();
+        if (runtime != null)
+        {
+            rom.Begin(BuildReportOwners.Runtime);
+            runtime.Emit();
+        }
         if (locals.Storage.HasOverflowed)
         {
             throw CapacityExceededException.UserRamExhausted("Mega Drive", "work RAM", locals.Storage,

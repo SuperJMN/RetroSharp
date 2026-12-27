@@ -277,6 +277,11 @@ play stops the build with a message saying why.
 `Sfx.Play` plays one sound effect at a time. A later play replaces the current
 effect; `Sfx.Stop` ends it and never resumes an earlier one.
 
+On Master System, Game Gear and Mega Drive, an effect takes priority on
+the PSG channels it uses. Music continues to advance on all channels.
+When the effect stops, ends or releases a channel to a replacement, any
+channel left free resumes the current music or falls silent if music stopped.
+
 ### Scene data and collision
 
 | Signature | Semantics |

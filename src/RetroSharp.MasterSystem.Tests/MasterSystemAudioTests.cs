@@ -320,7 +320,7 @@ public sealed class MasterSystemAudioTests
     {
         var stream = Stream([[0x9A], .. Enumerable.Repeat(Array.Empty<byte>(), 299), [0x9F]], loopFrame: null);
 
-        var asset = MasterSystemPsgTraceCompiler.Compile("long", "long", "trace.vgm", stream, loops: false);
+        var asset = PsgTraceCompiler.Compile("long", "long", "trace.vgm", stream, loops: false);
 
         // The first event writes channel 0 whole (it owns it), waits 255, an empty event waits the
         // remaining 45, and the last event turns it off.
@@ -333,7 +333,7 @@ public sealed class MasterSystemAudioTests
     {
         var stream = Stream([[0xE4, 0xF0], [0xE4], [], [0xE4]], loopFrame: null);
 
-        var asset = MasterSystemPsgTraceCompiler.Compile("noise", "noise", "trace.vgm", stream, loops: false);
+        var asset = PsgTraceCompiler.Compile("noise", "noise", "trace.vgm", stream, loops: false);
 
         Assert.Equal([[2, 0xE4, 0xF0, 1], [1, 0xE4, 2], [1, 0xE4, 1]], asset.Events);
     }
@@ -343,7 +343,7 @@ public sealed class MasterSystemAudioTests
     {
         var stream = Stream([[0xE7, 0xF0], [0xFF]], loopFrame: null);
 
-        var asset = MasterSystemPsgTraceCompiler.Compile("tuned-noise", "tuned-noise", "trace.vgm", stream, loops: false);
+        var asset = PsgTraceCompiler.Compile("tuned-noise", "tuned-noise", "trace.vgm", stream, loops: false);
 
         Assert.Equal(0b1100, asset.ChannelMask);
     }
@@ -353,7 +353,7 @@ public sealed class MasterSystemAudioTests
     {
         var stream = Stream([[], [], [0x9A], [0x9F]], loopFrame: null);
 
-        var asset = MasterSystemPsgTraceCompiler.Compile("late", "late", "trace.vgm", stream, loops: false);
+        var asset = PsgTraceCompiler.Compile("late", "late", "trace.vgm", stream, loops: false);
 
         Assert.Equal([[3, 0x80, 0x00, 0x9A, 1], [1, 0x9F, 1]], asset.Events);
     }
@@ -363,7 +363,7 @@ public sealed class MasterSystemAudioTests
     {
         var stream = Stream([[0x81, 0x02, 0x90], [0x92], [0x94]], loopFrame: 1);
 
-        var asset = MasterSystemPsgTraceCompiler.Compile("loop", "loop", "trace.vgm", stream, loops: true);
+        var asset = PsgTraceCompiler.Compile("loop", "loop", "trace.vgm", stream, loops: true);
 
         Assert.NotNull(asset.LoopEvent);
         var loopEvent = asset.Events[asset.LoopEvent!.Value];
@@ -375,7 +375,7 @@ public sealed class MasterSystemAudioTests
     {
         var stream = Stream([[], [], [0x9A], [0x9F]], loopFrame: 2);
 
-        var asset = MasterSystemPsgTraceCompiler.Compile("late", "late", "trace.vgm", stream, loops: true);
+        var asset = PsgTraceCompiler.Compile("late", "late", "trace.vgm", stream, loops: true);
 
         Assert.Equal([0, 2], asset.Events[0]);
         Assert.Equal(1, asset.LoopEvent);
@@ -391,7 +391,7 @@ public sealed class MasterSystemAudioTests
     public void A_stream_larger_than_a_bank_splits_between_events_into_parts_of_at_most_a_bank(int firstEvent, int events, int[] parts)
     {
         byte[][] stream = [new byte[firstEvent], .. Enumerable.Repeat(new byte[13], events)];
-        var asset = new MasterSystemAudioAsset("long", "long", stream, LoopEvent: null, ChannelMask: 1, Stream([[0x9F]], loopFrame: null));
+        var asset = new PsgAsset("long", "long", stream, LoopEvent: null, ChannelMask: 1, Stream([[0x9F]], loopFrame: null));
 
         var blobs = Portable2DMasterSystemAudio.Blobs(asset, 0x4000).ToList();
 
@@ -796,54 +796,5 @@ public sealed class MasterSystemAudioTests
                 }
             }
         }
-    }
-
-    // SN76489 VGM files: one frame (735 samples at 44.1 kHz) per entry, with an optional loop.
-    private static class PsgVgm
-    {
-        private const int CommandStart = 0x40;
-        private const int SamplesPerFrame = 735;
-
-        public static void Write(string path, byte[][] frames, int? loopFrame) => File.WriteAllBytes(path, Build(frames, loopFrame));
-
-        public static byte[] Build(byte[][] frames, int? loopFrame)
-        {
-            var commands = new List<byte>();
-            var loopOffset = 0;
-            for (var frame = 0; frame < frames.Length; frame++)
-            {
-                if (frame == loopFrame)
-                {
-                    loopOffset = CommandStart + commands.Count;
-                }
-
-                foreach (var value in frames[frame])
-                {
-                    commands.AddRange([0x50, value]);
-                }
-
-                commands.Add(0x62); // wait one 60 Hz frame
-            }
-
-            commands.Add(0x66);
-            var bytes = new byte[CommandStart + commands.Count];
-            "Vgm "u8.CopyTo(bytes);
-            WriteUInt32(bytes, 0x04, (uint)(bytes.Length - 4));
-            WriteUInt32(bytes, 0x08, 0x150);
-            WriteUInt32(bytes, 0x0C, 3_579_545);
-            WriteUInt32(bytes, 0x18, (uint)(frames.Length * SamplesPerFrame));
-            if (loopFrame is { } loop)
-            {
-                WriteUInt32(bytes, 0x1C, (uint)(loopOffset - 0x1C));
-                WriteUInt32(bytes, 0x20, (uint)((frames.Length - loop) * SamplesPerFrame));
-            }
-
-            WriteUInt32(bytes, 0x34, CommandStart - 0x34);
-            commands.CopyTo(bytes, CommandStart);
-            return bytes;
-        }
-
-        private static void WriteUInt32(byte[] bytes, int offset, uint value) =>
-            BitConverter.TryWriteBytes(bytes.AsSpan(offset, 4), value);
     }
 }

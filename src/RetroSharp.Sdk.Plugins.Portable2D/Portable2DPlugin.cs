@@ -126,7 +126,8 @@ public static partial class Portable2DPlugin
             .Where(hook => hook.TargetId != "md" || hook.OperationId is
                 CameraInitOperationId or CameraSetPositionOperationId or CameraApplyOperationId or
                 SpriteDrawOperationId or SpriteDrawTransformedOperationId or SpriteWidthOperationId or
-                AnimationFrameOperationId or AnimationAdvanceOperationId)];
+                AudioInitOperationId or AudioUpdateOperationId or MusicPlayOperationId or MusicStopOperationId or
+                SfxPlayOperationId or SfxStopOperationId or AnimationFrameOperationId or AnimationAdvanceOperationId)];
 
     public static SdkPluginDescriptor Create() => new(
         Id: PluginId,

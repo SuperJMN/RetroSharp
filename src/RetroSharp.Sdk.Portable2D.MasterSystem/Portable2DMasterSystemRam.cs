@@ -456,8 +456,6 @@ internal sealed class Portable2DMasterSystemRam
     /// </summary>
     internal sealed class AudioBlock(RamBlockFields ram) : RamBlock(ram), IRamBlock
     {
-        internal const int ShadowLength = 11;
-
         public static string Name => "audio";
 
         public static int Alignment => 16;

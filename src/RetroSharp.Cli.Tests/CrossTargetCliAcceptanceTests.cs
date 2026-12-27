@@ -139,13 +139,15 @@ public sealed class CrossTargetCliAcceptanceTests
         Assert.Contains($"not supported for target {target} yet", withRuntimeAbi.StandardError, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Cli_reports_what_master_system_audio_transcoding_loses_as_warnings()
+    [Theory]
+    [InlineData("sms", ".sms")]
+    [InlineData("md", ".gen")]
+    public void Cli_reports_what_psg_audio_transcoding_loses_as_warnings(string target, string extension)
     {
         using var workspace = TemporaryWorkspace();
-        var rom = Path.Combine(workspace.Path, "audio-sfx-priority.sms");
+        var rom = Path.Combine(workspace.Path, "audio-sfx-priority" + extension);
 
-        var result = RunCli("--target", "sms", "--out", rom, TestRepository.Path("samples/audio-sfx-priority/audio-sfx-priority.retrosharp.json"));
+        var result = RunCli("--target", target, "--out", rom, TestRepository.Path("samples/audio-sfx-priority/audio-sfx-priority.retrosharp.json"));
 
         Assert.Equal(0, result.ExitCode);
         // A warning about a declared resource sits on its declaration.

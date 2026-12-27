@@ -28,7 +28,9 @@ public sealed class LayerRatchetTests
             .Where(hook => hook.TargetId == "md").Select(hook => hook.OperationId);
         string[] expected = [Portable2DIds.CameraInitOperationId, Portable2DIds.CameraSetPositionOperationId,
             Portable2DIds.CameraApplyOperationId, Portable2DIds.SpriteDrawOperationId, Portable2DIds.SpriteDrawTransformedOperationId,
-            Portable2DIds.SpriteWidthOperationId, Portable2DIds.AnimationFrameOperationId, Portable2DIds.AnimationAdvanceOperationId];
+            Portable2DIds.SpriteWidthOperationId, Portable2DIds.AnimationFrameOperationId, Portable2DIds.AnimationAdvanceOperationId,
+            Portable2DIds.AudioInitOperationId, Portable2DIds.AudioUpdateOperationId, Portable2DIds.MusicPlayOperationId,
+            Portable2DIds.MusicStopOperationId, Portable2DIds.SfxPlayOperationId, Portable2DIds.SfxStopOperationId];
         Assert.Equal(expected.Order(), operations.Order());
     }
 
