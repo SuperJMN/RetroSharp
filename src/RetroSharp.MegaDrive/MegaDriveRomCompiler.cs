@@ -122,7 +122,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
 
     private void Emit(BlockSyntax block)
     {
-        var code = new FunctionLowering(this, locals.Access, this).Lower(block);
+        var code = new FunctionLowering(this, locals.Access, this, this).Lower(block);
         new M68kSelector(code, locals, this, calls, rom).EmitRegion();
     }
 

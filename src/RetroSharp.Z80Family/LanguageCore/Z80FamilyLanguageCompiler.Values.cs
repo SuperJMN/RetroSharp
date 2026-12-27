@@ -18,7 +18,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
         locals.EmitRoutine(routine.Scratch, frame => CompileValues(frame, LowerValues(routine.Body, frame, routine.Bytes)));
 
     private IReadOnlyList<Instruction> LowerValues(BlockSyntax block, LocalBindings? frame = null, IReadOnlyDictionary<string, ushort>? bytes = null) =>
-        new FunctionLowering(program, (frame ?? locals).Access, this).Lower(block, bytes);
+        new FunctionLowering(program, (frame ?? locals).Access, this, targetLowering).Lower(block, bytes);
 
     IReadOnlyList<int>? ICallEffects.ResourceOperands(FunctionSyntax function) => targetLowering.ResourceOperands(function);
 
@@ -446,7 +446,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
         private ScalarValue? StoredPair(int index, ScalarLocation source)
         {
-            while (index > 0 && code[index - 1] is Instruction.EnterBranch or Instruction.ValidateNarrowing)
+            while (index > 0 && code[index - 1] is Instruction.EnterBranch)
             {
                 --index;
             }
@@ -1177,7 +1177,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
             var next = i + 1;
             while (next < until)
             {
-                if (code[until] is Instruction.Write && code[next] is Instruction.Leave or Instruction.ValidateNarrowing) ++next;
+                if (code[until] is Instruction.Write && code[next] is Instruction.Leave) ++next;
                 else if (next + 1 < until && code[next] is Instruction.Enter { Statement: false } && code[next + 1] is Instruction.Leave) next += 2;
                 else break;
             }

@@ -48,8 +48,6 @@ internal abstract record Instruction(InstructionEffects Effects, ScalarValue? Re
     internal sealed record EnterBranch() : Instruction(InstructionEffects.Control, null);
     internal sealed record TextSink(TextSinkCallSyntax Site) : Instruction(InstructionEffects.Control, null);
     internal sealed record EndText(ScalarValue[] Retained) : Instruction(InstructionEffects.Control, null, Retained);
-    internal sealed record ValidateNarrowing(ExpressionSyntax Expression, string DestinationType)
-        : Instruction(InstructionEffects.Control, null);
     internal sealed record OpenScope(ForSyntax? Loop = null) : Instruction(InstructionEffects.Control, null);
     internal sealed record Alias(string Name, string Source) : Instruction(InstructionEffects.Control, null);
     internal sealed record Declare(DeclarationSyntax Local, IReadOnlyDictionary<string, ScalarLocation> Locations)

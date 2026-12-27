@@ -65,6 +65,8 @@ public sealed class GameBoyMachineLoweringSeamTests
             machineExtensions: Portable2DGameBoyLowering.CreateExtensions().With(probe));
         GameBoyCodegenRun.Run(build).AssertValues("first=4661 second=4660");
         Assert.True(probe.SawWordInBranch);
+        Assert.Contains(probe.Narrowings, check => check.Type == "u8" &&
+            check.Span.Document?.Text.Substring(check.Span.Start, check.Span.Length) == "(u8)first");
     }
 
     [Fact]
@@ -122,7 +124,7 @@ public sealed class GameBoyMachineLoweringSeamTests
         Assert.False(probe.SawBankedProgram);
         Assert.True(probe.SawForBody);
         Assert.True(probe.SawExpandedCall);
-        Assert.True(probe.SawNarrowing);
+        Assert.NotEmpty(probe.Narrowings);
         Assert.True(probe.SawPokeConstant);
         Assert.True(build.Report.UserVariables.All(v => !Overlaps(v.Address, v.Size, probe.StartupSlot)));
         Assert.True(build.Report.UserVariables.All(v => !Overlaps(v.Address, v.Size, probe.FastSlot)));
@@ -251,7 +253,7 @@ public sealed class GameBoyMachineLoweringSeamTests
 
         public bool SawExpandedCall { get; private set; }
 
-        public bool SawNarrowing { get; private set; }
+        public List<(string Type, RetroSharp.Core.SourceSpan Span)> Narrowings { get; } = [];
 
         public bool SawPokeConstant { get; private set; }
 
@@ -350,19 +352,14 @@ public sealed class GameBoyMachineLoweringSeamTests
                 return false;
             }
 
+            if (ReportSetup && !context.Expressions.IsSetupPosition)
+                SawWordInBranch = context.Expressions.IsWordStorage(new SdkStorageLocation.Local("first"));
             context.Builder.LoadHl(ReportSetup && context.Expressions.IsSetupPosition ? (ushort)0x1235 : (ushort)0x1234);
             return true;
         }
 
-        public override void ValidateNarrowing(ExpressionSyntax expression, string destinationType, GameBoyLoweringContext context)
-        {
-            SawNarrowing = true;
-            if (ReportSetup && expression is CastSyntax { Expression: IdentifierSyntax { Identifier: "first" } })
-            {
-                SawWordInBranch = !context.Expressions.IsSetupPosition &&
-                    context.Expressions.IsWordStorage(new SdkStorageLocation.Local("first"));
-            }
-        }
+        public override void ValidateNarrowing(ExpressionSyntax expression, string destinationType, GameBoyLoweringContext context) =>
+            Narrowings.Add((destinationType, expression.Span));
 
         public override void EnterForBody(ForSyntax loop) => SawForBody = true;
 
