@@ -57,9 +57,8 @@ internal sealed partial class Vdp
                     tables.Add((item.Table, label));
                 }
                 operands.Word(0, 0);
-                operands.Byte(1, 1);
+                operands.Word(1, 1);
                 rom.Instruction(0xD078, Column); // ADD.W column,D0
-                rom.Instruction(0x0241, 255);
                 if (item.First != 0)
                 {
                     rom.Instruction(0x0441, item.First);
