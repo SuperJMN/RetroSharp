@@ -202,7 +202,7 @@ public sealed record SdkCameraStreamingFeatures
             }
 
             usesCamera = true;
-            var moves = position.Moves | (position.Sets & startsOffOrigin);
+            var moves = position.MovesFrom(startsOffOrigin);
             var free = moves & ~position.Within;
             var within = moves & position.Within;
             overEveryScene |= free;

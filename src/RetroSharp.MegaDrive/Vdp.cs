@@ -165,7 +165,7 @@ public sealed partial class Vdp
             // Make room without consuming the caller's pending frame.
             rom.Label("$fullCells");
             Ports();
-            Edge();
+            FrameEdge();
             rom.Reference(0x4EF9, "$drainCells");
         }
         bool fallThrough = extension?.EmitRoutines(HasWait) == true;

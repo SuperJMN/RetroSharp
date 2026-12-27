@@ -65,7 +65,7 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
-    public void A_small_room_centres_the_picture_and_the_camera_box_together()
+    public void A_short_room_starts_centred_and_setting_Y_to_zero_keeps_its_X_and_moves_it_to_the_top()
     {
         Room(2, 2, 1, [1, 0, 0, 0], """<property name="retrosharpCollision" value="Solid"/>""");
         TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (255, 0, 0));
@@ -75,9 +75,10 @@ public sealed class SpriteTests : IDisposable
             void Main()
             {
                 Scene.Load("room.tmx");
-                Camera.SetY(-40);
+                i16 start = Camera.Y();
+                Camera.SetY(0);
                 Camera.Apply();
-                if (Camera.AabbOverlaps(120, 0, 1, 1, CollisionFlag.Solid))
+                if (start == -104 && Camera.AabbOverlaps(120, 0, 1, 1, CollisionFlag.Solid))
                 {
                     Sprite.Draw(Dot, Camera.ScreenX(8), Camera.ScreenY(8), 0);
                 }
@@ -85,8 +86,27 @@ public sealed class SpriteTests : IDisposable
             }
             """));
         var image = screen.FirstPicture();
-        Assert.Equal([255, 0, 0], Pixel(image, 120, 104));
-        Assert.Equal([0, 255, 0], Pixel(image, 128, 112));
+        Assert.Equal([255, 0, 0], Pixel(image, 120, 0));
+        Assert.Equal([0, 255, 0], Pixel(image, 128, 8));
+    }
+
+    [Fact]
+    public void Setting_X_to_zero_moves_a_narrow_room_and_needs_horizontal_scrolling()
+    {
+        Room(2, 2, 1, [1, 0, 0, 0]);
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (255, 0, 0));
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            void Main()
+            {
+                Scene.Load("room.tmx");
+                Camera.SetPosition(0, 0);
+                Camera.Apply();
+                Video.WaitVBlank();
+            }
+            """));
+        var diagnostic = Assert.Single(error.Diagnostics);
+        Assert.Contains("horizontal", diagnostic.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(4, diagnostic.Location.Document!.PositionOf(diagnostic.Location.Start).Line);
     }
 
     [Fact]
@@ -675,6 +695,25 @@ public sealed class SpriteTests : IDisposable
             void Main() { Camera.Init(32, 0, 10); }
             """));
         Assert.Contains("Scene.Strip", error.Message);
+    }
+
+    [Fact]
+    public void A_strip_rejects_room_camera_reads_at_the_call()
+    {
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            void Main()
+            {
+                Scene.Strip("strip.png", border: 8, fill: 8);
+                Camera.SetY(16);
+                Camera.Apply();
+                i16 y = Camera.ScreenY(20);
+                Video.WaitVBlank();
+            }
+            """));
+        var diagnostic = Assert.Single(error.Diagnostics);
+        Assert.Contains("ScreenY", diagnostic.Message);
+        Assert.Equal(6, diagnostic.Location.Document!.PositionOf(diagnostic.Location.Start).Line);
     }
 
     [Fact]

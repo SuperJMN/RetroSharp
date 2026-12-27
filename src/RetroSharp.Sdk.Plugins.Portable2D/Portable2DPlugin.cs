@@ -127,7 +127,6 @@ public static partial class Portable2DPlugin
                 CameraInitOperationId or CameraSetPositionOperationId or CameraApplyOperationId or
                 WorldAabbTilesOperationId or WorldAabbHitTopOperationId or WorldTileKindScanOperationId or
                 WorldHoldOperationId or WorldShowOperationId or WorldPlaceOperationId or WorldDisplayFramesOperationId or
-                WorldRunOperationId or ChangeCountOperationId or ChangeCellOperationId or ChangeFlagsOperationId or ChangeRowOperationId or
                 CameraXOperationId or CameraYOperationId or CameraFollowVerticalLimitOperationId or
                 CameraVerticalScrollMaxOperationId or CameraAabbTilesOperationId or CameraAabbHitTopOperationId or
                 SpriteDrawOperationId or SpriteDrawTransformedOperationId or SpriteWidthOperationId or

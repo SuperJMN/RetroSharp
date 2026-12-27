@@ -27,7 +27,12 @@ public sealed class LayerRatchetTests
         var operations = Sdk.Plugins.Portable2D.Portable2DPlugin.Create().TargetLoweringHooks
             .Where(hook => hook.TargetId == "md").Select(hook => hook.OperationId);
         string[] expected = [Portable2DIds.CameraInitOperationId, Portable2DIds.CameraSetPositionOperationId,
-            Portable2DIds.CameraApplyOperationId, Portable2DIds.SpriteDrawOperationId, Portable2DIds.SpriteDrawTransformedOperationId,
+            Portable2DIds.CameraApplyOperationId, Portable2DIds.CameraXOperationId, Portable2DIds.CameraYOperationId,
+            Portable2DIds.CameraFollowVerticalLimitOperationId, Portable2DIds.CameraVerticalScrollMaxOperationId,
+            Portable2DIds.CameraAabbTilesOperationId, Portable2DIds.CameraAabbHitTopOperationId,
+            Portable2DIds.WorldAabbTilesOperationId, Portable2DIds.WorldAabbHitTopOperationId, Portable2DIds.WorldTileKindScanOperationId,
+            Portable2DIds.WorldHoldOperationId, Portable2DIds.WorldShowOperationId, Portable2DIds.WorldPlaceOperationId, Portable2DIds.WorldDisplayFramesOperationId,
+            Portable2DIds.SpriteDrawOperationId, Portable2DIds.SpriteDrawTransformedOperationId,
             Portable2DIds.SpriteWidthOperationId, Portable2DIds.AnimationFrameOperationId, Portable2DIds.AnimationAdvanceOperationId,
             Portable2DIds.AudioInitOperationId, Portable2DIds.AudioUpdateOperationId, Portable2DIds.MusicPlayOperationId,
             Portable2DIds.MusicStopOperationId, Portable2DIds.SfxPlayOperationId, Portable2DIds.SfxStopOperationId];

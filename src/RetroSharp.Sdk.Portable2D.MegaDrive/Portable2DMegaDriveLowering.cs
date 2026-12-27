@@ -312,14 +312,14 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             {
                 case SdkCameraOperationKind.ReadX: operands.Rom.Instruction(0x303C, room?.X ?? 0); return true;
                 case SdkCameraOperationKind.ReadY:
-                    if (room == null && setup.Strip == null) operands.Rom.Word(0x7000);
+                    if (room == null) operands.Rom.Word(0x7000);
                     else operands.Rom.Instruction(0x3038, scroll.Y);
                     return true;
                 case SdkCameraOperationKind.VerticalScrollMax:
                 case SdkCameraOperationKind.FollowVerticalLimit:
                     if (room == null) throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkOperationTarget, "A vertical limit needs a Tiled scene. Use Scene.Load.");
                     operands.Rom.Instruction(0x303C, camera == SdkCameraOperationKind.FollowVerticalLimit
-                        ? room.Limit : SdkCameraInit.VerticalScrollMax(call.Span, room.Rows, kept.HudTop));
+                        ? room.FollowLimit : SdkCameraInit.VerticalScrollMax(call.Span, room.Rows, kept.HudTop));
                     return true;
             }
         }

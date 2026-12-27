@@ -179,7 +179,7 @@ public static class Portable2DChecks
                 ValidateWordExpression(span, camera.X, "camera X", allowNegative: true);
                 ValidateWordExpression(span, camera.Y, "camera Y", allowNegative: true);
                 // A bounded follow cannot move on an axis the scene fits on.
-                var moves = features == null ? camera.Moves : camera.Moves & (~camera.Within | features.MovingAxes);
+                var moves = features == null ? camera.Moves : camera.MovesFrom(features.StartsOffOrigin) & (~camera.Within | features.MovingAxes);
                 RequireAxes(span, capabilities, moves);
                 RequireFineScroll(span, capabilities, moves);
                 RequireCameraMovementBudget(span, capabilities, moves);

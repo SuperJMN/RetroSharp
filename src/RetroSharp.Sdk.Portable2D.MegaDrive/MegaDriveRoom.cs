@@ -19,6 +19,7 @@ internal sealed class MegaDriveRoom
     public int Y { get; }
     public int Rows { get; }
     public int Limit { get; }
+    public int FollowLimit => SdkCameraInit.FixedFollowY(Y / 8) ?? Limit;
     public byte[] Flags => map.WorldFlags.Select(flag => (byte)flag).ToArray();
     public IReadOnlyCollection<PaletteContact> Contacts => TiledPaletteContacts.Of(map, cells, backdrop);
     private static string Id(uint gid) => $"$tile{gid}";
@@ -46,7 +47,7 @@ internal sealed class MegaDriveRoom
         var start = setup.Camera.StartOver(new(g.Width, g.Height));
         X = start.Column * 8;
         Y = start.Row * 8;
-        Limit = SdkCameraInit.FixedFollowY(start.Row) ?? SdkCameraInit.LargestY(Rows, visibleRows);
+        Limit = SdkCameraInit.LargestY(Rows, visibleRows);
 
         var gids = map.ShownGids();
         cells = map.Cells(target.Name, name, gids);

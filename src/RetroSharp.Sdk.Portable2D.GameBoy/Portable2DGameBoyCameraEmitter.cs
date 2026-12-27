@@ -132,9 +132,9 @@ internal static class Portable2DGameBoyCameraEmitter
             return;
         }
 
-        if (camera.CameraStart.OneScene.Row < 0)
+        if (SdkCameraInit.FixedFollowY(camera.CameraStart.OneScene.Row) is { } y)
         {
-            builder.LoadHl(unchecked((ushort)(camera.CameraStart.OneScene.Row * SdkCameraStreamPlan.TilePixels)));
+            builder.LoadHl(unchecked((ushort)y));
             return;
         }
 
