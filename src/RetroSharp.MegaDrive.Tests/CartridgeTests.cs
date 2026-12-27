@@ -22,6 +22,34 @@ public sealed class CartridgeTests
 
     private static MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source));
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(128)]
+    public void A_short_branch_must_reach_its_target_without_an_extension_word(int distance)
+    {
+        var rom = new Cartridge(0x200);
+        rom.Boot();
+        rom.Branch(0x6700, "end");
+        rom.Data(new byte[distance]);
+        rom.Label("end");
+
+        var error = Assert.Throws<RetroSharp.Core.InternalCompilerError>(() => rom.Link([], [], [], []));
+        Assert.Contains("branch", error.Message);
+    }
+
+    [Fact]
+    public void A_counter_loop_must_fit_a_signed_word()
+    {
+        var rom = new Cartridge(0x200);
+        rom.Boot();
+        rom.Label("loop");
+        rom.Data(new byte[32768]);
+        rom.Dbcc(0x51C8, "loop");
+
+        var error = Assert.Throws<RetroSharp.Core.InternalCompilerError>(() => rom.Link([], [], [], []));
+        Assert.Contains("branch", error.Message);
+    }
+
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
     [Fact]

@@ -94,7 +94,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         rom.Begin(BuildReportOwners.Main);
         rom.Label("Main()");
         Emit(main.Block);
-        rom.Word(0x60FE); // stop here when Main returns
+        rom.Stop(); // stop here when Main returns
         foreach (var body in SharedBodyPlan.Bodies)
         {
             rom.Begin(locals.StorageRecorder.Spell(body.Function.Name));

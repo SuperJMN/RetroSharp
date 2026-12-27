@@ -83,10 +83,12 @@ internal sealed class M68kSelector : FunctionSelector
         if (operation is ByteOperation.Increment increment)
         {
             rom.Instruction(0x0C00, increment.Limit); // CMP.B
-            rom.Word(0x6504); // BCS.S
+            var incrementTick = rom.Branch(0x6500); // BCS.S
             rom.Word(0x7000 | increment.AtLimit);
-            rom.Word(0x6002);
+            var done = rom.Branch(0x6000);
+            rom.Label(incrementTick);
             rom.Word(0x5200); // ADDQ.B #1,D0
+            rom.Label(done);
             Save(primitive.Value!);
             return;
         }
@@ -205,8 +207,7 @@ internal sealed class M68kSelector : FunctionSelector
     protected override void Branch(Instruction.Branch branch, string target)
     {
         int cc = Compare(branch.Left, branch.Test, branch.Right);
-        rom.Word(0x6006 | (branch.When ? cc ^ 1 : cc) << 8);
-        Jump(target);
+        rom.JumpUnless(0x6000 | (branch.When ? cc ^ 1 : cc) << 8, target);
     }
 
     protected override void Emit(Instruction.Predicate predicate)
@@ -290,8 +291,9 @@ internal sealed class M68kSelector : FunctionSelector
                 // 68000 register counts wrap at 64. Saturate before truncation.
                 int width = word ? 16 : 8;
                 rom.Instruction(word ? 0x0C41 : 0x0C01, width);
-                rom.Word(0x6502); // BCS.S
+                var shift = rom.Branch(0x6500); // BCS.S
                 rom.Word(0x7200 | width);
+                rom.Label(shift);
                 rom.Word((arithmetic.Operator == "<<" ? 0xE328 : signed ? 0xE220 : 0xE228) | (word ? 0x40 : 0));
                 break;
             case "*":
@@ -322,7 +324,7 @@ internal sealed class M68kSelector : FunctionSelector
         }
         // Z reflects D1. A zero divisor leaves the dividend as remainder
         // and gives all ones as quotient, negated for a negative dividend.
-        rom.Word(remainder && signed && word ? 0x6708 : 0x6704); // BEQ.S
+        var zero = rom.Branch(0x6700); // BEQ.S
         rom.Word(signed ? 0x81C1 : 0x80C1); // DIVS/DIVU D1,D0
         if (remainder)
         {
@@ -330,22 +332,27 @@ internal sealed class M68kSelector : FunctionSelector
             // holds the wrapped quotient, but the remainder must be zero.
             if (signed && word)
             {
-                rom.Word(0x6802); // BVC.S
+                var swap = rom.Branch(0x6800); // BVC.S
                 rom.Word(0x4280); // CLR.L D0
+                rom.Label(swap);
             }
             rom.Word(0x4840); // SWAP
+            rom.Label(zero);
         }
         else
         {
-            rom.Word(signed ? 0x600A : 0x6002);
+            var done = rom.Branch(0x6000);
+            rom.Label(zero);
             if (signed)
             {
                 rom.Word(word ? 0x4A40 : 0x4A00); // TST D0
-                rom.Word(0x6A04); // BPL.S
+                var positive = rom.Branch(0x6A00); // BPL.S
                 rom.Word(0x7001);
-                rom.Word(0x6002);
+                rom.Branch(0x6000, done);
+                rom.Label(positive);
             }
             rom.Word(0x70FF);
+            rom.Label(done);
         }
     }
 }

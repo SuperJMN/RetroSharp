@@ -20,10 +20,11 @@ internal sealed partial class Vdp
         rom.Instruction(0x47F8, Shown);
         rom.Instruction(0x303C, window.Blank);
         rom.Instruction(0x323C, window.Cells - 1);
+        var clear = rom.Here();
         rom.Word(0x3080);
         rom.Word(0x34C0);
         rom.Word(0x36C0);
-        rom.Instruction(0x51C9, -8);
+        rom.Dbcc(0x51C9, clear);
     }
 
     internal void WindowWrite(VdpWrite write, Action<int, int> load)
@@ -63,8 +64,9 @@ internal sealed partial class Vdp
                 {
                     rom.Instruction(0x0441, item.First);
                     rom.Instruction(0x0C41, item.Table.Length - 1);
-                    rom.Word(0x6504); // BCS, outside the table takes its final blank
+                    var inRange = rom.Branch(0x6500); // BCS, outside the table takes its final blank
                     rom.Instruction(0x323C, item.Table.Length - 1);
+                    rom.Label(inRange);
                 }
                 rom.Word(0xD241); // ADD.W D1,D1
                 rom.Reference(0x41F9, label);
@@ -80,10 +82,11 @@ internal sealed partial class Vdp
         {
             if (offset != 0) rom.Instruction(0x0640, offset);
             rom.Instruction(0x0C40, 32);
-            rom.Word(0x640A); // BCC also clips negative columns
+            var clipped = rom.Branch(0x6400); // BCC also clips negative columns
             rom.Word(0xD040);
             rom.Instruction(0x41F8, Wanted + 2 * start);
             rom.Instruction(0x3181, 0); // MOVE.W D1,(A0,D0.W)
+            rom.Label(clipped);
         }
     }
 
@@ -97,19 +100,22 @@ internal sealed partial class Vdp
         rom.Instruction(0x49F8, Queue);
         rom.Instruction(0x3238, Cursor);
         rom.Instruction(0x343C, window.Cells - 1);
+        var scan = rom.Here();
         rom.Instruction(0x3032, 0x1000); // MOVE.W (A2,D1.W),D0
         rom.Instruction(0xB073, 0x1000); // CMP.W (A3,D1.W),D0
-        rom.Word(0x670E);
+        var unchanged = rom.Branch(0x6700);
         rom.Instruction(0x3780, 0x1000); // MOVE.W D0,(A3,D1.W)
         rom.Word(0x38C1); // MOVE.W D1,(A4)+
         rom.Instruction(0x066C, 0x5000 + 64 * window.Top); rom.Word(-2);
         rom.Word(0x38C0);
+        rom.Label(unchanged);
         rom.Word(0x5441);
         rom.Instruction(0x0C41, 2 * window.Cells);
-        rom.Word(0x6602);
+        var checkQueue = rom.Branch(0x6600);
         rom.Word(0x7200);
+        rom.Label(checkQueue);
         rom.Instruction(0xB8FC, QueueEnd); // CMPA.W #end,A4
-        rom.Instruction(0x57CA, -40); // DBEQ D2
+        rom.Dbcc(0x57CA, scan); // DBEQ D2
         rom.Word(0x4254); // CLR.W (A4)
         rom.Instruction(0x31C1, Cursor);
         rom.Word(0x341F);
@@ -118,11 +124,13 @@ internal sealed partial class Vdp
     private void DrainWindow()
     {
         rom.Instruction(0x49F8, Queue);
+        var drain = rom.Here();
         rom.Word(0x301C);
-        rom.Word(0x670A);
+        var empty = rom.Branch(0x6700);
         rom.Word(0x3280);
         Register(3);
         rom.Word(0x309C);
-        rom.Word(0x60F2);
+        rom.Branch(0x6000, drain);
+        rom.Label(empty);
     }
 }

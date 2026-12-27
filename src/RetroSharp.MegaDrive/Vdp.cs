@@ -51,8 +51,9 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         void Clear(int words)
         {
             rom.Instruction(0x323C, words - 1);
+            var clear = rom.Here();
             rom.Word(0x3080);
-            rom.Instruction(0x51C9, -4);
+            rom.Dbcc(0x51C9, clear);
         }
         rom.Instruction(0x11C0, Loaded);
         for (int i = 0; i < Entries; i++)
@@ -95,19 +96,21 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
     // Poll a fresh rising edge, even if the caller arrives late in VBlank.
     private void Edge()
     {
-        foreach (int branch in new[] { 0x66F8, 0x67F8 })
+        foreach (int branch in new[] { 0x6600, 0x6700 })
         {
+            var poll = rom.Here();
             rom.Word(0x3011); // MOVE.W (A1),D0
             rom.Instruction(0x0800, 3); // BTST #3,D0
-            rom.Word(branch);
+            rom.Branch(branch, poll);
         }
     }
 
     private void Copy(int bytes)
     {
         rom.Instruction(0x303C, bytes / 2 - 1);
+        var copy = rom.Here();
         rom.Word(0x309A); // MOVE.W (A2)+,(A0)
-        rom.Instruction(0x51C8, -4);
+        rom.Dbcc(0x51C8, copy);
     }
 
     internal void Routines()
@@ -162,19 +165,19 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         {
             // With display disabled the blank flag can stay set. The V
             // counter still reaches line 224 once per NTSC frame.
-            foreach (int branch in new[] { 0x67F6, 0x66F6 })
+            foreach (int branch in new[] { 0x6700, 0x6600 })
             {
+                var poll = rom.Here();
                 rom.Instruction(0x1028, 8); // MOVE.B 8(A0),D0
                 rom.Instruction(0x0C00, 224);
-                rom.Word(branch);
+                rom.Branch(branch, poll);
             }
         }
 
         if (art?.Strip != null)
         {
             rom.Instruction(0x4A38, Restart);
-            rom.Word(0x6606);
-            rom.Reference(0x4EF9, "$ready");
+            rom.JumpUnless(0x6600, "$ready");
             // A restart replaces the whole visible plane. Keep the display
             // off until a fresh blank so the new origin never shows old rows.
             Register(0x8104);
@@ -185,8 +188,7 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
             rom.Label("$ready");
         }
         rom.Instruction(0x4A38, Loaded);
-        rom.Word(0x6706);
-        rom.Reference(0x4EF9, "$resident");
+        rom.JumpUnless(0x6700, "$resident");
         rom.Reference(0x45F9, "$patterns");
         // 37 full NTSC blank lines, about 18,000 clocks. At 22 clocks per
         // word even a full 1 KiB slice leaves over 6,000 clocks free.
@@ -248,15 +250,18 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         rom.Instruction(0x3038, Pending);
         rom.Instruction(0x9078, Y); // SUB.W Y,D0
         rom.Instruction(0x0C40, strip.Step);
-        rom.Word(0x6F02); // BLE
+        var checkLower = rom.Branch(0x6F00); // BLE
         rom.Word(0x7000 | strip.Step);
+        rom.Label(checkLower);
         rom.Instruction(0x0C40, -strip.Step);
-        rom.Word(0x6C02); // BGE
+        var bounded = rom.Branch(0x6C00); // BGE
         rom.Word(0x7000 | (byte)-strip.Step);
+        rom.Label(bounded);
         rom.Instruction(0x3238, Phase);
         rom.Word(0xD240); // ADD.W D0,D1
-        rom.Word(0x6A04); // BPL
+        var nonnegative = rom.Branch(0x6A00); // BPL
         rom.Instruction(0x0641, period);
+        rom.Label(nonnegative);
         Wrap();
         rom.Instruction(0x31C1, Phase);
         rom.Instruction(0x3238, Y);
@@ -264,12 +269,10 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         rom.Instruction(0x31C1, Pending); // consume this step
         rom.Instruction(0xB378, Y); // EOR.W D1,Y: bit 3 changes exactly on a crossing
         rom.Instruction(0x0838, 3); rom.Word(Y + 1);
-        rom.Word(0x6606);
-        rom.Reference(0x4EF9, "$scroll");
+        rom.JumpUnless(0x6600, "$scroll");
 
         rom.Word(0x4A40);
-        rom.Word(0x6A06); // down brings in the bottom row, up the new top
-        rom.Reference(0x4EF9, "$top");
+        rom.JumpUnless(0x6A00, "$top"); // down brings in the bottom row, up the new top
         rom.Word(0x3001);
         rom.Instruction(0x3238, Phase);
         rom.Instruction(0x0640, strip.Bottom * 8);
@@ -299,8 +302,9 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         void Wrap()
         {
             rom.Instruction(0x0C41, period);
-            rom.Word(0x6504); // BCS
+            var wrapped = rom.Branch(0x6500); // BCS
             rom.Instruction(0x0441, period);
+            rom.Label(wrapped);
         }
     }
 
@@ -321,8 +325,9 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         void Button(int pin, int bit)
         {
             rom.Instruction(0x0801, pin);
-            rom.Word(0x6604); // high = released
+            var released = rom.Branch(0x6600); // high = released
             rom.Instruction(0x0000, 1 << bit);
+            rom.Label(released);
         }
     }
 
@@ -343,8 +348,7 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         var done = rom.NewLabel("drawn");
         load(3, 0);
         rom.Instruction(0x0C40, draw.Frames);
-        rom.Word(0x6506);
-        rom.Reference(0x4EF9, done);
+        rom.JumpUnless(0x6500, done);
         rom.Instruction(0xC0FC, draw.TilesPerFrame);
         Flip(4, 0x0800);
         if (draw.VerticalFlip) Flip(5, 0x1000);
@@ -369,14 +373,14 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
                 {
                     load(flip, 1);
                     rom.Word(0x4A01);
-                    rom.Word(0x6704);
+                    var unmirrored = rom.Branch(0x6700);
                     rom.Instruction(0x0640, mirror - offset);
+                    rom.Label(unmirrored);
                 }
                 // Compare in the full word before narrowing to VDP coordinates.
                 rom.Instruction(0x0640, offset + extent - 1);
                 rom.Instruction(0x0C40, limit + extent - 1);
-                rom.Word(0x6506);
-                rom.Reference(0x4EF9, next);
+                rom.JumpUnless(0x6500, next);
                 rom.Instruction(0x0640, 129 - extent);
                 rom.Instruction(0x3140, dest);
             }
@@ -387,8 +391,9 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         {
             load(slot, 1);
             rom.Word(0x4A01);
-            rom.Word(0x6704);
+            var unchanged = rom.Branch(0x6700);
             rom.Instruction(0x0040, mask);
+            rom.Label(unchanged);
         }
     }
 }
