@@ -7,7 +7,7 @@ using RetroSharp.Sdk.CompilerModel;
 
 // A flat cartridge. Short branches have fixed widths. An inverted branch
 // skips an absolute JMP when the destination can be arbitrarily far away.
-internal sealed class Cartridge(int origin) : IFunctionCopies
+public sealed class Cartridge(int origin) : IFunctionCopies
 {
     internal const int Fault = 0x8000;
     internal const int Stack = 0xFFFC;

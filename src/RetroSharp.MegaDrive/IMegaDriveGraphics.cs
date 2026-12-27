@@ -12,11 +12,6 @@ public interface IMegaDriveGraphics : IMachineExtension
     bool Resource(SdkResourceDeclarationDescriptor resource, FunctionCall call, Action<VdpWrite> write);
     VdpScroll? Scroll(TargetIntrinsicDescriptor descriptor);
     VdpDraw? Resolve(FunctionSyntax function, TargetIntrinsicDescriptor descriptor, FunctionCall call);
-    int? Width(FunctionSyntax function, TargetIntrinsicDescriptor descriptor, FunctionCall call);
-    void EnterForBody(ForSyntax loop);
-    void LeaveForBody();
-    void EnterExpandedCall(FunctionCall call, FunctionSyntax function);
-    void LeaveExpandedCall();
 }
 
 public enum VdpScroll { Init, Position, Apply }

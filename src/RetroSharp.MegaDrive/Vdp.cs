@@ -331,7 +331,7 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         }
     }
 
-    internal void Draw(VdpDraw draw, Action<int, int> load, Func<string, int> address)
+    internal void Draw(VdpDraw draw, M68kOperands operands, Func<string, int> address)
     {
         rom.Instruction(0x41F8, Shadow + draw.First * 8);
         if (draw.Counter is { } counter)
@@ -346,7 +346,7 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         // Replace any earlier pose at this site before publication.
         for (int i = 0; i < draw.Stride; i++) rom.Instruction(0x4268, i * 8);
         var done = rom.NewLabel("drawn");
-        load(3, 0);
+        operands.Word(3, 0);
         rom.Instruction(0x0C40, draw.Frames);
         rom.JumpUnless(0x6500, done);
         rom.Instruction(0xC0FC, draw.TilesPerFrame);
@@ -368,10 +368,10 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
 
             void Axis(int slot, int flip, int offset, int mirror, int extent, int limit, int dest)
             {
-                load(slot, 0);
+                operands.Word(slot, 0);
                 if (flip != 0 && offset != mirror)
                 {
-                    load(flip, 1);
+                    operands.Byte(flip, 1);
                     rom.Word(0x4A01);
                     var unmirrored = rom.Branch(0x6700);
                     rom.Instruction(0x0640, mirror - offset);
@@ -389,7 +389,7 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
 
         void Flip(int slot, int mask)
         {
-            load(slot, 1);
+            operands.Byte(slot, 1);
             rom.Word(0x4A01);
             var unchanged = rom.Branch(0x6700);
             rom.Instruction(0x0040, mask);

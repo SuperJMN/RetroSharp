@@ -7,9 +7,9 @@ using RetroSharp.Parser;
 using RetroSharp.Sdk.Portable2D.Tiled;
 using RetroSharp.Sdk.CompilerModel;
 
-public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparation
+public sealed class MegaDriveSprites : MachineCallLoweringExtension<M68kOperands>, IMegaDriveGraphics, IPortable2DPreparation
 {
-    public string Id => Portable2DLibrary.PluginId;
+    public override string Id => Portable2DLibrary.PluginId;
     private static readonly Target2DCapabilities Capabilities = MegaDriveRomCompiler.Capabilities;
     private static readonly SpriteDrawTarget Target = new("Mega Drive", Capabilities.SpriteCount);
     private sealed record Pattern(string Name, int Frames, int Tiles, List<VdpPiece> Pieces)
@@ -46,6 +46,7 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
         publishAfterPrint = kept.HudCells != 0 &&
             !TargetIntrinsicResolver.Calls(program.ProgramIndex.Functions, program.TargetIntrinsics, TargetIntrinsicOperation.WaitVBlank);
         patterns.Clear();
+        tables.Clear();
         widths.Clear();
         var index = program.ProgramIndex;
         var options = new Sdk2DCollectionOptions(program.TargetIntrinsics, program.ResourceDeclarations);
@@ -274,12 +275,50 @@ public sealed class MegaDriveSprites : IMegaDriveGraphics, IPortable2DPreparatio
             draw.Band?.Start ?? 0, draw.FlipY is not null);
     }
 
-    public int? Width(FunctionSyntax function, TargetIntrinsicDescriptor descriptor, FunctionCall call) =>
-        SdkSpriteOperations.WidthAsset(function, descriptor, call, program.TargetIntrinsics, program.ResourceDeclarations) is { } symbol
-            ? Target.Asset(widths, symbol) : null;
+    private readonly Dictionary<string, CompilerGeneratedRomTable> tables = [];
 
-    public void EnterForBody(ForSyntax loop) => reader.EnterLoop(loop);
-    public void LeaveForBody() => reader.LeaveLoop();
-    public void EnterExpandedCall(FunctionCall call, FunctionSyntax function) => reader.EnterExpandedCall(call, function);
-    public void LeaveExpandedCall() => reader.LeaveExpandedCall();
+    public override bool TryEmitValueCall(FunctionCall call, M68kOperands operands)
+    {
+        var function = program.ProgramIndex.Functions[call.Name];
+        var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
+        if (SdkSpriteOperations.Value(function, descriptor, call, program.TargetIntrinsics, program.ResourceDeclarations) is not { } value)
+            return false;
+        var (kind, symbol) = value;
+        var rom = operands.Rom;
+        if (kind == SdkSpriteOperations.Kind.Width)
+        {
+            rom.Word(0x7000 | (byte)Target.Asset(widths, symbol));
+            return true;
+        }
+
+        var declaration = plans.Setup.TypedResources.OfType<SdkPluginAnimationClipResourceDeclaration>().Single(c => c.Handle.Symbol == symbol);
+        var clip = SpriteAnimationClip.From(declaration.Descriptor);
+        bool advance = kind == SdkSpriteOperations.Kind.AnimationAdvance;
+        if (operands.Constant(1) is int tick)
+            rom.Word(0x7000 | (byte)(advance ? clip.NextTick(tick) : clip.FrameAtTick(tick)));
+        else if (advance)
+        {
+            operands.Byte(1, 0);
+            var step = clip.Advance;
+            rom.Instruction(0x0C00, step.Limit); // CMP.B
+            var increment = rom.Branch(0x6500);
+            rom.Word(0x7000 | step.AtLimit);
+            var done = rom.Branch(0x6000);
+            rom.Label(increment);
+            rom.Word(0x5200); // ADDQ.B #1,D0
+            rom.Label(done);
+        }
+        else
+        {
+            if (!tables.TryGetValue(symbol, out var table))
+                tables[symbol] = table = new($"$lookup{tables.Count}", [.. Enumerable.Range(0, 256).Select(i => (byte)clip.FrameAtTick(i))]);
+            operands.Lookup(1, table);
+        }
+        return true;
+    }
+
+    public override void EnterForBody(ForSyntax loop) => reader.EnterLoop(loop);
+    public override void LeaveForBody() => reader.LeaveLoop();
+    public override void EnterExpandedCall(FunctionCall call, FunctionSyntax function) => reader.EnterExpandedCall(call, function);
+    public override void LeaveExpandedCall() => reader.LeaveExpandedCall();
 }

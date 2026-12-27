@@ -86,7 +86,7 @@ public sealed record SpriteAnimationClip
     /// <summary>The tick Animation.Advance gives after <paramref name="tick"/>: the next, then the first (a looping clip) or the last (a one-pass clip) at the end.</summary>
     public int NextTick(int tick) => tick < DurationTicks - 1 ? tick + 1 : Loops ? 0 : DurationTicks - 1;
 
-    public ByteOperation.Increment Advance => new(DurationTicks - 1, NextTick(DurationTicks - 1));
+    public (int Limit, int AtLimit) Advance => (DurationTicks - 1, NextTick(DurationTicks - 1));
 
     // The accumulator machines branch on the same timeline. The 6502 has
     // short conditional branches. Z80 can jump directly to distant matches.
