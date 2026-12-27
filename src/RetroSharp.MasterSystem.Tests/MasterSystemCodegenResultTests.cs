@@ -52,6 +52,7 @@ public sealed class MasterSystemCodegenResultTests
     [InlineData(CodegenResultCases.WrappedOffset)]
     [InlineData(CodegenResultCases.ReusedArrayName)]
     [InlineData(CodegenResultCases.ShadowedArray)]
+    [InlineData(CodegenResultCases.InlineArgument)]
     [InlineData(CodegenResultCases.FieldReadThroughAParameter)]
     [InlineData(CodegenResultCases.TargetReadBeforeItsValue)]
     [InlineData(CodegenResultCases.PartPassedBesideAWrite)]
@@ -152,6 +153,15 @@ public sealed class MasterSystemCodegenResultTests
     public void A_field_read_before_a_call_is_held_only_when_the_call_may_write_it()
     {
         var (direct, byHand, values, what) = CodegenResultCases.ReceiverReadPrograms;
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(MasterSystemCodegenRun.Run(direct), MasterSystemCodegenRun.Run(byHand), values, what);
+
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(RunOnGameGear(direct), RunOnGameGear(byHand), values, what);
+    }
+
+    [Fact]
+    public void An_inline_parameter_untouched_by_a_nested_call_costs_no_extra_bytes_or_cycles()
+    {
+        var (direct, byHand, values, what) = CodegenResultCases.StableInlinePrograms;
         CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(MasterSystemCodegenRun.Run(direct), MasterSystemCodegenRun.Run(byHand), values, what);
 
         CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(RunOnGameGear(direct), RunOnGameGear(byHand), values, what);

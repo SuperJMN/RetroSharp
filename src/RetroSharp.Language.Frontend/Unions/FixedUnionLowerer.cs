@@ -1080,7 +1080,7 @@ internal static class FixedUnionLowerer
                 prelude.Add(RewriteDeclaration(uninitialized, scope, declareInScope: true, prelude));
             }
 
-            var copy = InlineValueStatementLowerer.Fill(helper, Expand(call), ExpressionSourceText.Write(call, rewrittenFunction, spellings), destination, null, null, spellings.Spell, program, copiedFrom, rewrittenFunction);
+            var copy = InlineValueStatementLowerer.Fill(helper, Expand(call), ExpressionSourceText.Write(call, rewrittenFunction, spellings), destination, null, null, spellings.Spell, programFunctions, copiedFrom, rewrittenFunction);
             statements = [.. prelude, RewriteBlock(new BlockSyntax([.. copy]), scope.CreateChild(), returnType)];
             return true;
         }

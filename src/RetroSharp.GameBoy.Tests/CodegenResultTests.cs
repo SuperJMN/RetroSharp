@@ -77,6 +77,13 @@ public sealed class CodegenResultTests
     }
 
     [Fact]
+    public void An_inline_parameter_untouched_by_a_nested_call_costs_no_extra_bytes_or_cycles()
+    {
+        var (direct, byHand, values, what) = CodegenResultCases.StableInlinePrograms;
+        CodegenResultCases.AssertCostsNoMoreThanWrittenByHand(GameBoyCodegenRun.Run(direct), GameBoyCodegenRun.Run(byHand), values, what);
+    }
+
+    [Fact]
     public void Type_aliases_add_no_bytes_or_cycles()
     {
         var (aliased, plain, longer) = CodegenResultCases.AliasPrograms;
