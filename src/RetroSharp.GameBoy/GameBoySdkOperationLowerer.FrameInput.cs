@@ -1,12 +1,13 @@
 namespace RetroSharp.GameBoy;
 
 using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Z80Family;
 
 internal sealed partial class GameBoySdkOperationLowerer
 {
-    internal const string FrameWaitEntryMark = "frame-wait-entry";
-    internal const string FrameWaitEndMark = "frame-wait-end";
+    internal const string FrameWaitEntryMark = BuildReportMark.FrameWaitEntry;
+    internal const string FrameWaitEndMark = BuildReportMark.FrameWaitEnd;
 
     internal static void MarkFrameWaitEnd(GbBuilder builder, string? published = null) =>
         MarkBoundary(builder, FrameWaitEndMark, published);

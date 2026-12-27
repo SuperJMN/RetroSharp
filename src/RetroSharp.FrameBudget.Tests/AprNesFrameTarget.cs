@@ -21,7 +21,7 @@ internal sealed class AprNesFrameTarget(ushort framePending, Action<AprNesMachin
 
     internal override int VBlankLine => 241;
 
-    internal override ushort? WindowStart(ushort address) => null;
+    internal override int? WindowStart(int address) => null;
 
     internal override FrameBudgetSafety Run(byte[] rom, StepRecorder recorder, CodeOwners? owners)
     {

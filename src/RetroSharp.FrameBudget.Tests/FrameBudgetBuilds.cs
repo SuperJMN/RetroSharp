@@ -3,6 +3,7 @@ namespace RetroSharp.FrameBudget.Tests;
 using System.Collections.Concurrent;
 using RetroSharp.Cli;
 using RetroSharp.Cli.Tests;
+using RetroSharp.Sdk.CompilerModel;
 using Xunit;
 
 /// <summary>
@@ -17,8 +18,10 @@ internal static class FrameBudgetBuilds
     private static readonly ConcurrentDictionary<(string Key, string Target), Lazy<Build>> Cache = new();
     private static readonly string Directory = CreateDirectory();
 
-    /// <summary>Targets with frame measurement. Mega Drive joins with its emulator adapter (#269).</summary>
-    internal static IEnumerable<string> Targets => SupportedTargets.Ids.Except([SupportedTargets.MegaDrive.Id]);
+    /// <summary>Targets of the 8-bit games and samples that require a full tilemap.</summary>
+    internal static IEnumerable<string> TilemapTargets => SupportedTargets.Ids.Except([SupportedTargets.MegaDrive.Id]);
+
+    internal static IEnumerable<string> Targets => SupportedTargets.Ids;
 
     /// <summary>
     /// Compiles <paramref name="source"/>, a one-file program named <paramref name="name"/>, for
@@ -68,6 +71,19 @@ internal static class FrameBudgetBuilds
     /// </summary>
     internal static Build Written(string name, string projectPath, string target) =>
         Compile($"written:{name}", name, target, _ => projectPath);
+
+    /// <summary>A build report with one owner and the wait marks of a hand-assembled test ROM.</summary>
+    internal static string WithMarks(IEnumerable<BuildReportMark> points, int size = 32768)
+    {
+        var path = Path.GetTempFileName();
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
+        {
+            version = BuildReportProjection.Version,
+            codeOwners = new[] { new { owner = "Loop", address = 0, length = size } },
+            marks = points,
+        }, System.Text.Json.JsonSerializerOptions.Web));
+        return path;
+    }
 
     private static Build Compile(string key, string name, string target, Func<string, string> input) => Compile(key, target, directory =>
     {

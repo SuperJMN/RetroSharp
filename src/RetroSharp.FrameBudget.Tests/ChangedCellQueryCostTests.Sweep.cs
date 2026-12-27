@@ -12,7 +12,7 @@ public sealed partial class ChangedCellQueryCostTests
     public static TheoryData<string, string, string> SweepGroups()
     {
         var groups = new TheoryData<string, string, string>();
-        foreach (var target in FrameBudgetBuilds.Targets)
+        foreach (var target in FrameBudgetBuilds.TilemapTargets)
         {
             foreach (var query in new[] { "aabb", "touch" })
             {

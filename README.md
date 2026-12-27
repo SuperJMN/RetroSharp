@@ -1,7 +1,7 @@
 # RetroSharp
 
 RetroSharp is a C#-inspired language, compiler, and zero-cost 2D framework for
-8-bit game systems.
+8-bit and 16-bit game systems.
 
 I'm making this in my free time to learn about compilers and old-school game
 hardware. It was supposed to make me happier; it has also managed to reach the
@@ -65,7 +65,8 @@ declare `target` or `targets`:
   Gear and writes a `.gg` ROM: the program sees the 160x144 LCD window, colours
   are 12-bit, and Start is a held button. The camera scrolls inside the window.
   See [`docs/MasterSystemTarget.md`](docs/MasterSystemTarget.md) (Game Gear).
-- `--target md` builds a Mega Drive cartridge (`.gen`) with 256×224 sprites and pad input. See [Mega Drive support](docs/MegaDriveTarget.md).
+- `--target md` builds a Mega Drive cartridge (`.gen`) with a 256×224
+  display, sprites, pad input, scrolling strips and a fixed HUD. See [Mega Drive support](docs/MegaDriveTarget.md).
 
 An SDK operation the selected target does not support fails with a capability
 diagnostic.
@@ -90,6 +91,9 @@ A copy that emits no byte has no label. Other code labels and fixed linker
 symbols are left out. Because one
 symbol file describes one target build, the option requires a single target
 and cannot be combined with `--world-budget-report`.
+
+The Mega Drive also accepts `--symbols-out`. It writes hexadecimal bus
+addresses for code labels and variables, including addresses above $FFFF.
 
 Every target accepts `--build-report-out <path>` for a deterministic JSON
 build report (`retrosharp.build-report` v3): the ROM size and SHA-256, the

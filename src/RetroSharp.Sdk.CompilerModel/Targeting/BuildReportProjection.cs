@@ -167,7 +167,11 @@ public sealed record BuildReportSymbol(string Name, int? Bank, int Address);
 public sealed record BuildReportCodeOwner(string Owner, int? Bank, int Address, int Length);
 
 /// <summary>A point of the code a tool must recognize, by <paramref name="Kind"/>; <paramref name="Bank"/> is null in fixed memory.</summary>
-public sealed record BuildReportMark(string Kind, int? Bank, ushort Address);
+public sealed record BuildReportMark(string Kind, int? Bank, int Address)
+{
+    public const string FrameWaitEntry = "frame-wait-entry";
+    public const string FrameWaitEnd = "frame-wait-end";
+}
 
 /// <summary>
 /// A code-bank cut placed by the linker (#4807): the bank ending at <paramref name="Address"/>, the bank continuing

@@ -13,6 +13,7 @@ internal sealed class Cartridge(int origin) : IFunctionCopies
     internal const int Stack = 0xFFFC;
     private const int Start = 0x200;
     private readonly List<byte> bytes = new(new byte[origin]);
+    private readonly List<BuildReportMark> marks = [];
     private readonly Dictionary<string, int> labels = [];
     private readonly List<(int At, string Label)> links = [];
     private readonly List<(int Segment, int Start)> runs = [(0, origin)];
@@ -21,6 +22,7 @@ internal sealed class Cartridge(int origin) : IFunctionCopies
 
     public static string BodyLabel(string name) => "$" + Sdk.SdkSubroutineBody.Label(name);
     public string NewLabel(string prefix) => "$" + prefix + "." + serial++;
+    public void Mark(string kind) => marks.Add(new(kind, null, bytes.Count));
     public void Label(string name) => labels.Add(name, bytes.Count);
     public void Begin(string owner) => runs.Add((tracker.Begin(owner), bytes.Count));
     public void EnterCopy(string function) => runs.Add((tracker.EnterCopy(function), bytes.Count));
@@ -109,7 +111,7 @@ internal sealed class Cartridge(int origin) : IFunctionCopies
         return new MegaDriveImage(rom,
             [.. labels.Select(pair => new BuildReportSymbol(pair.Key, null, pair.Value)),
              new("$fault", null, 0xFF0000 | Fault), .. variables.Select(v => new BuildReportSymbol(v.Name, null, v.Address))],
-            [.. placed.Where(run => run.Length != 0)], costs, slots, [.. sections], variables);
+            [.. placed.Where(run => run.Length != 0)], costs, slots, [.. sections], variables, marks);
 
         void Long(int offset, int value) => BinaryPrimitives.WriteInt32BigEndian(rom.AsSpan(offset), value);
         void Text(int offset, string value) => Encoding.ASCII.GetBytes(value, rom.AsSpan(offset));
@@ -123,11 +125,12 @@ public sealed record MegaDriveVariable(string Name, string Type, int Address)
 
 public sealed record MegaDriveImage(byte[] Rom, IReadOnlyList<BuildReportSymbol> Symbols,
     IReadOnlyList<BuildReportCodeOwner> Owners, BuildReportFunctionCosts Costs,
-    IReadOnlyList<CompilerStorageSlot> Storage, IReadOnlyList<BuildReportSection> Sections, IReadOnlyList<MegaDriveVariable> Variables)
+    IReadOnlyList<CompilerStorageSlot> Storage, IReadOnlyList<BuildReportSection> Sections, IReadOnlyList<MegaDriveVariable> Variables,
+    IReadOnlyList<BuildReportMark> Marks)
 {
     public string SymbolFile() => SymbolFileProjection.SerializeSymbols("Mega Drive", [], Symbols);
 
     public string Report(Func<CompilerStorageSlot, CompilerStorageSlot> place) =>
-        BuildReportProjection.Serialize("md", null, Rom, [], Symbols, Owners, [], null,
+        BuildReportProjection.Serialize("md", null, Rom, [], Symbols, Owners, Marks, null,
             compilerStorage: Storage, placeStorage: place, sections: Sections, functions: Costs);
 }

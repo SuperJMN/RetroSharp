@@ -111,7 +111,7 @@ internal sealed class GameBoyFrameTarget : FrameTarget
     /// <summary>Optional observer invoked at each completed step with the live CPU state (tests only).</summary>
     internal Action<GameBoyTestCpu, RecordedStep>? StepObserver { get; init; }
 
-    internal override ushort? WindowStart(ushort address) => address switch
+    internal override int? WindowStart(int address) => address switch
     {
         < 0x4000 => 0x0000,
         < 0x8000 => 0x4000,

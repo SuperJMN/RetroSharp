@@ -5,7 +5,8 @@
     "gb": 1,
     "nes": 8,
     "sms": 8,
-    "gg": 8
+    "gg": 8,
+    "md": 8
   },
   "benchmarks": [
     {
@@ -38,7 +39,8 @@
       "readme": "benchmarks/ship/README.md",
       "script": "benchmarks/ship/script.json",
       "baseline": "benchmarks/ship/baseline.json",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"],
+      "minimumStepsIn60Frames": { "md": 57 }
     },
     {
       "id": "runner-hud",

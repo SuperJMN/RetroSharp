@@ -15,15 +15,15 @@ internal sealed class CodeOwners
     internal const string Ram = "(ram)";
     private const int FixedBank = -1;
 
-    private readonly Dictionary<int, (ushort Start, int End, string Owner)[]> byBank;
-    private readonly Func<ushort, ushort?> windowStart;
-    private readonly Dictionary<(ushort Address, int Bank), string> cache = [];
-    private readonly Dictionary<(ushort Address, int Bank), int> banks = [];
+    private readonly Dictionary<int, (int Start, int End, string Owner)[]> byBank;
+    private readonly Func<int, int?> windowStart;
+    private readonly Dictionary<(int Address, int Bank), string> cache = [];
+    private readonly Dictionary<(int Address, int Bank), int> banks = [];
 
     private CodeOwners(
-        Dictionary<int, (ushort Start, int End, string Owner)[]> byBank,
+        Dictionary<int, (int Start, int End, string Owner)[]> byBank,
         IReadOnlyList<BuildReportMark> marks,
-        Func<ushort, ushort?> windowStart)
+        Func<int, int?> windowStart)
     {
         this.byBank = byBank;
         Marks = marks;
@@ -37,7 +37,7 @@ internal sealed class CodeOwners
     /// The code owners of a build report, or null when it lists none. <paramref name="windowStart"/> gives the start of the memory window an address
     /// lies in, or null when the address is not ROM.
     /// </summary>
-    internal static CodeOwners? FromBuildReport(string path, Func<ushort, ushort?> windowStart)
+    internal static CodeOwners? FromBuildReport(string path, Func<int, int?> windowStart)
     {
         var report = File.ReadAllText(path);
         using var document = JsonDocument.Parse(report);
@@ -48,14 +48,14 @@ internal sealed class CodeOwners
         }
 
         var ranges = owners.EnumerateArray()
-            .Select(range => (Bank: BankOf(range), Address: range.GetProperty("address").GetUInt16(), Length: range.GetProperty("length").GetInt32(), Owner: range.GetProperty("owner").GetString()!));
+            .Select(range => (Bank: BankOf(range), Address: range.GetProperty("address").GetInt32(), Length: range.GetProperty("length").GetInt32(), Owner: range.GetProperty("owner").GetString()!));
         return Create(ranges, BuildReportProjection.ReadMarks(report), windowStart);
     }
 
     internal static CodeOwners Create(
-        IEnumerable<(int Bank, ushort Address, int Length, string Owner)> ranges,
+        IEnumerable<(int Bank, int Address, int Length, string Owner)> ranges,
         IReadOnlyList<BuildReportMark> marks,
-        Func<ushort, ushort?> windowStart) =>
+        Func<int, int?> windowStart) =>
         new(ranges
                 .GroupBy(range => range.Bank)
                 .ToDictionary(
@@ -68,7 +68,7 @@ internal sealed class CodeOwners
             windowStart);
 
     /// <summary>The owner of the instruction at <paramref name="address"/>, with <paramref name="bank"/> mapped into its window.</summary>
-    internal string At(ushort address, int? bank)
+    internal string At(int address, int? bank)
     {
         var key = (address, bank ?? FixedBank);
         if (cache.TryGetValue(key, out var cached))
@@ -84,13 +84,13 @@ internal sealed class CodeOwners
     private static int BankOf(JsonElement element) =>
         element.TryGetProperty("bank", out var value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : FixedBank;
 
-    private string Resolve(ushort address, int? bank) =>
+    private string Resolve(int address, int? bank) =>
         windowStart(address) is null ? Ram : Owner(ReportBank(address, bank), address) ?? Unnamed;
 
     // The bank the build report gives the code at an address, with a bank mapped into its window: that bank when it
     // owns code there, and otherwise fixed code. A cartridge without banks reports only fixed code, in its second
     // window too, where the machine still names bank 1.
-    private int ReportBank(ushort address, int? bank)
+    private int ReportBank(int address, int? bank)
     {
         var key = (address, bank ?? FixedBank);
         if (!banks.TryGetValue(key, out var reported))
@@ -102,7 +102,7 @@ internal sealed class CodeOwners
         return reported;
     }
 
-    private string? Owner(int bank, ushort address)
+    private string? Owner(int bank, int address)
     {
         if (!byBank.TryGetValue(bank, out var ranges))
         {

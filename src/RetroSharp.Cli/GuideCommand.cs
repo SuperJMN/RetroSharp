@@ -51,7 +51,7 @@ internal static partial class GuideCommand
 
     private static void WriteIndex(TextWriter stdout)
     {
-        stdout.WriteLine("RetroSharp is a C#-inspired language and portable 2D SDK that compile to Game Boy, NES, Master System, Game Gear and Mega Drive ROMs.");
+        stdout.WriteLine("RetroSharp is a C#-inspired language and portable 2D SDK that compile to Game Boy, NES, Master System, Game Gear and Mega Drive (md) ROMs.");
         stdout.WriteLine();
         stdout.WriteLine("Topics (retrosharp guide <topic>):");
         foreach (var (name, _, description) in Topics)

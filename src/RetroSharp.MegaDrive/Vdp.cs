@@ -1,5 +1,7 @@
 namespace RetroSharp.MegaDrive;
 
+using RetroSharp.Sdk.CompilerModel;
+
 // H32, 224 lines. Tile zero is blank. Plane A starts at
 // C000, the window at D000, B stays blank at E000, the sprite attribute table starts at F000 and scroll at FC00.
 internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
@@ -144,9 +146,14 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
         }
         rom.Label("$publish");
         Ports();
+        if (Window != null) PrepareWindow(Window);
+        // Only the program's wait delimits a step. Upload slices and reseeding can span extra blanks.
+        rom.Mark(BuildReportMark.FrameWaitEntry);
+        if (Display) Edge();
+        else CounterEdge();
+        rom.Mark(BuildReportMark.FrameWaitEnd);
         if (!Display)
         {
-            CounterEdge();
             rom.Word(0x4E75);
             return;
         }
@@ -163,8 +170,6 @@ internal sealed partial class Vdp(Cartridge rom, VdpArt? art)
             }
         }
 
-        if (Window != null) PrepareWindow(Window);
-        Edge();
         if (art?.Strip != null)
         {
             rom.Instruction(0x4A38, Restart);

@@ -1,7 +1,7 @@
 # RetroSharp documentation
 
 RetroSharp is a C#-inspired language and a zero-cost 2D SDK that compile
-directly to Game Boy, NES, Master System and Game Gear cartridges. This
+directly to Game Boy, NES, Master System, Game Gear and Mega Drive cartridges. This
 directory is the public, GitHub-native documentation home.
 
 **New to RetroSharp?** Follow [Getting started](GettingStarted.md), then keep the
@@ -58,6 +58,7 @@ page when a diagnostic or hardware limit is target-specific.
 - [Game Boy target](GameBoyTarget.md)
 - [NES target](NesTarget.md)
 - [Master System and Game Gear target](MasterSystemTarget.md)
+- [Mega Drive target](MegaDriveTarget.md)
 - [16-bit world coordinates and collision](WorldCoordinateCollisionContract.md)
 - [`WorldPack` format](WorldPackFormatV1.md)
 - [Scene activation](SceneActivation.md)

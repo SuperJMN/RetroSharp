@@ -6,15 +6,13 @@ using Xunit;
 /// <summary>
 /// The tool measures a real game on every target: it recognises the frame wait of the runtime a
 /// full game uses (banked code, camera streaming, the frame signal of each target), and its profile
-/// names the code and adds up to the work. The game is the frozen copy of runner in
+/// names the code and adds up to the work. The games are the frozen copies of runner and ship in
 /// <c>benchmarks/</c>. What it does with the input is not checked here: the tool reports a script
 /// that does not reach gameplay on its own.
 /// </summary>
 [LongRunning]
 public sealed class FrameBudgetGameTests
 {
-    private const string Game = "benchmarks/runner/runner.retrosharp.json";
-
     public static TheoryData<string> Targets => new(FrameBudgetBuilds.Targets);
 
     [Theory]
@@ -24,7 +22,8 @@ public sealed class FrameBudgetGameTests
         var script = InputScript.Load(Path.Combine(TestRepository.Root(), "tools", "perf", "default-script.json"))
             with { WarmupSteps = 60, MeasuredSteps = 30 };
 
-        var report = FrameBudgetBuilds.Project(Game, target).Measure(script, profiledSteps: script.MeasuredSteps);
+        var game = target == "md" ? "ship" : "runner";
+        var report = FrameBudgetBuilds.Project($"benchmarks/{game}/{game}.retrosharp.json", target).Measure(script, profiledSteps: script.MeasuredSteps);
 
         Assert.Equal(script.MeasuredSteps, report.Steps.Count);
         Assert.All(report.Steps, step => Assert.True(step.Cycles > 0, $"{target}: a step of {step.Cycles} cycles."));

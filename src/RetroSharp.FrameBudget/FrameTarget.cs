@@ -24,7 +24,7 @@ internal abstract class FrameTarget
     internal virtual bool NeedsOwners => false;
 
     /// <summary>The start of the memory window that holds <paramref name="address"/>, or null when it is not ROM.</summary>
-    internal abstract ushort? WindowStart(ushort address);
+    internal abstract int? WindowStart(int address);
 
     /// <summary>
     /// Runs <paramref name="rom"/> from power-on until <paramref name="recorder"/> has every measured
@@ -34,11 +34,12 @@ internal abstract class FrameTarget
 
     internal static FrameTarget Create(string id, string? runtimeAbiPath) => id switch
     {
+        "md" => new MegaDriveFrameTarget(),
         "gb" => new GameBoyFrameTarget(),
         "nes" => new NesFrameTarget(runtimeAbiPath),
         "sms" => new MasterSystemFrameTarget(gameGear: false),
         "gg" => new MasterSystemFrameTarget(gameGear: true),
-        _ => throw new ArgumentException($"Unknown target '{id}'; use gb, nes, sms or gg."),
+        _ => throw new ArgumentException($"Unknown target '{id}'; use gb, nes, sms, gg or md."),
     };
 
     /// <summary>The run gave up: a message that says how far it got.</summary>

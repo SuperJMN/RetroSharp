@@ -14,7 +14,7 @@ public sealed partial class ChangedCellQueryCostTests
     public static TheoryData<string, int, int, bool> GeometryCases()
     {
         var cases = new TheoryData<string, int, int, bool>();
-        foreach (var target in FrameBudgetBuilds.Targets)
+        foreach (var target in FrameBudgetBuilds.TilemapTargets)
         foreach (var width in new[] { 8, 16 })
         foreach (var height in new[] { 8, 16 })
         {

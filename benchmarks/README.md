@@ -23,15 +23,15 @@ The copies are not in `games/manifest.json`, so `tools/roms/build_all.py` and
 
 ## What fails
 
-`FrozenBenchmarkTests` (`src/RetroSharp.FrameBudget.Tests`) plays each copy on the
-Game Boy, NES, Master System and Game Gear with its script, measured by the same
+`FrozenBenchmarkTests` (`src/RetroSharp.FrameBudget.Tests`) plays each copy on its
+declared targets with its script, measured by the same
 tool as `python3 tools/perf/frame_budget.py --benchmarks`, and fails when:
 
 - a measured step of play overruns its frame (the player sees a dropped frame);
 - the heaviest step leaves fewer scanlines before its frame ends than
   `minimumMarginLines` for that target;
 - instead of those two, for a copy whose entry in `manifest.json` gives
-  `minimumStepsIn60Frames` (`emberwick`): any 60 displayed frames of the
+  `minimumStepsIn60Frames` (`emberwick` and `ship` on Mega Drive): any 60 displayed frames of the
   measured play hold fewer steps than that target's minimum (the player sees
   the game slow down), or the script measures no 60 frames of play in a row;
 - the mean or the heaviest step work is more than `costTolerancePercent` over
@@ -40,7 +40,8 @@ tool as `python3 tools/perf/frame_budget.py --benchmarks`, and fails when:
   is drawn: VRAM, PPU or OAM on Game Boy and NES, and VRAM, CRAM or a VDP
   register on an active line with the display on on Master System and Game
   Gear (the Master System tests' rule, `MasterSystemVideoWriteSafety`), boot
-  included;
+  included. Mega Drive checks VRAM, CRAM, VSRAM and changes to display
+  registers on active lines with the display enabled.
 - the script no longer changes what the player sees from the first measured
   step on.
 
