@@ -175,16 +175,16 @@ class ProbeTests(unittest.TestCase):
 
         self.assertEqual(textwrap.dedent("""\
             probes/a.rcs
-              gb nes sms gg  ok
+              gb nes sms gg md  ok
             probes/game/game.retrosharp.json
               gb   1 warning
                 warning RS2006 src/main.rcs:1:1 Costly.
               nes  ok
             probes/nested/b.rcs
-              gb sms gg  ok
-              nes        1 error
+              gb sms gg md  ok
+              nes           1 error
                 error RS3106 b.rcs:1:23 Use of 'y'.
-            3 programs, 10 program-target results.
+            3 programs, 12 program-target results.
             1 .rcs file under project directories is not checked on its own.
             ROMs, symbols and build reports: {head}.
             """).format(head=self.out / "head", base=self.out / "base"), text)
