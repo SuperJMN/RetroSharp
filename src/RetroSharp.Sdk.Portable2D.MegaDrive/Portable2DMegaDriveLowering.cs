@@ -312,6 +312,9 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             {
                 case SdkCameraOperationKind.ReadX: operands.Rom.Instruction(0x303C, room?.X ?? 0); return true;
                 case SdkCameraOperationKind.ReadY:
+                    if (setup.Strip != null)
+                        throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkOperationTarget,
+                            "Mega Drive supports Camera.Y and Camera.ScreenY over a Tiled room. Use Scene.Load instead of Scene.Strip.");
                     if (room == null) operands.Rom.Word(0x7000);
                     else operands.Rom.Instruction(0x3038, scroll.Y);
                     return true;

@@ -312,19 +312,16 @@ internal static class TargetFrontendPreparation
         if (!options.Capabilities.SupportsBackgroundUpdates && Portable2DLibrary.IsActiveIn(pluginRegistry) &&
             mergedSource.LibraryDocuments.ContainsKey(Portable2DLibrary.PluginId))
         {
-            var calls = programView.CallsTo(Portable2DLibrary.PluginId).ToArray();
-            bool strip = calls.Any(call => call.Function is { Container.Name: "Scene", Name: "Strip" });
-            Diagnostics.ThrowIfAny(calls
+            Diagnostics.ThrowIfAny(programView.CallsTo(Portable2DLibrary.PluginId)
                 .Where(call => call.Function.Container?.Name switch
                 {
                     "Scene" => call.Function.Name is not ("Strip" or "Load" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
-                    "Camera" when call.Function.Name is "Init" or "SetPosition" or "SetY" or "Apply" => false,
-                    "Camera" => strip || call.Function.Name is not ("Follow" or "SetFollowProfile"
+                    "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetY" or "Apply" or "Follow" or "SetFollowProfile"
                         or "ScreenX" or "ScreenY" or "X" or "Y" or "VerticalScrollMax" or "AabbOverlaps" or "AabbTiles" or "AabbHitTop"),
                     "Tilemap" or "BackgroundAnimation" or "Screen" or "Palette"
                         or "Icon" or "Text" or "Save" => true,
                     "Sprite" => call.Function.Name == "DrawWorld",
-                    _ => false,
+                    _ => call.Function.IntrinsicId is { } id && !targetIntrinsics.TryResolve(id, out _),
                 })
                 .Select(call => Diagnostics.At(call.Span, DiagnosticCodes.SdkTargetUnsupported,
                     $"{targetIntrinsics.TargetName} does not yet support '{call.Function.QualifiedName}'. Select another target.")).ToArray());

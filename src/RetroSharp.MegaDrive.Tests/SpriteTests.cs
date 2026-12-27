@@ -72,6 +72,7 @@ public sealed class SpriteTests : IDisposable
         TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (0, 255, 0));
         var screen = new Screen(Build("""
             SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Unused() { Scene.Strip("blocks.png", border: 8, fill: 8); }
             void Main()
             {
                 Scene.Load("room.tmx");
@@ -695,6 +696,21 @@ public sealed class SpriteTests : IDisposable
             void Main() { Camera.Init(32, 0, 10); }
             """));
         Assert.Contains("Scene.Strip", error.Message);
+    }
+
+    [Fact]
+    public void A_direct_request_for_changes_to_a_static_room_is_rejected_even_in_a_dead_branch()
+    {
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            void Main()
+            {
+                if (false) { u8 item = portable2d_change_count(); }
+                Video.WaitVBlank();
+            }
+            """));
+        var diagnostic = Assert.Single(error.Diagnostics);
+        Assert.Contains("portable2d_change_count", diagnostic.Message);
+        Assert.Equal(3, diagnostic.Location.Document!.PositionOf(diagnostic.Location.Start).Line);
     }
 
     [Fact]
