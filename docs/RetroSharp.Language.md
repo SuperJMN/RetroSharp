@@ -898,7 +898,9 @@ Rationale:
 - `do { ... } while (condition);` is a post-test loop. The current cartridge
   targets emit the body first, place the `continue` target at the final
   condition check, and branch directly back to the body while the condition is
-  true. There is no hidden state or helper call.
+  true. A call such as `KeepGoing(touch.Next())` advances the iterator once
+  each time control reaches the test, including after `continue`. A `break`
+  skips the test. The loop itself needs no extra storage.
 - `break` and `continue` are direct control-flow jumps. In a `for` loop,
   `continue` jumps to the increment slot before returning to the condition; in a
   `while` loop, it jumps back to the loop condition. Each must stand inside a

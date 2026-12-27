@@ -80,6 +80,7 @@ internal static class BoolConversionValidator
         private readonly StaticMethodSpellings spellings;
         private readonly ProvenRange proven;
         private FunctionSyntax? currentFunction;
+        private HashSet<string> aliases = new(StringComparer.Ordinal);
 
         public Checker(ProgramSyntax program, NameBinding? binding, List<Diagnostic> errors, List<Diagnostic> integerErrors)
         {
@@ -143,7 +144,8 @@ internal static class BoolConversionValidator
                 }
 
                 currentFunction = function;
-                proven.Walk(function.Block, scope, ProvenRange.Aliases(function), CheckStatement);
+                aliases = ProvenRange.Aliases(function);
+                proven.Walk(function.Block, scope, aliases, CheckStatement);
                 currentFunction = null;
             }
         }
@@ -844,28 +846,20 @@ internal static class BoolConversionValidator
                     switchExpression.DefaultValue.Execute(value => CheckExpression(value, scope));
                     break;
                 case TransientCaptureExpressionSyntax capture:
-                    {
-                        var captureScope = scope.CreateChild();
-                        foreach (var declaration in capture.Captures)
-                        {
-                            CheckDeclaration(declaration, captureScope);
-                        }
-
-                        CheckExpression(capture.Expression, captureScope);
-                        break;
-                    }
+                    CheckBindings(capture.Captures, capture.Expression, scope);
+                    break;
                 case BoundArgumentsExpressionSyntax bound:
-                    {
-                        var bindingScope = scope.CreateChild();
-                        foreach (var binding in bound.Bindings)
-                        {
-                            CheckStatement(binding, bindingScope);
-                        }
-
-                        CheckExpression(bound.Expression, bindingScope);
-                        break;
-                    }
+                    CheckBindings(bound.Bindings, bound.Expression, scope);
+                    break;
             }
+        }
+
+        // As in a block, each declaration introduces its type for later bindings and the final value.
+        private void CheckBindings(IReadOnlyList<StatementSyntax> bindings, ExpressionSyntax value, TypeScope scope)
+        {
+            var inner = scope.CreateChild();
+            proven.Walk(new BlockSyntax([.. bindings]), inner, aliases, CheckStatement);
+            CheckExpression(value, inner);
         }
 
         private void CheckArguments(FunctionCall call, TypeScope scope)
