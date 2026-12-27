@@ -63,11 +63,14 @@ public sealed partial class Vdp
         rom.Instruction(0x0C40, 32);
         var done = rom.NewLabel("cell");
         rom.JumpUnless(0x6500, done);
-        rom.Instruction(0x0C78, 4 * Capacity); rom.Word(cells);
-        var room = rom.Branch(0x6500);
-        Publish();
-        input.Word(1, 0);
-        rom.Label(room);
+        if (HasWait)
+        {
+            rom.Instruction(0x0C78, 4 * Capacity); rom.Word(cells);
+            var room = rom.Branch(0x6500);
+            rom.Reference(0x4EB9, "$fullCells");
+            input.Word(1, 0);
+            rom.Label(room);
+        }
         rom.Word(0xED48); // LSL.W #6,D0
         rom.Instruction(0x0040, WriteCommand(PlaneA));
         input.Word(0, 1);
@@ -80,6 +83,7 @@ public sealed partial class Vdp
         input.Word(2, 0);
         rom.Word(0x3080);
         rom.Instruction(0x5878, cells); // ADDQ.W #4
+        if (!HasWait) Publish();
         rom.Label(done);
     }
 

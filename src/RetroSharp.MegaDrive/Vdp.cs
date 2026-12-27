@@ -159,6 +159,14 @@ public sealed partial class Vdp
     {
         if (!publish && !Display) return;
         rom.Begin(BuildReportOwners.Runtime);
+        if (cells != 0 && HasWait)
+        {
+            // Make room without consuming the caller's pending frame.
+            rom.Label("$fullCells");
+            Ports();
+            Edge();
+            rom.Reference(0x4EF9, "$drainCells");
+        }
         bool fallThrough = extension?.EmitRoutines(HasWait) == true;
         if (!publish && !fallThrough)
         {
@@ -223,8 +231,15 @@ public sealed partial class Vdp
         if (cells != 0)
         {
             // A second full queue alongside the SAT and a library transfer can exceed one blank.
-            if (ExtraTransferBytes >= slice) Edge();
+            if (ExtraTransferBytes >= slice)
+            {
+                rom.Instruction(0x4A78, cells); // TST.W
+                rom.Branch(0x6700, "$doneCells");
+                Edge();
+            }
+            rom.Label("$drainCells");
             DrainCells();
+            rom.Label("$doneCells");
         }
         rom.Word(0x4E75);
     }

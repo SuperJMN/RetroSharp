@@ -82,6 +82,59 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_cell_without_a_frame_wait_reaches_the_plane_in_blank()
+    {
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
+            void Main() { Cell(0, 0, 2); }
+            """));
+        Assert.Equal([255, 0, 0], Pixel(screen.FirstPicture(), 0, 0));
+    }
+
+    [Fact]
+    public void A_full_cell_queue_leaves_the_pending_sprite_for_the_frame_wait()
+    {
+        TestPng.Write(PathOf("hero.png"), 8, 8, (_, _) => ((byte)255, (byte)0, (byte)0));
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
+            void Main()
+            {
+                Sprite.Draw(Hero, 124, 56, 0);
+                for (u8 i in 0..65) { Cell(i, i >> 5, 1); }
+                Video.WaitVBlank();
+            }
+            """));
+        for (int i = 0; i < 15; i++) screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 124, 56));
+    }
+
+    [Fact]
+    public void An_empty_cell_queue_leaves_the_window_updating_every_frame()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Cell(0, 0, 1);
+                u8 n = 0;
+                while (true)
+                {
+                    Hud.Print(Ui, 1, 0, $"{n}");
+                    Video.WaitVBlank();
+                    n++;
+                }
+            }
+            """));
+        for (int i = 0; i < 15; i++) screen.Frame();
+        int before = screen.WindowWrites;
+        for (int i = 0; i < 6; i++) screen.Frame();
+        Assert.InRange(screen.WindowWrites - before, 6, 7);
+    }
+
+    [Fact]
     public void A_palette_write_without_a_frame_wait_reaches_the_backdrop_in_blank()
     {
         var screen = new Screen(Build("""
