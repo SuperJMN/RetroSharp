@@ -97,13 +97,15 @@ public sealed partial class Portable2DMegaDriveLowering
                 video.Copy(scene.Patterns.Length);
             }
             video.Register(0xC000); video.Register(0);
-            rom.Reference(0x45F9, rooms.Length == 1 ? "$colors" : scene.Label("colors"));
+            var colors = rooms.Length == 1 ? "$colors" : scene.Label("colors");
+            video.ResetWrites(colors);
+            rom.Reference(0x45F9, colors);
             video.Copy(scene.Colors.Length);
             LoadRoom(scene);
             rom.Instruction(0x4238, scroll.Visible);
         });
         // The last frame's sprites belong to the old scene.
-        video.ClearSprites();
+        video.ClearSprites(all: true);
         video.Write(Vdp.Sat);
         rom.Word(0x7000);
         for (int i = 0; i < 4; i++) rom.Word(0x3080);

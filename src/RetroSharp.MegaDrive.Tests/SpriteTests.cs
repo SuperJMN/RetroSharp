@@ -76,6 +76,8 @@ public sealed class SpriteTests : IDisposable
         var screen = new Screen(Build("""
             SceneAsset Field = Scene.Load("room.tmx");
             SceneAsset Another = Scene.Load("other.tmx");
+            [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
             enum TileKind { None, Coin, Sky }
             SpriteAsset Dot = Sprite.Asset("dot.png");
             void Main()
@@ -85,6 +87,10 @@ public sealed class SpriteTests : IDisposable
                 while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
                 if (Scene.Collect(0, 0, 1, 1, TileKind.Coin) != 1) { return; }
                 Sprite.Draw(Dot, 0, 0, 0);
+                Color(2, 14);
+                Color(4, 14);
+                Color(6, 14);
+                Cell(0, 0, 0);
                 Scene.BeginActivate(Field);
                 if (Scene.Collect(16, 0, 1, 1, TileKind.Coin) != 0) { return; }
                 while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
@@ -96,6 +102,7 @@ public sealed class SpriteTests : IDisposable
         var picture = screen.Frame();
         Assert.Equal([255, 0, 0], Pixel(picture, 0, 0));
         Assert.Equal([0, 255, 0], Pixel(picture, 8, 0));
+        Assert.Equal([0, 0, 255], Pixel(picture, 24, 0));
     }
 
     [Fact]
@@ -104,6 +111,44 @@ public sealed class SpriteTests : IDisposable
         var error = Assert.Throws<CompilerDiagnosticException>(() => Build("void Main() { bool ready = Scene.AdvanceActivation(); }"));
         Assert.Contains("Scene.AdvanceActivation", error.Message);
         Assert.Contains("SceneAsset", error.Message);
+    }
+
+    [Fact]
+    public void Resident_sprites_keep_their_colours_when_only_one_room_separates_neighbouring_tones()
+    {
+        Room(2, 1, 2, [1, 2]);
+        File.Move(PathOf("room.tmx"), PathOf("first.tmx"));
+        Room(2, 1, 2, [1, 1]);
+        TestPng.Write(PathOf("blocks.png"), 16, 8, (x, _) => x < 8 ? ((byte)97, (byte)97, (byte)97) : ((byte)122, (byte)122, (byte)122));
+        TestPng.Write(PathOf("a.png"), 8, 8, (_, _) => (97, 97, 97));
+        TestPng.Write(PathOf("b.png"), 8, 8, (_, _) => (122, 122, 122));
+        TestPng.Write(PathOf("c.png"), 8, 8, (_, _) => (255, 0, 0));
+        var screen = new Screen(Build("""
+            SceneAsset Day = Scene.Load("first.tmx");
+            SceneAsset Night = Scene.Load("room.tmx");
+            SpriteAsset A = Sprite.Asset("a.png");
+            SpriteAsset B = Sprite.Asset("b.png");
+            SpriteAsset C = Sprite.Asset("c.png");
+            class Walk : IGame
+            {
+                void Start() { Scene.Activate(Day); }
+                void Draw()
+                {
+                    Sprite.Draw(A, 0, 0, 0);
+                    Sprite.Draw(B, 8, 0, 0);
+                    Sprite.Draw(C, 16, 0, 0);
+                }
+                void Update() { if (Input.IsDown(Button.A)) { Scene.Activate(Night); } }
+            }
+            void Main() { Walk game; Game.Run(ref game); }
+            """));
+        for (int i = 0; i < 30; i++) screen.Frame();
+        var before = screen.Frame("a");
+        Assert.Equal([255, 0, 0], Pixel(before, 16, 0));
+        for (int i = 0; i < 20; i++) screen.Frame();
+        var after = screen.Frame();
+        Assert.NotEqual(before, after);
+        Assert.Equal(before[..72], after[..72]);
     }
 
     [Fact]

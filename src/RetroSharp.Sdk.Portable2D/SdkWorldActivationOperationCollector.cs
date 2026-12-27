@@ -200,7 +200,7 @@ internal static class SdkWorldActivationOperationCollector
 
             if (catalog.Worlds.Count == 0 && kind == SdkWorldActivationOperationKind.AdvanceActivation)
                 throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkOperationTarget,
-                    "Scene.AdvanceActivation works only over SceneAsset scenes. Declare a scene with SceneAsset Stage = Scene.Load(\"map.tmj\");");
+                    "Scene.AdvanceActivation works only over SceneAsset scenes. Declare a SceneAsset before requesting a scene.");
 
             switch (kind)
             {

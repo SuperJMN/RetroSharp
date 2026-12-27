@@ -89,11 +89,13 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             setup.Load?.ResolvedPath ?? SdkCallReader.ResolveHostPath(scene.DeclaredPath, program.BaseDirectory),
             plans.Setup, operations, Capabilities, kept.HudTop)).ToArray();
         // Sprites are planned first. Include the font in that pass when its cells survive a scene change.
+        // The same contacts must guide the choice of distinct tones for resident art in every plan.
+        var contacts = rooms.SelectMany(scene => scene.Contacts).Distinct().ToArray();
         var palette = Plan(room);
         PalettePlan Plan(MegaDriveRoom? scene)
         {
             var result = PalettePlan.Create(PalettePlanProfile.From(Capabilities.Color),
-                [.. sets, .. scene?.Sets ?? []], contacts: scene?.Contacts);
+                [.. sets, .. scene?.Sets ?? []], contacts: contacts);
             Validate(result, scene);
             return result;
         }

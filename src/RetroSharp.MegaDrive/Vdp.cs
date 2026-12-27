@@ -127,18 +127,23 @@ public sealed partial class Vdp
             rom.Instruction(0x11FC, i + 1 == entries ? 0 : i + 1);
             rom.Word(Shadow + i * 8 + 3);
         }
+        ResetWrites("$colors");
+        extension?.Initialize();
+        if (!HoldDisplay) Register(0x8144);
+    }
+
+    public void ResetWrites(string colorsLabel)
+    {
         if (cells != 0) rom.Instruction(0x4278, cells);
         if (palette != 0)
         {
-            rom.Reference(0x45F9, "$colors");
+            rom.Reference(0x45F9, colorsLabel);
             rom.Instruction(0x47F8, palette);
             rom.Instruction(0x303C, colors.Length / 2 - 1);
             var copy = rom.Here();
             rom.Word(0x36DA); // MOVE.W (A2)+,(A3)+
             rom.Dbcc(0x51C8, copy);
         }
-        extension?.Initialize();
-        if (!HoldDisplay) Register(0x8144);
     }
 
     public void Publish()
@@ -281,9 +286,9 @@ public sealed partial class Vdp
         }
     }
 
-    public void ClearSprites()
+    public void ClearSprites(bool all = false)
     {
-        for (int i = 0; i < TransientSprites; i++) rom.Instruction(0x4278, Shadow + 8 * i);
+        for (int i = 0; i < (all ? entries : TransientSprites); i++) rom.Instruction(0x4278, Shadow + 8 * i);
     }
 
     private void Data()
