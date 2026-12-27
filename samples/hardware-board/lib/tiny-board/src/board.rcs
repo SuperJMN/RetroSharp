@@ -17,16 +17,19 @@ extern void Color(u8 entry, u8 color);
 [target("nes")] u8 Left() { return 0; }
 [target("sms")] u8 Left() { return 0; }
 [target("gg")] u8 Left() { return 48; }
+[target("md")] u8 Left() { return 0; }
 
 [target("gb")] u8 Top() { return 16; }
 [target("nes")] u8 Top() { return 255; }
 [target("sms")] u8 Top() { return 255; }
 [target("gg")] u8 Top() { return 23; }
+[target("md")] u8 Top() { return 0; }
 
 [target("gb")] void Paint() { Color(0, 216); }
 [target("nes")] void Paint() { Color(1, 33); }
 [target("sms")] void Paint() { Color(1, 12); }
 [target("gg")] void Paint() { Color(2, 240); }
+[target("md")] void Paint() { Color(3, 224); }
 
 class Board
 {

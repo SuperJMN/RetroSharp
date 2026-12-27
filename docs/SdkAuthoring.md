@@ -16,7 +16,7 @@ developer's machine. See the [standalone CLI quickstart](StandaloneCli.md).
 disabled.
 
 ```sh
-for target in gb nes sms gg
+for target in gb nes sms gg md
 do
     retrosharp --target "$target" --no-default-libraries samples/hardware-board/board.retrosharp.json
 done

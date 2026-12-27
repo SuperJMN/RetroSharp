@@ -121,12 +121,12 @@ public static partial class Portable2DPlugin
     public const string WorldRepeatHorizontallyResourceId = "world_repeat_x";
     public const string WorldStripResourceId = "world_strip";
 
-    /// <summary>The targets that lower every Portable2D operation, each through the operation's one hook.</summary>
-    internal static readonly IReadOnlyList<string> AllTargets = ["gb", "nes", "sms", "gg", "md"];
-
-    // Each operation declares its lowering hook once; every target receives the same hook, in operation order.
-    private static SdkPluginTargetLoweringDescriptor[] OnAllTargets(params Func<string, SdkPluginTargetLoweringDescriptor>[] hooks) =>
-        hooks.SelectMany(hook => AllTargets.Select(hook)).ToArray();
+    private static SdkPluginTargetLoweringDescriptor[] Lowerings(params Func<string, SdkPluginTargetLoweringDescriptor>[] hooks) =>
+        [.. hooks.SelectMany(hook => new[] { "gb", "nes", "sms", "gg", "md" }.Select(hook))
+            .Where(hook => hook.TargetId != "md" || hook.OperationId is
+                CameraInitOperationId or CameraSetPositionOperationId or CameraApplyOperationId or
+                SpriteDrawOperationId or SpriteDrawTransformedOperationId or SpriteWidthOperationId or
+                AnimationFrameOperationId or AnimationAdvanceOperationId)];
 
     public static SdkPluginDescriptor Create() => new(
         Id: PluginId,
@@ -616,7 +616,7 @@ public static partial class Portable2DPlugin
             new(SpriteEffectBaseEntryOperationId, ValidateNoOperands),
             new(SpriteEffectEntriesOperationId, ValidateNoOperands),
         ],
-        TargetLoweringHooks: OnAllTargets(
+        TargetLoweringHooks: Lowerings(
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, SfxPlayOperationId, [SfxPlayCapabilityId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, MusicPlayOperationId, [MusicPlayCapabilityId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, SfxStopOperationId, [AudioStopCapabilityId]),

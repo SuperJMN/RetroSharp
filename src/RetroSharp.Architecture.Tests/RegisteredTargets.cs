@@ -15,6 +15,9 @@ internal static class RegisteredTargets
     /// <summary>Every target id, as theory data.</summary>
     public static TheoryData<string> Ids => new(SupportedTargets.Ids);
 
+    public static IReadOnlyList<string> FullPortable2D { get; } = SortedIds.Where(id => id != "md").ToArray();
+    public static TheoryData<string> AudioTargets => new(FullPortable2D);
+
     /// <summary>Asserts that <paramref name="targetIds"/> names every supported target exactly once.</summary>
     public static void AssertEveryTargetHas(IEnumerable<string> targetIds, string what)
     {

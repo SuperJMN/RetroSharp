@@ -151,12 +151,12 @@ projects.
 | No hardware in the language | no register, port or memory access in the grammar or the language model | review; roadmap #3341 changes no grammar | all |
 | Portable2D's ids | the targets and the storage report read no `Portable2DIds`; only the code that collects Portable2D's operations does | `Portable2DIdsArchitectureTests` (#3344) | all |
 | The SDK host decides by data | no decision by a library's package name or a name coined from it | `SdkHostVocabularyTests` | all |
-| The target's hardware work | named as hardware, offered to a library's source | `LayerRatchetTests` | GB, NES, SMS, GG |
+| The target's hardware work | named as hardware, offered to a library's source | `LayerRatchetTests` | all |
 | The proof and the gate | one family in source, measured against its emitter; where each family goes; a ratchet | `LayerRatchetTests` and #3347 | GB, NES, SMS, GG |
 | Language, machines and SDK host | No Portable2D project or binary references, ids, calls or package names. No library concepts in types, members, parameters, labels or diagnostics. | `CompilerModelArchitectureTests`, `SdkHostVocabularyTests` | all |
 | Catalog and result port | All built-ins name hardware. The plugin contract retains only the integer result port. | `LayerRatchetTests` | all |
 | Library RAM block reservation | a library reserves named RAM blocks with size, alignment, memory class, and optional debugger symbols from the target's RAM pool on demand; unused families take zero bytes, reserved blocks are zeroed at boot and reported under the reserving library in build/capacity reports, `.sym`, and `.runtime-abi.json` | `Z80FamilyMachineLoweringTests`, `GameBoyRuntimeMemoryLayoutTests`, `GameBoyCapacityReportTests`, `GameBoySymbolFileProjectionTests`, `MasterSystemCapacityReportTests`, `NesLibraryRamTests` | GB, NES, SMS, GG |
-| Independent source library | The board displays a checkerboard and sprite and responds to Right with no default SDK. | `SpriteTableTests.Hardware_board_library_shows_its_tiles_and_moves_the_sprite_with_the_pad_without_plugins` | GB, NES, SMS, GG |
+| Independent source library | The board displays a checkerboard and sprite and responds to Right with no default SDK. | `SpriteTableTests.Hardware_board_library_shows_its_tiles_and_moves_the_sprite_with_the_pad_without_plugins`, `SpriteTests.The_board_without_plugins_shows_four_cells_and_moves_its_sprite_with_the_pad` | all |
 
 ## Consequences
 

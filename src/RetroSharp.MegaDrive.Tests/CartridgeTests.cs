@@ -14,14 +14,14 @@ using Zafiro.MegaDrive.Debug.Emulator;
 
 public sealed class CartridgeTests
 {
-    private static IFrontendProgram Prepare(string source, SdkPluginRegistry? plugins = null) => Portable2DFrontend.Instance.Prepare(
-        new(source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
+    private static IFrontendProgram Prepare(string source, SdkPluginRegistry? plugins = null, TargetIntrinsicCatalog? catalog = null) => Portable2DFrontend.Instance.Prepare(
+        new(source, catalog ?? MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
         {
             BaseLibraryRegistry = Portable2DTestLibrary.Registry,
             PluginRegistry = Portable2DTestLibrary.WithPortable2D(plugins),
         });
 
-    private static MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new MegaDriveSprites());
+    private static MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
 
     [Theory]
     [InlineData(0)]
@@ -76,7 +76,7 @@ public sealed class CartridgeTests
 
     public static TheoryData<string> Cases => CodegenResultCases.Names;
 
-    private sealed class Capture : MachineCallLoweringExtension<M68kOperands>
+    private sealed class Capture : MegaDriveMachineExtension
     {
         public override string Id => "Tests.Capture";
 
@@ -98,7 +98,7 @@ public sealed class CartridgeTests
     public void A_primitive_receives_two_words_and_a_byte_widened_in_D1(string type, int value, int expected)
     {
         var program = Prepare($$"""
-            [intrinsic("vblank_cell_write")]
+            [intrinsic("capture")]
             extern void Capture(u16 a, u16 b, i16 c);
             void Main()
             {
@@ -106,7 +106,8 @@ public sealed class CartridgeTests
                 {{type}} small = {{value}};
                 Capture(x + 52, 22136, small);
             }
-            """);
+            """, catalog: new("md", "Mega Drive", [new TargetIntrinsicDescriptor("capture",
+                TargetIntrinsicOperation.SetScroll, TargetIntrinsicReturnKind.Void, runtimeArity: 3)]));
         var session = new MegaDriveDebugSession();
         session.LoadRomBytes(MegaDriveRomCompiler.Compile(program, new Capture()).Rom, standard: "ntsc");
         session.RunFrame(3);

@@ -12,7 +12,7 @@ using Xunit;
 public sealed class Portable2DMusicAssetPluginArchitectureTests
 {
     [Theory]
-    [MemberData(nameof(RegisteredTargets.Ids), MemberType = typeof(RegisteredTargets))]
+    [MemberData(nameof(RegisteredTargets.AudioTargets), MemberType = typeof(RegisteredTargets))]
     public void Music_play_is_a_product_descriptor_with_one_canonical_asset(string targetId)
     {
         var plugin = Portable2DPlugin.Create();

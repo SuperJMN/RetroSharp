@@ -257,10 +257,5 @@ public sealed class Portable2DResidualCouplingArchitectureTests
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.CameraApplyOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.CameraXOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.CameraYOperationId);
-
-        // 7. Every operation lowers on every supported target
-        Assert.All(plugin.Operations, operation => RegisteredTargets.AssertEveryTargetHas(
-            plugin.TargetLoweringHooks.Where(hook => hook.OperationId == operation.OperationId).Select(hook => hook.TargetId),
-            $"The {operation.OperationId} target lowering hook"));
     }
 }

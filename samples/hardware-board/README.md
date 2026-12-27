@@ -8,7 +8,7 @@ Build the project from the repository root with no bundled libraries.
 retrosharp --target gb --no-default-libraries samples/hardware-board/board.retrosharp.json
 ```
 
-Choose `gb`, `nes`, `sms` or `gg`. The screen shows a four-cell checkerboard
+Choose `gb`, `nes`, `sms`, `gg` or `md`. The screen shows a four-cell checkerboard
 and a sprite. Hold Right to move the sprite to the right and release it to return.
 
 The project imports `Tiny.Board` from `lib`. Its source chooses palette bytes

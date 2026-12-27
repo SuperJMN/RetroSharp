@@ -29,7 +29,7 @@ public sealed class Portable2DCameraVerticalScrollMaxPluginArchitectureTests
             .Where(hook => hook.OperationId == Portable2DPlugin.CameraVerticalScrollMaxOperationId)
             .OrderBy(hook => hook.TargetId, StringComparer.Ordinal)
             .ToArray();
-        RegisteredTargets.AssertEveryTargetHas(limitHooks.Select(hook => hook.TargetId), "The camera vertical scroll max hook");
+        Assert.Equal(RegisteredTargets.FullPortable2D, limitHooks.Select(hook => hook.TargetId));
         Assert.All(limitHooks, hook => Assert.Equal([Portable2DPlugin.CameraVerticalScrollMaxCapabilityId], hook.ProvidedCapabilities));
         Assert.All(plugin.Operations.Where(candidate => candidate != operation), candidate =>
             Assert.DoesNotContain(Portable2DPlugin.CameraVerticalScrollMaxCapabilityId, candidate.RequiredCapabilities));

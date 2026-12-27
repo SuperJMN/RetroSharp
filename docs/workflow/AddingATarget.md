@@ -14,8 +14,8 @@ own. What they cannot derive, they ask for by name when they fail.
 2. Update the explicit contract
    `TargetBuildExecutorTests.The_supported_target_list_is_an_explicit_contract`
    (the target list, the sidecar targets and the messages that list them).
-3. Give every Portable2D operation a lowering hook for it: the architecture
-   tests require one per supported target. SDK semantics stay out of the
+3. Give each Portable2D operation it implements one lowering hook and
+   record partial support in the architecture tests. SDK semantics stay out of the
    target (ADR 0016): `SdkSemanticsBrakeArchitectureTests` reads every
    target's assembly, so add the new one to its `Targets`. Each family of
    `SdkOperationFamilyLedger` is per machine or migrated. A per-machine

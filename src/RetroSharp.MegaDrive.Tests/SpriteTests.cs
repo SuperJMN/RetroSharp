@@ -1,6 +1,7 @@
 namespace RetroSharp.MegaDrive.Tests;
 
 using RetroSharp.Core;
+using RetroSharp.Sdk;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.MegaDrive;
 using RetroSharp.TestSupport;
@@ -19,10 +20,129 @@ public sealed class SpriteTests : IDisposable
             BaseDirectory = folder.FullName,
             BaseLibraryRegistry = Portable2DTestLibrary.Registry,
             PluginRegistry = Portable2DTestLibrary.WithPortable2D(null),
-        }), new MegaDriveSprites());
+        }), new Portable2DMegaDriveLowering());
 
     private static (byte R, byte G, byte B)? Ink(int x, int y) =>
         (x + 3 * y) % 7 == 0 ? null : x < y ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)255, (byte)0);
+
+    [Fact]
+    public void The_board_without_plugins_shows_four_cells_and_moves_its_sprite_with_the_pad()
+    {
+        var source = File.ReadAllText(TestRepository.File("samples/hardware-board/src/main.rcs"));
+        var program = Portable2DFrontend.Instance.Prepare(new(source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
+        {
+            BaseLibraryRegistry = SdkLibraryRegistry.FromDirectories([TestRepository.Directory("samples/hardware-board/lib")]),
+            LibraryImports = ["Tiny.Board"],
+        });
+        var screen = new Screen(MegaDriveRomCompiler.Compile(program));
+        var first = screen.FirstPicture();
+        Assert.Equal([0, 255, 0], Pixel(first, 80, 80));
+        Assert.Equal([255, 0, 0], Pixel(first, 88, 80));
+        Assert.Equal([255, 0, 0], Pixel(first, 80, 88));
+        Assert.Equal([0, 255, 0], Pixel(first, 88, 88));
+        Assert.Equal([255, 0, 0], Pixel(first, 32, 40));
+        for (int i = 0; i < 5; i++) screen.Frame("right");
+        var moved = screen.Frame("right");
+        Assert.Equal([0, 0, 0], Pixel(moved, 32, 40));
+        Assert.Equal([255, 0, 0], Pixel(moved, 48, 40));
+        for (int i = 0; i < 5; i++) screen.Frame();
+        Assert.Equal(first, screen.Frame());
+    }
+
+    private static byte[] Pixel(byte[] screen, int x, int y) => screen.AsSpan(3 * (256 * y + x), 3).ToArray();
+
+    [Fact]
+    public void Full_cell_batches_and_invalid_indices_preserve_the_sprite_and_palette()
+    {
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
+            [intrinsic("sprite_entry_set")] extern void Entry(u8 slot, u8 x, u8 y, u8 tile, u8 attrs);
+            [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            void Main()
+            {
+                Color(131, 224);
+                Entry(63, 24, 40, 2, 0);
+                Entry(64, 0, 0, 1, 0);
+                for (u8 i in 0..64) { Cell(i, i >> 5, 1); }
+                Cell(32, 2, 2);
+                Cell(0, 32, 2);
+                Video.WaitVBlank();
+                Video.WaitVBlank();
+            }
+            """));
+        for (int i = 0; i < 15; i++) screen.Frame();
+        var picture = screen.Frame();
+        Assert.Equal(65, screen.PlaneWrites);
+        Assert.InRange(screen.PeakPlaneWrites, 1, MegaDriveRomCompiler.Capabilities.TilemapQueueCapacity);
+        Assert.Equal([0, 0, 0], Pixel(picture, 128, 128));
+        Assert.Equal([0, 255, 0], Pixel(picture, 0, 0));
+        Assert.Equal([0, 255, 0], Pixel(picture, 248, 8));
+        Assert.Equal([255, 0, 0], Pixel(picture, 0, 16));
+        Assert.Equal([255, 0, 0], Pixel(picture, 24, 40));
+    }
+
+    [Fact]
+    public void A_cell_without_a_frame_wait_reaches_the_plane_in_blank()
+    {
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
+            void Main() { Cell(0, 0, 2); }
+            """));
+        Assert.Equal([255, 0, 0], Pixel(screen.FirstPicture(), 0, 0));
+    }
+
+    [Fact]
+    public void A_full_cell_queue_leaves_the_pending_sprite_for_the_frame_wait()
+    {
+        TestPng.Write(PathOf("hero.png"), 8, 8, (_, _) => ((byte)255, (byte)0, (byte)0));
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
+            void Main()
+            {
+                Sprite.Draw(Hero, 124, 56, 0);
+                for (u8 i in 0..65) { Cell(i, i >> 5, 1); }
+                Video.WaitVBlank();
+            }
+            """));
+        for (int i = 0; i < 15; i++) screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 124, 56));
+    }
+
+    [Fact]
+    public void An_empty_cell_queue_leaves_the_window_updating_every_frame()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Cell(0, 0, 1);
+                u8 n = 0;
+                while (true)
+                {
+                    Hud.Print(Ui, 1, 0, $"{n}");
+                    Video.WaitVBlank();
+                    n++;
+                }
+            }
+            """));
+        for (int i = 0; i < 15; i++) screen.Frame();
+        int before = screen.WindowWrites;
+        for (int i = 0; i < 6; i++) screen.Frame();
+        Assert.InRange(screen.WindowWrites - before, 6, 7);
+    }
+
+    [Fact]
+    public void A_palette_write_without_a_frame_wait_reaches_the_backdrop_in_blank()
+    {
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            void Main() { Color(1, 224); }
+            """));
+        Assert.Equal([0, 255, 0], Pixel(screen.FirstPicture(), 0, 0));
+    }
 
     private static byte[] Picture(int left, int top, bool horizontal, bool vertical, int width = 24, int height = 24)
     {
@@ -44,6 +164,8 @@ public sealed class SpriteTests : IDisposable
         private readonly HashSet<long> uploadFrames = [];
         private int unsafeWrites;
         private readonly HashSet<uint> cleared = [];
+        public int PeakPlaneWrites { get; private set; }
+        public int PlaneWrites { get; private set; }
         public int WindowWrites { get; private set; }
         public int UploadFrames => uploadFrames.Count;
 
@@ -56,6 +178,7 @@ public sealed class SpriteTests : IDisposable
                 if (space == "vsram" && value == 0 && (vdp.Registers[1] & 64) == 0) cleared.Add(address);
                 if ((vdp.Registers[1] & 64) == 0 || space == "vdp") return;
                 if ((vdp.Status & 8) == 0) unsafeWrites++;
+                if (space == "vram" && address is >= 0xC000 and < 0xD000) PlaneWrites++;
                 if (space == "vram" && address is >= 0xD000 and < 0xD800) WindowWrites++;
                 if (space == "vram" && address is >= 32 and < 0xC000) uploadFrames.Add(machine.Frames);
             };
@@ -64,7 +187,9 @@ public sealed class SpriteTests : IDisposable
         public byte[] Frame(string buttons = "")
         {
             machine.SetController(buttons);
+            int before = PlaneWrites;
             machine.RunWholeFrameFast();
+            PeakPlaneWrites = Math.Max(PeakPlaneWrites, PlaneWrites - before);
             Assert.Equal(0, machine.PeekM68k(0xFF8000));
             Assert.Equal(0, unsafeWrites);
             // The core centers H32 on its 320-wide raster. CaptureScreen crops

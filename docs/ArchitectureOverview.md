@@ -51,7 +51,7 @@ selected by the composition root. The CLI uses `RetroSharp.Sdk.Bundle`.
 identifiers, calls, labels and diagnostics across the language, host and
 machines. The
 [board sample](../samples/hardware-board/README.md) runs its own source
-library on all four profiles with `--no-default-libraries`.
+library on all five profiles with `--no-default-libraries`.
 
 ### Language
 
@@ -195,7 +195,7 @@ A source library can use them without importing Portable2D.
     requiring a battery-backed cartridge.
 - `sprite_entry_set(u8 index, u8 x, u8 y, u8 tile, u8 attrs)`: writes one raw
   hardware entry into the target's RAM shadow sprite table (indices `0..39` on
-  Game Boy; `0..63` on NES, Master System, and Game Gear; out-of-range indices
+  Game Boy; `0..63` on NES, Master System, Game Gear and Mega Drive. Out-of-range indices
   are dropped safely without corrupting adjacent RAM), published to hardware
   OAM/SAT at the next frame boundary inside VBlank (#3346, #4823). Coordinates,
   tile index, and attributes are raw machine bytes: on Game Boy sprites are
@@ -204,7 +204,9 @@ A source library can use them without importing Portable2D.
   on Master System and Game Gear hardware renders at `y + 1` (with Game Gear's
   window offset `(48, 24)`), `y == $D0` terminates the sprite list, `y == $E0`
   hides an individual slot, and `attrs` is evaluated for side effects and
-  ignored. The shadow table is shared with `Sprite.Draw` (logical sprite draws
+  ignored. On Mega Drive, the VDP adds a bias of 128 to both coordinates
+  for 8×8 entries. The attributes byte supplies the high byte of the tile word.
+  The shadow table is shared with `Sprite.Draw` (logical sprite draws
   overwrite and auto-hide entries in their own range, while raw entries outside
   that range persist across frames), and `Scene.Activate` clears all non-HUD
   shadow sprite entries on every target (preserving a Master System / Game Gear
@@ -232,7 +234,8 @@ A source library can use them without importing Portable2D.
   (entry 3 is dropped); on NES the 32 entries at `$3F00` (an entry whose index
   is a multiple of 4 also writes its `$3F10` mirror, as the PPU does); on
   Master System the 32 CRAM entries; on Game Gear the 64 CRAM bytes, two to an
-  entry (`GGGGRRRR`, then `----BBBB`). Each target keeps the palette in a RAM
+  entry (`GGGGRRRR`, then `----BBBB`). On Mega Drive the 128 bytes are in
+  CRAM word order (`----BBB-`, then `GGG-RRR-`). Each target keeps the palette in a RAM
   shadow, which boot and every scene activation load with what the palette
   shows, and uploads the whole shadow in the next vertical blank after a write,
   so a write lasts until a later write or an activation loads that entry. In a
