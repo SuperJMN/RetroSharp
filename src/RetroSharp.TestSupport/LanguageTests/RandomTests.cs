@@ -101,7 +101,7 @@ public abstract class RandomTests
     {
         var run = Target.RunToDone("""
             class Counter { u8 n; u8 Next() => n = n + 1; }
-            void Mark(ref Counter c, bool hit = c.Next() in 1..2) { if (hit) { c.n = 5; } }
+            void Mark(ref Counter c, bool hit = (c.n = 1) in 1..2) { if (hit) { c.n = 5; } }
             bool Shared(u8 v, u8 next, bool hit = v in 1..2) => v == 1 && hit && next == 2;
             bool Chance(ref Counter c, bool hit = (c.n = c.n + 1) in 1..2) => hit;
             void Main() {

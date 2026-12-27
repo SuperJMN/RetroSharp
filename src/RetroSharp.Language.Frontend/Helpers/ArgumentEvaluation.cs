@@ -55,11 +55,9 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
         // A default can mutate another parameter. Give each value in this
         // invocation its own location before substituting names in defaults.
         // The call consumes the final values, including those writes.
-        var mutable = omitted.Any(item =>
-        {
-            var access = Effects.AccessOf(item.Parameter.DefaultValue.Value);
-            return callee.Parameters.Take(item.Slot).Any(p => !p.IsRef && IsScalar(p.Type) && access.MayWrite(p.Name));
-        });
+        var defaults = omitted.Select(item => Effects.AccessOf(item.Parameter.DefaultValue.Value)).ToList();
+        var mutable = omitted.Zip(defaults).Any(pair => callee.Parameters.Take(pair.First.Slot)
+            .Any(p => !p.IsRef && IsScalar(p.Type) && pair.Second.MayWrite(p.Name)));
         if (!mutable && !omitted.Any(item => NeedsEvaluation(item.Parameter.DefaultValue.Value)))
         {
             return;
@@ -68,24 +66,23 @@ internal sealed class ArgumentEvaluation(ProgramSyntax program, NameBinding bind
         // Supply defaults containing a range or a statement-bodied value helper (and any earlier omitted
         // defaults so source-order spilling in Site.Order keeps them before later defaults' effects).
         var current = new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal);
-        var defaults = omitted.Select(item => Effects.AccessOf(item.Parameter.DefaultValue.Value)).ToList();
-        var used = defaults.SelectMany(access => access.Reads).ToHashSet(StringComparer.Ordinal);
+        var used = defaults.SelectMany(access => access.Reads.Concat(access.Writes)).ToHashSet(StringComparer.Ordinal);
         foreach (var (slot, position, _) in BoundArguments(callee, arguments))
         {
-            Bind(callee.Parameters[slot], position);
+            Bind(callee.Parameters[slot], position, defaults);
         }
 
-        var next = arguments.Count;
-        foreach (var (parameter, _) in omitted)
+        for (var index = 0; index < omitted.Count; index++)
         {
+            var parameter = omitted[index].Parameter;
             var value = ParameterSubstitution.Substitute(parameter.DefaultValue.Value, current, origins: null, Names);
             site.Supply(parameter, value);
-            Bind(parameter, next++);
+            Bind(parameter, arguments.Count + index, defaults.Skip(index + 1));
         }
 
-        void Bind(ParameterSyntax parameter, int position) =>
+        void Bind(ParameterSyntax parameter, int position, IEnumerable<Access> later) =>
             current[parameter.Name] = site.DefaultInput(parameter, position, mutable, used.Contains(parameter.Name),
-                defaults.Skip(Math.Max(0, position - arguments.Count + 1)).Any(access => access.WritesAnything));
+                later.Any(access => access.WritesAnything));
     }
 
     private bool NeedsEvaluation(ExpressionSyntax expression)
