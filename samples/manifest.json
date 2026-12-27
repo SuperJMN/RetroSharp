@@ -228,7 +228,7 @@
       "path": "samples/music-switch/music-switch.rcs",
       "readme": "samples/music-switch/README.md",
       "layer": "target-capability-spike",
-      "targets": ["gb", "sms", "gg"]
+      "targets": ["gb", "sms", "gg", "md"]
     },
     {
       "id": "audio-mixed-load",
@@ -242,7 +242,7 @@
       "path": "samples/audio-sfx-priority/audio-sfx-priority.retrosharp.json",
       "readme": "samples/audio-sfx-priority/README.md",
       "layer": "target-acceptance",
-      "targets": ["gb", "nes", "sms"]
+      "targets": ["gb", "nes", "sms", "md"]
     },
     {
       "id": "world-activation",

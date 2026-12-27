@@ -263,7 +263,7 @@ not portable gameplay APIs.
 | Signature | Semantics |
 | --- | --- |
 | `Audio.Init()` | Initialize portable audio state. |
-| `MusicAsset Name = Music.Asset(path)` | Declare compile-time BGM from a VGM/VGZ log, or from a music envelope. A target plays its own chip's variant of the log (`.gb.vgz`, `.nes.vgz`, `.sms.vgz`) or an unsuffixed log of its own chip natively; otherwise `SoulConverter` converts another supported variant on the fly (`gb` tries `.gb`, unsuffixed, `.nes`, `.sms`; `nes` tries `.nes`, unsuffixed, `.gb`, `.sms`; `sms`/`gg` try `.sms`, unsuffixed, `.nes`, `.gb`) and surfaces conversion losses and skipped silent logs as `RS2007` warnings. A build fails at the declaration only when none of those logs exists, naming the accepted files and any unplayed variants found. The envelope is a JSON file `{ "format": "retrosharp.music.v1", "platforms": { "gb": { "format": "vgm", "path": "theme.gb.vgz" }, ... } }` whose `gb`, `nes`, and `sms` entries are tried in the same per-target order. Every variant is checked on every target, and an error lies in the envelope's file. |
+| `MusicAsset Name = Music.Asset(path)` | Declare compile-time BGM from a VGM/VGZ log, or from a music envelope. A target plays its own chip's variant of the log (`.gb.vgz`, `.nes.vgz`, `.sms.vgz`) or an unsuffixed log of its own chip natively; otherwise `SoulConverter` converts another supported variant on the fly (`gb` tries `.gb`, unsuffixed, `.nes`, `.sms`; `nes` tries `.nes`, unsuffixed, `.gb`, `.sms`; `sms`/`gg`/`md` try `.sms`, unsuffixed, `.nes`, `.gb`) and surfaces conversion losses and skipped silent logs as `RS2007` warnings. A build fails at the declaration only when none of those logs exists, naming the accepted files and any unplayed variants found. The envelope is a JSON file `{ "format": "retrosharp.music.v1", "platforms": { "gb": { "format": "vgm", "path": "theme.gb.vgz" }, ... } }` whose `gb`, `nes`, and `sms` entries are tried in the same per-target order. Every variant is checked on every target, and an error lies in the envelope's file. |
 | `Music.Play(asset)` | Start declared BGM. |
 | `Music.Stop()` | Stop BGM. |
 | `SfxAsset Name = Sfx.Asset(path)` | Declare a top-level compile-time one-shot effect from one non-empty literal path. The handle and path erase before runtime storage; generic resource binding owns identity. Each target selects or converts its log among the `.gb`/`.nes`/`.sms`/unsuffixed VGM/VGZ variants through `SoulConverter` as `Music.Asset` does (keeping only the channels the effect actually sounds on so unaffected BGM channels keep playing) and compiles its physical trace, so this declaration defines no portable audio envelope. |
@@ -276,6 +276,11 @@ play stops the build with a message saying why.
 
 `Sfx.Play` plays one sound effect at a time. A later play replaces the current
 effect; `Sfx.Stop` ends it and never resumes an earlier one.
+
+On Master System, Game Gear and Mega Drive, an effect takes priority on
+the PSG channels it uses. Music continues to advance on all channels.
+When the effect stops, ends or releases a channel to a replacement, any
+channel left free resumes the current music or falls silent if music stopped.
 
 ### Scene data and collision
 

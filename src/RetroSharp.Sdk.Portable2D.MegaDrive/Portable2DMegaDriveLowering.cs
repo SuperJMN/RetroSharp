@@ -60,7 +60,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         }
 
         var operations = Portable2DAnalysis.CollectProgram(index.Main!.Block, index.Functions, Capabilities, bodies, options, plans.Program.FrameRegions);
-        setup = new();
+        setup = new(path => SdkCallReader.ResolveHostPath(path, program.BaseDirectory));
         plans.Setup.ApplyTo(setup);
         var strip = setup.Strip;
         if (strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
@@ -177,7 +177,9 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
 
     public override bool TryEmitCall(FunctionCall call, M68kOperands operands)
     {
-        var descriptor = TargetIntrinsicResolver.Resolve(program.ProgramIndex.Functions[call.Name], program.TargetIntrinsics);
+        var function = program.ProgramIndex.Functions[call.Name];
+        if (SdkAudioPlayer.TryEmit(function, call, program.TargetIntrinsics, program.ResourceDeclarations, audio)) return true;
+        var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
         if (SdkCameraOperations.TryClassify(descriptor, out var kind))
         {
             switch (kind)

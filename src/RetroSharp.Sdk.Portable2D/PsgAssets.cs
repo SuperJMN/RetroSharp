@@ -1,8 +1,7 @@
-namespace RetroSharp.Sdk.Portable2D.MasterSystem;
+namespace RetroSharp.Sdk.Portable2D;
 
 using RetroSharp.Core;
 using RetroSharp.Sdk.CompilerModel;
-using RetroSharp.Sdk.Portable2D;
 
 /// <summary>
 /// A music or sound effect asset compiled for the SN76489 PSG: a stream of events, each the count of
@@ -10,7 +9,7 @@ using RetroSharp.Sdk.Portable2D;
 /// has a bit per channel (0-2 tone, 3 noise) the stream writes; <see cref="LoopEvent"/> is the index
 /// of the event the stream continues at after its end, or null when it stops.
 /// </summary>
-internal sealed record MasterSystemAudioAsset(
+public sealed record PsgAsset(
     string Symbol,
     string Name,
     IReadOnlyList<byte[]> Events,
@@ -19,33 +18,31 @@ internal sealed record MasterSystemAudioAsset(
     VgmFrameStream SourceStream);
 
 /// <summary>The music and sound effect assets a program declares, by handle symbol.</summary>
-internal sealed class MasterSystemAudioAssets
+public sealed class PsgAssets
 {
-    private readonly Dictionary<string, MasterSystemAudioAsset> music = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, MasterSystemAudioAsset> soundEffects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PsgAsset> music = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PsgAsset> soundEffects = new(StringComparer.Ordinal);
 
-    internal IReadOnlyCollection<MasterSystemAudioAsset> Music => music.Values;
+    public IEnumerable<PsgAsset> Streams => music.Values.Concat(soundEffects.Values);
 
-    internal IReadOnlyCollection<MasterSystemAudioAsset> SoundEffects => soundEffects.Values;
-
-    internal MasterSystemAudioAsset MusicAsset(string symbol) =>
+    internal PsgAsset MusicAsset(string symbol) =>
         music.TryGetValue(symbol, out var asset)
             ? asset
-            : throw new InternalCompilerError($"Master System music asset '{symbol}' reached the audio emitter undeclared; the compiler rejects undeclared handles earlier.");
+            : throw new InternalCompilerError($"PSG music asset '{symbol}' reached the audio emitter undeclared; the compiler rejects undeclared handles earlier.");
 
-    internal MasterSystemAudioAsset SoundEffectAsset(string symbol) =>
+    internal PsgAsset SoundEffectAsset(string symbol) =>
         soundEffects.TryGetValue(symbol, out var asset)
             ? asset
-            : throw new InternalCompilerError($"Master System SFX asset '{symbol}' reached the audio emitter undeclared; the compiler rejects undeclared handles earlier.");
+            : throw new InternalCompilerError($"PSG SFX asset '{symbol}' reached the audio emitter undeclared; the compiler rejects undeclared handles earlier.");
 
     private readonly List<Diagnostic> warnings = [];
 
     /// <summary>What audio conversion lost or changed, one line per asset and loss.</summary>
-    internal IReadOnlyList<Diagnostic> Warnings => warnings;
+    public IReadOnlyList<Diagnostic> Warnings => warnings;
 
     private static IReadOnlyList<string> Platforms => PlatformAssetPathResolver.AudioPlatforms("sms");
 
-    internal void AddMusic(SdkPluginMusicAssetResourceDeclaration declaration, string targetName, Func<string, string> pathOf)
+    public void AddMusic(SdkPluginMusicAssetResourceDeclaration declaration, string targetName, Func<string, string> pathOf)
     {
         var interpretation = declaration.Interpretation;
         if (music.ContainsKey(interpretation.HandleSymbol))
@@ -54,7 +51,7 @@ internal sealed class MasterSystemAudioAssets
         }
 
         var declared = pathOf(declaration.ResolvedPath);
-        MasterSystemAudioAsset Load(IReadOnlyList<string> candidates) => LoadAudio(
+        PsgAsset Load(IReadOnlyList<string> candidates) => LoadAudio(
             candidates,
             interpretation.HandleSymbol,
             interpretation.DisplayName,
@@ -62,11 +59,11 @@ internal sealed class MasterSystemAudioAssets
         music.Add(
             interpretation.HandleSymbol,
             interpretation.SourceForm == SdkPluginMusicSourceForm.PortableEnvelope
-                ? MusicEnvelope.Read(declared, Platforms, "Master System", Load)
+                ? MusicEnvelope.Read(declared, Platforms, targetName, Load)
                 : Load(Portable2DAudioLogs.MusicLogs(declaration, declared, targetName, Platforms)));
     }
 
-    internal void AddSoundEffect(SoundEffectAssetDeclaration declaration, string targetName, Func<string, string> pathOf)
+    public void AddSoundEffect(SoundEffectAssetDeclaration declaration, string targetName, Func<string, string> pathOf)
     {
         var (symbol, name) = (declaration.Handle.Symbol, declaration.Handle.Name);
         if (soundEffects.ContainsKey(symbol))
@@ -77,7 +74,7 @@ internal sealed class MasterSystemAudioAssets
         var declared = pathOf(declaration.DeclaredPath);
         if (!VgmImporter.IsVgm(declared))
         {
-            throw ResourceFiles.Error(declared, DiagnosticCodes.ResourceFileInvalid, $"Master System SFX asset '{name}' must use VGM/VGZ input.");
+            throw ResourceFiles.Error(declared, DiagnosticCodes.ResourceFileInvalid, $"{targetName} SFX asset '{name}' must use VGM/VGZ input.");
         }
 
         soundEffects.Add(
@@ -89,14 +86,14 @@ internal sealed class MasterSystemAudioAssets
                 loops: false));
     }
 
-    private MasterSystemAudioAsset LoadAudio(IReadOnlyList<string> candidates, string symbol, string name, bool loops) =>
+    private PsgAsset LoadAudio(IReadOnlyList<string> candidates, string symbol, string name, bool loops) =>
         VgmImporter.Load(
             candidates,
             VgmChip.Sn76489,
             name,
             warnings,
-            (path, stream) => MasterSystemPsgTraceCompiler.CompileAudible(symbol, name, path, stream, loops),
-            (path, stream) => MasterSystemPsgTraceCompiler.TryCompileAudible(symbol, name, path, stream, loops));
+            (path, stream) => PsgTraceCompiler.CompileAudible(symbol, name, path, stream, loops),
+            (path, stream) => PsgTraceCompiler.TryCompileAudible(symbol, name, path, stream, loops));
 }
 
 /// <summary>
@@ -106,22 +103,22 @@ internal sealed class MasterSystemAudioAssets
 /// changed, written in canonical form: a tone as latch and data, a volume or the noise control as a
 /// latch alone. A noise control write restarts the noise generator, so every one is kept.
 /// </summary>
-internal static class MasterSystemPsgTraceCompiler
+internal static class PsgTraceCompiler
 {
-    internal const int Registers = 8;
-    internal const int NoiseControlRegister = 6;
+    public const int Registers = 8;
+    public const int NoiseControlRegister = 6;
 
     private const int MaxWait = byte.MaxValue;
 
-    internal static MasterSystemAudioAsset CompileAudible(string symbol, string name, string path, VgmFrameStream stream, bool loops)
+    internal static PsgAsset CompileAudible(string symbol, string name, string path, VgmFrameStream stream, bool loops)
     {
         var asset = Compile(symbol, name, path, stream, loops);
         return asset.ChannelMask != 0
             ? asset
-            : throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"Master System audio asset '{name}' writes no PSG channel.");
+            : throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"PSG audio asset '{name}' writes no PSG channel.");
     }
 
-    internal static MasterSystemAudioAsset? TryCompileAudible(string symbol, string name, string path, VgmFrameStream stream, bool loops)
+    internal static PsgAsset? TryCompileAudible(string symbol, string name, string path, VgmFrameStream stream, bool loops)
     {
         if (stream.Frames.Count == 0)
         {
@@ -139,15 +136,14 @@ internal static class MasterSystemPsgTraceCompiler
     /// owns (a volume-only effect thus starts its tone at 0); it starts at its first write, since
     /// silence before it would only hold the channels muted.
     /// </summary>
-    internal static MasterSystemAudioAsset Compile(string symbol, string name, string path, VgmFrameStream stream, bool loops)
+    internal static PsgAsset Compile(string symbol, string name, string path, VgmFrameStream stream, bool loops)
     {
         // Music always loops, from the VGM loop point or else from its start, as on Game Boy and NES.
         var loopFrame = loops ? Math.Min(stream.LoopFrame, stream.DurationFrames - 1) : (int?)null;
-        var mask = ChannelMask(stream);
-        var frames = CanonicalFrames(stream, loopFrame, loops ? (byte)0 : mask);
+        var frames = CanonicalFrames(stream, loopFrame, out byte mask);
         if (frames.Count == 0)
         {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"Master System audio asset '{name}' contains no SN76489 write.");
+            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"PSG audio asset '{name}' contains no SN76489 write.");
         }
 
         // Playback reads the first event on its first update. An effect starts at its first write;
@@ -171,25 +167,7 @@ internal static class MasterSystemPsgTraceCompiler
             AddEvent(events, bytes, next - frame);
         }
 
-        return new MasterSystemAudioAsset(symbol, name, events, loopEvent, mask, stream);
-    }
-
-    // A bit per channel some latch byte of the stream names. Noise clocked by tone 2 (noise control
-    // rate 3) also needs channel 2, so an effect with that noise owns both.
-    private static byte ChannelMask(VgmFrameStream stream)
-    {
-        var latches = stream.Frames
-            .SelectMany(frame => frame.Writes)
-            .Where(write => (write.Value & 0x80) != 0)
-            .Select(write => write.Value)
-            .ToArray();
-        var mask = latches.Aggregate(0, (channels, latch) => channels | (1 << ((latch >> 5) & 3)));
-        if (latches.Any(latch => ((latch >> 4) & 7) == NoiseControlRegister && (latch & 3) == 3))
-        {
-            mask |= 1 << 2;
-        }
-
-        return (byte)mask;
+        return new PsgAsset(symbol, name, events, loopEvent, mask, stream);
     }
 
     // An event: its PSG bytes and the frames until the next. A wait longer than 255 frames continues
@@ -206,50 +184,60 @@ internal static class MasterSystemPsgTraceCompiler
         events.Add([(byte)bytes.Length, .. bytes, (byte)frames]);
     }
 
-    // The PSG bytes of every frame that changes a register, in frame order. The loop frame writes
-    // every register, and the first frame that writes anything also writes every register of the
-    // channels in claimedChannels.
-    private static List<(int Index, byte[] Bytes)> CanonicalFrames(VgmFrameStream stream, int? loopFrame, byte claimedChannels)
+    // Decide channel ownership from the registers that actually play. A data byte
+    // can change the noise clock after the latch, even in the same frame.
+    private static List<(int Index, byte[] Bytes)> CanonicalFrames(VgmFrameStream stream, int? loopFrame, out byte mask)
     {
-        var chip = new int[Registers];
+        mask = 0;
+        var chip = SilentRegisters();
         var written = SilentRegisters();
         var latched = 0;
         var result = new List<(int, byte[])>();
+        (int Index, int[] Values)? firstEffect = null;
         var frames = stream.Frames.ToDictionary(frame => frame.Index);
         var lastFrame = stream.Frames.Count == 0 ? -1 : stream.Frames[^1].Index;
-        Array.Copy(written, chip, Registers);
         for (var index = 0; index <= Math.Max(lastFrame, loopFrame ?? -1); index++)
         {
             var noiseWritten = false;
-            VgmFrame? frame = null;
-            if (frames.TryGetValue(index, out frame))
+            if (frames.TryGetValue(index, out var frame))
             {
                 foreach (var write in frame.Writes)
                 {
                     latched = Apply(chip, latched, write.Value, ref noiseWritten);
+                    mask |= (byte)(1 << (latched >> 1));
+                }
+
+                if (noiseWritten && (chip[NoiseControlRegister] & 3) == 3) mask |= 1 << 2;
+                if (loopFrame == null && firstEffect == null && frame.Writes.Count != 0)
+                {
+                    // The initial event sets every channel the effect will use, even
+                    // one first touched later. Finish it once the mask is complete.
+                    firstEffect = (index, [.. chip]);
+                    chip.CopyTo(written, 0);
+                    continue;
                 }
             }
 
-            var fullState = index == loopFrame;
-            var claims = result.Count == 0 && frame is not null ? claimedChannels : 0;
             var bytes = new List<byte>();
             for (var register = 0; register < Registers; register++)
             {
-                var changed = chip[register] != written[register]
-                    || (register == NoiseControlRegister && noiseWritten);
-                if (changed || fullState || (claims & (1 << (register >> 1))) != 0)
+                if (index == loopFrame || chip[register] != written[register] || (register == NoiseControlRegister && noiseWritten))
                 {
                     bytes.AddRange(Encode(register, chip[register]));
                     written[register] = chip[register];
                 }
             }
 
-            if (bytes.Count != 0)
-            {
-                result.Add((index, bytes.ToArray()));
-            }
+            if (bytes.Count != 0) result.Add((index, bytes.ToArray()));
         }
 
+        if (firstEffect is { } first)
+        {
+            var bytes = new List<byte>();
+            for (int register = 0; register < Registers; register++)
+                if ((mask & (1 << (register >> 1))) != 0) bytes.AddRange(Encode(register, first.Values[register]));
+            result.Insert(0, (first.Index, bytes.ToArray()));
+        }
         return result;
     }
 
@@ -275,14 +263,14 @@ internal static class MasterSystemPsgTraceCompiler
         return latched;
     }
 
-    internal static bool IsTone(int register) => register is 0 or 2 or 4;
+    public static bool IsTone(int register) => register is 0 or 2 or 4;
 
     // A tone as latch and data byte; a volume or the noise control as one latch byte.
-    internal static byte[] Encode(int register, int value) =>
+    public static byte[] Encode(int register, int value) =>
         IsTone(register)
             ? [(byte)(0x80 | (register << 4) | (value & 0x0F)), (byte)((value >> 4) & 0x3F)]
             : [(byte)(0x80 | (register << 4) | (value & 0x0F))];
 
     /// <summary>Every tone at 0, every volume at 15 (off), and noise control 0 (periodic noise).</summary>
-    internal static int[] SilentRegisters() => [0, 0x0F, 0, 0x0F, 0, 0x0F, 0, 0x0F];
+    public static int[] SilentRegisters() => [0, 0x0F, 0, 0x0F, 0, 0x0F, 0, 0x0F];
 }

@@ -4,8 +4,8 @@ using RetroSharp.Core;
 using RetroSharp.MegaDrive;
 using RetroSharp.Sdk.CompilerModel;
 
-/// <summary>The strip and font patterns used by the H32 display.</summary>
-public sealed class MegaDriveStaticSetup : ISdkStaticSetupTarget
+/// <summary>Patterns for the H32 display and streams for the PSG.</summary>
+public sealed class MegaDriveStaticSetup(Func<string, string> pathOf) : ISdkStaticSetupTarget
 {
     public Target2DCapabilities Capabilities => MegaDriveRomCompiler.Capabilities;
     public string TargetName => MegaDriveRomCompiler.Intrinsics.TargetName;
@@ -14,6 +14,8 @@ public sealed class MegaDriveStaticSetup : ISdkStaticSetupTarget
     public SceneTileTable? SetupTiles => null;
     public SdkStaticSetupStep.WorldStrip? Strip { get; private set; }
     public SdkGlyphTiles Glyphs { get; private set; } = SdkGlyphTiles.None;
+
+    internal PsgAssets Audio { get; } = new();
 
     public void LoadWorldStrip(SdkStaticSetupStep.WorldStrip step) => Strip = step;
 
@@ -25,8 +27,8 @@ public sealed class MegaDriveStaticSetup : ISdkStaticSetupTarget
 
     private static Exception Unsupported(string feature) => new InternalCompilerError(
         $"Unsupported {feature} reached Mega Drive static setup after capability checking.");
-    public void ApplyMusicAsset(SdkPluginMusicAssetResourceDeclaration music) => throw Unsupported("music");
-    public void ApplySoundEffectAsset(SoundEffectAssetDeclaration soundEffect) => throw Unsupported("sound effect");
+    public void ApplyMusicAsset(SdkPluginMusicAssetResourceDeclaration music) => Audio.AddMusic(music, TargetName, pathOf);
+    public void ApplySoundEffectAsset(SoundEffectAssetDeclaration soundEffect) => Audio.AddSoundEffect(soundEffect, TargetName, pathOf);
     public void ApplyWorldAsset(WorldAssetDeclaration world) => throw Unsupported("scene");
     public void ApplyLogicalPalette(int slot, IReadOnlyList<int> tones, PaletteKind kind) => throw Unsupported("palette");
     public void SetRawPaletteColor(SdkStaticSetupStep.PluginRawPalette step) => throw Unsupported("palette");

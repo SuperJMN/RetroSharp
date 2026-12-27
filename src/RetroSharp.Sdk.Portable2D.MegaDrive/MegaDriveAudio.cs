@@ -1,0 +1,186 @@
+namespace RetroSharp.Sdk.Portable2D.MegaDrive;
+
+using RetroSharp.MegaDrive;
+using RetroSharp.Sdk.CompilerModel;
+
+internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFields storage) : PsgPlayer(assets)
+{
+    internal MegaDriveAudio(Cartridge rom, PsgAssets assets) : this(rom, assets, new("audio")) { }
+
+    internal MegaDriveRuntime Runtime => new("audio", storage, EmitInit, EmitRoutinesAndData);
+    private readonly RamField music = storage.Field(4);
+    private readonly RamField loop = storage.Field(4);
+    private readonly RamField effect = storage.Field(4);
+    private readonly RamField musicWait = storage.Field(1);
+    private readonly RamField effectWait = storage.Field(1);
+    private readonly RamField active = storage.Field(1);
+    private readonly RamField mask = storage.Field(1);
+    private readonly RamField shadow = storage.Field(ShadowLength);
+
+    private void EmitRoutinesAndData()
+    {
+        EmitPlayer();
+        Label(SilenceTableLabel);
+        rom.Data(SilentShadow());
+        foreach (var asset in Streams)
+        {
+            Label(EventsLabel(asset));
+            for (int i = 0; i < asset.Events.Count; i++)
+            {
+                if (i == asset.LoopEvent) Label(LoopLabel(asset));
+                rom.Data(asset.Events[i]);
+            }
+            rom.Data([EndOfStream]);
+        }
+        rom.AlignWord();
+    }
+
+    protected override void Label(string name) => rom.Label(name);
+    protected override void Call(string routine) => rom.Reference(0x4EB9, routine);
+
+    protected override void LoadMusic(PsgAsset asset)
+    {
+        rom.Reference(0x41F9, EventsLabel(asset)); // LEA stream,A0
+        rom.Reference(0x43F9, LoopLabel(asset));
+    }
+
+    protected override void LoadEffect(PsgAsset asset)
+    {
+        rom.Reference(0x41F9, EventsLabel(asset));
+        rom.Word(0x7000 | asset.ChannelMask);
+    }
+
+    protected override void EmitMusicControl()
+    {
+        Label(InitLabel);
+        rom.Instruction(0x4238, mask);
+        rom.Branch(0x6000, MusicStopLabel);
+        Label(MusicPlayLabel);
+        rom.Instruction(0x21C8, music); // MOVE.L A0,music
+        rom.Instruction(0x21C9, loop);
+        rom.Instruction(0x11FC, 1); rom.Word(musicWait);
+        rom.Instruction(0x11FC, 1); rom.Word(active);
+        rom.Branch(0x6000, MusicSilenceLabel);
+        Label(MusicStopLabel);
+        rom.Instruction(0x4238, active);
+        Label(MusicSilenceLabel);
+        rom.Reference(0x41F9, SilenceTableLabel);
+        rom.Instruction(0x43F8, shadow);
+        rom.Word(0x7000 | (ShadowLength - 1));
+        var copy = rom.Here();
+        rom.Word(0x12D8); // MOVE.B (A0)+,(A1)+
+        rom.Dbcc(0x51C8, copy);
+        SilenceMusic();
+    }
+
+    protected override void MusicEvent(Action emitByte) => Event(active, musicWait, music, null, emitByte);
+
+    protected override void EffectEvent(string release)
+    {
+        Event(mask, effectWait, effect, release, () => ToPort(0x13D8)); // MOVE.B (A0)+,PSG
+        rom.Word(0x4E75);
+    }
+
+    private void Event(int playing, int wait, int pointer, string? release, Action emitByte)
+    {
+        rom.Instruction(0x4A38, playing);
+        var done = rom.Branch(0x6700);
+        rom.Instruction(0x5338, wait); // SUBQ.B #1,wait
+        rom.Branch(0x6600, done);
+        rom.Instruction(0x2078, pointer); // MOVEA.L pointer,A0
+        var read = rom.Here();
+        rom.Word(0x7000);
+        rom.Word(0x1018);
+        rom.Instruction(0x0C00, EndOfStream);
+        var body = rom.Branch(0x6600);
+        if (release == null)
+        {
+            rom.Instruction(0x2078, loop);
+            rom.Branch(0x6000, read);
+        }
+        else
+        {
+            LoadEffectMask();
+            rom.Branch(0x6000, release);
+        }
+        Label(body);
+        rom.Word(0x5340); // SUBQ.W #1,D0
+        var empty = rom.Branch(0x6B00);
+        rom.Word(0x3F02); // keep D2 across the byte loop
+        rom.Word(0x3400);
+        var next = rom.Here();
+        emitByte();
+        rom.Dbcc(0x51CA, next);
+        rom.Word(0x341F);
+        Label(empty);
+        rom.Instruction(0x11D8, wait);
+        rom.Instruction(0x21C8, pointer);
+        Label(done);
+    }
+
+    // D0 holds the byte. A latch selects the register and leaves its channel in D1
+    // for the tone data byte that follows it.
+    protected override void ShadowByte()
+    {
+        rom.Instruction(0x43F8, shadow);
+        rom.Word(0x1018); // MOVE.B (A0)+,D0
+        var data = rom.Branch(0x6A00);
+        rom.Word(0x3200);
+        rom.Word(0xE809); // LSR.B #4,D1
+        rom.Instruction(0x0241, Registers - 1);
+        rom.Instruction(0x1380, 0x1000); // MOVE.B D0,(A1,D1.W)
+        rom.Word(0xE249); // LSR.W #1,D1
+        var ready = rom.Branch(0x6000);
+        Label(data);
+        rom.Instruction(0x1380, 0x1000 | Registers);
+        Label(ready);
+    }
+
+    protected override void SkipIfOwned(string next)
+    {
+        rom.Instruction(0x0338, mask); // BTST D1,mask
+        rom.Branch(0x6600, next);
+    }
+
+    private void ToPort(int opcode)
+    {
+        rom.Instruction(opcode, Cartridge.PsgPort >> 16);
+        rom.Word(Cartridge.PsgPort);
+    }
+
+    protected override void WriteByte() => ToPort(0x13C0);
+    protected override void LoadPreviousAndNewMasks() => rom.Word(0x1200); // save new mask in D1
+    protected override void Complement() => rom.Word(0x4600);
+    protected override void IntersectPrevious() => rom.Instruction(0xC038, mask);
+    protected override void KeepChannels() => rom.Instruction(0x0200, (1 << Channels) - 1);
+    protected override void LoadEffectMask() => rom.Instruction(0x1038, mask);
+    protected override void ClearEffectKeepingMask() => rom.Instruction(0x4238, mask);
+    protected override void JumpToRestore() => rom.Reference(0x4EF9, RestoreLabel);
+
+    protected override void RestoreAndStartEffect()
+    {
+        Call(RestoreLabel);
+        rom.Instruction(0x11C1, mask);
+        rom.Instruction(0x21C8, effect);
+        rom.Instruction(0x11FC, 1); rom.Word(effectWait);
+        rom.Word(0x4E75);
+    }
+
+    protected override void RestoreChannels(Action emit)
+    {
+        emit();
+        rom.Word(0x4E75);
+    }
+
+    protected override void SkipUnlessSelected(int channel, string next)
+    {
+        rom.Instruction(0x0800, channel);
+        rom.Branch(0x6700, next);
+    }
+
+    protected override void WriteShadow(int offset)
+    {
+        rom.Instruction(0x13F8, shadow + offset);
+        rom.Instruction(Cartridge.PsgPort >> 16, Cartridge.PsgPort);
+    }
+}

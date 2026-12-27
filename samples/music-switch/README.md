@@ -2,13 +2,13 @@
 
 Sample Layer: `target-capability-spike`
 
-Build a Game Boy or Master System ROM that carries two BGM themes and switches between them at
-runtime:
+Build a ROM with two themes and switch between them at runtime. Run one of these commands from this directory.
 
 ```bash
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gb --out music-switch.gb music-switch.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out music-switch.sms music-switch.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gg --out music-switch.gg music-switch.rcs
+dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target md --out music-switch.gen music-switch.rcs
 ```
 
 ## What it shows
@@ -24,9 +24,9 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
   larger themes flips it to a banked ROM with the exact same source code. The banked multi-theme
   path is covered by `RetroSharp.GameBoy.Tests`.
 
-## Master System variants
+## Sega variants
 
-The Master System build transcodes both Game Boy DMG logs to its PSG without any change to the
+The Master System, Game Gear and Mega Drive builds convert both Game Boy DMG logs for the PSG without any change to the
 source (`docs/adr/0006-master-system-audio-transcoding.md`); the CLI prints what the PSG loses.
 An `.sms.vgm` log beside a song would replace the transcoded one.
 

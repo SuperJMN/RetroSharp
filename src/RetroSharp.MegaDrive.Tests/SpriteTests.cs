@@ -92,6 +92,23 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void Starting_the_audio_player_keeps_the_display_working()
+    {
+        TestPng.Write(PathOf("hero.png"), 8, 8, (_, _) => ((byte)255, (byte)0, (byte)0));
+        var screen = new Screen(Build("""
+            SpriteAsset Hero = Sprite.Asset("hero.png");
+            void Main()
+            {
+                Video.Init();
+                Audio.Init();
+                Sprite.Draw(Hero, 124, 56, 0);
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal([255, 0, 0], Pixel(screen.FirstPicture(), 124, 56));
+    }
+
+    [Fact]
     public void A_full_cell_queue_leaves_the_pending_sprite_for_the_frame_wait()
     {
         TestPng.Write(PathOf("hero.png"), 8, 8, (_, _) => ((byte)255, (byte)0, (byte)0));

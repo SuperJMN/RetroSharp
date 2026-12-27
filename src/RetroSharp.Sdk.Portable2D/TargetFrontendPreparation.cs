@@ -318,7 +318,7 @@ internal static class TargetFrontendPreparation
                     "Scene" => call.Function.Name != "Strip",
                     "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetY" or "Apply"),
                     "Tilemap" or "BackgroundAnimation" or "Screen" or "Palette"
-                        or "Icon" or "Text" or "Audio" or "Music" or "Sfx" or "Save" => true,
+                        or "Icon" or "Text" or "Save" => true,
                     "Sprite" => call.Function.Name == "DrawWorld",
                     _ => false,
                 })
