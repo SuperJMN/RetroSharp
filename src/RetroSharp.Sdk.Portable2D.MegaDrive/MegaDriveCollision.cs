@@ -8,8 +8,7 @@ public sealed partial class Portable2DMegaDriveLowering
 {
     private bool readsFlags;
 
-    // The resident plane has a fixed left edge. Camera boxes differ from world boxes
-    // only by that offset. Both read the same row-major flag bytes in ROM.
+    // Camera boxes take a screen X and a world Y.
     private void Collision(FunctionCall call, M68kOperands operands)
     {
         var op = reader.ReadCollision(call);
@@ -30,15 +29,15 @@ public sealed partial class Portable2DMegaDriveLowering
         var world = plan.ActiveWorld;
         // A0/A1 first/last column, A2/A3 current/last row. Compute signed
         // inclusive ends before rounding down. Skip tiles outside the map.
-        Bounds(0, plan.Coordinates.IsCameraRelative ? room!.X : 0, plan.Probes.Width, world.Width);
-        Bounds(1, 0, plan.Probes.Height, world.Height);
+        Bounds(0, plan.Coordinates.IsCameraRelative, plan.Probes.Width, world.Width);
+        Bounds(1, false, plan.Probes.Height, world.Height);
         rom.Reference(0x49F9, "$flags"); // A4
         var row = rom.Here();
         rom.Word(0x320A); // MOVE.W A2,D1
         rom.Instruction(0x0C41, world.Height);
         var next = rom.Branch(0x6400); // BHS, includes negative
         rom.Instruction(0xC2FC, world.Width);
-        rom.Instruction(0x4BF4, 0x1000); // LEA (A4,D1.W),A5
+        rom.Instruction(0x4BF4, 0x1800); // LEA (A4,D1.L),A5
         rom.Word(0x3008); // MOVE.W A0,D0
         var column = rom.Here();
         rom.Instruction(0x0C40, world.Width);
@@ -74,10 +73,10 @@ public sealed partial class Portable2DMegaDriveLowering
 
         void Miss() => rom.Word(0x7000 | (byte)query.NoHit);
 
-        void Bounds(int axis, int offset, int pixels, int cells)
+        void Bounds(int axis, bool relative, int pixels, int cells)
         {
             operands.Word(axis, 0);
-            if (offset != 0) rom.Instruction(0x0640, offset);
+            if (relative) rom.Instruction(0xD078, scroll.X);
             rom.Instruction(0x0C40, SdkAabbWorldTiles.EndPixel(cells));
             rom.Branch(0x6C00, miss);
             rom.Word(0x3200);

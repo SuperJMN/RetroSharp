@@ -42,6 +42,28 @@ public sealed class TiledBackgroundAnimationPlan
 
     public IReadOnlyList<TiledAnimationDefinitionPlan> Definitions => readOnlyDefinitions;
 
+    public (uint Root, uint[] Frames)[] Gids(LogicalTiledMap map) =>
+        Definitions.Select(definition =>
+        {
+            uint Gid(int local) => checked((uint)(map.Tilesets[definition.TilesetIndex].FirstGid + local));
+            return (Gid(definition.RootLocalTileId), definition.Frames.Select(frame => Gid(frame.LocalTileId)).ToArray());
+        }).ToArray();
+
+    // A placement keeps one palette across frames. Animations sharing a frame join the same group.
+    public static Dictionary<uint, uint> PaletteGroups(IEnumerable<uint> gids, IReadOnlyList<(uint Root, uint[] Frames)> animations)
+    {
+        var group = gids.ToDictionary(gid => gid);
+        foreach (var (_, frames) in animations)
+        {
+            var joined = frames.Where(group.ContainsKey).Select(frame => group[frame]).ToHashSet();
+            if (joined.Count < 2) continue;
+            var into = joined.Min();
+            foreach (var gid in group.Keys.Where(gid => joined.Contains(group[gid])).ToArray())
+                group[gid] = into;
+        }
+        return group;
+    }
+
     public IReadOnlyList<TiledAnimationPlacement> Placements => readOnlyPlacements;
 
     /// <summary>

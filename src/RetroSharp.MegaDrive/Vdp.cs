@@ -7,6 +7,7 @@ using RetroSharp.Language.Frontend;
 // H32, 224 lines. Tile zero is blank. The same addresses drive register setup and transfers.
 public sealed partial class Vdp
 {
+    public const int AnimatedPatterns = 4;
     public const int PlaneA = 0xC000, Window = 0xD000, PlaneB = 0xE000, Sat = 0xF000, ScrollTable = 0xFC00;
     public const int PatternCount = PlaneA / 32;
     public const int Loaded = Cartridge.Fault + 1;
@@ -21,8 +22,13 @@ public sealed partial class Vdp
     private bool Display => tiles.Length != 0;
     internal int FirstFree { get; private set; } = Loaded;
     public Cartridge Rom => rom;
+    public int TransientSprites { get; set; }
+    public bool WidePlane { get; set; }
     public bool HoldDisplay { get; set; }
-    public int ExtraTransferBytes { get; set; }
+    // NTSC H32, 37 full lines. The cell loop takes 58 clocks per command.
+    private const int BlankClocks = 18000, Margin = 850, PaletteClocks = 1500;
+    public static int CellClocks(int count) => 60 + 60 * count;
+    public int ExtraClocks { get; set; }
 
     internal Vdp(Cartridge rom, IFrontendProgram program, SharedBodyPlan bodies, MegaDriveMachineExtension? extension)
     {
@@ -79,7 +85,7 @@ public sealed partial class Vdp
         if (!Display) return;
         Ports();
         rom.Word(0x3011); // clear control latch
-        int[] registers = [0x04, 0x04, PlaneA >> 10, Window >> 10, PlaneB >> 13, Sat >> 9, 0, 0, 0, 0, 255, 0, 0, ScrollTable >> 10, 0, 2, 0, 0, 0];
+        int[] registers = [0x04, 0x04, PlaneA >> 10, Window >> 10, PlaneB >> 13, Sat >> 9, 0, 0, 0, 0, 255, 0, 0, ScrollTable >> 10, 0, 2, WidePlane ? 1 : 0, 0, 0];
         for (int i = 0; i < registers.Length; i++) Register(0x8000 | i << 8 | registers[i]);
         Write(0);
         rom.Word(0x7000); // MOVEQ #0,D0
@@ -156,7 +162,7 @@ public sealed partial class Vdp
         }
     }
 
-    internal void Routines()
+    internal void Routines(Func<string, int> address)
     {
         if (!publish && !Display) return;
         rom.Begin(BuildReportOwners.Runtime);
@@ -174,15 +180,15 @@ public sealed partial class Vdp
             Data();
             return;
         }
-        EmitPublication();
+        EmitPublication(address);
         Data();
     }
 
-    private void EmitPublication()
+    private void EmitPublication(Func<string, int> address)
     {
         rom.Label("$publish");
         Ports();
-        extension?.PrepareBlank();
+        extension?.PrepareBlank(address);
         rom.Mark(BuildReportMark.FrameWaitEntry);
         FrameEdge();
         rom.Mark(BuildReportMark.FrameWaitEnd);
@@ -199,19 +205,22 @@ public sealed partial class Vdp
         // 37 full NTSC blank lines, about 18,000 clocks. At 22 clocks per
         // word even a full 1 KiB slice leaves over 6,000 clocks free.
         const int slice = 1024;
-        int remaining = slice;
+        int lastSlice = 0;
         for (int i = 0; i < tiles.Length; i += slice)
         {
             if (i != 0) FrameEdge();
             Write(32 + i);
             int bytes = Math.Min(slice, tiles.Length - i);
             Copy(bytes);
-            remaining = slice - bytes;
+            lastSlice = bytes;
         }
 
-        // Publish the palette and complete SAT in the same blank. A full
-        // transfer queue reserves a fresh blank after the pattern upload.
-        if (remaining < colors.Length + entries * 8 + ExtraTransferBytes || cells != 0) FrameEdge();
+        // A full raw queue can take a separate blank. The sprite table,
+        // both edges, scroll, animation and window always publish together.
+        int sprites = entries == 0 ? 0 : 100 + entries * 4 * 22;
+        int raw = cells == 0 ? 0 : CellClocks(Capacity);
+        int publication = Margin + sprites + ExtraClocks;
+        if (100 + 11 * lastSlice + PaletteClocks + publication + raw > BlankClocks) FrameEdge();
         if (palette == 0) Palette();
         rom.Instruction(0x11FC, 1); rom.Word(Loaded);
         rom.Label("$resident");
@@ -230,12 +239,28 @@ public sealed partial class Vdp
         extension?.FinishBlank();
         if (cells != 0)
         {
-            // Both 64-cell queues fit alongside the SAT, palette and entering row.
-            // The pattern upload already left this publication a fresh blank.
+            if (publication + raw + PaletteClocks > BlankClocks)
+            {
+                // Charge only the raw cells actually queued. At boot the
+                // palette was also uploaded even when it stays fixed later.
+                int fits = Math.Max(0, (BlankClocks - publication - PaletteClocks - CellClocks(0)) / 60);
+                rom.Instruction(0x0C78, fits * 4); rom.Word(cells);
+                var share = rom.Branch(0x6300);
+                FrameEdge();
+                rom.Label(share);
+            }
+            rom.Reference(0x4EB9, "$drainCells");
+        }
+        // Clear only after the last VDP transfer, never when merely
+        // making room for the next raw cell during a pending frame.
+        for (int i = 0; i < TransientSprites; i++) rom.Instruction(0x4278, Shadow + 8 * i);
+        rom.Word(0x4E75);
+        if (cells != 0)
+        {
             rom.Label("$drainCells");
             DrainCells();
+            rom.Word(0x4E75);
         }
-        rom.Word(0x4E75);
     }
 
     private void Data()

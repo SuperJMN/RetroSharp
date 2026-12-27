@@ -165,7 +165,7 @@ public static class PlatformAssetPathResolver
     private static IReadOnlyList<string> ArtFallbackPlatforms(string platform) =>
         platform.ToLowerInvariant() switch
         {
-            "sms" or "gg" => ["nes", "gb"],
+            "sms" or "gg" or "md" => ["nes", "gb"],
             _ => [],
         };
 

@@ -24,7 +24,7 @@ public sealed partial class Portable2DMegaDriveLowering
         var fields = new RamBlockFields("window");
         windowRam = new(fields, window);
         video.Reserve(fields);
-        video.ExtraTransferBytes += 1024;
+        video.ExtraClocks += Vdp.CellClocks(Math.Min(window.Cells, Capabilities.TilemapQueueCapacity));
     }
 
     private void BootWindow(VdpWindow window)

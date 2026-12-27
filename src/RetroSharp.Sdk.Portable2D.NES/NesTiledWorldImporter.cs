@@ -955,13 +955,12 @@ internal static class NesTiledWorldImporter
                 : null;
             // Every frame of one NES background animation renders under the same static attribute slot,
             // so group animated frames into one PaletteColorSet (connected components if animations share a frame).
-            var groupRoot = GroupAnimationFrameGids(profiles.Keys, logical, animations);
+            var animated = animations.Gids(logical);
+            var groupRoot = TiledBackgroundAnimationPlan.PaletteGroups(profiles.Keys, animated);
             var animationsBySetId = new Dictionary<string, List<int>>(StringComparer.Ordinal);
             foreach (var definition in animations.Definitions)
             {
-                var tileset = logical.Tilesets[definition.TilesetIndex];
-                var groupIds = definition.Frames
-                    .Select(frame => checked((uint)(tileset.FirstGid + frame.LocalTileId)))
+                var groupIds = animated[definition.Id].Frames
                     .Where(groupRoot.ContainsKey)
                     .Select(gid => SetId(groupRoot[gid]))
                     .Distinct(StringComparer.Ordinal);
@@ -1072,66 +1071,6 @@ internal static class NesTiledWorldImporter
         }
 
         private static string SetId(uint cleanGid) => cleanGid.ToString("D10");
-
-        private static Dictionary<uint, uint> GroupAnimationFrameGids(
-            IEnumerable<uint> gids,
-            LogicalTiledMap logical,
-            TiledBackgroundAnimationPlan animations)
-        {
-            var parent = gids.ToDictionary(gid => gid, gid => gid);
-            uint Find(uint gid)
-            {
-                while (parent[gid] != gid)
-                {
-                    parent[gid] = parent[parent[gid]];
-                    gid = parent[gid];
-                }
-
-                return gid;
-            }
-
-            void Union(uint left, uint right)
-            {
-                var rootLeft = Find(left);
-                var rootRight = Find(right);
-                if (rootLeft == rootRight)
-                {
-                    return;
-                }
-
-                if (rootLeft < rootRight)
-                {
-                    parent[rootRight] = rootLeft;
-                }
-                else
-                {
-                    parent[rootLeft] = rootRight;
-                }
-            }
-
-            foreach (var definition in animations.Definitions)
-            {
-                var tileset = logical.Tilesets[definition.TilesetIndex];
-                uint? previous = null;
-                foreach (var frame in definition.Frames)
-                {
-                    var frameGid = checked((uint)(tileset.FirstGid + frame.LocalTileId));
-                    if (!parent.ContainsKey(frameGid))
-                    {
-                        continue;
-                    }
-
-                    if (previous is { } prev)
-                    {
-                        Union(prev, frameGid);
-                    }
-
-                    previous = frameGid;
-                }
-            }
-
-            return parent.Keys.ToDictionary(gid => gid, Find);
-        }
 
         // The art colors of sets that show as another color of the plan, in the sets' order: the entry each takes holds
         // another identity.

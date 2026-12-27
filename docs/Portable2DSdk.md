@@ -1111,6 +1111,9 @@ centerHorizontal: true, centerVertical: false)` compiles to the same program as
 The camera guarantees a smooth picture up to 4 px per frame on each axis on
 every target. Above that it stays safe and shows the scene correctly, but its
 picture may stutter; it is not slowed to 4 px, and walks up to the walk cap.
+On [Mega Drive](MegaDriveTarget.md#vertical-blank), animated tiles and both
+edges share the blank. An explicit jump across several tile boundaries
+refills the view with the display off.
 On the Game Boy the animated tiles of the scene keep running up to that speed
 and may stand still above it; the compiler cannot warn about the camera's speed.
 What shows at a cell that `Scene.Collect` or `Scene.SetTile` and `Tilemap.Set`
@@ -1153,6 +1156,7 @@ scene's ends as asked, over blank columns (#3540).
 | Game Boy | Unpacked maps in the fixed bank | 16 px | 16 px a frame: two columns a vertical blank |
 | Game Boy | Unpacked maps in a switchable bank, a scene that repeats vertically, or a program that collects or sets tiles | 16 px | 8 px a frame: one column a vertical blank |
 | Game Boy | Packed scene | 8 px | 8 px a frame: one column a vertical blank; moving on both axes, a column and a row share it, 8 px a frame on each (#1714) |
+| Mega Drive | One Tiled scene from stream row zero | Direct placement | One row and one column together, up to 8 px per axis |
 | Master System, Game Gear | Any streamed scene | 8 px | 8 px a frame: one column a frame wait |
 | NES | Scene kept whole in ROM (mapper 0), or a scene of at most 64 columns | 8 px | 8 px a frame |
 | NES | Packed scene whose camera streams columns: it keeps a lead of written columns (runner, runner-lift) | 16 px | 16 px a frame where two columns fit a vertical blank and nothing else takes it; each vertical blank the Tiled animation commit or the collectible queue's drain takes costs about two columns, 16 px, which the lead's 16 columns absorb first; 8 px a frame where one column fits |

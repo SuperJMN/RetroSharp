@@ -71,10 +71,10 @@ public sealed partial class Vdp
             input.Word(1, 0);
             rom.Label(room);
         }
-        rom.Word(0xED48); // LSL.W #6,D0
+        rom.Word(WidePlane ? 0xEF48 : 0xED48); // row stride 128 or 64 bytes
         rom.Instruction(0x0040, WriteCommand(PlaneA));
         input.Word(0, 1);
-        rom.Instruction(0x0241, 31);
+        rom.Instruction(0x0241, WidePlane ? 63 : 31);
         rom.Word(0xD241);
         rom.Word(0xD041);
         rom.Instruction(0x41F8, cells + 2);

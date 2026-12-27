@@ -11,6 +11,11 @@
       "meanCycles": 16016.3,
       "maxCycles": 25665
     },
+    "md": {
+      "unit": "68000 cycles",
+      "meanCycles": 21318.2,
+      "maxCycles": 29870
+    },
     "nes": {
       "unit": "cpu-cycles",
       "meanCycles": 12258.8,

@@ -13,21 +13,7 @@ internal sealed partial class Portable2DNesFrames(NesLoweringContext context)
 {
     private readonly INesCodeBuilder builder = context.Builder;
 
-    // A scene may be loaded without ever stepping its timers. Only a reachable Tick keeps the
-    // duration counters among Main's statics, regardless of other hardware waits in the program.
-    internal static bool HasTimers(SdkProgramIndex program) =>
-        Field(program.Declarations, "remaining") is { } counters &&
-        program.Main!.Block.Statements.OfType<DeclarationSyntax>().Any(local => local.Name == counters);
-
-    private static string? Field(IReadOnlyList<DeclarationSymbol> declarations, string name)
-    {
-        var owner = declarations.SingleOrDefault(symbol =>
-            symbol is { Kind: DeclarationKind.Type, Namespace: "RetroSharp.Portable2D", Name: "__rs_animation" });
-        return owner is null ? null : declarations.Single(symbol =>
-            symbol.Kind == DeclarationKind.StaticField && symbol.Owner == owner.Lowered && symbol.Name == name).Lowered;
-    }
-
-    private string Field(string name) => Field(context.Declarations, name)!;
+    private string Field(string name) => Tiled.SdkAnimationTimers.Field(context.Declarations, name)!;
 
     private ushort Scalar(string name) => context.Expressions.VariableAddress(new SdkStorageLocation.Local(Field(name)));
 

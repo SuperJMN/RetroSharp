@@ -24,7 +24,8 @@
       "readme": "benchmarks/runner/README.md",
       "script": "benchmarks/runner/script.json",
       "baseline": "benchmarks/runner/baseline.json",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"],
+      "minimumStepsIn60Frames": { "md": 57 }
     },
     {
       "id": "runner-lift",

@@ -5,7 +5,11 @@ Sample Layer: `target-acceptance`
 This sample family isolates packed Tiled scrolling. It has no player, sprites,
 audio, input, gravity, or collision queries: each loop applies the prepared
 edge, advances the camera at its declared cadence, and stays inside its declared
-Game Boy/NES limits.
+viewport limits. All four examples support Mega Drive (`md`).
+From the repository root, run
+`python3 tools/roms/build_all.py tiled-hscroll-short tiled-hscroll-full tiled-hscroll-offset tiled-stage1-diagonal-speed-sweep --target md`.
+The bottom of the 30-row band is at Y 16 on Mega Drive. The full
+40-row scene allows Y 96.
 
 Four stable sample identities use the same visual-only tileset:
 
@@ -23,8 +27,8 @@ Four stable sample identities use the same visual-only tileset:
 - `tiled-stage1-diagonal-speed-sweep` traverses the unshifted stable
   `samples/shared/platformer-assets/maps/stage1.tmx` from left to right three
   times while bouncing vertically between zero and the target's real
-  `Camera.VerticalScrollMax()`. Its target-private right limit is X 2336 on
-  Game Boy and X 2240 on NES, so the final viewport reaches the map edge on each
+  `Camera.VerticalScrollMax()`. Its right limit is the scene width less the viewport width, X 2336 on
+  Game Boy and X 2240 on NES, Master System and Mega Drive, so the final viewport reaches the map edge on each
   screen width. The slow pass advances one pixel every two VBlanks, the medium
   pass advances one pixel per VBlank, and the fast pass advances two pixels per
   VBlank.

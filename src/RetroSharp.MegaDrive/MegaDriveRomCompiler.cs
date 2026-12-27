@@ -12,8 +12,8 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         new("md", "Mega Drive", TargetIntrinsicCatalog.PortableIntrinsics);
 
     public static Target2DCapabilities Capabilities { get; } = new(
-        "md", new(256, 224), new(32, 28), new(8, 8), new(32, 32),
-        ScrollAxes.Vertical, false, true, 32, 0, 64, SpriteSizeMode.Sprite8x8 | SpriteSizeMode.Sprite8x16 | SpriteSizeMode.Sprite16x16,
+        "md", new(256, 224), new(32, 28), new(8, 8), new(64, 32),
+        ScrollAxes.Horizontal | ScrollAxes.Vertical, true, true, 62, 0, 64, SpriteSizeMode.Sprite8x8 | SpriteSizeMode.Sprite8x16 | SpriteSizeMode.Sprite16x16,
         16, 4, 4, SpriteTransform.FlipX | SpriteTransform.FlipY)
     {
         SupportsBackgroundUpdates = false,
@@ -115,7 +115,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
                 rom.Word(0x4E75); // RTS
             });
         }
-        Video.Routines();
+        Video.Routines(Address);
         if (runtime != null)
         {
             rom.Begin(BuildReportOwners.Runtime);
