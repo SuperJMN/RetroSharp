@@ -149,6 +149,7 @@ internal static class CodegenResultCases
     public const string WrappedOffset = "a displaced byte index wraps before the array access";
     public const string ReusedArrayName = "reusing an array name cannot write past the new array";
     public const string ShadowedArray = "a shadowing array uses its own stride and leaves the outer selection intact";
+    public const string InlineArgument = "an inline parameter keeps the value at the call across a write by another helper";
     public const string FieldReadThroughAParameter = "a field read through a receiver, a ref or an aggregate parameter keeps its value when the call to its right writes it";
 
     public const string TargetReadBeforeItsValue = "an assignment reads its target and its index before its value, and a receiver is the place it names";
@@ -693,6 +694,27 @@ internal static class CodegenResultCases
                 }
                 """),
             "value=517 total=1292",
+            []),
+        new(
+            InlineArgument,
+            Fragment(
+                """
+                static class Store {
+                    static u16 w;
+                    static u16 W() { w = 999; return 70; }
+                }
+                inline u16 Block(u16 i) { u16 o = Store.W(); o += i; return o; }
+                inline u16 Expression(u16 i) => Store.W() + i;
+                """,
+                "Store.w = 200;",
+                """
+                u16 block = Block(Store.w);
+                u16 first = Store.w;
+                Store.w = 200;
+                u16 expression = Expression(Store.w);
+                u16 last = Store.w;
+                """),
+            "block=270 first=999 expression=270 last=999",
             []),
         // #181: inside a method or a helper a field is read through a receiver, a ref or an aggregate parameter, which the
         // call to its right may name as a variable of its own. The left side is read first all the same: 267 against 268
@@ -3397,6 +3419,27 @@ internal static class CodegenResultCases
         "apart=535 ticks=1 held=535 still=535 local=535 sibling=535 slot=9 byMethod=535 slotByMethod=8 readBeside=275 element=535 elementSlot=7 "
         + "nested=535 far=999 besideUnion=535 reshaped=999 anotherUnion=535 shared=535 written=999 sharedElement=535",
         "fields read before a call");
+
+    public static (string Direct, string ByHand, string Values, string What) StableInlinePrograms { get; } = (
+        StableInlineProgram("u16 i", "i", "Store.pair.stable"),
+        StableInlineProgram("", "Store.pair.stable", ""),
+        "r=270 changed=999", "an inline parameter untouched by the call");
+
+    private static string StableInlineProgram(string parameter, string read, string argument) => $$"""
+        struct Pair { u16 w; u16 stable; }
+        static class Store {
+            static Pair pair;
+            static u16 W() { pair.w = 999; return 70; }
+        }
+        inline u16 Add({{parameter}}) { u16 o = Store.W(); o += {{read}}; return o; }
+        void Main() {
+            Store.pair.stable = 200;
+            u16 r = Add({{argument}});
+            u16 changed = Store.pair.w;
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
 
     private static string ReceiverReadProgram(Func<(string Read, string Call, bool Held), string> body) => $$"""
         struct Dot { u8 r; u16 w; }

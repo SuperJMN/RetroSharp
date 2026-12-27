@@ -6,7 +6,7 @@ namespace RetroSharp.Language.Frontend;
 /// Erases the calls of statement-bodied value helpers, inline or not, before target collectors and backends observe
 /// the program; any use of such a value but as the whole value of a local was first stored in a local of its own
 /// (<see cref="ArgumentEvaluation"/>). A helper that is not inline and returns a scalar or an enum is called through
-/// its result form (<see cref="ResultForm"/>, #3825), a void function a target shares or expands as any other; an
+/// its result form (<see cref="ResultForms.Get"/>, #3825), a void function a target shares or expands as any other; an
 /// inline one, and one that returns a struct or a class, is expanded here, in the local the call fills
 /// (<see cref="Fill"/>).
 /// A value function called as a statement of its own, and a <c>=&gt;</c> body of a void function,
@@ -40,11 +40,7 @@ internal static class InlineValueStatementLowerer
         var loweredHelpers = new Dictionary<FunctionSyntax, FunctionSyntax>();
         var loweringHelpers = new HashSet<FunctionSyntax>();
 
-        // The result forms an earlier run of this pass made (FinalizeGeneratedProgram runs it again), by value function.
-        var known = program.Functions
-            .Where(function => ResultParameter(function) is not null)
-            .ToDictionary(function => ResultParameter(function)!.ResultOf!, StringComparer.Ordinal);
-        var resultForms = new Dictionary<string, FunctionSyntax>(known, StringComparer.Ordinal);
+        var resultForms = new ResultForms(program, binding);
 
         // Only the functions ArgumentEvaluation judged: a function nothing calls is never compiled, so it stays as written.
         var reachable = ArgumentCapture.Reachable(program);
@@ -84,7 +80,7 @@ internal static class InlineValueStatementLowerer
             functions.Add(function.WithBlock(lowered));
         }
 
-        functions.AddRange(resultForms.Where(form => !known.ContainsKey(form.Key)).Select(form => form.Value));
+        functions.AddRange(resultForms.Added);
         var result = program.With(functions: functions);
         Diagnostics.ThrowIfAny(ResidualCallDiagnostics(result, candidates.Keys).ToList());
 
@@ -105,30 +101,47 @@ internal static class InlineValueStatementLowerer
     private static bool HasResultForm(FunctionSyntax helper, ProgramSyntax program) =>
         !helper.IsInline && IsScalar(helper.Type, program);
 
-    // The result form of a value function computed by statements that returns a scalar or an enum (#3825): a void
-    // function with the same body and one more parameter, a ref one of the function's type, which each return stores
-    // before it returns, as a compiler returns in a place its caller names what no register holds (clang's sret). The
-    // call that is the whole value of a local calls it with that local (Stored), so the function is one more void
-    // function for every stage after this one: a target expands it where it is called, each return writing the local
-    // and leaving the copy, or shares one body whose result a slot holds (SharedBody.Result). The value function
-    // itself stays, for a call that stands as a statement of its own and for the functions nothing reaches, which
-    // call it as written. helper is the value function with its own calls lowered.
-    private static FunctionSyntax ResultForm(FunctionSyntax helper, IDictionary<string, FunctionSyntax> resultForms)
+    // A lowered body can already call a result form before this pass publishes its output.
+    // Expand against the functions that body can call, so the usual effect analysis sees their writes.
+    private sealed class ResultForms(ProgramSyntax program, NameBinding binding)
     {
-        if (resultForms.TryGetValue(helper.Name, out var form))
+        private readonly Dictionary<string, FunctionSyntax> byHelper = program.Functions
+            .Where(function => ResultParameter(function) is not null)
+            .ToDictionary(function => ResultParameter(function)!.ResultOf!, StringComparer.Ordinal);
+        private ProgramFunctions? functions;
+
+        public List<FunctionSyntax> Added { get; } = [];
+
+        public ProgramFunctions Functions => functions ??= ProgramFunctions.Of(
+            Added.Count == 0 ? program : program.With(functions: [.. program.Functions, .. Added]), binding);
+
+        // The result form of a value function computed by statements that returns a scalar or an enum (#3825): a void
+        // function with the same body and one more parameter, a ref one of the function's type, which each return stores
+        // before it returns, as a compiler returns in a place its caller names what no register holds (clang's sret). The
+        // call that is the whole value of a local calls it with that local (Stored), so the function is one more void
+        // function for every stage after this one: a target expands it where it is called, each return writing the local
+        // and leaving the copy, or shares one body whose result a slot holds (SharedBody.Result). The value function
+        // itself stays, for a call that stands as a statement of its own and for the functions nothing reaches, which
+        // call it as written. helper is the value function with its own calls lowered.
+        public FunctionSyntax Get(FunctionSyntax helper)
         {
+            if (byHelper.TryGetValue(helper.Name, out var form))
+            {
+                return form;
+            }
+
+            var result = new ParameterSyntax(helper.Type, ResultParameterName, Maybe<ExpressionSyntax>.None, isRef: true) { ResultOf = helper.Name }.From(helper);
+            form = new FunctionSyntax(
+                "void",
+                $"{helper.Name}{ResultParameterName}",
+                [.. helper.Parameters, result],
+                StoredReturns(helper.Block),
+                attributes: helper.Attributes).From(helper).Rebuilt(helper);
+            byHelper.Add(helper.Name, form);
+            Added.Add(form);
+            functions = null;
             return form;
         }
-
-        var result = new ParameterSyntax(helper.Type, ResultParameterName, Maybe<ExpressionSyntax>.None, isRef: true) { ResultOf = helper.Name }.From(helper);
-        form = new FunctionSyntax(
-            "void",
-            $"{helper.Name}{ResultParameterName}",
-            [.. helper.Parameters, result],
-            StoredReturns(helper.Block),
-            attributes: helper.Attributes).From(helper).Rebuilt(helper);
-        resultForms.Add(helper.Name, form);
-        return form;
     }
 
     // A block with each return of a value storing it in the result parameter before it returns, both in the return's
@@ -187,7 +200,7 @@ internal static class InlineValueStatementLowerer
         ProgramSyntax program,
         IDictionary<FunctionSyntax, FunctionSyntax> loweredHelpers,
         ISet<FunctionSyntax> loweringHelpers,
-        IDictionary<string, FunctionSyntax> resultForms,
+        ResultForms resultForms,
         ref int ordinal)
     {
         if (loweredHelpers.TryGetValue(helper, out var lowered))
@@ -257,7 +270,7 @@ internal static class InlineValueStatementLowerer
         ProgramSyntax program,
         IDictionary<FunctionSyntax, FunctionSyntax> loweredHelpers,
         ISet<FunctionSyntax> loweringHelpers,
-        IDictionary<string, FunctionSyntax> resultForms,
+        ResultForms resultForms,
         ref int ordinal)
     {
         var statements = new List<StatementSyntax>();
@@ -303,8 +316,8 @@ internal static class InlineValueStatementLowerer
                             resultForms,
                             ref nextOrdinal);
                         statements.AddRange(HasResultForm(helper, program)
-                            ? [Declared(declaration, Maybe<ExpressionSyntax>.None), Stored(ResultForm(helper, resultForms), call, declaration.Name)]
-                            : Fill(helper, call, Quote(call), declaration.Name, declaration, nextOrdinal++, name => spellings.Value.Spell(name), program, caller: owner));
+                            ? [Declared(declaration, Maybe<ExpressionSyntax>.None), Stored(resultForms.Get(helper), call, declaration.Name)]
+                            : Fill(helper, call, Quote(call), declaration.Name, declaration, nextOrdinal++, name => spellings.Value.Spell(name), resultForms.Functions, caller: owner));
                     }
                     else if (declaration.Initialization.HasValue)
                     {
@@ -333,8 +346,8 @@ internal static class InlineValueStatementLowerer
                         resultForms,
                         ref nextOrdinal);
                     statements.AddRange(HasResultForm(assignmentHelper, program)
-                        ? [Stored(ResultForm(assignmentHelper, resultForms), assignmentCall, identifier.Identifier)]
-                        : Fill(assignmentHelper, assignmentCall, Quote(assignmentCall), identifier.Identifier, null, nextOrdinal++, name => spellings.Value.Spell(name), program, caller: owner));
+                        ? [Stored(resultForms.Get(assignmentHelper), assignmentCall, identifier.Identifier)]
+                        : Fill(assignmentHelper, assignmentCall, Quote(assignmentCall), identifier.Identifier, null, nextOrdinal++, name => spellings.Value.Spell(name), resultForms.Functions, caller: owner));
                     break;
                 case ExpressionStatementSyntax { Expression: FunctionCall discardedCall }
                     when valueFunctions.TryGetValue(discardedCall.Name, out var valueFunction):
@@ -529,13 +542,12 @@ internal static class InlineValueStatementLowerer
         DeclarationSyntax? declared,
         int? ordinal,
         Func<string, string> spell,
-        ProgramSyntax program,
+        ProgramFunctions functions,
         IDictionary<FunctionCall, FunctionCall>? origins = null,
         FunctionSyntax? caller = null)
     {
-        var functions = ProgramFunctions.Of(program);
         var expanded = CallExpansion.ExpandStatementValue(helper, call, quoted, destination, ordinal, spell, functions, origins, caller).Statements;
-        if (IsScalar(helper.Type, program) || BuiltLocal(expanded, helper.Type) is not var (index, local))
+        if (functions.Effects.IsScalar(helper.Type) || BuiltLocal(expanded, helper.Type) is not var (index, local))
         {
             return declared is null ? expanded : [Declared(declared, Maybe<ExpressionSyntax>.None), .. expanded];
         }
