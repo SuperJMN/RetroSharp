@@ -97,14 +97,15 @@ public sealed partial class Portable2DMegaDriveLowering
                 video.Copy(scene.Patterns.Length);
             }
             var colors = rooms.Length == 1 ? "$colors" : scene.Label("colors");
-            video.ResetWrites(colors);
             if (plans.Setup.ScreenEffects)
             {
                 rom.Reference(0x21FC, rooms.Length == 1 ? "$screen" : scene.Label("screen")); rom.Word(rows);
+                video.ResetWrites(ScreenRow);
                 UploadScreen();
             }
             else
             {
+                video.ResetWrites(() => rom.Reference(0x45F9, colors));
                 video.Register(0xC000); video.Register(0);
                 rom.Reference(0x45F9, colors);
                 video.Copy(scene.Colors.Length);

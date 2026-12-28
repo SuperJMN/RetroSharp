@@ -529,7 +529,8 @@ internal static class TargetFrontendPreparation
         foreach (var intrinsic in TargetIntrinsicResolver.CalledIntrinsics(programIndex.Functions, targetIntrinsics))
         {
             Portable2DOperationContracts.Require(intrinsic);
-            readsSceneColors |= intrinsic.IsPluginOperation && intrinsic.PluginOperation.OperationId == Portable2DIds.SceneColorOperationId;
+            readsSceneColors |= SdkWorldActivationOperations.TryClassify(intrinsic, out var operation)
+                && operation == SdkWorldActivationOperationKind.SceneColor;
         }
 
         var (_, cameraProgram, collisionProgram, tileChangeProgram) = CollectOperations(programIndex);

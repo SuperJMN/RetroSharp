@@ -868,16 +868,7 @@ internal static class GameBoyRomBuilder
         {
             EmitInstallOamDmaRoutine(builder);
         }
-        builder.Emit(0x3E, program.BackgroundImage.Bgp);
-        builder.StoreHighRamA(0x47); // LDH ($47),A
-        builder.Emit(0x3E, program.BackgroundImage.Obp0);
-        builder.StoreHighRamA(0x48); // LDH ($48),A
-        builder.Emit(0x3E, program.BackgroundImage.Obp1);
-        builder.StoreHighRamA(0x49); // LDH ($49),A
-        if (framePlan.PublishesPalette)
-        {
-            GameBoyPaletteWrites.EmitBootInitialization(builder, program.BackgroundImage);
-        }
+        GameBoyPaletteWrites.EmitBootInitialization(builder, program.BackgroundImage, framePlan);
         EmitWindowRegisters(builder, program.BackgroundImage);
         runtime.SdkOperationLowerer.MapPublication.EmitSplitInitialization();
         EmitBootScroll(builder, framePlan.PublishesScroll, runtime.Video.BootScrollX, runtime.Video.BootScrollY);

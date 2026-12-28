@@ -16,7 +16,7 @@ public static class Portable2DNesWorldActivationCommitBudget
     private const long RequestDispatchCycles = 15;
     // 32-byte palette upload ($3F00..$3F1F: 16 B background + 16 B sprite palettes, #4570), and a cycle for each of up
     // to 31 indexed reads past a page boundary: the upload buffer is Portable2D's world_activation_upload block, which
-    // lands wherever the program's other blocks leave room; then the clear of vblank_palette_write's dirty byte (#4956).
+    // lands wherever the program's other blocks leave room, with six cycles of headroom.
     private const long PaletteUploadCycles = 508 + 31 + 6;
     private const long RejectedWorldDescriptorCycles = 9;
     // The camera, packed-camera, tile-animation and pack-check state the commit zeroes, about 200

@@ -18,6 +18,7 @@ public sealed partial class Portable2DGameBoyExtension
 
     public override void PrepareFrame(GameBoyFramePlan frame)
     {
+        frame.UsesRomPalette = Background.StaticSetup.ReadsSceneColors;
         var boundary = SdkFrameBoundaryPlan.Create(
             new SdkFrameBoundaryProgram
             {

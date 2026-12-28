@@ -539,7 +539,8 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                     ram,
                     RequireCamera(context),
                     RequireSprites(),
-                    RequireTileChanges(context), Background.StaticSetup.ScreenEffects));
+                    RequireTileChanges(context),
+                    Background.StaticSetup.ScreenEffects));
         }
 
         if (currentTileChanges is { ChangesTiles: true } tileChanges)
@@ -714,7 +715,8 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                     return true;
                 case SdkWorldActivationOperationKind.SceneColor:
                     context.Expressions.EmitByteExpressionToA(Portable2DAnalysis.ReadEffectByte(call));
-                    Portable2DZ80FamilyLowering.EmitColor(context.Builder, context.Video.MultiMap is null ? null : ram.WorldActivation?.PendingWorld, ram.WorldActivation?.ActiveWorld);
+                    Portable2DZ80FamilyLowering.EmitColor(context.Builder,
+                        context.Video.MultiMap is null ? null : ram.WorldActivation?.PendingWorld, ram.WorldActivation?.ActiveWorld);
                     return true;
                 case SdkWorldActivationOperationKind.IsActivating:
                     Portable2DGameBoyWorldActivationEmitter.EmitIsActivating(context, ram);

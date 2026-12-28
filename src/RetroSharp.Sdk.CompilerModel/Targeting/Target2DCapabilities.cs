@@ -74,7 +74,7 @@ public sealed record Target2DCapabilities(
     public int ScreenFadeLevels { get; init; }
 
     /// <summary>
-    /// The bytes of the machine's palette that <c>vblank_palette_write</c> number, from
+    /// The bytes of the machine's palette that <c>vblank_palette_write</c> numbers, from
     /// 0: the colors a screen fade darkens.
     /// </summary>
     public int PaletteBytes { get; init; }

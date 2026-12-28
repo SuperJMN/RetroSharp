@@ -115,6 +115,34 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_palette_write_after_fade_in_lasts_until_the_next_screen_repaint()
+    {
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            struct Walk : IGame
+            {
+                void Start() { Screen.Play(Effect.FadeIn, 8); }
+                void Draw() { }
+                void Update()
+                {
+                    if (Input.WasPressed(Button.A)) { Color(0, 0); Color(1, 14); }
+                    if (Input.WasPressed(Button.B)) { Screen.Play(Effect.None, 0); }
+                }
+            }
+            void Main() { Walk game; Game.Run(ref game); }
+            """));
+        screen.FirstPicture();
+        for (int i = 0; i < 16; i++) screen.Frame();
+        Assert.Equal(WhiteScreen(), screen.Frame());
+        screen.Frame("a");
+        for (int i = 0; i < 4; i++) screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 0, 0));
+        screen.Frame("b");
+        for (int i = 0; i < 4; i++) screen.Frame();
+        Assert.Equal(WhiteScreen(), screen.Frame());
+    }
+
+    [Fact]
     public void A_manual_activation_discards_sprites_drawn_for_the_old_room()
     {
         Coins(32, 28, [0, 1, 2]);

@@ -101,14 +101,10 @@ static class __rs_screen
     // Shift the level once for the whole palette. A Flash fills it with NES white.
     static [target("nes")] void ShowColors(u8 level)
     {
-        u8 rows = level << 4;
+        u8 rows = __rs_screen.Rows(level);
         for (u8 entry in 0..__rs_screen_colors)
         {
-            u8 color = __rs_screen.colors[entry];
-            if (level == __rs_screen.White) { color = 0x30; }
-            else if (color < rows || color == rows + 13) { color = 0x0F; }
-            else { color -= rows; }
-            portable2d_palette_write(entry, color);
+            portable2d_palette_write(entry, __rs_screen.DarkenRows(__rs_screen.colors[entry], rows));
         }
     }
 
@@ -275,12 +271,20 @@ static class __rs_screen
     // pulse, shows as black too.
     static [target("nes")] u8 Darken(u8 color, u8 level)
     {
-        if (level == __rs_screen.White) { return 0x30; }
-        u8 rows = level << 4;
-        if (color < rows) { return 0x0F; }
-        color -= rows;
-        if (color == 0x0D) { return 0x0F; }
-        return color;
+        return __rs_screen.DarkenRows(color, __rs_screen.Rows(level));
+    }
+
+    static [target("nes")] u8 Rows(u8 level)
+    {
+        if (level == __rs_screen.White) { return level; }
+        return level << 4;
+    }
+
+    static [target("nes")] u8 DarkenRows(u8 color, u8 rows)
+    {
+        if (rows == __rs_screen.White) { return 0x30; }
+        if (color < rows || color == rows + 13) { return 0x0F; }
+        return color - rows;
     }
 
     // color, a NES palette byte, steps luminance rows lighter: white ($30) past the lightest row; a black or a grey of

@@ -329,6 +329,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             {
                 operands.Byte(0, 0);
                 rom.Instruction(0x11C0, fade);
+                if (video.HasPaletteWrites) video.StagePalette(ScreenRow);
+                else rom.Instruction(0x50F8, repaint);
                 return true;
             }
             if (activation == SdkWorldActivationOperationKind.BeginActivate)

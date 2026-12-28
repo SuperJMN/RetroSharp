@@ -16,6 +16,7 @@ public sealed partial class GameBoyFramePlan
     internal bool UsesSpriteTable { get; init; }
     public bool SetsVBlankScroll { get; internal init; }
     public bool WritesPalette { get; internal init; }
+    public bool UsesRomPalette { get; set; }
     public bool WritesCells { get; internal init; }
     public bool UploadsTiles { get; internal init; }
     public bool StreamsPackedMap { get; internal init; }

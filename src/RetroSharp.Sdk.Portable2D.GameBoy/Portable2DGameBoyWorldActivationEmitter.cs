@@ -5,6 +5,7 @@ using RetroSharp.GameBoy.Lowering;
 using RetroSharp.Parser;
 using RetroSharp.Sdk;
 using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Portable2D.Z80Family;
 using RetroSharp.Z80Family.Lowering;
 using VBlank = RetroSharp.GameBoy.Lowering.GameBoyLoweringMemory.VBlankScroll;
 
@@ -680,7 +681,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             builder.Emit(world.RepeatsHorizontally ? (byte)1 : (byte)0);
         }
 
-        builder.Label(Z80Family.Portable2DZ80FamilyLowering.PaletteLabel(world.RuntimeId));
+        builder.Label(Portable2DZ80FamilyLowering.PaletteLabel(world.RuntimeId));
         builder.Emit(world.Bgp, world.Obp0, world.Obp1);
     }
 

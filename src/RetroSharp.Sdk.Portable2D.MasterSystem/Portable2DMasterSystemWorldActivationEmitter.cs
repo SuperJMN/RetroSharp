@@ -45,7 +45,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
     private const int TransferBytes = 7;
 
     // Each world's transfers: its patterns, its name table (index 1), its patterns that show in the sprite palette (#4157),
-    // its per-scene sprite pattern tiles (#4570), and its colors (always last); empty transfers copy nothing.
+    // its per-scene sprite pattern tiles (#4570), and optionally its colors (last); empty transfers copy nothing.
     private const int TransferCount = 5;
 
     // The offset in a world's descriptor of its colors transfer, after a header of headerBytes.
@@ -438,7 +438,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         builder.Emit(0xB5); // OR L
         builder.JumpAbsolute(0xC2, copy); // JP NZ
         builder.LoadA(activation.NextTransfer);
-        // Transfer 0..TransferCount-2 copy VRAM in bounded chunks; the final transfer (Colors, <= 64 B) runs in commit.
+        // Transfer 0..TransferCount-2 copy VRAM in bounded chunks; commit publishes the colors.
         builder.CompareImmediate(TransferCount - 1);
         builder.JumpAbsolute(0xCA, commit); // JP Z
 

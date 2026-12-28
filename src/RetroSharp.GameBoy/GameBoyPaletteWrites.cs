@@ -9,9 +9,8 @@ using Writes = GameBoyRuntimeMemoryLayout.PaletteWrites;
 /// Target-owned hardware work for <c>vblank_palette_write(u8 entry, u8 color)</c> on the Game Boy (#3346, #4825): entry
 /// 0, 1 and 2 are BGP, OBP0 and OBP1 (entry 3 is dropped, and the entry wraps at 4). A program that waits for frames
 /// keeps the three registers in a WRAM shadow, which the next frame wait writes in its vertical blank when a call
-/// changed it; boot loads the shadow with what the registers show, and a scene's activation with the scene's colors,
-/// which the screen effect's source darkens before a frame wait shows them (#4954). A program that never
-/// waits for a frame writes the register at once, which the CPU may do at any time.
+/// changed it. Programs using scene palettes seed the shadow from static data. Programs without frame waits
+/// write the registers immediately.
 /// </summary>
 internal static class GameBoyPaletteWrites
 {
@@ -81,10 +80,8 @@ internal static class GameBoyPaletteWrites
     internal static void EmitJobCall(GbBuilder builder) => builder.JumpAbsolute(0xCD, JobLabel); // CALL
 
     /// <summary>
-    /// A scene's activation, its three palettes at (HL): BGP, OBP0, OBP1 (#4570). A program that keeps the shadow loads
-    /// only the shadow, for the frame wait that turns the LCD on to write, which the screen effect's source may darken
-    /// first (#4954); one that keeps none writes the registers. Emits to <paramref name="activation"/>, the builder
-    /// the activation emits with, which may be one that only measures it.
+    /// A raw writer needs the new scene's three bytes from HL in the shadow as well as the registers.
+    /// Publish while the LCD is still off.
     /// </summary>
     internal static void EmitActivated(GbBuilder activation, GameBoyFramePlan boundary)
     {
@@ -115,14 +112,22 @@ internal static class GameBoyPaletteWrites
         }
     }
 
-    /// <summary>Seed the write shadow from the same constants as the registers.</summary>
-    internal static void EmitBootInitialization(GbBuilder builder, Lowering.GameBoyBackgroundImage image)
+    // Keep the raw writer's boot mirror for programs like hardware-board that update single registers.
+    // With ROM palettes, seed both destinations directly from the same immediate bytes.
+    internal static void EmitBootInitialization(GbBuilder builder, Lowering.GameBoyBackgroundImage image, GameBoyFramePlan frame)
     {
-        builder.LoadAImmediate(image.Bgp);
-        builder.StoreA(Writes.Shadow);
-        builder.LoadAImmediate(image.Obp0);
-        builder.StoreA(Writes.Shadow + 1);
-        builder.LoadAImmediate(image.Obp1);
-        builder.StoreA(Writes.Shadow + 2);
+        byte[] colors = [image.Bgp, image.Obp0, image.Obp1];
+        for (var register = 0; register < Writes.Registers; register++)
+        {
+            builder.Emit(0x3E, colors[register]);
+            builder.StoreHighRamA((byte)(FirstRegister + register));
+            if (frame.PublishesPalette && frame.UsesRomPalette) builder.StoreA((ushort)(Writes.Shadow + register));
+        }
+        if (!frame.PublishesPalette || frame.UsesRomPalette) return;
+        for (var register = 0; register < Writes.Registers; register++)
+        {
+            builder.LoadHighRamA((byte)(FirstRegister + register));
+            builder.StoreA((ushort)(Writes.Shadow + register));
+        }
     }
 }

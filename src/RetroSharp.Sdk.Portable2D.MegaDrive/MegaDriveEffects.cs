@@ -79,9 +79,9 @@ public sealed partial class Portable2DMegaDriveLowering
         }
     }
 
-    private RamField rows, fade;
+    private RamField rows, fade, repaint;
 
-    // One CRAM image per level. Each byte holds two even nibbles (0BBB0, GGG0RRR0).
+    // One CRAM image per level. Each component occupies an even nibble (0000BBB0, GGG0RRR0).
     // For sprites the four lightenings are contiguous within each screen level.
     private static byte[] FadeRows(byte[] colors)
     {
@@ -103,12 +103,18 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Word(0xD4C0); // ADDA.W D0,A2
     }
 
+    private void ScreenRow()
+    {
+        rom.Instruction(0x2478, rows);
+        SelectRow(art.Colors.Length);
+    }
+
     private void UploadScreen()
     {
         video.Register(0xC000); video.Register(0);
-        rom.Instruction(0x2478, rows);
-        SelectRow(art.Colors.Length);
+        ScreenRow();
         video.Copy(art.Colors.Length);
+        if (!video.HasPaletteWrites) rom.Instruction(0x4238, repaint);
     }
 
     private void UploadEffect()

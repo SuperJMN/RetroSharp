@@ -64,6 +64,7 @@ public sealed partial class Portable2DMegaDriveLowering
             var fields = new RamBlockFields("screen");
             rows = fields.Field(4, name: "rows");
             fade = fields.Field(1, name: "level");
+            repaint = fields.Field(1, name: "repaint");
             video.Reserve(fields);
             video.ExtraClocks += 1800;
         }
@@ -73,7 +74,7 @@ public sealed partial class Portable2DMegaDriveLowering
             scroll = new(fields, art.Strip != null, ChangeSlots, TakenBytes, Activates);
             video.Reserve(fields);
             if (SetsTiles) ReserveChanges();
-            video.ExtraClocks = room == null ? 1300 : 200;
+            video.ExtraClocks += room == null ? 1300 : 200;
             if (room != null && (Streams || ChangeSlots != 0))
                 video.ExtraClocks += Vdp.CellClocks((Streams ? Capabilities.MaxBackgroundTileWritesPerFrame : 0) + ChangeSlots);
             var animated = rooms.Where(scene => scene.Frames.Count != 0).ToArray();
@@ -114,7 +115,7 @@ public sealed partial class Portable2DMegaDriveLowering
         if (plans.Setup.ScreenEffects)
         {
             rom.Reference(0x21FC, "$screen"); rom.Word(rows);
-            rom.Instruction(0x4238, fade);
+            rom.Instruction(0x4278, fade); // Clear level and repaint together.
         }
         if (effects.Shows) rom.Instruction(0x4278, asked);
         if (art.Strip != null)
@@ -289,7 +290,13 @@ public sealed partial class Portable2DMegaDriveLowering
             RoomScroll();
         }
         animations?.Upload();
-        if (plans.Setup.ScreenEffects) UploadScreen();
+        if (plans.Setup.ScreenEffects && !video.HasPaletteWrites)
+        {
+            rom.Instruction(0x4A38, repaint);
+            var unchanged = rom.Branch(0x6700);
+            UploadScreen();
+            rom.Label(unchanged);
+        }
         if (effects.Shows) UploadEffect();
         if (LargePage) video.Register(0x8300 | Vdp.Window >> 10);
         if (Covers) rom.Instruction(0x32B8, page.Split); // MOVE.W split,(A1)
