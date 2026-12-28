@@ -19,6 +19,8 @@ internal static class Portable2DConstants
     /// <summary>Portable2D's constants.</summary>
     internal static TargetConstants All { get; } = new(
     [
+        new("TileLayout", "SpriteColumnsFirst", capabilities => capabilities.SpriteColumnsFirst ? 1 : 0),
+        new("TileLayout", "HasBuiltinTiles", capabilities => capabilities.HasBuiltinTiles ? 1 : 0),
         new("Viewport", "Width", capabilities => capabilities.ScreenPixels.Width),
 
         // The screen's height, which a HUD's analyzer declares the playfield's: the screen's less the HUD's rows (#3237).

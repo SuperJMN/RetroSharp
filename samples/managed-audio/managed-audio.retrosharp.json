@@ -2,12 +2,14 @@
   "targets": [
     "gb",
     "nes",
-    "sms"
+    "sms",
+    "md"
   ],
   "outputs": {
     "gb": "bin/managed-audio.gb",
     "nes": "bin/managed-audio.nes",
-    "sms": "bin/managed-audio.sms"
+    "sms": "bin/managed-audio.sms",
+    "md": "bin/managed-audio.gen"
   },
   "libraries": [
     "RetroSharp.Portable2D"

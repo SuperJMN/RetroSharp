@@ -45,6 +45,7 @@ public interface ISdkStaticSetupTarget
     SceneTileTable? SetupTiles { get; }
 
     void SetTile(int x, int y, int tile);
+    void SetGlyph(int x, int y, int tile) => SetTile(x, y, tile);
 
     /// <summary>
     /// Places the glyphs of the fonts the setup's prints use among the background tiles, after the sprite assets'
@@ -199,7 +200,7 @@ internal sealed class SdkStaticSetupWalk : ISdkStaticSetupStepVisitor
     {
         foreach (var (column, row, tile) in glyphs.Cells(step, target.Capabilities.ScreenTiles))
         {
-            target.SetTile(column, row, tile);
+            target.SetGlyph(column, row, tile);
         }
     }
 

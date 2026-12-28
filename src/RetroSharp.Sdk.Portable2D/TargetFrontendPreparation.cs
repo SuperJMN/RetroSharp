@@ -310,7 +310,7 @@ internal static class TargetFrontendPreparation
         var (binding, programView) = Bind(mergedSource, rounds.Bound);
         // Diagnose the call as written, before analyzers or target selection
         // can replace it with a call inside a library that has no backend here.
-        if (!options.Capabilities.SupportsBackgroundUpdates && Portable2DLibrary.IsActiveIn(pluginRegistry) &&
+        if (!options.Capabilities.SupportsMappedBackgroundWrites && Portable2DLibrary.IsActiveIn(pluginRegistry) &&
             mergedSource.LibraryDocuments.ContainsKey(Portable2DLibrary.PluginId))
         {
             Diagnostics.ThrowIfAny(programView.CallsTo(Portable2DLibrary.PluginId)
@@ -320,7 +320,7 @@ internal static class TargetFrontendPreparation
                         or "Cover" or "IsCovered" or "Uncover" or "IsActivating" or "IsActive" or "SetTile" or "TouchTiles" or "Forget" or "Collect" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
                     "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetX" or "SetY" or "SetFollowWindow" or "Apply" or "Follow" or "SetFollowProfile"
                         or "ScreenX" or "ScreenY" or "X" or "Y" or "VerticalScrollMax" or "AabbOverlaps" or "AabbTiles" or "AabbHitTop"),
-                    "Tilemap" or "Screen" or "Palette" => true,
+                    "Screen" => true,
                     _ => call.Function.IntrinsicId is { } id && !targetIntrinsics.TryResolve(id, out _),
                 })
                 .Select(call => Diagnostics.At(call.Span, DiagnosticCodes.SdkTargetUnsupported,
@@ -651,7 +651,7 @@ internal static class TargetFrontendPreparation
                 .. SdkTextPrints.ClipWarnings([.. staticSetupPlan.LegacySteps, .. staticSetupPlan.RuntimePrints], options.Capabilities.ScreenTiles, targetIntrinsics.TargetName)
                     .Concat(SdkKeptCells.FrameWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles, options.Capabilities.TilemapQueueCapacity, targetIntrinsics.TargetName))
                     // A fixed window keeps whole rows regardless of the starting column.
-                    .Concat(SdkKeptCells.CostWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.SupportsBackgroundUpdates
+                    .Concat(staticSetupPlan.QueuesBoardText(options.Capabilities) ? [] : SdkKeptCells.CostWarnings(staticSetupPlan.RuntimePrints, !options.Capabilities.HasFixedTextWindow
                         ? options.Capabilities.ScreenTiles
                         : options.Capabilities.ScreenTiles with { Height = hud.PlayfieldRows(options.Capabilities.ScreenTiles) }))
                     .Concat(hud.SpriteRowWarnings([.. staticSetupPlan.HudPrints], options.Capabilities.ScreenTiles, options.Capabilities, targetIntrinsics.TargetName, camera))

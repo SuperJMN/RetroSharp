@@ -1107,6 +1107,214 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal(1, diagnostic.Location.Document!.PositionOf(diagnostic.Location.Start).Line);
     }
 
+    [Fact]
+    public void A_fixed_board_keeps_the_last_write_under_a_page()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Text.Print(Ui, 0, 0, "A");
+                Tilemap.Set(0, 0, 3);
+                u8 x = 1;
+                Text.Print(Ui, x, 0, "A");
+                Tilemap.Set(x, 0, 3);
+                x = 2;
+                Tilemap.Set(x, 0, 3);
+                Text.Print(Ui, x, 0, "A");
+                Video.WaitVBlank();
+                Scene.Cover();
+                Text.Print(Ui, x, 0, "B");
+                Video.WaitVBlank();
+                Scene.Uncover();
+                Video.WaitVBlank();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([0, 0, 0], Pixel(image, 2, 1));
+        Assert.Equal([0, 0, 0], Pixel(image, 10, 1));
+        Assert.Equal([255, 0, 0], Pixel(image, 18, 1));
+        Assert.NotEqual(image, screen.Frame());
+        Assert.Equal(image, screen.Frame());
+    }
+
+    [Fact]
+    public void A_fixed_board_keeps_the_hud_and_orders_text_and_tiles_even_after_a_full_queue()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Hud.Print(Ui, 0, 0, "A");
+                Text.Print(Ui, 0, 0, "A");
+                Tilemap.Set(0, 0, 3);
+                Video.WaitVBlank();
+                u8 x = 0;
+                for (u8 i in 0..64) { Tilemap.Set(x, 0, 0); }
+                Text.Print(Ui, x, 0, "A");
+                u8 y = 27;
+                Text.Print(Ui, 2, y, "A");
+                y = 2;
+                Text.Print(Ui, 4, y, "A");
+                Video.WaitVBlank();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([0, 0, 0], Pixel(image, 2, 1));
+        Assert.Equal([255, 0, 0], Pixel(image, 2, 217));
+        screen.Frame();
+        var after = screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(after, 2, 1));
+        Assert.Equal([255, 0, 0], Pixel(after, 18, 217));
+        Assert.Equal([255, 0, 0], Pixel(after, 34, 17));
+    }
+
+    [Fact]
+    public void A_fixed_board_queues_dynamic_text_without_reserving_a_screen_of_ram()
+    {
+        Font();
+        var program = Prepare("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Tilemap.Set(0, 1, 3);
+                u8 x = 1;
+                u8 y = 2;
+                Text.Print(Ui, x, y, "A");
+                Video.WaitVBlank();
+            }
+            """);
+        Assert.DoesNotContain(program.Warnings, warning => warning.Code == DiagnosticCodes.CostlyConstruct);
+    }
+
+    [Fact]
+    public void A_fixed_board_publishes_the_backdrop_even_without_a_tile_or_wait()
+    {
+        var screen = new Screen(Build("""
+            BackgroundPalette Ink = Palette.Background(0, 1, 1, 2, 3);
+            void Main() { }
+            """));
+        screen.FirstPicture();
+        Assert.InRange(Pixel(screen.Frame(), 0, 0)[0], 140, 200);
+    }
+
+    [Fact]
+    public void A_fixed_board_draws_the_fill_and_the_undrawn_sheet_in_declaration_order()
+    {
+        Font();
+        TestPng.Write(PathOf("cells.png"), 16, 16, (x, y) => (x / 8, y / 8) switch
+        {
+            (0, 0) => (255, 0, 0),
+            (1, 0) => (0, 255, 0),
+            _ => (0, 0, 255)
+        });
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            BackgroundPalette Paper = Palette.Background(0, 3, 0, 1, 2);
+            SpriteAsset Cells = Sprite.Asset("cells.png", 16, 16);
+            void Main()
+            {
+                Tilemap.Fill(0, 0, 3, 2, 1);
+                Tilemap.Set(1, 0, 6);
+                Tilemap.Set(2, 0, 6 + (TileLayout.SpriteColumnsFirst != 0 ? 2 : 1));
+                Text.Print(Ui, 5, 1, "A");
+                Video.Present();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(image, 42, 9));
+        Assert.Equal([0, 0, 0], Pixel(image, 24, 0));
+        Assert.Equal([255, 255, 255], Pixel(image, 23, 15));
+        Assert.Equal([255, 0, 0], Pixel(image, 8, 0));
+        Assert.Equal([0, 255, 0], Pixel(image, 16, 0));
+    }
+
+    [Fact]
+    public void A_fixed_board_orders_text_and_tiles_in_the_same_cell()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Text.Print(Ui, 1, 0, "A");
+                Tilemap.Set(1, 0, 0);
+                Video.WaitVBlank();
+                u8 x = 1;
+                Tilemap.Set(x, 0, 0);
+                Text.Print(Ui, x, 0, "A");
+                Video.WaitVBlank();
+                Text.Print(Ui, x, 0, "A");
+                Tilemap.Set(x, 0, 0);
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal(WhiteScreen(), screen.FirstPicture());
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 10, 1));
+        Assert.Equal(WhiteScreen(), screen.Frame());
+    }
+
+    [Fact]
+    public void A_fixed_board_shows_queued_tiles_and_both_scroll_axes_on_the_next_frame()
+    {
+        var screen = new Screen(Build("""
+            BackgroundPalette Board = Palette.Background(0, 0, 3, 2, 1);
+            void Main()
+            {
+                u8 x = 1;
+                Tilemap.Set(x, 2, 1);
+                Tilemap.Fill(1, 2, 2, 1, 0);
+                Video.WaitVBlank();
+                Tilemap.Set(x, 2, 1);
+                Tilemap.SetScroll(7, 15);
+                Video.WaitVBlank();
+                Tilemap.SetScroll(0, 0);
+                Video.WaitVBlank();
+            }
+            """));
+        var first = screen.FirstPicture();
+        Assert.Equal([255, 255, 255], Pixel(first, 8, 16));
+        var moved = screen.Frame();
+        Assert.Equal([255, 255, 255], Pixel(moved, 0, 1));
+        Assert.Equal([255, 255, 255], Pixel(moved, 1, 0));
+        Assert.Equal([0, 0, 0], Pixel(moved, 1, 1));
+        Assert.Equal([0, 0, 0], Pixel(screen.Frame(), 8, 16));
+    }
+
+    [Fact]
+    public void A_fixed_board_scroll_without_a_wait_publishes_the_view()
+    {
+        var screen = new Screen(Build("""
+            void Main()
+            {
+                Tilemap.Set(1, 1, 3);
+                Tilemap.SetScroll(8, 8);
+            }
+            """));
+        screen.FirstPicture();
+        screen.Frame();
+        Assert.Equal([0, 0, 0], Pixel(screen.Frame(), 0, 0));
+    }
+
+    [Fact]
+    public void A_logical_sprite_ramp_colors_the_hardware_sprite_without_changing_the_backdrop()
+    {
+        var screen = new Screen(Build("""
+            [intrinsic("sprite_entry_set")] extern void Entry(u8 slot, u8 x, u8 y, u8 tile, u8 attrs);
+            BackgroundPalette Paper = Palette.Background(0, 3, 0, 1, 2);
+            SpritePalette Ink = Palette.Sprite(0, 0, 0, 3, 2);
+            void Main()
+            {
+                Entry(0, 16, 8, 1, 32);
+                Video.WaitVBlank();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([0, 0, 0], Pixel(image, 0, 0));
+        Assert.Equal([255, 255, 255], Pixel(image, 16, 8));
+    }
 
     private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
 

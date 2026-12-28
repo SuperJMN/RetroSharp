@@ -8,16 +8,21 @@ public sealed partial class Vdp
 
     private void Builtins()
     {
-        var patterns = new List<byte>();
-        for (int tile = 1; tile < BuiltinTilePatterns.Count; tile++)
-        for (int row = 0; row < 8; row++)
-        for (int x = 0; x < 8; x += 2)
-            patterns.Add((byte)(BuiltinTilePatterns.PixelColor(tile, x, row) << 4 | BuiltinTilePatterns.PixelColor(tile, x + 1, row)));
         var cram = DefaultColors();
         cram[3] = 0xEE;
         cram[5] = 0x0E;
         cram[6] = 0x0E;
-        Patterns(patterns.ToArray(), cram, 0);
+        Patterns(BuiltinPatterns([0, 1, 2, 3]), cram, 0);
+    }
+
+    public static byte[] BuiltinPatterns(int[] entries)
+    {
+        var patterns = new List<byte>();
+        for (int tile = 1; tile < BuiltinTilePatterns.Count; tile++)
+        for (int row = 0; row < 8; row++)
+        for (int x = 0; x < 8; x += 2)
+            patterns.Add((byte)(entries[BuiltinTilePatterns.PixelColor(tile, x, row)] << 4 | entries[BuiltinTilePatterns.PixelColor(tile, x + 1, row)]));
+        return patterns.ToArray();
     }
 
     internal void WriteColor(M68kOperands input)
@@ -57,34 +62,54 @@ public sealed partial class Vdp
     }
 
     // A byte count, then pairs of a VRAM command's low-address word and a cell, terminated by zero.
-    internal void QueueCell(M68kOperands input)
+    internal void QueueCell(M68kOperands input) =>
+        QueueCell(() => input.Word(0, 1), () => input.Word(1, 0), () => input.Word(2, 0));
+
+    public void QueueCell(Action column, Action row, Action cell)
     {
-        input.Word(1, 0);
+        row();
         rom.Instruction(0x0C40, 32);
         var done = rom.NewLabel("cell");
         rom.JumpUnless(0x6500, done);
-        if (HasWait)
-        {
-            rom.Instruction(0x0C78, 4 * Capacity); rom.Word(cells);
-            var room = rom.Branch(0x6500);
-            rom.Reference(0x4EB9, "$fullCells");
-            input.Word(1, 0);
-            rom.Label(room);
-        }
+        MakeRoom(row);
         rom.Word(WidePlane ? 0xEF48 : 0xED48); // row stride 128 or 64 bytes
         rom.Instruction(0x0040, WriteCommand(PlaneA));
-        input.Word(0, 1);
+        column();
         rom.Instruction(0x0241, WidePlane ? 63 : 31);
         rom.Word(0xD241);
         rom.Word(0xD041);
+        Enqueue(cell);
+        rom.Label(done);
+    }
+
+    private void MakeRoom(Action? reload)
+    {
+        if (!HasWait) return;
+        rom.Instruction(0x0C78, 4 * Capacity); rom.Word(cells);
+        var room = rom.Branch(0x6500);
+        if (reload == null) rom.Word(0x3F00);
+        rom.Reference(0x4EB9, "$fullCells");
+        if (reload == null) rom.Word(0x301F);
+        else reload();
+        rom.Label(room);
+    }
+
+    // D0 holds the VRAM write command, D1 the cell. Draining preserves D1.
+    public void QueuePrepared()
+    {
+        MakeRoom(null);
+        Enqueue(() => rom.Word(0x3001));
+    }
+
+    private void Enqueue(Action cell)
+    {
         rom.Instruction(0x41F8, cells + 2);
         rom.Instruction(0xD0F8, cells); // ADDA.W count,A0
         rom.Word(0x30C0);
-        input.Word(2, 0);
+        cell();
         rom.Word(0x3080);
         rom.Instruction(0x5878, cells); // ADDQ.W #4
         if (!HasWait) Publish();
-        rom.Label(done);
     }
 
     public void Flush()

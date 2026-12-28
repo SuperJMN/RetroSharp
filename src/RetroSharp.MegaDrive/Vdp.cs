@@ -24,6 +24,7 @@ public sealed partial class Vdp
     public Cartridge Rom => rom;
     public Action<RuntimeRoutine> EmitRuntime { get; internal set; } = null!;
     public int TransientSprites { get; set; }
+    public bool QueuesCells { get; set; }
     public bool WidePlane { get; set; }
     public bool HoldDisplay { get; set; }
     public bool PollCounter { get; set; }
@@ -44,6 +45,7 @@ public sealed partial class Vdp
         bool paints = Emits(TargetIntrinsicOperation.WritePalette);
         if (Emits(TargetIntrinsicOperation.SetSpriteEntry)) entries = MegaDriveRomCompiler.Capabilities.SpriteCount;
         extension?.Configure(program, bodies, this);
+        writes |= QueuesCells;
         if (!Display && (entries != 0 || paints || writes)) Builtins();
         if (paints) palette = Reserve(colors.Length);
         if (writes) cells = Reserve(4 * Capacity + 4);
@@ -274,7 +276,7 @@ public sealed partial class Vdp
             rom.Instruction(0x45F8, Shadow);
             Copy(entries * 8);
         }
-        extension?.FinishBlank();
+        if (!QueuesCells) extension?.FinishBlank();
         if (cells != 0)
         {
             if (publication + raw + PaletteClocks > BlankClocks)
@@ -289,6 +291,8 @@ public sealed partial class Vdp
             }
             rom.Reference(0x4EB9, "$drainCells");
         }
+        // A board may still have pending text over its queued tiles.
+        if (QueuesCells) extension?.FinishBlank();
         // Clear only after the last VDP transfer, never when merely
         // making room for the next raw cell during a pending frame.
         ClearSprites();

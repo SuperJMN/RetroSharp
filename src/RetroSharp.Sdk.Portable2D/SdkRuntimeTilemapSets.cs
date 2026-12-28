@@ -96,6 +96,8 @@ public sealed class SdkRuntimeTilemapSets
     /// <summary>Whether the program sets a tile-map cell at run time, with a tilemap_set, a Text.Print or a vblank_cell_write, reads the queue's room with a vblank_cell_room, or has a HUD, whose rows the frame boundary writes.</summary>
     public bool IsUsed { get; }
 
+    public bool IsSetupWrite(Sdk2DCallSite site) => met.Any(write => write.Site.Equals(site));
+
     public CellWriteUsage Queue => new(IsUsed, WritesCells);
 
     /// <summary>
@@ -338,7 +340,10 @@ public sealed class SdkRuntimeTilemapSets
         FunctionCall call,
         ProgramFunctions functions,
         SdkResourceDeclarationRegistry resources) =>
-        TilemapKind(call, functions, resources) is not null || IsTextPrint(call, functions, resources);
+        IsSetOrFill(call, functions, resources) || IsTextPrint(call, functions, resources);
+
+    public static bool IsSetOrFill(FunctionCall call, ProgramFunctions functions, SdkResourceDeclarationRegistry resources) =>
+        TilemapKind(call, functions, resources) is not null;
 
     /// <summary>
     /// Checks a run-time set's three arguments, x, y and tile: a constant x past the 32 columns, y past the

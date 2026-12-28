@@ -13,7 +13,7 @@ enum Tile
 }
 
 // Game Boy has no built-in tiles, so it draws the five tiles of background-tiles.png. Sprite
-// asset art starts at tile 6, so they are tiles 6-10. NES and Master System draw built-in tiles 1-5.
+// asset art starts at tile 6, so they are tiles 6-10. NES and the Sega consoles draw built-in tiles 1-5.
 SpriteAsset BackgroundTiles = Sprite.Asset("assets/sprites/background-tiles.png");
 
 enum GbTile
@@ -201,7 +201,12 @@ void DrawFace()
 }
 
 [target("sms")]
-void DrawFace()
+void DrawFace() { DrawFaceWide(); }
+
+[target("md")]
+void DrawFace() { DrawFaceWide(); }
+
+void DrawFaceWide()
 {
     Tilemap.Set(13, 7, Tile.Face);
     Tilemap.Set(14, 7, Tile.Face);
@@ -327,7 +332,12 @@ void DrawPlatform()
 }
 
 [target("sms")]
-void DrawPlatform()
+void DrawPlatform() { DrawPlatformWide(); }
+
+[target("md")]
+void DrawPlatform() { DrawPlatformWide(); }
+
+void DrawPlatformWide()
 {
     Tilemap.Set(13, 15, Tile.PlatformEdge);
     Tilemap.Set(14, 15, Tile.Platform);
@@ -349,6 +359,12 @@ void DrawPlatform()
     Tilemap.Set(12, 12, Tile.PlatformEdge);
     return;
 }
+
+[target("md")]
+void SetupVideo() { Video.Init(); }
+
+[target("md")]
+void ClearBackground() { Tilemap.Fill(0, 0, MapWidth, 32, Tile.Empty); }
 
 void Main()
 {

@@ -24,6 +24,7 @@ public sealed partial class Portable2DMegaDriveLowering
         effectCount = colors.Count;
         var used = palettes.Append(palette).SelectMany(plan => plan.Palettes)
             .SelectMany(bank => bank.HardwareColors.Select((color, i) => color == null ? 0 : bank.Index * 16 + i)).ToHashSet();
+        used.UnionWith(LogicalColors().Select(color => color.Bank * 16 + color.Entry));
         effectStart = Enumerable.Range(0, 4).SelectMany(bank => Enumerable.Range(1, Math.Max(0, 16 - effectCount))
             .Select(i => bank * 16 + i)).FirstOrDefault(start => !Enumerable.Range(start, effectCount).Any(used.Contains));
         int copies = sprites.Sum(sprite => patterns[sprite].Frames * patterns[sprite].Tiles);

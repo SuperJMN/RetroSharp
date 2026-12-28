@@ -239,6 +239,16 @@ public sealed record SdkStaticSetupPlan(
     /// </summary>
     public bool CoversScene { get; init; }
 
+    // Whether a setup call declares colors: a raw or logical palette, whose later changes
+    // are the screen effects' (#2395).
+    public static bool IsPalette(FunctionCall call, ProgramFunctions functions, SdkResourceDeclarationRegistry resources) =>
+        Portable2DResources.Calls(call, Portable2DIds.RawPaletteResourceId, functions, resources)
+        || Portable2DResources.Calls(call, Portable2DIds.BackgroundPaletteResourceId, functions, resources)
+        || Portable2DResources.Calls(call, Portable2DIds.SpritePaletteResourceId, functions, resources);
+
+    public bool QueuesBoardText(Target2DCapabilities target) =>
+        target.QueuesBoardText && !PlacedTiles.IsEmpty && !CoversScene;
+
     /// <summary>The fonts the run-time prints use, by name, each once in walk order.</summary>
     public IEnumerable<string> RuntimeFonts => RuntimePrints.Select(print => print.Font.Handle.Name).Distinct();
 
@@ -621,7 +631,7 @@ internal static class SdkStaticSetupPlanner
             : ("Main", "an if or a loop", "Main");
         var hint = SdkRuntimeTilemapSets.IsTilemapWrite(call, index.Functions, resourceDeclarations)
             ? $", or use {SdkRuntimeTilemapSets.Call} for cells written later"
-            : IsPalette(call, index.Functions, resourceDeclarations)
+            : SdkStaticSetupPlan.IsPalette(call, index.Functions, resourceDeclarations)
                 ? ", or use Screen.Play with Effect.FadeOut, Effect.FadeIn or Effect.Flash to change the colors later, or draw a sprite with effect: Effect.Blink to make it blink"
                 : string.Empty;
         return Diagnostics.Error(
@@ -629,13 +639,6 @@ internal static class SdkStaticSetupPlanner
             Portable2DDiagnosticCodes.SdkCallOutsideSetup,
             $"{QuotedCall(outOfSetup.Call, outOfSetup.Function, outOfSetup.Ordinal, index, resourceDeclarations, spell)} in function {spell(function)}{where} is setup, which the program draws once when it starts, so it works only at the top level of {setup} or in a helper called there, not inside {outside}; move it to the top level of {start}{hint}.");
     }
-
-    // Whether a setup call declares colors: a raw or logical palette, whose later changes
-    // are the screen effects' (#2395).
-    private static bool IsPalette(FunctionCall call, ProgramFunctions functions, SdkResourceDeclarationRegistry resources) =>
-        Portable2DResources.Calls(call, Portable2DIds.RawPaletteResourceId, functions, resources)
-        || Portable2DResources.Calls(call, Portable2DIds.BackgroundPaletteResourceId, functions, resources)
-        || Portable2DResources.Calls(call, Portable2DIds.SpritePaletteResourceId, functions, resources);
 
     // The call as the author wrote it, in single quotes, so the message tells the reader which call
     // it is about and not another call of the same name. The walk expanded the call (a helper's parameters are the caller's

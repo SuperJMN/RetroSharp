@@ -99,8 +99,10 @@ Use `retrosharp --target md --out game.gen game.rcs` for a standalone source
 file, or add `md` to a project's targets. The 256×224 display supports
 animated sprites, vertically scrolling backgrounds with `Scene.Strip` and a
 fixed text HUD. Pad 1 provides directions, A, B and Start. Mega Drive
-supports Tiled scenes, scrolling on both axes, `Effect.Blink` and PSG
-audio. Saves are unavailable.
+supports Tiled scenes, scrolling on both axes, sprite effects, PSG audio
+and battery-backed saves. For a fixed board use `Tilemap.Fill` to lay out
+the initial cells and `Tilemap.Set` to change them. A 32×32 board shows
+32×28 cells at once. Use `Tilemap.SetScroll` to move the view in pixels.
 
 ## Project anatomy
 

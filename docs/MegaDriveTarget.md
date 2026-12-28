@@ -15,6 +15,42 @@ After the first frame, `result` should hold 221. The program leaves the
 display off. The [sprite sample](../samples/sprite-draw/README.md)
 uses the 256×224 display. Plugin sidecars remain unavailable.
 
+## Fixed screens
+
+[Push Box](../games/push-box/README.md) and
+[Falling Blocks](../games/falling-blocks/README.md) use a 32×32 tile
+plane with 32×28 cells visible. `Tilemap.Fill` and constant setup calls to
+`Tilemap.Set` draw the initial board with the display off. Later writes
+use the same 64-cell queue as hardware writes. A full queue waits for
+a blank to drain it. On a plain board, text and tile writes to the same
+cell take effect in source order.
+
+`Tilemap.SetScroll(x, y)` moves the view in pixels on both axes,
+wrapping at 256. The next frame boundary publishes both coordinates.
+A program without a frame wait publishes in the next blank. Use
+`Camera` and `Scene.SetTile` for a Tiled scene.
+
+Tiles 1–5 are the built-in patterns. From 6, numbers follow sprite
+declarations, then frames, then the VDP's column order in each rectangle.
+The compiler maps these numbers to the resident patterns and their palette,
+so text can use the same video memory without changing tile numbers.
+
+`Palette.Background` and `Palette.Sprite` project four logical shades from
+white to black. Slots 0–3 select groups of four entries in CRAM banks
+zero and one respectively. Sprite entry zero stays transparent. Imported
+art keeps its planned colors. Background slot zero supplies the backdrop
+and the built-in tile shades. Raw `Palette.Set` is unavailable.
+
+Build the games and examples from the repository root.
+
+```sh
+python3 tools/roms/build_all.py --target md push-box falling-blocks ship text-print static-drawing managed-audio
+```
+
+Open the cartridges under `out/roms/games/` and `out/roms/samples/`.
+In Push Box press Left, then Down to solve level one and A to advance.
+In Falling Blocks press Up to drop a piece and Start after game over.
+
 ## Music and effects
 
 Build a cartridge from the repository root and press Start to change songs.
@@ -321,15 +357,19 @@ The fonts share a palette with up to 14 ink colors plus the paper.
 The paper is white when the darkest ink has luminance below 64 out of
 255 and the lightest is below 192. Otherwise it is black.
 
-For background text the compiler reserves two bytes per cell from the
+On a fixed board using `Tilemap.Set` or `Tilemap.Fill` without pages, text
+and HUD writes go straight into the tile queue. There is no copy of
+the screen in RAM to scan. The HUD still occupies the fixed window.
+
+For other programs the compiler reserves two bytes per background cell from the
 first through the last used column of each row. A dynamic position
 can cost up to 1,792 bytes and the compiler warns at the print.
 Each fixed HUD cell uses four bytes for the pending and displayed words.
 Programs that cover the scene also keep a displayed word per text cell.
 
 A print updates the cells it covers. Print spaces to erase any remaining
-letters of a longer label. Before each frame wait the program compares
-the pending and displayed cells in RAM. Up to 64 changes (48 in a scene
+letters of a longer label. Programs that keep cells in RAM compare
+the pending and displayed cells before each frame wait. Up to 64 changes (48 in a scene
 with pickups or edits) go to VRAM in the same vertical blank as the sprite
 table, scroll and entering edges.
 The next scan resumes where the queue filled. On a page change, any

@@ -1448,6 +1448,19 @@ scene's `backgroundcolor` does, tone 0 when the map has none; the NES build
 leaves its backdrop unchanged. The non-portable `Palette.Set` writes a palette
 entry in the target's own values (see [Failure Modes](#failure-modes)).
 
+On a Mega Drive board without a scene, background slot zero supplies the
+backdrop and the three built-in shades. Logical background and sprite
+slots select groups of four entries in CRAM banks zero and one
+respectively. Imported art keeps its planned colors. The board wraps at
+256×256 pixels.
+
+For a board that places sprite art from tile 6, `TileLayout.SpriteColumnsFirst`
+is 1 when the cells of a 16×16 sprite are ordered down each column
+(Game Boy and Mega Drive) and 0 when ordered across each row. The top
+right cell has offset 2 or 1 respectively. `TileLayout.HasBuiltinTiles`
+is 1 where tiles 1–5 are available and 0 on Game Boy. Both are compile-time
+constants.
+
 ### Screen effects
 
 `Screen.Play(effect, frames)` plays an effect over the whole screen for

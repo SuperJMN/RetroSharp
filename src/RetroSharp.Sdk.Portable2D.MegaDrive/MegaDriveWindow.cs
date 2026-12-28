@@ -58,11 +58,11 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         public RamField Row { get; } = fields.Field(2);
         public RamField Column { get; } = fields.Field(2);
-        public RamField Cursor { get; } = fields.Field(2);
-        public RamField Wanted { get; } = fields.Field(window.Cells * 2);
-        public RamField Shown { get; } = fields.Field(Math.Max(1, shownCells) * 2, used: shownCells != 0);
-        public RamField Queue { get; } = fields.Field(capacity * 4);
-        public RamField QueueEnd { get; } = fields.Field(2);
+        public RamField Cursor { get; } = fields.Field(2, used: capacity != 0);
+        public RamField Wanted { get; } = fields.Field(window.Cells * 2, used: capacity != 0);
+        public RamField Shown { get; } = fields.Field(Math.Max(1, shownCells) * 2, used: capacity != 0 && shownCells != 0);
+        public RamField Queue { get; } = fields.Field(Math.Max(1, capacity) * 4, used: capacity != 0);
+        public RamField QueueEnd { get; } = fields.Field(2, used: capacity != 0);
     }
 
     private WindowRam windowRam = null!;
@@ -70,16 +70,19 @@ public sealed partial class Portable2DMegaDriveLowering
     private void ReserveWindow(VdpWindow window)
     {
         var fields = new RamBlockFields("window");
-        int capacity = Math.Min(window.Cells, TextCapacity);
+        int capacity = BoardText ? 0 : Math.Min(window.Cells, TextCapacity);
         windowRam = new(fields, window, Covers ? window.Cells : kept.HudCells, capacity);
         video.Reserve(fields);
-        video.ExtraClocks += Vdp.CellClocks(capacity);
+        if (!BoardText) video.ExtraClocks += Vdp.CellClocks(capacity);
     }
 
     private void BootWindow(VdpWindow window)
     {
-        rom.Instruction(0x4278, windowRam.Cursor);
-        ClearText();
+        if (!BoardText)
+        {
+            rom.Instruction(0x4278, windowRam.Cursor);
+            ClearText();
+        }
         if (Covers && kept.HudFirst != 0)
         {
             rom.Instruction(0x45F8, windowRam.Shown);
@@ -92,14 +95,20 @@ public sealed partial class Portable2DMegaDriveLowering
         if (kept.HudCells == 0) return;
         video.Register(0x9280 | window.Top);
         video.Write(Vdp.Window + 64 * window.Top);
-        rom.Instruction(0x45F8, windowRam.Wanted + kept.HudFirst * 2);
-        rom.Instruction(0x47F8, windowRam.Shown + (Covers ? kept.HudFirst * 2 : 0));
+        if (!BoardText)
+        {
+            rom.Instruction(0x45F8, windowRam.Wanted + kept.HudFirst * 2);
+            rom.Instruction(0x47F8, windowRam.Shown + (Covers ? kept.HudFirst * 2 : 0));
+        }
         rom.Instruction(0x303C, window.Blank);
         rom.Instruction(0x323C, kept.HudCells - 1);
         var clear = rom.Here();
         rom.Word(0x3080);
-        rom.Word(0x34C0);
-        rom.Word(0x36C0);
+        if (!BoardText)
+        {
+            rom.Word(0x34C0);
+            rom.Word(0x36C0);
+        }
         rom.Dbcc(0x51C9, clear);
     }
 
@@ -117,7 +126,7 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         for (int i = 0; i < cells.Length; i++)
         {
-            if (!borrow && start is int first && column is int x)
+            if (!BoardText && !borrow && start is int first && column is int x)
             {
                 rom.Instruction(0x31FC, cells[i]);
                 rom.Word(windowRam.Wanted + 2 * (first + x + offset + i));
@@ -160,6 +169,11 @@ public sealed partial class Portable2DMegaDriveLowering
         Place(borrow, start, offset);
     }
 
+    // Board writes address VRAM directly. Both planes share the high bits of the address.
+    private int RowStart(int row) => BoardText
+        ? Vdp.WriteCommand((row < kept.HudTop ? Vdp.PlaneA : Vdp.Window) + 64 * row) / 2
+        : kept.Rows[row].Slot - kept.Rows[row].First;
+
     private void Place(bool borrow, int? start, int offset)
     {
         if (offset != 0) rom.Instruction(0x0640, offset);
@@ -172,8 +186,23 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Instruction(0xB0FC, kept.Screen.Height);
             rom.Branch(0x6400, clipped);
             rom.Word(0xD0C8); // ADDA.W A0,A0
-            rom.Reference(0x45F9, Codes([.. kept.Rows.Select(span => 2 * (span.Slot - span.First))]));
+            rom.Reference(0x45F9, Codes([.. kept.Rows.Select((_, row) => 2 * RowStart(row))]));
             rom.Instruction(0xD072, 0x8000); // ADD.W (A2,A0.W),D0
+        }
+        if (BoardText)
+        {
+            // Text and Set share the hardware queue so the last write wins.
+            if (start is int first) rom.Instruction(0x0640, first * 2);
+            else if (kept.HudCells != 0)
+            {
+                rom.Instruction(0x0C40, Vdp.WriteCommand(Vdp.Window));
+                var board = rom.Branch(0x6500);
+                rom.Instruction(0x0641, 0x8000 | hudOffset);
+                rom.Label(board);
+            }
+            video.QueuePrepared();
+            rom.Label(clipped);
+            return;
         }
         rom.Instruction(0x41F8, windowRam.Wanted + 2 * (start ?? 0));
         if (borrow)

@@ -6,7 +6,7 @@ is released under the MIT License; its notice is kept in [`LICENSE`](LICENSE),
 and the art in `assets/` (`backgrounds/`, `sprites/`, `fonts/`) comes from it unchanged except `laser.png`, the
 HUD's font `font.png` and the `.gb.png` variants, drawn for this port.
 
-The same source builds for Game Boy, NES, Master System and Game Gear:
+The same source builds for Game Boy, NES, Master System, Game Gear and Mega Drive:
 
 ```bash
 python3 tools/roms/build_all.py ship

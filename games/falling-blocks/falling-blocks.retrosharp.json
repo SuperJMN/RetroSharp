@@ -1,8 +1,9 @@
 {
-  "targets": ["gb", "nes"],
+  "targets": ["gb", "nes", "md"],
   "outputs": {
     "gb": "bin/falling-blocks.gb",
-    "nes": "bin/falling-blocks.nes"
+    "nes": "bin/falling-blocks.nes",
+    "md": "bin/falling-blocks.gen"
   },
   "rootNamespace": "FallingBlocks",
   "sourceRoot": "src",

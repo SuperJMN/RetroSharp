@@ -5,10 +5,10 @@ Sample Layer: `target-acceptance`
 `push-box` is a compact Sokoban-style game built with RetroSharp fixed state,
 grid collision, input facade, static tile resources, four fixed sprite call
 sites, and bounded runtime `Tilemap.Set(...)` writes. The same source builds for
-Game Boy, NES, Master System and Game Gear.
+Game Boy, NES, Master System, Game Gear and Mega Drive.
 
 The logical board remains 12x10 cells, while each cell is rendered at 16x16
-pixels. NES and Master System show the complete centered board. Game Boy and
+pixels. NES, Master System and Mega Drive show the complete centered board. Game Boy and
 Game Gear, whose screens are 160x144, follow the player over the board's small
 32x16-pixel overflow without changing level geometry, movement, collision,
 goals, or box positions.
@@ -32,7 +32,7 @@ the Game Gear, `Start` is its own button.
 
 ## Level number
 
-On the NES and the Master System, `LEVEL` and the current level's number, 1
+On the NES, Master System and Mega Drive, `LEVEL` and the current level's number, 1
 to 20, show in the row above the board with `Text.Print`: `LEVEL` once in
 `Start`, the number, `$"{game.level + 1}"`, there and when the level changes,
 each at the next frame boundary. The font is falling-blocks' `assets/fonts/font.png`, of which only `E`, `L`,

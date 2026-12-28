@@ -4,9 +4,9 @@ Sample Layer: `target-acceptance`
 
 `falling-blocks` is a compact Tetris-style game built from RetroSharp's fixed
 storage, control flow, input facade, static tile resources, and runtime
-`Tilemap.Set(...)` writes. The same source builds for Game Boy and NES.
+`Tilemap.Set(...)` writes. The same source builds for Game Boy, NES and Mega Drive.
 
-Build both cartridges from the repository root:
+Build all three cartridges from the repository root:
 
 ```bash
 dotnet run --project src/RetroSharp.Cli/RetroSharp.Cli.csproj -- \
@@ -26,7 +26,7 @@ automatic fall, soft and hard drop, locking, multi-line compaction, increasing
 fall speed, game over, and restart. A four-block preview to the right of the
 board always shows the next piece in its spawn orientation. The compact 10x16
 board and bottom border fit the complete Game Boy viewport. The meter at the
-far right grows with cleared lines; NES draws it with its built-in tile 3, and
+far right grows with cleared lines; NES and Mega Drive draw it with built-in tile 3, and
 the Game Boy, which has no built-in tiles, with frame 1 of `assets/sprites/block.png`
 (tile 8). NES carries that Game Boy-only frame in its CHR too until a portable
 background-tile resource exists (#1423). Every orientation is normalized to its
