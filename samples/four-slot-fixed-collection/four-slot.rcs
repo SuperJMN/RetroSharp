@@ -100,20 +100,16 @@ void Main()
         }
 
         completedContactTotal = 0;
-        for (u8 advanceIndex = 0; advanceIndex < countof(enemies.slots); advanceIndex += 1)
-        {
-            completedContactTotal += AdvanceSlot(ref enemies.slots[advanceIndex]);
-        }
-
-        completedComparisons = directedComparisons;
         completedStateTotal = 0;
         completedTickTotal = 0;
         for (u8 reportIndex = 0; reportIndex < countof(enemies.slots); reportIndex += 1)
         {
+            completedContactTotal += AdvanceSlot(ref enemies.slots[reportIndex]);
             completedStateTotal += enemies.slots[reportIndex].state;
             completedTickTotal += enemies.slots[reportIndex].presentationTick;
         }
 
+        completedComparisons = directedComparisons;
         enemies.Draw(0, 0);
     }
 }

@@ -17,17 +17,9 @@ public sealed class FourSlotFixedCollectionCanaryTests
         var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, StringComparer.Ordinal);
         var cpu = new NesTestCpu(build.Rom) { CaptureRamSnapshots = true };
 
-        for (var frame = 1; frame <= 60; frame++)
-        {
-            cpu.RunFrames(frame);
-            if (Byte(cpu, variables, "completedComparisons") == 12
-                && Enumerable.Range(0, 4).All(slot => Byte(cpu, variables, $"enemies.slots[{slot}].live") == 1))
-            {
-                break;
-            }
-        }
-
-        Assert.Equal(12, Byte(cpu, variables, "completedComparisons"));
+        // A frame boundary can fall partway through the next pass. Stop when the first publishes its totals.
+        cpu.RunUntilRamEquals(variables["completedComparisons"].Address, 12);
+        Assert.InRange(cpu.PhysicalFrames, 0, 60);
         Assert.Equal(4, Byte(cpu, variables, "completedContactTotal"));
         Assert.Equal(10, Byte(cpu, variables, "completedStateTotal"));
         Assert.Equal(10, Byte(cpu, variables, "completedTickTotal"));
