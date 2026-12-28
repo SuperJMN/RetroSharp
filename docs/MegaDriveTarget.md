@@ -326,7 +326,9 @@ letters of a longer label. Before each frame wait the program compares
 the pending and displayed cells in RAM. Up to 64 changes (48 in a scene
 with pickups or edits) go to VRAM in the same vertical blank as the sprite
 table, scroll and entering edges.
-The next scan resumes where the queue filled. Without frame waits each
+The next scan resumes where the queue filled. On a page change, any
+extra full batches take separate blanks before the window split moves,
+so a shorter page does not reveal the longer page's old lines. Without frame waits each
 print waits for vertical blank itself. The first publication with a
 window uses a fresh blank after the last pattern upload.
 

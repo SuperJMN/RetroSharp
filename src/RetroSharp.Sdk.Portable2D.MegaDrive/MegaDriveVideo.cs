@@ -77,7 +77,7 @@ public sealed partial class Portable2DMegaDriveLowering
         if (Covers)
         {
             var fields = new RamBlockFields("page");
-            page = new(fields);
+            page = new(fields, LargePage);
             video.Reserve(fields);
             video.ExtraClocks += 16;
         }
@@ -122,6 +122,7 @@ public sealed partial class Portable2DMegaDriveLowering
         if (Covers)
         {
             rom.Instruction(0x4238, page.State);
+            if (LargePage) rom.Instruction(0x4238, page.Turning);
             rom.Instruction(0x31FC, 0x9280 | kept.HudTop); rom.Word(page.Split);
         }
         if (Window != null) BootWindow(Window);

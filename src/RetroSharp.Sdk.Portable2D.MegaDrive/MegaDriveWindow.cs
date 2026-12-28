@@ -8,10 +8,13 @@ public sealed partial class Portable2DMegaDriveLowering
     private readonly List<(int[] Table, string Label)> codes = [];
     private VdpWindow? Window => art.Window;
     private bool Covers => plans.Setup.CoversScene;
-    private sealed class PageRam(RamBlockFields fields) : RamBlock(fields)
+    private int TextCapacity => Capabilities.TilemapQueueCapacity - ChangeSlots;
+    private bool LargePage => Covers && kept.PageHudFirst + kept.HudCells > TextCapacity;
+    private sealed class PageRam(RamBlockFields fields, bool large) : RamBlock(fields)
     {
         public RamField Split { get; } = fields.Field(2);
         public RamField State { get; } = fields.Field(1);
+        public RamField Turning { get; } = fields.Field(1, used: large);
     }
     private PageRam page = null!;
 
@@ -36,6 +39,7 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Instruction(0x0241, 31);
         rom.Instruction(0x0041, 0x9280);
         rom.Instruction(0x31C1, page.Split);
+        if (LargePage) rom.Instruction(0x50F8, page.Turning);
         // Game.Run sends the closing state twice, first for writes and
         // then for display. Keep scene text printed between those calls.
         if (kept.HudFirst != 0) rom.Instruction(0x1238, page.State);
@@ -66,7 +70,7 @@ public sealed partial class Portable2DMegaDriveLowering
     private void ReserveWindow(VdpWindow window)
     {
         var fields = new RamBlockFields("window");
-        int capacity = Math.Min(window.Cells, Capabilities.TilemapQueueCapacity - ChangeSlots);
+        int capacity = Math.Min(window.Cells, TextCapacity);
         windowRam = new(fields, window, Covers ? window.Cells : kept.HudCells, capacity);
         video.Reserve(fields);
         video.ExtraClocks += Vdp.CellClocks(capacity);
@@ -293,7 +297,24 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Label(checkQueue);
         rom.Instruction(0xB8FC, windowRam.QueueEnd); // CMPA.W #end,A4
         rom.Dbcc(0x57CA, scan); // DBEQ D2
+        if (LargePage)
+        {
+            // On a page change, finish any full batches before switching
+            // the split. Otherwise an old page can show through for a frame.
+            // Drain uses D0/A4 only. D1 and D2 resume this same bounded scan.
+            rom.Branch(0x6600, "$queueReady"); // scan finished before the queue filled
+            rom.Word(0x4A42);
+            rom.Branch(0x6700, "$queueReady"); // last cell filled it
+            rom.Instruction(0x4A38, page.Turning);
+            rom.Branch(0x6700, "$queueReady");
+            rom.Word(0x4254);
+            video.CounterEdge();
+            video.Drain(windowRam.Queue, Vdp.Window);
+            rom.Instruction(0x49F8, windowRam.Queue);
+            rom.Dbcc(0x51CA, scan);
+        }
         rom.Label("$queueReady");
+        if (LargePage) rom.Instruction(0x4238, page.Turning);
         rom.Word(0x4254); // CLR.W (A4)
         rom.Instruction(0x31C1, windowRam.Cursor);
         rom.Word(0x341F);

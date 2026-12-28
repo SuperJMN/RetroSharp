@@ -1516,6 +1516,54 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_reopened_page_never_shows_text_left_over_from_a_longer_one()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Hud.Print(Ui, 0, 0, "A");
+                Video.WaitVBlank();
+                Scene.Cover(rows: 3, hud: true);
+                Text.Print(Ui, 0, 24, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                Text.Print(Ui, 0, 25, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                Text.Print(Ui, 0, 26, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                Text.Print(Ui, 0, 27, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                for (u8 i in 0..6) { Video.WaitVBlank(); }
+                Scene.Uncover();
+                for (u8 i in 0..6) { Video.WaitVBlank(); }
+                Scene.Cover(rows: 3, hud: true);
+                Text.Print(Ui, 0, 24, "B");
+                for (u8 i in 0..6) { Video.WaitVBlank(); }
+                Scene.Uncover();
+                for (u8 i in 0..6) { Video.WaitVBlank(); }
+                Scene.Cover(rows: 3, hud: true);
+                Video.WaitVBlank();
+            }
+            """));
+        screen.FirstPicture();
+        // Wait for each split, allowing the queue several blanks to drain.
+        byte[] Until(int x, int y, byte[] color)
+        {
+            var frame = screen.Frame();
+            for (int i = 0; i < 12 && !Pixel(frame, x, y).SequenceEqual(color); i++) frame = screen.Frame();
+            Assert.Equal(color, Pixel(frame, x, y));
+            return frame;
+        }
+        var first = Until(0, 192, [0, 0, 0]);
+        Assert.Equal([255, 0, 0], Pixel(first, 250, 209));
+        Assert.Equal([255, 0, 0], Pixel(first, 250, 217));
+        Until(0, 192, [255, 255, 255]);
+        var second = Until(0, 192, [0, 0, 0]);
+        Assert.Equal([255, 0, 0], Pixel(second, 3, 193));
+        Assert.Equal([255, 255, 255], Pixel(second, 250, 209));
+        Assert.Equal([255, 255, 255], Pixel(second, 250, 217));
+        Until(0, 192, [255, 255, 255]);
+        Assert.Equal(WhiteScreen(), Until(0, 216, [255, 255, 255]));
+    }
+
+    [Fact]
     public void A_managed_page_returns_to_the_scene_printed_on_the_closing_step()
     {
         Font();
