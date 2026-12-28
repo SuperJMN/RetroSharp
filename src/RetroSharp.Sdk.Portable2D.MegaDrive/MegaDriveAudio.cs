@@ -13,6 +13,7 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
     private readonly RamField effect = storage.Field(4);
     private readonly RamField musicWait = storage.Field(1);
     private readonly RamField effectWait = storage.Field(1);
+    private const int Psg = 1, Fm = 2; // active is zero while stopped
     private readonly RamField active = storage.Field(1);
     private readonly RamField mask = storage.Field(1);
     private readonly RamField shadow = storage.Field(ShadowLength);
@@ -42,6 +43,7 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
     {
         rom.Reference(0x41F9, EventsLabel(asset)); // LEA stream,A0
         rom.Reference(0x43F9, LoopLabel(asset));
+        if (HasFm) rom.Word(0x7000 | (asset.SourceStream.Chip == VgmChip.Ym2612 ? Fm : Psg));
     }
 
     protected override void LoadEffect(PsgAsset asset)
@@ -53,17 +55,37 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
     protected override void EmitMusicControl()
     {
         Label(InitLabel);
+        if (HasFm)
+        {
+            // Reserve the sound bus for the 68000 and bring the YM2612 out of reset.
+            rom.Instruction(0x33FC, 0x100); rom.Instruction(0xA1, 0x1100);
+            rom.Instruction(0x33FC, 0x100); rom.Instruction(0xA1, 0x1200);
+            var pending = rom.Here();
+            rom.Instruction(0x0839, 0); rom.Instruction(0xA1, 0x1100);
+            rom.Branch(0x6600, pending);
+        }
         rom.Instruction(0x4238, mask);
         rom.Branch(0x6000, MusicStopLabel);
         Label(MusicPlayLabel);
         rom.Instruction(0x21C8, music); // MOVE.L A0,music
         rom.Instruction(0x21C9, loop);
         rom.Instruction(0x11FC, 1); rom.Word(musicWait);
-        rom.Instruction(0x11FC, 1); rom.Word(active);
+        if (HasFm) rom.Instruction(0x11C0, active);
+        else { rom.Instruction(0x11FC, Psg); rom.Word(active); }
         rom.Branch(0x6000, MusicSilenceLabel);
         Label(MusicStopLabel);
         rom.Instruction(0x4238, active);
         Label(MusicSilenceLabel);
+        if (HasFm)
+        {
+            FmBase();
+            foreach (int channel in new[] { 0, 1, 2, 4, 5, 6 })
+            {
+                WaitReady();
+                rom.Instruction(0x12BC, 0x28); // key off
+                rom.Instruction(0x137C, channel); rom.Word(1);
+            }
+        }
         rom.Reference(0x41F9, SilenceTableLabel);
         rom.Instruction(0x43F8, shadow);
         rom.Word(0x7000 | (ShadowLength - 1));
@@ -108,14 +130,43 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
         var empty = rom.Branch(0x6B00);
         rom.Word(0x3F02); // keep D2 across the byte loop
         rom.Word(0x3400);
+        string? fmDone = null;
+        if (HasFm && release == null)
+        {
+            rom.Instruction(0x0C38, Fm); rom.Word(active);
+            var psg = rom.Branch(0x6600);
+            FmBase();
+            rom.Word(0x7200);
+            var write = rom.Here();
+            rom.Word(0x1218); // MOVE.B (A0)+,D1: bank offset
+            WaitReady();
+            rom.Instruction(0x1398, 0x1000); // MOVE.B (A0)+,(0,A1,D1.W)
+            rom.Instruction(0x1398, 0x1001);
+            rom.Dbcc(0x51CA, write);
+            fmDone = rom.Branch(0x6000);
+            Label(psg);
+        }
         var next = rom.Here();
         emitByte();
         rom.Dbcc(0x51CA, next);
+        if (fmDone != null) Label(fmDone);
         rom.Word(0x341F);
         Label(empty);
         rom.Instruction(0x11D8, wait);
         rom.Instruction(0x21C8, pointer);
         Label(done);
+    }
+
+    private void FmBase()
+    {
+        rom.Instruction(0x43F9, 0xA0); rom.Word(0x4000); // LEA $A04000,A1
+    }
+
+    private void WaitReady()
+    {
+        var busy = rom.Here();
+        rom.Word(0x4A11); // TST.B (A1)
+        rom.Branch(0x6B00, busy);
     }
 
     // D0 holds the byte. A latch selects the register and leaves its channel in D1

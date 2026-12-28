@@ -8,6 +8,16 @@ using Xunit;
 
 public sealed class VgmImporterTests
 {
+    [Theory]
+    [InlineData(0x2A, 0x40)]
+    [InlineData(0x2B, 0x80)]
+    public void Rejects_sample_playback_in_FM_logs(byte register, byte value)
+    {
+        var path = WriteVgm("sample.md.vgm", 0x2C, 7_670_454, 0x52, [register, value]);
+        DiagnosticAssert.ThrowsInFile(() => VgmImporter.Import(path, VgmChip.Ym2612),
+            DiagnosticCodes.ResourceContentInvalid, path);
+    }
+
     [Fact]
     public void Imports_game_boy_dmg_writes_from_vgm()
     {

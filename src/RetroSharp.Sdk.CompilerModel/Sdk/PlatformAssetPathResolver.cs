@@ -119,7 +119,7 @@ public static class PlatformAssetPathResolver
             .OfType<string>()
             .ToArray();
 
-    private static bool TryResolveVariant(string path, string platform, out string variant)
+    public static bool TryResolveVariant(string path, string platform, out string variant)
     {
         variant = path;
         var extension = Path.GetExtension(path);

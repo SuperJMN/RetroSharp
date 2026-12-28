@@ -63,7 +63,15 @@ dotnet run --project src/RetroSharp.Cli -c Release -- --target md --out music-sw
 The [effects sample](../samples/audio-sfx-priority/README.md) uses A and B
 to play effects over music. Both samples use the SN76489 PSG. Startup
 silences all four channels. The 68000 writes to $C00011 directly and
-leaves the Z80 and FM chip unused.
+leaves the Z80 and FM chip unused in PSG-only cartridges.
+
+For the FM trial, place a native YM2612 log beside the existing music.
+For example, `Music.Asset("theme.vgz")` prefers `theme.md.vgz` on Mega Drive.
+The 68000 reserves the sound bus, plays register writes from both FM banks
+once per update and leaves the PSG to effects. Supply the instrument setup
+and stereo positions in the log and make its end state match the loop point.
+Each frame holds up to 254 writes. Sample playback is unsupported.
+Starting another track or stopping music releases all six FM channels.
 
 Declare tracks with `Music.Asset` and effects with `Sfx.Asset`. The compiler
 uses the [same log selection and conversion as Master System](adr/0006-master-system-audio-transcoding.md),

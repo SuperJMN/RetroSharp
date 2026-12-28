@@ -1,5 +1,6 @@
 namespace RetroSharp.CrossTarget.Tests;
 
+using System.IO.Compression;
 using MdSharp.Core.Bus;
 using RetroSharp.MasterSystem;
 using RetroSharp.MasterSystem.Testing;
@@ -52,13 +53,7 @@ public sealed class PsgPlaybackTests : IDisposable
         var sms = new MasterSystemTestMachine(MasterSystemRomCompiler.CompileSource(Portable2DFrontend.Instance,
             source, folder.FullName, Portable2DTestLibrary.Registry, sdkPluginRegistry: plugins,
             machineExtensions: Portable2DMasterSystemLowering.ForPlugins(plugins)));
-        var program = Portable2DFrontend.Instance.Prepare(new(source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
-        {
-            BaseDirectory = folder.FullName,
-            BaseLibraryRegistry = Portable2DTestLibrary.Registry,
-            PluginRegistry = plugins,
-        });
-        var md = new MegaDriveMachine(MegaDriveRomCompiler.Compile(program, new Portable2DMegaDriveLowering()).Rom, "ntsc");
+        var md = MegaDrive(source);
         var writes = new List<byte>();
         md.Core.Bus.AudioObserver = access =>
         {
@@ -85,5 +80,86 @@ public sealed class PsgPlaybackTests : IDisposable
         Assert.Contains(reference, frame => frame.Contains((byte)0x89));
         Assert.Contains(reference, frame => frame.Contains((byte)0xAC));
         Assert.Equal(reference, Song(actual));
+    }
+
+    [Fact]
+    public void Mega_Drive_loops_both_FM_banks_over_PSG_effects_and_releases_notes_on_switch_and_stop()
+    {
+        PsgVgm.Write(Path.Combine(folder.FullName, "theme.sms.vgz"), [[0x85, 3, 0x92]], 0);
+        PsgVgm.Write(Path.Combine(folder.FullName, "hit.sms.vgm"), [[0x89, 2, 0x91]], null);
+        PsgVgm.Write(Path.Combine(folder.FullName, "next.sms.vgm"), [[0xAC, 1, 0xB2]], 0);
+        // Two notes, one empty frame at the loop point, then a pitch change.
+        byte[] commands = [0x52, 0x28, 0xF0, 0x52, 0x28, 0xF4, 0x62, 0x62, 0x53, 0xA0, 0x56, 0x62, 0x66];
+        var header = new byte[64];
+        "Vgm "u8.CopyTo(header);
+        BitConverter.TryWriteBytes(header.AsSpan(4), 60 + commands.Length);
+        BitConverter.TryWriteBytes(header.AsSpan(8), 0x150);
+        BitConverter.TryWriteBytes(header.AsSpan(0x18), 3 * 735);
+        BitConverter.TryWriteBytes(header.AsSpan(0x1C), 64 + 7 - 0x1C);
+        BitConverter.TryWriteBytes(header.AsSpan(0x20), 2 * 735);
+        BitConverter.TryWriteBytes(header.AsSpan(0x2C), 7_670_454);
+        using (var file = File.Create(Path.Combine(folder.FullName, "theme.md.vgz")))
+        using (var gzip = new GZipStream(file, CompressionMode.Compress))
+        {
+            gzip.Write(header);
+            gzip.Write(commands);
+        }
+
+        var md = MegaDrive("""
+            import RetroSharp.Portable2D;
+            MusicAsset Theme = Music.Asset("theme.vgz");
+            MusicAsset Next = Music.Asset("next.vgm");
+            SfxAsset Hit = Sfx.Asset("hit.vgm");
+            void Main()
+            {
+                Video.Init();
+                Audio.Init();
+                Music.Play(Theme);
+                Audio.Update();
+                Sfx.Play(Hit);
+                Audio.Update();
+                Audio.Update();
+                Audio.Update();
+                Audio.Update();
+                Music.Play(Next);
+                Audio.Update();
+                Music.Play(Theme);
+                Audio.Update();
+                Music.Stop();
+                while (true) { Video.WaitVBlank(); Audio.Update(); }
+            }
+            """);
+        var writes = new List<AudioAccess>();
+        md.Core.Bus.AudioObserver = writes.Add;
+        for (int i = 0; i < 20; i++) md.RunWholeFrameFast();
+
+        var data = writes.Where(w => w.Kind == AudioAccessKind.Data).ToList();
+        Assert.All(data, w => Assert.Equal(AudioAccessSource.M68k, w.Source));
+        Assert.DoesNotContain(data, w => w.Chip == AudioChip.Psg && w.Value == 0x85);
+        var hit = data.FindIndex(w => w.Chip == AudioChip.Psg && w.Value == 0x89);
+        var next = data.FindIndex(w => w.Chip == AudioChip.Psg && w.Value == 0xAC);
+        Assert.True(hit > 0 && next > hit);
+        var pitches = data.FindAll(w => w.Port == 1 && w.Register == 0xA0);
+        Assert.Equal([0x56, 0x56], pitches.Select(w => w.Value));
+        Assert.InRange(data.IndexOf(pitches[0]), hit + 1, next - 1);
+        var firstNote = data.FindIndex(w => w.Register == 0x28 && w.Value == 0xF0);
+        Assert.InRange(firstNote, 0, hit - 1);
+        var lastPitch = data.IndexOf(pitches[1]);
+        Assert.Equal([0xF0, 0xF4], data[firstNote..lastPitch].Where(w => w.Register == 0x28).Select(w => w.Value));
+        Assert.Contains(data[lastPitch..next], w => w.Register == 0x28 && w.Value == 4);
+        Assert.Contains(data[next..], w => w.Register == 0x28 && w.Value == 0xF4);
+        Assert.All(md.Core.Ym2612.CaptureState().KeyOn, key => Assert.Equal(0, key));
+    }
+
+    private MegaDriveMachine MegaDrive(string source)
+    {
+        var plugins = Portable2DTestLibrary.WithPortable2D(null);
+        var program = Portable2DFrontend.Instance.Prepare(new(source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
+        {
+            BaseDirectory = folder.FullName,
+            BaseLibraryRegistry = Portable2DTestLibrary.Registry,
+            PluginRegistry = plugins,
+        });
+        return new MegaDriveMachine(MegaDriveRomCompiler.Compile(program, new Portable2DMegaDriveLowering()).Rom, "ntsc");
     }
 }

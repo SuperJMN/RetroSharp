@@ -15,7 +15,7 @@ public sealed class MegaDriveStaticSetup(Func<string, string> pathOf) : ISdkStat
     public SdkStaticSetupStep.WorldStrip? Strip { get; private set; }
     public SdkGlyphTiles Glyphs { get; private set; } = SdkGlyphTiles.None;
 
-    internal PsgAssets Audio { get; } = new();
+    internal PsgAssets Audio { get; } = new(fmPlatform: MegaDriveRomCompiler.Intrinsics.TargetId);
 
     public void LoadWorldStrip(SdkStaticSetupStep.WorldStrip step) => Strip = step;
 
