@@ -274,12 +274,14 @@ static class __rs_screen
         return __rs_screen.DarkenRows(color, __rs_screen.Rows(level));
     }
 
+    // Convert a fade level to a luminance offset once per palette, preserving the Flash marker.
     static [target("nes")] u8 Rows(u8 level)
     {
         if (level == __rs_screen.White) { return level; }
         return level << 4;
     }
 
+    // Apply the offset to a background or sprite color. Use safe black for underflow and hue $0D at row zero.
     static [target("nes")] u8 DarkenRows(u8 color, u8 rows)
     {
         if (rows == __rs_screen.White) { return 0x30; }
