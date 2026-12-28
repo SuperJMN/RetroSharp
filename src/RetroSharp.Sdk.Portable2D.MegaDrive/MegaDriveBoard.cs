@@ -30,19 +30,21 @@ public sealed partial class Portable2DMegaDriveLowering
     private IEnumerable<PaletteRgb> BoardInk() => setup.Palettes.GetValueOrDefault((PaletteKind.Background, 0), [0, 1, 2, 3])
         .Skip(1).Select(Gray);
 
-    private void ApplyPalettes(PalettePlan palette, byte[] colors)
+    private IEnumerable<(int Bank, int Entry, int Tone)> LogicalColors()
     {
         foreach (var ((kind, slot), tones) in setup.Palettes)
         {
             int bank = kind == PaletteKind.Background ? 0 : 1;
-            var planned = palette.Palettes.SingleOrDefault(p => p.Index == bank);
             for (int i = bank; i < tones.Count; i++)
-            {
-                int entry = slot * SdkLogicalPalette.ToneCount + i;
-                if (planned?.HardwareColors[entry] == null)
-                    MegaDriveRoom.WriteColor(colors, 32 * bank + 2 * entry, TargetColorPalette.Rgb333.Identity(Gray(tones[i])));
-            }
+                yield return (bank, slot * SdkLogicalPalette.ToneCount + i, tones[i]);
         }
+    }
+
+    private void ApplyPalettes(PalettePlan palette, byte[] colors)
+    {
+        foreach (var (bank, entry, tone) in LogicalColors())
+            if (palette.Palettes.SingleOrDefault(p => p.Index == bank)?.HardwareColors[entry] == null)
+                MegaDriveRoom.WriteColor(colors, 32 * bank + 2 * entry, TargetColorPalette.Rgb333.Identity(Gray(tone)));
     }
 
     private void PackBoard(PaletteSetAssignment palette, List<byte> tiles)

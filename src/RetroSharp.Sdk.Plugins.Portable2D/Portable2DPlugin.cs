@@ -131,6 +131,7 @@ public static partial class Portable2DPlugin
                 ScenePageOperationId or WorldHoldOperationId or WorldShowOperationId or WorldPlaceOperationId or WorldDisplayFramesOperationId or
                 CameraXOperationId or CameraYOperationId or CameraFollowVerticalLimitOperationId or
                 CameraVerticalScrollMaxOperationId or CameraAabbTilesOperationId or CameraAabbHitTopOperationId or
+                SpriteEffectPaletteOperationId or SpriteEffectAskedOperationId or SpriteEffectShowLevelOperationId or
                 SpriteDrawOperationId or SpriteDrawWorldOperationId or SpriteDrawTransformedOperationId or SpriteWidthOperationId or
                 AudioInitOperationId or AudioUpdateOperationId or MusicPlayOperationId or MusicStopOperationId or
                 SfxPlayOperationId or SfxStopOperationId or AnimationFrameOperationId or AnimationAdvanceOperationId)];

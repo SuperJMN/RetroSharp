@@ -80,8 +80,8 @@ public sealed record SdkStaticSetupPlan(
     /// Where the program's sprites show Flash and Glow on a target whose sprites share one palette: in the colors it
     /// found for <see cref="SpriteEffectSprites"/>, or, with <paramref name="blinksBecause"/>, nowhere.
     /// </summary>
-    public SdkSpriteEffectPalette SpriteEffectColors(IEnumerable<SpriteDraw> operations, string targetName, string? blinksBecause) =>
-        SdkSpriteEffectPalette.InOwnColors(operations, targetName, SpriteEffectDraws, blinksBecause);
+    public SdkSpriteEffectPalette SpriteEffectColors(IEnumerable<SpriteDraw> operations, string targetName, Target2DCapabilities capabilities, string? blinksBecause) =>
+        SdkSpriteEffectPalette.InOwnColors(operations, targetName, capabilities, SpriteEffectDraws, blinksBecause);
 
     // The tiles the program's tilemap_set and tilemap_fill calls may place (#2368), which every scene with a tileset
     // loads beside its own and numbers by its tilesets.

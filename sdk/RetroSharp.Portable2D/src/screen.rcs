@@ -414,7 +414,7 @@ static class __rs_screen
     static [target("gg")] void Load() { __rs_screen.LoadColors(__rs_screen_colors); }
 
     // The Mega Drive keeps the colors in CRAM.
-    static [target("md")] void Load() { __rs_screen.LoadColors(__rs_screen_colors); }
+    static [target("md")] void Load() { if (__rs_screen_effects != 0) { __rs_screen.LoadColors(__rs_screen_colors); } }
 
     // Takes the first bytes of the palette as the game's colors, the rest keeping theirs, and writes them at the screen's
     // level at once (Load), not at the next frame wait: a scene's activation may show the scene before it, as a camera
@@ -555,7 +555,8 @@ void portable2d_sprite_effect_step()
     }
 
     portable2d_sprite_effect_show_level(level);
-    portable2d_sprite_effect_colors(level);
+    // Machines without screen fades publish the level directly from ROM.
+    if (__rs_screen_levels != 0) { portable2d_sprite_effect_colors(level); }
 }
 
 // The colors of the sprite effects' palette at level, written through the screen effect so they show at its level: the
