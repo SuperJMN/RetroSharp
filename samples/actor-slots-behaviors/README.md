@@ -29,7 +29,7 @@ active slot in its own `Update`. The pieces touch neither the scene nor the
 camera: tile contact, damage, defeat timing and drawing stay in the game.
 
 ```c
-class Hound : IActor
+struct Hound : IActor
 {
     ChaserMotion motion;
     bool live;

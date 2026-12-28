@@ -69,7 +69,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         const string source = """
             import RetroSharp.Portable2D;
             SpriteAsset BoxArt = Sprite.Asset("box.png", 16, 16);
-            class Box : IActor
+            struct Box : IActor
             {
                 bool on; i16 x; i16 y;
                 pure bool IsActive() => on;
@@ -77,7 +77,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
                 pure i16 Y() => y;
                 void Draw(i16 sx, i16 sy) { Sprite.Draw(BoxArt, sx, sy, 0); }
             }
-            class Demo : IGame
+            struct Demo : IGame
             {
                 ActorSlots<Box, 4> pool;
                 void Start()

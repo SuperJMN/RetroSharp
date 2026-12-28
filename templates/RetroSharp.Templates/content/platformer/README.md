@@ -17,7 +17,7 @@ music and a jump sound. It builds for Game Boy and NES.
 | Art and sounds | `assets/sprites/`, `assets/music/`, `assets/sfx/` |
 
 To add a walker, duplicate a `Walker` object in the `actors` layer; its type
-names the `Walker` class and its other properties set the fields of the same
+names the `Walker` struct and its other properties set the fields of the same
 name. A walker the camera reaches while all slots are taken waits for a free
 one. If you move the floor the player starts on, update `Player.StartY` so that
 `StartY + FootOffset` is the floor's top pixel.

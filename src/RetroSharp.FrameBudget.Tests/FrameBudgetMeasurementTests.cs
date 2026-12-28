@@ -24,7 +24,7 @@ public sealed class FrameBudgetMeasurementTests
 
         SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
 
-        class BurnGame : IGame
+        struct BurnGame : IGame
         {
             u8 total;
             i16 x;
@@ -55,7 +55,7 @@ public sealed class FrameBudgetMeasurementTests
 
         SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
 
-        class DeafGame : IGame
+        struct DeafGame : IGame
         {
             u8 total;
             void Start() { }

@@ -408,7 +408,7 @@ public class ParserTests
     {
         var result = new RetroSharpParser().Parse(
             """
-            class Actor
+            struct Actor
             {
                 u8 x;
                 const u8 Limit = 3;
@@ -444,25 +444,25 @@ public class ParserTests
     [Fact]
     public void Static_class_rejects_runtime_object_features()
     {
-        new RetroSharpParser().Parse("class Actor { virtual void Update() { } }")
+        new RetroSharpParser().Parse("struct Actor { virtual void Update() { } }")
             .Should().Fail();
     }
 
     [Theory]
     [InlineData(
-        "class Actor { virtual void Update() { } }",
+        "struct Actor { virtual void Update() { } }",
         "Unsupported managed-object form 'virtual': virtual dispatch requires a runtime method table; RetroSharp classes lower to fixed static data and receiver helpers.")]
     [InlineData(
-        "class Actor { override void Update() { } }",
+        "struct Actor { override void Update() { } }",
         "Unsupported managed-object form 'override': overriding requires a runtime method table; RetroSharp classes lower to fixed static data and receiver helpers.")]
     [InlineData(
-        "abstract class Actor { }",
+        "abstract struct Actor { }",
         "Unsupported managed-object form 'abstract': abstract dispatch requires a runtime method table; RetroSharp classes lower to fixed static data and receiver helpers.")]
     [InlineData(
         "void Main() { Actor actor = new Actor(); }",
         "Unsupported managed-object form 'new': object construction requires heap allocation and object headers; use fixed locals or struct/class initializers instead.")]
     [InlineData(
-        "class Actor { ~Actor() { } }",
+        "struct Actor { ~Actor() { } }",
         "Unsupported managed-object form 'destructor': destructors require runtime lifetime tracking and finalization; RetroSharp classes have no managed object lifetime.")]
     [InlineData(
         "void Main() { Actor actor; if (actor is Enemy) { } }",
@@ -1379,10 +1379,10 @@ public class ParserTests
     }
 
     [Theory]
-    [InlineData("class Tools { [target(\"gb\")] static void Pool() { } }", "Pool", "target")]
-    [InlineData("class Tools { static [target(\"gb\")] void Pool() { } }", "Pool", "target")]
-    [InlineData("class Tools { [target(\"gb\")] inline void Hit() { } }", "Hit", "target")]
-    [InlineData("class Tools { inline [target(\"gb\")] void Hit() { } }", "Hit", "target")]
+    [InlineData("static class Tools { [target(\"gb\")] static void Pool() { } }", "Pool", "target")]
+    [InlineData("static class Tools { static [target(\"gb\")] void Pool() { } }", "Pool", "target")]
+    [InlineData("struct Tools { [target(\"gb\")] inline void Hit() { } }", "Hit", "target")]
+    [InlineData("struct Tools { inline [target(\"gb\")] void Hit() { } }", "Hit", "target")]
     [InlineData("[target(\"gb\")] pure u8 Stale() => 1;", "Stale", "target")]
     [InlineData("pure [target(\"gb\")] u8 Stale() => 1;", "Stale", "target")]
     [InlineData("[target(\"gb\")] inline [intrinsic(\"x\")] void Stale() { }", "Stale", "target,intrinsic")]
@@ -1402,7 +1402,7 @@ public class ParserTests
     public void A_parameter_keeps_the_attributes_written_before_it()
     {
         var result = new RetroSharpParser().Parse("""
-            class Doors { static void Set(i16 x, [tile_name] i16 tile, [note("a")] [b] ref i16 count, i16 y = 0) { } }
+            static class Doors { static void Set(i16 x, [tile_name] i16 tile, [note("a")] [b] ref i16 count, i16 y = 0) { } }
             void Main() { }
             """);
 

@@ -16,7 +16,7 @@ static class Probe
     const i16 FeetDepth = 8;
 }
 
-class Crawler : IActor, IHitBox
+struct Crawler : IActor, IHitBox
 {
     i16 x;
     i16 y;
@@ -68,7 +68,7 @@ class Crawler : IActor, IHitBox
 }
 
 // The player's probe and the Crawler it stomped this frame, which the game defeats only if it decides to.
-class Stomp
+struct Stomp
 {
     // The first slot whose Crawler the probe's feet came down on, or -1.
     i8 captured;

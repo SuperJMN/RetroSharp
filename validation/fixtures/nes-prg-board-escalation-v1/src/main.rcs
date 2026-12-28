@@ -5,7 +5,7 @@ import RetroSharp.Portable2D;
 // canary keeps the program size it needs no matter how the target outlines user functions.
 // Run two inline passes to outgrow three R6 banks. Final state after each pass: mixer == 23424, counter.value == 8.
 
-class Counter
+struct Counter
 {
     u8 value;
 }

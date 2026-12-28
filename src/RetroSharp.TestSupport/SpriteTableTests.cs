@@ -322,7 +322,7 @@ public abstract class SpriteTableTests
                     [target("sms")] u8 OutOfRangeIndex() { return 64; }
                     [target("gg")] u8 OutOfRangeIndex() { return 64; }
 
-                    class HwSprites
+                    static class HwSprites
                     {
                         static u8 attrCalls = 0;
 

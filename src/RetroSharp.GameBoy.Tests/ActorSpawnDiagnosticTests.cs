@@ -100,8 +100,8 @@ public sealed class ActorSpawnDiagnosticTests
         // The language's own error says which interfaces give the bodies, where a plugin message would ask for a Spawn.
         var declarations = ActorSpawnProgram.Replaced(
             ActorSpawnProgram.InterfaceSpawnDeclarations,
-            "class Walker : ISpawnedActor",
-            "interface IPlaced { void Place(i16 px, i16 py); void Spawn(i16 spawnX, i16 spawnY) { Place(spawnX, spawnY); } }\nclass Walker : ISpawnedActor, IPlaced");
+            "struct Walker : ISpawnedActor",
+            "interface IPlaced { void Place(i16 px, i16 py); void Spawn(i16 spawnX, i16 spawnY) { Place(spawnX, spawnY); } }\nstruct Walker : ISpawnedActor, IPlaced");
         var source = ActorSpawnProgram.ProgramWith(Spawn, declarations: declarations);
 
         var exception = DiagnosticAssert.ThrowsCode(() => Compile(source, ActorSpawnProgram.Spawn(7, "Walker", 40, 20)), DiagnosticCodes.StaticInterfaceViolation);
@@ -167,7 +167,7 @@ public sealed class ActorSpawnDiagnosticTests
                 for (u8 slot in 0..countof(crowd.pool.slots)) { if (crowd.pool.slots[slot].IsActive()) { active += 1; } }
                 done = 1;
                 """,
-                "static class Sizes { const u8 Slots = 2; } class Crowd { ActorSlots<EnemySlot, Sizes.Slots> pool; } static class Seen { static u8 done; static u8 active; }")
+                "static class Sizes { const u8 Slots = 2; } struct Crowd { ActorSlots<EnemySlot, Sizes.Slots> pool; } static class Seen { static u8 done; static u8 active; }")
                 .Replace("done = 1;", "Seen.done = 1;", StringComparison.Ordinal)
                 .Replace("active += 1;", "Seen.active += 1;", StringComparison.Ordinal),
             ActorSpawnProgram.MapDirectory(ActorSpawnProgram.Map(ActorSpawnProgram.Spawn(7, "Walker", 40, 20))));
@@ -200,7 +200,7 @@ public sealed class ActorSpawnDiagnosticTests
                 Seen.done = 1;
                 """,
                 """
-                class Hero : IHitBox
+                struct Hero : IHitBox
                 {
                     ActorSlots<EnemySlot, 3> enemies;
                     pure i16 HitLeft() => 0;
@@ -208,7 +208,7 @@ public sealed class ActorSpawnDiagnosticTests
                     pure i16 HitWidth() => 8;
                     pure i16 HitHeight() => 8;
                 }
-                class Gate : ITrigger { void OnInteract(ref Hero hero) { hero.enemies.SpawnLayer(Stage, "enemies", 0, 0); } }
+                struct Gate : ITrigger { void OnInteract(ref Hero hero) { hero.enemies.SpawnLayer(Stage, "enemies", 0, 0); } }
                 static class Seen { static u8 done; static u8 active; }
                 """),
             ActorSpawnProgram.MapDirectory(map.ToJsonString()));
@@ -306,14 +306,14 @@ public sealed class ActorSpawnDiagnosticTests
         var source = ActorSpawnProgram.ProgramWith("").Replace(
             "void Main() {",
             ActorSpawnProgram.WorldDeclaration + $$"""
-            class LocalGame : IGame
+            struct LocalGame : IGame
             {
                 void Start() { }
                 void Update() { {{fill}} Scene.Activate(Stage); }
                 void Draw() { }
             }
 
-            class Holder { LocalGame game; ActorSlots<EnemySlot, 3> spare; }
+            struct Holder { LocalGame game; ActorSlots<EnemySlot, 3> spare; }
 
             void Main() { {{main}}
             """,
@@ -329,7 +329,7 @@ public sealed class ActorSpawnDiagnosticTests
     // value has no field of a case, and an element of an array of games holds a pool of an array element.
     public static TheoryData<string, string, string> GamesWhosePoolsGameRunCannotEmpty => new()
     {
-        { "class Rest : IGame { void Start() { } void Update() { } void Draw() { } } union Mode(SpawnGame, Rest) : IGame;", "Mode game; Game.Run(ref game);", "Game.Run runs 'Mode', a union, so it cannot empty the ActorSlots pool 'game.foes'" },
+        { "struct Rest : IGame { void Start() { } void Update() { } void Draw() { } } union Mode(SpawnGame, Rest) : IGame;", "Mode game; Game.Run(ref game);", "Game.Run runs 'Mode', a union, so it cannot empty the ActorSlots pool 'game.foes'" },
         { "", "SpawnGame games[2]; Game.Run(ref games[1]);", "this call fills a pool held in an element of an array" },
     };
 
@@ -353,7 +353,7 @@ public sealed class ActorSpawnDiagnosticTests
     {
         // b.shot is a Walker, whose own Retire() takes no argument, beside a pool named shot too.
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(RetireProgram(
-            "class A { ActorSlots<Walker, 3> shot; } class B { Walker shot; }",
+            "struct A { ActorSlots<Walker, 3> shot; } struct B { Walker shot; }",
             "A a; B b; a.shot.slots[0].on = true; b.shot.on = true; b.shot.Retire(); a.shot.Retire(0); " +
             "if (!a.shot.slots[0].IsActive() && !b.shot.on) { retired = 1; }"));
         var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address);
@@ -370,8 +370,8 @@ public sealed class ActorSpawnDiagnosticTests
         // The mount holds a Bat, the union's second case; the zero value is its first, a Walker of zero fields.
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(RetireProgram(
             "union Flyer(Walker, Bat) : IActor; " +
-            "class Rider : IActor { bool on; Flyer mount; u8 hp; pure bool IsActive() => on; pure i16 X() => 0; pure i16 Y() => 0; void Draw(i16 sx, i16 sy) { } } " +
-            "class A { ActorSlots<Rider, 2> riders; } " +
+            "struct Rider : IActor { bool on; Flyer mount; u8 hp; pure bool IsActive() => on; pure i16 X() => 0; pure i16 Y() => 0; void Draw(i16 sx, i16 sy) { } } " +
+            "struct A { ActorSlots<Rider, 2> riders; } " +
             "inline pure u8 KindOf(Flyer f) => f switch { Walker w => 1, Bat b => 2 }; " +
             "inline pure i16 XOf(Flyer f) => f switch { Walker w => w.x, Bat b => b.x };",
             "A a; Bat bat; bat.on = true; bat.x = -300; a.riders.slots[0].hp = 5; " +
@@ -391,7 +391,7 @@ public sealed class ActorSpawnDiagnosticTests
     public void Retire_through_a_generic_function_clears_the_slot_to_its_type_s_zero_value()
     {
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(RetireProgram(
-            "inline void Free<T, const N>(ref ActorSlots<T, N> pool, u8 s) where T : IActor { pool.Retire(s); } class A { ActorSlots<Walker, 3> enemies; }",
+            "inline void Free<T, const N>(ref ActorSlots<T, N> pool, u8 s) where T : IActor { pool.Retire(s); } struct A { ActorSlots<Walker, 3> enemies; }",
             "A a; a.enemies.slots[1].on = true; a.enemies.slots[1].x = 9; Free(ref a.enemies, 1); " +
             "if (!a.enemies.slots[1].on && a.enemies.slots[1].x == 0) { retired = 1; }"));
         var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address);
@@ -406,13 +406,13 @@ public sealed class ActorSpawnDiagnosticTests
     {
         {
             "an array field, which a slot cannot hold",
-            "class Trail : IActor { bool on; u8 marks[2]; pure bool IsActive() => on; pure i16 X() => 0; pure i16 Y() => 0; void Draw(i16 sx, i16 sy) { } } class A { ActorSlots<Trail, 2> trails; }",
+            "struct Trail : IActor { bool on; u8 marks[2]; pure bool IsActive() => on; pure i16 X() => 0; pure i16 Y() => 0; void Draw(i16 sx, i16 sy) { } } struct A { ActorSlots<Trail, 2> trails; }",
             "A a; a.trails.Retire(0);",
             "Field 'marks' of 'Trail' is an array, which an array element cannot hold yet."
         },
         {
             "a field of a type with no zero value",
-            "class Pointer : IActor { bool on; ptr<u8> at; pure bool IsActive() => on; pure i16 X() => 0; pure i16 Y() => 0; void Draw(i16 sx, i16 sy) { } } class A { ActorSlots<Pointer, 2> pointers; }",
+            "struct Pointer : IActor { bool on; ptr<u8> at; pure bool IsActive() => on; pure i16 X() => 0; pure i16 Y() => 0; void Draw(i16 sx, i16 sy) { } } struct A { ActorSlots<Pointer, 2> pointers; }",
             "A a; a.pointers.Retire(0);",
             "Field 'at' of 'Pointer' has type 'ptr<u8>', which cannot be cleared to zero"
         },
@@ -430,7 +430,7 @@ public sealed class ActorSpawnDiagnosticTests
 
     private static string RetireProgram(string declarations, string main) => $$"""
         import RetroSharp.Portable2D;
-        class Walker : IActor
+        struct Walker : IActor
         {
             bool on; i16 x;
             pure bool IsActive() => on;
@@ -439,7 +439,7 @@ public sealed class ActorSpawnDiagnosticTests
             void Draw(i16 sx, i16 sy) { }
             void Retire() { on = false; }
         }
-        class Bat : IActor
+        struct Bat : IActor
         {
             bool on; i16 x;
             pure bool IsActive() => on;
@@ -447,7 +447,7 @@ public sealed class ActorSpawnDiagnosticTests
             pure i16 Y() => 0;
             void Draw(i16 sx, i16 sy) { }
         }
-        class Queue { u8 n; void Retire(u8 s) { n = s; } }
+        struct Queue { u8 n; void Retire(u8 s) { n = s; } }
         {{declarations}}
         void Main() {
             u8 done = 0;

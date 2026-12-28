@@ -190,7 +190,7 @@ public sealed class GameBoyFrameWaitTests
     private const string IdleSource = """
         import RetroSharp.Portable2D;
 
-        class Idle : IGame
+        struct Idle : IGame
         {
             u8 steps;
             void Start() { }
@@ -243,7 +243,7 @@ public sealed class GameBoyFrameWaitTests
     private const string TilemapOverflowSource = """
         import RetroSharp.Portable2D;
 
-        class Filler : IGame
+        struct Filler : IGame
         {
             u8 total;
             i16 tile;

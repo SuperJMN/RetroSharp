@@ -9,7 +9,7 @@ using Xunit;
 internal static class BoolHelperConditionProgram
 {
     internal const string Helpers = """
-                                    class Probe
+                                    static class Probe
                                     {
                                         static inline bool IsSet(u8 value) { return value != 0; }
                                         static inline bool Within(i16 value, i16 low, i16 high) { return value >= low && value < high; }

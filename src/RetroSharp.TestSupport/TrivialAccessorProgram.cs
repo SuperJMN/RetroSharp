@@ -18,7 +18,7 @@ internal static class TrivialAccessorProgram
                                              pure i16 Low();
                                          }
 
-                                         class Box : IBox
+                                         struct Box : IBox
                                          {
                                              i16 x;
                                              u8 low;
@@ -27,12 +27,12 @@ internal static class TrivialAccessorProgram
                                              pure i16 Low() => low;
                                          }
 
-                                         class Boxes<T, const N> where T : IBox
+                                         struct Boxes<T, const N> where T : IBox
                                          {
                                              T slots[N];
                                          }
 
-                                         class Probe
+                                         static class Probe
                                          {
                                              static inline pure bool Reaches<T, const N>(Boxes<T, N> boxes, u8 slot, i16 limit) where T : IBox =>
                                                  boxes.slots[slot].Left() + boxes.slots[slot].Width() > limit;

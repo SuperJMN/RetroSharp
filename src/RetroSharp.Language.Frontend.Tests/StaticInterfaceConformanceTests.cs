@@ -23,7 +23,7 @@ public class StaticInterfaceConformanceTests
 
             struct Delta { i16 value; }
 
-            class Actor : IMovable
+            struct Actor : IMovable
             {
                 i16 x;
 
@@ -62,7 +62,7 @@ public class StaticInterfaceConformanceTests
                 interface ILeft : IRoot { }
                 interface IRight : IRoot { }
                 interface IDiamond : ILeft, IRight { }
-                class Item : IDiamond { pure i16 Value() => 1; }
+                struct Item : IDiamond { pure i16 Value() => 1; }
                 """)
             .Should().Succeed();
     }
@@ -74,7 +74,7 @@ public class StaticInterfaceConformanceTests
         Parse(
                 """
                 interface IPosition { pure i16 X(); }
-                class Actor : IPosition
+                struct Actor : IPosition
                 {
                     i16 x;
                     i16 X() { if (x < 0) { return 0; } return x; }
@@ -89,8 +89,8 @@ public class StaticInterfaceConformanceTests
         Parse(
                 """
                 interface IValue { pure i16 Value(); }
-                class Hero : IValue { pure i16 Value() => 1; }
-                class Enemy : IValue { pure i16 Value() => 2; }
+                struct Hero : IValue { pure i16 Value() => 1; }
+                struct Enemy : IValue { pure i16 Value() => 2; }
                 """)
             .Should().Succeed();
     }
@@ -100,22 +100,22 @@ public class StaticInterfaceConformanceTests
         "interface IA : IB { } interface IB : IA { }",
         "cycle")]
     [InlineData(
-        "interface IA : IB { pure u8 Value() => 1; } interface IB : IA { } class Item : IA { u8 x; }",
+        "interface IA : IB { pure u8 Value() => 1; } interface IB : IA { } struct Item : IA { u8 x; }",
         "cycle")]
     [InlineData(
-        "interface IValue { i16 Value(); } class Item : IValue { }",
+        "interface IValue { i16 Value(); } struct Item : IValue { }",
         "does not implement")]
     [InlineData(
-        "interface IValue { i16 Value(); } class Item : IValue { u8 Value() => 1; }",
+        "interface IValue { i16 Value(); } struct Item : IValue { u8 Value() => 1; }",
         "must return 'i16'")]
     [InlineData(
-        "interface IMove { void Move(ref i16 value); } class Item : IMove { void Move(i16 value) { } }",
+        "interface IMove { void Move(ref i16 value); } struct Item : IMove { void Move(i16 value) { } }",
         "parameter 1")]
     [InlineData(
-        "interface IValue { pure i16 Value(); } class Item : IValue { i16 reads; i16 Value() { reads = reads + 1; return reads; } }",
+        "interface IValue { pure i16 Value(); } struct Item : IValue { i16 reads; i16 Value() { reads = reads + 1; return reads; } }",
         "must be pure")]
     [InlineData(
-        "interface IValue { pure i16 Value(); } class Item : IValue { i16 n; i16 Value() { ref i16 r = ref n; r = r + 1; return r; } }",
+        "interface IValue { pure i16 Value(); } struct Item : IValue { i16 n; i16 Value() { ref i16 r = ref n; r = r + 1; return r; } }",
         "must be pure")]
     [InlineData(
         "interface IA { i16 Value(); } interface IB { u8 Value(); } interface IC : IA, IB { }",
@@ -133,16 +133,16 @@ public class StaticInterfaceConformanceTests
     {
         const string source = """
                               interface IChild : IMissingParent { }
-                              class Concrete { }
-                              class First : IMissing, IMissing, Concrete { }
-                              class Second : IAlsoMissing { }
+                              struct Concrete { }
+                              struct First : IMissing, IMissing, Concrete { }
+                              struct Second : IAlsoMissing { }
                               """;
         var expected = string.Join(
             Environment.NewLine,
             "Interface 'IChild' lists unknown interface 'IMissingParent'.",
             "Type 'First' lists unknown interface 'IMissing'.",
             "Type 'First' lists interface 'IMissing' more than once.",
-            "Type 'First' cannot inherit concrete class 'Concrete': inheritance requires inherited storage and runtime type metadata; list static interfaces only.",
+            "Type 'First' cannot inherit concrete struct 'Concrete': inheritance requires inherited storage and runtime type metadata; list static interfaces only.",
             "Type 'Second' lists unknown interface 'IAlsoMissing'.");
 
         var first = Parse(source);
@@ -161,7 +161,7 @@ public class StaticInterfaceConformanceTests
                 interface IA { void Move(i16 x); }
                 interface IB { void Move(i16 y); }
                 interface IC : IA, IB { }
-                class Item : IC { void Move(i16 amount) { } }
+                struct Item : IC { void Move(i16 amount) { } }
                 """)
             .Should().Succeed();
     }
@@ -171,16 +171,13 @@ public class StaticInterfaceConformanceTests
         "struct Base { u8 x; } struct Derived : Base { u8 y; }",
         "cannot inherit concrete struct 'Base'")]
     [InlineData(
-        "class Base { u8 x; } class Derived : Base { u8 y; }",
-        "cannot inherit concrete class 'Base'")]
-    [InlineData(
         "interface IChild : Concrete { } struct Concrete { u8 value; }",
         "cannot inherit concrete struct 'Concrete'")]
     [InlineData(
         "struct Item : IMissing { u8 value; }",
         "unknown interface 'IMissing'")]
     [InlineData(
-        "interface IValue { i16 Value(); } class Item : IValue, IValue { i16 Value() => 1; }",
+        "interface IValue { i16 Value(); } struct Item : IValue, IValue { i16 Value() => 1; }",
         "more than once")]
     [InlineData(
         "interface IValue { i16 Value(); } static class Item : IValue { static i16 Value() => 1; }",
@@ -241,7 +238,7 @@ public class StaticInterfaceConformanceTests
         Parse(
                 """
                 interface IValue { pure i16 Value(); }
-                class Item : IValue { pure i16 Value() => 1; }
+                struct Item : IValue { pure i16 Value() => 1; }
                 pure i16 Sum(IValue left, ref IValue right) => left.Value() + right.Value();
                 """)
             .Should().Succeed();
@@ -249,12 +246,12 @@ public class StaticInterfaceConformanceTests
 
     [Theory]
     [InlineData(
-        "interface IA { pure u8 Value() => 1; }\ninterface IB { pure u8 Value() => 2; }\nclass Item : IA, IB { u8 x; }\nvoid Main() { }",
-        "class Item : IA, IB { u8 x; }",
+        "interface IA { pure u8 Value() => 1; }\ninterface IB { pure u8 Value() => 2; }\nstruct Item : IA, IB { u8 x; }\nvoid Main() { }",
+        "struct Item : IA, IB { u8 x; }",
         "'IA' and 'IB'")]
     [InlineData(
-        "interface IA { pure u8 Value() => 1; }\ninterface IB : IA { pure u8 Value() => 2; }\nclass Item : IB { u8 x; }\nvoid Main() { }",
-        "class Item : IB { u8 x; }",
+        "interface IA { pure u8 Value() => 1; }\ninterface IB : IA { pure u8 Value() => 2; }\nstruct Item : IB { u8 x; }\nvoid Main() { }",
+        "struct Item : IB { u8 x; }",
         "'IA' and 'IB'")]
     public void Rejects_two_interfaces_that_give_a_type_bodies_for_one_member(string source, string located, string named)
     {
@@ -269,7 +266,7 @@ public class StaticInterfaceConformanceTests
     [InlineData("enum E { P = 500, Q = 600 }", "u16")]
     public void An_enum_parameter_does_not_satisfy_an_integer_one(string enumeration, string integer)
     {
-        var source = $"{enumeration}\ninterface IKind {{ void Set({integer} v); }}\nclass K : IKind {{ {integer} v; void Set(E e) {{ v = e; }} }}\nvoid Main() {{ K k; k.Set(E.Q); }}";
+        var source = $"{enumeration}\ninterface IKind {{ void Set({integer} v); }}\nstruct K : IKind {{ {integer} v; void Set(E e) {{ v = e; }} }}\nvoid Main() {{ K k; k.Set(E.Q); }}";
 
         var error = DiagnosticAssert.Throws(() => Prepare(source), DiagnosticCodes.StaticInterfaceViolation, source, "void Set(E e) { v = e; }");
 
@@ -283,7 +280,7 @@ public class StaticInterfaceConformanceTests
                 """
                 interface IA { pure u8 Value() => 1; }
                 interface IB { pure u8 Value() => 2; }
-                class Item : IA, IB { pure u8 Value() => 3; }
+                struct Item : IA, IB { pure u8 Value() => 3; }
                 void Main() { Item item; u8 v = item.Value(); }
                 """)
             .Should().Succeed();
@@ -311,7 +308,7 @@ public class StaticInterfaceConformanceTests
                 interface IRoot { pure u8 Read(); pure u8 Twice() => Read() + Read(); }
                 interface ILeft : IRoot { }
                 interface IRight : IRoot { }
-                class Item : ILeft, IRight { pure u8 Read() => 1; }
+                struct Item : ILeft, IRight { pure u8 Read() => 1; }
                 void Main() { Item item; u8 v = item.Twice(); }
                 """)
             .Should().Succeed();
@@ -321,9 +318,9 @@ public class StaticInterfaceConformanceTests
     // in a class method, through a value, and in a body of an interface that composes it.
     [Theory]
     [InlineData(
-        "interface ICounter { pure u8 Read(); pure u8 Twice() => Read() + Read(); }\ntype Counter = ICounter;\nclass Hero : Counter { u8 value; pure u8 Read() => value; pure u8 Quad() => Twice() + Twice(); }\nvoid Main() { Hero hero; u8 q = hero.Quad(); u8 t = hero.Twice(); }")]
+        "interface ICounter { pure u8 Read(); pure u8 Twice() => Read() + Read(); }\ntype Counter = ICounter;\nstruct Hero : Counter { u8 value; pure u8 Read() => value; pure u8 Quad() => Twice() + Twice(); }\nvoid Main() { Hero hero; u8 q = hero.Quad(); u8 t = hero.Twice(); }")]
     [InlineData(
-        "interface IRead { pure u8 Read(); pure u8 Twice() => Read() + Read(); }\ntype Reads = IRead;\ninterface ICounter : Reads { }\nclass Hero : ICounter { u8 value; pure u8 Read() => value; pure u8 Quad() => Twice() + Twice(); }\nvoid Main() { Hero hero; u8 q = hero.Quad(); }")]
+        "interface IRead { pure u8 Read(); pure u8 Twice() => Read() + Read(); }\ntype Reads = IRead;\ninterface ICounter : Reads { }\nstruct Hero : ICounter { u8 value; pure u8 Read() => value; pure u8 Quad() => Twice() + Twice(); }\nvoid Main() { Hero hero; u8 q = hero.Quad(); }")]
     [InlineData(
         "interface IRead { pure u8 Read(); pure u8 Twice() => Read() + Read(); }\ntype Reads = IRead;\ninterface ICounter : Reads { pure u8 Quad() => Twice() + Twice(); }\nstruct Hero : ICounter { u8 value; }\npure u8 Read(this Hero hero) => hero.value;\nvoid Main() { Hero hero; u8 q = hero.Quad(); }")]
     public void A_body_is_reached_through_an_alias_of_its_interface(string source)
@@ -369,7 +366,7 @@ public class StaticInterfaceConformanceTests
         const string source = """
                               interface IPos { pure u8 X(); }
                               interface IPos { pure u8 X() => 1; }
-                              class Hero : IPos { u8 x; }
+                              struct Hero : IPos { u8 x; }
                               void Main() { }
                               """;
 

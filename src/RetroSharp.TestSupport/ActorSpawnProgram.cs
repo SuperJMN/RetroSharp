@@ -63,7 +63,7 @@ internal static class ActorSpawnProgram
             void Retire();
         }
 
-        class Walker : ISpawnedActor
+        struct Walker : ISpawnedActor
         {
             i16 x;
             i16 y;
@@ -88,7 +88,7 @@ internal static class ActorSpawnProgram
             }
         }
 
-        class Bat : ISpawnedActor
+        struct Bat : ISpawnedActor
         {
             i16 x;
             i16 y;
@@ -111,7 +111,7 @@ internal static class ActorSpawnProgram
 
         union EnemySlot(Walker, Bat) : ISpawnedActor;
 
-        class Arena
+        struct Arena
         {
             ActorSlots<EnemySlot, 3> enemies;
         }
@@ -232,7 +232,7 @@ internal static class ActorSpawnProgram
     internal const string SearchCostSource = """
         import RetroSharp.Portable2D;
 
-        class Walker : IActor
+        struct Walker : IActor
         {
             i16 x;
             i16 y;
@@ -325,7 +325,7 @@ internal static class ActorSpawnProgram
             u8 ticks;
         }
 
-        class Walker : IActor
+        struct Walker : IActor
         {
             i16 x;
             i16 y;
@@ -351,7 +351,7 @@ internal static class ActorSpawnProgram
             }
         }
 
-        class Arena
+        struct Arena
         {
             ActorSlots<Walker, 2> enemies;
         }
@@ -546,7 +546,7 @@ internal static class ActorSpawnProgram
 
         SceneAsset Stage = Scene.Load("spawns.tmj");
 
-        class Walker : IActor
+        struct Walker : IActor
         {
             i16 x;
             i16 y;
@@ -683,7 +683,7 @@ internal static class ActorSpawnProgram
 
             {{Helpers}}
 
-            class ScriptGame : IGame
+            struct ScriptGame : IGame
             {
                 u8 failures;
                 u8 lastFailure;
@@ -856,7 +856,7 @@ internal static class ActorSpawnProgram
         """arena.enemies.SpawnWindow(Stage, "enemies", camera, cameraY, 0, 128);""");
 
     internal const string Scout = """
-        class Scout : ICameraTarget
+        struct Scout : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -927,7 +927,7 @@ internal static class ActorSpawnProgram
     internal static string KinematicsDirectory() => WorldDirectory(WorldMap(SingleTypeSpawns()));
 
     private const string KinematicsDeclarations = """
-        class Walker : IActor
+        struct Walker : IActor
         {
             i16 x;
             i16 y;
@@ -951,7 +951,7 @@ internal static class ActorSpawnProgram
             }
         }
 
-        class Arena
+        struct Arena
         {
             ActorSlots<Walker, 2> enemies;
         }
@@ -1020,7 +1020,7 @@ internal static class ActorSpawnProgram
 
         {{(staticPool ? "static class Shared { static ActorSlots<EnemySlot, 3> foes; }" : "")}}
 
-        class SpawnGame : IGame
+        struct SpawnGame : IGame
         {
             {{(staticPool ? "" : "ActorSlots<EnemySlot, 3> foes;")}}
             {{(follow ? "Scout scout;" : "")}}

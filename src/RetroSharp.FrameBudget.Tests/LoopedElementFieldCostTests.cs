@@ -73,7 +73,7 @@ public sealed class LoopedElementFieldCostTests(ITestOutputHelper output)
 
             SpriteAsset Dot = Sprite.Asset("assets/sprites/hero.png", 16, 16);
 
-            class Shot
+            struct Shot
             {
                 i16 x;
                 i16 y;
@@ -121,7 +121,7 @@ public sealed class LoopedElementFieldCostTests(ITestOutputHelper output)
                 }
             }
 
-            class ShotsGame : IGame
+            struct ShotsGame : IGame
             {
                 Shot shots[{{Shots}}];
 

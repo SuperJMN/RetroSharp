@@ -7,16 +7,16 @@ Game Gear.
 ## API
 
 - `AI.Expose<T>(string name, T storage)` — compile-time declaration exposing
-  static aggregate storage (`struct`, `class`, `ActorSlots<T, N>`, fixed
+  static aggregate storage (`struct`, `ActorSlots<T, N>`, fixed
   `union`, or a non-indexed aggregate field path rooted at a static field) as a
   read-only resource in the game's manifest, `game.ai.json` in the
   [game bundle](../../docs/AIMcpServer.md#game-bundles) the build writes beside the ROM, with zero runtime code and
   zero extra RAM. All nested scalars (`u8`, `i8`, `u16`, `i16`, `bool`),
   `enum`s, structs, fixed arrays, and fixed union cases inside the aggregate
   are walked recursively; bare top-level scalar/enum variables are exposed by
-  wrapping them in a `struct` or `class`.
+  wrapping them in a `struct`.
   Exposing actors also tells the host where they stand, with nothing more to
-  write: for each class or struct in the storage that implements Portable2D's
+  write: for each struct in the storage that implements Portable2D's
   `IActor` (through another interface too, and each case of a union), the
   manifest's `placed` lists the fields its `X()`, `Y()` and `IsActive()`
   return, and the caption of `look` names each live one (`Turret`, the type's

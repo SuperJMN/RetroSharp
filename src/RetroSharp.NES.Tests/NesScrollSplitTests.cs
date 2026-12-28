@@ -236,7 +236,7 @@ public sealed class NesScrollSplitTests
                 FontAsset Ui = Font.Asset("font.png", "0123456789LINES");
                 SceneAsset Room = Scene.Load("scrolling-hud.tmj");
 
-                class Anchor : ICameraTarget
+                struct Anchor : ICameraTarget
                 {
                     i16 x;
                     i16 y;
@@ -244,7 +244,7 @@ public sealed class NesScrollSplitTests
                     pure i16 Y() => y;
                 }
 
-                class FollowSplitGame : IGame
+                struct FollowSplitGame : IGame
                 {
                     Anchor anchor;
                     i16 cameraY;
@@ -559,7 +559,7 @@ public sealed class NesScrollSplitTests
                 FontAsset Ui = Font.Asset("font.png", "0123456789LINES");
                 enum TileKind { None, Chest, Bush, Heart, Gem }
 
-                class Player : ICameraTarget
+                struct Player : ICameraTarget
                 {
                     i16 x;
                     i16 y;
@@ -567,7 +567,7 @@ public sealed class NesScrollSplitTests
                     pure i16 Y() => y;
                 }
 
-                class LairGame : IGame
+                struct LairGame : IGame
                 {
                     Player player;
                     i16 cameraY;
@@ -751,7 +751,7 @@ public sealed class NesScrollSplitTests
         FontAsset Ui = Font.Asset("assets/fonts/font.png", "0123456789LINES");
         SceneAsset Map = Scene.Load("assets/maps/scrolling-hud.tmj");
 
-        class SplitGame : IGame
+        struct SplitGame : IGame
         {
             u8 ticks;
             u8 x;

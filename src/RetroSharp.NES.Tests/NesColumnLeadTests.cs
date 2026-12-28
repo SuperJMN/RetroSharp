@@ -212,7 +212,7 @@ public sealed class NesColumnLeadTests(ITestOutputHelper output)
 
             enum TileKind { None, Coin }
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
 
@@ -222,7 +222,7 @@ public sealed class NesColumnLeadTests(ITestOutputHelper output)
                 pure i16 Height() => 16;
             }
 
-            class FollowGame : IGame
+            struct FollowGame : IGame
             {
                 Target target;
                 i16 targetX;

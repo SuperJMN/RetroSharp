@@ -45,7 +45,7 @@ interface IActorSpawnLayer
 // that the last scans reached: one for each layer of one band, two for each layer of several. The
 // SDK declares one per pool type that Tiled fills, in a static field; the game never names it. It
 // costs N + S + 2 * R + 2 bytes.
-class ActorSpawns<const N, const S, const R>
+struct ActorSpawns<const N, const S, const R>
 {
     // 1 + the spawn whose actor each slot holds, 0 when the slot holds none of them, or 255 while
     // the slot waits for the generated code to empty it (a pool has at most 254 spawns).
@@ -82,7 +82,7 @@ class ActorSpawns<const N, const S, const R>
 // the window's rows decide too, and 1 otherwise, whose branches leave every test of Y out. Each
 // search stops at what it looks for, and a slot that holds none of the layer's spawns costs one
 // compare.
-class ActorSpawning
+static class ActorSpawning
 {
     // The first half of a layer's frame, for a window of world X from windowX and world Y from
     // layer.WindowY(): a slot the game made inactive or retired (pool.Retire) frees its spawn, and so

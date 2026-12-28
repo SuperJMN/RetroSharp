@@ -159,7 +159,7 @@ public abstract class FixedUnionTests
             struct A { u8 value; }
             struct B { u8 value; }
             union U(A, B);
-            class Store { static U values[2]; static u8 next; }
+            static class Store { static U values[2]; static u8 next; }
             u8 Next() => Store.next & 1;
             inline u8 Read() => Store.values[Next()] switch
             {
@@ -347,7 +347,7 @@ public abstract class FixedUnionTests
             pure u8 KindTag();
         }
 
-        class Slime : IBox
+        struct Slime : IBox
         {
             i16 x;
             u8 pad;
@@ -360,7 +360,7 @@ public abstract class FixedUnionTests
             pure u8 KindTag() => 7;
         }
 
-        class Bat : IBox
+        struct Bat : IBox
         {
             i16 x;
             bool live;
@@ -372,7 +372,7 @@ public abstract class FixedUnionTests
             pure u8 KindTag() => 7;
         }
 
-        class Turret : IBox
+        struct Turret : IBox
         {
             i16 x;
             u8 a;
@@ -390,7 +390,7 @@ public abstract class FixedUnionTests
 
         inline pure bool Overlaps(i16 sx, i16 left, i16 width) => sx < left + width && sx + 6 > left;
 
-        class Arena
+        struct Arena
         {
             Foe foes[4];
             bool shotLive;
@@ -685,7 +685,7 @@ public abstract class FixedUnionTests
         {
             void Draw();
         }
-        class Hero : Character, Drawable
+        struct Hero : Character, Drawable
         {
             bool active; u8 value;
             pure bool Active() => active;
@@ -693,7 +693,7 @@ public abstract class FixedUnionTests
             void Update() { value += 1; }
             void Draw() { value += 4; }
         }
-        class Enemy : Character, Drawable
+        struct Enemy : Character, Drawable
         {
             u16 x; bool active; u8 value;
             pure bool Active() => active;
@@ -701,7 +701,7 @@ public abstract class FixedUnionTests
             void Update() { value += 2; }
             void Draw() { value += 4; }
         }
-        class Boss : Character, Drawable
+        struct Boss : Character, Drawable
         {
             u8 phase; u16 x; bool active; u8 value;
             pure bool Active() => active;
@@ -710,7 +710,7 @@ public abstract class FixedUnionTests
             void Draw() { value += 4; }
         }
         union CharacterSlot(Hero, Enemy, Boss) : Character, Drawable;
-        class SlotBox<T> where T : Character, Drawable { T current; }
+        struct SlotBox<T> where T : Character, Drawable { T current; }
         inline void Run<T>(ref T item) where T : Character, Drawable
         {
             if (item.Active()) { item.Update(); item.Draw(); }
@@ -781,13 +781,13 @@ public abstract class FixedUnionTests
             pure u8 Value();
             void Shift(ref ShiftAmount amount);
         }
-        class Small : IShift
+        struct Small : IShift
         {
             u8 value;
             pure u8 Value() => value;
             void Shift(ref ShiftAmount amount) { value += amount.value; amount.value += 1; }
         }
-        class Wide : IShift
+        struct Wide : IShift
         {
             u16 padding; u8 value;
             pure u8 Value() => value;
@@ -812,13 +812,13 @@ public abstract class FixedUnionTests
     private const string ProjectedEquivalenceSource = """
         import RetroSharp.Portable2D;
         interface Character { pure u8 Value(); void Update(); }
-        class Hero : Character
+        struct Hero : Character
         {
             u8 value;
             pure u8 Value() => value;
             void Update() { value += 1; }
         }
-        class Enemy : Character
+        struct Enemy : Character
         {
             u16 x; u8 value;
             pure u8 Value() => value;
@@ -1040,13 +1040,13 @@ public abstract class FixedUnionTests
 
     private const string ExpandedCallArgumentSource = """
         import RetroSharp.Portable2D;
-        class Ctr { u8 c; inline u8 Next() { c = c + 1; return c; } }
-        class Sink { u8 n; }
+        struct Ctr { u8 c; inline u8 Next() { c = c + 1; return c; } }
+        struct Sink { u8 n; }
         struct Inner { u8 x; }
         struct A { Inner nested; }
         struct B { u8 y; }
         union U(A, B);
-        class Store { U values[2]; }
+        struct Store { U values[2]; }
         pure u8 Sum(Inner m, u8 k) => k + k + m.x;
         u8 Twice(Inner m, u8 k) => k + k + m.x;
         u8 Total(this A self, u8 k) => k + k + self.nested.x;
@@ -1067,11 +1067,11 @@ public abstract class FixedUnionTests
         void Bumped(Inner m, ref Ctr counter, u8 k, ref Sink into) { counter.c = counter.c + 1; into.n = k + m.x; }
         void Wiped(Inner m, ref U whole, u8 k, ref Sink into) { B other = { y: 9 }; whole = other; into.n = k; }
         u8 Ahead(Inner m, u8 k, u8 j) => j + k + m.x;
-        class Tally { static u8 t; }
+        static class Tally { static u8 t; }
         u8 Lead(Inner m, u8 k) => Tally.t + k + m.x;
         union U2(A, u8);
         U2 DoubleU(u8 v) => v + v;
-        class Bank { u8 cells[2]; }
+        struct Bank { u8 cells[2]; }
         void Main()
         {
             Video.Init();

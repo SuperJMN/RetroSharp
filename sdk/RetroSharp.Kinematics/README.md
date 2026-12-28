@@ -236,7 +236,7 @@ advance, gravity, and crossing predicate for thrown enemies. Both games keep
 actor AI, patrol decisions, support identity, bounce strength, and presentation.
 
 The helper is stateless, so an enemy keeps its own scalar storage and the
-bounded WRAM layout it already has; an array element can hold a motion class
+bounded WRAM layout it already has; an array element can hold a motion struct
 as a field (#1311), but Snow's enemies step differently from `DiscreteMotion`. Camera
 queries use fixed 16-pixel geometry and Landable=5. Runner-lift retains its
 existing wall and floor probe placement where an extra helper local would
@@ -251,7 +251,7 @@ shot frame, then adds `gravity` sixteenths of a pixel per frame to the vertical
 speed (Frost Arena passes 1). Initialize
 `verticalSubpixel` within 0..15 before stepping; `CrossedFloor` checks the downward tile-top
 crossing. The game owns shot activation, age/lifetime, targets, damage, and
-visual effects. The motion class has fixed storage and no allocation.
+visual effects. The motion struct has fixed storage and no allocation.
 
 ## Enemy behaviors
 
@@ -261,7 +261,7 @@ forwards `X()` and `Y()` to the piece and calls its `Step` from the step the
 game runs for each active slot:
 
 ```csharp
-class Hound : IActor
+struct Hound : IActor
 {
     ChaserMotion motion;
     bool live;

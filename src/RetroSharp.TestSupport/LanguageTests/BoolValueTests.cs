@@ -21,7 +21,7 @@ public abstract class BoolValueTests
         var run = target.RunToDone("""
             import RetroSharp.Portable2D;
             AnimationClip PlayerRun = Animation.Clip(1, 48, 48, 48);
-            class Player {
+            struct Player {
                 bool grounded;
                 u8 animTick;
                 u8 displayFrame;

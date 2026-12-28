@@ -27,7 +27,7 @@ static class Sweep
     const u8 RewindStep = 2;
 }
 
-class SweepState
+struct SweepState
 {
     Pixel x;
     Pixel y;

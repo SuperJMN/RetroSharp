@@ -3,7 +3,7 @@
 Portable2D owns the optional `Game.Run(ref game)` lifecycle, SDK source
 (`sdk/RetroSharp.Portable2D/src/game.rcs`): `static void Run<T>(ref T game)
 where T : IGame`. The game is a value of any type that implements the SDK's
-`IGame`, a class, a struct or a union of game states, held in a local, a field
+`IGame`, a struct or a union of game states, held in a local, a field
 or a static field (`Game.Run(ref holder.game)`), and named through an alias or
 an explicit `<T>` as well: `void Start()`, `void Update()` and
 `void Draw()` are all required; an empty body is valid. The language checks the
@@ -12,8 +12,8 @@ conformance and the `ref`. `Start` initializes that same storage once.
 it once, as a statement of `Main` (a plain block counts), not under an `if`, a
 loop or a `switch` and not from another function; the build reports each other
 call at that call. A Tiled pool's reset and `Camera.Follow` reach the game's
-fields, so they need a class or struct game, not a union. A type of the game
-named `Game` hides the SDK's class, as in C#: write
+fields, so they need a struct game, not a union. A type of the game
+named `Game` hides the SDK's static class, as in C#: write
 `RetroSharp.Portable2D.Game.Run` then. Importing Portable2D or implementing
 `IGame` does not activate this policy.
 Only the `Game.Run` route adds the portable palette preset: background slot 0
@@ -176,7 +176,7 @@ resumes callbacks against that scene. A callback that requests activation must r
 or guard later scene-dependent drawing, collision and camera operations with
 `!Scene.IsActivating()`; the bound call policy checks direct and helper paths.
 
-A game that implements `ISceneLoaded` (`class MyGame : IGame, ISceneLoaded`,
+A game that implements `ISceneLoaded` (`struct MyGame : IGame, ISceneLoaded`,
 or through an interface of its own that composes it) is told once each
 `Scene.Activate` completes, the one `Start` makes included: `Game.Run` calls
 its `void OnSceneLoaded()` after it empties the pools Tiled fills and before

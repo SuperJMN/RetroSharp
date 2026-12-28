@@ -275,8 +275,8 @@ public abstract class CapacityReportTests
     {
         // Two types declare Walk, so the compiler renames each; the report names the one whose local overflows (#2684).
         const string source =
-            "class Hero {\n  u8 x;\n  void Walk() {\n    u8 footY[255];\n    footY[0] = x;\n    x = footY[0];\n  }\n}\n" +
-            "class Enemy {\n  u8 x;\n  void Walk() {\n    x += 1;\n  }\n}\n" +
+            "struct Hero {\n  u8 x;\n  void Walk() {\n    u8 footY[255];\n    footY[0] = x;\n    x = footY[0];\n  }\n}\n" +
+            "struct Enemy {\n  u8 x;\n  void Walk() {\n    x += 1;\n  }\n}\n" +
             "void Main() {\n  Hero hero;\n  Enemy enemy;\n  hero.Walk();\n  enemy.Walk();\n}\n";
 
         var exception = Assert.Throws<CapacityExceededException>(() => Capacity(source));
@@ -358,7 +358,7 @@ public abstract class CapacityReportTests
         var source = $$"""
             import RetroSharp.Portable2D;
 
-            class Crate : IActor
+            struct Crate : IActor
             {
                 i16 x;
                 i16 y;

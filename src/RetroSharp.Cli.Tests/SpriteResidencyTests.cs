@@ -108,7 +108,7 @@ public sealed class SpriteResidencyTests
             SpriteAsset GiantA = Sprite.Asset("giant_a.png", 16, 16);
             SpriteAsset GiantB = Sprite.Asset("giant_b.png", 16, 16);
 
-            class OverflowGame : IGame
+            struct OverflowGame : IGame
             {
                 u8 room;
                 void Start() { Scene.Activate(RoomA); }
@@ -162,7 +162,7 @@ public sealed class SpriteResidencyTests
             SpriteAsset HeroArt = Sprite.Asset("hero.png", 8, 8);
             SpriteAsset NpcArt = Sprite.Asset("npc.png", 8, 8);
 
-            class Rooms
+            static class Rooms
             {
                 static u8 room;
             }
@@ -234,7 +234,7 @@ public sealed class SpriteResidencyTests
         SpriteAsset AllScenesArt = Sprite.Asset("all_scenes.png", 8, 8);
         SpriteAsset UnreachableArt = Sprite.Asset("unreachable.png", 8, 8);
 
-        class Slime : IActor
+        struct Slime : IActor
         {
             i16 x;
             i16 y;
@@ -250,7 +250,7 @@ public sealed class SpriteResidencyTests
             }
         }
 
-        class Bat : IActor
+        struct Bat : IActor
         {
             i16 x;
             i16 y;
@@ -262,7 +262,7 @@ public sealed class SpriteResidencyTests
             void Draw(i16 screenX, i16 screenY) { Sprite.Draw(BatArt, screenX, screenY, 0); }
         }
 
-        class Wisp : IActor
+        struct Wisp : IActor
         {
             i16 x;
             i16 y;
@@ -276,7 +276,7 @@ public sealed class SpriteResidencyTests
 
         union Foe(Slime, Bat, Wisp) : IActor;
 
-        class Boss : IActor
+        struct Boss : IActor
         {
             i16 x;
             i16 y;
@@ -288,7 +288,7 @@ public sealed class SpriteResidencyTests
             void Draw(i16 screenX, i16 screenY) { Sprite.Draw(BossArt, screenX, screenY, 0); }
         }
 
-        class Shot : IActor
+        struct Shot : IActor
         {
             i16 x;
             i16 y;
@@ -299,7 +299,7 @@ public sealed class SpriteResidencyTests
             void Draw(i16 screenX, i16 screenY) { Sprite.Draw(ShotArt, screenX, screenY, 0); }
         }
 
-        class Critter : IActor
+        struct Critter : IActor
         {
             i16 x;
             i16 y;
@@ -313,7 +313,7 @@ public sealed class SpriteResidencyTests
 
         pure bool InLair() => Scene.IsActive(Lair);
 
-        class ResidencyGame : IGame
+        struct ResidencyGame : IGame
         {
             ActorSlots<Foe, 2> foes;
             ActorSlots<Boss, 1> boss;

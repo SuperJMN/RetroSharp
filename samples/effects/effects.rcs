@@ -6,7 +6,7 @@ import RetroSharp.Portable2D;
 SpriteAsset Face = Sprite.Asset("assets/sprites/hero.png", 16, 16);
 SceneAsset Backdrop = Scene.Load("assets/maps/backdrop.tmj");
 
-class EffectsGame : IGame
+struct EffectsGame : IGame
 {
     u8 ticks;
     bool fadingOut;

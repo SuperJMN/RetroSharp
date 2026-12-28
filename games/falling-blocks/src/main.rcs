@@ -17,7 +17,7 @@ void SetupField()
     Tilemap.Fill(Board.LeftWallX, Board.Height, Board.RightWallX + 1, 1, Tile.Landed);
 }
 
-class FallingBlocksGame : IGame
+struct FallingBlocksGame : IGame
 {
     u8 board[Board.CellCount];
     PiecePose active;

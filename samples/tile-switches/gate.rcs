@@ -29,7 +29,7 @@ static class Gate
     const i16 Y = 112;
 }
 
-class Runner : ICameraTarget
+struct Runner : ICameraTarget
 {
     i16 x;
     i16 y;
@@ -41,7 +41,7 @@ class Runner : ICameraTarget
     pure i16 Height() => 16;
 }
 
-class GateGame : IGame
+struct GateGame : IGame
 {
     Runner runner;
 

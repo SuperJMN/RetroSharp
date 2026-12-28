@@ -690,7 +690,7 @@ public class SharedBodiesTests
     public void A_function_whose_constant_arguments_fix_array_addresses_and_shifts_stays_expanded()
     {
         const string body = """
-                            class Pad { static u8 held; static u8 holds[8]; }
+                            static class Pad { static u8 held; static u8 holds[8]; }
                             u8 Bit(u8 button) => (u8)(1 << button);
                             void Count(u8 button)
                             {
@@ -736,7 +736,7 @@ public class SharedBodiesTests
     public void A_function_whose_constant_arguments_prune_branches_is_priced_by_its_folded_copies()
     {
         const string source = """
-                              class Sink { static u8 a; static u8 b; }
+                              static class Sink { static u8 a; static u8 b; }
                               void Choose(bool heavy)
                               {
                                   if (heavy)
@@ -784,7 +784,7 @@ public class SharedBodiesTests
     public void Mutually_exclusive_branches_do_not_sum_runtime_index_cycles_against_a_shared_body()
     {
         const string source = """
-                              class Formatter { static u8 digits[5]; static u8 count; }
+                              static class Formatter { static u8 digits[5]; static u8 count; }
                               void Emit(u8 radix, u8 n)
                               {
                                   Formatter.count = 0;
@@ -824,7 +824,7 @@ public class SharedBodiesTests
     public void A_function_that_assigns_a_by_value_parameter_measures_constant_calls_without_error()
     {
         const string source = """
-                              class State { static u8 last; }
+                              static class State { static u8 last; }
                               void Play(u8 frames)
                               {
                                   if (frames == 0) { frames = 1; }
@@ -851,7 +851,7 @@ public class SharedBodiesTests
     public void A_function_whose_constant_arguments_fix_array_addresses_without_shifts_stays_expanded()
     {
         const string source = """
-                              class Counters { static u8 values[8]; }
+                              static class Counters { static u8 values[8]; }
                               void Bump(u8 slot)
                               {
                                   if (Counters.values[slot] < 255) { Counters.values[slot] += 1; }
@@ -881,7 +881,7 @@ public class SharedBodiesTests
     public void An_unused_value_parameter_with_constant_arguments_takes_no_slot()
     {
         const string source = """
-                              class Sink { static u8 n; }
+                              static class Sink { static u8 n; }
                               void Work(u8 used, u8 deadConst, u8 deadRuntime)
                               {
                                   Sink.n += used;

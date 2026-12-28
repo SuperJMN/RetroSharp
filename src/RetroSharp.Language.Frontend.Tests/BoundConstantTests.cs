@@ -18,12 +18,12 @@ public sealed class BoundConstantTests
         struct Q { u16 w; P p; Kind k; Wide e; }
         struct Pair<T> { T a; T b; }
         struct Bag { u8 items[4]; }
-        class Store { static u8 arr[3]; }
-        class Box<const N> { u8 slots[N]; }
-        class Pool { u8 slots[2]; u8 Count() => countof(slots); }
+        struct Store { static u8 arr[3]; }
+        struct Box<const N> { u8 slots[N]; }
+        struct Pool { u8 slots[2]; u8 Count() => countof(slots); }
         static class Fixed { static u8 n; }
-        class Duo<T> { T a; T b; }
-        class Mix { const u8 K = 1; static u8 s; u8 a; u16 b; u8 c; u8 Get() => c; }
+        struct Duo<T> { T a; T b; }
+        struct Mix { const u8 K = 1; static u8 s; u8 a; u16 b; u8 c; u8 Get() => c; }
         union Shape(Dot, Line);
         union Either<T>(T, Line);
         union Grows<T>(Grower<T>, u8);
@@ -191,7 +191,7 @@ public sealed class BoundConstantTests
     public void A_type_parameter_has_its_argument_under_a_substitution()
     {
         var program = Parse("""
-            class Pool<const N> { u8 slots[N]; u8 Count() => countof(slots) + N; }
+            struct Pool<const N> { u8 slots[N]; u8 Count() => countof(slots) + N; }
             u8 Size<T>() => sizeof(T);
             struct Pair<T> { T a; T b; }
             u8 Twice<T>() => sizeof(Pair<T>);
@@ -221,14 +221,13 @@ public sealed class BoundConstantTests
     // where it is laid out: the fold reports them.
     [Theory]
     [InlineData("struct S { u8 a[countof(S.a)]; }", "", "countof(S.a)")]
-    [InlineData("class C { u8 b[countof(b)]; }", "C c;", "countof(c.b)")]
+    [InlineData("struct C { u8 b[countof(b)]; }", "C c;", "countof(c.b)")]
     [InlineData("const u8 Self[] = [Self[0]];", "", "Self[0]")]
     [InlineData("struct A { u8 x; A inner; }", "", "sizeof(A)")]
     [InlineData("struct A { u8 x; A inner; u8 y; }", "", "offsetof(A, y)")]
     [InlineData("struct Box<T> { T v; } struct A { u8 x; Box<A> b; }", "", "sizeof(A)")]
     [InlineData("struct Dot { u8 x; } struct Pair<T> { T a; T b; } struct Wrap<T> { T v; } struct Grow<T> { T v; Wrap<Grow<Pair<T>>> w; }", "", "sizeof(Grow<Dot>)")]
     [InlineData("struct Dot { u8 x; } struct Pair<T> { T a; T b; } struct Grow<T> { T v; Grow<Pair<T>> next; }", "", "sizeof(Grow<Dot>)")]
-    [InlineData("struct Dot { u8 x; } struct Pair<T> { T a; T b; } class Grow<T> { T v; Grow<Pair<T>> next; }", "", "sizeof(Grow<Dot>)")]
     [InlineData("struct Dot { u8 x; } struct Pair<T> { T a; T b; } struct L<T> { ptr<L<Pair<T>>> next; T v; }", "", "sizeof(L<Dot>)")]
     [InlineData("struct Pair<T> { T a; T b; } struct Buf<T> { u8 raw[sizeof(Buf<Pair<T>>)]; }", "", "sizeof(Buf<u8>)")]
     [InlineData("struct Tg<T> { u8 n; } struct G<T> { Tg<G<T>> t; }", "", "sizeof(G<u8>)")]

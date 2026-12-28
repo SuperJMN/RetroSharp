@@ -97,7 +97,7 @@ An explicitly `inline` user helper guarantees:
   nothing of the copy runs after a return: what follows an `if` one branch of which
   always returns goes into its other branch, and a return that may not run, in a
   loop or before code its `if` goes on to, sets a compiler-owned `bool`, which the
-  build report lists, and breaks out of the body's loops; a struct or class the
+  build report lists, and breaks out of the body's loops; a struct the
   body returns in a local of its own, from its one return, is built in that
   destination directly, the body's local becoming it;
 - a call of a value helper, of either form, that is a statement of its own expands
@@ -185,7 +185,7 @@ it saves, wherever its calls sit.
 | --- | --- | --- |
 | Value helper of one returned expression that returns a scalar or an enum, worth sharing | Substituted | Shared body, its value in a result slot each call reads (#3819), for the storage its calls give a receiver as the `void` rows below say |
 | Value helper computed by statements that returns a scalar or an enum, worth sharing | Substituted | Shared body, its value in a result slot that each call stores in the local it fills (#3825); a call that stands as a statement of its own is substituted |
-| Value helper that returns a struct or a class | Substituted | Substituted: the frontend expands it where it is called, building the value in the local the call fills |
+| Value helper that returns a struct | Substituted | Substituted: the frontend expands it where it is called, building the value in the local the call fills |
 | Receiver `void`, worth sharing, called on one variable of the program | Substituted | Shared body for that variable (#1479) unless it draws or writes the tilemap |
 | Receiver `void`, worth sharing, called on elements of an array of the program chosen at run time | Substituted | Shared body for the array's elements, the element's index in a slot (#3805), unless it draws or writes the tilemap |
 | Receiver `void` called on other storage chosen at run time, such as a local of the function that calls | Substituted | Substituted: the body would need the receiver's address |

@@ -31,7 +31,7 @@ public sealed class PsgPlaybackTests : IDisposable
             MusicAsset Next = Music.Asset("next.vgm");
             SfxAsset Hit = Sfx.Asset("hit.vgm");
             SfxAsset Hiss = Sfx.Asset("hiss.vgm");
-            class Player : IGame
+            struct Player : IGame
             {
                 u8 step;
                 void Start() { Music.Play(First); }

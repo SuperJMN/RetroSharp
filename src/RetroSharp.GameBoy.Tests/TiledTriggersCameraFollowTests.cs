@@ -51,7 +51,7 @@ public sealed class TiledTriggersCameraFollowTests
             ("SceneAsset RoomB = Scene.Load(\"../shared/tiled-triggers/room-b.tmj\");\n", ""),
             ("MusicAsset ThemeB = Music.Asset(\"../shared/managed-audio/theme.vgz\");\n", ""),
             ("        Scene.Activate(RoomA);\n", ""));
-        Assert.True(source.IndexOf("class Door", StringComparison.Ordinal) < source.IndexOf("class TriggersGame", StringComparison.Ordinal),
+        Assert.True(source.IndexOf("struct Door", StringComparison.Ordinal) < source.IndexOf("struct TriggersGame", StringComparison.Ordinal),
             "The door is no longer declared before the game, so its activation is not the last one before Camera.Follow.");
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, sample, sdkLibraryImports: [Portable2DTestLibrary.Import]);
         var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);

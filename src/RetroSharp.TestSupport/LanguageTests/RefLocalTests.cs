@@ -70,8 +70,8 @@ public abstract class RefLocalTests
     public void A_variable_hiding_an_enclosing_constant_is_not_taken_for_the_constant()
     {
         var run = Target.RunToDone("""
-            class Bolt { u8 x; u8 y; }
-            class Pool { Bolt bolts[3]; }
+            struct Bolt { u8 x; u8 y; }
+            struct Pool { Bolt bolts[3]; }
             void Main()
             {
                 Pool pool;
@@ -95,7 +95,7 @@ public abstract class RefLocalTests
 
     private static string Source(string statements) => $$"""
         struct Motion { u8 dx; u8 dy; }
-        class Bolt
+        struct Bolt
         {
             u8 x;
             u8 y;

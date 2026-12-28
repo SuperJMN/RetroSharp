@@ -15,8 +15,8 @@ public abstract class SignedWordStateTests
     public void Editable_word_state_preserves_negative_arithmetic_and_comparisons()
     {
         const string source = """
-            class Rules { i16 acceleration; i16 speed; }
-            class State {
+            struct Rules { i16 acceleration; i16 speed; }
+            struct State {
                 i16 velocity;
                 inline void Step(Rules rules) {
                     velocity -= rules.acceleration;

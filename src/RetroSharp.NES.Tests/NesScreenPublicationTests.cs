@@ -74,7 +74,7 @@ public sealed class NesScreenPublicationTests
 
             FontAsset Ui = Font.Asset("assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>abcdefghijklmnopqrstuvwxyz");
 
-            class GameContext
+            struct GameContext
             {
                 u8 frames;
             }
@@ -129,7 +129,7 @@ public sealed class NesScreenPublicationTests
             import RetroSharp.Portable2D;
             import RetroSharp.AI;
 
-            class GameContext
+            struct GameContext
             {
                 u8 frames;
             }
@@ -180,7 +180,7 @@ public sealed class NesScreenPublicationTests
             SceneAsset Level = Scene.Load("assets/maps/level.tmj");
             enum TileKind { None, Vine, Spring, Spikes }
 
-            class Hero : ICameraTarget
+            struct Hero : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -190,7 +190,7 @@ public sealed class NesScreenPublicationTests
                 pure i16 Height() => 16;
             }
 
-            class FollowGame : IGame
+            struct FollowGame : IGame
             {
                 Hero hero;
                 void Start()
@@ -239,7 +239,7 @@ public sealed class NesScreenPublicationTests
             import RetroSharp.Portable2D;
             import RetroSharp.AI;
 
-            class GameContext
+            struct GameContext
             {
                 i16 camY;
             }
@@ -288,7 +288,7 @@ public sealed class NesScreenPublicationTests
             import RetroSharp.Portable2D;
             import RetroSharp.AI;
 
-            class GameContext
+            struct GameContext
             {
                 i16 camY;
             }
@@ -340,7 +340,7 @@ public sealed class NesScreenPublicationTests
             import RetroSharp.Portable2D;
             import RetroSharp.AI;
 
-            class GameContext
+            struct GameContext
             {
                 i16 target;
             }
@@ -394,7 +394,7 @@ public sealed class NesScreenPublicationTests
             SceneAsset Beach = Scene.Load("assets/maps/beach.tmj");
             SceneAsset House = Scene.Load("assets/maps/house.tmj");
 
-            class GameContext
+            struct GameContext
             {
                 i16 camY;
                 u8 switched;
@@ -471,7 +471,7 @@ public sealed class NesScreenPublicationTests
         import RetroSharp.Portable2D;
         import RetroSharp.AI;
 
-        class GameContext
+        struct GameContext
         {
             u8 frames;
         }

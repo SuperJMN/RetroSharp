@@ -20,7 +20,7 @@ internal static class ActorWindowProgram
                                             u8 ticks;
                                         }
 
-                                        class Walker : IActor
+                                        struct Walker : IActor
                                         {
                                             bool on;
                                             i16 x;
@@ -34,7 +34,7 @@ internal static class ActorWindowProgram
                                             void Draw(i16 screenX, i16 screenY) { }
                                         }
 
-                                        class Bat : IActor
+                                        struct Bat : IActor
                                         {
                                             bool on;
                                             i16 x;
@@ -45,7 +45,7 @@ internal static class ActorWindowProgram
                                             void Draw(i16 screenX, i16 screenY) { }
                                         }
 
-                                        class Hopper : IActor
+                                        struct Hopper : IActor
                                         {
                                             bool on;
                                             i16 x;
@@ -58,7 +58,7 @@ internal static class ActorWindowProgram
 
                                         union Flyer(Bat, Hopper) : IActor;
 
-                                        class Arena
+                                        struct Arena
                                         {
                                             ActorSlots<Walker, 3> walkers;
                                             ActorSlots<Flyer, 2> flyers;

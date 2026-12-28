@@ -1,7 +1,7 @@
 [intrinsic("vblank_wait")]
 extern void acme_timing_vblank_wait();
 
-class Timing
+static class Timing
 {
     static inline void Tick()
     {

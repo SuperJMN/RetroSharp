@@ -338,7 +338,7 @@ public sealed class NesSceneChangeLengthTests : SceneChangeLengthTests
                 FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?");
                 enum TileKind { None, Chest, Bush, Heart, Gem }
 
-                class Player : ICameraTarget
+                struct Player : ICameraTarget
                 {
                     i16 x;
                     i16 y;
@@ -346,7 +346,7 @@ public sealed class NesSceneChangeLengthTests : SceneChangeLengthTests
                     pure i16 Y() => y;
                 }
 
-                class ThirtyRowGame : IGame
+                struct ThirtyRowGame : IGame
                 {
                     Player player;
                     i16 cameraY;

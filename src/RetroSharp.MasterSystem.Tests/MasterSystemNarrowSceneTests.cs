@@ -976,7 +976,7 @@ public sealed class MasterSystemNarrowSceneTests
 
             enum TileKind { None, Chest, Bush, Heart, Gem }
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -984,7 +984,7 @@ public sealed class MasterSystemNarrowSceneTests
                 pure i16 Y() => y;
             }
 
-            class FollowGame : IGame
+            struct FollowGame : IGame
             {
                 Target target;
 
@@ -1220,7 +1220,7 @@ public sealed class MasterSystemNarrowSceneTests
 
             enum TileKind { None, Chest, Bush, Heart, Gem }
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -1228,7 +1228,7 @@ public sealed class MasterSystemNarrowSceneTests
                 pure i16 Y() => y;
             }
 
-            class MixedFollowGame : IGame
+            struct MixedFollowGame : IGame
             {
                 Target target;
                 u8 switched;
@@ -1813,7 +1813,7 @@ public sealed class MasterSystemNarrowSceneTests
 
             enum TileKind { None, Chest, Bush, Heart, Gem }
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -1822,7 +1822,7 @@ public sealed class MasterSystemNarrowSceneTests
                 pure i16 Y() => y;
             }
 
-            class Walk : IGame
+            struct Walk : IGame
             {
                 Target target;
                 i16 cameraY;
@@ -1886,7 +1886,7 @@ public sealed class MasterSystemNarrowSceneTests
 
             enum TileKind { None, Chest, Bush, Heart, Gem }
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -1895,7 +1895,7 @@ public sealed class MasterSystemNarrowSceneTests
                 pure i16 Y() => y;
             }
 
-            class Walk : IGame
+            struct Walk : IGame
             {
                 Target target;
                 i16 first;

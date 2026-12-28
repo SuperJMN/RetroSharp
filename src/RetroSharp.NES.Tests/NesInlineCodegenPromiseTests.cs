@@ -73,7 +73,7 @@ public sealed class NesInlineCodegenPromiseTests
     public void Void_helper_worth_sharing_honors_inline_while_unmarked_twin_shares_one_body()
     {
         const string source = """
-                              class Tally { static u8 total; }
+                              static class Tally { static u8 total; }
 
                               INLINE void ColdWork(u8 amount) {
                                   Tally.total += amount;

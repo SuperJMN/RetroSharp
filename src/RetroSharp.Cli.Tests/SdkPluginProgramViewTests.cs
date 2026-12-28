@@ -35,7 +35,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
     {
         const string main = """
             import RetroSharp.Portable2D;
-            class Play : IGame
+            struct Play : IGame
             {
                 void Start() { }
                 void Update() { Ui.Screen.Play(Effect.Flash, 8); Screen.Play(Effect.Flash, 8); }
@@ -83,8 +83,8 @@ public sealed class SdkPluginProgramViewTests : IDisposable
     {
         const string main = """
             import RetroSharp.Portable2D;
-            class Hero { u8 hp; static void Heal(ref Hero hero) { hero.hp = 3; } void Hurt() { hp -= 1; } }
-            class Play : IGame
+            struct Hero { u8 hp; static void Heal(ref Hero hero) { hero.hp = 3; } void Hurt() { hp -= 1; } }
+            struct Play : IGame
             {
                 Hero hero;
                 void Start() { Hero.Heal(ref hero); hero.Hurt(); }
@@ -103,7 +103,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         var hurt = Assert.Single(Calls(view), call => call.Target?.Name == "Hurt");
         Assert.Equal(["this.hero", "this.hero"], new[] { heal.Arguments[0], Assert.Single(hurt.Arguments) }.Select(argument => Text(argument.Path!)));
         Assert.Same(hero, play.Members.Single(member => member.Name == "hero").Type!.Symbol);
-        Assert.Equal(SdkPluginTypeKind.Class, hero.TypeKind);
+        Assert.Equal(SdkPluginTypeKind.Struct, hero.TypeKind);
         Assert.Equal("RetroSharp.Portable2D.IGame", Assert.Single(play.Conformances).QualifiedName);
     }
 
@@ -112,7 +112,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
     public void A_member_is_static_or_an_array_as_declared()
     {
         const string main = """
-            class Hero { u8 hp; u8 marks[2]; static u8 count; static u8 seen[3]; static void Heal() { } void Hurt() { hp -= 1; } }
+            struct Hero { u8 hp; u8 marks[2]; static u8 count; static u8 seen[3]; static void Heal() { } void Hurt() { hp -= 1; } }
             struct Box { u8 cells[4]; u8 lid; }
             void Main() { Hero hero; Box box; u8 row[2]; row[0] = box.lid; Hero.Heal(); hero.Hurt(); }
             """;
@@ -138,7 +138,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             static class Lives { static u8 left = 3; }
             struct Bolt { u8 hp; }
             struct Bolts { Bolt slots[4]; }
-            class Play : IGame
+            struct Play : IGame
             {
                 Bolts bolts;
                 u8 frame;
@@ -186,7 +186,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         const string main = """
             static class Lives { static u8 left = 3; }
             struct Body { i16 x; i16 y; }
-            class Bat
+            struct Bat
             {
                 Body body;
                 bool live;
@@ -307,7 +307,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             import RetroSharp.Portable2D;
             SceneAsset Room = Scene.Load("actors.tmj");
             interface IActor { void Step(); }
-            class Hero : IActor { u8 hp; void Hurt() { hp -= 1; } void Step() { Hurt(); Heal(2); } }
+            struct Hero : IActor { u8 hp; void Hurt() { hp -= 1; } void Step() { Hurt(); Heal(2); } }
             void Heal(this Hero hero, u8 by) { hero.hp += by; }
             struct Bat { u8 hp; }
             struct Ghost { u8 hp; }
@@ -384,7 +384,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             struct Vec { u8 x; }
             void Move(this Vec v, u8 dx) { }
             void Take<U>(U v) { }
-            class Bat : IMover { u8 hp; Vec pos; void Step() { hp = 1; } }
+            struct Bat : IMover { u8 hp; Vec pos; void Step() { hp = 1; } }
             void Nudge<T>(ref T a) where T : IMover { a.pos.Move(3); Take(a.pos); }
             struct Ghost : IMover { u8 hp; }
             struct Imp : IMover { u8 hp; }
@@ -472,13 +472,13 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         const string main = """
             import RetroSharp.Portable2D;
             interface ITick { u8 Tick(); }
-            class Quiet : ITick { u8 hp; u8 Tick() { return hp; } }
-            class Loud : ITick { u8 hp; u8 Tick() { return hp + 1; } }
+            struct Quiet : ITick { u8 hp; u8 Tick() { return hp; } }
+            struct Loud : ITick { u8 hp; u8 Tick() { return hp + 1; } }
             inline void Both(ITick a, ITick b) { a.Tick(); b.Tick(); }
             inline void Forward(ITick item) { Both(item, item); }
             inline void Once(ITick a) { }
             interface IPair { u8 One(); u8 Twice() { return One() + One(); } }
-            class Calm : IPair { u8 One() { return 1; } }
+            struct Calm : IPair { u8 One() { return 1; } }
             inline void Run(IPair a) { a.Twice(); }
             void Main()
             {
@@ -534,10 +534,10 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             interface ICue { void Cue(); }
             struct Fader : ICue { u8 unused; }
             void Cue(this Fader fader) { Screen.Play(Effect.FadeOut, 16); }
-            class Loud : ICue { u8 n; void Cue() { Screen.Play(Effect.Flash, 8); } }
-            class Quiet : ICue { u8 n; void Cue() { } }
+            struct Loud : ICue { u8 n; void Cue() { Screen.Play(Effect.Flash, 8); } }
+            struct Quiet : ICue { u8 n; void Cue() { } }
             inline void Ring(ICue cue) { cue.Cue(); }
-            class Play : IGame
+            struct Play : IGame
             {
                 Fader fader;
                 Quiet quiet;
@@ -574,7 +574,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             struct Calm : ICue { u8 n; }
             void Cue(this Fader fader) { Fade(); }
             void Cue(this Calm calm) { Hush(); }
-            class Box<T> : IStep where T : ICue { T item; void Step() { item.Cue(); } }
+            struct Box<T> : IStep where T : ICue { T item; void Step() { item.Cue(); } }
             union Pair(Box<Fader>, Box<Calm>) : IStep;
             struct Slots<T, const N> { T items[N]; }
             const u8 Two = 2;
@@ -632,7 +632,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             import RetroSharp.Portable2D;
             inline u8 Fade() { Screen.Play(Effect.FadeOut, 16); return 1; }
             void Step(u8 n = Fade()) { }
-            class Play : IGame
+            struct Play : IGame
             {
                 void Start() { }
                 void Update() { {{step}} }
@@ -687,7 +687,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             u8 Tint(Effect e, u8 a, u8 b) => a;
             void Paint(Effect e, u8 a, u8 b = 3, u8 n = Tint(e, a, b)) { }
             u8 Mix(u8 a) => a;
-            class Box { u8 k; void Put(u8 a, u8 n = Mix(a)) { k = a; } }
+            struct Box { u8 k; void Put(u8 a, u8 n = Mix(a)) { k = a; } }
             u8 Lag() => 0;
             void Late(u8 n = Lag()) { }
             static class Tally { static u8 got; static Mark m; static Box box; }
@@ -748,7 +748,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         const string main = """
             import RetroSharp.Portable2D;
             interface IActor { void Step(u8 dt); }
-            class Hero : IActor { u8 hp; void Hit(u8 power, u8 times = 1) { hp -= power * times; } void Combo() { Hit(1, times: 2); } void Step(u8 dt) { } }
+            struct Hero : IActor { u8 hp; void Hit(u8 power, u8 times = 1) { hp -= power * times; } void Combo() { Hit(1, times: 2); } void Step(u8 dt) { } }
             static class World { static Hero hero; }
             void Move<T>(ref T actor) where T : IActor { actor.Step(3); }
             void Show(u8 a, u8 b = 0, u8 c = 0) { }
@@ -885,9 +885,9 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         var view = Capture(target, ("main.rcs", ManualMain("Use();") + """
 
             interface IHit { void Place(); void Hit() { Place(); } }
-            class Own : IHit { void Place() { } void Hit() { } }
-            class Taken : IHit { void Place() { } }
-            class Elsewhere : IHit { void Place() { } [target("nes")] void Hit() { } }
+            struct Own : IHit { void Place() { } void Hit() { } }
+            struct Taken : IHit { void Place() { } }
+            struct Elsewhere : IHit { void Place() { } [target("nes")] void Hit() { } }
             struct Plain { u8 v; }
             void Hit(this Plain plain) { }
             void Poke<T>(this T self) where T : IHit { }
@@ -939,9 +939,9 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         var view = Capture(("main.rcs", ManualMain("Use();") + """
 
             interface IWaiter { void Count(); void Rest() { Count(); } void Hold() { Rest(); } }
-            class Waiter : IWaiter { u8 n; void Count() { n += 1; } void Wait() { Hold(); } }
-            class Pause : IWaiter { u8 n; void Count() { n = 0; } }
-            class Sleep : IWaiter { u8 n; void Count() { n = 2; } }
+            struct Waiter : IWaiter { u8 n; void Count() { n += 1; } void Wait() { Hold(); } }
+            struct Pause : IWaiter { u8 n; void Count() { n = 0; } }
+            struct Sleep : IWaiter { u8 n; void Count() { n = 2; } }
             union Either(Pause, Sleep) : IWaiter;
             void Count<T>(this T self) where T : IWaiter { }
             void Use() { Waiter waiter; Either either; waiter.Wait(); either.Hold(); }
@@ -971,7 +971,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         var view = Capture(target, ("main.rcs", ManualMain("Use();") + """
 
             interface IWaiter { void Count(); void Hold() { Count(); } }
-            class Elsewhere : IWaiter { u8 n; void Count() { } void Wait() { Hold(); } [target("nes")] void Hold() { n = 0; } }
+            struct Elsewhere : IWaiter { u8 n; void Count() { } void Wait() { Hold(); } [target("nes")] void Hold() { n = 0; } }
             void Use() { Elsewhere elsewhere; elsewhere.Wait(); }
             """));
 
@@ -985,14 +985,14 @@ public sealed class SdkPluginProgramViewTests : IDisposable
 
     // The managed game's analyzer sees a frame wait in a body a type takes from an interface as in the type's own method.
     [Theory]
-    [InlineData("class Waiter { u8 n; void Hold() { n += 1; Video.WaitVBlank(); } }")]
-    [InlineData("interface IWaiter { void Count(); void Hold() { Count(); Video.WaitVBlank(); } }\nclass Waiter : IWaiter { u8 n; void Count() { n += 1; } }")]
+    [InlineData("struct Waiter { u8 n; void Hold() { n += 1; Video.WaitVBlank(); } }")]
+    [InlineData("interface IWaiter { void Count(); void Hold() { Count(); Video.WaitVBlank(); } }\nstruct Waiter : IWaiter { u8 n; void Count() { n += 1; } }")]
     public void The_managed_games_analyzer_sees_a_frame_wait_in_a_body_a_type_takes(string waiter)
     {
         var main = $$"""
             import RetroSharp.Portable2D;
             {{waiter}}
-            class Play : IGame
+            struct Play : IGame
             {
                 Waiter waiter;
                 void Start() { }
@@ -1016,7 +1016,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
     {
         const string main = """
             import RetroSharp.Portable2D;
-            class Play : IGame
+            struct Play : IGame
             {
                 void Start() { Video.Init(); }
                 void Update() { }

@@ -12,7 +12,7 @@ public sealed class UnconstrainedTypeParameterTests
     private const string Declarations = """
         interface IValue { }
         struct Player : IValue { u8 x; }
-        class Box<T> { T value; void Set(T item) { value = item; } void Reset(T item) { Set(item); } }
+        struct Box<T> { T value; void Set(T item) { value = item; } void Reset(T item) { Set(item); } }
         struct Holder<T> { T value; u8 tag; }
         union Either<T>(T, Player);
         inline void Keep<Q>(ref Q item) { }
@@ -110,7 +110,7 @@ public sealed class UnconstrainedTypeParameterTests
             inline void Tie<R>(R item, u8 n = 0) { }
             inline void Raw(u8 item) { }
             interface IUser { void Use(u8 x) { } }
-            class User : IUser { u8 n; }
+            struct User : IUser { u8 n; }
 
             """ + "inline void Run<P, U>(ref P player, P other, ref U user) where U : IUser { " + statement + " }\nvoid Main() { Player player; User user; Run(ref player, player, ref user); }";
 
@@ -124,7 +124,7 @@ public sealed class UnconstrainedTypeParameterTests
     [Fact]
     public void A_field_of_an_unconstrained_class_parameter_is_judged_in_the_class()
     {
-        var source = Declarations + "class Holder<T> { T held; u8 Read() { return held.x; } }\nvoid Main() { Holder<Player> h; u8 n = h.Read(); }";
+        var source = Declarations + "struct Holder<T> { T held; u8 Read() { return held.x; } }\nvoid Main() { Holder<Player> h; u8 n = h.Read(); }";
 
         var thrown = Assert.Throws<CompilerDiagnosticException>(() => Prepare(source));
 

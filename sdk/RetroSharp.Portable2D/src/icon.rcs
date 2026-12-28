@@ -1,5 +1,5 @@
 // Icons: small pictures that text shows beside its characters (#3376).
-class Icon
+static class Icon
 {
     // Declares an icon at compile time: IconAsset Face = Icon.Asset("face.png"). The PNG is one 8x8 picture, which a print
     // shows in one cell as a hole of its text, Hud.Print(Ui, 1, 0, $"{Face} {lives}"), in the PNG's colors as a glyph

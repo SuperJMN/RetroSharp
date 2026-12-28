@@ -116,13 +116,13 @@ public sealed class ActorSpawnTests
     // language, so each form empties the pool when the activation completes.
     public static TheoryData<string, string, string, string, bool> GameForms => new()
     {
-        { "class SpawnGame : IGame", "class Holder { u8 tag; SpawnGame game; }", "Holder holder; Game.Run(ref holder.game);", "holder.game", true },
-        { "class SpawnGame : IGame", "static class Held { static SpawnGame game; }", "Game.Run(ref Held.game);", "Held::game", false },
-        { "class SpawnGame : IGame", "type Played = SpawnGame;", "Played game; Game.Run(ref game);", "game", false },
-        { "class SpawnGame : IGame", "", "SpawnGame game; Game.Run<SpawnGame>(ref game);", "game", false },
-        { "class SpawnGame : IGame", "", "SpawnGame game; RetroSharp.Portable2D.Game.Run(ref game);", "game", false },
-        { "class SpawnGame : RetroSharp.Portable2D.IGame", "", "SpawnGame game; Game.Run(ref game);", "game", false },
-        { "class SpawnGame : IPlayable", "interface IPlayable : IGame { }", "SpawnGame game; Game.Run(ref game);", "game", false },
+        { "struct SpawnGame : IGame", "struct Holder { u8 tag; SpawnGame game; }", "Holder holder; Game.Run(ref holder.game);", "holder.game", true },
+        { "struct SpawnGame : IGame", "static class Held { static SpawnGame game; }", "Game.Run(ref Held.game);", "Held::game", false },
+        { "struct SpawnGame : IGame", "type Played = SpawnGame;", "Played game; Game.Run(ref game);", "game", false },
+        { "struct SpawnGame : IGame", "", "SpawnGame game; Game.Run<SpawnGame>(ref game);", "game", false },
+        { "struct SpawnGame : IGame", "", "SpawnGame game; RetroSharp.Portable2D.Game.Run(ref game);", "game", false },
+        { "struct SpawnGame : RetroSharp.Portable2D.IGame", "", "SpawnGame game; Game.Run(ref game);", "game", false },
+        { "struct SpawnGame : IPlayable", "interface IPlayable : IGame { }", "SpawnGame game; Game.Run(ref game);", "game", false },
     };
 
     [Theory]
@@ -130,7 +130,7 @@ public sealed class ActorSpawnTests
     public void An_activation_empties_the_pool_of_the_game_however_the_program_names_it(string header, string declarations, string main, string place, bool follow)
     {
         var source = ActorSpawnProgram.ManagedReactivationSource(follow)
-            .Replace("class SpawnGame : IGame", declarations + "\n" + header, StringComparison.Ordinal)
+            .Replace("struct SpawnGame : IGame", declarations + "\n" + header, StringComparison.Ordinal)
             .Replace("SpawnGame game;\n    Game.Run(ref game);", main, StringComparison.Ordinal);
         Assert.Contains(main, source);
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, ActorSpawnProgram.WorldDirectory());

@@ -1,4 +1,4 @@
-class Checksum
+static class Checksum
 {
     static u8 sum;
 

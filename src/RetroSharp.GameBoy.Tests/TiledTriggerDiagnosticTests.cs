@@ -29,7 +29,7 @@ public sealed class TiledTriggerDiagnosticTests
         SceneAsset RoomB = Scene.Load("triggers.tmj");
         MusicAsset Theme = Music.Asset("theme.vgz");
 
-        class Player : IHitBox
+        struct Player : IHitBox
         {
             pure i16 HitLeft() => x;
             pure i16 HitTop() => y;
@@ -43,14 +43,14 @@ public sealed class TiledTriggerDiagnosticTests
             u8 message;
         }
 
-        class Door : ITrigger
+        struct Door : ITrigger
         {
             SceneAsset target;
             u8 entry;
             void OnInteract(ref Player player) { player.next = target; player.entry = entry; }
         }
 
-        class Sign : ITrigger
+        struct Sign : ITrigger
         {
             u8 message;
             void OnEnter(ref Player player) { player.message = message; }
@@ -72,14 +72,14 @@ public sealed class TiledTriggerDiagnosticTests
     // Exit whose TriggerTarget field names an object.
     private static readonly string References = Program
         .Replace("SceneAsset RoomB = Scene.Load(\"triggers.tmj\");", "SceneAsset RoomB = Scene.Load(\"cave.tmj\");", StringComparison.Ordinal)
-        .Replace("class Sign : ITrigger", """
-            class Exit : ITrigger
+        .Replace("struct Sign : ITrigger", """
+            struct Exit : ITrigger
             {
                 TriggerTarget to;
                 void OnEnter(ref Player player) { player.x = to.x; player.y = to.y; player.next = to.scene; }
             }
 
-            class Sign : ITrigger
+            struct Sign : ITrigger
             """, StringComparison.Ordinal);
 
     private static readonly object Sign = Trigger(2, "Sign", 64, 16, 16, 16, ("message", 1));
@@ -222,12 +222,12 @@ public sealed class TiledTriggerDiagnosticTests
     // The SDK builds the object from its Tiled properties for each call, so the change would be lost: a class's handler,
     // and a struct's receiver function its handler reaches (#3057), are reported alike.
     [Theory]
-    [InlineData("class Sign : ITrigger { u8 message; void OnEnter(ref Player player) { player.message = message; message += 1; } }", "Sign.OnEnter")]
+    [InlineData("struct Sign : ITrigger { u8 message; void OnEnter(ref Player player) { player.message = message; message += 1; } }", "Sign.OnEnter")]
     [InlineData("struct Sign : ITrigger { u8 message; } void Mark(this Sign sign) { sign.message += 1; } void OnEnter(this Sign sign, ref Player player) { player.message = sign.message; sign.Mark(); }", "Sign.Mark")]
     public void A_handler_that_assigns_a_field_of_its_trigger_type_is_reported(string sign, string method)
     {
         var source = Program.Replace("""
-            class Sign : ITrigger
+            struct Sign : ITrigger
             {
                 u8 message;
                 void OnEnter(ref Player player) { player.message = message; }
@@ -244,7 +244,7 @@ public sealed class TiledTriggerDiagnosticTests
     public void An_asset_field_through_a_type_alias_builds()
     {
         var source = Program
-            .Replace("class Door : ITrigger", "type Exit = SceneAsset; class Door : ITrigger", StringComparison.Ordinal)
+            .Replace("struct Door : ITrigger", "type Exit = SceneAsset; struct Door : ITrigger", StringComparison.Ordinal)
             .Replace("    SceneAsset target;", "    Exit target;", StringComparison.Ordinal);
         Assert.Contains("Exit target;", source, StringComparison.Ordinal);
 
@@ -256,8 +256,8 @@ public sealed class TiledTriggerDiagnosticTests
     [Fact]
     public void A_type_that_conforms_through_an_interface_of_its_own_is_a_trigger_type()
     {
-        var source = Program.Replace("class Door : ITrigger", "interface IDoor : ITrigger { } class Door : IDoor", StringComparison.Ordinal);
-        Assert.Contains("class Door : IDoor", source, StringComparison.Ordinal);
+        var source = Program.Replace("struct Door : ITrigger", "interface IDoor : ITrigger { } struct Door : IDoor", StringComparison.Ordinal);
+        Assert.Contains("struct Door : IDoor", source, StringComparison.Ordinal);
 
         Assert.NotEmpty(Compile(source, Trigger(7, "Door", 8, 8, 16, 16, ("target", "RoomB"), ("entry", 2)), Sign).Rom);
         Assert.Contains("has class 'IDoor', which is no trigger type of the game (Door, Sign)", Assert.Single(Warnings(Compile(source, Trigger(7, "IDoor", 8, 8, 16, 16)))), StringComparison.Ordinal);
@@ -309,7 +309,7 @@ public sealed class TiledTriggerDiagnosticTests
     public void A_game_type_named_like_the_trigger_target_the_fields_need_is_reported_at_its_declaration()
     {
         // The game's own type wins over the library's, so the error names it and asks for another name.
-        var source = References.Replace("class Player", "struct TriggerTarget { SceneAsset scene; i16 x; i16 y; }\n\nclass Player", StringComparison.Ordinal);
+        var source = References.Replace("struct Player", "struct TriggerTarget { SceneAsset scene; i16 x; i16 y; }\n\nclass Player", StringComparison.Ordinal);
 
         var exception = DiagnosticAssert.ThrowsCode(() => Compile(source, Exit("spot"), Sign), DiagnosticCodes.PluginSourceError);
 
@@ -332,7 +332,7 @@ public sealed class TiledTriggerDiagnosticTests
         var exception = Assert.ThrowsAny<Exception>(() => Compile(
             Program
                 .Replace("void OnEnter(ref Player player) { player.message = message; }", "void OnEnter(ref Guest guest) { }", StringComparison.Ordinal)
-                .Replace("class Door", "class Guest { u8 seen; } class Door", StringComparison.Ordinal),
+                .Replace("struct Door", "struct Guest { u8 seen; } struct Door", StringComparison.Ordinal),
             Sign));
 
         Assert.Contains("Sign.OnEnter takes a Guest, but no Triggers.Update passes one; the calls pass Player.", exception.Message, StringComparison.Ordinal);
@@ -385,7 +385,7 @@ public sealed class TiledTriggerDiagnosticTests
     {
         var build = Compile(
             Entering(Program)
-                .Replace("class Sign : ITrigger", "interface ISign : ITrigger { u8 Message(); void OnEnter(ref Player player) { player.message = Message(); player.entered += 1; } }\nclass Sign : ISign", StringComparison.Ordinal)
+                .Replace("struct Sign : ITrigger", "interface ISign : ITrigger { u8 Message(); void OnEnter(ref Player player) { player.message = Message(); player.entered += 1; } }\nstruct Sign : ISign", StringComparison.Ordinal)
                 .Replace("void OnEnter(ref Player player) { player.entered += 1; }", "u8 Message() => message;", StringComparison.Ordinal),
             Sign);
         var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
@@ -403,8 +403,8 @@ public sealed class TiledTriggerDiagnosticTests
     {
         var build = Compile(
             Entering(Program.Replace("Player player;", "Guest guest; guest.rung = 0; Player player;", StringComparison.Ordinal))
-                .Replace("class Door", """
-                    class Guest : IHitBox
+                .Replace("struct Door", """
+                    struct Guest : IHitBox
                     {
                         u8 rung;
                         pure i16 HitLeft() => 64;
@@ -413,9 +413,9 @@ public sealed class TiledTriggerDiagnosticTests
                         pure i16 HitHeight() => 16;
                     }
 
-                    class Bell : ITrigger { void OnEnter(ref Guest guest) { guest.rung += 1; } }
+                    struct Bell : ITrigger { void OnEnter(ref Guest guest) { guest.rung += 1; } }
 
-                    class Door
+                    struct Door
                     """, StringComparison.Ordinal)
                 .Replace(
                     "Triggers.Update(ref player, player, interact: Input.WasPressed(Button.Up));",
@@ -441,7 +441,7 @@ public sealed class TiledTriggerDiagnosticTests
 
             SceneAsset RoomA = Scene.Load("triggers.tmj");
 
-            class Player : IHitBox
+            struct Player : IHitBox
             {
                 pure i16 HitLeft() => x;
                 pure i16 HitTop() => y;
@@ -455,7 +455,7 @@ public sealed class TiledTriggerDiagnosticTests
                 u8 exited;
             }
 
-            class Sign : ITrigger
+            struct Sign : ITrigger
             {
                 u8 message;
                 void OnEnter(ref Player player) { if (player.entered == 0) { player.at = player.x; } player.entered += 1; }
@@ -500,7 +500,7 @@ public sealed class TiledTriggerDiagnosticTests
             SceneAsset RoomA = Scene.Load("triggers.tmj");
             SceneAsset RoomB = Scene.Load("cave.tmj");
 
-            class Player : IHitBox
+            struct Player : IHitBox
             {
                 pure i16 HitLeft() => x;
                 pure i16 HitTop() => y;
@@ -513,13 +513,13 @@ public sealed class TiledTriggerDiagnosticTests
                 u8 asked;
             }
 
-            class Sign : ITrigger
+            struct Sign : ITrigger
             {
                 u8 message;
                 void OnEnter(ref Player player) { player.entered += 1; }
             }
 
-            class Door : ITrigger
+            struct Door : ITrigger
             {
                 SceneAsset target;
                 void OnInteract(ref Player player) { player.asked += 1; Scene.BeginActivate(target); }
@@ -581,7 +581,7 @@ public sealed class TiledTriggerDiagnosticTests
         var exception = Assert.ThrowsAny<Exception>(() => Compile(
             Program
                 .Replace("void OnEnter(ref Player player) { player.message = message; }", "void OnEnter(ref Player player) { player.message = message; } void OnExit(ref Guest guest) { }", StringComparison.Ordinal)
-                .Replace("class Door", "class Guest { u8 seen; } class Door", StringComparison.Ordinal),
+                .Replace("struct Door", "struct Guest { u8 seen; } struct Door", StringComparison.Ordinal),
             Sign));
 
         Assert.Contains("Sign.OnExit takes a Guest, but Sign.OnEnter takes a Player; the handlers of a trigger type take one player.", exception.Message, StringComparison.Ordinal);
@@ -638,7 +638,7 @@ public sealed class TiledTriggerDiagnosticTests
     public void A_door_that_takes_its_handler_from_its_interface_requests_a_scene_as_one_that_writes_it()
     {
         var source = Program
-            .Replace("class Door : ITrigger", "interface IDoor : ITrigger { void Go(ref Player player); void OnInteract(ref Player player) { Go(ref player); } }\nclass Door : IDoor", StringComparison.Ordinal)
+            .Replace("struct Door : ITrigger", "interface IDoor : ITrigger { void Go(ref Player player); void OnInteract(ref Player player) { Go(ref player); } }\nstruct Door : IDoor", StringComparison.Ordinal)
             .Replace("void OnInteract(ref Player player) { player.next = target; player.entry = entry; }", "void Go(ref Player player) { Scene.Activate(target); }", StringComparison.Ordinal);
         Assert.Contains("void Go(ref Player player) { Scene.Activate(target); }", source, StringComparison.Ordinal);
 
@@ -669,7 +669,7 @@ public sealed class TiledTriggerDiagnosticTests
             """, $$"""
             SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
 
-            class DoorsGame : IGame
+            struct DoorsGame : IGame
             {
                 Player player;
                 void Start() { Scene.Activate(RoomA); }
@@ -709,7 +709,7 @@ public sealed class TiledTriggerDiagnosticTests
                     }
                 }
                 """, """
-                class DoorsGame : IGame
+                struct DoorsGame : IGame
                 {
                     Player player;
                     void Start() { Scene.Activate(RoomA); }
@@ -739,16 +739,16 @@ public sealed class TiledTriggerDiagnosticTests
 
             SceneAsset RoomA = Scene.Load("triggers.tmj");
 
-            class Player : IHitBox { i16 x; i16 y; u8 asked; u8 done; pure i16 HitLeft() => x; pure i16 HitTop() => y; pure i16 HitWidth() => 16; pure i16 HitHeight() => 16; }
+            struct Player : IHitBox { i16 x; i16 y; u8 asked; u8 done; pure i16 HitLeft() => x; pure i16 HitTop() => y; pure i16 HitWidth() => 16; pure i16 HitHeight() => 16; }
 
-            class Door : ITrigger
+            struct Door : ITrigger
             {
                 SceneAsset target;
                 u8 entry;
                 void OnInteract(ref Player player) { player.asked = 1; Scene.Activate(target); }
             }
 
-            class DoorGame : IGame
+            struct DoorGame : IGame
             {
                 Player player;
                 void Start() { player.x = 8; player.y = 8; player.asked = 0; player.done = 0; }
@@ -781,15 +781,15 @@ public sealed class TiledTriggerDiagnosticTests
 
             SceneAsset RoomA = Scene.Load("triggers.tmj");
 
-            class Player : IHitBox { i16 x; i16 y; u8 message; pure i16 HitLeft() => x; pure i16 HitTop() => y; pure i16 HitWidth() => 16; pure i16 HitHeight() => 16; }
+            struct Player : IHitBox { i16 x; i16 y; u8 message; pure i16 HitLeft() => x; pure i16 HitTop() => y; pure i16 HitWidth() => 16; pure i16 HitHeight() => 16; }
 
-            class Sign : ITrigger
+            struct Sign : ITrigger
             {
                 u8 message;
                 void OnEnter(ref Player player) { player.message = message; }
             }
 
-            class SignGame : IGame, ISceneLoaded
+            struct SignGame : IGame, ISceneLoaded
             {
                 Player player;
                 void Start() { player.x = 8; player.y = 8; Scene.Activate(RoomA); }

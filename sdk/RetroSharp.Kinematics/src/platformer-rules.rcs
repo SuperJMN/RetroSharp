@@ -2,7 +2,7 @@
 // sixteenths of a pixel per tick, accelerations and gravity are sixteenths per tick added to a speed, and
 // vertical values are negative upward. Call SetDefaults in Start, then edit any field before stepping; each
 // game owns its own copy. Legal ranges are the caller's precondition and are not checked.
-class PlatformerRules
+struct PlatformerRules
 {
     // Horizontal speed cap without run; 0..32 and at most runSpeed. Default 20.
     u8 walkSpeed;

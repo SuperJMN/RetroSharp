@@ -93,7 +93,7 @@ public sealed class TileTouchWalkCostTests(ITestOutputHelper output)
 
         enum TileKind { None, Chest, Bush, Heart, Gem, Key, Lock }
 
-        class Spot : ICameraTarget
+        struct Spot : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -101,7 +101,7 @@ public sealed class TileTouchWalkCostTests(ITestOutputHelper output)
             pure i16 Y() => y;
         }
 
-        class WalkGame : IGame
+        struct WalkGame : IGame
         {
             Spot hero;
             u8 touched;

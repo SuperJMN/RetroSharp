@@ -14,11 +14,11 @@ public sealed class WholeArrayUseTests
     private const string Prelude = """
         struct P { u8 x; }
         struct S { u8 arr[3]; }
-        class Store { static u8 arr[3]; }
+        static class Store { static u8 arr[3]; }
         static class Board { const u8 Kinds[] = [1, 2]; }
         const u8 Steps[] = [1, 2, 4];
         interface IActor { }
-        class Crawler : IActor { u8 arr[3]; }
+        struct Crawler : IActor { u8 arr[3]; }
         inline u8 Total(u8 values) => values;
         u8 Id(u8 x) => x;
         S Body() { S s; return s; }
@@ -49,28 +49,28 @@ public sealed class WholeArrayUseTests
         { "u8 F() { u8 a[3]; return a; }\n", "u8 v = F();", "a", DiagnosticCodes.WholeArrayUse, $"Array 'a' {Read}, as in 'a[index]'." },
         { "", "u8 v = Store.arr;", "Store.arr", DiagnosticCodes.WholeArrayUse, $"Array 'Store.arr' {Read}, as in 'Store.arr[index]'." },
         { "", "Store.arr = 1;", "Store.arr", DiagnosticCodes.WholeArrayUse, $"Array 'Store.arr' {Read}, as in 'Store.arr[index]'." },
-        { "class A { static u8 arr[3]; static u8 G() => arr; }\n", "u8 v = A.G();", "arr", DiagnosticCodes.WholeArrayUse, $"Array 'arr' {Read}, as in 'arr[index]'." },
+        { "static class A { static u8 arr[3]; static u8 G() => arr; }\n", "u8 v = A.G();", "arr", DiagnosticCodes.WholeArrayUse, $"Array 'arr' {Read}, as in 'arr[index]'." },
         { "", "S s; u8 v = s.arr;", "s.arr", DiagnosticCodes.WholeArrayUse, $"Array 's.arr' {Read}, as in 's.arr[index]'." },
         { "", "S s; s.arr = 1;", "s.arr", DiagnosticCodes.WholeArrayUse, $"Array 's.arr' {Read}, as in 's.arr[index]'." },
         { "", "u8 v = Body().arr;", "Body().arr", DiagnosticCodes.WholeArrayUse, $"Array 'Body().arr' {Read}, as in 'Body().arr[index]'." },
-        { "class C { u8 arr[3]; u8 Get() => arr; }\n", "C c; u8 v = c.Get();", "arr", DiagnosticCodes.WholeArrayUse, $"Array 'arr' {Read}, as in 'arr[index]'." },
+        { "struct C { u8 arr[3]; u8 Get() => arr; }\n", "C c; u8 v = c.Get();", "arr", DiagnosticCodes.WholeArrayUse, $"Array 'arr' {Read}, as in 'arr[index]'." },
         { "", "P ps[2]; u8 v = ps.x;", "ps", DiagnosticCodes.WholeArrayUse, $"Array 'ps' {Read}, as in 'ps[index]'." },
         { "", "P ps[2]; u8 v = ps.x[0];", "ps", DiagnosticCodes.WholeArrayUse, $"Array 'ps' {Read}, as in 'ps[index]'." },
-        { "class K { u8 x; u8 Get() => x; }\n", "K ks[2]; u8 v = ks.Get();", "ks", DiagnosticCodes.WholeArrayUse, $"Array 'ks' {Read}, as in 'ks[index]'." },
+        { "struct K { u8 x; u8 Get() => x; }\n", "K ks[2]; u8 v = ks.Get();", "ks", DiagnosticCodes.WholeArrayUse, $"Array 'ks' {Read}, as in 'ks[index]'." },
         { "", "P ps[2]; P q; q = ps;", "ps", DiagnosticCodes.WholeArrayUse, $"Array 'ps' {Read}, as in 'ps[index]'." },
         { "", "P ps[2]; ps = P { x: 1 };", "ps", DiagnosticCodes.WholeArrayUse, $"Array 'ps' {Read}, as in 'ps[index]'." },
         { "", "u8 a[2]; u8 b[2] = a;", "a", DiagnosticCodes.WholeArrayUse, $"Array 'a' {Read}, as in 'a[index]'." },
         { "", "u8 a[3] = 5;", "5", DiagnosticCodes.WholeArrayUse, "Array 'a' takes an array initializer, not a single value; write '[ a, b, ... ]'." },
         { "", "P ps[2] = P { x: 1 };", "{ x: 1 }", DiagnosticCodes.WholeArrayUse, "Array 'ps' takes an array initializer, not a single value; write '[ P { ... }, ... ]'." },
-        { "class Init { static u8 arr[3] = 5; }\n", "u8 v = 0;", "5", DiagnosticCodes.WholeArrayUse, "Array 'arr' takes an array initializer, not a single value; write '[ a, b, ... ]'." },
+        { "static class Init { static u8 arr[3] = 5; }\n", "u8 v = 0;", "5", DiagnosticCodes.WholeArrayUse, "Array 'arr' takes an array initializer, not a single value; write '[ a, b, ... ]'." },
         { "", "u8 v = Total(Steps);", "Steps", DiagnosticCodes.WholeArrayUse, "Const array 'Steps' can only be read one element at a time, as in 'Steps[index]'." },
         { "", "u8 v = Total(Board.Kinds);", "Board.Kinds", DiagnosticCodes.WholeArrayUse, "Const array 'Board.Kinds' can only be read one element at a time, as in 'Board.Kinds[index]'." },
         { "", "const u8 Local[] = [1, 2]; u8 v = Local;", "Local", DiagnosticCodes.WholeArrayUse, "Const array 'Local' can only be read one element at a time, as in 'Local[index]'." },
         { "", "Steps = 1;", "Steps", DiagnosticCodes.ConstArrayWrite, "Cannot write to const array 'Steps': its elements are constants placed in ROM. To change them, declare an ordinary array ('u8 Steps[] = [...];') instead." },
         { "", "Board.Kinds += 1;", "Board.Kinds", DiagnosticCodes.ConstArrayWrite, "Cannot write to const array 'Board.Kinds': its elements are constants placed in ROM. To change them, declare an ordinary array ('u8 Kinds[] = [...];') outside class 'Board' instead." },
         { "u8 F<T>(T t) where T : IActor => t.arr;\n", "Crawler g; u8 v = F(g);", "t.arr", DiagnosticCodes.WholeArrayUse, $"Array 't.arr' {Read}, as in 't.arr[index]'." },
-        { "class Holder<T> where T : IActor { T item; u8 Get() => item.arr; }\n", "Holder<Crawler> h; u8 v = h.Get();", "item.arr", DiagnosticCodes.WholeArrayUse, $"Array 'item.arr' {Read}, as in 'item.arr[index]'." },
-        { "class Pool<T, const N> { T slots[N]; T Get() => slots; }\n", "Pool<u8, 2> pool; u8 v = pool.Get();", "slots", DiagnosticCodes.WholeArrayUse, $"Array 'slots' {Read}, as in 'slots[index]'." },
+        { "struct Holder<T> where T : IActor { T item; u8 Get() => item.arr; }\n", "Holder<Crawler> h; u8 v = h.Get();", "item.arr", DiagnosticCodes.WholeArrayUse, $"Array 'item.arr' {Read}, as in 'item.arr[index]'." },
+        { "struct Pool<T, const N> { T slots[N]; T Get() => slots; }\n", "Pool<u8, 2> pool; u8 v = pool.Get();", "slots", DiagnosticCodes.WholeArrayUse, $"Array 'slots' {Read}, as in 'slots[index]'." },
     };
 
     [Theory]
@@ -90,7 +90,7 @@ public sealed class WholeArrayUseTests
     [InlineData("", "u8 a[3] = [1, 2, 3]; a[2] = 1; u8 v = a[0] + countof(a); Store.arr[1] = v; S s; s.arr[2] = countof(s.arr);")]
     [InlineData("", "P ps[2]; ps[1].x = Steps[1] + Board.Kinds[0] + countof(Steps); Touch(ref ps[1]); ref P one = ref ps[0]; one.x = 2;")]
     [InlineData("", "const u8 Local[] = [1, 2]; u8 v = Local[1];")]
-    [InlineData("class C { u8 arr[3]; u8 Get() => arr[1] + countof(arr); }\n", "C c; u8 v = c.Get();")]
+    [InlineData("struct C { u8 arr[3]; u8 Get() => arr[1] + countof(arr); }\n", "C c; u8 v = c.Get();")]
     [InlineData("u8 F<T>(T t) where T : IActor => t.arr[1] + countof(t.arr);\n", "Crawler g; u8 v = F(g);")]
     public void An_element_a_countof_and_a_ref_of_an_element_compile(string declarations, string statement)
     {

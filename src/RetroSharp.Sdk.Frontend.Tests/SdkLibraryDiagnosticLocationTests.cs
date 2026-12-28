@@ -15,7 +15,7 @@ public sealed class SdkLibraryDiagnosticLocationTests
         Directory.CreateDirectory(directory);
         try
         {
-            var text = "class Box { const u8 count = 1; static u8 count; }";
+            var text = "static class Box { const u8 count = 1; static u8 count; }";
             File.WriteAllText(Path.Combine(directory, "retrosharp-library.json"), """{"import":"Test.Tools","sources":["api.rcs"]}""");
             File.WriteAllText(Path.Combine(directory, "api.rcs"), text);
 

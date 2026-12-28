@@ -458,7 +458,7 @@ public sealed class MasterSystemSetTileTests
 
             enum TileKind { None, Coin }
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -467,7 +467,7 @@ public sealed class MasterSystemSetTileTests
                 pure i16 Y() => y;
             }
 
-            class BusyGame : IGame
+            struct BusyGame : IGame
             {
                 Target target;
                 u8 frames;
@@ -579,7 +579,7 @@ public sealed class MasterSystemSetTileTests
 
             enum TileKind { None, Coin }
 
-            class WalkGame : IGame
+            struct WalkGame : IGame
             {
                 i16 x;
                 i16 y;
@@ -655,7 +655,7 @@ public sealed class MasterSystemSetTileTests
 
             enum TileKind { None, Coin }
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -664,7 +664,7 @@ public sealed class MasterSystemSetTileTests
                 pure i16 Y() => y;
             }
 
-            class BusyGame : IGame
+            struct BusyGame : IGame
             {
                 Target target;
                 u8 frames;
@@ -926,7 +926,7 @@ public sealed class MasterSystemSetTileTests
 
             SceneAsset Level = Scene.Load("settile.tmj");
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -935,7 +935,7 @@ public sealed class MasterSystemSetTileTests
                 pure i16 Y() => y;
             }
 
-            class PlacedGame : IGame
+            struct PlacedGame : IGame
             {
                 Target target;
                 u8 changes;

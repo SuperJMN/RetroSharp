@@ -41,9 +41,9 @@ public abstract class RefReturnTests
     // to an element selected at run time) and the result of another ref method. The members of a value helper's
     // result are read and called on, the value held as its statements build it.
     private const string AccessorsSource = """
-        class Motion { u8 dx; u8 dy; }
+        struct Motion { u8 dx; u8 dy; }
 
-        class Bolt
+        struct Bolt
         {
             u8 x;
             u8 y;
@@ -52,7 +52,7 @@ public abstract class RefReturnTests
             pure u8 Sum() => x + y;
         }
 
-        class Pool
+        struct Pool
         {
             Bolt bolts[3];
             u8 count;
@@ -67,7 +67,7 @@ public abstract class RefReturnTests
         ref Bolt Pick(ref Bolt bolt) { return ref bolt; }
         ref u8 Cell(ref Bolt bolt) => ref bolt.x;
 
-        class Slots<T, const N> { T slots[N]; ref T At(u8 i) => ref slots[i]; }
+        struct Slots<T, const N> { T slots[N]; ref T At(u8 i) => ref slots[i]; }
 
         void Nudge(ref Bolt bolt) { bolt.y += 3; }
 
@@ -118,9 +118,9 @@ public abstract class RefReturnTests
         """;
 
     private const string AccessorsByHandSource = """
-        class Motion { u8 dx; u8 dy; }
+        struct Motion { u8 dx; u8 dy; }
 
-        class Bolt
+        struct Bolt
         {
             u8 x;
             u8 y;
@@ -129,7 +129,7 @@ public abstract class RefReturnTests
             pure u8 Sum() => x + y;
         }
 
-        class Pool
+        struct Pool
         {
             Bolt bolts[3];
             u8 count;
@@ -137,7 +137,7 @@ public abstract class RefReturnTests
 
         static class Shared { static u8 word; }
 
-        class Slots<T, const N> { T slots[N]; }
+        struct Slots<T, const N> { T slots[N]; }
 
         void Nudge(ref Bolt bolt) { bolt.y += 3; }
 
@@ -191,7 +191,7 @@ public abstract class RefReturnTests
     // requirement's result, and one of them is a ref body over it. They run on each type, through an interface
     // parameter, and through a union, whose projections run them on its case.
     private const string TraitsSource = """
-        class EnemyBody
+        struct EnemyBody
         {
             u8 x;
             u8 stepX;
@@ -208,14 +208,14 @@ public abstract class RefReturnTests
             void Update();
         }
 
-        class Crawler : IEnemy
+        struct Crawler : IEnemy
         {
             EnemyBody body;
             ref EnemyBody Body() => ref body;
             void Update() { Body().x += 1; Body().stepX = 1; }
         }
 
-        class Hopper : IEnemy
+        struct Hopper : IEnemy
         {
             u8 hops;
             EnemyBody body;
@@ -251,7 +251,7 @@ public abstract class RefReturnTests
         """;
 
     private const string TraitsByHandSource = """
-        class EnemyBody
+        struct EnemyBody
         {
             u8 x;
             u8 stepX;
@@ -266,7 +266,7 @@ public abstract class RefReturnTests
             void Update();
         }
 
-        class Crawler : IEnemy
+        struct Crawler : IEnemy
         {
             EnemyBody body;
             void Update() { body.x += 1; body.stepX = 1; }
@@ -275,7 +275,7 @@ public abstract class RefReturnTests
             void HoldStill() { body.stepX = 0; }
         }
 
-        class Hopper : IEnemy
+        struct Hopper : IEnemy
         {
             u8 hops;
             EnemyBody body;

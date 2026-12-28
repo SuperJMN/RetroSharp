@@ -12,7 +12,7 @@ public sealed class RuntimeFillWarningTests
     private static string Program(int width, int height, string extraFill = "", string earlierFill = "") => $$"""
         import RetroSharp.Portable2D;
 
-        class G : IGame
+        struct G : IGame
         {
             u8 t;
 
@@ -66,7 +66,7 @@ public sealed class RuntimeFillWarningTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            class G : IGame
+            struct G : IGame
             {
                 u8 t;
 

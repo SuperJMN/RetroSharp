@@ -32,7 +32,7 @@ internal sealed class TileKindsSampleObservation(Func<int> runnerX, Func<int> mu
     public static void CheckTileContactLoop(ITargetUnderTest target)
     {
         var run = target.RunToDone("""
-            class G { u8 n; bool More() { n++; return n < 3; } }
+            struct G { u8 n; bool More() { n++; return n < 3; } }
             bool Id(bool x) => x;
             bool Allowed(bool more, u8 visits) => more && visits < 2;
             void Main() {

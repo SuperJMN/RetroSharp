@@ -34,7 +34,7 @@ public abstract class ManagedAudioCompileTests
         Assert.Equal([SdkAudioCall.Init, SdkAudioCall.MusicPlay], operations.Take(2));
         var doubled = source.Replace("Sfx.Play(Blip);", "Sfx.Play(Blip); Sfx.Play(Blip);", StringComparison.Ordinal);
         Assert.Equal(2, CollectOperations(doubled, directory).Count(id => id == SdkAudioCall.SfxPlay));
-        var silent = ManagedGameFixture.InputSource.Replace("class MyGame", "void Unused() { Music.Stop(); Sfx.Stop(); } class MyGame", StringComparison.Ordinal);
+        var silent = ManagedGameFixture.InputSource.Replace("struct MyGame", "void Unused() { Music.Stop(); Sfx.Stop(); } struct MyGame", StringComparison.Ordinal);
         Assert.Empty(CollectOperations(silent));
         Assert.False(BuildsAudioService(silent));
         Assert.True(BuildsAudioService(source, directory));
@@ -49,7 +49,7 @@ public abstract class ManagedAudioCompileTests
         var baseRegistry = SdkLibraryRegistry.FromDirectories([sdk]);
         Assert.True(baseRegistry.TryResolve("RetroSharp.Portable2D", out var portable));
         var registry = new SdkLibraryRegistry([portable!, new SdkLibrary("Test.Audio", _ =>
-            "import RetroSharp.Portable2D; class Tunes { static void Start() { Music.Play(Theme); } }")]);
+            "import RetroSharp.Portable2D; static class Tunes { static void Start() { Music.Play(Theme); } }")]);
         var source = File.ReadAllText(Path.Combine(directory, "main.rcs"))
             .Replace("import RetroSharp.Portable2D;", "import RetroSharp.Portable2D; import Test.Audio;", StringComparison.Ordinal)
             .Replace("Music.Play(Theme);", "Tunes.Start();", StringComparison.Ordinal);

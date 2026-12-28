@@ -30,7 +30,7 @@ public sealed class NesSceneRowsTests
         // The rooms' tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -38,7 +38,7 @@ public sealed class NesSceneRowsTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             Walker walker;
             u8 frame;
@@ -156,7 +156,7 @@ public sealed class NesSceneRowsTests
         // The zone's tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -164,7 +164,7 @@ public sealed class NesSceneRowsTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             Walker walker;
             u8 frame;
@@ -232,7 +232,7 @@ public sealed class NesSceneRowsTests
         // The rooms' tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -240,7 +240,7 @@ public sealed class NesSceneRowsTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             Walker walker;
             u8 frame;
@@ -413,7 +413,7 @@ public sealed class NesSceneRowsTests
 
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -421,7 +421,7 @@ public sealed class NesSceneRowsTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             Walker walker;
             u8 frame;

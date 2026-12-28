@@ -11,7 +11,7 @@ internal sealed class CameraFollowFixture : IDisposable
     public static string StaircaseDirectory => TestRepository.Directory("validation/fixtures/portable2d-camera-follow-v1");
 
     private const string Enemy = """
-        class Enemy : ICameraTarget
+        struct Enemy : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -106,12 +106,12 @@ internal sealed class CameraFollowFixture : IDisposable
         FollowProfileRegression("Camera.SetFollowProfile(0, Follow.Lead, 1, Follow.Lead, true, false);",
             declarations: "static class Follow { const i16 Lead = Viewport.Height == 144 ? 36 : 40; }"),
         // A named constant in the condition selects the same policy as the literal.
-        FollowProfileRegression(NamedConstantCondition("Short"), declarations: "const i16 Short = 144; class Dims { i16 Short; }"),
+        FollowProfileRegression(NamedConstantCondition("Short"), declarations: "const i16 Short = 144; struct Dims { i16 Short; }"),
         FollowProfileRegression(NamedConstantCondition("Short"), declarations: "const Short = 144;"),
-        FollowProfileRegression(NamedConstantCondition("View.Short"), declarations: "static class View { const i16 Short = 144; } class Dims { i16 View; }"),
+        FollowProfileRegression(NamedConstantCondition("View.Short"), declarations: "static class View { const i16 Short = 144; } struct Dims { i16 View; }"),
         // The class that declares the constant may have a conformance list.
         FollowProfileRegression(NamedConstantCondition("View.Short"),
-            declarations: "class View : ICameraTarget { const Short = 144; inline pure i16 X() => 0; inline pure i16 Y() => 0; }"),
+            declarations: "struct View : ICameraTarget { const Short = 144; inline pure i16 X() => 0; inline pure i16 Y() => 0; }"),
     ];
 
     // The if/else spelling of the 36 / 40 profile with `height` in the condition.
@@ -141,14 +141,14 @@ internal sealed class CameraFollowFixture : IDisposable
     public static string ManagedFollowRegression(string start, string update) => $$"""
         import RetroSharp.Portable2D;
         SceneAsset Large = Scene.Load("lookahead.tmj");
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
             inline pure i16 X() => x;
             inline pure i16 Y() => y;
         }
-        class FollowGame : IGame
+        struct FollowGame : IGame
         {
             Target target;
             i16 frames;
@@ -257,7 +257,7 @@ internal sealed class CameraFollowFixture : IDisposable
     public static string CentredTargetRegression(string setup) => ScriptedGame.Source(
         """
         SceneAsset Large = Scene.Load("lookahead.tmj");
-        class Hero : ICameraTarget
+        struct Hero : ICameraTarget
         {
             i16 x;
             i16 y;

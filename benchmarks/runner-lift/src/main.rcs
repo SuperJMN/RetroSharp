@@ -20,7 +20,7 @@ inline void PresentPilot(PlayerState player, u8 screenX, u8 screenY)
     Sprite.Draw(PilotPlayer, screenX, screenY, player.displayFrame, player.displayFlipX, Player.PaletteSlot);
 }
 
-class RunnerLiftGame : IGame
+struct RunnerLiftGame : IGame
 {
     PlayerState player;
     HorizontalMotion motion;

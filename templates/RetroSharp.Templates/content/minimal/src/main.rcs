@@ -9,9 +9,9 @@ SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
 // game has one, and the SDK draws it behind the sprites.
 SceneAsset Level = Scene.Load("assets/maps/scene.tmx");
 
-// A class is fixed storage laid out at compile time: no `new`, no heap, no
+// A struct is fixed storage laid out at compile time: no `new`, no heap, no
 // garbage. `IGame` is the contract that `Game.Run` calls.
-class MyGame : IGame
+struct MyGame : IGame
 {
     // There is no `int`: say how wide a number is. i16 is a signed 16-bit
     // integer, u8 an unsigned byte.

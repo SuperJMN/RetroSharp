@@ -165,8 +165,8 @@ public sealed class CollectibleDiagnosticTests
     private static readonly string FollowGame = $$"""
         {{Kinds}}
         SceneAsset Level = Scene.Load("collect.tmj");
-        class Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
-        class TallGame : IGame
+        struct Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
+        struct TallGame : IGame
         {
             Spot spot;
             u8 coins;

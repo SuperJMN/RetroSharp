@@ -25,7 +25,7 @@ public sealed class NesAbsoluteUserAddressingTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            class Unit : IActor
+            struct Unit : IActor
             {
                 i16 x;
                 i16 y;
@@ -205,7 +205,7 @@ public sealed class NesAbsoluteUserAddressingTests
         const string source = """
             SpriteAsset Marker = Sprite.Asset("samples/cross-target-camera/assets/sprites/marker.png");
 
-            class Pair
+            struct Pair
             {
                 u8 a;
                 i16 b;

@@ -53,7 +53,7 @@ internal static class ActorSlotsEmptyingCases
 
             SceneAsset Stage = Scene.Load("{{ActorSpawnProgram.MapFileName}}");
 
-            class Walker : IActor
+            struct Walker : IActor
             {
                 i16 x;
                 i16 y;
@@ -65,7 +65,7 @@ internal static class ActorSlotsEmptyingCases
                 void Spawn(i16 spawnX, i16 spawnY) { x = spawnX; y = spawnY; live = true; }
             }
 
-            class Spare : IActor
+            struct Spare : IActor
             {
                 i16 x;
                 i16 y;
@@ -80,7 +80,7 @@ internal static class ActorSlotsEmptyingCases
 
             union Foe(Walker, Spare) : IActor;
 
-            class EmptyingGame : IGame
+            struct EmptyingGame : IGame
             {
                 ActorSlots<Foe, {{Slots}}> {{Pool}};
                 u8 frame;

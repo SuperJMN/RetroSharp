@@ -49,11 +49,11 @@ public sealed class GameBoyPagedSpritesTests
                 SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
                 SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
 
-                class FoeA : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeAArt, sx, sy, f, paletteSlot: 1); } }
-                class FoeB : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeBArt, sx, sy, f, paletteSlot: 1); } }
+                struct FoeA : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeAArt, sx, sy, f, paletteSlot: 1); } }
+                struct FoeB : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeBArt, sx, sy, f, paletteSlot: 1); } }
                 union Foe(FoeA, FoeB) : IActor;
 
-                class PagedAdventure : IGame
+                struct PagedAdventure : IGame
                 {
                     ActorSlots<Foe, 2> foes;
                     u8 step;
@@ -273,7 +273,7 @@ public sealed class GameBoyPagedSpritesTests
                 SceneAsset Room = Scene.Load("room.tmj");
                 SpriteAsset Swarm = Sprite.Asset("swarm.png", 16, 16);
 
-                class SwarmGame : IGame
+                struct SwarmGame : IGame
                 {
                     u8 f;
                     void Start() { }
@@ -445,7 +445,7 @@ public sealed class GameBoyPagedSpritesTests
                 SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
                 SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
 
-                class InlineGame : IGame
+                struct InlineGame : IGame
                 {
                     u8 heroFrame;
                     u8 flipX;
@@ -533,7 +533,7 @@ public sealed class GameBoyPagedSpritesTests
                 SpriteAsset BossArt = Sprite.Asset("boss.png", 16, 16, 1, 16, 16, 0, 0);
                 SpriteAsset AllyArt = Sprite.Asset("ally.png", 16, 16);
 
-                class MultiPagedGame : IGame
+                struct MultiPagedGame : IGame
                 {
                     u8 heroFrame;
                     u8 bossFrame;

@@ -139,7 +139,7 @@ public sealed class GameBoyVBlankPriceTests
     public void A_redraw_write_takes_no_more_than_its_price(bool streamsRows)
     {
         var source = SetTilePrograms.QueueGame
-            .Replace("class QueueGame : IGame\n{", "class Target : ICameraTarget\n{\n    i16 x;\n    i16 y;\n    pure i16 X() => x;\n    pure i16 Y() => y;\n}\n\nclass QueueGame : IGame\n{\n    Target target;")
+            .Replace("struct QueueGame : IGame\n{", "struct Target : ICameraTarget\n{\n    i16 x;\n    i16 y;\n    pure i16 X() => x;\n    pure i16 Y() => y;\n}\n\nstruct QueueGame : IGame\n{\n    Target target;")
             .Replace("void Start() { }", "void Start() { target.x = 16; target.y = 16; Camera.Follow(target); }");
         Assert.Contains("Camera.Follow", source);
 

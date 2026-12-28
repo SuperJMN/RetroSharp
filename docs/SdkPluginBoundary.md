@@ -214,7 +214,7 @@ record the seam it replaced.
 
 A program analyzer reads `SdkPluginProgramAnalysis.View` (`SdkPluginProgramView`), a narrow view of facts,
 not the syntax tree.
-`Sdk.Frontend` builds it, the first time a plugin reads it, from the bind the lowering of classes
+`Sdk.Frontend` builds it, the first time a plugin reads it, from the bind the lowering of aggregate declarations
 reads, on the merged program as written, for the build's target:
 
 - **Symbols.** `SdkPluginSymbol` is one object per declared thing: a type, function, field,
@@ -222,8 +222,8 @@ reads, on the merged program as written, for the build's target:
   its `Container`, the `Package` (library import path) that declares it, null for the author's,
   its `IntrinsicId`, where its name is written, its members, conformances, type (for an enum symbol,
   its compiler-decided storage integer type: `u8`, `u16`, or `i16`), parameters, an
-  instance method's implicit receiver first, `TypeParameters` (for a generic class, struct, or union,
-  its own declared type parameters including `const` parameters; for a function, its class's
+  instance method's implicit receiver first, `TypeParameters` (for a generic struct or union,
+  its own declared type parameters including `const` parameters; for a function, its declaring type's
   first, each a `TypeParameter` symbol, then one for each parameter of an interface type, named
   after it, as the language specializes such a function for each argument's type; an interface member's body has one,
   for its receiver, as the language compiles the body for each type that takes it), its constant value and its `Body`,
@@ -237,7 +237,7 @@ reads, on the merged program as written, for the build's target:
   namespace-qualified name, such as `RetroSharp.Portable2D.Screen.Play`; an analyzer recognizes a
   call by that symbol, so an author's own `Screen.Play` in another namespace is not the SDK's.
 - **Lookup.** `View.RunsNamed(type, name)` gives the runs a call `value.name(...)` through a value
-  of the type enters, by the language's own lookup: the type's method (a class's method or a
+  of the type enters, by the language's own lookup: the type's method (a struct's method or a
   struct's receiver function, with a receiver function over a type parameter whose constraints
   the type meets, such as `void Bump<T>(this T self) where T : IKind`), else the body it takes from
   an interface it conforms to, whose `Container` is that interface. Each run has the type
@@ -274,7 +274,7 @@ reads, on the merged program as written, for the build's target:
   `const i16 Lead = Viewport.Height == 144 ? 12 : 40`), and so are `countof`, an element of a
   const array at a constant index, and `sizeof` and `offsetof` of a type whose layout is the same
   on every target (a scalar, an enum or a struct of those, a generic struct's through its type
-  arguments; not a union or a class), each read from
+  arguments; not a union or a struct), each read from
   its declaration, though not yet through a constant they initialize (#2837); a call is not folded, so the value of an
   `inline pure` function's call is not constant in the view (#2879 folds it later).
   A call through a value of a type parameter
@@ -295,7 +295,7 @@ reads, on the merged program as written, for the build's target:
   receiver, so a body runs once for each type that takes it, a call on its receiver running that
   type's member (`Count()` in `IWaiter.Hold` runs `Waiter.Count`). A run's `Body` is its function's flow as
   the bind gives it under those type arguments: each call's target looked up again through a value
-  (a class's method, a struct's receiver function), its `Runs`, each argument's parameter and field
+  (a struct's method, a struct's receiver function), its `Runs`, each argument's parameter and field
   path, its type arguments, those the call's own view leaves null included when they are known
   there (`Take(a.pos)` in a run whose `T` is a `Bat`), and the conditions they decide, a `const`
   type parameter's (`if (N > 1)`) included, with what those leave out (`IsReachable`); a run with
@@ -350,7 +350,7 @@ included, call it, and a name elsewhere that the bind resolves to one, by any sp
 at the name. `Sdk.Frontend` reads the attribute, and the view gives it as
 `SdkPluginSymbol.IsExtensionPoint`; the language does not know it. A generic point has one default body, which the
 language specializes as any generic function, and a document may give a specialization its own. Each of these is RS1900 at the function: `[extension]` in the
-author's source, on a class method, a receiver function or an extern, or on a function with
+author's source, on an instance method, a receiver function or an extern, or on a function with
 `[target]` variants.
 
 - **Generated documents.** A program analyzer adds a document with

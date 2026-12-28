@@ -343,7 +343,7 @@ public sealed class InlineValueStatementLowererTests
     public void Composed_statement_value_helpers_use_the_lowered_inner_body()
     {
         const string source = """
-                              class State { u8 value; }
+                              struct State { u8 value; }
                               inline bool Inner(ref State state)
                               {
                                   u8 innerFresh = 1;
@@ -590,7 +590,7 @@ public sealed class InlineValueStatementLowererTests
         var main = PreparedMain(
             $$"""
             const u8 Limit = 5;
-            class Limits { const u8 Few = 5; }
+            static class Limits { const u8 Few = 5; }
             enum Side { Near = 4, Far = 5 }
             struct Quad { u8 a; u8 b; u8 c; u8 d; u8 e; }
             inline u8 Next(u8 n) { if (n == 0) { return 0; } return n + {{leaf}}; }

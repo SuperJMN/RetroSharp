@@ -40,7 +40,7 @@ NES, Master System and Game Gear:
 ```csharp
 import RetroSharp.Portable2D;
 
-class FadeGame : IGame
+struct FadeGame : IGame
 {
     void Start() { }
 

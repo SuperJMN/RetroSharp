@@ -83,7 +83,7 @@ public sealed class MasterSystemSpriteHudTests
             $$"""
             SpriteAsset Box = Sprite.Asset("{{BoxFile()}}", 8, 8);
 
-            class Crate : IActor
+            struct Crate : IActor
             {
                 i16 x;
                 pure bool IsActive() => true;
@@ -1155,7 +1155,7 @@ public sealed class MasterSystemSpriteHudTests
         $$"""
         SpriteAsset Box = Sprite.Asset("{{BoxFile()}}", 8, 8);
 
-        class Crate : IActor
+        struct Crate : IActor
         {
             pure bool IsActive() => true;
             pure i16 X() => 0;

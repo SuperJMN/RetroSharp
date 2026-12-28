@@ -254,10 +254,10 @@ public sealed class FixedUnionLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IThing { pure bool IsOn(); pure u8 X(); }
-            class A : IThing { bool on; u8 x; pure bool IsOn() => on; pure u8 X() => x; }
-            class B : IThing { bool on; u16 x; pure bool IsOn() => on; pure u8 X() => 9; }
+            struct A : IThing { bool on; u8 x; pure bool IsOn() => on; pure u8 X() => x; }
+            struct B : IThing { bool on; u16 x; pure bool IsOn() => on; pure u8 X() => 9; }
             union U(A, B) : IThing;
-            class Pool<T, const N> where T : IThing
+            struct Pool<T, const N> where T : IThing
             {
                 T slots[N];
                 inline u8 Sum()
@@ -309,15 +309,15 @@ public sealed class FixedUnionLowererTests
     {
         var parsed = new RetroSharpParser().Parse(
             """
-            class Motion
+            struct Motion
             {
                 i16 x;
                 bool left;
                 inline void Step(i8 speed) { if (left) { x -= speed; } else { x += speed; } }
                 inline pure bool Moving() => x != 0;
             }
-            class Walker { u8 hp; Motion motion; bool on; }
-            class Sitter { u16 wait; }
+            struct Walker { u8 hp; Motion motion; bool on; }
+            struct Sitter { u16 wait; }
             union Mover(Walker, Sitter);
             inline void Nudge(ref Motion motion) { motion.x += 1; }
             void Main()
@@ -645,7 +645,7 @@ public sealed class FixedUnionLowererTests
     [InlineData("u8 Count(Inner inner) => inner.x;", "u8 n = value switch { A a => Count(a.nested), B b => b.y };")]
     [InlineData("u8 Count(Inner inner) { u8 k = inner.x; return k + 1; }", "switch (value) { case A a { u8 n = Count(a.nested) + 1; } case B b { } }")]
     [InlineData("u8 Count(A whole) => whole.nested.x;", "u8 n = value switch { A a => Count(a), B b => b.y };")]
-    [InlineData("class Counter { u8 c; u8 Score(Inner inner) => c + inner.x; }", "Counter counter; u8 n = value switch { A a => counter.Score(a.nested), B b => b.y };")]
+    [InlineData("struct Counter { u8 c; u8 Score(Inner inner) => c + inner.x; }", "Counter counter; u8 n = value switch { A a => counter.Score(a.nested), B b => b.y };")]
     [InlineData("u8 Kind(U value) => value switch { A a => a.nested.x, B b => b.y }; static class Score { static u8 cells[4]; }", "A plain; Score.cells[Kind(plain)] = 3;")]
     public void A_view_or_case_value_passed_in_an_expression_to_any_helper_compiles(string helper, string statement)
     {
@@ -688,7 +688,7 @@ public sealed class FixedUnionLowererTests
     public void An_argument_with_effects_on_a_designation_in_a_loop_condition_binds_once()
     {
         const string source = """
-                              class Ctr { u8 c; }
+                              struct Ctr { u8 c; }
                               struct Inner { u8 x; } struct A { Inner nested; } struct B { u8 y; } union U(A, B);
                               pure u8 Sum(Inner m, u8 k) => k + k + m.x;
                               void Main() { U value; Ctr ctr; switch (value) { case A a { do { } while (Sum(a.nested, ctr.c = ctr.c + 1) < 9); } case B b { } } }
@@ -772,7 +772,7 @@ public sealed class FixedUnionLowererTests
     {
         var source = $$"""
                      struct Inner { u8 x; } struct A { Inner nested; } struct B { u8 y; } union U(A, B);
-                     class G { u8 k; }
+                     struct G { u8 k; }
                      {{helper}}
                      void Main() { U value; G g; switch (value) { case A a { {{call}} } case B b { } } }
                      """;
@@ -790,11 +790,11 @@ public sealed class FixedUnionLowererTests
     {
         var parsed = new RetroSharpParser().Parse(
             """
-            class Ctr { u8 c; inline u8 Next() { c = c + 1; return c; } }
+            struct Ctr { u8 c; inline u8 Next() { c = c + 1; return c; } }
             struct Inner { u8 x; } struct A { Inner nested; } struct B { u8 y; } union U(A, B);
             pure u8 Sum(Inner m, u8 k) => k + k + m.x;
-            class Bolt { bool active; i16 x; inline void Fire(i16 fromX) { active = true; x = fromX; } }
-            class Game
+            struct Bolt { bool active; i16 x; inline void Fire(i16 fromX) { active = true; x = fromX; } }
+            struct Game
             {
                 i16 playerX;
                 Bolt bolts[2];
@@ -821,11 +821,11 @@ public sealed class FixedUnionLowererTests
     {
         var parsed = new RetroSharpParser().Parse(
             """
-            class Ctr { u8 c; inline u8 Next() { c = c + 1; return c; } }
+            struct Ctr { u8 c; inline u8 Next() { c = c + 1; return c; } }
             struct Inner { u8 x; } struct A { Inner nested; } struct B { u8 y; } union U(A, B);
             pure u8 Sum(Inner m, u8 k) => k + k + m.x;
-            class Bolt { bool active; i16 x; inline void Fire(i16 fromX) { active = true; x = fromX; } }
-            class Game { u8 n; i16 playerX; Bolt bolts[2]; }
+            struct Bolt { bool active; i16 x; inline void Fire(i16 fromX) { active = true; x = fromX; } }
+            struct Game { u8 n; i16 playerX; Bolt bolts[2]; }
             void Pass(Inner m, ref Ctr counter, ref Game game)
             {
                 game.n = Sum(m, counter.Next());
@@ -857,7 +857,7 @@ public sealed class FixedUnionLowererTests
     {
         var parsed = new RetroSharpParser().Parse(
             $$"""
-            class G { u8 k; }
+            struct G { u8 k; }
             struct Inner { u8 x; } struct A { Inner nested; } struct B { u8 y; } union U(A, B);
             inline void Early(Inner m, ref G g) { {{body}} }
             void Main()
@@ -884,7 +884,7 @@ public sealed class FixedUnionLowererTests
     {
         var parsed = new RetroSharpParser().Parse(
             $$"""
-            class Ctr { u8 c; }
+            struct Ctr { u8 c; }
             struct Inner { u8 x; } struct A { Inner nested; } struct B { u8 y; } union U(A, B);
             pure u8 Sum(Inner m, u8 k) => k + k + m.x;
             inline u8 Rolled(Inner m, ref Ctr counter) { u8 j = 1; return Sum(m, counter.c = counter.c + 1) + j; }
@@ -1259,7 +1259,7 @@ public sealed class FixedUnionLowererTests
                 pure u8 KindTag();
             }
 
-            class Slime : IBox
+            struct Slime : IBox
             {
                 i16 x;
                 u8 pad;
@@ -1271,7 +1271,7 @@ public sealed class FixedUnionLowererTests
                 pure u8 KindTag() => 7;
             }
 
-            class Bat : IBox
+            struct Bat : IBox
             {
                 i16 x;
                 bool live;
@@ -1282,7 +1282,7 @@ public sealed class FixedUnionLowererTests
                 pure u8 KindTag() => 7;
             }
 
-            class Turret : IBox
+            struct Turret : IBox
             {
                 i16 x;
                 u8 a;
@@ -1299,7 +1299,7 @@ public sealed class FixedUnionLowererTests
 
             inline pure bool Overlaps(i16 sx, i16 left, i16 width) => sx < left + width && sx + 6 > left;
 
-            class Arena
+            struct Arena
             {
                 Foe foes[4];
                 bool shotLive;
@@ -1366,7 +1366,7 @@ public sealed class FixedUnionLowererTests
                 pure i16 HitWidth();
             }
 
-            class A : IBox
+            struct A : IBox
             {
                 i16 common;
                 i16 x;
@@ -1377,7 +1377,7 @@ public sealed class FixedUnionLowererTests
                 pure i16 HitWidth() => 8;
             }
 
-            class B : IBox
+            struct B : IBox
             {
                 i16 common;
                 u8 pad;
@@ -1392,7 +1392,7 @@ public sealed class FixedUnionLowererTests
             union Item(A, B) : IBox;
             union IndexKey(u8, i16);
 
-            class Pool { Item items[2]; }
+            struct Pool { Item items[2]; }
 
             bool Guarded(Pool pool, u8 i) =>
                 i < 2 && pool.items[i].IsActive() && pool.items[i].HitLeft() + pool.items[i].HitWidth() > 0;

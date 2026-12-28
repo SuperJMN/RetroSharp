@@ -149,8 +149,8 @@ public sealed class BoundArgumentsTests
             "Store(pair.first.Px());",
             """
             interface IFoe { pure i16 Px(); }
-            class Walker : IFoe { i16 x; pure i16 Px() => x; }
-            class Flyer : IFoe { i16 x; pure i16 Px() => x + 1; }
+            struct Walker : IFoe { i16 x; pure i16 Px() => x; }
+            struct Flyer : IFoe { i16 x; pure i16 Px() => x + 1; }
             union Foe(Walker, Flyer) : IFoe;
             struct Pair { Foe first; i16 second; }
             Pair pair;
@@ -204,7 +204,7 @@ public sealed class BoundArgumentsTests
         var source = """
                      static class Config { const i16 Speed = 3; }
                      enum Mode { Idle, One, Fast }
-                     class Climber
+                     struct Climber
                      {
                          i16 y;
                          inline i16 Step(i16 speed, Mode mode) { y += 1; return y * speed * (i16)mode; }
@@ -342,7 +342,7 @@ public sealed class BoundArgumentsTests
     {
         const string helpers =
             """
-            class Body { Point at; i16 mass; }
+            struct Body { Point at; i16 mass; }
             Body body;
             i16 Grow() { hits += 1; body.mass = 9; return 2; }
             i16 Weigh(Body b, i16 v) => b.mass + v;

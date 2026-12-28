@@ -32,7 +32,7 @@ public abstract class RandomTests
     internal static void CheckRangeSubject(ITargetUnderTest target)
     {
         var run = target.RunToDone("""
-            class Counter {
+            struct Counter {
                 u8 n;
                 u8 Next() { n++; return n; }
             }
@@ -53,7 +53,7 @@ public abstract class RandomTests
     public void Bounds_see_the_original_subject_and_short_circuit()
     {
         var run = Target.RunToDone("""
-            class Counter {
+            struct Counter {
                 i8 n;
                 i8 Start() { n = 3; return -2; }
             }
@@ -76,7 +76,7 @@ public abstract class RandomTests
     public void A_computed_subject_has_one_value_at_the_width_of_both_bounds()
     {
         var run = Target.RunToDone("""
-            class Counter {
+            struct Counter {
                 u8 n;
                 u8 Next() { n++; return n; }
             }
@@ -100,7 +100,7 @@ public abstract class RandomTests
     public void A_range_in_an_omitted_argument_runs_once_at_the_call()
     {
         var run = Target.RunToDone("""
-            class Counter { u8 n; u8 Next() => n = n + 1; }
+            struct Counter { u8 n; u8 Next() => n = n + 1; }
             void Mark(ref Counter c, bool hit = (c.n = 1) in 1..2) { if (hit) { c.n = 5; } }
             bool Shared(u8 v, u8 next, bool hit = v in 1..2) => v == 1 && hit && next == 2;
             bool Selected(Counter c, bool hit = c.n in 5..6) => hit && c.n == 5;

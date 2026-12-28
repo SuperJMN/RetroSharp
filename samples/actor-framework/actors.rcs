@@ -25,7 +25,7 @@ interface IEnemy : IActor, IHitBox
 
 // Paces 1 px a step the way it faces and turns round on the 255th step since its last turn. Tiled sets
 // the fields it names (state, timer, facing, animTick and health); the rest start at zero.
-class Crawler : IEnemy
+struct Crawler : IEnemy
 {
     i16 x;
     i16 y;
@@ -81,7 +81,7 @@ class Crawler : IEnemy
 }
 
 // A hazard: it stays where Tiled placed it, and a player who touched its box would lose ContactDamage().
-class Bat : IEnemy
+struct Bat : IEnemy
 {
     i16 x;
     i16 y;
@@ -120,7 +120,7 @@ class Bat : IEnemy
 
 // Placed on the second layer, past the first screen. The game disables it the frame it comes in, so it
 // never takes a step or shows.
-class Drake : IEnemy
+struct Drake : IEnemy
 {
     i16 x;
     i16 y;

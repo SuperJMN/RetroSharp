@@ -13,7 +13,7 @@ public sealed class GenericErasurePreparationTests
     {
         const string source = """
                               interface IValue { pure u8 Value(); }
-                              class Hero : IValue
+                              struct Hero : IValue
                               {
                                   u8 value;
                                   pure u8 Value() => value;
@@ -74,7 +74,7 @@ public sealed class GenericErasurePreparationTests
     public void Generic_erasure_closes_cast_and_declaration_types_even_when_later_target_rules_reject_their_shape()
     {
         var parsed = new RetroSharpParser().Parse(
-            "interface IValue { } class Hero : IValue { } struct Holder<T> where T:IValue { T field; }").Value;
+            "interface IValue { } struct Hero : IValue { } struct Holder<T> where T:IValue { T field; }").Value;
         var main = new FunctionSyntax(
             "void",
             "Main",

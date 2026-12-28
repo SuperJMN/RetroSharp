@@ -107,7 +107,7 @@ public sealed class HeldWorldSettleTests
                                        SceneAsset RoomB = Scene.Load("../shared/tiled-triggers/room-b.tmj");
                                        {{asset}}
 
-                                       class Player : ICameraTarget
+                                       struct Player : ICameraTarget
                                        {
                                            i16 x;
                                            i16 y;
@@ -116,7 +116,7 @@ public sealed class HeldWorldSettleTests
                                            pure i16 Y() => y;
                                        }
 
-                                       class DoorGame : IGame
+                                       struct DoorGame : IGame
                                        {
                                            Player player;
                                            u8 phase;

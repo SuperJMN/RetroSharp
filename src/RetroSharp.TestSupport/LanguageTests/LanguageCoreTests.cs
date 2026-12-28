@@ -392,7 +392,7 @@ public abstract class LanguageCoreTests
         const string source = """
                               const byte Base = 3;
                               struct Pair { byte low; sbyte delta; }
-                              class Mover { ushort x; short dx; }
+                              struct Mover { ushort x; short dx; }
                               byte Twice(byte value) => value + value;
                               short Back(sbyte step, ushort from) => (short)from + step;
                               void Main() {
@@ -805,7 +805,7 @@ public abstract class LanguageCoreTests
     public void Main_declares_again_a_name_a_block_declared_before_it()
     {
         const string source = """
-                              class Game { u8 score; void Bump() { score += 1; } }
+                              struct Game { u8 score; void Bump() { score += 1; } }
 
                               void Main() {
                                   u8 seen = 0;
@@ -1079,7 +1079,7 @@ public abstract class LanguageCoreTests
 
     [Theory]
     [InlineData(
-        "class Ship { u8 x; u8 y; }",
+        "struct Ship { u8 x; u8 y; }",
         "[intrinsic(\"vblank_scroll_set\")]\nextern void probe_scroll(Ship state, u8 row);",
         "Ship ship; probe_scroll(ship, 0);",
         "Ship state",

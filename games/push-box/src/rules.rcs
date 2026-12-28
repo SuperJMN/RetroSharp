@@ -1,4 +1,4 @@
-class Boxes
+struct Boxes
 {
     u8 x0;
     u8 y0;
@@ -83,7 +83,7 @@ class Boxes
     }
 }
 
-class GameState
+struct GameState
 {
     u8 level;
     u8 playerX;

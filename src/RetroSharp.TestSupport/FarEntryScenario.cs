@@ -61,7 +61,7 @@ internal static class FarEntryScenario
                                  SceneAsset Stage1 = Scene.Load("stage1.tmx");
                                  SceneAsset Stage2 = Scene.Load("stage2.tmx");
 
-                                 class Player : ICameraTarget
+                                 struct Player : ICameraTarget
                                  {
                                      i16 x;
                                      i16 y;
@@ -70,7 +70,7 @@ internal static class FarEntryScenario
                                      pure i16 Y() => y;
                                  }
 
-                                 class FarGame : IGame
+                                 struct FarGame : IGame
                                  {
                                      Player player;
                                      u8 phase;

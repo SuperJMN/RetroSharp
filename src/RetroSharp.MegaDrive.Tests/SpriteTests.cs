@@ -39,7 +39,7 @@ public sealed class SpriteTests : IDisposable
         var screen = new Screen(Build("""
             SceneAsset Field = Scene.Load("field.tmx");
             SceneAsset Room = Scene.Load("room.tmx");
-            class Walk : IGame
+            struct Walk : IGame
             {
                 void Start() { Scene.Activate(Field); }
                 void Draw() { }
@@ -129,7 +129,7 @@ public sealed class SpriteTests : IDisposable
             SpriteAsset A = Sprite.Asset("a.png");
             SpriteAsset B = Sprite.Asset("b.png");
             SpriteAsset C = Sprite.Asset("c.png");
-            class Walk : IGame
+            struct Walk : IGame
             {
                 void Start() { Scene.Activate(Day); }
                 void Draw()
@@ -412,7 +412,7 @@ public sealed class SpriteTests : IDisposable
             SceneAsset Field = Scene.Load("field.tmx");
             SceneAsset Inside = Scene.Load("room.tmx");
             FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
-            class Walk : IGame
+            struct Walk : IGame
             {
                 void Start() { Scene.Activate(Field); }
                 void Draw() { }
@@ -1003,12 +1003,12 @@ public sealed class SpriteTests : IDisposable
         var screen = new Screen(Build("""
             SceneAsset Stage = Scene.Load("room.tmx");
             SpriteAsset Dot = Sprite.Asset("dot.png");
-            class Player : ICameraTarget
+            struct Player : ICameraTarget
             {
                 pure i16 X() => 520;
                 pure i16 Y() => 96;
             }
-            class Walk : IGame
+            struct Walk : IGame
             {
                 Player player;
                 void Start()
@@ -1037,13 +1037,13 @@ public sealed class SpriteTests : IDisposable
         var screen = new Screen(Build("""
             SceneAsset Stage = Scene.Load("room.tmx");
             SpriteAsset Dot = Sprite.Asset("dot.png");
-            class Player : ICameraTarget
+            struct Player : ICameraTarget
             {
                 i16 y;
                 pure i16 X() => 16;
                 pure i16 Y() => y;
             }
-            class Walk : IGame
+            struct Walk : IGame
             {
                 Player player;
                 void Start()
@@ -1819,7 +1819,7 @@ public sealed class SpriteTests : IDisposable
         Font();
         var screen = new Screen(Build("""
             FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
-            class Menu : IGame
+            struct Menu : IGame
             {
                 void Start() { }
                 void Draw() { }
@@ -2261,7 +2261,7 @@ public sealed class SpriteTests : IDisposable
         TestPng.Write(PathOf("art.png"), 8, 8, Ink);
         var screen = new Screen(Build("""
             SpriteAsset Art = Sprite.Asset("art.png");
-            class Dot : IActor
+            struct Dot : IActor
             {
                 i16 x;
                 pure bool IsActive() => x != 0;

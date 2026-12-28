@@ -16,7 +16,7 @@ enum HorizontalDirection
 // 0..32 and remainder 0..15; change it with Reset or Stop rather than writing out-of-range values. Positions
 // and probe arithmetic must fit i16; maxX is the inclusive right limit of the body's left edge (Scene.Width() -
 // width, at least 0). This profile does not resolve an initial tile overlap.
-class HorizontalMotion
+struct HorizontalMotion
 {
     // True when the last Step advanced at least one pixel.
     bool moving;

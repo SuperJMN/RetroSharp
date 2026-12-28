@@ -18,7 +18,7 @@ public sealed class CompletionTests
         """;
 
     private const string Types = """
-        class Player
+        struct Player
         {
             u8 x;
             const u8 Max = 3;
@@ -38,7 +38,7 @@ public sealed class CompletionTests
     public async Task Names_come_nearest_scope_first_and_a_local_hides_a_top_level_name()
     {
         var items = await CompletionsAsync("""
-            class Enemy
+            struct Enemy
             {
                 u8 x;
 

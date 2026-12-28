@@ -11,7 +11,7 @@ enum Terrain
     Solid = 1,
 }
 
-class Player : ICameraTarget
+struct Player : ICameraTarget
 {
     i16 x;
     i16 y;
@@ -20,7 +20,7 @@ class Player : ICameraTarget
     pure i16 Y() => y;
 }
 
-class WorldGame : IGame
+struct WorldGame : IGame
 {
     Player player;
 

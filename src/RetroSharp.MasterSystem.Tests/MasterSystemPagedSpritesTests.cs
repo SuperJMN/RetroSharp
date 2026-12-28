@@ -83,7 +83,7 @@ public sealed class MasterSystemPagedSpritesTests
                 SpriteAsset FoeA = Sprite.Asset("foe_a.png", 16, 16);
                 SpriteAsset FoeB = Sprite.Asset("foe_b.png", 16, 16);
 
-                class PagedHeroGame : IGame
+                struct PagedHeroGame : IGame
                 {
                     u8 step;
                     u8 phase;
@@ -611,7 +611,7 @@ public sealed class MasterSystemPagedSpritesTests
 
                 SpriteAsset Foe = Sprite.Asset("foe.png", 16, 16);
 
-                class FoeActor : IActor
+                struct FoeActor : IActor
                 {
                     bool active;
                     i16 x;
@@ -677,7 +677,7 @@ public sealed class MasterSystemPagedSpritesTests
 
                 SpriteAsset Foe = Sprite.Asset("foe.png", 16, 16);
 
-                class FoeItem
+                struct FoeItem
                 {
                     u8 pose;
                     i16 x;

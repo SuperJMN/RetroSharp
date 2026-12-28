@@ -21,7 +21,7 @@ public sealed class GameBoySharedBodyTests
     public void Repeated_pad_reads_in_a_shared_body_observe_the_input_at_each_read()
     {
         const string source = """
-            class Samples { static u8 first; static u8 second; static u16 total; }
+            static class Samples { static u8 first; static u8 second; static u16 total; }
             struct Marker { u8 phase; }
             void Sample(ref Marker marker, u8 phase)
             {
@@ -348,7 +348,7 @@ public sealed class GameBoySharedBodyTests
     public void A_call_of_a_shared_body_is_priced_as_one_through_the_bank_helper()
     {
         var program = ExplicitPortable2DTestHost.GameBoy.PrepareVideoProgram(
-            "class Tally { static u16 words; }\nvoid Add(u8 near) { Tally.words += near; }\nvoid Main() { while (true) { Add(1); Add(2); } }", null, null, null, null);
+            "static class Tally { static u16 words; }\nvoid Add(u8 near) { Tally.words += near; }\nvoid Main() { while (true) { Add(1); Add(2); } }", null, null, null, null);
 
         Assert.Equal(2 * (50 + 4), Assert.Single(program.SharedBodies).CyclesAFrame);
     }
@@ -358,8 +358,8 @@ public sealed class GameBoySharedBodyTests
     public void The_build_report_names_the_storage_of_a_body_as_its_author_spells_it()
     {
         const string source = """
-            class Counter { u8 value; void Step() { value += 1; value += 3; value += 5; value += 7; } }
-            class Game { static Counter counter; }
+            struct Counter { u8 value; void Step() { value += 1; value += 3; value += 5; value += 7; } }
+            static class Game { static Counter counter; }
             void Main() { Game.counter.Step(); Game.counter.Step(); u8 done = 1; while (true) { } }
             """;
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source);
@@ -376,7 +376,7 @@ public sealed class GameBoySharedBodyTests
     {
         var source = $$"""
             SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.png", 18, 32);
-            class Hero
+            struct Hero
             {
                 u8 frame;
                 void Show()

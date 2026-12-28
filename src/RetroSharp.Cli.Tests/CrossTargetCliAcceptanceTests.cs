@@ -306,7 +306,7 @@ public sealed class CrossTargetCliAcceptanceTests
         File.WriteAllText(
             source,
             """
-            class Score
+            static class Score
             {
                 static u8 points;
                 static u8 bonus;
@@ -571,17 +571,17 @@ public sealed class CrossTargetCliAcceptanceTests
                 ("Put", 1, "Pick(b.items[1].Y)", "index of the struct copy 'b.items[Pick(b.items[1].Y)] = q', evaluated once", "probe.rcs:15:47"),
                 ("Main", 1, "points[i + 3]", "index of the element passed to 'Gear.Nudge', fixed for the call", "probe.rcs:49:41"),
                 ("Main", 3, "p", "'Point' converted to the union 'Shape' for Measure parameter shape, built once before the call", "probe.rcs:50:27"),
-                ("Hero.Check", 1, "Camera.AabbOverlaps(x + y, y, 8, 8, 1)", Overlap, "probe.rcs:21:45"),
-                ("Hero.Check", 2, "x + y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:21:65"),
+                ("Hero.Check", 1, "Camera.AabbOverlaps(x + y, y, 8, 8, 1)", Overlap, "probe.rcs:21:46"),
+                ("Hero.Check", 2, "x + y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:21:66"),
                 tiles,
-                ("Foe.Check", 1, "Camera.AabbOverlaps(x - y, y, 8, 8, 1)", Overlap, "probe.rcs:22:44"),
-                ("Foe.Check", 2, "x - y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:22:64"),
+                ("Foe.Check", 1, "Camera.AabbOverlaps(x - y, y, 8, 8, 1)", Overlap, "probe.rcs:22:45"),
+                ("Foe.Check", 2, "x - y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:22:65"),
                 tiles,
                 ("Main", 2, "px + py", "argument for Hero.Near parameter y, which reads it in place, stored once before the call", "probe.rcs:53:19"),
-                ("Hero.Near", 1, "Camera.AabbOverlaps(y, y, 8, 8, 1)", Overlap, "probe.rcs:21:121"),
+                ("Hero.Near", 1, "Camera.AabbOverlaps(y, y, 8, 8, 1)", Overlap, "probe.rcs:21:122"),
                 tiles,
                 ("Main", 2, "px + py", "argument for Foe.Near parameter y, which reads it in place, stored once before the call", "probe.rcs:54:18"),
-                ("Foe.Near", 1, "Camera.AabbOverlaps(y, y, 8, 8, 1)", Overlap, "probe.rcs:22:120"),
+                ("Foe.Near", 1, "Camera.AabbOverlaps(y, y, 8, 8, 1)", Overlap, "probe.rcs:22:121"),
                 tiles,
                 ("Main", 1, "size.Grow()", "value of Grow, computed by its statements before the statement that uses it", "probe.rcs:55:22"),
                 ("Main", 1, "rng.Next(4)", "value of Random.Next, computed by its statements before the statement that uses it", "probe.rcs:56:23"),
@@ -597,13 +597,13 @@ public sealed class CrossTargetCliAcceptanceTests
                 ("Main", 1, "hits", "argument for Zero parameter n, held as the value at the call", "probe.rcs:64:14"),
                 ("Tail", 1, "crew[i]", "index of the alias 'other', fixed for its block", "probe.rcs:83:27"),
                 ("Tail", 2, "lead.x + px", "argument for Hero.Near parameter y, which reads it in place, stored once before the call", "probe.rcs:87:15"),
-                ("Hero.Near", 1, "Camera.AabbOverlaps(y, y, 8, 8, 1)", Overlap, "probe.rcs:21:121"),
+                ("Hero.Near", 1, "Camera.AabbOverlaps(y, y, 8, 8, 1)", Overlap, "probe.rcs:21:122"),
                 tiles,
-                ("Tail", 1, "Camera.AabbOverlaps(x + y, y, 8, 8, 1)", Overlap, "probe.rcs:93:54"),
-                ("Tail", 2, "x + y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:93:74"),
+                ("Tail", 1, "Camera.AabbOverlaps(x + y, y, 8, 8, 1)", Overlap, "probe.rcs:93:55"),
+                ("Tail", 2, "x + y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:93:75"),
                 tiles,
-                ("Tail", 1, "Camera.AabbOverlaps(x - y, y, 8, 8, 1)", Overlap, "probe.rcs:94:53"),
-                ("Tail", 2, "x - y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:94:73"),
+                ("Tail", 1, "Camera.AabbOverlaps(x - y, y, 8, 8, 1)", Overlap, "probe.rcs:94:54"),
+                ("Tail", 2, "x - y", "argument for Camera.AabbOverlaps parameter screenX, which reads it in place, stored once before the call", "probe.rcs:94:74"),
                 tiles,
                 ("Tail", 1, "1", "argument for Zero parameter n, held as the value at the call", "probe.rcs:89:32"),
                 ("Tail", 1, "1", "argument for Zero parameter n, held as the value at the call", "probe.rcs:89:32"),
@@ -647,7 +647,7 @@ public sealed class CrossTargetCliAcceptanceTests
             struct Path { Vec points[2]; u8 count; }
             struct Count { u8 n; }
             union Shape(Vec, Count);
-            class Score
+            static class Score
             {
                 static u16 total = 1000;
                 static Vec pos;
@@ -718,7 +718,7 @@ public sealed class CrossTargetCliAcceptanceTests
         var source = Path.Combine(workspace.Path, "text.rcs");
         var report = Path.Combine(workspace.Path, "text.build-report.json");
         File.WriteAllText(source, """
-            [text_sink] class Line
+            [text_sink] struct Line
             {
                 u8 column; u8 written;
                 void Begin() { written = 0; }
@@ -743,7 +743,7 @@ public sealed class CrossTargetCliAcceptanceTests
         Assert.Equal(
             [
                 (1, "static field 'Out.shown', stored for the whole program", "text.rcs:8:20"),
-                (2, "the one instance of the text sink 'Line', which every text passed to it is written through", "text.rcs:1:19"),
+                (2, "the one instance of the text sink 'Line', which every text passed to it is written through", "text.rcs:1:20"),
                 (1, "evaluated once before a text sink writes the text it is passed with", "text.rcs:12:21"),
             ],
             json.RootElement.GetProperty("compilerStorage").EnumerateArray().Select(slot => (
@@ -760,8 +760,8 @@ public sealed class CrossTargetCliAcceptanceTests
         struct Span { u8 W; }
         union Shape(Point, Span);
         struct Holder { Point p; }
-        class Walk { u16 A; u8 B; }
-        class Fly { u8 Wing; }
+        struct Walk { u16 A; u8 B; }
+        struct Fly { u8 Wing; }
         union Phase(Walk, Fly);
         u16 Roll(u16 n) { return n + 400; } u8 Slot() { return 2; }
 
@@ -773,8 +773,8 @@ public sealed class CrossTargetCliAcceptanceTests
             switch (shape) { case Point point { size.W = point.X; } case Span span { size.W = span.W; } }
         }
 
-        class Hero { i16 x; void Check(i16 y) { if (Camera.AabbOverlaps(x + y, y, 8, 8, 1)) { x = 0; } } void Near(i16 y) { if (Camera.AabbOverlaps(y, y, 8, 8, 1)) { x = 2; } } void Push(ref Point q) { q.X += 1; } }
-        class Foe { i16 x; void Check(i16 y) { if (Camera.AabbOverlaps(x - y, y, 8, 8, 1)) { x = 1; } } void Near(i16 y) { if (Camera.AabbOverlaps(y, y, 8, 8, 1)) { x = 3; } } }
+        struct Hero { i16 x; void Check(i16 y) { if (Camera.AabbOverlaps(x + y, y, 8, 8, 1)) { x = 0; } } void Near(i16 y) { if (Camera.AabbOverlaps(y, y, 8, 8, 1)) { x = 2; } } void Push(ref Point q) { q.X += 1; } }
+        struct Foe { i16 x; void Check(i16 y) { if (Camera.AabbOverlaps(x - y, y, 8, 8, 1)) { x = 1; } } void Near(i16 y) { if (Camera.AabbOverlaps(y, y, 8, 8, 1)) { x = 3; } } }
 
         void Main()
         {
@@ -845,8 +845,8 @@ public sealed class CrossTargetCliAcceptanceTests
         }
 
         interface IMover { void Show(i16 y); void Poke(u8 y); }
-        class Walk2 : IMover { i16 x; void Show(i16 y) { if (Camera.AabbOverlaps(x + y, y, 8, 8, 1)) { x = 0; } } void Poke(u8 y) { Zero(y); Zero(y); } }
-        class Fly2 : IMover { i16 x; void Show(i16 y) { if (Camera.AabbOverlaps(x - y, y, 8, 8, 1)) { x = 1; } } void Poke(u8 y) { Zero(y); } }
+        struct Walk2 : IMover { i16 x; void Show(i16 y) { if (Camera.AabbOverlaps(x + y, y, 8, 8, 1)) { x = 0; } } void Poke(u8 y) { Zero(y); Zero(y); } }
+        struct Fly2 : IMover { i16 x; void Show(i16 y) { if (Camera.AabbOverlaps(x - y, y, 8, 8, 1)) { x = 1; } } void Poke(u8 y) { Zero(y); } }
         union Mover(Walk2, Fly2) : IMover;
         static class Gear { static void Nudge(ref Point q) { q.X += 1; } }
 
@@ -1112,7 +1112,7 @@ public sealed class CrossTargetCliAcceptanceTests
         var touches = string.Join("\n", Enumerable.Range(0, 36).Select(index => $"    pool{index}.slots[0].x = 1;"));
         File.WriteAllText(poolsSource, $$"""
             import RetroSharp.Portable2D;
-            class Crate : IActor {
+            struct Crate : IActor {
                 i16 x; i16 y; i16 vx; i16 vy; u8 frame; u8 timer; bool live;
                 pure bool IsActive() => live;
                 pure i16 X() => x;
@@ -1628,7 +1628,7 @@ public sealed class CrossTargetCliAcceptanceTests
             [intrinsic("vblank_wait")]
             extern void acme_vblank_wait();
 
-            class AcmeWait
+            static class AcmeWait
             {
                 static inline void Tick()
                 {
@@ -1690,7 +1690,7 @@ public sealed class CrossTargetCliAcceptanceTests
 
             static class Tables { const u8 Steps[] = [1, 2, 3]; }
 
-            class MotionApi
+            static class MotionApi
             {
                 static inline void Tick()
                 {
@@ -1782,7 +1782,7 @@ public sealed class CrossTargetCliAcceptanceTests
         File.WriteAllText(
             Path.Combine(sourceDirectory, "Startup.rcs"),
             """
-            class Startup
+            static class Startup
             {
                 static inline void Wait()
                 {
@@ -2007,7 +2007,7 @@ public sealed class CrossTargetCliAcceptanceTests
         File.WriteAllText(
             Path.Combine(sourceDirectory, "player", "state.rcs"),
             """
-            class PlayerState
+            struct PlayerState
             {
                 u8 x;
 
@@ -2025,7 +2025,7 @@ public sealed class CrossTargetCliAcceptanceTests
                 Video.WaitVBlank();
             }
 
-            class FramePresenter
+            static class FramePresenter
             {
                 static inline void Present(Runner.Player.PlayerState player)
                 {
@@ -2081,7 +2081,7 @@ public sealed class CrossTargetCliAcceptanceTests
         File.WriteAllText(
             Path.Combine(sourceDirectory, "player", "state.rcs"),
             """
-            class PlayerState
+            struct PlayerState
             {
                 u8 x;
 
@@ -2101,7 +2101,7 @@ public sealed class CrossTargetCliAcceptanceTests
                 Video.WaitVBlank();
             }
 
-            class FramePresenter
+            static class FramePresenter
             {
                 static inline void Present(PlayerState player)
                 {
@@ -2165,7 +2165,7 @@ public sealed class CrossTargetCliAcceptanceTests
             [intrinsic("vblank_wait")]
             extern void acme_vblank_wait();
 
-            class AcmeWait
+            static class AcmeWait
             {
                 static inline void Tick()
                 {
@@ -2223,7 +2223,7 @@ public sealed class CrossTargetCliAcceptanceTests
             [intrinsic("vblank_wait")]
             extern void acme_vblank_wait();
 
-            class AcmeWait
+            static class AcmeWait
             {
                 static inline void Tick()
                 {
@@ -2378,7 +2378,7 @@ public sealed class CrossTargetCliAcceptanceTests
             "acme",
             "Acme.External",
             "api.rcs",
-            "class Acme { static inline void Tick() { } }",
+            "static class Acme { static inline void Tick() { } }",
             [.. SupportedTargets.Ids]);
         var source = Path.Combine(workspace.Path, "external.rcs");
         var output = Path.Combine(workspace.Path, "external" + extension);
@@ -2411,7 +2411,7 @@ public sealed class CrossTargetCliAcceptanceTests
             "replacement",
             "RetroSharp.Portable2D",
             "replacement.rcs",
-            "class Replacement { static inline void Tick() { } }",
+            "static class Replacement { static inline void Tick() { } }",
             [.. SupportedTargets.Ids]);
         var source = Path.Combine(workspace.Path, "replacement.rcs");
         var output = Path.Combine(workspace.Path, "replacement" + extension);
@@ -2437,7 +2437,7 @@ public sealed class CrossTargetCliAcceptanceTests
             "replacement",
             "RetroSharp.Portable2D",
             "replacement.rcs",
-            "class Replacement { static inline void Tick() { } }",
+            "static class Replacement { static inline void Tick() { } }",
             [.. SupportedTargets.Ids]);
         var source = Path.Combine(workspace.Path, "replacement.rcs");
         var output = Path.Combine(workspace.Path, "replacement" + extension);
@@ -2459,8 +2459,8 @@ public sealed class CrossTargetCliAcceptanceTests
     {
         using var workspace = TemporaryWorkspace();
         var libraryRoot = Path.Combine(workspace.Path, "libraries");
-        WriteLibraryPackage(libraryRoot, "first", "Acme.Conflict", "api.rcs", "class First { }", "gb");
-        WriteLibraryPackage(libraryRoot, "second", "Acme.Conflict", "api.rcs", "class Second { }", "gb");
+        WriteLibraryPackage(libraryRoot, "first", "Acme.Conflict", "api.rcs", "struct First { }", "gb");
+        WriteLibraryPackage(libraryRoot, "second", "Acme.Conflict", "api.rcs", "struct Second { }", "gb");
         var source = Path.Combine(workspace.Path, "conflict.rcs");
         File.WriteAllText(source, "import Acme.Conflict; void Main() { }");
 
@@ -2480,7 +2480,7 @@ public sealed class CrossTargetCliAcceptanceTests
             "acme",
             "Acme.Deduplicated",
             "api.rcs",
-            "class Acme { static inline void Tick() { } }",
+            "static class Acme { static inline void Tick() { } }",
             "gb");
         var packageDirectory = Path.Combine(libraryRoot, "acme");
         var source = Path.Combine(workspace.Path, "deduplicated.rcs");
@@ -2533,7 +2533,7 @@ public sealed class CrossTargetCliAcceptanceTests
             "acme",
             "Acme.Empty",
             "api.rcs",
-            "class Acme { static inline void Tick() { } }",
+            "static class Acme { static inline void Tick() { } }",
             [.. SupportedTargets.Ids]);
         var source = Path.Combine(workspace.Path, "probe.rcs");
         var output = Path.Combine(workspace.Path, "probe" + extension);
@@ -2561,7 +2561,7 @@ public sealed class CrossTargetCliAcceptanceTests
             "acme",
             "Acme.Empty",
             "api.rcs",
-            "class Acme { static inline void Tick() { } }",
+            "static class Acme { static inline void Tick() { } }",
             [.. SupportedTargets.Ids]);
         var source = Path.Combine(workspace.Path, "probe.rcs");
         var project = Path.Combine(workspace.Path, "probe.retrosharp.json");

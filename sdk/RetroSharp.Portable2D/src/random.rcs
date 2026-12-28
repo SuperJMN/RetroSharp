@@ -7,7 +7,7 @@
 // per-call cycle contract: even cold draws outside a loop must reserve no shared-body parameter or
 // result slots, and Next(literal bound) must fold its multiplication to shifts and adds instead of
 // sharing a runtime 16-bit multiplication loop.
-class Random
+struct Random
 {
     // The high byte of the generator state. Seed and Mix set it; drawing reads it.
     u8 high;

@@ -21,7 +21,7 @@ public abstract class LanguageFunctionTests
     /// (#3485), called with different run-time arguments.
     /// </summary>
     internal const string TwoCallsOfOneFunction = """
-        class Tally { static u16 words; static u8 bytes; static u8 calls; }
+        static class Tally { static u16 words; static u8 bytes; static u8 calls; }
         void Add(u16 far, u8 near, bool twice)
         {
             Tally.words += far;
@@ -98,7 +98,7 @@ public abstract class LanguageFunctionTests
 
     // The second call compares -108 with the unsigned word with the same bits.
     internal const string SharedLoop = """
-        class Tally { static i16 value; static u8 count; static u16 total; }
+        static class Tally { static i16 value; static u8 count; static u16 total; }
         void Collect(u16 seed, u16 limit)
         {
             Tally.value = (i16)(i8)(seed + 128);
@@ -134,7 +134,7 @@ public abstract class LanguageFunctionTests
 
     internal const string SignedTable = """
         const i8 Deltas[] = [-3, 5];
-        class Tally { static i16 total; static u16 pad; }
+        static class Tally { static i16 total; static u16 pad; }
         void Collect(u8 seed)
         {
             Tally.total += Deltas[seed];
@@ -158,7 +158,7 @@ public abstract class LanguageFunctionTests
 
     // The supplied a in the inner call belongs to the outer invocation, even after evaluating 7.
     internal const string NestedDefault = """
-        class Tally { static u16 total; static u16 pad; static u16 converted; }
+        static class Tally { static u16 total; static u16 pad; static u16 converted; }
         u16 Mix(u16 a, u16 b = Mix(7, a)) =>
             a + b + a - a + a - a + a - a + b - b + b - b + b - b + a - a + b - b + a - a;
         void Collect(u16 seed)
@@ -188,7 +188,7 @@ public abstract class LanguageFunctionTests
     // Both caller and callee are shared. The left operand and the first argument of the outer
     // call are live across another call of the same body. The default refers to that first argument.
     internal static string NestedBankCalls { get; } = $$"""
-        class Tally { static u16 total; static u16 pad; }
+        static class Tally { static u16 total; static u16 pad; }
         u16 Combine(u16 a, u16 b, u16 c = a + 1) =>
             a + b + c + a + b + c + a + b + c + a - b + b - c + c - a + a - b + b - c + c - a;
         void Collect(u16 seed)
@@ -213,7 +213,7 @@ public abstract class LanguageFunctionTests
     /// crosses banks. It leaves <c>words=2900 calls=2</c>.
     /// </summary>
     internal static string ASharedBodyWithAJumpAcrossBanks { get; } = $$"""
-        class Tally { static u16 words; static u8 calls; }
+        static class Tally { static u16 words; static u8 calls; }
         void Add(u16 far, bool twice)
         {
             Tally.words += far;
@@ -249,7 +249,7 @@ public abstract class LanguageFunctionTests
     /// two variables of Main's, each called twice, and a method that calls it on its own receiver.
     /// </summary>
     internal const string AMethodCalledOnTwoVariables = """
-        class Counter
+        struct Counter
         {
             u16 total;
             u8 calls;
@@ -306,7 +306,7 @@ public abstract class LanguageFunctionTests
     {
         const string source = """
             struct Cursor { u8 at; }
-            class Tally
+            struct Tally
             {
                 u16 total;
                 void Add(u16 amount, bool twice)
@@ -321,7 +321,7 @@ public abstract class LanguageFunctionTests
                     total -= 1;
                 }
             }
-            class Counter
+            struct Counter
             {
                 Tally tally;
                 u8 calls;
@@ -500,7 +500,7 @@ public abstract class LanguageFunctionTests
                 }
                 return 0;
             }
-            class Counter
+            struct Counter
             {
                 u8 count;
                 u8 Take(u8 amount)
@@ -572,7 +572,7 @@ public abstract class LanguageFunctionTests
     public void A_copy_of_a_function_computed_by_statements_builds_the_rom_of_an_inline_ones()
     {
         const string source = """
-            class Tally { static u8 calls; }
+            static class Tally { static u8 calls; }
             bool Near(u8 x, u8 y)
             {
                 Tally.calls += 1;
@@ -607,7 +607,7 @@ public abstract class LanguageFunctionTests
             u8 TimedRight(u8 a) => (u8)(((Pad() & 128) + a + a + a + a + a + a + a + a + a + 1) & 1);
             bool TimedOdd(u8 a) => (((Pad() & 128) + a + a + a + a + a + a + a + a + a) & 1) != 0;
             struct Cell { u8 value; }
-            class Tally { static u8 total; }
+            static class Tally { static u8 total; }
             void Add(u8 amount)
             {
                 u8 scratch = amount;
@@ -651,7 +651,7 @@ public abstract class LanguageFunctionTests
     public void A_shared_function_given_a_scene_query_evaluates_it_at_each_call()
     {
         const string source = """
-            class Tally { static u8 hits; static u8 calls; }
+            static class Tally { static u8 hits; static u8 calls; }
             void Count(bool hit)
             {
                 if (hit)
@@ -725,7 +725,7 @@ public abstract class LanguageFunctionTests
     public void A_value_method_shared_for_the_elements_of_a_pool_reads_the_element_each_call_chooses()
     {
         const string source = """
-            class Foe
+            struct Foe
             {
                 u8 mode;
                 u8 health;
@@ -769,7 +769,7 @@ public abstract class LanguageFunctionTests
     public void A_constant_that_reaches_an_index_through_an_expanded_function_is_that_element()
     {
         const string source = """
-            class Tally
+            struct Tally
             {
                 u16 total;
                 u8 calls;
@@ -783,7 +783,7 @@ public abstract class LanguageFunctionTests
                     calls++;
                 }
             }
-            class Pool
+            struct Pool
             {
                 Tally tallies[4];
                 Tally sums[2];
@@ -829,7 +829,7 @@ public abstract class LanguageFunctionTests
     public void A_shared_body_called_from_another_leaves_its_callers_locals_as_they_were()
     {
         const string source = """
-            class Counter
+            struct Counter
             {
                 u16 total;
                 void Add(u16 amount)
@@ -892,7 +892,7 @@ public abstract class LanguageFunctionTests
             }
 
             return $$"""
-                class Counter
+                struct Counter
                 {
                     u16 total;
                     void Add(u8 amount)
@@ -955,7 +955,7 @@ public abstract class LanguageFunctionTests
     public void A_program_with_no_ram_left_for_a_shared_bodys_locals_expands_the_function_and_runs()
     {
         static string Source(long half) => $$"""
-            class Counter
+            struct Counter
             {
                 u16 total;
                 u8 calls;
@@ -1109,7 +1109,7 @@ public abstract class LanguageFunctionTests
     /// A function large enough for a target to emit it once, called with an argument whose value calls it again.
     /// </summary>
     internal const string AnArgumentCallsTheSameFunction = """
-            class Tally { static u8 left; static u8 right; }
+            static class Tally { static u8 left; static u8 right; }
             void Put(u8 x, u8 y)
             {
                 Tally.left += x;
@@ -1149,7 +1149,7 @@ public abstract class LanguageFunctionTests
     public void Names_a_program_writes_never_reach_another_functions_parameter()
     {
         const string source = """
-            class Tally { static u8 left; static u8 right; }
+            static class Tally { static u8 left; static u8 right; }
             void Put(u8 x__p_y)
             {
                 Tally.left += x__p_y;
@@ -1192,9 +1192,9 @@ public abstract class LanguageFunctionTests
     public void A_local_named_like_its_class_leaves_the_unqualified_members_to_the_receiver()
     {
         var run = Target.RunToDone("""
-            class Counter { u8 count; void Inc() { count++; } }
+            struct Counter { u8 count; void Inc() { count++; } }
             struct Spot { u8 x; }
-            class Player
+            struct Player
             {
                 u8 x;
                 u8 copy;
@@ -1233,7 +1233,7 @@ public abstract class LanguageFunctionTests
     public void A_function_named_like_an_instance_method_is_reached_by_a_call_with_no_receiver()
     {
         var run = Target.RunToDone("""
-            class Hero
+            struct Hero
             {
                 u8 hp;
                 u8 hits;
@@ -1287,8 +1287,8 @@ public abstract class LanguageFunctionTests
     public void Inline_statement_value_helper_mutates_and_returns_without_call_abi()
     {
         const string source = """
-            class State { u8 value; }
-            class Cursor { u8 index; u8 captures; }
+            struct State { u8 value; }
+            struct Cursor { u8 index; u8 captures; }
             void Add(ref State target, u8 amount) { target.value += amount; }
             inline bool Try(ref State target, bool act, ref Cursor cursor, u8 amount)
             {
@@ -1410,7 +1410,7 @@ public abstract class LanguageFunctionTests
     {
         const string source = """
             const i8 TerminalVelocity = 5;
-            class EnemyState { i8 velocityY; u8 marker; }
+            struct EnemyState { i8 velocityY; u8 marker; }
             void Main()
             {
                 Video.Init();
@@ -1454,8 +1454,8 @@ public abstract class LanguageFunctionTests
     {
         const string source = """
             type Pixel = i16;
-            class Probe { Pixel x; }
-            class Scratch { Pixel value; }
+            struct Probe { Pixel x; }
+            struct Scratch { Pixel value; }
             void Move(ref Probe probe, i8 direction, ref Scratch scratch)
             {
                 scratch.value = probe.x;
@@ -1550,8 +1550,8 @@ public abstract class LanguageFunctionTests
             inline i16 Plus(i16 v) => v + 1;
             i16 Bump(i16 v) { i16 n = v; n += 1; return n; }
             Box Make(i16 left) { Box box; box.left = left + 1; box.rows = 3; return box; }
-            class Walk { u8 wx; }
-            class Fly { u8 wing; }
+            struct Walk { u8 wx; }
+            struct Fly { u8 wing; }
             union Phase(Walk, Fly);
             const i16 K = 4;
             void Main()
@@ -1969,7 +1969,7 @@ public abstract class LanguageFunctionTests
             """;
 
         const string classSource = """
-            class Actor {
+            struct Actor {
                 u8 x;
 
                 inline void Move(u8 dx) {
@@ -2009,7 +2009,7 @@ public abstract class LanguageFunctionTests
             """;
 
         const string classSource = """
-            class Actor {
+            struct Actor {
                 u8 x;
 
                 inline void Nudge() {
@@ -2051,7 +2051,7 @@ public abstract class LanguageFunctionTests
             """;
 
         const string classSource = """
-            class Tuning {
+            static class Tuning {
                 static const Step = 2;
 
                 static inline u8 Apply(u8 value) {
@@ -2059,7 +2059,7 @@ public abstract class LanguageFunctionTests
                 }
             }
 
-            class Actor { u8 x; }
+            struct Actor { u8 x; }
 
             void Main() {
                 Video.Init();
@@ -2077,12 +2077,12 @@ public abstract class LanguageFunctionTests
     public void Each_call_of_a_static_method_runs_its_own_method_whatever_underscores_the_names_hold()
     {
         var run = Target.RunToDone("""
-            class A_B { static u8 C() { return 1; } }
-            class A { static u8 B_C() { return 2; } }
+            static class A_B { static u8 C() { return 1; } }
+            static class A { static u8 B_C() { return 2; } }
             u8 A_B_C() { return 3; }
-            class P_Q_R { static u8 S() { return 4; } }
-            class P_Q { static u8 R_S() { return 5; } }
-            class P { static u8 Q_R_S() { return 6; } }
+            static class P_Q_R { static u8 S() { return 4; } }
+            static class P_Q { static u8 R_S() { return 5; } }
+            static class P { static u8 Q_R_S() { return 6; } }
             void Main()
             {
                 u8 c = A_B.C();
@@ -2341,7 +2341,7 @@ public abstract class LanguageFunctionTests
         var run = Target.RunToDone("""
             struct Pair { u8 lo; u8 hi; }
             struct Box { u8 items[4]; }
-            class Store { static u8 data[4]; }
+            static class Store { static u8 data[4]; }
             const u8 Rom[] = [3, 5, 7, 9];
             static class Palette { const u8 Levels[] = [2, 4, 6]; }
             type Byte = u8;
@@ -2463,11 +2463,11 @@ public abstract class LanguageFunctionTests
                 void Write(ref u8 dst[4]);
                 u8 Head(u8 src[4]) => src[0];
             }
-            class Alpha : ICodec
+            struct Alpha : ICodec
             {
                 void Write(ref u8 dst[4]) { dst[0] = 11; }
             }
-            class Beta : ICodec
+            struct Beta : ICodec
             {
                 void Write(ref u8 dst[4]) { dst[0] = 22; }
             }
@@ -2475,7 +2475,7 @@ public abstract class LanguageFunctionTests
 
             void Apply(ICodec codec, ref u8 dst[4]) { codec.Write(ref dst); }
 
-            class Ring<const N>
+            struct Ring<const N>
             {
                 u8 slots[N];
                 void Load(u8 src[N])
@@ -2515,7 +2515,7 @@ public abstract class LanguageFunctionTests
             [target("gg")]
             u8 Pick(u8 data[4]) => data[3];
 
-            [text_sink] class Accumulator
+            [text_sink] struct Accumulator
             {
                 static u8 sum;
                 void Begin() { sum = 0; }

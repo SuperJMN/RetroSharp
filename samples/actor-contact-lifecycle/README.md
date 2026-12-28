@@ -3,7 +3,7 @@
 Sample Layer: `target-acceptance`
 
 This focused cross-target canary shows a stomp step by step, without depending
-on the editable runner. Two crawlers, the sample's own `Crawler` class in an
+on the editable runner. Two crawlers, the sample's own `Crawler` struct in an
 `ActorSlots<Crawler, 2>` pool, overlap at (40, 40), and a probe box, the
 player's, comes down on them on some frames and stays clear on others.
 

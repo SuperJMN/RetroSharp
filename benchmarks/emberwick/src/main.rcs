@@ -45,7 +45,7 @@ static class Rules
 }
 
 // What is pushed back when it is hit: the hero and every enemy.
-class Body
+struct Body
 {
     i16 x;
     i16 y;
@@ -71,7 +71,7 @@ class Body
     }
 }
 
-class Player : ICameraTarget, IHitBox
+struct Player : ICameraTarget, IHitBox
 {
     Body body;
     Facing facing;
@@ -94,7 +94,7 @@ class Player : ICameraTarget, IHitBox
     pure i16 HitHeight() => 16;
 }
 
-class Door : ITrigger
+struct Door : ITrigger
 {
     TriggerTarget target;
 
@@ -108,7 +108,7 @@ class Door : ITrigger
 }
 
 // A sign or a villager: A beside it shows its message.
-class Sign : ITrigger
+struct Sign : ITrigger
 {
     u8 message;
 
@@ -127,7 +127,7 @@ interface IFoe : IActor, IHitBox
 }
 
 // Paces left and right between the walls.
-class Slime : IFoe
+struct Slime : IFoe
 {
     Body body;
     i8 speed;
@@ -179,7 +179,7 @@ class Slime : IFoe
 }
 
 // Flies toward the hero on both axes, over the walls.
-class Bat : IFoe
+struct Bat : IFoe
 {
     Body body;
     u8 tick;
@@ -232,7 +232,7 @@ class Bat : IFoe
 
 // Stands still and fires the way Tiled points it: 0 down, 1 up, 2 right, 3 left. Tiled numbers the ones that stay
 // defeated ('keep', from 1).
-class Turret : IFoe
+struct Turret : IFoe
 {
     Body body;
     u8 dir;
@@ -281,7 +281,7 @@ class Turret : IFoe
 union Foe(Slime, Bat, Turret) : IFoe;
 
 // The cave's keeper: paces up and down, and fires three shots toward the hero's side.
-class Boss : IActor, IHitBox
+struct Boss : IActor, IHitBox
 {
     Body body;
     i8 speed;
@@ -320,7 +320,7 @@ class Boss : IActor, IHitBox
 }
 
 // An enemy's shot, or the bolt of the hero's wand.
-class Shot : IActor, IHitBox
+struct Shot : IActor, IHitBox
 {
     i16 x;
     i16 y;
@@ -354,7 +354,7 @@ class Shot : IActor, IHitBox
     }
 }
 
-class Emberwick : IGame, ISceneLoaded
+struct Emberwick : IGame, ISceneLoaded
 {
     Player player;
     ActorSlots<Foe, 5> foes;

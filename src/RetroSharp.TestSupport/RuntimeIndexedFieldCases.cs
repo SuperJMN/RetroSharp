@@ -115,7 +115,7 @@ internal static class RuntimeIndexedFieldCases
     internal static string InputSource(string statement) => $$"""
         import RetroSharp.Portable2D;
 
-        class Walker
+        struct Walker
         {
             i16 x;
             i8 step;
@@ -141,7 +141,7 @@ internal static class RuntimeIndexedFieldCases
         """;
 
     internal static string Source(string statement) => $$"""
-        class Walker
+        struct Walker
         {
             i16 x;
             i8 step;

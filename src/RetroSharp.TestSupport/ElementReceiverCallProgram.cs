@@ -19,8 +19,8 @@ internal static class ElementReceiverCallProgram
 
     private const string Elements = """
                                       interface IValue { pure u8 Value(); }
-                                      class Hero : IValue { u8 v; pure u8 Value() => v; }
-                                      class Walker
+                                      struct Hero : IValue { u8 v; pure u8 Value() => v; }
+                                      struct Walker
                                       {
                                           i16 x;
                                           u8 steps;
@@ -53,7 +53,7 @@ internal static class ElementReceiverCallProgram
     private static readonly string Game = $$"""
                                   import RetroSharp.Portable2D;
                                   {{Elements}}
-                                  class G : IGame
+                                  struct G : IGame
                                   {
                                       Walker walkers[3];
                                       Hero heroes[2];
@@ -69,7 +69,7 @@ internal static class ElementReceiverCallProgram
     // class is a local of Main: a generic class cannot yet be a field of an IGame class.
     private static readonly string GenericSquad = $$"""
                                                    {{Elements}}
-                                                   class Squad<T> where T : IValue
+                                                   struct Squad<T> where T : IValue
                                                    {
                                                        Walker walkers[3];
                                                        T heroes[2];

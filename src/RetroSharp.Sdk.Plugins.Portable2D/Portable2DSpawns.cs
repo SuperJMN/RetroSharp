@@ -363,7 +363,7 @@ internal sealed class Portable2DSpawns
             var type = $"{prefix}_Layer{layer.Ordinal}";
             var height = scenes.Pixels(layer.Scene).Height;
             document.AppendLine(CultureInfo.InvariantCulture, $$"""
-                class {{type}} : IActorSpawnLayer
+                struct {{type}} : IActorSpawnLayer
                 {
                     const u8 Axes = {{height}} > Viewport.Height ? 2 : 1;
                     const u8 Range = {{range}};

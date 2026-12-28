@@ -214,7 +214,7 @@ public sealed class MasterSystemSceneCoverTests
         // The zone's tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -222,7 +222,7 @@ public sealed class MasterSystemSceneCoverTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             Walker walker;
             u8 frame;
@@ -577,7 +577,7 @@ public sealed class MasterSystemSceneCoverTests
         // The rooms' tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -585,7 +585,7 @@ public sealed class MasterSystemSceneCoverTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             Walker walker;
             u8 frame;
@@ -754,7 +754,7 @@ public sealed class MasterSystemSceneCoverTests
         // The rooms' tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -762,7 +762,7 @@ public sealed class MasterSystemSceneCoverTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
             u8 set;
@@ -985,7 +985,7 @@ public sealed class MasterSystemSceneCoverTests
             SpriteAsset Icon = Sprite.Asset("../shared/emberwick/assets/sprites/hero.png", 16, 16);
             FontAsset Ui = Font.Asset("../shared/emberwick/assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 
-            class Probe : IGame
+            struct Probe : IGame
             {
                 u8 frame;
 

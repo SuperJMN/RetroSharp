@@ -1205,11 +1205,11 @@ use a `.nes.png` tileset variant for exact NES art.
 #### Automatic follow
 
 Follow runs under `Game.Run`, which moves the camera each frame. Its target can
-be a player, enemy, or any fixed class explicitly implementing the static
+be a player, enemy, or any fixed struct explicitly implementing the static
 coordinate contract, held in a field of the game:
 
 ```csharp
-class Enemy : ICameraTarget
+struct Enemy : ICameraTarget
 {
     i16 x;
     i16 y;
@@ -1219,7 +1219,7 @@ class Enemy : ICameraTarget
     inline pure i16 Height() => 16;
 }
 
-class Chase : IGame
+struct Chase : IGame
 {
     Enemy enemy;
 
@@ -1240,7 +1240,7 @@ void Main() { Chase game; Game.Run(ref game); }
 A `Camera.Follow` in a program that `Game.Run` does not run stops the build at
 that call, saying to register it in `Start` and run the game with
 `Game.Run(ref game)`. The follow steps a field of the game, so a game that is a
-union of game states holds it in a class or struct that `Game.Run` runs.
+union of game states holds it in a struct that `Game.Run` runs.
 
 Declare a named `SceneAsset` from a finite Tiled map in the same source. The
 SDK derives bounds from that scene and target viewport. Initial registration
@@ -1830,10 +1830,10 @@ for (i8 slot in 0..countof(enemies.slots))
 `InWindow` is one unsigned compare of the actor's distance from the window's
 left edge, so it holds near the ends of the `i16` range while the actor is
 within 32,767 px of the camera and the margin is 0 or more. `Retire` stores
-zero in every field of a single type, through nested classes, structs, union
-fields and library classes such as a `RetroSharp.Kinematics` piece; a union
+zero in every field of a single type, through nested structs, union
+fields and library structs such as a `RetroSharp.Kinematics` piece; a union
 slot takes the union's zero value. The pool is a field, local or parameter declared
-as `ActorSlots<T, N>` with a class or union of the game's own source, named by
+as `ActorSlots<T, N>` with a struct or union of the game's own source, named by
 itself or by a field path such as `game.enemies`, and the call takes one
 argument. The SDK finds these calls by the pool's name, so every pool of one
 name must have the same type, and a field, local or parameter of another type
@@ -1893,12 +1893,11 @@ The SDK reads the layer when it compiles, from the game's own types:
   conforms to. A case with neither stops the build. The authored values become constants when
   every spawn of a case agrees, or ROM tables otherwise.
 - A union slot takes the case built in a local. A slot of a single type is
-  cleared and written in place, field by field, through nested classes,
-  structs, union fields and library classes such as a `RetroSharp.Kinematics`
+  cleared and written in place, field by field, through nested structs, union fields and library structs such as a `RetroSharp.Kinematics`
   piece.
 
 ```c
-class Walker : IActor
+struct Walker : IActor
 {
     i16 x; i16 y; i8 speed; bool live;
     pure bool IsActive() => live;
@@ -1911,7 +1910,7 @@ class Walker : IActor
 
 union Enemy(Walker, Bat) : IActor;
 
-class Level : IGame
+struct Level : IGame
 {
     ActorSlots<Enemy, 4> enemies;
 
@@ -2008,7 +2007,7 @@ scene's first picture (in a game that follows a target, before the camera
 settles; otherwise first on the first frame drawn after it), so no frame draws
 the old actors, and a game that implements `ISceneLoaded` is told after the
 reset, in its `OnSceneLoaded`. Game.Run reaches each pool through the fields
-of the game it runs, also through classes and structs those fields hold
+of the game it runs, also through structs those fields hold
 (`game.level.enemies`), but not through a union case, also when the game itself is a union; a pool it cannot
 reach, such as a local, is reported. A
 game that runs its own loop, activates a scene (`Scene.BeginActivate` or
@@ -2062,10 +2061,10 @@ over each byte of a pool of one or two slots, and over each byte of a spawn
 state of at most 16 bytes, directly; a larger pool or state is cleared in a
 loop, whose code does not grow with it (#1463). On Game Boy a two-slot pool
 filled from one layer of two spawns costs about 80 bytes for a union
-whose larger case takes 8 bytes, and about 70 for a class of 7 bytes, with no
+whose larger case takes 8 bytes, and about 70 for a struct of 7 bytes, with no
 locals; a third slot, cleared in a loop, adds about 20 bytes and one byte of
 locals. A reset runs once per activation:
-about 500 T-cycles for the two-slot union pool and 450 for the class one, the
+about 500 T-cycles for the two-slot union pool and 450 for the struct one, the
 request included, and about 1,300 and 1,100 with three slots.
 
 A pool of a two-case union fills this way on Game Boy, NES and Master System.
@@ -2149,7 +2148,7 @@ and a signed speed goes either way.
 Hazard needs no piece: the contact is the SDK's and the damage is the game's.
 
 ```c
-class Spikes : IActor, IHitBox
+struct Spikes : IActor, IHitBox
 {
     i16 x;
     i16 y;
@@ -2190,7 +2189,7 @@ holds a `PatrolMotion` and whose `Hunter` holds a `ChaserMotion` and a
 `Cadence`. A case lays its pieces' fields out in place, so a slot of
 such a pool costs the tag and the largest case's fields, as the capacity report
 shows, and one pool of several kinds of enemy needs no pool per kind. Inside a
-`switch` on a slot, a designation reaches its pieces as the class itself does:
+`switch` on a slot, a designation reaches its pieces as the struct itself does:
 `pacer.motion.Step(2, 3)`, `pacer.motion.x`. Either pool can be filled from
 Tiled, retired with `pool.Retire` and reset when a scene activates: each clears
 the piece's fields with the rest of the slot.
@@ -2228,7 +2227,7 @@ every target:
 Each pool slot costs:
 
 - the size of `T`: 2 bytes for each `i16` or `u16` field and 1 for each other
-  field or array element, through nested classes and structs; a union's slot
+  field or array element, through nested structs; a union's slot
   holds a tag byte and its largest case;
 - 1 more byte when Tiled layers fill the pool: the slot's entry in the spawn
   state (`N + S + 2 * R + 2` bytes, above), whose `S + 2 * R + 2` bytes are paid
@@ -2357,10 +2356,10 @@ own all fit this shape.
 
 Doors, goals, signs, traps and any other object the player walks into are
 placed in a Tiled object layer and programmed by the game (#1445). The SDK
-brings no list of kinds: the game declares one class or struct per kind,
+brings no list of kinds: the game declares one struct per kind,
 conforming to the empty interface `ITrigger`, with the fields Tiled sets and
 any of three handlers. In Tiled, an object is a trigger of that type when its
-class (its type in older Tiled) names it, in any object layer of any scene the
+struct (its type in older Tiled) names it, in any object layer of any scene the
 game declares.
 
 | Member | Semantics |
@@ -2370,7 +2369,7 @@ game declares.
 | `void OnInteract(ref P player)` | Runs on each frame the box overlaps the object and the call's `interact` holds. |
 | `Triggers.Update(ref player, body, interact: ...)` | Runs the active scene's triggers for the player, whose box `body` gives, once per frame. |
 
-`P` is the type of the player the call passes by `ref`, any class or struct of
+`P` is the type of the player the call passes by `ref`, any struct of
 the game: the handlers of one trigger type take one `P`, and a call runs the
 objects whose type's handlers take the `P` it passes, so a game with two kinds
 of player calls once for each. A trigger type with objects whose `P` no call
@@ -2383,7 +2382,7 @@ player itself. `interact` is any `bool` the game computes, such as
 no default, since a call that left it out would never run an `OnInteract`.
 
 ```c
-class Door : ITrigger
+struct Door : ITrigger
 {
     SceneAsset target;
     u8 entry;
@@ -2397,14 +2396,14 @@ class Door : ITrigger
     }
 }
 
-class Sign : ITrigger
+struct Sign : ITrigger
 {
     u8 message;
     void OnEnter(ref Player player) { player.message = message; }
     void OnExit(ref Player player) { player.message = 0; }
 }
 
-class Player : IHitBox
+struct Player : IHitBox
 {
     i16 x;
     i16 y;
@@ -2435,7 +2434,7 @@ The SDK reads the maps when the game compiles:
   name or by its name with its whole namespace (`MyGame.Level.Door`); a class
   that names two stops the build. Its `kind` property and its Name play no
   part, so a place a door names is never a trigger. An object with no class is
-  no trigger, and neither is one whose class names no class or struct
+  no trigger, and neither is one whose class names no struct
   conforming to `ITrigger`; a union is none, since no object says which of its
   cases it is. When such an object lies in a layer no
   `SpawnLayer` or `SpawnWindow` call reads, in any scene that loads its map,
@@ -2462,7 +2461,7 @@ An object of the trigger's own map may be named by its Name alone. A point
 object is a fine target: it marks a place.
 
 ```c
-class Door : ITrigger
+struct Door : ITrigger
 {
     TriggerTarget target;   // "cave/arriba" in Tiled
     void OnInteract(ref Player player)
@@ -3290,7 +3289,7 @@ it loads (`icons`) among its glyphs.
 
 ### Random numbers
 
-`Random` is a source class over two bytes of state that the game owns, like any
+`Random` is a source struct over two bytes of state that the game owns, like any
 other fixed local or field. It draws the 16-bit xorshift
 `x ^= x << 7; x ^= x >> 9; x ^= x << 8`, which visits every non-zero state once
 in 65,535 draws. The same seed and the same mixed bytes draw the same sequence
@@ -3375,7 +3374,7 @@ this table.
 
 ### Saved progress
 
-`Save` keeps one value of the game's own, a struct or a class it declares, in
+`Save` keeps one value of the game's own, a struct it declares, in
 the cartridge's battery-backed RAM, where it stays while the console is off.
 The game never names a cartridge, a mapper or an address: because it calls
 `Save`, the build selects a cartridge that has the RAM, and the build report
@@ -3418,8 +3417,7 @@ void Main()
 | `Save.Store(value)` | Stores `value` and what the scenes remember, which the next `Save.Load` gives back, on this run or after the console was off. The game chooses the moment. |
 | `Save.Erase()` | Forgets what was stored: the next `Save.Load` answers `false`. |
 
-The value is a variable, a field or an element at a constant index of a struct
-or class type, with any fields the language stores: integers, bools, enums,
+The value is a variable, a field or an element at a constant index of a struct type, with any fields the language stores: integers, bools, enums,
 nested structs, unions and fixed arrays of them. The save is its bytes, so a
 build whose value has another size reads an older save as no save; a build
 that keeps the size and changes what a field means reads the old bytes.

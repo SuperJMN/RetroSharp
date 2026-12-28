@@ -33,7 +33,7 @@ public sealed class MasterSystemSceneBoxTests
             const i16 Rows = Viewport.Height / 8;
         }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -41,7 +41,7 @@ public sealed class MasterSystemSceneBoxTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             Walker walker;
             u8 frame;
@@ -328,7 +328,7 @@ public sealed class MasterSystemSceneBoxTests
         // The rooms' tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -336,7 +336,7 @@ public sealed class MasterSystemSceneBoxTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame, ISceneLoaded
+        struct Probe : IGame, ISceneLoaded
         {
             Walker walker;
             u8 frame;
@@ -850,7 +850,7 @@ public sealed class MasterSystemSceneBoxTests
         // The rooms' tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
 
@@ -959,7 +959,7 @@ public sealed class MasterSystemSceneBoxTests
             const i16 Rows = Viewport.Height / 8;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
             u8 set;

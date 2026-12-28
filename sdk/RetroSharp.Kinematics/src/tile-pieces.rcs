@@ -50,7 +50,7 @@ static class BodyContact
 }
 
 // Spring: a tile that launches a body landing on it higher than its jump.
-class SpringPiece
+static class SpringPiece
 {
     // Launches the body when the spring lies under its feet (contact side Bottom, in the body's columns) and
     // the body is not rising: standing on it, landing on it, or falling into it when the spring is not
@@ -74,7 +74,7 @@ class SpringPiece
 }
 
 // Spikes: tiles that hurt from some sides, once per cooldown.
-class SpikesPiece
+struct SpikesPiece
 {
     // Ticks left before the spikes can hurt again; 0 when they can.
     u8 cooldown;
@@ -122,7 +122,7 @@ class SpikesPiece
 }
 
 // Climb: a vine or a ladder the body climbs up and down without gravity.
-class ClimbPiece
+struct ClimbPiece
 {
     // A climbable tile touched the body's box this tick.
     bool touching;

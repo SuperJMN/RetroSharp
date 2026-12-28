@@ -29,11 +29,11 @@ public sealed class AuthoredNameDiagnosticTests
             {{members}}
         }
         inline u8 Peek<T>(ref T score) { return 1; }
-        class Score { u8 value; }
+        struct Score { u8 value; }
         struct Box<T> where T : IItem { T item; }
         """;
 
-    private const string Constraint = "class WorldGame { void Update() { } }\nvoid Main() { WorldGame world; Engine.Run(ref world); }";
+    private const string Constraint = "struct WorldGame { void Update() { } }\nvoid Main() { WorldGame world; Engine.Run(ref world); }";
 
     private const string ConstraintMessage =
         "Type argument 'WorldGame' for 'T' in helper 'Engine.Run' does not satisfy the full transitive constraint set: IPlay.";
@@ -51,18 +51,18 @@ public sealed class AuthoredNameDiagnosticTests
     public static TheoryData<string, string, string> ProjectCases => new()
     {
         { "", Constraint, ConstraintMessage },
-        { "", "class WorldGame : IPlay { }\nvoid Main() { WorldGame world; Engine.Run(ref world); }", "Type 'WorldGame' does not implement required member 'void IPlay.Update()'." },
+        { "", "struct WorldGame : IPlay { }\nvoid Main() { WorldGame world; Engine.Run(ref world); }", "Type 'WorldGame' does not implement required member 'void IPlay.Update()'." },
         { "", MissingRef, MissingRefMessage },
         { "", IndexedRef, IndexedRefMessage },
         { "", "void Check(Score scores[2]) { u8 i = 0; u8 seen = Peek(ref scores[i]); } void Main() { Score scores[2]; Check(scores); }", $"Helper 'Peek' parameter 'score' {IndexedRefRule}" },
         {
             "",
-            "class Coin : IItem { void Use() { } }\nvoid Main() { Box<Coin> box; Engine.Run(ref box); }",
+            "struct Coin : IItem { void Use() { } }\nvoid Main() { Box<Coin> box; Engine.Run(ref box); }",
             "Type argument 'Box<Coin>' for 'T' in helper 'Engine.Run' does not satisfy the full transitive constraint set: IPlay."
         },
         {
             "static inline u8 Peek(IPlay p) { return p.value; }",
-            "class WorldGame : IPlay { u8 value; void Update() { } }\nvoid Main() { WorldGame world; u8 seen = Engine.Peek(world); }",
+            "struct WorldGame : IPlay { u8 value; void Update() { } }\nvoid Main() { WorldGame world; u8 seen = Engine.Peek(world); }",
             "Interface 'IPlay' exposes required methods only; member access 'value' would depend on concrete storage layout."
         },
         {
@@ -77,7 +77,7 @@ public sealed class AuthoredNameDiagnosticTests
         },
         {
             "static inline void Look(IPlay p) { p.Draw(); }",
-            "class WorldGame : IPlay { void Update() { } }\nvoid Main() { WorldGame world; Engine.Look(world); }",
+            "struct WorldGame : IPlay { void Update() { } }\nvoid Main() { WorldGame world; Engine.Look(world); }",
             "Interface 'IPlay' has no requirement 'Draw'."
         },
     };
@@ -102,21 +102,21 @@ public sealed class AuthoredNameDiagnosticTests
     public static TheoryData<string, string> Portable2DCases => new()
     {
         {
-            "class Hero { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }\n" +
-            "class Play : IGame { Hero hero; void Start() { Camera.Follow(hero); } void Update() { } void Draw() { } }\n" + Run,
+            "struct Hero { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }\n" +
+            "struct Play : IGame { Hero hero; void Start() { Camera.Follow(hero); } void Update() { } void Draw() { } }\n" + Run,
             "Type argument 'Hero' for 'T' in helper 'Camera.Follow' does not satisfy the full transitive constraint set: ICameraTarget."
         },
         {
-            "class Hero : ICameraTarget { i16 x; i16 y; u8 reads; i16 X() { reads = reads + 1; return x; } i16 Y() => y; }\n" +
-            "class Play : IGame { Hero hero; void Start() { Camera.Follow(hero); } void Update() { } void Draw() { } }\n" + Run,
+            "struct Hero : ICameraTarget { i16 x; i16 y; u8 reads; i16 X() { reads = reads + 1; return x; } i16 Y() => y; }\n" +
+            "struct Play : IGame { Hero hero; void Start() { Camera.Follow(hero); } void Update() { } void Draw() { } }\n" + Run,
             "Type 'Hero' member 'X' must be pure to satisfy 'ICameraTarget.X'."
         },
         {
-            "class Play : IGame { void Start() { } u8 Update() { return 0; } void Draw() { } }\n" + Run,
+            "struct Play : IGame { void Start() { } u8 Update() { return 0; } void Draw() { } }\n" + Run,
             "Type 'Play' member 'Update' must return 'void' to satisfy 'IGame.Update', found 'u8'."
         },
         {
-            "class Play : IGame { ICameraTarget target; void Start() { } void Update() { } void Draw() { } }\n" + Run,
+            "struct Play : IGame { ICameraTarget target; void Start() { } void Update() { } void Draw() { } }\n" + Run,
             "Interface type 'ICameraTarget' may only appear as a helper parameter; field 'Play.target' would require runtime interface storage."
         },
     };

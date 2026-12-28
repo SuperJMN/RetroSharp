@@ -25,7 +25,7 @@ public class FrontendDiagnosticLocationTests
     [InlineData("struct State { u8 value; }\nvoid Mutate(State state) { state.value = 1; }\nvoid Main() { }", DiagnosticCodes.FixedAggregateRefViolation, "state.value = 1")]
     [InlineData("struct P { u8 a; u8 b; }\nvoid Main() { P ps[200]; }", DiagnosticCodes.StructArrayTooLarge, "P ps[200];")]
     [InlineData(
-        "interface IValue { pure i16 Value(); }\nclass Other { pure i16 Value() => 2; }\npure i16 Read(IValue target) => target.Value();\ninline i16 Main() { Other other; return Read(other); }",
+        "interface IValue { pure i16 Value(); }\nstruct Other { pure i16 Value() => 2; }\npure i16 Read(IValue target) => target.Value();\ninline i16 Main() { Other other; return Read(other); }",
         DiagnosticCodes.StaticInterfaceSpecialization,
         "Read(other)")]
     [InlineData(
@@ -33,15 +33,15 @@ public class FrontendDiagnosticLocationTests
         DiagnosticCodes.ReceiverMethodDeclaration,
         "void Step(this Counter counter) { counter.value += 2; }")]
     [InlineData(
-        "interface IValue { pure i16 Value(); }\nclass Item : IValue { pure i16 Value() => 1; }\nvoid Loop(IValue item) { Bounce(); }\nvoid Bounce() { Item item; Loop(item); }\nvoid Main() { Item first; Loop(first); }",
+        "interface IValue { pure i16 Value(); }\nstruct Item : IValue { pure i16 Value() => 1; }\nvoid Loop(IValue item) { Bounce(); }\nvoid Bounce() { Item item; Loop(item); }\nvoid Main() { Item first; Loop(first); }",
         DiagnosticCodes.RecursiveFunction,
         "Loop(item)")]
     [InlineData(
-        "interface IValue { pure i16 Value(); }\nclass Item : IValue { pure i16 Value() => 1; }\ninline i16 Loop(IValue item) => Loop(item);\ninline i16 Main() { Item first; return Loop(first); }",
+        "interface IValue { pure i16 Value(); }\nstruct Item : IValue { pure i16 Value() => 1; }\ninline i16 Loop(IValue item) => Loop(item);\ninline i16 Main() { Item first; return Loop(first); }",
         DiagnosticCodes.RecursiveFunction,
         "Loop(item)")]
     [InlineData(
-        "interface IValue { pure i16 Value(); }\nclass Item : IValue { pure i16 Value() => 1; }\nItem shared;\ni16 Loop(IValue item) => Bounce();\ni16 Bounce(i16 value = Loop(shared)) => value;\ninline i16 Main() => Loop(item: shared);",
+        "interface IValue { pure i16 Value(); }\nstruct Item : IValue { pure i16 Value() => 1; }\nItem shared;\ni16 Loop(IValue item) => Bounce();\ni16 Bounce(i16 value = Loop(shared)) => value;\ninline i16 Main() => Loop(item: shared);",
         DiagnosticCodes.RecursiveFunction,
         "Loop(shared)")]
     public void An_error_of_the_language_rules_is_placed_on_the_node_that_causes_it(string text, string code, string located)
@@ -72,7 +72,7 @@ public class FrontendDiagnosticLocationTests
     [Fact]
     public void Each_call_of_an_undeclared_function_is_placed_at_the_call()
     {
-        var text = "class Player { u8 x; void Go() { x += 1; } }\nvoid Main() { Missing(); Gone(1); Missing(); Player p; Go(p, 1); }";
+        var text = "struct Player { u8 x; void Go() { x += 1; } }\nvoid Main() { Missing(); Gone(1); Missing(); Player p; Go(p, 1); }";
         var program = new RetroSharpParser().Parse(new SourceFile("game.rcs", text)).Value;
 
         var thrown = Assert.Throws<CompilerDiagnosticException>(

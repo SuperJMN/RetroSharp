@@ -3,7 +3,7 @@ import RetroSharp.Portable2D;
 // Tuning for KinematicBody, version 1. Speeds are eighths of a pixel per tick and the other values change a
 // speed by that many eighths per tick. Fields are editable at any time; keeping them in their legal ranges is
 // the caller's precondition, as Step does not check them. The caller owns input, drawing and timing.
-class KinematicRules
+struct KinematicRules
 {
     // Speed gained per tick while input points along the motion or the body is at rest; 1..24.
     i16 acceleration;
@@ -55,7 +55,7 @@ interface IClimbBody
 // collision against Solid tiles, one-way Platform tiles and the world limits. All state is public and
 // editable between steps (knockback, bounces, teleports to unoccupied space); Step repairs out-of-range
 // values. It implements ICameraTarget so Camera.Follow can track it, but Step never moves the camera.
-class KinematicBody : ICameraTarget, IClimbBody
+struct KinematicBody : ICameraTarget, IClimbBody
 {
     // World X of the body's left edge, in pixels.
     i16 x;
@@ -314,7 +314,7 @@ interface ITileBoxes
 }
 
 // Tiles read with Scene.AabbTiles: any body on any scene, on screen or not.
-class SceneTiles : ITileBoxes
+struct SceneTiles : ITileBoxes
 {
     // True when the box overlaps a tile with any of the flags, read with Scene.AabbTiles.
     bool Hits(i16 x, i16 y, i16 w, i16 h, CollisionFlag flags) => Scene.AabbTiles(x, y, w, h, flags);
@@ -322,7 +322,7 @@ class SceneTiles : ITileBoxes
 
 // Tiles read with Camera.AabbOverlaps, which works on scenes wider than 256 tiles but sees only the visible
 // window: the game passes the camera's X (Camera.X()), and the body must be on screen.
-class CameraTiles : ITileBoxes
+struct CameraTiles : ITileBoxes
 {
     // The camera's X this tick, Camera.X(), set by the game before the move.
     i16 cameraX;

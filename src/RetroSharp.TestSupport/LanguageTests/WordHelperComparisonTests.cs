@@ -16,7 +16,7 @@ public abstract class WordHelperComparisonTests
     {
         var run = Target.Run("""
             const i16 Far = 2304;
-            class Point
+            struct Point
             {
                 i16 x;
                 inline pure i16 X() => x;

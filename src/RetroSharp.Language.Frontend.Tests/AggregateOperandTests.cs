@@ -17,11 +17,11 @@ public sealed class AggregateOperandTests
         struct Walker { u8 hp; bool on; }
         struct Pair { Walker l; Walker r; }
         struct Box<T> { T v; }
-        class Lamp { u8 lit; }
+        struct Lamp { u8 lit; }
         type Hero = Walker;
         union Mode(u8, Walker);
         interface IThing { u8 Hp(); }
-        class Bat : IThing { u8 hp; u8 Hp() => hp; }
+        struct Bat : IThing { u8 hp; u8 Hp() => hp; }
         static class Store { static Walker current; }
         enum Dir { Left, Right }
         Walker Make() { Walker w; return w; }
@@ -82,7 +82,7 @@ public sealed class AggregateOperandTests
         // A type parameter's value is selected by type patterns, called or not (#3804), which select a union's cases alone,
         // whatever the type argument; and a union has no fields.
         { "", "Walker s; switch (s) { case Walker w { } }", "s", $"Cannot switch on 's', a value of type 'Walker', by type patterns: a struct has one type, and type patterns select the cases of a union. {Fields}" },
-        { "u8 Pick<T>(T t) where T : IThing { switch (t) { case Bat b { return 1; } } return 0; }\n", "Bat b; u8 v = Pick(b);", "t", $"Cannot switch on 't', a value of type 'Bat', by type patterns: a class has one type, and type patterns select the cases of a union. {Fields}" },
+        { "u8 Pick<T>(T t) where T : IThing { switch (t) { case Bat b { return 1; } } return 0; }\n", "Bat b; u8 v = Pick(b);", "t", $"Cannot switch on 't', a value of type 'Bat', by type patterns: a struct has one type, and type patterns select the cases of a union. {Fields}" },
         { "u8 F<T>(T t) where T : IThing { switch (t) { case 1 { return 1; } } return 0; }\n", "Bat b; u8 v = F(b);", "t", $"Cannot switch on 't', a value of type 'T', by a case value: {Patterns}" },
         { "u8 F<T>(T t) where T : IThing { switch (t) { case 1..3 { return 1; } } return 0; }\n", "u8 v = 0;", "t", $"Cannot switch on 't', a value of type 'T', by a case value: {Patterns}" },
         { "u8 F<T>(T t) where T : IThing => t switch { 1 => 2, _ => 3 };\n", "u8 v = 0;", "t", $"Cannot switch on 't', a value of type 'T', by a case value: {Patterns}" },
@@ -91,7 +91,7 @@ public sealed class AggregateOperandTests
         { "", "Mode u = 5; u.hp = 1;", "u", $"Cannot read 'hp' of 'u', a value of type 'Mode': a union has no fields. Select one of its cases with a type pattern and use that case instead." },
 
         // Each kind of type, as its author writes it.
-        { "", "Lamp a; Lamp b; if (a != b) { }", "a", $"Cannot apply '!=' to 'a', a value of type 'Lamp': a class is no number or bool. {Compare}" },
+        { "", "Lamp a; Lamp b; if (a != b) { }", "a", $"Cannot apply '!=' to 'a', a value of type 'Lamp': a struct is no number or bool. {Compare}" },
         { "", "Mode u = 5; u8 v = u + 1;", "u", $"Cannot apply '+' to 'u', a value of type 'Mode': {Case}" },
         { "", "Mode u = 5; if (u) { }", "u", $"Cannot use 'u', a value of type 'Mode', as a condition: {Case}" },
         { "", "u8 n = 1; Mode u = (Mode)n;", "(Mode)n", "Cannot cast 'n' to 'Mode': a cast makes a number, an enum or a bool, and 'Mode' is a union." },
@@ -106,7 +106,7 @@ public sealed class AggregateOperandTests
         { "", "if (Store.current == Store.current) { }", "Store.current", $"Cannot apply '==' to 'Store.current', a value of type 'Walker': {Struct} {Compare}" },
         { "", "let w = Make(); if (w == w) { }", "w", $"Cannot apply '==' to 'w', a value of type 'Walker': {Struct} {Compare}" },
         { "", "Mode u = 5; switch (u) { case Walker w { if (w == w) { } } case u8 n { } }", "w", $"Cannot apply '==' to 'w', a value of type 'Walker': {Struct} {Compare}" },
-        { "class Cage { Walker inside; bool Empty() => inside == inside; }\n", "u8 v = 0;", "inside", $"Cannot apply '==' to 'inside', a value of type 'Walker': {Struct} {Compare}" },
+        { "struct Cage { Walker inside; bool Empty() => inside == inside; }\n", "u8 v = 0;", "inside", $"Cannot apply '==' to 'inside', a value of type 'Walker': {Struct} {Compare}" },
         { "inline u8 X(Mode m) => m + 1;\n", "u8 v = X(5);", "m", $"Cannot apply '+' to 'm', a value of type 'Mode': {Case}" },
     };
 
@@ -129,8 +129,8 @@ public sealed class AggregateOperandTests
     [InlineData("", "Dir d = Dir.Left; u8 v = 0; if (d == Dir.Right || !(d != Dir.Left)) { v = (u8)d + 1; } switch (d) { case Dir.Left { v = 2; } }")]
     [InlineData("", "Mode u = 5; u8 v = 0; switch (u) { case Walker w { v = w.hp; } case u8 n { v = n + 1; } }")]
     [InlineData("u8 More<T>(T t) where T : IThing => t.Hp() + 1;\nu8 Most(IThing t) => t.Hp() + 2;\n", "Bat b; u8 v = More(b) + Most(b);")]
-    [InlineData("class Cat : IThing { u8 hp; u8 Hp() => hp; }\nunion Pet(Bat, Cat) : IThing;\nu8 Pick<T>(T t) where T : IThing { switch (t) { case Bat b { return 1; } case Cat c { return 2; } } return 0; }\n", "Bat b; Pet p = b; u8 v = Pick(p);")]
-    [InlineData("class Cat : IThing { u8 hp; u8 Hp() => hp; }\nunion Pet(Bat, Cat) : IThing;\nu8 Pick<T>(T t) where T : IThing => t switch { Bat => 1, Cat => 2 };\n", "Bat b; Pet p = b; u8 v = Pick(p);")]
+    [InlineData("struct Cat : IThing { u8 hp; u8 Hp() => hp; }\nunion Pet(Bat, Cat) : IThing;\nu8 Pick<T>(T t) where T : IThing { switch (t) { case Bat b { return 1; } case Cat c { return 2; } } return 0; }\n", "Bat b; Pet p = b; u8 v = Pick(p);")]
+    [InlineData("struct Cat : IThing { u8 hp; u8 Hp() => hp; }\nunion Pet(Bat, Cat) : IThing;\nu8 Pick<T>(T t) where T : IThing => t switch { Bat => 1, Cat => 2 };\n", "Bat b; Pet p = b; u8 v = Pick(p);")]
     [InlineData("u8 Any<T>(T t) where T : IThing => t switch { _ => 1 };\nstatic class Rules { const u8 K = 2; static u8 Twice(u8 n) => n * K; }\n", "Bat b; u8 v = Any(b) + Rules.K + Rules.Twice(1) + sizeof(Walker);")]
     [InlineData("T Either<T>(bool f, T a, T b) where T : IThing => f ? a : b;\n", "Bat x; Bat y; Bat z = Either(true, x, y);")]
     public void Its_fields_its_stores_and_a_unions_cases_compile(string declarations, string statement)

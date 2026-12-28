@@ -211,7 +211,7 @@ public abstract class SetupCallPositionTests
     private static string Game(string start, string update) => $$"""
         {{Shared}}
 
-        class G : IGame
+        struct G : IGame
         {
             u8 frames;
 

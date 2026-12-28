@@ -269,7 +269,7 @@ public sealed class MasterSystemMachineLoweringSeamTests
             [intrinsic("vblank_wait")]
             extern void vblank_wait();
 
-            [text_sink] class Counter
+            [text_sink] struct Counter
             {
                 u8 total;
                 void Begin(u8 seed) { total = seed; }

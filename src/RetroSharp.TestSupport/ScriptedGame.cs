@@ -34,7 +34,7 @@ internal static class ScriptedGame
     /// <summary>The script with <c>Main</c> declared before the game's class.</summary>
     public static string MainFirst(string source) =>
         source.Replace(RunLine, string.Empty, StringComparison.Ordinal)
-            .Replace("class Script : IGame", RunLine + "\n\nclass Script : IGame", StringComparison.Ordinal);
+            .Replace("struct Script : IGame", RunLine + "\n\nstruct Script : IGame", StringComparison.Ordinal);
 
     private const string RunLine = "void Main() { Script game; Game.Run(ref game); }";
 
@@ -43,7 +43,7 @@ internal static class ScriptedGame
 
         {{declarations}}
 
-        class Script : IGame
+        struct Script : IGame
         {
             u8 step;
             i16 wait;

@@ -56,7 +56,7 @@ public sealed class GameBoyScreenEffectTests : ScreenEffectTests
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
         SceneAsset RoomB = Scene.Load("assets/room-b.tmx");
 
-        class LateLoop
+        struct LateLoop
         {
             u8 phase;
             u16 spins;

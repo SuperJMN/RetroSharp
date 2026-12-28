@@ -83,7 +83,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
                 enum Shade { Dark, Light }
                 enum Mode { A, B }
                 static class Board { const u8 Width = 4; const u8 Cells[] = [1, 2]; static u8 score; static u8 count; static Counter counter; static Counter counters[2]; static u8 Make() => 1; }
-                class Counter { u8 count; void Inc() { count++; } }
+                struct Counter { u8 count; void Inc() { count++; } }
                 """),
             (main, """
                 using Game.Level;
@@ -352,7 +352,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
         var hero = Path.Combine(root, "frame", "a.rcs");
         var other = Path.Combine(root, functionFile);
         var program = Game(root,
-            (hero, "class Hero { u8 Twice(u8 v) { return v + v; } u8 F() { return Twice(3); } u8 H(u8 k = Twice(1)) { return k; } }\n"),
+            (hero, "struct Hero { u8 Twice(u8 v) { return v + v; } u8 F() { return Twice(3); } u8 H(u8 k = Twice(1)) { return k; } }\n"),
             (other, "u8 Twice(u8 v) { return v + 1; }\nu8 Other() { return Twice(2); }\n"));
 
         AssertWritten(program, hero, ("return |Twice(3)", "Twice"), ("k = |Twice(1)", function));
@@ -368,7 +368,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
         var hero = Path.Combine(root, "a.rcs");
         var other = Path.Combine(root, "c.rcs");
         var program = Game(root,
-            (hero, "class Hero { u8 v; u8 F() { return Twice(); } }\n"),
+            (hero, "struct Hero { u8 v; u8 F() { return Twice(); } }\n"),
             (other, "u8 Twice(this Hero hero) { return hero.v + hero.v; }\nu8 Other(Hero hero) { return Twice(hero); }\n"));
 
         AssertWritten(program, hero, ("return |Twice()", "Twice"));
@@ -527,8 +527,8 @@ public sealed class PhysicalNamespaceSourceComposerTests
     [Fact]
     public void A_library_generic_class_constrained_by_its_own_interface_specializes_for_a_consumer()
     {
-        var merged = MergeWithLibrary("generic", [("box.rcs", "interface IThing { u8 Value(); }\nclass Box<T> where T : IThing { T item; u8 Read() { return item.Value(); } }\n")],
-            "import Lib;\nclass Coin : IThing { u8 v; u8 Value() { return v; } }\nu8 Main() { Box<Coin> box; return box.Read(); }\n");
+        var merged = MergeWithLibrary("generic", [("box.rcs", "interface IThing { u8 Value(); }\nstruct Box<T> where T : IThing { T item; u8 Read() { return item.Value(); } }\n")],
+            "import Lib;\nstruct Coin : IThing { u8 v; u8 Value() { return v; } }\nu8 Main() { Box<Coin> box; return box.Read(); }\n");
 
         LowerWhole(merged.Program);
     }
@@ -553,7 +553,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
 
         PrepareWhole(Game(root,
             (Path.Combine(root, "level", "pixel.rcs"), "type Pixel = i16;\ninterface IActor { pure i16 X(); }\n"),
-            (Path.Combine(root, "main.rcs"), "using Game.Level;\ninterface IEnemy : IActor { pure Pixel X() => 2; }\nclass Crawler : IEnemy { u8 x; }\nvoid Main() { Crawler crawler; i16 x = crawler.X(); }\n")));
+            (Path.Combine(root, "main.rcs"), "using Game.Level;\ninterface IEnemy : IActor { pure Pixel X() => 2; }\nstruct Crawler : IEnemy { u8 x; }\nvoid Main() { Crawler crawler; i16 x = crawler.X(); }\n")));
     }
 
     // A path after 'global::' starts at the global namespace, from any file, as C#'s: a file whose own namespace declares a
@@ -679,7 +679,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
     [InlineData("level/depth.rcs", "const u8 Depth = 2;\n", "u8 Main() { return Game.Level.Depth; }\n", "main.rcs", "return |Game", "Game_Level_Depth")]
     [InlineData("level/depth.rcs", "const u8 Depth = 2;\n", "void Main() { Game.Run(); }\n", "main.rcs", "|Game.Run", "RetroSharp_Portable2D_Game")]
     [InlineData("camera/c.rcs", "const u8 Zoom = 1;\n", "void Main() { Camera.Follow(); }\n", "main.rcs", "|Camera.Follow", "RetroSharp_Portable2D_Camera")]
-    [InlineData("level/hold.rcs", "u8 Hold() { Hud h; return 0; }\n", "class Hud { u8 rows; }\nvoid Main() { }\n", "level/hold.rcs", "|Hud h", "Game_Hud")]
+    [InlineData("level/hold.rcs", "u8 Hold() { Hud h; return 0; }\n", "struct Hud { u8 rows; }\nvoid Main() { }\n", "level/hold.rcs", "|Hud h", "Game_Hud")]
     [InlineData("player.rcs", "struct Player { u8 x; }\n", "void Main() { global::Game.Player p; }\n", "main.rcs", "|global", "Game_Player")]
     public void A_game_name_is_the_games_past_a_portable2d_declaration(string path, string source, string main, string at, string marker, string expected)
     {
@@ -763,7 +763,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
         var file = Path.Combine(root, "main.rcs");
 
         var thrown = Assert.Throws<CompilerDiagnosticException>(() => Game(root, Registry(new SdkLibrary("Plain", _ => "struct Game_Hud { u8 b; }\n")),
-            (file, "import Plain;\nclass Hud { u8 a; }\nvoid Main() { }\n")));
+            (file, "import Plain;\nstruct Hud { u8 a; }\nvoid Main() { }\n")));
 
         var diagnostic = thrown.Diagnostics.Single();
         Assert.Equal((DiagnosticCodes.CompiledNameCollision, file), (diagnostic.Code, diagnostic.Location.Document!.Path));
@@ -778,8 +778,8 @@ public sealed class PhysicalNamespaceSourceComposerTests
         var file = Path.Combine(root, "main.rcs");
 
         var thrown = Assert.Throws<CompilerDiagnosticException>(() => Game(root, "RetroSharp.Portable2D", Portable2D(),
-            (file, "import RetroSharp.Portable2D;\nclass Hud { u8 a; }\nvoid Main() { }\n")));
-        Game(root, "RetroSharp.Portable2D", Portable2D(), (file, "import RetroSharp.Portable2D;\nclass Board { u8 a; }\nvoid Main() { }\n"));
+            (file, "import RetroSharp.Portable2D;\nstruct Hud { u8 a; }\nvoid Main() { }\n")));
+        Game(root, "RetroSharp.Portable2D", Portable2D(), (file, "import RetroSharp.Portable2D;\nstruct Board { u8 a; }\nvoid Main() { }\n"));
 
         var diagnostic = thrown.Diagnostics.Single();
         Assert.Equal((DiagnosticCodes.DuplicateTypeDeclaration, file), (diagnostic.Code, diagnostic.Location.Document!.Path));

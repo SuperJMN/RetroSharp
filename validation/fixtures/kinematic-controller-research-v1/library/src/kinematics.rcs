@@ -1,7 +1,7 @@
 import RetroSharp.Portable2D;
 
 // Research prototype. The caller owns input, tuning, drawing, and frame timing.
-class KinematicRules
+struct KinematicRules
 {
     i16 acceleration;
     i16 braking;
@@ -14,7 +14,7 @@ class KinematicRules
     i16 terminalSpeed;
 }
 
-class KinematicBody : ICameraTarget
+struct KinematicBody : ICameraTarget
 {
     i16 x;
     i16 y;

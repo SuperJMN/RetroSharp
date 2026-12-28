@@ -40,7 +40,7 @@ static class Tuning
 
 // What the camera follows and the doors move: the game's own type, which holds the body the kinematics
 // library steps.
-class Hero : ICameraTarget, IHitBox
+struct Hero : ICameraTarget, IHitBox
 {
     KinematicBody body;
 
@@ -71,7 +71,7 @@ class Hero : ICameraTarget, IHitBox
 
 // A door: Up in front of it stands the hero at the column entry of the scene target, with that scene's
 // music. Each object of class Door in the scenes sets the three fields as properties.
-class Door : ITrigger
+struct Door : ITrigger
 {
     SceneAsset target;
     u8 entry;
@@ -86,7 +86,7 @@ class Door : ITrigger
     }
 }
 
-class ShowcaseGame : IGame
+struct ShowcaseGame : IGame
 {
     Hero hero;
     KinematicRules rules;

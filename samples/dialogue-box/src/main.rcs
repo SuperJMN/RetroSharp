@@ -23,7 +23,7 @@ static class Box
     const i16 Left = 2;
 }
 
-class Player : ICameraTarget
+struct Player : ICameraTarget
 {
     i16 x;
     i16 y;
@@ -39,7 +39,7 @@ class Player : ICameraTarget
 }
 
 // Paces left and right around the place Tiled gives it.
-class Slime : IActor
+struct Slime : IActor
 {
     i16 x;
     i16 y;
@@ -71,7 +71,7 @@ class Slime : IActor
     void Draw(i16 screenX, i16 screenY) { Sprite.Draw(SlimeArt, screenX, screenY, (tick >> 3) & 1); }
 }
 
-class TalkGame : IGame
+struct TalkGame : IGame
 {
     const i16 Walk = 2;
 

@@ -1,7 +1,7 @@
 // Fixed-point flight for an 8-pixel-tall projectile, the Frost Arena shot: whole-pixel horizontal speed and
 // a vertical speed in sixteenths of a pixel under constant gravity. Fixed storage, no allocation and no tile
 // queries; the caller owns activation, lifetime, targets, damage and effects.
-class SubpixelShot8
+struct SubpixelShot8
 {
     // World X of the shot's left edge, in pixels.
     i16 x;

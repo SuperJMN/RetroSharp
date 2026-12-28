@@ -235,7 +235,7 @@ public sealed class GameBoyWorldActivationTests
             SceneAsset Exterior = Scene.Load("exterior.tmj");
             SceneAsset Cave = Scene.Load("cave.tmj");
 
-            class Walker : ICameraTarget
+            struct Walker : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -342,7 +342,7 @@ public sealed class GameBoyWorldActivationTests
                 SceneAsset Exterior = Scene.Load("exterior.tmj");
                 SceneAsset Cave = Scene.Load("cave.tmj");
 
-                class Walker : ICameraTarget
+                struct Walker : ICameraTarget
                 {
                     i16 x;
                     i16 y;

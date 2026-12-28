@@ -260,7 +260,7 @@ public static partial class Portable2DPlugin
                 // Logical sprites drawn from PNG art. Each target splits a frame into its hardware pieces, colors and
                 // palettes. Drawing is immediate: every frame boundary shows the sprites drawn since the previous one,
                 // so a sprite stays visible only while the game draws it on every frame.
-                class Sprite
+                static class Sprite
                 {
                     // Declares a PNG sprite at compile time: SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16). Without
                     // frame dimensions the whole image is one frame; frameWidth and frameHeight cut a horizontal strip of

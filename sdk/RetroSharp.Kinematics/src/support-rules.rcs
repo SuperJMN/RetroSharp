@@ -1,7 +1,7 @@
 // Geometry for standing on moving supports, such as runner-lift's lifted enemies, used by the VerticalMotion
 // support methods. All values are pixels; the tests are geometric and issue no tile queries. Call
 // SetDefaults, then edit any field. Probe arithmetic must fit i16.
-class SupportRules
+struct SupportRules
 {
     // Width of the actor's body; 1..255. Default 16.
     u8 bodyWidth;

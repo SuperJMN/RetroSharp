@@ -616,7 +616,7 @@ public sealed class NesWorldActivationTests
                 """
                 SceneAsset Stage1 = Scene.Load("stage1.tmj");
 
-                class Scout : ICameraTarget
+                struct Scout : ICameraTarget
                 {
                     i16 x;
                     i16 y;
@@ -739,7 +739,7 @@ public sealed class NesWorldActivationTests
                 SceneAsset Outside = Scene.Load("outside.tmj");
                 SceneAsset Cave = Scene.Load("cave.tmj");
 
-                class Scout : ICameraTarget
+                struct Scout : ICameraTarget
                 {
                     i16 x;
                     i16 y;
@@ -812,7 +812,7 @@ public sealed class NesWorldActivationTests
         SceneAsset Outside = Scene.Load("outside.tmj");
         SceneAsset Cave = Scene.Load("cave.tmj");
 
-        class Scout : ICameraTarget
+        struct Scout : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -1336,7 +1336,7 @@ public sealed class NesWorldActivationTests
         SceneAsset Stage1 = Scene.Load("stage1.tmj");
         SceneAsset Stage2 = Scene.Load("stage2.tmj");
 
-        class Scout : ICameraTarget
+        struct Scout : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -1497,7 +1497,7 @@ public sealed class NesWorldActivationTests
 
             enum TileKind { None, Mud }
 
-            class Scout : ICameraTarget
+            struct Scout : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -1569,7 +1569,7 @@ public sealed class NesWorldActivationTests
 
             enum TileKind { None, Coin }
 
-            class Scout : ICameraTarget
+            struct Scout : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -2527,7 +2527,7 @@ public sealed class NesWorldActivationTests
                 SceneAsset Stage1 = Scene.Load("stage1.tmj");
                 SceneAsset Stage2 = Scene.Load("stage2.tmj");
 
-                class Scout : ICameraTarget
+                struct Scout : ICameraTarget
                 {
                     i16 x;
                     i16 y;
@@ -2575,7 +2575,7 @@ public sealed class NesWorldActivationTests
                 SceneAsset Stage1 = Scene.Load("stage1.tmj");
                 SceneAsset Stage2 = Scene.Load("stage2.tmj");
 
-                class Scout : ICameraTarget
+                struct Scout : ICameraTarget
                 {
                     i16 x;
                     i16 y;
@@ -2653,7 +2653,7 @@ public sealed class NesWorldActivationTests
                 SceneAsset WideRoom = Scene.Load("wide.tmj");
                 MusicAsset Theme = Music.Asset("theme.vgm");
 
-                class Scout : ICameraTarget
+                struct Scout : ICameraTarget
                 {
                     i16 x;
                     i16 y;
@@ -2829,7 +2829,7 @@ public sealed class NesWorldActivationTests
             $$"""
               {{declarations}}
 
-              class Scout : ICameraTarget
+              struct Scout : ICameraTarget
               {
                   i16 x;
                   i16 y;

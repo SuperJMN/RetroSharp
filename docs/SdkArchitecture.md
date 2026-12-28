@@ -45,7 +45,7 @@ in a namespace of their own: `RetroSharp.Sdk.CompilerModel`, and
 `RetroSharp.Sdk.Portable2D` with
 `RetroSharp.Sdk.Portable2D.Tiled` for the Tiled reader. The model can describe portable
 operations and validate target capabilities, but it does not contain the public
-facade source for classes such as `Video`, `Input`, `Camera`, `Sprite`, or
+facade source for static classes such as `Video`, `Input`, `Camera`, `Sprite`, or
 `Scene`.
 
 ## Frontend Preparation Boundary
@@ -115,7 +115,7 @@ small pool's spawn state at a scene activation. `PrepareAuthoredProgram` lowers 
 generic specialization and union lowering, on the composed program
 (`StorageZeroLowerer`), into one store of the zero value per scalar in
 declaration order: `false`, `(E)0` for an enum, `0` otherwise. It goes through
-nested classes and structs, library types included, through a union variable,
+nested structs, library types included, through a union variable,
 or a union field inside the cleared aggregate, by its payload bytes and tag,
 and through a fixed-size array element by element; a union field cannot be
 cleared on its own. A field it cannot clear is reported by the field and its
@@ -278,7 +278,7 @@ when the bundle is disabled; plugin loading is not library-path discovery.
 
 This is deliberately source-only:
 
-- It can provide public facade classes and helpers.
+- It can provide public static classes and helpers.
 - It can wrap target intrinsics already known to the active target catalog.
 - It can use `namespaceMode: "physical"` for compile-time namespaces.
 - It can be gated to target ids with the package manifest `targets` list.

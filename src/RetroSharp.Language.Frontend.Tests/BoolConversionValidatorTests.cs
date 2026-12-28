@@ -46,11 +46,11 @@ public sealed class BoolConversionValidatorTests
 
     [Theory]
     [InlineData("struct P { bool on; } void Main() { P ps[2]; ps[1].on = 5; }", "Cannot store an integer in bool 'ps[1].on'*")]
-    [InlineData("class Lamp { bool on; void Go() { u8 x = 6; on = x; } } void Main() { }", "Cannot store an integer in bool 'on'*")]
+    [InlineData("struct Lamp { bool on; void Go() { u8 x = 6; on = x; } } void Main() { }", "Cannot store an integer in bool 'on'*")]
     [InlineData("void Main() { bool b = false; b += 1; }", "Cannot apply '+=' to bool 'b'*", DiagnosticCodes.BoolConversion, "b += 1")]
     [InlineData("void Main() { bool b = false; b++; }", "Cannot apply '++' to bool 'b'*")]
     [InlineData("inline bool IsSet(u8 value) { return value & 1; } void Main() { bool b = IsSet(3); }", "Cannot return an integer from bool helper 'IsSet'*")]
-    [InlineData("class Holder { u8 x; bool IsOn() { return x; } } class Shelf { u8 x; bool IsOn() { return x; } } void Main() { }", "Cannot return an integer from bool helper 'Holder.IsOn'*")]
+    [InlineData("struct Holder { u8 x; bool IsOn() { return x; } } struct Shelf { u8 x; bool IsOn() { return x; } } void Main() { }", "Cannot return an integer from bool helper 'Holder.IsOn'*")]
     [InlineData("void Main() { u8 x = 5; bool b = x > 0 ? x : false; }", "Cannot store an integer in bool 'b'*")]
     [InlineData("void Main() { u8 x = 5; bool c = true; bool b = c ? true : x; }", "Cannot store an integer in bool 'b'*")]
     [InlineData("void Main() { bool a = true; let t = ~a; }", "Cannot apply '~' to bool 'a'*")]
@@ -65,13 +65,13 @@ public sealed class BoolConversionValidatorTests
     [InlineData("struct Actor { bool on; } void SetOn(this Actor actor, bool value) { actor.on = value; } void Main() { Actor a; u8 x = 6; a.SetOn(x); }", "Cannot pass an integer to 'a.SetOn' as bool parameter 'value'*")]
     [InlineData("struct Actor { bool on; } void SetOn(this Actor actor, bool value) { actor.on = value; } void Main() { Actor a; u8 x = 6; SetOn(a, x); }", "Cannot pass an integer to 'SetOn' as bool parameter 'value'*")]
     [InlineData("struct Actor { bool on; } struct Other { u8 n; } union Pick(Actor, Other); void SetOn(this Actor actor, bool value) { actor.on = value; } void Main() { Actor a; u8 x = 6; a.SetOn(x); }", "Cannot pass an integer to 'a.SetOn' as bool parameter 'value'*")]
-    [InlineData("class Lamp { bool on; void Set(bool value) { on = value; } } static class K { const u8 First = 0; } void Main() { Lamp lamps[2]; u8 x = 6; lamps[K.First].Set(x); }", "Cannot pass an integer to 'lamps[K.First].Set' as bool parameter 'value'*")]
-    [InlineData("class Lamp { bool on; void Set(bool value) { on = value; } } class Row { Lamp lamps[2]; void Go() { u8 x = 6; u8 i = 1; lamps[i].Set(x); } } void Main() { Row r; r.Go(); }", "Cannot pass an integer to 'lamps[i].Set' as bool parameter 'value'*")]
-    [InlineData("class Lamp { bool on; void Set(bool value) { on = value; } void Go() { u8 x = 6; Set(x); } } void Main() { Lamp l; l.Go(); }", "Cannot pass an integer to 'Set' as bool parameter 'value'*")]
-    [InlineData("interface IKind { pure u8 Value(); } class K : IKind { u8 v; pure u8 Value() => v; } class Lamp { bool on; void Set(bool value, IKind kind) { on = value; } } void Main() { Lamp l; K k; u8 x = 6; l.Set(x, k); }", "Cannot pass an integer to 'l.Set' as bool parameter 'value'*")]
-    [InlineData("class Lamp { bool on; void Toggle(bool value) { on = value; } } void Main() { Lamp lamps[2]; u8 i = 1; ref Lamp w = ref lamps[i]; u8 x = 6; w.Toggle(x); }", "Cannot pass an integer to 'w.Toggle' as bool parameter 'value'*")]
-    [InlineData("interface IKind { pure u8 Value(); } class K : IKind { u8 v; pure u8 Value() => v; } class Lamp { bool on; void Set<T>(bool value, T kind) where T : IKind { on = value; } } void Main() { Lamp l; K k; u8 x = 6; l.Set(x, k); }", "Cannot pass an integer to 'l.Set' as bool parameter 'value'*")]
-    [InlineData("interface IKind { pure u8 Value(); } class K : IKind { u8 v; pure u8 Value() => v; } class Lamp { bool on; void Set<T>(bool value, T kind) where T : IKind { on = value; } } void Main() { Lamp lamps[2]; K k; u8 i = 1; u8 x = 6; lamps[i].Set(x, k); }", "Cannot pass an integer to 'lamps[i].Set' as bool parameter 'value'*")]
+    [InlineData("struct Lamp { bool on; void Set(bool value) { on = value; } } static class K { const u8 First = 0; } void Main() { Lamp lamps[2]; u8 x = 6; lamps[K.First].Set(x); }", "Cannot pass an integer to 'lamps[K.First].Set' as bool parameter 'value'*")]
+    [InlineData("struct Lamp { bool on; void Set(bool value) { on = value; } } struct Row { Lamp lamps[2]; void Go() { u8 x = 6; u8 i = 1; lamps[i].Set(x); } } void Main() { Row r; r.Go(); }", "Cannot pass an integer to 'lamps[i].Set' as bool parameter 'value'*")]
+    [InlineData("struct Lamp { bool on; void Set(bool value) { on = value; } void Go() { u8 x = 6; Set(x); } } void Main() { Lamp l; l.Go(); }", "Cannot pass an integer to 'Set' as bool parameter 'value'*")]
+    [InlineData("interface IKind { pure u8 Value(); } struct K : IKind { u8 v; pure u8 Value() => v; } struct Lamp { bool on; void Set(bool value, IKind kind) { on = value; } } void Main() { Lamp l; K k; u8 x = 6; l.Set(x, k); }", "Cannot pass an integer to 'l.Set' as bool parameter 'value'*")]
+    [InlineData("struct Lamp { bool on; void Toggle(bool value) { on = value; } } void Main() { Lamp lamps[2]; u8 i = 1; ref Lamp w = ref lamps[i]; u8 x = 6; w.Toggle(x); }", "Cannot pass an integer to 'w.Toggle' as bool parameter 'value'*")]
+    [InlineData("interface IKind { pure u8 Value(); } struct K : IKind { u8 v; pure u8 Value() => v; } struct Lamp { bool on; void Set<T>(bool value, T kind) where T : IKind { on = value; } } void Main() { Lamp l; K k; u8 x = 6; l.Set(x, k); }", "Cannot pass an integer to 'l.Set' as bool parameter 'value'*")]
+    [InlineData("interface IKind { pure u8 Value(); } struct K : IKind { u8 v; pure u8 Value() => v; } struct Lamp { bool on; void Set<T>(bool value, T kind) where T : IKind { on = value; } } void Main() { Lamp lamps[2]; K k; u8 i = 1; u8 x = 6; lamps[i].Set(x, k); }", "Cannot pass an integer to 'lamps[i].Set' as bool parameter 'value'*")]
     public void Rejects_arithmetic_and_results_that_could_leave_a_bool_other_than_0_or_1(string source, string expected, string? code = null, string? located = null)
     {
         var action = () => Prepare(source);
@@ -146,12 +146,12 @@ public sealed class BoolConversionValidatorTests
     [InlineData("inline pure B Pick(bool c) => c ? A.Y : B.P; void Main() { B v = Pick(true); }", "Cannot store 'A.Y'*in the enum B result of 'Pick'*", DiagnosticCodes.EnumConversion, "A.Y")]
     [InlineData("void Main() { let a = A.Y; B v = a; }", "Cannot store 'a'*a value of enum A, in enum B 'v'*")]
     [InlineData("void Main() { bool c = true; let a = c ? A.X : B.P; }", "Cannot store 'B.P' in function 'Main', a value of enum B, in enum A 'a'*cast this part: (A)(B.P).")]
-    [InlineData("class Bar { u8 v; void Set(B b) { v = b; } void Go() { Set(A.Y); } } void Main() { Bar bar; bar.Go(); }", "Cannot store 'A.Y' in function 'Go', a value of enum A, in enum B parameter 'b' of 'Set':*")]
-    [InlineData("interface IKind { void Set(B b); } class K : IKind { u8 v; void Set(B b) { v = b; } } class Pool<T> where T : IKind { T slot; void Mark() { let a = A.Y; slot.Set(a); } void Put(B b) { slot.Set(b); } } void Main() { Pool<K> pool; let a = A.Y; pool.slot.Set(a); pool.Put(A.Y); }", "Cannot store 'a', a value of enum A, in enum B parameter 'b' of 'slot.Set':*Cannot store 'a' in function 'Main', a value of enum A, in enum B parameter 'b' of 'pool.slot.Set':*Cannot store 'A.Y' in function 'Main', a value of enum A, in enum B parameter 'b' of 'pool.Put':*Write B.Y.")]
-    [InlineData("interface IKind { void Set(B b); } class K : IKind { u8 v; void Set(B b) { v = b; } } class J : IKind { u8 v; void Set(B b) { v = b; } } union Slot(K, J) : IKind; class Holder { Slot s; void Go() { let a = A.Y; s.Set(a); } } void Advance(ref IKind value) { let a = A.Y; value.Set(a); } void Main() { K k; Advance(ref k); Holder h; h.Go(); }", "Cannot store 'a' in function 'Go', a value of enum A, in enum B parameter 'b' of 's.Set':*Cannot store 'a' in function 'Advance', a value of enum A, in enum B parameter 'b' of 'value.Set':*")]
-    [InlineData("class Bar { A Get() { return A.X; } } void Main() { Bar bar; B v = bar.Get(); }", "Cannot store 'bar.Get()' in function 'Main', a value of enum A, in enum B 'v':*")]
-    [InlineData("class Bar { A Get() { return A.X; } } class Baz { A Get() { return A.Y; } } void Main() { Bar bar; B v = bar.Get(); }", "Cannot store 'bar.Get()' in function 'Main', a value of enum A, in enum B 'v':*")]
-    [InlineData("class Lamp { u8 v; A Kind() { return A.Y; } void Go() { B b = Kind(); B c = Pick(lamp); } } A Pick(Lamp l) { return A.Y; } void Main() { Lamp l; l.Go(); }", "Cannot store 'Kind()' in function 'Go', a value of enum A, in enum B 'b':*cast it: (B)(Kind()).*Cannot store 'Pick(lamp)' in function 'Go', a value of enum A, in enum B 'c':*")]
+    [InlineData("struct Bar { u8 v; void Set(B b) { v = b; } void Go() { Set(A.Y); } } void Main() { Bar bar; bar.Go(); }", "Cannot store 'A.Y' in function 'Go', a value of enum A, in enum B parameter 'b' of 'Set':*")]
+    [InlineData("interface IKind { void Set(B b); } struct K : IKind { u8 v; void Set(B b) { v = b; } } struct Pool<T> where T : IKind { T slot; void Mark() { let a = A.Y; slot.Set(a); } void Put(B b) { slot.Set(b); } } void Main() { Pool<K> pool; let a = A.Y; pool.slot.Set(a); pool.Put(A.Y); }", "Cannot store 'a', a value of enum A, in enum B parameter 'b' of 'slot.Set':*Cannot store 'a' in function 'Main', a value of enum A, in enum B parameter 'b' of 'pool.slot.Set':*Cannot store 'A.Y' in function 'Main', a value of enum A, in enum B parameter 'b' of 'pool.Put':*Write B.Y.")]
+    [InlineData("interface IKind { void Set(B b); } struct K : IKind { u8 v; void Set(B b) { v = b; } } struct J : IKind { u8 v; void Set(B b) { v = b; } } union Slot(K, J) : IKind; struct Holder { Slot s; void Go() { let a = A.Y; s.Set(a); } } void Advance(ref IKind value) { let a = A.Y; value.Set(a); } void Main() { K k; Advance(ref k); Holder h; h.Go(); }", "Cannot store 'a' in function 'Go', a value of enum A, in enum B parameter 'b' of 's.Set':*Cannot store 'a' in function 'Advance', a value of enum A, in enum B parameter 'b' of 'value.Set':*")]
+    [InlineData("struct Bar { A Get() { return A.X; } } void Main() { Bar bar; B v = bar.Get(); }", "Cannot store 'bar.Get()' in function 'Main', a value of enum A, in enum B 'v':*")]
+    [InlineData("struct Bar { A Get() { return A.X; } } struct Baz { A Get() { return A.Y; } } void Main() { Bar bar; B v = bar.Get(); }", "Cannot store 'bar.Get()' in function 'Main', a value of enum A, in enum B 'v':*")]
+    [InlineData("struct Lamp { u8 v; A Kind() { return A.Y; } void Go() { B b = Kind(); B c = Pick(lamp); } } A Pick(Lamp l) { return A.Y; } void Main() { Lamp l; l.Go(); }", "Cannot store 'Kind()' in function 'Go', a value of enum A, in enum B 'b':*cast it: (B)(Kind()).*Cannot store 'Pick(lamp)' in function 'Go', a value of enum A, in enum B 'c':*")]
     [InlineData("struct W { u8 n; } A Kind(this W w) { return A.X; } void Main() { W w; B v = Kind(w); }", "Cannot store 'Kind(w)' in function 'Main', a value of enum A, in enum B 'v':*")]
     [InlineData("struct Playing { B b; } struct Paused { u8 m; } union State(Playing, Paused); void Set(this Playing p, B b) { p.b = b; } void Main() { State s; switch (s) { case Playing playing { playing.Set(A.Y); } case Paused paused { } } }", "Cannot store 'A.Y' in function 'Main', a value of enum A, in enum B parameter 'b' of 'playing.Set':*", DiagnosticCodes.EnumConversion, "A.Y")]
     [InlineData("struct Playing { B b; } struct Paused { u8 m; } union State(Playing, Paused); void Set(this Playing p, B b) { p.b = b; } void Main() { State s; switch (s) { case Playing playing { Set(playing, A.Y); } case Paused paused { } } }", "Cannot store 'A.Y' in function 'Main', a value of enum A, in enum B parameter 'b' of 'Set':*", DiagnosticCodes.EnumConversion, "A.Y")]
@@ -177,7 +177,7 @@ public sealed class BoolConversionValidatorTests
     [InlineData("W Pick() { return A.Y; } void Main() { W v = Pick(); }", "Cannot store 'A.Y'*in the enum W result of 'Pick'*")]
     [InlineData("void Main() { W w = W.P; B b = w; B c = W.Y; }", "Cannot store 'w' in function 'Main', a value of enum W, in enum B 'b':*Cannot store 'W.Y' in function 'Main', a value of enum W, in enum B 'c':*Write B.Y.", DiagnosticCodes.EnumConversion, "w")]
     [InlineData("struct S { W w; } void Main() { S s; s.w = A.Y; W v = W.P; v = A.Y; bool c = true; let a = c ? W.P : W.Y; B b = a; }", "Cannot store 'A.Y' in function 'Main', a value of enum A, in enum W 's.w':*Cannot store 'A.Y' in function 'Main', a value of enum A, in enum W 'v':*Cannot store 'a' in function 'Main', a value of enum W, in enum B 'b':*")]
-    [InlineData("interface IKind { void Set(W w); } class K : IKind { u16 v; void Set(W w) { v = w; } } class J : IKind { u16 v; void Set(W w) { v = w; } } union Slot(K, J) : IKind; class Holder { Slot s; void Go() { s.Set(A.Y); } } void Advance(ref IKind value) { value.Set(A.Y); } void Main() { K k; Advance(ref k); Holder h; h.Go(); }", "Cannot store 'A.Y' in function 'Go', a value of enum A, in enum W parameter 'w' of 's.Set':*Cannot store 'A.Y' in function 'Advance', a value of enum A, in enum W parameter 'w' of 'value.Set':*")]
+    [InlineData("interface IKind { void Set(W w); } struct K : IKind { u16 v; void Set(W w) { v = w; } } struct J : IKind { u16 v; void Set(W w) { v = w; } } union Slot(K, J) : IKind; struct Holder { Slot s; void Go() { s.Set(A.Y); } } void Advance(ref IKind value) { value.Set(A.Y); } void Main() { K k; Advance(ref k); Holder h; h.Go(); }", "Cannot store 'A.Y' in function 'Go', a value of enum A, in enum W parameter 'w' of 's.Set':*Cannot store 'A.Y' in function 'Advance', a value of enum A, in enum W parameter 'w' of 'value.Set':*")]
     public void Rejects_a_value_of_another_enum_where_a_wide_enum_is_declared(string source, string expected, string? code = null, string? located = null)
     {
         const string enums = "enum A { X, Y } enum B { P, Y } enum W { P = 500, Y = 600 } ";
@@ -213,8 +213,8 @@ public sealed class BoolConversionValidatorTests
             u8 Take(B b) { return b; }
             B Pick(u8 n) { return n; }
             interface IKind { void Set(B b); }
-            class K : IKind { u8 v; void Set(B b) { v = b; } }
-            class Pool<T> where T : IKind { T slot; void Put(B b) { let kept = b; slot.Set(kept); } }
+            struct K : IKind { u8 v; void Set(B b) { v = b; } }
+            struct Pool<T> where T : IKind { T slot; void Put(B b) { let kept = b; slot.Set(kept); } }
 
             void Main()
             {
@@ -281,7 +281,7 @@ public sealed class BoolConversionValidatorTests
     // A declaration's initializer keeps the type its author wrote, so one of another type is no value of the declared one,
     // reported before its fields are judged against the declared type's (#2796).
     [Theory]
-    [InlineData("class C { u8 x; } class D { u8 x; } void Main() { C c = D { x: 1 }; }", "{ x: 1 }",
+    [InlineData("struct C { u8 x; } struct D { u8 x; } void Main() { C c = D { x: 1 }; }", "{ x: 1 }",
         "Cannot store 'D { ... }', a value of type 'D', in C 'c': only a value of type 'C' stores there. Build one, such as C { ... }, instead.")]
     [InlineData("struct P { bool on; } struct Q { u8 on; u8 z; } void Main() { bool x = true; Q q = P { on: x }; }", "{ on: x }",
         "Cannot store 'P { ... }', a value of type 'P', in Q 'q': only a value of type 'Q' stores there. Build one, such as Q { ... }, instead.")]
@@ -310,7 +310,7 @@ public sealed class BoolConversionValidatorTests
     [InlineData("void Main() { A a; a.x = 1; U u = a; S s; s = u; }", "u", "a value of type 'U', in S 's'")]
     public void Rejects_storing_a_value_of_another_type_where_an_aggregate_is_declared(string body, string located, string message)
     {
-        var source = "struct A { u8 x; } struct B { u8 x; } struct S { u8 x; } struct H { B pt; } class C { u8 x; } class D { u8 x; } union U(A, B); " + body;
+        var source = "struct A { u8 x; } struct B { u8 x; } struct S { u8 x; } struct H { B pt; } struct C { u8 x; } struct D { u8 x; } union U(A, B); " + body;
 
         var error = DiagnosticAssert.Throws(() => Prepare(source), DiagnosticCodes.StructCopyMismatch, source, located);
 

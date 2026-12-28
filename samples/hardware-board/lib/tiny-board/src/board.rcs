@@ -31,7 +31,7 @@ extern void Color(u8 entry, u8 color);
 [target("gg")] void Paint() { Color(2, 240); }
 [target("md")] void Paint() { Color(3, 224); }
 
-class Board
+static class Board
 {
     static void Draw()
     {

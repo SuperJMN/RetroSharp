@@ -44,7 +44,7 @@ public sealed class NesSdkPluginIntegrationTests
                     [intrinsic("RetroSharp.Platformer2D.TouchProbe")]
                     extern void platformer2d_touch_probe();
 
-                    class Platformer
+                    static class Platformer
                     {
                         static inline void TouchProbe()
                         {

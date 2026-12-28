@@ -25,7 +25,7 @@ public sealed class NesStackStorageTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            class Unit : IActor
+            struct Unit : IActor
             {
                 i16 x;
                 i16 y;
@@ -348,7 +348,7 @@ public sealed class NesStackStorageTests
     public void Cross_bank_shared_call_veneer_adds_exact_stack_overhead_and_keeps_function_names_in_call_chain()
     {
         const string source = """
-            class Tally { static u16 total; }
+            static class Tally { static u16 total; }
             void Step(u8 value)
             {
                 Tally.total += value;
@@ -424,7 +424,7 @@ public sealed class NesStackStorageTests
     {
         var prefix = inlineHelpers ? "inline " : string.Empty;
         var sb = new StringBuilder();
-        sb.AppendLine("class Acc { static u16 total; static u8 branch; }");
+        sb.AppendLine("static class Acc { static u16 total; static u8 branch; }");
         for (var i = depth - 1; i >= 0; i--)
         {
             sb.AppendLine($"{prefix}void Step{i}()");

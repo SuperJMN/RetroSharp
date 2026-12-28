@@ -138,7 +138,7 @@ public sealed class SetTileTests
 
             SceneAsset Level = Scene.Load("collectibles.tmj");
 
-            class DeepGame : IGame
+            struct DeepGame : IGame
             {
                 u8 frames;
                 u8 coins;
@@ -348,7 +348,7 @@ public sealed class SetTileTests
 
             SceneAsset Level = Scene.Load("settile.tmj");
 
-            class Runner : ICameraTarget
+            struct Runner : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -357,7 +357,7 @@ public sealed class SetTileTests
                 pure i16 Y() => y;
             }
 
-            class ChangeGame : IGame
+            struct ChangeGame : IGame
             {
                 Runner runner;
                 u8 set;
@@ -565,7 +565,7 @@ public sealed class SetTileTests
 
         SceneAsset Level = Scene.Load("settile.tmj");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -574,7 +574,7 @@ public sealed class SetTileTests
             pure i16 Y() => y;
         }
 
-        class FlipGame : IGame
+        struct FlipGame : IGame
         {
             Target target;
             bool stop;
@@ -714,7 +714,7 @@ public sealed class SetTileTests
 
             SceneAsset Level = Scene.Load("settile.tmj");
 
-            class CoverGame : IGame
+            struct CoverGame : IGame
             {
                 u8 phase;
 
@@ -773,7 +773,7 @@ public sealed class SetTileTests
 
             SceneAsset Level = Scene.Load("settile.tmj");
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -782,7 +782,7 @@ public sealed class SetTileTests
                 pure i16 Y() => y;
             }
 
-            class LeadGame : IGame
+            struct LeadGame : IGame
             {
                 Target target;
                 i16 changeX;
@@ -871,7 +871,7 @@ public sealed class SetTileTests
             FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?");
             SceneAsset Level = Scene.Load("settile.tmj");
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -880,7 +880,7 @@ public sealed class SetTileTests
                 pure i16 Y() => y;
             }
 
-            class PrintGame : IGame
+            struct PrintGame : IGame
             {
                 Target target;
 
@@ -982,7 +982,7 @@ public sealed class SetTileTests
             FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?");
             SceneAsset Level = Scene.Load("settile.tmj");
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -991,7 +991,7 @@ public sealed class SetTileTests
                 pure i16 Y() => y;
             }
 
-            class PrintGame : IGame
+            struct PrintGame : IGame
             {
                 Target target;
                 u8 row;
@@ -1255,7 +1255,7 @@ public sealed class SetTileTests
 
             enum TileKind { None, Coin }
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -1263,7 +1263,7 @@ public sealed class SetTileTests
                 pure i16 Y() => y;
             }
 
-            class PaletteGame : IGame
+            struct PaletteGame : IGame
             {
                 Target target;
                 u8 phase;
@@ -1385,7 +1385,7 @@ public sealed class SetTileTests
 
             enum TileKind { None, Coin }
 
-            class PaletteGame : IGame
+            struct PaletteGame : IGame
             {
                 u8 phase;
 
@@ -1497,7 +1497,7 @@ public sealed class SetTileTests
 
             SceneAsset Level = Scene.Load("settile.tmj");
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -1506,7 +1506,7 @@ public sealed class SetTileTests
                 pure i16 Y() => y;
             }
 
-            class PaletteGame : IGame
+            struct PaletteGame : IGame
             {
                 Target target;
                 i16 changeX;
@@ -1638,7 +1638,7 @@ public sealed class SetTileTests
 
             SceneAsset Level = Scene.Load("settile.tmj");
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -1647,7 +1647,7 @@ public sealed class SetTileTests
                 pure i16 Y() => y;
             }
 
-            class PaletteGame : IGame
+            struct PaletteGame : IGame
             {
                 Target target;
                 i16 collectX;

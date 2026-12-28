@@ -426,7 +426,7 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
         {{assets}}
         {{palettes}}
 
-        class EffectGame : IGame
+        struct EffectGame : IGame
         {
             u8 updates;
             u8 phase;

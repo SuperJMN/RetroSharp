@@ -25,7 +25,7 @@ static class Arena
 }
 
 // Paces back and forth, 1 px a step, turning round every 64 steps, and fires a Drop every 90 steps.
-class Sentry : IActor
+struct Sentry : IActor
 {
     PatrolMotion motion;
     // Due after the step that fires; the game then fills a free slot of the Drops pool.
@@ -57,7 +57,7 @@ class Sentry : IActor
 }
 
 // Runs after the scout at 1 px a step. The scout walks at 2, so it passes the Hound and the Hound turns.
-class Hound : IActor
+struct Hound : IActor
 {
     ChaserMotion motion;
     bool live;
@@ -86,7 +86,7 @@ class Hound : IActor
 }
 
 // Falls 2 px a step from the Sentry that fired it. The game retires it past the floor line.
-class Drop : IActor
+struct Drop : IActor
 {
     FlyerMotion motion;
     bool live;
@@ -106,7 +106,7 @@ class Drop : IActor
     void Draw(i16 screenX, i16 screenY) { Sprite.Draw(Marker, screenX, screenY, 0); }
 }
 
-class Scout : ICameraTarget
+struct Scout : ICameraTarget
 {
     i16 x;
     i16 y;
@@ -119,7 +119,7 @@ class Scout : ICameraTarget
     pure i16 Height() => 16;
 }
 
-class BehaviorGame : IGame
+struct BehaviorGame : IGame
 {
     Scout scout;
     ActorSlots<Sentry, 2> sentries;

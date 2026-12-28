@@ -216,7 +216,7 @@ interface IVerticalPosition
 
 interface IPosition : IHorizontalPosition, IVerticalPosition { }
 
-class HeroState : IPosition, ICameraTarget
+struct HeroState : IPosition, ICameraTarget
 {
     DiscreteMotion motion;
     u8 support;
@@ -355,7 +355,7 @@ class HeroState : IPosition, ICameraTarget
         HeroAnimation.FiringFrameTicks * HeroAnimation.FiringFrameStep;
 }
 
-class EnemyState : IPosition, IActor
+struct EnemyState : IPosition, IActor
 {
     Pixel x;
     Pixel y;
@@ -666,7 +666,7 @@ class EnemyState : IPosition, IActor
     }
 }
 
-class ScratchState
+struct ScratchState
 {
     Pixel x;
     Pixel y;
@@ -674,7 +674,7 @@ class ScratchState
 
 // A shot's flight is SubpixelShot8's, with its fields kept here: an element of the shots'
 // ActorSlots array cannot hold a nested aggregate yet.
-class ProjectileState : IPosition, IActor
+struct ProjectileState : IPosition, IActor
 {
     Pixel x;
     Pixel y;
@@ -762,7 +762,7 @@ inline pure bool IsRestingSnowball(this EnemyState enemy) =>
     enemy.layers == Snow.FullLayers &&
     enemy.velocityX == 0;
 
-class RoundState
+struct RoundState
 {
     u8 lives;
     u8 invulnerability;

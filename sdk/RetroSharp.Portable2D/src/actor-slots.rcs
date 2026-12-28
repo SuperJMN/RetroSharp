@@ -22,7 +22,7 @@ interface IActor
 // directly, and a draw in them keeps one band of sprites per pass. The game steps its actors
 // itself: for (u8 i in 0..countof(pool.slots)) { if (pool.slots[i].IsActive()) { ... } }.
 // pool.Retire(slot) frees a slot to T's zero value, which must not be active.
-class ActorSlots<T, const N> where T : IActor
+struct ActorSlots<T, const N> where T : IActor
 {
     // The game's actors, one per slot; the game reads, fills and steps them directly.
     T slots[N];
@@ -112,7 +112,7 @@ interface IHitBox
 // its loops, their order and early exits, and a slot named by a constant costs a constant address.
 // Two boxes touch when they overlap by at least one pixel on both axes; boxes that only meet at an
 // edge do not. Positions are signed, so a box may start left of or above the scene's origin.
-class Contact
+static class Contact
 {
     // Whether the box at left, top of width by height overlaps the one at otherLeft, otherTop of
     // otherWidth by otherHeight.

@@ -56,7 +56,7 @@ public sealed class RecoveryTests
     [Fact]
     public void A_class_with_an_unreadable_field_keeps_its_other_fields()
     {
-        var (_, recovered) = Recover("class C { u8 a ); u8 b; u8 c ]; u8 d; }");
+        var (_, recovered) = Recover("struct C { u8 a ); u8 b; u8 c ]; u8 d; }");
 
         recovered.Program.Classes.Single().Fields.Select(field => field.Name).Should().Equal("b", "d");
         recovered.Program.Skipped.Should().HaveCount(2);
@@ -65,7 +65,7 @@ public sealed class RecoveryTests
     [Fact]
     public void An_unreadable_class_member_keeps_the_other_members()
     {
-        var (_, recovered) = Recover("class C { u8 a; u8 = ; u8 b; }");
+        var (_, recovered) = Recover("struct C { u8 a; u8 = ; u8 b; }");
 
         var type = Assert.Single(recovered.Program.Classes);
         type.Fields.Select(field => field.Name).Should().Equal("a", "b");
@@ -340,7 +340,7 @@ public sealed class RecoveryTests
     [Fact]
     public void The_members_of_a_class_cut_short_keep_their_nodes()
     {
-        var (_, recovered) = Recover("class C { u8 a[1 + ]; u8 F() => x.; u8 b; }");
+        var (_, recovered) = Recover("struct C { u8 a[1 + ]; u8 F() => x.; u8 b; }");
 
         var type = recovered.Program.Classes.Single();
         type.Fields.Select(field => field.Name).Should().Equal("a", "b");
@@ -456,7 +456,7 @@ public sealed class RecoveryTests
     [Fact]
     public void A_declaration_cut_short_above_a_class_leaves_the_class_whole()
     {
-        var (_, recovered) = Recover("interface I {\nclass C { u8 a; static u8 s; }");
+        var (_, recovered) = Recover("interface I {\nstruct C { u8 a; static u8 s; }");
 
         recovered.Program.Interfaces.Single().Name.Should().Be("I");
         recovered.Program.Classes.Single().Name.Should().Be("C");
@@ -506,7 +506,7 @@ public sealed class RecoveryTests
                             enum E { A, B = 2 }
                             struct S { u8 x; u8 y; }
                             interface I { u8 M(u8 v); }
-                            class C { u8 a; u8 b[K + 1]; static u8 s; u8 Get(u8 v) { return v; } }
+                            struct C { u8 a; u8 b[K + 1]; static u8 s; u8 Get(u8 v) { return v; } }
                             extern void ext(u8 v);
                             u8 g;
                             void Main()
@@ -533,8 +533,8 @@ public sealed class RecoveryTests
     [Theory]
     [InlineData("interface IValue { } struct Plain where T : IValue { u8 value; }")]
     [InlineData("static class Bag { u8 count; }")]
-    [InlineData("class Box { const u8 count = 1; static u8 count; }")]
-    [InlineData("class Box<T> { static u8 count; }")]
+    [InlineData("struct Box { const u8 count = 1; static u8 count; }")]
+    [InlineData("struct Box<T> { static u8 count; }")]
     [InlineData("void Main() { u8 a; ref u8 b = a; }")]
     [InlineData("void Main() { ref u8 b = ref f(); }")]
     [InlineData("u8 F(u8 a) => a switch { 1 => 2, _ => 3, _ => 4 };")]

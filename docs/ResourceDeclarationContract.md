@@ -167,7 +167,7 @@ unchanged.
 The frozen platformers declare shared sprite assets at top level. For
 example, `benchmarks/frost-arena` shares five sprites across the game loop,
 and `benchmarks/runner` uses `PilotPlayer` and `CrawlerSprite` in helper
-functions, other modules and the `Crawler` class.
+functions, other modules and the `Crawler` struct.
 
 In static setup planning and target materialization:
 - `plan.TypedResources` preserves original binder order. Because top-level

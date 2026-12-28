@@ -16,8 +16,8 @@ public sealed class StorageZeroLowererTests
         """
         enum Facing { Left, Right }
         struct Point { i16 X; bool On; }
-        class Piece { i16 x; Facing facing; Point point; }
-        class Hud { u8 marks[3]; Piece piece; u8 count; }
+        struct Piece { i16 x; Facing facing; Point point; }
+        struct Hud { u8 marks[3]; Piece piece; u8 count; }
         """;
 
     [Fact]
@@ -60,10 +60,10 @@ public sealed class StorageZeroLowererTests
     {
         var cleared = Prepare(
             """
-            class Walker { i16 x; bool on; }
-            class Bat { u8 wing; }
+            struct Walker { i16 x; bool on; }
+            struct Bat { u8 wing; }
             union Flyer(Walker, Bat);
-            class Rider { bool on; Flyer mount; u8 hp; }
+            struct Rider { bool on; Flyer mount; u8 hp; }
             void Main()
             {
                 Rider riders[2];
@@ -86,11 +86,11 @@ public sealed class StorageZeroLowererTests
     {
         var cleared = Prepare(
             """
-            class Motion { i16 x; bool left; }
-            class Walker { Motion motion; bool on; }
-            class Bat { u8 wing; }
+            struct Motion { i16 x; bool left; }
+            struct Walker { Motion motion; bool on; }
+            struct Bat { u8 wing; }
             union Flyer(Walker, Bat);
-            class Rider { Flyer mount; }
+            struct Rider { Flyer mount; }
             void Main()
             {
                 Rider riders[2];
@@ -147,7 +147,7 @@ public sealed class StorageZeroLowererTests
             const u8 Count = Base + 1;
             enum Kind { Zero, Four = 4 }
             struct Pair { u8 a; u8 b; }
-            class Limits { const u8 Two = 2; }
+            static class Limits { const u8 Two = 2; }
             const u8 Lengths[] = [9, 4];
 
             """;

@@ -26,7 +26,7 @@ public sealed class MasterSystemSharedBodyTests
     public void Sharing_a_hot_body_must_save_a_cartridge_size(bool gameGear, bool flat)
     {
         var source = $$"""
-            class Tally { static u8 total; }
+            static class Tally { static u8 total; }
             void Add() { {{string.Concat(Enumerable.Repeat("Tally.total += 1;", 8))}} }
             void Main()
             {
@@ -228,7 +228,7 @@ public sealed class MasterSystemSharedBodyTests
     public void A_shared_body_with_an_sdk_operation_builds_and_runs()
     {
         const string source = """
-            class Tally { static u8 frames; }
+            static class Tally { static u8 frames; }
             void Step(u8 by)
             {
                 Video.WaitVBlank();
@@ -262,7 +262,7 @@ public sealed class MasterSystemSharedBodyTests
         var world = string.Concat(Enumerable.Range(0, 6).Select(column =>
             $"    Scene.Column({column}, 1, 2, 3, 4);\n    Scene.Flags({column}, 0, 0, 0, {(column == 5 ? 1 : 0)});\n"));
         var source = $$"""
-            class Tally { static u8 hits; static u8 probes; }
+            static class Tally { static u8 hits; static u8 probes; }
             void Probe(i16 x)
             {
                 if (Scene.AabbTiles(x, 24, 8, 8, 1) != 0) { Tally.hits++; }
@@ -324,7 +324,7 @@ public sealed class MasterSystemSharedBodyTests
     public void A_call_of_a_shared_body_is_priced_as_one_through_the_bank_helper(bool gameGear)
     {
         var compiled = Compile(
-            "class Tally { static u16 words; }\nvoid Add(u8 near) { Tally.words += near; }\nvoid Main() { while (true) { Add(1); Add(2); } }", gameGear);
+            "static class Tally { static u16 words; }\nvoid Add(u8 near) { Tally.words += near; }\nvoid Main() { while (true) { Add(1); Add(2); } }", gameGear);
 
         Assert.Equal(2 * (50 + 4), Assert.Single(compiled.SharedBodies).CyclesAFrame);
     }

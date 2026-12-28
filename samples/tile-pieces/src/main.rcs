@@ -33,7 +33,7 @@ static class Tuning
     const u8 Hearts = 3;
 }
 
-class PiecesGame : IGame
+struct PiecesGame : IGame
 {
     KinematicBody player;
     KinematicRules rules;

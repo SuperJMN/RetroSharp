@@ -87,7 +87,7 @@ public abstract class WordScratchArithmeticTests
         var answers = pairs.Select(pair =>
             relations.Select((relation, bit) => relation.Holds(pair.Left.CompareTo(pair.Right)) ? 1 << bit : 0).Sum());
         return $$"""
-            class Cell
+            struct Cell
             {
                 u8 tag;
                 {{type}} left;

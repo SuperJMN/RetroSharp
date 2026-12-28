@@ -64,7 +64,7 @@ public sealed class TestSdkPluginEntryPoint : ISdkPluginEntryPoint
                     [intrinsic("RetroSharp.TestPlugin.Ping")]
                     extern void test_plugin_ping();
 
-                    class TestPlugin
+                    static class TestPlugin
                     {
                         static inline void Ping()
                         {

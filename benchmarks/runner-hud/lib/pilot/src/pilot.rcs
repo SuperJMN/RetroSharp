@@ -19,7 +19,7 @@ static class PilotBody
 // Pilot as runner and runner-lift play him: position, vertical and horizontal motion, facing, run clock,
 // jump and run input, and the return to spawn after a fall. The game owns the rules, the spawn, the sprite,
 // the sounds, the display frame it picks and everything Pilot carries or touches.
-class Pilot : ICameraTarget, IClimbBody, IHitBox
+struct Pilot : ICameraTarget, IClimbBody, IHitBox
 {
     // World X of his left edge.
     i16 x;

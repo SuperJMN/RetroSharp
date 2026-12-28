@@ -127,7 +127,7 @@ public sealed class ExpressionTypeRuleTests
         { Shapes, "", "sizeof(Holder) * 100", "u16" },
         { Shapes, "", "offsetof(Holder, z) * 100", "u16" },
         { Shapes, "", "sizeof(Pool) * 20", "u16" },
-        { "class C { u8 a; u8 b; u8 c; } ", "", "sizeof(C) * 100", "u16" },
+        { "struct C { u8 a; u8 b; u8 c; } ", "", "sizeof(C) * 100", "u16" },
         { "struct Bag { u8 items[3]; } ", "Bag bag; ", "countof(bag.items) * 100", "u16" },
         { "", "", "true ? 1 : 300", "u8" },
         { "enum E { A, B = 3 } ", "", "E.B * 100", "u8" },

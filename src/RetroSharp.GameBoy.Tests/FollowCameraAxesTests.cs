@@ -44,7 +44,7 @@ public sealed class FollowCameraAxesTests
             FontAsset Ui = Font.Asset("font.png", "0");
             SceneAsset Level = Scene.Load("level.tmj");
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -52,7 +52,7 @@ public sealed class FollowCameraAxesTests
                 pure i16 Y() => y;
             }
 
-            class FollowGame : IGame
+            struct FollowGame : IGame
             {
                 Target target;
 

@@ -47,7 +47,7 @@ internal static class WorldRedrawConformanceCases
 
         SceneAsset Level = Scene.Load("{{CollectiblePrograms.MapFileName}}");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -56,7 +56,7 @@ internal static class WorldRedrawConformanceCases
             pure i16 Y() => y;
         }
 
-        class CollectGame : IGame
+        struct CollectGame : IGame
         {
             Target target;
             u8 coins;
@@ -89,8 +89,8 @@ internal static class WorldRedrawConformanceCases
     private static string FollowGame(string update) => $$"""
         enum TileKind { None, Coin }
         SceneAsset Level = Scene.Load("{{CollectiblePrograms.MapFileName}}");
-        class Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
-        class TallGame : IGame
+        struct Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
+        struct TallGame : IGame
         {
             Spot spot;
             u8 coins;

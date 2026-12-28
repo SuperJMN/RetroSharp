@@ -169,7 +169,7 @@ enum: cast it to show its number). A hole that calls a function is evaluated
 once, before the text is written; the compiler holds its value in a local the
 build report lists (`compilerStorage`).
 
-## Enums, structs, classes, and arrays
+## Enums, structs, static classes, and arrays
 
 Enums provide named compile-time values:
 
@@ -186,7 +186,7 @@ enum Facing
 An enum is stored in a byte when its values fit 0..255, otherwise in `u16` or,
 with a negative value, in `i16`.
 
-Structs and restricted classes are fixed-layout values. A struct can declare
+Structs are fixed-layout values. A struct can declare
 methods alongside its fields, including methods that satisfy an interface.
 A method can read and write fields by name. Calls use the same fixed storage
 as a receiver helper.
@@ -212,10 +212,10 @@ declares the union in it. A declaration may name the type too,
 union, one of its cases. The form is not an expression: it cannot be an
 argument, a returned value or the right side of `+=`.
 
-Classes may group mutable fields and statically resolved instance methods:
+Structs may group mutable fields and statically resolved instance methods:
 
 ```csharp
-class PlayerState
+struct PlayerState
 {
     i16 x;
     i16 y;
@@ -231,7 +231,7 @@ class PlayerState
 Use `static class` for constants and helpers that need no instance storage.
 A `static` field is one variable for the whole program, at a fixed address the
 compiler reserves; it starts at zero or at a constant, and code outside the
-class names it through the class:
+type names it through the type:
 
 ```csharp
 static class Stats
@@ -256,7 +256,7 @@ for (u8 i = 0; i < countof(scores); i++)
 ```
 
 A `const` array is a read-only table in ROM, declared at the top level, in a
-block or in a class, with `u8`, `i8`, `bool` elements or those of an enum stored
+block, struct or static class, with `u8`, `i8`, `bool` elements or those of an enum stored
 in a byte, 1 to 256 of them.
 A constant index folds to the element, also in another constant's value; a
 runtime index is one load from the table, unchecked as for any array. Writing an
@@ -401,7 +401,7 @@ pure function is treated as one wherever the compiler asks, whether or not it
 says so. `pure` is optional: it is a promise the compiler checks, reporting the
 first write a caller could see (RS1122). Write it where there is no body to
 read, on an interface member or an `extern`, or where you want the guarantee. A
-class meets an interface's `pure` member when its method writes nothing,
+struct meets an interface's `pure` member when its method writes nothing,
 without writing `pure` itself.
 
 An argument with effects, such as `Scene.SetTile(...)` or `counter.Next()`, is
@@ -453,7 +453,7 @@ receiver call that writes its receiver, `n.Grow()`) never changes
 the caller's variable, because the argument, a constant or an expression
 included, and an omitted default, is held in one fixed local per call; a helper
 that does not write its parameter pays nothing. To give a new value back, a
-scalar, a struct or a class, the helper returns it: `Box made = Boxes.Make(13, 20);`
+scalar or a struct, the helper returns it: `Box made = Boxes.Make(13, 20);`
 builds the box the helper returns from a local of its body right in `made`.
 `ref` changes the caller's storage for aggregates.
 Where the call
@@ -494,7 +494,7 @@ requirement may return `ref T`, so its member bodies reach each type's state
 through one accessor:
 
 ```csharp
-class Pool
+struct Pool
 {
     Bolt bolts[3];
     ref Bolt At(u8 slot) => ref bolts[slot];
@@ -573,7 +573,7 @@ The syntax is C#-like; the machine has no heap, so what needs one is missing.
 
 | In C# | In RetroSharp |
 | --- | --- |
-| `new Player()`, a reference to an object | Declare it: `Player p;` for a class, `Point o = { x: 8, y: 16 };` for a struct. Storage is fixed and has no identity. To copy a struct, declare it with an initializer and assign it afterwards. |
+| `new Player()`, a reference to an object | Declare a struct value with `Player p;` or `Point o = { x: 8, y: 16 };`. Storage is fixed and has no identity. To copy a struct, declare it with an initializer and assign it afterwards. |
 | `string`, `char` | No run-time text. A `string` is compile-time only: it selects code or names a resource (see [Strings](#strings)); show digits as tiles (see [text and numbers on screen](Portable2DSdk.md#text-and-numbers-on-screen)). |
 | `$"..."` | Passed to a call that takes text, it writes its parts in order with no string built (see [Interpolated text](#interpolated-text)); it cannot be stored. |
 | `int`, `long`, `uint`, `float`, `double` | `u8`, `i8`, `u16`, `i16`, `bool`. Wider or fractional values are not supported on the 8-bit targets. |
@@ -583,12 +583,12 @@ The syntax is C#-like; the machine has no heap, so what needs one is missing.
 | `foreach` | `for (u8 i in 0..4)` or a C-style `for`. |
 | `try`/`catch`/`throw` | No exceptions. Return a value or test a condition. |
 | Lambdas, `delegate`, events, `async` | None. Call a named helper directly. |
-| `virtual`, `abstract`, `override`, inheritance | A class cannot inherit a concrete class. It may list static interfaces, which are resolved at compile time. |
+| `virtual`, `abstract`, `override`, inheritance | A struct cannot inherit another struct. It may list static interfaces, which are resolved at compile time. |
 | `interface` as a value, `is`, `as`, `typeof` | An interface is only a conformance contract for generics. No type tests. |
 | Constructors, properties, `readonly`, `public`/`private`, `operator` | Initialize fields with `{ x: 1 }` or in `Start`; use plain fields and `inline` methods; no access modifiers or operator overloads. |
 | A static field initialized from a computed value | A static field starts at zero or at a constant; assign a computed value in a function. |
 | Recursion | Rejected: locals live in fixed storage. Write a loop. A default value runs where a call leaves its argument out, so a call it makes counts as that caller's, and a default that needs itself is rejected too. |
-| `ref`/`out` on any variable | `ref` only on aggregates (structs, classes). Return a scalar instead of `out`. |
+| `ref`/`out` on any variable | `ref` only on aggregates (structs). Return a scalar instead of `out`. |
 | `x++` inside an expression | `++` and `--` are statements. |
 | `(a, b)` tuples, the `default` literal and `default(T)`, `goto`, `params` | None. Use a struct. |
 | `namespace Name { }` blocks | The project manifest's `namespaceMode: "physical"` makes folders the namespaces. `using` opens them. |

@@ -212,7 +212,7 @@ public sealed class MasterSystemRomCompilerTests
                               SceneAsset Stage2 = Scene.Load("../shared/world-activation/stage2.tmj");
                               SpriteAsset Hero = Sprite.Asset("../shared/platformer-assets/sprites/crawler.png", 16, 16);
 
-                              class Runner : ICameraTarget
+                              struct Runner : ICameraTarget
                               {
                                   i16 x;
                                   i16 y;
@@ -220,7 +220,7 @@ public sealed class MasterSystemRomCompilerTests
                                   pure i16 Y() => y;
                               }
 
-                              class TitleGame : IGame
+                              struct TitleGame : IGame
                               {
                                   Runner runner;
                                   u16 ticks;

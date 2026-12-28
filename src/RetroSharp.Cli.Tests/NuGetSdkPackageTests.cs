@@ -208,7 +208,7 @@ public sealed class NuGetSdkPackageTests
         File.WriteAllText(Path.Combine(fixture.Root, "main.rcs"),
             "import Acme.Probe; import Acme.Other; void Main() { Probe.Ping(); Extra.Tick(); }");
         File.WriteAllText(Path.Combine(fixture.Root, "extra.rcs"),
-            "class Extra { static inline void Tick() { OtherProbe.Pong(); } }");
+            "static class Extra { static inline void Tick() { OtherProbe.Pong(); } }");
         File.WriteAllText(fixture.Project, """
             { "targets": ["gb", "nes"], "sources": ["main.rcs", "extra.rcs"],
               "outputs": { "gb": "game.gb", "nes": "game.nes" },
@@ -318,7 +318,7 @@ public sealed class NuGetSdkPackageTests
         var local = Path.Combine(fixture.Root, "local-library");
         Directory.CreateDirectory(local);
         File.WriteAllText(Path.Combine(local, "retrosharp-library.json"), "{ \"import\": \"Acme.Probe\", \"sources\": [\"api.rcs\"] }");
-        File.WriteAllText(Path.Combine(local, "api.rcs"), "class Probe { static inline void Ping() { } }");
+        File.WriteAllText(Path.Combine(local, "api.rcs"), "static class Probe { static inline void Ping() { } }");
         File.WriteAllText(Path.Combine(fixture.Root, "game.gb"), "old-gb");
 
         var result = fixture.Run("--no-default-libraries", "--lib-path", local);
@@ -375,7 +375,7 @@ public sealed class NuGetSdkPackageTests
         Directory.CreateDirectory(Path.GetDirectoryName(localLibrary)!);
         File.WriteAllText(Path.Combine(localRoot, "retrosharp-package.json"), "{ \"packageId\": \"Acme.Probe\", \"version\": \"1.0.0\" }");
         File.WriteAllText(localLibrary, "{ \"import\": \"Acme.Probe\", \"sources\": [\"api.rcs\"] }");
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(localLibrary)!, "api.rcs"), "class Probe { static inline void Ping() { } }");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(localLibrary)!, "api.rcs"), "static class Probe { static inline void Ping() { } }");
         var restoredManifest = Path.Combine(fixture.Root, ".retrosharp", "packages", "acme.probe", "1.0.0", "retrosharp-package.json");
 
         var result = fixture.Run("--no-default-libraries", "--lib-path", localLibrary,
@@ -535,7 +535,7 @@ public sealed class NuGetSdkPackageTests
             {
                 import = sourceImport, sources = new[] { "src/api.rcs" }, targets = new[] { "gb", "nes" },
             }));
-            Write(archive, "retrosharp/src/api.rcs", $"class {facade} {{ static inline void {operation}() {{ {intrinsicName}(); }} }}");
+            Write(archive, "retrosharp/src/api.rcs", $"static class {facade} {{ static inline void {operation}() {{ {intrinsicName}(); }} }}");
             archive.CreateEntryFromFile(dll, "plugin/net10.0/" + assemblyName + ".dll");
             if (privateHelper)
                 archive.CreateEntryFromFile(Path.Combine(author, "bin", "Release", "net10.0", "Acme.PrivateHelper.dll"),
@@ -576,7 +576,7 @@ public sealed class NuGetSdkPackageTests
                 libraryManifest = "retrosharp/retrosharp-library.json",
             }));
             Write(archive, "retrosharp/retrosharp-library.json", JsonSerializer.Serialize(new { import = id, sources = new[] { "src/api.rcs" } }));
-            Write(archive, "retrosharp/src/api.rcs", "class Parent { }");
+            Write(archive, "retrosharp/src/api.rcs", "struct Parent { }");
         }
 
         internal void RestrictSdkToGb(string id)

@@ -100,7 +100,7 @@ Language work belongs here:
 - Namespaces or modules if needed to separate SDK and intrinsics.
 - Zero-cost high-level ergonomics such as SDK namespaced dot calls, type-aware
   receiver methods, immutable `let` locals, switch expressions, purity/inline
-  contracts, restricted class syntax, static interfaces,
+  contracts, structs with methods, static interfaces,
   closed generics, and nominal fixed-layout unions.
   `GenericSpecializationLowerer` closes canonical aggregate/helper/union type
   vectors; `StaticInterfaceCatalog` validates concrete capabilities;
@@ -176,7 +176,7 @@ A source library can use them without importing Portable2D.
   over these operations (`save.rcs`).
   - `battery_ram_out<T>(u16 at, T storage)`: the bytes a storage holds, written
     from the place `at` on. A storage is a variable, a field or an element at
-    a constant index, of a struct, class or union type; its bytes go in the
+    a constant index, of a struct or union type; its bytes go in the
     order its type declares them, wherever the compiler placed them. `at` is a
     constant, and bytes that would pass the RAM's end are an error at the
     storage (RS3302).
@@ -429,8 +429,8 @@ that were previously live inside Parser. It must never introduce a second comple
 `TargetFrontendPreparation.Prepare`, in Portable2D's compile-time assembly `RetroSharp.Sdk.Portable2D`, is the single cross-layer orchestration
 owner. It reads the author's text once and reports its syntax errors, then
 orders source merge and parsing (the merge reads each file once, resolves its imports and parses
-the files into one program, keeping the author's tree) → class lowering (`LanguageFrontend.LowerClasses`: the
-parser returns classes and qualified calls as written; this step turns them into structs,
+the files into one program, keeping the author's tree) → aggregate lowering (`LanguageFrontend.LowerClasses`: the
+parser returns aggregates and qualified calls as written; this step turns them into structs,
 `Class::Method` functions and `Class::field` storage, after binding every name; `LanguageFrontend.Bind`
 runs that same bind alone, for a client such as the language server, and gives each name's symbol with
 the declarations, name spans and documents that introduce it, the symbol of each name of a type as the

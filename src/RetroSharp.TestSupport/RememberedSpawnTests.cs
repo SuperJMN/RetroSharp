@@ -27,7 +27,7 @@ public abstract class RememberedSpawnTests
 
         struct Progress { u8 stored; }
 
-        class Walker : IActor
+        struct Walker : IActor
         {
             i16 x;
             i16 y;
@@ -39,7 +39,7 @@ public abstract class RememberedSpawnTests
             void Spawn(i16 spawnX, i16 spawnY) { x = spawnX; y = spawnY; live = true; }
         }
 
-        class Bat : IActor
+        struct Bat : IActor
         {
             i16 x;
             i16 y;
@@ -51,7 +51,7 @@ public abstract class RememberedSpawnTests
             void Spawn(i16 spawnX, i16 spawnY) { x = spawnX; y = spawnY; live = true; }
         }
 
-        class KeepGame : IGame, ISceneLoaded
+        struct KeepGame : IGame, ISceneLoaded
         {
             ActorSlots<Walker, 4> enemies;
             ActorSlots<Bat, 1> bats;

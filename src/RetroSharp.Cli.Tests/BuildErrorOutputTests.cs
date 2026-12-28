@@ -86,7 +86,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     {
         var source = Write(
             "bad.rcs",
-            "void Main() { Colors.Apply(); }\nclass Colors\n{\n    static [target(\"gb\")] void Apply() { }\n    static [target(\"gb\")] void Apply() { }\n}\n");
+            "void Main() { Colors.Apply(); }\nstatic class Colors\n{\n    static [target(\"gb\")] void Apply() { }\n    static [target(\"gb\")] void Apply() { }\n}\n");
 
         var (exitCode, _, stderr) = Run("--target", "gb", source);
 
@@ -140,8 +140,8 @@ public sealed class BuildErrorOutputTests : IDisposable
     // target and what to write, and is placed at the call though the declaration comes first.
     [Theory]
     [InlineData("inline [target(\"nes\")] void ApplyColors() { }\nvoid Main()\n{\n    ApplyColors();\n}\n", "ApplyColors", 4, 5)]
-    [InlineData("class TargetColors\n{\n    static [target(\"nes\")] void Apply() { }\n}\nvoid Main()\n{\n    TargetColors.Apply();\n}\n", "TargetColors.Apply", 7, 5)]
-    [InlineData("class TargetColors\n{\n    static [target(\"nes\")] u8 Get() { return 1; }\n}\nvoid Main()\n{\n    u8 x = TargetColors.Get();\n}\n", "TargetColors.Get", 7, 12)]
+    [InlineData("static class TargetColors\n{\n    static [target(\"nes\")] void Apply() { }\n}\nvoid Main()\n{\n    TargetColors.Apply();\n}\n", "TargetColors.Apply", 7, 5)]
+    [InlineData("static class TargetColors\n{\n    static [target(\"nes\")] u8 Get() { return 1; }\n}\nvoid Main()\n{\n    u8 x = TargetColors.Get();\n}\n", "TargetColors.Get", 7, 12)]
     public void A_call_of_a_function_without_a_variant_for_the_target_is_placed_at_the_call(string text, string name, int line, int column)
     {
         var source = Write("bad.rcs", text);
@@ -246,11 +246,11 @@ public sealed class BuildErrorOutputTests : IDisposable
         ("void Main()\n{\n    Missing();\n}\n", "3:5: error: Function 'Missing' called in function 'Main' is not declared; declare it, or call a function the program declares."),
         ("void Main()\n{\n    u8 x = Missing();\n}\n", "3:12: error: Function 'Missing' called in function 'Main' is not declared; declare it, or call a function the program declares."),
         ("void Mising() { }\nvoid Main()\n{\n    Missng();\n}\n", "4:5: error: Function 'Missng' called in function 'Main' is not declared; call 'Mising', or declare 'Missng'."),
-        ("class G { static u8 Axis(u8 a) { return a; } }\nvoid Main()\n{\n    u8 x = Axis(1);\n}\n", "4:12: error: Function 'Axis' called in function 'Main' is not declared; call 'G.Axis', or declare 'Axis'."),
-        ("class Hero\n{\n    u8 x;\n    void Bump() { x += 1; }\n    void Step() { Bump(); Bmp(); }\n}\nvoid Main() { }\n", "5:27: error: Function 'Bmp' called in function 'Hero.Step' is not declared; call 'Bump', or declare 'Bmp'."),
-        ("class Hero\n{\n    u8 x;\n    void Bump() { x += 1; }\n}\nvoid Nudge(this Hero h)\n{\n    Bump();\n}\nvoid Main()\n{\n    Hero h;\n    h.Nudge();\n}\n", "8:5: error: Function 'Bump' called in function 'Nudge' is not declared; call 'h.Bump', or declare 'Bump'."),
-        ("class Enemy\n{\n    u8 hp;\n    void Hurt() { hp -= 1; }\n}\nclass Hero\n{\n    u8 x;\n    void Step() { Hurt(); }\n}\nvoid Main() { }\n", "9:19: error: Function 'Hurt' called in function 'Hero.Step' is a method of 'Enemy'; call it on a receiver of type 'Enemy', or declare 'Hurt'."),
-        ("class G { static u8 v = Missing(); }\nvoid Main() { }\n", "1:25: error: Function 'Missing' is not declared; declare it, or call a function the program declares."),
+        ("static class G { static u8 Axis(u8 a) { return a; } }\nvoid Main()\n{\n    u8 x = Axis(1);\n}\n", "4:12: error: Function 'Axis' called in function 'Main' is not declared; call 'G.Axis', or declare 'Axis'."),
+        ("struct Hero\n{\n    u8 x;\n    void Bump() { x += 1; }\n    void Step() { Bump(); Bmp(); }\n}\nvoid Main() { }\n", "5:27: error: Function 'Bmp' called in function 'Hero.Step' is not declared; call 'Bump', or declare 'Bmp'."),
+        ("struct Hero\n{\n    u8 x;\n    void Bump() { x += 1; }\n}\nvoid Nudge(this Hero h)\n{\n    Bump();\n}\nvoid Main()\n{\n    Hero h;\n    h.Nudge();\n}\n", "8:5: error: Function 'Bump' called in function 'Nudge' is not declared; call 'h.Bump', or declare 'Bump'."),
+        ("struct Enemy\n{\n    u8 hp;\n    void Hurt() { hp -= 1; }\n}\nstruct Hero\n{\n    u8 x;\n    void Step() { Hurt(); }\n}\nvoid Main() { }\n", "9:19: error: Function 'Hurt' called in function 'Hero.Step' is a method of 'Enemy'; call it on a receiver of type 'Enemy', or declare 'Hurt'."),
+        ("struct G { static u8 v = Missing(); }\nvoid Main() { }\n", "1:26: error: Function 'Missing' is not declared; declare it, or call a function the program declares."),
         ("void Main() { }\nvoid Dead()\n{\n    Missing();\n}\n", "4:5: error: Function 'Missing' called in function 'Dead' is not declared; declare it, or call a function the program declares."),
         ("const u8 Debug = 0;\nvoid Main()\n{\n    if (Debug == 1)\n    {\n        Missing();\n    }\n}\n", "6:9: error: Function 'Missing' called in function 'Main' is not declared; declare it, or call a function the program declares."),
     ];
@@ -292,17 +292,17 @@ public sealed class BuildErrorOutputTests : IDisposable
         ("void Main() { Foo f; while (true) { } }\n", $"1:15: {UndeclaredType}"),
         ("void Unused() { Foo f; } void Main() { while (true) { } }\n", $"1:17: {UndeclaredType}"),
         ("void Main() { if (false) { Foo f; } while (true) { } }\n", $"1:28: {UndeclaredType}"),
-        ("class A { static Foo f; } void Main() { while (true) { } }\n", $"1:18: {UndeclaredType}"),
+        ("struct A { static Foo f; } void Main() { while (true) { } }\n", $"1:19: {UndeclaredType}"),
         ("void Take(Foo value) { u8 scratch = 1; scratch += 2; }\nvoid Main() { Take(1); Take(2); while (true) { } }\n", $"1:11: {UndeclaredType}"),
         ("struct S { Foo f; }\nvoid Main() { while (true) { } }\n", $"1:12: {UndeclaredType}"),
         ("const Foo Limit = 3;\nvoid Main() { while (true) { } }\n", $"1:7: {UndeclaredType}"),
         ("type Slot = Foo;\nvoid Main() { while (true) { } }\n", $"1:13: {UndeclaredType}"),
-        ("class A { }\nvoid Main() { A.Foo f; while (true) { } }\n", "2:15: error: Type 'A.Foo' is not declared: no type of that name is in scope here. Declare it as a struct, class, union or enum, import the namespace that declares it, or write a built-in type such as u8."),
+        ("struct A { }\nvoid Main() { A.Foo f; while (true) { } }\n", "2:15: error: Type 'A.Foo' is not declared: no type of that name is in scope here. Declare it as a struct, class, union or enum, import the namespace that declares it, or write a built-in type such as u8."),
         ("void Main() { Bar.Foo f; while (true) { } }\n", "1:15: error: Type 'Bar.Foo' is not declared: no type of that name is in scope here. Declare it as a struct, class, union or enum, import the namespace that declares it, or write a built-in type such as u8."),
         ("void Main() { Foo f[3]; while (true) { } }\n", $"1:15: {UndeclaredType}"),
         ("enum Mode { Slow, Fast }\nvoid Main() { Mode.Fast x; while (true) { } }\n", "2:15: error: 'Mode.Fast' names an enum member, not a type; write a type the program declares or a built-in type such as u8."),
-        ("class A { static u8 f; }\nvoid Main() { A.f x; while (true) { } }\n", "2:15: error: 'A.f' names a static field, not a type; write a type the program declares or a built-in type such as u8."),
-        ("class A { const u8 K = 2; }\nvoid Main() { A.K x; while (true) { } }\n", "2:15: error: 'A.K' names a constant, not a type; write a type the program declares or a built-in type such as u8."),
+        ("struct A { static u8 f; }\nvoid Main() { A.f x; while (true) { } }\n", "2:15: error: 'A.f' names a static field, not a type; write a type the program declares or a built-in type such as u8."),
+        ("struct A { const u8 K = 2; }\nvoid Main() { A.K x; while (true) { } }\n", "2:15: error: 'A.K' names a constant, not a type; write a type the program declares or a built-in type such as u8."),
         ("struct Box<T> { T v; }\nvoid Main() { Box<Foo> b; while (true) { } }\n", "2:19: error: Type argument 'Foo' names no type or constant in scope here; declare it, or import the namespace that declares it."),
         ("void Main() { u8 n = sizeof(Foo); while (true) { } }\n", $"1:29: {UndeclaredType}"),
     ];
@@ -341,7 +341,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     {
         Directory.CreateDirectory(Path.Combine(workspace.FullName, "lib", "mover", "src"));
         Write(Path.Combine("lib", "mover", "retrosharp-library.json"), """{ "import": "Acme.Mover", "sources": ["src/mover.rcs"] }""");
-        var library = Write(Path.Combine("lib", "mover", "src", "mover.rcs"), "class Mover\n{\n    static i16 at;\n    static inline void Place(i16 x) { at = x; }\n    static inline void Step(i16 x) { Place(x); }\n}\n");
+        var library = Write(Path.Combine("lib", "mover", "src", "mover.rcs"), "static class Mover\n{\n    static i16 at;\n    static inline void Place(i16 x) { at = x; }\n    static inline void Step(i16 x) { Place(x); }\n}\n");
         Write("main.rcs", "void Main() { Mover.Step(3); }\n");
         var project = Write("game.retrosharp.json", """{ "targets": ["gb", "nes", "sms"], "sources": ["main.rcs"], "libraryPaths": ["lib"], "libraries": ["Acme.Mover"] }""");
 
@@ -358,7 +358,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     [InlineData("inline [target(\"nes\")] void NesOnly() { }\nvoid Draw() { NesOnly(); }\n", "2:15: error: 'NesOnly' has no variant for target 'gb', called in function 'Draw'. Add a [target(\"gb\")] variant of it or remove 'gb' from the project's targets.")]
     [InlineData("void Draw() { }\nvoid Bar() { }\nvoid Bar() { }\n", "3:1: error: Function 'Bar' is declared more than once; callable helpers do not support runtime overload resolution. Rename one, or give each a different [target(\"...\")] so that one remains for each target.")]
     [InlineData("struct Foo { u8 a; }\nvoid Draw() { }\nvoid Bump(this Foo f) { }\nvoid Bump(this Foo f) { }\n", "4:1: error: Receiver method 'Foo.Bump' is declared more than once; callable helpers do not support runtime overload resolution. Rename one, or give each a different [target(\"...\")] so that one remains for each target.")]
-    [InlineData("void Draw() { }\nclass C\n{\n    static void Bar() { }\n    static void Bar() { }\n}\n", "5:5: error: Class 'C' already declares 'Bar'; give the static method another name.")]
+    [InlineData("void Draw() { }\nstatic class C\n{\n    static void Bar() { }\n    static void Bar() { }\n}\n", "5:5: error: Class 'C' already declares 'Bar'; give the static method another name.")]
     [InlineData("void Draw() { }\nstruct Foo { u8 a; u8 a; }\n", "2:20: error: Struct 'Foo' already declares 'a'; give the field another name.")]
     public void In_a_project_of_physical_namespaces_the_error_spells_functions_as_the_author_wrote_them(string draw, string error)
     {
@@ -400,7 +400,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     public void In_a_project_of_physical_namespaces_a_field_error_spells_the_type_as_the_author_wrote_it(string body, string error)
     {
         Directory.CreateDirectory(Path.Combine(workspace.FullName, "src", "shop"));
-        Write(Path.Combine("src", "shop", "store.rcs"), "struct Item { u8 x; }\nclass Box<T> { T v; }\nclass Store { const u8 K = 3; u8 x; }\n");
+        Write(Path.Combine("src", "shop", "store.rcs"), "struct Item { u8 x; }\nstruct Box<T> { T v; }\nstruct Store { const u8 K = 3; u8 x; }\n");
         Write(Path.Combine("src", "main.rcs"), $"import RetroSharp.Portable2D;\nusing Game.Shop;\nvoid Main() {{ {body} }}\n");
         var project = Write("game.retrosharp.json", """{ "targets": ["gb"], "rootNamespace": "Game", "sourceRoot": "src", "namespaceMode": "physical", "sources": ["src/shop/store.rcs", "src/main.rcs"] }""");
 
@@ -433,9 +433,9 @@ public sealed class BuildErrorOutputTests : IDisposable
     // Whatever declaration encloses the call places it in the namespace of its file: a method of a class, a static
     // method and a generic class's method alike suggest the equally near name of their own namespace.
     [Theory]
-    [InlineData("class Hero { u8 x; void Step() { Pant(); } }")]
-    [InlineData("class G { static void Step() { Pant(); } }")]
-    [InlineData("class Box<T> { T v; void Step() { Pant(); } }")]
+    [InlineData("struct Hero { u8 x; void Step() { Pant(); } }")]
+    [InlineData("static class G { static void Step() { Pant(); } }")]
+    [InlineData("struct Box<T> { T v; void Step() { Pant(); } }")]
     [InlineData("struct Hero { u8 x; } void Step(this Hero h) { Pant(); }")]
     public void In_a_project_of_physical_namespaces_a_call_from_any_declaration_is_placed_in_its_namespace(string declaration)
     {
@@ -496,7 +496,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     public void In_a_project_of_physical_namespaces_a_local_named_like_a_library_class_names_its_own_field()
     {
         Directory.CreateDirectory(Path.Combine(workspace.FullName, "src"));
-        Write(Path.Combine("src", "main.rcs"), "class Box { u8 n; u8 Top; }\nvoid Main() { Box TileSides; TileSides.Top = 3; }\n");
+        Write(Path.Combine("src", "main.rcs"), "struct Box { u8 n; u8 Top; }\nvoid Main() { Box TileSides; TileSides.Top = 3; }\n");
         var project = Write("game.retrosharp.json", $$"""{ "targets": ["gb"], "libraries": ["RetroSharp.Portable2D", "RetroSharp.Kinematics"], "libraryPaths": ["{{TestRepository.Directory("sdk/RetroSharp.Kinematics")}}"], "rootNamespace": "Game", "sourceRoot": "src", "namespaceMode": "physical", "sources": ["src/main.rcs"] }""");
 
         var (exitCode, _, stderr) = Run("check", project);
@@ -620,7 +620,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     public void A_program_without_an_entry_to_start_at_is_an_error_that_asks_for_Main(string target)
     {
         var parameters = Write("parameters.rcs", "import RetroSharp.Portable2D;\nvoid Main(u8 unused) { Video.Init(); while (true) { Video.WaitVBlank(); } }\n");
-        var fields = Write("fields.rcs", "class A { static u8 n; }\nvoid Run() { A.n = 1; }\n");
+        var fields = Write("fields.rcs", "struct A { static u8 n; }\nvoid Run() { A.n = 1; }\n");
         var none = Write("none.rcs", "void Run() { }\n");
 
         var errors = new[] { parameters, fields, none }.Select(source => Run("--target", target, source)).Select(run => (run.ExitCode, run.Stderr));
@@ -728,7 +728,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     [Theory]
     [InlineData("struct P { u8 x; }\nstruct Q { u8 x; }\nvoid Main()\n{\n    P p;\n    p = Q { x: 1 };\n}\n", 6, 11, "Cannot store 'Q { ... }', a value of type 'Q', in P 'p'")]
     [InlineData("struct I { u8 a; }\nstruct P { I inner; u8 x; }\nvoid Main()\n{\n    P p;\n    p = P { inner: p.inner };\n}\n", 6, 20, "The initializer in 'p = P { ... }' in function 'Main' gives the aggregate field 'inner'")]
-    [InlineData("class A { u8 v; }\nclass B { u8 w; }\nunion U(A, B);\nvoid Main()\n{\n    U u;\n    u = A { z: 1 };\n}\n", 7, 16, "The initializer in 'u = A { ... }' in function 'Main' has no field named 'z'")]
+    [InlineData("struct A { u8 v; }\nstruct B { u8 w; }\nunion U(A, B);\nvoid Main()\n{\n    U u;\n    u = A { z: 1 };\n}\n", 7, 16, "The initializer in 'u = A { ... }' in function 'Main' has no field named 'z'")]
     public void An_initializer_error_is_placed_at_the_field_value_or_the_statement(string text, int line, int column, string message)
     {
         var source = Write("main.rcs", text);
@@ -855,7 +855,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     private const string LargeCopy =
         "struct Big { u16 a; u16 b; u16 c; u16 d; u16 e; u16 f; u16 g; u16 h; }\n" +
         "struct Pair { u8 a; u8 b; }\n" +
-        "class Holder\n{\n    Big items[2];\n    Big cur;\n    void Store(u8 i) { items[i] = cur; }\n}\n\n" +
+        "struct Holder\n{\n    Big items[2];\n    Big cur;\n    void Store(u8 i) { items[i] = cur; }\n}\n\n" +
         "void Other()\n{\n    Pair p;\n    Pair q;\n    q = p;\n}\n\n" +
         "void Main()\n{\n    Big p;\n    Big q;\n    Holder holder;\n    Other();\n    q = p;\n    holder.Store(1);\n    while (true) { }\n}\n";
 
@@ -907,7 +907,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     // once, placed at its construct, beside the target's capacity error.
     private static readonly string LargeCopyOverflowingRam =
         "struct Big { u16 a; u16 b; u16 c; u16 d; u16 e; u16 f; u16 g; u16 h; }\n" +
-        "class Holder\n{\n    Big items[2];\n    Big cur;\n    void Store(u8 i) { items[i] = cur; }\n}\n\n" +
+        "struct Holder\n{\n    Big items[2];\n    Big cur;\n    void Store(u8 i) { items[i] = cur; }\n}\n\n" +
         "void Main()\n{\n    Big p;\n    Big q;\n    Holder holder;\n" +
         string.Concat(Enumerable.Range(0, 18).Select(index => $"    u16 fill{index}[250];\n")) +
         "    q = p;\n    holder.Store(0);\n    holder.Store(1);\n    while (true) { }\n}\n";
@@ -1080,7 +1080,7 @@ public sealed class BuildErrorOutputTests : IDisposable
             + "\"layers\":[{\"type\":\"tilelayer\",\"name\":\"scene\",\"width\":40,\"height\":1,\"data\":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40]}]}");
         var source = Write(
             "main.rcs",
-            "import RetroSharp.Portable2D;\n\nclass Tool { u8 v; void Main() { v = 1; } }\n\nvoid Main()\n{\n    Video.Init();\n    Scene.Load(\"map.tmj\");\n    while (true) { Video.WaitVBlank(); }\n}\n");
+            "import RetroSharp.Portable2D;\n\nstruct Tool { u8 v; void Main() { v = 1; } }\n\nvoid Main()\n{\n    Video.Init();\n    Scene.Load(\"map.tmj\");\n    while (true) { Video.WaitVBlank(); }\n}\n");
 
         var (exitCode, _, stderr) = Run("--target", "sms", source);
 
@@ -1116,7 +1116,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     {
         var source = Write(
             "main.rcs",
-            "import RetroSharp.Portable2D;\n\nclass G : IGame\n{\n    u8 t;\n\n    void Start()\n    {\n        t = 5;\n        u8 a = t;\n        Tilemap.Set((i16)a, (i16)a, 1);\n        Tilemap.Fill(0, 0, 20, 18, 2);\n    }\n\n    void Update() { }\n\n    void Draw() { }\n}\n\nvoid Main() { G g; Game.Run(ref g); }\n");
+            "import RetroSharp.Portable2D;\n\nstruct G : IGame\n{\n    u8 t;\n\n    void Start()\n    {\n        t = 5;\n        u8 a = t;\n        Tilemap.Set((i16)a, (i16)a, 1);\n        Tilemap.Fill(0, 0, 20, 18, 2);\n    }\n\n    void Update() { }\n\n    void Draw() { }\n}\n\nvoid Main() { G g; Game.Run(ref g); }\n");
 
         var (exitCode, _, stderr) = Run("--target", "gb", source);
 
@@ -1147,7 +1147,7 @@ public sealed class BuildErrorOutputTests : IDisposable
         var file = Write(Path.Combine("src", "main.rcs"),
             "import RetroSharp.Portable2D;\n" +
             "interface IGame { void Start(); void Update(); void Draw(); }\n" +
-            "class MyGame : IGame { void Start() { } void Update() { } void Draw() { } }\n" +
+            "struct MyGame : IGame { void Start() { } void Update() { } void Draw() { } }\n" +
             "void Main() { MyGame game; Game.Run(ref game); }\n");
         var project = Write("game.retrosharp.json", """{ "targets": ["gb"], "rootNamespace": "Probe", "sourceRoot": "src", "namespaceMode": "physical", "sources": ["src/main.rcs"] }""");
 
@@ -1173,7 +1173,7 @@ public sealed class BuildErrorOutputTests : IDisposable
             "import RetroSharp.Portable2D;\n" +
             "enum Effect { Blink, None }\n" +
             "SpriteAsset Hero = Sprite.Asset(\"hero.png\", 16, 16);\n" +
-            "class MyGame : IGame {\n" +
+            "struct MyGame : IGame {\n" +
             "    Effect mine;\n" +
             "    void Start() { mine = Effect.Blink; }\n" +
             "    void Update() { }\n" +

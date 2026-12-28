@@ -579,7 +579,7 @@ internal static class RuntimeTilemapSetCases
 
         FontAsset Ui = Font.Asset("font.png", "0123456789ABCDEF-LV ");
 
-        [text_sink] class Tagged
+        [text_sink] struct Tagged
         {
             TextLine line;
 
@@ -1018,7 +1018,7 @@ internal static class RuntimeTilemapSetCases
     private const string RuntimeCellInGameProgram = """
         import RetroSharp.Portable2D;
 
-        class G : IGame
+        struct G : IGame
         {
             u8 t;
             u8 frames;
@@ -1092,7 +1092,7 @@ internal static class RuntimeTilemapSetCases
     private const string FillAfterRuntimeWriteProgram = """
         import RetroSharp.Portable2D;
 
-        class G : IGame
+        struct G : IGame
         {
             u8 t;
             u8 done;
@@ -1127,7 +1127,7 @@ internal static class RuntimeTilemapSetCases
     private const string CellAfterRuntimeWriteProgram = """
         import RetroSharp.Portable2D;
 
-        class G : IGame
+        struct G : IGame
         {
             u8 t;
             u8 frames;
@@ -2730,7 +2730,7 @@ internal static class RuntimeTilemapSetCases
         SceneAsset One = Scene.Load("one.tmj");
         FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?");
 
-        class CoverDemo : IGame
+        struct CoverDemo : IGame
         {
             u8 ticks;
 

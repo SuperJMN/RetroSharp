@@ -986,7 +986,7 @@ public abstract class SaveTests
                 u16 last;
             }
 
-            class Game
+            static class Game
             {
                 static Journal journal;
             }

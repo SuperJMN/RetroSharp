@@ -10,8 +10,8 @@ namespace RetroSharp.Language.Frontend.Tests;
 public sealed class RefReturnLoweringTests
 {
     private const string Declarations = """
-        class Bolt { u8 x; u8 items[3]; }
-        class Pool
+        struct Bolt { u8 x; u8 items[3]; }
+        struct Pool
         {
             Bolt bolts[3];
             u8 counts[3];
@@ -26,11 +26,11 @@ public sealed class RefReturnLoweringTests
 
     [Theory]
     // 'return ref' only in a method declared 'ref T', and a ref method's body is its storage alone.
-    [InlineData("class Box { u8 x; u8 Get() => ref x; }", DiagnosticCodes.RefReturnTarget, "x")]
-    [InlineData("class Box { u8 x; ref u8 Get() => x; }", DiagnosticCodes.RefReturnTarget, "ref u8 Get() => x;")]
+    [InlineData("struct Box { u8 x; u8 Get() => ref x; }", DiagnosticCodes.RefReturnTarget, "x")]
+    [InlineData("struct Box { u8 x; ref u8 Get() => x; }", DiagnosticCodes.RefReturnTarget, "ref u8 Get() => x;")]
     // The storage is writable and of exactly the method's type: not a parameter taken by value, nor a field of another type.
     [InlineData("ref u8 Pick(Bolt bolt) => ref bolt.x;", DiagnosticCodes.RefReturnTarget, "bolt.x")]
-    [InlineData("class Box { u16 w; ref u8 W() => ref w; }", DiagnosticCodes.RefReturnTarget, "w")]
+    [InlineData("struct Box { u16 w; ref u8 W() => ref w; }", DiagnosticCodes.RefReturnTarget, "w")]
     // A method whose storage is its own.
     [InlineData("ref u8 A(ref Bolt bolt) => ref B(ref bolt);\nref u8 B(ref Bolt bolt) => ref A(ref bolt);", DiagnosticCodes.RefReturnTarget, "ref u8 A(ref Bolt bolt) => ref B(ref bolt);")]
     // A value is no storage: it cannot be written, passed by ref or aliased.
@@ -55,10 +55,10 @@ public sealed class RefReturnLoweringTests
     public void A_union_does_not_return_a_ref_requirement_its_cases_answer_with_storage_of_their_own()
     {
         const string source = """
-            class Body { u8 x; }
+            struct Body { u8 x; }
             interface IHas { ref Body Get(); }
-            class A : IHas { Body body; ref Body Get() => ref body; }
-            class B : IHas { u8 pad; Body body; ref Body Get() => ref body; }
+            struct A : IHas { Body body; ref Body Get() => ref body; }
+            struct B : IHas { u8 pad; Body body; ref Body Get() => ref body; }
             union Either(A, B) : IHas;
             void Main() { A a; Either either = a; either.Get().x = 1; }
             """;
@@ -72,9 +72,9 @@ public sealed class RefReturnLoweringTests
     public void A_type_answers_a_ref_requirement_only_with_a_ref_method()
     {
         const string source = """
-            class Body { u8 x; }
+            struct Body { u8 x; }
             interface IHas { ref Body Get(); }
-            class A : IHas { Body body; Body Get() => body; }
+            struct A : IHas { Body body; Body Get() => body; }
             void Main() { A a; }
             """;
 
@@ -96,10 +96,10 @@ public sealed class RefReturnLoweringTests
     public void Interfaces_composed_into_one_member_agree_on_its_ref()
     {
         const string source = """
-            class Body { u8 x; }
+            struct Body { u8 x; }
             interface IA { Body Get(); }
             interface IB : IA { ref Body Get(); }
-            class A : IB { Body body; ref Body Get() => ref body; }
+            struct A : IB { Body body; ref Body Get() => ref body; }
             void Main() { A a; }
             """;
 

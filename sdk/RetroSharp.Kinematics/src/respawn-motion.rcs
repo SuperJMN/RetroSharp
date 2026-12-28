@@ -2,7 +2,7 @@
 // is active the caller pauses ordinary physics and calls AdvanceReturn each frame, which moves the actor with
 // Approach, calls Advance and lands it grounded when the phase clears (Approach and Advance stay available to
 // callers that move differently); the caller then resets its presentation. It does not move the camera.
-class RespawnMotion
+struct RespawnMotion
 {
     // Recovery phase: 0 when inactive, 1 while approaching the spawn, counting up while resting there.
     u8 phase;

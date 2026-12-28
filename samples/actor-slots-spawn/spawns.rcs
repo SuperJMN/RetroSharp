@@ -29,7 +29,7 @@ interface IEnemy : IActor, IHitBox
 }
 
 // Paces 16 px either side of where Tiled placed it, at the speed its 'speed' property sets.
-class Walker : IEnemy
+struct Walker : IEnemy
 {
     i16 x;
     i16 y;
@@ -70,7 +70,7 @@ class Walker : IEnemy
 }
 
 // Bobs up and down by its 'swing' property, 4 px when Tiled leaves it out.
-class Bat : IEnemy
+struct Bat : IEnemy
 {
     i16 x;
     i16 y;
@@ -118,7 +118,7 @@ class Bat : IEnemy
 
 union Enemy(Walker, Bat) : IEnemy;
 
-class Scout : ICameraTarget
+struct Scout : ICameraTarget
 {
     i16 x;
     i16 y;
@@ -131,7 +131,7 @@ class Scout : ICameraTarget
     pure i16 Height() => 16;
 }
 
-class SpawnGame : IGame
+struct SpawnGame : IGame
 {
     Scout scout;
     ActorSlots<Enemy, 4> enemies;

@@ -29,7 +29,7 @@ public sealed class GameBoySpriteEffectTests : SpriteEffectTests
         using var fixture = new CameraFollowFixture();
         TestPng.Write(Path.Combine(fixture.DirectoryPath, "dot.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
         var source = CameraFollowFixture.ManagedFollowRegression("", "")
-            .Replace("class Target", """SpriteAsset Dot = Sprite.Asset("dot.png", 8, 8); class Target""", StringComparison.Ordinal)
+            .Replace("struct Target", """SpriteAsset Dot = Sprite.Asset("dot.png", 8, 8); struct Target""", StringComparison.Ordinal)
             .Replace("void Draw() { }", "void Draw() { Sprite.Draw(Dot, 24, 24, 0, effect: Effect.Blink); }", StringComparison.Ordinal);
         var build = Target.Build(source, fixture.DirectoryPath);
         var clock = Assert.Single(SymbolFileProjection.ParseSymbols(build.Symbols), symbol => symbol.Key.EndsWith("__rs_clock::ticks", StringComparison.Ordinal)).Value.Address;
@@ -262,7 +262,7 @@ public sealed class GameBoySpriteEffectTests : SpriteEffectTests
 
         struct Enemy { i16 x; i16 y; Effect fx; }
 
-        class EffectGame : IGame
+        struct EffectGame : IGame
         {
             u8 updates;
             u8 phase;

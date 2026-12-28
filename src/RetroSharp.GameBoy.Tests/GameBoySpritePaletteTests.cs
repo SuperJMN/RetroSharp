@@ -73,7 +73,7 @@ public sealed class GameBoySpritePaletteTests
             SpriteAsset Hero = Sprite.Asset("assets/hero.png", {{asset}});
             {{declarations}}
 
-            class HeroGame : IGame
+            struct HeroGame : IGame
             {
                 void Start() { }
 

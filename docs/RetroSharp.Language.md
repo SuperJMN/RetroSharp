@@ -12,7 +12,7 @@ Status: preview. Top-level import declarations for built-in compile-time
 libraries, type aliases, top-level and block-local numeric constants with
 optional type annotations, `const` arrays of byte-sized elements placed in ROM,
 `sizeof(type)`, `offsetof(type, field)`, `countof(array)`, top-level enums,
-restricted `static class` declarations with `const` members and `static` methods
+`static class` declarations with `const` members and `static` methods
 for zero-cost constant groups, plain local structs with named, shorthand, and
 optional type-named initializer lists, `.` member access, fixed-size local
 arrays of scalar values or mixed-width structs, initializer lists for scalar
@@ -36,7 +36,7 @@ addressability policy.
 Zero-cost static interfaces, closed generics, and nominal
 fixed-layout unions are also implemented for every cartridge target. Interfaces
 and generics are compile-time capability contracts specialized to concrete
-classes, structs, or conforming nominal unions. Unions lower to a byte tag plus
+structs, or conforming nominal unions. Unions lower to a byte tag plus
 overlapping fixed payload storage. All three surfaces are completely erased
 before SDK or target lowering and introduce no managed runtime values.
 
@@ -56,7 +56,7 @@ before SDK or target lowering and introduce no managed runtime values.
   the build.
 
 Non-goals:
-- Managed object features (heap-backed class instances, RTTI, implicit object identity) or dynamic features (LINQ/dynamic/reflection).
+- Managed object features (heap-backed objects, RTTI, implicit object identity) or dynamic features (LINQ/dynamic/reflection).
 
 ---
 
@@ -79,9 +79,9 @@ Rationale:
 - `sizeof(type)` is compile-time only. It currently returns 1 for `i8`, `u8`,
   `bool`, and enums whose values fit 0..255; 2 for `i16`, `u16`, other enums,
   and reserved internal `ptr<T>` types; and the sum of field sizes for plain
-  struct and class types (a class's instance fields: its constants, static
+  struct types (a struct's instance fields: its constants, static
   fields and methods take none), a value every check reads.
-- `offsetof(type, field)` is compile-time only. It returns the byte offset of a direct field in a plain struct or class using the same layout as `sizeof`; nested field paths remain planned.
+- `offsetof(type, field)` is compile-time only. It returns the byte offset of a direct field in a plain struct using the same layout as `sizeof`; nested field paths remain planned.
   Both stand wherever a constant may, the length of a struct's array field included
   (`struct R { u8 more[sizeof(u16)]; }`).
 - `countof(array)` is compile-time only. It returns the declared element count
@@ -284,7 +284,7 @@ Literals:
   `__rs_` (a function, type, field, member, constant, parameter or local) is an
   error (RS1014) at its name, which says to rename it, so a name the compiler
   makes never meets one of the author's.
-- The members of a class or struct share one name space, as in C#: a field,
+- The members of a struct share one name space, as in C#: a field,
   constant, const array, static field, method or static method named like a
   member written before it in the same type is an error (RS1011) at the later
   one, which says to rename it. Two instance methods, or two static methods, of
@@ -305,21 +305,21 @@ Literals:
   as `{ x: x, y: seed + 1 }`. The optional type-named spelling
   `Vec2 position = Vec2 { y: seed + 1, x: 2 };` is a parser alias for the same
   initializer, not a constructor or allocation form.
-- Assigning a whole struct or class value, such as `q = p;`, `holder.pt = p;`,
+- Assigning a whole struct value, such as `q = p;`, `holder.pt = p;`,
   `points[i] = p;` or `holder.points[i] = holder.points[j];`, copies it field by
   field in declaration order, a union field as its tag and payload bytes. The
   frontend expands the assignment into the field stores a developer would write
   by hand
-  (`holder.points[i].x = p.x; holder.points[i].y = p.y;`), also inside a class
+  (`holder.points[i].x = p.x; holder.points[i].y = p.y;`), also inside a struct
   method that names the array as an implicit field, so it costs exactly what
   they cost. A copy of 16 bytes or more (4 to 6 bytes of code per byte copied
   on the 8-bit targets) triggers a cost warning at the assignment, quoted as the
-  author wrote it (inside a class method, without the implicit receiver) and
+  author wrote it (inside a struct method, without the implicit receiver) and
   with the function that holds it, such as
   `'q = p' in function 'Main' copies 16 bytes of 'Big', one load and store per byte; assign only the fields that change.`
-  A method is named as its author writes it: `B.Sync` for a method two classes
+  A method is named as its author writes it: `B.Sync` for a method two structs
   declare, `Geometry.Move` for a static method. The source is a local,
-  parameter, field or array element of the same struct or class type; a value of another
+  parameter, field or array element of the same struct type; a value of another
   type is reported at the value (RS1104), as any store is. An index stays where
   it is when no store of the copy can change it: constants, variables,
   arithmetic over them, and fields or elements outside the value being written. Any other index, such as a call
@@ -333,14 +333,14 @@ Literals:
   declared type of a field or element the index reads, or otherwise the type
   `let` gives the index; an index `let` cannot type, such as arithmetic over an
   element of an array field (`h.points[h.points[3].x + 1]`), is reported at the
-  index: store it in a local first or cast it. A struct or class with a nested
+  index: store it in a local first or cast it. A struct with a nested
   struct or array field cannot be copied whole yet and is reported at the assignment; copy
   its fields one by one. A declaration initialized from another struct
   (`Point q = p;`) is not copied this way.
 - Assigning a struct initializer, `target = T { ... };`, builds the value in the
   target: the target is a variable, a field, or an element at a constant or
-  runtime index (also a `ref` parameter or an implicit field in a class method),
-  `T` is the target's struct or class, and the frontend expands it into the
+  runtime index (also a `ref` parameter or an implicit field in a struct method),
+  `T` is the target's struct, and the frontend expands it into the
   stores a developer would write by hand, one per field in declaration order.
   This is not a partial update: a field the initializer omits is set to zero (a
   scalar to 0 or `false`, a nested aggregate or array field cleared), as in a
@@ -365,7 +365,7 @@ Literals:
   or static field, while the target is reached through a parameter, since that
   parameter may name the same storage (`Swap(ref g, ref g)`, or `Set(ref g)`
   whose value reads `g.y`). A read of another field of the same variable, such
-  as a sibling field of a class method's receiver, or of a local of the helper
+  as a sibling field of a struct method's receiver, or of a local of the helper
   itself, costs no storage. For a fixed union, `phase = PlayingPhase {};` or
   `phase = Walking { x: 3 };` assigns that case: its fields, the payload bytes
   no field covers cleared, and the tag last. A struct with a union field takes
@@ -387,8 +387,8 @@ Literals:
   mixed-width scalar fields, for example
   `struct Actor { u16 worldX; u8 y; } Actor actors[8];`, and so do array fields
   of an aggregate, such as `T slots[N]` in `ActorSlots<T, N>`. An element may
-  hold another struct or class as a field, as
-  `class Shot { SubpixelShot8 flight; u8 age; }` does: its fields are laid out
+  hold another struct as a field, as
+  `struct Shot { SubpixelShot8 flight; u8 age; }` does: its fields are laid out
   in the element in declaration order, where the nested aggregate's own fields
   take its place, so the element has the bytes, stride and cost of one with
   those fields written into it by hand, and `shots[i].flight.x` is a field like
@@ -538,12 +538,12 @@ Literals:
   `const` members fold into literal expressions exactly like top-level constants
   and `enum` members, so they are zero-cost. As for any name, the innermost
   declaration wins: inside the scope of a parameter or local named like the
-  class, `Level.Width`, `Level.Clamp(x)` and `Level.count` are that variable's
-  member, never the class's. Reserve `enum` for genuine enumerations of named
+  struct, `Level.Width`, `Level.Clamp(x)` and `Level.count` are that variable's
+  member, never the type's. Reserve `enum` for genuine enumerations of named
   alternatives of one logical type (`Tile.Brick`, `CollisionFlag.Solid`); do not
   use an `enum` as a grab-bag namespace for unrelated magnitudes.
-- A class, `static` or not, may declare static fields, as in
-  `class Score { static u8 points = 5; static u16 total; static u8 history[4]; }`.
+- A struct or a static class may declare static fields, as in
+  `static class Score { static u8 points = 5; static u16 total; static u8 history[4]; }`.
   Each is one variable for the whole program, at a fixed address the compiler
   reserves and shares between every function, as a C# static field is; no
   object, heap or hidden identity holds it. It starts, before `Main`'s first
@@ -559,16 +559,16 @@ Literals:
   byte (#2878). Its declaration is checked all the same (an initializer that
   fits the field's type, a struct array short enough); a type the program does
   not declare is reported only for a field the compiled code names, until #2882.
-  Code outside the class names it `Score.points`, the class's own static and
+  Code outside the type names it `Score.points`, the type's own static and
   instance methods `points`, and a path goes on through it to
   members, elements, counts and methods as through a local, as in
   `Pools.shots.slots[i].Fire()` or `countof(Score.history)`. A parameter or
-  local named like the class hides it, as in C#: `Score.points` then names a
+  local named like the type hides it, as in C#: `Score.points` then names a
   member of that local. So does the designation of a type pattern, as `Score` in
   `case Board Score { ... }`, within its case or arm. A static field may have
-  any type a local may (a scalar, `bool`, an enum, a struct or class, a fixed
+  any type a local may (a scalar, `bool`, an enum, a struct, a fixed
   union, or a fixed array of them), but not an interface, which has no storage:
-  declare a named closed union whose cases implement it. A generic class cannot
+  declare a named closed union whose cases implement it. A generic struct cannot
   declare one, since its closed types would share one variable. The build report
   lists each one it keeps in `compilerStorage` with its name and size (one of an
   empty struct, or an array of them, takes no byte and is not listed),
@@ -579,11 +579,11 @@ Literals:
   (top-level and `static class` constants, const arrays and enum members may
   name one another in any order, as in `const i16 Lead = Follow.Lead * 2;`,
   `const Named = Level.Low;` or `enum Level { Low = Base }`, and those that
-  name one another in a cycle are an error; inside a class, in the initializers of
+  name one another in a cycle are an error; inside a struct, in the initializers of
   its constants and const arrays, in the default values and in the bodies of its
-  methods, a constant or const array of the class is named without the class, as
+  methods, a constant or const array of the type is named without the type, as
   in C#: a parameter or local of the same name wins over the member, a parameter
-  or local named like the class, `static` or not, hides the class's constants
+  or local named like the enclosing type hides the type's constants
   and const arrays where it is seen, as it hides its static fields, so
   `Level.Width` then names a member of that local, and the member wins over a
   top-level constant of the same name), `sizeof(type)`, `offsetof(type, field)`,
@@ -600,7 +600,7 @@ Literals:
 - A `const` array, such as `const u8 Steps[] = [1, 2, 4, 8];` or
   `const i8 Damped[9] = [-3, -2, -1, 0, 0, 0, 1, 2, 3];`, is a read-only table
   the compiler places in ROM (#1367). It is declared at the top level, in a
-  block, or as a member of a class, as in
+  block, or as a member of a type, as in
   `static class Pieces { const u8 Shapes[] = [4, 5, 6, 7]; }` read as
   `Pieces.Shapes[i]`. Its elements are `u8`, `i8`, `bool` or values of an enum
   stored in a byte, from 1 to 256 of them, each a constant expression as for a
@@ -619,7 +619,7 @@ Literals:
   unchecked: an index past the end reads the bytes after the table. An `i8`
   element keeps its sign in comparisons and when it is widened to 16 bits.
   Writing an element (`=`, a compound assignment, `++` or `--`; writing a scalar
-  `const`, a class constant included, is an error too), using the array whole,
+  `const`, a type constant included, is an error too), using the array whole,
   and a constant index outside it are compile errors that say what to write
   instead. A runtime index that reads the same array, as in `Steps[Steps[j]]`,
   is a compile error for now (#1917): read the inner element into a local first,
@@ -917,16 +917,16 @@ Rationale:
 - The program starts at its entry, `void Main()`, which takes no parameters,
   since nothing passes it arguments; a `Main` the build's target keeps that
   takes some is an error (RS1016) at its declaration, which says to declare
-  `void Main()`. A receiver function or class method named `Main` is not the
+  `void Main()`. A receiver function or struct method named `Main` is not the
   entry. A program a target builds, or one that declares static fields, which
   live among the entry's variables, needs an entry: one without it is an error
   (RS1010) about the whole program, which says to declare `void Main()`.
 - Names bind lexically, as in C# (#2705): a function, `Main` and a library's
   included, sees its parameters, its type parameters, its locals from their
-  declaration to the end of their block, the members of its class (through the
+  declaration to the end of their block, the members of its declaring type (through the
   receiver in an instance method) and the program's top-level names. That
   receiver is no name the author writes, as C#'s `this` is none, so it hides
-  none of theirs: in `class C { u8 c; u8 Get() => c; }`, `c` is the field
+  none of theirs: in `struct C { u8 c; u8 Get() => c; }`, `c` is the field
   (#3137). A local,
   of a function's body or of a nested block, may hide a local of an enclosing
   block, a parameter or a top-level name of its own name, and what declares
@@ -953,9 +953,9 @@ Rationale:
   alias, a type argument, `sizeof`), also in a function nothing calls and in a
   branch a constant removes, the same on every target (#2882). A member
   written after a value is a field of the value's type: `p.zz` where `p`'s
-  struct or class (generic or not) declares no `zz`, or any member of a scalar
+  struct (generic or not) declares no `zz`, or any member of a scalar
   or an enum, is RS3106 at `p.zz`,
-  and a class's constant or static field written through a value, `a.K`, says to
+  and a struct's constant or static field written through a value, `a.K`, says to
   write `A.K`, unless the value is named like its own type, as in C#:
   `void Pick(Mode Mode) { let m = Mode.Fast; }` and
   `Store Store; u8 k = Store.K;` read the type's member. The member of a value
@@ -963,9 +963,9 @@ Rationale:
   `slots[0].zz` in a method of `Pool<T, const N>`), is a field of the type
   argument: each instantiation judges the generic's body, and reports RS3106 at
   the member access, naming the argument (`'t' is a 'Crawler', which declares no
-  field 'zz'.`). A closed generic class instantiates each instance method without
+  field 'zz'.`). A closed generic struct instantiates each instance method without
   type parameters of its own, called or not, as the bind judges a method of a
-  class that is not generic; a static or generic method is instantiated once it
+  struct that is not generic; a static or generic method is instantiated once it
   is called. A constant or
   static field of the argument is no field of the value either.
 - Every call takes each argument it writes by one rule, for a helper, a static
@@ -1010,10 +1010,10 @@ Rationale:
   language does not declare, such as an SDK resource handle (`SpriteAsset`), is
   the SDK's to check.
 - A declaration, an assignment and a returned value take their value by that
-  rule too where a scalar, enum, struct or class type is declared, and a typed
+  rule too where a scalar, enum or struct type is declared, and a typed
   initializer (`Point { ... }`) is a value of the type it names: a value of a
-  struct, class or union type where a scalar or enum type is declared, or a
-  value of any other type where a struct or class is, is one error (RS1104) at
+  struct or union type where a scalar or enum type is declared, or a
+  value of any other type where a struct is, is one error (RS1104) at
   the value, such as
   `Cannot store 'kept', a value of type 'Cell', in u8 'r': it converts to no number or enum. Store one of its fields instead.`
   or
@@ -1030,7 +1030,7 @@ Rationale:
     enum member's value, a hole of interpolated text, an attribute's argument,
     and a pointer target.
   - **One type across its branches**: each value of a selection (a branch of
-    `?:`, an arm of a `switch` expression). Values of one struct, class or
+    `?:`, an arm of a `switch` expression). Values of one struct or
     union type select a value of that type, assigned in each branch of an
     `if`/`else` or `switch` statement to the destination local (when the
     selection is the whole value of a local declaration or assignment of that
@@ -1049,7 +1049,7 @@ Rationale:
     Any other value there is an error (RS1150), a number's too, as
     `'c + 1' is a value, not a statement: ...`.
 
-  A value of a struct, class or union type, and one of a constrained type
+  A value of a struct or union type, and one of a constrained type
   parameter, which is always one of those, is no number and no bool: where one
   is needed it is one error (RS1149) at the value, such as
   `Cannot apply '==' to 'a', a value of type 'Walker': a struct is no number or bool. Compare its fields instead.`
@@ -1057,12 +1057,12 @@ Rationale:
   `Cannot use 's', a value of type 'Walker', as a condition: a struct is no number or bool. Use one of its fields instead.`;
   for a union value it says to select one of its cases with a type pattern.
   A cast to such a type is one too, since a cast makes a number, an enum or a
-  bool. A selection that mixes a struct, class, union or constrained type
+  bool. A selection that mixes a struct, union or constrained type
   parameter with another type is one error at the selection:
   `Cannot select 'a', a value of type 'Walker', alongside a value of type 'u8'
   with '?:': every value of a selection of 'Walker' must have type 'Walker'.
   Use values of one type, or assign each value in an 'if'/'else' instead.`
-  A struct's or a class's value is no subject of a `switch`; a constrained type
+  A struct's value is no subject of a `switch`; a constrained type
   parameter's is one only with type patterns, which select the cases of the
   union it may be (`Cannot switch on 't', a value of type 'T', by a case value: ...`),
   and a union's value has no fields to read (`u.hp`). An array's name is no
@@ -1160,11 +1160,11 @@ Rationale:
   an earlier scalar value parameter changes the copy for this invocation.
   Later defaults and the body see the new value. The caller retains its
   original variable. A default may also read
-  a static field or call a static method of a class, `u8 a = n` inside the
-  class or `u8 b = Box.n` and `u8 b = Box.Twice(2)` anywhere, and an omitted
+  a static field or call a static method of a type, `u8 a = n` inside the
+  type or `u8 b = Box.n` and `u8 b = Box.Twice(2)` anywhere, and an omitted
   one reads its value at the call. A default binds the names its declaration
   sees: the parameters before it, the constants, const arrays and static fields
-  of its class, the type parameters of its function and its class, and the
+  of its declaring type, the type parameters of its function and its declaring type, and the
   program's top-level names. Any other name in it is an error (RS3106) at that
   name, naming the parameter and its function, also when no call omits the
   argument.
@@ -1220,9 +1220,9 @@ Rationale:
   included, as a shared `void` function does: write `inline` for a function
   whose calls with constants should fold to their value. A call that stands as
   a statement of its own is a copy, and so is every call of a function that
-  returns a struct or a class, which the compiler builds in the local the call
+  returns a struct, which the compiler builds in the local the call
   fills.
-- A receiver, a `ref` parameter and a parameter that is a struct, a class or an
+- A receiver, a `ref` parameter and a parameter that is a struct or an
   array are the caller's storage, so a function with one has a shared body for
   each storage its calls give it (#1479): the calls that give every such
   parameter the same variable of the program enter the body compiled for that
@@ -1308,8 +1308,8 @@ Rationale:
   fixed array storage directly, and repeated calls over the same fixed RAM array
   share one compiled body with no extra parameter slots. Read-only array
   parameters accept both RAM arrays (locals, globals, static fields,
-  struct/class fields, forwarded array parameters) and `const` ROM arrays
-  (top-level, class `const`, and local `const`), and reject element writes,
+  struct fields, forwarded array parameters) and `const` ROM arrays
+  (top-level, struct `const`, and local `const`), and reject element writes,
   element field writes, mutating element receiver calls, element `ref`
   locals/returns, and `ref` forwarding (RS1123). `ref` array parameters require
   `ref` at call sites and writable RAM storage (rejecting `const` ROM arrays).
@@ -1322,7 +1322,7 @@ Rationale:
   take array parameters (RS3103); arguments must name fixed array storage paths
   (not nested array-element fields such as `rows[i].cells`
   or call-result fields such as `Body().arr`).
-- A non-receiver helper parameter that may mutate fixed class/struct storage
+- A non-receiver helper parameter that may mutate fixed struct storage
   uses C#-style `ref Type parameter`, and its call site uses `ref variable`,
   `ref aggregate.field`, or `ref collection[index]` (including named forms). The
   indexed form works whether the helper returns a value or `void`, including
@@ -1393,7 +1393,7 @@ Rationale:
   method's call they are the storage's; through a call that returns a value, they
   are that value's, held in a compiler-owned local as a statement-bodied value
   helper's value is, which is no storage: writing one, passing it with `ref` or
-  aliasing it is an error. The struct or class value of a helper whose body is
+  aliasing it is an error. The struct value of a helper whose body is
   one returned expression is not held yet, as it is not copied into a declared
   local (#1873). A call's result is not indexed (`pool.At(0).items[1]`
   is a syntax error): bind it to a ref local first, as
@@ -1487,10 +1487,10 @@ Rationale:
   or whole or aliased by a ref local, the index of a struct copy or of an
   initializer assignment evaluated once, a value an initializer assignment reads
   before it changes its target, a value converted to a union for a call, and
-  each static field of a class that the compiled code names, whole, under
+  each static field of a type that the compiled code names, whole, under
   `Main`, whose variables last for the whole program. Each slot gives the
   function written around the construct, named as written (`Crawler.Draw` for
-  a method two classes declare, `Geometry.Move` for a static method; for an
+  a method two structs declare, `Geometry.Move` for a static method; for an
   index or argument a helper's expansion captures, the caller), its size in
   bytes from its type, its `address`, the construct as the source spells it,
   why it needs storage, and its `position` as `path:line:column`, the path
@@ -1551,7 +1551,7 @@ void Main()
   its return type; on a function or a method they may also go before its
   `static`, `inline` or `pure`, as C# writes them, and the attributes written
   before and after those modifiers are one list (an `extern` function's
-  attributes come first, section 7). Of the type declarations, a class takes
+  attributes come first, section 7). Of the type declarations, a struct takes
   the one attribute `[text_sink]` (section 11, "Interpolated text"); the others
   take none.
 - A parameter takes attributes before its type, as C# writes them:
@@ -1565,8 +1565,8 @@ void Main()
 ### Static interfaces
 
 A static interface declares instance members: requirements, which end in `;`,
-and members with a body, which end in a block or `=> expr;` (#3023). Classes,
-structs, and nominal fixed unions opt in explicitly with the C#-shaped `:`
+and members with a body, which end in a block or `=> expr;` (#3023).
+Structs and nominal fixed unions opt in explicitly with the C#-shaped `:`
 conformance list; there is no `implements` keyword. The same syntax composes
 interfaces:
 
@@ -1581,7 +1581,7 @@ interface IMovable : IPosition
     void Move(i16 delta);
 }
 
-class HeroState : IMovable
+struct HeroState : IMovable
 {
     i16 x;
     i16 X() => x;
@@ -1593,8 +1593,7 @@ void Advance(ref IMovable value, i16 delta = 1) { value.Move(delta); }
 ```
 
 - Interfaces own no fields, storage, constructors, static state, or runtime
-  identity. A conformance entry must name an interface; a class or
-  struct name is rejected as unsupported inheritance. Unknown and duplicate
+  identity. A conformance entry must name an interface; a struct name is rejected as unsupported inheritance. Unknown and duplicate
   entries, composition cycles, and incompatible inherited requirements fail
   deterministically.
 - Conformance is checked after `[target(...)]` selection. A required member
@@ -1644,7 +1643,7 @@ void Advance(ref IMovable value, i16 delta = 1) { value.Move(delta); }
 #### Member bodies
 
 A member with a body is a trait's default method, as in Rust and in C# 8
-default interface members, without dispatch: a class or struct that conforms to
+default interface members, without dispatch: a struct that conforms to
 the interface, directly or through interfaces it composes, and does not write
 the member runs the body as a method of its own.
 
@@ -1657,7 +1656,7 @@ interface ICounter
     void Bump() { Add(Twice()); }
 }
 
-class Hero : ICounter
+struct Hero : ICounter
 {
     u8 value;
     u8 Read() => value;
@@ -1668,10 +1667,10 @@ class Hero : ICounter
 
 - A body reaches the type through the interface's members alone: those of its
   interface and of the interfaces it composes, written without a receiver, as a
-  class method calls its own. It names no field, and its other names are those
+  struct method calls its own. It names no field, and its other names are those
   of the interface's scope, so a field of a conforming type named like a
   constant the body reads does not change what the body reads.
-- A type that writes the member, as a class method or a receiver function, a
+- A type that writes the member, as a struct method or a receiver function, a
   `[target(...)]` variant for the build's target included, runs its own; the
   member must then match the interface's signature, and be pure where the
   member is `pure`, as for a requirement.
@@ -1687,8 +1686,8 @@ class Hero : ICounter
   and composed.
 - A body is specialized for each type that takes it, as a method written on
   that type: `hero.Twice()`, a call through an interface parameter, a generic
-  `T : ICounter` and a class method calling `Twice()` all call Hero's copy, and
-  it compiles to the code of the member written by hand. A generic class takes
+  `T : ICounter` and a struct method calling `Twice()` all call Hero's copy, and
+  it compiles to the code of the member written by hand. A generic struct takes
   it for each closed type. A union that conforms projects the member to its
   cases, each of which conforms and so has it. No table, slot or dispatch
   exists. `inline` and `pure` mean what they mean on a method; `inline` needs a
@@ -1708,7 +1707,7 @@ interface IEnemy
     void Throw(bool left) { Body().Throw(left); }
 }
 
-class Crawler : IEnemy
+struct Crawler : IEnemy
 {
     EnemyBody body;
     ref EnemyBody Body() => ref body;
@@ -1721,12 +1720,12 @@ class Crawler : IEnemy
 
 ### Closed generics
 
-Restricted classes, structs, top-level helpers, extern prototypes (section 7), and
+Structs, top-level helpers, extern prototypes (section 7), and
 receiver methods may declare one or more type parameters, each with static-interface constraints or none; a constant
 parameter (below) takes none:
 
 ```c
-class Cell<T> where T : IPosition
+struct Cell<T> where T : IPosition
 {
     u8 occupied;
     static u8 X(T value) => value.X();
@@ -1760,11 +1759,11 @@ i16 inferred = Difference(hero, enemy);
       Keep(ref copy);
   }
   ```
-- Arguments for type parameters must be concrete, closed classes, structs, or named
+- Arguments for type parameters must be concrete, closed structs, or named
   closed unions. Each must satisfy the complete transitive interface constraint set.
   Scalar, open, runtime and constant arguments are rejected; interfaces and aliases
   cannot themselves be generic.
-- A generic class or struct's type parameters are inherited by its methods. A helper
+- A generic struct's type parameters are inherited by its methods. A helper
   or receiver method may declare additional parameters. Closed types may appear in
   fixed fields, fixed arrays, locals, parameters, and results exactly where the same
   handwritten concrete shape is already supported; generics do not expand target
@@ -1772,7 +1771,7 @@ i16 inferred = Difference(hero, enemy);
 - A type parameter's name is local to its declaration. Inside it the name means the
   parameter, even when the program declares a type of the same name; everywhere else
   it means the program's type, which may itself be an argument, as in `Cell<T>` for
-  a program class `T`, or `ActorSlots<N, 4>` for a program struct `N`.
+  a program struct `T`, or `ActorSlots<N, 4>` for a program struct `N`.
 - A static method closes its declaring aggregate before the method name:
   `Cell<HeroState>.X(hero)`. If the method declares additional parameters, their
   complete list follows the method name, as in `Box<Hero>.Pair<Enemy>(hero, enemy)`.
@@ -1828,9 +1827,9 @@ a type. Its usual job is a fixed array's capacity:
 
 ```c
 interface IActor { pure u8 Value(); void Update(); }
-class Crawler : IActor { u8 value; u8 Value() => value; void Update() { value += 1; } }
+struct Crawler : IActor { u8 value; u8 Value() => value; void Update() { value += 1; } }
 
-class Pool<T, const N> where T : IActor
+struct Pool<T, const N> where T : IActor
 {
     T slots[N];
     void UpdateAll()
@@ -1844,7 +1843,7 @@ class Pool<T, const N> where T : IActor
 
 const u8 MaxEnemies = 4;
 
-class Level
+struct Level
 {
     Pool<Crawler, MaxEnemies> enemies;   // the same closed type as Pool<Crawler, 4>
     Pool<Crawler, 2> shots;              // a separate closed type
@@ -1899,10 +1898,10 @@ inline u8 Observe(RoundMode mode) => mode.Score();
 
 - A union is nominal and closed. Its cases resolve in declaration order even
   when the case declarations appear later. Case types must be distinct
-  fixed-layout classes or structs, enums, or scalar values supported by both
-  cartridge targets. A case class or struct may hold other classes or structs
+  fixed-layout structs, enums, or scalar values supported by both
+  cartridge targets. A case struct may hold other structs
   without hidden identity, such as a `RetroSharp.Kinematics` piece
-  (`class Pacer { PatrolMotion motion; bool on; }`): their fields are laid out
+  (`struct Pacer { PatrolMotion motion; bool on; }`): their fields are laid out
   in the case in declaration order, each nested aggregate's fields in its place,
   exactly as if they were written in the case by hand, so a nested aggregate
   adds no byte and no access cost. Unknown, duplicate/equivalent, managed,
@@ -1914,7 +1913,7 @@ inline u8 Observe(RoundMode mode) => mode.Score();
   take, whatever the value is: a variable, field or element, an enum member
   (`Paint p = Color.Blue;`), a cast, a call, arithmetic (`Paint p = k + 1;` with
   `k` a `u16` goes to a `u16` case) or a `?:` or `switch` expression over
-  numbers or over one struct or class case type. A constant whose type no case has
+  numbers or over one struct case type. A constant whose type no case has
   converts to the one scalar case whose type holds its value
   (`union N(u16, A); N n = 3;`), and is reported when none or several do, with
   the cast to write. This conversion is available in union declarations,
@@ -1973,7 +1972,7 @@ inline u8 Observe(RoundMode mode) => mode.Score();
   local of its type does, in a `case` block as in a switch arm. Helpers called
   on a designation or one of its nested aggregates are always inlined, since
   the view has no storage of its own to pass; for the same reason, assigning to
-  a struct or class designation or nested aggregate as a whole
+  a struct designation or nested aggregate as a whole
   (`pacer.motion = other;`) and passing it by `ref` in an expression are
   reported. A value of a case's type passed for a union parameter (`Score(w)`,
   `Score(5)`, `cells[Kind(plain)] = 3`) is converted where the call is: the
@@ -1993,7 +1992,7 @@ inline u8 Observe(RoundMode mode) => mode.Score();
   expression that converts inside (`u8 Bodied(Walker w) => Score(w);`) builds
   the union before its return, so its value is computed by a statement and a
   call of it is held as that of a statement-bodied helper
-  is. A struct or class value that names no storage (`Score(Make())`) is held
+  is. A struct value that names no storage (`Score(Make())`) is held
   once in a local of its own type and converted from it. A union value that
   names no storage, such as the one a helper returns (`Score(Pick(n))`), is
   held the same way, in a union local built once before the statement. A
@@ -2013,7 +2012,7 @@ inline u8 Observe(RoundMode mode) => mode.Score();
   legal. A union-valued field is flattened into the owning aggregate at explicit
   offsets as the same tag plus maximum-payload bytes; it adds no nested object,
   reference, or aggregate ABI. A union array field, such as `T slots[N]` in a
-  closed generic class with `T` a union, keeps one tag-plus-payload element per
+  closed generic struct with `T` a union, keeps one tag-plus-payload element per
   slot at the union's stride, and a field path such as `pool.slots[i]` reads,
   assigns and calls projected members on its elements as on a local union array.
   An aggregate that has a single union field cannot also have an array field;
@@ -2046,11 +2045,11 @@ Projected calls work through locals, fields, arrays, ordinary parameters, and cl
 
 ```c
 interface ICharacter { pure u8 Value(); void Update(); }
-class Hero : ICharacter { u8 value; u8 Value() => value; void Update() { value += 1; } }
-class Enemy : ICharacter { u16 x; u8 value; u8 Value() => value; void Update() { value += 2; } }
+struct Hero : ICharacter { u8 value; u8 Value() => value; void Update() { value += 1; } }
+struct Enemy : ICharacter { u16 x; u8 value; u8 Value() => value; void Update() { value += 2; } }
 union CharacterSlot(Hero, Enemy) : ICharacter;
 
-class SlotBox<T> where T : ICharacter { T current; }
+struct SlotBox<T> where T : ICharacter { T current; }
 inline void Step<T>(ref SlotBox<T> box) where T : ICharacter { box.current.Update(); }
 inline u8 Read(CharacterSlot value) => value.Value();
 inline void Mutate(ref CharacterSlot value) { value.Update(); }
@@ -2122,7 +2121,7 @@ for a fresh vertical blank and publishes pending hardware transfers. See
 operations available to a source library. Extern intrinsic prototypes are not ordinary inline
 helpers: an extern whose intrinsic the target provides is checked at its
 declaration whether or not it is called — its return type must match the
-intrinsic's, and a struct, class or union may stand only at a slot where the
+intrinsic's, and a struct or union may stand only at a slot where the
 intrinsic takes storage (as `battery_ram_out<T>(u16 at, T storage)` does at
 `storage`), any other slot taking a number (RS3103). The number of arguments is
 checked at each call (RS3104), and an extern for an intrinsic the target does
@@ -2173,13 +2172,13 @@ queries, and `Sprite.Draw(...)`. `Input.Poll()` is a descriptor-owned operation
 rather than a target intrinsic: the matching external Portable2D plugin
 validates it and selects the target-owned bounded input port. The other helpers
 are inline wrappers over target-selected extern intrinsics. Functions and the
-methods of a class can carry `[target("gb")]` or `[target("nes")]`; the active
+methods of a struct can carry `[target("gb")]` or `[target("nes")]`; the active
 cartridge compiler filters non-matching variants before constant folding and
 function indexing, so portable helper code can share one helper name while
 selecting the correct target extern. Two declarations of one name that both
 remain for a target, such as two `[target("nes")]` variants or one variant
 beside an untargeted declaration, are an error at the second declaration: rename
-one or give each a different target. A type name (struct, class, enum,
+one or give each a different target. A type name (struct, enum,
 interface, union or type alias) is declared once per namespace: a second
 declaration of the name, whatever its kind, is an error at the declaration that
 says to choose another name. A game type may still hide a type of an imported
@@ -2194,10 +2193,10 @@ away (`if (Viewport.Width == 256) { ... }`) and code after a `return` that
 always runs may name it. A call by name of a function that no scope of the
 caller declares, for any target, is an error (RS1404) on every target, wherever
 it is written, in the author's code or a library's, also in a function nothing
-calls, and in a branch a constant removes. The scopes are the caller's class,
+calls, and in a branch a constant removes. The scopes are the caller's struct,
 whose instance methods an instance method calls by name, and the program's
-top-level functions; a static method is called through its class (`G.Twice`),
-also inside it, and a method of another class, or of the receiver of a
+top-level functions; a static method is called through its declaring type (`G.Twice`),
+also inside it, and a method of another struct, or of the receiver of a
 function with a `this` parameter, through its receiver (`h.Bump()`). Each such call is reported, in
 source order, in one build. It is placed at the call and names the
 function and its caller as their author wrote them, also in a project of
@@ -2206,9 +2205,9 @@ not see is reported as declared there
 (`is declared in another namespace; call 'Game.Frame.Paint'`; when several
 namespaces declare the name, the message names each and its qualified call);
 when a declared function has a close name, or the call is a static method
-without its class or a method of the receiver without it, it says which to call
+without its declaring type or a method of the receiver without it, it says which to call
 (`Function 'Mising' called in function 'Main' is not declared; call 'Missing', or declare 'Mising'.`);
-when the name is only a method of other classes, it names them
+when the name is only a method of other structs, it names them
 (`is a method of 'Enemy'; call it on a receiver of type 'Enemy'`). Target intrinsic descriptors own the
 target contract: intrinsic id, arity, return kind, and compile-time operand
 roles. The resolver rejects extern declarations whose source
@@ -2280,7 +2279,7 @@ its declaration that asks to rename it.
 SceneAsset RoomA = Scene.Load("room-a.tmj");
 SceneAsset RoomB = Scene.Load("room-b.tmj");
 
-class Door { SceneAsset target; }
+struct Door { SceneAsset target; }
 
 void Go(SceneAsset scene = RoomA) { Scene.Activate(scene); }
 
@@ -2308,7 +2307,7 @@ void Enter(ref Door door)
   `!=` compare it with a handle or a selector of its type. Any other use, such
   as arithmetic, a cast, a compound assignment, `let`, a `ref` selector
   parameter, a handle of another type or a block-local handle, is reported. A
-  class or struct holding a selector can be passed by `ref` as usual.
+  struct holding a selector can be passed by `ref` as usual.
 - Where a call takes a handle, as `Music.Play`, `Sfx.Play` or
   `Sprite.Draw` do, a selector argument becomes a chain of
   compares over the declared handles of its type: in a statement,
@@ -2359,7 +2358,7 @@ values are `0..3`, while the selected target validates its available slots.
 
 Every compile-time operand, of a resource declaration or of an SDK call, takes
 any constant expression of the language, the value the fold gives it: a
-literal, a named constant or a class's, an enum member, `sizeof`, `countof`, a
+literal, a named constant or a struct's, an enum member, `sizeof`, `countof`, a
 constant array's element, or arithmetic and casts over them, so
 `Sprite.Asset(Art, Size.W, Size.W)` builds as its literals do. An operand with
 no constant value stops the build at it with one wording, such as
@@ -2439,7 +2438,7 @@ not see its consumer: a project's names reach it only after `global::`. A file
 outside every namespace sees the other files outside them, its usings, the
 roots and the top level. A type, constant or global outside every namespace
 named as the first name of a project namespace, such as a plain library's
-`class Game` beside a game rooted at `Game`, is an error (RS1013) at it, since
+`struct Game` beside a game rooted at `Game`, is an error (RS1013) at it, since
 `global::Game` would no longer reach the namespace. As in
 C#, a namespace inside or beside the file's own one is not seen without a
 `using` or a path: from `Root`, a type of `Root.Player` is `Player.PlayerState`
@@ -2452,7 +2451,7 @@ folder may be spelled as written
 (`level.Paint()`). In `X.M` the nearest `X` wins, as in C#: when that `X` declares no
 `M`, `X.M` is an error that names the farther type that declares it and the
 path to write, such as `RetroSharp.Portable2D.Scene.Load(...)` beside the
-game's own `class Scene`. `global::`, as C#'s alias qualifier, starts a name or a
+game's own `struct Scene`. `global::`, as C#'s alias qualifier, starts a name or a
 path at the global namespace, past every nearer scope: `global::Game.Player` is the
 type `Player` of the namespace `Game` and `global::Count` the top-level `Count`,
 whatever the file, its namespace or its usings declare; it starts a type, a call,
@@ -2508,8 +2507,9 @@ InterfaceDecl = Attribute* "interface" Ident ConformanceList? "{" InterfaceMetho
 InterfaceMethod = ("inline" | "pure")* "ref"? Type Ident "(" InterfaceParameters? ")" (";" | Block | "=>" "ref"? Expr ";") ;
 InterfaceParameters = InterfaceParameter ("," InterfaceParameter)* ;
 InterfaceParameter = "ref"? Type Ident ("[" Expr "]")? ;
-StructDecl    = Attribute* "struct" Ident TypeParameters? ConformanceList? TypeConstraint* "{" Field* "}" ;
-ClassDecl     = Attribute* "static"? Attribute* "class" Ident TypeParameters? ConformanceList? TypeConstraint* "{" (Field | StaticField | Function)* "}" ;
+StructDecl    = Attribute* "struct" Ident TypeParameters? ConformanceList? TypeConstraint* "{" (Field | StaticField | ConstDecl | ConstArrayDecl | Function)* "}" ;
+StaticClassDecl = "static" "class" Ident "{" (StaticField | ConstDecl | ConstArrayDecl | StaticMethod)* "}" ;
+StaticMethod  = "static" Function ;
 UnionDecl     = Attribute* "union" Ident TypeParameters? "(" Type ("," Type)* ")" ConformanceList? TypeConstraint* ";" ;
 Field         = Type Ident ("[" Expr "]")? ";" ;
 StaticField   = "static" VarDeclarator ";" ;
@@ -2690,12 +2690,11 @@ Iteration 12 adds source ergonomics only when the lowering remains static and pr
   condition, also under `!`, in a comparison or on the left of `&&` and `||`, a
   `switch` subject, a `for` initializer, a `while` or `for` condition (its
   statements run at the top of each pass, before the test, #1872), or a
-  returned value. The helper may return a scalar, a struct or a class. As the
+  returned value. The helper may return a scalar or a struct. As the
   complete value of a mutable local declaration, a `for` initializer included,
   or of an `=` assignment to a mutable local, of the helper's return type, its
   return writes that local directly; a `for` initializer's statements run in a
-  block that holds the loop, as `{ init; for (; cond; step) body }`. A struct or
-  class that the helper returns in a local of its body is built in that
+  block that holds the loop, as `{ init; for (; cond; step) body }`. A struct that the helper returns in a local of its body is built in that
   destination itself, the body's local being the destination (#2989): what the
   local starts with, its initializer or zero, is what the destination starts
   with. Since its arguments would see the destination change as it is built, a
@@ -2704,7 +2703,7 @@ Iteration 12 adds source ergonomics only when the lowering remains static and pr
   source order with what the statement evaluates before the call, and its value
   is held in a compiler-owned local of the helper's return type that the
   build report lists (`compilerStorage`), which costs what the local a developer
-  would declare costs; a struct or class held so is copied whole where it is
+  would declare costs; a struct held so is copied whole where it is
   assigned, which the limits of whole copies govern (#1873). A call that runs only when a condition lets it (the right
   of `&&` and `||`, a branch of `?:` or of a `switch` expression) runs its
   statements under that condition, as an argument with effects does (#3793). A
@@ -2771,9 +2770,9 @@ Iteration 12 adds source ergonomics only when the lowering remains static and pr
   as `void Set<T>(bool value, T kind)`, takes its other arguments by the same
   rule. Called as a function, it takes its receiver by its `this` parameter's
   name like any other argument, so `Move(dx: 1, actor: hero)` runs on `hero`;
-  a class's method, which names no receiver parameter, takes it only first.
-  Receiver syntax, and a call inside a class's method of another method of
-  that class (its receiver implicit), always selects the receiver method, and a
+  a struct's method, which names no receiver parameter, takes it only first.
+  Receiver syntax, and a call inside a struct's method of another method of
+  that struct (its receiver implicit), always selects the receiver method, and a
   call whose arguments it does not take is an error even beside a top-level
   function they fit. `Move(actor, dx)` beside a top-level function or static
   interface helper `Move` that its arguments also fit takes the candidate whose
@@ -2785,7 +2784,7 @@ Iteration 12 adds source ergonomics only when the lowering remains static and pr
   whose integer cases holds it.
 - A `struct` can declare methods alongside its fields and implement interface
   requirements directly. Instance methods lower to receiver helpers on the
-  same fixed storage as a restricted `class`. External receiver functions
+  fixed storage of the value. External receiver functions
   remain available for behaviour defined outside the type.
 - A `static class` with `const` members is the clean spelling for static
   configuration groups, for example
@@ -2797,21 +2796,21 @@ Iteration 12 adds source ergonomics only when the lowering remains static and pr
   locals, and direct helper calls when they want the most explicit source shape;
   the grouped or receiver-method spelling must lower to equivalent code.
 
-Iteration 13 adds restricted static class syntax. This is source organization over the existing value model, not managed objects:
+The compiler lowers members to fixed storage and direct calls.
 
-- `class Actor { u8 x; u8 y; void Move(i8 dx, i8 dy) { ... } }` lowers before target emission to a plain `struct Actor` plus receiver helpers such as `Move(this Actor actor, dx, dy)`.
-- Class fields use the same fixed-layout rules as structs. No object header, vtable pointer, runtime type id, monitor, allocator state, or hidden identity is inserted.
+- `struct Actor { u8 x; u8 y; void Move(i8 dx, i8 dy) { ... } }` lowers before target emission to a plain `struct Actor` plus receiver helpers such as `Move(this Actor actor, dx, dy)`.
+- Only instance fields contribute to the size of a struct. No object header, vtable pointer, runtime type id, monitor, allocator state, or hidden identity is inserted.
 - Non-virtual instance methods lower to statically resolved helpers or inline substitutions. `this` is the receiver parameter, not a heap object reference.
 - Inside an instance method, an unqualified call such as `Update()` names a
-  member of the enclosing class, before any function of the same name, also one
+  member of the enclosing struct, before any function of the same name, also one
   a physical namespace declares: its method, else a receiver function written
-  for the class (`void Update(this Actor actor)`, called on the method's
-  receiver as `actor.Update()` would be), else a body the class takes from an
+  for the struct (`void Update(this Actor actor)`, called on the method's
+  receiver as `actor.Update()` would be), else a body the struct takes from an
   interface it conforms to. Such a call passes the receiver implicitly, so
   `Update(other)` passes `other` as an extra argument,
   which is an error; write `other.Update()`. A call written on a receiver, whether a field,
   a local or an array element such as `walkers[i].Update(1)`, names a method of
-  the receiver's type, even when the enclosing class declares a method with the
+  the receiver's type, even when the enclosing struct declares a method with the
   same name.
 - `static class Level { const i16 Width = 48; const i16 PixelWidth = 384; }`
   declares a constant group accessed as `Level.Width`. A `static class` reserves
@@ -2820,11 +2819,10 @@ Iteration 13 adds restricted static class syntax. This is source organization ov
   fold like top-level constants. It is the idiomatic C# replacement for using an
   `enum` as a constant grab-bag.
 - Static methods and constants lower like module helpers and compile-time constants.
-- A static method is called through its class, also from another static method
-  of the same class: `Geometry.Axis(a, b)`, not `Axis(a, b)`, which is an
+- A static method is called through its declaring type, also from another static method
+  of the same type: `Geometry.Axis(a, b)`, not `Axis(a, b)`, which is an
   undeclared call (RS1404) that names the qualified spelling to write.
-- Class values use the same declaration and initializer forms as structs, for
-  example `Actor actor;`, `Actor actor = { x: 10, y: 20 };`, or the type-named
+- A struct can be declared in any of these forms, for example `Actor actor;`, `Actor actor = { x: 10, y: 20 };`, or the type-named
   alias `Actor actor = Actor { x: 10, y: 20 };`. The type name is source
   readability only; it lowers to the same zero-fill plus direct field stores and
   must not allocate memory.
@@ -2856,7 +2854,7 @@ stands only as the argument of a parameter that takes text. Strings stay
 compile-time values, so it makes no string: storing it, returning it, comparing
 it or passing it to any other parameter is an error at it (RS1147).
 
-- A parameter takes text when its type is a *text sink*: a class the SDK marks
+- A parameter takes text when its type is a *text sink*: a struct the SDK marks
   `[text_sink]`, whose members are bound by name, as Roslyn binds
   `AppendLiteral` and `AppendFormatted` on an `[InterpolatedStringHandler]`
   type. A plain string passed there is one text segment, so `Show("HP")` and
@@ -2874,14 +2872,14 @@ it or passing it to any other parameter is an error at it (RS1147).
   code does, and its cost is that code. The call's arguments and the holes are
   evaluated once each, in written order, as in C#: when one of them may have
   effects (calls a function), every value up to the last such one, but a
-  constant, a string, a `ref` argument or a struct or class value (passed as it
+  constant, a string, a `ref` argument or a struct value (passed as it
   is, with no hidden copy), is stored before `Begin` in a local the build report
   lists (`compilerStorage`), so each shows what it held where it is written,
   `Begin` and the call see the same argument, and a hole that prints with the
   same sink does not interleave with this text. Such a call also stands as the
   expression body of a `void` function.
 - The sink is no object: its fields are one instance for the whole program, a
-  static field of its class the compiler declares (`compilerStorage`, "the one
+  static field of its declaring type the compiler declares (`compilerStorage`, "the one
   instance of the text sink ..."), a function takes text through one sink
   parameter, and a function with a sink parameter returns
   `void`, so its call always stands as a statement after the calls that write its

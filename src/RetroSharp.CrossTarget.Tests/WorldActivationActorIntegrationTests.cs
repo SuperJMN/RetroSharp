@@ -12,7 +12,7 @@ public sealed class WorldActivationActorIntegrationTests
 {
     // An ActorSlots pool of a game-owned actor that Tiled spawns can fill.
     private const string Walker = """
-                                  class Walker : IActor
+                                  struct Walker : IActor
                                   {
                                       i16 x;
                                       i16 y;

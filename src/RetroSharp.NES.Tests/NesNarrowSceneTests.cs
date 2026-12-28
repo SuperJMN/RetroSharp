@@ -1431,7 +1431,7 @@ public sealed class NesNarrowSceneTests
 
                 enum TileKind { None, Chest, Bush, Heart, Gem }
 
-                class Target : ICameraTarget
+                struct Target : ICameraTarget
                 {
                     i16 x;
                     pure i16 X() => x;
@@ -1440,7 +1440,7 @@ public sealed class NesNarrowSceneTests
                     pure i16 Height() => 16;
                 }
 
-                class JumpGame : IGame
+                struct JumpGame : IGame
                 {
                     Target target;
                     i16 nextTargetX;

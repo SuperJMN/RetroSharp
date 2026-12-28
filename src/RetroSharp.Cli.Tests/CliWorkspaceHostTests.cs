@@ -40,7 +40,7 @@ public sealed class CliWorkspaceHostTests : IDisposable
     [Fact]
     public void A_physical_project_gives_each_source_the_namespace_of_its_folder_and_opens_the_sdk_root()
     {
-        var board = Write("src/level-art/board.rcs", "class Board { }");
+        var board = Write("src/level-art/board.rcs", "struct Board { }");
         var main = Write("src/main.rcs", "void Main() { }");
         Write("game.retrosharp.json", """{ "target": "gb", "namespaceMode": "physical", "rootNamespace": "Game", "sources": ["src/level-art/board.rcs", "src/main.rcs"] }""");
 
@@ -54,8 +54,8 @@ public sealed class CliWorkspaceHostTests : IDisposable
     [Fact]
     public async Task The_language_server_finds_names_through_the_namespaces_of_a_physical_project()
     {
-        var levelBoard = Write("src/level/board.rcs", "class Board { u8 rows; }");
-        var menuBoard = Write("src/menu/board.rcs", "class Board { u8 items; }");
+        var levelBoard = Write("src/level/board.rcs", "struct Board { u8 rows; }");
+        var menuBoard = Write("src/menu/board.rcs", "struct Board { u8 items; }");
         var main = Write("src/main.rcs", "using Game.Menu;\nvoid Main() { }\nvoid Show(Board menu, Level.Board level, Random random) { }\n");
         Write("game.retrosharp.json", """{ "target": "gb", "namespaceMode": "physical", "rootNamespace": "Game", "sources": ["src/level/board.rcs", "src/menu/board.rcs", "src/main.rcs"] }""");
         await using var server = await LanguageServerSession.StartAsync(host);
@@ -260,7 +260,7 @@ public sealed class CliWorkspaceHostTests : IDisposable
     [Fact]
     public void A_project_sees_the_sources_of_a_package_from_nuget_once_it_is_restored()
     {
-        WritePackage("Acme.Timing", "timing.rcs", "class Timing { }");
+        WritePackage("Acme.Timing", "timing.rcs", "struct Timing { }");
         var main = Write("main.rcs", "void Main() { }");
         var project = Write("game.retrosharp.json", """
             { "target": "gb", "sources": ["main.rcs"], "packageSources": ["feed"], "packageDependencies": { "Acme.Timing": "1.0.0" } }
@@ -282,9 +282,9 @@ public sealed class CliWorkspaceHostTests : IDisposable
     [Fact]
     public void A_library_file_sees_the_bundled_sdk_unless_it_is_the_bundled_library_itself()
     {
-        var own = Write("portable2d/src/runtime.rcs", "class Video { }");
+        var own = Write("portable2d/src/runtime.rcs", "struct Video { }");
         Write("portable2d/retrosharp-library.json", """{ "importPath": "RetroSharp.Portable2D", "sources": ["src/runtime.rcs"] }""");
-        var other = Write("kinematics/src/motion.rcs", "class Motion { }");
+        var other = Write("kinematics/src/motion.rcs", "struct Motion { }");
         Write("kinematics/retrosharp-library.json", """{ "import": "Acme.Kinematics", "sources": ["src/motion.rcs"] }""");
 
         var ownLayout = host.ResolveLayout(own);
@@ -303,7 +303,7 @@ public sealed class CliWorkspaceHostTests : IDisposable
     [Fact]
     public void A_project_that_pins_portable2d_sees_its_pinned_sources_instead_of_the_bundled_ones()
     {
-        WritePackage("RetroSharp.Portable2D", "pinned.rcs", "class Pinned { }", sdk: true);
+        WritePackage("RetroSharp.Portable2D", "pinned.rcs", "struct Pinned { }", sdk: true);
         var main = Write("main.rcs", "void Main() { }");
         var project = Write("game.retrosharp.json", """
             { "target": "gb", "sources": ["main.rcs"], "packageSources": ["feed"], "sdkDependencies": { "RetroSharp.Portable2D": "1.0.0" } }
@@ -319,7 +319,7 @@ public sealed class CliWorkspaceHostTests : IDisposable
     [Fact]
     public async Task The_language_server_navigates_from_project_code_into_a_restored_package()
     {
-        var timing = "class Timing\n{\n    static inline u8 Ticks() => 1;\n}\n";
+        var timing = "static class Timing\n{\n    static inline u8 Ticks() => 1;\n}\n";
         WritePackage("Acme.Timing", "timing.rcs", timing);
         var main = Write("main.rcs", "void Main()\n{\n    u8 t = Timing.Ticks();\n}\n");
         Restore(Write("game.retrosharp.json", """
@@ -363,7 +363,7 @@ public sealed class CliWorkspaceHostTests : IDisposable
         }
 
         var (sprite, spriteText) = await DeclarationAsync(main, 1, 20);
-        Assert.Equal("Sprite in class Sprite", spriteText);
+        Assert.Equal("Sprite in static class Sprite", spriteText);
         Assert.StartsWith("Asset in static [resource(\"RetroSharp.Portable2D.SpriteAsset\")] void Asset(", (await DeclarationAsync(main, 1, 28)).Text);
         Assert.StartsWith("Draw in static void Draw(i16 spriteId", (await DeclarationAsync(main, 2, 22)).Text);
         var symbols = (await server.RequestAsync("workspace/symbol", new JsonObject { ["query"] = "Sprite" }))!.AsArray();
@@ -391,7 +391,7 @@ public sealed class CliWorkspaceHostTests : IDisposable
             TestSdkPluginEntryPoint.PluginId, "1.0.0-test", typeof(TestSdkPluginEntryPoint).FullName!))!;
         var library = Path.Combine(product, "retrosharp", "src", "ping.rcs");
         Directory.CreateDirectory(Path.GetDirectoryName(library)!);
-        File.WriteAllText(library, "class Pong { }");
+        File.WriteAllText(library, "struct Pong { }");
         File.WriteAllText(Path.Combine(product, "retrosharp", "retrosharp-library.json"),
             """{ "import": "RetroSharp.TestPlugin", "namespaceMode": "physical", "sources": ["src/ping.rcs"] }""");
         var main = Write("main.rcs", "import RetroSharp.TestPlugin;\nvoid Main() { TestPlugin.Ping(); }\n");

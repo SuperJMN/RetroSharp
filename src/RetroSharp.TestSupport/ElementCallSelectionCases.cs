@@ -76,7 +76,7 @@ internal static class ElementCallSelectionCases
         },
         {
             """
-            class Walker
+            struct Walker
             {
                 u8 y;
                 u8 z;
@@ -135,7 +135,7 @@ internal static class ElementCallSelectionCases
             struct A { u8 slot; }
             struct B { u8 other; }
             union Mode(A, B);
-            class Walker
+            struct Walker
             {
                 u8 y;
                 u8 z;
@@ -167,7 +167,7 @@ internal static class ElementCallSelectionCases
     };
 
     public static string Source(string statements) => $$"""
-        class Walker
+        struct Walker
         {
             i16 x;
             u8 y;
@@ -205,7 +205,7 @@ internal static class ElementCallSelectionCases
             }
         }
 
-        class Crowd
+        struct Crowd
         {
             Walker walkers[3];
             u8 at;

@@ -107,7 +107,7 @@ public sealed class IntegerConstantStoreTests
         "Constant 300 does not fit u8 parameter 'x' of 'F' (allowed 0..255). Use a value in that range.")]
     [InlineData("struct A { u8 v; } void Set(this A a, u8 x) { } void Main(){ A a; a.Set(300); }",
         "Constant 300 does not fit u8 parameter 'x' of 'a.Set' (allowed 0..255). Use a value in that range.")]
-    [InlineData("interface IKind { pure u8 Value(); } class K : IKind { u8 v; pure u8 Value() => v; } class Lamp { u8 n; void Set<T>(u8 x, T kind) where T : IKind { n = x; } } void Main(){ Lamp lamps[2]; K k; u8 i = 1; lamps[i].Set(300, k); }",
+    [InlineData("interface IKind { pure u8 Value(); } struct K : IKind { u8 v; pure u8 Value() => v; } struct Lamp { u8 n; void Set<T>(u8 x, T kind) where T : IKind { n = x; } } void Main(){ Lamp lamps[2]; K k; u8 i = 1; lamps[i].Set(300, k); }",
         "Constant 300 does not fit u8 parameter 'x' of 'lamps[i].Set' (allowed 0..255). Use a value in that range.")]
     [InlineData("u8 F() { return 300; } void Main(){ }",
         "Constant 300 does not fit the u8 result of 'F' (allowed 0..255). Use a value in that range.")]
@@ -125,9 +125,9 @@ public sealed class IntegerConstantStoreTests
         "Constant 300 does not fit u8 field 'X' of an element of 'ps' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
     [InlineData("void Main(){ u16 w = 0; w = 70000; }",
         "Constant 70000 does not fit u16 'w' (allowed 0..65535). Use a value in that range.")]
-    [InlineData("class Counter { u8 v; void Reset() { v = 300; } } void Main(){ }",
+    [InlineData("struct Counter { u8 v; void Reset() { v = 300; } } void Main(){ }",
         "Constant 300 does not fit u8 'v' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
-    [InlineData("class Counter { u8 v; void Set(u8 x) { v = x; } void Reset() { Set(300); } } void Main(){ }",
+    [InlineData("struct Counter { u8 v; void Set(u8 x) { v = x; } void Reset() { Set(300); } } void Main(){ }",
         "Constant 300 does not fit u8 parameter 'x' of 'Set' (allowed 0..255). Use a value in that range.")]
     [InlineData("struct P { u8 xs[2]; } void Main(){ P p; p.xs[1] = 300; }",
         "Constant 300 does not fit u8 'p.xs[1]' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
@@ -237,7 +237,7 @@ public sealed class IntegerConstantStoreTests
     [InlineData("const u8 A = B; const B = 300; void Main(){ }", "Constant B (300) does not fit u8 constant 'A' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
     [InlineData("const C = B + 1; const B = 300; void Main(){ u8 x = C; }", "Constant C (301) does not fit u8 'x' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
     [InlineData("const A = 1; void Main() { const A = 300; const D = A + 1; u8 x = D; }", "Constant D (301) does not fit u8 'x' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
-    [InlineData("class Counter { const Max = 300; u8 v; void Reset() { v = Max; } } void Main(){ }", "Constant Counter.Max (300) does not fit u8 'v' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
+    [InlineData("struct Counter { const Max = 300; u8 v; void Reset() { v = Max; } } void Main(){ }", "Constant Counter.Max (300) does not fit u8 'v' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
     [InlineData("const i8 Mask = (u8)300; void Main(){ }", "Constant 300 does not fit a cast to u8 (allowed -128..255). Use a value in that range.")]
     public void Rejects_constant_values_the_storage_cannot_hold(string source, string expected)
     {

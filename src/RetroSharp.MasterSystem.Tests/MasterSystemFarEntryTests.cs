@@ -141,7 +141,7 @@ public sealed class MasterSystemFarEntryTests
                                          // The kinds the sample's tileset names.
                                          enum TileKind { None, Chest, Bush, Heart, Gem }
 
-                                         class Player : ICameraTarget
+                                         struct Player : ICameraTarget
                                          {
                                              i16 x;
                                              i16 y;
@@ -150,7 +150,7 @@ public sealed class MasterSystemFarEntryTests
                                              pure i16 Y() => y;
                                          }
 
-                                         class FarDownGame : IGame
+                                         struct FarDownGame : IGame
                                          {
                                              Player player;
                                              u8 phase;

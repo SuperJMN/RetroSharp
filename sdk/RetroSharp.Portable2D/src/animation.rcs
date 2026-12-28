@@ -21,7 +21,7 @@ enum AnimationRepeat
 }
 
 // Frame sequences of a sprite sheet, resolved from a tick counter the game keeps.
-class Animation
+static class Animation
 {
     // Declares a clip at compile time: AnimationClip Run = Animation.Clip(firstFrame, d0, d1, ...)
     // shows frame firstFrame for d0 ticks, the next frame for d1 ticks, and so on, then starts over.

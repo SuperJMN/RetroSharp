@@ -67,7 +67,7 @@ static class __rs_animation
 }
 
 // The animated tiles a Tiled scene declares.
-class BackgroundAnimation
+static class BackgroundAnimation
 {
     // Freezes (false) or resumes (true) the scene's tile animations. They start enabled; collision
     // keeps answering for the authored tiles either way. Harmless when the scene has no animation.

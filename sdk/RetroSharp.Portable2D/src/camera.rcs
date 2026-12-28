@@ -32,7 +32,7 @@ pure extern u8 portable2d_camera_aabb_tiles(i16 screenX, i16 worldY, i16 width, 
 pure extern i16 portable2d_camera_aabb_hit_top(i16 screenX, i16 worldY, i16 width, i16 height, i16 flags);
 
 // The view of the scene on screen: where it is, how it scrolls, and collision queries relative to it.
-class Camera
+static class Camera
 {
     // Sets up the camera over the active scene as a band: mapWidth columns of 8 pixels, and streamHeight
     // rows starting at background row streamY, and puts it back at its start: the scene's origin, or left of it
@@ -234,7 +234,7 @@ class Camera
 
 // A walk still checks individual tiles on candidate rows. Collect can only
 // remove kinds. Writes and scene changes invalidate the candidate rows.
-class KindStrip
+struct KindStrip
 {
     // Left edge of the first authored column.
     i16 first;
@@ -264,7 +264,7 @@ class KindStrip
 
 // Read the first hit in a bounded piece. Entries sort by authored row, then column.
 // The end points are inclusive. Runs contain no changed cell.
-class ChangedBox
+static class ChangedBox
 {
     // First pixel row that can contain a change.
     static i16 low;

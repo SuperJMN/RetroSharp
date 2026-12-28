@@ -1,5 +1,5 @@
 // What a game implements for Game.Run: Start once before the first frame, then Draw and Update on each
-// frame that loads no scene. A class, a struct or a union of game states may implement it.
+// frame that loads no scene. A struct or a union of game states may implement it.
 interface IGame
 {
     // Runs once, before the first frame: the game's setup, where its setup calls and Camera.Follow go.

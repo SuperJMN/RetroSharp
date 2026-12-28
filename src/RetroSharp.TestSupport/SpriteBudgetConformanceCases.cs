@@ -140,7 +140,7 @@ internal static class SpriteBudgetConformanceCases
 
         void DrawWide(i16 sx, i16 sy) { Sprite.Draw(Wide, sx, sy, 0); }
 
-        class Tiny : IActor
+        struct Tiny : IActor
         {
             bool on; i16 x; i16 y;
             pure bool IsActive() => on;
@@ -149,7 +149,7 @@ internal static class SpriteBudgetConformanceCases
             void Draw(i16 sx, i16 sy) { Sprite.Draw(Small, sx, sy, 0); }
         }
 
-        class Giant : IActor
+        struct Giant : IActor
         {
             bool on; i16 x; i16 y;
             pure bool IsActive() => on;
@@ -202,7 +202,7 @@ internal static class SpriteBudgetConformanceCases
 
         SpriteAsset Art = {{asset}};
 
-        class Blob : IActor
+        struct Blob : IActor
         {
             bool on; i16 x;
             pure bool IsActive() => on;

@@ -101,7 +101,7 @@ public abstract class VBlankScrollTests
                     [intrinsic("vblank_wait")]
                     extern void hw_wait();
 
-                    class HwScroll
+                    static class HwScroll
                     {
                         static u8 nextX = 12;
 

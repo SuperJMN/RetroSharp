@@ -198,7 +198,7 @@ restore another process is running. A standalone source or a library sees the
 bundled Portable2D, unless the library is Portable2D itself.
 
 The libraries also include the source packages of the SDK plugins the build
-loads, such as the classes `Sprite` and `Input` of the Portable2D plugin, which
+loads, such as the static classes `Sprite` and `Input` of the Portable2D plugin, which
 no library file holds; a file of an SDK product's library sees the product's
 plugin, which replaces the bundled one when the product is Portable2D. The
 server never loads a plugin itself: a child process, `retrosharp lsp
@@ -235,7 +235,7 @@ dot, also when the next line already holds a statement. A type name such as
 static fields and static functions. A value such as `player.`, whatever declares
 it (a local, a parameter, a `let` or a ref local), gets the members of
 its type, as navigation finds them: its fields, the instance functions of its
-class, the receiver functions declared with `this T` and the methods of the
+struct, the receiver functions declared with `this T` and the methods of the
 interfaces it conforms to. Each item carries its kind, its signature and the
 line comments above it. Nothing is offered inside comments and string literals.
 

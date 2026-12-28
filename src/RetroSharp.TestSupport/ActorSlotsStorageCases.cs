@@ -116,7 +116,7 @@ internal static partial class ActorSlotsStorageCases
     internal static string ClassPoolProgram(int slots) => $$"""
         import RetroSharp.Portable2D;
 
-        class Crate : IActor
+        struct Crate : IActor
         {
             i16 x;
             i16 y;
@@ -132,19 +132,19 @@ internal static partial class ActorSlotsStorageCases
             void Draw(i16 screenX, i16 screenY) { }
         }
 
-        class Holder
+        struct Holder
         {
             ActorSlots<Crate, {{slots}}> crates;
             u8 count;
         }
 
-        class Item
+        struct Item
         {
             u8 a;
             u8 b;
         }
 
-        class Inventory
+        struct Inventory
         {
             Item slots[3];
             u8 count;
@@ -190,7 +190,7 @@ internal static partial class ActorSlotsStorageCases
     internal static string LargePoolRuntimeProgram() => """
         import RetroSharp.Portable2D;
 
-        class Crate : IActor
+        struct Crate : IActor
         {
             i16 x;
             i16 y;
@@ -269,7 +269,7 @@ internal static partial class ActorSlotsStorageCases
         return $$"""
             import RetroSharp.Portable2D;
 
-            class Crate : IActor
+            struct Crate : IActor
             {
                 i16 x;
                 i16 y;

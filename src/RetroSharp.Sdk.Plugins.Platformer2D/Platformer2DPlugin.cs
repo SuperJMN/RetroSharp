@@ -37,7 +37,7 @@ public static class Platformer2DPlugin
                     [intrinsic("RetroSharp.Platformer2D.GroundProbe")]
                     extern void platformer2d_ground_probe();
 
-                    class Platformer
+                    static class Platformer
                     {
                         static inline void GroundProbe()
                         {

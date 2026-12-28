@@ -121,7 +121,7 @@ static class CellarGate
 // one a frame, since the Game Boy redraws one 16x16 cell a frame in a room as wide as its screen. The block moves only onto
 // the switch, which the lane of pots holding it lies along: in this program a scene's row or column holds at most two
 // changed cells, its remembered ones included, so a block free to wander would soon be refused a cell.
-class BlockPush
+struct BlockPush
 {
     u8 lean;
     bool leaving;
@@ -249,7 +249,7 @@ struct Telemetry
 }
 
 // The villager companion: stationary and solid offline; autonomous and non-blocking when an AI host is connected.
-class Villager : IHitBox
+struct Villager : IHitBox
 {
     i16 x;
     i16 y;
@@ -351,7 +351,7 @@ class Villager : IHitBox
 // each, so a companion who walks it goes where the hero went. With no steps, the oldest point is the hero's place. It
 // breaks only in OnSceneLoaded, which every door, respawn and new game reaches, and on each order: the hero's walk,
 // glide and knockback move him at most 5 px a frame, so a step fits its nibbles.
-class Trail
+struct Trail
 {
     i16 x;
     i16 y;
@@ -396,7 +396,7 @@ class Trail
 // One step a frame toward a point, at the hero's pace: straight on each axis it can, along a wall (Bug2: the wall on
 // one hand, leaving it once a straight step moves again nearer than where it met the wall) when no axis toward the
 // point moves, and giving up when it gets no nearer for Rules.RouteStallFrames frames.
-class Route
+struct Route
 {
     bool walling;
     u8 dir;
@@ -468,7 +468,7 @@ class Route
 }
 
 // Host-callable companion movement actions exposed as MCP tools via RetroSharp.AI.
-class CompanionActions : IAIActor
+struct CompanionActions : IAIActor
 {
     void Stay(ref Emberwick game) { game.Command(CompanionMode.Stay, false, false); }
 
@@ -509,7 +509,7 @@ class CompanionActions : IAIActor
     }
 }
 
-class Body
+struct Body
 {
     i16 x;
     i16 y;
@@ -576,7 +576,7 @@ class Body
         blocker.Blocks(room, x, y, left, top, 16, 16) || Scene.AabbTiles(left, top, 16, 16, CollisionFlag.Solid);
 }
 
-class Player : ICameraTarget, IHitBox
+struct Player : ICameraTarget, IHitBox
 {
     Body body;
     Facing facing;
@@ -618,7 +618,7 @@ static class Theme
     }
 }
 
-class Door : ITrigger
+struct Door : ITrigger
 {
     TriggerTarget target;
 
@@ -635,7 +635,7 @@ class Door : ITrigger
 }
 
 // Road sign trigger; static villager message (2) is handled directly by villager interaction.
-class Sign : ITrigger
+struct Sign : ITrigger
 {
     u8 message;
 
@@ -657,7 +657,7 @@ interface IFoe : IActor, IHitBox
     pure i8 FireY();
 }
 
-class Slime : IFoe
+struct Slime : IFoe
 {
     Body body;
     i8 speed;
@@ -710,7 +710,7 @@ class Slime : IFoe
     void Draw(i16 screenX, i16 screenY) { if (Stage.Shows(screenY, 16)) { Sprite.Draw(SlimeArt, screenX, screenY, (tick >> 4) & 1); } }
 }
 
-class Bat : IFoe
+struct Bat : IFoe
 {
     Body body;
     u8 tick;
@@ -763,7 +763,7 @@ class Bat : IFoe
     void Draw(i16 screenX, i16 screenY) { if (Stage.Shows(screenY, 16)) { Sprite.Draw(BatArt, screenX, screenY, (tick >> 3) & 1); } }
 }
 
-class Turret : IFoe
+struct Turret : IFoe
 {
     Body body;
     u8 dir;
@@ -815,7 +815,7 @@ union Foe(Slime, Bat, Turret) : IFoe;
 // The monkey of the beach (#4478): it sits in the crown of a palm, throws a coconut at a hero below it and near, and a
 // hit of the sword on its palm drives it off. No foe: the game fills its one slot from code and exposes nothing of it,
 // and no Tiled object names it, so Lyra knows it only by seeing it.
-class Monkey : IActor, IHitBox
+struct Monkey : IActor, IHitBox
 {
     // Where it sits: centered in the crown of the palm at cells (12-13, 2-3) of beach.tmj, over the crown's solid
     // cells so the hero never walks over it; its raised throwing hand extends 8 px above into the trees behind.
@@ -884,7 +884,7 @@ class Monkey : IActor, IHitBox
     }
 }
 
-class Boss : IActor, IHitBox
+struct Boss : IActor, IHitBox
 {
     Body body;
     i8 speed;
@@ -938,7 +938,7 @@ class Boss : IActor, IHitBox
     }
 }
 
-class Shot : IActor, IHitBox
+struct Shot : IActor, IHitBox
 {
     i16 x;
     i16 y;
@@ -980,7 +980,7 @@ static class PickupItem
     const u8 Heart = 3;
 }
 
-class Pickup : IActor, IHitBox
+struct Pickup : IActor, IHitBox
 {
     i16 x;
     i16 y;
@@ -1044,7 +1044,7 @@ struct Progress
     u8 deaths;
 }
 
-class Emberwick : IGame, ISceneLoaded
+struct Emberwick : IGame, ISceneLoaded
 {
     Player player;
     Villager villager;

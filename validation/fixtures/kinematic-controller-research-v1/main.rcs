@@ -4,7 +4,7 @@ import Research.Kinematics;
 SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
 SceneAsset Room = Scene.Load("assets/room.tmx");
 
-class ResearchGame : IGame
+struct ResearchGame : IGame
 {
     KinematicBody body;
     KinematicRules rules;

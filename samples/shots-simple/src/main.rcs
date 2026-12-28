@@ -51,7 +51,7 @@ static class Flight
 
 // A shot flying right at a constant speed. It stays the game's: the pool only keeps the slots and
 // draws the live ones.
-class Shot : IActor
+struct Shot : IActor
 {
     bool active;
     i16 x;

@@ -68,7 +68,7 @@ type `Door` whose properties name the scene it leads to, the column the hero
 enters at and the music:
 
 ```c
-class Door : ITrigger
+struct Door : ITrigger
 {
     SceneAsset target;
     u8 entry;
@@ -90,7 +90,7 @@ takes a type the game declares, so the game keeps its `KinematicBody` inside its
 own `Hero`, which is also what the camera follows:
 
 ```c
-class Hero : ICameraTarget
+struct Hero : ICameraTarget
 {
     KinematicBody body;
 
@@ -186,7 +186,7 @@ overruns.
   Gear, so four and two 16x16 coins; the meadow has at most one coin a column.
 - **Doors last.** A door's activation stops the frame's tile queries, so
   `Triggers.Update` comes after `Scene.TouchTiles` and `Scene.Collect`.
-- **The trigger's player type.** It must be a class or struct of the game, not
+- **The trigger's player type.** It must be a struct of the game, not
   a library type such as `KinematicBody`, which is why the hero wraps its body.
 - **Door entries.** The level puts both entries in the middle of their scenes,
   away from the ends: a choice of this level, not an SDK limit. The camera

@@ -156,7 +156,7 @@ to the Portable2D cycle:
 ```csharp
 import RetroSharp.Portable2D;
 
-class MyGame : IGame
+struct MyGame : IGame
 {
     i16 x;
     i16 y;

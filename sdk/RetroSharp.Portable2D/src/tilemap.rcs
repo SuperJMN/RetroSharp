@@ -4,7 +4,7 @@ extern void portable2d_vblank_scroll_set(u8 x, u8 y);
 
 // Cells of the background: a screen drawn once, such as a title or a menu, or the cells of a scene that
 // a game changes. Scrolling games load a scene and change its cells with Scene.SetTile.
-class Tilemap
+static class Tilemap
 {
     // Sets the tile at column x and row y of the background: static setup with constant arguments, and
     // with any other a write at the next frame boundary. In a scene with a tileset, tile is the number of

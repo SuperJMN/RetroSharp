@@ -8,7 +8,7 @@ public sealed class AggregateSelectionLowererTests
     private const string Prelude = """
         struct Walker { u8 hp; bool on; }
         struct Pair { Walker l; Walker r; }
-        class Lamp { u8 lit; u8 Glow() => lit; }
+        struct Lamp { u8 lit; u8 Glow() => lit; }
         type Hero = Walker;
         union Mode(u8, Walker);
         u8 Hp(Walker w) => w.hp;
@@ -70,8 +70,8 @@ public sealed class AggregateSelectionLowererTests
     {
         var source = Prelude + """
             interface IThing { u8 Hp(); }
-            class Bat : IThing { u8 hp; u8 Hp() => hp; }
-            class Cat : IThing { u8 hp; u8 Hp() => hp; }
+            struct Bat : IThing { u8 hp; u8 Hp() => hp; }
+            struct Cat : IThing { u8 hp; u8 Hp() => hp; }
             union Pet(Bat, Cat) : IThing;
             void Main()
             {
