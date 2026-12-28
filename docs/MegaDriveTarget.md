@@ -65,12 +65,14 @@ to play effects over music. Both samples use the SN76489 PSG. Startup
 silences all four channels. The 68000 writes to $C00011 directly and
 leaves the Z80 and FM chip unused in PSG-only cartridges.
 
-For the FM trial, place a native YM2612 log beside the existing music.
+For FM music, place a native YM2612 log beside the existing music.
 For example, `Music.Asset("theme.vgz")` prefers `theme.md.vgz` on Mega Drive.
 The 68000 reserves the sound bus, plays register writes from both FM banks
 once per update and leaves the PSG to effects. Supply the instrument setup
 and stereo positions in the log and make its end state match the loop point.
-Each frame holds up to 254 writes. Sample playback is unsupported.
+Each frame holds up to 254 writes. Logs with samples or PSG writes are
+rejected. Set the volume by ear in a second emulator, such as Genesis Plus GX:
+`retrodebug` plays the PSG louder against FM than other emulators do.
 Starting another track or stopping music releases all six FM channels.
 
 Declare tracks with `Music.Asset` and effects with `Sfx.Asset`. The compiler
