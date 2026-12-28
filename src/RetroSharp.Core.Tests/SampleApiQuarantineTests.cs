@@ -66,7 +66,7 @@ public sealed class SampleApiQuarantineTests
         Assert.Equal("samples/static-drawing/drawing.rcs", sample.Path);
         Assert.Equal("samples/static-drawing/README.md", sample.Readme);
         Assert.Equal("target-intrinsic", sample.Layer);
-        Assert.Equal(new[] { "gb", "nes", "sms", "gg" }, sample.Targets);
+        Assert.Equal(new[] { "gb", "nes", "sms", "gg", "md" }, sample.Targets);
         Assert.False(Directory.Exists(TestRepository.Path("samples/gameboy-drawing")));
         Assert.False(Directory.Exists(TestRepository.Path("samples/nes-drawing")));
     }
