@@ -54,7 +54,7 @@ public sealed class WorldTileChanges
     /// The refusal of <paramref name="call"/> in a program that shows no world whose tiles it could read and change: a
     /// target's, for the calls that change tiles, placed <paramref name="at"/> the author's call, and the message of
     /// the one refusal of a Scene.Collect without a scene (<see cref="WorldlessRefusal"/>,
-    /// <see cref="WorldCollectiblePlan.RequireScene"/>).
+    /// <see cref="WorldRedrawTarget.RequireScene"/>).
     /// </summary>
     public static CompilerDiagnosticException Worldless(string call, SourceSpan at) =>
         Diagnostics.Error(at, DiagnosticCodes.SdkOperationTarget, WorldlessRefusal(call));

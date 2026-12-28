@@ -95,14 +95,14 @@
       "path": "samples/collectibles/coins.rcs",
       "readme": "samples/collectibles/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "tile-switches",
       "path": "samples/tile-switches/gate.rcs",
       "readme": "samples/tile-switches/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "tile-pieces",
@@ -186,7 +186,7 @@
       "path": "samples/text-runtime/text.rcs",
       "readme": "samples/text-runtime/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "hud",

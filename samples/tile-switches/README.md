@@ -3,7 +3,7 @@
 Sample Layer: `portable-sdk`
 
 A switch opens a gate in a level wider than the screen. The same `gate.rcs`
-builds for Game Boy, NES, Master System and Game Gear.
+builds for Game Boy, NES, Master System, Game Gear and Mega Drive.
 
 The game declares the kind of the switch tile, as it declares any tile kind:
 
@@ -56,6 +56,7 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out gate.nes gate.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out gate.sms gate.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gg --out gate.gg gate.rcs
+dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target md --out gate.gen gate.rcs
 ```
 
 The tiles come from `../shared/tile-switches`, drawn in four colors, one NES

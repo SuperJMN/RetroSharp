@@ -654,10 +654,11 @@ public sealed class SdkKeptCells
     /// (<see cref="SdkTextPrints.Reach"/>), and in each row those between them, so a cell's slot follows from its row's
     /// first, the HUD's rows whole, and where its HUD's cells start.
     /// </summary>
-    internal static SdkKeptCells Of(SdkStaticSetupPlan plan, Size2D screen)
+    internal static SdkKeptCells Of(SdkStaticSetupPlan plan, Size2D screen, IEnumerable<(int Column, int Row)>? initial = null)
     {
         var prints = plan.RuntimePrints;
-        var written = prints.SelectMany(print => SdkTextPrints.Reach(print, screen)).ToLookup(cell => cell.Row, cell => cell.Column);
+        // Include setup cells when the first picture goes through the same queue.
+        var written = prints.SelectMany(print => SdkTextPrints.Reach(print, screen)).Concat(initial ?? []).ToLookup(cell => cell.Row, cell => cell.Column);
         return new(
             [.. Enumerable.Range(0, screen.Height).Select(row =>
                 plan.Hud.Holds(row) ? (0, screen.Width)

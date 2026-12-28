@@ -87,6 +87,13 @@ public sealed partial class Vdp
         rom.Label(done);
     }
 
+    public void Flush()
+    {
+        Ports();
+        if (cells != 0) DrainCells();
+        extension?.FlushCells();
+    }
+
     private void DrainCells()
     {
         rom.Instruction(0x49F8, cells + 2);

@@ -775,21 +775,8 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
         {
             var operation = calls.ReadTileChange(call);
             var activeTileChanges = RequireTileChanges(context);
-            switch (operation)
-            {
-                case SdkCollectWorldTilesCall collect:
-                    activeTileChanges.EmitCollectWorldTiles(collect);
-                    return true;
-                case SdkSetWorldTileCall setTile:
-                    activeTileChanges.EmitSetWorldTile(setTile);
-                    return true;
-                case SdkReadChangeListCall list:
-                    activeTileChanges.EmitReadChangeList(list);
-                    return true;
-                case SdkReadWorldTileChangeCall readChange:
-                    activeTileChanges.EmitReadWorldTileChange(readChange);
-                    return true;
-            }
+            return SdkTileChangeOperations.Emit(operation, activeTileChanges.EmitCollectWorldTiles, activeTileChanges.EmitSetWorldTile,
+                activeTileChanges.EmitReadChangeList, activeTileChanges.EmitReadWorldTileChange);
         }
 
         return false;

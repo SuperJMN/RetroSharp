@@ -114,10 +114,12 @@ backdrop. To follow an actor, register `Camera.Follow` in Start and
 choose a profile or set a window with `Camera.SetFollowWindow(left,
 right, top, bottom)`. Follow stays within the scene. The first picture
 shows the followed sprite at the requested start. Use `Camera.ScreenX`
-and `Camera.ScreenY` for drawing. `Camera.AabbOverlaps` and
+and `Camera.ScreenY` for drawing, or pass world pixels directly to
+`Sprite.DrawWorld`. `Camera.AabbOverlaps` and
 `Camera.AabbHitTop` take a screen X and a world Y. The latter returns
 the highest matching tile's world Y or −1. `Scene.TileKindAt` reads
-the kind at a world pixel.
+the kind at a world pixel. `Scene.TouchTiles` walks the cells in a box,
+checking up to eight rows for kinds at once.
 
 Sprites, map and window share four palettes and 1,535 patterns.
 Equal static map patterns share a slot even across palette banks.
@@ -142,6 +144,21 @@ coins. A coin that does not fit stays available for a later call.
 Only the final view receives writes. Incoming edges already contain
 the replacements, even for coins taken on the step that brings them in.
 
+### Changing tiles and returning to a room
+
+`Scene.SetTile(x, y, "grass")` changes the authored tile under a world
+pixel. Each scene packs the tiles it can use, including named tiles that
+never appear in the initial map. Up to 25 changes occupy a sorted list.
+The picture, kind and collision flags follow the latest successful edit,
+including when a camera move brings that tile back on screen.
+
+Edits and pickups share the 16 cells above. A 16×16 tile takes four
+cells. A request that cannot fit leaves the tile untouched and
+`Scene.SetTile` returns false. Retry after the frame wait. During a
+scene change the SDK restores only the edits and pickups whose original
+tiles Tiled marks `remembered`. `Scene.Forget()` clears that memory for
+the next visit and leaves the current picture alone.
+
 ### Vertical blank
 
 The 68000 prepares map cells, animation requests and HUD changes before
@@ -155,13 +172,13 @@ the picture waits for a fresh blank.
 | Palette | 128 bytes at boot or when the program writes colors | 1,500 |
 | Sprite table | 64 entries | 5,732 |
 | Map edges | 33 cells across and 29 down | 3,780 |
-| Collected cells | Up to 16 more words in the same transfer | 960 |
+| Collected and edited cells | Up to 16 more words in the same transfer | 960 |
 | Scroll | Both axes | 200 |
 | Animated patterns | Four 8×8 patterns | 2,000 |
-| Window | 48 changed cells with collectibles, 64 otherwise | 2,940 or 3,900 |
+| Text and HUD | 48 cells with pickups or edits, 64 otherwise | 2,940 or 3,900 |
 | Polling and margin | | 850 |
 
-A scene with collectibles reserves 16 of the 64 window writes for
+A program with collectibles or edits reserves 16 of the 64 writes for
 the map. In either case the maximum including margin is 17,962 clocks.
 A strip takes 1,300 clocks in place of map edges and scroll. The raw
 plane queue runs last, up to 64 cells (3,900 clocks). If its queued
@@ -258,20 +275,35 @@ Each HUD row takes one row off that count. On a
 tile crossing the program replaces the new top or bottom row, so a
 ten-row strip repeats continuously on the 32-row plane.
 
-## Fixed HUD
+## Text and fixed HUD
+
+`Text.Print(Ui, 2, 4, "ITEMS")` writes to the background at column 2,
+row 4, counting from the first whole tile of the current view,
+including the margins of a centred room. The text moves with the background and streaming can
+replace it. The next scene drops that text. Prints after a request
+belong to the incoming scene. Text on a HUD row uses the fixed window.
+Labels, numbers and icons use the same font tiles in either place.
+A line of 20 cells costs up to 1,200 clocks plus 60 for the whole queue.
 
 Declare a font with `Font.Asset`. Use `Hud.Print(Ui, 0, 0, $"SC{score,5:D4}")`
 to show a label and a number. The highest row used plus one determines
 `Hud.Rows`. Two rows leave `Viewport.Height` at 208 pixels. The window
 replaces plane A below the playfield, with its own table at $D000.
 Plane B stays empty at $E000. Every window cell has priority and uses
-opaque black behind the ink, so sprites disappear even under spaces.
-The fonts share a palette with up to 14 ink colors plus black.
+opaque paper behind the ink, so sprites disappear even under spaces.
+The fonts share a palette with up to 14 ink colors plus the paper.
+The paper is white when the darkest ink has luminance below 64 out of
+255 and the lightest is below 192. Otherwise it is black.
+
+For background text the compiler reserves two bytes per cell from the
+first through the last used column of each row. A dynamic position
+can cost up to 1,792 bytes and the compiler warns at the print.
+Each fixed HUD cell uses four bytes for the pending and displayed words.
 
 A print updates the cells it covers. Print spaces to erase any remaining
 letters of a longer label. Before each frame wait the program compares
 the pending and displayed cells in RAM. Up to 64 changes (48 in a scene
-with collectibles) go to VRAM in the same vertical blank as the sprite
+with pickups or edits) go to VRAM in the same vertical blank as the sprite
 table, scroll and entering edges.
 The next scan resumes where the queue filled. Without frame waits each
 print waits for vertical blank itself. The first publication with a
@@ -316,7 +348,7 @@ to the reset vector and no unsafe writes. With the display on, a write
 to VRAM, CRAM or VSRAM or a change to a picture register on lines 0–223
 counts as unsafe, even at startup.
 
-Independent tile edits, sprite effects and saves are unavailable.
+Sprite effects and saves are unavailable.
 
 ## Language data
 

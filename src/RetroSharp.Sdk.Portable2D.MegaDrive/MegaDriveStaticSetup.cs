@@ -36,7 +36,9 @@ public sealed class MegaDriveStaticSetup(Func<string, string> pathOf) : ISdkStat
 
     public void ApplyLogicalPalette(int slot, IReadOnlyList<int> tones, PaletteKind kind) => throw Unsupported("palette");
     public void SetRawPaletteColor(SdkStaticSetupStep.PluginRawPalette step) => throw Unsupported("palette");
-    public void SetTile(int x, int y, int tile) => throw Unsupported("tile");
+    // The first publication shares the print queue with every later one.
+    internal List<(int Column, int Row)> TextCells { get; } = [];
+    public void SetTile(int x, int y, int tile) => TextCells.Add((x, y));
     public void UseWorldMap(WorldMap2D map, WorldTileGrid tiles, int streamY) => throw Unsupported("map");
     public void RepeatWorldVertically() => throw Unsupported("map");
     public void LoadWorld(SdkStaticSetupStep.WorldLoad step)

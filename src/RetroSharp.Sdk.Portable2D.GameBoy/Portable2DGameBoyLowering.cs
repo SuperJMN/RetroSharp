@@ -756,21 +756,8 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
         {
             var operation = Calls.ReadTileChange(call);
             var tileChanges = RequireTileChanges(context);
-            switch (operation)
-            {
-                case SdkCollectWorldTilesCall collect:
-                    tileChanges.EmitCollectWorldTiles(collect);
-                    return true;
-                case SdkSetWorldTileCall setTile:
-                    tileChanges.EmitSetWorldTile(setTile);
-                    return true;
-                case SdkReadChangeListCall list:
-                    tileChanges.EmitReadChangeList(list);
-                    return true;
-                case SdkReadWorldTileChangeCall readChange:
-                    tileChanges.EmitReadWorldTileChange(readChange);
-                    return true;
-            }
+            return SdkTileChangeOperations.Emit(operation, tileChanges.EmitCollectWorldTiles, tileChanges.EmitSetWorldTile,
+                tileChanges.EmitReadChangeList, tileChanges.EmitReadWorldTileChange);
         }
 
         return false;

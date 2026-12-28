@@ -373,6 +373,296 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void The_return_door_restores_marked_coins_and_changes_until_forgotten()
+    {
+        Font();
+        Coins(8, 4, [0, 1, 2, 3]);
+        File.WriteAllText(PathOf("field.tmx"), File.ReadAllText(PathOf("room.tmx"))
+            .Replace("tilecount=\"2\"", "tilecount=\"3\"")
+            .Replace("columns=\"2\"", "columns=\"3\"")
+            .Replace("width=\"16\"", "width=\"24\"")
+            .Replace("</tileset>", """
+                <tile id="2"><properties><property name="kind" value="Coin"/><property name="collected" value="sky"/>
+                <property name="remembered" type="bool" value="true"/></properties></tile></tileset>
+                """)
+            .Replace(">1,1,1,1,", ">3,1,3,1,"));
+        TestPng.Write(PathOf("tiles.png"), 24, 8, (x, _) => x is >= 8 and < 16 ? ((byte)0, (byte)0, (byte)255) : ((byte)255, (byte)0, (byte)0));
+        Room(2, 2, 1, [1, 1, 1, 1]);
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (0, 255, 0));
+        var screen = new Screen(Build("""
+            enum TileKind { None, Coin, Sky }
+            SceneAsset Field = Scene.Load("field.tmx");
+            SceneAsset Inside = Scene.Load("room.tmx");
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            class Walk : IGame
+            {
+                void Start() { Scene.Activate(Field); }
+                void Draw() { }
+                void Update()
+                {
+                    if (Scene.IsActive(Field))
+                    {
+                        if (Input.IsDown(Button.A) && Scene.Collect(0, 0, 16, 8, TileKind.Coin) == 2
+                            && Scene.SetTile(16, 0, "sky") && Scene.SetTile(24, 0, "sky"))
+                        { Text.Print(Ui, 1, 1, "A"); }
+                        if (Input.IsDown(Button.B))
+                        {
+                            Scene.Activate(Inside);
+                            Text.Print(Ui, 2, 2, "B");
+                        }
+                        if (Input.IsDown(Button.Start)) { Scene.Forget(); }
+                    }
+                    else if (Input.IsDown(Button.A)) { Scene.Activate(Field); }
+                }
+            }
+            void Main() { Walk game; Game.Run(ref game); }
+            """));
+        byte[] Step(string button)
+        {
+            screen.Frame(button);
+            for (int i = 0; i < 24; ++i) screen.Frame();
+            return screen.Frame();
+        }
+
+        var field = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(field, 96, 96));
+        var changed = Step("a");
+        Assert.Equal([0, 0, 255], Pixel(changed, 96, 96));
+        Assert.Equal([0, 0, 255], Pixel(changed, 120, 96));
+        Assert.Equal([255, 0, 0], Pixel(changed, 10, 9));
+        var inside = Step("b");
+        Assert.Equal([0, 255, 0], Pixel(inside, 120, 104));
+        Assert.Equal([255, 0, 0], Pixel(inside, 19, 17));
+        var back = Step("a");
+        Assert.Equal([0, 0, 255], Pixel(back, 96, 96));
+        Assert.Equal([255, 0, 0], Pixel(back, 104, 96));
+        Assert.Equal([0, 0, 255], Pixel(back, 112, 96));
+        Assert.Equal([255, 0, 0], Pixel(back, 120, 96));
+        Assert.Equal(back, Step("start"));
+        Assert.Equal(inside, Step("b"));
+        Assert.Equal(field, Step("a"));
+    }
+
+    [Fact]
+    public void A_strip_moves_before_placing_a_dark_label_with_grey_shading()
+    {
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        TestPng.Write(PathOf("font.png"), 8, 8, (x, y) => x switch
+        {
+            0 => (0, 0, 0),
+            1 => (170, 170, 170),
+            _ => null
+        });
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "A");
+            void Main()
+            {
+                Video.Init();
+                Scene.Strip("strip.png", border: 8, fill: 8);
+                Video.WaitVBlank();
+                Camera.SetY(8);
+                Camera.Apply();
+                Text.Print(Ui, 1, 0, "A");
+                while (true) { Video.WaitVBlank(); }
+            }
+            """));
+        screen.FirstPicture();
+        var image = screen.Frame();
+        Assert.Equal([0, 0, 0], Pixel(image, 8, 0));
+        Assert.Equal([255, 255, 255], Pixel(image, 10, 0));
+    }
+
+    [Fact]
+    public void Dark_dialogue_starts_in_the_visible_view_after_scrolling()
+    {
+        Coins(80, 60, []);
+        TestPng.Write(PathOf("font.png"), 8, 8, (x, y) => x == y ? (16, 16, 24) : null);
+        var screen = new Screen(Build("""
+            enum TileKind { None, Coin, Sky }
+            SceneAsset Field = Scene.Load("room.tmx");
+            FontAsset Ui = Font.Asset("font.png", "A");
+            void Main()
+            {
+                Camera.SetPosition(293, 237);
+                Camera.Apply();
+                Video.WaitVBlank();
+                Text.Print(Ui, 0, 3, "AA");
+                Video.WaitVBlank();
+            }
+            """));
+        screen.FirstPicture();
+        for (int i = 0; i < 10; i++) screen.Frame();
+        var image = screen.Frame();
+        Assert.Equal([255, 255, 255], Pixel(image, 4, 27));
+        Assert.Equal([255, 255, 255], Pixel(image, 12, 27));
+        Assert.NotEqual([255, 255, 255], Pixel(image, 3, 27));
+        Assert.Equal([0, 0, 255], Pixel(image, 19, 27));
+    }
+
+    [Fact]
+    public void Dynamic_text_warns_about_the_cells_kept_outside_the_fixed_window()
+    {
+        Font();
+        var program = Prepare("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                i16 column = 0;
+                i16 row = 0;
+                while (true)
+                {
+                    Text.Print(Ui, column, row, "A");
+                    Hud.Print(Ui, column, 0, "B");
+                    column += 1;
+                    row += 1;
+                    Video.WaitVBlank();
+                }
+            }
+            """);
+        var warning = Assert.Single(program.Warnings, warning => warning.Code == DiagnosticCodes.CostlyConstruct);
+        Assert.Contains("864 cells", warning.Message);
+        Assert.Contains("1728 bytes", warning.Message);
+        Assert.Contains("constant column and row", warning.Message);
+    }
+
+    [Fact]
+    public void A_dynamic_print_clips_the_column_and_row_and_shares_the_window_budget()
+    {
+        Font();
+        Coins(32, 28, [0]);
+        var screen = new Screen(Build("""
+            enum TileKind { None, Coin, Sky }
+            SceneAsset Field = Scene.Load("room.tmx");
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                i16 row = 1;
+                i16 col = 31;
+                while (true)
+                {
+                    Scene.SetTile(0, 0, "sky");
+                    Text.Print(Ui, 0, 0, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                    Text.Print(Ui, 0, 1, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                    Text.Print(Ui, col, row, "BA");
+                    row = 28;
+                    Text.Print(Ui, col, row, "A");
+                    row = 1;
+                    Video.WaitVBlank();
+                }
+            }
+            """));
+        var first = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(first, 15 * 8 + 2, 9));
+        Assert.Equal([0, 0, 255], Pixel(first, 16 * 8 + 2, 9));
+        for (int i = 0; i < 6; i++) screen.Frame();
+        var last = screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(last, 31 * 8 + 3, 9));
+        Assert.Equal([0, 0, 255], Pixel(last, 2, 17));
+    }
+
+    [Fact]
+    public void Touch_reaches_later_rows_and_a_placed_coin_can_be_taken_once()
+    {
+        Coins(8, 12, [82]);
+        File.WriteAllText(PathOf("room.tmx"), File.ReadAllText(PathOf("room.tmx"))
+            .Replace("<property name=\"kind\" value=\"Coin\"/>", """<property name="kind" value="Coin"/><property name="name" value="coin"/>""")
+            .Replace("<property name=\"kind\" value=\"Sky\"/>", ""));
+        var screen = new Screen(Build("""
+            enum TileKind { None, Coin }
+            SceneAsset Field = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                TileTouch touch = Scene.TouchTiles(-8, -8, 40, 104);
+                if (touch.Next() && touch.kind == TileKind.Coin && touch.contact.row == 10
+                    && touch.contact.column == 2 && !touch.Next()
+                    && Scene.SetTile(0, 0, "coin") && Scene.TileKindAt(0, 0) == TileKind.Coin
+                    && Scene.Collect(0, 0, 8, 8, TileKind.Coin) == 1
+                    && Scene.Collect(0, 0, 8, 8, TileKind.Coin) == 0
+                    && Scene.TileKindAt(0, 0) == TileKind.None)
+                {
+                    Sprite.DrawWorld(Dot, 8, 8, 0);
+                }
+                Video.WaitVBlank();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([0, 0, 255], Pixel(image, 96, 64));
+        Assert.Equal([0, 255, 0], Pixel(image, 104, 72));
+    }
+
+    [Fact]
+    public void Boxes_read_the_changed_cell_and_its_unchanged_neighbours_with_the_requested_mask()
+    {
+        Room(4, 2, 2, [1, 1, 2, 1, 2, 1, 2, 2],
+            """<property name="retrosharpCollision" value="Solid"/><property name="name" value="wall"/>""");
+        File.WriteAllText(PathOf("room.tmx"), File.ReadAllText(PathOf("room.tmx"))
+            .Replace("</tileset>", """
+                <tile id="1"><properties><property name="name" value="fire"/>
+                <property name="retrosharpCollision" value="Hazard"/></properties></tile></tileset>
+                """));
+        TestPng.Write(PathOf("blocks.png"), 16, 8, (x, _) => x < 8 ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)0, (byte)255));
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (0, 255, 0));
+        var screen = new Screen(Build("""
+            SceneAsset Field = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                if (Scene.SetTile(8, 0, "fire")
+                    && !Scene.AabbTiles(8, 0, 8, 8, CollisionFlag.Solid)
+                    && Scene.AabbTiles(8, 0, 8, 8, CollisionFlag.Hazard)
+                    && Scene.AabbHitTop(8, 0, 8, 16, CollisionFlag.Solid) == 8
+                    && Scene.AabbHitTop(8, 0, 16, 16, CollisionFlag.Solid) == 8
+                    && Scene.AabbHitTop(8, 0, 17, 16, CollisionFlag.Solid) == 0
+                    && Scene.AabbHitTop(7, 0, 9, 16, CollisionFlag.Solid) == 0
+                    && Scene.SetTile(0, 8, "wall")
+                    && Scene.AabbTiles(0, 8, 8, 8, CollisionFlag.Solid)
+                    && !Scene.AabbTiles(0, 8, 16, 8, CollisionFlag.Hazard))
+                {
+                    Sprite.Draw(Dot, 0, 0, 0);
+                }
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal([0, 255, 0], Pixel(screen.FirstPicture(), 0, 0));
+    }
+
+    [Fact]
+    public void Changes_and_collectibles_share_one_blank_and_the_latest_tile_wins()
+    {
+        Coins(32, 14, [0, 1, 2, 3, 4], 16);
+        var screen = new Screen(Build("""
+            enum TileKind { None, Coin, Sky }
+            SceneAsset Field = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                if (Scene.SetTile(1, 0, "sky")
+                    && Scene.TileKindAt(15, 15) == TileKind.Sky
+                    && Scene.Collect(0, 0, 32, 16, TileKind.Coin) == 1
+                    && Scene.Collect(32, 0, 16, 16, TileKind.Coin) == 1
+                    && Scene.SetTile(48, 0, "sky")
+                    && !Scene.SetTile(64, 0, "sky")
+                    && Scene.TileKindAt(64, 0) == TileKind.Coin)
+                {
+                    Sprite.Draw(Dot, 80, 0, 0);
+                }
+                Video.WaitVBlank();
+                Scene.SetTile(64, 0, "sky");
+                Camera.SetX(256); Camera.Apply(); Video.WaitVBlank();
+                Camera.SetX(0); Camera.Apply(); Video.WaitVBlank();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([0, 255, 0], Pixel(image, 80, 0));
+        Assert.Equal([0, 0, 255], Pixel(image, 15, 15));
+        Assert.Equal([0, 0, 255], Pixel(image, 63, 15));
+        Assert.Equal([255, 0, 0], Pixel(image, 64, 0));
+        for (int i = 0; i < 40; ++i) screen.Frame();
+        Assert.Equal([0, 0, 255], Pixel(screen.Frame(), 79, 15));
+    }
+
+    [Fact]
     public void Collect_on_the_entering_column_survives_leaving_and_returning()
     {
         Coins(104, 40, [0, 1, 2, 3, 4, 5, 6, 32, 33, 96, 97, 32 * 104 + 32]);
@@ -800,13 +1090,15 @@ public sealed class SpriteTests : IDisposable
     }
 
 
-    private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Portable2DFrontend.Instance.Prepare(
+    private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
+
+    private IFrontendProgram Prepare(string source) => Portable2DFrontend.Instance.Prepare(
         new("import RetroSharp.Portable2D;\n" + source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
         {
             BaseDirectory = folder.FullName,
             BaseLibraryRegistry = Portable2DTestLibrary.Registry,
             PluginRegistry = Portable2DTestLibrary.WithPortable2D(null),
-        }), new Portable2DMegaDriveLowering());
+        });
 
     private static (byte R, byte G, byte B)? Ink(int x, int y) =>
         (x + 3 * y) % 7 == 0 ? null : x < y ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)255, (byte)0);
@@ -1310,18 +1602,41 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
-    public void A_direct_request_for_changes_to_a_static_room_is_rejected_even_in_a_dead_branch()
+    public void An_edit_without_a_scene_reports_the_call()
     {
         var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
             void Main()
             {
-                if (false) { u8 item = portable2d_change_count(); }
+                Scene.SetTile(0, 0, "sky");
                 Video.WaitVBlank();
             }
             """));
         var diagnostic = Assert.Single(error.Diagnostics);
-        Assert.Contains("portable2d_change_count", diagnostic.Message);
+        Assert.Equal(DiagnosticCodes.SdkOperationTarget, diagnostic.Code);
+        Assert.Contains("Scene.SetTile", diagnostic.Message);
         Assert.Equal(3, diagnostic.Location.Document!.PositionOf(diagnostic.Location.Start).Line);
+    }
+
+    [Fact]
+    public void A_setup_label_and_a_later_print_share_the_same_picture()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Video.Init();
+                Text.Print(Ui, 1, 1, "A");
+                while (true)
+                {
+                    Text.Print(Ui, 1, 2, "B");
+                    Video.WaitVBlank();
+                }
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(image, 10, 9));
+        Assert.Equal([255, 0, 0], Pixel(image, 11, 17));
     }
 
     [Fact]

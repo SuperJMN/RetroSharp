@@ -3,7 +3,7 @@
 Sample Layer: `portable-sdk`
 
 A runner takes the coins of a level wider than the screen. The same
-`coins.rcs` builds for Game Boy, NES, Master System and Game Gear.
+`coins.rcs` builds for Game Boy, NES, Master System, Game Gear and Mega Drive.
 
 The game declares the kind of tile it collects, as it declares any tile kind:
 
@@ -33,6 +33,7 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out coins.nes coins.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out coins.sms coins.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gg --out coins.gg coins.rcs
+dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target md --out coins.gen coins.rcs
 ```
 
 The tiles come from `../shared/collectibles` and the runner from

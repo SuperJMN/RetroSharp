@@ -301,18 +301,6 @@ public sealed class WorldCollectiblePlan
         return SdkAabbQueryPlan.Create(operation, target, worlds);
     }
 
-    /// <summary>
-    /// Stops the build, at the first Scene.Collect in <paramref name="operations"/>, on a Scene.Collect in a program
-    /// that shows no scene (<paramref name="showsScene"/>), whose tiles it would take, alike on every target.
-    /// </summary>
-    internal static void RequireScene(IEnumerable<SdkTileChangeOperation> operations, bool showsScene)
-    {
-        if (!showsScene && WorldRedrawTarget.FirstCollect(operations) is { } at)
-        {
-            throw Diagnostics.Error(at, DiagnosticCodes.SdkOperationTarget, WorldTileChanges.WorldlessRefusal("Scene.Collect"));
-        }
-    }
-
     /// <summary>Invariant: every emitted Scene.Collect kind code was collected by the frontend binder (<paramref name="collected"/>).</summary>
     public static void RequireCollected(int kindCode, IReadOnlyCollection<int> collected)
     {

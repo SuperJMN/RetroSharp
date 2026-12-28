@@ -278,10 +278,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
     /// </summary>
     internal void EmitSetWorldTile(SdkSetWorldTileCall operation)
     {
-        if (operation.RuntimeTile is null)
-        {
-            WorldTileChangePlan.RequireNamedTile(operation.TileIndex, SetTileNames.Count);
-        }
+        var number = WorldTileChangePlan.NamedTile(operation, SetTileNames.Count);
 
         if (ChangeWorlds.Count == 0)
         {
@@ -290,14 +287,15 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
         }
 
         EmitCollectCorner(operation.WorldX, operation.WorldXOffset, operation.WorldY, operation.WorldYOffset);
-        if (operation.RuntimeTile is not { } tile)
+        if (number is { } constant)
         {
-            builder.LoadAImmediate(operation.TileIndex);
+            builder.LoadAImmediate(constant);
             builder.StoreAAbsolute(Tc.Tile);
             builder.CallSubroutine(SetTileLabel);
             return;
         }
 
+        var tile = operation.RuntimeTile!;
         // A run-time number (#3329) whose low byte no name has changes nothing, as a change the list refuses.
         var named = builder.CreateLabel("nes_settile_named");
         var done = builder.CreateLabel("nes_settile_runtime_done");

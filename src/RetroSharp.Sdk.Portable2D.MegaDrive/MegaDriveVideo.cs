@@ -64,6 +64,7 @@ public sealed partial class Portable2DMegaDriveLowering
             var fields = new RamBlockFields(room == null ? "strip" : "room");
             scroll = new(fields, art.Strip != null, ChangeSlots, TakenBytes, Activates);
             video.Reserve(fields);
+            if (SetsTiles) ReserveChanges();
             video.ExtraClocks = room == null ? 1300 : 200;
             if (room != null && (Streams || ChangeSlots != 0))
                 video.ExtraClocks += Vdp.CellClocks((Streams ? Capabilities.MaxBackgroundTileWritesPerFrame : 0) + ChangeSlots);
@@ -102,6 +103,7 @@ public sealed partial class Portable2DMegaDriveLowering
                 rom.Instruction(0x4278, scroll.Y);
                 rom.Instruction(0x4278, scroll.TargetX);
                 rom.Instruction(0x4278, scroll.TargetY);
+                if (SetsTiles) rom.Instruction(0x4238, change.Count);
                 if (ChangeSlots != 0) rom.Instruction(0x4278, scroll.Queued);
             }
             if (Activates || !video.HasWait)
@@ -169,12 +171,17 @@ public sealed partial class Portable2DMegaDriveLowering
         }
         if (room != null) RoomRoutines(room);
         if (Activates) ActivationRoutine();
-        if (TakenBytes != 0) CollectProbe();
+        if (SetsTiles) ChangeRoutines();
+        if (TakenBytes != 0 || changes.CollectsChanges) CollectProbe();
         if (applies)
         {
             rom.Label("$apply");
-            if (room != null) { rom.Instruction(0x31F8, scroll.TargetX); rom.Word(scroll.X); }
-            rom.Instruction(0x31F8, scroll.TargetY); rom.Word(room == null ? scroll.Pending : scroll.Y);
+            if (art.Strip is { } background) ApplyStrip(background);
+            else
+            {
+                rom.Instruction(0x31F8, scroll.TargetX); rom.Word(scroll.X);
+                rom.Instruction(0x31F8, scroll.TargetY); rom.Word(scroll.Y);
+            }
             if (waits) rom.Word(0x4E75);
         }
         return applies && !waits;
@@ -243,6 +250,7 @@ public sealed partial class Portable2DMegaDriveLowering
                 rom.AlignWord();
             }
         }
+        if (SetsTiles) ChangeData();
         foreach (var (table, label) in codes)
         {
             rom.Label(label);
@@ -252,10 +260,9 @@ public sealed partial class Portable2DMegaDriveLowering
 
     // A word delta takes the short way across wrap. Walk at most one
     // tile per application, retaining the source phase across word wrap.
-    private void Scroll(VdpStrip strip)
+    private void ApplyStrip(VdpStrip strip)
     {
-        int period = strip.Rows * 8;
-        rom.Instruction(0x3038, scroll.Pending);
+        rom.Instruction(0x3038, scroll.TargetY);
         rom.Instruction(0x9078, scroll.Y); // SUB.W scroll.Y,D0
         rom.Instruction(0x0C40, strip.Step);
         var checkLower = rom.Branch(0x6F00); // BLE
@@ -265,6 +272,15 @@ public sealed partial class Portable2DMegaDriveLowering
         var bounded = rom.Branch(0x6C00); // BGE
         rom.Word(0x7000 | (byte)-strip.Step);
         rom.Label(bounded);
+        rom.Instruction(0xD078, scroll.Y);
+        rom.Instruction(0x31C0, scroll.Pending); // Text and scroll publish the same position.
+    }
+
+    private void Scroll(VdpStrip strip)
+    {
+        int period = strip.Rows * 8;
+        rom.Instruction(0x3038, scroll.Pending);
+        rom.Instruction(0x9078, scroll.Y);
         rom.Instruction(0x3238, scroll.Phase);
         rom.Word(0xD240); // ADD.W D0,D1
         var nonnegative = rom.Branch(0x6A00); // BPL
@@ -272,9 +288,7 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Label(nonnegative);
         Wrap();
         rom.Instruction(0x31C1, scroll.Phase);
-        rom.Instruction(0x3238, scroll.Y);
-        rom.Word(0xD240);
-        rom.Instruction(0x31C1, scroll.Pending); // consume this step
+        rom.Instruction(0x3238, scroll.Pending);
         rom.Instruction(0xB378, scroll.Y); // EOR.W D1,Y: bit 3 changes exactly on a crossing
         rom.Instruction(0x0838, 3); rom.Word(scroll.Y + 1);
         rom.JumpUnless(0x6600, "$scroll");

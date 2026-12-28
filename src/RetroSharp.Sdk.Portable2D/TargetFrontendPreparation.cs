@@ -48,7 +48,8 @@ public sealed record Portable2DPlans(SdkStaticSetupPlan Setup, Portable2DPrepare
     public SdkRuntimeTilemapSets CellWrites(BlockSyntax main, ProgramFunctions functions, SdkResourceDeclarationRegistry resources) =>
         SdkRuntimeTilemapSets.Find(main, functions, resources, Setup.Hud);
 
-    public SdkKeptCells KeptCells(Size2D screen) => SdkKeptCells.Of(Setup, screen);
+    public SdkKeptCells KeptCells(Size2D screen, IEnumerable<(int Column, int Row)>? initial = null) =>
+        SdkKeptCells.Of(Setup, screen, initial);
 }
 
 internal sealed class PreparedTargetProgram : IFrontendProgram
@@ -316,12 +317,11 @@ internal static class TargetFrontendPreparation
                 .Where(call => call.Function.Container?.Name switch
                 {
                     "Scene" => call.Function.Name is not ("Strip" or "Load" or "Activate" or "BeginActivate" or "AdvanceActivation"
-                        or "IsActivating" or "IsActive" or "Collect" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
+                        or "IsActivating" or "IsActive" or "SetTile" or "TouchTiles" or "Forget" or "Collect" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
                     "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetX" or "SetY" or "SetFollowWindow" or "Apply" or "Follow" or "SetFollowProfile"
                         or "ScreenX" or "ScreenY" or "X" or "Y" or "VerticalScrollMax" or "AabbOverlaps" or "AabbTiles" or "AabbHitTop"),
                     "Tilemap" or "Screen" or "Palette"
-                        or "Icon" or "Text" or "Save" => true,
-                    "Sprite" => call.Function.Name == "DrawWorld",
+                        or "Save" => true,
                     _ => call.Function.IntrinsicId is { } id && !targetIntrinsics.TryResolve(id, out _),
                 })
                 .Select(call => Diagnostics.At(call.Span, DiagnosticCodes.SdkTargetUnsupported,
@@ -564,7 +564,7 @@ internal static class TargetFrontendPreparation
             CoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId).Select(fact => fact.At).ToHashSet(),
             HudCoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId && fact.Value != 0).Select(fact => fact.At).ToHashSet(),
         };
-        WorldCollectiblePlan.RequireScene(tileChangeProgram.InCallOrder(), staticSetupPlan.ShowsScene);
+        WorldRedrawTarget.RequireScene(tileChangeProgram.InCallOrder(), staticSetupPlan.ShowsScene);
         var worldActivationProgram = SdkWorldActivationOperationCollector.Collect(
             loweredProgram,
             targetIntrinsics,
@@ -655,8 +655,9 @@ internal static class TargetFrontendPreparation
                 .. SdkTextPrints.ClipWarnings([.. staticSetupPlan.LegacySteps, .. staticSetupPlan.RuntimePrints], options.Capabilities.ScreenTiles, targetIntrinsics.TargetName)
                     .Concat(SdkKeptCells.FrameWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles, options.Capabilities.TilemapQueueCapacity, targetIntrinsics.TargetName))
                     // A fixed window keeps whole rows regardless of the starting column.
-                    .Concat(options.Capabilities.SupportsBackgroundUpdates
-                        ? SdkKeptCells.CostWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles) : [])
+                    .Concat(SdkKeptCells.CostWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.SupportsBackgroundUpdates
+                        ? options.Capabilities.ScreenTiles
+                        : options.Capabilities.ScreenTiles with { Height = hud.PlayfieldRows(options.Capabilities.ScreenTiles) }))
                     .Concat(hud.SpriteRowWarnings([.. staticSetupPlan.HudPrints], options.Capabilities.ScreenTiles, options.Capabilities, targetIntrinsics.TargetName, camera))
                     .Concat(hud.HiddenColumnWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles, options.Capabilities, targetIntrinsics.TargetName))
                     .Concat(SdkTextPrints.ScrollWarnings([.. staticSetupPlan.LegacySteps, .. staticSetupPlan.RuntimePrints], hud, camera, staticSetupPlan.CoversScene))

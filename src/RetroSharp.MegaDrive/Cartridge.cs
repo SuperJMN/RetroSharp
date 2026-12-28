@@ -7,7 +7,7 @@ using RetroSharp.Sdk.CompilerModel;
 
 // A flat cartridge. Short branches have fixed widths. An inverted branch
 // skips an absolute JMP when the destination can be arbitrarily far away.
-public sealed class Cartridge(int origin) : IFunctionCopies
+public sealed class Cartridge(int origin) : IFunctionCopies, ICodeLabels
 {
     internal const int Fault = 0x8000;
     internal const int Stack = 0xFFFC;
@@ -22,6 +22,7 @@ public sealed class Cartridge(int origin) : IFunctionCopies
     private int serial;
 
     public static string BodyLabel(string name) => "$" + Sdk.SdkSubroutineBody.Label(name);
+    string ICodeLabels.CreateLabel(string prefix) => NewLabel(prefix);
     public string NewLabel(string prefix) => "$" + prefix + "." + serial++;
     public void Mark(string kind) => marks.Add(new(kind, null, bytes.Count));
     public void Label(string name) => labels.Add(name, bytes.Count);

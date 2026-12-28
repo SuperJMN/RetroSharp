@@ -1156,7 +1156,7 @@ scene's ends as asked, over blank columns (#3540).
 | Game Boy | Unpacked maps in the fixed bank | 16 px | 16 px a frame: two columns a vertical blank |
 | Game Boy | Unpacked maps in a switchable bank, a scene that repeats vertically, or a program that collects or sets tiles | 16 px | 8 px a frame: one column a vertical blank |
 | Game Boy | Packed scene | 8 px | 8 px a frame: one column a vertical blank; moving on both axes, a column and a row share it, 8 px a frame on each (#1714) |
-| Mega Drive | One Tiled scene from stream row zero | Direct placement | One row and one column together, up to 8 px per axis |
+| Mega Drive | Active Tiled scene from stream row zero | Direct placement | One row and one column together, up to 8 px per axis |
 | Master System, Game Gear | Any streamed scene | 8 px | 8 px a frame: one column a frame wait |
 | NES | Scene kept whole in ROM (mapper 0), or a scene of at most 64 columns | 8 px | 8 px a frame |
 | NES | Packed scene whose camera streams columns: it keeps a lead of written columns (runner, runner-lift) | 16 px | 16 px a frame where two columns fit a vertical blank and nothing else takes it; each vertical blank the Tiled animation commit or the collectible queue's drain takes costs about two columns, 16 px, which the lead's 16 columns absorb first; 8 px a frame where one column fits |
@@ -2810,9 +2810,10 @@ builds as it would without the call.
 
 On Mega Drive the VDP window covers the bottom `Hud.Rows` rows, including
 the parts of sprites that cross into them. Even a blank cell hides sprites.
-`Hud.UsesSprites` is false. The window shows up to 64 changed cells per
-vertical blank. It supports `Font.Asset` and `Hud.Print` with text and
-numbers. Icons and `Text.Print` are unavailable on this target.
+`Hud.UsesSprites` is false. Fonts and icons are resident across scenes.
+`Text.Print` writes to the background above the HUD and to the window in
+the HUD rows. It shares a limit with `Hud.Print` of 64 cells per blank,
+48 when pickups or edits reserve the other 16.
 
 The HUD's rows are not playfield: `Viewport.Height` is the screen's height
 less 8 pixels for each HUD row and for the NES's row below the HUD, the
@@ -3000,7 +3001,10 @@ column and row may be any integer expressions: a print whose row is not a
 constant keeps the cells of its columns in every row, one whose column is not
 a constant every cell of its row, and one whose column and row are both not
 constants every cell of the screen (720 bytes on the Game Boy and the Game
-Gear, 1,536 on the Master System, 1,920 on the NES), and the
+Gear, 1,536 on the Master System, 1,920 on the NES, 1,792 on Mega Drive
+without a HUD). Mega Drive keeps two bytes per background cell and four per
+fixed HUD cell, whose displayed value it also keeps. A variable position
+costs no extra RAM in the fixed rows. Elsewhere the
 build warns at such a print, naming the cells and bytes it keeps and the
 cheaper form, a constant position. On the NES a row that is not a constant
 keeps 30 cells for each character; past 256 kept cells the NES switches to
