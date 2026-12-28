@@ -1563,6 +1563,44 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal(WhiteScreen(), Until(0, 216, [255, 255, 255]));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_long_page_turn_keeps_the_hud_policy_and_never_mixes_the_two_pages(bool borrow)
+    {
+        Font();
+        var screen = new Screen(Build($$"""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Hud.Print(Ui, 0, 0, "A");
+                Video.WaitVBlank();
+                Scene.Cover(hud: {{borrow.ToString().ToLowerInvariant()}});
+                Text.Print(Ui, 0, 0, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                Text.Print(Ui, 0, 1, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                Text.Print(Ui, 0, 2, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+                for (u8 i in 0..5) { Video.WaitVBlank(); }
+                Scene.Uncover();
+                Scene.Cover(hud: {{borrow.ToString().ToLowerInvariant()}});
+                Text.Print(Ui, 0, 0, "B");
+                Video.WaitVBlank();
+            }
+            """));
+        screen.FirstPicture();
+        int oldFrames = 0, newFrames = 0;
+        for (int i = 0; i < 15; i++)
+        {
+            var frame = screen.Frame();
+            bool oldPage = Pixel(frame, 2, 1).SequenceEqual(new byte[] { 255, 0, 0 });
+            bool newPage = Pixel(frame, 3, 1).SequenceEqual(new byte[] { 255, 0, 0 });
+            Assert.Equal(oldPage, Pixel(frame, 2, 17).SequenceEqual(new byte[] { 255, 0, 0 }));
+            oldFrames += Convert.ToInt32(oldPage);
+            newFrames += Convert.ToInt32(newPage);
+            Assert.True(oldFrames == 0 || Pixel(frame, 0, 216)[0] == (borrow ? 255 : 0));
+        }
+        Assert.True(oldFrames > 0 && newFrames > 0);
+    }
+
     [Fact]
     public void A_managed_page_returns_to_the_scene_printed_on_the_closing_step()
     {

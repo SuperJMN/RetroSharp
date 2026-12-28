@@ -79,7 +79,7 @@ public sealed partial class Portable2DMegaDriveLowering
             var fields = new RamBlockFields("page");
             page = new(fields, LargePage);
             video.Reserve(fields);
-            video.ExtraClocks += 16;
+            video.ExtraClocks += LargePage ? 28 : 16;
         }
         if (Window != null) ReserveWindow(Window);
     }
@@ -186,6 +186,12 @@ public sealed partial class Portable2DMegaDriveLowering
         if (Activates) ActivationRoutine();
         if (SetsTiles) ChangeRoutines();
         if (TakenBytes != 0 || changes.CollectsChanges) CollectProbe();
+        if (LargePage)
+        {
+            rom.Label("$blankPage");
+            BlankPage(Window!);
+            rom.Word(0x4E75);
+        }
         if (applies)
         {
             rom.Label("$apply");
@@ -238,6 +244,7 @@ public sealed partial class Portable2DMegaDriveLowering
             RoomScroll();
         }
         animations?.Upload();
+        if (LargePage) video.Register(0x8300 | Vdp.Window >> 10);
         if (Covers) rom.Instruction(0x32B8, page.Split); // MOVE.W split,(A1)
         if (Window != null) video.Drain(windowRam.Queue, Vdp.Window);
     }

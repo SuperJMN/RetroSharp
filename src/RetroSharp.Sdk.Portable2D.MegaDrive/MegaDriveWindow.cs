@@ -233,7 +233,7 @@ public sealed partial class Portable2DMegaDriveLowering
             // partially published HUD first, even if the page just closed.
             rom.Instruction(0x0838, 0); rom.Word(page.State);
             var whole = rom.Branch(0x6600);
-            if (kept.HudCells == 0) rom.Branch(0x6000, "$queueReady");
+            if (kept.HudCells == 0) rom.Reference(0x4EF9, "$queueReady");
             else
             {
                 rom.Instruction(0x0C41, kept.HudFirst * 2);
@@ -250,7 +250,8 @@ public sealed partial class Portable2DMegaDriveLowering
             if (kept.HudCells != 0)
             {
                 rom.Instruction(0x0C41, kept.PageHudFirst * 2);
-                rom.Branch(0x6400, "$hudCell");
+                if (Covers && !pageOnly) rom.JumpUnless(0x6500, "$hudCell");
+                else rom.Branch(0x6400, "$hudCell");
             }
             if (Covers)
             {
@@ -259,9 +260,9 @@ public sealed partial class Portable2DMegaDriveLowering
                 // Leave priority clear. As on the other consoles, game sprites
                 // (including an inventory cursor) draw in front of the page.
                 rom.Instruction(0x0240, 0x7FFF);
-                CompareWindowCell();
+                CompareWindowCell(distant: !pageOnly);
                 rom.Instruction(0x38F6, 0x1000); // MOVE.W (A6,D1.W),(A4)+
-                rom.Branch(0x6000, "$enqueue");
+                rom.Reference(0x4EF9, "$enqueue");
             }
             if (!pageOnly) PrepareSceneCell();
         }
@@ -309,6 +310,7 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Branch(0x6700, "$queueReady");
             rom.Word(0x4254);
             video.CounterEdge();
+            rom.Reference(0x4EB9, "$blankPage");
             video.Drain(windowRam.Queue, Vdp.Window);
             rom.Instruction(0x49F8, windowRam.Queue);
             rom.Dbcc(0x51CA, scan);
@@ -321,10 +323,42 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Label("$textReady");
     }
 
-    private void CompareWindowCell()
+    // A turn can leave the old split visible (Uncover + Cover within
+    // one step). While full batches replace its cells, select the spare
+    // H32 window table, blank since boot except for the fixed HUD.
+    private void BlankPage(VdpWindow window)
+    {
+        const int spare = Vdp.Window + 0x800;
+        video.Register(0x8300 | spare >> 10);
+        if (kept.HudCells == 0) return;
+
+        // At most 27 rows: 12,528 copy clocks and 3,900 for the queue.
+        video.Write(spare + 64 * window.Top);
+        if (kept.PageHudCells != 0)
+        {
+            rom.Instruction(0x0C38, 6); rom.Word(page.State);
+            var fixedHud = rom.Branch(0x6500);
+            rom.Word(0x3F01); // save the scan cursor across the HUD fill
+            rom.Word(0x7000);
+            rom.Instruction(0x323C, kept.HudCells / 8 - 1);
+            var blank = rom.Here();
+            for (int i = 0; i < 8; i++) rom.Word(0x3080);
+            rom.Dbcc(0x51C9, blank);
+            rom.Word(0x321F);
+            rom.Branch(0x6000, "$spareReady");
+            rom.Label(fixedHud);
+        }
+        rom.Instruction(0x45F8, windowRam.Wanted + kept.HudFirst * 2);
+        video.Copy(kept.HudCells * 2);
+        rom.Instruction(0x45F8, windowRam.Wanted);
+        rom.Label("$spareReady");
+    }
+
+    private void CompareWindowCell(bool distant = false)
     {
         rom.Instruction(0xB073, 0x1000);
-        rom.Branch(0x6700, "$unchanged");
+        if (distant) rom.JumpUnless(0x6600, "$unchanged");
+        else rom.Branch(0x6700, "$unchanged");
         rom.Instruction(0x3780, 0x1000);
     }
 

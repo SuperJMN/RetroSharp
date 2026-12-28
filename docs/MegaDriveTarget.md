@@ -199,7 +199,8 @@ the picture waits for a fresh blank.
 
 A program with collectibles or edits reserves 16 of the 64 writes for
 the map. Moving the window split costs another 16 clocks in programs with a page.
-The maximum including margin is 17,978 clocks.
+Selecting the window table costs 12 more when a page can exceed the queue.
+The maximum including margin is 17,990 clocks.
 A strip takes 1,300 clocks in place of map edges and scroll. The raw
 plane queue runs last, up to 64 cells (3,900 clocks). If its queued
 cells exceed the remaining allowance, they take a fresh blank.
@@ -328,7 +329,9 @@ with pickups or edits) go to VRAM in the same vertical blank as the sprite
 table, scroll and entering edges.
 The next scan resumes where the queue filled. On a page change, any
 extra full batches take separate blanks before the window split moves,
-so a shorter page does not reveal the longer page's old lines. Without frame waits each
+so a shorter page does not reveal the longer page's old lines. While
+turning a visible page, those blanks use the spare H32 window table at
+$D800 with the HUD unless the page borrows its rows. Without frame waits each
 print waits for vertical blank itself. The first publication with a
 window uses a fresh blank after the last pattern upload.
 
