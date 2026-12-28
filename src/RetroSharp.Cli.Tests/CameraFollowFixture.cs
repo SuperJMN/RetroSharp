@@ -60,7 +60,7 @@ internal sealed class CameraFollowFixture : IDisposable
             "placedX = Camera.X(); placedY = Camera.Y(); done = 1;",
         ]);
 
-    // Declares Main before the game's class, which the game analyzer reaches all the same.
+    // Declares Main before the game's struct, which the game analyzer reaches all the same.
     public static string VerticalRegression(bool follow) => ScriptedGame.MainFirst(ScriptedGame.Source(
         Declarations("large.tmj"),
         "Enemy enemy; i16 initialY; bool invisible; i16 finalY; u8 done;",

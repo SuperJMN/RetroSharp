@@ -2,6 +2,19 @@ namespace RetroSharp.Parser.Tests;
 
 public class ParserTests
 {
+    [Theory]
+    [InlineData("class Actor { u8 x; void Step() { x++; } }")]
+    [InlineData("class Tools { static void Tick() { } }")]
+    public void A_bare_class_is_rejected_at_the_keyword_with_both_alternatives(string source)
+    {
+        var result = new RetroSharpParser().Parse(source);
+
+        var error = Assert.Single(result.Error.Diagnostics);
+        Assert.Equal(RetroSharp.Core.DiagnosticCodes.SyntaxError, error.Code);
+        Assert.Equal("class", source.Substring(error.Location.Start, error.Location.Length));
+        Assert.Equal("Use 'struct' for a value with fields or methods, or 'static class' to group functions.", error.Message);
+    }
+
     [Fact]
     public void Empty_main()
     {
@@ -423,7 +436,7 @@ public class ParserTests
 
         result.Should().Succeed();
         var program = result.Value;
-        var actor = Assert.Single(program.Classes);
+        var actor = Assert.Single(program.Aggregates);
         actor.Name.Should().Be("Actor");
         actor.Fields.Select(field => field.Name).Should().Equal("x");
         actor.Constants.Select(constant => constant.Name).Should().Equal("Limit");
@@ -451,31 +464,31 @@ public class ParserTests
     [Theory]
     [InlineData(
         "struct Actor { virtual void Update() { } }",
-        "Unsupported managed-object form 'virtual': virtual dispatch requires a runtime method table; RetroSharp classes lower to fixed static data and receiver helpers.")]
+        "Unsupported managed-object form 'virtual': virtual dispatch requires a runtime method table; RetroSharp structs lower to fixed static data and receiver helpers.")]
     [InlineData(
         "struct Actor { override void Update() { } }",
-        "Unsupported managed-object form 'override': overriding requires a runtime method table; RetroSharp classes lower to fixed static data and receiver helpers.")]
+        "Unsupported managed-object form 'override': overriding requires a runtime method table; RetroSharp structs lower to fixed static data and receiver helpers.")]
     [InlineData(
         "abstract struct Actor { }",
-        "Unsupported managed-object form 'abstract': abstract dispatch requires a runtime method table; RetroSharp classes lower to fixed static data and receiver helpers.")]
+        "Unsupported managed-object form 'abstract': abstract dispatch requires a runtime method table; RetroSharp structs lower to fixed static data and receiver helpers.")]
     [InlineData(
         "void Main() { Actor actor = new Actor(); }",
-        "Unsupported managed-object form 'new': object construction requires heap allocation and object headers; use fixed locals or struct/class initializers instead.")]
+        "Unsupported managed-object form 'new': object construction requires heap allocation and object headers; use fixed locals or struct initializers instead.")]
     [InlineData(
         "struct Actor { ~Actor() { } }",
-        "Unsupported managed-object form 'destructor': destructors require runtime lifetime tracking and finalization; RetroSharp classes have no managed object lifetime.")]
+        "Unsupported managed-object form 'destructor': destructors require runtime lifetime tracking and finalization; RetroSharp structs have no managed object lifetime.")]
     [InlineData(
         "void Main() { Actor actor; if (actor is Enemy) { } }",
-        "Unsupported managed-object form 'is': runtime type tests require RTTI and object headers; RetroSharp classes have no runtime type identity.")]
+        "Unsupported managed-object form 'is': runtime type tests require RTTI and object headers; RetroSharp structs have no runtime type identity.")]
     [InlineData(
         "void Main() { Actor actor; Enemy enemy = actor as Enemy; }",
-        "Unsupported managed-object form 'as': runtime type tests require RTTI and object headers; RetroSharp classes have no runtime type identity.")]
+        "Unsupported managed-object form 'as': runtime type tests require RTTI and object headers; RetroSharp structs have no runtime type identity.")]
     [InlineData(
         "void Main() { u8 typeId = typeof(Actor); }",
-        "Unsupported managed-object form 'typeof': runtime type identity requires RTTI and object headers; RetroSharp classes have no runtime type identity.")]
+        "Unsupported managed-object form 'typeof': runtime type identity requires RTTI and object headers; RetroSharp structs have no runtime type identity.")]
     [InlineData(
         "void Main() { Actor actor; Enemy enemy = dynamic_cast<Enemy>(actor); }",
-        "Unsupported managed-object form 'dynamic_cast': dynamic casts require RTTI and object headers; RetroSharp classes have no runtime type identity.")]
+        "Unsupported managed-object form 'dynamic_cast': dynamic casts require RTTI and object headers; RetroSharp structs have no runtime type identity.")]
     public void Managed_object_forms_fail_with_cost_naming_diagnostics(string source, string expectedError)
     {
         var result = new RetroSharpParser().Parse(source);
@@ -1391,7 +1404,7 @@ public class ParserTests
         var result = new RetroSharpParser().Parse(declaration + "\nvoid Main() { }");
 
         result.Should().Succeed();
-        result.Value.Classes.SelectMany(declared => declared.InstanceMethods.Concat(declared.StaticMethods))
+        result.Value.Aggregates.SelectMany(declared => declared.InstanceMethods.Concat(declared.StaticMethods))
             .Concat(result.Value.Functions)
             .Single(function => function.Name == name).Attributes.Select(attribute => attribute.Name)
             .Should().Equal(attributes.Split(','));
@@ -1407,7 +1420,7 @@ public class ParserTests
             """);
 
         result.Should().Succeed();
-        var parameters = result.Value.Classes.Single().StaticMethods.Single(function => function.Name == "Set").Parameters;
+        var parameters = result.Value.Aggregates.Single().StaticMethods.Single(function => function.Name == "Set").Parameters;
         parameters.Select(parameter => string.Join(",", parameter.Attributes.Select(attribute => attribute.Name)))
             .Should().Equal("", "tile_name", "note,b", "");
         Assert.Equal("\"a\"", Assert.IsType<ConstantSyntax>(parameters[2].Attributes[0].Arguments.Single()).Value);
@@ -1427,7 +1440,7 @@ public class ParserTests
             """);
 
         result.Should().Succeed();
-        var state = result.Value.Classes.Single(s => s.Name == "State");
+        var state = result.Value.Aggregates.Single(s => s.Name == "State");
         state.Fields[0].Name.Should().Be("board");
         state.Fields[0].ArrayLength.HasValue.Should().BeTrue();
         state.Fields[1].Name.Should().Be("enemies");

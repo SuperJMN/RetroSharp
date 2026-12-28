@@ -62,7 +62,7 @@ internal sealed class ExpressionTypes
         this.resolve = resolve;
         this.program = program;
         structs = program.Structs.Select(syntax => (syntax.Name, Fields: (IEnumerable<StructFieldSyntax>)syntax.Fields))
-            .Concat(program.Classes.Select(syntax => (syntax.Name, Fields: (IEnumerable<StructFieldSyntax>)syntax.Fields)))
+            .Concat(program.Aggregates.Select(syntax => (syntax.Name, Fields: (IEnumerable<StructFieldSyntax>)syntax.Fields)))
             .GroupBy(syntax => syntax.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => FieldTypes(group.First().Fields), StringComparer.Ordinal);
         // A member of an enum stored in a byte is a value of that enum; one of a wider enum, of its storage type and
@@ -110,7 +110,7 @@ internal sealed class ExpressionTypes
     /// <summary>Whether the type is an enum the program declares.</summary>
     public bool IsEnum(string? type) => type is not null && enumMemberType(type) is not null;
 
-    /// <summary>Whether the type is a struct, class or union the program declares.</summary>
+    /// <summary>Whether the type is a struct or union the program declares.</summary>
     public bool IsAggregate(string? type) => type is not null && aggregates.Contains(type);
 
     /// <summary>Whether the type is a union the program declares.</summary>
@@ -262,7 +262,7 @@ internal sealed class ExpressionTypes
 
     private TypeResult MemberType(MemberAccessSyntax memberAccess, NameTypes scope)
     {
-        // A member the scope names itself, such as a static field through its class or an enum member the bind names.
+        // A member the scope names itself, such as a static field through its type or an enum member the bind names.
         if (scope.TypeOf(memberAccess) is { } named)
         {
             return named;
@@ -652,8 +652,8 @@ internal sealed class ExpressionTypes
     }
 
     /// <summary>
-    /// The class of a failed inference, so a diagnostic is chosen by it and not by the failure's text. Arithmetic on a
-    /// class, struct or union value, or a selection over one, has no type and no class of its own: the bind reports the
+    /// The type of a failed inference, so a diagnostic is chosen by it and not by the failure's text. Arithmetic on a
+    /// struct or union value, or a selection over one, has no type and no type of its own: the bind reports the
     /// value where it stands (<see cref="ValuePositions"/>).
     /// </summary>
     internal enum TypeFailure { None, CannotInfer, ConstantOutOfRange, MixedWordValues }

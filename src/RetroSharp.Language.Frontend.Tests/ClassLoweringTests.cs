@@ -3,7 +3,7 @@ using RetroSharp.Core;
 namespace RetroSharp.Language.Frontend.Tests;
 
 /// <summary>
-/// The classes the parser returns as written become structs and <c>Class::Method</c> functions in the language
+/// The types the parser returns as written become structs and <c>Type::Method</c> functions in the language
 /// frontend, and a diagnostic of that lowering points at the construct (#2619).
 /// </summary>
 public sealed class ClassLoweringTests
@@ -86,7 +86,7 @@ public sealed class ClassLoweringTests
         AssertLowered(source, expected);
     }
 
-    // A receiver function written for the class is one of its members (#3068): a bare call in a method calls it on the
+    // A receiver function written for the type is one of its members (#3068): a bare call in a method calls it on the
     // receiver, taking the arguments after its receiver.
     [Fact]
     public void A_bare_call_of_a_receiver_function_written_for_the_class_lowers_to_a_call_on_the_receiver()
@@ -192,7 +192,7 @@ public sealed class ClassLoweringTests
     {
         var lowered = Lower(new SourceFile("game.rcs", "struct A { static u8 F() => 1; } void Main() { }"));
 
-        LanguageFrontend.LowerClasses(LanguageFrontend.Bind(lowered)).Functions.Select(function => function.Name)
+        LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(lowered)).Functions.Select(function => function.Name)
             .Should().Equal("A::F", "Main");
     }
 
@@ -216,7 +216,7 @@ public sealed class ClassLoweringTests
     [InlineData("struct A { u8 Go; static [target(\"gb\")] void Go() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "static [target(\"gb\")] void Go() { }", "Struct 'A' already declares 'Go'; give the static method another name.")]
     [InlineData("struct A { static [target(\"gb\")] u8 F() => 1; static u8 F() => 2; static u8 F() => 3; } void Main() { }", DiagnosticCodes.DuplicateMember, "static u8 F() => 3;", "Struct 'A' already declares 'F'; give the static method another name.")]
     [InlineData("struct A { [target(\"gb\")] void Go() { } static [target(\"gb\")] void Go() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "static [target(\"gb\")] void Go() { }", "Struct 'A' already declares 'Go'; give the static method another name.")]
-    [InlineData("struct Box<T> { static u8 count; } void Main() { }", DiagnosticCodes.GenericDeclaration, "static u8 count;", "Generic class 'Box' cannot declare static field 'count': its closed types would share one variable. Declare the field in a class that is not generic.")]
+    [InlineData("struct Box<T> { static u8 count; } void Main() { }", DiagnosticCodes.GenericDeclaration, "static u8 count;", "Generic type 'Box' cannot declare static field 'count': its closed types would share one variable. Declare the field in a non-generic type.")]
     [InlineData("void Main() { u8 a; ref u8 b = a; }", DiagnosticCodes.RefLocalNotAlias, "ref u8 b = a;", "The ref local 'b' must alias storage, so its value starts with 'ref': write 'ref u8 b = ref <variable, field or element>;'. To copy the value instead, drop the leading 'ref': 'u8 b = ...;'.")]
     [InlineData("void Main() { u8 a; ref u8 b = ref a + 1; }", DiagnosticCodes.RefLocalNotAlias, "ref u8 b = ref a + 1;", "The ref local 'b' must alias a variable, a field, an array element or a ref method's call, not a computed value; write 'ref u8 b = ref <variable, field or element>;' or copy the value with 'u8 b = ...;'.")]
     [InlineData("u8 F(u8 a) => a switch { 1 => 2, _ => 3, _ => 4 };", DiagnosticCodes.DuplicateSwitchDefault, "_ => 4", "Switch expression can only contain one default arm.")]
@@ -300,7 +300,7 @@ public sealed class ClassLoweringTests
     }
 
     // The bind judges the arguments of each call it names against the function's parameters, and names the function as
-    // its author writes it: a top-level function, a static method, an instance method called in its class. A member called through a value, a class's method or a receiver function
+    // its author writes it: a top-level function, a static method, an instance method called in its type. A member called through a value, a struct's method or a receiver function
     // of any type, a built-in one included, takes the arguments after its receiver and is named after that type; one
     // called with its receiver written first, among members of several types that share its name, takes that receiver as
     // an argument.
@@ -364,9 +364,9 @@ public sealed class ClassLoweringTests
     }
 
     // A call whose function the arguments' types choose is judged by that function alone: between a top-level function
-    // that takes no receiver and a class's method of the same name (here the function, which the method would not
-    // take), between receiver functions a class's method calls on its receiver, which the receiver's type arguments
-    // choose between (not by its first argument, of a class with a method of that name), or between declarations of one
+    // that takes no receiver and a struct's method of the same name (here the function, which the method would not
+    // take), between receiver functions a struct's method calls on its receiver, which the receiver's type arguments
+    // choose between (not by its first argument, of a type with a method of that name), or between declarations of one
     // name that take different parameters, of which the other would refuse an argument.
     [Theory]
     [InlineData("u8 Move(Actor a) => a.x; struct Actor { u8 x; void Move(u8 dx) { x += dx; } }", "Actor actor; u8 r = Move(actor);")]
@@ -394,7 +394,7 @@ public sealed class ClassLoweringTests
         var file = new SourceFile("game.rs", $"{declarations}\nvoid Main() {{ Column(1, 2); }}");
         var program = new RetroSharpParser().Parse(file).Value;
 
-        var lowered = LanguageFrontend.LowerClasses(LanguageFrontend.Bind(
+        var lowered = LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(
             program,
             whole: whole ? new WholeProgram([]) { Documents = [file], ArgumentsBoundLater = program.Functions.Where(function => function.Name == "Column").ToList() } : null));
 
@@ -415,10 +415,10 @@ public sealed class ClassLoweringTests
         diagnostic.Code.Should().Be(DiagnosticCodes.UndeclaredVariable);
         TextOf(file, diagnostic.Location).Should().Be(located);
         diagnostic.Message.Should().Be(
-            $"Use of undeclared variable '{located}' in the default value of parameter {parameter}; a default value sees the parameters before it, the constants, const arrays and static fields of its class, the type parameters of its function and its class, and the program's top-level names.");
+            $"Use of undeclared variable '{located}' in the default value of parameter {parameter}; a default value sees the parameters before it, the constants, const arrays and static fields of its declaring type, the type parameters of its function and its declaring type, and the program's top-level names.");
     }
 
-    // A default value sees its declaration's scope: earlier parameters, its class's statics and type parameters, the
+    // A default value sees its declaration's scope: earlier parameters, its type's statics and type parameters, the
     // program's top-level names and the constants the target declares later, such as Viewport.Width.
     [Fact]
     public void A_default_value_binds_the_names_its_declaration_sees()
@@ -436,10 +436,10 @@ public sealed class ClassLoweringTests
 
         var lowered = LowerWhole(file);
 
-        lowered.Classes.Should().BeEmpty();
+        lowered.Aggregates.Should().BeEmpty();
     }
 
-    // A program with no class of its own names a target's constant as one with classes does.
+    // A program with no type of its own names a target's constant as one with types does.
     [Fact]
     public void A_program_without_classes_names_a_target_constant_by_its_declaration()
     {
@@ -457,8 +457,8 @@ public sealed class ClassLoweringTests
     {
         var parsed = new RetroSharpParser().Parse(new SourceFile("game.rs", "void Helper() { Missing(); }")).Value;
 
-        var lowered = LanguageFrontend.LowerClasses(LanguageFrontend.Bind(parsed));
-        var named = () => LanguageFrontend.LowerClasses(LanguageFrontend.Bind(
+        var lowered = LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(parsed));
+        var named = () => LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(
             new RetroSharpParser().Parse(new SourceFile("lib.rs", "u8 Pick(u8 a = yy) => zz;") { IsLibrary = true }).Value,
             whole: new WholeProgram([])));
 
@@ -467,7 +467,7 @@ public sealed class ClassLoweringTests
             .Should().Equal(DiagnosticCodes.UndeclaredVariable, DiagnosticCodes.UndeclaredVariable);
     }
 
-    // Binding is lexical (#2705): a function sees its parameters, its locals, the members of its class and the
+    // Binding is lexical (#2705): a function sees its parameters, its locals, the members of its declaring type and the
     // program's top-level names, never a variable of a function that calls it, whatever kind of function it is and
     // whichever form names the variable.
     [Theory]
@@ -485,7 +485,7 @@ public sealed class ClassLoweringTests
         diagnostic.Code.Should().Be(DiagnosticCodes.UndeclaredVariable);
         TextOf(file, diagnostic.Location).Should().Be(located);
         diagnostic.Message.Should().Be(
-            $"Use of undeclared variable '{located}' in '{function}'; a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it.");
+            $"Use of undeclared variable '{located}' in '{function}'; a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it.");
     }
 
     // The first name of a path, which may also be a type or a namespace, binds by the same rule.
@@ -504,7 +504,7 @@ public sealed class ClassLoweringTests
         diagnostic.Code.Should().Be(DiagnosticCodes.UndeclaredVariable);
         TextOf(file, diagnostic.Location).Should().Be(located);
         diagnostic.Message.Should().Be(
-            $"Use of undeclared name '{located}' in '{function}'; no variable, type or namespace of that name is in scope: a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it. Pass it as a parameter, declare it or import the namespace that declares it.");
+            $"Use of undeclared name '{located}' in '{function}'; no variable, type or namespace of that name is in scope: a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it. Pass it as a parameter, declare it or import the namespace that declares it.");
     }
 
     // A type is no value: a helper that passes a type's name, or indexes or counts it, cannot reach a caller's local of
@@ -547,7 +547,7 @@ public sealed class ClassLoweringTests
     }
 
     // A member written after a value is a field its type declares, whichever form names the value; a scalar or an enum
-    // has none, and a class's constant is read through its type.
+    // has none, and a type's constant is read through its type.
     [Theory]
     [InlineData("void Main() { P p; p.zz = 1; }", "p.zz", "Use of undeclared field 'zz' in 'Main': 'p' is a 'P', which declares no field 'zz'.")]
     [InlineData("void Main() { u8 A = 2; u8 v = A.n; }", "A.n", "Use of undeclared field 'n' in 'Main': 'A' is a 'u8', which has no fields.")]
@@ -592,11 +592,11 @@ public sealed class ClassLoweringTests
     {
         var lowered = LowerWhole(new SourceFile("game.rs", text));
 
-        lowered.Classes.Should().BeEmpty();
+        lowered.Aggregates.Should().BeEmpty();
     }
 
     // A value named like its own type names the type's constants, static fields and enum members through that name, as
-    // in C#'s 'Color Color', and its own fields as a value: a local, and a class's field read on the implicit receiver.
+    // in C#'s 'Color Color', and its own fields as a value: a local, and a type's field read on the implicit receiver.
     [Theory]
     [InlineData("struct Store { const u8 K = 3; static u8 s; u8 x; } void Main() { Store Store; Store.s = Store.K; Store.x = Store.s; }", "Store::s=Store::K;Store.x=Store::s;")]
     [InlineData("enum Shade { Dark, Light } struct Shine { Shade Shade; void Set() { Shade = Shade.Light; } } void Main() { Shine s; s.Set(); }", "Shine::this.Shade=Shade.Light;")]
@@ -612,8 +612,8 @@ public sealed class ClassLoweringTests
         WithoutWhitespace(visitor.ToString()).Should().Contain(expected);
     }
 
-    // The receiver a method takes is no name its author wrote, so a bare name in a method reads the class's field of
-    // that name, whatever the class is called (#3137).
+    // The receiver a method takes is no name its author wrote, so a bare name in a method reads the type's field of
+    // that name, whatever the type is called (#3137).
     [Fact]
     public void A_field_named_like_its_class_is_the_field_in_a_method()
     {
@@ -640,7 +640,7 @@ public sealed class ClassLoweringTests
         diagnostic.Message.Should().Be(LanguageFrontend.OutOfScopeVariableMessage("gone"));
     }
 
-    // Every scope a body sees binds: its parameters, type parameters and locals in every form, its class's members, the
+    // Every scope a body sees binds: its parameters, type parameters and locals in every form, its type's members, the
     // program's top-level names and the constants the target declares later.
     [Fact]
     public void A_body_binds_every_name_its_scopes_declare()
@@ -673,10 +673,10 @@ public sealed class ClassLoweringTests
 
         var lowered = LowerWhole(file);
 
-        lowered.Classes.Should().BeEmpty();
+        lowered.Aggregates.Should().BeEmpty();
     }
 
-    // A local, a parameter or a type pattern's designation named like the class hides it from where it is declared, for
+    // A local, a parameter or a type pattern's designation named like the type hides it from where it is declared, for
     // a path, a call, an index, countof and a compound assignment alike; a function that sees no such name reaches the
     // static members.
     [Fact]
@@ -745,9 +745,9 @@ public sealed class ClassLoweringTests
         AssertLowered(source, expected);
     }
 
-    // A static method, like a constant's initializer, sees the class's constants and static fields but no instance
-    // member, so a field's name there means what it means outside the class. In a method, a loop's variable named like
-    // a field ends with the loop. A parameter named like the class
+    // A static method, like a constant's initializer, sees the type's constants and static fields but no instance
+    // member, so a field's name there means what it means outside the type. In a method, a loop's variable named like
+    // a field ends with the loop. A parameter named like the type
     // leaves its static fields reachable, and a default value reads a static field or calls a static method.
     [Fact]
     public void Each_member_name_binds_to_what_its_scope_holds()
@@ -795,10 +795,10 @@ public sealed class ClassLoweringTests
 
     private static string TextOf(SourceFile file, SourceSpan span) => file.Text.Substring(span.Start, span.Length);
 
-    private static ProgramSyntax Lower(SourceFile file) => LanguageFrontend.LowerClasses(LanguageFrontend.Bind(new RetroSharpParser().Parse(file).Value));
+    private static ProgramSyntax Lower(SourceFile file) => LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(new RetroSharpParser().Parse(file).Value));
 
     // The merged whole program, which the target preparation lowers with what its pipeline declares later.
-    private static ProgramSyntax LowerWhole(SourceFile file) => LanguageFrontend.LowerClasses(LanguageFrontend.Bind(
+    private static ProgramSyntax LowerWhole(SourceFile file) => LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(
         new RetroSharpParser().Parse(file).Value,
         whole: new WholeProgram([]) { Documents = [file] },
         targetConstants: [new DeclarationSymbol(DeclarationKind.Constant, StaticMemberName.Of("Viewport", "Width"), "Viewport", "Width")]));

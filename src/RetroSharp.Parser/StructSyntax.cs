@@ -3,7 +3,6 @@
 public enum AggregateDeclarationKind
 {
     Struct,
-    Class,
     StaticClass,
 }
 
@@ -12,7 +11,6 @@ public static class AggregateSpelling
     public static string Keyword(this AggregateDeclarationKind kind) => kind switch
     {
         AggregateDeclarationKind.Struct => "struct",
-        AggregateDeclarationKind.Class => "class",
         _ => "static class",
     };
 }

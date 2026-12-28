@@ -514,7 +514,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
     {
         {
             "Sprite.Draw(marker, 8, 16, 0); SpriteAsset marker = Sprite.Asset(\"marker.png\");",
-            "Use of undeclared variable 'marker' in 'Main'; a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it."
+            "Use of undeclared variable 'marker' in 'Main'; a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it."
         },
         {
             "if (true) { SpriteAsset marker = Sprite.Asset(\"marker.png\"); }",

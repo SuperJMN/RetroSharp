@@ -21,7 +21,7 @@ public sealed class SdkHostVocabularyTests
     internal static readonly Assembly[] Host =
     [
         typeof(Core.IntegerLiteral).Assembly,
-        typeof(ClassSyntax).Assembly,
+        typeof(AggregateSyntax).Assembly,
         typeof(Language.Frontend.LanguageFrontend).Assembly,
         typeof(GameBoyRomCompiler).Assembly,
         typeof(MasterSystem.MasterSystemRomCompiler).Assembly,
@@ -130,9 +130,9 @@ public sealed class SdkHostVocabularyTests
             SdkLibraryRegistry.FromDirectories([TestRepository.Directory("sdk/RetroSharp.Portable2D")]),
             [PackageNames[0]]);
         return merged.Definitions
-            .Where(definition => definition.Node is ClassSyntax)
-            .SelectMany(definition => ((ClassSyntax)definition.Node).StaticMethods
-                .Concat(((ClassSyntax)definition.Node).InstanceMethods)
+            .Where(definition => definition.Node is AggregateSyntax)
+            .SelectMany(definition => ((AggregateSyntax)definition.Node).StaticMethods
+                .Concat(((AggregateSyntax)definition.Node).InstanceMethods)
                 .Select(method => $"{definition.Name}.{method.Name}"))
             .ToHashSet(StringComparer.Ordinal);
     }

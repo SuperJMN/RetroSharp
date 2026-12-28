@@ -67,8 +67,8 @@ public class FrontendDiagnosticLocationTests
             .Should().Equal("break;", "continue;");
     }
 
-    // The bind of the whole program checks the calls of one without classes too. A call of a name only a class's method
-    // has, with a value of the class first, names no function either: it is not judged against that method.
+    // The bind of the whole program checks the calls of one without types too. A call of a name only a struct's method
+    // has, with a value of the type first, names no function either: it is not judged against that method.
     [Fact]
     public void Each_call_of_an_undeclared_function_is_placed_at_the_call()
     {
@@ -76,7 +76,7 @@ public class FrontendDiagnosticLocationTests
         var program = new RetroSharpParser().Parse(new SourceFile("game.rcs", text)).Value;
 
         var thrown = Assert.Throws<CompilerDiagnosticException>(
-            () => LanguageFrontend.LowerClasses(LanguageFrontend.Bind(program, whole: new WholeProgram([]))));
+            () => LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(program, whole: new WholeProgram([]))));
 
         thrown.Diagnostics.Should().OnlyContain(diagnostic => diagnostic.Code == DiagnosticCodes.UndeclaredCall);
         thrown.Diagnostics.Select(diagnostic => text.Substring(diagnostic.Location.Start, diagnostic.Location.Length))

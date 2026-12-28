@@ -16,7 +16,7 @@ public class ProgramSyntax : Syntax
     /// The aggregates as written, which the language frontend lowers to <see cref="Structs"/>, constants, top-level
     /// declarations and functions before anything else reads the program; empty once it has.
     /// </summary>
-    public IList<ClassSyntax> Classes { get; init; } = [];
+    public IList<AggregateSyntax> Aggregates { get; init; } = [];
 
     /// <summary>
     /// The unreadable runs among the declarations and the members of the types, which the typed lists leave out: the
@@ -28,8 +28,8 @@ public class ProgramSyntax : Syntax
 
     /// <summary>
     /// What the declarations of the program are, as their author wrote them: the types
-    /// and, until the frontend places the fields, the static methods and static fields of the classes it lowered. The
-    /// lowering of classes fills it where it gives those names.
+    /// and, until the frontend places the fields, the static methods and static fields of the aggregates it lowered. The
+    /// lowering of aggregates fills it where it gives those names.
     /// </summary>
     public IReadOnlyList<DeclarationSymbol> Declarations { get; init; } = [];
 
@@ -39,23 +39,23 @@ public class ProgramSyntax : Syntax
     /// <summary>Whether the name is the variable of a static field.</summary>
     public bool IsStaticField(string name) => Declarations.Any(symbol => symbol.Kind == DeclarationKind.StaticField && symbol.Lowered == name);
 
-    /// <summary>The types the program declares, by name and node: structs, classes, enums, interfaces, unions and aliases.</summary>
+    /// <summary>The types the program declares, by name and node: structs, enums, interfaces, unions and aliases.</summary>
     public IEnumerable<(string Name, Syntax Node)> TypeDeclarations =>
         Structs.Select(type => (type.Name, (Syntax)type))
-            .Concat(Classes.Select(type => (type.Name, (Syntax)type)))
+            .Concat(Aggregates.Select(type => (type.Name, (Syntax)type)))
             .Concat(Enums.Select(type => (type.Name, (Syntax)type)))
             .Concat(Interfaces.Select(type => (type.Name, (Syntax)type)))
             .Concat(Unions.Select(type => (type.Name, (Syntax)type)))
             .Concat(TypeAliases.Select(type => (type.Name, (Syntax)type)));
 
     /// <summary>
-    /// The type parameter lists of the program's generic declarations: structs, unions, classes and their methods (a
-    /// class's list before its methods'), and functions.
+    /// The type parameter lists of the program's generic declarations: structs, unions, aggregates and their methods (a
+    /// type's list before its methods'), and functions.
     /// </summary>
     public IEnumerable<IReadOnlyList<TypeParameterSyntax>> TypeParameterLists =>
         Structs.Select(structure => structure.TypeParameters)
             .Concat(Unions.Select(union => union.TypeParameters))
-            .Concat(Classes.SelectMany(source => source.InstanceMethods.Concat(source.StaticMethods)
+            .Concat(Aggregates.SelectMany(source => source.InstanceMethods.Concat(source.StaticMethods)
                 .Select(method => method.TypeParameters)
                 .Prepend(source.TypeParameters)))
             .Concat(Functions.Select(function => function.TypeParameters));
@@ -159,7 +159,7 @@ public class ProgramSyntax : Syntax
         IList<DeclarationSyntax>? topLevelDeclarations = null,
         IList<FunctionSyntax>? functions = null,
         IReadOnlyList<DeclarationSymbol>? declarations = null,
-        IList<ClassSyntax>? classes = null,
+        IList<AggregateSyntax>? aggregates = null,
         IList<SkippedSyntax>? skipped = null)
     {
         return new ProgramSyntax(
@@ -174,7 +174,7 @@ public class ProgramSyntax : Syntax
             functions ?? Functions)
         {
             Declarations = declarations ?? Declarations,
-            Classes = classes ?? Classes,
+            Aggregates = aggregates ?? Aggregates,
             Skipped = skipped ?? Skipped,
             Namespaces = Namespaces,
         }.From(this);

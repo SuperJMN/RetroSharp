@@ -9,9 +9,9 @@ internal sealed record MethodSpelling(string Owner, string Method, string Lowere
 }
 
 /// <summary>
-/// The static methods that classes declare, each with its class as the author wrote it. Instance methods and
+/// The static methods that types declare, each with its type as the author wrote it. Instance methods and
 /// plain struct helpers are not static methods.
-/// It also spells any function as its author does (<see cref="Spell"/>), and a static field's variable or a class's
+/// It also spells any function as its author does (<see cref="Spell"/>), and a static field's variable or a type's
 /// constant or const array (<see cref="SpellVariable"/>).
 /// </summary>
 internal sealed class StaticMethodSpellings
@@ -24,7 +24,7 @@ internal sealed class StaticMethodSpellings
     private readonly IReadOnlyDictionary<string, string> types;
     private readonly IReadOnlyDictionary<string, string> variables;
     // Every name the compiler coined for a specialization (DeclarationKind.Specialization), so the receiver type of a
-    // method of a generic class's specialization is among them.
+    // method of a generic struct's specialization is among them.
     private readonly IReadOnlySet<string> specializations;
     // The value function each function lowered from one stands for, by that function's name: it is spelled as the
     // value function is (ParameterSyntax.ResultOf).
@@ -165,7 +165,7 @@ internal sealed class StaticMethodSpellings
     /// <summary>
     /// Each free function composition placed in a namespace, by its name in the composed program, under the name its
     /// author wrote: <c>Touch</c> for <c>Boxes_Touch</c>. A receiver function is a member of its type under that name
-    /// (<see cref="ReceiverMethodIdentity.Of"/>). The entries are the program's declarations after the lowering of classes,
+    /// (<see cref="ReceiverMethodIdentity.Of"/>). The entries are the program's declarations after the lowering of aggregates,
     /// and the binder's own during the bind.
     /// </summary>
     internal static IReadOnlyDictionary<string, string> WrittenNames(IEnumerable<DeclarationSymbol> declarations) =>
@@ -176,7 +176,7 @@ internal sealed class StaticMethodSpellings
         declarations.Where(symbol => symbol.Kind == DeclarationKind.Function).DistinctBy(symbol => symbol.Lowered, StringComparer.Ordinal).ToList();
 
     /// <summary>
-    /// A function as its author spells it: a static method as <c>Geometry.Move</c>, a method two classes declare as
+    /// A function as its author spells it: a static method as <c>Geometry.Move</c>, a method two types declare as
     /// <c>B.Sync</c>, a function a physical namespace renamed as its author wrote it, a specialization as the declaration
     /// it closes, and any other function under its own name.
     /// </summary>
@@ -212,7 +212,7 @@ internal sealed class StaticMethodSpellings
     /// <summary>
     /// A function as its author spells it (<see cref="Spell"/>), a specialization as the declaration it closes, or null for
     /// one the compiler made, whose name the author never wrote: one its declaration marks so
-    /// (<see cref="Syntax.IsCompilerGenerated"/>), or a method of a generic class's specialization, whose type the
+    /// (<see cref="Syntax.IsCompilerGenerated"/>), or a method of a generic struct's specialization, whose type the
     /// specializer records (<see cref="DeclarationKind.Specialization"/>).
     /// </summary>
     public string? AuthoredName(FunctionSyntax function) =>
@@ -236,7 +236,7 @@ internal sealed class StaticMethodSpellings
         name(type.Name) + (type.TypeArguments.Count == 0 ? "" : $"<{string.Join(", ", type.TypeArguments.Select(argument => Spelled(argument, name)))}>");
 
     /// <summary>
-    /// A static field's variable, or a class's constant or const array, as its author spells it, as <c>Limits.Few</c>
+    /// A static field's variable, or a type's constant or const array, as its author spells it, as <c>Limits.Few</c>
     /// for <c>Limits::Few</c>, or a local named apart from its author's name, as <c>x</c> for <c>x::1</c>; null for any
     /// other name.
     /// </summary>

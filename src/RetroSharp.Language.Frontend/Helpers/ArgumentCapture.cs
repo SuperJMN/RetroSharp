@@ -85,10 +85,10 @@ internal abstract class ArgumentCapture
     // those Main reaches (Reachable).
     protected virtual bool EveryFunction => false;
 
-    // Whether a struct, a class or a union can be held in a local: until the lowerings that copy one have run.
+    // Whether a struct or a union can be held in a local: until the lowerings that copy one have run.
     protected virtual bool HoldsAggregates => true;
 
-    // Whether a local can hold a value of type: a string has no storage, and only a flat struct or class can be copied.
+    // Whether a local can hold a value of type: a string has no storage, and only a flat struct can be copied.
     private bool CanHold(string type) =>
         IsScalar(type)
         || (HoldsAggregates
@@ -1063,7 +1063,7 @@ internal abstract class ArgumentCapture
                 throw value is AssignmentSyntax ? Unwritten(value, need) : Unordered(value, need);
             }
 
-            // A declaration takes no other struct, class or union as its value, so one is declared and then assigned.
+            // A declaration takes no other struct or union as its value, so one is declared and then assigned.
             var origin = Origin(value, reason);
             return owner.IsScalar(local) ? Declare(value, local, origin, into) : Assign(value, local, origin, into);
         }

@@ -69,7 +69,7 @@ public sealed class ConstantValueTests
     {
         var source = $"{Declarations}\nu8 Pick() => 1;\nvoid Main() {{ {statements.TrimEnd(';')}; }}";
         binding = LanguageFrontend.Bind(new RetroSharpParser().Parse(new SourceFile("game.rcs", source)).Value);
-        var chosen = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding).Program.Functions.Single(function ?? (each => each.Name == "Main"));
+        var chosen = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding).Program.Functions.Single(function ?? (each => each.Name == "Main"));
         var call = (FunctionCall)((ExpressionStatementSyntax)chosen.Block.Statements[^1]).Expression;
         return call.Parameters.Single();
     }

@@ -285,7 +285,7 @@ public sealed class SdkLibraryRegistry
             return;
         }
 
-        SdkRequirementEffectContractValidator.ValidateSource(LanguageFrontend.LowerClasses(LanguageFrontend.Bind(program)), requirementEffects);
+        SdkRequirementEffectContractValidator.ValidateSource(LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(program)), requirementEffects);
     }
 
     private static IReadOnlyList<SdkRequirementEffectMetadata> ReadRequirementEffects(LibraryManifest read, string importPath)
@@ -453,7 +453,7 @@ public sealed class SdkLibraryRegistry
             throw parse.Error;
         }
 
-        LanguageFrontend.LowerClasses(LanguageFrontend.Bind(parse.Value));
+        LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(parse.Value));
         return read;
     }
 

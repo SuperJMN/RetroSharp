@@ -15,7 +15,7 @@ public sealed record WrittenName(Syntax Node, string Name, SourceSpan NameSpan, 
 /// Only the program's own builder calls it, on nodes nothing else holds yet, since it changes them in place:
 /// <list type="bullet">
 /// <item>an identifier, an assignment target, a call or a type is renamed where it is, so a type shared
-/// by several nodes, as a generic class's constraint is by the copies of its parameters in its methods, is renamed for
+/// by several nodes, as a generic struct's constraint is by the copies of its parameters in its methods, is renamed for
 /// all of them;</item>
 /// <item>every node that keeps a type as text beside the type as written then spells it as the written type does
 /// (<see cref="TypeSyntax.Text"/>);</item>
@@ -103,7 +103,7 @@ public static class WrittenNames
                     Slot(node.WrittenType, node.Type, text => node.Type = text);
                     Parameters(node.TypeParameters, parameters => node.TypeParameters = parameters);
                     break;
-                case ClassSyntax node:
+                case AggregateSyntax node:
                     List(node.WrittenConformances, node.Conformances.ToList(), texts => node.Respell(node.TypeParameters, texts));
                     Parameters(node.TypeParameters, parameters => node.Respell(parameters, node.Conformances));
                     break;
@@ -176,7 +176,7 @@ public static class WrittenNames
             respell.Add(() => set(written.Select(type => type.Text).ToList()));
         }
 
-        // A generic declaration's parameters, a method's copies of its class's included, whose constraints name a renamed type.
+        // A generic declaration's parameters, a method's copies of its type's included, whose constraints name a renamed type.
         private void Parameters(IReadOnlyList<TypeParameterSyntax> parameters, Action<IReadOnlyList<TypeParameterSyntax>> set)
         {
             if (!parameters.Any(parameter => parameter.WrittenConstraints.Any(Holds)))
@@ -283,7 +283,7 @@ public static class WrittenNames
                     to.IsUnclosed |= from.IsUnclosed;
                     break;
                 case (SwitchExpressionSyntax from, SwitchExpressionSyntax to): to.RepeatedDefaults = from.RepeatedDefaults; break;
-                case (ClassSyntax from, ClassSyntax to): to.WrittenConformances = from.WrittenConformances; break;
+                case (AggregateSyntax from, AggregateSyntax to): to.WrittenConformances = from.WrittenConformances; break;
                 case (StructSyntax from, StructSyntax to): to.WrittenConformances = from.WrittenConformances; break;
                 case (InterfaceSyntax from, InterfaceSyntax to): to.WrittenComposedInterfaces = from.WrittenComposedInterfaces; break;
             }

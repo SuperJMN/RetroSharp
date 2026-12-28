@@ -271,8 +271,8 @@ public sealed class LogicalTiledMapImporterTests : IDisposable
     public void Load_reads_each_objects_rounded_size_whether_it_is_a_tile_its_rotation_and_its_class(bool json)
     {
         // A Tiled trigger is a rectangle whose box the player enters (#1445); a point has no size, a tile
-        // object's y is its bottom edge, and a rotated object is no box. Its class is its own datum (#3020):
-        // a place with no class has none, though its kind falls back to its name.
+        // object's y is its bottom edge, and a rotated object is no box. Its type is its own datum (#3020):
+        // a place with no type has none, though its kind falls back to its name.
         var path = Path.Combine(directory, json ? "sized.tmj" : "sized.tmx");
         File.WriteAllText(path, json
             ? """

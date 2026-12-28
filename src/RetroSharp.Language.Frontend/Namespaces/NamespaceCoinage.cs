@@ -126,7 +126,7 @@ public sealed class NamespaceCoinage
 
         // File by file, in the program's order; each file's types in source order, so a repeated type name is reported at
         // the later declaration.
-        var types = program.Classes.Select(type => ((Syntax)type, type.Name, type.DeclarationKind.Keyword()))
+        var types = program.Aggregates.Select(type => ((Syntax)type, type.Name, type.DeclarationKind.Keyword()))
             .Concat(program.Structs.Select(type => ((Syntax)type, type.Name, "struct")))
             .Concat(program.Enums.Select(type => ((Syntax)type, type.Name, "enum")))
             .Concat(program.Interfaces.Select(type => ((Syntax)type, type.Name, "interface")))
@@ -181,7 +181,7 @@ public sealed class NamespaceCoinage
                 .Select(declaration => new DeclarationSymbol(
                     declaration.Kind == NamespacedKind.Type ? DeclarationKind.Type : DeclarationKind.Function,
                     declaration.InternalName, "", declaration.Name, declaration.Namespace))],
-            classes: program.Classes.Select(Renamed).ToList());
+            aggregates: program.Aggregates.Select(Renamed).ToList());
         return new NamespaceCoinage(coinedProgram, declarations, roots, authored);
     }
 
@@ -189,7 +189,7 @@ public sealed class NamespaceCoinage
     /// Binds <see cref="Program"/>, each file's names found through its namespace, without lowering it; its errors are
     /// the binding's and not reported, since the program's own bind reports them.
     /// </summary>
-    public NameBinding Bind() => StaticClassLowerer.Bind(Program, null, null, this);
+    public NameBinding Bind() => AggregateLowerer.Bind(Program, null, null, this);
 
     /// <summary>
     /// The first two declarations of one kind that would be compiled under one name, at the later one and in the
@@ -268,7 +268,7 @@ public sealed class NamespaceCoinage
         private void Write(Syntax node, SourceSpan span, string name, bool path = false) => Written.Add(new WrittenName(node, name, span, path));
 
         // The one internal name of what a symbol, or each symbol of a group, declares, when every one is coined. A symbol
-        // declared inside a declaration, as a class's const type parameter, is declared at a name of its own.
+        // declared inside a declaration, as a type's const type parameter, is declared at a name of its own.
         private string? CoinedName(IEnumerable<NameSymbol> symbols)
         {
             var names = symbols.SelectMany(symbol => symbol.Declarations)
@@ -393,7 +393,7 @@ public sealed class NamespaceCoinage
             }
         }
 
-        // The internal name of the type that declares a member: an enum's member, a class's constant or static field.
+        // The internal name of the type that declares a member: an enum's member, a type's constant or static field.
         private static string? OwnerOf(NameSymbol member) => member switch
         {
             EnumMemberSymbol enumMember => enumMember.Enum.Name,

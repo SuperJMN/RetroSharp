@@ -29,7 +29,7 @@ public class FunctionCall : ExpressionSyntax
     /// <summary>
     /// The source wrote the call on a receiver, as in <c>walkers[i].Update(1)</c>, and the first
     /// parameter is that receiver. Such a call names a method of the receiver's type, never a
-    /// method of the enclosing class nor an unrelated helper of the same name.
+    /// method of the enclosing type nor an unrelated helper of the same name.
     /// </summary>
     /// <remarks>
     /// The parser sets it. Instance method lowering and generic specialization read it, and

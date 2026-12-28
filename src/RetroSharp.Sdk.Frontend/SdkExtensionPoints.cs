@@ -25,14 +25,14 @@ public static class SdkExtensionPoints
     public static void CheckDeclarations(ProgramSyntax program)
     {
         var variants = program.Functions.Where(function => function.VariantTarget() is not null).Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
-        var methods = program.Classes.SelectMany(type => type.StaticMethods.Concat(type.InstanceMethods)).Where(IsPoint).Select(method => (method, true));
+        var methods = program.Aggregates.SelectMany(type => type.StaticMethods.Concat(type.InstanceMethods)).Where(IsPoint).Select(method => (method, true));
         var errors = new List<Diagnostic>();
         foreach (var (function, isMethod) in program.Functions.Where(IsPoint).Select(function => (function, false)).Concat(methods))
         {
             var error = function.Span.IsAuthored
                 ? $"'[extension]' on '{function.Name}': only SDK library source declares an extension point; remove the attribute, and the function is an ordinary one."
                 : isMethod || function.IsExtern || function.Parameters.FirstOrDefault() is { IsReceiver: true }
-                    ? $"'[extension]' on '{function.Name}': it marks only a top-level function with a body, not a class method, a receiver function or an extern."
+                    ? $"'[extension]' on '{function.Name}': it marks only a top-level function with a body, not a method, a receiver function or an extern."
                     : variants.Contains(function.Name)
                         ? $"'[extension]' on '{function.Name}': a function with target variants is no extension point, since a variant beside its implementation would stay on its target; declare the point once, for every target."
                         : null;
@@ -96,7 +96,7 @@ public static class SdkExtensionPoints
         Diagnostics.ThrowIfAny(errors);
         foreach (var variable in program.TopLevelDeclarations.Where(declaration => InDocument(declaration.Span) && !declaration.IsConstArray))
             errors.Add(Error(variable.Span, $"'{variable.Name}': a generated document declares no top-level variable but a const array, since one would be a resource of the program; keep its state in a static class's field."));
-        foreach (var method in program.Classes.Where(type => InDocument(type.Span)).SelectMany(type => type.StaticMethods.Concat(type.InstanceMethods)).Where(IsPoint))
+        foreach (var method in program.Aggregates.Where(type => InDocument(type.Span)).SelectMany(type => type.StaticMethods.Concat(type.InstanceMethods)).Where(IsPoint))
             errors.Add(Error(method.Span, NoPointHere(method.Name)));
 
         var implementations = new Dictionary<FunctionSyntax, FunctionSyntax>(ReferenceEqualityComparer.Instance);
@@ -201,7 +201,7 @@ public static class SdkExtensionPoints
             .Concat(program.Functions)
             .Concat(program.Constants)
             .Concat(program.TopLevelDeclarations)
-            .Concat(program.Classes.SelectMany(type => type.StaticFields.Cast<Syntax>().Concat(type.StaticMethods).Concat(type.Constants)));
+            .Concat(program.Aggregates.SelectMany(type => type.StaticFields.Cast<Syntax>().Concat(type.StaticMethods).Concat(type.Constants)));
         var documents = declared
             .Where(node => node.Span.Document is { } document && analyzers.ContainsKey(document)
                 && after.Binding.SymbolOf(node) is { } symbol && Written(symbol, node, after.View) == name)

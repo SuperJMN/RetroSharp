@@ -7,7 +7,7 @@ namespace RetroSharp.Language.Frontend;
 /// the program; any use of such a value but as the whole value of a local was first stored in a local of its own
 /// (<see cref="ArgumentEvaluation"/>). A helper that is not inline and returns a scalar or an enum is called through
 /// its result form (<see cref="ResultForms.Get"/>, #3825), a void function a target shares or expands as any other; an
-/// inline one, and one that returns a struct or a class, is expanded here, in the local the call fills
+/// inline one, and one that returns a struct, is expanded here, in the local the call fills
 /// (<see cref="Fill"/>).
 /// A value function called as a statement of its own, and a <c>=&gt;</c> body of a void function,
 /// keep what the returned expression does: its calls and writes stay as statements, in the order
@@ -96,7 +96,7 @@ internal static class InlineValueStatementLowerer
 
     // Whether the calls of a value function computed by statements go through its result form: it returns a scalar
     // or an enum, which a slot holds, and is not inline. An inline function is expanded at each call whatever a
-    // target would choose, so its calls are expanded here, as those that return a struct or a class are, and the
+    // target would choose, so its calls are expanded here, as those that return a struct are, and the
     // later passes fold each copy with the constants its call gives.
     private static bool HasResultForm(FunctionSyntax helper, ProgramSyntax program) =>
         !helper.IsInline && IsScalar(helper.Type, program);
@@ -527,7 +527,7 @@ internal static class InlineValueStatementLowerer
     }
 
     // The statements that compute the helper's value into the local destination, which declared declares when the call
-    // is the value of its declaration. A struct or class value that the helper returns in a local of its body is built
+    // is the value of its declaration. A struct value that the helper returns in a local of its body is built
     // in the destination itself, as clang builds the named local of a single return in the result (NRVO): that local is
     // the destination, its declaration the destination's or, for an assignment, the value the destination starts with.
     // ArgumentEvaluation filled it in place only when no argument names the destination. Any other value is computed

@@ -146,8 +146,8 @@ internal sealed partial class BoundTypes
     /// <summary>Whether a type is an interface, whose value is an implicit type parameter constrained by it.</summary>
     internal static bool IsInterface(NameSymbol? type) => Declarations(type).Any(declaration => declaration is InterfaceSyntax);
 
-    /// <summary>Whether a type is a concrete aggregate, declared by a struct, a class or a union, which conforms to interfaces.</summary>
-    internal static bool IsAggregate(NameSymbol? type) => Declarations(type).Any(declaration => declaration is StructSyntax or ClassSyntax or UnionSyntax);
+    /// <summary>Whether a type is a concrete aggregate, declared by a struct or a union, which conforms to interfaces.</summary>
+    internal static bool IsAggregate(NameSymbol? type) => Declarations(type).Any(declaration => declaration is StructSyntax or AggregateSyntax or UnionSyntax);
 
     /// <summary>A declaration's type arguments in a call that chose it; null where they do not complete or it did not.</summary>
     public IReadOnlyList<ResolvedType>? TypeArgumentsOf(Syntax call, Syntax declaration) =>
@@ -162,7 +162,7 @@ internal sealed partial class BoundTypes
         TakingOf(call, declaration)?.ParameterOf(argument is NamedArgumentSyntax named ? named.Expression : argument);
 
     /// <summary>
-    /// The value a call passes as the receiver of a declaration it names that takes one with no 'this' parameter (a class's
+    /// The value a call passes as the receiver of a declaration it names that takes one with no 'this' parameter (a type's
     /// instance method, an interface's member); null where the call does not name it, its values do not bind to it, or it
     /// takes no such receiver, a receiver function's being the value its 'this' takes (<see cref="ParameterOf"/>).
     /// </summary>
@@ -328,11 +328,11 @@ internal sealed partial class BoundTypes
         candidate is FunctionSyntax function && !IsTemplate(function)
         && function.Parameters.FirstOrDefault() is { IsReceiver: true, WrittenType: { } self } && Written(self).Equals(type);
 
-    // A function with type parameters of its own, besides those of its class.
+    // A function with type parameters of its own, besides those of its type.
     internal static bool IsTemplate(Syntax candidate) =>
         candidate is FunctionSyntax function && function.TypeParameters.Any(parameter => !parameter.IsInherited);
 
-    // A member called on a receiver: a class's instance method, a receiver function or an interface's member.
+    // A member called on a receiver: a struct's instance method, a receiver function or an interface's member.
     internal bool TakesReceiver(Syntax candidate) => candidate is InterfaceMethodSyntax || candidate is FunctionSyntax function
         && (function.Parameters.FirstOrDefault() is { IsReceiver: true } || IsInstanceMethod(function));
 
@@ -344,7 +344,7 @@ internal sealed partial class BoundTypes
     // function, its receiver's type as bound, aliases followed and arguments included, as the receiver methods' catalog
     // judges a function declared twice once aliases are resolved (ReceiverMethodIdentity.Declared); an interface's body by
     // its name, as a member of the type the call reaches it through, which takes one body of a name (InterfaceBodies). A
-    // template and a class's instance method, which its class declares once by name (RS1011), are each their own.
+    // template and a struct's instance method, which its type declares once by name (RS1011), are each their own.
     internal bool HoldsDeclarationTwice(OverloadFailure failure)
     {
         var declarations = failure.Candidates.Select(candidate => candidate switch
@@ -429,7 +429,7 @@ internal sealed partial class BoundTypes
     }
 
     // The interfaces a type conforms to, as written: a type parameter's constraints, an interface type's own, whose value
-    // is an implicit type parameter constrained by it (StaticInterfaceLowerer), or those its struct, class or union
+    // is an implicit type parameter constrained by it (StaticInterfaceLowerer), or those its struct or union
     // declarations name; none for any other type, which is no concrete closed aggregate.
     private IEnumerable<InterfaceSyntax>? ConformancesOf(NameSymbol? type) =>
         type is TypeSymbol { Parameter: not null } || IsInterface(type) ? Interfaces(type) : Conformances(type);
@@ -491,7 +491,7 @@ internal sealed partial class BoundTypes
     /// in a build for <paramref name="target"/>, through the binder's own candidate choice (<see cref="Pick"/>) over a
     /// synthesized member call site requiring an exact match.
     /// </summary>
-    internal TextSinkValueMatch MatchTextSinkValue(ClassSyntax sink, ExpressionSyntax hole, string? target)
+    internal TextSinkValueMatch MatchTextSinkValue(AggregateSyntax sink, ExpressionSyntax hole, string? target)
     {
         if (ValueType(hole) is null && ArrayArgumentType(hole) is null)
         {
@@ -520,7 +520,7 @@ internal sealed partial class BoundTypes
             : TextSinkValueMatch.None;
     }
 
-    /// <summary>Whether <paramref name="declaration"/> is a <c>Value</c> instance method of a <c>[text_sink]</c> class.</summary>
+    /// <summary>Whether <paramref name="declaration"/> is a <c>Value</c> instance method of a <c>[text_sink]</c> type.</summary>
     internal bool IsTextSinkValueOverload(Syntax declaration) =>
         declaration is FunctionSyntax { Name: "Value" } function
         && Owners().TryGetValue(function, out var owner)
@@ -572,7 +572,7 @@ internal sealed partial class BoundTypes
             Declarations(union.Symbol).OfType<UnionSyntax>().FirstOrDefault() is { } declaration ? bound.CaseTypesOf(declaration, union) : [];
 
         protected override bool TakesText(ResolvedType argument, ResolvedType parameter) =>
-            argument is { Symbol: null, Name: ExpressionTypes.StringType } && Declarations(parameter.Symbol).OfType<ClassSyntax>().Any(type => type.IsTextSink);
+            argument is { Symbol: null, Name: ExpressionTypes.StringType } && Declarations(parameter.Symbol).OfType<AggregateSyntax>().Any(type => type.IsTextSink);
     }
 }
 
@@ -587,7 +587,7 @@ internal sealed partial class BoundTypes
 /// <param name="TypeArguments">How many type arguments the call writes for its function's own type parameters.</param>
 internal sealed record OverloadFailure(IReadOnlyList<Syntax> Candidates, IReadOnlyList<Syntax> Tied, IReadOnlyList<Refusal> Refused, ResolvedType? Through, int TypeArguments)
 {
-    /// <summary>How many type arguments the call writes for its function's class, the owner of a static method.</summary>
+    /// <summary>How many type arguments the call writes for its function's type, the owner of a static method.</summary>
     public int OwnerTypeArguments { get; init; }
 
     /// <summary>The value the call passes first, through which it looks its member up; null for none.</summary>

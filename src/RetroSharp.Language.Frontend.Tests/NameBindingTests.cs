@@ -3,7 +3,7 @@ using RetroSharp.Core;
 namespace RetroSharp.Language.Frontend.Tests;
 
 /// <summary>
-/// The bind of the faithful tree, outside class lowering (#2709): each name's symbol has its own identity and the
+/// The bind of the faithful tree, outside type lowering (#2709): each name's symbol has its own identity and the
 /// declarations that introduce it, so the references of one symbol never mix with those of another of the same name.
 /// </summary>
 public sealed class NameBindingTests
@@ -161,7 +161,7 @@ public sealed class NameBindingTests
 
     // The type of a receiver on the faithful tree is the pipeline's type rule read through the bind's symbols (#2711):
     // each name has the type of what it names where it is written, an alias is the type it names, and an unqualified call
-    // inside a class names the class's method.
+    // inside a type names the type's method.
     [Fact]
     public void A_receiver_has_the_type_of_what_its_names_name()
     {
@@ -414,7 +414,7 @@ public sealed class NameBindingTests
     }
 
     // A member reached through a value is looked up in the declaration of the value's type, after the walk, as Roslyn's
-    // member lookup: a field or an instance method of a struct or class, a receiver function of that type, a built-in one
+    // member lookup: a field or an instance method of a struct, a receiver function of that type, a built-in one
     // included (#3089), the interface method a union conforms to or a type parameter is constrained by.
     [Fact]
     public void A_member_reached_through_a_value_names_the_member_its_type_declares()
@@ -564,9 +564,9 @@ public sealed class NameBindingTests
         bound.DeclaredAt(bound.MemberAt(file, "Game_Rest(s)")).Should().Equal(Bound.Span(file, "Rest(); }"));
     }
 
-    // A class's members are the lookup's: a receiver function written for the class outside it, in every [target] variant
-    // and through an alias, is one, before a body an interface gives, so a bare call in a class method names it (#3068); a
-    // generic one called so takes its type arguments from the class's own.
+    // A type's members are the lookup's: a receiver function written for the type outside it, in every [target] variant
+    // and through an alias, is one, before a body an interface gives, so a bare call in a struct method names it (#3068); a
+    // generic one called so takes its type arguments from the type's own.
     [Fact]
     public void A_bare_call_in_a_class_method_names_the_receiver_function_written_for_the_class()
     {
@@ -735,7 +735,7 @@ public sealed class NameBindingTests
         bound.TypeArgumentsAt(file, "Poke();").Should().Equal(("T", crateT));
 
         var tick = bound.Program.Functions.Single(function => function.Name == "Tick");
-        var crate = bound.Program.Classes.Single(source => source.Name == "Crate");
+        var crate = bound.Program.Aggregates.Single(source => source.Name == "Crate");
         var batType = bound.Binding.TypeOf(bound.Program.Functions.First(function => function.Name == "Step").Parameters[0].WrittenType!);
         var underBat = bound with
         {
@@ -756,9 +756,9 @@ public sealed class NameBindingTests
     // when they do not: of those that apply, one taking every argument as it is beats one converting one, and on a tie a
     // function that is not generic beats a template of its kind; a tie across kinds (a receiver template beside a helper,
     // a wide enum's storage type beside it) or none applying names none. A function that misses a required argument does
-    // not apply, by the rule of a call's shape. The group of a name holds a function taking no receiver beside classes'
+    // not apply, by the rule of a call's shape. The group of a name holds a function taking no receiver beside types'
     // methods, which the call reaches through the type of its first value (#2822), and on the implicit receiver the
-    // members of its class that share its name; a union's cases are those its
+    // members of its declaring type that share its name; a union's cases are those its
     // arguments give; a type parameter is not the struct it is named like; a value of an interface meets a constraint
     // and implements its interface, as a concrete type that conforms does.
     [Fact]
@@ -984,7 +984,7 @@ public sealed class NameBindingTests
         {
             Binding = bound.Binding.Under(new Dictionary<NameSymbol, ResolvedType>
             {
-                [bound.Binding.TypeParametersOf(tick)[0]] = bound.Binding.TypeDeclaredBy(bound.Program.Classes.Single(structure => structure.Name == type)),
+                [bound.Binding.TypeParametersOf(tick)[0]] = bound.Binding.TypeDeclaredBy(bound.Program.Aggregates.Single(structure => structure.Name == type)),
             }),
         };
 
@@ -1002,7 +1002,7 @@ public sealed class NameBindingTests
     }
 
     // A call on an implicit receiver is chosen through the receiver's type for each target, as one through a value of it
-    // is (#3183): a member the class writes for another target only leaves it the body it takes from an interface.
+    // is (#3183): a member the type writes for another target only leaves it the body it takes from an interface.
     [Fact]
     public void A_bare_call_on_a_receiver_is_chosen_through_the_receivers_type_for_each_target()
     {
@@ -1050,7 +1050,7 @@ public sealed class NameBindingTests
                                               """);
         var bound = Bound.Of(file);
         var mute = Bound.Span(file, "Mute : ICue");
-        ResolvedType Declared(string name) => bound.Binding.TypeDeclaredBy(bound.Program.Classes.Single(structure => structure.Name == name));
+        ResolvedType Declared(string name) => bound.Binding.TypeDeclaredBy(bound.Program.Aggregates.Single(structure => structure.Name == name));
         Bound Under(string function, ResolvedType argument) => bound with
         {
             Binding = bound.Binding.Under(new Dictionary<NameSymbol, ResolvedType>
@@ -1086,7 +1086,7 @@ public sealed class NameBindingTests
                                               """);
         var bound = Bound.Of(file);
         var bell = bound.Program.Functions.Single(function => function.Name == "Bell");
-        var quiet = bound.Binding.TypeDeclaredBy(bound.Program.Classes.Single(declared => declared.Name == "Quiet"));
+        var quiet = bound.Binding.TypeDeclaredBy(bound.Program.Aggregates.Single(declared => declared.Name == "Quiet"));
         var underQuiet = bound with
         {
             Binding = bound.Binding.Under(new Dictionary<NameSymbol, ResolvedType> { [bound.Binding.SymbolOf(bell.Parameters[0])!] = quiet }),
@@ -1174,7 +1174,7 @@ public sealed class NameBindingTests
     // refused argument or shape, an interface helper's interface parameter first; several templates named; none named by
     // a broken constraint, a constant type argument, a count of type arguments, type arguments for no template, or
     // inference. A call in a template nothing instantiates is judged where it is written, and a tie of a target's variant
-    // on that target's build. One candidate of a group, a helper beside a class's method, has its shape judged (#2822).
+    // on that target's build. One candidate of a group, a helper beside a struct's method, has its shape judged (#2822).
     [Theory]
     [InlineData("void Bump<T>(T self, u8 v) where T : IKind { }\nvoid Bump<T>(this T self, u8 v) where T : IKind { }\nvoid Bump(this Mark m, u8 v) { }\nvoid Main() { Mark m; Bump(m, 1); }",
         DiagnosticCodes.GenericCall, "Bump(m, 1)", "Generic helper call 'Bump' is ambiguous between 2 applicable declarations.")]
@@ -1227,9 +1227,9 @@ public sealed class NameBindingTests
     [InlineData("u8 Q<T>(T k) where T : IKind => 1;\nu8 Q<T>(T k, u8 n = 1) where T : IBig => 2;\nvoid Main() { Rock r; u8 x = Q(r); }",
         DiagnosticCodes.GenericTypeArgument, "Q(r)", "Type argument 'Rock' for 'T' in helper 'Q' does not satisfy the full transitive constraint set: IKind.")]
     [InlineData("u8 Q<T>(T k) where T : IKind => 1;\nu8 Q<T>(T k, u8 n = 1) where T : IBig => 2;\nvoid Main() { u8 x = Q(5); }",
-        DiagnosticCodes.GenericTypeArgument, "Q(5)", "Type argument 'u8' for 'T' in helper 'Q' must be a concrete closed class, struct, or named closed union; scalar and open type arguments are unsupported.")]
+        DiagnosticCodes.GenericTypeArgument, "Q(5)", "Type argument 'u8' for 'T' in helper 'Q' must be a concrete closed struct or named closed union; scalar and open type arguments are unsupported.")]
     [InlineData("u8 Pick<T>(T v) where T : IKind => 1;\nu8 Pick<T>(T v, u8 n) where T : IKind => 2;\nvoid Main() { Mark m; u8 x = Pick<3>(m); }",
-        DiagnosticCodes.GenericTypeArgument, "Pick<3>(m)", "Constant argument '3' cannot fill type parameter 'T' in helper 'Pick'; it expects a concrete closed class, struct, or named closed union.")]
+        DiagnosticCodes.GenericTypeArgument, "Pick<3>(m)", "Constant argument '3' cannot fill type parameter 'T' in helper 'Pick'; it expects a concrete closed struct or named closed union.")]
     [InlineData("u8 Pick<T>(T v) where T : IKind => 1;\nu8 Pick<T, U>(T v, U w) where T : IKind where U : IKind => 2;\nvoid Main() { Mark m; u8 x = Pick<Mark, Lamp, Rock>(m); }",
         DiagnosticCodes.GenericCall, "Pick<Mark, Lamp, Rock>(m)", "Explicit generic helper call 'Pick' supplies 3 type argument(s); the complete list must contain 1 or 2.")]
     [InlineData("void Poke<T>(this T self) where T : IKind { }\nvoid Poke<T>(this T self, u8 n) where T : IKind { }\nvoid Main() { Mark m; m.Poke<Mark, Lamp>(); }",
@@ -1423,8 +1423,8 @@ public sealed class NameBindingTests
             .Should().Equal((DiagnosticCodes.UnresolvedStaticCall, located, $"Unknown static or receiver method '{member}'."));
     }
 
-    // A static call through an alias of a class, alias after alias, names the class's static method, as one through the
-    // class does, and through an alias of a closed generic class takes the alias's type arguments for the class's (#3535).
+    // A static call through an alias of a type, alias after alias, names the type's static method, as one through the
+    // type does, and through an alias of a closed generic struct takes the alias's type arguments for the type's (#3535).
     [Fact]
     public void A_static_call_through_an_alias_names_the_static_method_of_its_class()
     {

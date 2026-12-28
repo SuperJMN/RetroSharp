@@ -120,7 +120,7 @@ public sealed class UnconstrainedTypeParameterTests
         diagnostic.Message.Should().Contain(message);
     }
 
-    // A constrained parameter's members are judged in each instantiation, and an unconstrained one of a class rules its methods.
+    // A constrained parameter's members are judged in each instantiation, and an unconstrained one of a type rules its methods.
     [Fact]
     public void A_field_of_an_unconstrained_class_parameter_is_judged_in_the_class()
     {

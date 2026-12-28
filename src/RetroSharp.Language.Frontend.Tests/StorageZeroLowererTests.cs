@@ -6,12 +6,12 @@ namespace RetroSharp.Language.Frontend.Tests;
 /// <summary>
 /// The compiler's internal zero form, <c>__rs_zero(storage);</c>, which the SDK generates to empty an
 /// ActorSlots slot (#1448), is the program that stores each field's zero value by hand, through nested
-/// classes and structs, arrays and union fields, in declaration order.
+/// structs, arrays and union fields, in declaration order.
 /// </summary>
 public sealed class StorageZeroLowererTests
 {
-    // Piece stands for a class another source declares, such as a library's: the frontend sees the
-    // composed program, where it is one more class.
+    // Piece stands for a type another source declares, such as a library's: the frontend sees the
+    // composed program, where it is one more type.
     private const string Declarations =
         """
         enum Facing { Left, Right }

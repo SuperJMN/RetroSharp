@@ -28,7 +28,7 @@ public sealed class LocalScopes(
     private readonly HashSet<string> declaredVariables = [];
     private readonly HashSet<string> immutableVariables = [];
     // The variables the compiler names apart from their authors: a static field as it is declared, and a local the
-    // lowering of classes named apart from the variable it hides (#2995) from the start.
+    // lowering of types named apart from the variable it hides (#2995) from the start.
     private readonly Dictionary<string, string> authoredNames = new(LanguageFrontend.AuthoredLocals(declarations), StringComparer.Ordinal);
     private int nextScopeId;
     private int nextOwner;

@@ -247,7 +247,7 @@ public class ConstantOperandValidatorTests
     }
 
     // A body that lowering copies or removes is judged once, where it is written (#3147): an interface's body, which
-    // each class that takes it copies, and a ref method's, which each call writes as the storage it names, whether
+    // each type that takes it copies, and a ref method's, which each call writes as the storage it names, whether
     // anything calls it or not. A ref method's storage that its own call of another makes constant is its error, which a
     // call of it copies.
     [Theory]

@@ -28,7 +28,7 @@ public abstract class SdkImportAndCallTests
             () => Target.CompileWithoutSdkPlugins(source, SdkLibraryRegistry.Default, []),
             DiagnosticCodes.UndeclaredVariable, source, "Video");
 
-        Assert.Equal("Use of undeclared name 'Video' in 'Main'; no variable, type or namespace of that name is in scope: a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it. Pass it as a parameter, declare it or import the namespace that declares it.", exception.Message);
+        Assert.Equal("Use of undeclared name 'Video' in 'Main'; no variable, type or namespace of that name is in scope: a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it. Pass it as a parameter, declare it or import the namespace that declares it.", exception.Message);
     }
 
     // An explicit registry drops the test host's manifest import, so the source import is the only path.

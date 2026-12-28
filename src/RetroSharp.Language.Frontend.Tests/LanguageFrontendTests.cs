@@ -426,7 +426,7 @@ public class LanguageFrontendTests
         error.Diagnostics.Single().Message.Should().Be(message);
     }
 
-    // A stage that reads the functions, structs or globals of a lowered program fails in sight when the classes are
+    // A stage that reads the functions, structs or globals of a lowered program fails in sight when the types are
     // still as written, instead of missing what they declare.
     public static TheoryData<Func<ProgramSyntax, object>> StagesOfALoweredProgram() => new(
         program => LanguageFrontend.Default.PrepareAuthoredProgram(program, LanguageFrontend.Bind(program)),
@@ -442,7 +442,7 @@ public class LanguageFrontendTests
 
         var run = () => stage(program);
 
-        run.Should().Throw<InternalCompilerError>().WithMessage("Class 'A' reached a stage after the lowering of classes; lower the program's classes first.");
+        run.Should().Throw<InternalCompilerError>().WithMessage("Type 'A' reached a stage after the lowering of aggregates; lower the program's aggregates first.");
     }
 
     // The program's entry holds the static fields, so a program with static fields and no entry is an error that says to
@@ -785,7 +785,7 @@ public class LanguageFrontendTests
         }
 
         var binding = LanguageFrontend.Bind(result.Value);
-        return (LanguageFrontend.LowerClasses(binding), binding);
+        return (LanguageFrontend.LowerAggregates(binding), binding);
     }
 
     private sealed class CallCollector : SyntaxWalker

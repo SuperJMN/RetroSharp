@@ -76,10 +76,10 @@ internal static class CallMessages
         $"Constant argument '{argument}' for '{parameter}' in {owner} is {value}; a constant parameter takes a value from 1 to 255.";
 
     public static string ConstantTypeArgument(string argument, string parameter, string owner) =>
-        $"Constant argument '{argument}' cannot fill type parameter '{parameter}' in {owner}; it expects a concrete closed class, struct, or named closed union.";
+        $"Constant argument '{argument}' cannot fill type parameter '{parameter}' in {owner}; it expects a concrete closed struct or named closed union.";
 
     public static string NotConcrete(string argument, string parameter, string owner) =>
-        $"Type argument '{argument}' for '{parameter}' in {owner} must be a concrete closed class, struct, or named closed union; scalar and open type arguments are unsupported.";
+        $"Type argument '{argument}' for '{parameter}' in {owner} must be a concrete closed struct or named closed union; scalar and open type arguments are unsupported.";
 
     public static string UnmetConstraints(string argument, string parameter, string owner, IEnumerable<string> missing) =>
         $"Type argument '{argument}' for '{parameter}' in {owner} does not satisfy the full transitive constraint set: {string.Join(", ", missing)}.";
@@ -90,10 +90,10 @@ internal static class CallMessages
     public static string NoConcreteAggregate(string helper, string parameter) =>
         $"Cannot specialize helper '{helper}': argument for interface parameter '{parameter}' has unresolved concrete aggregate type.";
 
-    /// <summary>A function without a receiver as a candidate of a call: a class's static method.</summary>
+    /// <summary>A function without a receiver as a candidate of a call: a type's static method.</summary>
     public static string StaticMethod(string method) => $"static method '{method}'";
 
-    /// <summary>A function without a receiver, not a class's, that takes no value of an interface type.</summary>
+    /// <summary>A function without a receiver, not a type's, that takes no value of an interface type.</summary>
     public static string GlobalHelper(string helper) => $"global helper '{helper}'";
 
     /// <summary>A function that takes a value of an interface type, which the static interfaces' lowering specializes.</summary>

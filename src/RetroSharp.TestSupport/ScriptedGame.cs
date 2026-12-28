@@ -31,7 +31,7 @@ internal static class ScriptedGame
     public static string EachFrame(int frames, string before, string after) =>
         $"if (wait > 0) {{ {after} }} if (wait < {frames}) {{ {before} wait += 1; return; }} wait = 0;";
 
-    /// <summary>The script with <c>Main</c> declared before the game's class.</summary>
+    /// <summary>The script with <c>Main</c> declared before the game's struct.</summary>
     public static string MainFirst(string source) =>
         source.Replace(RunLine, string.Empty, StringComparison.Ordinal)
             .Replace("struct Script : IGame", RunLine + "\n\nstruct Script : IGame", StringComparison.Ordinal);

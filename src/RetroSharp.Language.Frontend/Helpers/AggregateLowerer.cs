@@ -3,28 +3,28 @@ using RetroSharp.Core;
 namespace RetroSharp.Language.Frontend;
 
 /// <summary>
-/// Lowers the classes the parser returns as written: each becomes a struct, its constants, const arrays and static
-/// fields become top-level declarations (<c>Class::name</c>, named by <see cref="StaticMemberName"/>), its methods become
-/// functions (<c>Class::Method</c> for a static one), and each name that <see cref="NameBinder"/> binds to a member of a
-/// class, or to a constant the target declares for an owner, is spelled as the lowered program names that member.
+/// Lowers the aggregates the parser returns as written: each becomes a struct, its constants, const arrays and static
+/// fields become top-level declarations (<c>Type::name</c>, named by <see cref="StaticMemberName"/>), its methods become
+/// functions (<c>Type::Method</c> for a static one), and each name that <see cref="NameBinder"/> binds to a member of a
+/// type, or to a constant the target declares for an owner, is spelled as the lowered program names that member.
 /// </summary>
-internal static class StaticClassLowerer
+internal static class AggregateLowerer
 {
     /// <summary>
-    /// Lowers the classes of the program the binding bound, and records in the program's
+    /// Lowers the aggregates of the program the binding bound, and records in the program's
     /// <see cref="ProgramSyntax.Declarations"/> what each name it gives is, and what every type of the program is: a type
     /// is named by its author as the bind's authored types say where composition renamed it, otherwise as it is declared.
     /// A type that already has an entry keeps it. The errors of the binding are thrown together: for the merged whole
     /// program, they include each call and each name of a default value that its author code writes and no scope
     /// declares. The target's constants, such as <c>Viewport::Width</c>, are named for the author's <c>Viewport.Width</c>.
     /// </summary>
-    public static ProgramSyntax LowerClasses(NameBinding binding)
+    public static ProgramSyntax LowerAggregates(NameBinding binding)
     {
         var program = binding.Program;
         var symbols = binding.Entries.Symbols.ToList();
-        var classMembers = binding.Entries.Members;
+        var aggregateMembers = binding.Entries.Members;
         Diagnostics.ThrowIfAny(binding.Errors);
-        var members = classMembers.Select(member => member.Entry).Distinct().ToList();
+        var members = aggregateMembers.Select(member => member.Entry).Distinct().ToList();
         // A local named apart from its author's name is spelled as written, as a static field is.
         symbols.AddRange(binding.RenamedLocals.Values.DistinctBy(local => local.Lowered, StringComparer.Ordinal));
         var names = new BoundNames(binding, null);
@@ -33,7 +33,7 @@ internal static class StaticClassLowerer
         var structs = program.Structs.Select(names.Of).ToList();
         var declarations = program.TopLevelDeclarations.Select(names.Of).ToList();
         var functions = new List<FunctionSyntax>();
-        foreach (var source in program.Classes)
+        foreach (var source in program.Aggregates)
         {
             var name = source.Name;
             constants.AddRange(source.Constants.Select(constant =>
@@ -77,11 +77,11 @@ internal static class StaticClassLowerer
             topLevelDeclarations: declarations,
             functions: functions,
             declarations: symbols,
-            classes: []);
+            aggregates: []);
     }
 
     /// <summary>
-    /// Binds the names of <paramref name="program"/>, whose classes are still as written, as <see cref="LowerClasses"/>
+    /// Binds the names of <paramref name="program"/>, whose aggregates are still as written, as <see cref="LowerAggregates"/>
     /// binds them, without lowering anything; its errors are the binding's, not thrown.
     /// </summary>
     public static NameBinding Bind(
@@ -91,36 +91,36 @@ internal static class StaticClassLowerer
         NamespaceCoinage? namespaces = null,
         IReadOnlyList<ConstDeclarationSyntax>? targetValues = null)
     {
-        var (symbols, classMembers) = Entries(program);
-        return NameBinder.Bind(program, symbols, classMembers, whole, targetConstants ?? [], namespaces, targetValues);
+        var (symbols, aggregateMembers) = Entries(program);
+        return NameBinder.Bind(program, symbols, aggregateMembers, whole, targetConstants ?? [], namespaces, targetValues);
     }
 
     // The program's declaration entries, among them the author's name and namespace of each type and function the coinage
-    // named (NamespaceCoinage.Coin writes them), with one for every other type it declares, and its classes' constants,
+    // named (NamespaceCoinage.Coin writes them), with one for every other type it declares, and its aggregates' constants,
     // const arrays, static fields and static methods.
-    private static (List<DeclarationSymbol> Symbols, List<ClassMember> Members) Entries(ProgramSyntax program)
+    private static (List<DeclarationSymbol> Symbols, List<AggregateMember> Members) Entries(ProgramSyntax program)
     {
         var symbols = program.Declarations.ToList();
         var entered = symbols.Where(symbol => symbol.Kind == DeclarationKind.Type).Select(symbol => symbol.Lowered).ToHashSet(StringComparer.Ordinal);
         symbols.AddRange(program.TypeDeclarations.Select(type => type.Name).Distinct(StringComparer.Ordinal).Where(entered.Add)
             .Select(name => new DeclarationSymbol(DeclarationKind.Type, name, "", name)));
-        return (symbols, program.Classes.SelectMany(Members).ToList());
+        return (symbols, program.Aggregates.SelectMany(Members).ToList());
     }
 
-    // A constant or const array is 'Class::name', a static field the variable 'Class::field', and a static method the
-    // function 'Class::Method', names no source declaration has, for the author's 'Class.name' and 'Class.Method'.
-    private static IEnumerable<ClassMember> Members(ClassSyntax source) =>
+    // A constant or const array is 'Type::name', a static field the variable 'Type::field', and a static method the
+    // function 'Type::Method', names no source declaration has, for the author's 'Type.name' and 'Type.Method'.
+    private static IEnumerable<AggregateMember> Members(AggregateSyntax source) =>
         source.Constants.Select(constant => Member(DeclarationKind.Constant, source, constant, constant.Name))
             .Concat(source.ConstArrays.Select(array => Member(DeclarationKind.Constant, source, array, array.Name)))
             .Concat(source.StaticFields.Select(field => Member(DeclarationKind.StaticField, source, field, field.Name)))
             .Concat(source.StaticMethods.Select(method => Member(DeclarationKind.StaticMethod, source, method, method.Name)));
 
-    private static ClassMember Member(DeclarationKind kind, ClassSyntax source, Syntax node, string name) =>
+    private static AggregateMember Member(DeclarationKind kind, AggregateSyntax source, Syntax node, string name) =>
         new(source, new DeclarationSymbol(kind, StaticMemberName.Of(source.Name, name), source.Name, name), node);
 
     private static bool HasBodies(InterfaceSyntax contract) => contract.Methods.Any(member => member.Body is not null);
 
-    // A member's body lowers as a class's instance method does: its receiver, of the interface's type, becomes its first
+    // A member's body lowers as a struct's instance method does: its receiver, of the interface's type, becomes its first
     // parameter, and each member it names implicitly is called through it.
     private static InterfaceSyntax LowerBodies(NameBinding binding, InterfaceSyntax contract) =>
         new InterfaceSyntax(contract.Name, contract.ComposedInterfaces, contract.Methods.Select(member =>
@@ -162,7 +162,7 @@ internal static class StaticClassLowerer
     }
 
     /// <summary>
-    /// Spells each name the binding bound to a member of a class as the lowered program names it: a field as a member
+    /// Spells each name the binding bound to a member of a type as the lowered program names it: a field as a member
     /// of the receiver of the instance method it rewrites, a constant, const array or static field by its declaration's
     /// name, a static method as its function and a call the bind names on the receiver as a call through it. A local,
     /// parameter or designation the bind named apart from its author's name takes that name where it is declared, wherever
@@ -187,7 +187,7 @@ internal static class StaticClassLowerer
 
             if (written.Text != type)
             {
-                throw new InternalCompilerError($"The type '{type}' reached the lowering of classes as other text than it is written with, '{written.Text}'.");
+                throw new InternalCompilerError($"The type '{type}' reached the lowering of aggregates as other text than it is written with, '{written.Text}'.");
             }
 
             return Spelled(written, binding.TypeOf(written));
@@ -352,10 +352,10 @@ internal static class StaticClassLowerer
         {
             InstanceMemberSymbol member => new MemberAccessSyntax(new IdentifierSyntax(receiver!.LoweredName).From(node), member.Name).From(node),
             StaticValueSymbol member => new IdentifierSyntax(member.Entry.Lowered).From(node).Rebuilt(node),
-            _ => throw new InternalCompilerError($"The lowering of classes does not respell a {symbol.Kind} name."),
+            _ => throw new InternalCompilerError($"The lowering of aggregates does not respell a {symbol.Kind} name."),
         };
     }
 }
 
-/// <summary>A constant, const array, static field or static method of a class: its entry in the lowered program and its node.</summary>
-internal sealed record ClassMember(ClassSyntax Owner, DeclarationSymbol Entry, Syntax Node);
+/// <summary>A constant, const array, static field or static method of a type: its entry in the lowered program and its node.</summary>
+internal sealed record AggregateMember(AggregateSyntax Owner, DeclarationSymbol Entry, Syntax Node);

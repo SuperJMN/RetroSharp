@@ -199,7 +199,7 @@ internal sealed class BoundWorkspace
             return null;
         }
 
-        var instanceMethod = declaration is InterfaceMethodSyntax || (declaration is FunctionSyntax written && program.Classes.Any(source => source.InstanceMethods.Contains(written)));
+        var instanceMethod = declaration is InterfaceMethodSyntax || (declaration is FunctionSyntax written && program.Aggregates.Any(source => source.InstanceMethods.Contains(written)));
         var (arguments, valueBefore) = call switch
         {
             FunctionCall { HasExplicitReceiver: true } explicitCall => (explicitCall.Parameters.Skip(1).ToList(), true),

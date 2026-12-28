@@ -398,7 +398,6 @@ internal static class AIManifestRenderer
                     break;
 
                 case SdkPluginTypeKind.Struct:
-                case SdkPluginTypeKind.Class:
                     signature.Append('{');
                     foreach (var (member, fieldType) in FieldsOf(type))
                     {
@@ -435,7 +434,7 @@ internal static class AIManifestRenderer
     }
 
     /// <summary>
-    /// What an instance of a class or struct holds: its instance fields, each with its type as this instance of the
+    /// What an instance of a struct holds: its instance fields, each with its type as this instance of the
     /// type gives it, its generic arguments substituted. Every walk of an exposed type takes its fields from here.
     /// </summary>
     internal static IReadOnlyList<(SdkPluginSymbol Field, SdkPluginTypeReference? Type)> FieldsOf(SdkPluginTypeReference type)

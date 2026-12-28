@@ -221,7 +221,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
             (Path.Combine(root, "types.rcs"), "struct Actors_Door { u8 a; }\n"));
 
         Assert.Equal(["Main", "Main", "Game_Actors_Door", "Game_Actors_Door"], program.Functions.Select(function => function.Name));
-        Assert.Equal("Game_Actors_Door", Assert.Single(program.Classes).Name);
+        Assert.Equal("Game_Actors_Door", Assert.Single(program.Aggregates).Name);
     }
 
     // A static call names the nearest type of its name, as in C#, also when only a farther one declares the method.
@@ -523,7 +523,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
         PrepareWhole(merged.Program);
     }
 
-    // A library's generic class constrained by its own interface is specialized for a consumer's class: the program lowers.
+    // A library's generic struct constrained by its own interface is specialized for a consumer's class: the program lowers.
     [Fact]
     public void A_library_generic_class_constrained_by_its_own_interface_specializes_for_a_consumer()
     {
@@ -824,12 +824,12 @@ public sealed class PhysicalNamespaceSourceComposerTests
             .OfType<ReturnSyntax>().Single().Expression.GetValueOrThrow();
 
     private static ProgramSyntax LowerWhole(ProgramSyntax program) =>
-        LanguageFrontend.LowerClasses(LanguageFrontend.Bind(program, new WholeProgram([])));
+        LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(program, new WholeProgram([])));
 
     private static AuthoredProgramPreparation PrepareWhole(ProgramSyntax program)
     {
         var binding = LanguageFrontend.Bind(program, new WholeProgram([]));
-        return LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding);
+        return LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding);
     }
 
     // The name the merge wrote where the file at path writes each marker's '|': that of the innermost node there that
@@ -855,7 +855,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
         TypeSyntax type => type.Name,
         FunctionSyntax function => function.Name,
         StructSyntax structure => structure.Name,
-        ClassSyntax type => type.Name,
+        AggregateSyntax type => type.Name,
         EnumSyntax enumeration => enumeration.Name,
         ConstDeclarationSyntax constant => constant.Name,
         DeclarationSyntax variable => variable.Name,

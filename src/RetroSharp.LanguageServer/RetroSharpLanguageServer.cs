@@ -518,7 +518,7 @@ public sealed class RetroSharpLanguageServer
     private static string TokenType(DeclarationKind kind) => kind switch
     {
         DeclarationKind.Struct => "struct",
-        DeclarationKind.Class => "class",
+        DeclarationKind.StaticClass => "class",
         DeclarationKind.Enum => "enum",
         DeclarationKind.Interface => "interface",
         DeclarationKind.Union or DeclarationKind.TypeAlias => "type",
@@ -736,7 +736,7 @@ public sealed class RetroSharpLanguageServer
         DeclarationKind.Function => 3,
         DeclarationKind.Method or DeclarationKind.InterfaceMethod => 2,
         DeclarationKind.Struct => 22,
-        DeclarationKind.Class or DeclarationKind.Union or DeclarationKind.TypeAlias => 7,
+        DeclarationKind.StaticClass or DeclarationKind.Union or DeclarationKind.TypeAlias => 7,
         DeclarationKind.Enum => 13,
         DeclarationKind.EnumMember => 20,
         DeclarationKind.Interface => 8,
@@ -750,7 +750,7 @@ public sealed class RetroSharpLanguageServer
         DeclarationKind.Function => 12,
         DeclarationKind.Method or DeclarationKind.InterfaceMethod => 6,
         DeclarationKind.Struct => 23,
-        DeclarationKind.Class or DeclarationKind.Union or DeclarationKind.TypeAlias => 5,
+        DeclarationKind.StaticClass or DeclarationKind.Union or DeclarationKind.TypeAlias => 5,
         DeclarationKind.Enum => 10,
         DeclarationKind.EnumMember => 22,
         DeclarationKind.Interface => 11,

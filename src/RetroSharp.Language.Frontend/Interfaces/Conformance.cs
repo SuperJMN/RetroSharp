@@ -2,8 +2,8 @@ namespace RetroSharp.Language.Frontend;
 
 /// <summary>
 /// What a type takes from the interfaces it conforms to (#3023): the one walk of those interfaces with those they
-/// compose, the one decision of the member bodies a struct or a class takes, and the one rule of the constraints a type
-/// argument meets. The binder (a class's scope and a body's), the lookup and the choice of a call's function
+/// compose, the one decision of the member bodies a struct takes, and the one rule of the constraints a type
+/// argument meets. The binder (a type's scope and a body's), the lookup and the choice of a call's function
 /// (<see cref="BoundTypes"/>), the expansion (<see cref="InterfaceBodies"/>), specialization and the static interfaces'
 /// checks read them, each reaching an interface from a reference as its stage holds references: the bind's through the
 /// symbol it gave the reference, the lowered program's through the interface of the name the reference holds, which the
@@ -24,7 +24,7 @@ internal static class Conformance
     /// <summary>
     /// The constraints a type argument does not meet: those that none of the interfaces it conforms to is, with those
     /// they compose, transitively, as C# requires of a type argument (a type parameter conforming through its own
-    /// constraints); null when it is no concrete closed struct, class or union, which has no
+    /// constraints); null when it is no concrete closed struct or union, which has no
     /// <paramref name="conformances"/>, so it meets none. Each stage names an interface its own way, by
     /// <paramref name="comparer"/>.
     /// </summary>
@@ -72,7 +72,7 @@ internal static class Conformance
     /// <c>this</c> parameter's type, as <paramref name="typeOf"/> identifies a written type through aliases, is the type,
     /// each by the name its author wrote (<see cref="ReceiverMethodIdentity.Of"/>); one <paramref name="typeOf"/> gives no
     /// identity is left out. A generic type writes those of any of its instantiations, as the expansion
-    /// (<see cref="InterfaceBodies"/>) counts them by the template. The binder (a class's members, while it binds) and the
+    /// (<see cref="InterfaceBodies"/>) counts them by the template. The binder (a type's members, while it binds) and the
     /// lookup (<see cref="BoundTypes"/>) read it.
     /// </summary>
     public static ILookup<TypeIdentity, (string Name, FunctionSyntax Function)> ReceiverFunctions(

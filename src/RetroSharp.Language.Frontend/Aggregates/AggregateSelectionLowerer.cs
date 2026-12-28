@@ -1,7 +1,7 @@
 namespace RetroSharp.Language.Frontend;
 
 /// <summary>
-/// Lowers a selection (<c>?:</c> or a <c>switch</c> expression) whose values have a struct, class or union type into
+/// Lowers a selection (<c>?:</c> or a <c>switch</c> expression) whose values have a struct or union type into
 /// an <c>if</c>/<c>else</c> or <c>switch</c> statement that assigns each branch's value directly to its destination
 /// local when the selection is the whole value of a local declaration or assignment, or to a compiler-owned local
 /// declared before the statement everywhere else (#3843). Runs after <c>let</c> inference and type-alias resolution

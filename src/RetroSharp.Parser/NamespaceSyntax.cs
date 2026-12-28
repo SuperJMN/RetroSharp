@@ -37,7 +37,7 @@ public static class DeclarationNames
         switch (copy)
         {
             case FunctionSyntax function: function.Rename(name); break;
-            case ClassSyntax source: source.Rename(name); break;
+            case AggregateSyntax source: source.Rename(name); break;
             case StructSyntax structure: structure.Rename(name); break;
             case EnumSyntax enumeration: enumeration.Rename(name); break;
             case InterfaceSyntax contract: contract.Rename(name); break;

@@ -616,7 +616,7 @@ internal static class StaticInterfaceLowerer
 
         // The argument a call passes as the receiver of a member taking one, as the bind takes it (BoundTypes.Taken): the
         // first when positional; when the call names its first argument, the one named as the member's 'this' parameter,
-        // and none for a member that declares no such parameter, a class's method or an interface's member (#2756).
+        // and none for a member that declares no such parameter, a struct's method or an interface's member (#2756).
         private static ExpressionSyntax? ReceiverArgument(Syntax declaration, FunctionCall call)
         {
             var argument = call.Parameters.FirstOrDefault() switch
@@ -1066,7 +1066,7 @@ internal static class StaticInterfaceLowerer
 
         // The bind a specialization's body is read under: each interface-typed parameter of the template, as the bind declares
         // it, holds a value of the type the specialization gives it (NameBinding.Under). The bound template has the
-        // parameters the lowered one has after the implicit receiver a class method's lowered form adds; the lowering
+        // parameters the lowered one has after the implicit receiver a struct method's lowered form adds; the lowering
         // renames some (#2251), so they are matched by position.
         private NameBinding SpecializationBind(FunctionSyntax template, IEnumerable<(int Index, string Type)> concreteTypes)
         {

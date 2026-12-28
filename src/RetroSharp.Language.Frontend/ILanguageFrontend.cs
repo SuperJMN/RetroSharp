@@ -13,7 +13,7 @@ public interface ILanguageFrontend
     /// <paramref name="specializations"/> gives the program's explicit specializations, as C++'s: by the name of a
     /// function of the program, the generic function it specializes for the types its own signature closes the
     /// generic's to, whose call that closes the generic to them runs its body; such a function is not emitted itself.
-    /// <paramref name="binding"/> is the bind of the program the classes of <paramref name="program"/> were lowered from:
+    /// <paramref name="binding"/> is the bind of the program the types of <paramref name="program"/> were lowered from:
     /// each of its calls, steps, functions and elements stands for a node of that program (<see cref="NameBinding.BoundNodeOf"/>),
     /// and the preparation records in it the instance each closed generic body was closed under (<see cref="NameBinding.InstanceOf"/>)
     /// and the ref methods it lowers, whose bodies the finalization judges (<see cref="NameBinding.RefMethods"/>).

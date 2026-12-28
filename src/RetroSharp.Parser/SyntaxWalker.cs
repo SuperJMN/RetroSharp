@@ -27,7 +27,7 @@ public abstract class SyntaxWalker
             case InterfaceSyntax node: VisitInterface(node); break;
             case InterfaceMethodSyntax node: VisitInterfaceMethod(node); break;
             case UnionSyntax node: VisitUnion(node); break;
-            case ClassSyntax node: VisitClass(node); break;
+            case AggregateSyntax node: VisitAggregate(node); break;
             case StructSyntax node: VisitStruct(node); break;
             case StructFieldSyntax node: VisitStructField(node); break;
             case ArrayInitializerSyntax node: VisitArrayInitializer(node); break;
@@ -94,7 +94,7 @@ public abstract class SyntaxWalker
         VisitAll(node.Enums);
         VisitAll(node.Interfaces);
         VisitAll(node.Unions);
-        VisitAll(node.Classes);
+        VisitAll(node.Aggregates);
         VisitAll(node.Structs);
         VisitAll(node.Skipped);
         VisitAll(node.TopLevelDeclarations);
@@ -137,7 +137,7 @@ public abstract class SyntaxWalker
         VisitAll(node.WrittenConformances);
     }
 
-    protected virtual void VisitClass(ClassSyntax node)
+    protected virtual void VisitAggregate(AggregateSyntax node)
     {
         VisitConstraints(node.TypeParameters);
         VisitAll(node.WrittenConformances);
@@ -206,7 +206,7 @@ public abstract class SyntaxWalker
     protected virtual void VisitPostfixMutation(PostfixMutationSyntax node) => Visit(node.Target);
     protected virtual void VisitExpressionStatement(ExpressionStatementSyntax node) => Visit(node.Expression);
 
-    // A method's copy of its class's type parameter is the class's, whose constraints the class visits.
+    // A method's copy of its type's type parameter is the type's, whose constraints the type visits.
     protected virtual void VisitFunction(FunctionSyntax node)
     {
         VisitWritten(node.WrittenType);

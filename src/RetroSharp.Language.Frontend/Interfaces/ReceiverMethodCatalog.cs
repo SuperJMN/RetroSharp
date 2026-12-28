@@ -25,7 +25,7 @@ internal readonly record struct ReceiverMethodIdentity(string ReceiverType, stri
         (function.Parameters.FirstOrDefault() is { IsReceiver: true } self ? self.Type : null, function.Name);
 
     /// <summary>
-    /// Of the methods one identity names, those that answer it: a class's instance method, whose receiver the class
+    /// Of the methods one identity names, those that answer it: a struct's instance method, whose receiver the type
     /// lowering made implicit, before any receiver function of its name, as C# reads an instance member before an
     /// extension method (and as the bind's tiers read them); else every one.
     /// </summary>
@@ -36,7 +36,7 @@ internal readonly record struct ReceiverMethodIdentity(string ReceiverType, stri
         return instanceMethods.Count != 0 ? instanceMethods : all;
     }
 
-    /// <summary>Whether a function is a class's instance method, whose receiver the class lowering made implicit.</summary>
+    /// <summary>Whether a function is a struct's instance method, whose receiver the type lowering made implicit.</summary>
     public static bool IsInstanceMethod(FunctionSyntax function) =>
         function.Parameters.FirstOrDefault() is { IsImplicitReceiver: true };
 

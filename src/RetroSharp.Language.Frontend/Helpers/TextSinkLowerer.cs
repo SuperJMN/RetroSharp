@@ -7,7 +7,7 @@ namespace RetroSharp.Language.Frontend;
 /// handler: a statement that calls a function with a sink parameter becomes the calls of the sink's members that write the
 /// text, then the call, which receives the sink's one instance. <c>Show(x, $"HP {hp,3}")</c> becomes
 /// <c>{ Begin(sink, x); Text(sink, "HP "); Signed(sink, hp, 3, 0, 4); Show(x, sink); }</c>, where <c>sink</c> is a static
-/// field of the sink's class that the lowering declares for the whole program and the build report lists. That block is
+/// field of the sink's type that the lowering declares for the whole program and the build report lists. That block is
 /// one node (<see cref="TextSinkCallSyntax"/>) that keeps which call is the start, each part and the call (#3404). An argument
 /// before the text, or a hole, that may have effects is stored once first, in written order, so each is evaluated once
 /// and before the sink starts. It runs before the static interfaces are lowered, so the passes that judge a call's
@@ -21,7 +21,7 @@ internal sealed class TextSinkLowerer : SyntaxRewriter
     private readonly NameBinding binding;
     private readonly ProvenRange proven;
     private readonly Dictionary<StatementSyntax, NameTypes> scopes = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<ClassSyntax, DeclarationSyntax> instances = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<AggregateSyntax, DeclarationSyntax> instances = new(ReferenceEqualityComparer.Instance);
     private int next;
 
     private TextSinkLowerer(ProgramSyntax program, NameBinding binding)
@@ -36,7 +36,7 @@ internal sealed class TextSinkLowerer : SyntaxRewriter
 
     public static ProgramSyntax Lower(ProgramSyntax program, NameBinding binding)
     {
-        if (!binding.Program.Classes.Any(type => type.IsTextSink))
+        if (!binding.Program.Aggregates.Any(type => type.IsTextSink))
         {
             return program;
         }
@@ -151,11 +151,11 @@ internal sealed class TextSinkLowerer : SyntaxRewriter
     private static BlockSyntax Block(ExpressionSyntax call) => new BlockSyntax([Statement(call)]).From(call);
 
     // The sink parameter an argument of the bound call passes text to, a string or interpolated text; null for any other.
-    private (ClassSyntax Sink, ParameterSyntax Parameter)? SinkText(Syntax call, ExpressionSyntax argument) =>
+    private (AggregateSyntax Sink, ParameterSyntax Parameter)? SinkText(Syntax call, ExpressionSyntax argument) =>
         binding.TypeOf(Value(argument)) is { Symbol: null, Name: ExpressionTypes.StringType } ? InterpolatedText.SinkArgument(binding, call, argument) : null;
 
     // The call of the member that writes a part: a segment's text, or a hole's value with its width, digits and radix.
-    private ExpressionSyntax Part(ClassSyntax sink, DeclarationSyntax instance, InterpolatedStringSyntax text, InterpolationPart part, InterpolationPart written, Queue<ExpressionSyntax> holeValues, NameTypes? scope)
+    private ExpressionSyntax Part(AggregateSyntax sink, DeclarationSyntax instance, InterpolatedStringSyntax text, InterpolationPart part, InterpolationPart written, Queue<ExpressionSyntax> holeValues, NameTypes? scope)
     {
         if (part.Hole is not { } hole)
         {
@@ -189,7 +189,7 @@ internal sealed class TextSinkLowerer : SyntaxRewriter
     }
 
     // A value stored once, before the sink starts, in a let, whose type is the one the value has in place; a constant or a
-    // value a let does not hold, a string (a compile-time value) or a struct or class (passed as it is, with no hidden
+    // value a let does not hold, a string (a compile-time value) or a struct (passed as it is, with no hidden
     // copy, as a ref argument, which only an aggregate takes, is), is read where it is used.
     private ExpressionSyntax Once(ExpressionSyntax argument, ExpressionSyntax written, List<StatementSyntax> statements)
     {
@@ -213,8 +213,8 @@ internal sealed class TextSinkLowerer : SyntaxRewriter
     private static bool LetHolds(ResolvedType? type) =>
         type is { Symbol: null } && LetTypeInference.IsScalarType(type.Name) || type?.Symbol?.Declarations.Any(declaration => declaration.Node is EnumSyntax) == true;
 
-    // The sink's one instance: a static field of its class, declared once.
-    private DeclarationSyntax Instance(ClassSyntax sink)
+    // The sink's one instance: a static field of its type, declared once.
+    private DeclarationSyntax Instance(AggregateSyntax sink)
     {
         if (!instances.TryGetValue(sink, out var instance))
         {
@@ -230,7 +230,7 @@ internal sealed class TextSinkLowerer : SyntaxRewriter
 
     // A call of a member of the sink on its instance, bound to its declaration so generic specialization and static
     // interface lowering resolve its specialization and lowered receiver name through the bind.
-    private ExpressionSyntax Member(ClassSyntax sink, string member, Syntax at, DeclarationSyntax instance, params ExpressionSyntax[] arguments)
+    private ExpressionSyntax Member(AggregateSyntax sink, string member, Syntax at, DeclarationSyntax instance, params ExpressionSyntax[] arguments)
     {
         var method = sink.InstanceMethods.FirstOrDefault(each => each.Name == member && each.IsKeptFor(binding.Target))
                      ?? throw new InternalCompilerError($"Text sink '{sink.Name}' has no member '{member}', which the bind requires.");

@@ -10,7 +10,7 @@ namespace RetroSharp.Language.Frontend;
 /// for it, then the lowered function that stands for that declaration with that receiver type and, for a template, the
 /// type arguments the bind gives the call, as rustc's instance is its item and its substitution. A declaration has several
 /// such functions only as copies of an interface's body (one per type that takes it), receiver specializations of a
-/// generic class's method (one per closed receiver type), and specializations of a template (one per type arguments);
+/// generic struct's method (one per closed receiver type), and specializations of a template (one per type arguments);
 /// each declares its receiver type, and a template's records the type arguments it was closed with, which tell them apart.
 /// </summary>
 internal sealed class LoweredCallees

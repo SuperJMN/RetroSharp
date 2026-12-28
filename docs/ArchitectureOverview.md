@@ -429,7 +429,7 @@ that were previously live inside Parser. It must never introduce a second comple
 `TargetFrontendPreparation.Prepare`, in Portable2D's compile-time assembly `RetroSharp.Sdk.Portable2D`, is the single cross-layer orchestration
 owner. It reads the author's text once and reports its syntax errors, then
 orders source merge and parsing (the merge reads each file once, resolves its imports and parses
-the files into one program, keeping the author's tree) → aggregate lowering (`LanguageFrontend.LowerClasses`: the
+the files into one program, keeping the author's tree) → aggregate lowering (`LanguageFrontend.LowerAggregates`: the
 parser returns aggregates and qualified calls as written; this step turns them into structs,
 `Class::Method` functions and `Class::field` storage, after binding every name; `LanguageFrontend.Bind`
 runs that same bind alone, for a client such as the language server, and gives each name's symbol with

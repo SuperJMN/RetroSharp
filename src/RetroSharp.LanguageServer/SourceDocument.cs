@@ -195,7 +195,7 @@ public sealed partial class SourceDocument
 
     private void WalkAggregate(AggregateDeclarationContext type)
     {
-        var declaration = Add(type.IDENTIFIER(), type.STRUCT() is null ? DeclarationKind.Class : DeclarationKind.Struct, type,
+        var declaration = Add(type.IDENTIFIER(), type.STATIC() is null ? DeclarationKind.Struct : DeclarationKind.StaticClass, type,
             signature: SignatureBefore(type, FirstToken(type, "{")));
         if (declaration is null)
         {
@@ -203,27 +203,27 @@ public sealed partial class SourceDocument
         }
 
         var staticClass = type.STATIC() is not null;
-        foreach (var member in type.classMember())
+        foreach (var member in type.aggregateMember())
         {
             if (member.structField() is { } field)
             {
                 AddField(field, declaration.Name, staticClass);
             }
-            else if (member.classStaticField() is { } staticField)
+            else if (member.aggregateStaticField() is { } staticField)
             {
                 var variable = staticField.variableDeclarator();
                 Add(variable.IDENTIFIER(), DeclarationKind.Field, staticField, container: declaration.Name, isStatic: true);
             }
-            else if (member.classConstDeclaration()?.constDeclaration() is { } constant)
+            else if (member.aggregateConstDeclaration()?.constDeclaration() is { } constant)
             {
                 AddConstant(constant, declaration.Name, scope: null);
             }
-            else if (member.classStaticFunction() is { } staticFunction)
+            else if (member.aggregateStaticFunction() is { } staticFunction)
             {
                 AddFunction(staticFunction, staticFunction.IDENTIFIER(), staticFunction.parameters(),
                     (ParserRuleContext?)staticFunction.block() ?? staticFunction.expression(), declaration.Name, isStatic: true);
             }
-            else if (member.classFunction() is { } function)
+            else if (member.aggregateFunction() is { } function)
             {
                 AddFunction(function, function.IDENTIFIER(), function.parameters(),
                     (ParserRuleContext?)function.block() ?? function.expression(), declaration.Name, staticClass);

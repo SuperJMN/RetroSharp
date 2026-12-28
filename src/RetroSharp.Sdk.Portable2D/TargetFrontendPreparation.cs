@@ -399,7 +399,7 @@ internal static class TargetFrontendPreparation
             .Where(function => SdkExtensionPoints.IsPoint(function) && function.Span.Document is { } document && packages.Contains(document))
             .Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
 
-        var parsed = LanguageFrontend.LowerClasses(binding);
+        var parsed = LanguageFrontend.LowerAggregates(binding);
 
         // The merged whole program, so a call or a default value of the author's code that names nothing in scope is
         // an error. Before selection, which drops the variants of other targets: whether a name exists is a property
@@ -706,7 +706,7 @@ internal static class TargetFrontendPreparation
     // The functions written [resource("id")], whose calls the SDK binds by the resource's own forms: Animation.Clip takes
     // the declaration's name for its first parameter, and a setup call such as Scene.Column any number of arguments.
     private static IReadOnlyCollection<FunctionSyntax> ResourceCalls(ProgramSyntax program) =>
-        program.Functions.Concat(program.Classes.SelectMany(source => source.StaticMethods.Concat(source.InstanceMethods)))
+        program.Functions.Concat(program.Aggregates.SelectMany(source => source.StaticMethods.Concat(source.InstanceMethods)))
             .Where(function => TargetAttributeReader.StringArgument(function, "resource") is not null)
             .ToList();
 

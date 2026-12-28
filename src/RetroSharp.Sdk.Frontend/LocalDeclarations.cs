@@ -253,7 +253,7 @@ public sealed class LocalDeclarations : ILocalLayout
 
         var authored = declaration.CompilerStorage?.Variable;
         return Diagnostics.Error(declaration.Span, DiagnosticCodes.TargetConstructUnsupported, $"{port.TargetName} target cannot store {authored?.Kind ?? kind} '{declaration.Type} {authored?.Name ?? declaration.Name}': '{declaration.Type}' " +
-            "is not u8, i8, u16, i16, bool or a struct, class, union or enum the program declares; use one of those, such as u8 or i16.");
+            "is not u8, i8, u16, i16, bool or a struct, union or enum the program declares; use one of those, such as u8 or i16.");
     }
 
     public Exception InvalidStructElement(DeclarationSyntax declaration, int index, ExpressionSyntax element) =>

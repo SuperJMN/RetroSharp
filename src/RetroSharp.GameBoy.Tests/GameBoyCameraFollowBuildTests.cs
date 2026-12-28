@@ -47,7 +47,7 @@ public sealed class GameBoyCameraFollowBuildTests
 
         Assert.Equal(
             "Portable2D camera follow: Camera.Follow needs Game.Run, which runs the follow each frame; " +
-            "register it in the Start method of the IGame class and run the game with Game.Run(ref game).",
+            "register it in the Start method of the IGame struct and run the game with Game.Run(ref game).",
             error.Message);
         Assert.Equal(DiagnosticCodes.PluginSourceError, error.Diagnostics[0].Code);
         Assert.Equal(source.IndexOf("Camera.Follow(", StringComparison.Ordinal), error.Diagnostics[0].Location.Start);

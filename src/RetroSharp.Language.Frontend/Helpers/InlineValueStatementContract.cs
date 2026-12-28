@@ -56,7 +56,7 @@ internal static class InlineValueStatementContract
     /// <paramref name="statement"/> holds <paramref name="written"/>: the call is a statement of its own, or the whole value
     /// a mutable local of its type is declared or assigned with, a for loop's initializer included. Every other use is
     /// stored first (ArgumentEvaluation). <paramref name="localType"/> gives the type of a local of the function, and null
-    /// for any other name, such as a parameter or a global. A struct or class value is built in its local itself
+    /// for any other name, such as a parameter or a global. A struct value is built in its local itself
     /// (InlineValueStatementLowerer.Fill), so, as C++ builds f(d) in a temporary before assigning it to d, it is built there
     /// only when no argument of the call as passed names the local, which would see the value change as it is built. A
     /// declaration's arguments never name the local it declares: one that reads a variable its local hides names the local

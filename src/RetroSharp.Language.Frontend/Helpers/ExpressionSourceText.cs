@@ -13,7 +13,7 @@ internal static class ExpressionSourceText
     public static string Write(ExpressionSyntax expression) => new Writer(spellings: null, receiver: null).Write(expression);
 
     /// <summary>
-    /// The expression as the author of <paramref name="function"/> wrote it: a class method names its own fields and
+    /// The expression as the author of <paramref name="function"/> wrote it: a struct method names its own fields and
     /// methods alone, without the receiver the frontend gives it, and with <paramref name="spellings"/> a call, a type and
     /// a static method are spelled as source spells them, <c>counter.Next(4)</c> and <c>Geometry.Area(Shape.Square)</c>.
     /// With <paramref name="locals"/>, a local it names is written as the code it gives for it, such as the construct
@@ -32,7 +32,7 @@ internal static class ExpressionSourceText
 
     /// <summary>
     /// Whether <paramref name="expression"/>, passed with or without <c>ref</c>, is the receiver the frontend gives a
-    /// class method <paramref name="function"/>, which its author did not write.
+    /// struct method <paramref name="function"/>, which its author did not write.
     /// </summary>
     public static bool IsHiddenReceiver(ExpressionSyntax expression, FunctionSyntax? function) =>
         Names(expression, HiddenReceiverOf(function));

@@ -103,7 +103,7 @@ public sealed class BatteryRamWorkTests
     private static ProgramSyntax Lower(string source)
     {
         var parsed = new RetroSharpParser().Parse(new SourceFile("ram.rcs", source)).Value;
-        return LanguageFrontend.LowerClasses(LanguageFrontend.Bind(parsed));
+        return LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(parsed));
     }
 
     private static int ReturnConstantInt(ProgramSyntax program, string functionName)

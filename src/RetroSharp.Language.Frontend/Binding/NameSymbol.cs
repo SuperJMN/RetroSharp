@@ -21,8 +21,8 @@ public abstract class NameSymbol
     public abstract NameSymbolKind Kind { get; }
 
     /// <summary>
-    /// Whether the lowering of classes writes a name bound to the symbol otherwise than as written
-    /// (<c>StaticClassLowerer</c>): a field through its receiver and a class's static by its entry.
+    /// Whether the lowering of aggregates writes a name bound to the symbol otherwise than as written
+    /// (<c>AggregateLowerer</c>): a field through its receiver and a type's static by its entry.
     /// </summary>
     internal static bool IsRespelled(NameSymbol symbol) => symbol is InstanceMemberSymbol or StaticValueSymbol;
 }
@@ -35,19 +35,19 @@ public enum NameSymbolKind
     Parameter,
     TypeParameter,
 
-    /// <summary>A struct, class, enum, union or interface, or a type alias's target.</summary>
+    /// <summary>A struct, enum, union or interface, or a type alias's target.</summary>
     Type,
 
-    /// <summary>A free function, an extern or a static method of a class.</summary>
+    /// <summary>A free function, an extern or a static method of a type.</summary>
     Function,
 
-    /// <summary>An instance method of a class or a method of an interface.</summary>
+    /// <summary>An instance method of a struct or a method of an interface.</summary>
     Method,
 
-    /// <summary>A field of a struct or a class, or a static field of a class.</summary>
+    /// <summary>A field of a struct, or a static field of a type.</summary>
     Field,
 
-    /// <summary>A constant or a const array, of the program, of a class or of the target.</summary>
+    /// <summary>A constant or a const array, of the program, of a type or of the target.</summary>
     Constant,
 
     /// <summary>A top-level variable: a resource.</summary>
@@ -95,7 +95,7 @@ internal sealed class DesignationSymbol(IReadOnlyList<SymbolDeclaration> declara
 
 /// <summary>
 /// A function, global or constant the program declares at top level, or one the pipeline declares later, which the
-/// lowering of classes leaves as written.
+/// lowering of types leaves as written.
 /// </summary>
 internal sealed class TopLevelSymbol(IReadOnlyList<SymbolDeclaration> declarations, NameSymbolKind kind) : NameSymbol(declarations)
 {
@@ -106,9 +106,8 @@ internal sealed class TopLevelSymbol(IReadOnlyList<SymbolDeclaration> declaratio
 }
 
 /// <summary>
-/// A type that is not a class (a struct, enum, union or interface, or a type parameter): a path can start with it and
-/// name a member of an enum, but it is no value. A name that is only a type where it is found may name a class, whose
-/// symbol it then records, or several types, and then none (<see cref="Named"/>).
+/// A type or type parameter found while resolving a name. The named symbol can be an
+/// aggregate with static members. An ambiguous reference has no single named symbol.
 /// </summary>
 internal sealed class TypeSymbol : NameSymbol
 {
@@ -128,10 +127,10 @@ internal sealed class TypeSymbol : NameSymbol
 }
 
 /// <summary>
-/// A class of the program, or the owner of constants the target declares, such as <c>Viewport</c>, which a qualified
+/// A source aggregate or the owner of constants the target declares, such as <c>Viewport</c>, which a qualified
 /// name can start with: its constants, const arrays and static fields by their own names, and its static methods.
 /// </summary>
-internal sealed class ClassSymbol(
+internal sealed class AggregateSymbol(
     IReadOnlyList<SymbolDeclaration> declarations,
     IReadOnlyDictionary<string, NameSymbol> statics,
     IReadOnlyDictionary<string, StaticMethodSymbol> staticMethods) : NameSymbol(declarations)
@@ -144,8 +143,8 @@ internal sealed class ClassSymbol(
 }
 
 /// <summary>
-/// A constant, const array or static field of a class, or a constant the target declares for an owner: the constant,
-/// const array or variable its entry names, <c>Class::name</c> in the lowered program.
+/// A constant, const array or static field of a type, or a constant the target declares for an owner: the constant,
+/// const array or variable its entry names, <c>Type::name</c> in the lowered program.
 /// </summary>
 internal sealed class StaticValueSymbol(DeclarationSymbol entry, IReadOnlyList<SymbolDeclaration> declarations) : NameSymbol(declarations)
 {
@@ -154,7 +153,7 @@ internal sealed class StaticValueSymbol(DeclarationSymbol entry, IReadOnlyList<S
     public override NameSymbolKind Kind => Entry.Kind == DeclarationKind.StaticField ? NameSymbolKind.Field : NameSymbolKind.Constant;
 }
 
-/// <summary>A static method of a class: the function its entry names.</summary>
+/// <summary>A static method of a type: the function its entry names.</summary>
 internal sealed class StaticMethodSymbol(DeclarationSymbol entry, IReadOnlyList<SymbolDeclaration> declarations) : NameSymbol(declarations)
 {
     public DeclarationSymbol Entry { get; } = entry;
@@ -163,7 +162,7 @@ internal sealed class StaticMethodSymbol(DeclarationSymbol entry, IReadOnlyList<
 }
 
 /// <summary>
-/// A field of a struct or a class, an instance method of a class or a method of an interface. A class's methods reach its
+/// A field of a struct, an instance method of a struct or a method of an interface. A type's methods reach its
 /// fields and instance methods through their receiver; a value reaches each through its type (<see cref="NameBinding.MemberOf"/>).
 /// </summary>
 internal sealed class InstanceMemberSymbol(string name, IReadOnlyList<SymbolDeclaration> declarations) : NameSymbol(declarations)
@@ -182,14 +181,14 @@ internal sealed class EnumMemberSymbol(SymbolDeclaration declaration, EnumSyntax
 }
 
 /// <summary>
-/// The implicit receiver of one instance method, of the class's type as its methods write it (<c>Box&lt;T&gt;</c> for a
+/// The implicit receiver of one instance method, of the type's type as its methods write it (<c>Box&lt;T&gt;</c> for a
 /// generic one), or of one interface member's body, of the interface's type. Its author writes no name for it, as C#'s
 /// <c>this</c> is none, so it hides none of theirs: the lowered program names it <c>Owner::this</c>, which no author can
 /// write, and reads each member of it through that name.
 /// </summary>
 internal sealed class ReceiverSymbol(Syntax owner, string ownerName, string type) : NameSymbol([])
 {
-    /// <summary>The class, one of the declarations of its symbol, or the interface whose member the body is.</summary>
+    /// <summary>The type, one of the declarations of its symbol, or the interface whose member the body is.</summary>
     public Syntax Owner { get; } = owner;
 
     public string OwnerName { get; } = ownerName;

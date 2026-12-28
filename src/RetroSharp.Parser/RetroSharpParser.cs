@@ -158,15 +158,15 @@ public partial class RetroSharpParser
             var text = tokens[i].Text;
             var diagnostic = text switch
             {
-                "virtual" => "Unsupported managed-object form 'virtual': virtual dispatch requires a runtime method table; RetroSharp classes lower to fixed static data and receiver helpers.",
-                "override" => "Unsupported managed-object form 'override': overriding requires a runtime method table; RetroSharp classes lower to fixed static data and receiver helpers.",
-                "abstract" => "Unsupported managed-object form 'abstract': abstract dispatch requires a runtime method table; RetroSharp classes lower to fixed static data and receiver helpers.",
-                "new" when IsTypeConstruction(tokens, i) => "Unsupported managed-object form 'new': object construction requires heap allocation and object headers; use fixed locals or struct/class initializers instead.",
-                "~" when IsDestructor(tokens, i) => "Unsupported managed-object form 'destructor': destructors require runtime lifetime tracking and finalization; RetroSharp classes have no managed object lifetime.",
-                "is" when IsRuntimeTypeTest(tokens, i) => "Unsupported managed-object form 'is': runtime type tests require RTTI and object headers; RetroSharp classes have no runtime type identity.",
-                "as" when IsRuntimeTypeTest(tokens, i) => "Unsupported managed-object form 'as': runtime type tests require RTTI and object headers; RetroSharp classes have no runtime type identity.",
-                "typeof" when TokenText(tokens, i + 1) == "(" => "Unsupported managed-object form 'typeof': runtime type identity requires RTTI and object headers; RetroSharp classes have no runtime type identity.",
-                "dynamic_cast" => "Unsupported managed-object form 'dynamic_cast': dynamic casts require RTTI and object headers; RetroSharp classes have no runtime type identity.",
+                "virtual" => "Unsupported managed-object form 'virtual': virtual dispatch requires a runtime method table; RetroSharp structs lower to fixed static data and receiver helpers.",
+                "override" => "Unsupported managed-object form 'override': overriding requires a runtime method table; RetroSharp structs lower to fixed static data and receiver helpers.",
+                "abstract" => "Unsupported managed-object form 'abstract': abstract dispatch requires a runtime method table; RetroSharp structs lower to fixed static data and receiver helpers.",
+                "new" when IsTypeConstruction(tokens, i) => "Unsupported managed-object form 'new': object construction requires heap allocation and object headers; use fixed locals or struct initializers instead.",
+                "~" when IsDestructor(tokens, i) => "Unsupported managed-object form 'destructor': destructors require runtime lifetime tracking and finalization; RetroSharp structs have no managed object lifetime.",
+                "is" when IsRuntimeTypeTest(tokens, i) => "Unsupported managed-object form 'is': runtime type tests require RTTI and object headers; RetroSharp structs have no runtime type identity.",
+                "as" when IsRuntimeTypeTest(tokens, i) => "Unsupported managed-object form 'as': runtime type tests require RTTI and object headers; RetroSharp structs have no runtime type identity.",
+                "typeof" when TokenText(tokens, i + 1) == "(" => "Unsupported managed-object form 'typeof': runtime type identity requires RTTI and object headers; RetroSharp structs have no runtime type identity.",
+                "dynamic_cast" => "Unsupported managed-object form 'dynamic_cast': dynamic casts require RTTI and object headers; RetroSharp structs have no runtime type identity.",
                 _ => null,
             };
 
@@ -226,7 +226,7 @@ public partial class RetroSharpParser
             parts.SelectMany(part => part.Variables).Concat(parts.SelectMany(part => part.ConstArrays)).ToList(),
             parts.SelectMany(part => part.Externs).Concat(parts.SelectMany(part => part.Functions)).ToList())
         {
-            Classes = parts.SelectMany(part => part.Classes).ToList(),
+            Aggregates = parts.SelectMany(part => part.Aggregates).ToList(),
             Skipped = skipped,
             Namespaces = trees.Select((tree, index) => new NamespaceSyntax(tree.File, tree.Namespace, parts[index].Usings) { Placed = placed[index] }).ToList(),
         };
@@ -249,13 +249,13 @@ public partial class RetroSharpParser
         IReadOnlyList<DeclarationSyntax> ConstArrays,
         IReadOnlyList<FunctionSyntax> Externs,
         IReadOnlyList<FunctionSyntax> Functions,
-        IReadOnlyList<ClassSyntax> Classes);
+        IReadOnlyList<AggregateSyntax> Aggregates);
 
     private ProgramParts ParseParts(ProgramContext program)
     {
         var readable = Readable(program);
         var declared = ProgramContextExtensions.Unwrap(readable.OfType<TopLevelDeclarationContext>()).ToList();
-        var classes = declared.OfType<AggregateDeclarationContext>().Select(ParseAggregate).ToList();
+        var aggregates = declared.OfType<AggregateDeclarationContext>().Select(ParseAggregate).ToList();
         return new ProgramParts(
             readable.OfType<UsingDeclarationContext>().Select(ParseUsing).ToList(),
             readable.OfType<ImportDeclarationContext>().Select(ParseImport).ToList(),
@@ -268,16 +268,16 @@ public partial class RetroSharpParser
             declared.OfType<ConstArrayDeclarationContext>().Select(constArray => ParseConstArrayDeclaration(constArray)).ToList(),
             declared.OfType<ExternFunctionContext>().Select(ParseExternFunction).ToList(),
             declared.OfType<FunctionContext>().Select(f => ParseFunction(f)).ToList(),
-            classes);
+            aggregates);
     }
 
     // The unreadable runs found among the declarations and the members of the types.
     private List<SkippedSyntax> skipped = [];
 
-    // The levels of the grammar that error recovery resynchronizes at. A field of a class is part of its class member.
+    // The levels of the grammar that error recovery resynchronizes at. A field of a type is part of its aggregate member.
     private static bool IsLevel(IParseTree tree) =>
         tree is StatementContext or TopLevelDeclarationContext or ImportDeclarationContext or UsingDeclarationContext
-            or ClassMemberContext or InterfaceMethodContext;
+            or AggregateMemberContext or InterfaceMethodContext;
 
     // A level is unreadable when it, or what it holds outside the levels nested in it, has an exception or an error node.
     // The error nodes of a list owner and the exception of a block belong to the owner's own runs, so they do not
@@ -561,51 +561,50 @@ public partial class RetroSharpParser
         return conformanceContext?.qualifiedIdentifier().Select(identifier => identifier.GetText()).ToList() ?? [];
     }
 
-    private ClassSyntax ParseAggregate(AggregateDeclarationContext aggregate)
+    private AggregateSyntax ParseAggregate(AggregateDeclarationContext aggregate)
     {
         var name = aggregate.IDENTIFIER().GetText();
         var typeParameters = ParseTypeParameters(
             aggregate.typeParameterList(),
             aggregate.typeParameterConstraints());
-        var members = Readable(aggregate).OfType<ClassMemberContext>().ToList();
+        var members = Readable(aggregate).OfType<AggregateMemberContext>().ToList();
         var fields = members
             .Select(member => member.structField())
             .Where(field => field is not null)
             .Select(field => ParseStructField(field!))
             .ToList();
-        var classConstants = members
-            .Select(member => member.classConstDeclaration())
+        var aggregateConstants = members
+            .Select(member => member.aggregateConstDeclaration())
             .Where(constant => constant is not null)
             .ToList();
-        var constants = classConstants
+        var constants = aggregateConstants
             .Where(constant => constant!.constDeclaration() is not null)
-            .Select(constant => ParseClassConst(constant!))
+            .Select(constant => ParseAggregateConst(constant!))
             .ToList();
-        var constArrays = classConstants
+        var constArrays = aggregateConstants
             .Where(constant => constant!.constArrayDeclaration() is not null)
             .Select(constant => ParseConstArrayDeclaration(constant!.constArrayDeclaration()))
             .ToList();
         var staticFields = members
-            .Select(member => member.classStaticField())
-            .OfType<ClassStaticFieldContext>()
+            .Select(member => member.aggregateStaticField())
+            .OfType<AggregateStaticFieldContext>()
             .Select(field => ParseDeclaration(field.variableDeclarator(), field))
             .ToList();
         var instanceMethods = members
-            .Select(member => member.classFunction())
+            .Select(member => member.aggregateFunction())
             .Where(function => function is not null)
-            .Select(function => ParseClassFunction(function!, typeParameters))
+            .Select(function => ParseAggregateFunction(function!, typeParameters))
             .ToList();
         var staticMethods = members
-            .Select(member => member.classStaticFunction())
+            .Select(member => member.aggregateStaticFunction())
             .Where(function => function is not null)
-            .Select(function => ParseClassStaticFunction(function!, typeParameters))
+            .Select(function => ParseAggregateStaticFunction(function!, typeParameters))
             .ToList();
 
-        return Mark(Named(new ClassSyntax
+        return Mark(Named(new AggregateSyntax
         {
             Name = name,
-            DeclarationKind = aggregate.STRUCT() is not null ? AggregateDeclarationKind.Struct
-                : aggregate.STATIC() is not null ? AggregateDeclarationKind.StaticClass : AggregateDeclarationKind.Class,
+            DeclarationKind = aggregate.STATIC() is null ? AggregateDeclarationKind.Struct : AggregateDeclarationKind.StaticClass,
             Attributes = ParseAttributes(aggregate.attrs()),
             TypeParameters = typeParameters,
             Conformances = ParseConformances(aggregate.conformanceList()),
@@ -619,7 +618,7 @@ public partial class RetroSharpParser
         }, aggregate.IDENTIFIER()), aggregate);
     }
 
-    private ConstDeclarationSyntax ParseClassConst(ClassConstDeclarationContext constContext)
+    private ConstDeclarationSyntax ParseAggregateConst(AggregateConstDeclarationContext constContext)
     {
         var constant = ParseConstDeclaration(constContext.constDeclaration());
         return Mark(new ConstDeclarationSyntax(constant.TypeAnnotation, constant.Name, constant.Value) { WrittenType = constant.WrittenType }.MarkName<ConstDeclarationSyntax>(constant.NameSpan), constContext);
@@ -671,8 +670,8 @@ public partial class RetroSharpParser
                 returnsRef: functionContext.returnsRef is not null) { WrittenType = Written(functionContext.type()) }, functionContext.IDENTIFIER()), functionContext);
     }
 
-    private FunctionSyntax ParseClassFunction(
-        ClassFunctionContext functionContext,
+    private FunctionSyntax ParseAggregateFunction(
+        AggregateFunctionContext functionContext,
         IReadOnlyList<TypeParameterSyntax> inheritedTypeParameters)
     {
         var parameters = ParseParameters(functionContext.parameters()).ToList();
@@ -722,8 +721,8 @@ public partial class RetroSharpParser
         return byRef ? Mark(new RefArgumentSyntax(value), expression) : value;
     }
 
-    private FunctionSyntax ParseClassStaticFunction(
-        ClassStaticFunctionContext functionContext,
+    private FunctionSyntax ParseAggregateStaticFunction(
+        AggregateStaticFunctionContext functionContext,
         IReadOnlyList<TypeParameterSyntax> inheritedTypeParameters)
     {
         var parameters = ParseParameters(functionContext.parameters()).ToList();

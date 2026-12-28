@@ -440,7 +440,7 @@ public sealed class FixedAggregateRefValidatorTests
         var parsed = new RetroSharpParser().Parse(source);
         parsed.Should().Succeed();
 
-        var violations = LanguageFrontend.AuditAggregateParameterRefs([new LanguageSourceProgram("cycle", LanguageFrontend.LowerClasses(LanguageFrontend.Bind(parsed.Value)))]);
+        var violations = LanguageFrontend.AuditAggregateParameterRefs([new LanguageSourceProgram("cycle", LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(parsed.Value)))]);
 
         Assert.Contains(violations, violation => violation.Contains("helper 'First' mutates aggregate parameter 'state'", StringComparison.Ordinal));
         Assert.Contains(violations, violation => violation.Contains("helper 'Second' mutates aggregate parameter 'state'", StringComparison.Ordinal));

@@ -60,7 +60,7 @@ public sealed class BuildErrorOutputTests : IDisposable
         var (exitCode, _, stderr) = Run("--target", "gb", Path.GetRelativePath(Directory.GetCurrentDirectory(), source));
 
         Assert.Equal(1, exitCode);
-        Assert.Equal(Lines($"{source}:3:12: error: Use of undeclared variable 'missing' in 'Main'; a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it."), stderr);
+        Assert.Equal(Lines($"{source}:3:12: error: Use of undeclared variable 'missing' in 'Main'; a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it."), stderr);
     }
 
     // An error in a resource file prints at the file, then a note line at the declaration of the resource that names it.
@@ -218,7 +218,7 @@ public sealed class BuildErrorOutputTests : IDisposable
         var (exitCode, _, stderr) = Run("--target", target, source);
 
         Assert.Equal(1, exitCode);
-        Assert.Equal(Lines($"{source}:4:{column}: error: Use of undeclared variable 'Missing' in 'Main'; a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it."), stderr);
+        Assert.Equal(Lines($"{source}:4:{column}: error: Use of undeclared variable 'Missing' in 'Main'; a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it."), stderr);
     }
 
     // Code that never runs may name a function of another target: an unreachable function, and a branch the
@@ -285,7 +285,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     // function nothing calls and in a branch a constant removes, a static field no code names, a parameter, a field, a
     // constant, an alias's target, a path through a class, a path whose first name names nothing (reported once, whole),
     // an array, a type argument and a sizeof; and a path that names a value where a type is written.
-    private const string UndeclaredType = "error: Type 'Foo' is not declared: no type of that name is in scope here. Declare it as a struct, class, union or enum, import the namespace that declares it, or write a built-in type such as u8.";
+    private const string UndeclaredType = "error: Type 'Foo' is not declared: no type of that name is in scope here. Declare it as a struct, union or enum, import the namespace that declares it, or write a built-in type such as u8.";
 
     private static readonly (string Text, string Error)[] UndeclaredTypes =
     [
@@ -297,8 +297,8 @@ public sealed class BuildErrorOutputTests : IDisposable
         ("struct S { Foo f; }\nvoid Main() { while (true) { } }\n", $"1:12: {UndeclaredType}"),
         ("const Foo Limit = 3;\nvoid Main() { while (true) { } }\n", $"1:7: {UndeclaredType}"),
         ("type Slot = Foo;\nvoid Main() { while (true) { } }\n", $"1:13: {UndeclaredType}"),
-        ("struct A { }\nvoid Main() { A.Foo f; while (true) { } }\n", "2:15: error: Type 'A.Foo' is not declared: no type of that name is in scope here. Declare it as a struct, class, union or enum, import the namespace that declares it, or write a built-in type such as u8."),
-        ("void Main() { Bar.Foo f; while (true) { } }\n", "1:15: error: Type 'Bar.Foo' is not declared: no type of that name is in scope here. Declare it as a struct, class, union or enum, import the namespace that declares it, or write a built-in type such as u8."),
+        ("struct A { }\nvoid Main() { A.Foo f; while (true) { } }\n", "2:15: error: Type 'A.Foo' is not declared: no type of that name is in scope here. Declare it as a struct, union or enum, import the namespace that declares it, or write a built-in type such as u8."),
+        ("void Main() { Bar.Foo f; while (true) { } }\n", "1:15: error: Type 'Bar.Foo' is not declared: no type of that name is in scope here. Declare it as a struct, union or enum, import the namespace that declares it, or write a built-in type such as u8."),
         ("void Main() { Foo f[3]; while (true) { } }\n", $"1:15: {UndeclaredType}"),
         ("enum Mode { Slow, Fast }\nvoid Main() { Mode.Fast x; while (true) { } }\n", "2:15: error: 'Mode.Fast' names an enum member, not a type; write a type the program declares or a built-in type such as u8."),
         ("struct A { static u8 f; }\nvoid Main() { A.f x; while (true) { } }\n", "2:15: error: 'A.f' names a static field, not a type; write a type the program declares or a built-in type such as u8."),
@@ -358,7 +358,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     [InlineData("inline [target(\"nes\")] void NesOnly() { }\nvoid Draw() { NesOnly(); }\n", "2:15: error: 'NesOnly' has no variant for target 'gb', called in function 'Draw'. Add a [target(\"gb\")] variant of it or remove 'gb' from the project's targets.")]
     [InlineData("void Draw() { }\nvoid Bar() { }\nvoid Bar() { }\n", "3:1: error: Function 'Bar' is declared more than once; callable helpers do not support runtime overload resolution. Rename one, or give each a different [target(\"...\")] so that one remains for each target.")]
     [InlineData("struct Foo { u8 a; }\nvoid Draw() { }\nvoid Bump(this Foo f) { }\nvoid Bump(this Foo f) { }\n", "4:1: error: Receiver method 'Foo.Bump' is declared more than once; callable helpers do not support runtime overload resolution. Rename one, or give each a different [target(\"...\")] so that one remains for each target.")]
-    [InlineData("void Draw() { }\nstatic class C\n{\n    static void Bar() { }\n    static void Bar() { }\n}\n", "5:5: error: Class 'C' already declares 'Bar'; give the static method another name.")]
+    [InlineData("void Draw() { }\nstatic class C\n{\n    static void Bar() { }\n    static void Bar() { }\n}\n", "5:5: error: Static class 'C' already declares 'Bar'; give the static method another name.")]
     [InlineData("void Draw() { }\nstruct Foo { u8 a; u8 a; }\n", "2:20: error: Struct 'Foo' already declares 'a'; give the field another name.")]
     public void In_a_project_of_physical_namespaces_the_error_spells_functions_as_the_author_wrote_them(string draw, string error)
     {
@@ -431,7 +431,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     }
 
     // Whatever declaration encloses the call places it in the namespace of its file: a method of a class, a static
-    // method and a generic class's method alike suggest the equally near name of their own namespace.
+    // method and a generic struct's method alike suggest the equally near name of their own namespace.
     [Theory]
     [InlineData("struct Hero { u8 x; void Step() { Pant(); } }")]
     [InlineData("static class G { static void Step() { Pant(); } }")]
@@ -673,7 +673,7 @@ public sealed class BuildErrorOutputTests : IDisposable
         Assert.Equal(1, syntax.ExitCode);
         Assert.Equal(Lines($"{helper}:4:1: error: missing ';' at '}}'"), syntax.Stderr);
         Assert.Equal(1, compiler.ExitCode);
-        Assert.Equal(Lines($"{helper}:3:12: error: Use of undeclared variable 'undefinedThing' in 'Helper'; a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it."), compiler.Stderr);
+        Assert.Equal(Lines($"{helper}:3:12: error: Use of undeclared variable 'undefinedThing' in 'Helper'; a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it."), compiler.Stderr);
     }
 
     // A local of a built-in type the target cannot store is placed at its declaration, not at an earlier mention of
@@ -703,7 +703,7 @@ public sealed class BuildErrorOutputTests : IDisposable
 
         Assert.Equal(1, exitCode);
         Assert.Equal("", stdout);
-        Assert.Equal(Lines($"{source}:3:12: error: Use of undeclared variable 'missing' in 'Main'; a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it."), stderr);
+        Assert.Equal(Lines($"{source}:3:12: error: Use of undeclared variable 'missing' in 'Main'; a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it."), stderr);
     }
 
     [Fact]

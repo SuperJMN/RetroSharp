@@ -41,7 +41,7 @@ public class NesInferredPurityTests
     private static List<string> CallsLeftFor(string source)
     {
         var binding = LanguageFrontend.Bind(new RetroSharpParser().Parse(source).Value);
-        var authored = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding).Program;
+        var authored = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding).Program;
         var finalized = LanguageFrontend.Default.FinalizeGeneratedProgram(authored, binding).Program;
         var calls = new Calls();
         calls.Visit(finalized.Functions.Single(function => function.Name == "Main").Block);

@@ -10,7 +10,7 @@ using Xunit;
 public sealed class SdkTileNameBinderTests
 {
     // A [tile_name] argument names a tile by a string: the program numbers the names in the order the source first
-    // writes them, wherever the functions that write them stand (the parser lists a class's methods first), and each
+    // writes them, wherever the functions that write them stand (the parser lists a struct's methods first), and each
     // call takes its name's number.
     [Fact]
     public void Tile_names_are_numbered_in_the_order_the_source_first_writes_them()
@@ -23,7 +23,7 @@ public sealed class SdkTileNameBinderTests
             """;
         var binding = LanguageFrontend.Bind(new RetroSharpParser().Parse(new SourceFile("game.rcs", text)).Value);
 
-        var bound = SdkTileNameBinder.Bind(LanguageFrontend.LowerClasses(binding), binding);
+        var bound = SdkTileNameBinder.Bind(LanguageFrontend.LowerAggregates(binding), binding);
 
         Assert.Equal(["sky", "wall", "door"], bound.Names.Select(name => name.Name));
         Assert.Equal(
@@ -51,7 +51,7 @@ public sealed class SdkTileNameBinderTests
                 : default).Value;
         var binding = LanguageFrontend.Bind(program);
 
-        var bound = SdkTileNameBinder.Bind(LanguageFrontend.LowerClasses(binding), binding, [main, extra]);
+        var bound = SdkTileNameBinder.Bind(LanguageFrontend.LowerAggregates(binding), binding, [main, extra]);
 
         Assert.Equal(["sky", "switch-on"], bound.Names.Select(name => name.Name));
         Assert.Equal(["0"], TileArguments(bound.Program, "Main"));
@@ -68,7 +68,7 @@ public sealed class SdkTileNameBinderTests
             """;
         var binding = LanguageFrontend.Bind(new RetroSharpParser().Parse(new SourceFile("game.rcs", text)).Value);
 
-        var bound = SdkTileNameBinder.Bind(LanguageFrontend.LowerClasses(binding), binding);
+        var bound = SdkTileNameBinder.Bind(LanguageFrontend.LowerAggregates(binding), binding);
 
         var call = (FunctionCall)((ExpressionStatementSyntax)bound.Program.Functions.Single(function => function.Name == "Main").Block.Statements[0]).Expression;
         var named = Assert.IsType<NamedArgumentSyntax>(call.Parameters.ElementAt(2));

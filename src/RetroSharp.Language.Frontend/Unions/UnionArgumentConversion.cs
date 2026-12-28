@@ -10,7 +10,7 @@ namespace RetroSharp.Language.Frontend;
 /// every stored argument is (<see cref="ArgumentCapture"/>): in source order after what its statement evaluates before
 /// it, at the top of each pass of a <c>while</c> or <c>for</c> condition, before the return of a value helper, under the
 /// condition that decides whether the call runs, and in place where a loop evaluates the call after its body. A struct
-/// or class value that names no storage, such as a call's, is held in a local of its own type first, since the
+/// or type value that names no storage, such as a call's, is held in a local of its own type first, since the
 /// conversion reads its source once per field.
 /// </summary>
 internal sealed class UnionArgumentConversion(ProgramSyntax program, NameBinding binding) : ArgumentCapture(program, "$__rs_union_arg_", binding)

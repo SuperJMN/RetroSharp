@@ -25,7 +25,7 @@ public sealed class StructAssignmentLowererTests
     [Fact]
     public void A_whole_struct_copy_is_the_program_written_field_by_field()
     {
-        // Every target and source the issue names, with constant and runtime indices, including copies inside a class
+        // Every target and source the issue names, with constant and runtime indices, including copies inside a type
         // method that reach the array and the index field through the implicit receiver.
         var copied = Prepare(Declarations +
             """
@@ -182,7 +182,7 @@ public sealed class StructAssignmentLowererTests
     public void An_index_that_reads_an_element_of_an_array_field_is_stored_with_the_field_type()
     {
         // let cannot type an element of an array field such as h.points[3].x, so the stored index takes the
-        // field's declared type, through a local and through a class method's implicit field.
+        // field's declared type, through a local and through a struct method's implicit field.
         var program = Prepare(
             """
             enum Slot { First, Second }
@@ -270,9 +270,9 @@ public sealed class StructAssignmentLowererTests
     [Fact]
     public void A_copy_of_sixteen_bytes_or_more_is_named_in_a_warning_with_its_cost_and_a_cheaper_form()
     {
-        // 16 bytes warns and 15 does not; the same copy written twice is a warning at each, and a copy in a class
+        // 16 bytes warns and 15 does not; the same copy written twice is a warning at each, and a copy in a type
         // method is quoted as written there, without its implicit receiver (#1869), in the method named as written
-        // even when two classes declare it, as a static method is (#1905).
+        // even when two types declare it, as a static method is (#1905).
         var parsed = new RetroSharpParser().Parse(
             """
             struct Big { u16 A; u16 B; u16 C; u16 D; u16 E; u16 F; u16 G; u8 H; u8 I; }
@@ -348,7 +348,7 @@ public sealed class StructAssignmentLowererTests
     }
 
     // The index of an initializer's target is a constant by the bind's symbols (#4027): a constant of the top level, of the
-    // function or of a class, an enum member, a const array's element and arithmetic over them are read in place.
+    // function or of a type, an enum member, a const array's element and arithmetic over them are read in place.
     [Theory]
     [InlineData("const u8 Slot = 1;", "", "Slot")]
     [InlineData("", "const u8 Slot = 1;", "Slot")]

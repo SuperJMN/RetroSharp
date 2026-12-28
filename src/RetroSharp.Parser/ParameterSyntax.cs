@@ -44,7 +44,7 @@ public class ParameterSyntax : Syntax, IWrittenType
     public IReadOnlyList<AttributeSyntax> Attributes { get; init; } = [];
 
     /// <summary>
-    /// The receiver a class method takes without the author naming it, whose fields its body names alone, so a
+    /// The receiver a struct method takes without the author naming it, whose fields its body names alone, so a
     /// message quotes them without it.
     /// </summary>
     public bool IsImplicitReceiver { get; }

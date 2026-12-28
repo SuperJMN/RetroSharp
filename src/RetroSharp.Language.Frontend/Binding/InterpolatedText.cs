@@ -4,7 +4,7 @@ namespace RetroSharp.Language.Frontend;
 
 /// <summary>
 /// The rules of interpolated text and of the text sinks that take it (#1224), judged on the bound program from the bind's
-/// types, as Roslyn binds an interpolated string to a handler. A text sink is a class marked <c>[text_sink]</c>: a
+/// types, as Roslyn binds an interpolated string to a handler. A text sink is a type marked <c>[text_sink]</c>: a
 /// parameter of its type takes text, a string or <c>$"..."</c>, whose parts its members write in order (<c>Begin</c>, then
 /// <c>Text</c>, <c>Unsigned</c>, <c>Signed</c> or <c>Value</c> for each part). Interpolated text stands only as such an
 /// argument; its holes are <c>u8</c>, <c>i8</c>, <c>u16</c>, <c>i16</c>, strings or values of the type the sink's
@@ -38,12 +38,12 @@ internal sealed class InterpolatedText : SyntaxWalker
                 "Interpolated text makes no string: it is passed only to a parameter that takes text, and cannot be stored, returned, compared or passed to any other parameter."));
         }
 
-        foreach (var type in binding.Program.Classes)
+        foreach (var type in binding.Program.Aggregates)
         {
-            judge.JudgeClass(type);
+            judge.JudgeAggregate(type);
         }
 
-        foreach (var function in binding.Program.Functions.Concat(binding.Program.Classes.SelectMany(type => type.InstanceMethods.Concat(type.StaticMethods))))
+        foreach (var function in binding.Program.Functions.Concat(binding.Program.Aggregates.SelectMany(type => type.InstanceMethods.Concat(type.StaticMethods))))
         {
             judge.JudgeSignature(function);
         }
@@ -52,18 +52,18 @@ internal sealed class InterpolatedText : SyntaxWalker
     }
 
     /// <summary>The text sink a parameter's type is, as the bind resolves it; null for any other parameter.</summary>
-    public static ClassSyntax? SinkOf(NameBinding binding, ParameterSyntax? parameter) =>
+    public static AggregateSyntax? SinkOf(NameBinding binding, ParameterSyntax? parameter) =>
         parameter?.WrittenType is { } written ? SinkOf(binding.TypeOf(written)) : null;
 
     /// <summary>The text sink a type is; null for any other type.</summary>
-    private static ClassSyntax? SinkOf(ResolvedType? type) =>
-        type?.Symbol?.Declarations.Select(declaration => declaration.Node).OfType<ClassSyntax>().FirstOrDefault(each => each.IsTextSink);
+    private static AggregateSyntax? SinkOf(ResolvedType? type) =>
+        type?.Symbol?.Declarations.Select(declaration => declaration.Node).OfType<AggregateSyntax>().FirstOrDefault(each => each.IsTextSink);
 
     /// <summary>
     /// The text sink parameter each function a call names gives an argument, the same sink for all; null when one of them
     /// takes it otherwise.
     /// </summary>
-    public static (ClassSyntax Sink, ParameterSyntax Parameter)? SinkArgument(NameBinding binding, Syntax call, ExpressionSyntax argument)
+    public static (AggregateSyntax Sink, ParameterSyntax Parameter)? SinkArgument(NameBinding binding, Syntax call, ExpressionSyntax argument)
     {
         var sinks = binding.FunctionOf(call)
             .Select(callee => binding.ParameterOf(call, callee, argument) is { } parameter && SinkOf(binding, parameter) is { } sink ? (sink, parameter) : default)
@@ -74,7 +74,7 @@ internal sealed class InterpolatedText : SyntaxWalker
     }
 
     /// <summary>The types of the single-parameter <c>Value</c> methods of <paramref name="sink"/>, spelled for diagnostics.</summary>
-    public static IReadOnlyList<string> ValueTypeNames(NameBinding binding, ClassSyntax sink) =>
+    public static IReadOnlyList<string> ValueTypeNames(NameBinding binding, AggregateSyntax sink) =>
         sink.InstanceMethods
             .Where(method => method.Name == "Value" && method.IsKeptFor(binding.Target) && method.Parameters is [var parameter] && parameter.WrittenType is not null)
             .Select(method => binding.Spell(binding.ParameterTypeOf(method.Parameters[0])))
@@ -108,7 +108,7 @@ internal sealed class InterpolatedText : SyntaxWalker
     /// </summary>
     public static TextHole? Read(
         NameBinding binding,
-        ClassSyntax sink,
+        AggregateSyntax sink,
         InterpolationPart hole,
         ResolvedType? type,
         out string? error,
@@ -364,7 +364,7 @@ internal sealed class InterpolatedText : SyntaxWalker
         function = outer;
     }
 
-    private void Require(ClassSyntax sink, string member, ExpressionSyntax text, string need, string signature, SourceSpan? at = null)
+    private void Require(AggregateSyntax sink, string member, ExpressionSyntax text, string need, string signature, SourceSpan? at = null)
     {
         if (!sink.InstanceMethods.Any(method => method.Name == member))
         {
@@ -373,13 +373,13 @@ internal sealed class InterpolatedText : SyntaxWalker
         }
     }
 
-    // A class takes the one attribute [text_sink], which makes a class whose one instance the program writes text through.
-    private void JudgeClass(ClassSyntax type)
+    // A type takes the one attribute [text_sink], which makes a struct whose one instance the program writes text through.
+    private void JudgeAggregate(AggregateSyntax type)
     {
-        foreach (var attribute in type.Attributes.Where(attribute => attribute.Name != ClassSyntax.TextSinkAttribute))
+        foreach (var attribute in type.Attributes.Where(attribute => attribute.Name != AggregateSyntax.TextSinkAttribute))
         {
             errors.Add(Diagnostics.At(type.NameSpan, DiagnosticCodes.TextSinkDeclaration,
-                $"Type '{type.Name}' has the attribute [{attribute.Name}]. The only supported attribute is [{ClassSyntax.TextSinkAttribute}]."));
+                $"Type '{type.Name}' has the attribute [{attribute.Name}]. The only supported attribute is [{AggregateSyntax.TextSinkAttribute}]."));
         }
 
         if (type.IsTextSink && (type.IsStatic || type.TypeParameters.Count != 0))
@@ -403,7 +403,7 @@ internal sealed class InterpolatedText : SyntaxWalker
                 if (seen.Any(before => before.Resolved.Equals(resolved) && before.Method.VariantTarget() is null && method.VariantTarget() is null))
                 {
                     errors.Add(Diagnostics.At(method.Span, DiagnosticCodes.DuplicateMember,
-                        $"Class '{type.Name}' already declares 'Value'; give the method another name."));
+                        $"Struct '{type.Name}' already declares 'Value'; give the method another name."));
                 }
 
                 seen.Add((method, resolved));

@@ -48,9 +48,9 @@ public sealed class BoundNodeTests
         var parsed = new RetroSharpParser().Parse(Source).Value;
         var binding = LanguageFrontend.Bind(parsed);
 
-        var lowered = LanguageFrontend.ExpandInterfaceBodies(LanguageFrontend.LowerClasses(binding), binding);
+        var lowered = LanguageFrontend.ExpandInterfaceBodies(LanguageFrontend.LowerAggregates(binding), binding);
 
-        var pool = parsed.Classes.Single(type => type.Name == "Pool");
+        var pool = parsed.Aggregates.Single(type => type.Name == "Pool");
         var make = pool.StaticMethods.Single();
         var again = pool.InstanceMethods.Single(method => method.Name == "Again");
         var twice = parsed.Interfaces.Single().Methods.Single(method => method.Name == "Twice").Body!;
@@ -76,7 +76,7 @@ public sealed class BoundNodeTests
         var copy = lowered.Functions.Single(function => function.Name == "Twice");
         binding.BoundNodeOf(copy).Should().BeSameAs(twice);
 
-        // A countof whose path class lowering respells (spares as the receiver's field).
+        // A countof whose path type lowering respells (spares as the receiver's field).
         var spares = pool.InstanceMethods.Single(method => method.Name == "Spares");
         binding.BoundNodeOf(SyntaxNodes.Of<CountOfSyntax>(lowered.Functions.Single(function => function.Name == "Spares")).Single())
             .Should().BeSameAs(SyntaxNodes.Of<CountOfSyntax>(spares).Single());
@@ -99,7 +99,7 @@ public sealed class BoundNodeTests
             """).Value;
         var binding = LanguageFrontend.Bind(parsed);
 
-        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding).Program;
+        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding).Program;
 
         prepared.Functions.Should().Contain(function => function.Name == "Main");
     }
@@ -111,7 +111,7 @@ public sealed class BoundNodeTests
         var binding = LanguageFrontend.Bind(parser.Parse(Source).Value);
         var other = LanguageFrontend.Bind(parser.Parse(Source).Value);
 
-        var error = Assert.Throws<InternalCompilerError>(() => LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), other));
+        var error = Assert.Throws<InternalCompilerError>(() => LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), other));
 
         error.Message.Should().Contain("stands for no node of the bound program");
     }
@@ -216,7 +216,7 @@ public sealed class BoundNodeTests
         var parsed = new RetroSharpParser().Parse($"struct P {{ u8 a; u16 b; }} struct Pair<T> {{ T a; T b; }} type Slot = P; u8 held; void Main() {{ held = {expression}; }}").Value;
         var binding = LanguageFrontend.Bind(parsed);
 
-        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding).Program;
+        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding).Program;
 
         var written = Measures(parsed).Single();
         var rebuilt = Measures(prepared).Single();
@@ -268,7 +268,7 @@ public sealed class BoundNodeTests
         const string source = "struct P { u8 a; u16 b; } u8 Off<T>() => offsetof(T, nope); void Main() { u8 held = Off<P>(); }";
         var binding = LanguageFrontend.Bind(new RetroSharpParser().Parse(source).Value);
 
-        var error = DiagnosticAssert.Throws(() => LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding), DiagnosticCodes.ConstantNotComputable, source, "offsetof(T, nope)");
+        var error = DiagnosticAssert.Throws(() => LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding), DiagnosticCodes.ConstantNotComputable, source, "offsetof(T, nope)");
 
         error.Message.Should().Be("Type 'P' does not contain field 'nope', so offsetof(P, nope) has no value.");
     }
@@ -290,7 +290,7 @@ public sealed class BoundNodeTests
             """).Value;
         var binding = LanguageFrontend.Bind(parsed);
 
-        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding).Program;
+        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding).Program;
 
         var closed = prepared.Functions.Single(function => function.Name != "Main" && function.TypeParameters.Count == 0);
         SyntaxNodes.Of<SizeOfSyntax>(closed).Should().BeEmpty();
@@ -314,7 +314,7 @@ public sealed class BoundNodeTests
     {
         var parser = new RetroSharpParser();
         var binding = LanguageFrontend.Bind(parser.Parse(Lowered).Value);
-        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding).Program;
+        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding).Program;
         var other = LanguageFrontend.Bind(parser.Parse(Lowered).Value);
 
         var error = Assert.Throws<InternalCompilerError>(() => LanguageFrontend.Default.FinalizeGeneratedProgram(prepared, other));

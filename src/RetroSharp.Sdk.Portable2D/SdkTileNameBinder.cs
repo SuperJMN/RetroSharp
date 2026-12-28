@@ -67,7 +67,7 @@ internal static class SdkTileNameBinder
 
     /// <summary>The program's <c>[tile_name]</c> parameters, whose arguments this pass binds after the bind.</summary>
     public static IReadOnlyCollection<ParameterSyntax> Parameters(ProgramSyntax program) =>
-        program.Functions.Concat(program.Classes.SelectMany(source => source.StaticMethods.Concat(source.InstanceMethods)))
+        program.Functions.Concat(program.Aggregates.SelectMany(source => source.StaticMethods.Concat(source.InstanceMethods)))
             .SelectMany(function => function.Parameters).Where(IsTileName).ToList();
 
     private static bool IsTileName(ParameterSyntax parameter) =>

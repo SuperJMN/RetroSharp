@@ -540,7 +540,7 @@ public sealed class CrossTargetAssetSelectorTests
         Assert.Equal(expected, DiagnosticAssert.ThrowsCode(() => GbCompiler.CompileSource(source, SharedAssets), DiagnosticCodes.ResourceSymbolUse).Message);
     }
 
-    // A selector field takes its one byte from the bind on, so a check by the size of a class or struct that holds one
+    // A selector field takes its one byte from the bind on, so a check by the size of a struct that holds one
     // runs before any backend (#3130).
     [Fact]
     public void A_selector_field_takes_its_one_byte_at_the_bind()
@@ -569,7 +569,7 @@ public sealed class CrossTargetAssetSelectorTests
             """;
 
         Assert.Equal(
-            "SceneAsset parameter 'Bounce.world' is passed by ref, which only classes and structs are; hold the SceneAsset in a field of one and pass that by ref.",
+            "SceneAsset parameter 'Bounce.world' is passed by ref, which only structs are; hold the SceneAsset in a field of one and pass that by ref.",
             DiagnosticAssert.ThrowsCode(() => GbCompiler.CompileSource(source, SharedAssets), DiagnosticCodes.ResourceSymbolUse).Message);
     }
 
@@ -692,7 +692,7 @@ public sealed class CrossTargetAssetSelectorTests
         Assert.Equal("u8", Assert.Single(interfaceOnly.Interfaces.Single(contract => contract.Name == "IOnly").Methods.Single().Parameters).Type);
     }
 
-    // Interface methods taking selector parameters build across classes, structs, composed interfaces, default bodies,
+    // Interface methods taking selector parameters build across structs, composed interfaces, default bodies,
     // aliases, interface parameters, generic constraints, unions, generic pools of unions, named arguments, pure calls
     // and asset conditionals (#4301).
     [Fact]
@@ -766,7 +766,7 @@ public sealed class CrossTargetAssetSelectorTests
             """;
 
         Assert.Equal(
-            "SceneAsset parameter 'IFoe.Step.room' is passed by ref, which only classes and structs are; hold the SceneAsset in a field of one and pass that by ref.",
+            "SceneAsset parameter 'IFoe.Step.room' is passed by ref, which only structs are; hold the SceneAsset in a field of one and pass that by ref.",
             DiagnosticAssert.ThrowsCode(() => GbCompiler.CompileSource(source, SharedAssets), DiagnosticCodes.ResourceSymbolUse).Message);
     }
 
@@ -876,7 +876,7 @@ public sealed class CrossTargetAssetSelectorTests
         var parse = new RetroSharpParser().Parse(source);
         Assert.True(parse.IsSuccess, parse.IsFailure ? parse.Error.Message : "");
         var binding = LanguageFrontend.Bind(parse.Value);
-        return (LanguageFrontend.LowerClasses(binding), binding);
+        return (LanguageFrontend.LowerAggregates(binding), binding);
     }
 
     private static string SharedAssets => TestRepository.Directory("samples/shared");

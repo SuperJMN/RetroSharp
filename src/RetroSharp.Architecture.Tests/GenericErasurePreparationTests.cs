@@ -89,7 +89,7 @@ public sealed class GenericErasurePreparationTests
             ],
             functions: [main]);
         var binding = LanguageFrontend.Bind(bound);
-        var lowered = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding).Program;
+        var lowered = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding).Program;
         var loweredMain = Assert.Single(lowered.Functions);
         var cast = Assert.IsType<CastSyntax>(Assert.IsType<AssignmentSyntax>(Assert.IsType<ExpressionStatementSyntax>(Assert.Single(loweredMain.Block.Statements)).Expression).Right);
 

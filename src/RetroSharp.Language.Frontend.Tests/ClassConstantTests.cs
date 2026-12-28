@@ -6,24 +6,24 @@ using RetroSharp.TestSupport;
 namespace RetroSharp.Language.Frontend.Tests;
 
 /// <summary>
-/// A class constant or const array is the value its class declares wherever a name of it reaches it, qualified or not,
+/// A member constant or const array is the value its type declares wherever a name of it reaches it, qualified or not,
 /// and a name a local gives hides it only where that local is seen.
 /// </summary>
 public class ClassConstantTests
 {
     public static TheoryData<string, string, string> Folded => new()
     {
-        // Unqualified in a static and an instance method, also beside a parameter or local named like the class.
+        // Unqualified in a static and an instance method, also beside a parameter or local named like the type.
         { "static class V { const u8 K = 4; static void F() { u8 r = K; } }", "V::F", "4" },
         { "struct B { const u8 K = 4; u8 f; void F() { u8 r = K; } }", "F", "4" },
         { "static class V { const u8 K = 4; static void F(u8 V) { u8 r = K; } }", "V::F", "4" },
         { "struct B { const u8 K = 4; u8 f; void F() { u8 B = 1; u8 r = K; } }", "F", "4" },
 
-        // Qualified from another class and from a free function.
+        // Qualified from another type and from a free function.
         { "static class V { const u8 K = 4; } static class W { static void F() { u8 r = V.K; } }", "W::F", "4" },
         { "static class V { const u8 K = 4; } void F() { u8 r = V.K; }", "F", "4" },
 
-        // In another class constant, a global constant and a local constant.
+        // In another type constant, a global constant and a local constant.
         { "static class V { const u8 K = 4; const u8 J = K + 1; } static class W { const u8 L = V.J * 2; } void F() { u8 r = W.L; }", "F", "10" },
         { "static class V { const u8 K = 4; } const u8 G = V.K + 2; void F() { u8 r = G; }", "F", "6" },
         { "static class V { const u8 K = 4; } void F() { const u8 L = V.K + 3; u8 r = L; }", "F", "7" },
@@ -46,7 +46,7 @@ public class ClassConstantTests
         // As a constant type argument.
         { "static class V { const u8 K = 4; } struct Box<const N> { u8 values[N]; } void F() { u8 r = sizeof(Box<V.K>); }", "F", "4" },
 
-        // In a generic class, its constant sizes a field and its const array is read and counted.
+        // In a generic struct, its constant sizes a field and its const array is read and counted.
         { "struct Pool<const N> { const u8 Cap = 4; const u8 Steps[] = [1, 2]; u8 items[Cap]; u8 more[N]; } void F() { u8 r = sizeof(Pool<1>) + Pool.Steps[1] + countof(Pool.Steps); }", "F", "9" },
     };
 
@@ -59,7 +59,7 @@ public class ClassConstantTests
         Assert.Equal(expected, LanguageFrontendTests.Folded(Read(program, function)));
     }
 
-    // A call's constant type argument, of a function, of a static method or of the method's class, is a class constant.
+    // A call's constant type argument, of a function, of a static method or of the method's type, is a type constant.
     [Theory]
     [InlineData("Twice<V.K>()")]
     [InlineData("M.Twice<V.K>()")]
@@ -93,7 +93,7 @@ public class ClassConstantTests
             declaration => Assert.Equal("4", LanguageFrontendTests.Folded(declaration.Initialization.Value)));
     }
 
-    // A local named like the class, static or not, hides its constants where the local is seen and nowhere else.
+    // A local named like the type, static or not, hides its constants where the local is seen and nowhere else.
     [Theory]
     [InlineData("static class Anim { const u8 K = 4; } struct Q { u8 K; }", "Q", "Anim")]
     [InlineData("struct Box { const u8 K = 4; u8 v; } struct P { u8 K; }", "P", "Box")]
@@ -122,7 +122,7 @@ public class ClassConstantTests
         Assert.StartsWith(message, error.Message);
     }
 
-    // A diagnostic about a class's constant, or that quotes an expression naming a class's member, spells it as written.
+    // A diagnostic about a type's constant, or that quotes an expression naming a type's member, spells it as written.
     [Theory]
     [InlineData("static class V { const u8 K = 4 / 0; }", DiagnosticCodes.ConstantOperandOutOfRules, "4 / 0", "'4 / 0' divides by the constant zero in constant 'V.K'.")]
     [InlineData("static class V { const u8 K = Pick(); } u8 Pick() => 1;", DiagnosticCodes.ConstantNotLiteral, "Pick()", "Constant 'V.K' ")]

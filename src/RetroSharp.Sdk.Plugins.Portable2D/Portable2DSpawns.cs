@@ -230,8 +230,8 @@ internal sealed class Portable2DSpawns
     // Spawn a call through it runs.
     private IReadOnlyList<ActorCase> Cases(Group group, SdkPluginCall at)
     {
-        if (group.Element.Symbol is not { Kind: SdkPluginSymbolKind.Type, TypeKind: SdkPluginTypeKind.Class or SdkPluginTypeKind.Struct or SdkPluginTypeKind.Union } element)
-            throw new Portable2DError(at.Span, $"Tiled spawns fill a pool of a declared class, struct or union; this pool holds '{group.Element.Name}'.");
+        if (group.Element.Symbol is not { Kind: SdkPluginSymbolKind.Type, TypeKind: SdkPluginTypeKind.Struct or SdkPluginTypeKind.Union } element)
+            throw new Portable2DError(at.Span, $"Tiled spawns fill a pool of a declared struct or union; this pool holds '{group.Element.Name}'.");
         var types = element.TypeKind == SdkPluginTypeKind.Union ? element.Members.Where(member => member.Kind == SdkPluginSymbolKind.Type).ToArray() : [element];
         return types.Select(type =>
         {
@@ -434,10 +434,10 @@ internal sealed class Portable2DSpawns
         var place = group.Place!;
         var path = UnderGame(game, place) is { } fields
             ? game.Game.Symbol?.TypeKind == SdkPluginTypeKind.Union
-                ? throw new Portable2DError(group.Calls[0].Call.Span, $"Game.Run runs '{game.Game.Name}', a union, so it cannot empty the ActorSlots pool {place.Display} that one of its cases holds when a scene activates; hold the pool in a static field, or run a class or struct that holds the union in a field.")
+                ? throw new Portable2DError(group.Calls[0].Call.Span, $"Game.Run runs '{game.Game.Name}', a union, so it cannot empty the ActorSlots pool {place.Display} that one of its cases holds when a scene activates; hold the pool in a static field, or run a struct that holds the union in a field.")
                 : string.Join(".", fields.Select(field => field.Name).Prepend("game"))
             : place.Root is { Kind: SdkPluginSymbolKind.Field, IsStatic: true } ? string.Join(".", place.Fields.Select(field => field.Name).Prepend(place.Root.GlobalName))
-            : throw new Portable2DError(group.Calls[0].Call.Span, $"Game.Run cannot reach the ActorSlots pool {place.Display} from the game it runs, so it cannot empty the pool when a scene activates; hold the pool in a field of the game's class, or of a class or struct that one of its fields holds, or in a static field.");
+            : throw new Portable2DError(group.Calls[0].Call.Span, $"Game.Run cannot reach the ActorSlots pool {place.Display} from the game it runs, so it cannot empty the pool when a scene activates; hold the pool in a field of the game's struct, or of a struct that one of its fields holds, or in a static field.");
         var stateBytes = Math.Max(1, spawns.Length) + 2 * ranges + 2;
         var loops = $"ActorSpawning.Reset<{counts}>(ref spawns);";
         var resetSpawns = 1 + stateBytes > WrittenOutSpawnState
@@ -488,7 +488,7 @@ internal sealed class Portable2DSpawns
             var ofCase = spawns.Where(spawn => spawn.Case == kinds[k]).ToArray();
 
             // A union slot takes a whole case value, built in a local; a slot of a single type is written in place, field
-            // by field, as whole-class element copies are not supported.
+            // by field, as whole-type element copies are not supported.
             var target = isUnion ? $"actor{k}" : "pool.slots[slot]";
             var statements = new StringBuilder(isUnion ? $"{actorCase.Type.GlobalName} {target}; " : ZeroSlot + " ");
             for (var f = 0; f < actorCase.Fields.Count; f++)

@@ -25,7 +25,7 @@ public sealed class TargetConstantsTests
                 if (Viewport.Width != 0) { value = 2; }
             }
             """;
-        var program = LanguageFrontend.LowerClasses(LanguageFrontend.Bind(
+        var program = LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(
             new RetroSharpParser().Parse(new SourceFile("game.rcs", text)).Value,
             targetConstants: Constants.Symbols));
 

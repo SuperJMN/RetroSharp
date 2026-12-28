@@ -5,7 +5,7 @@ public enum DeclarationKind
     Function,
     Method,
     Struct,
-    Class,
+    StaticClass,
     Enum,
     EnumMember,
     Interface,
