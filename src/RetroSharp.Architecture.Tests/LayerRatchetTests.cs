@@ -38,6 +38,7 @@ public sealed class LayerRatchetTests
             Portable2DIds.ScenePageOperationId,
             Portable2DIds.WorldHoldOperationId, Portable2DIds.WorldShowOperationId, Portable2DIds.WorldPlaceOperationId, Portable2DIds.WorldDisplayFramesOperationId,
             Portable2DIds.SpriteDrawOperationId, Portable2DIds.SpriteDrawWorldOperationId, Portable2DIds.SpriteDrawTransformedOperationId,
+            Portable2DIds.SpriteEffectAskedOperationId, Portable2DIds.SpriteEffectPaletteOperationId, Portable2DIds.SpriteEffectShowLevelOperationId,
             Portable2DIds.SpriteWidthOperationId, Portable2DIds.AnimationFrameOperationId, Portable2DIds.AnimationAdvanceOperationId,
             Portable2DIds.AudioInitOperationId, Portable2DIds.AudioUpdateOperationId, Portable2DIds.MusicPlayOperationId,
             Portable2DIds.MusicStopOperationId, Portable2DIds.SfxPlayOperationId, Portable2DIds.SfxStopOperationId];
