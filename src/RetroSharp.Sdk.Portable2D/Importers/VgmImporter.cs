@@ -10,6 +10,7 @@ public enum VgmChip
     GameBoyDmg,
     Nes2A03,
     Sn76489,
+    Ym2612,
 }
 
 public sealed record VgmRegisterWrite(ushort Address, byte Value);
@@ -194,6 +195,16 @@ public static class VgmImporter
                 case 0xB4:
                     ReadTargetWrite(bytes, ref position, commandOffsetForError, path, chip, VgmChip.Nes2A03, samples, frames);
                     break;
+                case 0x52 or 0x53 when chip == VgmChip.Ym2612:
+                    RequireBytes(bytes, position, 2, commandOffsetForError, path);
+                    var register = bytes[position++];
+                    var value = bytes[position++];
+                    if (register == 0x2A || (register == 0x2B && (value & 0x80) != 0))
+                    {
+                        throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, "Sampled YM2612 audio is unsupported.");
+                    }
+                    AddWrite(frames, samples, new VgmRegisterWrite((ushort)(((command - 0x52) << 8) | register), value));
+                    break;
                 case 0x50:
                     ReadPsgWrite(bytes, ref position, commandOffsetForError, path, chip, samples, frames);
                     break;
@@ -215,7 +226,9 @@ public static class VgmImporter
         ValidateHeader(bytes, path);
         // A clock field past the start of the commands is command data, not header.
         var commandOffset = CommandOffset(bytes, path);
+        // Only the chips supported by the transcoder participate in fallback.
         return Enum.GetValues<VgmChip>()
+            .Where(chip => chip != VgmChip.Ym2612)
             .Where(chip => ClockOffset(chip) + 4 <= commandOffset && (ReadUInt32(bytes, ClockOffset(chip)) & 0x3FFF_FFFF) != 0)
             .ToArray();
     }
@@ -319,7 +332,7 @@ public static class VgmImporter
             throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"VGM file '{Path.GetFileName(path)}' does not declare a {ChipName(chip)} clock.");
         }
 
-        if (clock > int.MaxValue)
+        if (clock > int.MaxValue || (chip == VgmChip.Ym2612 && clock >= 0x4000_0000))
         {
             throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"VGM file '{Path.GetFileName(path)}' declares an unsupported {ChipName(chip)} clock value {clock.ToString(CultureInfo.InvariantCulture)}.");
         }
@@ -581,6 +594,7 @@ public static class VgmImporter
         VgmChip.GameBoyDmg => 0x80,
         VgmChip.Nes2A03 => 0x84,
         VgmChip.Sn76489 => 0x0C,
+        VgmChip.Ym2612 => 0x2C,
         _ => throw new ArgumentOutOfRangeException(nameof(chip), chip, null),
     };
 
@@ -591,6 +605,7 @@ public static class VgmImporter
             VgmChip.GameBoyDmg => "Game Boy DMG",
             VgmChip.Nes2A03 => "NES 2A03",
             VgmChip.Sn76489 => "SN76489 PSG",
+            VgmChip.Ym2612 => "YM2612",
             _ => chip.ToString(),
         };
     }

@@ -4,8 +4,8 @@ using RetroSharp.Core;
 using RetroSharp.Sdk.CompilerModel;
 
 /// <summary>
-/// A music or sound effect asset compiled for the SN76489 PSG: a stream of events, each the count of
-/// PSG bytes of one frame, the bytes, and the frames until the next event. <see cref="ChannelMask"/>
+/// Each Sega audio event stores one frame's write count, its writes (PSG bytes or
+/// YM2612 port, register and value triples) and the wait in frames. <see cref="ChannelMask"/>
 /// has a bit per channel (0-2 tone, 3 noise) the stream writes; <see cref="LoopEvent"/> is the index
 /// of the event the stream continues at after its end, or null when it stops.
 /// </summary>
@@ -18,10 +18,12 @@ public sealed record PsgAsset(
     VgmFrameStream SourceStream);
 
 /// <summary>The music and sound effect assets a program declares, by handle symbol.</summary>
-public sealed class PsgAssets
+public sealed class PsgAssets(string? fmPlatform = null)
 {
     private readonly Dictionary<string, PsgAsset> music = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PsgAsset> soundEffects = new(StringComparer.Ordinal);
+
+    internal bool HasFm => music.Values.Any(asset => asset.SourceStream.Chip == VgmChip.Ym2612);
 
     public IEnumerable<PsgAsset> Streams => music.Values.Concat(soundEffects.Values);
 
@@ -51,6 +53,15 @@ public sealed class PsgAssets
         }
 
         var declared = pathOf(declaration.ResolvedPath);
+        if (fmPlatform != null && VgmImporter.IsVgm(declared) &&
+            PlatformAssetPathResolver.TryResolveVariant(declared, fmPlatform, out var variant))
+        {
+            var stream = VgmImporter.Import(variant, VgmChip.Ym2612);
+            music.Add(interpretation.HandleSymbol, PsgTraceCompiler.Compile(
+                interpretation.HandleSymbol, interpretation.DisplayName, variant, stream, loops: true));
+            return;
+        }
+
         PsgAsset Load(IReadOnlyList<string> candidates) => LoadAudio(
             candidates,
             interpretation.HandleSymbol,
@@ -140,10 +151,15 @@ internal static class PsgTraceCompiler
     {
         // Music always loops, from the VGM loop point or else from its start, as on Game Boy and NES.
         var loopFrame = loops ? Math.Min(stream.LoopFrame, stream.DurationFrames - 1) : (int?)null;
-        var frames = CanonicalFrames(stream, loopFrame, out byte mask);
+        byte mask = 0;
+        var fm = stream.Chip == VgmChip.Ym2612;
+        var frames = fm
+            ? FmFrames(stream, path, loopFrame ?? 0)
+            : CanonicalFrames(stream, loopFrame, out mask);
         if (frames.Count == 0)
         {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"PSG audio asset '{name}' contains no SN76489 write.");
+            var chip = fm ? "YM2612" : "SN76489";
+            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"{(fm ? "FM" : "PSG")} audio asset '{name}' contains no {chip} write.");
         }
 
         // Playback reads the first event on its first update. An effect starts at its first write;
@@ -164,24 +180,49 @@ internal static class PsgTraceCompiler
             }
 
             var next = index + 1 < frames.Count ? frames[index + 1].Index : frame + Math.Max(1, stream.DurationFrames - frame);
-            AddEvent(events, bytes, next - frame);
+            AddEvent(events, bytes, next - frame, fm ? 3 : 1);
         }
 
         return new PsgAsset(symbol, name, events, loopEvent, mask, stream);
     }
 
-    // An event: its PSG bytes and the frames until the next. A wait longer than 255 frames continues
-    // through empty events.
-    private static void AddEvent(List<byte[]> events, byte[] bytes, int frames)
+    // A wait longer than 255 frames continues through empty events.
+    private static void AddEvent(List<byte[]> events, byte[] bytes, int frames, int stride = 1)
     {
         while (frames > MaxWait)
         {
-            events.Add([(byte)bytes.Length, .. bytes, MaxWait]);
+            events.Add([(byte)(bytes.Length / stride), .. bytes, MaxWait]);
             bytes = [];
             frames -= MaxWait;
         }
 
-        events.Add([(byte)bytes.Length, .. bytes, (byte)frames]);
+        events.Add([(byte)(bytes.Length / stride), .. bytes, (byte)frames]);
+    }
+
+    // A native FM log supplies its own loop state. Keep every write in order, even
+    // repeated key changes. A wait spanning the loop point needs an event there.
+    private static List<(int Index, byte[] Bytes)> FmFrames(VgmFrameStream stream, string path, int loopFrame)
+    {
+        var result = new List<(int Index, byte[] Bytes)>();
+        foreach (var frame in stream.Frames)
+        {
+            if (frame.Writes.Count >= PsgPlayer.EndOfStream)
+                throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, "A YM2612 frame supports at most 254 writes.");
+            var bytes = new List<byte>(frame.Writes.Count * 3);
+            foreach (var write in frame.Writes)
+            {
+                bytes.Add((byte)((write.Address >> 8) * 2)); // bank port offset
+                bytes.Add((byte)write.Address);
+                bytes.Add(write.Value);
+            }
+            result.Add((frame.Index, bytes.ToArray()));
+        }
+        if (result.Count > 0 && result.All(frame => frame.Index != loopFrame))
+        {
+            result.Add((loopFrame, []));
+            result.Sort((a, b) => a.Index.CompareTo(b.Index));
+        }
+        return result;
     }
 
     // Decide channel ownership from the registers that actually play. A data byte

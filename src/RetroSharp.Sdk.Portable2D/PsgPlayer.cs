@@ -4,6 +4,7 @@ namespace RetroSharp.Sdk.Portable2D;
 /// addressing and stream banking depend on the machine.</summary>
 public abstract class PsgPlayer(PsgAssets assets) : ISdkAudioPlayer
 {
+    protected bool HasFm => assets.HasFm;
     protected IEnumerable<PsgAsset> Streams => assets.Streams;
 
     protected const string InitLabel = "audio_init";
