@@ -462,7 +462,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         }
 
         CheckMemberNames(
-            $"Class '{SpellType(source.Name)}'",
+            $"{(source.DeclarationKind == AggregateDeclarationKind.Struct ? "Struct" : "Class")} '{SpellType(source.Name)}'",
             source.Fields.Select(field => new Member(field, field.Name, "field", null))
                 .Concat(source.Constants.Select(constant => new Member(constant, constant.Name, "constant", null)))
                 .Concat(source.ConstArrays.Select(array => new Member(array, array.Name, "const array", null)))
@@ -1383,8 +1383,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         var authored = declarations.FirstOrDefault(type => type.Kind == DeclarationKind.Type && type.Lowered == lowered)?.Name ?? lowered;
         var keyword = nearer.Declarations.Select(declaration => declaration.Node).FirstOrDefault() switch
         {
-            ClassSyntax { IsStatic: true } => "static class",
-            ClassSyntax => "class",
+            ClassSyntax source => source.DeclarationKind.Keyword(),
             StructSyntax => "struct",
             EnumSyntax => "enum",
             UnionSyntax => "union",

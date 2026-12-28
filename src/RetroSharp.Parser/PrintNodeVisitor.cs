@@ -211,7 +211,7 @@ public class PrintNodeVisitor : ISyntaxVisitor
 
     public void VisitClass(ClassSyntax classSyntax)
     {
-        resultBuilder.AppendLine($"{(classSyntax.IsStatic ? "static class" : "class")} {classSyntax.Name}");
+        resultBuilder.AppendLine($"{classSyntax.DeclarationKind.Keyword()} {classSyntax.Name}");
         resultBuilder.AppendLine("{");
         indentationLevel++;
         foreach (var member in classSyntax.Fields.Cast<Syntax>().Concat(classSyntax.Constants).Concat(classSyntax.ConstArrays)

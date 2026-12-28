@@ -222,7 +222,7 @@ public partial class RetroSharpParser
             parts.SelectMany(part => part.Enums).ToList(),
             parts.SelectMany(part => part.Interfaces).ToList(),
             parts.SelectMany(part => part.Unions).ToList(),
-            parts.SelectMany(part => part.Structs).ToList(),
+            [],
             parts.SelectMany(part => part.Variables).Concat(parts.SelectMany(part => part.ConstArrays)).ToList(),
             parts.SelectMany(part => part.Externs).Concat(parts.SelectMany(part => part.Functions)).ToList())
         {
@@ -245,7 +245,6 @@ public partial class RetroSharpParser
         IReadOnlyList<EnumSyntax> Enums,
         IReadOnlyList<InterfaceSyntax> Interfaces,
         IReadOnlyList<UnionSyntax> Unions,
-        IReadOnlyList<StructSyntax> Structs,
         IReadOnlyList<DeclarationSyntax> Variables,
         IReadOnlyList<DeclarationSyntax> ConstArrays,
         IReadOnlyList<FunctionSyntax> Externs,
@@ -256,7 +255,7 @@ public partial class RetroSharpParser
     {
         var readable = Readable(program);
         var declared = ProgramContextExtensions.Unwrap(readable.OfType<TopLevelDeclarationContext>()).ToList();
-        var classes = declared.OfType<ClassDeclarationContext>().Select(ParseClass).ToList();
+        var classes = declared.OfType<AggregateDeclarationContext>().Select(ParseAggregate).ToList();
         return new ProgramParts(
             readable.OfType<UsingDeclarationContext>().Select(ParseUsing).ToList(),
             readable.OfType<ImportDeclarationContext>().Select(ParseImport).ToList(),
@@ -265,7 +264,6 @@ public partial class RetroSharpParser
             declared.OfType<EnumDeclarationContext>().Select(ParseEnum).ToList(),
             declared.OfType<InterfaceDeclarationContext>().Select(ParseInterface).ToList(),
             declared.OfType<UnionDeclarationContext>().Select(ParseUnion).ToList(),
-            declared.OfType<StructDeclarationContext>().Select(ParseStruct).ToList(),
             declared.OfType<VariableDeclarationContext>().Select(declaration => ParseDeclaration(declaration.variableDeclarator(), declaration)).ToList(),
             declared.OfType<ConstArrayDeclarationContext>().Select(constArray => ParseConstArrayDeclaration(constArray)).ToList(),
             declared.OfType<ExternFunctionContext>().Select(ParseExternFunction).ToList(),
@@ -279,7 +277,7 @@ public partial class RetroSharpParser
     // The levels of the grammar that error recovery resynchronizes at. A field of a class is part of its class member.
     private static bool IsLevel(IParseTree tree) =>
         tree is StatementContext or TopLevelDeclarationContext or ImportDeclarationContext or UsingDeclarationContext
-            or ClassMemberContext or InterfaceMethodContext or StructFieldContext { Parent: StructDeclarationContext };
+            or ClassMemberContext or InterfaceMethodContext;
 
     // A level is unreadable when it, or what it holds outside the levels nested in it, has an exception or an error node.
     // The error nodes of a list owner and the exception of a block belong to the owner's own runs, so they do not
@@ -288,7 +286,7 @@ public partial class RetroSharpParser
         (context.exception is not null && context is not BlockContext)
         || (context.children ?? []).Any(child => child switch
         {
-            IErrorNode => context is not (BlockContext or ClassDeclarationContext or StructDeclarationContext or InterfaceDeclarationContext),
+            IErrorNode => context is not (BlockContext or AggregateDeclarationContext or InterfaceDeclarationContext),
             ParserRuleContext nested => !IsLevel(nested) && IsUnreadable(nested),
             _ => false,
         });
@@ -563,29 +561,13 @@ public partial class RetroSharpParser
         return conformanceContext?.qualifiedIdentifier().Select(identifier => identifier.GetText()).ToList() ?? [];
     }
 
-    private StructSyntax ParseStruct(StructDeclarationContext structContext)
+    private ClassSyntax ParseAggregate(AggregateDeclarationContext aggregate)
     {
-        var fields = Readable(structContext).OfType<StructFieldContext>().Select(ParseStructField).ToList();
-        return Mark(Named(new StructSyntax(
-            structContext.IDENTIFIER().GetText(),
-            fields,
-            ParseConformances(structContext.conformanceList()),
-            typeParameters: ParseTypeParameters(
-                structContext.typeParameterList(),
-                structContext.typeParameterConstraints()))
-        {
-            WrittenConformances = Written(structContext.conformanceList()?.qualifiedIdentifier()),
-        }, structContext.IDENTIFIER()), structContext);
-    }
-
-    private ClassSyntax ParseClass(ClassDeclarationContext classContext)
-    {
-        var name = classContext.IDENTIFIER().GetText();
+        var name = aggregate.IDENTIFIER().GetText();
         var typeParameters = ParseTypeParameters(
-            classContext.typeParameterList(),
-            classContext.typeParameterConstraints());
-        var isStatic = classContext.STATIC() is not null;
-        var members = Readable(classContext).OfType<ClassMemberContext>().ToList();
+            aggregate.typeParameterList(),
+            aggregate.typeParameterConstraints());
+        var members = Readable(aggregate).OfType<ClassMemberContext>().ToList();
         var fields = members
             .Select(member => member.structField())
             .Where(field => field is not null)
@@ -622,18 +604,19 @@ public partial class RetroSharpParser
         return Mark(Named(new ClassSyntax
         {
             Name = name,
-            IsStatic = isStatic,
-            Attributes = ParseAttributes(classContext.attrs()),
+            DeclarationKind = aggregate.STRUCT() is not null ? AggregateDeclarationKind.Struct
+                : aggregate.STATIC() is not null ? AggregateDeclarationKind.StaticClass : AggregateDeclarationKind.Class,
+            Attributes = ParseAttributes(aggregate.attrs()),
             TypeParameters = typeParameters,
-            Conformances = ParseConformances(classContext.conformanceList()),
-            WrittenConformances = Written(classContext.conformanceList()?.qualifiedIdentifier()),
+            Conformances = ParseConformances(aggregate.conformanceList()),
+            WrittenConformances = Written(aggregate.conformanceList()?.qualifiedIdentifier()),
             Fields = fields,
             Constants = constants,
             ConstArrays = constArrays,
             StaticFields = staticFields,
             InstanceMethods = instanceMethods,
             StaticMethods = staticMethods,
-        }, classContext.IDENTIFIER()), classContext);
+        }, aggregate.IDENTIFIER()), aggregate);
     }
 
     private ConstDeclarationSyntax ParseClassConst(ClassConstDeclarationContext constContext)

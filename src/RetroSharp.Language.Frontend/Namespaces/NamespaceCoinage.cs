@@ -126,7 +126,7 @@ public sealed class NamespaceCoinage
 
         // File by file, in the program's order; each file's types in source order, so a repeated type name is reported at
         // the later declaration.
-        var types = program.Classes.Select(type => ((Syntax)type, type.Name, type.IsStatic ? "static class" : "class"))
+        var types = program.Classes.Select(type => ((Syntax)type, type.Name, type.DeclarationKind.Keyword()))
             .Concat(program.Structs.Select(type => ((Syntax)type, type.Name, "struct")))
             .Concat(program.Enums.Select(type => ((Syntax)type, type.Name, "enum")))
             .Concat(program.Interfaces.Select(type => ((Syntax)type, type.Name, "interface")))

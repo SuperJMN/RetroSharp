@@ -179,7 +179,8 @@ public abstract class SyntaxRewriter
         return fieldsChanged || constantsChanged || constArraysChanged || staticFieldsChanged || instanceChanged || staticChanged
             ? new ClassSyntax
             {
-                Name = node.Name, IsStatic = node.IsStatic, TypeParameters = node.TypeParameters, Conformances = node.Conformances,
+                Name = node.Name, DeclarationKind = node.DeclarationKind, Attributes = node.Attributes,
+                TypeParameters = node.TypeParameters, Conformances = node.Conformances,
                 Fields = fields, Constants = constants, ConstArrays = constArrays, StaticFields = staticFields,
                 InstanceMethods = instanceMethods, StaticMethods = staticMethods,
             }.From(node)

@@ -60,7 +60,7 @@ internal static class StaticClassLowerer
                 name,
                 source.Fields.Select(names.Of).ToList(),
                 source.Conformances,
-                source.IsStatic ? AggregateDeclarationKind.StaticClass : AggregateDeclarationKind.Class,
+                source.DeclarationKind,
                 source.TypeParameters).From(source));
         }
 

@@ -615,8 +615,8 @@ public sealed class SdkPluginProgramViewBuilder
             declaration switch
             {
                 ClassSyntax { IsStatic: true } => SdkPluginTypeKind.StaticClass,
+                StructSyntax or ClassSyntax { DeclarationKind: AggregateDeclarationKind.Struct } => SdkPluginTypeKind.Struct,
                 ClassSyntax => SdkPluginTypeKind.Class,
-                StructSyntax => SdkPluginTypeKind.Struct,
                 EnumSyntax => SdkPluginTypeKind.Enum,
                 UnionSyntax => SdkPluginTypeKind.Union,
                 InterfaceSyntax => SdkPluginTypeKind.Interface,

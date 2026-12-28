@@ -77,7 +77,7 @@ public sealed class RecoveryTests
     {
         var (_, recovered) = Recover("struct S { u8 a; ) u8 b; }\nvoid f() { x = 1; ) y = 2; }");
 
-        recovered.Program.Structs.Single().Fields.Select(field => field.Name).Should().Equal("a", "b");
+        recovered.Program.Classes.Single().Fields.Select(field => field.Name).Should().Equal("a", "b");
         recovered.Program.Functions.Single().Block.Statements.OfType<ExpressionStatementSyntax>().Should().HaveCount(2);
         recovered.Program.Skipped.Should().ContainSingle();
     }
@@ -353,7 +353,7 @@ public sealed class RecoveryTests
     {
         var (_, recovered) = Recover("struct S { u8 a[1 + ]; u8 b; }");
 
-        recovered.Program.Structs.Single().Fields.Select(field => field.Name).Should().Equal("a", "b");
+        recovered.Program.Classes.Single().Fields.Select(field => field.Name).Should().Equal("a", "b");
         recovered.Program.Skipped.Should().BeEmpty();
     }
 

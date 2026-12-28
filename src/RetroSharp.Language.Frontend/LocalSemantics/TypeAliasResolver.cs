@@ -64,12 +64,7 @@ internal static class TypeAliasResolver
             .Concat(program.Enums.Select(enumSyntax => ("enum", enumSyntax.Name, (Syntax)enumSyntax)))
             .Concat(program.Interfaces.Select(interfaceSyntax => ("interface", interfaceSyntax.Name, (Syntax)interfaceSyntax)))
             .Concat(program.Unions.Select(union => ("union", union.Name, (Syntax)union)))
-            .Concat(program.Structs.Select(structSyntax => (structSyntax.DeclarationKind switch
-            {
-                AggregateDeclarationKind.Struct => "struct",
-                AggregateDeclarationKind.Class => "class",
-                _ => "static class",
-            }, structSyntax.Name, (Syntax)structSyntax)));
+            .Concat(program.Structs.Select(structSyntax => (structSyntax.DeclarationKind.Keyword(), structSyntax.Name, (Syntax)structSyntax)));
         foreach (var (keyword, name, declaration) in declared)
         {
             if (BuiltInAliases.TryGetValue(name, out var type))

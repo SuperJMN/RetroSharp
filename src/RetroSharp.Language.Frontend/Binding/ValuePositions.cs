@@ -555,7 +555,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         // A type's name has one declaration: a second one is an error of its own (DuplicateTypeNameValidator).
         return symbol.Declarations.Select(declaration => declaration.Node).FirstOrDefault() switch
         {
-            StructSyntax => new Kind("a struct", "a struct", null),
+            StructSyntax or ClassSyntax { DeclarationKind: AggregateDeclarationKind.Struct } => new Kind("a struct", "a struct", null),
             ClassSyntax => new Kind("a class", "a class", null),
             UnionSyntax => new Kind("a union", "a union", "Select one of its cases with a type pattern and use that case instead.") { IsUnion = true },
             _ => null,

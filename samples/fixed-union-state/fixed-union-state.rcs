@@ -14,25 +14,25 @@ struct PlayingState : IRoundUpdate, IRoundScore
 {
     u8 frame;
     u8 score;
+
+    inline void Update()
+    {
+        frame += 1;
+        score += 2;
+    }
+
+    inline pure u8 Score() => score;
 }
 
 struct CompleteState : IRoundUpdate, IRoundScore
 {
     u8 score;
+
+    inline void Update() { score += 0; }
+    inline pure u8 Score() => score;
 }
 
 union RoundState(PlayingState, CompleteState) : IRoundUpdate, IRoundScore;
-
-inline void Update(this PlayingState playing)
-{
-    playing.frame += 1;
-    playing.score += 2;
-}
-
-inline void Update(this CompleteState complete) { complete.score += 0; }
-
-inline pure u8 Score(this PlayingState playing) => playing.score;
-inline pure u8 Score(this CompleteState complete) => complete.score;
 
 inline void TransitionIfComplete(ref RoundState state)
 {

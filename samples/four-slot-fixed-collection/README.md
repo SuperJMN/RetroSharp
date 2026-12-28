@@ -8,7 +8,7 @@ actors in an `ActorSlots<FixedSlot, 4>` pool and places them itself, with no
 Tiled spawn. It uses `countof(enemies.slots)` for every bounded loop and passes
 runtime-selected elements to ordinary `ref` helpers. `AdvanceSlot` updates the
 selected actor and returns its contact count. The pool's `Draw` draws them.
-`FixedSlot` is a `struct` that satisfies `IActor` with receiver helpers.
+`FixedSlot` implements the four `IActor` methods in the struct itself.
 
 Each slot has its own world position, state, presentation tick, and facing.
 The pairwise phase compares all ordered, non-self pairs in ascending index

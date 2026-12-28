@@ -198,7 +198,7 @@ public sealed class BoundConstantTests
             void Main() { Pool<2> pool; let probe = pool; }
             """);
         var binding = LanguageFrontend.Bind(program);
-        var pool = SyntaxNodes.Of<ClassSyntax>(program).Single();
+        var pool = program.Classes.Single(type => type.Name == "Pool");
         var size = SyntaxNodes.Of<FunctionSyntax>(program).Single(function => function.Name == "Size");
         var count = Returned(program, "Count");
         var parameter = binding.TypeParametersOf(pool).Single();

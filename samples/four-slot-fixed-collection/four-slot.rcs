@@ -14,16 +14,16 @@ struct FixedSlot : IActor
     u8 state;
     u8 presentationTick;
     bool facingLeft;
-}
 
-inline pure bool IsActive(this FixedSlot slot) => slot.live;
-inline pure i16 X(this FixedSlot slot) => slot.worldX;
-inline pure i16 Y(this FixedSlot slot) => slot.worldY;
+    inline pure bool IsActive() => live;
+    inline pure i16 X() => worldX;
+    inline pure i16 Y() => worldY;
 
-// Shows the marker mirrored while the slot faces left.
-void Draw(this FixedSlot slot, i16 screenX, i16 screenY)
-{
-    Sprite.Draw(MarkerSprite, screenX, screenY, 0, slot.facingLeft);
+    // Shows the marker mirrored while the slot faces left.
+    void Draw(i16 screenX, i16 screenY)
+    {
+        Sprite.Draw(MarkerSprite, screenX, screenY, 0, facingLeft);
+    }
 }
 
 void InitializeSlot(ref FixedSlot slot, u8 index)

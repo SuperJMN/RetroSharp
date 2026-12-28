@@ -136,11 +136,8 @@ public sealed partial class SourceDocument
                 case UnionDeclarationContext union:
                     Add(union.IDENTIFIER(), DeclarationKind.Union, union, signature: SignatureBefore(union, union.Stop));
                     break;
-                case StructDeclarationContext structure:
-                    WalkStruct(structure);
-                    break;
-                case ClassDeclarationContext type:
-                    WalkClass(type);
+                case AggregateDeclarationContext type:
+                    WalkAggregate(type);
                     break;
                 case VariableDeclarationContext variable:
                     AddVariable(variable.variableDeclarator(), container: null, scope: null);
@@ -196,24 +193,9 @@ public sealed partial class SourceDocument
         }
     }
 
-    private void WalkStruct(StructDeclarationContext structure)
+    private void WalkAggregate(AggregateDeclarationContext type)
     {
-        var declaration = Add(structure.IDENTIFIER(), DeclarationKind.Struct, structure,
-            signature: SignatureBefore(structure, FirstToken(structure, "{")));
-        if (declaration is null)
-        {
-            return;
-        }
-
-        foreach (var field in structure.structField())
-        {
-            AddField(field, declaration.Name, isStatic: false);
-        }
-    }
-
-    private void WalkClass(ClassDeclarationContext type)
-    {
-        var declaration = Add(type.IDENTIFIER(), DeclarationKind.Class, type,
+        var declaration = Add(type.IDENTIFIER(), type.STRUCT() is null ? DeclarationKind.Class : DeclarationKind.Struct, type,
             signature: SignatureBefore(type, FirstToken(type, "{")));
         if (declaration is null)
         {
