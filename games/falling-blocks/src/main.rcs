@@ -191,7 +191,7 @@ class FallingBlocksGame : IGame
             return;
         }
 
-        candidate.CopyFrom(active);
+        candidate = active;
         attempt = false;
 
         if (Input.WasPressed(Button.A))
@@ -267,7 +267,7 @@ class FallingBlocksGame : IGame
 
             if (!blocked)
             {
-                active.CopyFrom(candidate);
+                active = candidate;
             }
         }
 
@@ -276,7 +276,7 @@ class FallingBlocksGame : IGame
         {
             while (!lockRequested)
             {
-                candidate.CopyFrom(active);
+                candidate = active;
                 candidate.y++;
                 blocked = false;
                 for (cell = 0; cell < Pieces.CellCount && !blocked; cell++)
@@ -304,7 +304,7 @@ class FallingBlocksGame : IGame
                 }
                 else
                 {
-                    active.CopyFrom(candidate);
+                    active = candidate;
                 }
             }
         }
@@ -315,7 +315,7 @@ class FallingBlocksGame : IGame
             if (game.fallCounter >= copy)
             {
                 game.fallCounter = 0;
-                candidate.CopyFrom(active);
+                candidate = active;
                 candidate.y++;
                 blocked = false;
                 for (cell = 0; cell < Pieces.CellCount && !blocked; cell++)
@@ -343,7 +343,7 @@ class FallingBlocksGame : IGame
                 }
                 else
                 {
-                    active.CopyFrom(candidate);
+                    active = candidate;
                 }
             }
         }
@@ -362,7 +362,7 @@ class FallingBlocksGame : IGame
             board[index] = 1;
         }
 
-        landed.CopyFrom(active);
+        landed = active;
         redrawCell = 0;
 
         row = Board.Height - 1;
