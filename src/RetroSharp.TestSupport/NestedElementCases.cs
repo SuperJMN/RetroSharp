@@ -3,7 +3,7 @@ namespace RetroSharp.TestSupport;
 using Xunit;
 
 /// <summary>
-/// An element of a struct or class array that holds another aggregate, as an actor in ActorSlots holds
+/// An element of a struct array that holds another aggregate, as an actor in ActorSlots holds
 /// a SubpixelShot8 (#1311): its nested fields are read and written through a constant and a runtime
 /// index, the nested aggregate's methods are called on <c>slots[i].motion</c>, it is passed with
 /// <c>ref</c>, an element method calls them on its own field, and a nested struct field is copied whole.

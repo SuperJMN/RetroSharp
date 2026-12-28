@@ -229,6 +229,8 @@ struct PlayerState
 ```
 
 Use `static class` for constants and helpers that need no instance storage.
+A bare `class` declaration is a syntax error. Use `struct` even for a value
+that implements an interface without storing any fields.
 A `static` field is one variable for the whole program, at a fixed address the
 compiler reserves; it starts at zero or at a constant, and code outside the
 type names it through the type:

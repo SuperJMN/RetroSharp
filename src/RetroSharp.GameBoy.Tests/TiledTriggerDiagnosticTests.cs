@@ -571,7 +571,7 @@ public sealed class TiledTriggerDiagnosticTests
         var build = Compile(Program + "\nunion Either(Door, Sign) : ITrigger;\n", Trigger(7, type, 8, 8, 16, 16), Sign);
 
         Assert.Equal(
-            $"Portable2D triggers: Tiled map 'triggers.tmj' layer 'triggers' object 7 has class '{type}', which is no trigger type of the game (Door, Sign), and no SpawnLayer or SpawnWindow reads its layer, so it does nothing; a trigger type is a class or struct that conforms to ITrigger.",
+            $"Portable2D triggers: Tiled map 'triggers.tmj' layer 'triggers' object 7 has class '{type}', which is no trigger type of the game (Door, Sign), and no SpawnLayer or SpawnWindow reads its layer, so it does nothing; a trigger type is a struct that conforms to ITrigger.",
             Assert.Single(Warnings(build)));
     }
 

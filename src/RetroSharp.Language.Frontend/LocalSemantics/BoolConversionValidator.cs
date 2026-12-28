@@ -484,8 +484,8 @@ internal static class BoolConversionValidator
         }
 
         // A value whose type the rule that judges an argument (ArgumentApplicability) does not let in where a scalar, an
-        // enum, a struct or a class is declared: a struct, class or union where a number, an enum or a bool is, or any
-        // other type than its own where a struct or class is, as `b = a;` of two structs or `b = 5;`. An initializer is a
+        // enum, a struct is declared: a struct or union where a number, an enum or a bool is, or any
+        // other type than its own where a struct is, as `b = a;` of two structs or `b = 5;`. An initializer is a
         // value of the type it names. A union destination is the union lowering's, which selects the case a value
         // converts to by the same rule (CasesTaking) and reports one that is none first. Whether it reported.
         private bool ReportAggregateStore(string destinationType, ExpressionSyntax value, Destination destination, TypeScope scope)
@@ -889,7 +889,7 @@ internal static class BoolConversionValidator
             }
 
             // A call written on a receiver, as in `lamps[i].Set(x)`, is named by its receiver as the author wrote it and
-            // its method. A call whose receiver is implicit inside a class method, or that takes its receiver as an
+            // its method. A call whose receiver is implicit inside a struct method, or that takes its receiver as an
             // argument, as in `SetOn(actor, x)`, is named by its method alone.
             var method = MethodOf(spellings.Spell(function.Name));
             var callName = call.HasExplicitReceiver && arguments.Count > 0

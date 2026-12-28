@@ -8,14 +8,14 @@ namespace RetroSharp.Language.Frontend;
 /// first name of a member access, of a call's qualifier, of an index or of a <c>countof</c>, a qualified static member,
 /// an unqualified call and each name of a type as written (<see cref="TypeSyntax"/>). It looks a name up through one chain of scopes, innermost first: the
 /// blocks, loops and switch cases of a function, its parameters and type parameters, the receiver of an instance method,
-/// the members of its class, the program's classes and its top-level names, with those the pipeline declares later when
+/// the members of its declaring type, the program's aggregates and its top-level names, with those the pipeline declares later when
 /// it binds the whole program. Binding is lexical, as in C# (#2705): a function never sees a variable of a function that
 /// calls it. In the whole program, a name of a source document that no scope declares, a type written as a value, or a
 /// member written after a value that the value's type does not declare, is an error at the name, and so is a call no
 /// scope declares. It also reports, in
 /// every program, the forms the grammar reads and the language forbids, on their nodes: an instance member of a static
-/// class, a member of a class or struct named like an earlier one, a parameter named like an earlier one of its list, a
-/// static field declared by a generic class, a <c>where</c> clause with no type parameter list, a ref local that aliases
+/// class, a member of a struct named like an earlier one, a parameter named like an earlier one of its list, a
+/// static field declared by a generic struct, a <c>where</c> clause with no type parameter list, a ref local that aliases
 /// nothing, a repeated default arm and an <c>op=</c> expression whose target calls or writes something.
 /// </summary>
 internal sealed partial class NameBinder : SyntaxWalker
@@ -91,7 +91,7 @@ internal sealed partial class NameBinder : SyntaxWalker
     private readonly IReadOnlyDictionary<string, string> writtenNames;
 
     private NameBinder(
-        Scope classes,
+        Scope aggregates,
         Dictionary<object, NameSymbol> declared,
         ProgramSyntax program,
         IReadOnlyList<DeclarationSymbol> declarations,
@@ -99,8 +99,8 @@ internal sealed partial class NameBinder : SyntaxWalker
         WholeProgram? whole,
         NamespaceScopes? namespaceScopes)
     {
-        scope = classes;
-        global = namespaceScopes?.Global ?? classes;
+        scope = aggregates;
+        global = namespaceScopes?.Global ?? aggregates;
         this.namespaceScopes = namespaceScopes;
         this.declarations = declarations;
         this.declared = declared;
@@ -123,9 +123,9 @@ internal sealed partial class NameBinder : SyntaxWalker
     }
 
     /// <summary>
-    /// Binds the names of <paramref name="program"/>, whose classes are still as written, where
+    /// Binds the names of <paramref name="program"/>, whose aggregates are still as written, where
     /// <paramref name="declarations"/> record every type of the program and <paramref name="members"/> are the
-    /// constants, const arrays, static fields and static methods its classes declare, with their entries. <paramref name="whole"/> says the
+    /// constants, const arrays, static fields and static methods its aggregates declare, with their entries. <paramref name="whole"/> says the
     /// program is the merged whole one, and what the pipeline declares in it later; <paramref name="targetConstants"/>
     /// are the constants the target declares in it later, such as <c>Viewport::Width</c>, and
     /// <paramref name="targetValues"/> the declarations of those whose values it already knows, by lowered name.
@@ -133,7 +133,7 @@ internal sealed partial class NameBinder : SyntaxWalker
     public static NameBinding Bind(
         ProgramSyntax program,
         IReadOnlyList<DeclarationSymbol> declarations,
-        IReadOnlyList<ClassMember> members,
+        IReadOnlyList<AggregateMember> members,
         WholeProgram? whole,
         IReadOnlyList<DeclarationSymbol> targetConstants,
         NamespaceCoinage? namespaces = null,
@@ -142,31 +142,31 @@ internal sealed partial class NameBinder : SyntaxWalker
         var definitions = new Dictionary<NameSymbol, ConstDeclarationSyntax>(ReferenceEqualityComparer.Instance);
         // Each declaration's symbol, by its node (or its type parameter): one object, however often a scope declares it.
         var declared = new Dictionary<object, NameSymbol>(ReferenceEqualityComparer.Instance);
-        var classSymbols = new Dictionary<string, ClassSymbol>(StringComparer.Ordinal);
-        foreach (var sources in program.Classes.GroupBy(source => source.Name, StringComparer.Ordinal))
+        var aggregateSymbols = new Dictionary<string, AggregateSymbol>(StringComparer.Ordinal);
+        foreach (var sources in program.Aggregates.GroupBy(source => source.Name, StringComparer.Ordinal))
         {
-            classSymbols[sources.Key] = Class(sources.ToList(), members, declared);
+            aggregateSymbols[sources.Key] = Aggregate(sources.ToList(), members, declared);
         }
 
-        var top = TopLevel(program, declarations, whole, targetConstants, targetValues ?? [], definitions, classSymbols, declared);
-        var classes = new Scope(top);
-        foreach (var (name, symbol) in classSymbols)
+        var top = TopLevel(program, declarations, whole, targetConstants, targetValues ?? [], definitions, aggregateSymbols, declared);
+        var aggregates = new Scope(top);
+        foreach (var (name, symbol) in aggregateSymbols)
         {
-            classes.Names[name] = symbol;
+            aggregates.Names[name] = symbol;
         }
 
-        // The values each type name declares: an enum's members, a class's constants, const arrays and static fields, and
+        // The values each type name declares: an enum's members, a type's constants, const arrays and static fields, and
         // the constants the target declares for an owner.
         var typeMembers = program.Enums.SelectMany(declared => declared.Members.Select(member => (Type: declared.Name, member.Name)))
             .Concat(members.Select(member => member.Entry).Concat(targetConstants)
                 .Where(member => member.Kind is DeclarationKind.Constant or DeclarationKind.StaticField && member.Owner.Length > 0)
                 .Select(member => (Type: member.Owner, member.Name)))
             .ToLookup(member => member.Type, member => member.Name, StringComparer.Ordinal);
-        var scopes = namespaces is null ? null : new NamespaceScopes(program, namespaces, classes);
+        var scopes = namespaces is null ? null : new NamespaceScopes(program, namespaces, aggregates);
         // A top-level declaration's names are found from its file's namespace, in a program with namespaces.
-        Scope TopLevelOf(SourceFile? document) => scopes?.ScopeOf(document) ?? classes;
+        Scope TopLevelOf(SourceFile? document) => scopes?.ScopeOf(document) ?? aggregates;
         Scope Outer(Syntax declaration) => TopLevelOf(declaration.Span.Document);
-        var binder = new NameBinder(classes, declared, program, declarations, typeMembers, whole, scopes);
+        var binder = new NameBinder(aggregates, declared, program, declarations, typeMembers, whole, scopes);
         foreach (var (declaration, parameters) in ParameterLists(program))
         {
             binder.CheckParameterNames(declaration, parameters);
@@ -181,7 +181,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             binder.In(Outer(alias), Caller.None, null, () => binder.Visit(alias));
         }
 
-        // The interfaces before the classes, whose methods reach the bodies of the interfaces their class conforms to
+        // The interfaces before the aggregates, whose methods reach the bodies of the interfaces their type conforms to
         // through the composition lists this binds.
         foreach (var method in program.Interfaces.SelectMany(contract => contract.Methods.GroupBy(method => method.Name, StringComparer.Ordinal)))
         {
@@ -197,7 +197,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             binder.In(Outer(contract), Caller.None, null, () => binder.Visit(contract));
         }
 
-        // The functions' signatures before the classes, as Roslyn binds members' signatures before their bodies: a class's
+        // The functions' signatures before the aggregates, as Roslyn binds members' signatures before their bodies: a type's
         // members include the receiver functions written for it, which their receivers' bound types name.
         foreach (var declaration in program.Functions)
         {
@@ -210,10 +210,10 @@ internal sealed partial class NameBinder : SyntaxWalker
                 ? TypeIdentity.Of(type)
                 : null,
             binder.writtenNames);
-        foreach (var source in program.Classes)
+        foreach (var source in program.Aggregates)
         {
             binder.CheckMembers(source);
-            binder.BindClass(source, (ClassSymbol)classes.Names[source.Name], Outer(source));
+            binder.BindAggregate(source, (AggregateSymbol)aggregates.Names[source.Name], Outer(source));
         }
 
         foreach (var structure in program.Structs)
@@ -300,7 +300,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         IReadOnlyList<DeclarationSymbol> targetConstants,
         IReadOnlyList<ConstDeclarationSyntax> targetValues,
         Dictionary<NameSymbol, ConstDeclarationSyntax> definitions,
-        IReadOnlyDictionary<string, ClassSymbol> classes,
+        IReadOnlyDictionary<string, AggregateSymbol> aggregates,
         Dictionary<object, NameSymbol> declared)
     {
         var topLevel = new Scope(null);
@@ -309,14 +309,14 @@ internal sealed partial class NameBinder : SyntaxWalker
         // receiver function by its receiver's type and its name, any other by its name, so the [target] variants of one
         // are one symbol. A name
         // that several of them share is a group that names none of them alone: which one a call names takes its
-        // receiver's type. So is a name a class's instance method shares, which a call such as 'Move(actor, 3)' names
-        // when its first argument is of that class, so the group holds that method too.
+        // receiver's type. So is a name a struct's instance method shares, which a call such as 'Move(actor, 3)' names
+        // when its first argument is of that type, so the group holds that method too.
         foreach (var function in program.Functions.GroupBy(ReceiverMethodIdentity.Declared))
         {
             Declare(declared, function, new TopLevelSymbol(function.Select(SymbolDeclaration.Of).ToList(), NameSymbolKind.Function));
         }
 
-        var instanceMethods = program.Classes.SelectMany(source => source.InstanceMethods)
+        var instanceMethods = program.Aggregates.SelectMany(source => source.InstanceMethods)
             .ToLookup(method => method.Name, method => declared[method], StringComparer.Ordinal);
         foreach (var name in program.Functions.GroupBy(function => function.Name, StringComparer.Ordinal))
         {
@@ -344,7 +344,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             }
         }
 
-        // A type by the name the program gives it; a class's records the class. The coinage writes every name it binds to a
+        // A type by the name the program gives it; a type's records the type. The coinage writes every name it binds to a
         // coined type as that name, so the author's name of one is found only through its namespace.
         var nodes = program.TypeDeclarations.ToLookup(type => type.Name, type => type.Node, StringComparer.Ordinal);
         var types = new Dictionary<string, TypeSymbol>(StringComparer.Ordinal);
@@ -352,7 +352,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         {
             if (!types.ContainsKey(type.Lowered))
             {
-                types[type.Lowered] = classes.TryGetValue(type.Lowered, out var owner)
+                types[type.Lowered] = aggregates.TryGetValue(type.Lowered, out var owner)
                     ? new TypeSymbol(owner)
                     : Declare(declared, nodes[type.Lowered], new TypeSymbol(nodes[type.Lowered].Select(SymbolDeclaration.Of).ToList()));
                 topLevel.Names.TryAdd(type.Lowered, types[type.Lowered]);
@@ -383,7 +383,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             }
             else
             {
-                topLevel.Names[owner.Key] = new ClassSymbol(
+                topLevel.Names[owner.Key] = new AggregateSymbol(
                     [],
                     owner.ToDictionary(constant => constant.Name, constant => Defined(constant, new StaticValueSymbol(constant, [])), StringComparer.Ordinal),
                     new Dictionary<string, StaticMethodSymbol>());
@@ -409,21 +409,21 @@ internal sealed partial class NameBinder : SyntaxWalker
         authored.GetValueOrDefault(declaration.Name)?.Namespace,
         declaration.Parameters.FirstOrDefault() is { IsReceiver: true } self ? new CallerReceiver(self.Type, self.Name) : null);
 
-    // A method as its author spells it, after its class, in its class's namespace; an instance method has its class's
+    // A method as its author spells it, after its type, in its type's namespace; an instance method has its type's
     // receiver, which it does not name.
-    private Caller CallerOf(ClassSyntax source, FunctionSyntax method, bool instance) => new(
+    private Caller CallerOf(AggregateSyntax source, FunctionSyntax method, bool instance) => new(
         MethodSpelling(source.Name, method.Name),
         namespaces.GetValueOrDefault(source.Name),
         instance ? new CallerReceiver(source.Name, null) : null);
 
     private string MethodSpelling(string owner, string method) => $"{types.GetValueOrDefault(owner) ?? owner}.{method}";
 
-    // A class is one symbol for the declarations of its name, a duplicate one included, whose error comes later; each
+    // A type is one symbol for the declarations of its name, a duplicate one included, whose error comes later; each
     // static member is one symbol per entry, declared at each of its nodes, and each declaration's instance methods of
     // one name one symbol, which the top-level group of a function of that name holds too. Of a constant and a static
-    // field that share a name, an error of the class's, the class's name reaches the first, and the other keeps a symbol
+    // field that share a name, an error of the type's, the type's name reaches the first, and the other keeps a symbol
     // of its own.
-    private static ClassSymbol Class(IReadOnlyList<ClassSyntax> sources, IReadOnlyList<ClassMember> members, Dictionary<object, NameSymbol> declared)
+    private static AggregateSymbol Aggregate(IReadOnlyList<AggregateSyntax> sources, IReadOnlyList<AggregateMember> members, Dictionary<object, NameSymbol> declared)
     {
         var statics = new Dictionary<string, NameSymbol>(StringComparer.Ordinal);
         var methods = new Dictionary<string, StaticMethodSymbol>(StringComparer.Ordinal);
@@ -446,12 +446,12 @@ internal sealed partial class NameBinder : SyntaxWalker
             Declare(declared, method, new InstanceMemberSymbol(method.Key, method.Select(SymbolDeclaration.Of).ToList()));
         }
 
-        return Declare(declared, sources, new ClassSymbol(sources.Select(SymbolDeclaration.Of).ToList(), statics, methods));
+        return Declare(declared, sources, new AggregateSymbol(sources.Select(SymbolDeclaration.Of).ToList(), statics, methods));
     }
 
-    // A static class declares no instance member. A static field is one variable for the whole program; a generic class
+    // A static class declares no instance member. A static field is one variable for the whole program; a generic struct
     // has none, because its closed types would share the one variable, where C# gives each its own.
-    private void CheckMembers(ClassSyntax source)
+    private void CheckMembers(AggregateSyntax source)
     {
         if (source.IsStatic && (source.Fields.Count > 0 || source.InstanceMethods.Count > 0))
         {
@@ -462,7 +462,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         }
 
         CheckMemberNames(
-            $"{(source.DeclarationKind == AggregateDeclarationKind.Struct ? "Struct" : "Class")} '{SpellType(source.Name)}'",
+            $"{(source.IsStatic ? "Static class" : "Struct")} '{SpellType(source.Name)}'",
             source.Fields.Select(field => new Member(field, field.Name, "field", null))
                 .Concat(source.Constants.Select(constant => new Member(constant, constant.Name, "constant", null)))
                 .Concat(source.ConstArrays.Select(array => new Member(array, array.Name, "const array", null)))
@@ -477,14 +477,14 @@ internal sealed partial class NameBinder : SyntaxWalker
                 Report(
                     field,
                     DiagnosticCodes.GenericDeclaration,
-                    $"Generic class '{SpellType(source.Name)}' cannot declare static field '{field.Name}': its closed types would share one variable. Declare the field in a class that is not generic.");
+                    $"Generic type '{SpellType(source.Name)}' cannot declare static field '{field.Name}': its closed types would share one variable. Declare the field in a non-generic type.");
             }
         }
     }
 
-    // The members of a class or struct share one name space, as in C#: a member named like one written before it is an
+    // The members of a struct share one name space, as in C#: a member named like one written before it is an
     // error at the later one, whatever their kinds, except two target variants of one method, or overloaded Value
-    // instance methods of a [text_sink] class.
+    // instance methods of a [text_sink] type.
     private void CheckMemberNames(string owner, IEnumerable<Member> members, bool allowValueOverloads = false)
     {
         var earlier = new List<Member>();
@@ -516,10 +516,10 @@ internal sealed partial class NameBinder : SyntaxWalker
 
     private sealed record Member(Syntax Node, string Name, string Kind, FunctionSyntax? Method, bool IsStatic = false);
 
-    // Every parameter list the program writes, with the declaration that holds it: a function's, an extern's, a class's
+    // Every parameter list the program writes, with the declaration that holds it: a function's, an extern's, a type's
     // method's and an interface member's, whose body shares it and is no call's candidate.
     private static IEnumerable<(Syntax Declaration, IList<ParameterSyntax> Parameters)> ParameterLists(ProgramSyntax program) =>
-        program.Functions.Concat(program.Classes.SelectMany(source => source.InstanceMethods.Concat(source.StaticMethods)))
+        program.Functions.Concat(program.Aggregates.SelectMany(source => source.InstanceMethods.Concat(source.StaticMethods)))
             .Select(function => ((Syntax)function, function.Parameters))
             .Concat(program.Interfaces.SelectMany(contract => contract.Methods).Select(member => ((Syntax)member, member.Parameters)));
 
@@ -539,7 +539,7 @@ internal sealed partial class NameBinder : SyntaxWalker
 
     // The program starts at Main (LanguageFrontend.IsEntry), and nothing passes it arguments, so a Main the build keeps
     // that takes parameters is an error at it (#3186). A receiver function named Main is an instance method, never the
-    // entry, and a class's static Main is the class's, so neither is a concern here.
+    // entry, and a type's static Main is the type's, so neither is a concern here.
     private void CheckEntry(ProgramSyntax program)
     {
         foreach (var main in program.Functions.Where(function =>
@@ -564,11 +564,11 @@ internal sealed partial class NameBinder : SyntaxWalker
         }
     }
 
-    // The initializers of a class, the lengths of its fields' arrays and its static methods see its constants, const
+    // The initializers of a type, the lengths of its fields' arrays and its static methods see its constants, const
     // arrays and static fields; its instance methods also see its fields and its instance methods, through the receiver.
-    private void BindClass(ClassSyntax source, ClassSymbol symbol, Scope classes)
+    private void BindAggregate(AggregateSyntax source, AggregateSymbol symbol, Scope aggregates)
     {
-        var statics = new Scope(classes);
+        var statics = new Scope(aggregates);
         foreach (var (name, member) in symbol.Statics)
         {
             statics.Names[name] = member;
@@ -591,7 +591,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         });
 
         // A field or an instance method is one symbol, which every method reaches through its own receiver; so is a
-        // receiver function written for the class, after an instance method of its name, as the lookup's tiers read them.
+        // receiver function written for the type, after an instance method of its name, as the lookup's tiers read them.
         var members = new Scope(statics) { HoldsMembers = true };
         foreach (var field in source.Fields.GroupBy(field => field.Name, StringComparer.Ordinal))
         {
@@ -608,7 +608,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             members.Methods.TryAdd(written.Key, written.Select(each => declared[each.Function]).Distinct().ToList());
         }
 
-        // A member with a body that the class does not write is its method too, as the type's own copy of the body is.
+        // A member with a body that the type does not write is its method too, as the type's own copy of the body is.
         var taken = Conformance.Bodies(Conformance.Interfaces(source.WrittenConformances.SelectMany(InterfacesNamed), Composes), members.Methods.ContainsKey);
         foreach (var body in taken)
         {
@@ -682,11 +682,11 @@ internal sealed partial class NameBinder : SyntaxWalker
     private IEnumerable<InterfaceSyntax> Composes(InterfaceSyntax contract) => contract.WrittenComposedInterfaces.SelectMany(InterfacesNamed);
 
     // A default value is read at the call: it sees the parameters before it, the type parameters of its method, which
-    // include its class's, and what the class declares statically, but no receiver. An attribute's arguments see what
+    // include its type's, and what the type declares statically, but no receiver. An attribute's arguments see what
     // a default value written at the same place sees.
-    // The return type and the constraints see the type parameters too; a method's copy of its class's parameter is the
-    // class's, whose constraints the class binds.
-    private void BindDefaults(FunctionSyntax method, ClassSyntax? owner, Scope outer, Caller at) =>
+    // The return type and the constraints see the type parameters too; a method's copy of its type's parameter is the
+    // type's, whose constraints the type binds.
+    private void BindDefaults(FunctionSyntax method, AggregateSyntax? owner, Scope outer, Caller at) =>
         In(new Scope(outer), at with { Receiver = null }, null, () =>
         {
             within = method;
@@ -721,8 +721,8 @@ internal sealed partial class NameBinder : SyntaxWalker
         defaultOf = parameter;
     }
 
-    // A body sees its type parameters, its class's included, as types, and a 'const' one as a value.
-    private void BindFunction(FunctionSyntax method, ClassSyntax? owner, Scope outer, Caller at, ReceiverSymbol? self) =>
+    // A body sees its type parameters, its type's included, as types, and a 'const' one as a value.
+    private void BindFunction(FunctionSyntax method, AggregateSyntax? owner, Scope outer, Caller at, ReceiverSymbol? self) =>
         In(new Scope(outer), at, self, () =>
         {
             within = method;
@@ -788,7 +788,7 @@ internal sealed partial class NameBinder : SyntaxWalker
     }
 
     // The arguments of a top-level declaration's factory call, such as a resource's, name what they use as a body does: a
-    // name nothing declares is an error at the name. The factory itself, which may be a class of a library's plugin, is
+    // name nothing declares is an error at the name. The factory itself, which may be a type of a library's plugin, is
     // the resource binder's to resolve.
     private void BindInitializer(DeclarationSyntax declaration)
     {
@@ -894,20 +894,20 @@ internal sealed partial class NameBinder : SyntaxWalker
     private int DepthOf(string name) => scope.Names.ContainsKey(name) || scope.Find(name) is not { } hidden ? 0 : depths.GetValueOrDefault(hidden) + 1;
 
     // Whether the lowered program writes a value bound to the symbol by its name as written: a value, not a type or a
-    // namespace, that the lowering of classes does not respell, and no renamed local.
+    // namespace, that the lowering of aggregates does not respell, and no renamed local.
     private bool WrittenByItsName(NameSymbol symbol) =>
-        symbol is not (TypeSymbol or ClassSymbol or NamespaceSymbol) && !NameSymbol.IsRespelled(symbol) && !renamed.ContainsKey(symbol);
+        symbol is not (TypeSymbol or AggregateSymbol or NamespaceSymbol) && !NameSymbol.IsRespelled(symbol) && !renamed.ContainsKey(symbol);
 
     private LocalSymbol Local(Syntax node) => Declared(node, () => new LocalSymbol([SymbolDeclaration.Of(node)]));
 
     // A type parameter is in both namespaces: a type, or a value when it is 'const', and the innermost one wins in a type
     // position, as generic substitution reads it.
-    private void DeclareTypeParameter(Syntax generic, TypeParameterSyntax parameter, ClassSyntax? owner) =>
+    private void DeclareTypeParameter(Syntax generic, TypeParameterSyntax parameter, AggregateSyntax? owner) =>
         scope.Names[parameter.Name] = scope.Types[parameter.Name] = TypeParameter(generic, parameter, owner);
 
-    // A type parameter of a generic declaration, a value when it is 'const'. A method's copy of its class's parameter
-    // is the class's one.
-    private NameSymbol TypeParameter(Syntax generic, TypeParameterSyntax parameter, ClassSyntax? owner) =>
+    // A type parameter of a generic declaration, a value when it is 'const'. A method's copy of its type's parameter
+    // is the type's one.
+    private NameSymbol TypeParameter(Syntax generic, TypeParameterSyntax parameter, AggregateSyntax? owner) =>
         parameter.IsInherited && owner?.TypeParameters.FirstOrDefault(own => own.Name == parameter.Name) is { } own
             ? TypeParameter(owner, own, null)
             : Declared<NameSymbol>(parameter, () => parameter.IsConst
@@ -924,7 +924,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         return (T)existing;
     }
 
-    // The array lengths of a struct's or a class's fields see the type parameters of their declaration.
+    // The array lengths of a struct's fields see the type parameters of their declaration.
     private void WithTypeParameters(Syntax generic, IReadOnlyList<TypeParameterSyntax> typeParameters, Action bind)
     {
         var outer = scope;
@@ -1079,7 +1079,7 @@ internal sealed partial class NameBinder : SyntaxWalker
 
     // A type names a type where it is written, as in C#: a value named like it does not hide it. A type argument may also
     // be a value, a constant or a 'const' parameter, when no type has its name, as rustc reads a generic argument. A path
-    // names a member of what its qualifier names, as a member access does: a class's constant, an enum's member.
+    // names a member of what its qualifier names, as a member access does: a type's constant, an enum's member.
     protected override void VisitType(TypeSyntax node) => BindType(node, isArgument: false);
 
     protected override void VisitTypeArgument(TypeSyntax node) => BindType(node, isArgument: true);
@@ -1090,7 +1090,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         var found = node.Qualifier is { } qualifier
             ? BindType(qualifier, isArgument, isQualifier: true, next: node.Name) switch
             {
-                ClassSymbol owner => owner.Statics.GetValueOrDefault(node.Name),
+                AggregateSymbol owner => owner.Statics.GetValueOrDefault(node.Name),
                 NamespaceSymbol owner => namespaceScopes!.Member(node.Span.Document, owner, node.Name, isType: true),
                 var owner => EnumMember(owner as TypeSymbol, node.Name),
             }
@@ -1142,7 +1142,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             return;
         }
 
-        // A path through a class names one of its statics, and one through an enum one of its members; the scopes'
+        // A path through a type names one of its statics, and one through an enum one of its members; the scopes'
         // type tables hold types alone.
         var what = found?.Kind switch
         {
@@ -1159,7 +1159,7 @@ internal sealed partial class NameBinder : SyntaxWalker
                 ? $"'{node.Text}' names {what}, not a type; write a type the program declares or a built-in type such as u8."
                 : isArgument
                     ? $"Type argument '{node.Text}' names no type or constant in scope here; declare it, or import the namespace that declares it."
-                    : $"Type '{node.Text}' is not declared: no type of that name is in scope here. Declare it as a struct, class, union or enum, import the namespace that declares it, or write a built-in type such as u8.");
+                    : $"Type '{node.Text}' is not declared: no type of that name is in scope here. Declare it as a struct, union or enum, import the namespace that declares it, or write a built-in type such as u8.");
     }
 
     // The first name of a path its parent bound, which may name a type, is not bound again as a value.
@@ -1173,7 +1173,7 @@ internal sealed partial class NameBinder : SyntaxWalker
 
     protected override void VisitIdentifierLValue(IdentifierLValue node) => Resolve(node, node.Identifier, isRoot: false);
 
-    // Class.name names the constant, const array or static field, unless a parameter or local hides the class. A
+    // Type.name names the constant, const array or static field, unless a parameter or local hides the type. A
     // member access, unlike a value, can start with a type, and then names a member of it.
     protected override void VisitMemberAccess(MemberAccessSyntax node)
     {
@@ -1192,12 +1192,12 @@ internal sealed partial class NameBinder : SyntaxWalker
         else if (path is var (owner, ownerName))
         {
             DeclaredMember(node, ownerName, owner, node.Member);
-            if (((owner as ClassSymbol)?.Statics.GetValueOrDefault(node.Member) ?? EnumMember(owner as TypeSymbol, node.Member)) is { } member)
+            if (((owner as AggregateSymbol)?.Statics.GetValueOrDefault(node.Member) ?? EnumMember(owner as TypeSymbol, node.Member)) is { } member)
             {
                 symbols[node] = member;
             }
 
-            onValue = owner is not (null or ClassSymbol or TypeSymbol);
+            onValue = owner is not (null or AggregateSymbol or TypeSymbol);
             hidden = onValue && node.Target is IdentifierSyntax ? scope.FindType(ownerName) : null;
         }
 
@@ -1211,8 +1211,8 @@ internal sealed partial class NameBinder : SyntaxWalker
         }
     }
 
-    // A member written after a value is a field of the value's type: a struct or class declares its fields, generic or
-    // not, and a scalar or an enum has none. A class's constant or static field, or an enum's member, is read through its
+    // A member written after a value is a field of the value's type: a struct declares its fields, generic or
+    // not, and a scalar or an enum has none. A type's constant or static field, or an enum's member, is read through its
     // type, unless the value is named like its own type, as in C#'s 'Color Color': the name then names that member of
     // the type, which the bind binds as it binds a path from the type ('void Pick(Mode Mode) { let m = Mode.Fast; }',
     // 'Store Store; u8 k = Store.K;'). Where the type rule gives the value no type, or a type the bind cannot see the
@@ -1233,7 +1233,7 @@ internal sealed partial class NameBinder : SyntaxWalker
                 && hidden.Declarations.Select(declaration => declaration.Node).Intersect(type.Nodes, ReferenceEqualityComparer.Instance).Any())
             {
                 var named = hidden is TypeSymbol shadowed ? shadowed.Named : hidden;
-                if (((named as ClassSymbol)?.Statics.GetValueOrDefault(access.Member) ?? EnumMember(hidden as TypeSymbol, access.Member)) is { } member)
+                if (((named as AggregateSymbol)?.Statics.GetValueOrDefault(access.Member) ?? EnumMember(hidden as TypeSymbol, access.Member)) is { } member)
                 {
                     symbols[access] = member;
                 }
@@ -1304,7 +1304,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             ? declared[member]
             : null;
 
-    // A receiver is a name path, bound as an element's base is; one name may also be a class, whose static method the
+    // A receiver is a name path, bound as an element's base is; one name may also be a type, whose static method the
     // call then names, through an alias of it too, or a path a namespace, whose function it names. In every source
     // document of the whole program, wherever the call is written, a static call on a type that does not declare the
     // method is an error at the call, as Roslyn's binder judges every invocation: the nearest type of the name hides a
@@ -1324,8 +1324,8 @@ internal sealed partial class NameBinder : SyntaxWalker
                 candidates[node] = group;
             }
         }
-        else if (owner is ClassSymbol owningClass
-            && owningClass.StaticMethods.GetValueOrDefault(node.Method) is { } method)
+        else if (owner is AggregateSymbol owningType
+            && owningType.StaticMethods.GetValueOrDefault(node.Method) is { } method)
         {
             symbols[node] = method;
             calls.Add(new JudgedCall(node, method, node.Parameters.ToList(), node.IsUnclosed, ReceiverApart: false, within));
@@ -1337,10 +1337,10 @@ internal sealed partial class NameBinder : SyntaxWalker
                 DiagnosticCodes.UnresolvedStaticCall,
                 node.Receiver is IdentifierSyntax receiverName
                     ? CallMessages.UnknownMember(SpellType(receiverName.Identifier), node.Method)
-                      + FartherDeclaration(owner!, receiverName.Identifier, symbol => symbol is ClassSymbol farther && farther.StaticMethods.ContainsKey(node.Method), node.Method)
+                      + FartherDeclaration(owner!, receiverName.Identifier, symbol => symbol is AggregateSymbol farther && farther.StaticMethods.ContainsKey(node.Method), node.Method)
                     : CallMessages.UnknownMember(ExpressionSourceText.Write(node.Receiver), node.Method));
         }
-        else if (owner is not (NamespaceSymbol or ClassSymbol or TypeSymbol))
+        else if (owner is not (NamespaceSymbol or AggregateSymbol or TypeSymbol))
         {
             calls.Add(new JudgedCall(node, null, node.Parameters.ToList(), node.IsUnclosed, ReceiverApart: true, within));
         }
@@ -1348,15 +1348,15 @@ internal sealed partial class NameBinder : SyntaxWalker
         base.VisitQualifiedCall(node);
     }
 
-    // What a name a static call is written through names: an alias's target, alias after alias (AliasTarget), a class as
-    // the class whose static methods it holds; any other name itself.
+    // What a name a static call is written through names: an alias's target, alias after alias (AliasTarget), a type as
+    // the type whose static methods it holds; any other name itself.
     private NameSymbol? Unaliased(NameSymbol found) =>
-        AliasTarget.Of(found, node => symbols.GetValueOrDefault(node)) is var target && target is TypeSymbol { Named: ClassSymbol owner } ? owner : target;
+        AliasTarget.Of(found, node => symbols.GetValueOrDefault(node)) is var target && target is TypeSymbol { Named: AggregateSymbol owner } ? owner : target;
 
-    // A type a static call can name and that declares no static method of the call's name: a class without it, a
+    // A type a static call can name and that declares no static method of the call's name: a type without it, a
     // struct, an enum, a union, an interface or a type parameter, none of which declares static methods.
     private static bool LacksStaticMethods(NameSymbol? owner) =>
-        owner is ClassSymbol or TypeSymbol { Parameter: not null }
+        owner is AggregateSymbol or TypeSymbol { Parameter: not null }
         || owner is TypeSymbol type && type.Named == type && type.Declarations.Count > 0
            && type.Declarations.All(declaration => declaration.Node is StructSyntax or EnumSyntax or UnionSyntax or InterfaceSyntax);
 
@@ -1383,7 +1383,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         var authored = declarations.FirstOrDefault(type => type.Kind == DeclarationKind.Type && type.Lowered == lowered)?.Name ?? lowered;
         var keyword = nearer.Declarations.Select(declaration => declaration.Node).FirstOrDefault() switch
         {
-            ClassSyntax source => source.DeclarationKind.Keyword(),
+            AggregateSyntax source => source.DeclarationKind.Keyword(),
             StructSyntax => "struct",
             EnumSyntax => "enum",
             UnionSyntax => "union",
@@ -1398,7 +1398,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             : "";
     }
 
-    // An unqualified call names a member of the class, through the receiver, or a top-level function; a parameter or
+    // An unqualified call names a member of the type, through the receiver, or a top-level function; a parameter or
     // local does not hide a method. A call on a receiver, 'items[i].M(a)', names a member of the receiver's type.
     protected override void VisitFunctionCall(FunctionCall node)
     {
@@ -1415,7 +1415,7 @@ internal sealed partial class NameBinder : SyntaxWalker
     }
 
     // A bare call: one the walk names a function for, or one written with its receiver first. One on the implicit receiver
-    // that the walk names no function for, because several of the class's members share its name, has no value its member
+    // that the walk names no function for, because several of the type's members share its name, has no value its member
     // is looked up through, so it is left to the lowering, which chooses among them.
     private void Record(FunctionCall call, NameSymbol? named, IReadOnlyList<ExpressionSyntax> arguments, bool unclosed)
     {
@@ -1454,13 +1454,13 @@ internal sealed partial class NameBinder : SyntaxWalker
     }
 
     // The calls the walk met, judged once every name is bound: the function a call through a value names takes the value's
-    // type (NameBinding.MemberOf), and a class's instance methods each have their receiver only once their class is bound.
+    // type (NameBinding.MemberOf), and a struct's instance methods each have their receiver only once their type is bound.
     // A call whose build for the target chooses none of its candidates is an error (Failure). A call the walk names no
     // function for is one written through a value, its receiver apart, or one whose name several functions share, as
     // 'Move(actor, 3)' (Record): it is judged by the member every target chooses
     // (NameBinding.MemberOf); a name nothing declares names none, which the walk reported, and a call through a value
     // whose type has no member of its name names none, an error at the call (NameBinding.NamesNoMember).
-    // A generic struct, class or union written with its arguments takes a constant argument by the rule a call's type
+    // A generic struct or union written with its arguments takes a constant argument by the rule a call's type
     // arguments are judged by (BoundTypes.Breaks), reported where the type is written with the argument as written: one
     // filling a type parameter, or one outside 1..255 filling a constant parameter. A type argument is the specializer's
     // to judge, which closes it, and so is an argument list of the wrong length. A function the build does not keep, a
@@ -1470,7 +1470,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         foreach (var (written, within) in writtenGenerics.Where(each => each.Within?.IsKeptFor(binding.Target) != false))
         {
             var type = binding.TypeOf(written);
-            var declaration = type.Symbol?.Declarations.Select(each => each.Node).FirstOrDefault(node => node is StructSyntax or ClassSyntax or UnionSyntax);
+            var declaration = type.Symbol?.Declarations.Select(each => each.Node).FirstOrDefault(node => node is StructSyntax or AggregateSyntax or UnionSyntax);
             var parameters = declaration is null ? [] : binding.TypeParametersOf(declaration);
             if (parameters.Count == 0 || parameters.Count != type.Arguments.Count)
             {
@@ -1520,7 +1520,7 @@ internal sealed partial class NameBinder : SyntaxWalker
     // nor one whose arguments a later stage binds, such as the SDK's resource calls. A call whose receiver is apart from
     // its arguments, the implicit one or one written before it ('h.Add(1)'), passes none to a receiver function's 'this'
     // and names its member after the type that declares it; one written with its receiver first passes the receiver as
-    // the first argument, to a class's instance method too, which takes it first once classes are lowered.
+    // the first argument, to a struct's instance method too, which takes it first once aggregates are lowered.
     private void Judge(Syntax call, NameSymbol method, IReadOnlyList<ExpressionSyntax> arguments, bool unclosed, bool receiverApart)
     {
         var declarations = method.Declarations.Select(declaration => declaration.Node).OfType<FunctionSyntax>().Where(declaration => declaration.IsKeptFor(buildTarget)).ToList();
@@ -1553,7 +1553,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             _ => CallerOf(declaration).Spelling,
         };
         IReadOnlyList<ParameterSyntax> parameters = receiverApart ? declaration.Parameters.Where(parameter => !parameter.IsReceiver).ToList()
-            : self is not null ? [StaticClassLowerer.Receiver(self), .. declaration.Parameters]
+            : self is not null ? [AggregateLowerer.Receiver(self), .. declaration.Parameters]
             : declaration.Parameters.ToList();
         return ParameterSubstitution.ArgumentShapeRejection(parameters, arguments, function, call.Span);
     }
@@ -1604,10 +1604,10 @@ internal sealed partial class NameBinder : SyntaxWalker
     }
 
     // A path that starts with a type names a value the type declares. Types may share a name, a game's enum and a
-    // library's class, and the path names a value of any of them.
+    // library's type, and the path names a value of any of them.
     private void DeclaredMember(Syntax at, string type, NameSymbol? root, string member)
     {
-        if (root is ClassSymbol or TypeSymbol && !typeMembers[type].Contains(member, StringComparer.Ordinal) && Reports(at))
+        if (root is AggregateSymbol or TypeSymbol && !typeMembers[type].Contains(member, StringComparer.Ordinal) && Reports(at))
         {
             Report(
                 at,
@@ -1642,7 +1642,7 @@ internal sealed partial class NameBinder : SyntaxWalker
                 Report(
                     at,
                     DiagnosticCodes.UndeclaredVariable,
-                    $"Use of undeclared variable '{name}' in the default value of parameter '{defaultOf}' of '{caller.Spelling}'; a default value sees the parameters before it, the constants, const arrays and static fields of its class, the type parameters of its function and its class, and the program's top-level names.");
+                    $"Use of undeclared variable '{name}' in the default value of parameter '{defaultOf}' of '{caller.Spelling}'; a default value sees the parameters before it, the constants, const arrays and static fields of its declaring type, the type parameters of its function and its declaring type, and the program's top-level names.");
             }
             else if (inBody && ended.Contains(name) && ReportsUndeclaredName(at))
             {
@@ -1661,8 +1661,8 @@ internal sealed partial class NameBinder : SyntaxWalker
                     at,
                     DiagnosticCodes.UndeclaredVariable,
                     isRoot
-                        ? $"Use of undeclared name '{name}' in '{caller.Spelling}'; no variable, type or namespace of that name is in scope: a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it. Pass it as a parameter, declare it or import the namespace that declares it."
-                        : $"Use of undeclared variable '{name}' in '{caller.Spelling}'; a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it.");
+                        ? $"Use of undeclared name '{name}' in '{caller.Spelling}'; no variable, type or namespace of that name is in scope: a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it. Pass it as a parameter, declare it or import the namespace that declares it."
+                        : $"Use of undeclared variable '{name}' in '{caller.Spelling}'; a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it: pass it as a parameter or declare it.");
             }
 
             return null;
@@ -1688,7 +1688,7 @@ internal sealed partial class NameBinder : SyntaxWalker
 
     private void TypeAsValue(Syntax at, string name, NameSymbol? symbol)
     {
-        if (symbol is TypeSymbol or ClassSymbol && Reports(at))
+        if (symbol is TypeSymbol or AggregateSymbol && Reports(at))
         {
             Report(
                 at,
@@ -1936,7 +1936,7 @@ public sealed class NameBinding
 
     /// <summary>
     /// The same bind in which each symbol of the substitution stands for its type, as clang retypes an instantiated body
-    /// with the same Sema: a type parameter (a function's, a <c>const</c> one, or a method's class's) stands for its
+    /// with the same Sema: a type parameter (a function's, a <c>const</c> one, or a method's type's) stands for its
     /// argument wherever a type names it, and an interface-typed parameter, the implicit type parameter by which the
     /// language specializes its function (<c>StaticInterfaceLowerer</c>), holds a value of its argument. Its
     /// <see cref="TypeOf(ExpressionSyntax)"/>, <see cref="MemberOf"/>, <see cref="TypeArgumentsOf(Syntax, Syntax)"/>,
@@ -2069,7 +2069,7 @@ public sealed class NameBinding
     internal Func<ResolvedType, string> Unaliased { get; init; } = type => type.Name;
 
     /// <summary>Formats a broken generic constraint refusal on a text sink's <c>Value</c> method through the binder's own constraint formatter.</summary>
-    internal Func<NameBinding, ClassSyntax, Refusal, string> ConstraintError { get; init; } = (_, _, _) => string.Empty;
+    internal Func<NameBinding, AggregateSyntax, Refusal, string> ConstraintError { get; init; } = (_, _, _) => string.Empty;
 
     /// <summary>
     /// Why a build for <paramref name="target"/> (null for none in particular) chooses no function for a call
@@ -2078,7 +2078,7 @@ public sealed class NameBinding
     /// </summary>
     internal OverloadFailure? FailureOf(Syntax call, string? target) => Types(bound => bound.FailureOf(call, target));
 
-    /// <summary>Whether a call's candidate is called on a receiver: a class's instance method, a receiver function or an interface's member.</summary>
+    /// <summary>Whether a call's candidate is called on a receiver: a struct's instance method, a receiver function or an interface's member.</summary>
     internal bool TakesReceiver(Syntax candidate) => Types(bound => bound.TakesReceiver(candidate));
 
     /// <summary>
@@ -2106,10 +2106,10 @@ public sealed class NameBinding
             : Types(bound => bound.TypeArgumentsOf(call, declaration));
 
     /// <summary>Resolves the <c>Value</c> instance method of <paramref name="sink"/> that accepts <paramref name="hole"/>.</summary>
-    internal TextSinkValueMatch MatchTextSinkValue(ClassSyntax sink, ExpressionSyntax hole) =>
+    internal TextSinkValueMatch MatchTextSinkValue(AggregateSyntax sink, ExpressionSyntax hole) =>
         Types(bound => bound.MatchTextSinkValue(sink, Original(hole) as ExpressionSyntax ?? hole, Target));
 
-    /// <summary>Whether <paramref name="declaration"/> is a <c>Value</c> instance method of a <c>[text_sink]</c> class.</summary>
+    /// <summary>Whether <paramref name="declaration"/> is a <c>Value</c> instance method of a <c>[text_sink]</c> type.</summary>
     internal bool IsTextSinkValueOverload(Syntax declaration) => Types(bound => bound.IsTextSinkValueOverload(declaration));
 
     /// <summary>
@@ -2122,7 +2122,7 @@ public sealed class NameBinding
 
     /// <summary>
     /// The value a call passes as the receiver of a declaration it names that takes one with no <c>this</c> parameter (a
-    /// class's instance method, an interface's member), as Roslyn's <c>IInvocationOperation.Instance</c>: a value it writes
+    /// type's instance method, an interface's member), as Roslyn's <c>IInvocationOperation.Instance</c>: a value it writes
     /// or its implicit receiver (<see cref="ImplicitReceiverOf"/>). Null where the call does not
     /// name the declaration, its values do not bind to it, or it takes no such receiver; a receiver function's
     /// <c>this</c> takes its receiver as a parameter (<see cref="ParameterOf"/>).
@@ -2139,7 +2139,7 @@ public sealed class NameBinding
     /// <summary>
     /// The functions a call may name when it names none of several that share its name, as Roslyn's
     /// <c>CandidateSymbols</c>: the group its name finds, such as two receiver functions of one name for two types, or a
-    /// function and a class's instance method. Empty for any other node.
+    /// function and a struct's instance method. Empty for any other node.
     /// </summary>
     public IReadOnlyList<NameSymbol> CandidatesOf(Syntax call) => candidates.GetValueOrDefault(call) ?? [];
 
@@ -2160,7 +2160,7 @@ public sealed class NameBinding
 
     /// <summary>
     /// The members a member access on <paramref name="target"/> may name, as Roslyn's <c>LookupSymbols</c> in a
-    /// container: the constants, const arrays, static fields and static methods of a class it names, the members of an
+    /// container: the constants, const arrays, static fields and static methods of a type it names, the members of an
     /// enum it names, or else what a value of its type reaches (<see cref="MemberOf"/>), in the order that lookup reads
     /// them, each name once.
     /// </summary>
@@ -2177,7 +2177,7 @@ public sealed class NameBinding
         References.Select(reference => reference.Value).FirstOrDefault(symbol => symbol is TopLevelSymbol { Entry: { } named } && named == entry);
 
     /// <summary>
-    /// The lowered declaration name (<c>Class::field</c>, with namespace coinage applied) of a static field symbol,
+    /// The lowered declaration name (<c>Type::field</c>, with namespace coinage applied) of a static field symbol,
     /// or null for any other symbol.
     /// </summary>
     public string? LoweredStaticFieldName(NameSymbol symbol) =>
@@ -2212,8 +2212,8 @@ public sealed class NameBinding
     public ResolvedType TypeOf(TypeSyntax type) => Types(bound => bound.TypeOf(type));
 
     /// <summary>
-    /// The symbols of a generic declaration's type parameters, in order: a function's, a method's inherited ones (its
-    /// class's) first, or a struct's or class's; empty for a declaration that is not generic.
+    /// The type parameters of a generic declaration in source order. A method inherits the
+    /// parameters of its enclosing struct before its own parameters.
     /// </summary>
     public IReadOnlyList<NameSymbol> TypeParametersOf(Syntax generic) => Types(bound => bound.TypeParametersOf(generic));
 
@@ -2251,14 +2251,14 @@ public sealed class NameBinding
     /// interfaces' method, the function the call names for that target (<see cref="FunctionOf(Syntax, string)"/>) with its
     /// receiver of each case's type, a case of a closed generic union being its argument's type; otherwise the symbol of
     /// the function it names there. Each comes with the type arguments the call takes it with (<see cref="TypeArgumentsOf(Syntax, Syntax)"/>
-    /// for the function it names, a generic class's for a case that is its instance), null where they do not complete, so
+    /// for the function it names, a generic struct's for a case that is its instance), null where they do not complete, so
     /// one function two cases run with different type arguments is two. Empty where it names none.
     /// </summary>
     public IReadOnlyList<(NameSymbol Function, IReadOnlyList<ResolvedType>? TypeArguments)> ImplementationsOf(Syntax call, string target) =>
         Types(bound => bound.ImplementationsOf(call, target));
 
     /// <summary>
-    /// The type a struct, class, union, enum or interface declaration declares, each of its own type parameters standing
+    /// The type a struct, union, enum or interface declaration declares, each of its own type parameters standing
     /// for itself, as the code inside it names its receiver.
     /// </summary>
     public ResolvedType TypeDeclaredBy(Syntax declaration) => Types(bound => bound.DeclaredBy(declaration));
@@ -2335,8 +2335,8 @@ public sealed class NameBinding
     }
 
     // The bind's names, read for an expression of the bound program or of one lowered from it: a name or an element the
-    // bind gives no answer for is read as the node of the bound program it stands for (BoundNodeOf), such as a class's
-    // constant the lowering of classes writes by its lowered name. A sizeof and an offsetof are read as that node alone,
+    // bind gives no answer for is read as the node of the bound program it stands for (BoundNodeOf), such as a type's
+    // constant the lowering of aggregates writes by its lowered name. A sizeof and an offsetof are read as that node alone,
     // whose type is the one their author wrote: a lowering names the type anew, and the link is what it must keep
     // (LinkedNodes).
     private sealed class LoweredNames(NameBinding binding, BoundTypes bound) : ConstantNames
@@ -2405,7 +2405,7 @@ public sealed class NameBinding
     /// <summary>The integer type that stores an enum (<c>u8</c>, <c>u16</c>, or <c>i16</c>); null for a non-enum.</summary>
     public string? EnumStorageOf(string name) => Types(bound => bound.EnumStorageOf(name));
 
-    /// <summary>The program it binds, which <see cref="StaticClassLowerer.LowerClasses"/> lowers.</summary>
+    /// <summary>The program it binds, which <see cref="AggregateLowerer.LowerAggregates"/> lowers.</summary>
     internal ProgramSyntax Program => program;
 
     /// <summary>
@@ -2484,8 +2484,8 @@ public sealed class NameBinding
     /// <summary>Records the ref <paramref name="methods"/> the preparation lowered (<see cref="RefMethods"/>).</summary>
     internal void Lowered(IReadOnlyList<FunctionSyntax> methods) => RefMethods = methods;
 
-    /// <summary>The declaration entries it was bound with, and the members of the program's classes.</summary>
-    internal (IReadOnlyList<DeclarationSymbol> Symbols, IReadOnlyList<ClassMember> Members) Entries { get; init; }
+    /// <summary>The declaration entries it was bound with, and the members of the program's aggregates.</summary>
+    internal (IReadOnlyList<DeclarationSymbol> Symbols, IReadOnlyList<AggregateMember> Members) Entries { get; init; }
 
     /// <summary>The constants the target declares later, which the lowering names as their owner's.</summary>
     internal IReadOnlyList<DeclarationSymbol> TargetConstants { get; init; } = [];
@@ -2493,13 +2493,13 @@ public sealed class NameBinding
     /// <summary>The definition of each target constant whose value the pipeline gave the bind, by its symbol.</summary>
     internal IReadOnlyDictionary<NameSymbol, ConstDeclarationSyntax> TargetValues { get; init; } = new Dictionary<NameSymbol, ConstDeclarationSyntax>();
 
-    /// <summary>The receiver of an instance method of a class.</summary>
+    /// <summary>The receiver of an instance method of a struct.</summary>
     internal ReceiverSymbol ReceiverOf(FunctionSyntax method) => receivers[method];
 
     /// <summary>
     /// The receiver a bare call names its member through, as Roslyn's bound call holds its implicit
-    /// <c>this</c>: one written in a method of a class or a body of an interface, whose name the type's members have (an
-    /// instance method, a receiver function written for the class, a body it takes); null for any other call.
+    /// <c>this</c>: one written in a method of a type or a body of an interface, whose name the type's members have (an
+    /// instance method, a receiver function written for the type, a body it takes); null for any other call.
     /// </summary>
     internal ReceiverSymbol? ReceiverOfCall(Syntax call) => onReceiver.GetValueOrDefault(call);
 
@@ -2515,9 +2515,9 @@ public sealed record VisibleName(string Name, NameSymbol Symbol);
 
 /// <summary>
 /// A type as the bind resolves it, as clang's <c>QualType</c>: built once from what is written and substituted
-/// structurally. Its symbol is that of the type it is declared as (a struct's, an enum's, a class's, a union's, an
+/// structurally. Its symbol is that of the type it is declared as (a struct's, an enum's, a type's, a union's, an
 /// interface's, a type parameter's, never an alias's), null for a built-in type, a constant argument or one that names
-/// nothing; a generic class's symbol is the class, whatever its arguments. Its name is the pipeline's type rule's: an
+/// nothing; a generic struct's symbol is the type, whatever its arguments. Its name is the pipeline's type rule's: an
 /// alias's target's, a wide enum's storage type, and a type with arguments spelled from its generic's name and theirs
 /// (<c>Box&lt;Bat&gt;</c>), as a type's text is. Two are one type when their symbols are one or, without one, their names
 /// are (<see cref="TypeIdentity"/>), and their arguments are one by one, so a type is a key.

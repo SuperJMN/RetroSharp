@@ -1390,7 +1390,7 @@ internal static class ParameterSubstitution
                 return prefix;
             }
 
-            // A static method keeps the ':' of its name (Class::Method), as the symbol file names it.
+            // A static method keeps the ':' of its name (Type::Method), as the symbol file names it.
             var safeFunctionName = string.Create(functionName.Length, functionName, static (chars, source) =>
             {
                 for (var i = 0; i < source.Length; i++)

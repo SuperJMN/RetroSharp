@@ -111,7 +111,7 @@ public sealed class ActorSpawnTests
         Assert.Equal(3, cpu.Wram(variables["game.after"]));
     }
 
-    // How the program names the game Game.Run runs: the game's class header, declarations of its own, Main's body, the
+    // How the program names the game Game.Run runs: the game's struct header, declarations of its own, Main's body, the
     // place of the game's fields and whether it follows a target. Game.Run takes the game's type and place from the
     // language, so each form empties the pool when the activation completes.
     public static TheoryData<string, string, string, string, bool> GameForms => new()

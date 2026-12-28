@@ -338,7 +338,7 @@ internal static class FixedUnionLowerer
         private int? StorageSize(string type) => FixedUnionLowerer.StorageSize(type, binding);
 
         // A case laid out as any value of its type is (StructElementLayout): a scalar or an enum by the bytes sizeof gives
-        // it, a class or struct by its fields one after another, with a nested one's in its place.
+        // it, a struct by its fields one after another, with a nested one's in its place.
         private CaseLayout BuildCase(UnionSyntax union, string caseType, int tag)
         {
             if (StorageSize(caseType) is { } scalarSize)
@@ -365,7 +365,7 @@ internal static class FixedUnionLowerer
             {
                 var managedReason = caseType is "void" || caseType.StartsWith("ptr<", StringComparison.Ordinal)
                     ? " is not a storable fixed value"
-                    : " is unknown or is not a concrete fixed-layout class or struct";
+                    : " is unknown or is not a concrete fixed-layout struct";
                 throw Diagnostics.Error(union.Span, DiagnosticCodes.FixedUnionLayout, $"Fixed union '{union.Name}' case '{caseType}'{managedReason}.");
             }
 
@@ -379,7 +379,7 @@ internal static class FixedUnionLowerer
             return new CaseLayout(caseType, tag, layout.Stride, fields, aggregates);
         }
 
-        // Refuses a case field the layout cannot hold, and records the type of each nested class or struct by its path,
+        // Refuses a case field the layout cannot hold, and records the type of each nested struct by its path,
         // which a case view can name (`pacer.motion`). The case's scalar fields are laid out as StructElementLayout lays
         // out an array element: `Pacer { PatrolMotion motion; bool on; }` holds motion.x, motion.y, motion.steps,
         // motion.facingLeft, then on, the same bytes as a case written with those fields by hand.
@@ -415,13 +415,13 @@ internal static class FixedUnionLowerer
                 if (!structures.TryGetValue(field.Type, out var nested))
                 {
                     throw Diagnostics.Error(structure.Span, DiagnosticCodes.FixedUnionLayout,
-                        $"Fixed union '{union.Name}' case '{caseType}' field '{path}' has unsupported nested or managed type '{field.Type}'; a case holds integers, bools, enums and fixed-layout classes or structs of them.");
+                        $"Fixed union '{union.Name}' case '{caseType}' field '{path}' has unsupported nested or managed type '{field.Type}'; a case holds integers, bools, enums and fixed-layout structs of them.");
                 }
 
                 if (nested.ExplicitSize.HasValue)
                 {
                     throw Diagnostics.Error(structure.Span, DiagnosticCodes.FixedUnionLayout,
-                        $"Fixed union '{union.Name}' case '{caseType}' field '{path}' has type '{field.Type}', which has an explicit layout; a union case holds only classes and structs laid out field after field.");
+                        $"Fixed union '{union.Name}' case '{caseType}' field '{path}' has type '{field.Type}', which has an explicit layout; a union case holds only structs laid out field after field.");
                 }
 
                 if (nested.Fields.Any(member => program.Unions.Any(other => other.Name == member.Type)))
@@ -869,7 +869,7 @@ internal static class FixedUnionLowerer
             switch (expression)
             {
                 // A name rooted at a case designation, read: the value of the scalar field it names, or of the whole
-                // designation or nested class or struct, wherever a value of that type stands.
+                // designation or nested struct, wherever a value of that type stands.
                 case IdentifierSyntax or MemberAccessSyntax when TryResolveView(expression, scope, out var view, out var field):
                     return field is not null ? CaseFieldValue(view, field) : CaseViewValue(view);
                 case AssignmentSyntax assignment:
@@ -1118,7 +1118,7 @@ internal static class FixedUnionLowerer
             }
         }
 
-        // Whether the call binds a view, a designation or a nested class or struct of one, to a parameter of its type,
+        // Whether the call binds a view, a designation or a nested struct of one, to a parameter of its type,
         // the receiver included: the copy of the helper reads and writes it in place.
         private bool BindsView(FunctionCall call, FunctionSyntax function, UnionScope scope, bool byRef) =>
             Bound(call, function).Any(bound =>
@@ -1684,7 +1684,7 @@ internal static class FixedUnionLowerer
             _ => throw new InternalCompilerError($"Fixed-union lowering does not recognize lvalue '{value.GetType().Name}'."),
         };
 
-        // An expression that passes storage when it is a class or struct: the target of a ref argument and the receiver
+        // An expression that passes storage when it is a struct: the target of a ref argument and the receiver
         // of a call that is not copied. A view has none to pass (ViewPlace); a scalar there is the value it reads.
         private ExpressionSyntax RewritePlace(ExpressionSyntax place, UnionScope scope, List<StatementSyntax>? prelude) =>
             TryResolveAggregateView(place, scope, out var view)
@@ -1692,7 +1692,7 @@ internal static class FixedUnionLowerer
                 : RewriteExpression(place, scope, prelude);
 
         // The storage a name rooted at a case designation names: the member of the union's layout that holds the scalar
-        // field. A whole class or struct in the payload has none.
+        // field. A whole struct in the payload has none.
         private MemberAccessSyntax ViewPlace(ExpressionSyntax written, SourceSpan at, CaseView view, CaseField? field)
         {
             var text = ExpressionSourceText.Write(written, null, spellings);
@@ -1759,7 +1759,7 @@ internal static class FixedUnionLowerer
             var selected = SelectCase(source, sourceResult, layout, conversion);
             if (structures.ContainsKey(selected.Type))
             {
-                // Each field reads the source, so a class or struct that is no storage would be evaluated once per field.
+                // Each field reads the source, so a struct that is no storage would be evaluated once per field.
                 RequireStorageSubject(source, layout.Name);
             }
 
@@ -1773,8 +1773,8 @@ internal static class FixedUnionLowerer
         }
 
         // How a value that converts to a case of a union is read, whatever form it has: through the view that a
-        // designation or a nested class or struct of one names, in place, or as a view over the value itself, the
-        // storage of a class or struct captured once and a scalar or an enum as the expression it is.
+        // designation or a nested struct of one names, in place, or as a view over the value itself, the
+        // storage of a struct captured once and a scalar or an enum as the expression it is.
         private CaseView CaseSource(ExpressionSyntax source, CaseLayout selected, UnionScope scope, List<StatementSyntax>? prelude, string purpose)
         {
             if (TryResolveAggregateView(source, scope, out var view))
@@ -1865,7 +1865,7 @@ internal static class FixedUnionLowerer
                 var names = string.Join(", ", layout.Cases.Select(@case => $"'{@case.Type}'"));
                 var reason = written == layout.Name
                     ? $"'{written}' is the union itself, which has no initializer of its own"
-                    : cases.Count == 0 ? $"'{written}' is not a case of the union '{layout.Name}'" : $"'{written}' is no struct or class, so it has no fields to set";
+                    : cases.Count == 0 ? $"'{written}' is not a case of the union '{layout.Name}'" : $"'{written}' is no struct, so it has no fields to set";
                 throw Diagnostics.Error(initializer.Span, DiagnosticCodes.FixedUnionConversion,
                     $"'{text}'{inFunction} is not a case initializer: {reason}; write one of the cases of '{layout.Name}' ({names}), such as '{assigned}{layout.Cases[0].Type} {{ ... }};'.");
             }
@@ -2037,7 +2037,7 @@ internal static class FixedUnionLowerer
 
         // What a storage path rooted at a case designation names: one of its scalar fields (`pacer.motion.x`, returned
         // in field; the designation of a scalar or enum case is its one field), or else a view, the designation itself
-        // or a nested class or struct of its case (`pacer.motion`). The path is a designation or a field chain on one.
+        // or a nested struct of its case (`pacer.motion`). The path is a designation or a field chain on one.
         // Every use of such a name resolves it here.
         private bool TryResolveView(ExpressionSyntax expression, UnionScope scope, out CaseView view, out CaseField? field)
         {
@@ -2055,7 +2055,7 @@ internal static class FixedUnionLowerer
                 return true;
             }
 
-            // A designation views its case, or a class or struct inside it, so the rest of the path goes on from there.
+            // A designation views its case, or a struct inside it, so the rest of the path goes on from there.
             IReadOnlyList<string> within = [.. view.Path, .. path[1..]];
             field = view.Case.Fields.SingleOrDefault(candidate => candidate.SourcePath.SequenceEqual(within));
             if (field is not null)
@@ -2073,7 +2073,7 @@ internal static class FixedUnionLowerer
             throw new InternalCompilerError($"Fixed union case '{view.Case.Type}' has no field named '{string.Join('.', within)}', which the bind rules out.");
         }
 
-        // A designation or a nested class or struct of its case, but not one of its scalar fields.
+        // A designation or a nested struct of its case, but not one of its scalar fields.
         private bool TryResolveAggregateView(ExpressionSyntax expression, UnionScope scope, out CaseView view) =>
             TryResolveView(expression, scope, out view, out var field) && field is null;
 
@@ -2137,7 +2137,7 @@ internal static class FixedUnionLowerer
         int PayloadSize,
         StructSyntax PhysicalStructure);
 
-    // A case's scalar fields, flattened, and each nested class or struct by its path.
+    // A case's scalar fields, flattened, and each nested struct by its path.
     internal sealed record CaseLayout(
         string Type,
         int Tag,
@@ -2145,13 +2145,13 @@ internal static class FixedUnionLowerer
         IReadOnlyList<CaseField> Fields,
         IReadOnlyList<CaseAggregate> Aggregates);
 
-    // A nested class or struct of a case, by the names that reach it from the case (`[motion]`), and its type.
+    // A nested struct of a case, by the names that reach it from the case (`[motion]`), and its type.
     internal sealed record CaseAggregate(IReadOnlyList<string> Path, string Type);
 
     // A scalar field of a case by the names that reach it from the case (`[motion, x]`), and its name in the union's layout.
     internal sealed record CaseField(string Type, IReadOnlyList<string> SourcePath, string PhysicalName, int Offset);
 
-    // The selected case of a union, or a nested class or struct of it at Path (`[motion]`): a zero-copy view
+    // The selected case of a union, or a nested struct of it at Path (`[motion]`): a zero-copy view
     // whose fields read and write the storage of Subject.
     private sealed record CaseView(ExpressionSyntax Subject, CaseLayout Case, bool UsesUnionStorage = true)
     {

@@ -155,7 +155,7 @@ internal sealed class ArgumentApplicability(
 
     protected override bool Known(string type) => Declares(type.Contains('<') ? ClosedTypeReference.Parse(type).Name : type);
 
-    // An interface parameter accepts a struct, class, union or interface whose conformances transitively include it
+    // An interface parameter accepts a struct, union or interface whose conformances transitively include it
     // (Conformance.Unmet); a store destination in a lowered program is never an interface.
     protected override bool Implements(string argument, string parameter)
     {
@@ -269,7 +269,7 @@ internal sealed class ArgumentApplicability(
         return tied;
     }
 
-    /// <summary>A function without a receiver as a candidate of a call: a class's static method, or a global helper.</summary>
+    /// <summary>A function without a receiver as a candidate of a call: a type's static method, or a global helper.</summary>
     public static string HelperCandidate(string loweredName, StaticMethodSpellings spellings) =>
         spellings.Of(loweredName) is { } method
             ? CallMessages.StaticMethod(method.ToString())

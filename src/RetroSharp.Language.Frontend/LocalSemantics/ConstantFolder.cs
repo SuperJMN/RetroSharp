@@ -411,7 +411,7 @@ internal static partial class ConstantFolder
     // The two refusals of a struct of the finalized program that no layout gives: one that contains itself by value, and
     // one with a field no value of whose type is stored, such as a string. An explicit layout, a union's, holds scalars
     // its lowering checked. A field may name an aggregate declared later, such as a generic specialization appended after
-    // the class that holds it, so the walk follows the field to its declaration. The back ends lay out what it leaves
+    // the type that holds it, so the walk follows the field to its declaration. The back ends lay out what it leaves
     // (StructElementLayout).
     private static void RejectUnstoredStructs(IReadOnlyDictionary<string, StructSyntax> declared, NameBinding binding)
     {

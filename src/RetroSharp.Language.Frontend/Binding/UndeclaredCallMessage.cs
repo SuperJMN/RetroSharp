@@ -5,7 +5,7 @@ namespace RetroSharp.Language.Frontend;
 /// <summary>
 /// The function whose names <see cref="NameBinder"/> binds, as its author spells it, in the namespace of the file that
 /// declares it, and its receiver, if it has one; or code no function holds, spelled empty: the top-level code
-/// (<see cref="None"/>) and a class's initializers, in its class's namespace.
+/// (<see cref="None"/>) and a type's initializers, in its type's namespace.
 /// </summary>
 internal sealed record Caller(string Spelling, string? Namespace, CallerReceiver? Receiver)
 {
@@ -20,14 +20,14 @@ internal sealed record Caller(string Spelling, string? Namespace, CallerReceiver
 
 /// <summary>
 /// The receiver of a caller: its type, and the name of the <c>this</c> parameter of a function that declares one, or
-/// none for an instance method, which calls its class's methods by their names alone.
+/// none for an instance method, which calls its type's methods by their names alone.
 /// </summary>
 internal sealed record CallerReceiver(string Type, string? Name);
 
 /// <summary>
 /// What the error of a call of a function no scope declares says: the function as its author wrote it and the function
 /// that calls it, and what to write: the function another namespace declares with that name, else the function the
-/// caller can call with that name, else the classes whose method has that name, else the declared function whose name
+/// caller can call with that name, else the types whose method has that name, else the declared function whose name
 /// is closest, if one is close, else a declaration.
 /// </summary>
 internal sealed class UndeclaredCallMessage
@@ -62,7 +62,7 @@ internal sealed class UndeclaredCallMessage
             .Select(function => authored.GetValueOrDefault(function.Name) is { } author
                 ? new Candidate(Spelled(function.Name), author.Name, author.Namespace, author.Name)
                 : new Candidate(function.Name, function.Name, null, null))
-            .Concat(program.Classes.SelectMany(source => source.StaticMethods
+            .Concat(program.Aggregates.SelectMany(source => source.StaticMethods
                 .Where(method => !method.IsCompilerGenerated)
                 .Select(method => new Candidate(
                     $"{types.GetValueOrDefault(source.Name) ?? source.Name}.{method.Name}",
@@ -94,7 +94,7 @@ internal sealed class UndeclaredCallMessage
             return $"Function '{name}'{called} is not declared; call '{closest.Value.Spelling}', or declare '{name}'.";
         }
 
-        var owners = program.Classes
+        var owners = program.Aggregates
             .Where(source => source.InstanceMethods.Any(method => !method.IsCompilerGenerated && method.Name == name))
             .Select(source => $"'{types.GetValueOrDefault(source.Name) ?? source.Name}'")
             .Order(StringComparer.Ordinal)
@@ -126,7 +126,7 @@ internal sealed class UndeclaredCallMessage
         .Select(candidate => ((string, int)?)(candidate.Spelling, candidate.Distance))
         .FirstOrDefault();
 
-    // What the caller calls on its receiver: an instance method, its class's methods, by their names alone; a function
+    // What the caller calls on its receiver: an instance method, its type's methods, by their names alone; a function
     // with a 'this' parameter, those methods and the other functions that take a receiver of its type, through that
     // parameter, as 'h.Bump'.
     private IEnumerable<Candidate> OfReceiver(CallerReceiver? receiver)
@@ -136,7 +136,7 @@ internal sealed class UndeclaredCallMessage
             return [];
         }
 
-        var methods = program.Classes.Where(source => source.Name == receiver.Type)
+        var methods = program.Aggregates.Where(source => source.Name == receiver.Type)
             .SelectMany(source => source.InstanceMethods)
             .Where(method => !method.IsCompilerGenerated)
             .Select(method => method.Name);
@@ -175,7 +175,7 @@ internal sealed class UndeclaredCallMessage
         return previous[second.Length];
     }
 
-    // A function as its author spells it and by its method name alone, the namespace of its file or class, and the
+    // A function as its author spells it and by its method name alone, the namespace of its file or type, and the
     // author's bare name, which a caller in that namespace writes.
     private sealed record Candidate(string Spelling, string Method, string? Namespace, string? AuthorName);
 }

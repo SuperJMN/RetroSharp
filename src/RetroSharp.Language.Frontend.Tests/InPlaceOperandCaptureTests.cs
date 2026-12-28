@@ -162,7 +162,7 @@ public sealed class InPlaceOperandCaptureTests
             "and the call 'Twice(a)' makes it 'a * 2'; compute it before the call and pass it to the helper as a parameter.");
     }
 
-    // A report quotes the argument, and what the statement evaluates before it, as their author wrote them, a class's
+    // A report quotes the argument, and what the statement evaluates before it, as their author wrote them, a type's
     // member as V.s.
     [Theory]
     [InlineData("hits = Doubled();", DiagnosticCodes.ArgumentNotStorableFirst, "V.s * 2", "'V.s * 2' needs a local of its own to reach offset parameter x, but it is written in the body of value helper 'Doubled'")]
@@ -171,7 +171,7 @@ public sealed class InPlaceOperandCaptureTests
     {
         var source = Source(statement, $"{Writers}\nstatic class V {{ static i16 s; static inline i16 Next() => g = g + 1; }}\ninline i16 Doubled() => offset(V.s * 2);\ninline i16 Scaled(i16 p) => offset(V.s * p);");
         var error = DiagnosticAssert.Throws(
-            () => LanguageFrontend.CaptureInPlaceOperands(LanguageFrontend.LowerClasses(LanguageFrontend.Bind(Parse(source))), Policy),
+            () => LanguageFrontend.CaptureInPlaceOperands(LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(Parse(source))), Policy),
             code,
             source,
             located);
@@ -283,7 +283,7 @@ public sealed class InPlaceOperandCaptureTests
               """;
 
     private static ProgramSyntax CaptureSource(string source) =>
-        LanguageFrontend.CaptureInPlaceOperands(LanguageFrontend.LowerClasses(LanguageFrontend.Bind(Parse(source))), Policy);
+        LanguageFrontend.CaptureInPlaceOperands(LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(Parse(source))), Policy);
 
     private static Func<ExpressionSyntax, bool>? Policy(string callee, FunctionSyntax declaration, int slot) =>
         (callee, declaration.IsExtern, slot) switch

@@ -19,7 +19,7 @@ public sealed class ChangeList(ushort count, ushort entries, ushort column, usho
         var parsed = new RetroSharpParser().Parse(source.ReadToEnd());
         if (parsed.IsFailure) throw parsed.Error;
         var binding = LanguageFrontend.Bind(parsed.Value);
-        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding);
+        var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding);
         return LanguageFrontend.Default.FinalizeGeneratedProgram(prepared.Program, binding).Program;
     }
 

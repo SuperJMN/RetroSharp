@@ -14,7 +14,7 @@ public interface ISyntaxVisitor
     void VisitInterface(InterfaceSyntax interfaceSyntax);
     void VisitInterfaceMethod(InterfaceMethodSyntax interfaceMethodSyntax);
     void VisitUnion(UnionSyntax unionSyntax);
-    void VisitClass(ClassSyntax classSyntax);
+    void VisitAggregate(AggregateSyntax aggregateSyntax);
     void VisitStruct(StructSyntax structSyntax);
     void VisitStructField(StructFieldSyntax structField);
     void VisitArrayInitializer(ArrayInitializerSyntax arrayInitializerSyntax);

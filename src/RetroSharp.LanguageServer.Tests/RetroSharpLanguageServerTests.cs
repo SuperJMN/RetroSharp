@@ -180,7 +180,7 @@ public sealed class RetroSharpLanguageServerTests : IDisposable
     }
 
     // A type that does not write a member an interface gives a body for runs that body: a call through a value, and a
-    // call a method of the class writes without one, go to it.
+    // call a method of the type writes without one, go to it.
     [Fact]
     public async Task Definition_of_a_member_a_type_takes_from_an_interface_body_is_the_body()
     {

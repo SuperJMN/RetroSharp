@@ -856,7 +856,7 @@ public static class SdkResourceBinder
 
     /// <summary>
     /// The factory a declaration of the program as its author wrote it calls, found through the bind's symbol for its
-    /// initializer's call, as <see cref="ResolveFactory"/> finds it once classes are lowered; null for a declaration that no
+    /// initializer's call, as <see cref="ResolveFactory"/> finds it once aggregates are lowered; null for a declaration that no
     /// factory call initializes.
     /// </summary>
     internal static (SdkResourceFactoryContract Contract, string ResourceId)? BoundFactory(

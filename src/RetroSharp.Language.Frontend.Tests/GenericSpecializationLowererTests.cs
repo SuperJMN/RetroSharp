@@ -26,7 +26,7 @@ public sealed class GenericSpecializationLowererTests
             """);
 
         result.Should().Succeed();
-        var pair = result.Value.Classes.Single();
+        var pair = result.Value.Aggregates.Single();
         pair.TypeParameters.Select(parameter => parameter.Name).Should().Equal("T", "U");
         pair.TypeParameters[0].Constraints.Should().Equal("IValue", "IReset");
         pair.TypeParameters[1].Constraints.Should().Equal("IValue");
@@ -63,7 +63,7 @@ public sealed class GenericSpecializationLowererTests
             """);
 
         result.Should().Succeed();
-        var program = LanguageFrontend.LowerClasses(LanguageFrontend.Bind(result.Value));
+        var program = LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(result.Value));
         program.Structs.Single(structure => structure.Name == "Node").Fields.Single().Type
             .Should().Be("ptr<Node<T>>");
         var call = result.Value.Functions.Single(function => function.Name == "Main").Block.Statements
@@ -291,7 +291,7 @@ public sealed class GenericSpecializationLowererTests
         "does not satisfy the full transitive constraint set")]
     [InlineData(
         "interface IValue { } struct Box<T> where T:IValue { T value; } void Main(){ Box<u8> value; }",
-        "must be a concrete closed class, struct, or named closed union")]
+        "must be a concrete closed struct or named closed union")]
     [InlineData(
         "interface IValue { } struct A { } struct B { } union Slot(A, B); struct Box<T> where T:IValue { T value; } void Main(){ Box<Slot> value; }",
         "does not satisfy the full transitive constraint set")]
@@ -318,13 +318,13 @@ public sealed class GenericSpecializationLowererTests
         "Call 'Pool.Take' does not match static method 'Pool.Take': parameter 'n' of type 'u8' does not take an argument of type 'Lamp'")]
     [InlineData(
         "struct Box<T> { T v; static u8 Make() => 1; } void Main() { u8 a = Box<u8>.Make(); }",
-        "Type argument 'u8' for 'T' in generic aggregate 'Box' must be a concrete closed class, struct, or named closed union")]
+        "Type argument 'u8' for 'T' in generic aggregate 'Box' must be a concrete closed struct or named closed union")]
     [InlineData(
         "interface IKind { } struct Rock { u8 v; } struct Box<T> where T : IKind { T v; static u8 Make() => 1; } void Main() { u8 a = Box<Rock>.Make(); }",
         "Type argument 'Rock' for 'T' in generic aggregate 'Box' does not satisfy the full transitive constraint set: IKind.")]
     [InlineData(
         "interface IValue { } static class Bag<T> where T:IValue { }",
-        "only fixed-layout restricted classes and structs may be generic")]
+        "only fixed-layout structs may be generic")]
     public void Reports_deterministic_actionable_generic_diagnostics(string source, string expected)
     {
         var parsed = new RetroSharpParser().Parse(source);
@@ -645,7 +645,7 @@ public sealed class GenericSpecializationLowererTests
             """);
 
         result.Should().Succeed();
-        var program = LanguageFrontend.LowerClasses(LanguageFrontend.Bind(result.Value));
+        var program = LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(result.Value));
         var pool = program.Structs.Single(structure => structure.Name == "Pool");
         pool.TypeParameters.Select(parameter => (parameter.Name, parameter.IsConst)).Should().Equal(("T", false), ("N", true));
         pool.TypeParameters[1].Constraints.Should().BeEmpty();
@@ -708,7 +708,7 @@ public sealed class GenericSpecializationLowererTests
     }
 
     // A helper infers its type argument from an element of a generic field's array, here
-    // Crawler from game.pool.slots[i], where the field belongs to a class.
+    // Crawler from game.pool.slots[i], where the field belongs to a type.
     [Fact]
     public void Helpers_infer_from_an_element_of_a_generic_field_of_a_class()
     {
@@ -853,7 +853,7 @@ public sealed class GenericSpecializationLowererTests
         branch.ThenBlock.Statements.Single().SourceText().Should().Be("total = 1;");
     }
 
-    // A receiver call names the methods of its receiver's type: of a generic class, the specialization for that type,
+    // A receiver call names the methods of its receiver's type: of a generic struct, the specialization for that type,
     // whichever was made last; otherwise the method that type declares, whichever type declared one of its name last.
     // So a helper takes its type argument from that method's result.
     [Theory]
@@ -885,7 +885,7 @@ public sealed class GenericSpecializationLowererTests
             .Which.Type.Should().Be(expected);
     }
 
-    // A receiver method of a generic class is specialized while a helper's result type closes that class; a call to the
+    // A receiver method of a generic struct is specialized while a helper's result type closes that type; a call to the
     // helper in that method, made before the helper's signature exists, is left untyped as any call of unknown type.
     [Fact]
     public void A_call_to_a_specialization_whose_signature_is_being_closed_compiles()
@@ -1037,7 +1037,7 @@ public sealed class GenericSpecializationLowererTests
     // A type's receiver methods of one name are kept apart by their parameters (#2766): the specializations of two
     // generic receiver methods for one receiver, two of one generic receiver method for one receiver, and a receiver
     // method that is not generic beside them each run the calls the bind chose them for, in every form of call. A bare
-    // call in a method reaches the receiver functions written for its class (Pick), not those of a type parameter (Put),
+    // call in a method reaches the receiver functions written for its type (Pick), not those of a type parameter (Put),
     // as C# reaches no extension method so.
     private const string ReceiverOverloads = """
         interface IKind { pure u8 Kind(); }
@@ -1140,7 +1140,7 @@ public sealed class GenericSpecializationLowererTests
         var height = new DeclarationSymbol(DeclarationKind.Constant, StaticMemberName.Of("Viewport", "Height"), "Viewport", "Height");
         var definition = new ConstDeclarationSyntax("u8", height.Lowered, new ConstantSyntax("144"));
         var binding = LanguageFrontend.Bind(new RetroSharpParser().Parse(file).Value, new WholeProgram([]) { Documents = [file] }, [height], [definition]);
-        var lowered = LanguageFrontend.LowerClasses(binding);
+        var lowered = LanguageFrontend.LowerAggregates(binding);
 
         var program = LanguageFrontend.Default.PrepareAuthoredProgram(lowered.With(constants: [.. lowered.Constants, definition]), binding).Program;
 
@@ -1160,7 +1160,7 @@ public sealed class GenericSpecializationLowererTests
         """;
 
     // A member written after a value whose type is a type parameter's, or a type over one, is a field of the type argument:
-    // each instantiation judges its generic's body, every method of a closed class included, at the member access, with
+    // each instantiation judges its generic's body, every method of a closed type included, at the member access, with
     // the bind's error and message, naming the function and the type as their author writes them (#2852).
     [Theory]
     [InlineData("void F<T>(T t) where T : IActor { t.zz = 1; }", "Crawler g; F(g);", "t.zz", "'F': 't' is a 'Crawler', which declares no field 'zz'.")]
@@ -1191,7 +1191,7 @@ public sealed class GenericSpecializationLowererTests
 
     // A member the type argument declares compiles, and so does a value named like its own type, which names the type's
     // member, inside an instantiated generic. Each instantiation judges its own body: a static or generic method of a
-    // closed class that nothing calls is not instantiated, though it shares the class's type parameters.
+    // closed type that nothing calls is not instantiated, though it shares the type's type parameters.
     [Fact]
     public void A_member_the_type_argument_declares_compiles_in_each_instantiation()
     {

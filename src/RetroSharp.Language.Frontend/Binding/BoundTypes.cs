@@ -77,7 +77,7 @@ internal sealed partial class BoundTypes : NameTypes
     private BoundTypes Root => root ?? this;
 
     // The name each function composition renamed was written with, from the binder's entries, which the program's
-    // declarations hold only once classes are lowered.
+    // declarations hold only once aggregates are lowered.
     private IReadOnlyDictionary<string, string> WrittenNames => Root.writtenNames ??= StaticMethodSpellings.WrittenNames(binding.Entries.Symbols);
 
     // The member a node reaches through a value, looked up once (NameBinding.MemberOf): the walk binds every other name.
@@ -123,14 +123,14 @@ internal sealed partial class BoundTypes : NameTypes
         _ => null,
     };
 
-    // The members a member access on the target names (NameBinding.MembersOf): a class's or an enum's static ones when
+    // The members a member access on the target names (NameBinding.MembersOf): a type's or an enum's static ones when
     // it names that type, else those a value of its type reaches, in lookup order, each name once.
     public IReadOnlyList<VisibleName> MembersOf(ExpressionSyntax target)
     {
         var named = binding.SymbolOf(target) is TypeSymbol { Named: { } type } ? type : binding.SymbolOf(target);
         IEnumerable<(string Name, NameSymbol? Symbol)> members = named switch
         {
-            ClassSymbol owner => owner.Statics.Select(member => (member.Key, (NameSymbol?)member.Value))
+            AggregateSymbol owner => owner.Statics.Select(member => (member.Key, (NameSymbol?)member.Value))
                 .Concat(owner.StaticMethods.Select(member => (member.Key, (NameSymbol?)member.Value))),
             TypeSymbol enumeration => Declarations(enumeration).OfType<EnumSyntax>().SelectMany(declaration => declaration.Members)
                 .Select(member => (member.Name, binding.SymbolOf(member))),
@@ -142,7 +142,7 @@ internal sealed partial class BoundTypes : NameTypes
             .Select(member => new VisibleName(member.Name, member.Symbol!)).ToList();
     }
 
-    // The field of that name the declaration of a struct or a class type declares.
+    // The field of that name the declaration of a struct type declares.
     private NameSymbol? FieldOf(NameSymbol? type, string name) =>
         One(Fields(type).Where(member => member.Name == name).Select(member => member.Node));
 
@@ -160,9 +160,9 @@ internal sealed partial class BoundTypes : NameTypes
         : member.Name == (WrittenNames.GetValueOrDefault(called.Name) ?? called.Name);
 
     // The members a value of the type reaches, in the tiers lookup reads them, each by its member name: the fields its
-    // struct or class declarations declare; its class's instance methods; the receiver functions of the type, found by its
+    // struct declarations declare; its type's instance methods; the receiver functions of the type, found by its
     // identity, so a type without a symbol, such as a built-in type, has those too (Conformance.ReceiverFunctions, which
-    // the binder's class members read too), with the receiver functions over a type parameter of their own whose
+    // the binder's aggregate members read too), with the receiver functions over a type parameter of their own whose
     // constraints it meets, as C# puts generic and other extension methods in one set; the methods of the interface a
     // value of an interface type has, of the interfaces a union conforms to or of those a type parameter is constrained
     // by, with those they compose, one per name, and after them, for a type parameter's value, those receiver functions
@@ -173,7 +173,7 @@ internal sealed partial class BoundTypes : NameTypes
         // A value of an interface type is one of an implicit type parameter constrained by it (Open, ConformancesOf).
         var parameter = type.Symbol is TypeSymbol { Parameter: not null } || IsInterface(type.Symbol);
         yield return Fields(type.Symbol);
-        yield return declarations.OfType<ClassSyntax>().SelectMany(source => source.InstanceMethods).Select(method => (method.Name, (Syntax)method));
+        yield return declarations.OfType<AggregateSyntax>().SelectMany(source => source.InstanceMethods).Select(method => (method.Name, (Syntax)method));
         // A receiver function's this type is read in its own terms, whatever the substitution: one table for the program.
         Root.receiverFunctions ??= Conformance.ReceiverFunctions(
             program.Functions.Except(ReceiverTemplates.Select(template => template.Function)),
@@ -189,20 +189,20 @@ internal sealed partial class BoundTypes : NameTypes
             yield return ReceiverTemplatesOf(type);
         }
 
-        // A struct or a class takes the bodies of the interfaces it conforms to, through those they compose (Conformance),
+        // A struct takes the bodies of the interfaces it conforms to, through those they compose (Conformance),
         // for the members it does not write, which the tiers before find first: the tier gives the declaration of each.
         yield return Conformance.Bodies(
-                Conformance.Interfaces(declarations.Any(declaration => declaration is StructSyntax or ClassSyntax) ? Conformances(type.Symbol)! : [], Composed),
+                Conformance.Interfaces(declarations.Any(declaration => declaration is StructSyntax or AggregateSyntax) ? Conformances(type.Symbol)! : [], Composed),
                 _ => false)
             .Select(body => (body.Name, (Syntax)body.Member.Declaration));
     }
 
-    // The fields the struct or class declarations of a type declare: the lookup's first tier.
+    // The fields the struct declarations of a type declare: the lookup's first tier.
     private static IEnumerable<(string Name, Syntax Node)> Fields(NameSymbol? type) =>
         Declarations(type).SelectMany(declaration => declaration switch
         {
             StructSyntax structure => structure.Fields,
-            ClassSyntax source => source.Fields,
+            AggregateSyntax source => source.Fields,
             _ => [],
         }).Select(field => (field.Name, (Syntax)field));
 
@@ -215,13 +215,13 @@ internal sealed partial class BoundTypes : NameTypes
             ? parameter.WrittenConstraints.SelectMany(Named)
             : Declarations(type).OfType<InterfaceSyntax>().Concat(Declarations(type).Any(declaration => declaration is UnionSyntax) ? Conformances(type)! : []);
 
-    // The interfaces a type's struct, class or union declarations name as written; null where it has none of those.
+    // The interfaces a type's struct or union declarations name as written; null where it has none of those.
     private IEnumerable<InterfaceSyntax>? Conformances(NameSymbol? type)
     {
         var written = Declarations(type).Select(declaration => declaration switch
         {
             StructSyntax structure => structure.WrittenConformances,
-            ClassSyntax source => source.WrittenConformances,
+            AggregateSyntax source => source.WrittenConformances,
             UnionSyntax union => union.WrittenConformances,
             _ => null,
         }).OfType<IReadOnlyList<TypeSyntax>>().ToList();
@@ -265,7 +265,7 @@ internal sealed partial class BoundTypes : NameTypes
             ? ResolvedOf(value)
             : null;
 
-    // The type of a member access's target when it declares no field of the member's name: a struct's or a class's,
+    // The type of a member access's target when it declares no field of the member's name: a struct's,
     // generic or not, since a field's name does not depend on the type arguments, or a scalar's or an enum's, which have
     // none. Null when it declares one or the rule cannot tell: no type, or a type parameter, a union, an interface, a
     // type the language does not declare.
@@ -293,9 +293,9 @@ internal sealed partial class BoundTypes : NameTypes
             return new FieldlessType(type, name, nodes, nodes.Cast<EnumSyntax>().Select(enumeration => enumeration.Name).ToList(), HasFields: false);
         }
 
-        return nodes.Count > 0 && nodes.All(node => node is StructSyntax or ClassSyntax)
+        return nodes.Count > 0 && nodes.All(node => node is StructSyntax or AggregateSyntax)
                && Fields(symbol).All(field => field.Name != access.Member)
-            ? new FieldlessType(type, name, nodes, nodes.Select(node => node is ClassSyntax source ? source.Name : ((StructSyntax)node).Name).ToList(), HasFields: true)
+            ? new FieldlessType(type, name, nodes, nodes.Select(node => node is AggregateSyntax source ? source.Name : ((StructSyntax)node).Name).ToList(), HasFields: true)
             : null;
     }
 
@@ -307,7 +307,7 @@ internal sealed partial class BoundTypes : NameTypes
     public override ExpressionTypes.TypeResult? StorageTypeOf(Syntax name) => Of(name)?.Storage;
 
     // A named constant: a const type parameter's value under a substitution, or a constant the bind names by a
-    // declaration, a class's constant written through its class included. A member of a value is never one.
+    // declaration, a type's constant written through its type included. A member of a value is never one.
     public override ConstantValue? ConstantOf(Syntax name) =>
         binding.SymbolOf(name) is { } symbol ? ParameterValue(name) ?? Of(symbol).Constant : null;
 
@@ -402,7 +402,7 @@ internal sealed partial class BoundTypes : NameTypes
     };
 
     // A member of a value is the field of that name that the declaration of the value's type declares: a struct's or a
-    // class's, through a value of a generic type with the type its arguments give (Through). A value of a type parameter
+    // type's, through a value of a generic type with the type its arguments give (Through). A value of a type parameter
     // has no fields: its argument's are known under an instantiation's substitution.
     private Declared Member(MemberAccessSyntax member)
     {
@@ -424,14 +424,14 @@ internal sealed partial class BoundTypes : NameTypes
             : new Declared(ExpressionTypes.TypeResult.Failure($"member '{member.Member}' without a known field type"), null, null);
     }
 
-    // A field has, through a value of a struct or class type, its type as its declaration writes it with the value's type
+    // A field has, through a value of a struct type, its type as its declaration writes it with the value's type
     // arguments in place of the declaration's own parameters: through a closed type, the type its arguments give; through
-    // the declaration's own type, as a method of its class reads its receiver, each parameter is itself. A field written
+    // the declaration's own type, as a method of its type reads its receiver, each parameter is itself. A field written
     // over the parameters has no type through a value that does not give them all.
     private Declared? Through(StructFieldSyntax field, ResolvedType through)
     {
         if (field.WrittenType is not { } written
-            || Declarations(through.Symbol).FirstOrDefault(declaration => declaration is StructSyntax or ClassSyntax) is not { } owner
+            || Declarations(through.Symbol).FirstOrDefault(declaration => declaration is StructSyntax or AggregateSyntax) is not { } owner
             || !Mentions(Written(written), OwnParameters(owner).Select(parameter => parameter.Symbol).ToHashSet()))
         {
             return OfDeclaration(field);
@@ -484,14 +484,14 @@ internal sealed partial class BoundTypes : NameTypes
     private static ResolvedType ResolvedOf(ExpressionTypes.TypeResult result) => result.Bound ?? new ResolvedType(result.Type!, null);
 
     /// <summary>
-    /// The type a struct, class, union, enum or interface declaration declares, each of its own type parameters itself,
+    /// The type a struct, union, enum or interface declaration declares, each of its own type parameters itself,
     /// as the code inside it names its receiver.
     /// </summary>
     public ResolvedType DeclaredBy(Syntax declaration)
     {
         var name = declaration switch
         {
-            ClassSyntax source => source.Name,
+            AggregateSyntax source => source.Name,
             StructSyntax structure => structure.Name,
             UnionSyntax union => union.Name,
             EnumSyntax enumeration => enumeration.Name,
@@ -501,7 +501,7 @@ internal sealed partial class BoundTypes : NameTypes
         return Named(name, SymbolOf(declaration), OwnParameters(declaration).Select(Itself).ToList());
     }
 
-    // The receiver of a method of a class or of a body of an interface, in the terms of the code being typed, which a bare
+    // The receiver of a method of a type or of a body of an interface, in the terms of the code being typed, which a bare
     // call passes as its receiver too: the type the substitution gives a body's receiver, the implicit type parameter of
     // its member (TypeParametersOf), else its declaration's own type under the substitution.
     private ResolvedType ReceiverOf(ReceiverSymbol receiver) =>
@@ -569,7 +569,7 @@ internal sealed partial class BoundTypes : NameTypes
 /// <summary>
 /// The type of a value that declares no field of a name: as the bind resolves it, when the rule took it from a type as
 /// written or a declaration, and else by its name, its declarations and their names, and whether it declares fields at
-/// all (a struct or class) or none (a scalar or an enum). The names are the program's, which composition may have
+/// all (a struct) or none (a scalar or an enum). The names are the program's, which composition may have
 /// renamed.
 /// </summary>
 internal sealed record FieldlessType(ResolvedType? Type, string Name, IReadOnlyList<Syntax> Nodes, IReadOnlyList<string> Declarations, bool HasFields);

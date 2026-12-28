@@ -10,7 +10,7 @@ public class IndexExpressionSyntax : ExpressionSyntax
     }
 
     /// <summary>
-    /// The array, as a name or a field path: as written until the lowering of classes, which the bind reads, then the
+    /// The array, as a name or a field path: as written until the lowering of aggregates, which the bind reads, then the
     /// value the lowered program binds, such as <c>Lamp::this.items</c> and <c>Level::map</c>. Every stage that needs
     /// to know what the array is reads it.
     /// </summary>

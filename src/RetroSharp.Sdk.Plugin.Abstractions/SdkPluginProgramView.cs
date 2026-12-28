@@ -22,7 +22,7 @@ public enum SdkPluginSymbolKind
     /// <summary>A free function, an extern, or a static or instance method of a type.</summary>
     Function,
 
-    /// <summary>A field of a struct or a class, or a static field of a class (whose <see cref="SdkPluginSymbol.Container"/> is its class).</summary>
+    /// <summary>A field of a struct, or a static field of a type (whose <see cref="SdkPluginSymbol.Container"/> is its type).</summary>
     Field,
 
     /// <summary>A constant or a const array.</summary>
@@ -45,7 +45,6 @@ public enum SdkPluginTypeKind
 {
     None,
     Struct,
-    Class,
     StaticClass,
     Enum,
     Union,
@@ -110,15 +109,15 @@ public sealed class SdkPluginSymbol
     public IReadOnlyList<SdkPluginSymbol> Parameters => facts.Value.Parameters;
 
     /// <summary>
-    /// The type parameters of a generic function or type (<c>class</c>, <c>struct</c>, or <c>union</c>, <c>const</c>
+    /// The type parameters of a generic function or type (<c>struct</c> or <c>union</c>, <c>const</c>
     /// parameters included), in declaration order. For a function, in the order a call's
-    /// <see cref="SdkPluginCall.TypeArguments"/> give them: a method's class's first, then its own, then an implicit
+    /// <see cref="SdkPluginCall.TypeArguments"/> give them: a method's type's first, then its own, then an implicit
     /// one, with no span, for each parameter of an interface type, which the language specializes the function for as
     /// for a type parameter: a function that is not generic may have those.
     /// </summary>
     public IReadOnlyList<SdkPluginSymbol> TypeParameters => facts.Value.TypeParameters;
 
-    /// <summary>Whether a field or a method of a class is static: one per program rather than one per value of its class.</summary>
+    /// <summary>Whether a field or a method of a type is static: one per program rather than one per value of its type.</summary>
     public bool IsStatic => facts.Value.IsStatic;
 
     /// <summary>
@@ -317,7 +316,7 @@ public sealed record SdkPluginFlow(SdkPluginFlowKind Kind, IReadOnlyList<SdkPlug
 /// each with the parameter it binds (<see cref="SdkPluginArgument.Parameter"/>). A call through a value of a type
 /// parameter or an interface targets the interface's method. The value a call passes as the receiver or the first
 /// parameter comes first, whichever form passes it: the value of <c>x.M()</c>, the receiver of the method a bare call of
-/// a member of its type is written in (an instance method, a receiver function written for the class, or a body it takes
+/// a member of its type is written in (an instance method, a receiver function written for the type, or a body it takes
 /// from an interface). A
 /// parameter the call leaves to its default value has no argument; the call's flow node holds the default's flow.
 /// </summary>
@@ -403,7 +402,7 @@ public sealed class SdkPluginRun
 
     /// <summary>
     /// The function's body as the language binds it under the type arguments: each call's target, looked up again through
-    /// a value (a class's method, a struct's receiver function), its <see cref="SdkPluginCall.Runs"/>, arguments, paths and
+    /// a value (a struct's method, a struct's receiver function), its <see cref="SdkPluginCall.Runs"/>, arguments, paths and
     /// type arguments, and each condition whose value they decide, with what it leaves out
     /// (<see cref="SdkPluginFlow.IsReachable"/>). A run with no type arguments has its function's
     /// <see cref="SdkPluginSymbol.Body"/> itself. Null for an extern or a method without one.
@@ -537,7 +536,7 @@ public sealed class SdkPluginProgramView
 
     /// <summary>
     /// The runs a call <c>value.name(...)</c> through a value of the type enters, as the language's lookup finds their
-    /// functions: the type's own method (a class's method or a struct's receiver function, with a receiver function over a
+    /// functions: the type's own method (a struct's method or a struct's receiver function, with a receiver function over a
     /// type parameter whose constraints the type meets), else the body it takes from an interface it conforms to, whose
     /// container is that interface; several where one step of the lookup gives several, such as two interfaces' bodies,
     /// which the language reports at the type; empty where it names none. A member the type writes for another target only

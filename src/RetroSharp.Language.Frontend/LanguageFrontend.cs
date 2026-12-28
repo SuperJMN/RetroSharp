@@ -51,7 +51,7 @@ public static class LanguageFrontend
     /// language's one evaluator: an <see cref="int"/> for an integer or a bool (0 or 1), a <see cref="string"/> for a
     /// string; null for an expression with no constant value, or an integer whose value depends on the width it is
     /// computed at, such as <c>(i16)32767 + 1</c>. With the bind, an expression of the bound program, or one a lowering
-    /// rebuilt from it, reads its names through the bind's symbols: named constants of the top level and of a class, enum
+    /// rebuilt from it, reads its names through the bind's symbols: named constants of the top level and of a type, enum
     /// members, const arrays' elements, <c>sizeof</c>, <c>offsetof</c> and <c>countof</c>. Without it, an expression of
     /// a program the fold has lowered (<see cref="ILanguageFrontend.FinalizeGeneratedProgram"/>), where each of them, and
     /// an inline function's argument, is already its literal, such as <c>16 + 1</c> once a helper's argument is substituted.
@@ -90,7 +90,7 @@ public static class LanguageFrontend
 
     /// <summary>
     /// The slot among <paramref name="callee"/>'s parameters the call's first argument binds: 1 after the receiver a
-    /// qualified call passes to a function that takes one, written or a class method's implicit one, else 0.
+    /// qualified call passes to a function that takes one, written or a struct method's implicit one, else 0.
     /// </summary>
     public static int FirstArgumentSlot(Syntax call, FunctionSyntax callee) => BoundCalls.FirstArgumentSlot(call, callee);
 
@@ -242,7 +242,7 @@ public static class LanguageFrontend
 
     /// <summary>
     /// Spells each function of a lowered program as its author does, for a report that names it: a static method as
-    /// <c>Geometry.Move</c>, a method two classes declare as <c>B.Sync</c>, and any other under its own name.
+    /// <c>Geometry.Move</c>, a method two types declare as <c>B.Sync</c>, and any other under its own name.
     /// </summary>
     public static Func<string, string> FunctionSpelling(
         IEnumerable<FunctionSyntax> functions,
@@ -325,11 +325,11 @@ public static class LanguageFrontend
     }
 
     /// <summary>
-    /// Lowers the classes of the program a bind (<see cref="Bind"/>) bound, as the parser returns it; whoever parses
+    /// Lowers the aggregates of the program a bind (<see cref="Bind"/>) bound, as the parser returns it; whoever parses
     /// source binds and lowers it right after parsing. The binding's errors are thrown together first. The bind and the
     /// lowering are one: a reader of the program as written, such as the SDK's plugin view, reads the same binding.
     /// </summary>
-    public static ProgramSyntax LowerClasses(NameBinding binding) => StaticClassLowerer.LowerClasses(binding);
+    public static ProgramSyntax LowerAggregates(NameBinding binding) => AggregateLowerer.LowerAggregates(binding);
 
     /// <summary>
     /// Gives each type of a program whose classes are lowered the bodies of the interface members it does not write, as
@@ -385,7 +385,7 @@ public static class LanguageFrontend
     public static ProgramFunctions FunctionsByName(ProgramSyntax program) => ProgramFunctions.Of(program);
 
     /// <summary>
-    /// Throws together the errors of a bind (<see cref="Bind"/>), as <see cref="LowerClasses"/> does first: for a reader
+    /// Throws together the errors of a bind (<see cref="Bind"/>), as <see cref="LowerAggregates"/> does first: for a reader
     /// of the binding that runs before the lowering, such as the SDK's plugin view.
     /// </summary>
     public static void ThrowErrors(NameBinding binding) => Diagnostics.ThrowIfAny(binding.Errors);
@@ -398,14 +398,14 @@ public static class LanguageFrontend
     /// <c>Viewport.Width</c> names its constant, and the declarations of those whose values it already knows as
     /// <paramref name="targetValues"/>, each named as its constant's lowered name: the bind gives such a constant that
     /// type and value, as a constant the program declares, so a condition or an argument over it has a value. A program
-    /// with errors binds too; its errors are in <see cref="NameBinding.Errors"/>, which <see cref="LowerClasses"/> throws.
+    /// with errors binds too; its errors are in <see cref="NameBinding.Errors"/>, which <see cref="LowerAggregates"/> throws.
     /// </summary>
     public static NameBinding Bind(
         ProgramSyntax program,
         WholeProgram? whole = null,
         IReadOnlyList<DeclarationSymbol>? targetConstants = null,
         IReadOnlyList<ConstDeclarationSyntax>? targetValues = null) =>
-        StaticClassLowerer.Bind(program, whole, targetConstants, targetValues: targetValues);
+        AggregateLowerer.Bind(program, whole, targetConstants, targetValues: targetValues);
 
     /// <summary>
     /// Audits caller-visible aggregate parameter effects across a composed set of sources.
@@ -457,12 +457,12 @@ public static class LanguageFrontend
         return violations;
     }
 
-    // A stage after the lowering of classes reads a class only as the struct and functions it lowers to: one still as
-    // written is a pipeline that skipped LowerClasses.
+    // After lowering, a stage reads the storage and functions of each aggregate. An aggregate still as
+    // written is a pipeline that skipped LowerAggregates.
     private static ProgramSyntax RequireLowered(ProgramSyntax program) =>
-        program.Classes.Count == 0
+        program.Aggregates.Count == 0
             ? program
-            : throw new InternalCompilerError($"Class '{program.Classes[0].Name}' reached a stage after the lowering of classes; lower the program's classes first.");
+            : throw new InternalCompilerError($"Type '{program.Aggregates[0].Name}' reached a stage after the lowering of aggregates; lower the program's aggregates first.");
 
     private sealed class DefaultLanguageFrontend(
         Func<FunctionSyntax, IEnumerable<string>> readAtCompileTime,
@@ -523,7 +523,7 @@ public static class LanguageFrontend
             // struct assignments come first, since an initializer assigned to a struct clears the aggregate
             // fields it omits through the zero form. Both run before value helpers are expanded, so a helper's body is
             // lowered and reported as written, once, and again after, where they meet only the copies and zero forms an
-            // expansion of a struct or class value adds.
+            // expansion of a struct value adds.
             var warnings = new List<Diagnostic>();
             var captures = 0;
             prepared = StructAssignmentLowerer.LowerOrThrow(prepared, binding, warnings, ref captures);

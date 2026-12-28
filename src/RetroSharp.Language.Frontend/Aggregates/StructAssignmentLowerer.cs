@@ -3,7 +3,7 @@ using RetroSharp.Core;
 namespace RetroSharp.Language.Frontend;
 
 /// <summary>
-/// Expands an assignment statement that copies a whole struct or class value, such as <c>holder.points[i] = p;</c>,
+/// Expands an assignment statement that copies a whole struct value, such as <c>holder.points[i] = p;</c>,
 /// <c>points[1] = p;</c>, <c>holder.pt = p;</c> or <c>q = p;</c>, into one store per field in declaration
 /// order: the program a developer would otherwise write by hand, field by field. The source is a local, parameter,
 /// field or array element of the same type, which the store rule has judged (BoolConversionValidator).
@@ -19,7 +19,7 @@ namespace RetroSharp.Language.Frontend;
 /// with a nested struct or array field is reported at the assignment instead. Fixed unions are copied by
 /// <see cref="FixedUnionLowerer"/>, which runs first; sources other than storage are left as they are.
 /// A copy of <see cref="WarnedCopyBytes"/> bytes or more is named in a warning, since each byte costs a load and a
-/// store wherever the copy is written. Messages quote the copy as the author wrote it, without the receiver a class
+/// store wherever the copy is written. Messages quote the copy as the author wrote it, without the receiver a type
 /// method takes implicitly, and name the function the author declared it in.
 /// </remarks>
 internal sealed class StructAssignmentLowerer : SyntaxRewriter
@@ -65,7 +65,7 @@ internal sealed class StructAssignmentLowerer : SyntaxRewriter
     /// </summary>
     public static ProgramSyntax LowerOrThrow(ProgramSyntax program, NameBinding binding, ICollection<Diagnostic> warnings, ref int captures)
     {
-        if (!program.Structs.Any(structure => structure.DeclarationKind is AggregateDeclarationKind.Struct or AggregateDeclarationKind.Class))
+        if (!program.Structs.Any(structure => structure.DeclarationKind == AggregateDeclarationKind.Struct))
         {
             return program;
         }
@@ -177,7 +177,7 @@ internal sealed class StructAssignmentLowerer : SyntaxRewriter
             || !TryStorageType(target, out var targetType, out var targetIsArray)
             || targetIsArray
             || !structures.TryGetValue(targetType, out var structure)
-            || structure.DeclarationKind is not (AggregateDeclarationKind.Struct or AggregateDeclarationKind.Class))
+            || structure.DeclarationKind != AggregateDeclarationKind.Struct)
         {
             return null;
         }
@@ -256,7 +256,7 @@ internal sealed class StructAssignmentLowerer : SyntaxRewriter
             throw Diagnostics.Error(
                 assignment.Span,
                 DiagnosticCodes.StructInitializerTarget,
-                $"'{text}'{InFunction} assigns an initializer to '{name}', a '{spellings.TypeName(targetType)}', which is no struct or class, so it has no initializer; assign it a value of its own type.");
+                $"'{text}'{InFunction} assigns an initializer to '{name}', a '{spellings.TypeName(targetType)}', which is no struct, so it has no initializer; assign it a value of its own type.");
         }
 
         Diagnostics.ThrowIfAny(initializerRules.Errors(structure, initializer, $"The initializer in '{text}'{InFunction}", "in statements of their own").ToList());

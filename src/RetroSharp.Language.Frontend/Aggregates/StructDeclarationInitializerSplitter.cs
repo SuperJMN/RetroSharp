@@ -25,7 +25,7 @@ internal sealed class StructDeclarationInitializerSplitter : SyntaxRewriter
     }
 
     public static ProgramSyntax Split(ProgramSyntax program) =>
-        program.Structs.Any(structure => structure.DeclarationKind is AggregateDeclarationKind.Struct or AggregateDeclarationKind.Class)
+        program.Structs.Any(structure => structure.DeclarationKind == AggregateDeclarationKind.Struct)
             ? (ProgramSyntax)new StructDeclarationInitializerSplitter(program).Rewrite(program)
             : program;
 

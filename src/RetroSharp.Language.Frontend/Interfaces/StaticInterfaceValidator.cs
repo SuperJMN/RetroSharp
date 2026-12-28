@@ -607,7 +607,7 @@ internal sealed class StaticInterfaceCatalog
             }
             else if (aggregateIndex.TryGetValue(reference, out var concrete))
             {
-                var concreteKind = concrete.DeclarationKind == AggregateDeclarationKind.Class ? "class" : "struct";
+                var concreteKind = concrete.DeclarationKind.Keyword();
                 AddViolation(errors, ownerSpan, $"{ownerKind} '{spellings.TypeName(ownerName)}' cannot inherit concrete {concreteKind} '{spellings.TypeName(reference)}': inheritance requires inherited storage and runtime type metadata; list static interfaces only.");
             }
             else if (!interfaceIndex.ContainsKey(reference))

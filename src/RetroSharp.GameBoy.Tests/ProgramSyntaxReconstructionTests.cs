@@ -39,8 +39,8 @@ public sealed class ProgramSyntaxReconstructionTests
 
         var values = Portable2DConstants.All.Values(GameBoyTarget.Capabilities);
         var binding = LanguageFrontend.Bind(program, targetConstants: Portable2DConstants.All.Symbols, targetValues: TargetConstants.Definitions(values));
-        program = LanguageFrontend.LowerClasses(binding);
-        AssertSentinel(program, nameof(LanguageFrontend.LowerClasses));
+        program = LanguageFrontend.LowerAggregates(binding);
+        AssertSentinel(program, nameof(LanguageFrontend.LowerAggregates));
 
         program = TargetProgramSelector.Select(program, targetIntrinsics);
         AssertSentinel(program, nameof(TargetProgramSelector));

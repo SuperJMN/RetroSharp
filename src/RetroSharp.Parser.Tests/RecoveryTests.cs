@@ -13,6 +13,16 @@ public sealed class RecoveryTests
     private static string TextOf(SourceFile file, SourceSpan span) => file.Text.Substring(span.Start, span.Length);
 
     [Fact]
+    public void A_rejected_class_contributes_no_type_or_function_to_the_recovered_program()
+    {
+        var (_, recovered) = Recover("class Old { void Tick() { } } static class Tools { static void Tick() { } }");
+
+        Assert.Single(recovered.SyntaxErrors);
+        Assert.Equal("Tools", Assert.Single(recovered.Program.Aggregates).Name);
+        Assert.Empty(recovered.Program.Functions);
+    }
+
+    [Fact]
     public void An_unreadable_statement_keeps_the_statements_around_it()
     {
         var (file, recovered) = Recover("void f()\n{\n    x = 1;\n    a = ) ;\n    y = 2;\n}");
@@ -58,7 +68,7 @@ public sealed class RecoveryTests
     {
         var (_, recovered) = Recover("struct C { u8 a ); u8 b; u8 c ]; u8 d; }");
 
-        recovered.Program.Classes.Single().Fields.Select(field => field.Name).Should().Equal("b", "d");
+        recovered.Program.Aggregates.Single().Fields.Select(field => field.Name).Should().Equal("b", "d");
         recovered.Program.Skipped.Should().HaveCount(2);
     }
 
@@ -67,7 +77,7 @@ public sealed class RecoveryTests
     {
         var (_, recovered) = Recover("struct C { u8 a; u8 = ; u8 b; }");
 
-        var type = Assert.Single(recovered.Program.Classes);
+        var type = Assert.Single(recovered.Program.Aggregates);
         type.Fields.Select(field => field.Name).Should().Equal("a", "b");
         recovered.Program.Skipped.Should().ContainSingle();
     }
@@ -77,7 +87,7 @@ public sealed class RecoveryTests
     {
         var (_, recovered) = Recover("struct S { u8 a; ) u8 b; }\nvoid f() { x = 1; ) y = 2; }");
 
-        recovered.Program.Classes.Single().Fields.Select(field => field.Name).Should().Equal("a", "b");
+        recovered.Program.Aggregates.Single().Fields.Select(field => field.Name).Should().Equal("a", "b");
         recovered.Program.Functions.Single().Block.Statements.OfType<ExpressionStatementSyntax>().Should().HaveCount(2);
         recovered.Program.Skipped.Should().ContainSingle();
     }
@@ -342,7 +352,7 @@ public sealed class RecoveryTests
     {
         var (_, recovered) = Recover("struct C { u8 a[1 + ]; u8 F() => x.; u8 b; }");
 
-        var type = recovered.Program.Classes.Single();
+        var type = recovered.Program.Aggregates.Single();
         type.Fields.Select(field => field.Name).Should().Equal("a", "b");
         type.InstanceMethods.Single().Name.Should().Be("F");
         recovered.Program.Skipped.Should().BeEmpty();
@@ -353,7 +363,7 @@ public sealed class RecoveryTests
     {
         var (_, recovered) = Recover("struct S { u8 a[1 + ]; u8 b; }");
 
-        recovered.Program.Classes.Single().Fields.Select(field => field.Name).Should().Equal("a", "b");
+        recovered.Program.Aggregates.Single().Fields.Select(field => field.Name).Should().Equal("a", "b");
         recovered.Program.Skipped.Should().BeEmpty();
     }
 
@@ -459,7 +469,7 @@ public sealed class RecoveryTests
         var (_, recovered) = Recover("interface I {\nstruct C { u8 a; static u8 s; }");
 
         recovered.Program.Interfaces.Single().Name.Should().Be("I");
-        recovered.Program.Classes.Single().Name.Should().Be("C");
+        recovered.Program.Aggregates.Single().Name.Should().Be("C");
         recovered.Program.TopLevelDeclarations.Should().BeEmpty();
     }
 

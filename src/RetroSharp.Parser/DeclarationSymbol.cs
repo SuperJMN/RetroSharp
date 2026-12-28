@@ -10,7 +10,7 @@ public enum DeclarationKind
     Function,
 
     /// <summary>
-    /// A local a lowering named apart from its author's name: <c>x::1</c>, by the lowering of classes (#2995), or a coined
+    /// A local a lowering named apart from its author's name: <c>x::1</c>, by the lowering of aggregates (#2995), or a coined
     /// name, by the lowering of ref locals, for one that a ref local's target would be written into (#3473).
     /// </summary>
     Local,
@@ -25,16 +25,16 @@ public enum DeclarationKind
 
 /// <summary>
 /// A declaration under the name the compiler gave it, as its author wrote it: a type, a free function composition placed
-/// in a namespace (<c>Game_Bar</c> for <c>Bar</c>, or <c>Main</c>, which keeps its name), or a member of a class that lowering turned into a function
-/// (<c>Class::Method</c>), a variable (<c>Class::field</c>) or a constant or const array (<c>Class::Name</c>), a name no
+/// in a namespace (<c>Game_Bar</c> for <c>Bar</c>, or <c>Main</c>, which keeps its name), or a member of a type that lowering turned into a function
+/// (<c>Type::Method</c>), a variable (<c>Type::field</c>) or a constant or const array (<c>Type::Name</c>), a name no
 /// source declaration can have, a local named apart from the variable it hides (<c>x::1</c>), a constant the target declares for an owner, such as <c>Viewport::Width</c>, or for
 /// none, under its own name, or a declaration the compiler specialized (<see cref="DeclarationKind.Specialization"/>). An instance method, or a free function with a <c>this</c> receiver, has the receiver's type
 /// as its owner, and its lowered name may equal the authored one; one in a namespace has a function entry too.
 /// </summary>
 /// <param name="Kind">What it is.</param>
 /// <param name="Lowered">The name the declaration has in the lowered program.</param>
-/// <param name="Owner">For a member, the name of its class in the program, or of its receiver's type for an instance method; for a target's constant, its owner, such as <c>Viewport</c>, or none; for a specialization, the name in the lowered program of the declaration it closes; empty for a type or a free function.</param>
-/// <param name="Name">The name its author wrote, without its class or namespace; empty for a specialization, whose author wrote none.</param>
+/// <param name="Owner">For a member, the name of its type in the program, or of its receiver's type for an instance method; for a target's constant, its owner, such as <c>Viewport</c>, or none; for a specialization, the name in the lowered program of the declaration it closes; empty for a type or a free function.</param>
+/// <param name="Name">The name its author wrote, without its type or namespace; empty for a specialization, whose author wrote none.</param>
 /// <param name="Namespace">For a type, the namespace of the file that declares it, when composition renamed it; for a free function, that of its file; otherwise empty.</param>
 public sealed record DeclarationSymbol(DeclarationKind Kind, string Lowered, string Owner, string Name, string Namespace = "")
 {

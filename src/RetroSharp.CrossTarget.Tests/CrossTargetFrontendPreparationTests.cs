@@ -36,7 +36,7 @@ public sealed class CrossTargetFrontendPreparationTests
             GbCompiler.CompileSource(source, sdkLibraryRegistry: SdkLibraryRegistry.Default),
             DiagnosticCodes.UndeclaredVariable, source, "Video");
 
-        Assert.Equal("Use of undeclared name 'Video' in 'Main'; no variable, type or namespace of that name is in scope: a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it. Pass it as a parameter, declare it or import the namespace that declares it.", nes.Message);
+        Assert.Equal("Use of undeclared name 'Video' in 'Main'; no variable, type or namespace of that name is in scope: a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it. Pass it as a parameter, declare it or import the namespace that declares it.", nes.Message);
         Assert.Equal(nes.Message, gameBoy.Message);
         var nesAdapter = DiagnosticAssert.ThrowsCode(() =>
             NesRomCompiler.CompileSource(source, sdkLibraryRegistry: SdkLibraryRegistry.Default, sdkLibraryImports: []),
@@ -246,7 +246,7 @@ public sealed class CrossTargetFrontendPreparationTests
                 Video.WaitVBlank();
             }
             """,
-            "Use of undeclared name 'Video' in 'Main'; no variable, type or namespace of that name is in scope: a function sees its parameters, its locals, the members of its class and the program's top-level names, not the variables of the functions that call it. Pass it as a parameter, declare it or import the namespace that declares it.",
+            "Use of undeclared name 'Video' in 'Main'; no variable, type or namespace of that name is in scope: a function sees its parameters, its locals, the members of its declaring type and the program's top-level names, not the variables of the functions that call it. Pass it as a parameter, declare it or import the namespace that declares it.",
             DiagnosticCodes.UndeclaredVariable,
             "Video"
         },

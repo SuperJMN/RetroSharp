@@ -43,7 +43,7 @@ public sealed class SourceDocumentTests
 
         Assert.Equal(
             [
-                ("Level", DeclarationKind.Class, null),
+                ("Level", DeclarationKind.StaticClass, null),
                 ("Width", DeclarationKind.Constant, "Level"),
                 ("Clamp", DeclarationKind.Method, "Level"),
                 ("value", DeclarationKind.Parameter, null),

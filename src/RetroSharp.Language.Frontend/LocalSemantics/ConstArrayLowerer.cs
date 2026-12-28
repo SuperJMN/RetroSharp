@@ -23,7 +23,7 @@ internal sealed class ConstArrayLowerer : ConstantFolder.ConstantSubstitution
     private readonly HashSet<string> usedNames;
     private readonly ProgramFunctions functions;
     private readonly StaticMethodSpellings spellings;
-    private readonly IReadOnlyDictionary<string, DeclarationSymbol> classConstants;
+    private readonly IReadOnlyDictionary<string, DeclarationSymbol> memberConstants;
     private readonly List<Dictionary<string, ConstArray?>> scopes = [];
     private readonly List<FunctionSyntax> lookups = [];
     private readonly List<ConstArray> indexing = [];
@@ -36,7 +36,7 @@ internal sealed class ConstArrayLowerer : ConstantFolder.ConstantSubstitution
         usedNames = program.Functions.Select(function => function.Name).ToHashSet(StringComparer.Ordinal);
         functions = ProgramFunctions.Of(program);
         spellings = StaticMethodSpellings.Build(program);
-        classConstants = program.Declarations
+        memberConstants = program.Declarations
             .Where(symbol => symbol is { Kind: DeclarationKind.Constant, Owner.Length: > 0 })
             .DistinctBy(symbol => symbol.Lowered, StringComparer.Ordinal)
             .ToDictionary(symbol => symbol.Lowered, StringComparer.Ordinal);
@@ -240,7 +240,7 @@ internal sealed class ConstArrayLowerer : ConstantFolder.ConstantSubstitution
     {
         if (node.Left is IndexLValue { Base: IdentifierSyntax name } && Find(name.Identifier) is { } array)
         {
-            throw Diagnostics.Error(node.Span, DiagnosticCodes.ConstArrayWrite, WriteMessage(array.Name, array.Type, array.Member, array.Class));
+            throw Diagnostics.Error(node.Span, DiagnosticCodes.ConstArrayWrite, WriteMessage(array.Name, array.Type, array.Member, array.Owner));
         }
 
         return base.RewriteAssignment(node);
@@ -248,16 +248,16 @@ internal sealed class ConstArrayLowerer : ConstantFolder.ConstantSubstitution
 
     /// <summary>
     /// The error of a write to a const array named as its author writes it, of its element type and member name, declared
-    /// in a class or not: of an element's here, of the whole array's in the bind (<see cref="ValuePositions"/>).
+    /// in a type or not: of an element's here, of the whole array's in the bind (<see cref="ValuePositions"/>).
     /// </summary>
     internal static string WriteMessage(string name, string type, string member, string? owner)
     {
-        // A class holds no array storage, so the ordinary array a class's const array becomes goes outside it.
+        // A type holds no array storage, so the ordinary array a type's const array becomes goes outside it.
         var ordinary = $"'{type} {member}[] = [...];'";
         return $"Cannot write to const array '{name}': its elements are constants placed in ROM. " +
                (owner is null
                    ? $"To change them, declare an ordinary array ({ordinary}) instead."
-                   : $"To change them, declare an ordinary array ({ordinary}) outside class '{owner}' instead.");
+                   : $"To change them, declare an ordinary array ({ordinary}) outside type '{owner}' instead.");
     }
 
     private ConstArray? Find(string name) =>
@@ -270,12 +270,12 @@ internal sealed class ConstArrayLowerer : ConstantFolder.ConstantSubstitution
         $"Const array '{name}' has '{type}' elements, but a const array holds byte-sized elements " +
         "for now: u8, i8, bool or an enum whose values fit 0..255. Declare an ordinary array instead.");
 
-    // A class's const array is named in messages as its author spells it, 'Limits.Steps', and its table after its entry,
+    // A type's const array is named in messages as its author spells it, 'Limits.Steps', and its table after its entry,
     // 'Limits_Steps'; a function's after the function.
     private ConstArray Declare(DeclarationSyntax declaration, string? function)
     {
         var name = spellings.SpellVariable(declaration.Name) ?? declaration.Name;
-        var entry = classConstants.GetValueOrDefault(declaration.Name);
+        var entry = memberConstants.GetValueOrDefault(declaration.Name);
         if (declaration.Type is not ("u8" or "i8" or "bool") && !enums.Contains(declaration.Type))
         {
             throw UnsupportedElementType(name, declaration.Type, declaration.Span);
@@ -362,12 +362,12 @@ internal sealed class ConstArrayLowerer : ConstantFolder.ConstantSubstitution
     private static string Identifier(string text) =>
         new(text.Select(character => char.IsAsciiLetterOrDigit(character) ? character : '_').ToArray());
 
-    // Name is the array as its author spells it, Class the class that declares it, if any, and Member its own name in
-    // that class, and Stem names its table.
+    // Name is the array as its author spells it, Owner the type that declares it, if any, and Member its own name in
+    // that type, and Stem names its table.
     private sealed class ConstArray(
         string name,
         string type,
-        string? @class,
+        string? owner,
         string member,
         string stem,
         IReadOnlyList<ExpressionSyntax> elements,
@@ -375,7 +375,7 @@ internal sealed class ConstArrayLowerer : ConstantFolder.ConstantSubstitution
     {
         public string Name { get; } = name;
         public string Type { get; } = type;
-        public string? Class { get; } = @class;
+        public string? Owner { get; } = owner;
         public string Member { get; } = member;
         public string Stem { get; } = stem;
         public IReadOnlyList<ExpressionSyntax> Elements { get; } = elements;

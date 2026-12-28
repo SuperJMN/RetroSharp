@@ -16,7 +16,7 @@ internal interface ICallExpansion
 }
 
 /// <summary>
-/// Library-neutral call-lowering base class shared by all target machine-lowering extensions.
+/// Library-neutral call-lowering base type shared by all target machine-lowering extensions.
 /// </summary>
 public abstract class MachineCallLoweringExtension<TContext> : IMachineExtension, ICallExpansion
 {

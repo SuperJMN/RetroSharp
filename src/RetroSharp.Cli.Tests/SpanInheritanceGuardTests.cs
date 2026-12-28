@@ -103,7 +103,7 @@ public sealed class SpanInheritanceGuardTests
         Assert.True(parsed.IsSuccess);
 
         var binding = LanguageFrontend.Bind(parsed.Value);
-        var authored = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding);
+        var authored = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding);
         AssertLocated(authored.Program);
 
         var finalized = LanguageFrontend.Default.FinalizeGeneratedProgram(authored.Program, binding);

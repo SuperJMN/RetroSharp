@@ -9,7 +9,7 @@ namespace RetroSharp.Language.Frontend;
 /// <see cref="Judge(Syntax, string, ResolvedType?, Syntax?, Takes, bool)"/> then judges what the type rule says the
 /// value is against it, and reports at the value: an array's name, which is no value (C11 6.3.2.1p3, with no
 /// conversion to a pointer, #2850); a value of a type parameter without a constraint, which is only stored, passed and
-/// passed by reference, as C#'s (#2966); and a value of a struct, a class, a union or a constrained type parameter,
+/// passed by reference, as C#'s (#2966); and a value of a struct, a union or a constrained type parameter,
 /// which is no number and no bool (#3774). The datum is the bind's: the declarations of the symbol of the value's type
 /// (<see cref="NameBinding.TypeOf(ExpressionSyntax)"/>) and the array a name names (<see cref="NameBinding.ArrayOf"/>),
 /// whatever names the value or writes its type. A generic's body is judged once, as written, under its constraints, as
@@ -287,7 +287,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
 
     // A pattern with a designation names a type, and so may a pattern of one name, which the bind's symbol says.
     private bool NamesType(SwitchCasePatternSyntax pattern) =>
-        pattern.TypePattern.HasValue || pattern.End.HasNoValue && binding.SymbolOf(pattern.Start) is TypeSymbol or ClassSymbol;
+        pattern.TypePattern.HasValue || pattern.End.HasNoValue && binding.SymbolOf(pattern.Start) is TypeSymbol or AggregateSymbol;
 
     private Subject SubjectOf(IEnumerable<SwitchCasePatternSyntax> patterns)
     {
@@ -369,7 +369,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         {
             case Elements elements when at is not ArrayInitializerSyntax:
                 {
-                    var aggregate = elements.Array.WrittenType is { } element && binding.TypeOf(element).Symbol?.Declarations.Any(declaration => declaration.Node is StructSyntax or ClassSyntax) == true;
+                    var aggregate = elements.Array.WrittenType is { } element && binding.TypeOf(element).Symbol?.Declarations.Any(declaration => declaration.Node is StructSyntax or AggregateSyntax) == true;
                     Report(at, DiagnosticCodes.WholeArrayUse, $"Array '{elements.Array.Name}' takes an array initializer, not a single value; write '[ {(aggregate ? $"{elements.Array.Type} {{ ... }}" : "a, b")}, ... ]'.");
                     return;
                 }
@@ -433,7 +433,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         }
     }
 
-    // A cast makes a number, an enum or a bool: one to a type parameter without a constraint or to a struct, a class or a
+    // A cast makes a number, an enum or a bool: one to a type parameter without a constraint or to a struct or a
     // union makes no value. A cast to an interface type is the interface rule's, as a value of one is.
     private void CastType(CastSyntax cast)
     {
@@ -459,7 +459,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
             named.Add(path);
         }
 
-        if (!named.Contains(written) && binding.TypeOf(written) is { Symbol: { } symbol } type && symbol.Declarations.Any(declaration => declaration.Node is ClassSyntax { IsStatic: true }))
+        if (!named.Contains(written) && binding.TypeOf(written) is { Symbol: { } symbol } type && symbol.Declarations.Any(declaration => declaration.Node is AggregateSyntax { IsStatic: true }))
         {
             Report(written, DiagnosticCodes.StaticClassStorage, $"Nothing can be of type '{binding.Spell(type)}': it is a static class, which has no instances. Use its members through its name, as in '{binding.Spell(type)}.Member'.");
         }
@@ -535,7 +535,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
     private NameSymbol? Unconstrained(NameSymbol? symbol) =>
         symbol is not null && binding.TypeParameterOf(symbol) is { IsConst: false, Constraints.Count: 0 } ? symbol : null;
 
-    // What the declarations of a type's symbol make its values: a struct's or a class's have fields to use; a union's and
+    // What the declarations of a type's symbol make its values: a struct's have fields to use; a union's and
     // a constrained type parameter's are reached through a case or a member. Null for any other type: a number, a bool,
     // an enum, an interface, a type parameter without a constraint or a type the language does not declare.
     private Kind? KindOf(ResolvedType? type)
@@ -555,8 +555,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         // A type's name has one declaration: a second one is an error of its own (DuplicateTypeNameValidator).
         return symbol.Declarations.Select(declaration => declaration.Node).FirstOrDefault() switch
         {
-            StructSyntax or ClassSyntax { DeclarationKind: AggregateDeclarationKind.Struct } => new Kind("a struct", "a struct", null),
-            ClassSyntax => new Kind("a class", "a class", null),
+            StructSyntax or AggregateSyntax { IsStatic: false } => new Kind("a struct", "a struct", null),
             UnionSyntax => new Kind("a union", "a union", "Select one of its cases with a type pattern and use that case instead.") { IsUnion = true },
             _ => null,
         };

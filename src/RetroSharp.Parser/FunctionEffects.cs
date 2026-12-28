@@ -24,7 +24,7 @@ public sealed class FunctionEffects
     // The functions a call runs: by default the one of its name in Functions.
     private readonly CallResolution calls;
 
-    // What tells a named constant, an enum member or a class's constant while the program is not folded (#4048), as
+    // What tells a named constant, an enum member or a type's constant while the program is not folded (#4048), as
     // its bind does by the symbol: a constant is immutable and reads no storage. Without it the program is folded, and
     // each constant is its literal, which reads nothing either.
     private readonly Func<ExpressionSyntax, bool>? isConstant;
@@ -192,7 +192,7 @@ public sealed class FunctionEffects
 
     public bool IsScalar(string type) => isScalar(type);
 
-    // Whether the node is a constant of a program not yet folded: a named constant, an enum member, a class's constant.
+    // Whether the node is a constant of a program not yet folded: a named constant, an enum member, a type's constant.
     private bool IsConstant(ExpressionSyntax node) => isConstant?.Invoke(node) == true;
 
     /// <summary>

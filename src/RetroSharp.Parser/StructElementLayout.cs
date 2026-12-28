@@ -13,7 +13,7 @@ public sealed record StructElementField(IReadOnlyList<string> Names, string Type
 }
 
 /// <summary>
-/// The byte layout of one element of a struct or class array, shared by every back end so that
+/// The byte layout of one element of a struct array, shared by every back end so that
 /// they place the same field at the same offset. An aggregate field of the element is flattened
 /// into its scalar fields, in declaration order, at the offsets they follow on from
 /// (<c>Shot { Motion motion; u8 age; }</c> holds <c>motion.x</c>, <c>motion.y</c>, then <c>age</c>):
@@ -172,7 +172,7 @@ public sealed class StructElementLayout
     /// <summary>
     /// The bytes of an aggregate's fields one after another, each measured by <paramref name="fieldBytes"/>; null when a
     /// field has no measure. The one rule of an aggregate's bytes, which a reader of the declarations by name and the bind,
-    /// by their symbols, both measure with: the bind measures a class by it, as the struct its lowering makes of it.
+    /// by their symbols, both measure with: the bind measures a type by it, as the struct its lowering makes of it.
     /// </summary>
     public static int? FieldBytesOf(IEnumerable<StructFieldSyntax> fields, Func<StructFieldSyntax, int?> fieldBytes)
     {

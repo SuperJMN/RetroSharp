@@ -977,19 +977,19 @@ internal static class AIProgramAnalyzer
         {
             if (actorType.TypeKind == SdkPluginTypeKind.Union)
             {
-                report(actorType.Span!, $"Union '{actorType.Name}' cannot implement IAIActor; declare a stateless class or struct instead.");
+                report(actorType.Span!, $"Union '{actorType.Name}' cannot implement IAIActor; declare a stateless struct instead.");
                 continue;
             }
 
-            if (actorType.TypeKind is not (SdkPluginTypeKind.Class or SdkPluginTypeKind.Struct))
+            if (actorType.TypeKind != SdkPluginTypeKind.Struct)
             {
-                report(actorType.Span!, $"Type '{actorType.Name}' cannot implement IAIActor; declare a stateless class or struct instead.");
+                report(actorType.Span!, $"Type '{actorType.Name}' cannot implement IAIActor; declare a stateless struct instead.");
                 continue;
             }
 
             if (actorType.TypeParameters.Count > 0)
             {
-                report(actorType.Span!, $"Generic type '{actorType.Name}' cannot implement IAIActor; declare a non-generic class or struct instead.");
+                report(actorType.Span!, $"Generic type '{actorType.Name}' cannot implement IAIActor; declare a non-generic struct instead.");
                 continue;
             }
 

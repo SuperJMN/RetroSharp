@@ -485,7 +485,7 @@ public sealed class InlineValueStatementLowererTests
         Assert.Equal(["gv", "9"], leaves.Select(leaf => leaf.SourceText()));
     }
 
-    // A class member passed to a helper that mutates it in a repeated loop position binds its value as written (#2987, #3949).
+    // A aggregate member passed to a helper that mutates it in a repeated loop position binds its value as written (#2987, #3949).
     [Fact]
     public void A_class_member_argument_in_a_loop_condition_is_quoted_as_written()
     {

@@ -4,7 +4,7 @@ grammar RetroSharp;
 program: (importDeclaration | usingDeclaration)* topLevelDeclaration* EOF;
 
 // A rule of its own, so that error recovery resynchronizes at each declaration instead of consuming up to the end of the file.
-topLevelDeclaration: typeAliasDeclaration | constDeclaration | constArrayDeclaration | enumDeclaration | interfaceDeclaration | unionDeclaration | aggregateDeclaration | variableDeclaration | externFunction | function;
+topLevelDeclaration: typeAliasDeclaration | constDeclaration | constArrayDeclaration | enumDeclaration | interfaceDeclaration | unionDeclaration | aggregateDeclaration | invalidClass | variableDeclaration | externFunction | function;
 
 importDeclaration: 'import' qualifiedIdentifier ';';
 usingDeclaration: 'using' qualifiedIdentifier ';';
@@ -30,12 +30,15 @@ conformanceList: ':' qualifiedIdentifier (',' qualifiedIdentifier)*;
 
 structField: type IDENTIFIER arraySize? ';';
 
-aggregateDeclaration: attrs ('struct' | 'static'? 'class') IDENTIFIER typeParameterList? conformanceList? typeParameterConstraints* '{' classMember* '}';
-classMember: structField | classConstDeclaration | classStaticField | classStaticFunction | classFunction;
-classStaticField: 'static' variableDeclarator ';';
-classConstDeclaration: 'static'? (constDeclaration | constArrayDeclaration);
-classFunction: attrs functionModifier* attrs returnsRef=byRef? type IDENTIFIER typeParameterList? '(' parameters? ')' typeParameterConstraints* (block | '=>' refBody=byRef? expression ';');
-classStaticFunction: attrs 'static' functionModifier* attrs returnsRef=byRef? type IDENTIFIER typeParameterList? '(' parameters? ')' typeParameterConstraints* (block | '=>' refBody=byRef? expression ';');
+aggregateDeclaration: attrs ('struct' | 'static' 'class') IDENTIFIER typeParameterList? conformanceList? typeParameterConstraints* '{' aggregateMember* '}';
+// Recover at the next declaration without interpreting a rejected type's members as top-level code.
+invalidClass: attrs {NotifyErrorListeners("Use 'struct' for a value with fields or methods, or 'static class' to group functions.");}
+    'class' IDENTIFIER typeParameterList? conformanceList? typeParameterConstraints* '{' aggregateMember* '}';
+aggregateMember: structField | aggregateConstDeclaration | aggregateStaticField | aggregateStaticFunction | aggregateFunction;
+aggregateStaticField: 'static' variableDeclarator ';';
+aggregateConstDeclaration: 'static'? (constDeclaration | constArrayDeclaration);
+aggregateFunction: attrs functionModifier* attrs returnsRef=byRef? type IDENTIFIER typeParameterList? '(' parameters? ')' typeParameterConstraints* (block | '=>' refBody=byRef? expression ';');
+aggregateStaticFunction: attrs 'static' functionModifier* attrs returnsRef=byRef? type IDENTIFIER typeParameterList? '(' parameters? ')' typeParameterConstraints* (block | '=>' refBody=byRef? expression ';');
 
 constDeclaration: 'const' (type IDENTIFIER | IDENTIFIER) '=' expression ';';
 // A const array is read-only data the compiler places in ROM, such as `const u8 Steps[] = [1, 2, 4];`.
@@ -65,7 +68,7 @@ type: 'void'
     ;
 
 // A `const` entry is a byte-sized compile-time constant parameter, such as the capacity in
-// `class Pool<T, const N>`; its argument is an integer literal or a constant name.
+// `struct Pool<T, const N>`; its argument is an integer literal or a constant name.
 typeParameterList: '<' typeParameter (',' typeParameter)* '>';
 typeParameter: CONST? IDENTIFIER;
 typeArgumentList: '<' typeArgument (',' typeArgument)* '>';

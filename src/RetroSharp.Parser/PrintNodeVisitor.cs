@@ -49,9 +49,9 @@ public class PrintNodeVisitor : ISyntaxVisitor
             constant.Accept(this);
         }
 
-        foreach (var classSyntax in programSyntax.Classes)
+        foreach (var aggregateSyntax in programSyntax.Aggregates)
         {
-            classSyntax.Accept(this);
+            aggregateSyntax.Accept(this);
         }
 
         foreach (var enumSyntax in programSyntax.Enums)
@@ -209,13 +209,13 @@ public class PrintNodeVisitor : ISyntaxVisitor
         resultBuilder.AppendLine(";");
     }
 
-    public void VisitClass(ClassSyntax classSyntax)
+    public void VisitAggregate(AggregateSyntax aggregateSyntax)
     {
-        resultBuilder.AppendLine($"{classSyntax.DeclarationKind.Keyword()} {classSyntax.Name}");
+        resultBuilder.AppendLine($"{aggregateSyntax.DeclarationKind.Keyword()} {aggregateSyntax.Name}");
         resultBuilder.AppendLine("{");
         indentationLevel++;
-        foreach (var member in classSyntax.Fields.Cast<Syntax>().Concat(classSyntax.Constants).Concat(classSyntax.ConstArrays)
-                     .Concat(classSyntax.StaticFields).Concat(classSyntax.InstanceMethods).Concat(classSyntax.StaticMethods))
+        foreach (var member in aggregateSyntax.Fields.Cast<Syntax>().Concat(aggregateSyntax.Constants).Concat(aggregateSyntax.ConstArrays)
+                     .Concat(aggregateSyntax.StaticFields).Concat(aggregateSyntax.InstanceMethods).Concat(aggregateSyntax.StaticMethods))
         {
             member.Accept(this);
         }

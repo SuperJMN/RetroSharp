@@ -232,7 +232,7 @@ public abstract class StaticInterfaceTests
         }
         """;
 
-    // A union projects a member its cases take from a body, also into a switch's designations, and a generic class
+    // A union projects a member its cases take from a body, also into a switch's designations, and a generic struct
     // takes the body for each closed type, here reached only through an interface parameter.
     private const string UnionAndGenericBodiesSource = """
         interface ICounter

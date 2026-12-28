@@ -4,8 +4,8 @@ using RetroSharp.Core;
 using RetroSharp.Parser;
 
 /// <summary>
-/// A value of a struct, class or union type is no number and no bool (#3774, #3810): as an operand, a condition, an
-/// index, a cast's operand, a range bound, a case value, a value of a selection or a struct's or class's switch subject
+/// A value of a struct or union type is no number and no bool (#3774, #3810): as an operand, a condition, an
+/// index, a cast's operand, a range bound, a case value, a value of a selection or a struct's switch subject
 /// it is one error at the value, before any backend, that names the operator or the position and the type as its
 /// author writes it and says what to write instead. Whatever names the value or writes its type, and whatever a helper
 /// is called with, called or not; its fields, its stores and a union's cases compile. A value that is no statement and

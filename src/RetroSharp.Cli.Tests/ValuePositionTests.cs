@@ -164,7 +164,7 @@ public sealed class ValuePositionTests : IDisposable
         try
         {
             var binding = LanguageFrontend.Bind(parsed.Value, new WholeProgram([]) { Documents = [file] });
-            var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerClasses(binding), binding);
+            var prepared = LanguageFrontend.Default.PrepareAuthoredProgram(LanguageFrontend.LowerAggregates(binding), binding);
             LanguageFrontend.Default.FinalizeGeneratedProgram(prepared.Program, binding);
             return null;
         }

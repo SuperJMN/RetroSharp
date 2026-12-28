@@ -582,7 +582,7 @@ public abstract class CameraFollowTests
             CameraFollowFixture.NamedConstantCondition("View.Short"), declarations: "struct View { void M() { const i16 Short = 144; } }")), DiagnosticCodes.UndeclaredVariable);
         Assert.Contains("View.Short'", undeclared.Message, StringComparison.Ordinal);
 
-        // Only `Name` and `Class.Name` resolve completely; a longer chain whose first name nothing declares is an error
+        // Only `Name` and `Type.Name` resolve completely; a longer chain whose first name nothing declares is an error
         // at that name.
         // It compiles without the composer, whose name mangling would rename the chain the error names.
         var chained = DiagnosticAssert.ThrowsCode(() => Target.Compile(CameraFollowFixture.FollowProfileRegression(

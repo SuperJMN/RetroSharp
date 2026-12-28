@@ -32,7 +32,7 @@ namespace RetroSharp.Language.Frontend;
 /// caller's own arguments where the parameters were. A path that named a global from the helper's
 /// body, as its root or as an index, would be written at the call site before helper locals are
 /// freshened, where a local or a parameter of the same name could capture it; a static field's name,
-/// <c>Class::field</c>, is one no source declaration has, so nothing captures it.
+/// <c>Type::field</c>, is one no source declaration has, so nothing captures it.
 /// </para>
 /// </remarks>
 internal sealed class TrivialAccessorSubstitution : SyntaxRewriter

@@ -3,7 +3,7 @@ using RetroSharp.Core;
 namespace RetroSharp.Language.Frontend;
 
 /// <summary>
-/// Places each static field of a class (#2618) where a variable lives for the whole program: among Main's own
+/// Places each static field of a type (#2618) where a variable lives for the whole program: among Main's own
 /// variables, which every function names and which start before Main's first statement. A field starts at zero or
 /// at the constant it is declared with, so it runs after folding, which turns a named constant into its value.
 /// Every field is placed, so every check sees it; the last step keeps only those the compiled code names (#2878).

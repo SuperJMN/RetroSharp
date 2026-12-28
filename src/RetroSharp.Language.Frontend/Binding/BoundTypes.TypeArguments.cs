@@ -10,10 +10,10 @@ namespace RetroSharp.Language.Frontend;
 /// </summary>
 internal sealed partial class BoundTypes
 {
-    private Dictionary<FunctionSyntax, ClassSyntax>? methodOwners;
+    private Dictionary<FunctionSyntax, AggregateSyntax>? methodOwners;
     private Dictionary<Syntax, ExpressionSyntax>? implicitReceivers;
 
-    // A function's type parameters, its class's included; a type's own; and an interface member's body's receiver, the one
+    // A function's type parameters, its type's included; a type's own; and an interface member's body's receiver, the one
     // type parameter of the member, which a call gives the type of the receiver it passes (Taken), as the language compiles
     // the body once for each type that takes it (InterfaceBodies).
     public IReadOnlyList<NameSymbol> TypeParametersOf(Syntax generic) => generic switch
@@ -146,13 +146,13 @@ internal sealed partial class BoundTypes
 
         var source = Owners().GetValueOrDefault(function);
         if (source is not null && source.InstanceMethods.Contains(function)
-            && !(receiver is not null && site.TypeOf(receiver) is { } value && OfClass(source, ResolvedOf(value), bound)))
+            && !(receiver is not null && site.TypeOf(receiver) is { } value && OfAggregate(source, ResolvedOf(value), bound)))
         {
             return null;
         }
 
-        // A static method's class is closed by the owner the call writes, never inferred from the call's arguments, as C#
-        // never infers a class's type arguments from a call.
+        // A static method's type is closed by the owner the call writes, never inferred from the call's arguments, as C#
+        // never infers a type's type arguments from a call.
         if (source is not null && source.StaticMethods.Contains(function) && owner.Count == 0 && function.TypeParameters.Any(parameter => parameter.IsInherited))
         {
             return null;
@@ -182,8 +182,8 @@ internal sealed partial class BoundTypes
         return parameters.All(bound.ContainsKey) ? parameters.Select(parameter => bound[parameter]).ToList() : null;
     }
 
-    // The type arguments a call gives its function's own type parameters and those of its function's class, in its own
-    // terms: as written, and for a static call through an alias of a closed generic class, the alias's, as Roslyn binds
+    // The type arguments a call gives its function's own type parameters and those of its function's type, in its own
+    // terms: as written, and for a static call through an alias of a closed generic struct, the alias's, as Roslyn binds
     // 'using B = Box<byte>; B.Make()' to the member of the constructed type.
     private (IReadOnlyList<ResolvedType> Own, IReadOnlyList<ResolvedType> Owner) WrittenTypeArguments(Syntax call)
     {
@@ -244,9 +244,9 @@ internal sealed partial class BoundTypes
         return passed.ThroughFirst && passed.Values.Count != 0 ? (passed.Values[0], passed.Values.Skip(1).ToList()) : (null, passed.Values);
     }
 
-    // A receiver of the method's class gives its type arguments to the class's parameters, which the method inherits; a
+    // A receiver of the method's type gives its type arguments to the type's parameters, which the method inherits; a
     // bare call passes the receiver of the method it is written in (ReceiverOf).
-    private bool OfClass(ClassSyntax source, ResolvedType receiver, Dictionary<NameSymbol, ResolvedType> bound) =>
+    private bool OfAggregate(AggregateSyntax source, ResolvedType receiver, Dictionary<NameSymbol, ResolvedType> bound) =>
         ReferenceEquals(receiver.Symbol, binding.SymbolOf(source))
         && OwnArguments(source, receiver) is { } arguments
         && arguments.All(pair => Bind(pair.Key, pair.Value, bound));
@@ -254,7 +254,7 @@ internal sealed partial class BoundTypes
     private IReadOnlyList<(NameSymbol Symbol, string Name)> OwnParameters(Syntax declaration) =>
         (declaration switch
         {
-            ClassSyntax source => source.TypeParameters,
+            AggregateSyntax source => source.TypeParameters,
             StructSyntax structure => structure.TypeParameters,
             UnionSyntax union => union.TypeParameters,
             _ => [],
@@ -339,10 +339,10 @@ internal sealed partial class BoundTypes
             : returned.Substitute(parameters.Zip(arguments).ToDictionary(pair => pair.First, pair => pair.Second));
     }
 
-    private Dictionary<FunctionSyntax, ClassSyntax> Owners() =>
-        Root.methodOwners ??= program.Classes
+    private Dictionary<FunctionSyntax, AggregateSyntax> Owners() =>
+        Root.methodOwners ??= program.Aggregates
             .SelectMany(source => source.InstanceMethods.Concat(source.StaticMethods).Select(method => (Method: method, Source: source)))
-            .ToDictionary<(FunctionSyntax Method, ClassSyntax Source), FunctionSyntax, ClassSyntax>(entry => entry.Method, entry => entry.Source, ReferenceEqualityComparer.Instance);
+            .ToDictionary<(FunctionSyntax Method, AggregateSyntax Source), FunctionSyntax, AggregateSyntax>(entry => entry.Method, entry => entry.Source, ReferenceEqualityComparer.Instance);
 
     /// <summary>How a candidate takes a call (<see cref="Take"/>).</summary>
     /// <param name="Parameters">Its parameters, a receiver function's 'this' first.</param>

@@ -113,7 +113,7 @@ public sealed class StructInitializerAssignmentTests
         error.Message.Should().Contain(message);
     }
 
-    // A generic class's method is compiled once per instance, under names its author never wrote, so the message
+    // A generic struct's method is compiled once per instance, under names its author never wrote, so the message
     // names no function rather than one of those (#2421).
     [Fact]
     public void An_initializer_in_a_generic_class_method_names_no_function_the_compiler_made()

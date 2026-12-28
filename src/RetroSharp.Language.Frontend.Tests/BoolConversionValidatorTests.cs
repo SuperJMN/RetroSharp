@@ -133,7 +133,7 @@ public sealed class BoolConversionValidatorTests
 
     // Two enums are both numbers, and the same member name can hold another value in each, so a value of one never
     // reaches a place the other is declared for unless cast, whichever part of the value carries it, a let given one
-    // included, and whichever call takes it: a class method, or the method an interface parameter, a type parameter or
+    // included, and whichever call takes it: a struct method, or the method an interface parameter, a type parameter or
     // a union field reaches (#2421), each named as the author wrote the call.
     [Theory]
     [InlineData("u8 Take(B b) { return 0; } void Main() { u8 n = Take(A.Y); }", "Cannot store 'A.Y' in function 'Main', a value of enum A, in enum B parameter 'b' of 'Take': one enum does not convert to another, and their members can hold different values. Write B.Y.")]
@@ -296,7 +296,7 @@ public sealed class BoolConversionValidatorTests
         error.Message.Should().Be(message);
     }
 
-    // The rule that judges a value stored where a scalar is declared judges it where a struct or class is: one error at
+    // The rule that judges a value stored where a scalar is declared judges it where a struct is: one error at
     // the value, whatever the store (#2831).
     [Theory]
     [InlineData("void Main() { A a; a.x = 1; B b; b = a; }", "a", "a value of type 'A', in B 'b'")]

@@ -24,7 +24,7 @@ internal sealed partial class BoundTypes
 
     /// <summary>
     /// The declaration of the array a name or a member path names where a value would be (<see cref="Declared.Array"/>):
-    /// found through the bind's symbols (a local, a const array, a static field, a field its class's method names) or as a
+    /// found through the bind's symbols (a local, a const array, a static field, a field its type's method names) or as a
     /// field of the value's type (<c>bag.items</c>). Null for a name of no array.
     /// </summary>
     public Syntax? ArrayOf(Syntax name) => Of(name)?.Array?.Declaration;
@@ -42,8 +42,8 @@ internal sealed partial class BoundTypes
         }
 
         return array is MemberAccessSyntax access
-               && binding.SymbolOf(access.Target) is { } type && type is ClassSymbol or TypeSymbol { Parameter: null }
-               && Declarations(Resolved(type)).FirstOrDefault(declaration => declaration is StructSyntax or ClassSyntax { IsStatic: false }) is { } structure
+               && binding.SymbolOf(access.Target) is { } type && type is AggregateSymbol or TypeSymbol { Parameter: null }
+               && Declarations(Resolved(type)).FirstOrDefault(declaration => declaration is StructSyntax or AggregateSyntax { IsStatic: false }) is { } structure
                && DeclaredBy(structure) is var through
                && FieldOf(through.Symbol, access.Member) is { } member && member.Declarations[0].Node is StructFieldSyntax declared
             ? FieldLength(declared, through)
@@ -59,10 +59,10 @@ internal sealed partial class BoundTypes
     /// <summary>The bytes a value of a type as written takes, as sizeof gives them, where its layout is the same on every target; null otherwise.</summary>
     public int? BytesOf(TypeSyntax? written) => written is null ? null : BytesOf(TypeOf(written));
 
-    /// <summary>The offset of each field of a struct or class type as written, as offsetof gives them, where its layout is the same on every target; null otherwise.</summary>
+    /// <summary>The offset of each field of a struct type as written, as offsetof gives them, where its layout is the same on every target; null otherwise.</summary>
     public IReadOnlyDictionary<string, int>? OffsetsOf(TypeSyntax? written) => written is null ? null : OffsetsOf(TypeOf(written));
 
-    /// <summary>The offset of each field of a struct or class type, as <see cref="OffsetsOf(TypeSyntax?)"/> gives them for the type written.</summary>
+    /// <summary>The offset of each field of a struct type, as <see cref="OffsetsOf(TypeSyntax?)"/> gives them for the type written.</summary>
     public IReadOnlyDictionary<string, int>? OffsetsOf(ResolvedType type) =>
         FieldsOf(type) is { } fields && Closes(type, layout: true)
             ? MeasuredType(type, null, () => StructElementLayout.OffsetsOf(fields, field => FieldBytes(field, type)))
@@ -81,7 +81,7 @@ internal sealed partial class BoundTypes
     // type does not give the declaration's parameters.
     private int? FieldLength(StructFieldSyntax field, ResolvedType through)
     {
-        var owner = Declarations(through.Symbol).FirstOrDefault(declaration => declaration is StructSyntax or ClassSyntax);
+        var owner = Declarations(through.Symbol).FirstOrDefault(declaration => declaration is StructSyntax or AggregateSyntax);
         if (owner is null || OwnParameters(owner).Count == 0)
         {
             return DeclaredLength(field, this);
@@ -135,7 +135,7 @@ internal sealed partial class BoundTypes
     {
         if (named is { Declaration: StructFieldSyntax { ArrayLength.HasValue: true } field, Through: { } owner })
         {
-            var ownerDecl = Declarations(owner.Symbol).FirstOrDefault(declaration => declaration is StructSyntax or ClassSyntax);
+            var ownerDecl = Declarations(owner.Symbol).FirstOrDefault(declaration => declaration is StructSyntax or AggregateSyntax);
             if (ownerDecl is not null && OwnArguments(ownerDecl, owner) is { } arguments)
             {
                 return ArrayLengthType(field.ArrayLength.Value, Root.Under(binding.Under(arguments), arguments));
@@ -192,10 +192,10 @@ internal sealed partial class BoundTypes
     }
 
     // The bytes a value of a type takes, the one computation sizeof reads (#4049): a scalar's bytes, a pointer's, an
-    // enum's (its storage type's, read from its declaration, however the type is named: Stored), a struct's, a class's or
+    // enum's (its storage type's, read from its declaration, however the type is named: Stored), a struct's, a type's or
     // a union's, by the one layout rule (StructElementLayout), each field or case read through the type, so a generic
-    // one's under its arguments. A class takes its instance fields one after another, as the struct its lowering makes of
-    // it (StaticClassLowerer). An interface has no size, and a type parameter has its argument's under a substitution. A
+    // one's under its arguments. A type takes its instance fields one after another, as the struct its lowering makes of
+    // it (AggregateLowerer). An interface has no size, and a type parameter has its argument's under a substitution. A
     // type that holds itself, or a generic instance the specializer refuses (Closes), has none: the fold or the
     // specializer reports it.
     public int? BytesOf(ResolvedType type)
@@ -223,8 +223,8 @@ internal sealed partial class BoundTypes
     }
 
     // Whether a type closes as the specializer closes it (GenericSpecializationLowerer.CloseTypeReference), so that a
-    // generic struct, class or union instance that expands without end is never measured: a pointer's target without
-    // being laid out; a generic struct, class or union instance by its arguments first, laid out, then, unless closed
+    // generic struct or union instance that expands without end is never measured: a pointer's target without
+    // being laid out; a generic struct or union instance by its arguments first, laid out, then, unless closed
     // already, refused when it is being closed where it is laid out or when it grows from one being closed, else by the
     // types it holds through it (its fields, a union's cases), laid out. A type with no arguments closes on its own, with
     // nothing being closed, as the specializer closes it. Only closed instances are kept: a refusal is relative to the
@@ -273,12 +273,12 @@ internal sealed partial class BoundTypes
         return closes;
     }
 
-    // The fields of the one struct or class declaration of a type, which the bind lays out one after another: a source
+    // The fields of the one struct declaration of a type, which the bind lays out one after another: a source
     // struct has no explicit layout, which only the union lowering, after the bind, gives one.
     private static IList<StructFieldSyntax>? FieldsOf(ResolvedType type) => Declarations(type.Symbol).ToList() switch
     {
         [StructSyntax structure] => structure.Fields,
-        [ClassSyntax source] => source.Fields,
+        [AggregateSyntax source] => source.Fields,
         _ => null,
     };
 
@@ -291,7 +291,7 @@ internal sealed partial class BoundTypes
     internal IEnumerable<ResolvedType> CaseTypesOf(UnionSyntax union, ResolvedType type) =>
         union.WrittenCaseTypes.Select(written => Written(written).Substitute(OwnArguments(union, type) ?? []));
 
-    // The types a struct, class or union holds through a value of its type, as Closes walks them: each field's (null for
+    // The types a struct or union holds through a value of its type, as Closes walks them: each field's (null for
     // a field the bind gives no type) or each case; null for any other type.
     private IEnumerable<ResolvedType?>? HeldTypes(ResolvedType type) =>
         FieldsOf(type) is { } fields
@@ -300,7 +300,7 @@ internal sealed partial class BoundTypes
                 ? Root.CaseTypesOf(union, type)
                 : null;
 
-    // The bytes a field takes through a value of its struct's or class's type: its type's, times its length for an array,
+    // The bytes a field takes through a value of its struct's type: its type's, times its length for an array,
     // each read under the type's arguments for a generic one's field. A non-array field written with a type a later stage
     // stores as a scalar (WholeProgram.ScalarFields), through an alias too, takes that scalar's, as that stage lowers it.
     private int? FieldBytes(StructFieldSyntax field, ResolvedType owner)

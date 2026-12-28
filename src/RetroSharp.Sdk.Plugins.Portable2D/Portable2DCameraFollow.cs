@@ -18,7 +18,7 @@ internal sealed class Portable2DCameraFollow
 {
     internal const string NeedsGameRunError =
         "Portable2D camera follow: Camera.Follow needs Game.Run, which runs the follow each frame; " +
-        "register it in the Start method of the IGame class and run the game with Game.Run(ref game).";
+        "register it in the Start method of the IGame struct and run the game with Game.Run(ref game).";
 
     // The policy setters, by the kind follow.rcs gives each.
     private static readonly (string Name, int Kind)[] Setters =
@@ -77,7 +77,7 @@ internal sealed class Portable2DCameraFollow
         var game = run.Game;
         if (game.Symbol?.TypeKind == SdkPluginTypeKind.Union)
         {
-            reporter.Report(everyArm[0].Node.Call!.Span, $"Camera.Follow follows a field of the game Game.Run runs, and '{game.Name}' is a union, whose value has no field; run a class or struct that holds the union in a field, and register its target in that type's Start.");
+            reporter.Report(everyArm[0].Node.Call!.Span, $"Camera.Follow follows a field of the game Game.Run runs, and '{game.Name}' is a union, whose value has no field; run a struct that holds the union in a field, and register its target in that type's Start.");
             return false;
         }
 
@@ -88,7 +88,7 @@ internal sealed class Portable2DCameraFollow
             var call = node.Call!;
             if (caller != start || !statements.Contains(node))
             {
-                reporter.Report(call.Span, "Camera.Follow(target) must be an unconditional statement in the Start method of the IGame class.");
+                reporter.Report(call.Span, "Camera.Follow(target) must be an unconditional statement in the Start method of the IGame struct.");
                 continue;
             }
 
@@ -136,7 +136,7 @@ internal sealed class Portable2DCameraFollow
             dynamic.Add((place.Key, place.First().Says(string.Join(", ", place.Select(each => each.Setter).Distinct()))));
         foreach (var (node, _) in policy)
             foreach (var argument in node.Call!.Arguments.Where(argument => argument.Constant is null))
-                dynamic.Add((argument.Span, $"this argument of {Setter(node.Call)} is known only at run time, {Dynamic}; pass a constant: a literal, a const or Class.Name."));
+                dynamic.Add((argument.Span, $"this argument of {Setter(node.Call)} is known only at run time, {Dynamic}; pass a constant: a literal, a const or Type.Name."));
         if (setupCalls.Length > StaticCalls)
             dynamic.Add((setupCalls[StaticCalls].Span,
                 $"{Setter(setupCalls[StaticCalls])} is the fifth follow policy call of Start, and a static policy holds four, {Dynamic}; set the policy in at most four calls."));
@@ -228,12 +228,12 @@ internal sealed class Portable2DCameraFollow
         var setter = Setter(call);
         if (site.Caller != start)
             return (call.Span, setter, names => $"{names} is called in {Portable2DViewSymbols.Display(site.Caller.Function)}, not in Start, {Dynamic}; " +
-                "if the policy does not change during play, call it in the Start method of the IGame class.");
+                "if the policy does not change during play, call it in the Start method of the IGame struct.");
         var blocker = calls.First(each => each.Call == site.Node).Blocker!;
         return blocker.Kind switch
         {
             SdkPluginFlowKind.Branch => (blocker.Children[0].Span!, setter, names => $"this condition is known only at run time and decides {names}, " +
-                $"{Dynamic}; make the condition a constant (a literal, a const, Class.Name or Viewport.*) or the call unconditional."),
+                $"{Dynamic}; make the condition a constant (a literal, a const, Type.Name or Viewport.*) or the call unconditional."),
             SdkPluginFlowKind.Choice => (call.Span, setter, names => $"{names} runs in a switch, {Dynamic}; choose between calls with an if over a " +
                 "constant, or make the call unconditional."),
             SdkPluginFlowKind.Loop or SdkPluginFlowKind.DoLoop => (call.Span, setter, names => $"{names} runs in a loop, {Dynamic}; call it once in Start, " +

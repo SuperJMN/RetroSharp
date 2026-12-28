@@ -220,7 +220,7 @@ public sealed class ArrayIndexRangeTests
         var frontend = LanguageFrontend.WithCompileTimeParameters(function => function is { IsExtern: true, Name: "Take" } ? ["kind"] : []);
         var parsed = Parse(source, out var whole);
         var binding = LanguageFrontend.Bind(parsed, whole);
-        var lowered = LanguageFrontend.LowerClasses(binding);
+        var lowered = LanguageFrontend.LowerAggregates(binding);
         var prepared = frontend.PrepareAuthoredProgram(lowered, binding).Program;
 
         var finalize = () => frontend.FinalizeGeneratedProgram(prepared, binding);

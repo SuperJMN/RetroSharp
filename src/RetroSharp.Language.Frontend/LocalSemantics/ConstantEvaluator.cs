@@ -103,7 +103,7 @@ internal abstract class ConstantNames
     /// </summary>
     public virtual int? SizeOf(SizeOfSyntax size) => null;
 
-    /// <summary>The offset of each field of the struct or class type an <c>offsetof</c> names; null when unknown. The bind's, as <see cref="SizeOf"/>.</summary>
+    /// <summary>The offset of each field of the struct type an <c>offsetof</c> names; null when unknown. The bind's, as <see cref="SizeOf"/>.</summary>
     public virtual IReadOnlyDictionary<string, int>? FieldOffsetsOf(OffsetOfSyntax offset) => null;
 
     /// <summary>The length of the array a <c>countof</c> names; null when unknown. The bind's, as <see cref="SizeOf"/>.</summary>

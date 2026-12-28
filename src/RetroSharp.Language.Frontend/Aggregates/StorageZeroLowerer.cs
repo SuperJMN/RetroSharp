@@ -6,7 +6,7 @@ namespace RetroSharp.Language.Frontend;
 /// Lowers the compiler's internal zero form, the statement <c>__rs_zero(storage);</c>, into one store of
 /// the zero value per scalar under that storage, in declaration order: <c>false</c> for a bool,
 /// <c>(E)0</c> for an enum <c>E</c> and <c>0</c> for any other integer. The storage is a local, a
-/// parameter, a global, a field or an array element, and its type may be any class, struct, union,
+/// parameter, a global, a field or an array element, and its type may be any struct, union,
 /// enum, scalar or fixed-size array the composed program declares, library types included. It runs
 /// after generic specialization and union lowering, so a union is cleared through its payload bytes
 /// and tag, and after the struct assignment lowering, whose initializers clear the aggregate fields they omit with it.
@@ -49,7 +49,7 @@ internal sealed class StorageZeroLowerer : SyntaxRewriter
         spellings = StaticMethodSpellings.Build(program);
     }
 
-    // An expression as its author wrote it, a class's constant as Limits.Step.
+    // An expression as its author wrote it, a type's constant as Limits.Step.
     private string Quote(ExpressionSyntax expression) => ExpressionSourceText.Write(expression, null, spellings);
 
     public static ProgramSyntax LowerOrThrow(ProgramSyntax program, NameBinding binding)
@@ -205,7 +205,7 @@ internal sealed class StorageZeroLowerer : SyntaxRewriter
             throw Diagnostics.Error(
                 at,
                 DiagnosticCodes.StorageCannotBeCleared,
-                $"{subject} has type '{type}', which cannot be cleared to zero; integers, bools, enums, classes, structs, unions and fixed-size arrays of them can.");
+                $"{subject} has type '{type}', which cannot be cleared to zero; integers, bools, enums, structs, unions and fixed-size arrays of them can.");
         }
     }
 

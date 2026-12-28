@@ -469,7 +469,7 @@ public sealed class CanonicalSourceRefGuardTests
             throw new InvalidOperationException($"Could not parse canonical source '{path}': {result.Error.Message}");
         }
 
-        return new ParsedSource(path, LanguageFrontend.LowerClasses(LanguageFrontend.Bind(result.Value)), false);
+        return new ParsedSource(path, LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(result.Value)), false);
     }
 
     private static T ReadJson<T>(string path)

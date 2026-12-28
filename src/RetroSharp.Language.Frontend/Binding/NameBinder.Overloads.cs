@@ -48,7 +48,7 @@ internal sealed partial class NameBinder
     // Candidates that tie: two templates or more, which a direct call counts and a call through a value names as receiver
     // methods; a helper beside a member taking a receiver; else receiver functions that two namespaces each write for
     // the value's type. Members of one kind that are not generic tie otherwise only as one declaration held twice, which
-    // Failure leaves to the build, and a class declares one member of a name (RS1011).
+    // Failure leaves to the build, and a type declares one member of a name (RS1011).
     private Diagnostic Tie(NameBinding binding, JudgedCall call, OverloadFailure failure, string name)
     {
         var templates = failure.Tied.Where(BoundTypes.IsTemplate).ToList();
@@ -69,7 +69,7 @@ internal sealed partial class NameBinder
     // not complete.
     private Diagnostic? NoneApplies(NameBinding binding, JudgedCall call, OverloadFailure failure, string name)
     {
-        // A static method of a generic class takes its class's type arguments from the owner the call writes, all of them.
+        // A static method of a generic struct takes its type's type arguments from the owner the call writes, all of them.
         if (failure.Refused.Select(refusal => refusal.Candidate).OfType<FunctionSyntax>().FirstOrDefault(candidate => !binding.TakesReceiver(candidate)
                 && candidate.TypeParameters.Count(parameter => parameter.IsInherited) is > 0 and var inherited && inherited != failure.OwnerTypeArguments) is { } method)
         {
@@ -115,7 +115,7 @@ internal sealed partial class NameBinder
     }
 
     // Why one candidate refuses a call: a type argument that breaks its type parameter, at the call, whether the call
-    // writes it, infers it or takes it from the owner it closes, a generic class's for its static method; for a function
+    // writes it, infers it or takes it from the owner it closes, a generic struct's for its static method; for a function
     // that is not generic, an argument of an interface parameter whose type does not implement it or is no concrete
     // aggregate, the first such; else the first argument a parameter does not take, at that argument; else the call's
     // shape, by #2822's rule.
@@ -150,8 +150,8 @@ internal sealed partial class NameBinder
     }
 
     // The first constraint a candidate's type argument breaks (BoundTypes.Breaks), in the declaration whose type parameter
-    // it fills: the function's own, or its class's, which a static method's owner closes and which the message names as a
-    // type written with its arguments names it. The refusal holds the class's declaration of the parameter, which is none
+    // it fills: the function's own, or its type's, which a static method's owner closes and which the message names as a
+    // type written with its arguments names it. The refusal holds the type's declaration of the parameter, which is none
     // of the method's: the method's copy of it is marked inherited.
     private string Broken(NameBinding binding, Refusal refusal)
     {
@@ -174,7 +174,7 @@ internal sealed partial class NameBinder
 
     private static bool IsReceiverFunction(Syntax candidate) => candidate is FunctionSyntax function && function.Parameters.FirstOrDefault() is { IsReceiver: true };
 
-    // A candidate taking no receiver as messages name it: a class's static method; a function that is not generic and
+    // A candidate taking no receiver as messages name it: a type's static method; a function that is not generic and
     // takes a value of an interface type, which the static interfaces' lowering specializes; else a global helper, a
     // template included.
     private string Helper(NameBinding binding, FunctionSyntax helper) =>
@@ -203,7 +203,7 @@ internal sealed partial class NameBinder
     // A function as its author spells it.
     private string Spelled(string name) => functions.GetValueOrDefault(name) ?? name;
 
-    // A declared function as its author spells it: a class's static method by its class.
+    // A declared function as its author spells it: a type's static method by its type.
     private string Spelled(NameBinding binding, FunctionSyntax function) =>
         binding.SymbolOf(function) is StaticMethodSymbol method ? MethodSpelling(method.Entry.Owner, method.Entry.Name) : Spelled(function.Name);
 

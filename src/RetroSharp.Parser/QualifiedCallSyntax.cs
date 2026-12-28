@@ -23,8 +23,8 @@ public class QualifiedCallSyntax : ExpressionSyntax
 
     /// <summary>
     /// What the method is called on, a name path (<see cref="NamePath"/>): a name, then one member access per next name.
-    /// As written it may name a type, as in <c>Video.Clear()</c>, and the bind and the lowering of classes read it as a
-    /// value, as an element's base, such as <c>Lamp::this.items</c> for <c>items</c>; once classes are lowered, the
+    /// As written it may name a type, as in <c>Video.Clear()</c>, and the bind and the lowering of aggregates read it as a
+    /// value, as an element's base, such as <c>Lamp::this.items</c> for <c>items</c>; once aggregates are lowered, the
     /// value every stage that needs the receiver reads.
     /// </summary>
     public ExpressionSyntax Receiver { get; }

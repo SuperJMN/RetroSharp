@@ -5,8 +5,8 @@ namespace RetroSharp.Language.Frontend.Tests;
 /// <summary>
 /// The bind's evaluator gives countof the program's one value (#3110), and sizeof, offsetof and an element of a const array
 /// the value the fold gives them (#3109), each read through the bind's symbols, so a check at the bind reads the constants a later stage folds. A union
-/// takes its tag and its largest case, by the rule its lowering lays it out by (#3127); a class its instance fields, as
-/// the struct its lowering makes of it (#3130). A generic struct, class or union instance is laid out through its
+/// takes its tag and its largest case, by the rule its lowering lays it out by (#3127); a type its instance fields, as
+/// the struct its lowering makes of it (#3130). A generic struct or union instance is laid out through its
 /// arguments, and one the specializer refuses, because it holds itself or expands without end, has none (#3113).
 /// </summary>
 public sealed class BoundConstantTests
@@ -77,7 +77,7 @@ public sealed class BoundConstantTests
         { "", "offsetof(Marked, shape)", 1 },
         { "", "sizeof(Grows<Dot>)", null },
         // Each kind of type the pipeline measures has its size at the bind: a scalar, a pointer (Node), an enum (Q), a
-        // struct, a union, a class, a static class, each generic one through its arguments; an interface has none.
+        // struct, a union, a static class, each generic one through its arguments; an interface has none.
         { "", "sizeof(u16)", 2 },
         { "", "sizeof(Pool)", 2 },
         { "", "sizeof(Holder)", 2 },
@@ -175,7 +175,7 @@ public sealed class BoundConstantTests
         Assert.Equal(value, binding.ValueOf(probe));
     }
 
-    // A field named in a method of its class is the class's own; its length is read where its class declares it.
+    // A field named in a method of its type is the type's own; its length is read where its type declares it.
     [Fact]
     public void A_field_named_in_a_method_of_its_class_has_its_declared_length()
     {
@@ -185,7 +185,7 @@ public sealed class BoundConstantTests
     }
 
     // Under a substitution, a const type parameter stands for its value and a type parameter for its type, as clang
-    // substitutes a template's parameters: the length of a field the class declares with it is the value its arguments
+    // substitutes a template's parameters: the length of a field the type declares with it is the value its arguments
     // give, and sizeof the size of its type.
     [Fact]
     public void A_type_parameter_has_its_argument_under_a_substitution()
@@ -198,7 +198,7 @@ public sealed class BoundConstantTests
             void Main() { Pool<2> pool; let probe = pool; }
             """);
         var binding = LanguageFrontend.Bind(program);
-        var pool = program.Classes.Single(type => type.Name == "Pool");
+        var pool = program.Aggregates.Single(type => type.Name == "Pool");
         var size = SyntaxNodes.Of<FunctionSyntax>(program).Single(function => function.Name == "Size");
         var count = Returned(program, "Count");
         var parameter = binding.TypeParametersOf(pool).Single();

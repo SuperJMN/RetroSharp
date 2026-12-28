@@ -52,7 +52,7 @@ public static class SdkResourceSelectorLowering
     /// stores selectors by, which the plugins' view gives as each handle's value. A handle is a declaration that a factory
     /// call of its own type initializes, the factory <paramref name="factoryOf"/> finds in the program's form: the bind's
     /// symbol for the call in the program as written (<see cref="SdkResourceBinder.BoundFactory"/>), its call once
-    /// classes are lowered (<see cref="SdkResourceBinder.ResolveFactory"/>).
+    /// aggregates are lowered (<see cref="SdkResourceBinder.ResolveFactory"/>).
     /// </summary>
     public static IReadOnlyDictionary<string, (string Type, int Index)> Handles(
         ProgramSyntax program,
@@ -232,7 +232,7 @@ public static class SdkResourceSelectorLowering
             if (parameter.IsRef && !parameter.ArrayLength.HasValue)
             {
                 throw Diagnostics.Error(parameter.Span, DiagnosticCodes.ResourceSymbolUse,
-                    $"{site} is passed by ref, which only classes and structs are; hold the {type} in a field of one and pass that by ref.");
+                    $"{site} is passed by ref, which only structs are; hold the {type} in a field of one and pass that by ref.");
             }
 
             RequireHandles(type, site, parameter.Span, given: true);
@@ -967,7 +967,7 @@ public static class SdkResourceSelectorLowering
             }
         }
 
-        // A function as its author writes it: a method under its receiver's type, a static method of a library class
+        // A function as its author writes it: a method under its receiver's type, a static method of a library type
         // as Scene.Activate.
         private string FunctionName(FunctionSyntax function) =>
             function.Parameters.FirstOrDefault() is { IsReceiver: true } receiver

@@ -286,7 +286,7 @@ public class StaticInterfaceConformanceTests
             .Should().Succeed();
     }
 
-    // A program with no class still lowers its bodies, which call their members through the receiver.
+    // A program with no type still lowers its bodies, which call their members through the receiver.
     [Fact]
     public void A_program_whose_only_types_are_structs_takes_bodies()
     {
@@ -315,7 +315,7 @@ public class StaticInterfaceConformanceTests
     }
 
     // A conformance, or a composition, written through an alias names the alias's interface wherever a body is reached:
-    // in a class method, through a value, and in a body of an interface that composes it.
+    // in a struct method, through a value, and in a body of an interface that composes it.
     [Theory]
     [InlineData(
         "interface ICounter { pure u8 Read(); pure u8 Twice() => Read() + Read(); }\ntype Counter = ICounter;\nstruct Hero : Counter { u8 value; pure u8 Read() => value; pure u8 Quad() => Twice() + Twice(); }\nvoid Main() { Hero hero; u8 q = hero.Quad(); u8 t = hero.Twice(); }")]
@@ -388,7 +388,7 @@ public class StaticInterfaceConformanceTests
         try
         {
             Prepared.Of(parsed.Value);
-            return LanguageFrontend.LowerClasses(LanguageFrontend.Bind(parsed.Value));
+            return LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(parsed.Value));
         }
         catch (InvalidOperationException exception)
         {

@@ -9,7 +9,7 @@ using RetroSharp.Sdk.Plugin;
 
 /// <summary>
 /// The plugins' view of the program as its author wrote it (<see cref="SdkPluginProgramView"/>), projected from the
-/// language's bind of the merged program, the one the lowering of classes reads: each view symbol is a symbol of the
+/// language's bind of the merged program, the one the lowering of aggregates reads: each view symbol is a symbol of the
 /// bind, named as its author wrote it, with the facts of its declaration for the build's target. It keeps where each
 /// span it hands out is written, so a policy reports at a node of the program (<see cref="Locate"/>).
 /// </summary>
@@ -86,7 +86,7 @@ public sealed class SdkPluginProgramViewBuilder
         packages = libraryDocuments.SelectMany(library => library.Value.Select(document => (Document: document, Package: library.Key)))
             .DistinctBy(entry => entry.Document)
             .ToDictionary(entry => entry.Document, entry => entry.Package);
-        foreach (var source in program.Classes)
+        foreach (var source in program.Aggregates)
         {
             Own(source, source.Fields.Concat<Syntax>(source.StaticFields).Concat(source.Constants).Concat(source.ConstArrays)
                 .Concat(source.InstanceMethods).Concat(source.StaticMethods));
@@ -123,7 +123,7 @@ public sealed class SdkPluginProgramViewBuilder
     }
 
     public SdkPluginProgramView Build() => new(
-        program.Classes.Concat<Syntax>(program.Structs).Concat(program.Enums).Concat(program.Unions).Concat(program.Interfaces)
+        program.Aggregates.Concat<Syntax>(program.Structs).Concat(program.Enums).Concat(program.Unions).Concat(program.Interfaces)
             .Concat(program.Functions).Concat(program.Constants).Concat(program.TopLevelDeclarations)
             .Select(node => binding.SymbolOf(node) is { } symbol ? View(symbol) : null)
             .OfType<SdkPluginSymbol>()
@@ -395,7 +395,7 @@ public sealed class SdkPluginProgramViewBuilder
     private IEnumerable<SdkPluginSymbol> StatementResources()
     {
         var walker = new StatementWalker(binding, resources);
-        foreach (var function in program.Functions.Concat(program.Classes.SelectMany(source => source.StaticMethods.Concat(source.InstanceMethods)))
+        foreach (var function in program.Functions.Concat(program.Aggregates.SelectMany(source => source.StaticMethods.Concat(source.InstanceMethods)))
                      .Where(function => function.IsKeptFor(targetId)))
         {
             walker.Visit(function.Block);
@@ -452,7 +452,7 @@ public sealed class SdkPluginProgramViewBuilder
 
     /// <summary>
     /// Validates a <see cref="SdkPluginFieldPath"/> passed to <see cref="SdkPluginProgramAnalysis.TrackStorage"/> and
-    /// maps it to its lowered static storage root name (<c>Class::field</c>) and any non-indexed field sub-path.
+    /// maps it to its lowered static storage root name (<c>Type::field</c>) and any non-indexed field sub-path.
     /// </summary>
     public (string RootName, IReadOnlyList<string> FieldNames) ResolveTrackedStorage(SdkPluginFieldPath place)
     {
@@ -524,7 +524,7 @@ public sealed class SdkPluginProgramViewBuilder
 
     /// <summary>
     /// Resolves a view <paramref name="symbol"/> to its lowered declaration name in the composed program
-    /// (with namespace prefix and static-field <c>Class::field</c> naming applied).
+    /// (with namespace prefix and static-field <c>Type::field</c> naming applied).
     /// </summary>
     public string ResolveSymbolName(SdkPluginSymbol symbol)
     {
@@ -558,7 +558,7 @@ public sealed class SdkPluginProgramViewBuilder
 
         return DeclarationOf(named) switch
         {
-            ClassSyntax source => source.Name,
+            AggregateSyntax source => source.Name,
             StructSyntax structure => structure.Name,
             UnionSyntax union => union.Name,
             InterfaceSyntax contract => contract.Name,
@@ -569,11 +569,11 @@ public sealed class SdkPluginProgramViewBuilder
         };
     }
 
-    // The receiver of the method a walk projects: a class's instance method's or an interface body's; none for any other.
+    // The receiver of the method a walk projects: a struct's instance method's or an interface body's; none for any other.
     private SdkPluginSymbol? ReceiverIn(FunctionSyntax function) =>
         instanceMethods.Contains(function) ? Receiver(function) : bodies.TryGetValue(function, out var member) ? Receiver(member) : null;
 
-    // The implicit receiver of an instance method of a class or an interface: its first parameter, of its type.
+    // The implicit receiver of an instance method of a struct or an interface: its first parameter, of its type.
     private SdkPluginSymbol Receiver(Syntax method)
     {
         if (receivers.TryGetValue(method, out var known))
@@ -581,7 +581,7 @@ public sealed class SdkPluginProgramViewBuilder
             return known;
         }
 
-        // Of its class over the class's own type parameters, as the method's code names them.
+        // Of its type over the type's own type parameters, as the method's code names them.
         var created = new SdkPluginSymbol(SdkPluginSymbolKind.Parameter, "this", "", () =>
             Facts(null, owners.GetValueOrDefault(method) is { } owner ? Reference(binding.TypeDeclaredBy(owner)) : null, isRef: false, isReceiver: true));
         receivers[method] = created;
@@ -614,9 +614,8 @@ public sealed class SdkPluginProgramViewBuilder
             Span(symbol.Declarations[declarations.IndexOf(declaration)].Name),
             declaration switch
             {
-                ClassSyntax { IsStatic: true } => SdkPluginTypeKind.StaticClass,
-                StructSyntax or ClassSyntax { DeclarationKind: AggregateDeclarationKind.Struct } => SdkPluginTypeKind.Struct,
-                ClassSyntax => SdkPluginTypeKind.Class,
+                AggregateSyntax { IsStatic: true } => SdkPluginTypeKind.StaticClass,
+                StructSyntax or AggregateSyntax => SdkPluginTypeKind.Struct,
                 EnumSyntax => SdkPluginTypeKind.Enum,
                 UnionSyntax => SdkPluginTypeKind.Union,
                 InterfaceSyntax => SdkPluginTypeKind.Interface,
@@ -643,7 +642,7 @@ public sealed class SdkPluginProgramViewBuilder
         {
             TypeParameters = function is not null ? [.. binding.TypeParametersOf(function).Select(View).OfType<SdkPluginSymbol>(), .. ImplicitTypeParameters(function)]
                 : taken is not null ? [ImplicitOf(Receiver(taken))]
-                : declaration is ClassSyntax or StructSyntax or UnionSyntax ? [.. binding.TypeParametersOf(declaration).Select(View).OfType<SdkPluginSymbol>()]
+                : declaration is AggregateSyntax or StructSyntax or UnionSyntax ? [.. binding.TypeParametersOf(declaration).Select(View).OfType<SdkPluginSymbol>()]
                 : [],
             IsStatic = staticFields.Contains(declaration) || function is not null && owner is not null && !instanceMethods.Contains(function),
             IsArray = IsArray(declaration),
@@ -679,7 +678,7 @@ public sealed class SdkPluginProgramViewBuilder
     private IReadOnlyList<SdkPluginSymbol> Members(IReadOnlyList<Syntax> declarations) =>
         declarations.SelectMany(declaration => declaration switch
             {
-                ClassSyntax source => source.Fields.Concat<Syntax>(source.StaticFields).Concat(source.Constants).Concat(source.ConstArrays)
+                AggregateSyntax source => source.Fields.Concat<Syntax>(source.StaticFields).Concat(source.Constants).Concat(source.ConstArrays)
                     .Concat(source.InstanceMethods).Concat(source.StaticMethods)
                     .Select(member => binding.SymbolOf(member) is { } symbol ? View(symbol) : null),
                 StructSyntax structure => structure.Fields.Select(member => binding.SymbolOf(member) is { } symbol ? View(symbol) : null),
@@ -694,7 +693,7 @@ public sealed class SdkPluginProgramViewBuilder
 
     private static IEnumerable<TypeSyntax> Conformances(Syntax declaration) => declaration switch
     {
-        ClassSyntax source => source.WrittenConformances,
+        AggregateSyntax source => source.WrittenConformances,
         StructSyntax structure => structure.WrittenConformances,
         UnionSyntax union => union.WrittenConformances,
         InterfaceSyntax contract => contract.WrittenComposedInterfaces,
@@ -780,7 +779,7 @@ public sealed class SdkPluginProgramViewBuilder
 
     private static string NameOf(Syntax declaration) => declaration switch
     {
-        ClassSyntax source => source.Name,
+        AggregateSyntax source => source.Name,
         StructSyntax structure => structure.Name,
         EnumSyntax enumeration => enumeration.Name,
         UnionSyntax union => union.Name,

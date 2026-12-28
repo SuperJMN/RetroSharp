@@ -64,7 +64,7 @@ public sealed class SignatureHelpTests
         Assert.Equal(activeParameter, signature.ActiveParameter);
     }
 
-    // A receiver function written for the class is a member its methods call through the receiver (#3068), so a bare call
+    // A receiver function written for the type is a member its methods call through the receiver (#3068), so a bare call
     // takes the parameters after its receiver.
     [Fact]
     public async Task A_bare_call_of_a_receiver_function_of_the_class_takes_the_parameters_after_its_receiver()

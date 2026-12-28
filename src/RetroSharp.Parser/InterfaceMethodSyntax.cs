@@ -43,7 +43,7 @@ public sealed class InterfaceMethodSyntax : Syntax, IMethodSignature
 
     /// <summary>
     /// The member's body as the method it is, with the member's type, name, parameters and modifiers; null for a
-    /// requirement. Before the classes are lowered its receiver is implicit, as a class method's is; after, it is the
+    /// requirement. Before the aggregates are lowered its receiver is implicit, as a struct method's is; after, it is the
     /// method's first parameter, of the interface's type.
     /// </summary>
     public FunctionSyntax? Body { get; }

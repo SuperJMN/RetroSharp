@@ -309,7 +309,7 @@ internal static class GenericSpecializationLowerer
                          && structure.DeclarationKind == AggregateDeclarationKind.StaticClass))
             {
                 using var _ = site.At(structure);
-                throw site.Error(DiagnosticCodes.GenericDeclaration, $"Generic declaration '{spellings.TypeName(structure.Name)}' is a static class; only fixed-layout restricted classes and structs may be generic.");
+                throw site.Error(DiagnosticCodes.GenericDeclaration, $"Generic declaration '{spellings.TypeName(structure.Name)}' is a static class; only fixed-layout structs may be generic.");
             }
 
             foreach (var (declaration, owner, parameters) in program.Structs
@@ -732,7 +732,7 @@ internal static class GenericSpecializationLowerer
                 // program may name a type as a template names its parameter), so its bytes and its fields' offsets
                 // travel as their values, the bind's for the closed type, as an array's length does below; with none
                 // the node keeps the type its author wrote, which the bind reads it by (#4049). The closed type is asked
-                // by its name (LoweredTypes), not by the node under the substitution as the length is: a generic class's
+                // by its name (LoweredTypes), not by the node under the substitution as the length is: a generic struct's
                 // field length is closed with the program's bind, which holds no substitution.
                 SizeOfSyntax size when CloseType(size.Type, substitutions, "sizeof", true) is var closed =>
                     substitutions.Count > 0 && binding.BytesOf(Types.Of(closed)) is { } bytes
@@ -867,7 +867,7 @@ internal static class GenericSpecializationLowerer
         }
 
         // A type of the bind as the lowered program names it, by its structure: a type the program declares by its
-        // declaration's name, which class lowering keeps and DuplicateTypeNameValidator keeps unique; a constant the
+        // declaration's name, which type lowering keeps and DuplicateTypeNameValidator keeps unique; a constant the
         // target declares by its entry's lowered name; a constant argument by its value; a built-in type by its name;
         // each argument so.
         private static ClosedTypeReference Projected(ResolvedType type)
@@ -884,7 +884,7 @@ internal static class GenericSpecializationLowerer
 
         private static string? DeclaredName(Syntax declaration) => declaration switch
         {
-            ClassSyntax source => source.Name,
+            AggregateSyntax source => source.Name,
             StructSyntax structure => structure.Name,
             UnionSyntax union => union.Name,
             EnumSyntax enumeration => enumeration.Name,
@@ -1140,7 +1140,7 @@ internal static class GenericSpecializationLowerer
                 .ToList();
 
         // A constant parameter closes to the canonical decimal spelling of its value, so equal values written differently
-        // (4, 0x04) share one specialization; class lowering wrote each constant the bind values as its value. The bind
+        // (4, 0x04) share one specialization; type lowering wrote each constant the bind values as its value. The bind
         // judged each value against its parameter (BoundTypes.Breaks): what reaches here is a value it took, a type, or a
         // name it gave no value.
         private ClosedTypeReference CloseArgument(
@@ -1286,7 +1286,7 @@ internal static class GenericSpecializationLowerer
             return specialization;
         }
 
-        // The symbol substitution of a method a closed type specializes with no call (SpecializeAggregate): each of its class's
+        // The symbol substitution of a method a closed type specializes with no call (SpecializeAggregate): each of its type's
         // type parameters, as the bind declares them, for its closed argument as the bind's type. A copy of an interface's
         // body, whose bound node has no type parameters, is answered in the interface's terms.
         private IReadOnlyDictionary<NameSymbol, ResolvedType> Symbols(TemplateFunction method, IReadOnlyDictionary<string, ClosedTypeReference> substitutions)
@@ -1333,7 +1333,7 @@ internal static class GenericSpecializationLowerer
         }
 
         // The constraints a type argument, by its canonical name, does not meet (Conformance.Unmet); null when it is no
-        // concrete closed struct, class or union.
+        // concrete closed struct or union.
         private IReadOnlyList<string>? Unmet(string canonicalType, IEnumerable<string> constraints)
         {
             var declaration = concreteAggregates.GetValueOrDefault(canonicalType)

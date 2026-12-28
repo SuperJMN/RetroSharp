@@ -2452,7 +2452,7 @@ public abstract class LanguageFunctionTests
         run.AssertValues("ramSum=10 romSum=24 clsRomSum=12 locRomSum=60 copiedSum=36 boxSum=10 staticSum=50 pairSum=10 aliasedSum=12 touchedSum=27");
     }
 
-    // #4223: array parameters in interfaces, default bodies, union dispatch, generic classes, named/swapped arguments,
+    // #4223: array parameters in interfaces, default bodies, union dispatch, generic structes, named/swapped arguments,
     // explicit const expressions, target variants, custom text sinks, and shared bodies without parameter slots.
     [Fact]
     public void Fixed_size_array_parameters_work_with_interfaces_unions_classes_named_args_targets_text_sinks_and_shared_bodies()

@@ -3,7 +3,7 @@ using RetroSharp.Core;
 namespace RetroSharp.Language.Frontend;
 
 /// <summary>
-/// Says that <see cref="LanguageFrontend.LowerClasses"/> lowers the merged whole program, whose author code then gets
+/// Says that <see cref="LanguageFrontend.LowerAggregates"/> lowers the merged whole program, whose author code then gets
 /// an error for each name it does not bind, and gives the <paramref name="Functions"/> the pipeline declares or lowers by
 /// name in it after that lowering, such as a project table's lookup.
 /// </summary>

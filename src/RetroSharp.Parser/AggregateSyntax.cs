@@ -2,10 +2,10 @@ namespace RetroSharp.Parser;
 
 /// <summary>
 /// An aggregate as its author wrote it: its members under their own names, in the lists of their kind.
-/// A qualified use of a member, <c>Class.Method(...)</c> or <c>Class.NAME</c>, is not resolved here; the language
-/// frontend lowers the class to a struct and functions named <c>Class::Method</c>.
+/// A qualified use of a member, <c>Type.Method(...)</c> or <c>Type.NAME</c>, is not resolved here; the language
+/// frontend lowers the aggregate to storage and functions named <c>Type::Method</c>.
 /// </summary>
-public sealed class ClassSyntax : Syntax
+public sealed class AggregateSyntax : Syntax
 {
     private string name = "";
 
@@ -15,13 +15,13 @@ public sealed class ClassSyntax : Syntax
     public required AggregateDeclarationKind DeclarationKind { get; init; }
     public bool IsStatic => DeclarationKind == AggregateDeclarationKind.StaticClass;
 
-    /// <summary>The attributes written before the class, as <c>[text_sink] class PrintText</c>.</summary>
+    /// <summary>The attributes written before the declaration, as <c>[text_sink] struct PrintText</c>.</summary>
     public IReadOnlyList<AttributeSyntax> Attributes { get; init; } = [];
 
-    /// <summary>Whether the class is a text sink (<c>[text_sink]</c>), the type interpolated text is written through.</summary>
+    /// <summary>Whether the struct is a text sink (<c>[text_sink]</c>), the type interpolated text is written through.</summary>
     public bool IsTextSink => Attributes.Any(attribute => attribute.Name == TextSinkAttribute);
 
-    /// <summary>The attribute that makes a class a text sink.</summary>
+    /// <summary>The attribute that makes a struct a text sink.</summary>
     public const string TextSinkAttribute = "text_sink";
 
     private IReadOnlyList<TypeParameterSyntax> typeParameters = [];
@@ -46,5 +46,5 @@ public sealed class ClassSyntax : Syntax
     public IList<FunctionSyntax> InstanceMethods { get; init; } = [];
     public IList<FunctionSyntax> StaticMethods { get; init; } = [];
 
-    public override void Accept(ISyntaxVisitor visitor) => visitor.VisitClass(this);
+    public override void Accept(ISyntaxVisitor visitor) => visitor.VisitAggregate(this);
 }

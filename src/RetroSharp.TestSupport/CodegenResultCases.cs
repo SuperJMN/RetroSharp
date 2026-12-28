@@ -1399,7 +1399,7 @@ internal static class CodegenResultCases
         // A selection (?: or switch expression) over a struct, a class or a union assigns each branch to the
         // destination local or a compiler-owned local and evaluates only the selected branch (#3843).
         new(
-            "a selection over structs, classes or unions leaves the chosen value and runs only its branch",
+            "a selection over structs or unions leaves the chosen value and runs only its branch",
             Fragment(
                 """
                 static class Tally { static u8 hits; }
@@ -3897,7 +3897,7 @@ internal static class CodegenResultCases
         "helper values used where they stand");
 
     /// <summary>
-    /// The same program with struct and class values computed by helpers with statements, and with each helper's
+    /// The same program with struct values computed by helpers with statements, and with each helper's
     /// statements written by hand where it is called (#2989): a declaration and an assignment are built in the local
     /// itself, a helper's initializer and a field it leaves unwritten included, from a static method, an <c>inline</c>
     /// helper that calls another, a class's static and instance methods and a class with a struct field; an assignment

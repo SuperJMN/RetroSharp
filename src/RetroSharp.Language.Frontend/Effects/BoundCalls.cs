@@ -5,7 +5,7 @@ namespace RetroSharp.Language.Frontend;
 /// the bind chose them (<see cref="NameBinding.FunctionOf(Syntax)"/>): each function of the program among the declarations
 /// the call names, the <c>[target]</c> variants of every target included. A call the bind names no function of the
 /// program for, such as a member of an interface its receiver's type parameter conforms to, runs none. A qualified call's
-/// receiver takes its function's receiver parameter, written or a class method's implicit one.
+/// receiver takes its function's receiver parameter, written or a struct method's implicit one.
 /// </summary>
 internal sealed class BoundCalls
 {
@@ -53,7 +53,7 @@ internal sealed class BoundCalls
 
     /// <summary>
     /// The slot among <paramref name="callee"/>'s parameters the call's first argument binds: 1 after the receiver a
-    /// qualified call passes to a function that takes one, written or a class method's implicit one, else 0.
+    /// qualified call passes to a function that takes one, written or a struct method's implicit one, else 0.
     /// </summary>
     public static int FirstArgumentSlot(Syntax call, FunctionSyntax callee) =>
         call is QualifiedCallSyntax && callee.Parameters.FirstOrDefault() is { IsReceiver: true } or { IsImplicitReceiver: true } ? 1 : 0;

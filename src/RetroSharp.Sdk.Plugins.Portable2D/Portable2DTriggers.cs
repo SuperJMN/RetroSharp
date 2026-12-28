@@ -6,7 +6,7 @@ using RetroSharp.Sdk.Plugin;
 
 /// <summary>
 /// Tiled triggers (#1445, #3020): doors, signs, traps and any other object a game places in a Tiled object layer and
-/// programs itself. The game declares one class or struct per kind of object, conforming to <c>ITrigger</c>
+/// programs itself. The game declares one struct per kind of object, conforming to <c>ITrigger</c>
 /// (triggers.rcs), with fields Tiled properties set and any of the handlers <c>void OnEnter(ref P player)</c>,
 /// <c>void OnExit(ref P player)</c> and <c>void OnInteract(ref P player)</c>, which take one player type: written in the
 /// type or taken from an interface it conforms to, as the language's lookup finds them (#3057). Each frame it
@@ -27,7 +27,7 @@ using RetroSharp.Sdk.Plugin;
 /// activation the objects after it wait for the next frame.
 /// </para>
 /// The handlers each call runs are its <see cref="Portable2DTriggerDispatch"/>, which the game analyzer's walk enters at
-/// the call, since the view holds no document. An object with a class that names no trigger type is no trigger; the
+/// the call, since the view holds no document. An object with a type that names no trigger type is no trigger; the
 /// dispatch keeps it, so that the game analyzer warns about it unless a spawn call reads its layer.
 /// </summary>
 internal sealed class Portable2DTriggers
@@ -108,7 +108,7 @@ internal sealed class Portable2DTriggers
         return dispatch;
     }
 
-    // The trigger objects of a scene, a key per player type that has some, and the objects with a class that names no
+    // The trigger objects of a scene, a key per player type that has some, and the objects with a type that names no
     // trigger type.
     private void ReadScene(SdkPluginSymbol scene, IReadOnlyList<TriggerType> types, IReadOnlyList<SdkPluginTypeReference> players,
         SdkPluginSourceSpan at, List<Key> keys, List<Portable2DStrayObject> strays)
@@ -124,7 +124,7 @@ internal sealed class Portable2DTriggers
             if (KindType(types, obj.Class, where, at) is not { } type)
             {
                 strays.Add(new Portable2DStrayObject(layer, map.Path, obj.Id,
-                    $"{where} has class '{obj.Class}', which is no trigger type of the game ({(types.Count == 0 ? "it declares none" : string.Join(", ", types.Select(each => each.Name)))}), and no SpawnLayer or SpawnWindow reads its layer, so it does nothing; a trigger type is a class or struct that conforms to ITrigger."));
+                    $"{where} has class '{obj.Class}', which is no trigger type of the game ({(types.Count == 0 ? "it declares none" : string.Join(", ", types.Select(each => each.Name)))}), and no SpawnLayer or SpawnWindow reads its layer, so it does nothing; a trigger type is a struct that conforms to ITrigger."));
                 continue;
             }
 
@@ -243,7 +243,7 @@ internal sealed class Portable2DTriggers
         return new FieldValue(target.X, scene, top);
     }
 
-    // The trigger type a class names, by its name or its qualified name; null for none.
+    // The trigger type a type names, by its name or its qualified name; null for none.
     private static TriggerType? KindType(IReadOnlyList<TriggerType> types, string kind, string where, SdkPluginSourceSpan at)
     {
         var named = types.Where(type => Portable2DTypes.Names(kind, type.Symbol)).ToArray();
@@ -265,7 +265,7 @@ internal sealed class Portable2DTriggers
         var trigger = sdk.Find("ITrigger").ToHashSet();
         var types = new List<TriggerType>();
         foreach (var type in sdk.View.Declarations.Where(declaration =>
-                     declaration.TypeKind is SdkPluginTypeKind.Class or SdkPluginTypeKind.Struct && Portable2DTypes.Conforms(declaration, trigger)))
+                     declaration.TypeKind is SdkPluginTypeKind.Struct && Portable2DTypes.Conforms(declaration, trigger)))
         {
             var fields = type.Members.Where(member => member is { Kind: SdkPluginSymbolKind.Field, IsStatic: false, IsArray: false }).ToArray();
 
@@ -301,7 +301,8 @@ internal sealed class Portable2DTriggers
         SdkPluginTypeKind.Enum => "enum",
         SdkPluginTypeKind.Union => "union",
         SdkPluginTypeKind.Interface => "interface",
-        _ => "class",
+        SdkPluginTypeKind.StaticClass => "static class",
+        _ => "type",
     };
 
     // The document: per player type, the point's specialization with a block per scene, then the helpers and the state.

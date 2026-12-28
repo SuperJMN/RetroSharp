@@ -27,7 +27,7 @@ public abstract class SyntaxRewriter
             InterfaceSyntax node => RewriteInterface(node),
             InterfaceMethodSyntax node => RewriteInterfaceMethod(node),
             UnionSyntax node => RewriteUnion(node),
-            ClassSyntax node => RewriteClass(node),
+            AggregateSyntax node => RewriteAggregate(node),
             StructSyntax node => RewriteStruct(node),
             StructFieldSyntax node => RewriteStructField(node),
             ArrayInitializerSyntax node => RewriteArrayInitializer(node),
@@ -103,7 +103,7 @@ public abstract class SyntaxRewriter
         var enums = RewriteList(node.Enums, RewriteNode, out var enumsChanged);
         var interfaces = RewriteList(node.Interfaces, RewriteNode, out var interfacesChanged);
         var unions = RewriteList(node.Unions, RewriteNode, out var unionsChanged);
-        var classes = RewriteList(node.Classes, RewriteNode, out var classesChanged);
+        var aggregates = RewriteList(node.Aggregates, RewriteNode, out var classesChanged);
         var structs = RewriteList(node.Structs, RewriteNode, out var structsChanged);
         var declarations = RewriteList(node.TopLevelDeclarations, RewriteNode, out var declarationsChanged);
         var functions = RewriteList(node.Functions, RewriteNode, out var functionsChanged);
@@ -116,7 +116,7 @@ public abstract class SyntaxRewriter
         return new ProgramSyntax(imports, aliases, constants, enums, interfaces, unions, structs, declarations, functions)
         {
             Declarations = node.Declarations,
-            Classes = classes,
+            Aggregates = aggregates,
             Skipped = node.Skipped,
             Namespaces = node.Namespaces,
         };
@@ -168,7 +168,7 @@ public abstract class SyntaxRewriter
 
     protected virtual UnionSyntax RewriteUnion(UnionSyntax node) => node;
 
-    protected virtual ClassSyntax RewriteClass(ClassSyntax node)
+    protected virtual AggregateSyntax RewriteAggregate(AggregateSyntax node)
     {
         var fields = RewriteList(node.Fields, RewriteNode, out var fieldsChanged);
         var constants = RewriteList(node.Constants, RewriteNode, out var constantsChanged);
@@ -177,7 +177,7 @@ public abstract class SyntaxRewriter
         var instanceMethods = RewriteList(node.InstanceMethods, RewriteNode, out var instanceChanged);
         var staticMethods = RewriteList(node.StaticMethods, RewriteNode, out var staticChanged);
         return fieldsChanged || constantsChanged || constArraysChanged || staticFieldsChanged || instanceChanged || staticChanged
-            ? new ClassSyntax
+            ? new AggregateSyntax
             {
                 Name = node.Name, DeclarationKind = node.DeclarationKind, Attributes = node.Attributes,
                 TypeParameters = node.TypeParameters, Conformances = node.Conformances,

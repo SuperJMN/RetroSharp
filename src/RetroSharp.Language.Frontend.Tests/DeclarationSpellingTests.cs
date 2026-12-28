@@ -3,7 +3,7 @@ using RetroSharp.Core;
 namespace RetroSharp.Language.Frontend.Tests;
 
 /// <summary>
-/// A message names a type or a static method as its author wrote it. The lowering that gives the name <c>Class::Method</c>
+/// A message names a type or a static method as its author wrote it. The lowering that gives the name <c>Type::Method</c>
 /// records what each name is, so that the spelling reads that record and never splits the name (#2620).
 /// </summary>
 public sealed class DeclarationSpellingTests
@@ -161,7 +161,7 @@ public sealed class DeclarationSpellingTests
     {
         var parsed = new RetroSharpParser().Parse(new SourceFile("game.rcs", source + " void Main() { }"));
         parsed.Should().Succeed();
-        var program = LanguageFrontend.LowerClasses(LanguageFrontend.Bind(declared is null ? parsed.Value : parsed.Value.With(declarations: declared)));
+        var program = LanguageFrontend.LowerAggregates(LanguageFrontend.Bind(declared is null ? parsed.Value : parsed.Value.With(declarations: declared)));
         return LanguageFrontend.FunctionSpelling(program.Functions, program.Structs, program.Declarations);
     }
 }

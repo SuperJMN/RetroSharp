@@ -65,8 +65,8 @@ internal static class ElementReceiverCallProgram
                                   void Main() { G game; Game.Run(ref game); }
                                   """;
 
-    // The same calls in a generic class, where the second array holds the type parameter. The
-    // class is a local of Main: a generic class cannot yet be a field of an IGame class.
+    // The same calls in a generic struct, where the second array holds the type parameter. The
+    // struct is a local of Main: a generic struct cannot yet be a field of an IGame struct.
     private static readonly string GenericSquad = $$"""
                                                    {{Elements}}
                                                    struct Squad<T> where T : IValue

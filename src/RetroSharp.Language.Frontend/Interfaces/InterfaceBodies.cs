@@ -4,7 +4,7 @@ namespace RetroSharp.Language.Frontend;
 
 /// <summary>
 /// Gives each type the bodies of the interface members it does not write (#3023), as Rust monomorphizes a trait's
-/// default methods: each body a struct or class takes from the interfaces it conforms to and those they compose
+/// default methods: each body a struct takes from the interfaces it conforms to and those they compose
 /// (<see cref="Conformance"/>) becomes a receiver method of the type, a copy of the body whose receiver is of the type.
 /// A generic template's copy takes the template's type parameters, which its closing fills. It runs once the program's
 /// functions are the target's, so a member written for another target only is not the type's own; it returns the
@@ -74,7 +74,7 @@ internal static class InterfaceBodies
     }
 
     // The body as a method of the type: its receiver is of the type, and a generic template's copy has the template's
-    // type parameters as inherited ones, as a class's lowered method has them, so generic lowering closes the copy with
+    // type parameters as inherited ones, as a type's lowered method has them, so generic lowering closes the copy with
     // each closed type even when only a call through an interface parameter or a union, which it does not see, reaches
     // it. The copies share the body's block: each node of it that names the receiver, and so means another thing in
     // each type, is rebuilt when the calls on the receiver are resolved to the type's methods (StaticInterfaceLowerer),

@@ -14,7 +14,7 @@ public class ConstArrayLowererTests
     public static TheoryData<string, string, string, string> Rejected => new()
     {
         { "Steps[i] = 1;", "Cannot write to const array 'Steps': its elements are constants placed in ROM. To change them, declare an ordinary array ('u8 Steps[] = [...];') instead.", DiagnosticCodes.ConstArrayWrite, "Steps[i] = 1" },
-        { "Board.Kinds[0] += 1;", "Cannot write to const array 'Board.Kinds': its elements are constants placed in ROM. To change them, declare an ordinary array ('Kind Kinds[] = [...];') outside class 'Board' instead.", DiagnosticCodes.ConstArrayWrite, "Board.Kinds[0] += 1" },
+        { "Board.Kinds[0] += 1;", "Cannot write to const array 'Board.Kinds': its elements are constants placed in ROM. To change them, declare an ordinary array ('Kind Kinds[] = [...];') outside type 'Board' instead.", DiagnosticCodes.ConstArrayWrite, "Board.Kinds[0] += 1" },
         { "Steps[i]++;", "Cannot write to const array 'Steps': its elements are constants placed in ROM. To change them, declare an ordinary array ('u8 Steps[] = [...];') instead.", DiagnosticCodes.ConstArrayWrite, "Steps[i]++" },
         { "const u8 Seeds[] = [i, 2]; u8 r = Seeds[i];", "Const array 'Seeds' has element 'i', which is not a constant.", DiagnosticCodes.ConstArrayDeclaration, "i" },
         { "u8 r = Steps[Steps[i] + 1];", "Const array 'Steps' is read inside its own index, which the compiler cannot lower yet: store the inner element in a local first, as in 'u8 k = Steps[i];', and index with 'k'.", DiagnosticCodes.ConstArrayReadInOwnIndex, "Steps[i]" },

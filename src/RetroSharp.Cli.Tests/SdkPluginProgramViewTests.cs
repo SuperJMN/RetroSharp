@@ -78,7 +78,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         Assert.Equal(8, call.Arguments[1].Constant);
     }
 
-    // A class is one symbol, whether a declaration, a type or a call names it; a call through a value passes it first; a
+    // A type is one symbol, whether a declaration, a type or a call names it; a call through a value passes it first; a
     // conformance names the interface's.
     [Fact]
     public void A_class_is_one_symbol_and_conformances_name_their_interface()
@@ -372,7 +372,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
     }
 
     // A generic call has its type arguments, and Main reaches a run of a generic function for each type arguments a call
-    // gives it, whose calls run what the lookup finds on them: a class's method, a struct's receiver function, each case's
+    // gives it, whose calls run what the lookup finds on them: a struct's method, a struct's receiver function, each case's
     // function for a union, and a call through a field of the value, with its arguments, paths and type arguments as the
     // language binds them there. A call the bind names directly keeps its target; a run with no type arguments has the
     // calls as written, and a type argument the view did not hand out breaks the contract. (A flat project: a struct conforming through a receiver function is #2942's in a
@@ -527,7 +527,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
     }
 
     // From Main, a call through an interface-typed parameter runs what its argument's type runs, and only that: a struct's
-    // receiver function, which plays a screen effect, and the class passed's method, not another class's (#2957).
+    // receiver function, which plays a screen effect, and the type passed's method, not another type's (#2957).
     [Fact]
     public void Main_reaches_what_an_interface_parameter_runs_for_the_type_passed_and_nothing_else()
     {
@@ -560,7 +560,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
     }
 
     // A run is one specialization, as the language compiles it: constant type arguments are one run by their value
-    // however written; two instances of one generic class as a union's cases are two runs, each running what its type
+    // however written; two instances of one generic struct as a union's cases are two runs, each running what its type
     // argument does; a constant type parameter decides a branch of its run; and a helper that calls itself over larger
     // type arguments, which the language refuses, ends the walk.
     [Fact]

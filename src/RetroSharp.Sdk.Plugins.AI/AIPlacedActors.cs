@@ -5,7 +5,7 @@ using RetroSharp.Sdk.Plugin;
 /// <summary>What a step from a storage towards an actor in it enters.</summary>
 internal enum AIPlacedStepKind
 {
-    /// <summary>The field <see cref="AIPlacedStep.Name"/> of a class or struct.</summary>
+    /// <summary>The field <see cref="AIPlacedStep.Name"/> of a struct.</summary>
     Field,
 
     /// <summary>An array's element.</summary>
@@ -31,7 +31,7 @@ internal sealed record AIPlacedActorPlan(
     IReadOnlyList<string> Active);
 
 /// <summary>
-/// Where the actors of an exposed resource stand. An actor is a class or struct that implements Portable2D's
+/// Where the actors of an exposed resource stand. An actor is a struct that implements Portable2D's
 /// <c>IActor</c>, which already says whether it is active and where it is drawn: when its <c>IsActive()</c>,
 /// <c>X()</c> and <c>Y()</c> each return a field of its own, the host reads those fields, and a look's caption names
 /// the actor at that place. The game writes nothing more than its <c>AI.Expose</c>.
@@ -43,7 +43,7 @@ internal static class AIPlacedActors
     private const string ActorMarkerQualifiedType = AIPlugin.PluginId + ".__rs_ai_Actor";
 
     /// <summary>
-    /// The actors in <paramref name="resource"/>, found by walking its type: the fields of a class or struct, an array's
+    /// The actors in <paramref name="resource"/>, found by walking its type: the fields of a struct, an array's
     /// element and a union's cases, as <see cref="AIManifestRenderer"/> gives them to every walk of an exposed type. The
     /// language holds no array inside an array's element (RS1103), so an actor lies in one array at most, whose length
     /// and stride its leaves carry. A type that holds itself, which the language refuses after this analysis (RS1203),
@@ -86,11 +86,11 @@ internal static class AIPlacedActors
 
             switch (symbol.TypeKind)
             {
-                case SdkPluginTypeKind.Class or SdkPluginTypeKind.Struct when AIProgramAnalyzer.ConformsTo(symbol, actorInterfaces):
+                case SdkPluginTypeKind.Struct when AIProgramAnalyzer.ConformsTo(symbol, actorInterfaces):
                     Place(symbol);
                     break;
 
-                case SdkPluginTypeKind.Class or SdkPluginTypeKind.Struct:
+                case SdkPluginTypeKind.Struct:
                     foreach (var (field, fieldType) in AIManifestRenderer.FieldsOf(type))
                     {
                         Enter(new AIPlacedStep(AIPlacedStepKind.Field, field.Name), () => Walk(fieldType, field.IsArray));
