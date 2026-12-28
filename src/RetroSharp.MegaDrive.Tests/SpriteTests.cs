@@ -1929,9 +1929,32 @@ public sealed class SpriteTests : IDisposable
         Assert.Contains("15 opaque colors", error.Message);
     }
 
+    [Fact]
+    public void Blink_shows_four_frames_and_hides_four_then_repeats()
+    {
+        TestPng.Write(PathOf("art.png"), 8, 8, Ink);
+        var screen = new Screen(Build("""
+            SpriteAsset Art = Sprite.Asset("art.png");
+            void Main()
+            {
+                Video.Init();
+                while (true)
+                {
+                    Sprite.Draw(Art, 10, 0, 0, effect: Effect.Blink);
+                    Video.WaitVBlank();
+                }
+            }
+            """));
+        var shown = Picture(10, 0, false, false, 8, 8);
+        Assert.Equal(shown, screen.FirstPicture());
+        for (int i = 0; i < 3; i++) Assert.Equal(shown, screen.Frame());
+        for (int i = 0; i < 4; i++) Assert.Equal(WhiteScreen(), screen.Frame());
+        Assert.Equal(shown, screen.Frame());
+    }
+
     [Theory]
     [InlineData("Glow")]
-    [InlineData("Blink")]
+    [InlineData("Flash")]
     public void Unsupported_effects_report_the_draw(string effect)
     {
         TestPng.Write(PathOf("art.png"), 8, 8, Ink);
@@ -1946,6 +1969,8 @@ public sealed class SpriteTests : IDisposable
             """));
         Assert.Equal(DiagnosticCodes.SdkTargetUnsupported, Assert.Single(error.Diagnostics).Code);
         Assert.Contains("sprite effects", error.Message);
+        var at = error.Diagnostics.Single().Location;
+        Assert.Equal(5, at.Document!.PositionOf(at.Start).Line);
     }
 
     [Fact]

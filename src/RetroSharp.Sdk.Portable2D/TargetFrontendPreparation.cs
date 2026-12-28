@@ -371,11 +371,11 @@ internal static class TargetFrontendPreparation
                 throw;
             }
         }
-        var effects = analyses.Facts.Where(fact => fact.Name == Portable2DIds.SpriteEffectDrawFactId).ToArray();
+        var spriteEffectDraws = analyses.Facts.Where(fact => fact.Name == Portable2DIds.SpriteEffectDrawFactId && fact.Value != 0)
+            .Select(fact => fact.At).ToArray();
         if (!options.Capabilities.SupportsBackgroundUpdates)
-            Diagnostics.ThrowIfAny(effects.Select(effect => Diagnostics.At(effect.At, DiagnosticCodes.SdkTargetUnsupported,
-                $"{targetIntrinsics.TargetName} does not yet support sprite effects. Omit the effect argument.")).ToArray());
-        var spriteEffectDraws = effects.Where(fact => fact.Value != 0).Select(fact => fact.At).ToArray();
+            Diagnostics.ThrowIfAny(spriteEffectDraws.Select(at => Diagnostics.At(at, DiagnosticCodes.SdkTargetUnsupported,
+                $"{targetIntrinsics.TargetName} supports Blink only among sprite effects. Use Blink or omit the effect argument.")).ToArray());
         declaredTables = [.. declaredTables, .. ByName(analyses.Tables)];
         _ = CompilerGeneratedRomTable.Merge(declaredTables);
         romTables = declaredTables.Where(table => !table.IsBanked).Select(table => table.FunctionName).ToArray();

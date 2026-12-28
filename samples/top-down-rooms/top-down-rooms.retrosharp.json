@@ -3,13 +3,15 @@
     "gb",
     "nes",
     "sms",
-    "gg"
+    "gg",
+    "md"
   ],
   "outputs": {
     "gb": "bin/top-down-rooms.gb",
     "nes": "bin/top-down-rooms.nes",
     "sms": "bin/top-down-rooms.sms",
-    "gg": "bin/top-down-rooms.gg"
+    "gg": "bin/top-down-rooms.gg",
+    "md": "bin/top-down-rooms.gen"
   },
   "libraries": [
     "RetroSharp.Portable2D"
