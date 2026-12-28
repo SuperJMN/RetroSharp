@@ -290,10 +290,10 @@ public class LanguageFrontendTests
                                 static void Statement(Phase p, u8 o) { switch (p) { case Walk A { o = A.x; } case Fly f { } } }
                             }
                             const u16 A = 300;
-                            class Walk { u8 x; }
-                            class Fly { u8 y; }
+                            struct Walk { u8 x; }
+                            struct Fly { u8 y; }
                             union Phase(Walk, Fly);
-                            class Box
+                            struct Box
                             {
                                 const u8 K = 4;
                                 u8 field;
@@ -394,22 +394,22 @@ public class LanguageFrontendTests
 
     [Theory]
     [InlineData(
-        "interface IValue { i16 Value(); } class Holder { static IValue current; } void Main() { }",
+        "interface IValue { i16 Value(); } static class Holder { static IValue current; } void Main() { }",
         DiagnosticCodes.StaticInterfaceViolation,
         "static IValue current;",
         "Interface type 'IValue' may only appear as a helper parameter; static field 'Holder.current' would require runtime interface storage. Declare a named closed union whose cases implement the interface instead.")]
     [InlineData(
-        "class Box { static u8 seed; static u8 copy = seed + 1; } void Main() { }",
+        "static class Box { static u8 seed; static u8 copy = seed + 1; } void Main() { }",
         DiagnosticCodes.ConstantNotLiteral,
         "seed + 1",
         "Static field 'Box.copy' must start at a constant, since no code runs before it is read; assign the value in a function instead.")]
     [InlineData(
-        "class Box { static i16 w = Four(); } inline pure i16 Four() => 4; void Main() { }",
+        "static class Box { static i16 w = Four(); } inline pure i16 Four() => 4; void Main() { }",
         DiagnosticCodes.ConstantNotLiteral,
         "Four()",
         "Static field 'Box.w' must start at a constant, since no code runs before it is read; assign the value in a function instead.")]
     [InlineData(
-        "class A { static u8 n = 300; } void Main() { }",
+        "static class A { static u8 n = 300; } void Main() { }",
         DiagnosticCodes.ConstantOutOfRange,
         "300",
         "Constant 300 does not fit u8 static field 'A.n' (allowed 0..255). Use a value in that range, or store it in a wider type.")]
@@ -438,7 +438,7 @@ public class LanguageFrontendTests
     [MemberData(nameof(StagesOfALoweredProgram))]
     public void A_stage_of_a_lowered_program_given_classes_still_as_written_is_an_internal_error(Func<ProgramSyntax, object> stage)
     {
-        var program = new RetroSharpParser().Parse("class A { u8 x; } void Main() { A a; }").Value;
+        var program = new RetroSharpParser().Parse("struct A { u8 x; } void Main() { A a; }").Value;
 
         var run = () => stage(program);
 
@@ -450,7 +450,7 @@ public class LanguageFrontendTests
     [Fact]
     public void A_static_field_with_no_entry_to_hold_it_is_an_error_that_asks_for_Main()
     {
-        var (program, binding) = Bound("class A { static u8 n; } void Run() { A.n = 1; }");
+        var (program, binding) = Bound("static class A { static u8 n; } void Run() { A.n = 1; }");
 
         var finalize = () => Compiled(program, binding);
 
@@ -731,7 +731,7 @@ public class LanguageFrontendTests
     {
         const string source = """
                             interface ICount { pure u8 Count(u8 n); }
-                            class Item : ICount { u8 Count(u8 n) => n == 0 ? 0 : Count(n - 1); }
+                            struct Item : ICount { u8 Count(u8 n) => n == 0 ? 0 : Count(n - 1); }
                             void Main() { Item item; u8 observed = item.Count(3); }
                             """;
 

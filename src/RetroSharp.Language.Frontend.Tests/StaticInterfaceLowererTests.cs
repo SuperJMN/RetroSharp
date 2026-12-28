@@ -11,10 +11,10 @@ public class StaticInterfaceLowererTests
     {
         var lowered = Lower(
             """
-            class Counter { i16 value; void Increment() { value += 1; } }
-            class State { Counter counter; }
-            class Utility { static void Run() { } }
-            class Container
+            struct Counter { i16 value; void Increment() { value += 1; } }
+            struct State { Counter counter; }
+            static class Utility { static void Run() { } }
+            struct Container
             {
                 State state;
                 void Step()
@@ -43,8 +43,8 @@ public class StaticInterfaceLowererTests
     {
         var lowered = Lower(
             """
-            class Walker { i16 x; void Update(i16 step) { x += step; } }
-            class Squad
+            struct Walker { i16 x; void Update(i16 step) { x += step; } }
+            struct Squad
             {
                 Walker walkers[2];
                 Walker first;
@@ -78,7 +78,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             $$"""
               static class Player { const u8 Step = 5; }
-              class Walker { i16 x; void Update(i16 step) { x += step; } }
+              struct Walker { i16 x; void Update(i16 step) { x += step; } }
               void Main() { Walker walkers[2]; Walker first; u8 i = 1; u8 v = 3; {{call}} first.Update(v); }
               """);
 
@@ -140,8 +140,8 @@ public class StaticInterfaceLowererTests
         var source = $$"""
                        struct Other { u8 a; }
                        interface IKind { pure u8 Kind(); }
-                       class Mark : IKind { u8 n; pure u8 Kind() => n; }
-                       class Walker
+                       struct Mark : IKind { u8 n; pure u8 Kind() => n; }
+                       struct Walker
                        {
                            i16 x;
                            Mark mark;
@@ -154,7 +154,7 @@ public class StaticInterfaceLowererTests
                        }
                        void Place(this Walker walker, Other p, IKind kind) { walker.x = p.a; }
                        void Choose<T>(this Walker walker, Other p, T kind) where T : IKind { walker.x = p.a; }
-                       class Lamp { u8 n; void Pick(u8 p) { n = p; } }
+                       struct Lamp { u8 n; void Pick(u8 p) { n = p; } }
                        {{global}}
                        void Main() { Walker walkers[2]; Walker first; Other o; Mark k; u8 i = 1; u8 v = 3; {{inMain}} first.Push(o); }
                        """;
@@ -188,7 +188,7 @@ public class StaticInterfaceLowererTests
         var source = $$"""
                        struct Other { u8 a; u8 b; }
                        interface IKind { pure u8 Kind(); }
-                       class Mark : IKind { u8 n; pure u8 Kind() => n; }
+                       struct Mark : IKind { u8 n; pure u8 Kind() => n; }
                        struct Holder { Mark mark; }
                        static class Geometry { static u8 Half(u8 x) => x; }
                        u8 Twice(u8 x) => x + x;
@@ -246,8 +246,8 @@ public class StaticInterfaceLowererTests
     {
         var source = $$"""
                        struct Other { u8 a; }
-                       class Motion { u8 n; void Push(Other o) { n = o.a; } }
-                       class Playing { u8 n; Motion motion; }
+                       struct Motion { u8 n; void Push(Other o) { n = o.a; } }
+                       struct Playing { u8 n; Motion motion; }
                        struct Paused { u8 m; }
                        union State(Playing, Paused);
                        void Take(this Playing p, Other o) { p.n = o.a; }
@@ -276,9 +276,9 @@ public class StaticInterfaceLowererTests
         var source = $$"""
                        interface IValue { u8 Value(); }
                        struct Other { u8 a; }
-                       class Motion { u8 n; void Push(Other o) { n = o.a; } }
-                       class Playing : IValue { u8 n; Motion motion; u8 Value() => n; }
-                       class Paused : IValue { u8 m; u8 Value() => m; }
+                       struct Motion { u8 n; void Push(Other o) { n = o.a; } }
+                       struct Playing : IValue { u8 n; Motion motion; u8 Value() => n; }
+                       struct Paused : IValue { u8 m; u8 Value() => m; }
                        union State(Playing, Paused) : IValue;
                        void Take(this Playing p, Other o) { p.n = o.a; }
                        u8 Read(this Playing p, Other o) => p.n + o.a;
@@ -300,7 +300,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             $$"""
               struct Other { u8 a; }
-              class Playing { u8 n; }
+              struct Playing { u8 n; }
               struct Paused { u8 m; }
               union State(Playing, Paused);
               u8 Read(this Playing p, Other o) => p.n + o.a;
@@ -324,7 +324,7 @@ public class StaticInterfaceLowererTests
         var source = $$"""
                        struct Other { u8 a; }
                        interface IKind { u8 Read(Other o); }
-                       class Lamp : IKind { u8 n; }
+                       struct Lamp : IKind { u8 n; }
                        u8 Read(this Lamp l, Other o) => l.n + o.a;
                        u8 Use(IKind k) { Other o; return {{call}}; }
                        void Main() { Lamp lamp; u8 r = Use(lamp); }
@@ -343,8 +343,8 @@ public class StaticInterfaceLowererTests
     {
         var source = $$"""
                        struct Other { u8 a; }
-                       class Mark { u8 n; }
-                       class Playing { u8 n; }
+                       struct Mark { u8 n; }
+                       struct Playing { u8 n; }
                        u8 Read(this Playing p, Other o) => p.n + o.a;
                        void Main() { Playing first; Mark m; u8 r = {{call}}; }
                        """;
@@ -366,7 +366,7 @@ public class StaticInterfaceLowererTests
         var source = $$"""
                        struct Other { u8 a; }
                        interface ITake { void Take(Other other); }
-                       class Walker : ITake { i16 x; void Take(Other other) { x = other.a; } }
+                       struct Walker : ITake { i16 x; void Take(Other other) { x = other.a; } }
                        struct Holder { Walker first; }
                        void Use(ref ITake taker) { Walker walkers[2]; Walker first; Holder holder; u8 i = 1; {{call}}; }
                        void Main() { Walker walker; Use(ref walker); }
@@ -401,8 +401,8 @@ public class StaticInterfaceLowererTests
     {
         var source = $$"""
                        interface IKind { pure u8 Kind(); }
-                       class Mark : IKind { u8 n; pure u8 Kind() => n; }
-                       class Box { u8 n; void Put(u8 x, IKind kind) { n = x; } void SetN(u8 x) { n = x; } }
+                       struct Mark : IKind { u8 n; pure u8 Kind() => n; }
+                       struct Box { u8 n; void Put(u8 x, IKind kind) { n = x; } void SetN(u8 x) { n = x; } }
                        void Fill(this Box b, Mark x) { b.n = x.n; }
                        void Show(u8 x, IKind kind) { }
                        void Use(IKind given) { Box box; Box boxes[2]; Mark mark; u8 i = 1; {{call}}; }
@@ -423,7 +423,7 @@ public class StaticInterfaceLowererTests
         var source = $$"""
                        struct Other { u8 a; }
                        interface IKind { pure u8 Kind(); }
-                       class Walker { i16 x; void Set(Other p, IKind kind) { x = p.a; } }
+                       struct Walker { i16 x; void Set(Other p, IKind kind) { x = p.a; } }
                        void Main() { Walker walkers[2]; Walker first; Other o; u8 i = 1; {{call}}; }
                        """;
 
@@ -448,7 +448,7 @@ public class StaticInterfaceLowererTests
                        struct K { u8 a; }
                        struct J { u8 b; }
                        union Slot(K, J);
-                       class Walker
+                       struct Walker
                        {
                            i16 x;
                            void Update(i16 step) { x += step; }
@@ -479,11 +479,11 @@ public class StaticInterfaceLowererTests
     {
         var source = $$"""
                        interface IKind { pure u8 Kind(); }
-                       class Mark : IKind { u8 n; pure u8 Kind() => n; }
-                       class K : IKind { u8 a; pure u8 Kind() => a; }
-                       class J : IKind { u8 b; pure u8 Kind() => b; }
+                       struct Mark : IKind { u8 n; pure u8 Kind() => n; }
+                       struct K : IKind { u8 a; pure u8 Kind() => a; }
+                       struct J : IKind { u8 b; pure u8 Kind() => b; }
                        union Slot(K, J) : IKind;
-                       class Walker
+                       struct Walker
                        {
                            i16 x;
                            Mark mark;
@@ -527,12 +527,12 @@ public class StaticInterfaceLowererTests
         var lowered = Finalized(
             $$"""
               interface IKind { pure u8 Kind(); }
-              class Mark : IKind { u8 n; pure u8 Kind() => n; }
+              struct Mark : IKind { u8 n; pure u8 Kind() => n; }
               struct Other { u8 a; }
-              class Walker { i16 x; void Pick<T>(T kind) where T : IKind { x += 1; } }
-              class Lamp { u8 n; }
-              class Seal : IKind { u8 n; pure u8 Kind() => n; void Bump(Other o) { n = o.a; } }
-              class Box<T> where T : IKind { T value; u8 n; }
+              struct Walker { i16 x; void Pick<T>(T kind) where T : IKind { x += 1; } }
+              struct Lamp { u8 n; }
+              struct Seal : IKind { u8 n; pure u8 Kind() => n; void Bump(Other o) { n = o.a; } }
+              struct Box<T> where T : IKind { T value; u8 n; }
               void Pick(this Lamp lamp, Mark kind) { lamp.n = 1; }
               void Bump(this Lamp lamp, Other o) { lamp.n = o.a; }
               void Bump(this Box<Mark> box, Other o) { box.n = o.a; }
@@ -555,7 +555,7 @@ public class StaticInterfaceLowererTests
     {
         var source = $$"""
                        interface IKind { pure u8 Kind(); }
-                       class Mark : IKind { u8 n; pure u8 Kind() => n; }
+                       struct Mark : IKind { u8 n; pure u8 Kind() => n; }
                        struct Other { u8 a; }
                        struct K { u8 b; }
                        void Bump(this Mark mark, Other o) { mark.n = o.a; }
@@ -577,7 +577,7 @@ public class StaticInterfaceLowererTests
     {
         var source = $$"""
                        interface IKind { pure u8 Kind(); }
-                       class Mark : IKind { u8 n; pure u8 Kind() => n; }
+                       struct Mark : IKind { u8 n; pure u8 Kind() => n; }
                        void Bump<T>(this T self, u8 v) where T : IKind { }
                        void Bump(Mark m, u8 v) { }
                        void Main() { Mark m; u8 v = 1; {{before}} Bump(m, v); }
@@ -603,7 +603,7 @@ public class StaticInterfaceLowererTests
             $$"""
               enum Color { Red, Blue }
               interface IMark { void Touch(); }
-              class Mark : IMark { u8 v; void Touch() { } }
+              struct Mark : IMark { u8 v; void Touch() { } }
               void Paint(this Mark m, u8 v) { }
               {{helper}}
               void Main() { Mark m; {{before}} Paint(m, {{argument}}); }
@@ -625,7 +625,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             $$"""
               interface IMark { void Touch(); }
-              class Mark : IMark { u8 v; void Touch() { } inline Mark Other(Mark o) => o; }
+              struct Mark : IMark { u8 v; void Touch() { } inline Mark Other(Mark o) => o; }
               inline Mark Pick(Mark o) => o;
               void Use(IMark m) { m.Touch(); }
               void Main() { Mark m; {{call}} }
@@ -643,7 +643,7 @@ public class StaticInterfaceLowererTests
     public void A_named_constant_ties_two_candidates_as_the_literal_it_folds_to_does(string argument)
     {
         var source = $$"""
-                       class Mark { u8 v; }
+                       struct Mark { u8 v; }
                        const SMALL = 5;
                        void Set(this Mark m, u16 v) { }
                        void Set(Mark m, u8 v) { }
@@ -666,7 +666,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             $$"""
               interface IMark { void Touch(); }
-              class Mark : IMark { u8 v; void Touch() { } }
+              struct Mark : IMark { u8 v; void Touch() { } }
               void Read(IMark m) { m.Touch(); {{local}} }
               void Main() { Mark m; Read(m); }
               """);
@@ -684,7 +684,7 @@ public class StaticInterfaceLowererTests
             $$"""
               u8 First() => 1;
               u8 Second() => 2;
-              class Walker { i16 x; void Put(u8 a, u8 b) { x = a + b; } }
+              struct Walker { i16 x; void Put(u8 a, u8 b) { x = a + b; } }
               void Main() { Walker walkers[2]; Walker first; u8 i = 1; {{call}} }
               """);
 
@@ -704,7 +704,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             $$"""
               struct Other { u8 a; }
-              class Walker { i16 x; void Update(i16 step) { x += step; } }
+              struct Walker { i16 x; void Update(i16 step) { x += step; } }
               void Update(Walker walker, {{parameter}}) { }
               void Main() { Walker walkers[2]; Walker first; u8 i = 1; u8 v = 3; walkers[i].Update(v); first.Update(v); }
               """);
@@ -726,8 +726,8 @@ public class StaticInterfaceLowererTests
     {
         var source = $$"""
                        interface IMark { void Touch(); }
-                       class Mark : IMark { u8 v; void Touch() { } }
-                       class Other { u8 w; }
+                       struct Mark : IMark { u8 v; void Touch() { } }
+                       struct Other { u8 w; }
                        void Paint(this Mark m, u8 v) { }
                        void Paint(this Other o, u8 v) { }
                        void Stamp(this Mark m, IMark by) { }
@@ -747,7 +747,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IValue { pure i16 Value(); }
-            class Item : IValue
+            struct Item : IValue
             {
                 i16 v;
                 pure i16 Value() => v;
@@ -776,7 +776,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             $$"""
               static class Speed { const u8 Max = 3; }
-              class Walker { i16 x; void Update(i16 step) { x += step; } }
+              struct Walker { i16 x; void Update(i16 step) { x += step; } }
               void Update(Walker walker, {{globalStep}} step) { }
               void Main() { Walker first; u8 small = 3; i16 word = 3; Update(first, {{argument}}); }
               """);
@@ -795,7 +795,7 @@ public class StaticInterfaceLowererTests
             """
             static class Speed { const u8 Max = 3; }
             interface IValue { pure i16 Value(); }
-            class Item : IValue
+            struct Item : IValue
             {
                 i16 v;
                 pure i16 Value() => v;
@@ -815,9 +815,9 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IValue { pure u8 Value(); }
-            class Hero : IValue { u8 v; pure u8 Value() => v; }
-            class Walker { u8 steps; void Update(u8 step) { steps += step; } }
-            class Box<T> where T : IValue
+            struct Hero : IValue { u8 v; pure u8 Value() => v; }
+            struct Walker { u8 steps; void Update(u8 step) { steps += step; } }
+            struct Box<T> where T : IValue
             {
                 Walker walkers[2];
                 T items[2];
@@ -848,13 +848,13 @@ public class StaticInterfaceLowererTests
             """
             interface IValue { pure i16 Value(); }
 
-            class Hero : IValue
+            struct Hero : IValue
             {
                 i16 x;
                 pure i16 Value() => x;
             }
 
-            class Enemy : IValue
+            struct Enemy : IValue
             {
                 i16 x;
                 pure i16 Value() => x;
@@ -907,7 +907,7 @@ public class StaticInterfaceLowererTests
             """
             interface IMutable { void Add(i16 amount); }
 
-            class Counter : IMutable
+            struct Counter : IMutable
             {
                 i16 value;
                 void Add(i16 delta) { value += delta; }
@@ -956,8 +956,8 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IValue { pure i16 Value(); }
-            class One : IValue { pure i16 Value() => 1; }
-            class Two : IValue { pure i16 Value() => 2; }
+            struct One : IValue { pure i16 Value() => 1; }
+            struct Two : IValue { pure i16 Value() => 2; }
             pure i16 Pick(IValue item, i16 fallback = item.Value()) => fallback;
             inline i16 Main()
             {
@@ -980,7 +980,7 @@ public class StaticInterfaceLowererTests
     {
         const string source = """
                               interface IValue { pure i16 Value(); }
-                              class Item : IValue
+                              struct Item : IValue
                               {
                                   pure i16 Value() => 1;
                                   pure i16 Hidden() => 2;
@@ -1001,7 +1001,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IValue { pure i16 Add(i16 amount); }
-            class Item : IValue { pure i16 Add(i16 delta) => delta; }
+            struct Item : IValue { pure i16 Add(i16 delta) => delta; }
             pure i16 Read(IValue item, i16 fallback = item.Add(amount: 1)) => fallback;
             inline i16 Main() { Item item; return Read(item); }
             """);
@@ -1019,7 +1019,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IMutable { pure u8 Value(); void Add(u8 amount); }
-            class Item : IMutable
+            struct Item : IMutable
             {
                 u8 value;
                 pure u8 Value() => value;
@@ -1048,7 +1048,7 @@ public class StaticInterfaceLowererTests
             inline u8 Tick() => state = state + 1;
             inline pure u8 Pick(u8 value = Tick()) => value;
             interface IValue { pure u8 Value(); }
-            class Item : IValue { pure u8 Value() => 1; }
+            struct Item : IValue { pure u8 Value() => 1; }
             inline pure u8 Query(IValue item) => Pick();
             inline u8 Main() { Item item; return Query(item); }
             """);
@@ -1066,7 +1066,7 @@ public class StaticInterfaceLowererTests
             inline u8 Tick() => state = state + 1;
             inline pure u8 Pick(u8 value = Tick()) => value;
             interface IValue { pure u8 Value(); }
-            class Item : IValue { pure u8 Value() => 1; }
+            struct Item : IValue { pure u8 Value() => 1; }
             inline pure u8 Query(IValue item) => Pick(1);
             inline u8 Main() { Item item; return Query(item); }
             """);
@@ -1080,7 +1080,7 @@ public class StaticInterfaceLowererTests
     {
         var source = $$"""
                        interface IValue { pure i16 Value(); }
-                       class Item : IValue { pure i16 Value() => 1; }
+                       struct Item : IValue { pure i16 Value() => 1; }
                        pure i16 Read(
                            IValue item,
                            i16 fallback = {{unavailableParameter}} + item.Value(),
@@ -1104,7 +1104,7 @@ public class StaticInterfaceLowererTests
     {
         const string source = """
                               interface IValue { pure i16 Value(); }
-                              class Item : IValue { pure i16 Value() => 1; }
+                              struct Item : IValue { pure i16 Value() => 1; }
                               pure i16 Read(
                                   IValue item,
                                   i16 fallback = fallback,
@@ -1128,7 +1128,7 @@ public class StaticInterfaceLowererTests
         Action lower = () => Lower(
             """
             interface IMutable { void Add(i16 amount); }
-            class Counter : IMutable
+            struct Counter : IMutable
             {
                 i16 value;
                 void Add(i16 amount) { value += amount; }
@@ -1146,14 +1146,14 @@ public class StaticInterfaceLowererTests
     {
         var lowered = Lower(
             """
-            class Hero
+            struct Hero
             {
                 i16 value;
                 pure i16 Value() => value;
                 pure i16 Twice() => Value() + Value();
             }
 
-            class Enemy
+            struct Enemy
             {
                 i16 value;
                 pure i16 Value() => value;
@@ -1198,7 +1198,7 @@ public class StaticInterfaceLowererTests
     {
         const string source = """
                               interface IValue { pure i16 Value(); }
-                              class Item : IValue { pure i16 Value() => 1; }
+                              struct Item : IValue { pure i16 Value() => 1; }
                               pure i16 Read(IValue target)
                               {
                                   let alias = target;
@@ -1218,8 +1218,8 @@ public class StaticInterfaceLowererTests
     {
         const string source = """
                               interface IValue { u8 Value(); }
-                              class Motion { u8 n; void Push() { n = n + 1; } }
-                              class Playing : IValue { u8 n; Motion motion; u8 Value() => n; }
+                              struct Motion { u8 n; void Push() { n = n + 1; } }
+                              struct Playing : IValue { u8 n; Motion motion; u8 Value() => n; }
                               void Drive(ref IValue value) { value.motion.Push(); }
                               void Main() { Playing playing; Drive(ref playing); }
                               """;
@@ -1235,7 +1235,7 @@ public class StaticInterfaceLowererTests
     {
         const string source = """
                               interface IValue { pure i16 Value(); }
-                              class Item : IValue { pure i16 Value() => 1; }
+                              struct Item : IValue { pure i16 Value() => 1; }
                               pure i16 Read(IValue target)
                               {
                                   Item alias;
@@ -1265,7 +1265,7 @@ public class StaticInterfaceLowererTests
     {
         var source = $$"""
                        interface IValue { pure i16 Value(); }
-                       class Item : IValue { pure i16 Value() => 1; }
+                       struct Item : IValue { pure i16 Value() => 1; }
                        struct Holder { Item value; }
                        i16 Read(IValue target) { {{body}} }
                        inline i16 Main() { Item item; return Read(item); }
@@ -1282,7 +1282,7 @@ public class StaticInterfaceLowererTests
         const string source = """
                               interface ILeft { pure i16 Left(); }
                               interface IRight { pure i16 Right(); }
-                              class Both : ILeft, IRight
+                              struct Both : ILeft, IRight
                               {
                                   pure i16 Left() => 1;
                                   pure i16 Right() => 2;
@@ -1305,7 +1305,7 @@ public class StaticInterfaceLowererTests
             """
             interface IBase { pure i16 BaseValue(); }
             interface IDerived : IBase { pure i16 DerivedValue(); }
-            class Item : IDerived
+            struct Item : IDerived
             {
                 pure i16 BaseValue() => 1;
                 pure i16 DerivedValue() => 2;
@@ -1327,7 +1327,7 @@ public class StaticInterfaceLowererTests
     public void Rejects_a_direct_call_that_matches_both_a_global_helper_and_a_receiver_method(string globalStep, string argument)
     {
         var source = $$"""
-                       class Item { pure i16 Value(i16 step) => step; }
+                       struct Item { pure i16 Value(i16 step) => step; }
                        pure i16 Value(Item item, {{globalStep}} step) => 2;
                        inline i16 Main() { Item item; u8 small = 3; i16 word = 3; return Value(item, {{argument}}); }
                        """;
@@ -1343,7 +1343,7 @@ public class StaticInterfaceLowererTests
     {
         const string source = """
                               interface IValue { pure i16 Value(); }
-                              class Item : IValue
+                              struct Item : IValue
                               {
                                   pure i16 Value() => 1;
                                   pure i16 Run() => 2;
@@ -1364,9 +1364,9 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IValue { pure i16 Value(); }
-            class Item : IValue { pure i16 Value() => 1; }
-            class FirstHost { pure i16 Read(IValue item) => item.Value(); }
-            class SecondHost { pure i16 Read(IValue item) => item.Value() + 1; }
+            struct Item : IValue { pure i16 Value() => 1; }
+            struct FirstHost { pure i16 Read(IValue item) => item.Value(); }
+            struct SecondHost { pure i16 Read(IValue item) => item.Value() + 1; }
             inline i16 Main()
             {
                 FirstHost first;
@@ -1395,8 +1395,8 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IValue { pure i16 Value(); }
-            class Item : IValue { pure i16 Value() => 1; }
-            class Host { pure i16 Run(IValue item) => item.Value(); }
+            struct Item : IValue { pure i16 Value() => 1; }
+            struct Host { pure i16 Run(IValue item) => item.Value(); }
             pure i16 Run(i16 value) => value;
             inline i16 Main()
             {
@@ -1420,7 +1420,7 @@ public class StaticInterfaceLowererTests
     {
         var source = $$"""
                        interface IValue { pure i16 Value(); }
-                       class Item : IValue
+                       struct Item : IValue
                        {
                            i16 value;
                            pure i16 Value() => value;
@@ -1441,7 +1441,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IValue { pure i16 Value(); }
-            class Item : IValue { pure i16 Value() => 7; }
+            struct Item : IValue { pure i16 Value() => 7; }
             pure i16 Read(IValue item) => item.Value();
             pure i16 Twice(IValue item) => Read(item) + Read(item);
             inline i16 Main() { Item item; return Twice(item); }
@@ -1461,7 +1461,7 @@ public class StaticInterfaceLowererTests
     {
         const string source = """
                               interface IValue { pure i16 Value(); }
-                              class Item : IValue { pure i16 Value() => 1; }
+                              struct Item : IValue { pure i16 Value() => 1; }
                               pure i16 Loop(
                                   IValue item,
                                   i16 fallback = Loop(item, 0)) => fallback;
@@ -1483,7 +1483,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IValue { pure i16 Value(); }
-            class Item : IValue { pure i16 Value() => 1; }
+            struct Item : IValue { pure i16 Value() => 1; }
             pure i16 Loop(
                 IValue item,
                 i16 fallback = Loop(item, 0)) => fallback;
@@ -1506,7 +1506,7 @@ public class StaticInterfaceLowererTests
     {
         const string source = """
                               interface IValue { pure i16 Value(); }
-                              class Item : IValue { pure i16 Value() => 1; }
+                              struct Item : IValue { pure i16 Value() => 1; }
                               pure i16 Loop(
                                   IValue item,
                                   i16 fallback = Loop(item)) => fallback;
@@ -1530,8 +1530,8 @@ public class StaticInterfaceLowererTests
                               interface IValue { pure i16 Value(); }
                               pure i16 Read(IValue value) => value.Value();
                               """;
-        const string hero = "class Hero : IValue { pure i16 Value() => 1; }";
-        const string enemy = "class Enemy : IValue { pure i16 Value() => 2; }";
+        const string hero = "struct Hero : IValue { pure i16 Value() => 1; }";
+        const string enemy = "struct Enemy : IValue { pure i16 Value() => 2; }";
         const string main = "inline i16 Main() { Hero hero; Enemy enemy; return Read(hero) + Read(enemy); }";
 
         var first = Lower(prefix + hero + enemy + main);
@@ -1547,7 +1547,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IValue { pure i16 Value(); }
-            class Item : IValue { pure i16 Value() => 1; }
+            struct Item : IValue { pure i16 Value() => 1; }
             pure i16 Read(IValue value) => value.Value();
             inline i16 Main() { Item item; return Read(item); }
             """);
@@ -1564,7 +1564,7 @@ public class StaticInterfaceLowererTests
         var lowered = Lower(
             """
             interface IValue { pure i16 Value(); }
-            class Item : IValue { pure i16 Value() => 1; }
+            struct Item : IValue { pure i16 Value() => 1; }
             Item shared;
             pure i16 Read(IValue item) => item.Value();
             enum Values { Current = Read(shared) }
@@ -1616,8 +1616,8 @@ public class StaticInterfaceLowererTests
     {
         var lowered = Lower(
             """
-            class Counter { i16 value; void Increment() { value += 1; } }
-            class Container
+            struct Counter { i16 value; void Increment() { value += 1; } }
+            struct Container
             {
                 Counter counter;
                 void Step()

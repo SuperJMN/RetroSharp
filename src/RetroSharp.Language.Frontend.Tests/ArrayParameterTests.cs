@@ -55,7 +55,7 @@ public sealed class ArrayParameterTests
         // Generic type parameter <T> does not unify with an array type (no 'Counter[2]' type argument leak).
         const string genericRefArrayInferred = """
             interface IBump { void Bump(); }
-            class Counter : IBump { u8 n; void Bump() { n += 1; } }
+            struct Counter : IBump { u8 n; void Bump() { n += 1; } }
             void Step<T>(ref T p) where T : IBump { p.Bump(); }
             void Main() { Counter cs[2]; Step(ref cs); }
             """;
@@ -65,7 +65,7 @@ public sealed class ArrayParameterTests
         // Explicit <Counter> with whole array gives the unified element-indexing advice.
         const string genericRefArrayExplicit = """
             interface IBump { void Bump(); }
-            class Counter : IBump { u8 n; void Bump() { n += 1; } }
+            struct Counter : IBump { u8 n; void Bump() { n += 1; } }
             void Step<T>(ref T p) where T : IBump { p.Bump(); }
             void Main() { Counter cs[2]; Step<Counter>(ref cs); }
             """;
@@ -186,7 +186,7 @@ public sealed class ArrayParameterTests
 
         // Mutating a struct element through a read-only struct array parameter via a receiver method is rejected.
         const string readOnlyElementMutate = """
-            class Counter { u8 n; void Bump() { n += 1; } }
+            struct Counter { u8 n; void Bump() { n += 1; } }
             void Bad(Counter items[2]) { items[0].Bump(); }
             void Main() { Counter cs[2]; Bad(cs); }
             """;
@@ -262,7 +262,7 @@ public sealed class ArrayParameterTests
     {
         const string source = """
             interface ICodec { void Write(ref u8 dst[4]); }
-            class Bad : ICodec { void Write(ref u8 dst[6]) { dst[0] = 1; } }
+            struct Bad : ICodec { void Write(ref u8 dst[6]) { dst[0] = 1; } }
             void Main() { }
             """;
         var error = DiagnosticAssert.Throws(() => Prepared.Finalized(Parse(source)), DiagnosticCodes.StaticInterfaceViolation, source, "void Write(ref u8 dst[6]) { dst[0] = 1; }");

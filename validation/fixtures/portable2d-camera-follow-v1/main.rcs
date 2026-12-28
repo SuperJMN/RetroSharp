@@ -52,7 +52,7 @@ SpriteAsset WalkerSprite = Sprite.Asset("assets/sprites/walker.png", 16, 16);
 // A Walker of the `actors` layer of level.tmx. pool.SpawnLayer builds it from its zero value and
 // calls Spawn. It paces one pixel a step, starting right and turning round on every 255th step,
 // and once stomped shows its frame 1 for 15 steps before it leaves its slot.
-class Walker : IActor
+struct Walker : IActor
 {
     Pixel x;
     Pixel y;
@@ -117,7 +117,7 @@ class Walker : IActor
     }
 }
 
-class PlayerState : ICameraTarget
+struct PlayerState : ICameraTarget
 {
     Pixel x;
     Pixel y;
@@ -265,7 +265,7 @@ void ResolveGround(ref PlayerState player, Pixel screenX, Pixel previousFootY)
 
 // Game.Run initializes video and audio, calls Start once, then each frame waits for VBlank, follows the
 // registered target, calls Draw, services audio and input, and calls Update.
-class StaircaseGame : IGame
+struct StaircaseGame : IGame
 {
     // The game's own Walkers, two slots filled from the map's actor layer.
     // Raise the capacity when adding more map enemies.

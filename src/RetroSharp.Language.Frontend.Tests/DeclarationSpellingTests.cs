@@ -11,7 +11,7 @@ public sealed class DeclarationSpellingTests
     [Fact]
     public void Two_classes_with_a_static_method_of_the_same_name_are_each_spelled_by_their_own_class()
     {
-        var spell = Spelling("class A { static void Reset() { } } class B { static void Reset() { } }");
+        var spell = Spelling("static class A { static void Reset() { } } static class B { static void Reset() { } }");
 
         spell("A::Reset").Should().Be("A.Reset");
         spell("B::Reset").Should().Be("B.Reset");
@@ -20,7 +20,7 @@ public sealed class DeclarationSpellingTests
     [Fact]
     public void A_class_whose_name_has_an_underscore_is_spelled_whole_and_not_cut_at_the_underscore()
     {
-        var spell = Spelling("class Big_Pool { static void Make() { } } class Big { static void Pool() { } }");
+        var spell = Spelling("static class Big_Pool { static void Make() { } } static class Big { static void Pool() { } }");
 
         spell("Big_Pool::Make").Should().Be("Big_Pool.Make");
     }
@@ -33,7 +33,7 @@ public sealed class DeclarationSpellingTests
             new(DeclarationKind.Type, "Game_Effect", "", "Effect", "Game"),
             new(DeclarationKind.Type, "Sdk_Effect", "", "Effect", "RetroSharp.Sdk"),
         ];
-        var spell = Spelling("class Game_Effect { static void Play() { } } class Sdk_Effect { static void Play() { } }", authored);
+        var spell = Spelling("static class Game_Effect { static void Play() { } } static class Sdk_Effect { static void Play() { } }", authored);
 
         spell("Game_Effect::Play").Should().Be("Game.Effect.Play");
         spell("Sdk_Effect::Play").Should().Be("RetroSharp.Sdk.Effect.Play");
@@ -43,7 +43,7 @@ public sealed class DeclarationSpellingTests
     public void A_type_whose_authored_name_is_unique_loses_its_namespace_prefix()
     {
         DeclarationSymbol[] authored = [new(DeclarationKind.Type, "Game_Effect", "", "Effect", "Game")];
-        var spell = Spelling("class Game_Effect { static void Play() { } }", authored);
+        var spell = Spelling("static class Game_Effect { static void Play() { } }", authored);
 
         spell("Game_Effect::Play").Should().Be("Effect.Play");
     }
@@ -79,7 +79,7 @@ public sealed class DeclarationSpellingTests
             $"Helper 'Engine.Read' parameter 's' {IndexedRef}"
         },
         {
-            "class Holder<T> { T item; inline u8 Read(ref Mark m) { return 1; } } " +
+            "struct Holder<T> { T item; inline u8 Read(ref Mark m) { return 1; } } " +
             "void Check(Mark marks[2]) { Holder<Mark> b; Holder<Sign> c; u8 i = 0; u8 seen = b.Read(ref marks[i]); } void Main() { Mark marks[2]; Check(marks); }",
             $"Helper 'Holder<Mark>.Read' parameter 'm' {IndexedRef}"
         },
@@ -117,14 +117,14 @@ public sealed class DeclarationSpellingTests
             "'4 / z' divides by the constant zero in function 'Engine.Div'."
         },
         {
-            "interface IItem { u8 Value(); } class Coin : IItem { u8 v; u8 Value() { return v; } } " +
+            "interface IItem { u8 Value(); } struct Coin : IItem { u8 v; u8 Value() { return v; } } " +
             "static class Engine { static inline u8 Read(ref IItem s) { return s.Value(); } } " +
             "void Check(Coin marks[2]) { u8 i = 0; u8 seen = Engine.Read(ref marks[i]); } void Main() { Coin coins[2]; Check(coins); }",
             $"Helper 'Engine.Read' parameter 's' {IndexedRef}"
         },
         {
             // The helper closed over its interface parameter closes the one closed over T in turn.
-            "interface IItem { u8 Value(); } class Coin : IItem { u8 v; u8 Value() { return v; } } " +
+            "interface IItem { u8 Value(); } struct Coin : IItem { u8 v; u8 Value() { return v; } } " +
             "static class Engine { static u8 Put<T>(ref T s, ref IItem item) { Mark m; m = Mark { z: 1 }; return item.Value(); } } " +
             "void Main() { Mark mark; Coin coin; u8 seen = Engine.Put(ref mark, ref coin); }",
             "The initializer in 'm = Mark { ... }' in function 'Engine.Put' has no field named 'z'"

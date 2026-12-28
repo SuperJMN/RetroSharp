@@ -14,7 +14,7 @@ using Xunit;
 internal static class NestedElementCases
 {
     private const string Types = """
-        class Motion
+        struct Motion
         {
             i16 x;
             i8 speed;
@@ -26,7 +26,7 @@ internal static class NestedElementCases
             }
             inline pure bool Below(i16 limit) => x < limit;
         }
-        class Shot : ISlot
+        struct Shot : ISlot
         {
             u8 age;
             Motion motion;
@@ -44,7 +44,7 @@ internal static class NestedElementCases
         enum Kind { Snow, Fire, Ice }
         void ShowKind(Kind k) { Clobber(); Shared.seen = k == Kind.Ice ? 1 : 0; }
         interface ISlot { pure bool IsActive(); }
-        class Slots<T, const N> where T : ISlot { T slots[N]; }
+        struct Slots<T, const N> where T : ISlot { T slots[N]; }
         void StepIt(ref Motion m, bool f)
         {
             m.x += m.speed;
@@ -215,9 +215,9 @@ internal static class NestedElementCases
     /// </summary>
     public static (string Nested, string Flat) CostPrograms { get; } = (
         """
-        class Motion { i16 x; i8 speed; inline void Step() { x += speed; } }
-        class Shot { u8 age; Motion motion; bool active; void Update() { motion.Step(); age = age + 1; } }
-        class Pool { Shot slots[3]; }
+        struct Motion { i16 x; i8 speed; inline void Step() { x += speed; } }
+        struct Shot { u8 age; Motion motion; bool active; void Update() { motion.Step(); age = age + 1; } }
+        struct Pool { Shot slots[3]; }
         void StepIt(ref Motion m) { m.x += m.speed; }
         void Main()
         {
@@ -236,8 +236,8 @@ internal static class NestedElementCases
         }
         """,
         """
-        class Shot { u8 age; i16 x; i8 speed; bool active; inline void Step() { x += speed; } void Update() { Step(); age = age + 1; } }
-        class Pool { Shot slots[3]; }
+        struct Shot { u8 age; i16 x; i8 speed; bool active; inline void Step() { x += speed; } void Update() { Step(); age = age + 1; } }
+        struct Pool { Shot slots[3]; }
         void StepIt(ref Shot m) { m.x += m.speed; }
         void Main()
         {

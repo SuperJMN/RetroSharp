@@ -300,7 +300,7 @@ public sealed class GameBoySceneGlyphTests : IDisposable
         var source = """
             import RetroSharp.Portable2D;
             FontAsset Ui = Font.Asset("font.png", "A");
-            [text_sink] class Maybe
+            [text_sink] struct Maybe
             {
                 TextLine line;
                 u8 on;

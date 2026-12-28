@@ -27,7 +27,7 @@ interface IEnemy : IActor, IHitBox
 }
 
 // Walks right 1 px a step.
-class Crawler : IEnemy
+struct Crawler : IEnemy
 {
     i16 x;
     i16 y;
@@ -68,7 +68,7 @@ class Crawler : IEnemy
 }
 
 // Flies down 1 px a step.
-class Bat : IEnemy
+struct Bat : IEnemy
 {
     i16 x;
     i16 y;
@@ -107,7 +107,7 @@ class Bat : IEnemy
 }
 
 // Paces 1 px a step the way it faces and turns round on every 24th step.
-class Drake : IEnemy
+struct Drake : IEnemy
 {
     i16 x;
     i16 y;

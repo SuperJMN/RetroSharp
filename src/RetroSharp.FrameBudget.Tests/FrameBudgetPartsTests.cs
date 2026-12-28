@@ -233,7 +233,7 @@ public sealed class FrameBudgetPartsTests
 
         SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
 
-        class G : IGame
+        struct G : IGame
         {
             u8 total;
             void Start() { }

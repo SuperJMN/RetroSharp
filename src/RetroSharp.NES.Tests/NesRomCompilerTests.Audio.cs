@@ -20,7 +20,7 @@ public partial class NesRomCompilerTests
                                        [intrinsic("RetroSharp.Portable2D.AudioUpdate")]
                                        extern void nes_audio_update();
 
-                                       class Audio {
+                                       static class Audio {
                                            static inline void Update() {
                                                nes_audio_update();
                                            }

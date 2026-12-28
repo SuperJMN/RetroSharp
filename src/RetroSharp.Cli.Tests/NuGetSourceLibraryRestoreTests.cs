@@ -71,7 +71,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
         WritePackage(feed, "Acme.Broken", "1.0.0", "Acme.Broken", "broken.rcs",
-            "class Broken {\n static inline void Tick( {\n }\n}");
+            "static class Broken {\n static inline void Tick( {\n }\n}");
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "import Acme.Broken; void Main() { }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
         File.WriteAllText(project, """
@@ -92,7 +92,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Clock", "1.0.0", "Acme.Clock", "clock.rcs", "class Clock { static inline void Tick() { } }");
+        WritePackage(feed, "Acme.Clock", "1.0.0", "Acme.Clock", "clock.rcs", "static class Clock { static inline void Tick() { } }");
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "import Acme.Clock; void Main() { Clock.Tick(); }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
         File.WriteAllText(project, """
@@ -130,7 +130,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         Assert.Equal(lockBefore, File.ReadAllBytes(locked));
         Assert.False(File.Exists(journal));
 
-        WritePackage(feed, "Acme.Clock", "1.1.0", "Acme.Clock", "clock.rcs", "class Clock { static inline void Tick() { } }");
+        WritePackage(feed, "Acme.Clock", "1.1.0", "Acme.Clock", "clock.rcs", "static class Clock { static inline void Tick() { } }");
         var updated = RunDeps("update", project, "Acme.Clock", "1.1.0");
         Assert.Equal(0, updated.ExitCode);
         Assert.Equal("1.1.0", LockVersions(locked)["Acme.Clock"]);
@@ -146,7 +146,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Clock", "1.0.0", "Acme.Clock", "clock.rcs", "class Clock { static inline void Tick() { } }");
+        WritePackage(feed, "Acme.Clock", "1.0.0", "Acme.Clock", "clock.rcs", "static class Clock { static inline void Tick() { } }");
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "import Acme.Clock; void Main() { Clock.Tick(); }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
         File.WriteAllText(project, """
@@ -162,7 +162,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         File.WriteAllText(Path.Combine(local, "retrosharp", "retrosharp-library.json"), """
             { "import": "Acme.Clock", "sources": ["src/clock.rcs"], "targets": ["gb", "nes"] }
             """);
-        File.WriteAllText(Path.Combine(local, "retrosharp", "src", "clock.rcs"), "class Clock { static inline void Tick() { } }");
+        File.WriteAllText(Path.Combine(local, "retrosharp", "src", "clock.rcs"), "static class Clock { static inline void Tick() { } }");
         File.WriteAllText(project, """
             { "target": "gb", "sources": ["main.rcs"], "packageSources": ["feed"],
               "packageDependencies": { "Acme.Clock": "1.0.0" }, "localOverrides": { "Acme.Clock": "local" } }
@@ -195,7 +195,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
         WritePackage(feed, "A.Core", "1.0.0", "A.Core", "core.rcs", CoreSource);
-        WritePackage(feed, "Z.App", "1.0.0", "Z.App", "app.rcs", "import A.Core; class App { static inline void Tick() { Core.Tick(); } }", ("A.Core", "[1.0.0]"));
+        WritePackage(feed, "Z.App", "1.0.0", "Z.App", "app.rcs", "import A.Core; static class App { static inline void Tick() { Core.Tick(); } }", ("A.Core", "[1.0.0]"));
         // Z.App is a package root, not a consumer import. Its own import must be resolved
         // before its declarations even though A.Core sorts before it only incidentally.
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { App.Tick(); }");
@@ -256,7 +256,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Bad", "1.0.0", "Acme.Bad", "bad.rcs", "class Bad { }", forbiddenBuildContent: true);
+        WritePackage(feed, "Acme.Bad", "1.0.0", "Acme.Bad", "bad.rcs", "struct Bad { }", forbiddenBuildContent: true);
         var sentinel = Path.Combine(workspace.Path, "script-ran.txt");
         AddEntry(feed, "Acme.Bad", "1.0.0", "tools/sentinel.ps1", $"Set-Content '{sentinel}' 'ran'");
         AddEntry(feed, "Acme.Bad", "1.0.0", "plugin/never-load.dll", "not a managed assembly");
@@ -283,7 +283,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         Directory.CreateDirectory(original);
         var feed = Path.Combine(original, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Move", "1.0.0", "Acme.Move", "move.rcs", "class Move { }");
+        WritePackage(feed, "Acme.Move", "1.0.0", "Acme.Move", "move.rcs", "struct Move { }");
         File.WriteAllText(Path.Combine(original, "main.rcs"), "void Main() { }");
         File.WriteAllText(Path.Combine(original, "retrosharp.json"), """
             { "target": "gb", "sources": ["main.rcs"], "output": "game.gb", "packageSources": ["feed"], "packageDependencies": { "Acme.Move": "1.0.0" } }
@@ -308,10 +308,10 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Shared", "1.0.0", "Acme.Shared", "shared.rcs", "class SharedOne { }");
-        WritePackage(feed, "Acme.Shared", "2.0.0", "Acme.Shared", "shared.rcs", "class SharedTwo { }");
-        WritePackage(feed, "Acme.Left", "1.0.0", "Acme.Left", "left.rcs", "class Left { }", ("Acme.Shared", "[1.0.0]"));
-        WritePackage(feed, "Acme.Right", "1.0.0", "Acme.Right", "right.rcs", "class Right { }", ("Acme.Shared", "[2.0.0]"));
+        WritePackage(feed, "Acme.Shared", "1.0.0", "Acme.Shared", "shared.rcs", "struct SharedOne { }");
+        WritePackage(feed, "Acme.Shared", "2.0.0", "Acme.Shared", "shared.rcs", "struct SharedTwo { }");
+        WritePackage(feed, "Acme.Left", "1.0.0", "Acme.Left", "left.rcs", "struct Left { }", ("Acme.Shared", "[1.0.0]"));
+        WritePackage(feed, "Acme.Right", "1.0.0", "Acme.Right", "right.rcs", "struct Right { }", ("Acme.Shared", "[2.0.0]"));
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
         File.WriteAllText(project, """
@@ -352,7 +352,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Limited", "1.0.0", "Acme.Limited", "limited.rcs", "class Limited { }");
+        WritePackage(feed, "Acme.Limited", "1.0.0", "Acme.Limited", "limited.rcs", "struct Limited { }");
         ReplaceLibraryManifest(feed, "Acme.Limited", "1.0.0", "Acme.Limited", "limited.rcs", "[\"gb\"]");
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
@@ -398,8 +398,8 @@ public sealed class NuGetSourceLibraryRestoreTests
         var feedB = Path.Combine(workspace.Path, "feed-b");
         Directory.CreateDirectory(feedA);
         Directory.CreateDirectory(feedB);
-        WritePackage(feedA, "Acme.A", "1.0.0", "Acme.A", "a.rcs", "class A { }");
-        WritePackage(feedB, "Acme.B", "2.0.0", "Acme.B", "b.rcs", "class B { }");
+        WritePackage(feedA, "Acme.A", "1.0.0", "Acme.A", "a.rcs", "struct A { }");
+        WritePackage(feedB, "Acme.B", "2.0.0", "Acme.B", "b.rcs", "struct B { }");
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
         WriteOrderedProject(project, "[\"feed-a\", \"feed-b\"]", "[\"gb\", \"nes\"]");
@@ -423,7 +423,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Traversal", "1.0.0", "Acme.Traversal", "entry.rcs", "class Entry { }");
+        WritePackage(feed, "Acme.Traversal", "1.0.0", "Acme.Traversal", "entry.rcs", "struct Entry { }");
         AddEntry(feed, "Acme.Traversal", "1.0.0", "../outside.txt", "must not escape");
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
@@ -581,8 +581,8 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Child", "1.0.0", "Acme.Child", "child.rcs", "class Child { }");
-        WritePackage(feed, "Acme.Parent", "1.0.0", "Acme.Parent", "parent.rcs", "class Parent { }", ("Acme.Child", "[1.0.0]"));
+        WritePackage(feed, "Acme.Child", "1.0.0", "Acme.Child", "child.rcs", "struct Child { }");
+        WritePackage(feed, "Acme.Parent", "1.0.0", "Acme.Parent", "parent.rcs", "struct Parent { }", ("Acme.Child", "[1.0.0]"));
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
         File.WriteAllText(project, """
@@ -608,7 +608,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         var feedB = Path.Combine(workspace.Path, "feed-b");
         Directory.CreateDirectory(feedA);
         Directory.CreateDirectory(feedB);
-        WritePackage(feedA, "Acme.Source", "1.0.0", "Acme.Source", "source.rcs", "class Source { }");
+        WritePackage(feedA, "Acme.Source", "1.0.0", "Acme.Source", "source.rcs", "struct Source { }");
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
         File.WriteAllText(project, """
@@ -644,7 +644,7 @@ public sealed class NuGetSourceLibraryRestoreTests
                   "packageDependencies": { "Acme.Origin": "1.0.0" } }
                 """);
         }
-        WritePackage(Path.Combine(first, "feed"), "Acme.Origin", "1.0.0", "Acme.Origin", "origin.rcs", "class Origin { }");
+        WritePackage(Path.Combine(first, "feed"), "Acme.Origin", "1.0.0", "Acme.Origin", "origin.rcs", "struct Origin { }");
         File.Copy(Path.Combine(first, "feed", "Acme.Origin.1.0.0.nupkg"), Path.Combine(second, "feed", "Acme.Origin.1.0.0.nupkg"));
         Assert.Equal(0, Run(Path.Combine(first, "retrosharp.json"), "--no-default-libraries").ExitCode);
         Assert.Equal(0, Run(Path.Combine(second, "retrosharp.json"), "--no-default-libraries").ExitCode);
@@ -673,8 +673,8 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Child", "1.0.0", "Acme.Child", "child.rcs", "class Child { }");
-        WritePackage(feed, "Acme.Parent", "1.0.0", "Acme.Parent", "parent.rcs", "class Parent { }", ("Acme.Child", "[1.0.0]"));
+        WritePackage(feed, "Acme.Child", "1.0.0", "Acme.Child", "child.rcs", "struct Child { }");
+        WritePackage(feed, "Acme.Parent", "1.0.0", "Acme.Parent", "parent.rcs", "struct Parent { }", ("Acme.Child", "[1.0.0]"));
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
         File.WriteAllText(project, """
@@ -713,7 +713,7 @@ public sealed class NuGetSourceLibraryRestoreTests
             using var workspace = new TemporaryDirectory();
             var feed = Path.Combine(workspace.Path, "feed");
             Directory.CreateDirectory(feed);
-            WritePackage(feed, "Acme.Descriptor", "1.0.0", "Acme.Descriptor", "entry.rcs", "class Entry { }");
+            WritePackage(feed, "Acme.Descriptor", "1.0.0", "Acme.Descriptor", "entry.rcs", "struct Entry { }");
             ReplaceDescriptor(feed, "Acme.Descriptor", "1.0.0", descriptor);
             File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
             var project = Path.Combine(workspace.Path, "retrosharp.json");
@@ -737,7 +737,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Descriptor", "1.0.0", "Acme.Descriptor", "entry.rcs", "class Entry { }");
+        WritePackage(feed, "Acme.Descriptor", "1.0.0", "Acme.Descriptor", "entry.rcs", "struct Entry { }");
         ReplaceDescriptor(feed, "Acme.Descriptor", "1.0.0", """
             { "schemaVersion": 1, "packageId": "Acme.Descriptor", "version": "1.0.0", "kind": "sdk-plugin", "libraryManifest": "retrosharp/retrosharp-library.json",
               "plugin": { "assembly": "plugin/net10.0/Acme.dll", "dependencies": [] } }
@@ -820,8 +820,8 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Child", "2.0.0", "Acme.Child", "child.rcs", "class Child { }");
-        WritePackage(feed, "Acme.Parent", "1.0.0", "Acme.Parent", "parent.rcs", "class Parent { }", ("Acme.Child", "[2.0.0]"));
+        WritePackage(feed, "Acme.Child", "2.0.0", "Acme.Child", "child.rcs", "struct Child { }");
+        WritePackage(feed, "Acme.Parent", "1.0.0", "Acme.Parent", "parent.rcs", "struct Parent { }", ("Acme.Child", "[2.0.0]"));
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
         File.WriteAllText(project, """
@@ -958,8 +958,8 @@ public sealed class NuGetSourceLibraryRestoreTests
         using var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, "Acme.Child", "2.0.0", "Acme.Child", "child.rcs", "class Child { }");
-        WritePackage(feed, "Acme.Parent", "1.0.0", "Acme.Parent", "parent.rcs", "class Parent { }", ("Acme.Child", "[2.0.0]"));
+        WritePackage(feed, "Acme.Child", "2.0.0", "Acme.Child", "child.rcs", "struct Child { }");
+        WritePackage(feed, "Acme.Parent", "1.0.0", "Acme.Parent", "parent.rcs", "struct Parent { }", ("Acme.Child", "[2.0.0]"));
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
         var project = Path.Combine(workspace.Path, "retrosharp.json");
         File.WriteAllText(project, """
@@ -1016,7 +1016,7 @@ public sealed class NuGetSourceLibraryRestoreTests
         var workspace = new TemporaryDirectory();
         var feed = Path.Combine(workspace.Path, "feed");
         Directory.CreateDirectory(feed);
-        WritePackage(feed, id, "1.0.0", id, "entry.rcs", "class Entry { }");
+        WritePackage(feed, id, "1.0.0", id, "entry.rcs", "struct Entry { }");
         File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
         File.WriteAllText(Path.Combine(workspace.Path, "retrosharp.json"), $$"""
             { "target": "gb", "sources": ["main.rcs"], "output": "game.gb", "packageSources": ["feed"], "packageDependencies": { "{{id}}": "1.0.0" } }
@@ -1116,12 +1116,12 @@ public sealed class NuGetSourceLibraryRestoreTests
         [target("nes")]
         [intrinsic("vblank_wait")]
         extern void acme_vblank_wait();
-        class Core { static inline void Tick() { acme_vblank_wait(); } }
+        static class Core { static inline void Tick() { acme_vblank_wait(); } }
         """;
 
     private const string AppSource = """
         import Acme.Core;
-        class App { static inline void Tick() { Core.Tick(); } }
+        static class App { static inline void Tick() { Core.Tick(); } }
         """;
 
     private sealed record Result(int ExitCode, string Error);

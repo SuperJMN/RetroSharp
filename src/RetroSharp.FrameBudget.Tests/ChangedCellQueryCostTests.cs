@@ -248,7 +248,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
 
         enum TileKind { None, Chest, Bush, Heart, Gem, Key, Lock }
 
-        class Spot : ICameraTarget
+        struct Spot : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -256,7 +256,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
             pure i16 Y() => y;
         }
 
-        class QueryGame : IGame
+        struct QueryGame : IGame
         {
             Spot hero;
             bool hit;

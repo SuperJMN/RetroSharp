@@ -3,7 +3,7 @@
 // canary keeps the program size it needs no matter how the target outlines user functions.
 // Final state after the stream: mixer == 23579, counter.value == 254.
 
-class Counter
+struct Counter
 {
     u8 value;
 }

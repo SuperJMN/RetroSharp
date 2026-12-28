@@ -22,7 +22,7 @@ internal static class TypeParameterNameProgram
 
         interface IValue { pure u8 Value(); }
 
-        class {{actor}} : IActor, IHitBox, IValue
+        struct {{actor}} : IActor, IHitBox, IValue
         {
             bool on;
             i16 x;
@@ -46,7 +46,7 @@ internal static class TypeParameterNameProgram
 
         union {{shape}}(Coin, {{gem}}) : IValue;
 
-        class Row<T, const N> where T : IValue
+        struct Row<T, const N> where T : IValue
         {
             T items[N];
             inline u8 Sum()

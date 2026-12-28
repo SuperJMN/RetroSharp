@@ -19,7 +19,7 @@ enum TileKind { None, Chest, Bush, Heart, Gem }
 
 enum Item { Potion, Wand }
 
-class Player : ICameraTarget
+struct Player : ICameraTarget
 {
     i16 x;
     i16 y;
@@ -37,7 +37,7 @@ class Player : ICameraTarget
 }
 
 // Paces left and right around the place Tiled gives it.
-class Slime : IActor
+struct Slime : IActor
 {
     i16 x;
     i16 y;
@@ -77,7 +77,7 @@ struct Drop
     bool live;
 }
 
-class PauseGame : IGame
+struct PauseGame : IGame
 {
     const i16 Walk = 2;
     const u8 StrikeFrames = 12;

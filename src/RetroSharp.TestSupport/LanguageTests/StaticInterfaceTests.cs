@@ -91,7 +91,7 @@ public abstract class StaticInterfaceTests
             void Bump() { Add(Twice()); }
         }
 
-        class Hero : ICounter
+        struct Hero : ICounter
         {
             u8 value;
             pure u8 Read() => value;
@@ -130,7 +130,7 @@ public abstract class StaticInterfaceTests
         """;
 
     private const string ClassAndStructByHandSource = """
-        class Hero
+        struct Hero
         {
             u8 value;
             pure u8 Read() => value;
@@ -242,21 +242,21 @@ public abstract class StaticInterfaceTests
             void Bump() { Add(Read()); }
         }
 
-        class Hero : ICounter
+        struct Hero : ICounter
         {
             u8 value;
             pure u8 Read() => value;
             void Add(u8 amount) { value += amount; }
         }
 
-        class Enemy : ICounter
+        struct Enemy : ICounter
         {
             u8 value;
             pure u8 Read() => value;
             void Add(u8 amount) { value = amount; }
         }
 
-        class Holder<T> : ICounter
+        struct Holder<T> : ICounter
         {
             T item;
             u8 value;
@@ -300,7 +300,7 @@ public abstract class StaticInterfaceTests
             void Bump();
         }
 
-        class Hero : ICounter
+        struct Hero : ICounter
         {
             u8 value;
             pure u8 Read() => value;
@@ -308,7 +308,7 @@ public abstract class StaticInterfaceTests
             void Bump() { Add(Read()); }
         }
 
-        class Enemy : ICounter
+        struct Enemy : ICounter
         {
             u8 value;
             pure u8 Read() => value;
@@ -316,7 +316,7 @@ public abstract class StaticInterfaceTests
             void Bump() { Add(Read()); }
         }
 
-        class Holder<T> : ICounter
+        struct Holder<T> : ICounter
         {
             T item;
             u8 value;
@@ -360,7 +360,7 @@ public abstract class StaticInterfaceTests
             void Add(u8 amount);
         }
 
-        class Hero : ICounter
+        struct Hero : ICounter
         {
             u8 value;
             pure u8 Read() => value;
@@ -408,7 +408,7 @@ public abstract class StaticInterfaceTests
         """;
 
     private const string SumConcreteSource = """
-        class Hero
+        struct Hero
         {
             u8 value;
             pure u8 Read() => value;
@@ -464,7 +464,7 @@ public abstract class StaticInterfaceTests
             void Add(u8 amount);
         }
 
-        class Hero : ICounter
+        struct Hero : ICounter
         {
             u8 value;
             pure u8 Read() => value;
@@ -516,7 +516,7 @@ public abstract class StaticInterfaceTests
         """;
 
     private const string PairConcreteSource = """
-        class Hero
+        struct Hero
         {
             u8 value;
             pure u8 Read() => value;

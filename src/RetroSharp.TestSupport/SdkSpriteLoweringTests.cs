@@ -341,8 +341,8 @@ public abstract class SdkSpriteLoweringTests
                 void Draw(u8 x, u8 y) { Sprite.Draw(Small, x, y, 0); }
             }
 
-            class Dot : IShown { u8 a; }
-            class Blob : IShown { u8 b; }
+            struct Dot : IShown { u8 a; }
+            struct Blob : IShown { u8 b; }
             union Shape(Dot, Blob) : IShown;
 
             void Main()
@@ -469,7 +469,7 @@ public abstract class SdkSpriteLoweringTests
         const string source = $$"""
                                 import RetroSharp.Portable2D;
                                 {{Shot}}
-                                class Crawler : IActor
+                                struct Crawler : IActor
                                 {
                                     bool on; i16 x;
                                     pure bool IsActive() => on;
@@ -477,7 +477,7 @@ public abstract class SdkSpriteLoweringTests
                                     pure i16 Y() => 40;
                                     void Draw(i16 sx, i16 sy) { Sprite.Draw(Shot, sx, sy, 0); }
                                 }
-                                class Bat : IActor
+                                struct Bat : IActor
                                 {
                                     bool on; i16 x;
                                     pure bool IsActive() => on;
@@ -486,7 +486,7 @@ public abstract class SdkSpriteLoweringTests
                                     void Draw(i16 sx, i16 sy) { Sprite.Draw(Shot, sx, sy, 0); }
                                 }
                                 union EnemySlot(Crawler, Bat) : IActor;
-                                class Demo : IGame
+                                struct Demo : IGame
                                 {
                                     ActorSlots<EnemySlot, 3> pool;
                                     void Start()
@@ -873,7 +873,7 @@ public abstract class SdkSpriteLoweringTests
             SpriteAsset BossArt = Sprite.Asset("boss.png", 32, 80);
             SpriteAsset FoeArt = Sprite.Asset("foe.png", 16, 16);
 
-            class Boss : IActor
+            struct Boss : IActor
             {
                 bool on; i16 x; i16 y;
                 pure bool IsActive() => on;
@@ -882,7 +882,7 @@ public abstract class SdkSpriteLoweringTests
                 void Draw(i16 sx, i16 sy) { Sprite.Draw(BossArt, sx, sy, 0); }
             }
 
-            class Slime : IActor
+            struct Slime : IActor
             {
                 bool on; i16 x; i16 y;
                 pure bool IsActive() => on;
@@ -891,7 +891,7 @@ public abstract class SdkSpriteLoweringTests
                 void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeArt, sx, sy, 0); }
             }
 
-            class Bat : IActor
+            struct Bat : IActor
             {
                 bool on; i16 x; i16 y;
                 pure bool IsActive() => on;
@@ -902,7 +902,7 @@ public abstract class SdkSpriteLoweringTests
 
             union Foe(Slime, Bat) : IActor;
 
-            class Pickup : IActor
+            struct Pickup : IActor
             {
                 bool on; i16 x; i16 y;
                 pure bool IsActive() => on;
@@ -911,7 +911,7 @@ public abstract class SdkSpriteLoweringTests
                 void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeArt, sx, sy, 0); }
             }
 
-            class Demo : IGame
+            struct Demo : IGame
             {
                 ActorSlots<Boss, 1> boss;
                 ActorSlots<Foe, 4> foes;

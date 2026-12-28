@@ -353,7 +353,7 @@ internal static class CollectiblePrograms
 
         enum TileKind { None, Coin }
 
-        class QueueGame : IGame
+        struct QueueGame : IGame
         {
             u8 frames;
             u8 first;

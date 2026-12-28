@@ -2,7 +2,7 @@
 // step per tick, a vertical speed in whole pixels and gravity that adds one pixel per tick at a cadence the
 // caller chooses. Tile probes go through Camera queries, so the caller passes the actor's camera-relative X.
 // The caller chooses active supports such as a resting ball and owns input, animation, damage and actor AI.
-class DiscreteMotion
+struct DiscreteMotion
 {
     // World X of the actor's left edge, in pixels.
     i16 x;

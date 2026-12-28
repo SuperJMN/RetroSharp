@@ -81,7 +81,7 @@ public partial class GameBoyRomCompilerTests
         var libraryRoot = WriteLibraryPackage(
             "Acme.Resources",
             "resources.rcs",
-            "class Resources { }",
+            "struct Resources { }",
             "gb");
         File.WriteAllText(
             Path.Combine(libraryRoot, "retrosharp-library.json"),
@@ -120,7 +120,7 @@ public partial class GameBoyRomCompilerTests
     {
         var package = WriteResourceFactoryPackage(
             "Acme.Gadgets",
-            "class Gadgets { static inline [resource(\"acme_gadget\")] void Load(string path) { } }",
+            "static class Gadgets { static inline [resource(\"acme_gadget\")] void Load(string path) { } }",
             "acme_gadget",
             "Gadgets.Load");
 
@@ -141,7 +141,7 @@ public partial class GameBoyRomCompilerTests
     {
         var package = WriteResourceFactoryPackage(
             "Acme.Fonts",
-            "class AcmeFonts { }",
+            "struct AcmeFonts { }",
             Portable2DPlugin.FontAssetResourceId,
             "AcmeFonts.Load");
 
@@ -427,7 +427,7 @@ public partial class GameBoyRomCompilerTests
             [intrinsic("{{intrinsicId}}")]
             {{externDeclaration}} use_resource(i16 scene);
 
-            class Shared
+            struct Shared
             {
                 static inline [resource("world_load")] void Asset(string path) { }
                 static inline void Use(i16 scene) { {{intrinsicCall}} }
@@ -532,7 +532,7 @@ public partial class GameBoyRomCompilerTests
             new SdkLibrary(
                 "Acme.Empty",
                 _ => """
-                     class Video
+                     static class Video
                      {
                          static inline void WaitVBlank()
                          {
@@ -565,7 +565,7 @@ public partial class GameBoyRomCompilerTests
             [intrinsic("vblank_wait")]
             extern void acme_vblank_wait();
 
-            class AcmeWait
+            static class AcmeWait
             {
                 static inline void Tick()
                 {
@@ -604,7 +604,7 @@ public partial class GameBoyRomCompilerTests
             "Acme.NesOnly",
             "nes-only.rcs",
             """
-            class NesOnly
+            static class NesOnly
             {
                 static inline void Touch()
                 {

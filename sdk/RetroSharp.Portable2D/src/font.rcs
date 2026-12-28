@@ -1,5 +1,5 @@
 // Fonts of 8x8 glyphs for text on screen.
-class Font
+static class Font
 {
     // Declares a font at compile time: FontAsset Ui = Font.Asset("font.png", "0123456789ABC"). The PNG is a grid of 8x8
     // glyphs, read left to right and top to bottom, and characters lists the character of each in the same order, each

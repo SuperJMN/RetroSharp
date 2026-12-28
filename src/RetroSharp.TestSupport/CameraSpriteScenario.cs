@@ -128,7 +128,7 @@ internal static class CameraSpriteScenario
     /// 368 less half of it, and a marker at x 300 stays on the screen of every target.
     /// </summary>
     public static CameraSpriteProgram Follow(int speed) => new($"follow at {speed}", speed, 300, (Header + """
-                                                           class Walker : ICameraTarget
+                                                           struct Walker : ICameraTarget
                                                            {
                                                                i16 x;
                                                                i16 y;
@@ -137,7 +137,7 @@ internal static class CameraSpriteScenario
                                                                pure i16 Y() => y;
                                                            }
 
-                                                           class PanGame : IGame
+                                                           struct PanGame : IGame
                                                            {
                                                                Walker walker;
                                                                i16 moved;
@@ -175,7 +175,7 @@ internal static class CameraSpriteScenario
     /// names no <c>Camera.Init</c>: the camera is the room's (#1717).
     /// </summary>
     public static CameraSpriteProgram SetPosition(int speed) => new($"set position at {speed}", speed, 260, (Header + """
-                                                                class PanGame : IGame
+                                                                struct PanGame : IGame
                                                                 {
                                                                     i16 moved;
                                                                     u8 step;
@@ -355,7 +355,7 @@ internal static class CameraSpriteWorldChangeScenario
                                   SceneAsset Room = Scene.Load("../shared/tiled-triggers/room-a.tmj");
                                   SceneAsset Again = Scene.Load("../shared/tiled-triggers/room-b.tmj");
 
-                                  class PanGame : IGame
+                                  struct PanGame : IGame
                                   {
                                       i16 moved;
                                       u8 step;
@@ -528,7 +528,7 @@ internal static class CameraSpriteTopSpeedScenario
                                   SpriteAsset Marker = Sprite.Asset("SPRITE", 16, 16);
                                   SceneAsset Level = Scene.Load("MAP");
 
-                                  class PanGame : IGame
+                                  struct PanGame : IGame
                                   {
                                       i16 x;
                                       i16 y;
@@ -899,7 +899,7 @@ internal static class SpriteHideScenario
                                   SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
                                   SceneAsset Room = Scene.Load("../shared/managed-world/room.tmx");
 
-                                  class BlinkGame : IGame
+                                  struct BlinkGame : IGame
                                   {
                                       i16 moved;
                                       u8 back;

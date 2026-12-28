@@ -199,7 +199,7 @@ public sealed class GameBoySaveTests : SaveTests
             {{string.Concat(Enumerable.Range(0, 17).Select(index => $"    u8 region{index}[255];\n"))}}
             }
 
-            class Game
+            static class Game
             {
                 static Atlas atlas;
             }

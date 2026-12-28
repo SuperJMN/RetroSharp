@@ -185,7 +185,7 @@ public sealed class RetroSharpLanguageServerTests : IDisposable
     public async Task Definition_of_a_member_a_type_takes_from_an_interface_body_is_the_body()
     {
         await using var session = await Session.StartAsync(new FakeHost(new CheckReport([], null)));
-        var path = Write("main.rcs", "interface ICounter\n{\n    pure u8 Read();\n    pure u8 Twice() => Read() + Read();\n}\nclass Hero : ICounter\n{\n    u8 value;\n    pure u8 Read() => value;\n    pure u8 Quad() => Twice() + Twice();\n}\nvoid Main()\n{\n    Hero hero;\n    u8 two = hero.Twice();\n}\n");
+        var path = Write("main.rcs", "interface ICounter\n{\n    pure u8 Read();\n    pure u8 Twice() => Read() + Read();\n}\nstruct Hero : ICounter\n{\n    u8 value;\n    pure u8 Read() => value;\n    pure u8 Quad() => Twice() + Twice();\n}\nvoid Main()\n{\n    Hero hero;\n    u8 two = hero.Twice();\n}\n");
         await session.OpenAsync(path);
 
         var throughValue = await session.RequestAsync("textDocument/definition", path, new JsonObject { ["line"] = 14, ["character"] = 20 });
@@ -280,8 +280,8 @@ public sealed class RetroSharpLanguageServerTests : IDisposable
     {
         await using var session = await Session.StartAsync(new FakeHost(new CheckReport([], null)));
         var path = Write("main.rcs", """
-            class Walker { u8 x; void Move() { x = 1; } }
-            class Runner { u8 x; void Move() { x = 2; } }
+            struct Walker { u8 x; void Move() { x = 1; } }
+            struct Runner { u8 x; void Move() { x = 2; } }
             void Main()
             {
                 Walker w;
@@ -293,8 +293,8 @@ public sealed class RetroSharpLanguageServerTests : IDisposable
             """);
         await session.OpenAsync(path);
 
-        Assert.Equal([(path, 0, 26)], await LocationsAsync(session, "textDocument/definition", path, 6, 6));
-        Assert.Equal([(path, 0, 26), (path, 6, 6), (path, 8, 6)], await LocationsAsync(session, "textDocument/references", path, 6, 6));
+        Assert.Equal([(path, 0, 27)], await LocationsAsync(session, "textDocument/definition", path, 6, 6));
+        Assert.Equal([(path, 0, 27), (path, 6, 6), (path, 8, 6)], await LocationsAsync(session, "textDocument/references", path, 6, 6));
     }
 
     [Fact]
@@ -330,7 +330,7 @@ public sealed class RetroSharpLanguageServerTests : IDisposable
             "import RetroSharp.Portable2D;",
             "enum Dir { Left }",
             "static class Level { static u8 Clamp(u8 value) => value; }",
-            "class Hero { u8 x; void Move() { x = Level.Clamp(x); } }",
+            "struct Hero { u8 x; void Move() { x = Level.Clamp(x); } }",
             "void Main()",
             "{",
             "    Dir d = Dir.Left;",
@@ -347,7 +347,7 @@ public sealed class RetroSharpLanguageServerTests : IDisposable
                 (1, "Dir", "enum", "declaration"), (1, "Left", "enumMember", "declaration static"),
                 (2, "Level", "class", "declaration"), (2, "Clamp", "method", "declaration static"),
                 (2, "value", "parameter", "declaration"), (2, "value", "parameter", ""),
-                (3, "Hero", "class", "declaration"), (3, "x", "property", "declaration"), (3, "Move", "method", "declaration"),
+                (3, "Hero", "struct", "declaration"), (3, "x", "property", "declaration"), (3, "Move", "method", "declaration"),
                 (3, "x", "property", ""), (3, "Level", "class", ""), (3, "Clamp", "method", "static"), (3, "x", "property", ""),
                 (4, "Main", "function", "declaration"),
                 (6, "Dir", "enum", ""), (6, "d", "variable", "declaration"), (6, "Dir", "enum", ""), (6, "Left", "enumMember", "static"),

@@ -264,7 +264,7 @@ public sealed class WorldActivationTracerTests
                               import RetroSharp.Portable2D;
 
                               SceneAsset Stage1 = Scene.Load("stage1.tmj");
-                              class Counter { static u8 n; }
+                              static class Counter { static u8 n; }
 
                               void Maybe(bool activate)
                               {

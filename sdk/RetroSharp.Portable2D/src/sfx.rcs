@@ -8,7 +8,7 @@ extern void portable2d_sfx_stop();
 
 // One-shot sound effects, converted from VGM or VGZ recordings at compile time. One effect plays at a
 // time: a later one replaces it.
-class Sfx
+static class Sfx
 {
     // Declares a sound effect at compile time, at the top level, from one literal path:
     // SfxAsset Jump = Sfx.Asset("jump.vgz"). Target variants beside the file replace it on that target.

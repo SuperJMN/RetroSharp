@@ -12,7 +12,7 @@ public sealed class StructAssignmentLowererTests
         """
         enum Facing { Left, Right }
         struct Point { u8 X; u16 Y; bool On; Facing Facing; }
-        class Holder
+        struct Holder
         {
             Point points[4];
             Point pt;
@@ -187,7 +187,7 @@ public sealed class StructAssignmentLowererTests
             """
             enum Slot { First, Second }
             struct Point { u8 x; u16 y; Slot slot; }
-            class Holder { Point points[4]; Point pt; void Self() { points[points[0].x] = pt; } }
+            struct Holder { Point points[4]; Point pt; void Self() { points[points[0].x] = pt; } }
             void Main()
             {
                 Holder h;
@@ -242,9 +242,9 @@ public sealed class StructAssignmentLowererTests
     {
         var copied = Prepare(
             """
-            class Motion { i16 x; bool left; }
-            class Walker { Motion motion; bool on; }
-            class Bat { u8 wing; }
+            struct Motion { i16 x; bool left; }
+            struct Walker { Motion motion; bool on; }
+            struct Bat { u8 wing; }
             union Flyer(Walker, Bat);
             struct Rider { u8 hp; Flyer mount; }
             void Main()
@@ -277,8 +277,8 @@ public sealed class StructAssignmentLowererTests
             """
             struct Big { u16 A; u16 B; u16 C; u16 D; u16 E; u16 F; u16 G; u8 H; u8 I; }
             struct Small { u16 A; u16 B; u16 C; u16 D; u16 E; u16 F; u16 G; u8 H; }
-            class Holder { Big items[2]; Big cur; void Store(u8 i) { items[i] = cur; } }
-            class Shelf { Big items[2]; Big cur; void Store(u8 i) { items[i] = cur; } }
+            struct Holder { Big items[2]; Big cur; void Store(u8 i) { items[i] = cur; } }
+            struct Shelf { Big items[2]; Big cur; void Store(u8 i) { items[i] = cur; } }
             static class Geometry { static void Move(ref Big to, Big from) { to = from; } }
             void Main()
             {
@@ -353,7 +353,7 @@ public sealed class StructAssignmentLowererTests
     [InlineData("const u8 Slot = 1;", "", "Slot")]
     [InlineData("", "const u8 Slot = 1;", "Slot")]
     [InlineData("const u8 Slot = 1;", "", "Slot + sizeof(Q)")]
-    [InlineData("class Limits { const u8 Slot = 1; }", "", "Limits.Slot")]
+    [InlineData("static class Limits { const u8 Slot = 1; }", "", "Limits.Slot")]
     [InlineData("enum Side { Left, Right }", "", "Side.Right")]
     [InlineData("const u8 Slots[] = [2, 1];", "", "Slots[1]")]
     public void A_constant_index_of_an_initializers_target_is_read_in_place(string globals, string locals, string index) =>

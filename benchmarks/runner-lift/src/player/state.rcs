@@ -1,7 +1,7 @@
 using RunnerLift.Level;
 using RunnerLift.Motion;
 
-class PlayerState : ICameraTarget
+struct PlayerState : ICameraTarget
 {
     Pixel x;
     VerticalMotion vertical;

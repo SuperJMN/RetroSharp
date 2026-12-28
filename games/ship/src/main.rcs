@@ -7,7 +7,7 @@ SpriteAsset BlastSparks = Sprite.Asset("assets/sprites/boom3.png");
 SpriteAsset LaserBolt = Sprite.Asset("assets/sprites/laser.png");
 FontAsset Ui = Font.Asset("assets/fonts/font.png", "0123456789SCOREHIGAMV");
 
-class Bolt : IActor, IHitBox
+struct Bolt : IActor, IHitBox
 {
     bool active;
     Pixel x;
@@ -37,7 +37,7 @@ class Bolt : IActor, IHitBox
 }
 
 // Three frames of a ship blowing up where it was hit, each held for a few ticks.
-class Explosion : IActor
+struct Explosion : IActor
 {
     bool active;
     u8 frame;
@@ -87,7 +87,7 @@ class Explosion : IActor
     }
 }
 
-class ShipGame
+struct ShipGame
 {
     Random rng;
     u8 frame;

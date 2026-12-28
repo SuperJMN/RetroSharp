@@ -16,7 +16,7 @@ public sealed class ValuesNamedAfterSdkTypesTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            class Shine
+            struct Shine
             {
                 Effect Effect;
                 void Set() { Effect = Effect.Flash; }

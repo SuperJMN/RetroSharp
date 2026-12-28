@@ -7,7 +7,7 @@
 // and holds a constant contact damage is one.
 
 // Walker: moves along X on every step.
-class WalkerMotion
+struct WalkerMotion
 {
     // World X of the actor, in pixels.
     i16 x;
@@ -29,7 +29,7 @@ class WalkerMotion
 }
 
 // Flyer: moves along Y on every step.
-class FlyerMotion
+struct FlyerMotion
 {
     // World X of the actor, in pixels; Step leaves it alone.
     i16 x;
@@ -52,7 +52,7 @@ class FlyerMotion
 
 // Patrol: walks the way it faces and turns round after a fixed number of steps, so it paces back and forth
 // over speed * turnSteps pixels.
-class PatrolMotion
+struct PatrolMotion
 {
     // World X of the actor, in pixels.
     i16 x;
@@ -88,7 +88,7 @@ class PatrolMotion
 }
 
 // Chaser: walks the way it faces, and FaceToward turns it toward a target such as the player.
-class ChaserMotion
+struct ChaserMotion
 {
     // World X of the actor, in pixels.
     i16 x;

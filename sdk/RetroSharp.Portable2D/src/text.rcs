@@ -1,5 +1,5 @@
 // Text on the background, in the glyphs of a font.
-class Text
+static class Text
 {
     // Writes text with font's glyphs from column x of row y of the screen, 8x8 cells counted from its top-left corner,
     // one cell a character: Text.Print(Ui, 4, 7, "HELLO"), with numbers, Text.Print(Ui, 4, 9, $"STAGE {stage}"), or
@@ -24,7 +24,7 @@ class Text
 // its start and each part, which a print in that call prints (#3404). A number's digits are worked out here, by
 // subtracting powers of ten (or of sixteen), and each cell of its widest form gets its glyph: a blank, '-', a padding zero
 // or a digit.
-[text_sink] class TextLine
+[text_sink] struct TextLine
 {
     // The number's own digits, most significant first, as 0 to 15.
     u8 shown[5];

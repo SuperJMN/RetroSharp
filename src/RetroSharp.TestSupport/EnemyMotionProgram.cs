@@ -16,7 +16,7 @@ using Xunit;
 internal static class EnemyMotionProgram
 {
     private const string Declarations = """
-                                        class Mover : IActor
+                                        struct Mover : IActor
                                         {
                                             WalkerMotion walk;
                                             FlyerMotion fly;
@@ -29,7 +29,7 @@ internal static class EnemyMotionProgram
 
                                         // Paces 2 px a step, turning on every third step, as a game's actor
                                         // steps its piece with constants.
-                                        class Pacer : IActor
+                                        struct Pacer : IActor
                                         {
                                             PatrolMotion motion;
                                             bool on;
@@ -40,7 +40,7 @@ internal static class EnemyMotionProgram
                                             void Draw(i16 screenX, i16 screenY) { }
                                         }
 
-                                        class Gunner : IActor
+                                        struct Gunner : IActor
                                         {
                                             Cadence gun;
                                             bool on;
@@ -50,7 +50,7 @@ internal static class EnemyMotionProgram
                                             void Draw(i16 screenX, i16 screenY) { }
                                         }
 
-                                        class Hunter : IActor
+                                        struct Hunter : IActor
                                         {
                                             ChaserMotion motion;
                                             bool on;
@@ -60,7 +60,7 @@ internal static class EnemyMotionProgram
                                             void Draw(i16 screenX, i16 screenY) { }
                                         }
 
-                                        class Arena
+                                        struct Arena
                                         {
                                             ActorSlots<Mover, 2> movers;
                                             ActorSlots<Pacer, 2> pacers;
@@ -105,7 +105,7 @@ internal static class EnemyMotionProgram
                                              }
 
                                              // Paces 2 px a step, turning on every third step.
-                                             class Pacer : IFoe
+                                             struct Pacer : IFoe
                                              {
                                                  PatrolMotion motion;
                                                  bool on;
@@ -118,7 +118,7 @@ internal static class EnemyMotionProgram
 
                                              // Turns toward X 40, walks 1 px a step and asks for a shot on
                                              // every second step: two pieces in one case.
-                                             class Hunter : IFoe
+                                             struct Hunter : IFoe
                                              {
                                                  ChaserMotion motion;
                                                  Cadence gun;
@@ -132,7 +132,7 @@ internal static class EnemyMotionProgram
 
                                              union Foe(Pacer, Hunter) : IFoe;
 
-                                             class Arena
+                                             struct Arena
                                              {
                                                  ActorSlots<Foe, 2> foes;
                                              }

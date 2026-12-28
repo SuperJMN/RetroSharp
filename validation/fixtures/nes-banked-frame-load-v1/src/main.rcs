@@ -16,7 +16,7 @@ SceneAsset World = Scene.Load("assets/world.tmx");
 
 // The Crawler of the scene's `actors` layer: it paces one pixel a step, starting right and turning
 // round on every 255th step, and settles on the tiles under it.
-class Crawler : IActor
+struct Crawler : IActor
 {
     i16 x;
     i16 y;

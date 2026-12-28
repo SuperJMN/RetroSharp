@@ -560,7 +560,7 @@ public sealed class SetTileTests
 
             SceneAsset Level = Scene.Load("settile.tmj");
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -569,7 +569,7 @@ public sealed class SetTileTests
                 pure i16 Y() => y;
             }
 
-            class Offset : IGame
+            struct Offset : IGame
             {
                 Target target;
                 u8 frames;

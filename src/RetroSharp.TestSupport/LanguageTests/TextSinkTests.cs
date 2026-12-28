@@ -15,7 +15,7 @@ public abstract class TextSinkTests
     // Log codes: 1 Begin x y; 2 Text <which text>; 3 Unsigned low high alignment digits radix width; 4 Signed low high
     // alignment digits width; 5 Value <which shape>; 9 the call itself with the parts its instance counted.
     internal const string Program = """
-        [text_sink] class Probe
+        [text_sink] struct Probe
         {
             u8 parts;
             void Begin(u8 x, u8 y) { parts = 0; Log.Add(1); Log.Add(x); Log.Add(y); }
@@ -50,7 +50,7 @@ public abstract class TextSinkTests
         }
         void Show(u8 x, u8 y = 11, [text_sink_args("x", "y")] Probe text) { Log.Add(9); Log.Add(text.parts); }
         void Banner() => Screen.Print(18, 19, "HP");
-        class Hero { u8 lives; }
+        struct Hero { u8 lives; }
         void Tag<T>(T who, u8 x, u8 y, [text_sink_args("x", "y")] Probe text) { Log.Add(9); Log.Add(text.parts); }
         void Grow(ref Hero who, u8 x, u8 y, [text_sink_args("x", "y")] Probe text) { who.lives += 1; Log.Add(9); Log.Add(text.parts); }
         const string Lives = "LIVES";

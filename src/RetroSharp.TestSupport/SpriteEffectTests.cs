@@ -130,14 +130,14 @@ public abstract class SpriteEffectTests
     [InlineData("void Paint(Effect mode = Effect.Blink) { Sprite.Draw(Hero, 24, 64, 0, effect: mode); }", "Paint();")]
     [InlineData("""
         interface IPaint { void Paint(Effect mode); }
-        class First : IPaint { void Paint(Effect mode) { Sprite.Draw(Hero, 24, 64, 0, effect: mode); } }
-        class Second : IPaint { void Paint(Effect mode) { Sprite.Draw(Hero, 36, 64, 0, effect: mode); } }
+        struct First : IPaint { void Paint(Effect mode) { Sprite.Draw(Hero, 24, 64, 0, effect: mode); } }
+        struct Second : IPaint { void Paint(Effect mode) { Sprite.Draw(Hero, 36, 64, 0, effect: mode); } }
         union Brush(First, Second) : IPaint;
         """, "First first; Brush brush = first; brush.Paint(Effect.Blink);")]
     public void Only_blink_needs_a_clock_through_an_omitted_argument_or_a_union(string declaration, string call)
     {
         var source = Source("Effect.Blink")
-            .Replace("class BlinkingGame", declaration + "\nclass BlinkingGame", StringComparison.Ordinal)
+            .Replace("struct BlinkingGame", declaration + "\nstruct BlinkingGame", StringComparison.Ordinal)
             .Replace(Call("Effect.Blink", Named), call, StringComparison.Ordinal);
 
         var frames = Observe(source, 30);
@@ -211,7 +211,7 @@ public abstract class SpriteEffectTests
         SpriteAsset Tiny = Sprite.Asset("assets/tiles.png", 8, 8);
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 
-        class ManyDraws : IGame
+        struct ManyDraws : IGame
         {
             u8 updates;
 
@@ -284,7 +284,7 @@ public abstract class SpriteEffectTests
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
         {{string.Concat(Enumerable.Range(1, palettes - 1).Select(slot => $"SpritePalette Sprites{slot} = Palette.Sprite({slot}, 0, 1, 2, 3);\n"))}}
 
-        class BlinkingGame : IGame
+        struct BlinkingGame : IGame
         {
             u8 updates;
             u8 mode;

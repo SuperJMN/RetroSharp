@@ -16,9 +16,9 @@ public sealed class BoundNodeTests
             u8 Twice() => Kind() + Kind();
         }
 
-        class Lamp : IKind { u8 n; pure u8 Kind() => n; }
+        struct Lamp : IKind { u8 n; pure u8 Kind() => n; }
 
-        class Pool<T> where T : IKind
+        struct Pool<T> where T : IKind
         {
             T slot;
             T spares[2];
@@ -90,7 +90,7 @@ public sealed class BoundNodeTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IKind { pure u8 Kind(); }
-            class Lamp : IKind { u8 n; pure u8 Kind() => n; }
+            struct Lamp : IKind { u8 n; pure u8 Kind() => n; }
             type Light = Lamp;
             u8 Same<T>(T value) where T : IKind => value.Kind();
             Light Keep(Light light) => light;
@@ -193,7 +193,7 @@ public sealed class BoundNodeTests
     // FixedUnionLowerer rebuilds a call that passes a value of a known case.
     [InlineData(Union + "u8 total; void Show(AB v) { total = v.Kind(0); } void Main() { A a = { v: 1 }; AB both = a; Show(both); }")]
     // RefReturnLowerer rebuilds a call whose receiver is a ref method's storage.
-    [InlineData("class Bolt { u8 x; void Bump() { x += 1; } } class Pool { Bolt bolts[3]; ref Bolt At(u8 slot) => ref bolts[slot]; } void Main() { Pool pool; pool.At(1).Bump(); }")]
+    [InlineData("struct Bolt { u8 x; void Bump() { x += 1; } } struct Pool { Bolt bolts[3]; ref Bolt At(u8 slot) => ref bolts[slot]; } void Main() { Pool pool; pool.At(1).Bump(); }")]
     public void A_form_a_pass_rebuilds_or_generates_finalizes(string source)
     {
         var binding = LanguageFrontend.Bind(new RetroSharpParser().Parse(source).Value);

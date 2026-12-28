@@ -191,11 +191,11 @@ public sealed class PhysicalReceiverFunctionTests : IDisposable
             directory.FullName,
             """
             interface ITouch { void Touch(); }
-            class Plain : ITouch { u8 value; void Touch() { value += 1; } }
-            class Bird : ITouch { u8 value; void Touch() { value += 5; } }
+            struct Plain : ITouch { u8 value; void Touch() { value += 1; } }
+            struct Bird : ITouch { u8 value; void Touch() { value += 5; } }
             union Perch(Plain, Bird) : ITouch;
             struct Coin { u8 worth; }
-            class Box<T> { T item; u8 count; void Fill() { count = 1; } }
+            struct Box<T> { T item; u8 count; void Fill() { count = 1; } }
             void Poke<T>(ref T touched) where T : ITouch { touched.Touch(); }
             void Main()
             {
@@ -223,7 +223,7 @@ public sealed class PhysicalReceiverFunctionTests : IDisposable
     public void A_direct_call_reaches_a_helper_of_a_class_methods_name() =>
         GameBoyCodegenRun.Run("""
             struct Coin { u8 worth; }
-            class Actor { u8 x; void Move(u8 n) { x = n; } }
+            struct Actor { u8 x; void Move(u8 n) { x = n; } }
             static class Log { static u8 moves; }
             inline void Move<T>(T a, Coin c) { Log.moves = c.worth; }
             void Main() { Actor actor; Coin coin; coin.worth = 3; Move(actor, coin); u8 moved = Log.moves; u8 done = 1; while (true) { } }
@@ -266,8 +266,8 @@ public sealed class PhysicalReceiverFunctionTests : IDisposable
         var pools = Library("Pools", """
             import RetroSharp.Portable2D;
 
-            class Pool<T, const N> { T items[N]; u8 count; }
-            class Gate { u8 open; void Enter(SceneAsset scene) { Scene.BeginActivate(scene); open = 1; } }
+            struct Pool<T, const N> { T items[N]; u8 count; }
+            struct Gate { u8 open; void Enter(SceneAsset scene) { Scene.BeginActivate(scene); open = 1; } }
 
             inline void Enter<T, const N>(this Pool<T, N> pool, SceneAsset scene)
             {

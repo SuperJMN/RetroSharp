@@ -56,7 +56,7 @@ static class Spark
 }
 
 // A fireball: it flies sideways, falls under gravity, bounces off the floor and burns out.
-class Fireball : IActor
+struct Fireball : IActor
 {
     bool active;
     i16 x;
@@ -111,7 +111,7 @@ class Fireball : IActor
 }
 
 // The spark where a fireball was thrown.
-class Flash : IActor
+struct Flash : IActor
 {
     bool active;
     i16 x;

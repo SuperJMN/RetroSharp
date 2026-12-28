@@ -53,7 +53,7 @@ static class Flight
 }
 
 // A shot that flies right, falls under gravity and bounces off the floor.
-class Shot : IActor
+struct Shot : IActor
 {
     bool active;
     i16 x;

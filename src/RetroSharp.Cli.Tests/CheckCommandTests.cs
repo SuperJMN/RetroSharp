@@ -213,7 +213,7 @@ public sealed class CheckCommandTests : IDisposable
         var library = Directory.CreateDirectory(Path.Combine(workspace.FullName, "acme")).FullName;
         File.WriteAllText(Path.Combine(library, "retrosharp-library.json"), "{ \"import\": \"Acme\", \"sources\": [\"acme.rcs\"] }");
         var acme = Path.Combine(library, "acme.rcs");
-        File.WriteAllText(acme, "class Acme\n{\n    u8 a = ;\n}\n");
+        File.WriteAllText(acme, "struct Acme\n{\n    u8 a = ;\n}\n");
         var source = Path.Combine(workspace.FullName, "main.rcs");
         File.WriteAllText(source, "import Acme;\nvoid Main() { }\n");
         var stdout = new StringWriter();

@@ -52,7 +52,7 @@ public sealed class ProvenFitTests
     {
         const string source = """
                               struct Pool { u8 items[3]; }
-                              class Game
+                              struct Game
                               {
                                  Pool pool;
                                  void Step() { for (i8 slot in 0..countof(pool.items)) { Use(slot); } }

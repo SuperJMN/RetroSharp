@@ -106,7 +106,7 @@ static class AI
         return __rs_ai_State.mailbox.connected != 0;
     }
 
-    // Compile-time declaration exposing static aggregate storage (struct, class, ActorSlots, or fixed union,
+    // Compile-time declaration exposing static aggregate storage (struct, ActorSlots, or fixed union,
     // or a non-indexed aggregate field path rooted at a static field) as a read-only resource in game.ai.json.
     // All nested scalars, enums, structs, fixed arrays, and union cases are walked recursively with zero bytes
     // of runtime code and zero bytes of extra RAM. An actor in it (a type that implements IActor) whose X(), Y() and

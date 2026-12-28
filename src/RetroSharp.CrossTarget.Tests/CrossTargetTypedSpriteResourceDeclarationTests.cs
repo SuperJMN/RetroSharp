@@ -377,7 +377,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
 
                               SpriteAsset CrawlerSprite = Sprite.Asset("marker.png");
 
-                              class Crawler : IActor
+                              struct Crawler : IActor
                               {
                                   i16 x;
                                   pure bool IsActive() => true;
@@ -1503,7 +1503,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
         if (withSceneLoaded)
         {
             source = source
-                .Replace("class RoomsGame : IGame", "class RoomsGame : IGame, ISceneLoaded", StringComparison.Ordinal)
+                .Replace("struct RoomsGame : IGame", "struct RoomsGame : IGame, ISceneLoaded", StringComparison.Ordinal)
                 .Replace("void Start()", "void OnSceneLoaded() { player.x = 72; }\n\n    void Start()", StringComparison.Ordinal);
         }
 

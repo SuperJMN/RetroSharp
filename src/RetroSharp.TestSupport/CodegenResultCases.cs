@@ -213,7 +213,7 @@ internal static class CodegenResultCases
         struct Dot { u8 r; u16 w; }
         struct Box { u16 s; u8 t; }
         union Shape(Dot, Box);
-        class Cell
+        struct Cell
         {
             u16 value;
             u8 slot;
@@ -245,8 +245,8 @@ internal static class CodegenResultCases
             void StoreLeft() { Store.words[slot] = Store.MoveOn(); }
             void AddAtNext() { Store.words[(slot = slot + 1)] += Store.Replace(); }
         }
-        class Outer { u8 pad; Cell inner; Part part; u16 OwnInner() { Store.calls += 1; inner.value = 999; return 268; } u16 PartPassed() => PartOf(part, Store.ReplacePart()); bool Less() => inner.value < Store.ReplaceNested(); u16 Sum() => inner.value + Store.ReplaceNested(); }
-        class Holder
+        struct Outer { u8 pad; Cell inner; Part part; u16 OwnInner() { Store.calls += 1; inner.value = 999; return 268; } u16 PartPassed() => PartOf(part, Store.ReplacePart()); bool Less() => inner.value < Store.ReplaceNested(); u16 Sum() => inner.value + Store.ReplaceNested(); }
+        struct Holder
         {
             u16 value; Shape shape;
             u16 Read() => ShapeRead(shape);
@@ -840,9 +840,9 @@ internal static class CodegenResultCases
         new(
             PartPassedBesideAWrite,
             """
-            class Point { u8 x; }
-            class Body { Point at; u16 mass; void Grow(u16 to) { mass = to; } u16 Weight() => mass; }
-            class Pair
+            struct Point { u8 x; }
+            struct Body { Point at; u16 mass; void Grow(u16 to) { mass = to; } u16 Weight() => mass; }
+            struct Pair
             {
                 Body left; Body right;
                 u16 M() => Weigh(left, Store.Grow());
@@ -853,9 +853,9 @@ internal static class CodegenResultCases
             struct Walk { u8 n; u16 w; }
             struct Rest { u16 s; }
             union Mode(Walk, Rest);
-            class Foe { u16 hp; Mode mode; u16 Step() { u16 to = 0; switch (mode) { case Walk k { to = k.w + Store.CalmOther(); } case Rest r { } } return to; } }
+            struct Foe { u16 hp; Mode mode; u16 Step() { u16 to = 0; switch (mode) { case Walk k { to = k.w + Store.CalmOther(); } case Rest r { } } return to; } }
             union Outfit(Point, Rest);
-            class Friend { u16 hp; Outfit outfit; }
+            struct Friend { u16 hp; Outfit outfit; }
             static class Store
             {
                 static Pair pair; static u8 calls; static Foe foe; static Friend friend;
@@ -971,7 +971,7 @@ internal static class CodegenResultCases
             Fragment(
                 """
                 struct Point { u8 x; u8 y; }
-                class Cursor { u8 current; u8 keys[2]; }
+                struct Cursor { u8 current; u8 keys[2]; }
                 """,
                 """
                 Cursor c; c.current = 1; c.keys[0] = 0;
@@ -997,7 +997,7 @@ internal static class CodegenResultCases
             Fragment(
                 """
                 struct Point { u8 x; u16 y; }
-                class Holder { Point points[4]; Point pt; void Self() { points[points[0].x] = pt; } }
+                struct Holder { Point points[4]; Point pt; void Self() { points[points[0].x] = pt; } }
                 """,
                 """
                 Holder h;
@@ -1018,7 +1018,7 @@ internal static class CodegenResultCases
             """
             struct Walker { u8 hp; bool on; }
             union Mode(Walker, u8);
-            class Actor { u8 id; Mode mode; }
+            struct Actor { u8 id; Mode mode; }
             static class Store { static Actor hero; static Actor others[2]; static Actor kept; }
             u8 Score(Mode mode) => mode switch { Walker w => w.on ? w.hp + 100 : w.hp, u8 n => n + 50 };
             void Main()
@@ -1404,7 +1404,7 @@ internal static class CodegenResultCases
                 """
                 static class Tally { static u8 hits; }
                 struct Walker { u8 hp; u8 mp; }
-                class Lamp { u8 lit; u8 Glow() => lit; }
+                struct Lamp { u8 lit; u8 Glow() => lit; }
                 union Mode(Walker, u8);
                 u8 SumWalker(Walker w) => w.hp + w.mp;
                 u8 ReadLamp(Lamp l) => l.Glow();
@@ -1574,7 +1574,7 @@ internal static class CodegenResultCases
                 inline u8 Pass(ref Counter c, u8 v) { u8 s = Sum(ref c, v + 0); return s; }
                 inline u8 Bump(ref Counter c) { c.calls += 5; return 0; }
                 inline u8 Mix(ref Counter c, u8 start) { u8 r = Bump(ref c) + start; return r; }
-                class Hero
+                struct Hero
                 {
                     u8 x;
                     Counter held;
@@ -1678,8 +1678,8 @@ internal static class CodegenResultCases
                 struct P { u8 z; }
                 union U(Q, P);
                 interface IUse { u16 Apply(Q Anim, u8 k) { return Anim.Wide + k; } }
-                class User : IUse { u8 n; }
-                class Hero { bool Flag; bool Get() { bool b = Flag; return b; } }
+                struct User : IUse { u8 n; }
+                struct Hero { bool Flag; bool Get() { bool b = Flag; return b; } }
                 void F(ref Q Anim) { Anim.First = 5; Anim.y = (u8)Anim.First; }
                 inline u16 Wide(Q Anim) { let v = Anim.Wide; return v; }
                 u16 Size(Q Anim) { let v = Anim.Wide; return v; }
@@ -2534,7 +2534,7 @@ internal static class CodegenResultCases
                 """
                 enum Big { L = 45, A = 300, B }
                 struct Holder { u16 vals[3]; u8 tag; }
-                class Bag
+                struct Bag
                 {
                     i16 vals[3];
                     inline u8 Near(u8 i) { u8 near = 0; if (vals[i] <= 45) { near += 1; } if (vals[i] == 45) { near += 2; } return near; }
@@ -2674,7 +2674,7 @@ internal static class CodegenResultCases
             "an initializer assignment reads what a ref parameter shares with another parameter or a field before it stores",
             """
             struct P { u8 x; u8 y; }
-            class Box { P k; u8 sx; u8 KX() => k.x; void Reset() { k = P { x: 1, y: KX() }; } void Sibling() { k = P { x: sx, y: 3 }; } }
+            struct Box { P k; u8 sx; u8 KX() => k.x; void Reset() { k = P { x: 1, y: KX() }; } void Sibling() { k = P { x: sx, y: 3 }; } }
             static class Ops
             {
                 static void Swap(ref P a, ref P b) { a = P { x: b.y, y: b.x }; }
@@ -2790,8 +2790,8 @@ internal static class CodegenResultCases
         new(
             "an initializer assignment into a union case switches the case and zeroes the payload it leaves, also as a union field of a struct",
             """
-            class Walk { u8 wx; u16 wy; }
-            class Fly { u8 wing; }
+            struct Walk { u8 wx; u16 wy; }
+            struct Fly { u8 wing; }
             union Phase(Walk, Fly);
             struct S { u8 a; Phase u; u8 b; }
             void Main()
@@ -2818,8 +2818,8 @@ internal static class CodegenResultCases
         new(
             "an initializer assignment into a union case holds a call's value, also a receiver call, in a slot of its own",
             """
-            class Walk { u16 a; u8 b; }
-            class Fly { u8 wing; }
+            struct Walk { u16 a; u8 b; }
+            struct Fly { u8 wing; }
             union Phase(Walk, Fly);
             struct Counter { u8 calls; }
             u16 Roll() { return 400; }
@@ -2913,7 +2913,7 @@ internal static class CodegenResultCases
             union Mode(Walker, u8);
             union Flag(Walker, bool);
             struct Holder { u8 before; Mode mount; u8 after; }
-            class Hero { u8 a; Mode mode; }
+            struct Hero { u8 a; Mode mode; }
             struct Inner { u8 a; bool b; }
             struct Outer { u8 z; Inner inner; }
             union Pair(Outer, Inner);
@@ -3289,7 +3289,7 @@ internal static class CodegenResultCases
     public static (string Copied, string ByHand, string Values, string What) StructCopyPrograms { get; } = (
         """
         struct Point { u8 x; u16 y; }
-        class Holder { Point points[3]; Point pt; u8 count; void Put(u8 i, Point p) { points[i] = p; points[count] = p; } }
+        struct Holder { Point points[3]; Point pt; u8 count; void Put(u8 i, Point p) { points[i] = p; points[count] = p; } }
         void Main()
         {
             Holder holder;
@@ -3307,7 +3307,7 @@ internal static class CodegenResultCases
         """,
         """
         struct Point { u8 x; u16 y; }
-        class Holder
+        struct Holder
         {
             Point points[3];
             Point pt;
@@ -3349,7 +3349,7 @@ internal static class CodegenResultCases
         static class Anim { const u8 First = 1; }
         struct Point { u8 x; u16 y; }
         struct Rec { u8 a; Kind k; u8 c; u8 d; u8 e; u8 z; }
-        class Holder { Point points[3]; Point pt; Point alt; u8 sx; void Reset(u8 i) { points[i] = Point { x: i }; } void Sibling() { pt = Point { x: sx, y: 3 }; } }
+        struct Holder { Point points[3]; Point pt; Point alt; u8 sx; void Reset(u8 i) { points[i] = Point { x: i }; } void Sibling() { pt = Point { x: sx, y: 3 }; } }
         static class Places { static void Clear(ref Point p, u8 x) { p = Point { x: x, y: 5 }; } static void Fill(ref Rec r, u8 a, u8 d) { r = Rec { a: a, k: Kind.Fancy, c: Limit, d: d, e: Anim.First }; } }
         void Main()
         {
@@ -3380,7 +3380,7 @@ internal static class CodegenResultCases
         static class Anim { const u8 First = 1; }
         struct Point { u8 x; u16 y; }
         struct Rec { u8 a; Kind k; u8 c; u8 d; u8 e; u8 z; }
-        class Holder { Point points[3]; Point pt; Point alt; u8 sx; void Reset(u8 i) { points[i].x = i; points[i].y = 0; } void Sibling() { pt.x = sx; pt.y = 3; } }
+        struct Holder { Point points[3]; Point pt; Point alt; u8 sx; void Reset(u8 i) { points[i].x = i; points[i].y = 0; } void Sibling() { pt.x = sx; pt.y = 3; } }
         static class Places { static void Clear(ref Point p, u8 x) { p.x = x; p.y = 5; } static void Fill(ref Rec r, u8 a, u8 d) { r.a = a; r.k = Kind.Fancy; r.c = Limit; r.d = d; r.e = Anim.First; r.z = 0; } }
         void Main()
         {
@@ -3484,7 +3484,7 @@ internal static class CodegenResultCases
         struct Dot { u8 r; u16 w; }
         struct Box { u8 s; }
         union Shape(Dot, Box);
-        class Cell
+        struct Cell
         {
             u16 value; u8 slot; Dot near; Dot far;
             u16 Own() { value = 267; return 268; }
@@ -3503,13 +3503,13 @@ internal static class CodegenResultCases
             u16 Shared() { {{body(("value", "Store.Replace()", true))}} }
             u16 SharedElement() { {{body(("value", "Store.ReplaceElement()", true))}} }
         }
-        class Morph
+        struct Morph
         {
             u16 value; Shape shape;
             u16 BesideUnion() { {{body(("value", "Store.Reshape()", false))}} }
         }
-        class Clock { u16 ticks; }
-        class Frame { Cell inner; Clock beside; }
+        struct Clock { u16 ticks; }
+        struct Frame { Cell inner; Clock beside; }
         static class Store
         {
             static Frame frame; static Cell cell; static Cell cells[2]; static Morph morph; static Clock clock; static u16 kept; static u8 at;
@@ -3592,14 +3592,14 @@ internal static class CodegenResultCases
         var namesSlot = index is "named constant" or "constant expression";
         var program = (string helperBody, string body) => $$"""
             struct Motion { u8 dx; u8 dy; }
-            class Bolt
+            struct Bolt
             {
                 u8 x;
                 u8 y;
                 Motion motion;
                 void Move(u8 d) { x += d; }
             }
-            class Pool { Bolt bolts[3]; }
+            struct Pool { Bolt bolts[3]; }
             {{(namesSlot ? "static class Slot { const u8 Last = 2; }" : "")}}
             inline void Twice(ref Pool p, u8 k) { {{helperBody}} }
             void Main()
@@ -3626,8 +3626,8 @@ internal static class CodegenResultCases
         if (index == "value helper at a parameter index")
         {
             var parameterProgram = (string helperBody) => $$"""
-                class Bolt { u8 x; u8 y; }
-                class Pool { Bolt bolts[3]; }
+                struct Bolt { u8 x; u8 y; }
+                struct Pool { Bolt bolts[3]; }
                 inline u8 PeekAt(ref Pool p, u8 k) { {{helperBody}} }
                 void Main()
                 {
@@ -3652,7 +3652,7 @@ internal static class CodegenResultCases
         if (index == "value helper")
         {
             var valueProgram = (string helperBody) => $$"""
-                class Bolt { u8 x; u8 y; }
+                struct Bolt { u8 x; u8 y; }
                 inline u8 Peek(ref Bolt b, u8 d) { {{helperBody}} }
                 void Main()
                 {
@@ -3700,7 +3700,7 @@ internal static class CodegenResultCases
     /// </summary>
     public static (string Nested, string ByHand, string Values, string What) UnionNestedAggregatePrograms { get; } = (
         """
-        class Motion
+        struct Motion
         {
             i16 x;
             u8 steps;
@@ -3713,8 +3713,8 @@ internal static class CodegenResultCases
             }
             inline pure bool Turning() => steps == 2;
         }
-        class Walker { Motion motion; bool on; inline pure bool Turned() => motion.Turning(); }
-        class Sitter { u8 wait; }
+        struct Walker { Motion motion; bool on; inline pure bool Turned() => motion.Turning(); }
+        struct Sitter { u8 wait; }
         union Mover(Sitter, Walker);
         inline void Nudge(ref Motion motion, i16 by) { motion.x += by; }
         inline pure i16 Far(Motion motion) => motion.x + 100;
@@ -3760,8 +3760,8 @@ internal static class CodegenResultCases
         }
         """,
         """
-        class Motion { i16 x; u8 steps; bool left; }
-        class Walker
+        struct Motion { i16 x; u8 steps; bool left; }
+        struct Walker
         {
             i16 x;
             u8 steps;
@@ -3776,7 +3776,7 @@ internal static class CodegenResultCases
             inline pure bool Turning() => steps == 2;
             inline pure bool Turned() => steps == 2;
         }
-        class Sitter { u8 wait; }
+        struct Sitter { u8 wait; }
         union Mover(Sitter, Walker);
         inline void Nudge(ref Walker walker, i16 by) { walker.x += by; }
         inline pure i16 Far(Walker walker) => walker.x + 100;
@@ -3914,7 +3914,7 @@ internal static class CodegenResultCases
                 static Box Started(i16 x) { Box box = { rows: 2 }; box.left += x; return box; }
                 static i16 Rows(Box box) => box.rows;
             }
-            class Walker
+            struct Walker
             {
                 Point at;
                 u8 left;
@@ -3946,7 +3946,7 @@ internal static class CodegenResultCases
         AggregateResultProgram(
             """
             static class Boxes { static i16 Rows(Box box) => box.rows; }
-            class Walker { Point at; u8 left; }
+            struct Walker { Point at; u8 left; }
             """,
             """
             Box made; made.rows = 0; if (20 > 0) { made.rows = (20 + 7) >> 3; } made.left = 13 & -8;
@@ -4228,7 +4228,7 @@ internal static class CodegenResultCases
         inline u8 Next(this Counter counter) { counter.calls += 1; return counter.calls; }
         inline u8 Twice(u8 value) => value + value;
         inline u8 Four(ref Counter counter) => Twice(counter.calls = counter.calls + 1) + 2;
-        class Walk
+        struct Walk
         {
             u8 left;
             u8 step;
@@ -4282,7 +4282,7 @@ internal static class CodegenResultCases
         u8 Next(this Counter counter) { counter.calls += 1; return counter.calls; }
         inline bool Odd(this Counter counter) { counter.calls += 1; return (counter.calls & 1) != 0; }
         inline u8 Twice(u8 value) => value + value;
-        class Walk { u8 left; bool Step() { bool more = left != 0; if (more) { left -= 1; } return more; } }
+        struct Walk { u8 left; bool Step() { bool more = left != 0; if (more) { left -= 1; } return more; } }
         {{roll}}
         void Main()
         {

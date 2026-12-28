@@ -29,7 +29,7 @@ internal static class EmberwickWalkProgram
 
         enum TileKind { None, Chest, Bush, Heart, Gem, Key, Lock }
 
-        class Spot : ICameraTarget
+        struct Spot : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -37,7 +37,7 @@ internal static class EmberwickWalkProgram
             pure i16 Y() => y;
         }
 
-        class WalkGame : IGame
+        struct WalkGame : IGame
         {
             Spot spot;
             u8 n;

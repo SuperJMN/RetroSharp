@@ -204,7 +204,7 @@ public sealed class StaticSetupTraversalCharacterizationTests
     // An instance method named Main is not the entry point, as in C#.
     [Theory]
     [InlineData("void Helper() { }")]
-    [InlineData("class Tool { u8 v; void Main() { v = 1; } }")]
+    [InlineData("struct Tool { u8 v; void Main() { v = 1; } }")]
     public void Shared_preflight_records_missing_main_without_throwing_and_targets_require_it_later(string source)
     {
         var prepared = Prepare(

@@ -46,10 +46,10 @@ public sealed class GenericSpecializationLowererTests
         var result = new RetroSharpParser().Parse(
             """
             interface IValue { }
-            class Hero : IValue { }
-            class Enemy : IValue { }
-            class Node<T> where T : IValue { ptr<Node<T>> next; }
-            class Box<T> where T : IValue
+            struct Hero : IValue { }
+            struct Enemy : IValue { }
+            struct Node<T> where T : IValue { ptr<Node<T>> next; }
+            struct Box<T> where T : IValue
             {
                 static void Make<U>(T left, U right) where U : IValue { }
             }
@@ -84,7 +84,7 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IValue { pure u8 Value(); }
-            class Hero : IValue { u8 value; pure u8 Value() => value; }
+            struct Hero : IValue { u8 value; pure u8 Value() => value; }
             struct Enemy : IValue { u8 value; }
             pure u8 Value(this Enemy enemy) => enemy.value;
 
@@ -132,7 +132,7 @@ public sealed class GenericSpecializationLowererTests
             $$"""
               interface IKind { pure u8 Kind(); }
               interface IOther { pure u8 Other(); }
-              class Mark : IKind { u8 n; pure u8 Kind() => n; }
+              struct Mark : IKind { u8 n; pure u8 Kind() => n; }
               struct Other { u8 a; }
               void F<T>(T k, i16 w) where T : IKind { }
               void F<T>(T k, Other o) where T : IKind { }
@@ -162,7 +162,7 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IKind { pure u8 Kind(); }
-            class Mark : IKind { u8 n; pure u8 Kind() => n; }
+            struct Mark : IKind { u8 n; pure u8 Kind() => n; }
             void Q(Mark k, u8 b) { }
             void Q<T>(T k, u8 b) where T : IKind { }
             void Main() { Mark m; u8 x = 2; Q(m, x); }
@@ -180,11 +180,11 @@ public sealed class GenericSpecializationLowererTests
             """
             interface IValue { pure u8 Value(); }
             interface IReadable { u8 Read(); }
-            class Hero : IValue { u8 value; pure u8 Value() => value; }
+            struct Hero : IValue { u8 value; pure u8 Value() => value; }
             struct Enemy : IValue { u8 value; }
             pure u8 Value(this Enemy enemy) => enemy.value;
 
-            class Slot<T> : IReadable where T : IValue
+            struct Slot<T> : IReadable where T : IValue
             {
                 T value;
                 u8 Read() => value.Value();
@@ -212,7 +212,7 @@ public sealed class GenericSpecializationLowererTests
         lowered.Structs.Should().OnlyContain(structure => structure.TypeParameters.Count == 0);
         var pair = lowered.Structs.Single(structure => structure.Fields.Count == 2);
         pair.Fields.Should().OnlyContain(field => lowered.Structs.Any(structure =>
-            structure.Name == field.Type && structure.DeclarationKind == AggregateDeclarationKind.Class));
+            structure.Name == field.Type && structure.DeclarationKind == AggregateDeclarationKind.Struct));
         var main = lowered.Functions.Single(function => function.Name == "Main");
         main.Block.Statements.OfType<DeclarationSyntax>().First().Type.Should().Be(pair.Name);
         var echo = lowered.Functions.Single(function =>
@@ -236,55 +236,55 @@ public sealed class GenericSpecializationLowererTests
         "interface IValue { } struct Box<T> where U : IValue { T value; }",
         "Unknown type parameter 'U'")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } struct Box<T> where T : IValue { T value; } void Main() { Box value; }",
+        "interface IValue { } struct Hero : IValue { } struct Box<T> where T : IValue { T value; } void Main() { Box value; }",
         "Illegal open use")]
     [InlineData(
         "interface IValue { } struct Node<T> where T : IValue { T value; } void Main() { u8 size = sizeof(ptr<Node>); }",
         "Illegal open use")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } void Main() { Missing<Hero> value; }",
+        "interface IValue { } struct Hero : IValue { } void Main() { Missing<Hero> value; }",
         "Generic aggregate type 'Missing'")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } void Main() { Hero hero; Missing<Hero>(hero); }",
+        "interface IValue { } struct Hero : IValue { } void Main() { Hero hero; Missing<Hero>(hero); }",
         "Generic helper 'Missing' is unknown")]
     [InlineData(
         "interface IValue { } struct Box<T> where T : IValue { U value; }",
         "Unknown type parameter 'U'")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } struct Box<T> where T : IValue { T value; } void Main() { Box<Hero, Hero> value; }",
+        "interface IValue { } struct Hero : IValue { } struct Box<T> where T : IValue { T value; } void Main() { Box<Hero, Hero> value; }",
         "expects 1 type argument")]
     [InlineData(
-        "interface IValue { } class Mark : IValue { } u8 Bump(Mark m) => 1; void Main() { Mark m; Bump<Mark>(m); }",
+        "interface IValue { } struct Mark : IValue { } u8 Bump(Mark m) => 1; void Main() { Mark m; Bump<Mark>(m); }",
         "Generic helper 'Bump' is unknown")]
     [InlineData(
-        "interface IKind { } class Mark : IKind { } struct Box<U> where U : IKind { U item; } u8 Q<U>(U x, u8 y) where U : IKind => 1; u8 Q<U>(Box<U> b, u8 y) where U : IKind => 2; u8 Tick<T>(T a) where T : IKind => Q<T>(a, a); void Main() { Mark m; Tick(m); }",
+        "interface IKind { } struct Mark : IKind { } struct Box<U> where U : IKind { U item; } u8 Q<U>(U x, u8 y) where U : IKind => 1; u8 Q<U>(Box<U> b, u8 y) where U : IKind => 2; u8 Tick<T>(T a) where T : IKind => Q<T>(a, a); void Main() { Mark m; Tick(m); }",
         "Call 'Q' does not match any of the 2 declarations of 'Q'")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } inline void Add<T,U>(T a,U b) where T:IValue where U:IValue { } void Main(){ Hero hero; Add<Hero>(hero,hero); }",
+        "interface IValue { } struct Hero : IValue { } inline void Add<T,U>(T a,U b) where T:IValue where U:IValue { } void Main(){ Hero hero; Add<Hero>(hero,hero); }",
         "complete list must contain 2")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } class Enemy : IValue { } inline void Same<T>(T a,T b) where T:IValue { } void Main(){ Hero hero; Enemy enemy; Same(hero,enemy); }",
+        "interface IValue { } struct Hero : IValue { } struct Enemy : IValue { } inline void Same<T>(T a,T b) where T:IValue { } void Main(){ Hero hero; Enemy enemy; Same(hero,enemy); }",
         "Cannot infer a unique complete generic type vector")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } inline T Make<T>() where T:IValue { T value; return value; } void Main(){ Hero hero = Make(); }",
+        "interface IValue { } struct Hero : IValue { } inline T Make<T>() where T:IValue { T value; return value; } void Main(){ Hero hero = Make(); }",
         "inference does not use the result type")]
     [InlineData(
-        "interface IA { } interface IB { } class Hero : IA, IB { } inline void Use<T>(T value) where T:IA { } inline void Use<U>(U value) where U:IB { } void Main(){ Hero hero; Use(hero); }",
+        "interface IA { } interface IB { } struct Hero : IA, IB { } inline void Use<T>(T value) where T:IA { } inline void Use<U>(U value) where U:IB { } void Main(){ Hero hero; Use(hero); }",
         "ambiguous between 2 applicable declarations")]
     [InlineData(
-        "interface IKind { } class Mark : IKind { u8 n; } class Sign : IKind { u8 n; } void Put<T>(this T self, T other) where T : IKind { } void Main() { Mark m; Sign s; m.Put<Sign>(s); }",
+        "interface IKind { } struct Mark : IKind { u8 n; } struct Sign : IKind { u8 n; } void Put<T>(this T self, T other) where T : IKind { } void Main() { Mark m; Sign s; m.Put<Sign>(s); }",
         "Call 'Put' does not match receiver method 'Mark.Put': parameter 'self' of type 'Sign' does not take an argument of type 'Mark'")]
     [InlineData(
-        "interface IKind { } class Mark : IKind { u8 n; } class Sign : IKind { u8 n; } void Put<T>(this T self, T other) where T : IKind { } void Put(this Mark self, Sign other) { } void Main() { Mark m; Sign s; m.Put<Sign>(s); }",
+        "interface IKind { } struct Mark : IKind { u8 n; } struct Sign : IKind { u8 n; } void Put<T>(this T self, T other) where T : IKind { } void Put(this Mark self, Sign other) { } void Main() { Mark m; Sign s; m.Put<Sign>(s); }",
         "Call 'Put' does not match receiver method 'Mark.Put': parameter 'self' of type 'Sign' does not take an argument of type 'Mark'")]
     [InlineData(
-        "interface IKind { } class Lamp { u8 n; } void Bump<T>(this T self, u8 x) where T : IKind { } void Main() { Lamp lamps[2]; Lamp lamp; lamp.Bump(1); }",
+        "interface IKind { } struct Lamp { u8 n; } void Bump<T>(this T self, u8 x) where T : IKind { } void Main() { Lamp lamps[2]; Lamp lamp; lamp.Bump(1); }",
         "does not satisfy the full transitive constraint set")]
     [InlineData(
-        "interface IKind { } class Lamp { u8 n; } void Bump<T>(this T self, u8 x) where T : IKind { } void Main() { Lamp lamps[2]; Lamp lamp; lamps[0].Bump(1); }",
+        "interface IKind { } struct Lamp { u8 n; } void Bump<T>(this T self, u8 x) where T : IKind { } void Main() { Lamp lamps[2]; Lamp lamp; lamps[0].Bump(1); }",
         "does not satisfy the full transitive constraint set")]
     [InlineData(
-        "interface IKind { } class Lamp { u8 n; } void Bump<T>(this T self, u8 x) where T : IKind { } void Main() { Lamp lamps[2]; Lamp lamp; Bump(lamp, 1); }",
+        "interface IKind { } struct Lamp { u8 n; } void Bump<T>(this T self, u8 x) where T : IKind { } void Main() { Lamp lamps[2]; Lamp lamp; Bump(lamp, 1); }",
         "does not satisfy the full transitive constraint set")]
     [InlineData(
         "interface IKind { u8 Kind(); } struct Body { u8 x; } u8 Tag<T>(this T v) where T : IKind => v.Kind() + 1; interface IThing { ref Body Core(); u8 Marked() => Core().Tag(); } struct Rock : IThing { Body body; } ref Body Core(this Rock r) => ref r.body; void Main() { Rock rock; u8 seen = rock.Marked(); }",
@@ -296,10 +296,10 @@ public sealed class GenericSpecializationLowererTests
         "interface IValue { } struct A { } struct B { } union Slot(A, B); struct Box<T> where T:IValue { T value; } void Main(){ Box<Slot> value; }",
         "does not satisfy the full transitive constraint set")]
     [InlineData(
-        "interface IValue { } class Hero { } struct Box<T> where T:IValue { T value; } void Main(){ Box<Hero> value; }",
+        "interface IValue { } struct Hero { } struct Box<T> where T:IValue { T value; } void Main(){ Box<Hero> value; }",
         "does not satisfy the full transitive constraint set")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } struct Node<T> where T:IValue { Node<T> next; } void Main(){ Node<Hero> value; }",
+        "interface IValue { } struct Hero : IValue { } struct Node<T> where T:IValue { Node<T> next; } void Main(){ Node<Hero> value; }",
         "recursive or infinite aggregate construction")]
     [InlineData(
         "struct Dot { u8 x; } struct Pair<T> { T a; T b; } struct Grow<T> { T v; Grow<Pair<T>> next; } void Main(){ Grow<Dot> value; }",
@@ -308,19 +308,19 @@ public sealed class GenericSpecializationLowererTests
         "struct Dot { u8 x; } struct Pair<T> { T a; T b; } struct Wrap<T> { T v; } union U<T>(Dot, Wrap<U<Pair<T>>>); void Main(){ U<Dot> value; }",
         "Unsupported recursive or infinite union construction 'U<Pair<Dot>>'")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } struct Box<T> where T:IValue { Missing value; } void Main(){ Box<Hero> value; }",
+        "interface IValue { } struct Hero : IValue { } struct Box<T> where T:IValue { Missing value; } void Main(){ Box<Hero> value; }",
         "otherwise unrepresentable")]
     [InlineData(
-        "interface IKind { } class Lamp { u8 n; } class Pool { static void Bump<T>(T t) where T : IKind { } } void Main() { Lamp lamp; Pool.Bump(lamp); }",
+        "interface IKind { } struct Lamp { u8 n; } static class Pool { static void Bump<T>(T t) where T : IKind { } } void Main() { Lamp lamp; Pool.Bump(lamp); }",
         "Type argument 'Lamp' for 'T' in helper 'Pool.Bump' does not satisfy")]
     [InlineData(
-        "class Lamp { u8 n; } class Pool { static u8 Take<T>(T t, u8 n) => n; } u8 Main() { Lamp lamp; return Pool.Take(lamp, lamp); }",
+        "struct Lamp { u8 n; } static class Pool { static u8 Take<T>(T t, u8 n) => n; } u8 Main() { Lamp lamp; return Pool.Take(lamp, lamp); }",
         "Call 'Pool.Take' does not match static method 'Pool.Take': parameter 'n' of type 'u8' does not take an argument of type 'Lamp'")]
     [InlineData(
-        "class Box<T> { T v; static u8 Make() => 1; } void Main() { u8 a = Box<u8>.Make(); }",
+        "struct Box<T> { T v; static u8 Make() => 1; } void Main() { u8 a = Box<u8>.Make(); }",
         "Type argument 'u8' for 'T' in generic aggregate 'Box' must be a concrete closed class, struct, or named closed union")]
     [InlineData(
-        "interface IKind { } struct Rock { u8 v; } class Box<T> where T : IKind { T v; static u8 Make() => 1; } void Main() { u8 a = Box<Rock>.Make(); }",
+        "interface IKind { } struct Rock { u8 v; } struct Box<T> where T : IKind { T v; static u8 Make() => 1; } void Main() { u8 a = Box<Rock>.Make(); }",
         "Type argument 'Rock' for 'T' in generic aggregate 'Box' does not satisfy the full transitive constraint set: IKind.")]
     [InlineData(
         "interface IValue { } static class Bag<T> where T:IValue { }",
@@ -345,27 +345,27 @@ public sealed class GenericSpecializationLowererTests
         DiagnosticCodes.GenericTypeUse,
         "sizeof(ptr<Node>)")]
     [InlineData(
-        "interface IValue { } class Hero { } struct Box<T> where T : IValue { T value; } void Main() { Box<Hero> value; }",
+        "interface IValue { } struct Hero { } struct Box<T> where T : IValue { T value; } void Main() { Box<Hero> value; }",
         DiagnosticCodes.GenericTypeArgument,
         "Box<Hero> value;")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } class Enemy : IValue { } inline void Same<T>(T a, T b) where T : IValue { } void Main() { Hero hero; Enemy enemy; Same(hero, enemy); }",
+        "interface IValue { } struct Hero : IValue { } struct Enemy : IValue { } inline void Same<T>(T a, T b) where T : IValue { } void Main() { Hero hero; Enemy enemy; Same(hero, enemy); }",
         DiagnosticCodes.GenericCall,
         "Same(hero, enemy)")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } class Box<T> : IValue where T : IValue { T value; } inline void Grow<T>(T value) where T : IValue { Box<T> box; Grow(box); } void Main() { Hero hero; Grow(hero); }",
+        "interface IValue { } struct Hero : IValue { } struct Box<T> : IValue where T : IValue { T value; } inline void Grow<T>(T value) where T : IValue { Box<T> box; Grow(box); } void Main() { Hero hero; Grow(hero); }",
         DiagnosticCodes.GenericRecursion,
         "Grow(box)")]
     [InlineData(
-        "class Box<T> { T v; static u8 Make() => 1; } void Main() { u8 a = Box<u8>.Make(); }",
+        "struct Box<T> { T v; static u8 Make() => 1; } void Main() { u8 a = Box<u8>.Make(); }",
         DiagnosticCodes.GenericTypeArgument,
         "Box<u8>.Make()")]
     [InlineData(
-        "class Box<T> { T v; static u8 Make() => 1; } type B = Box<u8>; void Main() { u8 a = B.Make(); }",
+        "struct Box<T> { T v; static u8 Make() => 1; } type B = Box<u8>; void Main() { u8 a = B.Make(); }",
         DiagnosticCodes.GenericTypeArgument,
         "B.Make()")]
     [InlineData(
-        "interface IKind { } struct Rock { u8 v; } class Box<T> where T : IKind { T v; static u8 Make() => 1; } void Main() { u8 a = Box<Rock>.Make(); }",
+        "interface IKind { } struct Rock { u8 v; } struct Box<T> where T : IKind { T v; static u8 Make() => 1; } void Main() { u8 a = Box<Rock>.Make(); }",
         DiagnosticCodes.GenericTypeArgument,
         "Box<Rock>.Make()")]
     public void Locates_each_generic_error_at_the_node_that_causes_it(string source, string code, string located)
@@ -396,8 +396,8 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IValue { }
-            class Hero : IValue { }
-            class Box<T> : IValue where T : IValue { T value; }
+            struct Hero : IValue { }
+            struct Box<T> : IValue where T : IValue { T value; }
             inline void Grow<T>(T value) where T : IValue
             {
                 Box<T> box;
@@ -417,8 +417,8 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IValue { }
-            class Hero : IValue { }
-            class Cell<T> where T : IValue { T value; }
+            struct Hero : IValue { }
+            struct Cell<T> where T : IValue { T value; }
             type HeroCell = Cell<Hero>;
             void Main() { HeroCell cell; }
             """).Value;
@@ -437,9 +437,9 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IValue { pure u8 Value(); }
-            class Hero : IValue { pure u8 Value() => 1; }
-            class Enemy : IValue { pure u8 Value() => 2; }
-            class Box<T> where T : IValue
+            struct Hero : IValue { pure u8 Value() => 1; }
+            struct Enemy : IValue { pure u8 Value() => 2; }
+            struct Box<T> where T : IValue
             {
                 static inline pure u8 Add<U>(T left, U right) where U : IValue => left.Value() + right.Value();
             }
@@ -467,8 +467,8 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IValue { }
-            class Hero : IValue { }
-            class Box<T> where T : IValue { static void Put(T value) { } }
+            struct Hero : IValue { }
+            struct Box<T> where T : IValue { static void Put(T value) { } }
             void Main() { Hero hero; Box.Put(hero); }
             """).Value;
 
@@ -483,8 +483,8 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IValue { }
-            class Hero : IValue { }
-            class Box<T> where T : IValue { static void Put(T value) { } }
+            struct Hero : IValue { }
+            struct Box<T> where T : IValue { static void Put(T value) { } }
             void Main() { Hero hero; Box<Hero, Hero>.Put(hero); }
             """).Value;
 
@@ -500,7 +500,7 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IMutable { pure u8 Value(); void Set(u8 amount); }
-            class Counter : IMutable
+            struct Counter : IMutable
             {
                 u8 value;
                 pure u8 Value() => value;
@@ -560,7 +560,7 @@ public sealed class GenericSpecializationLowererTests
         const string source =
             """
             interface IMutable { void Touch(); }
-            class State : IMutable
+            struct State : IMutable
             {
                 u8 value;
                 void Touch() { value++; }
@@ -585,8 +585,8 @@ public sealed class GenericSpecializationLowererTests
             """
             interface IBase { pure u8 Value(); }
             interface IDerived : IBase { }
-            class Hero : IDerived { pure u8 Value() => 1; }
-            class Enemy : IBase { pure u8 Value() => 2; }
+            struct Hero : IDerived { pure u8 Value() => 1; }
+            struct Enemy : IBase { pure u8 Value() => 2; }
             struct Cell<T> where T : IBase { T value; }
             inline pure u8 Read<T>(T value) where T : IBase => value.Value();
             inline u8 Main()
@@ -618,8 +618,8 @@ public sealed class GenericSpecializationLowererTests
 
     private const string ConstantPoolDeclarations = """
         interface IActor { pure u8 Value(); void Update(); }
-        class Crawler : IActor { u8 value; pure u8 Value() => value; void Update() { value += 1; } }
-        class Pool<T, const N> where T : IActor
+        struct Crawler : IActor { u8 value; pure u8 Value() => value; void Update() { value += 1; } }
+        struct Pool<T, const N> where T : IActor
         {
             T slots[N];
             void UpdateAll()
@@ -715,7 +715,7 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             ConstantPoolDeclarations + """
             inline pure u8 ValueOf<T>(T item) where T : IActor => item.Value();
-            class Game
+            struct Game
             {
                 Pool<Crawler, 2> pool;
                 u8 total;
@@ -772,7 +772,7 @@ public sealed class GenericSpecializationLowererTests
     [InlineData("const u8 Few = 2; Pool<Few, 4> pool;", "Constant argument 'Few' cannot fill type parameter 'T' in generic aggregate 'Pool'")]
     [InlineData("const u16 Big = 300; Pool<Crawler, Big> pool;", "Constant argument 'Big' for 'N' in generic aggregate 'Pool' is 300")]
     [InlineData("const u16 Big = 300; u8 Count<const N>() => N; u8 Main() => Count<Big>();", "Constant argument 'Big' for 'N' in helper 'Count' is 300")]
-    [InlineData("struct Wrap<T> { T v; } class Holder<const N> { Wrap<N> w; } Holder<2> holder;", "Constant argument 'N' cannot fill type parameter 'T' in generic aggregate 'Wrap'")]
+    [InlineData("struct Wrap<T> { T v; } struct Holder<const N> { Wrap<N> w; } Holder<2> holder;", "Constant argument 'N' cannot fill type parameter 'T' in generic aggregate 'Wrap'")]
     public void Reports_constant_parameter_argument_diagnostics(string declaration, string expected)
     {
         var parsed = new RetroSharpParser().Parse(ConstantPoolDeclarations + declaration);
@@ -785,13 +785,13 @@ public sealed class GenericSpecializationLowererTests
 
     [Theory]
     [InlineData(
-        "interface IValue { } class Box<const N> where N : IValue { u8 values[N]; } Box<2> box;",
-        "Constant parameter 'N' of generic class 'Box' cannot have a 'where' constraint")]
+        "interface IValue { } struct Box<const N> where N : IValue { u8 values[N]; } Box<2> box;",
+        "Constant parameter 'N' of generic struct 'Box' cannot have a 'where' constraint")]
     [InlineData(
-        "class Box<const N> { N value; } Box<2> box;",
-        "Constant parameter 'N' in generic class 'Box' is a value and cannot be used as a type")]
+        "struct Box<const N> { N value; } Box<2> box;",
+        "Constant parameter 'N' in generic struct 'Box' is a value and cannot be used as a type")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } union Either<const N>(Hero) : IValue;",
+        "interface IValue { } struct Hero : IValue { } union Either<const N>(Hero) : IValue;",
         "cannot declare constant parameter 'N'")]
     public void Reports_constant_parameter_declaration_diagnostics(string source, string expected)
     {
@@ -858,11 +858,11 @@ public sealed class GenericSpecializationLowererTests
     // So a helper takes its type argument from that method's result.
     [Theory]
     [InlineData(
-        "class Box<T> where T : IValue { T item; T Get() => item; }",
+        "struct Box<T> where T : IValue { T item; T Get() => item; }",
         "Box<Enemy> enemies; Box<Hero> heroes; return Read(enemies.Get());",
         "Enemy")]
     [InlineData(
-        "class Squad { Hero hero; Hero Get() => hero; } class Gang { Enemy enemy; Enemy Get() => enemy; }",
+        "struct Squad { Hero hero; Hero Get() => hero; } struct Gang { Enemy enemy; Enemy Get() => enemy; }",
         "Squad squads[2]; return Read(squads[0].Get());",
         "Hero")]
     public void A_receiver_call_types_a_helper_argument_by_the_method_of_its_receiver(string declarations, string body, string expected)
@@ -870,8 +870,8 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             $$"""
             interface IValue { pure u8 Value(); }
-            class Hero : IValue { u8 n; pure u8 Value() => n; }
-            class Enemy : IValue { u8 m; pure u8 Value() => m; }
+            struct Hero : IValue { u8 n; pure u8 Value() => n; }
+            struct Enemy : IValue { u8 m; pure u8 Value() => m; }
             {{declarations}}
             inline pure u8 Read<T>(T value) where T : IValue => value.Value();
             inline u8 Main() { {{body}} }
@@ -893,9 +893,9 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IValue { pure u8 Value(); }
-            class Hero : IValue { u8 n; pure u8 Value() => n; }
+            struct Hero : IValue { u8 n; pure u8 Value() => n; }
             inline pure u8 Take<T>(T self, Box<Hero> b) where T : IValue => 1;
-            class Box<T> where T : IValue { T item; u8 Peek() => Take(item, Wrap(item)); }
+            struct Box<T> where T : IValue { T item; u8 Peek() => Take(item, Wrap(item)); }
             inline Box<T> Wrap<T>(T v) where T : IValue { Box<T> b; return b; }
             void Main() { Hero h; Wrap(h); }
             """);
@@ -919,7 +919,7 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             $$"""
             interface IKind { pure u8 Kind(); }
-            class K : IKind { u8 n; pure u8 Kind() => n; }
+            struct K : IKind { u8 n; pure u8 Kind() => n; }
             struct Playing { u8 n; } struct Paused { u8 m; } union State(Playing, Paused);
             struct Game { Paused paused; }
             inline pure u8 Pick<T>(this Paused p, T x) where T : IKind => p.m + x.Kind();
@@ -948,7 +948,7 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             $$"""
             interface IKind { pure u8 Kind(); }
-            class Lamp : IKind { u8 n; pure u8 Kind() => n; }
+            struct Lamp : IKind { u8 n; pure u8 Kind() => n; }
             {{declarations}}
             void Main() { {{body}} }
             """);
@@ -971,9 +971,9 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             $$"""
             interface IKind { pure u8 Kind(); }
-            class K : IKind { u8 n; pure u8 Kind() => n; }
+            struct K : IKind { u8 n; pure u8 Kind() => n; }
             enum A { X, Y }
-            class Pool<T> where T : IKind { T slot; void Put(A a) { } }
+            struct Pool<T> where T : IKind { T slot; void Put(A a) { } }
             void Main() { {{body}} }
             """);
         parsed.Should().Succeed();
@@ -995,10 +995,10 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             $$"""
             interface IKind { pure u8 Kind(); }
-            class Spot : IKind { u8 x; pure u8 Kind() => x; }
-            class Mark : IKind { u8 y; pure u8 Kind() => y; }
-            class Bat : IKind { Spot pos; pure u8 Kind() => 1; }
-            class Mob : IKind { Mark pos; pure u8 Kind() => 2; }
+            struct Spot : IKind { u8 x; pure u8 Kind() => x; }
+            struct Mark : IKind { u8 y; pure u8 Kind() => y; }
+            struct Bat : IKind { Spot pos; pure u8 Kind() => 1; }
+            struct Mob : IKind { Mark pos; pure u8 Kind() => 2; }
             inline pure u8 Helper<U>(U v) where U : IKind => v.Kind();
             inline u8 Tick<T>(T a) where T : IKind { {{body}} }
             u8 Main() { Bat bat; Mob mob; return Tick(bat) + Tick(mob); }
@@ -1018,7 +1018,7 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IKind { pure u8 Kind(); }
-            class Bat : IKind { u8 n; pure u8 Kind() => n; }
+            struct Bat : IKind { u8 n; pure u8 Kind() => n; }
             struct Box<T> where T : IKind { T item; }
             inline pure u8 Q<T>(T one) where T : IKind => 1;
             inline pure u8 Q<T>(Box<T> boxed) where T : IKind => 2;
@@ -1041,8 +1041,8 @@ public sealed class GenericSpecializationLowererTests
     // as C# reaches no extension method so.
     private const string ReceiverOverloads = """
         interface IKind { pure u8 Kind(); }
-        class A : IKind { u8 n; pure u8 Kind() => n; }
-        class B : IKind { u8 n; pure u8 Kind() => n; }
+        struct A : IKind { u8 n; pure u8 Kind() => n; }
+        struct B : IKind { u8 n; pure u8 Kind() => n; }
         void Put<T>(this T self, A first) where T : IKind { }
         void Put<T>(this T self, B second) where T : IKind { }
         void Pick<T>(this Mark self, T kind) where T : IKind { }
@@ -1060,7 +1060,7 @@ public sealed class GenericSpecializationLowererTests
         var parsed = new RetroSharpParser().Parse(
             $$"""
             {{ReceiverOverloads}}
-            class Mark : IKind { u8 n; pure u8 Kind() => n; {{method}} }
+            struct Mark : IKind { u8 n; pure u8 Kind() => n; {{method}} }
             void Main() { {{body}} }
             """);
         parsed.Should().Succeed();
@@ -1080,14 +1080,14 @@ public sealed class GenericSpecializationLowererTests
     // interface is no type argument, so that specialization does not change them.
     [Theory]
     [InlineData("void Use<U>(IKind k, Mark m, U u) where U : IKind { m.Pick(u); u8 z = k.Kind(); }", "Mark m; A a; Use(m, m, a);")]
-    [InlineData("class Box<U> where U : IKind { U item; void Go(IKind k, Mark m) { m.Pick(item); u8 z = k.Kind(); } }", "Mark m; Box<A> b; b.Go(m, m);")]
+    [InlineData("struct Box<U> where U : IKind { U item; void Go(IKind k, Mark m) { m.Pick(item); u8 z = k.Kind(); } }", "Mark m; Box<A> b; b.Go(m, m);")]
     public void A_receiver_template_called_in_a_generic_body_with_an_interface_parameter_runs_its_specialization(string declarations, string body)
     {
         var parsed = new RetroSharpParser().Parse(
             $$"""
             interface IKind { pure u8 Kind(); }
-            class A : IKind { u8 n; pure u8 Kind() => n; }
-            class Mark : IKind { u8 n; pure u8 Kind() => n; }
+            struct A : IKind { u8 n; pure u8 Kind() => n; }
+            struct Mark : IKind { u8 n; pure u8 Kind() => n; }
             void Pick<T>(this Mark self, T kind) where T : IKind { u8 x = kind.Kind(); }
             {{declarations}}
             void Main() { {{body}} }
@@ -1112,9 +1112,9 @@ public sealed class GenericSpecializationLowererTests
             """
             interface IKind { pure u8 Kind(); }
             interface ITwice { u8 Id(); u8 Twice() => Id() + Id(); }
-            class Bat : IKind { u8 n; pure u8 Kind() => n; }
-            class Pool<T> : ITwice where T : IKind { T slot; u8 Id() => 1; }
-            class Grid<T> : ITwice where T : IKind { T cell; u8 Id() => 2; }
+            struct Bat : IKind { u8 n; pure u8 Kind() => n; }
+            struct Pool<T> : ITwice where T : IKind { T slot; u8 Id() => 1; }
+            struct Grid<T> : ITwice where T : IKind { T cell; u8 Id() => 2; }
             u8 Main() { Pool<Bat> pool; Grid<Bat> grid; return pool.Twice() + grid.Twice(); }
             """);
         parsed.Should().Succeed();
@@ -1152,9 +1152,9 @@ public sealed class GenericSpecializationLowererTests
     private const string ActorPrelude = """
         interface IActor { }
         struct Inner { u8 x; }
-        class Crawler : IActor { const u8 K = 3; u8 value; Inner inner; }
-        class Drake : IActor { u8 zz; }
-        class Holder<T> { T item; }
+        struct Crawler : IActor { const u8 K = 3; u8 value; Inner inner; }
+        struct Drake : IActor { u8 zz; }
+        struct Holder<T> { T item; }
         union Slot<T>(T, Inner);
 
         """;
@@ -1164,17 +1164,17 @@ public sealed class GenericSpecializationLowererTests
     // the bind's error and message, naming the function and the type as their author writes them (#2852).
     [Theory]
     [InlineData("void F<T>(T t) where T : IActor { t.zz = 1; }", "Crawler g; F(g);", "t.zz", "'F': 't' is a 'Crawler', which declares no field 'zz'.")]
-    [InlineData("class Pool<T, const N> where T : IActor { T slots[N]; void Touch() { slots[0].value = 1; slots[0].zz = 1; } }", "Pool<Crawler, 2> p; p.Touch();", "slots[0].zz", "'Pool.Touch': 'slots[0]' is a 'Crawler', which declares no field 'zz'.")]
-    [InlineData("class Pool<T> where T : IActor { T one; u8 Get() => one.zz; }", "Pool<Crawler> p;", "one.zz", "'Pool.Get': 'one' is a 'Crawler', which declares no field 'zz'.")]
+    [InlineData("struct Pool<T, const N> where T : IActor { T slots[N]; void Touch() { slots[0].value = 1; slots[0].zz = 1; } }", "Pool<Crawler, 2> p; p.Touch();", "slots[0].zz", "'Pool.Touch': 'slots[0]' is a 'Crawler', which declares no field 'zz'.")]
+    [InlineData("struct Pool<T> where T : IActor { T one; u8 Get() => one.zz; }", "Pool<Crawler> p;", "one.zz", "'Pool.Get': 'one' is a 'Crawler', which declares no field 'zz'.")]
     [InlineData("u8 F<T>(T t) where T : IActor { T all[2]; return all[1].zz; }", "Crawler g; u8 v = F(g);", "all[1].zz", "'F': 'all[1]' is a 'Crawler', which declares no field 'zz'.")]
     [InlineData("u8 F<T>(T t) where T : IActor => t.inner.zz;", "Crawler g; u8 v = F(g);", "t.inner.zz", "'F': 't.inner' is a 'Inner', which declares no field 'zz'.")]
     [InlineData("u8 F<T>(T t) where T : IActor { Holder<T> h; return h.item.zz; }", "Crawler g; u8 v = F(g);", "h.item.zz", "'F': 'h.item' is a 'Crawler', which declares no field 'zz'.")]
     [InlineData("u8 F<T>() where T : IActor { T made; return made.zz; }", "u8 v = F<Crawler>();", "made.zz", "'F': 'made' is a 'Crawler', which declares no field 'zz'.")]
     [InlineData("T Same<T>(T t) where T : IActor => t; u8 F<T>(T t) where T : IActor => Same(t).zz;", "Crawler g; u8 v = F(g);", "Same(t).zz", "'F': 'Same(t)' is a 'Crawler', which declares no field 'zz'.")]
-    [InlineData("class Pool<T> where T : IActor { T slots[2]; ref T At(u8 i) => ref slots[i]; u8 Get() => At(0).zz; }", "Pool<Crawler> p; u8 v = p.Get();", "At(0).zz", "'Pool.Get': 'At(0)' is a 'Crawler', which declares no field 'zz'.")]
+    [InlineData("struct Pool<T> where T : IActor { T slots[2]; ref T At(u8 i) => ref slots[i]; u8 Get() => At(0).zz; }", "Pool<Crawler> p; u8 v = p.Get();", "At(0).zz", "'Pool.Get': 'At(0)' is a 'Crawler', which declares no field 'zz'.")]
     [InlineData("u8 F<T>(T t, u8 k = t.zz) where T : IActor => k;", "Crawler g; u8 v = F(g);", "t.zz", "'F': 't' is a 'Crawler', which declares no field 'zz'.")]
     [InlineData("u8 F<T>(Slot<T> s) where T : IActor => s switch { T v => v.zz, Inner i => i.x };", "Slot<Crawler> s; u8 v = F(s);", "v.zz", "'F': 'v' is a 'Crawler', which declares no field 'zz'.")]
-    [InlineData("class Bag<T> where T : IActor { Slot<T> s; u8 Get() => s switch { T v => v.zz, Inner i => i.x }; }", "Bag<Crawler> b; u8 v = b.Get();", "v.zz", "'Bag.Get': 'v' is a 'Crawler', which declares no field 'zz'.")]
+    [InlineData("struct Bag<T> where T : IActor { Slot<T> s; u8 Get() => s switch { T v => v.zz, Inner i => i.x }; }", "Bag<Crawler> b; u8 v = b.Get();", "v.zz", "'Bag.Get': 'v' is a 'Crawler', which declares no field 'zz'.")]
     [InlineData("u8 F<T>(T t) where T : IActor => t.K;", "Crawler g; u8 v = F(g);", "t.K", "'F': 't' is a 'Crawler', which declares no field 'K'.")]
     [InlineData("u8 F<T>(T Crawler) where T : IActor => Crawler.K;", "Crawler g; u8 v = F(g);", "Crawler.K", "'F': 'Crawler' is a 'Crawler', which declares no field 'K'.")]
     [InlineData("u8 F<T>(T t) where T : IActor => t.zz;", "Drake k; Crawler g; u8 v = F(k) + F(g);", "t.zz", "'F': 't' is a 'Crawler', which declares no field 'zz'.")]
@@ -1196,8 +1196,8 @@ public sealed class GenericSpecializationLowererTests
     public void A_member_the_type_argument_declares_compiles_in_each_instantiation()
     {
         var source = $$"""
-            {{ActorPrelude}}class Store { const u8 K = 3; u8 x; }
-            class Pool<T> where T : IActor { T one; u8 Get() => one.value; static u8 Peek(T t) => t.zz; u8 Cmp<U>(U u) => one.zz; }
+            {{ActorPrelude}}struct Store { const u8 K = 3; u8 x; }
+            struct Pool<T> where T : IActor { T one; u8 Get() => one.value; static u8 Peek(T t) => t.zz; u8 Cmp<U>(U u) => one.zz; }
             u8 F<T>(T Crawler) where T : IActor { Store Store; return Store.K + Crawler.value + Crawler.inner.x; }
             void Main() { Crawler g; Pool<Crawler> p; u8 v = F(g) + p.Get(); }
             """;
@@ -1215,7 +1215,7 @@ public sealed class GenericSpecializationLowererTests
     {
         const string source = """
                               interface IMark { void Touch(); }
-                              class Mark : IMark { u8 v; void Touch() { } }
+                              struct Mark : IMark { u8 v; void Touch() { } }
                               void Use<T>(T m) where T : IMark { m.Missing(); }
                               void Main() { Mark m; Use(m); }
                               """;

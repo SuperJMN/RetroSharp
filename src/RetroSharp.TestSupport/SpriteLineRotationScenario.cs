@@ -43,7 +43,7 @@ internal static class SpriteLineRotationScenario
 
         SpriteAsset Marker = Sprite.Asset("marker.png");
 
-        class Blip : IActor
+        struct Blip : IActor
         {
             bool on;
             i16 x;
@@ -54,7 +54,7 @@ internal static class SpriteLineRotationScenario
             void Draw(i16 screenX, i16 screenY) { Sprite.Draw(Marker, screenX, screenY, 0); }
         }
 
-        class Crowd : IGame
+        struct Crowd : IGame
         {
             ActorSlots<Blip, {{actors.ToString(CultureInfo.InvariantCulture)}}> blips;
 

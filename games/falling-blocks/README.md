@@ -42,7 +42,7 @@ clears it. The font `assets/fonts/font.png` holds only the glyphs these texts us
 
 The board is a fixed `u8[160]` field in the `IGame` state; the shape table uses an initializer-inferred
 fixed length, and restart clears the board through `countof(board)`. `Game.Run(ref game)` owns the frame boundary and input snapshot. Piece,
-cell-position, and game state use restricted class values plus receiver methods,
+cell-position, and game state use struct values plus receiver methods,
 which lower to the same flat fixed storage and direct operations: there is no
 heap, object identity, virtual dispatch, or runtime allocation. Line compaction
 updates logical storage first, then redraws each 10-cell row across two VBlanks

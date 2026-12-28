@@ -85,12 +85,12 @@ public abstract class ConstantBranchPruningTests
         const string Program = """
                                const i16 Mode = 0;
                                const i16 Lead = 100;
-                               class Policy { static inline bool On() { return Mode != 0; } static inline i16 Lead() { return Policy.On() ? Shared.word : Clamp(Lead, 0, 64); } static inline i16 Index() { return Policy.On() ? Shared.counter : Slot(); } }
+                               static class Policy { static inline bool On() { return Mode != 0; } static inline i16 Lead() { return Policy.On() ? Shared.word : Clamp(Lead, 0, 64); } static inline i16 Index() { return Policy.On() ? Shared.counter : Slot(); } }
                                struct Shot { i16 x; i16 y; i8 vx; }
-                               class Walk { i16 a; u8 b; }
-                               class Fly { u8 wing; }
+                               struct Walk { i16 a; u8 b; }
+                               struct Fly { u8 wing; }
                                union Phase(Walk, Fly);
-                               class Shared { static u8 counter; static i16 word; static u8 items[4]; static Shot shot; static Shot shots[4]; static Phase phase; static Phase phases[4]; }
+                               static class Shared { static u8 counter; static i16 word; static u8 items[4]; static Shot shot; static Shot shots[4]; static Phase phase; static Phase phases[4]; }
                                inline pure i16 Clamp(i16 value, i16 low, i16 high) => value < low ? low : value > high ? high : value;
                                inline pure i16 Floor() => -8;
                                inline pure u8 Slot() => 2;
@@ -416,7 +416,7 @@ public abstract class ConstantBranchPruningTests
     {
         var run = Target.RunToDone(Target.Build("""
                                                  const i16 Lead = 100;
-                                                 class Calls { static u8 touched; static u8 lead; static i16 word; }
+                                                 static class Calls { static u8 touched; static u8 lead; static i16 word; }
                                                  enum Level { Ground = 200, Roof }
                                                  inline pure i16 Big() => 30000;
                                                  inline pure u8 Two() => 2;
@@ -500,7 +500,7 @@ public abstract class ConstantBranchPruningTests
     public void An_argument_is_its_parameters_value()
     {
         var run = Target.RunToDone(Target.Build("""
-                                                 class Calls
+                                                 static class Calls
                                                  {
                                                      static u8 lead;
                                                      static i16 stored;

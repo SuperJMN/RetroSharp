@@ -12,7 +12,7 @@ public sealed class ClassLoweringTests
     public void Static_class_declaration_lowers_to_struct_and_receiver_helper_ast()
     {
         const string source = """
-                              class Actor
+                              struct Actor
                               {
                                  u8 x;
 
@@ -52,7 +52,7 @@ public sealed class ClassLoweringTests
     public void Static_class_self_calls_lower_to_receiver_helper_calls()
     {
         const string source = """
-                              class Actor
+                              struct Actor
                               {
                                  u8 x;
 
@@ -92,7 +92,7 @@ public sealed class ClassLoweringTests
     public void A_bare_call_of_a_receiver_function_written_for_the_class_lowers_to_a_call_on_the_receiver()
     {
         var file = new SourceFile("game.rs", """
-                                             class Actor { u8 x; void Move() { Nudge(2); } }
+                                             struct Actor { u8 x; void Move() { Nudge(2); } }
                                              void Nudge(this Actor actor, u8 by) { actor.x += by; }
                                              """);
 
@@ -110,7 +110,7 @@ public sealed class ClassLoweringTests
     public void Static_class_calls_do_not_shadow_visible_receiver_locals()
     {
         const string source = """
-                              class video
+                              struct video
                               {
                                  static inline void WaitVBlank()
                                  {
@@ -164,7 +164,7 @@ public sealed class ClassLoweringTests
     {
         var file = new SourceFile("game.rcs",
             """
-            class Counter
+            struct Counter
             {
                 u8 value;
                 void Bump() { value += 1; }
@@ -179,7 +179,7 @@ public sealed class ClassLoweringTests
         var twice = program.Functions.Single(function => function.Name == "Counter::Twice");
         var call = (FunctionCall)((DeclarationSyntax)program.Functions.Single(function => function.Name == "Main").Block.Statements.Single()).Initialization.Value;
 
-        TextOf(file, program.Structs.Single(structure => structure.Name == "Counter").Span).Should().StartWith("class Counter").And.EndWith("}");
+        TextOf(file, program.Structs.Single(structure => structure.Name == "Counter").Span).Should().StartWith("struct Counter").And.EndWith("}");
         TextOf(file, bump.Span).Should().Be("void Bump() { value += 1; }");
         bump.Parameters[0].Span.Document.Should().BeSameAs(file);
         bump.Parameters[0].Span.Start.Should().BeInRange(bump.Span.Start, bump.Span.Start + bump.Span.Length);
@@ -190,7 +190,7 @@ public sealed class ClassLoweringTests
     [Fact]
     public void Lowering_an_already_lowered_program_again_changes_nothing()
     {
-        var lowered = Lower(new SourceFile("game.rcs", "class A { static u8 F() => 1; } void Main() { }"));
+        var lowered = Lower(new SourceFile("game.rcs", "struct A { static u8 F() => 1; } void Main() { }"));
 
         LanguageFrontend.LowerClasses(LanguageFrontend.Bind(lowered)).Functions.Select(function => function.Name)
             .Should().Equal("A::F", "Main");
@@ -200,23 +200,23 @@ public sealed class ClassLoweringTests
     // their nodes (#2721), in library code as in the author's.
     [Theory]
     [InlineData("interface IValue { } struct Plain where T : IValue { u8 value; }", DiagnosticCodes.ConstraintWithoutTypeParameter, "where T : IValue", "Constraint clause for unknown type parameter 'T' requires a generic declaration with a type parameter list.")]
-    [InlineData("interface I { } class Box where T : I { static u8 count; } void Main() { }", DiagnosticCodes.ConstraintWithoutTypeParameter, "where T : I", "Constraint clause for unknown type parameter 'T' requires a generic declaration with a type parameter list.")]
+    [InlineData("interface I { } struct Box where T : I { static u8 count; } void Main() { }", DiagnosticCodes.ConstraintWithoutTypeParameter, "where T : I", "Constraint clause for unknown type parameter 'T' requires a generic declaration with a type parameter list.")]
     [InlineData("static class Bag { u8 count; }", DiagnosticCodes.StaticClassInstanceMember, "static class Bag { u8 count; }", "Static class 'Bag' may only declare const members, static fields and static methods, not instance fields or instance methods.")]
-    [InlineData("class Box { const u8 count = 1; static u8 count; } void Main() { }", DiagnosticCodes.DuplicateMember, "static u8 count;", "Class 'Box' already declares 'count'; give the static field another name.")]
-    [InlineData("class A { static u8 Go; static void Go() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "static void Go() { }", "Class 'A' already declares 'Go'; give the static method another name.")]
-    [InlineData("class A { void Go() { } static u8 Go; } void Main() { }", DiagnosticCodes.DuplicateMember, "static u8 Go;", "Class 'A' already declares 'Go'; give the static field another name.")]
-    [InlineData("class A { u8 x; i16 x; } void Main() { }", DiagnosticCodes.DuplicateMember, "i16 x;", "Class 'A' already declares 'x'; give the field another name.")]
+    [InlineData("struct Box { const u8 count = 1; static u8 count; } void Main() { }", DiagnosticCodes.DuplicateMember, "static u8 count;", "Struct 'Box' already declares 'count'; give the static field another name.")]
+    [InlineData("struct A { static u8 Go; static void Go() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "static void Go() { }", "Struct 'A' already declares 'Go'; give the static method another name.")]
+    [InlineData("struct A { void Go() { } static u8 Go; } void Main() { }", DiagnosticCodes.DuplicateMember, "static u8 Go;", "Struct 'A' already declares 'Go'; give the static field another name.")]
+    [InlineData("struct A { u8 x; i16 x; } void Main() { }", DiagnosticCodes.DuplicateMember, "i16 x;", "Struct 'A' already declares 'x'; give the field another name.")]
     [InlineData("struct S { u8 x; i16 x; }", DiagnosticCodes.DuplicateMember, "i16 x;", "Struct 'S' already declares 'x'; give the field another name.")]
-    [InlineData("class A { const u8 K = 4; u8 K; } void Main() { }", DiagnosticCodes.DuplicateMember, "u8 K;", "Class 'A' already declares 'K'; give the field another name.")]
-    [InlineData("class A { u8 T; const u8 T[1] = [1]; } void Main() { }", DiagnosticCodes.DuplicateMember, "const u8 T[1] = [1];", "Class 'A' already declares 'T'; give the const array another name.")]
-    [InlineData("class A { const u8 K = 1; const u8 K = 2; } void Main() { }", DiagnosticCodes.DuplicateMember, "const u8 K = 2;", "Class 'A' already declares 'K'; give the constant another name.")]
-    [InlineData("class A { u8 x; void x() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "void x() { }", "Class 'A' already declares 'x'; give the method another name.")]
-    [InlineData("class A { u8 F() => 1; u8 F() => 2; } void Main() { }", DiagnosticCodes.DuplicateMember, "u8 F() => 2;", "Class 'A' already declares 'F'; give the method another name.")]
-    [InlineData("class A { void Go() { } static void Go() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "static void Go() { }", "Class 'A' already declares 'Go'; give the static method another name.")]
-    [InlineData("class A { u8 Go; static [target(\"gb\")] void Go() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "static [target(\"gb\")] void Go() { }", "Class 'A' already declares 'Go'; give the static method another name.")]
-    [InlineData("class A { static [target(\"gb\")] u8 F() => 1; static u8 F() => 2; static u8 F() => 3; } void Main() { }", DiagnosticCodes.DuplicateMember, "static u8 F() => 3;", "Class 'A' already declares 'F'; give the static method another name.")]
-    [InlineData("class A { [target(\"gb\")] void Go() { } static [target(\"gb\")] void Go() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "static [target(\"gb\")] void Go() { }", "Class 'A' already declares 'Go'; give the static method another name.")]
-    [InlineData("class Box<T> { static u8 count; } void Main() { }", DiagnosticCodes.GenericDeclaration, "static u8 count;", "Generic class 'Box' cannot declare static field 'count': its closed types would share one variable. Declare the field in a class that is not generic.")]
+    [InlineData("struct A { const u8 K = 4; u8 K; } void Main() { }", DiagnosticCodes.DuplicateMember, "u8 K;", "Struct 'A' already declares 'K'; give the field another name.")]
+    [InlineData("struct A { u8 T; const u8 T[1] = [1]; } void Main() { }", DiagnosticCodes.DuplicateMember, "const u8 T[1] = [1];", "Struct 'A' already declares 'T'; give the const array another name.")]
+    [InlineData("struct A { const u8 K = 1; const u8 K = 2; } void Main() { }", DiagnosticCodes.DuplicateMember, "const u8 K = 2;", "Struct 'A' already declares 'K'; give the constant another name.")]
+    [InlineData("struct A { u8 x; void x() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "void x() { }", "Struct 'A' already declares 'x'; give the method another name.")]
+    [InlineData("struct A { u8 F() => 1; u8 F() => 2; } void Main() { }", DiagnosticCodes.DuplicateMember, "u8 F() => 2;", "Struct 'A' already declares 'F'; give the method another name.")]
+    [InlineData("struct A { void Go() { } static void Go() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "static void Go() { }", "Struct 'A' already declares 'Go'; give the static method another name.")]
+    [InlineData("struct A { u8 Go; static [target(\"gb\")] void Go() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "static [target(\"gb\")] void Go() { }", "Struct 'A' already declares 'Go'; give the static method another name.")]
+    [InlineData("struct A { static [target(\"gb\")] u8 F() => 1; static u8 F() => 2; static u8 F() => 3; } void Main() { }", DiagnosticCodes.DuplicateMember, "static u8 F() => 3;", "Struct 'A' already declares 'F'; give the static method another name.")]
+    [InlineData("struct A { [target(\"gb\")] void Go() { } static [target(\"gb\")] void Go() { } } void Main() { }", DiagnosticCodes.DuplicateMember, "static [target(\"gb\")] void Go() { }", "Struct 'A' already declares 'Go'; give the static method another name.")]
+    [InlineData("struct Box<T> { static u8 count; } void Main() { }", DiagnosticCodes.GenericDeclaration, "static u8 count;", "Generic class 'Box' cannot declare static field 'count': its closed types would share one variable. Declare the field in a class that is not generic.")]
     [InlineData("void Main() { u8 a; ref u8 b = a; }", DiagnosticCodes.RefLocalNotAlias, "ref u8 b = a;", "The ref local 'b' must alias storage, so its value starts with 'ref': write 'ref u8 b = ref <variable, field or element>;'. To copy the value instead, drop the leading 'ref': 'u8 b = ...;'.")]
     [InlineData("void Main() { u8 a; ref u8 b = ref a + 1; }", DiagnosticCodes.RefLocalNotAlias, "ref u8 b = ref a + 1;", "The ref local 'b' must alias a variable, a field, an array element or a ref method's call, not a computed value; write 'ref u8 b = ref <variable, field or element>;' or copy the value with 'u8 b = ...;'.")]
     [InlineData("u8 F(u8 a) => a switch { 1 => 2, _ => 3, _ => 4 };", DiagnosticCodes.DuplicateSwitchDefault, "_ => 4", "Switch expression can only contain one default arm.")]
@@ -241,10 +241,10 @@ public sealed class ClassLoweringTests
     [Theory]
     [InlineData("void F(u8 a, i16 a = 0) { } void Main() { F(1); }", "i16 a = 0", "a")]
     [InlineData("struct Player { u8 x; } inline void Move(this Player p, u8 p) { } void Main() { Player q; q.Move(1); }", "u8 p", "p")]
-    [InlineData("class Box { u8 v; void Set(u8 a, i16 a) { v = a; } } void Main() { Box b; b.Set(1, 2); }", "i16 a", "a")]
-    [InlineData("class Box { static u8 v; static void Set(u8 a, i16 a) { v = a; } } void Main() { Box.Set(1, 2); }", "i16 a", "a")]
-    [InlineData("interface IMover { void Move(u8 a, i16 a); } class Player : IMover { u8 x; void Move(u8 a, i16 b) { x = a; } } void Main() { Player q; q.Move(1, 2); }", "i16 a", "a")]
-    [InlineData("interface IMover { void Move(u8 a, i16 a) { } } class Player : IMover { u8 x; } void Main() { Player q; q.Move(1, 2); }", "i16 a", "a")]
+    [InlineData("struct Box { u8 v; void Set(u8 a, i16 a) { v = a; } } void Main() { Box b; b.Set(1, 2); }", "i16 a", "a")]
+    [InlineData("struct Box { static u8 v; static void Set(u8 a, i16 a) { v = a; } } void Main() { Box.Set(1, 2); }", "i16 a", "a")]
+    [InlineData("interface IMover { void Move(u8 a, i16 a); } struct Player : IMover { u8 x; void Move(u8 a, i16 b) { x = a; } } void Main() { Player q; q.Move(1, 2); }", "i16 a", "a")]
+    [InlineData("interface IMover { void Move(u8 a, i16 a) { } } struct Player : IMover { u8 x; } void Main() { Player q; q.Move(1, 2); }", "i16 a", "a")]
     [InlineData("u8 Pick<T>(T v, u8 w, i16 w) => w; void Main() { u8 r = Pick(1, 2, 3); }", "i16 w", "w")]
     [InlineData("extern void Poke(u8 a, i16 a); void Main() { Poke(1, 2); }", "i16 a", "a")]
     [InlineData("void F<U>(U a, U a) { } void Go<T>(T v) { F(v, v); } void Main() { Go<u8>(1); }", "U a", "a")]
@@ -286,7 +286,7 @@ public sealed class ClassLoweringTests
         var file = new SourceFile(
             "game.rs",
             "void Main() { u8 x = 42; Player hero; hero.x = 7; hero.y = 8; hero.Read(1, 2); Missing(); u8 y = Math.Twice(1, 2, 3); }\n"
-            + "class Player { u8 x; void Read(u8 a = x) { } }\n"
+            + "struct Player { u8 x; void Read(u8 a = x) { } }\n"
             + "static class Math { static inline u8 Twice(u8 a, u8 b) { u8 r = a + b; return r; } }");
 
         var thrown = Assert.Throws<CompilerDiagnosticException>(() => LowerWhole(file));
@@ -305,19 +305,19 @@ public sealed class ClassLoweringTests
     // called with its receiver written first, among members of several types that share its name, takes that receiver as
     // an argument.
     [Theory]
-    [InlineData("class H { u8 n; void Add(u8 a, u8 b) { n = a + b; } } void Main() { H h; h.Add(1); }", "h.Add(1)", "Expected argument 2 for 'H.Add' because parameter 'b' has no default value.")]
-    [InlineData("class H { u8 n; void Add(u8 a, u8 b) { n = a + b; } } void Main() { H items[2]; u8 i = 1; items[i].Add(1, 2, 3); }", "3", "Expected at most 2 argument(s) for 'H.Add', but got 3.")]
+    [InlineData("struct H { u8 n; void Add(u8 a, u8 b) { n = a + b; } } void Main() { H h; h.Add(1); }", "h.Add(1)", "Expected argument 2 for 'H.Add' because parameter 'b' has no default value.")]
+    [InlineData("struct H { u8 n; void Add(u8 a, u8 b) { n = a + b; } } void Main() { H items[2]; u8 i = 1; items[i].Add(1, 2, 3); }", "3", "Expected at most 2 argument(s) for 'H.Add', but got 3.")]
     [InlineData("struct P { u8 v; } u8 F(this P p, u8 a) => p.v + a; void Main() { P p; u8 r = p.F(); }", "p.F()", "Expected argument 1 for 'P.F' because parameter 'a' has no default value.")]
     [InlineData("u8 Twice(this u8 v, u8 k) => v + k; void Main() { u8 n = 1; u8 r = n.Twice(); }", "n.Twice()", "Expected argument 1 for 'u8.Twice' because parameter 'k' has no default value.")]
-    [InlineData("class Box { u8 x; } void Move(this Box box, u8 dx) { box.x += dx; } class Player { u8 x; void Move() { x += 1; } } void Main() { Player player; Move(player, 1); }", "1", "Expected at most 1 argument(s) for 'Player.Move', but got 2.")]
+    [InlineData("struct Box { u8 x; } void Move(this Box box, u8 dx) { box.x += dx; } struct Player { u8 x; void Move() { x += 1; } } void Main() { Player player; Move(player, 1); }", "1", "Expected at most 1 argument(s) for 'Player.Move', but got 2.")]
     [InlineData("void Main() { u8 x = Pick(1); }", "Pick(1)", "Expected argument 2 for 'Pick' because parameter 'b' has no default value.")]
     [InlineData("void Main() { u8 x = Pick(1, 2, 3); }", "3", "Expected at most 2 argument(s) for 'Pick', but got 3.")]
     [InlineData("void Main() { u8 x = Pick(1, c: 2); }", "c: 2", "Call 'Pick' has no parameter named 'c'.")]
     [InlineData("void Main() { u8 x = Pick(b: 1, b: 2); }", "b: 2", "Call 'Pick' supplies parameter 'b' more than once.")]
     [InlineData("void Main() { u8 x = Pick(b: 1, 2); }", "2", "Call 'Pick' cannot use positional arguments after named arguments.")]
     [InlineData("void Main() { u8 x = Math.Twice(1); }", "Math.Twice(1)", "Expected argument 2 for 'Math.Twice' because parameter 'b' has no default value.")]
-    [InlineData("class Player { u8 n; void Add(u8 a, u8 b) { n = a + b; } void Run() { Add(1); } }", "Add(1)", "Expected argument 2 for 'Player.Add' because parameter 'b' has no default value.")]
-    [InlineData("class Hero { u8 n; u8 Score(Villain v) => Twice(v); } struct Villain { u8 hp; } u8 Twice(this Hero hero) => hero.n; u8 Twice(this Villain villain) => villain.hp;", "v", "Expected at most 0 argument(s) for 'Hero.Twice', but got 1.")]
+    [InlineData("struct Player { u8 n; void Add(u8 a, u8 b) { n = a + b; } void Run() { Add(1); } }", "Add(1)", "Expected argument 2 for 'Player.Add' because parameter 'b' has no default value.")]
+    [InlineData("struct Hero { u8 n; u8 Score(Villain v) => Twice(v); } struct Villain { u8 hp; } u8 Twice(this Hero hero) => hero.n; u8 Twice(this Villain villain) => villain.hp;", "v", "Expected at most 0 argument(s) for 'Hero.Twice', but got 1.")]
     public void A_call_with_arguments_its_function_does_not_take_is_a_binding_error_at_the_argument(string code, string located, string message)
     {
         var file = new SourceFile(
@@ -341,21 +341,21 @@ public sealed class ClassLoweringTests
     [InlineData("void Set(State s) { } void Main() { State s; Set(s: ref s); }", "ref s", "Helper 'Set' parameter 's' does not accept ref; pass 's' without ref.")]
     [InlineData("static class Tools { static void Fill(ref State s) { s.v = 1; } } void Main() { State s; Tools.Fill(s); }", "s", "Helper 'Tools.Fill' parameter 's' requires argument 'ref s'.")]
     [InlineData("static class Tools { static void Fill(State s) { } } void Main() { State s; Tools.Fill(ref s); }", "ref s", "Helper 'Tools.Fill' parameter 's' does not accept ref; pass 's' without ref.")]
-    [InlineData("class Holder { u8 n; void Fill(ref State s) { s.v = n; } void Run() { State s; Fill(s); } }", "s", "Helper 'Holder.Fill' parameter 's' requires argument 'ref s'.")]
-    [InlineData("class Holder { u8 n; void Fill(State s) { n = s.v; } void Run() { State s; Fill(ref s); } }", "ref s", "Helper 'Holder.Fill' parameter 's' does not accept ref; pass 's' without ref.")]
-    [InlineData("class Holder { u8 n; void Fill(ref State s) { s.v = n; } } void Main() { Holder h; State s; h.Fill(s); }", "s", "Helper 'Holder.Fill' parameter 's' requires argument 'ref s'.")]
-    [InlineData("class Holder { u8 n; void Fill(State s) { n = s.v; } } void Main() { Holder h; State s; h.Fill(ref s); }", "ref s", "Helper 'Holder.Fill' parameter 's' does not accept ref; pass 's' without ref.")]
-    [InlineData("class Holder { u8 n; } void Fill(this Holder h, ref State s) { s.v = h.n; } void Main() { Holder h; State s; h.Fill(s); }", "s", "Helper 'Holder.Fill' parameter 's' requires argument 'ref s'.")]
-    [InlineData("class Holder { u8 n; } void Fill(this Holder h, State s) { h.n = s.v; } void Main() { Holder h; State s; h.Fill(ref s); }", "ref s", "Helper 'Holder.Fill' parameter 's' does not accept ref; pass 's' without ref.")]
+    [InlineData("struct Holder { u8 n; void Fill(ref State s) { s.v = n; } void Run() { State s; Fill(s); } }", "s", "Helper 'Holder.Fill' parameter 's' requires argument 'ref s'.")]
+    [InlineData("struct Holder { u8 n; void Fill(State s) { n = s.v; } void Run() { State s; Fill(ref s); } }", "ref s", "Helper 'Holder.Fill' parameter 's' does not accept ref; pass 's' without ref.")]
+    [InlineData("struct Holder { u8 n; void Fill(ref State s) { s.v = n; } } void Main() { Holder h; State s; h.Fill(s); }", "s", "Helper 'Holder.Fill' parameter 's' requires argument 'ref s'.")]
+    [InlineData("struct Holder { u8 n; void Fill(State s) { n = s.v; } } void Main() { Holder h; State s; h.Fill(ref s); }", "ref s", "Helper 'Holder.Fill' parameter 's' does not accept ref; pass 's' without ref.")]
+    [InlineData("struct Holder { u8 n; } void Fill(this Holder h, ref State s) { s.v = h.n; } void Main() { Holder h; State s; h.Fill(s); }", "s", "Helper 'Holder.Fill' parameter 's' requires argument 'ref s'.")]
+    [InlineData("struct Holder { u8 n; } void Fill(this Holder h, State s) { h.n = s.v; } void Main() { Holder h; State s; h.Fill(ref s); }", "ref s", "Helper 'Holder.Fill' parameter 's' does not accept ref; pass 's' without ref.")]
     [InlineData("void Hold<T>(ref T k) where T : IKind { } void Main() { Mark k; Hold(k); }", "k", "Helper 'Hold' parameter 'k' requires argument 'ref k'.")]
     [InlineData("u8 Pair<T>(T k, State o) where T : IKind => o.v; void Main() { Mark k; State o; u8 r = Pair(k, ref o); }", "ref o", "Helper 'Pair' parameter 'o' does not accept ref; pass 'o' without ref.")]
-    [InlineData("class Holder { u8 n; void Set() { n = 1; } } void Set(ref State s) { s.v = 1; } void Unused() { State s; Set(s); }", "s", "Helper 'Set' parameter 's' requires argument 'ref s'.")]
-    [InlineData("class Holder { u8 n; void Set() { n = 1; } } void Set(State s) { } void Unused() { State s; Set(ref s); }", "ref s", "Helper 'Set' parameter 's' does not accept ref; pass 's' without ref.")]
+    [InlineData("struct Holder { u8 n; void Set() { n = 1; } } void Set(ref State s) { s.v = 1; } void Unused() { State s; Set(s); }", "s", "Helper 'Set' parameter 's' requires argument 'ref s'.")]
+    [InlineData("struct Holder { u8 n; void Set() { n = 1; } } void Set(State s) { } void Unused() { State s; Set(ref s); }", "ref s", "Helper 'Set' parameter 's' does not accept ref; pass 's' without ref.")]
     public void An_argument_passed_by_ref_or_not_against_its_parameter_is_the_ref_error_of_the_bind(string code, string located, string message)
     {
         var file = new SourceFile(
             "game.rs",
-            "struct State { u8 v; }\ninterface IKind { pure u8 Kind(); }\nclass Mark : IKind { u8 n; pure u8 Kind() => n; }\n" + code);
+            "struct State { u8 v; }\ninterface IKind { pure u8 Kind(); }\nstruct Mark : IKind { u8 n; pure u8 Kind() => n; }\n" + code);
 
         var thrown = Assert.Throws<CompilerDiagnosticException>(() => LowerWhole(file));
 
@@ -369,8 +369,8 @@ public sealed class ClassLoweringTests
     // choose between (not by its first argument, of a class with a method of that name), or between declarations of one
     // name that take different parameters, of which the other would refuse an argument.
     [Theory]
-    [InlineData("u8 Move(Actor a) => a.x; class Actor { u8 x; void Move(u8 dx) { x += dx; } }", "Actor actor; u8 r = Move(actor);")]
-    [InlineData("struct Coin { u8 worth; } class Tool { u8 v; void Fill(u8 a, u8 b) { v = a + b; } } class Box<T> { T item; u8 count; void Run(Tool tool) { Fill(tool); } } void Fill<T>(this Box<T> box, Tool tool) { box.count = tool.v; } void Fill(this Box<Coin> box, Tool tool) { box.count = tool.v + 1; }", "Box<Coin> b; Tool t; b.Run(t);")]
+    [InlineData("u8 Move(Actor a) => a.x; struct Actor { u8 x; void Move(u8 dx) { x += dx; } }", "Actor actor; u8 r = Move(actor);")]
+    [InlineData("struct Coin { u8 worth; } struct Tool { u8 v; void Fill(u8 a, u8 b) { v = a + b; } } struct Box<T> { T item; u8 count; void Run(Tool tool) { Fill(tool); } } void Fill<T>(this Box<T> box, Tool tool) { box.count = tool.v; } void Fill(this Box<Coin> box, Tool tool) { box.count = tool.v + 1; }", "Box<Coin> b; Tool t; b.Run(t);")]
     [InlineData("interface IMark { } struct Other { u8 v; } struct Mark : IMark { u8 v; } u8 Two<T>(T k, Other o) where T : IMark => 1; u8 Two<T>(T k, Mark m) where T : IMark => 2;", "Mark k; Other o; u8 x = Two(k, o);")]
     public void A_call_is_judged_by_the_function_its_arguments_types_choose(string declarations, string body)
     {
@@ -402,7 +402,7 @@ public sealed class ClassLoweringTests
     }
 
     [Theory]
-    [InlineData("class Player { u8 x; void Read(u8 a = x) { } } void Main() { }", "x", "'a' of 'Player.Read'")]
+    [InlineData("struct Player { u8 x; void Read(u8 a = x) { } } void Main() { }", "x", "'a' of 'Player.Read'")]
     [InlineData("u8 Pick(u8 a = b, u8 b = 1) => a; void Main() { }", "b", "'a' of 'Pick'")]
     [InlineData("u8 Pick(u8 a = cells[0]) => a; void Main() { }", "cells", "'a' of 'Pick'")]
     public void A_default_value_that_names_what_its_declaration_does_not_see_is_an_error_at_the_name(string text, string located, string parameter)
@@ -428,8 +428,8 @@ public sealed class ClassLoweringTests
                                              const u8 Base = 2;
                                              u8 level = 3;
                                              static class Pace { static u8 step = 1; }
-                                             class Pool<T, const N> { const u8 K = 1; u8 Take(u8 a = K, u8 c = N, u8 d = a) => d; }
-                                             class Store { static u8 count; u8 Take(u8 b = count) => b; }
+                                             struct Pool<T, const N> { const u8 K = 1; u8 Take(u8 a = K, u8 c = N, u8 d = a) => d; }
+                                             struct Store { static u8 count; u8 Take(u8 b = count) => b; }
                                              u8 Pick<const M>(i16 w = Viewport.Width, Mode m = Mode.Fast, u8 l = level, u8 c = Base, u8 s = Pace.step, u8 n = M) => l;
                                              void Main() { }
                                              """);
@@ -473,8 +473,8 @@ public sealed class ClassLoweringTests
     [Theory]
     [InlineData("void H() { k = 1; } void Main() { u8 k = 0; H(); }", "k", "H")]
     [InlineData("void Show() { u8 s = i; } void Main() { for (u8 i in 0..2) { Show(); } }", "i", "Show")]
-    [InlineData("class Box { static void Put() { slot = 1; } } void Main() { u8 slot = 0; Box.Put(); }", "slot", "Box.Put")]
-    [InlineData("class Box { u8 v; void Put() { v = seen; } } void Main() { u8 seen = 0; Box b; b.Put(); }", "seen", "Box.Put")]
+    [InlineData("struct Box { static void Put() { slot = 1; } } void Main() { u8 slot = 0; Box.Put(); }", "slot", "Box.Put")]
+    [InlineData("struct Box { u8 v; void Put() { v = seen; } } void Main() { u8 seen = 0; Box b; b.Put(); }", "seen", "Box.Put")]
     public void A_function_that_names_a_variable_of_its_caller_is_an_error_at_the_name(string text, string located, string function)
     {
         var file = new SourceFile("game.rs", text);
@@ -492,7 +492,7 @@ public sealed class ClassLoweringTests
     [Theory]
     [InlineData("void H() { u8 v = cells[1]; } void Main() { u8 cells[2]; H(); }", "cells", "H")]
     [InlineData("u8 Count() => countof(cells); void Main() { u8 cells[2]; u8 n = Count(); }", "cells", "Count")]
-    [InlineData("class Mover { u8 y; void Bump() { y = 1; } } void H() { w.Bump(); } void Main() { Mover w; H(); }", "w", "H")]
+    [InlineData("struct Mover { u8 y; void Bump() { y = 1; } } void H() { w.Bump(); } void Main() { Mover w; H(); }", "w", "H")]
     [InlineData("struct P { u8 x; } void H() { p.x = 1; } void Main() { P p; H(); }", "p", "H")]
     public void A_path_that_starts_with_a_variable_of_the_caller_is_an_error_at_its_first_name(string text, string located, string function)
     {
@@ -533,7 +533,7 @@ public sealed class ClassLoweringTests
     [InlineData("enum Q { A } struct P { u8 v; } void W() { Q.v = 9; } void Main() { P Q; W(); }", "Q.v", "Q", "v", "W")]
     [InlineData("static class Rules { static u8 cells[2]; } u8 R() { return Rules.marks[1]; } void Main() { u8 r = R(); }", "marks", "Rules", "marks", "R")]
     [InlineData("static class Rules { static u8 cells[2]; } void W() { Rules.marks[0] = 2; } void Main() { W(); }", "marks", "Rules", "marks", "W")]
-    [InlineData("class Mover { u8 y; void Bump() { y = 1; } } static class Rules { static Mover m; } void W() { Rules.n.Bump(); } void Main() { W(); }", "n", "Rules", "n", "W")]
+    [InlineData("struct Mover { u8 y; void Bump() { y = 1; } } static class Rules { static Mover m; } void W() { Rules.n.Bump(); } void Main() { W(); }", "n", "Rules", "n", "W")]
     public void A_path_that_starts_with_a_type_names_a_member_of_it(string text, string located, string type, string member, string function)
     {
         var file = new SourceFile("game.rs", text);
@@ -556,7 +556,7 @@ public sealed class ClassLoweringTests
     [InlineData("void Main() { P ps[2]; u8 v = ps[1].zz; }", "ps[1].zz", "Use of undeclared field 'zz' in 'Main': 'ps[1]' is a 'P', which declares no field 'zz'.")]
     [InlineData("void Main() { Q q; let v = q.p.zz; }", "q.p.zz", "Use of undeclared field 'zz' in 'Main': 'q.p' is a 'P', which declares no field 'zz'.")]
     [InlineData("void Main() { u8 v = Store.p.zz; }", "Store.p.zz", "Use of undeclared field 'zz' in 'Main': 'Store.p' is a 'P', which declares no field 'zz'.")]
-    [InlineData("class Mover { P at; void Go() { at.zz = 1; } }", "at.zz", "Use of undeclared field 'zz' in 'Mover.Go': 'at' is a 'P', which declares no field 'zz'.")]
+    [InlineData("struct Mover { P at; void Go() { at.zz = 1; } }", "at.zz", "Use of undeclared field 'zz' in 'Mover.Go': 'at' is a 'P', which declares no field 'zz'.")]
     [InlineData("void Main() { Box<P> b; b.zz = 1; }", "b.zz", "Use of undeclared field 'zz' in 'Main': 'b' is a 'Box<P>', which declares no field 'zz'.")]
     [InlineData("void Main() { Box<P> b; b.v.zz = 1; }", "b.v.zz", "Use of undeclared field 'zz' in 'Main': 'b.v' is a 'P', which declares no field 'zz'.")]
     [InlineData("void Main() { U u; switch (u) { case P a { u8 v = a.zz; } case Q b { } } }", "a.zz", "Use of undeclared field 'zz' in 'Main': 'a' is a 'P', which declares no field 'zz'.")]
@@ -569,7 +569,7 @@ public sealed class ClassLoweringTests
         var file = new SourceFile(
             "game.rs",
             "struct P { u8 x; } struct Q { P p; } union U(P, Q); enum Mode { Slow, Fast } type Speed = u8;\n"
-            + "class Box<T> { T v; u8 n; } class Store { const u8 K = 3; static P p; u8 x; }\n"
+            + "struct Box<T> { T v; u8 n; } struct Store { const u8 K = 3; static P p; u8 x; }\n"
             + body);
 
         var thrown = Assert.Throws<CompilerDiagnosticException>(() => LowerWhole(file));
@@ -584,9 +584,9 @@ public sealed class ClassLoweringTests
     // the union's lowering refuses the second, an arm of several patterns.
     [Theory]
     [InlineData("enum Mode { Slow, Fast } void Pick(Mode Mode) { let m = Mode.Fast; if (Mode == Mode.Slow) { } }")]
-    [InlineData("struct P { u8 x; } class Box<T> { T v; u8 n; } void Main() { Box<P> b; b.n = 1; }")]
+    [InlineData("struct P { u8 x; } struct Box<T> { T v; u8 n; } void Main() { Box<P> b; b.n = 1; }")]
     [InlineData("interface IHas { } struct P : IHas { u8 x; } u8 Read<T>(T t) where T : IHas => t.x; void Main() { P p; u8 v = Read(p); }")]
-    [InlineData("interface IHas { } struct P : IHas { u8 x; } class Pool<T, const N> where T : IHas { T slots[N]; u8 First() => slots[0].x; }")]
+    [InlineData("interface IHas { } struct P : IHas { u8 x; } struct Pool<T, const N> where T : IHas { T slots[N]; u8 First() => slots[0].x; }")]
     [InlineData("struct P { u8 x; } struct Q { u8 x; } union U(P, Q); void Main() { U u; switch (u) { case P a, Q a { u8 v = a.x; } } }")]
     public void A_member_the_values_type_declares_or_the_bind_cannot_type_is_no_binding_error(string text)
     {
@@ -598,8 +598,8 @@ public sealed class ClassLoweringTests
     // A value named like its own type names the type's constants, static fields and enum members through that name, as
     // in C#'s 'Color Color', and its own fields as a value: a local, and a class's field read on the implicit receiver.
     [Theory]
-    [InlineData("class Store { const u8 K = 3; static u8 s; u8 x; } void Main() { Store Store; Store.s = Store.K; Store.x = Store.s; }", "Store::s=Store::K;Store.x=Store::s;")]
-    [InlineData("enum Shade { Dark, Light } class Shine { Shade Shade; void Set() { Shade = Shade.Light; } } void Main() { Shine s; s.Set(); }", "Shine::this.Shade=Shade.Light;")]
+    [InlineData("struct Store { const u8 K = 3; static u8 s; u8 x; } void Main() { Store Store; Store.s = Store.K; Store.x = Store.s; }", "Store::s=Store::K;Store.x=Store::s;")]
+    [InlineData("enum Shade { Dark, Light } struct Shine { Shade Shade; void Set() { Shade = Shade.Light; } } void Main() { Shine s; s.Set(); }", "Shine::this.Shade=Shade.Light;")]
     public void A_value_named_like_its_own_type_reads_the_types_members_through_its_name(string source, string expected)
     {
         var visitor = new PrintNodeVisitor();
@@ -617,7 +617,7 @@ public sealed class ClassLoweringTests
     [Fact]
     public void A_field_named_like_its_class_is_the_field_in_a_method()
     {
-        var parsed = new RetroSharpParser().Parse(new SourceFile("game.rs", "class C { u8 a; u8 c; u8 Get() => c; } void Main() { C v; u8 n = v.Get(); }"));
+        var parsed = new RetroSharpParser().Parse(new SourceFile("game.rs", "struct C { u8 a; u8 c; u8 Get() => c; } void Main() { C v; u8 n = v.Get(); }"));
 
         var get = Prepared.Finalized(parsed.Value).Program.Functions.Single(function => function.Name == "Get");
 
@@ -653,7 +653,7 @@ public sealed class ClassLoweringTests
                                              struct Bat { u8 y; }
                                              union Flyer(Walker, Bat);
                                              static class Pace { static u8 step = 1; const u8 Top = 9; }
-                                             class Pool<T, const N> { u8 used; const u8 K = 1; u8 Count() { u8 s = 0; for (u8 i in 0..N) { s += K; } return s + used; } }
+                                             struct Pool<T, const N> { u8 used; const u8 K = 1; u8 Count() { u8 s = 0; for (u8 i in 0..N) { s += K; } return s + used; } }
                                              u8 Pick<const M>(u8 a, ref u8 b)
                                              {
                                                  let c = a + M + Base + level + Pace.step + Pace.Top;
@@ -686,7 +686,7 @@ public sealed class ClassLoweringTests
                               struct Holder { u8 n; u8 t[2]; }
                               struct Other { u8 m; }
                               union Slot(Holder, Other);
-                              class Box
+                              struct Box
                               {
                                  static u8 n;
                                  static u8 t[2];
@@ -754,9 +754,9 @@ public sealed class ClassLoweringTests
     {
         const string source = """
                               const u8 x = 5;
-                              class video { static u8 count; const u8 K = 2; u8 x; void Tick() { count = K; for (u8 x = 0; x < 1; x = x + 1) { } x = count; } }
-                              class Box { u8 x; static inline pure u8 F() => x; }
-                              class Bin { static u8 n; u8 got; void Put(u8 a = n) { got = a; } static void Set(u8 Bin) { n = Bin; } static u8 Twice(u8 v) => v * 2; static u8 Pick(u8 n, u8 m = n) => m; }
+                              struct video { static u8 count; const u8 K = 2; u8 x; void Tick() { count = K; for (u8 x = 0; x < 1; x = x + 1) { } x = count; } }
+                              struct Box { u8 x; static inline pure u8 F() => x; }
+                              struct Bin { static u8 n; u8 got; void Put(u8 a = n) { got = a; } static void Set(u8 Bin) { n = Bin; } static u8 Twice(u8 v) => v * 2; static u8 Pick(u8 n, u8 m = n) => m; }
                               u8 G(u8 b = Bin.n) => b;
                               u8 H(u8 b = Bin.Twice(2)) => b;
                               """;

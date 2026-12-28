@@ -7,13 +7,13 @@ namespace RetroSharp.LanguageServer.Tests;
 public sealed class SignatureHelpTests
 {
     private const string Types = """
-        class Player
+        struct Player
         {
             u8 x;
             void Move(u8 a, u8 b) { }
         }
 
-        class Enemy { u8 y; }
+        struct Enemy { u8 y; }
 
         // Draws a tile.
         void Draw(u8 tile) { }
@@ -70,7 +70,7 @@ public sealed class SignatureHelpTests
     public async Task A_bare_call_of_a_receiver_function_of_the_class_takes_the_parameters_after_its_receiver()
     {
         var help = await AskAsync("textDocument/signatureHelp", """
-            class Hero
+            struct Hero
             {
                 u8 x;
                 void Run() { Push(1, $ }

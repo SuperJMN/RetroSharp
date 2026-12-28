@@ -737,7 +737,7 @@ public sealed class GameBoyBankingRoadmapTests
     {
         var keyword = inline ? "inline " : string.Empty;
         return $$"""
-            class Tally { static u16 total; }
+            static class Tally { static u16 total; }
 
             {{keyword}}void paint() {
                 Video.WaitVBlank();

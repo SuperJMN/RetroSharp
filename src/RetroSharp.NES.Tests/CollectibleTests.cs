@@ -300,7 +300,7 @@ public sealed class CollectibleTests
 
             enum TileKind { None, Coin }
 
-            class Runner : ICameraTarget
+            struct Runner : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -309,7 +309,7 @@ public sealed class CollectibleTests
                 pure i16 Y() => y;
             }
 
-            class CoinGame : IGame
+            struct CoinGame : IGame
             {
                 Runner runner;
                 u8 coins;
@@ -500,7 +500,7 @@ public sealed class CollectibleTests
 
             SceneAsset Level = Scene.Load("{{CollectiblePrograms.MapFileName}}");
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -509,7 +509,7 @@ public sealed class CollectibleTests
                 pure i16 Y() => y;
             }
 
-            class CollectGame : IGame
+            struct CollectGame : IGame
             {
                 Target target;
                 u8 coins;
@@ -668,7 +668,7 @@ public sealed class CollectibleTests
 
             enum TileKind { None, Coin }
 
-            class Target : ICameraTarget
+            struct Target : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -677,7 +677,7 @@ public sealed class CollectibleTests
                 pure i16 Y() => y;
             }
 
-            class TakeGame : IGame
+            struct TakeGame : IGame
             {
                 Target target;
                 bool take;
@@ -877,7 +877,7 @@ public sealed class CollectibleTests
 
         enum TileKind { None, Coin }
 
-        class Runner : ICameraTarget
+        struct Runner : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -886,7 +886,7 @@ public sealed class CollectibleTests
             pure i16 Y() => y;
         }
 
-        class CoinGame : IGame
+        struct CoinGame : IGame
         {
             Runner runner;
             u8 coins;

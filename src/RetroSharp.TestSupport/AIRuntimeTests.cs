@@ -54,7 +54,7 @@ public abstract class AIRuntimeTests
             Alert = 2
         }
 
-        class GameContext
+        struct GameContext
         {
             u8 outU8;
             i8 outI8;
@@ -70,7 +70,7 @@ public abstract class AIRuntimeTests
             u8 observedConnected;
         }
 
-        class BotActor : IAIActor
+        struct BotActor : IAIActor
         {
             void Apply(ref GameContext ctx, u8 a, i8 b, u16 c, i16 d, bool flag, Spell spell, Mood mood, Code code)
             {
@@ -131,7 +131,7 @@ public abstract class AIRuntimeTests
 
         FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 
-        class ProbeCtx
+        struct ProbeCtx
         {
             u8 openTalk;
             u8 openProactive;
@@ -151,7 +151,7 @@ public abstract class AIRuntimeTests
             Rang = 1
         }
 
-        class Bell : IAIActor
+        struct Bell : IAIActor
         {
             static void Talk(ref ProbeCtx ctx, u8 speaker)
             {
@@ -247,7 +247,7 @@ public abstract class AIRuntimeTests
 
         FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 
-        class ProbeCtx
+        struct ProbeCtx
         {
             u8 gameplayTicks;
             u8 busyFlag;
@@ -282,7 +282,7 @@ public abstract class AIRuntimeTests
 
         FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 
-        class ProbeCtx
+        struct ProbeCtx
         {
             u8 openTalk;
             u8 lastEvent;
@@ -1812,14 +1812,14 @@ public abstract class AIRuntimeTests
 
         enum TileKind { None, Coin }
 
-        class WorldCtx
+        struct WorldCtx
         {
             u8 open;
             u8 take;
             u8 leave;
         }
 
-        class Opener : IAIActor
+        struct Opener : IAIActor
         {
             void Open(ref WorldCtx ctx)
             {
@@ -2001,12 +2001,12 @@ public abstract class AIRuntimeTests
         SceneAsset Cave = Scene.Load("cave.tmj");
         SceneAsset Town = Scene.Load("town.tmj");
 
-        class CollectCtx
+        struct CollectCtx
         {
             u8 take;
         }
 
-        class Taker : IAIActor
+        struct Taker : IAIActor
         {
             void Take(ref CollectCtx ctx)
             {

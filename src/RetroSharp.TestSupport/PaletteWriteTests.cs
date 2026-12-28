@@ -187,7 +187,7 @@ public abstract class PaletteWriteTests
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
         SceneAsset RoomB = Scene.Load("assets/room-b.tmx");
 
-        class PaletteGame : IGame
+        struct PaletteGame : IGame
         {
             u8 updates;
             u8 wrapped;
@@ -254,7 +254,7 @@ public abstract class PaletteWriteTests
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
         SceneAsset RoomB = Scene.Load("assets/room-b.tmx");
 
-        class PaletteGame : IGame
+        struct PaletteGame : IGame
         {
             u8 updates;
             u8 wrapped;

@@ -129,7 +129,7 @@ public sealed class SdkPluginIntegrationTests
                     [intrinsic("RetroSharp.Platformer2D.ClampProbe")]
                     extern void platformer2d_clamp_probe(i16 slot);
 
-                    class Platformer
+                    static class Platformer
                     {
                         static inline void ClampProbe(i16 slot)
                         {
@@ -188,7 +188,7 @@ public sealed class SdkPluginIntegrationTests
                     [intrinsic("RetroSharp.Platformer2D.TouchProbe")]
                     extern void platformer2d_touch_probe();
 
-                    class Platformer
+                    static class Platformer
                     {
                         static inline void TouchProbe()
                         {

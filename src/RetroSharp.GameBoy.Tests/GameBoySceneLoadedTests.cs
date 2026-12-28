@@ -54,7 +54,7 @@ public sealed class GameBoySceneLoadedTests : SceneLoadedTests
     public void A_pool_the_hook_fills_from_tiled_is_the_games()
     {
         var source = ActorSpawnProgram.ManagedReactivationSource()
-            .Replace("class SpawnGame : IGame", "class SpawnGame : IGame, ISceneLoaded", StringComparison.Ordinal)
+            .Replace("struct SpawnGame : IGame", "struct SpawnGame : IGame, ISceneLoaded", StringComparison.Ordinal)
             .Replace("u8 done;", """u8 done; void OnSceneLoaded() { foes.SpawnWindow(Stage, "enemies", 0, 0, 0, 128); }""", StringComparison.Ordinal);
 
         Assert.NotEmpty(Target.Compile(source, ActorSpawnProgram.WorldDirectory()));

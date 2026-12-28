@@ -21,8 +21,8 @@ public partial class GameBoyRomCompilerTests
         var repeatedMoves = string.Concat(Enumerable.Repeat(moveBody, 8));
         var source = $$"""
                               type Pixel = i16;
-                              class Probe { Pixel x; i8 velocityX; }
-                              class Scratch { Pixel value; u8 failures; }
+                              struct Probe { Pixel x; i8 velocityX; }
+                              struct Scratch { Pixel value; u8 failures; }
                               void Move(ref Probe probe, i8 direction, ref Scratch scratch)
                               {
                                   {{repeatedMoves}}

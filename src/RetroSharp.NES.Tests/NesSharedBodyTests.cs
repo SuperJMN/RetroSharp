@@ -70,7 +70,7 @@ public sealed class NesSharedBodyTests
     {
         var steps = Enumerable.Range(0, 1500).ToList();
         var source = $$"""
-            class Game
+            struct Game
             {
                 u16 total;
                 void Big()
@@ -108,7 +108,7 @@ public sealed class NesSharedBodyTests
     public void Scratch_a_shared_body_allocates_for_the_program_is_checked_where_it_goes()
     {
         const string source = """
-            class Counter
+            struct Counter
             {
                 u16 total;
                 u8 calls;
@@ -148,7 +148,7 @@ public sealed class NesSharedBodyTests
     [Fact]
     public void A_call_of_a_shared_body_is_priced_as_a_plain_call_on_fixed_builds_and_as_a_far_call_on_code_banked_builds()
     {
-        const string source = "class Tally { static u16 words; }\nvoid Add(u8 near) { Tally.words += near; }\nvoid Main() { while (true) { Add(1); Add(2); } }";
+        const string source = "static class Tally { static u16 words; }\nvoid Add(u8 near) { Tally.words += near; }\nvoid Main() { while (true) { Add(1); Add(2); } }";
 
         var fixedBuild = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source);
         var bankedBuild = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
@@ -178,7 +178,7 @@ public sealed class NesSharedBodyTests
     {
         // Large enough for one body to pay for two calls in every frame.
         var source = $$"""
-            class Tally { static u16 words; static u8 frames; }
+            static class Tally { static u16 words; static u8 frames; }
             void Add(u16 far, u8 near)
             {
                 Tally.words += far;
@@ -225,7 +225,7 @@ public sealed class NesSharedBodyTests
     public void A_shared_body_runs_its_sdk_operations_at_each_call_with_that_calls_arguments()
     {
         const string source = """
-            class Tally { static u8 pauses; }
+            static class Tally { static u8 pauses; }
             INLINE void Pause(u8 frames)
             {
                 for (u8 passed = 0; passed < frames; passed++)
@@ -331,7 +331,7 @@ public sealed class NesSharedBodyTests
     public void Nested_cross_bank_shared_body_calls_restore_every_callers_r6_bank()
     {
         const string source = """
-            class State { static u16 total; static u8 calls; }
+            static class State { static u16 total; static u8 calls; }
             void Inner(u8 delta)
             {
                 State.total += delta;
@@ -393,7 +393,7 @@ public sealed class NesSharedBodyTests
         var width = pack.Pack.Descriptor.HardwareWidth;
         var rows = pack.Pack.Descriptor.HardwareHeight;
         var source = $$"""
-            class Probe { static u8 hits; }
+            static class Probe { static u8 hits; }
             void Check(i16 x, i16 y)
             {
                 if (Scene.AabbTiles(x, y, 8, 8, 1))
@@ -459,7 +459,7 @@ public sealed class NesSharedBodyTests
 
     // A receiver and a ref parameter are the variable the calls name (#1479): one body for it, and the values hold.
     [Theory]
-    [InlineData("class Counter { u8 value; void Step() { value += 1; value += 3; value += 5; value += 7; } }", "counter.Step();")]
+    [InlineData("struct Counter { u8 value; void Step() { value += 1; value += 3; value += 5; value += 7; } }", "counter.Step();")]
     [InlineData("struct Counter { u8 value; } void Step(ref Counter counter) { counter.value += 1; counter.value += 3; counter.value += 5; counter.value += 7; }", "Step(ref counter);")]
     public void A_function_with_a_receiver_or_a_ref_parameter_is_one_body_for_the_variable_its_calls_name(string declarations, string call)
     {
@@ -479,7 +479,7 @@ public sealed class NesSharedBodyTests
     public void A_non_inline_frame_loop_helper_still_splits_main_into_init_and_frame_phases()
     {
         const string source = """
-            class Tally { static u8 started; static u8 ticks; }
+            static class Tally { static u8 started; static u8 ticks; }
             void InitWork() { Tally.started += 1; Tally.started += 2; Tally.started += 3; }
             void FrameWork() { Tally.ticks += 1; Tally.ticks += 2; Tally.ticks += 3; }
             void RunLoop()

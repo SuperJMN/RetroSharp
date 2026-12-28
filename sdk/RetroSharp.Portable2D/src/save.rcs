@@ -31,7 +31,7 @@ pure extern i16 portable2d_battery_ram_bytes();
 // The scenes' memory: a load, which the document makes read the memory back from the place at on.
 [extension] void __rs_scene_SaveIn(u16 at) { }
 
-// What a game keeps while the console is off: one value of a struct or a class the game declares, in the cartridge's
+// What a game keeps while the console is off: one value of a struct the game declares, in the cartridge's
 // battery-backed RAM. A program that calls none of it gets a cartridge without that RAM.
 //
 // The RAM holds two copies of the value. A copy is a mark, a checksum of two bytes, a turn, the value's size in two

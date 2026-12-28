@@ -15,9 +15,9 @@ public class ClassConstantTests
     {
         // Unqualified in a static and an instance method, also beside a parameter or local named like the class.
         { "static class V { const u8 K = 4; static void F() { u8 r = K; } }", "V::F", "4" },
-        { "class B { const u8 K = 4; u8 f; void F() { u8 r = K; } }", "F", "4" },
+        { "struct B { const u8 K = 4; u8 f; void F() { u8 r = K; } }", "F", "4" },
         { "static class V { const u8 K = 4; static void F(u8 V) { u8 r = K; } }", "V::F", "4" },
-        { "class B { const u8 K = 4; u8 f; void F() { u8 B = 1; u8 r = K; } }", "F", "4" },
+        { "struct B { const u8 K = 4; u8 f; void F() { u8 B = 1; u8 r = K; } }", "F", "4" },
 
         // Qualified from another class and from a free function.
         { "static class V { const u8 K = 4; } static class W { static void F() { u8 r = V.K; } }", "W::F", "4" },
@@ -32,8 +32,8 @@ public class ClassConstantTests
         { "static class V { const u8 K = 4; } void F() { u8 a[V.K]; u8 r = countof(a); }", "F", "4" },
         { "static class V { const u8 K = 4; } u8 g[V.K]; void F() { u8 r = countof(g); }", "F", "4" },
         { "static class V { const u8 K = 4; } struct S { u8 a[V.K]; } void F() { u8 r = sizeof(S); }", "F", "4" },
-        { "class B { const u8 K = 4; u8 a[K]; } void F() { u8 r = sizeof(B); }", "F", "4" },
-        { "static class V { const u8 K = 4; } class B { u8 a[V.K]; } void F() { u8 r = sizeof(B); }", "F", "4" },
+        { "struct B { const u8 K = 4; u8 a[K]; } void F() { u8 r = sizeof(B); }", "F", "4" },
+        { "static class V { const u8 K = 4; } struct B { u8 a[V.K]; } void F() { u8 r = sizeof(B); }", "F", "4" },
 
         // In an enum member's value.
         { "static class V { const u8 K = 4; } enum E { A = V.K, B } void F() { u8 r = E.B; }", "F", "5" },
@@ -44,10 +44,10 @@ public class ClassConstantTests
         { "static class V { const u8 T[] = [5, 7]; static void F() { u8 r = T[1] + countof(T); } }", "V::F", "9" },
 
         // As a constant type argument.
-        { "static class V { const u8 K = 4; } class Box<const N> { u8 values[N]; } void F() { u8 r = sizeof(Box<V.K>); }", "F", "4" },
+        { "static class V { const u8 K = 4; } struct Box<const N> { u8 values[N]; } void F() { u8 r = sizeof(Box<V.K>); }", "F", "4" },
 
         // In a generic class, its constant sizes a field and its const array is read and counted.
-        { "class Pool<const N> { const u8 Cap = 4; const u8 Steps[] = [1, 2]; u8 items[Cap]; u8 more[N]; } void F() { u8 r = sizeof(Pool<1>) + Pool.Steps[1] + countof(Pool.Steps); }", "F", "9" },
+        { "struct Pool<const N> { const u8 Cap = 4; const u8 Steps[] = [1, 2]; u8 items[Cap]; u8 more[N]; } void F() { u8 r = sizeof(Pool<1>) + Pool.Steps[1] + countof(Pool.Steps); }", "F", "9" },
     };
 
     [Theory]
@@ -69,7 +69,7 @@ public class ClassConstantTests
         var program = Compile($$"""
                                 static class V { const u8 K = 2; }
                                 static class M { static inline pure u8 Twice<const N>() => N + N; }
-                                class Box<const N> { u8 v; static inline pure u8 Twice() => N + N; }
+                                struct Box<const N> { u8 v; static inline pure u8 Twice() => N + N; }
                                 inline pure u8 Twice<const N>() => N + N;
                                 void F() { u8 r = {{call}}; }
                                 """);
@@ -96,7 +96,7 @@ public class ClassConstantTests
     // A local named like the class, static or not, hides its constants where the local is seen and nowhere else.
     [Theory]
     [InlineData("static class Anim { const u8 K = 4; } struct Q { u8 K; }", "Q", "Anim")]
-    [InlineData("class Box { const u8 K = 4; u8 v; } struct P { u8 K; }", "P", "Box")]
+    [InlineData("struct Box { const u8 K = 4; u8 v; } struct P { u8 K; }", "P", "Box")]
     public void A_local_named_like_the_class_hides_its_constants_only_where_it_is_seen(string declarations, string type, string name)
     {
         var program = Compile($$"""

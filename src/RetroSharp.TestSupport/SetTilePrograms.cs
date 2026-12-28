@@ -1065,7 +1065,7 @@ internal static class SetTilePrograms
             $$"""
             {{Kinds}}
 
-            class Box
+            struct Box
             {
                 i16 x;
                 i16 y;
@@ -1457,7 +1457,7 @@ internal static class SetTilePrograms
         SceneAsset Second = Scene.Load("{{SecondMapFileName}}");
         SceneAsset Third = Scene.Load("{{ThirdMapFileName}}");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -1465,7 +1465,7 @@ internal static class SetTilePrograms
             pure i16 Y() => y;
         }
 
-        class RememberGame : IGame, ISceneLoaded
+        struct RememberGame : IGame, ISceneLoaded
         {
             Target target;
             u8 frames;
@@ -1625,7 +1625,7 @@ internal static class SetTilePrograms
 
         SceneAsset Level = Scene.Load("settile.tmj");
 
-        class QueueGame : IGame
+        struct QueueGame : IGame
         {
             u8 frames;
             u8 first;
@@ -1827,7 +1827,7 @@ internal static class SetTilePrograms
 
         SceneAsset Level = Scene.Load("settile.tmj");
 
-        class DropGame : IGame
+        struct DropGame : IGame
         {
             u8 frames;
             u8 dropped;
@@ -1917,7 +1917,7 @@ internal static class SetTilePrograms
 
         SceneAsset Level = Scene.Load("settile.tmj");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -1926,7 +1926,7 @@ internal static class SetTilePrograms
             pure i16 Y() => y;
         }
 
-        class CameraGame : IGame
+        struct CameraGame : IGame
         {
             Target target;
             u8 frames;
@@ -2069,7 +2069,7 @@ internal static class SetTilePrograms
 
         enum TileKind { None, Coin, Spring }
 
-        class ActivateGame : IGame
+        struct ActivateGame : IGame
         {
             u8 coins;
 
@@ -2108,7 +2108,7 @@ internal static class SetTilePrograms
 
         SceneAsset Level = Scene.Load("settile.tmj");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -2117,7 +2117,7 @@ internal static class SetTilePrograms
             pure i16 Y() => y;
         }
 
-        class CapGame : IGame
+        struct CapGame : IGame
         {
             Target target;
             u8 frames;
@@ -2173,7 +2173,7 @@ internal static class SetTilePrograms
 
         SceneAsset Level = Scene.Load("settile.tmj");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -2182,7 +2182,7 @@ internal static class SetTilePrograms
             pure i16 Y() => y;
         }
 
-        class FarRowGame : IGame
+        struct FarRowGame : IGame
         {
             Target target;
             u8 frames;
@@ -2235,7 +2235,7 @@ internal static class SetTilePrograms
         SceneAsset First = Scene.Load("settile.tmj");
         SceneAsset Level = Scene.Load("settile-second.tmj");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -2244,7 +2244,7 @@ internal static class SetTilePrograms
             pure i16 Y() => y;
         }
 
-        class FarActivatedGame : IGame
+        struct FarActivatedGame : IGame
         {
             Target target;
             u8 far;
@@ -2323,7 +2323,7 @@ internal static class SetTilePrograms
         SceneAsset First = Scene.Load("settile.tmj");
         SceneAsset Level = Scene.Load("settile-second.tmj");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -2332,7 +2332,7 @@ internal static class SetTilePrograms
             pure i16 Y() => y;
         }
 
-        class CrowdGame : IGame
+        struct CrowdGame : IGame
         {
             Target target;
             u8 taken;
@@ -2456,7 +2456,7 @@ internal static class SetTilePrograms
 
         SceneAsset Level = Scene.Load("settile.tmj");
 
-        class ColumnGame : IGame
+        struct ColumnGame : IGame
         {
             u8 frames;
             u8 taken;
@@ -2508,7 +2508,7 @@ internal static class SetTilePrograms
 
         SceneAsset Level = Scene.Load("settile.tmj");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -2517,7 +2517,7 @@ internal static class SetTilePrograms
             pure i16 Y() => y;
         }
 
-        class ScrolledGame : IGame
+        struct ScrolledGame : IGame
         {
             Target target;
             u8 frames;
@@ -2581,7 +2581,7 @@ internal static class SetTilePrograms
 
         SceneAsset Level = Scene.Load("settile.tmj");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -2590,7 +2590,7 @@ internal static class SetTilePrograms
             pure i16 Y() => y;
         }
 
-        class FarQueuedGame : IGame
+        struct FarQueuedGame : IGame
         {
             Target target;
             u8 frames;
@@ -2689,7 +2689,7 @@ internal static class SetTilePrograms
 
         SceneAsset Level = Scene.Load("settile.tmj");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -2698,7 +2698,7 @@ internal static class SetTilePrograms
             pure i16 Y() => y;
         }
 
-        class RoomGame : IGame
+        struct RoomGame : IGame
         {
             Target target;
             u8 frames;

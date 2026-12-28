@@ -77,7 +77,7 @@ public abstract class SpriteResidencyGuardTests
         SpriteAsset WispArt = Sprite.Asset("wisp.png", 8, 8);
         SpriteAsset VillagerArt = Sprite.Asset("villager.png", 8, 8);
 
-        class Slime : IActor
+        struct Slime : IActor
         {
             i16 x;
             i16 y;
@@ -89,7 +89,7 @@ public abstract class SpriteResidencyGuardTests
             void Draw(i16 screenX, i16 screenY) { Sprite.Draw(SlimeArt, screenX, screenY, 0); }
         }
 
-        class Bat : IActor
+        struct Bat : IActor
         {
             i16 x;
             i16 y;
@@ -101,7 +101,7 @@ public abstract class SpriteResidencyGuardTests
             void Draw(i16 screenX, i16 screenY) { Sprite.Draw(BatArt, screenX, screenY, 0); }
         }
 
-        class Wisp : IActor
+        struct Wisp : IActor
         {
             i16 x;
             i16 y;
@@ -115,7 +115,7 @@ public abstract class SpriteResidencyGuardTests
 
         union Foe(Slime, Bat, Wisp) : IActor;
 
-        class GuardGame : IGame, ISceneLoaded
+        struct GuardGame : IGame, ISceneLoaded
         {
             ActorSlots<Foe, 4> foes;
             bool villagerActive;

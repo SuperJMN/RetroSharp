@@ -4,7 +4,7 @@ internal static class ManagedGameFixture
 {
     public const string InputSource = """
         import RetroSharp.Portable2D;
-        class MyGame : IGame
+        struct MyGame : IGame
         {
             u8 ticks;
             u8 presses;
@@ -36,7 +36,7 @@ internal static class ManagedGameFixture
         """;
 
     public static string InstrumentedAudioSource() => File.ReadAllText(Path.Combine(DirectoryPath("audio"), "main.rcs"))
-        .Replace("class AudioGame : IGame\n{", "class AudioGame : IGame\n{\n    i16 ticks; i16 plays; i16 repeated; i16 starts; i16 draws;", StringComparison.Ordinal)
+        .Replace("struct AudioGame : IGame\n{", "struct AudioGame : IGame\n{\n    i16 ticks; i16 plays; i16 repeated; i16 starts; i16 draws;", StringComparison.Ordinal)
         .Replace("void Start() {", "void Start() { starts += 1;", StringComparison.Ordinal)
         .Replace("if (Input.WasPressed(Button.A)) { Sfx.Play(Blip); }", "ticks += 1; if (Input.WasPressed(Button.A)) { plays += 1; Sfx.Play(Blip); } if (Input.WasPressed(Button.A)) { repeated += 1; }", StringComparison.Ordinal)
         .Replace("void Draw() {", "void Draw() { draws += 1;", StringComparison.Ordinal);

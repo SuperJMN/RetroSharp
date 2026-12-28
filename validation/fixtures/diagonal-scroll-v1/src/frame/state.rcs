@@ -2,7 +2,7 @@ using Runner.Level;
 using Runner.Motion;
 using Runner.Player;
 
-class FrameState
+struct FrameState
 {
     u8 respawnPhase;
 

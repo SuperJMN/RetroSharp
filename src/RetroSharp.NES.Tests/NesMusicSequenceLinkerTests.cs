@@ -551,7 +551,7 @@ public sealed class NesMusicSequenceLinkerTests
         WriteFourBankVgm(Path.Combine(directory, "banked.nes.vgz"), FrameCount);
         const string source = """
                               MusicAsset BankedTheme = Music.Asset("banked.vgz");
-                              class State { static u8 ticks; }
+                              static class State { static u8 ticks; }
                               void PlayAWhile() {
                                   for (u8 i = 0; i < 20; i++) {
                                       Video.WaitVBlank();

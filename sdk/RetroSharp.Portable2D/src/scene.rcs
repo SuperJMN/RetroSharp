@@ -195,7 +195,7 @@ struct TileContact
 //     TileTouch touch = Scene.TouchTiles(x, y, 16, 17);
 //     while (touch.Next()) { if (touch.kind == TileKind.Mud) { Wade(touch.contact); } }
 // After Next answers true, kind and contact are the tile touched; the other fields are the walk's own.
-class TileTouch
+struct TileTouch
 {
     // The tile's kind, a member of the game's enum TileKind, as Scene.TileKindAt reads it; never None
     // after Next answers true.
@@ -321,7 +321,7 @@ class TileTouch
 // The tile scene the camera scrolls over: its declaration, the switch between scenes, and collision
 // queries in world pixels. Tile flags are the CollisionFlag members, combined as bits;
 // queries report them, and what they mean for movement is up to the game.
-class Scene
+static class Scene
 {
     // In a game run by Game.Run, requests the declared scene: the SDK loads it over the next frames and
     // makes it active at once. Scene.IsActivating and Scene.IsActive follow the request.

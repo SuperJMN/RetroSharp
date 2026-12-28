@@ -99,8 +99,8 @@ import json, sys, zipfile
 from pathlib import Path
 feed, game = map(Path, sys.argv[1:])
 for name, source, dependencies in (
-    ('Acme.Core', 'class Core { static inline void Tick() { } }', ''),
-    ('Acme.App', 'import Acme.Core; class App { static inline void Tick() { Core.Tick(); } }',
+    ('Acme.Core', 'static class Core { static inline void Tick() { } }', ''),
+    ('Acme.App', 'import Acme.Core; static class App { static inline void Tick() { Core.Tick(); } }',
      '<dependencies><dependency id="Acme.Core" version="[1.0.0]" /></dependencies>'),
 ):
     with zipfile.ZipFile(feed / f'{name}.1.0.0.nupkg', 'w') as package:

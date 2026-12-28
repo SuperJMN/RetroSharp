@@ -129,7 +129,7 @@ public sealed class MasterSystemSceneGlyphTests : IDisposable
         FontAsset Ui = Font.Asset("font.png", "A");
         SceneAsset Room = Scene.Load("room.tmj");
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
 

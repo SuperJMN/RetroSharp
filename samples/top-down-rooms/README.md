@@ -26,7 +26,7 @@ walls: `Scene.AabbTiles` refuses a step into a `Solid` tile, which
 in front of the hero for a moment. The camera follows the player
 (`Camera.Follow`).
 
-Each door is a Tiled object of the game's `Door` class, an `ITrigger` whose
+Each door is a Tiled object of the game's `Door` struct, an `ITrigger` whose
 `target` property names a place in another room, such as `field/from-hall`:
 a point object of that room's `places` layer. When the player walks into a
 door, `Triggers.Update` runs its `OnEnter`, which moves the player to the

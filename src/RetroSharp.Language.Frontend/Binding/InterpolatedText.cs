@@ -379,13 +379,13 @@ internal sealed class InterpolatedText : SyntaxWalker
         foreach (var attribute in type.Attributes.Where(attribute => attribute.Name != ClassSyntax.TextSinkAttribute))
         {
             errors.Add(Diagnostics.At(type.NameSpan, DiagnosticCodes.TextSinkDeclaration,
-                $"Class '{type.Name}' has the attribute [{attribute.Name}], which no class takes: a class takes only [{ClassSyntax.TextSinkAttribute}]."));
+                $"Type '{type.Name}' has the attribute [{attribute.Name}]. The only supported attribute is [{ClassSyntax.TextSinkAttribute}]."));
         }
 
         if (type.IsTextSink && (type.IsStatic || type.TypeParameters.Count != 0))
         {
             errors.Add(Diagnostics.At(type.NameSpan, DiagnosticCodes.TextSinkDeclaration,
-                $"Text sink '{type.Name}' is {(type.IsStatic ? "static" : "generic")}, but the program writes all its text through one instance of it: declare it as a class without type parameters."));
+                $"Text sink '{type.Name}' is {(type.IsStatic ? "static" : "generic")}, but the program writes all its text through one instance of it: declare it as a struct without type parameters."));
         }
 
         if (type.IsTextSink)

@@ -27,7 +27,7 @@ public sealed class NesPrgRamTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            class Unit : IActor
+            struct Unit : IActor
             {
                 i16 x;
                 i16 y;
@@ -563,7 +563,7 @@ public sealed class NesPrgRamTests
                 u8 payload[250];
             }
 
-            class GameState
+            static class GameState
             {
                 static u8 zeroPageFlag;
                 static Mailbox mailbox;

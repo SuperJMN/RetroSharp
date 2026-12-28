@@ -75,7 +75,7 @@ public sealed class CanonicalSourceRefGuardTests
     {
         var source = ParseSource(
             "samples/synthetic/receiver.rcs",
-            "class State { u8 value; void Touch() { value++; } void Relay() { Touch(); } } void Forward(State state) { state.Relay(); }");
+            "struct State { u8 value; void Touch() { value++; } void Relay() { Touch(); } } void Forward(State state) { state.Relay(); }");
 
         var violation = Assert.Single(AggregateMutationAudit.Analyze([source]));
 
@@ -89,8 +89,8 @@ public sealed class CanonicalSourceRefGuardTests
     {
         var source = ParseSource(
             "samples/synthetic/receiver-field.rcs",
-            "class Phase { u8 value; void Advance() { value++; } } "
-            + "class Frame { Phase phase; void Advance() { phase.Advance(); } } "
+            "struct Phase { u8 value; void Advance() { value++; } } "
+            + "struct Frame { Phase phase; void Advance() { phase.Advance(); } } "
             + "void Forward(Frame frame) { frame.Advance(); }");
 
         var violation = Assert.Single(AggregateMutationAudit.Analyze([source]));
@@ -104,8 +104,8 @@ public sealed class CanonicalSourceRefGuardTests
     {
         var source = ParseSource(
             "samples/synthetic/homonyms.rcs",
-            "class Hot { u8 value; void Apply(u8 amount) { value += amount; } } "
-            + "class Cold { u8 value; void Apply() { } } "
+            "struct Hot { u8 value; void Apply(u8 amount) { value += amount; } } "
+            + "struct Cold { u8 value; void Apply() { } } "
             + "void Observe(Cold state) { state.Apply(); }");
 
         Assert.Empty(AggregateMutationAudit.Analyze([source]));
@@ -116,10 +116,10 @@ public sealed class CanonicalSourceRefGuardTests
     {
         var level = ParseSource(
             "samples/synthetic/level.rcs",
-            "class LevelState { u8 last; inline void Probe(u8 x, u8 y) { last = x; } }");
+            "struct LevelState { u8 last; inline void Probe(u8 x, u8 y) { last = x; } }");
         var rules = ParseSource(
             "samples/synthetic/rules.rcs",
-            "class Boxes { u8 count; void CheckSolved(LevelState board) { board.Probe(count, count); } }");
+            "struct Boxes { u8 count; void CheckSolved(LevelState board) { board.Probe(count, count); } }");
 
         var violation = Assert.Single(AggregateMutationAudit.Analyze([level, rules]));
 
@@ -134,7 +134,7 @@ public sealed class CanonicalSourceRefGuardTests
     {
         var source = ParseSource(
             "samples/synthetic/ref-local.rcs",
-            "class State { u8 value; void Touch() { value++; } } void Forward(State state) { ref State alias = ref state; alias.Touch(); }");
+            "struct State { u8 value; void Touch() { value++; } } void Forward(State state) { ref State alias = ref state; alias.Touch(); }");
 
         var violation = Assert.Single(AggregateMutationAudit.Analyze([source]));
 
@@ -161,19 +161,19 @@ public sealed class CanonicalSourceRefGuardTests
     [Theory]
     [InlineData(
         "struct Sword { u8 power; } struct Shield { u8 defense; } union Item(Sword, Shield); "
-        + "class Bag { u8 count; void Add(Item item) { count++; } } "
+        + "struct Bag { u8 count; void Add(Item item) { count++; } } "
         + "void Forward(Bag bag, Sword sword) { bag.Add(sword); }",
         "bag",
         "mutating receiver call 'Add'")]
     [InlineData(
         "struct Sword { u8 power; } struct Shield { u8 defense; } type Weapon = Sword; union Item(Weapon, Shield); "
-        + "class Bag { u8 count; void Add(Item item) { count++; } } "
+        + "struct Bag { u8 count; void Add(Item item) { count++; } } "
         + "void Forward(Bag bag, Sword sword) { bag.Add(sword); }",
         "bag",
         "mutating receiver call 'Add'")]
     [InlineData(
         "struct None { u8 tag; } struct Hero { u8 hp; } type Player = Hero; union Option<T>(None, T); "
-        + "class Slot { u8 count; void Store(Option<Player> item) { count++; } } "
+        + "struct Slot { u8 count; void Store(Option<Player> item) { count++; } } "
         + "void Forward(Slot slot, Hero hero) { slot.Store(hero); }",
         "slot",
         "mutating receiver call 'Store'")]
@@ -190,40 +190,40 @@ public sealed class CanonicalSourceRefGuardTests
 
     [Theory]
     [InlineData(
-        "interface ISource { u8 Read(); } class Tiles : ISource { u8 Read() => 1; } "
-        + "class Body { u8 x; void Move(ISource source) { x += source.Read(); } } "
+        "interface ISource { u8 Read(); } struct Tiles : ISource { u8 Read() => 1; } "
+        + "struct Body { u8 x; void Move(ISource source) { x += source.Read(); } } "
         + "void Forward(Body body, Tiles tiles) { body.Move(tiles); }",
         "body",
         "mutating receiver call 'Move'")]
     [InlineData(
         "interface IBase { u8 Read(); } interface IDerived : IBase { } "
-        + "class Tiles : IDerived { u8 Read() => 1; } "
-        + "class Body { u8 x; void Move(IBase source) { x += source.Read(); } } "
+        + "struct Tiles : IDerived { u8 Read() => 1; } "
+        + "struct Body { u8 x; void Move(IBase source) { x += source.Read(); } } "
         + "void Forward(Body body, Tiles tiles) { body.Move(tiles); }",
         "body",
         "mutating receiver call 'Move'")]
     [InlineData(
         "interface IBase { u8 Read(); } interface IDerived : IBase { } "
         + "struct A : IDerived { u8 v; } struct B : IDerived { u8 v; } union Choice(A, B) : IDerived; "
-        + "class Body { u8 x; void Move(IBase source) { x += source.Read(); } } "
+        + "struct Body { u8 x; void Move(IBase source) { x += source.Read(); } } "
         + "void Forward(Body body, Choice choice) { body.Move(choice); }",
         "body",
         "mutating receiver call 'Move'")]
     [InlineData(
         "interface IBase { u8 Read(); } interface IDerived : IBase { } "
-        + "class Body { u8 x; void Move(IBase source) { x += source.Read(); } } "
+        + "struct Body { u8 x; void Move(IBase source) { x += source.Read(); } } "
         + "void Forward(Body body, IDerived source) { body.Move(source); }",
         "body",
         "mutating receiver call 'Move'")]
     [InlineData(
         "interface IBase { u8 Read(); } struct Box<T> : IBase { T value; } "
-        + "class Body { u8 x; void Move(IBase source) { x += source.Read(); } } "
+        + "struct Body { u8 x; void Move(IBase source) { x += source.Read(); } } "
         + "void Forward(Body body, Box<u8> box) { body.Move(box); }",
         "body",
         "mutating receiver call 'Move'")]
     [InlineData(
-        "interface ICounter { void Inc(); } class Counter : ICounter { u8 count; void Inc() { count++; } } "
-        + "class Body { u8 x; void Step(ref ICounter counter) { x++; } } "
+        "interface ICounter { void Inc(); } struct Counter : ICounter { u8 count; void Inc() { count++; } } "
+        + "struct Body { u8 x; void Step(ref ICounter counter) { x++; } } "
         + "void Forward(Body body, ref Counter counter) { body.Step(ref counter); }",
         "body",
         "mutating receiver call 'Step'")]
@@ -241,7 +241,7 @@ public sealed class CanonicalSourceRefGuardTests
     [Theory]
     [InlineData(
         "interface ISource { u8 Read(); } struct Rock { u8 weight; } "
-        + "class Body { u8 x; void Move(ISource source) { x += source.Read(); } } "
+        + "struct Body { u8 x; void Move(ISource source) { x += source.Read(); } } "
         + "void Observe(Body body, Rock rock) { body.Move(rock); }")]
     [InlineData(
         "struct Sword { u8 power; } struct Shield { u8 defense; } union Item(Sword, Shield); "
@@ -274,7 +274,7 @@ public sealed class CanonicalSourceRefGuardTests
         + "void Observe(Sword sword, State state) { Put<Shield>(sword, state); }")]
     [InlineData(
         "struct Hero { u8 hp; } struct State { u8 value; } "
-        + "class Holder<T> { u8 tag; void Add<U>(U item, State state) { state.value++; } } "
+        + "struct Holder<T> { u8 tag; void Add<U>(U item, State state) { state.value++; } } "
         + "void Observe(Holder<Hero> holder, Hero hero, State state) { holder.Add<Hero, Hero>(hero, state); }")]
     [InlineData(
         "struct Other { u8 value; } struct State { u8 value; } "

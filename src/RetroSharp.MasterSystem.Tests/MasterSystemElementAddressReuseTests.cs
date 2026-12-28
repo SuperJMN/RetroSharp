@@ -169,7 +169,7 @@ public sealed class MasterSystemElementAddressReuseTests
     private static string Source(string statements, bool portable2D, int padding = 0) => $$"""
         {{(portable2D ? "import RetroSharp.Portable2D;" : string.Empty)}}
 
-        class Walker
+        struct Walker
         {
             i16 x;
             i8 step;
@@ -177,7 +177,7 @@ public sealed class MasterSystemElementAddressReuseTests
             u8 z;
         }
 
-        class Cursor
+        struct Cursor
         {
             u8 at;
 

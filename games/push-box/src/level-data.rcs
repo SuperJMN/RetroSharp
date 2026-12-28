@@ -16,7 +16,7 @@ static class Board
     const u8 Bit[12] = [1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8];
 }
 
-class LevelState
+struct LevelState
 {
     u8 floorLow1; u8 floorLow2; u8 floorLow3; u8 floorLow4; u8 floorLow5; u8 floorLow6; u8 floorLow7;
     u8 floorHigh2; u8 floorHigh3; u8 floorHigh4; u8 floorHigh5; u8 floorHigh6;

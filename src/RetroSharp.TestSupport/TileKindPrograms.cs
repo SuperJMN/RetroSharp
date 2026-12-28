@@ -122,7 +122,7 @@ internal static class TileKindPrograms
 
         enum TileKind { None, Mud, Wind }
 
-        class Spot : ICameraTarget
+        struct Spot : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -130,7 +130,7 @@ internal static class TileKindPrograms
             pure i16 Y() => y;
         }
 
-        class TallGame : IGame
+        struct TallGame : IGame
         {
             Spot spot;
             i16 mud;
@@ -191,7 +191,7 @@ internal static class TileKindPrograms
 
         enum TileKind { None, Mud, Wind }
 
-        class Spot : ICameraTarget
+        struct Spot : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -199,7 +199,7 @@ internal static class TileKindPrograms
             pure i16 Y() => y;
         }
 
-        class WideGame : IGame
+        struct WideGame : IGame
         {
             Spot spot;
             i16 windLow;

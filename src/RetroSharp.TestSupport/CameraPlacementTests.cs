@@ -129,7 +129,7 @@ public abstract class CameraPlacementTests
 
     // A function large enough for every target to emit it once and call it.
     private const string SharedRestart = """
-        class Tally { static u16 sum; static u8 starts; }
+        static class Tally { static u16 sum; static u8 starts; }
         void Restart(u8 frames)
         {
             Camera.Init(64, 0, 40);

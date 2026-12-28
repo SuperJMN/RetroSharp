@@ -13,7 +13,7 @@ namespace RetroSharp.Language.Frontend.Tests;
 public sealed class InterpolatedTextTests
 {
     private const string Sink = """
-        [text_sink] class Probe
+        [text_sink] struct Probe
         {
             void Begin(u8 x) { }
             void Text(string text) { }
@@ -22,7 +22,7 @@ public sealed class InterpolatedTextTests
         }
         enum Shape { Dot }
         static class Out { static void Print(u8 x, [text_sink_args("x")] Probe text) { } static void Note(string text) { } }
-        [text_sink] class Other { void Begin(u8 x) { } }
+        [text_sink] struct Other { void Begin(u8 x) { } }
         enum Mode { Idle }
         const string Name = "AB";
         void Take(string text) { }
@@ -66,7 +66,7 @@ public sealed class InterpolatedTextTests
     public void A_hole_of_another_type_for_a_sink_with_no_value_member_is_an_error_naming_numbers_and_strings(string value)
     {
         var source = $$"""
-            [text_sink] class Plain { void Begin() { } void Text(string text) { } {{value}} }
+            [text_sink] struct Plain { void Begin() { } void Text(string text) { } {{value}} }
             void Say(Plain text) { }
             void Main() { bool on = true; Say($"{on}"); }
             """;
@@ -77,24 +77,24 @@ public sealed class InterpolatedTextTests
     }
 
     [Theory]
-    [InlineData("[text_sink] class Plain { void Begin() { } } static class Out { static u8 Print(Plain text) { return 0; } }", "Print",
+    [InlineData("[text_sink] struct Plain { void Begin() { } } static class Out { static u8 Print(Plain text) { return 0; } }", "Print",
         "'Print' takes text through 'text', so it returns nothing: its call stands as a statement, after the calls that write its text. Declare it void.")]
-    [InlineData("[text_sink] class Plain { void Begin() { } } static class Out { static void Print(Plain text, [text_sink_args(\"x\")] u8 x) { } }", "[text_sink_args(\"x\")] u8 x",
+    [InlineData("[text_sink] struct Plain { void Begin() { } } static class Out { static void Print(Plain text, [text_sink_args(\"x\")] u8 x) { } }", "[text_sink_args(\"x\")] u8 x",
         "[text_sink_args] goes on a parameter of a text sink type, which 'x' of 'Print' is not.")]
-    [InlineData("[text_sink] class Plain { void Begin(u8 x) { } } static class Out { static void Print([text_sink_args(\"x\")] Plain text, u8 x) { } }", "\"x\"",
+    [InlineData("[text_sink] struct Plain { void Begin(u8 x) { } } static class Out { static void Print([text_sink_args(\"x\")] Plain text, u8 x) { } }", "\"x\"",
         "[text_sink_args] names \"x\", which is no parameter of 'Print' before 'text': name, as strings, the parameters written before the text that Begin takes.")]
-    [InlineData("[text_sink] class Plain { void Begin(u8 x) { } } static class Out { static void Print(u8 x, [text_sink_args(\"x\")] Plain text) { } static void Pass(u8 x, [text_sink_args(\"y\")] Plain text) { Out.Print(x, text); } }", "\"y\"",
+    [InlineData("[text_sink] struct Plain { void Begin(u8 x) { } } static class Out { static void Print(u8 x, [text_sink_args(\"x\")] Plain text) { } static void Pass(u8 x, [text_sink_args(\"y\")] Plain text) { Out.Print(x, text); } }", "\"y\"",
         "[text_sink_args] names \"y\", which is no parameter of 'Pass' before 'text': name, as strings, the parameters written before the text that Begin takes.")]
-    [InlineData("[packed] class Plain { u8 x; }", "Plain", "Class 'Plain' has the attribute [packed], which no class takes: a class takes only [text_sink].")]
+    [InlineData("[packed] struct Plain { u8 x; }", "Plain", "Type 'Plain' has the attribute [packed]. The only supported attribute is [text_sink].")]
     [InlineData("[text_sink] static class Plain { }", "Plain",
-        "Text sink 'Plain' is static, but the program writes all its text through one instance of it: declare it as a class without type parameters.")]
-    [InlineData("[text_sink] class Plain<T> { }", "Plain",
-        "Text sink 'Plain' is generic, but the program writes all its text through one instance of it: declare it as a class without type parameters.")]
-    [InlineData("[text_sink] class Plain { void Begin(Hero hero) { } } class Hero { u8 x; } void Show(this Hero self, [text_sink_args(\"self\")] Plain text) { }", "\"self\"",
+        "Text sink 'Plain' is static, but the program writes all its text through one instance of it: declare it as a struct without type parameters.")]
+    [InlineData("[text_sink] struct Plain<T> { }", "Plain",
+        "Text sink 'Plain' is generic, but the program writes all its text through one instance of it: declare it as a struct without type parameters.")]
+    [InlineData("[text_sink] struct Plain { void Begin(Hero hero) { } } struct Hero { u8 x; } void Show(this Hero self, [text_sink_args(\"self\")] Plain text) { }", "\"self\"",
         "[text_sink_args] names \"self\", the receiver of 'Show', which Begin cannot take: take the value Begin needs as a parameter written before 'text'.")]
-    [InlineData("[text_sink] class Plain { void Begin() { } } static class Out { static void Pair(Plain left, Plain right) { } }", "Pair",
+    [InlineData("[text_sink] struct Plain { void Begin() { } } static class Out { static void Pair(Plain left, Plain right) { } }", "Pair",
         "'Pair' takes text through 'left' and 'right', but a call writes one text: take the text through one parameter, and the other text in a call of its own.")]
-    [InlineData("[text_sink] class Plain { void Begin(u8 x) { } } static class Out { static void Print(Plain text) { } }", "Plain text",
+    [InlineData("[text_sink] struct Plain { void Begin(u8 x) { } } static class Out { static void Print(Plain text) { } }", "Plain text",
         "Begin of text sink 'Plain' takes 1 value, but [text_sink_args] on 'text' of 'Print' names no value: name, as strings, the parameters written before 'text' whose values Begin takes, in its order.")]
     public void A_text_sink_declaration_the_language_does_not_take_is_an_error_at_it(string declarations, string located, string message)
     {
@@ -106,8 +106,8 @@ public sealed class InterpolatedTextTests
     }
 
     private const string Placed = """
-        [text_sink] class Pair { void Begin(u8 x, u8 y) { } void Text(string text) { } }
-        [text_sink] class Wrap { Pair line; void Begin(u8 y) { line.Begin(0, y); } void Text(string text) { line.Text(text); } }
+        [text_sink] struct Pair { void Begin(u8 x, u8 y) { } void Text(string text) { } }
+        [text_sink] struct Wrap { Pair line; void Begin(u8 y) { line.Begin(0, y); } void Text(string text) { line.Text(text); } }
         static class Out
         {
             static void Show(u8 x, u8 y, [text_sink_args("x", "y")] Pair text) { }
@@ -141,7 +141,7 @@ public sealed class InterpolatedTextTests
     [Theory]
     [InlineData("void Main() { Out.Show(1, 2, Kept.text); }", "Out.Show(1, 2, Kept.text)", "Kept.text")]
     [InlineData("void Lower(u8 x, u8 y, [text_sink_args(\"x\", \"y\")] Pair text) { Pair other; Out.Show(x, y, other); } void Main() { Lower(2, 3, \"A\"); }", "Out.Show(x, y, other)", "other")]
-    [InlineData("class Holder { Pair line; } void Lower(u8 x, u8 y, Holder held) { Out.Show(x, y, held.line); } void Main() { Holder held; Lower(2, 3, held); }", "Out.Show(x, y, held.line)", "held.line")]
+    [InlineData("struct Holder { Pair line; } void Lower(u8 x, u8 y, Holder held) { Out.Show(x, y, held.line); } void Main() { Holder held; Lower(2, 3, held); }", "Out.Show(x, y, held.line)", "held.line")]
     public void A_sink_no_call_wrote_text_to_is_an_error_at_the_call_it_is_passed_to(string program, string call, string value)
     {
         var source = $"{Placed}\n{program}";
@@ -173,12 +173,12 @@ public sealed class InterpolatedTextTests
     [InlineData("void Say(u8 n, Plain text) { } void Main() { u8 n = 1; Say(n, $\"{n,-127}{n,127}\"); }")]
     [InlineData("void Inner(Plain text) { } void Say(Plain text) { Inner(text); } void Main() { Say($\"A\"); }")]
     [InlineData("void Say(Plain text) { } void Tell(u8 n) => Say($\"{n}\"); void Main() { Tell(1); }")]
-    [InlineData("[text_sink] class Bare { } void Keep(Bare text) { } void Main() { }")]
+    [InlineData("[text_sink] struct Bare { } void Keep(Bare text) { } void Main() { }")]
     [InlineData("void Say(Plain text) { } void Main() { Shape shape = Shape.Dot; Say($\"{Shape.Dot}{shape}\"); }")]
     public void Text_passed_to_a_sink_parameter_compiles(string program)
     {
         var source = $$"""
-            [text_sink] class Plain { void Begin() { } void Text(string text) { } void Unsigned(u16 value, i8 alignment, u8 digits, u8 radix, u8 width) { } void Value(Shape shape) { } }
+            [text_sink] struct Plain { void Begin() { } void Text(string text) { } void Unsigned(u16 value, i8 alignment, u8 digits, u8 radix, u8 width) { } void Value(Shape shape) { } }
             enum Shape { Dot }
             {{program}}
             """;
@@ -192,7 +192,7 @@ public sealed class InterpolatedTextTests
         const string source = """
             struct CharBuffer<const N> { u8 chars[N]; }
             enum Shape { Dot }
-            [text_sink] class Inner
+            [text_sink] struct Inner
             {
                 u8 total;
                 void Begin(u8 x) { total = x; }
@@ -206,7 +206,7 @@ public sealed class InterpolatedTextTests
                     }
                 }
             }
-            [text_sink] class Outer
+            [text_sink] struct Outer
             {
                 Inner inner;
                 void Begin(u8 x) { inner.Begin(x); }
@@ -242,7 +242,7 @@ public sealed class InterpolatedTextTests
         const string valid = """
             struct CharBuffer<const N> { u8 chars[N]; }
             type Line4 = CharBuffer<4>;
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -255,7 +255,7 @@ public sealed class InterpolatedTextTests
 
         const string formatted = """
             struct CharBuffer<const N> { u8 chars[N]; }
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -270,7 +270,7 @@ public sealed class InterpolatedTextTests
         const string unmatchedStruct = """
             struct CharBuffer<const N> { u8 chars[N]; }
             struct Point { u8 x; }
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -283,7 +283,7 @@ public sealed class InterpolatedTextTests
 
         const string bareArray = """
             struct CharBuffer<const N> { u8 chars[N]; }
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -296,7 +296,7 @@ public sealed class InterpolatedTextTests
 
         const string duplicateConcrete = """
             struct Shape { u8 id; }
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -309,7 +309,7 @@ public sealed class InterpolatedTextTests
 
         const string duplicateGeneric = """
             struct Box<const N> { u8 chars[N]; }
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -321,7 +321,7 @@ public sealed class InterpolatedTextTests
         DiagnosticAssert.Throws(() => Prepared.Finalized(Parse(duplicateGeneric)), DiagnosticCodes.DuplicateMember, duplicateGeneric, "void Value<const M>(Box<M> b) { }");
 
         const string arraySinkFormatted = """
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -334,7 +334,7 @@ public sealed class InterpolatedTextTests
         Assert.Equal("'line' is a u8[4], which takes no width or format: write it as it should show.", arrayFormatError.Message);
 
         const string arraySinkTooLong = """
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -351,7 +351,7 @@ public sealed class InterpolatedTextTests
         const string interfaceConstraintHole = """
             interface IShow { u8 Code(); }
             struct Plain { u8 x; }
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -364,7 +364,7 @@ public sealed class InterpolatedTextTests
         Assert.Contains("Use one of its fields instead.", plainHoleError.Message);
 
         const string arraySinkWrongElem = """
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -376,7 +376,7 @@ public sealed class InterpolatedTextTests
         DiagnosticAssert.Throws(() => Prepared.Finalized(Parse(arraySinkWrongElem)), DiagnosticCodes.WholeArrayUse, arraySinkWrongElem, "words");
 
         const string duplicateArrayValue = """
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -390,7 +390,7 @@ public sealed class InterpolatedTextTests
         const string duplicateAlias = """
             struct Box<const N> { u8 chars[N]; }
             type Box4 = Box<4>;
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -403,7 +403,7 @@ public sealed class InterpolatedTextTests
 
         const string ambiguous = """
             struct Pair<const A, const B> { u8 a[A]; u8 b[B]; }
-            [text_sink] class Sink
+            [text_sink] struct Sink
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -418,7 +418,7 @@ public sealed class InterpolatedTextTests
 
         const string nonSinkDuplicate = """
             struct Box<const N> { u8 chars[N]; }
-            class Regular
+            struct Regular
             {
                 void Value(u8 a) { }
                 void Value<const N>(Box<N> b) { }
@@ -493,7 +493,7 @@ public sealed class InterpolatedTextTests
     public void A_numeric_hole_takes_the_width_of_its_proven_range(string body, int[] expectedWidths)
     {
         var source = $$"""
-            [text_sink] class Measure
+            [text_sink] struct Measure
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -504,14 +504,14 @@ public sealed class InterpolatedTextTests
             static class Limits { const u8 MaxHearts = 5; }
             static class State { static u8 count; }
             const u8 Steps[2] = [1, 9];
-            class Hero
+            struct Hero
             {
                 u8 hp;
                 i8 delta;
                 pure u8 Hp() => hp;
                 pure i8 Delta() => delta;
             }
-            class Box<T> { T item; }
+            struct Box<T> { T item; }
             u8 Next() { State.count += 1; return State.count; }
             void Grow(this u8 value) { value = 200; }
             void Grow(this i16 value) { value = 1000; }
@@ -527,7 +527,7 @@ public sealed class InterpolatedTextTests
     public void A_numeric_hole_in_an_interface_method_or_expression_body_uses_its_proven_range_safely()
     {
         const string source = """
-            [text_sink] class Measure
+            [text_sink] struct Measure
             {
                 void Begin() { }
                 void Text(string text) { }
@@ -535,7 +535,7 @@ public sealed class InterpolatedTextTests
                 void Signed(i16 value, i8 alignment, u8 digits, u8 width) { }
             }
             interface IUnit { pure i8 Delta(); pure u8 Hp(); }
-            class Hero : IUnit
+            struct Hero : IUnit
             {
                 u8 hp;
                 i8 delta;

@@ -239,7 +239,7 @@ internal static class RuntimeArithmeticCases
     internal const string CompoundAssignmentWithEffectfulIndexSource = """
         struct Item { u8 a; }
 
-        class Counter
+        struct Counter
         {
             u8 next;
 

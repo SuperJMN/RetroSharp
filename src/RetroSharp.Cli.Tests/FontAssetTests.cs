@@ -29,7 +29,7 @@ public sealed class FontAssetTests : IDisposable
             {{Declaration}}
             FontAsset Accents = Font.Asset(characters: "ÀÉÿ", path: "font.png");
 
-            class Screen { FontAsset font; u8 row; }
+            struct Screen { FontAsset font; u8 row; }
             void Use(FontAsset font, ref Screen screen) { screen.font = font; }
             void Main()
             {
@@ -362,7 +362,7 @@ public sealed class FontAssetTests : IDisposable
         WriteFont("font.png", columns: 3, rows: 1);
         var project = WriteProject($$"""
             {{Declaration}}
-            class Still : IGame
+            struct Still : IGame
             {
                 void Start() { Hud.Print(Ui, 0, 1, "A"); Music.Stop(); }
                 void Update() { u8 rows[16]; rows[Viewport.Height / 8 - 1] = 1; }

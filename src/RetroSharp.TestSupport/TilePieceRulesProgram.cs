@@ -74,7 +74,7 @@ internal static class TilePieceRulesProgram
 
         // A body 31 tall that stands on the line y + 31, the shape of the shared Pilot, to climb with the
         // same ClimbPiece.
-        class TallBody : IClimbBody
+        struct TallBody : IClimbBody
         {
             i16 x;
             i16 y;
@@ -98,7 +98,7 @@ internal static class TilePieceRulesProgram
             void StartJump(i16 impulse) { jumpImpulse = impulse; }
         }
 
-        class RulesGame : IGame
+        struct RulesGame : IGame
         {
             KinematicBody body;
             KinematicRules rules;

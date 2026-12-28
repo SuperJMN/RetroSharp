@@ -191,14 +191,14 @@ release build.
 ## Text sinks
 
 A function that shows text takes it through a parameter whose type is a *text
-sink*: a class marked `[text_sink]`. A caller then passes it a string or
+sink*: a struct marked `[text_sink]`. A caller then passes it a string or
 interpolated text, `$"SCORE {score:D6}"` (`RetroSharp.Language.md`, section 11,
 "Interpolated text"). The compiler binds the sink's members by name and lowers
 each call to them in order, so the SDK's own code formats every number, with
 no string or buffer built:
 
 ```csharp
-[text_sink] class TextLine
+[text_sink] struct TextLine
 {
     u8 column;
     u8 row;
@@ -259,7 +259,7 @@ static class Text
   a sink no call wrote text to (one the program fills by calling its members
   itself), is an error at that call (RS1148): choose where the text shows at
   the call that writes it.
-- The sink is a class without type parameters and not `static`; the program
+- The sink is a struct without type parameters and not `static`; the program
   writes all its text through one instance of it, a static field the compiler
   declares and the build report lists in `compilerStorage`. A function with a
   sink parameter returns `void`, and the call runs after the sink's calls, with

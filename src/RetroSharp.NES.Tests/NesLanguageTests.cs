@@ -128,7 +128,7 @@ public sealed class NesStaticFieldTests : StaticFieldTests
     public void A_static_field_of_a_type_the_target_cannot_store_is_named_as_a_static_field()
     {
         var error = DiagnosticAssert.ThrowsCode(
-            () => Target.Compile("class A { static ptr<u8> f; } void Main() { A.f = 1; while (true) { } }"),
+            () => Target.Compile("static class A { static ptr<u8> f; } void Main() { A.f = 1; while (true) { } }"),
             DiagnosticCodes.TargetConstructUnsupported);
 
         Assert.Contains("cannot store static field 'ptr<u8> A.f':", error.Diagnostics.Single().Message);

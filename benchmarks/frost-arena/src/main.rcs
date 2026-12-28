@@ -1063,7 +1063,7 @@ void ApplyHeroDamage(ref RoundState round, ref HeroState hero)
     }
 }
 
-class FrostArenaGame : IGame
+struct FrostArenaGame : IGame
 {
     RoundState round;
     HeroState hero;

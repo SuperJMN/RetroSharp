@@ -179,8 +179,8 @@ public sealed class SetTileDiagnosticTests
         var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             """
             SceneAsset Level = Scene.Load("settile.tmj");
-            class Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
-            class TallGame : IGame
+            struct Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
+            struct TallGame : IGame
             {
                 Spot spot;
                 void Start() { Camera.Follow(spot); }

@@ -16,7 +16,7 @@ internal static class ActorContactProgram
     private const int EnemyHeight = 12;
 
     private const string Declarations = """
-                                        class Shot : IActor, IHitBox
+                                        struct Shot : IActor, IHitBox
                                         {
                                             bool on;
                                             i16 x;
@@ -31,7 +31,7 @@ internal static class ActorContactProgram
                                             void Draw(i16 screenX, i16 screenY) { }
                                         }
 
-                                        class Enemy : IActor, IHitBox
+                                        struct Enemy : IActor, IHitBox
                                         {
                                             bool on;
                                             i16 x;
@@ -46,7 +46,7 @@ internal static class ActorContactProgram
                                             void Draw(i16 screenX, i16 screenY) { }
                                         }
 
-                                        class Arena
+                                        struct Arena
                                         {
                                             ActorSlots<Shot, 2> shots;
                                             ActorSlots<Enemy, 3> enemies;

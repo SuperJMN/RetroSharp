@@ -9,11 +9,11 @@ Two rooms, `RoomA` and `RoomB`, are Tiled maps of 32 by 9 tiles of 16 pixels in
 `samples/shared/tiled-triggers/`, wider than the screen of every target, and
 the camera follows the player (`Camera.Follow(player)` in `Start`). Each room
 has a `triggers` object layer with a door and two signs, drawn as rectangles,
-whose Tiled class names their type. The game declares one class per kind of
+whose Tiled class names their type. The game declares one struct per kind of
 object, conforming to `ITrigger`:
 
 ```c
-class Door : ITrigger
+struct Door : ITrigger
 {
     TriggerTarget target;
     MusicAsset music;
@@ -27,7 +27,7 @@ class Door : ITrigger
     }
 }
 
-class Sign : ITrigger
+struct Sign : ITrigger
 {
     u8 message;
     void OnEnter(ref Player player) { player.message = message; }
@@ -35,7 +35,7 @@ class Sign : ITrigger
 }
 ```
 
-Each object's type in Tiled names the class, and its properties are named like
+Each object's type in Tiled names the struct, and its properties are named like
 the fields: RoomA's door has `target` `room-b/middle` and `music` `ThemeB`,
 and RoomB's door leads back with `room-a/middle` and `ThemeA`. A `TriggerTarget`
 field takes the name of a Tiled object, written `<map>/<object>`: the map's file

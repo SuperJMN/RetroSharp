@@ -291,7 +291,7 @@ public sealed class MasterSystemSpriteAssetTests
 
                               SpriteAsset Wide = Sprite.Asset("wide.png");
 
-                              class Crawler : IActor
+                              struct Crawler : IActor
                               {
                                   i16 x;
                                   pure bool IsActive() => true;
@@ -324,17 +324,17 @@ public sealed class MasterSystemSpriteAssetTests
         "enemies.Draw(0, 0);",
         "Crawler")]
     [InlineData(
-        "class Boss<const K> : IActor { i16 x; pure bool IsActive() => true; pure i16 X() => x + K; pure i16 Y() => 40; void Draw(i16 sx, i16 sy) { Sprite.DrawTransformed(Wide, sx, sy, 0, true, false); } }",
+        "struct Boss<const K> : IActor { i16 x; pure bool IsActive() => true; pure i16 X() => x + K; pure i16 Y() => 40; void Draw(i16 sx, i16 sy) { Sprite.DrawTransformed(Wide, sx, sy, 0, true, false); } }",
         "ActorSlots<Boss<2>, 1> enemies;",
         "enemies.Draw(0, 0);",
         "Boss<2>")]
     [InlineData(
-        "interface IWideActor : IActor { void Draw(i16 sx, i16 sy) { Sprite.Draw(Wide, sx, sy, 0); } }\nclass Crawler : IWideActor { i16 x; pure bool IsActive() => true; pure i16 X() => x; pure i16 Y() => 40; }",
+        "interface IWideActor : IActor { void Draw(i16 sx, i16 sy) { Sprite.Draw(Wide, sx, sy, 0); } }\nstruct Crawler : IWideActor { i16 x; pure bool IsActive() => true; pure i16 X() => x; pure i16 Y() => 40; }",
         "ActorSlots<Crawler, 1> enemies;",
         "enemies.Draw(0, 0);",
         "Crawler")]
     [InlineData(
-        "class Crawler : IActor { i16 x; pure bool IsActive() => true; pure i16 X() => x; pure i16 Y() => 40; void Draw(i16 sx, i16 sy) { Sprite.DrawWorld(Wide, sx, sy, 0); } }\ntype Enemy = Crawler;",
+        "struct Crawler : IActor { i16 x; pure bool IsActive() => true; pure i16 X() => x; pure i16 Y() => 40; void Draw(i16 sx, i16 sy) { Sprite.DrawWorld(Wide, sx, sy, 0); } }\ntype Enemy = Crawler;",
         "ActorSlots<Enemy, 1> enemies;",
         "for (u8 i in 0..1) { if (enemies.slots[i].IsActive()) { enemies.slots[i].Draw(enemies.slots[i].X(), enemies.slots[i].Y()); } }",
         "Crawler")]

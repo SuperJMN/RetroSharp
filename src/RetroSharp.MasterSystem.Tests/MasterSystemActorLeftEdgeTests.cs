@@ -35,7 +35,7 @@ public sealed class MasterSystemActorLeftEdgeTests
     // An ActorSlots actor that draws its crawler at its screen position, facing left or not, while
     // any of it can reach the screen.
     private static readonly string Walker = $$"""
-        class Walker : IActor
+        struct Walker : IActor
         {
             i16 x;
             bool left;
@@ -167,7 +167,7 @@ public sealed class MasterSystemActorLeftEdgeTests
 
             SpriteAsset Crawler = Sprite.Asset("{{Art}}", {{Size}}, {{Size}});
 
-            class Walker : IActor
+            struct Walker : IActor
             {
                 i16 x;
                 pure bool IsActive() => true;
@@ -182,7 +182,7 @@ public sealed class MasterSystemActorLeftEdgeTests
                 }
             }
 
-            class Demo : IGame
+            struct Demo : IGame
             {
                 ActorSlots<Walker, 2> enemies;
                 u8 hold;

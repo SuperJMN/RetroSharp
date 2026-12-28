@@ -18,7 +18,7 @@ internal static class SceneCoverPrintScenario
         // The zone's tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -26,7 +26,7 @@ internal static class SceneCoverPrintScenario
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             Walker walker;
             u8 frame;

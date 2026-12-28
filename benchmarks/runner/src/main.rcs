@@ -15,7 +15,7 @@ SpriteAsset CrawlerSprite = Sprite.Asset("assets/crawler.png", 16, 16);
 
 // A Crawler of the `actors` layer of stage1.tmx. pool.SpawnLayer builds it from its zero value,
 // sets the fields Tiled authors (facing and health) and calls Spawn last.
-class Crawler : IActor
+struct Crawler : IActor
 {
     PatrolMotion patrol;
     // Its walk clock, which picks the frame of CrawlerWalk.
@@ -74,7 +74,7 @@ class Crawler : IActor
     }
 }
 
-class RunnerGame : IGame
+struct RunnerGame : IGame
 {
     PlayerState player;
     HorizontalMotion motion;

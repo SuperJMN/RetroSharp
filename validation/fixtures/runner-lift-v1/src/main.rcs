@@ -69,7 +69,7 @@ inline void ResolveEnemyPlat(
 
 // Game.Run initializes video and audio, calls Start once, then each frame waits for VBlank, follows the
 // registered target, calls Draw, services audio and input, and calls Update.
-class RunnerLiftGame : IGame
+struct RunnerLiftGame : IGame
 {
     PlayerState player;
     HorizontalMotion motion;

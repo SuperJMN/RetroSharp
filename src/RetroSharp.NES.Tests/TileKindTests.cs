@@ -91,7 +91,7 @@ public sealed class TileKindTests
 
             enum TileKind { None, Chest, Bush, Lock }
 
-            class Spot : ICameraTarget
+            struct Spot : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -99,7 +99,7 @@ public sealed class TileKindTests
                 pure i16 Y() => y;
             }
 
-            class WalkGame : IGame
+            struct WalkGame : IGame
             {
                 Spot spot;
             {{fields}}

@@ -16,7 +16,7 @@ public sealed class MasterSystemBuildReportLabelTests
 
         SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
 
-        class Walker : IGame
+        struct Walker : IGame
         {
             i16 x;
             void Start() { x = 40; }

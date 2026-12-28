@@ -20,7 +20,7 @@ static class Track
     const i16 Walk = 2;
 }
 
-class Runner : ICameraTarget
+struct Runner : ICameraTarget
 {
     i16 x;
     i16 y;
@@ -32,7 +32,7 @@ class Runner : ICameraTarget
     pure i16 Height() => 16;
 }
 
-class CoinsGame : IGame
+struct CoinsGame : IGame
 {
     Runner runner;
 

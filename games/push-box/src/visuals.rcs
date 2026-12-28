@@ -70,7 +70,7 @@ inline void DrawCell(
     Tilemap.Set(rightX, bottomY, bottomRight);
 }
 
-class ScreenPosition
+struct ScreenPosition
 {
     u8 x;
     u8 y;

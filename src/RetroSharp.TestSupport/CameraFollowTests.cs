@@ -289,7 +289,7 @@ public abstract class CameraFollowTests
     {
         using var fixture = new CameraFollowFixture();
         var source = ScriptedGame.Source(
-            "SceneAsset Large = Scene.Load(\"lookahead.tmj\"); class Enemy : ICameraTarget { i16 x; i16 y; inline pure i16 X() => x; inline pure i16 Y() => y; }",
+            "SceneAsset Large = Scene.Load(\"lookahead.tmj\"); struct Enemy : ICameraTarget { i16 x; i16 y; inline pure i16 X() => x; inline pure i16 Y() => y; }",
             "Enemy enemy; i16 firstX; i16 firstY; u8 firstRecorded; i16 followedScreenX; i16 manualX; i16 manualY; u8 done;",
             $"enemy.x = 250; enemy.y = 160; {before} Camera.Follow(enemy); " + CameraFollowFixture.CompactFollowSetup,
             "firstX = Camera.X(); firstY = Camera.Y(); firstRecorded = 1;",
@@ -579,7 +579,7 @@ public abstract class CameraFollowTests
 
         // A const local to the first method of a class is not a member of it.
         var undeclared = DiagnosticAssert.ThrowsCode(() => Build(CameraFollowFixture.FollowProfileRegression(
-            CameraFollowFixture.NamedConstantCondition("View.Short"), declarations: "class View { void M() { const i16 Short = 144; } }")), DiagnosticCodes.UndeclaredVariable);
+            CameraFollowFixture.NamedConstantCondition("View.Short"), declarations: "struct View { void M() { const i16 Short = 144; } }")), DiagnosticCodes.UndeclaredVariable);
         Assert.Contains("View.Short'", undeclared.Message, StringComparison.Ordinal);
 
         // Only `Name` and `Class.Name` resolve completely; a longer chain whose first name nothing declares is an error

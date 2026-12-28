@@ -13,7 +13,7 @@ public abstract class FunctionEntrySymbolTests
 {
     // Bump is small, so each call is a copy of it; Add is large enough for every target to emit it once and call it.
     private const string Source = """
-        class Tally { static u8 bumps; static u16 words; static u8 bytes; static u8 calls; }
+        static class Tally { static u8 bumps; static u16 words; static u8 bytes; static u8 calls; }
         void Bump() { Tally.bumps++; }
         void Add(u16 far, u8 near, bool twice)
         {

@@ -50,7 +50,7 @@ public sealed class MasterSystemAssetConditionalTests
     private static string Program(string statement) => $$"""
         import RetroSharp.Portable2D;
         {{Declarations}}
-        class Player { u8 hp; }
+        struct Player { u8 hp; }
         void PlayIt(SfxAsset s) { Sfx.Play(s); }
         void Main()
         {

@@ -1,6 +1,6 @@
 // A cadence counts steps through a period and says when to act: every N steps, or on one phase of the period.
 // It is one byte of state and a few inline statements, with no allocation and no hidden call.
-class Cadence
+struct Cadence
 {
     // Where the step count is in the period: 0 at the start, up to period - 1.
     u8 phase;

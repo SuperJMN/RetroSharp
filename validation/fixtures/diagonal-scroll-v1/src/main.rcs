@@ -18,7 +18,7 @@ SpriteAsset CrawlerSprite = Sprite.Asset("assets/crawler.png", 16, 16);
 // sets the fields Tiled authors (facing and health) and calls Spawn last. It paces one pixel a
 // step the way Tiled faces it, turning round on every 255th step, and once stomped shows its
 // frame 2 for 15 steps before it leaves its slot.
-class Crawler : IActor
+struct Crawler : IActor
 {
     Pixel x;
     Pixel y;
@@ -88,7 +88,7 @@ class Crawler : IActor
 
 // Game.Run initializes video and audio, calls Start once, then each frame waits for VBlank, follows the
 // registered target, calls Draw, services audio and input, and calls Update.
-class RunnerGame : IGame
+struct RunnerGame : IGame
 {
     ActorSlots<Crawler, 2> enemies;
     PlayerState player;

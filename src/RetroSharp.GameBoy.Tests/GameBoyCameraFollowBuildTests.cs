@@ -23,7 +23,7 @@ public sealed class GameBoyCameraFollowBuildTests
         const string source = """
             import RetroSharp.Portable2D;
             SceneAsset Large = Scene.Load("large.tmj");
-            class Enemy : ICameraTarget
+            struct Enemy : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -57,7 +57,7 @@ public sealed class GameBoyCameraFollowBuildTests
     // reads Game.Run's one call before the follow, and the follow steps a field of the game, which a union's value lacks.
     public static TheoryData<string, string, string, string> FollowsGameRunCannotRun => new()
     {
-        { "class Rest : IGame { void Start() { } void Update() { } void Draw() { } } union Mode(Chase, Rest) : IGame;", "Mode game; Game.Run(ref game);", "Camera.Follow(", "'Mode' is a union" },
+        { "struct Rest : IGame { void Start() { } void Update() { } void Draw() { } } union Mode(Chase, Rest) : IGame;", "Mode game; Game.Run(ref game);", "Camera.Follow(", "'Mode' is a union" },
         { "", "Chase game; Chase other; Game.Run(ref game); Game.Run(ref other);", "Game.Run(ref other)", "exactly one Game.Run" },
         { "", "Chase game; let x = Camera.X(); if (x == 0) { Game.Run(ref game); }", "Game.Run(ref game)", "unconditional statement in Main" },
     };
@@ -70,14 +70,14 @@ public sealed class GameBoyCameraFollowBuildTests
         var source = $$"""
             import RetroSharp.Portable2D;
             SceneAsset Large = Scene.Load("large.tmj");
-            class Enemy : ICameraTarget
+            struct Enemy : ICameraTarget
             {
                 i16 x;
                 i16 y;
                 inline pure i16 X() => x;
                 inline pure i16 Y() => y;
             }
-            class Chase : IGame
+            struct Chase : IGame
             {
                 Enemy enemy;
                 void Start() { Camera.Follow(enemy); Scene.Activate(Large); }
@@ -141,10 +141,10 @@ public sealed class GameBoyCameraFollowBuildTests
             { Program("Camera.SetFollowProfile(0, Short, 1, Short, true, false);", beforeRegistration: "i16 Short = 10;", declarations: "const i16 Short = 144;"),
                 [("Short, 1", argument, ["this argument of " + profile]), ("Short, true", argument, ["this argument of " + profile])] },
             { Program(CameraFollowFixture.NamedConstantCondition("View.Short"), beforeRegistration: "View.Short = 160;",
-                    declarations: "class Dims { i16 Short; } static class View { const i16 Short = 144; }", fields: "Dims View;"),
+                    declarations: "struct Dims { i16 Short; } static class View { const i16 Short = 144; }", fields: "Dims View;"),
                 [("Viewport.Height == View.Short", condition, [profile])] },
             { Program(CameraFollowFixture.NamedConstantCondition("View.Short"), beforeRegistration: "View.Short = 160;",
-                    declarations: "class Box<const N> { i16 Short; } static class View { const i16 Short = 144; }", fields: "Box<4> View;"),
+                    declarations: "struct Box<const N> { i16 Short; } static class View { const i16 Short = 144; }", fields: "Box<4> View;"),
                 [("Viewport.Height == View.Short", condition, [profile])] },
             { Program("u8 i = 0; while (i < 2) { Camera.SetLookahead(12, 4); i += 1; }"), [(lookahead, loop, [lookahead])] },
             { Program("if (enemy.x == 250) { u8 i = 0; while (i < 2) { Camera.SetLookahead(12, 4); i += 1; } }"), [(lookahead, loop, [lookahead])] },

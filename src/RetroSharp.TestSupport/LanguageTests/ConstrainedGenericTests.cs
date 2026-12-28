@@ -166,7 +166,7 @@ public abstract class ConstrainedGenericTests
 
     private protected const string GenericPlacementSource = """
         interface IMutable { void Add(u8 amount); }
-        class State : IMutable { u8 value; void Add(u8 amount) { value += amount; } }
+        struct State : IMutable { u8 value; void Add(u8 amount) { value += amount; } }
         INLINE void Work<T>(ref T item, u8 amount) where T : IMutable
         {
             item.Add(amount);
@@ -183,7 +183,7 @@ public abstract class ConstrainedGenericTests
         """;
 
     private protected const string HandwrittenPlacementSource = """
-        class State { u8 value; void Add(u8 amount) { value += amount; } }
+        struct State { u8 value; void Add(u8 amount) { value += amount; } }
         INLINE void Work(ref State item, u8 amount)
         {
             item.Add(amount);
@@ -201,24 +201,24 @@ public abstract class ConstrainedGenericTests
 
     private protected const string GenericRecursiveSource = """
         interface IMarker { }
-        class State : IMarker { }
+        struct State : IMarker { }
         void Again<T>(T value) where T : IMarker { Again<T>(value); }
         void Main() { State state; Again(state); }
         """;
 
     private protected const string HandwrittenRecursiveSource = """
-        class State { }
+        struct State { }
         void Again(State value) { Again(value); }
         void Main() { State state; Again(state); }
         """;
 
     private protected const string GenericSource = """
         interface IValue { pure u8 Value(); }
-        class Hero : IValue { u8 value; pure u8 Value() => value; }
+        struct Hero : IValue { u8 value; pure u8 Value() => value; }
         struct Enemy : IValue { u8 value; }
         pure u8 Value(this Enemy enemy) => enemy.value;
 
-        class Cell<T> where T : IValue
+        struct Cell<T> where T : IValue
         {
             u8 stored;
             static inline pure u8 ReadValue(T item) => item.Value();
@@ -250,11 +250,11 @@ public abstract class ConstrainedGenericTests
         """;
 
     private protected const string HandwrittenSource = """
-        class Hero { u8 value; pure u8 Value() => value; }
+        struct Hero { u8 value; pure u8 Value() => value; }
         struct Enemy { u8 value; }
         pure u8 Value(this Enemy enemy) => enemy.value;
-        class HeroCell { u8 stored; }
-        class EnemyCell { u8 stored; }
+        struct HeroCell { u8 stored; }
+        struct EnemyCell { u8 stored; }
         inline pure u8 ReadHeroStatic(Hero item) => item.Value();
         inline pure u8 ReadEnemyStatic(Enemy item) => item.Value();
         inline pure u8 ReadHero(Hero item) => item.Value();
@@ -287,19 +287,19 @@ public abstract class ConstrainedGenericTests
 
     private protected const string GenericFieldSource = """
         interface IValue { u8 Value(); }
-        class Holder
+        struct Holder
         {
             u8 before;
             Squad<Hero> squad;
             Hero leader;
             u8 after;
         }
-        class Squad<T> where T : IValue
+        struct Squad<T> where T : IValue
         {
             T members[2];
             u8 Sum() => members[0].Value() + members[1].Value();
         }
-        class Hero : IValue { u8 v; u8 Value() => v; }
+        struct Hero : IValue { u8 v; u8 Value() => v; }
         void Main()
         {
             Holder holder;
@@ -315,13 +315,13 @@ public abstract class ConstrainedGenericTests
         """;
 
     private protected const string HandwrittenFieldSource = """
-        class Hero { u8 v; u8 Value() => v; }
-        class HeroSquad
+        struct Hero { u8 v; u8 Value() => v; }
+        struct HeroSquad
         {
             Hero members[2];
             u8 Sum() => members[0].Value() + members[1].Value();
         }
-        class Holder
+        struct Holder
         {
             u8 before;
             HeroSquad squad;
@@ -344,8 +344,8 @@ public abstract class ConstrainedGenericTests
 
     private protected const string ConstantPoolDeclarations = """
         interface IActor { pure u8 Value(); void Update(); }
-        class Crawler : IActor { u8 value; pure u8 Value() => value; void Update() { value += 1; } }
-        class Pool<T, const N> where T : IActor
+        struct Crawler : IActor { u8 value; pure u8 Value() => value; void Update() { value += 1; } }
+        struct Pool<T, const N> where T : IActor
         {
             T slots[N];
             void UpdateAll()
@@ -388,7 +388,7 @@ public abstract class ConstrainedGenericTests
         """;
 
     private protected const string ConstantPoolGameFieldSource = ConstantPoolDeclarations + """
-        class G : IGame
+        struct G : IGame
         {
             Pool<Crawler, 3> enemies;
             u8 frames;
@@ -405,9 +405,9 @@ public abstract class ConstrainedGenericTests
 
     private protected const string GenericGameFieldSource = """
         interface IValue { u8 Value(); }
-        class Hero : IValue { u8 v; u8 Value() => v; }
-        class Squad<T> where T : IValue { T members[2]; }
-        class G : IGame
+        struct Hero : IValue { u8 v; u8 Value() => v; }
+        struct Squad<T> where T : IValue { T members[2]; }
+        struct G : IGame
         {
             Squad<Hero> squad;
             u8 frames;

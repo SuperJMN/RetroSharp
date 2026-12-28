@@ -1563,7 +1563,7 @@ public sealed class GameBoyNarrowSceneTests
             """
             enum TileKind { None, Chest, Bush, Heart, Gem }
             SceneAsset Shown = Scene.Load("wide.tmj");
-            class Enemy : ICameraTarget
+            struct Enemy : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -1601,7 +1601,7 @@ public sealed class GameBoyNarrowSceneTests
             SceneAsset Low = Scene.Load("low.tmj");
             {{beside}}
 
-            class Enemy : ICameraTarget
+            struct Enemy : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -1800,7 +1800,7 @@ public sealed class GameBoyNarrowSceneTests
             SceneAsset Tower = Scene.Load("tall.tmj");
             SceneAsset Field = Scene.Load("field.tmj");
 
-            class Enemy : ICameraTarget
+            struct Enemy : ICameraTarget
             {
                 i16 x;
                 i16 y;

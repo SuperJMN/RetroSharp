@@ -23,7 +23,7 @@ public sealed class GameBoySceneCoverTests
 
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -31,7 +31,7 @@ public sealed class GameBoySceneCoverTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             Walker walker;
             u8 frame;
@@ -149,7 +149,7 @@ public sealed class GameBoySceneCoverTests
         SceneAsset First = Scene.Load("stage1.tmj");
         SceneAsset Second = Scene.Load("stage2.tmj");
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
             u8 coveredBefore;
@@ -271,7 +271,7 @@ public sealed class GameBoySceneCoverTests
         // The zone's tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
 
@@ -335,7 +335,7 @@ public sealed class GameBoySceneCoverTests
         // The zone's tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
 
@@ -397,7 +397,7 @@ public sealed class GameBoySceneCoverTests
         // The zone's tileset names its tiles' kinds.
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
 
@@ -533,7 +533,7 @@ public sealed class GameBoySceneCoverTests
 
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Walker : ICameraTarget
+        struct Walker : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -541,7 +541,7 @@ public sealed class GameBoySceneCoverTests
             pure i16 Y() => y;
         }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             Walker walker;
             u8 frame;
@@ -705,7 +705,7 @@ public sealed class GameBoySceneCoverTests
         SceneAsset First = Scene.Load("stage1.tmj");
         SceneAsset Second = Scene.Load("stage2.tmj");
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
             u8 requested;
@@ -771,7 +771,7 @@ public sealed class GameBoySceneCoverTests
 
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
             u8 hudRows;
@@ -866,7 +866,7 @@ public sealed class GameBoySceneCoverTests
 
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        class Probe : IGame
+        struct Probe : IGame
         {
             u8 frame;
 

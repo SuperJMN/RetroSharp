@@ -85,7 +85,7 @@ public abstract class SceneLoadedTests
     public void The_pools_are_empty_when_the_game_is_told()
     {
         var source = ActorSpawnProgram.ManagedReactivationSource()
-            .Replace("class SpawnGame : IGame", "class SpawnGame : IGame, ISceneLoaded", StringComparison.Ordinal)
+            .Replace("struct SpawnGame : IGame", "struct SpawnGame : IGame, ISceneLoaded", StringComparison.Ordinal)
             .Replace("u8 done;", "u8 done; u8 loads; u8 atLoad; void OnSceneLoaded() { loads += 1; atLoad = Count(); atLoad += 10; }", StringComparison.Ordinal);
         var run = Target.Run(source, ActorSpawnProgram.WorldDirectory());
 
@@ -111,7 +111,7 @@ public abstract class SceneLoadedTests
     internal static string Source(bool follow)
     {
         var source = File.ReadAllText(Path.Combine(Directory, "main.rcs"))
-            .Replace("class RoomsGame : IGame", "interface IRooms : IGame, ISceneLoaded { }\n\nclass RoomsGame : IGame, ISceneLoaded", StringComparison.Ordinal)
+            .Replace("struct RoomsGame : IGame", "interface IRooms : IGame, ISceneLoaded { }\n\nstruct RoomsGame : IGame, ISceneLoaded", StringComparison.Ordinal)
             .Replace("Player player;", """
                 Player player;
                 u8 loads;

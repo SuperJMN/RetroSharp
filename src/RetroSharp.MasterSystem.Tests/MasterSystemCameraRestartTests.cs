@@ -32,7 +32,7 @@ public sealed class MasterSystemCameraRestartTests
         var directory = RunnerStage1WithDirt();
         var again = throughSharedFunction ? "StartAgain(spin);" : "Camera.Init(312, 0, 40);";
         var source = $$"""
-            class Tally { static u16 sum; static u8 starts; }
+            static class Tally { static u16 sum; static u8 starts; }
             void StartAgain(u8 spin)
             {
                 Camera.Init(312, 0, 40);

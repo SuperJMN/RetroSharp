@@ -49,11 +49,11 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
                 SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
                 SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
 
-                class FoeA : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeAArt, sx, sy, f); } }
-                class FoeB : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeBArt, sx, sy, f); } }
+                struct FoeA : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeAArt, sx, sy, f); } }
+                struct FoeB : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeBArt, sx, sy, f); } }
                 union Foe(FoeA, FoeB) : IActor;
 
-                class SharedBankGame : IGame
+                struct SharedBankGame : IGame
                 {
                     ActorSlots<Foe, 1> foes;
                     u8 ticks;
@@ -128,7 +128,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
                 SpriteAsset RedArt = Sprite.Asset("red.png", 16, 16);
                 SpriteAsset BlueArt = Sprite.Asset("blue.png", 16, 16);
 
-                class EffectGame : IGame
+                struct EffectGame : IGame
                 {
                     u8 ticks;
                     u8 phase;
@@ -204,7 +204,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
                 SpriteAsset RedArt = Sprite.Asset("red.png", 16, 16);
                 SpriteAsset BlueArt = Sprite.Asset("blue.png", 16, 16);
 
-                class GlowSceneGame : IGame
+                struct GlowSceneGame : IGame
                 {
                     u8 ticks;
                     u8 phase;
@@ -318,7 +318,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
                 SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
                 SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
 
-                class SpillGame : IGame
+                struct SpillGame : IGame
                 {
                     u8 ticks;
                     u8 phase;
@@ -391,7 +391,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
                 SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
                 SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
 
-                class OverflowGame : IGame
+                struct OverflowGame : IGame
                 {
                     u8 f;
                     void Start() { Scene.Activate(RoomA); }
@@ -447,7 +447,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
                     Sprite.Draw(HeroArt, 10, 10, 0, paletteSlot: 2);
                 }
 
-                class ReachGame : IGame
+                struct ReachGame : IGame
                 {
                     void Start() { Scene.Activate(RoomA); }
                     void Update() { if (Scene.IsActive(RoomA)) { Scene.Activate(RoomB); } }
@@ -494,7 +494,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
                 SpriteAsset RedArt = Sprite.Asset("red.png", 16, 16);
                 SpriteAsset BlueArt = Sprite.Asset("blue.png", 16, 16);
 
-                class RoomsGame : IGame
+                struct RoomsGame : IGame
                 {
                     void Start() { Scene.Activate(RoomA); }
                     void Update() { if (Scene.IsActive(RoomA)) { Scene.Activate(RoomB); } }

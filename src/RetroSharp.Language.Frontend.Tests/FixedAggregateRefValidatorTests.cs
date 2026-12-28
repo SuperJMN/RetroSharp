@@ -259,7 +259,7 @@ public sealed class FixedAggregateRefValidatorTests
         string expectedSite)
     {
         var source = $$"""
-                       class State
+                       struct State
                        {
                            u8 value;
                            void Touch() { value++; }
@@ -284,7 +284,7 @@ public sealed class FixedAggregateRefValidatorTests
         var source = $$"""
                        static class Speed { const u8 Max = 3; }
                        interface IMove { void Update(i16 step); }
-                       class Walker : IMove { i16 x; void Update(i16 step) { x += step; } }
+                       struct Walker : IMove { i16 x; void Update(i16 step) { x += step; } }
                        void Tick({{helperParameter}} w) { w.Update(Speed.Max); }
                        void Main() { Walker a; Tick(a); }
                        """;
@@ -298,7 +298,7 @@ public sealed class FixedAggregateRefValidatorTests
     public void Read_only_helpers_receivers_comparisons_and_projections_do_not_require_ref()
     {
         const string source = """
-                              class State
+                              struct State
                               {
                                   u8 value;
                                   pure u8 Read() => value;
@@ -346,7 +346,7 @@ public sealed class FixedAggregateRefValidatorTests
     public void Ref_parameter_and_implicit_receiver_mutation_remain_accepted()
     {
         const string source = """
-                              class State
+                              struct State
                               {
                                   u8 value;
                                   void Touch() { value++; }
@@ -362,12 +362,12 @@ public sealed class FixedAggregateRefValidatorTests
     public void Call_binding_uses_receiver_type_arity_and_default_arguments()
     {
         const string source = """
-                              class Hot
+                              struct Hot
                               {
                                   u8 value;
                                   void Apply() { value++; }
                               }
-                              class Cold
+                              struct Cold
                               {
                                   u8 value;
                                   void Apply(u8 amount = 0) { }

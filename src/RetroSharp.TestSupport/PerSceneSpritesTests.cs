@@ -226,7 +226,7 @@ public abstract class PerSceneSpritesTests
         SpriteAsset FoeC2Art = Sprite.Asset("foe_c2.png", 16, 16);
         SpriteAsset FoeD1Art = Sprite.Asset("foe_d1.png", 16, 16);
 
-        class FoeA1 : IActor
+        struct FoeA1 : IActor
         {
             i16 x; i16 y; bool live; u8 frame;
             pure bool IsActive() => live;
@@ -235,7 +235,7 @@ public abstract class PerSceneSpritesTests
             void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; frame = 0; }
             void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeA1Art, sx, sy, frame, paletteSlot: 1); }
         }
-        class FoeA2 : IActor
+        struct FoeA2 : IActor
         {
             i16 x; i16 y; bool live; u8 frame;
             pure bool IsActive() => live;
@@ -244,7 +244,7 @@ public abstract class PerSceneSpritesTests
             void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; frame = 0; }
             void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeA2Art, sx, sy, frame, paletteSlot: 0); }
         }
-        class FoeB1 : IActor
+        struct FoeB1 : IActor
         {
             i16 x; i16 y; bool live; u8 frame;
             pure bool IsActive() => live;
@@ -253,7 +253,7 @@ public abstract class PerSceneSpritesTests
             void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; frame = 0; }
             void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeB1Art, sx, sy, frame, paletteSlot: 1); }
         }
-        class FoeB2 : IActor
+        struct FoeB2 : IActor
         {
             i16 x; i16 y; bool live; u8 frame;
             pure bool IsActive() => live;
@@ -262,7 +262,7 @@ public abstract class PerSceneSpritesTests
             void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; frame = 0; }
             void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeB2Art, sx, sy, frame, paletteSlot: 0); }
         }
-        class FoeC1 : IActor
+        struct FoeC1 : IActor
         {
             i16 x; i16 y; bool live; u8 frame;
             pure bool IsActive() => live;
@@ -271,7 +271,7 @@ public abstract class PerSceneSpritesTests
             void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; frame = 0; }
             void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeC1Art, sx, sy, frame, paletteSlot: 1); }
         }
-        class FoeC2 : IActor
+        struct FoeC2 : IActor
         {
             i16 x; i16 y; bool live; u8 frame;
             pure bool IsActive() => live;
@@ -280,7 +280,7 @@ public abstract class PerSceneSpritesTests
             void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; frame = 0; }
             void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeC2Art, sx, sy, frame, paletteSlot: 0); }
         }
-        class FoeD1 : IActor
+        struct FoeD1 : IActor
         {
             i16 x; i16 y; bool live; u8 frame;
             pure bool IsActive() => live;
@@ -292,7 +292,7 @@ public abstract class PerSceneSpritesTests
 
         union Foe(FoeA1, FoeA2, FoeB1, FoeB2, FoeC1, FoeC2, FoeD1) : IActor;
 
-        class PerSceneGame : IGame
+        struct PerSceneGame : IGame
         {
             ActorSlots<Foe, 2> foes;
             u8 ticks;

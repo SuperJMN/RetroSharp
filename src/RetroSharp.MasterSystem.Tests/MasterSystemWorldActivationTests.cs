@@ -352,7 +352,7 @@ public sealed class MasterSystemWorldActivationTests
                 """
                 SceneAsset Wide = Scene.Load("wide/map.tmj");
                 SceneAsset Tall = Scene.Load("tall/map.tmj");
-                class Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
+                struct Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
                 """,
                 "Spot spot; u8 shown; bool onSpot; bool pastEdge; i16 farX; i16 farY;",
                 "farX = 696; farY = 192; spot.x = 16; spot.y = 16; Scene.Activate(Wide); Camera.Follow(spot);",
@@ -444,7 +444,7 @@ public sealed class MasterSystemWorldActivationTests
                 """
                 SceneAsset Wide = Scene.Load("wide/map.tmj");
                 SceneAsset Narrow = Scene.Load("narrow/map.tmj");
-                class Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
+                struct Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
                 """,
                 "Spot spot; u8 shown; bool insideWidth; bool pastWidth; bool insideRows; bool pastRows;",
                 "spot.x = 16; spot.y = 16; Scene.Activate(Wide); Camera.Follow(spot);",
@@ -515,7 +515,7 @@ public sealed class MasterSystemWorldActivationTests
             """
             SceneAsset Plain = Scene.Load("plain/map.tmj");
             SceneAsset Tall = Scene.Load("tall/map.tmj");
-            class Walker : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
+            struct Walker : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
             """,
             "Walker walker; u8 phase; i16 bottomY; i16 topY;",
             "Scene.Activate(Plain); walker.x = 80; walker.y = 100; Camera.Follow(walker);",
@@ -659,7 +659,7 @@ public sealed class MasterSystemWorldActivationTests
                 """
                 SceneAsset Narrow = Scene.Load("narrow/map.tmj");
                 SceneAsset Wide = Scene.Load("wide/map.tmj");
-                class Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
+                struct Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
                 """,
                 "Spot spot;",
                 "Scene.Activate(Wide); spot.x = 80; spot.y = 80; Camera.Follow(spot);",
@@ -689,7 +689,7 @@ public sealed class MasterSystemWorldActivationTests
                 """
                 SceneAsset RoomA = Scene.Load("../shared/tiled-triggers/room-a.tmj");
                 SceneAsset RoomB = Scene.Load("../shared/tiled-triggers/room-b.tmj");
-                class Scout : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
+                struct Scout : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
                 """,
                 "Scout scout; u8 trial; u8 done;",
                 "scout.x = 256; scout.y = 64; Scene.Activate(RoomA); Camera.Follow(scout);",
@@ -1013,7 +1013,7 @@ public sealed class MasterSystemWorldActivationTests
             """
             SceneAsset Compact = Scene.Load("compact/map.tmj");
             SceneAsset Huge = Scene.Load("huge/map.tmj");
-            class Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
+            struct Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
             """,
             "Spot spot; u8 hit; u8 miss; u8 ticks;",
             "Scene.Activate(Huge); spot.x = 4320; spot.y = 64; Camera.Follow(spot);",

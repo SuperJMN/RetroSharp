@@ -26,29 +26,29 @@ public abstract class ManagedGameTests
     // A helper of another library that calls an extension point of Portable2D, by each spelling, and the call the error is at.
     public static TheoryData<string, string> PointCallingHelpers => new()
     {
-        { "class Tools { static void Tick() { __rs_game_Poll(); } }", "__rs_game_Poll()" },
-        { "class Tools { static void Tick() { RetroSharp_Portable2D___rs_game_Poll(); } }", "RetroSharp_Portable2D___rs_game_Poll()" },
-        { "class Tools { static void Tick() { global::RetroSharp.Portable2D.__rs_game_Poll(); } }", "global::RetroSharp.Portable2D.__rs_game_Poll()" },
+        { "static class Tools { static void Tick() { __rs_game_Poll(); } }", "__rs_game_Poll()" },
+        { "static class Tools { static void Tick() { RetroSharp_Portable2D___rs_game_Poll(); } }", "RetroSharp_Portable2D___rs_game_Poll()" },
+        { "static class Tools { static void Tick() { global::RetroSharp.Portable2D.__rs_game_Poll(); } }", "global::RetroSharp.Portable2D.__rs_game_Poll()" },
     };
 
     public static TheoryData<string, string> UnreachableSameNamedMethods => new()
     {
-        { "class Good { static void Tick() { } } class Bad { static void Tick() { Input.Poll(); } }", "Good.Tick();" },
-        { "class Good { void Tick() { } } class Bad { void Tick() { Input.Poll(); } }", "Good helper; helper.Tick();" },
-        { "interface ITick { void Tick(); } class Good : ITick { u8 n; void Tick() { } } class Bad : ITick { u8 n; void Tick() { Input.Poll(); } } inline void Invoke(ITick item) { item.Tick(); }", "Good helper; Invoke(helper);" },
+        { "static class Good { static void Tick() { } } static class Bad { static void Tick() { Input.Poll(); } }", "Good.Tick();" },
+        { "struct Good { void Tick() { } } struct Bad { void Tick() { Input.Poll(); } }", "Good helper; helper.Tick();" },
+        { "interface ITick { void Tick(); } struct Good : ITick { u8 n; void Tick() { } } struct Bad : ITick { u8 n; void Tick() { Input.Poll(); } } inline void Invoke(ITick item) { item.Tick(); }", "Good helper; Invoke(helper);" },
     };
 
     // Helpers that reach Input.Poll, the statement in Update that calls them, the route the diagnostic names and the call
     // it is at, the last one the author wrote.
     public static TheoryData<string, string, string, string> HiddenManualPolls => new()
     {
-        { "class Leaf { void Tick() { Input.Poll(); } } class Branch { Leaf leaf; }", "Branch helper; helper.leaf.Tick();", "Leaf.Tick", "Input.Poll()" },
-        { "interface ITick { void Tick(); } class Leaf : ITick { void Tick() { Input.Poll(); } } inline void Invoke(ITick item) { item.Tick(); }", "Leaf helper; Invoke(helper);", "Leaf.Tick", "Input.Poll()" },
-        { "interface ITick { void Tick(); } class Leaf : ITick { void Tick() { Input.Poll(); } } inline void Invoke(ITick item) { item.Tick(); } inline void Forward(ITick item) { Invoke(item); }", "Leaf helper; Forward(helper);", "Leaf.Tick", "Input.Poll()" },
+        { "struct Leaf { void Tick() { Input.Poll(); } } struct Branch { Leaf leaf; }", "Branch helper; helper.leaf.Tick();", "Leaf.Tick", "Input.Poll()" },
+        { "interface ITick { void Tick(); } struct Leaf : ITick { void Tick() { Input.Poll(); } } inline void Invoke(ITick item) { item.Tick(); }", "Leaf helper; Invoke(helper);", "Leaf.Tick", "Input.Poll()" },
+        { "interface ITick { void Tick(); } struct Leaf : ITick { void Tick() { Input.Poll(); } } inline void Invoke(ITick item) { item.Tick(); } inline void Forward(ITick item) { Invoke(item); }", "Leaf helper; Forward(helper);", "Leaf.Tick", "Input.Poll()" },
         { "[intrinsic(\"pad_read\")] extern u8 Hidden();", "Hidden();", "MyGame.Update", "Hidden()" },
         { "inline bool Manual() { Input.Poll(); return true; }", "bool trigger = Manual();", "Manual", "Input.Poll()" },
         { "struct Leaf { u8 value; } inline void Tick(this Leaf item) { Input.Poll(); }", "Leaf helper; helper.Tick();", "Leaf.Tick", "Input.Poll()" },
-        { "interface ITick { void Tick(); } class Quiet : ITick { u8 n; void Tick() { } } class Poller : ITick { u8 n; void Tick() { Input.Poll(); } } inline void Both(ITick a, ITick b) { a.Tick(); b.Tick(); }", "Quiet quiet; Poller poller; Both(quiet, poller);", "Poller.Tick", "Input.Poll()" },
+        { "interface ITick { void Tick(); } struct Quiet : ITick { u8 n; void Tick() { } } struct Poller : ITick { u8 n; void Tick() { Input.Poll(); } } inline void Both(ITick a, ITick b) { a.Tick(); b.Tick(); }", "Quiet quiet; Poller poller; Both(quiet, poller);", "Poller.Tick", "Input.Poll()" },
     };
 
     // Whether the external library declares physical namespaces.
@@ -89,9 +89,9 @@ public abstract class ManagedGameTests
     // its code, the text it is at and what it names.
     public static TheoryData<string, string, string, string> InvalidGames => new()
     {
-        { "class MyGame { void Start() { } void Update() { } void Draw() { } }", DiagnosticCodes.GenericTypeArgument, "Game.Run(ref game)", "constraint set: IGame." },
-        { "class MyGame : IGame { void Start() { } void Draw() { } }", DiagnosticCodes.StaticInterfaceViolation, "class MyGame : IGame { void Start() { } void Draw() { } }", "'void IGame.Update()'" },
-        { "interface IGame { void Start(); void Update(); void Draw(); } class MyGame : IGame { void Start() { } void Update() { } void Draw() { } }", DiagnosticCodes.GenericTypeArgument, "Game.Run(ref game)", "constraint set: RetroSharp.Portable2D.IGame." },
+        { "struct MyGame { void Start() { } void Update() { } void Draw() { } }", DiagnosticCodes.GenericTypeArgument, "Game.Run(ref game)", "constraint set: IGame." },
+        { "struct MyGame : IGame { void Start() { } void Draw() { } }", DiagnosticCodes.StaticInterfaceViolation, "struct MyGame : IGame { void Start() { } void Draw() { } }", "'void IGame.Update()'" },
+        { "interface IGame { void Start(); void Update(); void Draw(); } struct MyGame : IGame { void Start() { } void Update() { } void Draw() { } }", DiagnosticCodes.GenericTypeArgument, "Game.Run(ref game)", "constraint set: RetroSharp.Portable2D.IGame." },
     };
 
     // A fixture scene and file, run with the literal canaries it moves.
@@ -249,7 +249,7 @@ public abstract class ManagedGameTests
     {
         var registry = SdkLibraryRegistry.FromDirectories([Portable2DLibrary()]);
         Assert.True(registry.TryResolve("RetroSharp.Portable2D", out var portable));
-        registry = new SdkLibraryRegistry([portable!, new SdkLibrary("Test.Tools", _ => "import RetroSharp.Portable2D; inline void __rs_game_Poll() { } class Tools { static void Tick() { } }")]);
+        registry = new SdkLibraryRegistry([portable!, new SdkLibrary("Test.Tools", _ => "import RetroSharp.Portable2D; inline void __rs_game_Poll() { } static class Tools { static void Tick() { } }")]);
 
         var run = Target.Run(InputSourceCallingTools(), libraries: registry);
         run.Held.Add("a");
@@ -308,7 +308,7 @@ public abstract class ManagedGameTests
             File.WriteAllText(Path.Combine(directory, "retrosharp-library.json"), physical
                 ? """{"import":"Test.Tools","sources":["api.rcs"],"rootNamespace":"Test.Tools","sourceRoot":".","namespaceMode":"physical"}"""
                 : """{"import":"Test.Tools","sources":["api.rcs"]}""");
-            const string api = "import RetroSharp.Portable2D;\nclass Tools { static void Tick() { Input.Poll(); } }";
+            const string api = "import RetroSharp.Portable2D;\nstatic class Tools { static void Tick() { Input.Poll(); } }";
             File.WriteAllText(Path.Combine(directory, "api.rcs"), api);
             var registry = SdkLibraryRegistry.FromDirectories([Portable2DLibrary(), directory]);
             var source = InputSourceCallingTools();
@@ -435,7 +435,7 @@ public abstract class ManagedGameTests
     {
         var run = Target.Run("""
             import RetroSharp.Portable2D;
-            class MyGame : IGame
+            struct MyGame : IGame
             {
                 i16 x;
                 i16 shown;
@@ -492,14 +492,14 @@ public abstract class ManagedGameTests
     public void Ordinary_nested_local_receivers_preserve_full_signed_words()
     {
         var run = Target.Run("""
-            class Point
+            struct Point
             {
                 i16 x;
                 i16 y;
                 void Move() { x += 1; y -= 1; }
             }
-            class Body { Point position; }
-            class State
+            struct Body { Point position; }
+            struct State
             {
                 Body body;
                 void Step() { body.position.Move(); }
@@ -570,7 +570,7 @@ public abstract class ManagedGameTests
     public void Expression_bodied_helpers_cannot_hide_manual_polling()
     {
         var source = ManagedGameFixture.InputSource
-            .Replace("class MyGame", "void Manual() => Input.Poll(); class MyGame", StringComparison.Ordinal)
+            .Replace("struct MyGame", "void Manual() => Input.Poll(); struct MyGame", StringComparison.Ordinal)
             .Replace("down = Input.IsDown", "Manual(); down = Input.IsDown", StringComparison.Ordinal);
         var error = DiagnosticAssert.Throws(() => Target.Compile(source), DiagnosticCodes.PluginSourceError, source, "Input.Poll()");
         Assert.Contains("MyGame.Update -> Manual -> Input.Poll", error.Message);
@@ -580,7 +580,7 @@ public abstract class ManagedGameTests
     [MemberData(nameof(MisplacedRuns))]
     public void A_misplaced_game_run_is_reported_at_the_call(string main, string functions, string located, string diagnostic)
     {
-        var source = "import RetroSharp.Portable2D; class MyGame : IGame { void Start() { } void Update() { } void Draw() { } } void Main() { " + main + " } " + functions;
+        var source = "import RetroSharp.Portable2D; struct MyGame : IGame { void Start() { } void Update() { } void Draw() { } } void Main() { " + main + " } " + functions;
         var error = DiagnosticAssert.Throws(() => Target.Compile(source), DiagnosticCodes.PluginSourceError, source, located);
         Assert.Contains(diagnostic, error.Message);
     }
@@ -589,7 +589,7 @@ public abstract class ManagedGameTests
     [Fact]
     public void Game_run_without_ref_is_the_languages_ref_error()
     {
-        var source = "import RetroSharp.Portable2D; class MyGame : IGame { void Start() { } void Update() { } void Draw() { } } void Main() { MyGame game; Game.Run(game); }";
+        var source = "import RetroSharp.Portable2D; struct MyGame : IGame { void Start() { } void Update() { } void Draw() { } } void Main() { MyGame game; Game.Run(game); }";
         var error = DiagnosticAssert.Throws(() => Target.Compile(source), DiagnosticCodes.FixedAggregateRefViolation, source, "game");
         Assert.Contains("Helper 'Game.Run' parameter 'game' requires argument 'ref game'.", error.Message);
     }
@@ -598,7 +598,7 @@ public abstract class ManagedGameTests
     [Fact]
     public void Game_run_in_a_plain_block_of_main_runs_the_game()
     {
-        var source = "import RetroSharp.Portable2D; class MyGame : IGame { u8 frames; void Start() { } void Update() { frames += 1; } void Draw() { } } void Main() { { MyGame game; Game.Run(ref game); } }";
+        var source = "import RetroSharp.Portable2D; struct MyGame : IGame { u8 frames; void Start() { } void Update() { frames += 1; } void Draw() { } } void Main() { { MyGame game; Game.Run(ref game); } }";
         var run = Target.Run(source);
         run.RunFrames(30);
         Assert.True(run.Byte("game.frames") > 20);
@@ -651,7 +651,7 @@ public abstract class ManagedGameTests
         var source = $$"""
             import RetroSharp.Portable2D;
             void Manual() { {{statement}} }
-            class MyGame : IGame
+            struct MyGame : IGame
             {
                 void Start() { }
                 void Update() { {{(indirect ? "Manual();" : statement)}} }
@@ -671,7 +671,7 @@ public abstract class ManagedGameTests
     {
         const string source = """
             import RetroSharp.Portable2D;
-            class MyGame : IGame { void Start() { } void Update() { } void Draw() { } }
+            struct MyGame : IGame { void Start() { } void Update() { } void Draw() { } }
             void Main() { MyGame game; __rs_follow_Camera.Present(); Game.Run(ref game); }
             """;
         var error = DiagnosticAssert.Throws(() => Target.Compile(source), DiagnosticCodes.PluginSourceError, source, "__rs_follow_Camera.Present()");
@@ -709,7 +709,7 @@ public abstract class ManagedGameTests
                 enemy.x += 1;
             }
 
-            class Dummy : IActor
+            struct Dummy : IActor
             {
                 i16 x;
                 u8 steps;
@@ -720,7 +720,7 @@ public abstract class ManagedGameTests
                 void Draw(i16 screenX, i16 screenY) { Sprite.Draw(DummySprite, screenX, screenY, 0); }
             }
 
-            class MyGame : IGame
+            struct MyGame : IGame
             {
                 Player player;
                 u8 board[12];
@@ -772,7 +772,7 @@ public abstract class ManagedGameTests
     {
         var source = $$"""
             import RetroSharp.Portable2D;
-            class MyGame : IGame
+            struct MyGame : IGame
             {
                 u8 board[{{length}}];
                 void Start() { }
@@ -792,7 +792,7 @@ public abstract class ManagedGameTests
     {
         var directory = ManagedGameFixture.DirectoryPath("audio");
         var source = File.ReadAllText(Path.Combine(directory, "main.rcs"))
-            .Replace("class AudioGame", "void Manual() { Audio.Init(); } class AudioGame", StringComparison.Ordinal)
+            .Replace("struct AudioGame", "void Manual() { Audio.Init(); } struct AudioGame", StringComparison.Ordinal)
             .Replace("void Start() {", "void Start() { " + (helper ? "Manual();" : "Audio.Init();"), StringComparison.Ordinal);
         var error = DiagnosticAssert.Throws(() => Target.Compile(source, directory), DiagnosticCodes.PluginSourceError, source, "Audio.Init()");
         Assert.Contains("AudioGame.Start -> " + (helper ? "Manual -> " : "") + "Audio.Init", error.Message);
@@ -807,7 +807,7 @@ public abstract class ManagedGameTests
 
     // The input fixture with helpers declared before the game and a statement before Update's first query.
     private static string InputSourceWith(string helpers, string statement) =>
-        ManagedGameFixture.InputSource.Replace("class MyGame", helpers + " class MyGame", StringComparison.Ordinal)
+        ManagedGameFixture.InputSource.Replace("struct MyGame", helpers + " struct MyGame", StringComparison.Ordinal)
             .Replace("down = Input.IsDown", statement + " down = Input.IsDown", StringComparison.Ordinal);
 
     // The input fixture importing Test.Tools and calling Tools.Tick in Update.

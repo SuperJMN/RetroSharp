@@ -20,7 +20,7 @@ public partial class GameBoyRomCompilerTests
                                        [intrinsic("RetroSharp.Portable2D.AudioUpdate")]
                                        extern void gb_audio_update();
 
-                                       class Audio {
+                                       static class Audio {
                                            static inline void Update() {
                                                gb_audio_update();
                                            }

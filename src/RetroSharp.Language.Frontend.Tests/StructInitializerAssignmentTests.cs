@@ -13,7 +13,7 @@ public sealed class StructInitializerAssignmentTests
         """
         enum Facing { Left, Right }
         struct Point { u8 X; u16 Y; bool On; Facing Facing; }
-        class Holder
+        struct Holder
         {
             Point points[4];
             Point pt;
@@ -44,8 +44,8 @@ public sealed class StructInitializerAssignmentTests
     {
         var prepared = Prepare(
             """
-            class Walk { u8 x; }
-            class Fly { u8 wing; }
+            struct Walk { u8 x; }
+            struct Fly { u8 wing; }
             union Phase(Walk, Fly);
             u8 Roll() { return 4; }
             void Main() { Phase phase; phase = Walk { x: Roll() }; }
@@ -71,8 +71,8 @@ public sealed class StructInitializerAssignmentTests
             const u8 Top = 3;
             const u8 Marks[] = [4, 5];
             static class Limits { const u8 Low = 1; }
-            class Walk { u8 x; }
-            class Fly { u8 wing; }
+            struct Walk { u8 x; }
+            struct Fly { u8 wing; }
             union Phase(Walk, Fly);
             u8 table[2];
             void Set(ref Point p, ref Phase phase) { p = Point { X: {{value}} }; phase = Walk { x: {{value}} }; }
@@ -89,7 +89,7 @@ public sealed class StructInitializerAssignmentTests
     [InlineData("Point p; p = Point { On: p.X };", "Cannot store an integer in bool 'p.On'", DiagnosticCodes.BoolConversion, "p.X")]
     public void An_initializer_that_does_not_fit_its_target_says_why_and_what_to_write(string body, string message, string code, string located)
     {
-        var source = Declarations + "struct Size { u8 W; } class Walk { u8 x; } class Fly { u8 y; } union Phase(Walk, Fly); static class Tools { const u8 K = 1; } void Main() { " + body + " }";
+        var source = Declarations + "struct Size { u8 W; } struct Walk { u8 x; } struct Fly { u8 y; } union Phase(Walk, Fly); static class Tools { const u8 K = 1; } void Main() { " + body + " }";
         var parsed = new RetroSharpParser().Parse(source);
         parsed.Should().Succeed();
 
@@ -104,7 +104,7 @@ public sealed class StructInitializerAssignmentTests
     [InlineData("Phase q; q = Phase { };", "is the union itself", "{ }")]
     public void An_initializer_of_a_union_that_does_not_fit_says_why(string body, string message, string located)
     {
-        var source = Declarations + "struct Size { u8 W; } class Walk { u8 x; } class Fly { u8 y; } union Phase(Walk, Fly); void Main() { " + body + " }";
+        var source = Declarations + "struct Size { u8 W; } struct Walk { u8 x; } struct Fly { u8 y; } union Phase(Walk, Fly); void Main() { " + body + " }";
         var parsed = new RetroSharpParser().Parse(source);
         parsed.Should().Succeed();
 
@@ -120,9 +120,9 @@ public sealed class StructInitializerAssignmentTests
     {
         var source = Declarations + """
             interface IKind { pure u8 Kind(); }
-            class K : IKind { u8 v; pure u8 Kind() => v; }
-            class J : IKind { u8 v; pure u8 Kind() => 1; }
-            class Pool<T> where T : IKind { T slot; Point p; void Mark() { p = Point { Z: 1 }; } }
+            struct K : IKind { u8 v; pure u8 Kind() => v; }
+            struct J : IKind { u8 v; pure u8 Kind() => 1; }
+            struct Pool<T> where T : IKind { T slot; Point p; void Mark() { p = Point { Z: 1 }; } }
             void Main() { Pool<K> pool; Pool<J> other; pool.Mark(); other.Mark(); }
             """;
         var parsed = new RetroSharpParser().Parse(source);

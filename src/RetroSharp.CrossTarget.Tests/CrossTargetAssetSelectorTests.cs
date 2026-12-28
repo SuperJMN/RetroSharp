@@ -37,7 +37,7 @@ public sealed class CrossTargetAssetSelectorTests
         // returns the very program it was given, so its lowering cannot change.
         var (program, binding) = Bound($$"""
             {{Declarations}}
-            class Game { u8 room; }
+            struct Game { u8 room; }
             void Main() { Game game; Scene.BeginActivate(RoomB); if (game.room == 1) { Music.Play(Theme); } }
             """);
 
@@ -49,7 +49,7 @@ public sealed class CrossTargetAssetSelectorTests
     {
         var lowered = Lower($$"""
             {{Declarations}}
-            class Door { SceneAsset target; }
+            struct Door { SceneAsset target; }
             void Main()
             {
                 Door door;
@@ -86,7 +86,7 @@ public sealed class CrossTargetAssetSelectorTests
             {{Declarations}}
             type Exit = Room;
             type Room = SceneAsset;
-            class Door { Exit target; }
+            struct Door { Exit target; }
             void Main()
             {
                 Door door;
@@ -108,7 +108,7 @@ public sealed class CrossTargetAssetSelectorTests
     {
         var lowered = Lower($$"""
             {{Declarations}}
-            class Hall { static SceneAsset current = RoomB; }
+            static class Hall { static SceneAsset current = RoomB; }
             void Main()
             {
                 Hall.current = RoomA;
@@ -158,7 +158,7 @@ public sealed class CrossTargetAssetSelectorTests
     {
         var lowered = Lower($$"""
             {{Declarations}}
-            class Game { u8 room; }
+            struct Game { u8 room; }
             void Main() { Game game; Scene.BeginActivate(game.room == 1 ? RoomB : RoomA); }
             """);
 
@@ -195,7 +195,7 @@ public sealed class CrossTargetAssetSelectorTests
     {
         var lowered = Lower($$"""
             {{Declarations}}
-            class Door { SceneAsset target; }
+            struct Door { SceneAsset target; }
             void Main() { Door door; bool on = Scene.IsActive(door.target == RoomA ? RoomB : RoomA); }
             """);
 
@@ -224,7 +224,7 @@ public sealed class CrossTargetAssetSelectorTests
     {
         var lowered = Lower($$"""
             {{Declarations}}
-            class Door { SceneAsset target; u8 entry; }
+            struct Door { SceneAsset target; u8 entry; }
             void Main() { Door door; Scene.BeginActivate(door.target == RoomA ? RoomB : door.target); }
             """);
 
@@ -262,7 +262,7 @@ public sealed class CrossTargetAssetSelectorTests
     {
         var lowered = Lower($$"""
             {{Declarations}}
-            class Door { SceneAsset target; }
+            struct Door { SceneAsset target; }
             void Main() { Door door; SceneAsset next = door.target == RoomA ? RoomB : RoomA; Scene.BeginActivate(next); }
             """);
 
@@ -304,7 +304,7 @@ public sealed class CrossTargetAssetSelectorTests
     {
         var lowered = Lower($$"""
             {{Declarations}}
-            class Room { u8 visits; void Enter(SceneAsset world) { visits += 1; Scene.BeginActivate(world); } }
+            struct Room { u8 visits; void Enter(SceneAsset world) { visits += 1; Scene.BeginActivate(world); } }
             void Main() { Room room; SceneAsset next = RoomA; next = RoomB; room.Enter(next); }
             """);
 
@@ -366,7 +366,7 @@ public sealed class CrossTargetAssetSelectorTests
     private static string ConditionalProgram(string statement) => $$"""
         import RetroSharp.Portable2D;
         {{ConditionalDeclarations}}
-        class Player { u8 hp; }
+        struct Player { u8 hp; }
         void PlayIt(SfxAsset s) { Sfx.Play(s); }
         void Main()
         {
@@ -450,8 +450,8 @@ public sealed class CrossTargetAssetSelectorTests
         var source = $$"""
             import RetroSharp.Portable2D;
             {{Declarations}}
-            class Door { SceneAsset target; SfxAsset sound; void Enter(SceneAsset world) { Scene.BeginActivate(world); } }
-            class Hall { Door front; }
+            struct Door { SceneAsset target; SfxAsset sound; void Enter(SceneAsset world) { Scene.BeginActivate(world); } }
+            struct Hall { Door front; }
             void Go(SceneAsset world) { Scene.BeginActivate(world); }
             void Main() { Video.Init(); Door door; {{statement}} while (true) { Video.WaitVBlank(); } }
             """;
@@ -504,8 +504,8 @@ public sealed class CrossTargetAssetSelectorTests
         var source = $$"""
             import RetroSharp.Portable2D;
             {{Declarations}}
-            class Door { SceneAsset target; }
-            class Hall { static SceneAsset current; static Door spare; {{members}} }
+            struct Door { SceneAsset target; }
+            struct Hall { static SceneAsset current; static Door spare; {{members}} }
             void Main() { Video.Init(); {{statement}} while (true) { Video.WaitVBlank(); } }
             """;
 
@@ -532,8 +532,8 @@ public sealed class CrossTargetAssetSelectorTests
         var source = $$"""
             import RetroSharp.Portable2D;
             {{Declarations}}
-            class Door { SceneAsset target; }
-            class Hall { Door doors[2]; void Bump() { {{statement}} } }
+            struct Door { SceneAsset target; }
+            struct Hall { Door doors[2]; void Bump() { {{statement}} } }
             void Main() { Video.Init(); Hall hall; hall.Bump(); while (true) { Video.WaitVBlank(); } }
             """;
 
@@ -548,7 +548,7 @@ public sealed class CrossTargetAssetSelectorTests
         var source = $$"""
             import RetroSharp.Portable2D;
             {{Declarations}}
-            class Door { SceneAsset target; u8 entry; }
+            struct Door { SceneAsset target; u8 entry; }
             struct Hall { Door door; MusicAsset theme; }
             void Main() { Video.Init(); u8 a[3]; a[sizeof(Hall)] = 0; while (true) { Video.WaitVBlank(); } }
             """;
@@ -589,7 +589,7 @@ public sealed class CrossTargetAssetSelectorTests
             void Chime(SfxAsset sound) { Sfx.Play(sound: sound); }
             void Go(SceneAsset world = RoomA) { Scene.BeginActivate(world); }
             void Swap(ref Door door) { if (door.target == RoomA) { door.target = RoomB; } else { door.target = RoomA; } }
-            class Hall
+            struct Hall
             {
                 static SceneAsset current = RoomB;
                 static Door spare = { target: RoomA, entry: 1 };
@@ -633,7 +633,7 @@ public sealed class CrossTargetAssetSelectorTests
                     Scene.BeginActivate(next);
                 }
             }
-            class Door : ILeaver { u8 entry; pure u8 Entry() => entry; }
+            struct Door : ILeaver { u8 entry; pure u8 Entry() => entry; }
             void Main()
             {
                 Video.Init();
@@ -656,7 +656,7 @@ public sealed class CrossTargetAssetSelectorTests
         var lowered = Lower($$"""
             {{Declarations}}
             interface IFoe { void Step(SceneAsset room); }
-            class Slime : IFoe { u8 hits; void Step(SceneAsset room) { if (room == RoomB) { hits = 1; } } }
+            struct Slime : IFoe { u8 hits; void Step(SceneAsset room) { if (room == RoomB) { hits = 1; } } }
             union Foe(Slime) : IFoe;
             void Tick(IFoe foe, SceneAsset room) { foe.Step(room); foe.Step(RoomB); }
             void Main()
@@ -707,7 +707,7 @@ public sealed class CrossTargetAssetSelectorTests
             {
                 void Visit(SceneAsset room) { Step(room); }
             }
-            class Slime : IFoe
+            struct Slime : IFoe
             {
                 u8 hits;
                 void Step(SceneAsset room) { if (room == RoomB) { hits += 1; } }
@@ -717,8 +717,8 @@ public sealed class CrossTargetAssetSelectorTests
             void Step(this Bat bat, SceneAsset room) { if (room == RoomA) { bat.hits += 1; } }
             pure bool InRoom(this Bat bat, SceneAsset room) => room == RoomA;
             union Foe(Slime, Bat) : IFoe;
-            class Pool<T, const N> { T slots[N]; }
-            class Box<T> : IFoe
+            struct Pool<T, const N> { T slots[N]; }
+            struct Box<T> : IFoe
             {
                 T item;
                 u8 hits;
@@ -779,7 +779,7 @@ public sealed class CrossTargetAssetSelectorTests
             import RetroSharp.Portable2D;
             {{Declarations}}
             interface IFoe { void Step(SceneAsset room); }
-            class Slime : IFoe { u8 hits; void Step(SceneAsset room) { if (room == RoomB) { hits = 1; } } }
+            struct Slime : IFoe { u8 hits; void Step(SceneAsset room) { if (room == RoomB) { hits = 1; } } }
             {{declarations}}
             void Main() { Video.Init(); Slime s; {{call}} while (true) { Video.WaitVBlank(); } }
             """;
@@ -792,15 +792,15 @@ public sealed class CrossTargetAssetSelectorTests
     public static TheoryData<string, string> InterfaceSelectorConformanceMismatches => new()
     {
         {
-            "interface IFoe { void Step(SceneAsset room); }\nclass Slime : IFoe { void Step(u8 room) { } }",
+            "interface IFoe { void Step(SceneAsset room); }\nstruct Slime : IFoe { void Step(u8 room) { } }",
             "Type 'Slime' member 'Step' parameter 1 must be 'SceneAsset' to satisfy 'IFoe.Step', found 'u8'."
         },
         {
-            "interface IFoe { void Step(u8 room); }\nclass Slime : IFoe { void Step(SceneAsset room) { } }",
+            "interface IFoe { void Step(u8 room); }\nstruct Slime : IFoe { void Step(SceneAsset room) { } }",
             "Type 'Slime' member 'Step' parameter 1 must be 'u8' to satisfy 'IFoe.Step', found 'SceneAsset'."
         },
         {
-            "interface IFoe { void Step(SceneAsset room); }\nclass Slime : IFoe { void Step(MusicAsset room) { } }",
+            "interface IFoe { void Step(SceneAsset room); }\nstruct Slime : IFoe { void Step(MusicAsset room) { } }",
             "Type 'Slime' member 'Step' parameter 1 must be 'SceneAsset' to satisfy 'IFoe.Step', found 'MusicAsset'."
         },
         {
@@ -808,15 +808,15 @@ public sealed class CrossTargetAssetSelectorTests
             "Interface 'IC' inherits incompatible requirements for 'Step': parameter 1 is 'SceneAsset' in 'IA.Step' but 'MusicAsset' in 'IB.Step'."
         },
         {
-            "interface IFoe { void Step(SceneAsset room); void Step(MusicAsset song); }\nclass Slime : IFoe { void Step(SceneAsset room) { } }",
+            "interface IFoe { void Step(SceneAsset room); void Step(MusicAsset song); }\nstruct Slime : IFoe { void Step(SceneAsset room) { } }",
             "Interface 'IFoe' inherits incompatible requirements for 'Step': parameter 1 is 'SceneAsset' in 'IFoe.Step' but 'MusicAsset' in 'IFoe.Step'."
         },
         {
-            "interface IFoe { void Step(SceneAsset room); }\nclass Marker { u8 v; }\nclass Box<T> : IFoe { T item; void Step(u8 room) { } }\nvoid Touch(Box<Marker> b) { }",
+            "interface IFoe { void Step(SceneAsset room); }\nstruct Marker { u8 v; }\nstruct Box<T> : IFoe { T item; void Step(u8 room) { } }\nvoid Touch(Box<Marker> b) { }",
             "Type 'Box<Marker>' member 'Step' parameter 1 must be 'SceneAsset' to satisfy 'IFoe.Step', found 'u8'."
         },
         {
-            "interface IFoe { void Step(SceneAsset room); }\nclass Slime : IFoe { u8 hits; }",
+            "interface IFoe { void Step(SceneAsset room); }\nstruct Slime : IFoe { u8 hits; }",
             "Type 'Slime' does not implement required member 'void IFoe.Step(SceneAsset room)'."
         },
     };

@@ -104,7 +104,7 @@ public sealed class MasterSystemCapabilityDiagnosticsTests
     {
         const string source = """
                               interface IValue { pure u8 Read(); }
-                              class Item : IValue
+                              struct Item : IValue
                               {
                                   pure [target("gb")] u8 Read() => 1;
                                   pure [target("sms")] u8 Read() => 3;
@@ -116,11 +116,11 @@ public sealed class MasterSystemCapabilityDiagnosticsTests
 
         const string missing = """
                                interface IValue { pure u8 Read(); }
-                               class Item : IValue { pure [target("gb")] u8 Read() => 1; }
+                               struct Item : IValue { pure [target("gb")] u8 Read() => 1; }
                                void Main() { }
                                """;
 
-        var exception = DiagnosticAssert.Throws(() => Prepare(missing), DiagnosticCodes.StaticInterfaceViolation, missing, "class Item : IValue { pure [target(\"gb\")] u8 Read() => 1; }");
+        var exception = DiagnosticAssert.Throws(() => Prepare(missing), DiagnosticCodes.StaticInterfaceViolation, missing, "struct Item : IValue { pure [target(\"gb\")] u8 Read() => 1; }");
         Assert.Contains("does not implement required member", exception.Message, StringComparison.Ordinal);
     }
 

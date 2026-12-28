@@ -235,7 +235,7 @@ public sealed class CollectibleTests
 
             enum TileKind { None, Coin }
 
-            class Runner : ICameraTarget
+            struct Runner : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -243,7 +243,7 @@ public sealed class CollectibleTests
                 pure i16 Y() => y;
             }
 
-            class Offset : IGame
+            struct Offset : IGame
             {
                 Runner runner;
                 u8 frames;
@@ -439,7 +439,7 @@ public sealed class CollectibleTests
         SceneAsset Hall = Scene.Load("hall.tmj");
         SceneAsset Field = Scene.Load("field.tmj");
 
-        class Target : ICameraTarget
+        struct Target : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -447,7 +447,7 @@ public sealed class CollectibleTests
             pure i16 Y() => y;
         }
 
-        class RowsGame : IGame
+        struct RowsGame : IGame
         {
             Target target;
             u8 taken;

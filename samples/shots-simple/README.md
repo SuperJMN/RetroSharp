@@ -14,7 +14,7 @@ are ever live at once: a press finds no `shots.FreeSlot()` while both slots
 fly and is dropped, and a new shot only appears after an earlier one leaves the
 screen and frees its slot.
 
-`Shot` is the sample's own class: it flies right at a constant 2 pixels per
+`Shot` is the sample's own struct: it flies right at a constant 2 pixels per
 frame, with no gravity, tile collision or effects. Each frame the game steps the
 live shots itself and frees with `shots.Retire(slot)` a shot that
 `shots.InWindow(slot, ...)` finds past the screen (by more than 16 pixels on

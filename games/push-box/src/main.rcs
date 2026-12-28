@@ -44,7 +44,7 @@ inline void PlaySolvedAudio()
     Sfx.Play(ClearSfx);
 }
 
-class PushBoxGame : IGame
+struct PushBoxGame : IGame
 {
     Boxes boxes;
     LevelState board;

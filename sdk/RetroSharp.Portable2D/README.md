@@ -43,7 +43,7 @@ the target ids it supports.
 
 The public facade source lives in files such as `src/runtime.rcs`,
 `src/camera.rcs`, and `src/scene.rcs`. These files define ordinary
-RetroSharp classes and helpers over target intrinsics and compiler-known
+RetroSharp types and helpers over target intrinsics and compiler-known
 portable operations.
 
 ## Contract

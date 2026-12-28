@@ -1,5 +1,5 @@
 // The HUD: text that stays at the bottom of the screen, in rows the compiler derives from the prints (#3236).
-class Hud
+static class Hud
 {
     // Whether the HUD is drawn with sprites, a compile-time constant of the program and its target (#3375): true on the
     // Master System and the Game Gear under a camera that scrolls the map, whose background scrolls whole, so the HUD is
@@ -26,7 +26,7 @@ class Hud
 
 // The text of a Hud.Print: a Text.Print's (TextLine) from the HUD's row y, the screen's row Viewport.Height / 8 + y, as the HUD
 // starts right below the playfield (#3237).
-[text_sink] class HudLine
+[text_sink] struct HudLine
 {
     // The print the HUD's text is written through.
     TextLine line;

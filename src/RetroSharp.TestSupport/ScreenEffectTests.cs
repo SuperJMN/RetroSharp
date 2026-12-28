@@ -346,7 +346,7 @@ public abstract class ScreenEffectTests
 
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
 
-        class EdgeGame : IGame
+        struct EdgeGame : IGame
         {
             u8 updates;
             u8 sprite;
@@ -383,7 +383,7 @@ public abstract class ScreenEffectTests
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
         SceneAsset RoomB = Scene.Load("assets/room-b.tmx");
 
-        class Player : ICameraTarget
+        struct Player : ICameraTarget
         {
             i16 x;
             i16 y;
@@ -392,7 +392,7 @@ public abstract class ScreenEffectTests
             pure i16 Y() => y;
         }
 
-        class StoppedCameraGame : IGame
+        struct StoppedCameraGame : IGame
         {
             Player player;
             u8 updates;
@@ -432,7 +432,7 @@ public abstract class ScreenEffectTests
         SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 
-        class SceneLessGame : IGame
+        struct SceneLessGame : IGame
         {
             u8 updates;
 
@@ -466,7 +466,7 @@ public abstract class ScreenEffectTests
         inline u8 Fade() { Screen.Play(Effect.FadeOut, 16); return 1; }
         void Step(u8 n = Fade()) { }
 
-        class DefaultGame : IGame
+        struct DefaultGame : IGame
         {
             u8 updates;
             bool playing;
@@ -501,7 +501,7 @@ public abstract class ScreenEffectTests
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
         SceneAsset RoomB = Scene.Load("assets/room-b.tmx");
 
-        class FadingGame : IGame
+        struct FadingGame : IGame
         {
             u8 updates;
             bool playing;

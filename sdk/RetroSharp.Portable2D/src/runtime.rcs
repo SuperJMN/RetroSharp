@@ -38,7 +38,7 @@ extern void portable2d_audio_init();
 extern void portable2d_audio_update();
 
 // A wrapping byte for sprite effects. Only a draw that can play one needs this clock.
-class __rs_clock
+static class __rs_clock
 {
     // The number of completed video waits, modulo 256.
     static u8 ticks;
@@ -50,7 +50,7 @@ class __rs_clock
 [extension] void __rs_clock_Step() { }
 
 // The display: its start-up and the frame boundary every game loop waits on.
-class Video
+static class Video
 {
     // Starts the screen: it takes the colors the setup loaded as the game's, which fades and sprite effects work from;
     // the target sets its display up at boot. Call it once at start-up, before the frame loop.
@@ -84,7 +84,7 @@ class Video
 }
 
 // The sound hardware that Music and Sfx share.
-class Audio
+static class Audio
 {
     // Initializes the portable audio state. Call it once at start-up, before playing music or effects.
     static void Init()

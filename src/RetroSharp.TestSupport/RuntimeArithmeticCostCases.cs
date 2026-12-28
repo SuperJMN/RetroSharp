@@ -125,9 +125,9 @@ internal static class RuntimeArithmeticCostCases
     // lower to direct code.
     internal const string ReportSource = """
         inline u16 Average(u16 total, u8 count) => total / count;
-        class Hero { u16 total; u16 Mean(u8 count) { return total / count; } }
-        class Foe { u16 total; u16 Mean(u8 count) { return total / count; } }
-        class Geometry_Pool { static u16 Share(u16 total, u8 count) { return total / count; } }
+        struct Hero { u16 total; u16 Mean(u8 count) { return total / count; } }
+        struct Foe { u16 total; u16 Mean(u8 count) { return total / count; } }
+        static class Geometry_Pool { static u16 Share(u16 total, u8 count) { return total / count; } }
 
         void Main()
         {

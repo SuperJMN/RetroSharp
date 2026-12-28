@@ -143,7 +143,7 @@ public sealed class SdkPluginGeneratorTests : IDisposable
                 static inline void Update<P>(ref P player, u8 x) { TriggersUpdate(ref player, x); }
             }
 
-            class Door { u8 shut; }
+            struct Door { u8 shut; }
             """;
         var named = new List<string>();
         var plugin = new SdkPluginDescriptor(ImportPath, "1", SdkPluginDescriptor.StaticCompilerAbi, new(ImportPath, package), [], [], [], [], [],
@@ -169,7 +169,7 @@ public sealed class SdkPluginGeneratorTests : IDisposable
             import Tests.Gen;
             struct Player { u8 x; }
             enum Kind { Shut, Open }
-            class Door { u8 open; void OnEnter(ref Player player, u8 x, Kind kind) { if (kind == Kind.Open) { open = player.x + x; } } }
+            struct Door { u8 open; void OnEnter(ref Player player, u8 x, Kind kind) { if (kind == Kind.Open) { open = player.x + x; } } }
             void Main() { Player player; Triggers.Update(ref player, 3); }
             """);
         File.WriteAllText(Path.Combine(workspace.FullName, "game.retrosharp.json"),
@@ -271,7 +271,7 @@ public sealed class SdkPluginGeneratorTests : IDisposable
     public static TheoryData<string, string, string[], string, string> Rules => new()
     {
         { "[extension] u8 Fast() { return 1; }", "", [], "main.rcs", "only SDK library source declares an extension point" },
-        { "", "class Tool { [extension] static u8 Fast() { return 1; } }", [], "<sdk plugin Tests.Gen>", "only a top-level function" },
+        { "", "static class Tool { [extension] static u8 Fast() { return 1; } }", [], "<sdk plugin Tests.Gen>", "only a top-level function" },
         { "", "struct Item { u8 a; } [extension] inline u8 Fast(this Item item) { return 1; }", [], "<sdk plugin Tests.Gen>", "only a top-level function" },
         { "", "[extension] extern u8 Fast();", [], "<sdk plugin Tests.Gen>", "only a top-level function" },
         { "", "[extension] [target(\"gb\")] u8 Fast() { return 1; } [target(\"nes\")] u8 Fast() { return 2; }", [], "<sdk plugin Tests.Gen>", "target variants" },

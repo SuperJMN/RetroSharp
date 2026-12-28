@@ -1,7 +1,7 @@
 using Runner.Level;
 using Runner.Player;
 
-class HorizontalMotion
+struct HorizontalMotion
 {
     bool moving;
     bool blocked;

@@ -3,7 +3,7 @@
 // previous foot Y, Advance, resolve any moving support (ResolveSupport), ResolveTiles, then JumpInput.
 // Velocities are sixteenths of a pixel per tick, negative upward; valid state has velocityY -96..96 and
 // verticalSubpixel 0..15. Positions and probe arithmetic must fit i16, and corrupted state is not repaired.
-class VerticalMotion
+struct VerticalMotion
 {
     // World Y of the actor's reference point, in pixels; the foot line is at y plus the foot offset.
     i16 y;

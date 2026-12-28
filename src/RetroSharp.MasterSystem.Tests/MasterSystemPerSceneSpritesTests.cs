@@ -54,14 +54,14 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
                 SpriteAsset F4Art = Sprite.Asset("f4.png", 16, 16);
                 SpriteAsset F5Art = Sprite.Asset("f5.png", 16, 16);
 
-                class F1 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F1Art, sx, sy, f); } }
-                class F2 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F2Art, sx, sy, f); } }
-                class F3 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F3Art, sx, sy, f); } }
-                class F4 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F4Art, sx, sy, f); } }
-                class F5 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F5Art, sx, sy, f); } }
+                struct F1 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F1Art, sx, sy, f); } }
+                struct F2 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F2Art, sx, sy, f); } }
+                struct F3 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F3Art, sx, sy, f); } }
+                struct F4 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F4Art, sx, sy, f); } }
+                struct F5 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F5Art, sx, sy, f); } }
                 union Foe(F1, F2, F3, F4, F5) : IActor;
 
-                class MultiBankGame : IGame
+                struct MultiBankGame : IGame
                 {
                     ActorSlots<Foe, 1> foes;
                     u8 ticks;
@@ -129,7 +129,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
 
                 SpriteAsset Sword = Sprite.Asset("sword.png", 16, 16);
 
-                class FlippedFrameGame : IGame
+                struct FlippedFrameGame : IGame
                 {
                     u8 frame;
                     u8 ticks;
@@ -184,7 +184,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
 
                 SpriteAsset Sword = Sprite.Asset("sword.png", 16, 16);
 
-                class RuntimeFlipGame : IGame
+                struct RuntimeFlipGame : IGame
                 {
                     u8 frame;
                     u8 ticks;
@@ -249,7 +249,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
                 SpriteAsset RedArt = Sprite.Asset("red.png", 16, 16);
                 SpriteAsset BlueArt = Sprite.Asset("blue.png", 16, 16);
 
-                class EffectGame : IGame
+                struct EffectGame : IGame
                 {
                     u8 ticks;
                     u8 phase;
@@ -318,7 +318,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
                 SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
                 SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
 
-                class PagedSceneGame : IGame
+                struct PagedSceneGame : IGame
                 {
                     u8 ticks;
                     u8 phase;

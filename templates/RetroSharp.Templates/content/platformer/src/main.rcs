@@ -24,7 +24,7 @@ static class WalkerRules
 
 // A walker of the `actors` layer: the game owns its state and what it does,
 // the pool keeps it and the SDK brings it in from Tiled.
-class Walker : IActor, IHitBox
+struct Walker : IActor, IHitBox
 {
     i16 x;
     i16 y;
@@ -103,7 +103,7 @@ class Walker : IActor, IHitBox
     }
 }
 
-class PlatformerGame : IGame
+struct PlatformerGame : IGame
 {
     PlayerState player;
     ActorSlots<Walker, 2> enemies;

@@ -252,7 +252,7 @@ public class ConstantOperandValidatorTests
     // call of it copies.
     [Theory]
     [InlineData(
-        "interface IDiv { u8 Div() { const u8 z = 0; return 4 / z; } } class A : IDiv { u8 v; } class B : IDiv { u8 v; } " +
+        "interface IDiv { u8 Div() { const u8 z = 0; return 4 / z; } } struct A : IDiv { u8 v; } struct B : IDiv { u8 v; } " +
         "void Main() { A a; B b; u8 x = a.Div(); u8 y = b.Div(); }",
         "4 / z",
         "'4 / z' divides by the constant zero in function 'IDiv.Div'.")]
@@ -268,7 +268,7 @@ public class ConstantOperandValidatorTests
         "'i / 0' divides by the constant zero in function 'Engine.At'.")]
     [InlineData(
         "static class Store { static u8 cells[4]; } interface IHas { u8 Id(); ref u8 Cell(u8 i) => ref Store.cells[i / 0]; } " +
-        "class A : IHas { u8 v; u8 Id() => 1; } class B : IHas { u8 v; u8 Id() => 2; } void Main() { A a; B b; u8 x = a.Cell(1); }",
+        "struct A : IHas { u8 v; u8 Id() => 1; } struct B : IHas { u8 v; u8 Id() => 2; } void Main() { A a; B b; u8 x = a.Cell(1); }",
         "i / 0",
         "'i / 0' divides by the constant zero in function 'IHas.Cell'.")]
     [InlineData(

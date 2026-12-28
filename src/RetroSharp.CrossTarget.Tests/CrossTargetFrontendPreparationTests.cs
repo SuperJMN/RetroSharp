@@ -91,7 +91,7 @@ public sealed class CrossTargetFrontendPreparationTests
                 """);
             File.WriteAllText(
                 Path.Combine(packageDirectory, "api.rcs"),
-                "class Acme { static inline void Tick() { } }");
+                "static class Acme { static inline void Tick() { } }");
             var registry = SdkLibraryRegistry.FromDirectories([packageDirectory]);
             const string imported = "import Acme.External; void Main() { Acme.Tick(); }";
 
@@ -540,7 +540,7 @@ public sealed class CrossTargetFrontendPreparationTests
     public void Inline_statement_value_helper_composition_is_erased_for_both_targets()
     {
         const string source = """
-            class State { u8 value; }
+            struct State { u8 value; }
             inline bool Inner(ref State state)
             {
                 u8 innerFresh = 1;
@@ -884,7 +884,7 @@ public sealed class CrossTargetFrontendPreparationTests
     {
         const string source = """
                               interface IValue { pure u8 Read(); }
-                              class Item : IValue
+                              struct Item : IValue
                               {
                                   pure [target("gb")] u8 Read() => 1;
                                   pure [target("nes")] u8 Read() => 2;
@@ -910,7 +910,7 @@ public sealed class CrossTargetFrontendPreparationTests
     {
         const string source = """
                               interface IValue { pure u8 Read() => 3; }
-                              class Item : IValue { pure [target("gb")] u8 Read() => 1; }
+                              struct Item : IValue { pure [target("gb")] u8 Read() => 1; }
                               void Main() { }
                               """;
 
@@ -934,7 +934,7 @@ public sealed class CrossTargetFrontendPreparationTests
         const string source = """
                               const limit = 9;
                               interface ILimited { pure u8 Limit() => limit; }
-                              class Item : ILimited { u8 limit; }
+                              struct Item : ILimited { u8 limit; }
                               void Main() { Item item; item.limit = 4; u8 value = item.Limit(); }
                               """;
 
@@ -950,7 +950,7 @@ public sealed class CrossTargetFrontendPreparationTests
     public void Each_target_keeps_its_own_variant_of_a_static_method()
     {
         const string source = """
-                              class Colors
+                              static class Colors
                               {
                                   static pure [target("gb")] u8 Read() => 1;
                                   static pure [target("nes")] u8 Read() => 2;
@@ -974,8 +974,8 @@ public sealed class CrossTargetFrontendPreparationTests
     // A method whose two variants are both for the Game Boy is named alone, not with a method for the NES of another
     // class whose class and name hold the same letters and underscores (#2671).
     [Theory]
-    [InlineData("class A_B { static [target(\"nes\")] u8 C() { return 1; } }\nclass A { static [target(\"gb\")] u8 B_C() { return 2; }\nstatic [target(\"gb\")] u8 B_C() { return 3; } }", "A.B_C", "static [target(\"gb\")] u8 B_C() { return 3; }")]
-    [InlineData("class A_B { static [target(\"gb\")] u8 C() { return 1; }\nstatic [target(\"gb\")] u8 C() { return 2; } }\nclass A { static [target(\"nes\")] u8 B_C() { return 3; } }", "A_B.C", "static [target(\"gb\")] u8 C() { return 2; }")]
+    [InlineData("static class A_B { static [target(\"nes\")] u8 C() { return 1; } }\nstatic class A { static [target(\"gb\")] u8 B_C() { return 2; }\nstatic [target(\"gb\")] u8 B_C() { return 3; } }", "A.B_C", "static [target(\"gb\")] u8 B_C() { return 3; }")]
+    [InlineData("static class A_B { static [target(\"gb\")] u8 C() { return 1; }\nstatic [target(\"gb\")] u8 C() { return 2; } }\nstatic class A { static [target(\"nes\")] u8 B_C() { return 3; } }", "A_B.C", "static [target(\"gb\")] u8 C() { return 2; }")]
     public void A_static_method_declared_twice_for_the_target_is_the_only_one_the_error_names(string classes, string repeated, string located)
     {
         var source = classes + "\nvoid Main() { }";
@@ -1018,7 +1018,7 @@ public sealed class CrossTargetFrontendPreparationTests
     {
         const string source = """
                               interface IValue { pure u8 Read(); }
-                              class Item : IValue { pure [target("gb")] u8 Read() => 1; }
+                              struct Item : IValue { pure [target("gb")] u8 Read() => 1; }
                               void Main() { }
                               """;
 
@@ -1030,7 +1030,7 @@ public sealed class CrossTargetFrontendPreparationTests
             TargetFrontendPreparation.Prepare(new FrontendRequest(
                 source,
                 RetroSharp.NES.NesTarget.Intrinsics,
-                RetroSharp.NES.NesTarget.Capabilities)), DiagnosticCodes.StaticInterfaceViolation, source, "class Item : IValue { pure [target(\"gb\")] u8 Read() => 1; }");
+                RetroSharp.NES.NesTarget.Capabilities)), DiagnosticCodes.StaticInterfaceViolation, source, "struct Item : IValue { pure [target(\"gb\")] u8 Read() => 1; }");
 
         Assert.Contains("does not implement required member", exception.Message, StringComparison.Ordinal);
     }
@@ -1179,14 +1179,14 @@ public sealed class CrossTargetFrontendPreparationTests
                        enum TileKind { None, Chest, Bush, Heart, Gem }
                        SceneAsset Wide = Scene.Load("assets/maps/field.tmj");
                        SceneAsset Narrow = Scene.Load("assets/maps/hall.tmj");
-                       class Target : ICameraTarget
+                       struct Target : ICameraTarget
                        {
                            i16 x;
                            i16 y;
                            pure i16 X() => x;
                            pure i16 Y() => y;
                        }
-                       class FollowGame : IGame
+                       struct FollowGame : IGame
                        {
                            Target target;
                            void Start() { Camera.Follow(target); }

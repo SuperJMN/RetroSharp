@@ -259,8 +259,8 @@ internal static class AabbQueryConformanceCases
     private static string GameOverTwin(string fields, string start, string update, string scenes = "") => $$"""
         {{scenes}}
         SceneAsset Twin = Scene.Load("twin.tmj");
-        class Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
-        class TwinGame : IGame
+        struct Spot : ICameraTarget { i16 x; i16 y; pure i16 X() => x; pure i16 Y() => y; }
+        struct TwinGame : IGame
         {
             u8 frames;
             u8 done;

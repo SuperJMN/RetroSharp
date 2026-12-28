@@ -136,7 +136,7 @@ static class Rules
 
 // The overworld's villager: stands in the grass and blocks walkers by her hit box rather than a solid map tile.
 // Hidden outside the overworld by placing her off-map (x < 0), keeping her state to two coordinates in NES RAM.
-class Villager : IHitBox
+struct Villager : IHitBox
 {
     i16 x;
     i16 y;
@@ -162,7 +162,7 @@ class Villager : IHitBox
 }
 
 // What is pushed back when it is hit: the hero and every enemy.
-class Body
+struct Body
 {
     i16 x;
     i16 y;
@@ -238,7 +238,7 @@ class Body
         blocker.Blocks(left, top, 16, 16) || Scene.AabbTiles(left, top, 16, 16, CollisionFlag.Solid);
 }
 
-class Player : ICameraTarget, IHitBox
+struct Player : ICameraTarget, IHitBox
 {
     Body body;
     Facing facing;
@@ -291,7 +291,7 @@ static class Theme
     }
 }
 
-class Door : ITrigger
+struct Door : ITrigger
 {
     TriggerTarget target;
 
@@ -307,7 +307,7 @@ class Door : ITrigger
 }
 
 // A sign or a villager: A beside it shows its message.
-class Sign : ITrigger
+struct Sign : ITrigger
 {
     u8 message;
 
@@ -327,7 +327,7 @@ interface IFoe : IActor, IHitBox
 }
 
 // Paces left and right between walls and solid actors; selects each scene's regional sprite asset via Scene.IsActive.
-class Walker : IFoe
+struct Walker : IFoe
 {
     Body body;
     i8 speed;
@@ -422,7 +422,7 @@ class Walker : IFoe
 }
 
 // Flies toward the hero on both axes, over walls; selects each scene's regional flying sprite asset via Scene.IsActive.
-class Flyer : IFoe
+struct Flyer : IFoe
 {
     Body body;
     u8 style;
@@ -485,7 +485,7 @@ class Flyer : IFoe
 }
 
 // Stands guard and fires projectiles the way Tiled points it: 0 down, 1 up, 2 right, 3 left.
-class Shooter : IFoe
+struct Shooter : IFoe
 {
     Body body;
     u8 dir;
@@ -549,7 +549,7 @@ union Foe(Walker, Flyer, Shooter) : IFoe;
 
 // The dungeon's armored keeper: paces across the upper arena and fires three shots downward while armored.
 // Hurling a pot shatters its guard so the sword and wand can wound it.
-class Boss : IActor, IHitBox
+struct Boss : IActor, IHitBox
 {
     Body body;
     i8 speed;
@@ -604,7 +604,7 @@ class Boss : IActor, IHitBox
 }
 
 // An enemy's shot, or the bolt of the hero's wand.
-class Shot : IActor, IHitBox
+struct Shot : IActor, IHitBox
 {
     i16 x;
     i16 y;
@@ -638,7 +638,7 @@ class Shot : IActor, IHitBox
 }
 
 // An item placed on the ground in Tiled: 1 gem, 2 small key, 3 recovery heart (0 inactive).
-// A single class instead of a 3-case union avoids tag dispatch on every slot every frame on Z80.
+// A single struct instead of a 3-case union avoids tag dispatch on every slot every frame on Z80.
 static class PickupItem
 {
     const u8 Gem = 1;
@@ -646,7 +646,7 @@ static class PickupItem
     const u8 Heart = 3;
 }
 
-class Pickup : IActor, IHitBox
+struct Pickup : IActor, IHitBox
 {
     i16 x;
     i16 y;
@@ -710,7 +710,7 @@ struct Progress
     Item item;
 }
 
-class Emberwick : IGame, ISceneLoaded
+struct Emberwick : IGame, ISceneLoaded
 {
     Player player;
     Villager villager;

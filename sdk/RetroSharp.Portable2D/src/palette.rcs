@@ -1,5 +1,5 @@
 // Colors of the background and the sprites, declared at compile time.
-class Palette
+static class Palette
 {
     // Writes one entry of the target's own palette, a raw escape hatch that is not portable: on the Game
     // Boy, background shade index 0..3 gets shade color 0..3; on the NES, palette entry 0..31 gets

@@ -1,7 +1,7 @@
 using RunnerLift.Level;
 using RunnerLift.Player;
 
-class EnemyState
+struct EnemyState
 {
     Pixel x;
     Pixel y;

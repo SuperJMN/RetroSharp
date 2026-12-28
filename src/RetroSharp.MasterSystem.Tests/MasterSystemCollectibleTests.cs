@@ -254,7 +254,7 @@ public sealed class MasterSystemCollectibleTests
 
             enum TileKind { None, Coin }
 
-            class WalkGame : IGame
+            struct WalkGame : IGame
             {
                 i16 cameraX;
                 u8 column;
@@ -372,7 +372,7 @@ public sealed class MasterSystemCollectibleTests
 
             enum TileKind { None, Coin }
 
-            class WalkGame : IGame
+            struct WalkGame : IGame
             {
                 i16 cameraX;
                 u8 taken;

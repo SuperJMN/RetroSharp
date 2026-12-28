@@ -16,7 +16,7 @@ public sealed class SdkTileNameBinderTests
     public void Tile_names_are_numbered_in_the_order_the_source_first_writes_them()
     {
         var text = """
-            class Scene { static bool SetTile(i16 x, i16 y, [tile_name] i16 tile) => true; }
+            static class Scene { static bool SetTile(i16 x, i16 y, [tile_name] i16 tile) => true; }
             void Later() { Scene.SetTile(0, 0, "sky"); }
             void Main() { Scene.SetTile(0, 0, "wall"); Scene.SetTile(8, 0, "sky"); Scene.SetTile(0, 8, "wall"); }
             static class Doors { static void Open() { Scene.SetTile(0, 0, "door"); } }
@@ -41,7 +41,7 @@ public sealed class SdkTileNameBinderTests
     {
         var main = new SourceFile("z_main.rcs", "// the offset of \"sky\" in its file is the greater\nvoid Main() { Scene.SetTile(0, 0, \"sky\"); }\n");
         var extra = new SourceFile("a_extra.rcs", "void Extra() { Scene.SetTile(0, 0, \"switch-on\"); }\n");
-        var composed = "class Scene { static bool SetTile(i16 x, i16 y, [tile_name] i16 tile) => true; }\n" + main.Text + extra.Text;
+        var composed = "static class Scene { static bool SetTile(i16 x, i16 y, [tile_name] i16 tile) => true; }\n" + main.Text + extra.Text;
         var mainStart = composed.IndexOf(main.Text, StringComparison.Ordinal);
         var extraStart = composed.IndexOf(extra.Text, StringComparison.Ordinal);
         var program = new RetroSharpParser().Parse(
@@ -63,7 +63,7 @@ public sealed class SdkTileNameBinderTests
     public void A_named_tile_argument_takes_its_name_s_number()
     {
         var text = """
-            class Scene { static bool SetTile(i16 x, i16 y, [tile_name] i16 tile) => true; }
+            static class Scene { static bool SetTile(i16 x, i16 y, [tile_name] i16 tile) => true; }
             void Main() { Scene.SetTile(0, 0, tile: "sky"); }
             """;
         var binding = LanguageFrontend.Bind(new RetroSharpParser().Parse(new SourceFile("game.rcs", text)).Value);

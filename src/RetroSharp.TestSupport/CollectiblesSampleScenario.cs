@@ -448,7 +448,7 @@ internal static class CollectiblesSampleScenario
 
             enum TileKind { None, Coin }
 
-            class Runner : ICameraTarget
+            struct Runner : ICameraTarget
             {
                 i16 x;
                 i16 y;
@@ -459,7 +459,7 @@ internal static class CollectiblesSampleScenario
                 pure i16 Height() => 16;
             }
 
-            class TallGame : IGame
+            struct TallGame : IGame
             {
                 Runner runner;
                 u8 coins;

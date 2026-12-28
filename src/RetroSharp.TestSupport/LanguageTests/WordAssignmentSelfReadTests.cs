@@ -35,7 +35,7 @@ public abstract class WordAssignmentSelfReadTests
     public void Word_assignment_reads_destination_before_overwriting_it(string statement, int expected, string destination = "x")
     {
         var source = $$"""
-            class Point { i16 x; }
+            struct Point { i16 x; }
             struct Near { i16 x; }
             struct Far { u8 n; }
             union Shot(Near, Far);

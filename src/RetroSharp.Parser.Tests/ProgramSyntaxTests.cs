@@ -9,7 +9,7 @@ public sealed class ProgramSyntaxTests
                               struct None { }
                               struct Pair<A> { A first; }
                               union Option<B>(None, B);
-                              class Pool<C>
+                              struct Pool<C>
                               {
                                   void Take<D>() { }
                                   static void Make<E>() { }

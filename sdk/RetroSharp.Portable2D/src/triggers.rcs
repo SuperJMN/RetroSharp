@@ -1,8 +1,8 @@
 // Tiled triggers (#1445): doors, signs, traps and any other object a game places in a Tiled object
-// layer and programs itself. The game declares a class or struct for each kind of object, conforming
+// layer and programs itself. The game declares a struct for each kind of object, conforming
 // to ITrigger, whose fields the object's Tiled properties set and whose handlers say what it does:
 //
-//     class Door : ITrigger
+//     struct Door : ITrigger
 //     {
 //         TriggerTarget target;
 //         void OnInteract(ref Player player)

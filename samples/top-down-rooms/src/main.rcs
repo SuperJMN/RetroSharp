@@ -14,7 +14,7 @@ enum Facing { Down, Up, Right, Left }
 
 enum TileKind { None, Chest, Bush, Heart, Gem }
 
-class Player : ICameraTarget, IHitBox
+struct Player : ICameraTarget, IHitBox
 {
     i16 x;
     i16 y;
@@ -37,7 +37,7 @@ class Player : ICameraTarget, IHitBox
 }
 
 // Walking into a door takes the player to the place its target names, in the other room.
-class Door : ITrigger
+struct Door : ITrigger
 {
     TriggerTarget target;
 
@@ -49,7 +49,7 @@ class Door : ITrigger
     }
 }
 
-class RoomsGame : IGame
+struct RoomsGame : IGame
 {
     const i16 Walk = 2;
     const u8 StrikeFrames = 12;

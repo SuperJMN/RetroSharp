@@ -22,11 +22,11 @@ public sealed class ValuePositionTests : IDisposable
         interface IThing { u8 Hp(); }
         struct Walker { u8 hp; bool on; }
         struct Trail { u8 steps[Size]; }
-        class Lamp : IThing { u8 lit; u8 Hp() => lit; void Dim(u8 by) { lit -= by; } }
-        class Bat : IThing { u8 hp; u8 Hp() => hp; }
+        struct Lamp : IThing { u8 lit; u8 Hp() => lit; void Dim(u8 by) { lit -= by; } }
+        struct Bat : IThing { u8 hp; u8 Hp() => hp; }
         union Mode(u8, Walker);
         static class Store { static u8 total = Size; static u8 Twice(u8 n) => n * 2; }
-        [text_sink] class Probe
+        [text_sink] struct Probe
         {
             void Begin(u8 x) { }
             void Text(string text) { }

@@ -17,7 +17,7 @@ public sealed class AssetSelectorCodegenTests
         MusicAsset First = Music.Asset("managed-audio/theme.vgz");
         MusicAsset Second = Music.Asset("platformer-assets/music/runner.vgz");
 
-        class Jukebox { MusicAsset music; }
+        struct Jukebox { MusicAsset music; }
 
         inline bool IsSecond(MusicAsset theme) => theme == Second;
 

@@ -60,7 +60,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
             i16 y;
         }
 
-        class Slime : IActor
+        struct Slime : IActor
         {
             Pos pos;
             u8 hp;
@@ -85,19 +85,19 @@ public sealed class RetroSharpAIPluginTests : IDisposable
 
         union MixedTag(EmptyFoe, u8, Slime);
 
-        class Wrap<T>
+        struct Wrap<T>
         {
             T inner;
         }
 
-        class HeroState
+        struct HeroState
         {
             Pos pos;
             u8 hp;
             Dir facing;
         }
 
-        class GameContext
+        struct GameContext
         {
             u8 lastTx;
             i8 lastDelta;
@@ -109,7 +109,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
             bool busy;
         }
 
-        class CompanionActions : IAIActor
+        struct CompanionActions : IAIActor
         {
             void MoveTo(ref GameContext ctx, u8 tx, i8 delta, bool sprint)
             {
@@ -358,7 +358,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
 
         FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 
-        class GameCtx
+        struct GameCtx
         {
             u8 openTalk;
             u8 openProactive;
@@ -561,7 +561,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
             SceneAsset Town = Scene.Load("town.tmj");
             FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 
-            class GameCtx { u8 x; }
+            struct GameCtx { u8 x; }
             static class S { static GameCtx ctx; }
 
             void Main()
@@ -612,7 +612,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
 
             FontAsset Ui = Font.Asset("{{font}}", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 
-            class GameCtx { u8 y; u8 talk; }
+            struct GameCtx { u8 y; u8 talk; }
             static class S { static GameCtx ctx; }
 
             void Main()
@@ -875,10 +875,10 @@ public sealed class RetroSharpAIPluginTests : IDisposable
         const string source = """
             import RetroSharp.AI;
 
-            class CtxA { u8 a; }
-            class CtxB { u8 b; }
-            class BotA : IAIActor { static void Ping(ref CtxA ctx, u8 v) { ctx.a = v; } }
-            class BotB : IAIActor { static void Pong(ref CtxB ctx, u8 v) { ctx.b = v; } }
+            struct CtxA { u8 a; }
+            struct CtxB { u8 b; }
+            struct BotA : IAIActor { static void Ping(ref CtxA ctx, u8 v) { ctx.a = v; } }
+            struct BotB : IAIActor { static void Pong(ref CtxB ctx, u8 v) { ctx.b = v; } }
             static class S { static CtxA a; static CtxB b; }
 
             void Step<T>(ref T context)
@@ -917,7 +917,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
             struct InnerB { Mood m; }
             struct Box<T> { T value; u8 pad; }
             union Pick(Box<InnerA>, Box<InnerB>);
-            class Ctx { u8 v; }
+            struct Ctx { u8 v; }
             static class S { static Pick pick; static Ctx ctx; }
 
             void Main()
@@ -964,7 +964,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
             struct Box<T> { T value; }
             struct Holder<T> { T item; Dir facing; u8 cells[4]; }
             union Pick(Box<InnerA>, Box<InnerB>);
-            class Ctx { u8 tick; }
+            struct Ctx { u8 tick; }
 
             static class State
             {
@@ -1019,7 +1019,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
             import RetroSharp.AI;
 
             struct Stats { u8 hp; u16 xp; }
-            class Ctx { u8 dummy; }
+            struct Ctx { u8 dummy; }
             static class S { static Stats stats; static Ctx ctx; }
 
             void Main()
@@ -1139,8 +1139,8 @@ public sealed class RetroSharpAIPluginTests : IDisposable
             SceneAsset Cave = Scene.Load("cave.tmj");
             SceneAsset Town = Scene.Load("town.tmj");
             struct Body { i16 x; i16 y; u8 hp; }
-            class Hero { Body body; SceneAsset scene; }
-            class Pal { u8 x; u8 y; SceneAsset scene; }
+            struct Hero { Body body; SceneAsset scene; }
+            struct Pal { u8 x; u8 y; SceneAsset scene; }
             static class S { static Hero hero; static Pal pal; }
             void Main()
             {
@@ -1190,7 +1190,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
             import RetroSharp.AI;
 
             struct Body { i16 x; i16 y; }
-            class Hero { Body body; }
+            struct Hero { Body body; }
             static class S { static Hero hero; }
             void Main()
             {
@@ -1222,7 +1222,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
             FontAsset Ui = Font.Asset("font.png", "0123456789ABCDEF");
             SceneAsset Town = Scene.Load("town.tmj");
             enum Facing { Right = 1, Left, None, Down, Up }
-            class Hero { i16 x; i16 y; SceneAsset scene; Facing facing; }
+            struct Hero { i16 x; i16 y; SceneAsset scene; Facing facing; }
             static class S { static Hero hero; }
             void Main()
             {
@@ -1265,7 +1265,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
 
             struct Body { i16 x; i16 y; }
             interface IFoe : IActor { }
-            class Slime : IFoe
+            struct Slime : IFoe
             {
                 Body body; bool live;
                 pure bool IsActive() => live;
@@ -1273,7 +1273,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 pure i16 Y() => body.y;
                 void Draw(i16 screenX, i16 screenY) { }
             }
-            class Bat : IFoe
+            struct Bat : IFoe
             {
                 u8 tick; u8 x; u8 y; bool live;
                 pure bool IsActive() { return live; }
@@ -1282,7 +1282,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 void Draw(i16 screenX, i16 screenY) { }
             }
             union Foe(Slime, Bat) : IFoe;
-            class Chief : IActor
+            struct Chief : IActor
             {
                 i16 left; i16 top; bool up;
                 pure bool IsActive() => up;
@@ -1290,7 +1290,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 pure i16 Y() => top;
                 void Draw(i16 screenX, i16 screenY) { }
             }
-            class Spark : IActor
+            struct Spark : IActor
             {
                 i16 x; i16 y; u8 kind;
                 pure bool IsActive() => kind != 0;
@@ -1298,8 +1298,8 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 pure i16 Y() => y;
                 void Draw(i16 screenX, i16 screenY) { }
             }
-            class Mark { i16 x; i16 y; bool live; }
-            class World { ActorSlots<Foe, 3> foes; Chief chief; ActorSlots<Spark, 2> sparks; Mark mark; }
+            struct Mark { i16 x; i16 y; bool live; }
+            struct World { ActorSlots<Foe, 3> foes; Chief chief; ActorSlots<Spark, 2> sparks; Mark mark; }
             static class S { static World world; }
             void Main()
             {
@@ -1379,7 +1379,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
 
             struct Spot { i16 x; }
             static class Shared { static Spot at; }
-            class Bat : IActor
+            struct Bat : IActor
             {
                 i16 x; i16 y; bool live; u8 marks[2]; u16 far;
                 pure bool IsActive() => live;
@@ -1416,7 +1416,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
             import RetroSharp.Portable2D;
             import RetroSharp.AI;
 
-            class Node { u8 v; Node next; }
+            struct Node { u8 v; Node next; }
             static class S { static Node node; }
             void Main() { AI.Expose("node", S.node); S.node.v = 1; }
             """;
@@ -1595,37 +1595,37 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 """,
             "actor-non-void" => """
                 import RetroSharp.AI;
-                class Ctx { u8 v; }
-                class Bad : IAIActor { u8 Act(ref Ctx ctx) { return 1; } }
+                struct Ctx { u8 v; }
+                struct Bad : IAIActor { u8 Act(ref Ctx ctx) { return 1; } }
                 static class S { static Ctx ctx; }
                 void Main() { AI.Poll(ref S.ctx); }
                 """,
             "actor-missing-ref" => """
                 import RetroSharp.AI;
-                class Ctx { u8 v; }
-                class Bad : IAIActor { void Act(Ctx ctx) { } }
+                struct Ctx { u8 v; }
+                struct Bad : IAIActor { void Act(Ctx ctx) { } }
                 static class S { static Ctx ctx; }
                 void Main() { AI.Poll(ref S.ctx); }
                 """,
             "actor-bad-param" => """
                 import RetroSharp.AI;
                 struct Pair { u8 a; u8 b; }
-                class Ctx { u8 v; }
-                class Bad : IAIActor { void Act(ref Ctx ctx, Pair p) { } }
+                struct Ctx { u8 v; }
+                struct Bad : IAIActor { void Act(ref Ctx ctx, Pair p) { } }
                 static class S { static Ctx ctx; }
                 void Main() { AI.Poll(ref S.ctx); }
                 """,
             "actor-instance-field" => """
                 import RetroSharp.AI;
-                class Ctx { u8 v; }
-                class Bad : IAIActor { u8 state; void Act(ref Ctx ctx) { } }
+                struct Ctx { u8 v; }
+                struct Bad : IAIActor { u8 state; void Act(ref Ctx ctx) { } }
                 static class S { static Ctx ctx; }
                 void Main() { AI.Poll(ref S.ctx); }
                 """,
             "actor-generic" => """
                 import RetroSharp.AI;
-                class Ctx { u8 v; }
-                class Bad<T> : IAIActor { void Act(ref Ctx ctx) { } }
+                struct Ctx { u8 v; }
+                struct Bad<T> : IAIActor { void Act(ref Ctx ctx) { } }
                 static class S { static Ctx ctx; }
                 void Main() { AI.Poll(ref S.ctx); }
                 """,
@@ -1638,16 +1638,16 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 """,
             "actor-too-many-bytes" => """
                 import RetroSharp.AI;
-                class Ctx { u8 v; }
-                class Bad : IAIActor { void Big(ref Ctx ctx, u16 a, u16 b, u16 c, u16 d, u16 e, u16 f, u16 g, u16 h, u8 overflow) { } }
+                struct Ctx { u8 v; }
+                struct Bad : IAIActor { void Big(ref Ctx ctx, u16 a, u16 b, u16 c, u16 d, u16 e, u16 f, u16 g, u16 h, u8 overflow) { } }
                 static class S { static Ctx ctx; }
                 void Main() { AI.Poll(ref S.ctx); }
                 """,
             "actor-unpolled-context" => """
                 import RetroSharp.AI;
-                class CtxA { u8 v; }
-                class CtxB { u8 v; }
-                class Bad : IAIActor { void Act(ref CtxA ctx) { } }
+                struct CtxA { u8 v; }
+                struct CtxB { u8 v; }
+                struct Bad : IAIActor { void Act(ref CtxA ctx) { } }
                 static class S { static CtxB ctx; }
                 void Main() { AI.Poll(ref S.ctx); }
                 """,
@@ -1715,56 +1715,56 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
                 struct Body { i16 x; i16 y; }
-                class Hero { Body body; SceneAsset room; }
+                struct Hero { Body body; SceneAsset room; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayer(S.hero.body, S.hero.body, S.hero.room); }
                 """,
             "perceived-flag" => """
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
-                class Hero { i16 y; bool flag; SceneAsset room; }
+                struct Hero { i16 y; bool flag; SceneAsset room; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayer(S.hero.flag, S.hero.y, S.hero.room); }
                 """,
             "perceived-local" => """
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
-                class Hero { i16 y; SceneAsset room; }
+                struct Hero { i16 y; SceneAsset room; }
                 static class S { static Hero hero; }
                 void Main() { i16 x = 3; AI.ExposePlayer(x, S.hero.y, S.hero.room); }
                 """,
             "perceived-wide-position" => """
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
-                class Hero { u16 x; i16 y; SceneAsset room; }
+                struct Hero { u16 x; i16 y; SceneAsset room; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayer(S.hero.x, S.hero.y, S.hero.room); }
                 """,
             "perceived-handle-room" => """
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
-                class Hero { i16 x; i16 y; }
+                struct Hero { i16 x; i16 y; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayer(S.hero.x, S.hero.y, Town); }
                 """,
             "player-twice" => """
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
-                class Hero { i16 x; i16 y; SceneAsset room; }
+                struct Hero { i16 x; i16 y; SceneAsset room; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayer(S.hero.y, S.hero.y, S.hero.room); AI.ExposePlayer(S.hero.x, S.hero.y, S.hero.room); }
                 """,
             "companion-alone" => """
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
-                class Hero { i16 x; i16 y; SceneAsset room; }
+                struct Hero { i16 x; i16 y; SceneAsset room; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposeCompanion(S.hero.x, S.hero.y, S.hero.room); }
                 """,
             "facing-not-enum" => """
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
-                class Hero { i16 x; i16 y; SceneAsset room; u8 dir; }
+                struct Hero { i16 x; i16 y; SceneAsset room; u8 dir; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayer(S.hero.x, S.hero.y, S.hero.room); AI.ExposePlayerFacing(S.hero.dir, 16, 16); }
                 """,
@@ -1772,7 +1772,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
                 enum Compass { North, South, East, West }
-                class Hero { i16 x; i16 y; SceneAsset room; Compass compass; }
+                struct Hero { i16 x; i16 y; SceneAsset room; Compass compass; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayer(S.hero.x, S.hero.y, S.hero.room); AI.ExposePlayerFacing(S.hero.compass, 16, 16); }
                 """,
@@ -1780,7 +1780,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
                 enum Facing { Up, Down, Left, Right }
-                class Hero { i16 x; i16 y; SceneAsset room; Facing facing; u8 w; }
+                struct Hero { i16 x; i16 y; SceneAsset room; Facing facing; u8 w; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayer(S.hero.x, S.hero.y, S.hero.room); AI.ExposePlayerFacing(S.hero.facing, S.hero.w, 16); }
                 """,
@@ -1788,7 +1788,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
                 enum Facing { Up, Down, Left, Right }
-                class Hero { i16 x; i16 y; SceneAsset room; Facing facing; }
+                struct Hero { i16 x; i16 y; SceneAsset room; Facing facing; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayer(S.hero.x, S.hero.y, S.hero.room); AI.ExposePlayerFacing(S.hero.facing, 16, 0); }
                 """,
@@ -1796,7 +1796,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
                 enum Facing { Up, Down, Left, Right }
-                class Hero { Facing facing; }
+                struct Hero { Facing facing; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayerFacing(S.hero.facing, 16, 16); }
                 """,
@@ -1804,7 +1804,7 @@ public sealed class RetroSharpAIPluginTests : IDisposable
                 import RetroSharp.AI;
                 SceneAsset Town = Scene.Load("town.tmj");
                 enum Facing { Up, Down, Left, Right }
-                class Hero { i16 x; i16 y; SceneAsset room; Facing facing; Facing other; }
+                struct Hero { i16 x; i16 y; SceneAsset room; Facing facing; Facing other; }
                 static class S { static Hero hero; }
                 void Main() { AI.ExposePlayer(S.hero.x, S.hero.y, S.hero.room); AI.ExposePlayerFacing(S.hero.other, 16, 16); AI.ExposePlayerFacing(S.hero.facing, 16, 16); }
                 """,

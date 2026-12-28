@@ -5,8 +5,8 @@ MusicAsset AdventureTheme = Music.Asset("assets/music/adventure.vgz");
 SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
 SceneAsset Level1 = Scene.Load("assets/maps/level.tmx");
 
-// A class is fixed storage laid out at compile time: no `new`, no heap.
-class BasicGame : IGame
+// A struct is fixed storage laid out at compile time: no `new`, no heap.
+struct BasicGame : IGame
 {
     PlayerState player;
 

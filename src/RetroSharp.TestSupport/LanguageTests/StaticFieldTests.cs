@@ -23,14 +23,14 @@ public abstract class StaticFieldTests
         union Phase(Playing, Complete);
         static class Tuning { const u8 Start = 5; }
         struct Bag { u8 items[3]; }
-        class Counter { u8 count; void Inc() { count++; } }
+        struct Counter { u8 count; void Inc() { count++; } }
         struct Crew { Counter members[2]; }
         interface IActor { pure u8 Value(); void Update(); }
-        class Crawler : IActor { u8 value; pure u8 Value() => value; void Update() { value += 1; } }
-        class Pool<T, const N> where T : IActor { T slots[N]; void UpdateAll() { for (u8 i in 0..N) { slots[i].Update(); } } }
+        struct Crawler : IActor { u8 value; pure u8 Value() => value; void Update() { value += 1; } }
+        struct Pool<T, const N> where T : IActor { T slots[N]; void UpdateAll() { for (u8 i in 0..N) { slots[i].Update(); } } }
 
         // A static field holds what a local holds, and a path or a call goes on through it.
-        class Store
+        struct Store
         {
             static Bag bag;
             static Counter counter;
@@ -48,7 +48,7 @@ public abstract class StaticFieldTests
             }
         }
 
-        class Score
+        struct Score
         {
             const u8 Bonus = 3;
             static u8 points = Tuning.Start + Bonus;
@@ -139,7 +139,7 @@ public abstract class StaticFieldTests
     {
         var run = Target.RunToDone("""
             struct Box { u8 n; }
-            class Holder { static u8 n = 7; }
+            struct Holder { static u8 n = 7; }
             void Bump() { Holder.n++; }
             u8 Read() => Holder.n;
             void Main()
@@ -162,7 +162,7 @@ public abstract class StaticFieldTests
     {
         const string main = "void Main() { u8 A = 2; A.n = 1; while (true) { } }";
 
-        var hidden = DiagnosticAssert.ThrowsCode(() => Target.Compile("class A { static u8 n; } " + main), DiagnosticCodes.UndeclaredVariable);
+        var hidden = DiagnosticAssert.ThrowsCode(() => Target.Compile("struct A { static u8 n; } " + main), DiagnosticCodes.UndeclaredVariable);
         var plain = DiagnosticAssert.ThrowsCode(() => Target.Compile(main), DiagnosticCodes.UndeclaredVariable);
 
         Assert.Equal(plain.Diagnostics.Single().Message, hidden.Diagnostics.Single().Message);
@@ -175,7 +175,7 @@ public abstract class StaticFieldTests
     public void A_message_names_a_static_field_as_its_author_writes_it(string statement, string code, string field)
     {
         var error = DiagnosticAssert.ThrowsCode(
-            () => Target.Compile($"class A {{ static u8 n; static bool b; }} void Main() {{ {statement} while (true) {{ }} }}"),
+            () => Target.Compile($"struct A {{ static u8 n; static bool b; }} void Main() {{ {statement} while (true) {{ }} }}"),
             code);
 
         Assert.Contains($"'{field}'", error.Diagnostics.Single().Message);
@@ -189,7 +189,7 @@ public abstract class StaticFieldTests
     {
         const string fields = """
             struct Vec { u8 x; u8 y; }
-            class Tracker
+            struct Tracker
             {
                 static u8 history[8];
                 static u16 total = 500;
@@ -201,7 +201,7 @@ public abstract class StaticFieldTests
         const string program = "import Test.Tracker; void Main() { u8 done = 1; while (true) { } }";
 
         var with = Target.Build(program, libraries: Library("Test.Tracker", fields));
-        var without = Target.Build(program, libraries: Library("Test.Tracker", "struct Vec { u8 x; u8 y; } class Tracker { }"));
+        var without = Target.Build(program, libraries: Library("Test.Tracker", "struct Vec { u8 x; u8 y; } struct Tracker { }"));
 
         Assert.Equal(without.Variables, with.Variables);
         Assert.Equal(without.CodeBytes, with.CodeBytes);
@@ -217,7 +217,7 @@ public abstract class StaticFieldTests
             SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
             struct Vec { u8 x; u8 y; }
             static class Tuning { const bool Debug = false; }
-            class Log
+            struct Log
             {
                 static u8 lines[16];
                 static u8 count;
@@ -261,7 +261,7 @@ public abstract class StaticFieldTests
     public void A_static_field_named_in_an_omitted_parameter_default_is_kept()
     {
         var run = Target.RunToDone("""
-            class Log { static u8 count = 4; }
+            struct Log { static u8 count = 4; }
             u8 Report(u8 value = Log.count) => value + 1;
             void Main() { u8 seen = Report(); u8 done = 1; while (true) { } }
             """);
@@ -273,7 +273,7 @@ public abstract class StaticFieldTests
     [Fact]
     public void A_static_bool_read_into_bool_storage_outside_main_compiles()
     {
-        const string library = "class Gate { static bool open = true; static void Unused() { bool was = open; if (was) { open = false; } } }";
+        const string library = "struct Gate { static bool open = true; static void Unused() { bool was = open; if (was) { open = false; } } }";
         var run = Target.RunToDone(Target.Build(
             "import Test.Gate; inline bool Read() { bool now = Gate.open; return now; } void Main() { bool seen = Read(); u8 done = 1; while (true) { } }",
             libraries: Library("Test.Gate", library)));

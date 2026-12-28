@@ -20,9 +20,9 @@ public sealed class PhysicalNamespaceTests : IDisposable
 
     public PhysicalNamespaceTests()
     {
-        levelBoard = Write("level/board.rcs", "class Board { u8 rows; }");
-        menuBoard = Write("menu/board.rcs", "class Board { u8 items; }\nclass Sprite { }");
-        librarySprite = Write("lib/sprite.rcs", "class Sprite { }");
+        levelBoard = Write("level/board.rcs", "struct Board { u8 rows; }");
+        menuBoard = Write("menu/board.rcs", "struct Board { u8 items; }\nstruct Sprite { }");
+        librarySprite = Write("lib/sprite.rcs", "struct Sprite { }");
         play = Write("level/play.rcs", "void Play(Board board) { }\nvoid Show(Sprite sprite) { }");
         title = Write("title.rcs", "using Game.Menu;\nvoid Title(Board menu, Level.Board level) { }\nvoid Show(Sprite sprite) { }");
         main = Write("main.rcs", "void Main() { }\nvoid Draw(Sprite sprite) { }");
@@ -43,11 +43,11 @@ public sealed class PhysicalNamespaceTests : IDisposable
         await using var session = await Session.StartAsync(host);
         await session.OpenAsync(title);
 
-        Assert.Equal([(levelBoard, 0, 6)], await LocationsAsync(session, "textDocument/definition", play, 0, 10));
-        Assert.Equal([(menuBoard, 0, 6)], await LocationsAsync(session, "textDocument/definition", title, 1, 11));
-        Assert.Equal([(levelBoard, 0, 6)], await LocationsAsync(session, "textDocument/definition", title, 1, 29));
-        Assert.Equal([(levelBoard, 0, 6), (play, 0, 10), (title, 1, 29)], await LocationsAsync(session, "textDocument/references", levelBoard, 0, 6));
-        Assert.Equal([(menuBoard, 0, 6), (title, 1, 11)], await LocationsAsync(session, "textDocument/references", menuBoard, 0, 6));
+        Assert.Equal([(levelBoard, 0, 7)], await LocationsAsync(session, "textDocument/definition", play, 0, 10));
+        Assert.Equal([(menuBoard, 0, 7)], await LocationsAsync(session, "textDocument/definition", title, 1, 11));
+        Assert.Equal([(levelBoard, 0, 7)], await LocationsAsync(session, "textDocument/definition", title, 1, 29));
+        Assert.Equal([(levelBoard, 0, 7), (play, 0, 10), (title, 1, 29)], await LocationsAsync(session, "textDocument/references", levelBoard, 0, 7));
+        Assert.Equal([(menuBoard, 0, 7), (title, 1, 11)], await LocationsAsync(session, "textDocument/references", menuBoard, 0, 7));
     }
 
     // Every file reaches a root namespace by its names, after the namespaces its using directives open.
@@ -57,9 +57,9 @@ public sealed class PhysicalNamespaceTests : IDisposable
         await using var session = await Session.StartAsync(host);
         await session.OpenAsync(main);
 
-        Assert.Equal([(librarySprite, 0, 6)], await LocationsAsync(session, "textDocument/definition", main, 1, 10));
-        Assert.Equal([(librarySprite, 0, 6)], await LocationsAsync(session, "textDocument/definition", play, 1, 10));
-        Assert.Equal([(menuBoard, 1, 6)], await LocationsAsync(session, "textDocument/definition", title, 2, 10));
+        Assert.Equal([(librarySprite, 0, 7)], await LocationsAsync(session, "textDocument/definition", main, 1, 10));
+        Assert.Equal([(librarySprite, 0, 7)], await LocationsAsync(session, "textDocument/definition", play, 1, 10));
+        Assert.Equal([(menuBoard, 1, 7)], await LocationsAsync(session, "textDocument/definition", title, 2, 10));
     }
 
     [Fact]
@@ -81,11 +81,11 @@ public sealed class PhysicalNamespaceTests : IDisposable
     {
         await using var session = await Session.StartAsync(host);
         await session.OpenAsync(play);
-        Assert.Equal([(levelBoard, 0, 6)], await LocationsAsync(session, "textDocument/definition", play, 0, 10));
+        Assert.Equal([(levelBoard, 0, 7)], await LocationsAsync(session, "textDocument/definition", play, 0, 10));
 
         host.Namespaces = new Dictionary<string, IReadOnlyList<string>>(Physical()) { [play] = ["Game", "Menu"] };
 
-        Assert.Equal([(menuBoard, 0, 6)], await LocationsAsync(session, "textDocument/definition", play, 0, 10));
+        Assert.Equal([(menuBoard, 0, 7)], await LocationsAsync(session, "textDocument/definition", play, 0, 10));
     }
 
     private Dictionary<string, IReadOnlyList<string>> Physical() => new()

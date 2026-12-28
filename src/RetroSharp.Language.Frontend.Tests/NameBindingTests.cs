@@ -47,14 +47,14 @@ public sealed class NameBindingTests
     public void Two_classes_with_members_of_the_same_name_each_have_their_own_symbols()
     {
         var file = new SourceFile("game.rcs", """
-                                              class A
+                                              struct A
                                               {
                                                  u8 v;
                                                  void M() { v = 1; }
                                                  void N() { M(); v = 2; }
                                                  static void S() { }
                                               }
-                                              class B
+                                              struct B
                                               {
                                                  u8 v;
                                                  void M() { v = 3; }
@@ -106,7 +106,7 @@ public sealed class NameBindingTests
     public void A_class_type_parameter_is_one_symbol_in_its_field_lengths_and_in_every_method()
     {
         var file = new SourceFile("game.rcs", """
-                                              class Pool<const N>
+                                              struct Pool<const N>
                                               {
                                                  u8 slots[N];
                                                  u8 Size() => N;
@@ -140,7 +140,7 @@ public sealed class NameBindingTests
     {
         var library = new SourceFile("sdk/sound.rcs", """
                                                       enum Tone { Low, High }
-                                                      class Lib_Sound { static void Play() { } }
+                                                      static class Lib_Sound { static void Play() { } }
                                                       """) { IsLibrary = true };
         var game = new SourceFile("game.rcs", """
                                               void Main()
@@ -177,7 +177,7 @@ public sealed class NameBindingTests
                                               const u8 Mask = 15;
                                               const Small Few = 2;
                                               Small Tiny() => 1;
-                                              class Lamp
+                                              struct Lamp
                                               {
                                                  Vec at;
                                                  Vec rim;
@@ -273,14 +273,14 @@ public sealed class NameBindingTests
                                               type Pos = Vec;
                                               type Spot = Pos;
                                               static class Rules { const u8 K = 2; }
-                                              class ActorSlots<T, const N> { T items[N]; }
-                                              class Lamp
+                                              struct ActorSlots<T, const N> { T items[N]; }
+                                              struct Lamp
                                               {
                                                  Vec at;
                                                  void Dim() { Shine(); }
                                               }
                                               interface IHeld { }
-                                              class Box<Vec> where Vec : IHeld
+                                              struct Box<Vec> where Vec : IHeld
                                               {
                                                  Vec held;
                                                  void Show() { held.Poke(); u8 got = held.x; }
@@ -441,10 +441,10 @@ public sealed class NameBindingTests
                                               enum Wide { Low, High = 300 }
                                               void Widen(this Wide w) { }
                                               static class Tables { const u8 Steps[] = [1, 2]; }
-                                              class Hero { u8 hp; void Hit() { } }
-                                              class Foe { u8 hp; void Hit() { } }
-                                              class Box<T> { u8 count; void Put() { } }
-                                              class Pool<T> where T : IShape { T items[2]; u8 Sum() => items[0].Area(); }
+                                              struct Hero { u8 hp; void Hit() { } }
+                                              struct Foe { u8 hp; void Hit() { } }
+                                              struct Box<T> { u8 count; void Put() { } }
+                                              struct Pool<T> where T : IShape { T items[2]; u8 Sum() => items[0].Area(); }
                                               Vec Make() { Vec v; return v; }
                                               void Main()
                                               {
@@ -572,13 +572,13 @@ public sealed class NameBindingTests
     {
         var file = new SourceFile("game.rcs", """
                                               interface ICounter { pure u8 Read(); pure u8 Twice() => Read() + Read(); pure u8 Half() => 1; }
-                                              class Hero : ICounter { u8 value; pure u8 Read() => value; pure u8 Quad() => Twice() + Twice() + Half(); }
+                                              struct Hero : ICounter { u8 value; pure u8 Read() => value; pure u8 Quad() => Twice() + Twice() + Half(); }
                                               type Champion = Hero;
                                               [target("gb")] pure u8 Twice(this Hero hero) => 7;
                                               [target("nes")] pure u8 Twice(this Hero hero) => 8;
                                               pure u8 Half(this Champion champion) => 2;
                                               struct Mark { u8 v; }
-                                              class Box<T> { T item; void Get() { Take(); } void Put(T v) { Store(v); } }
+                                              struct Box<T> { T item; void Get() { Take(); } void Put(T v) { Store(v); } }
                                               U Take<U>(this Box<U> box) => box.item;
                                               void Store<U>(this Box<U> box, U v) { box.item = v; }
                                               void Main() { Hero hero; u8 q = hero.Quad(); Box<Mark> box; box.Get(); }
@@ -604,13 +604,13 @@ public sealed class NameBindingTests
                                               interface IActor { void Step(); }
                                               struct Bat : IActor { u8 hp; }
                                               void Step(this Bat b) { }
-                                              class Enemy : IActor { u8 hp; void Step() { } }
-                                              class ActorSlots<T, const N> where T : IActor { T slots[N]; void Draw() { } void Each() { Draw(); } }
+                                              struct Enemy : IActor { u8 hp; void Step() { } }
+                                              struct ActorSlots<T, const N> where T : IActor { T slots[N]; void Draw() { } void Each() { Draw(); } }
                                               type EnemyPool = ActorSlots<Enemy, 4>;
                                               struct Box<T> { T v; }
                                               void Helper<T>(ref T a) where T : IActor { }
                                               void Tick<T>(ref T a) where T : IActor { a.Step(); Helper(ref a); Take(a.hp); Take<T>(a); }
-                                              class Crate<T> { T v; void Fill(T x) { } void Go() { Fill(v); Poke(); } }
+                                              struct Crate<T> { T v; void Fill(T x) { } void Go() { Fill(v); Poke(); } }
                                               void Poke<U>(this Crate<U> c) { }
                                               T Same<T>(T v) => v;
                                               Box<T> Wrap<T>(T v) { Box<T> b; return b; }
@@ -778,9 +778,9 @@ public sealed class NameBindingTests
                                               enum Color { Red = 300, Blue = 301 }
                                               void Set(this Mark m, u16 v) { }
                                               void Set(Mark m, Color c) { }
-                                              class Actor { u8 x; void Move(u8 dx) { } }
-                                              class Enemy { u8 y; void Move(u8 dy) { } }
-                                              class Walker { Mark at; void Step(u8 dx) { } T Echo<T>(T v) => v; void Go() { Step(1); Echo(at); } }
+                                              struct Actor { u8 x; void Move(u8 dx) { } }
+                                              struct Enemy { u8 y; void Move(u8 dy) { } }
+                                              struct Walker { Mark at; void Step(u8 dx) { } T Echo<T>(T v) => v; void Go() { Step(1); Echo(at); } }
                                               void Step(this Walker w, u8 dx, u8 dy) { }
                                               u8 Move(Actor a) => 1;
                                               union Either<T>(Rock, T);
@@ -886,7 +886,7 @@ public sealed class NameBindingTests
     {
         var file = new SourceFile("game.rcs", """
                                               interface IKind { void Tick(u8 n); }
-                                              class Pool<T> where T : IKind { T item; u8 n; void Tick() { item.Tick(3); } }
+                                              struct Pool<T> where T : IKind { T item; u8 n; void Tick() { item.Tick(3); } }
                                               """);
         var bound = Bound.Of(file);
 
@@ -974,7 +974,7 @@ public sealed class NameBindingTests
                                               void Tick<U>(ref U a) where U : IKind { Draw(a); }
                                               [target("gb")] u8 Show(Lamp l) => 1;
                                               u8 Show<T>(T v) where T : IKind => 2;
-                                              class Box { u8 v; [target("nes")] void Ping() { } }
+                                              struct Box { u8 v; [target("nes")] void Ping() { } }
                                               [target("gb")] void Ping(this Box b) { }
                                               void Main() { Lamp lamp; Show(lamp); Box box; box.Ping(); }
                                               """);
@@ -1008,7 +1008,7 @@ public sealed class NameBindingTests
     {
         var file = new SourceFile("game.rcs", """
                                               interface IWaiter { void Count(); void Hold() { Count(); } }
-                                              class Elsewhere : IWaiter { u8 n; void Count() { } void Wait() { Hold(); } [target("nes")] void Hold() { } }
+                                              struct Elsewhere : IWaiter { u8 n; void Count() { } void Wait() { Hold(); } [target("nes")] void Hold() { } }
                                               void Main() { Elsewhere e; e.Wait(); }
                                               """);
         var bound = Bound.Of(file);
@@ -1033,7 +1033,7 @@ public sealed class NameBindingTests
                                               void Tick<T>(ref T x) where T : ICue { Hold(ref x.inner); x.inner.Cue(); }
                                               struct Bat { u8 hp; }
                                               interface IStep { void Step(); }
-                                              class Box<T, const N> : IStep { T items[N]; void Step() { } }
+                                              struct Box<T, const N> : IStep { T items[N]; void Step() { } }
                                               void Run<T>(ref T a) where T : IStep { a.Step(); }
                                               const u8 Two = 2;
                                               void Main()
@@ -1080,7 +1080,7 @@ public sealed class NameBindingTests
                                               interface ICue { void Cue(); }
                                               struct Fader : ICue { u8 v; }
                                               void Cue(this Fader f) { }
-                                              class Quiet : ICue { u8 hp; void Cue() { } }
+                                              struct Quiet : ICue { u8 hp; void Cue() { } }
                                               inline void Bell(ICue cue) { Cue(cue); cue.Cue(); }
                                               void Ring<T>(ref T x) where T : ICue { Cue(x); }
                                               """);
@@ -1130,7 +1130,7 @@ public sealed class NameBindingTests
                                               const u8 K = 3;
                                               u8 Read() => K;
                                               u8 count;
-                                              class Box { const u8 K = 1; u8 count; u8 Get(global::Player one) { global::count = 2; return global::K + global::Read() + K; } }
+                                              struct Box { const u8 K = 1; u8 count; u8 Get(global::Player one) { global::count = 2; return global::K + global::Read() + K; } }
                                               """);
         var bound = Bound.Of(file);
 
@@ -1186,9 +1186,9 @@ public sealed class NameBindingTests
         DiagnosticCodes.InterfaceReceiverCall, "Sort(m, 1)", "Call 'Sort' is ambiguous between static interface helper 'Sort' and receiver method 'Mark.Sort'. Use receiver syntax to select the receiver method.")]
     [InlineData("type Spot = Mark;\nvoid Bump(this Spot m, u8 v) { }\nvoid Bump(Spot m, u8 v) { }\nvoid Main() { Spot m; Bump(m, 1); }",
         DiagnosticCodes.InterfaceReceiverCall, "Bump(m, 1)", "Call 'Bump' is ambiguous between global helper 'Bump' and receiver method 'Mark.Bump'. Use receiver syntax to select the receiver method.")]
-    [InlineData("class Coin : IKind { u8 n; void Bump(u8 v) { n = v; } }\nvoid Bump<T>(T self, u8 v) where T : IKind { }\nvoid Main() { Coin c; u8 v = 1; Bump(c, v); }",
+    [InlineData("struct Coin : IKind { u8 n; void Bump(u8 v) { n = v; } }\nvoid Bump<T>(T self, u8 v) where T : IKind { }\nvoid Main() { Coin c; u8 v = 1; Bump(c, v); }",
         DiagnosticCodes.InterfaceReceiverCall, "Bump(c, v)", "Call 'Bump' is ambiguous between global helper 'Bump' and receiver method 'Coin.Bump'. Use receiver syntax to select the receiver method.")]
-    [InlineData("class Coin { u8 n; void Bump(u8 v) { n = v; } }\nvoid Bump(Coin c, u8 v) { }\nvoid Main() { Coin c; Bump(c, 1); }",
+    [InlineData("struct Coin { u8 n; void Bump(u8 v) { n = v; } }\nvoid Bump(Coin c, u8 v) { }\nvoid Main() { Coin c; Bump(c, 1); }",
         DiagnosticCodes.InterfaceReceiverCall, "Bump(c, 1)", "Call 'Bump' is ambiguous between global helper 'Bump' and receiver method 'Coin.Bump'. Use receiver syntax to select the receiver method.")]
     [InlineData("enum Color { Red = 300, Blue = 301 }\nvoid Set(this Mark m, u16 v) { }\nvoid Set(Mark m, Color c) { }\nvoid Main() { Mark m; Set(m, Color.Red); }",
         DiagnosticCodes.InterfaceReceiverCall, "Set(m, Color.Red)", "Call 'Set' is ambiguous between global helper 'Set' and receiver method 'Mark.Set'. Use receiver syntax to select the receiver method.")]
@@ -1220,7 +1220,7 @@ public sealed class NameBindingTests
         DiagnosticCodes.GenericCall, "m.Poke()", "Cannot infer a complete generic type vector for receiver method 'm.Poke'.")]
     [InlineData("void Poke<T>(this Mark self, T kind) where T : IKind { }\nvoid Poke<T>(this Mark self, Lamp last, T kind) where T : IKind { }\nvoid Main() { Mark marks[2]; marks[1].Poke(); }",
         DiagnosticCodes.GenericCall, "marks[1].Poke()", "Cannot infer a complete generic type vector for receiver method 'Poke'.")]
-    [InlineData("class Coin : IKind { u8 n; void Go() { Poke(); } }\nvoid Poke<T>(this Coin self, T kind) where T : IKind { }\nvoid Poke<T>(this Coin self, Lamp last, T kind) where T : IKind { }\nvoid Main() { Coin c; c.Go(); }",
+    [InlineData("struct Coin : IKind { u8 n; void Go() { Poke(); } }\nvoid Poke<T>(this Coin self, T kind) where T : IKind { }\nvoid Poke<T>(this Coin self, Lamp last, T kind) where T : IKind { }\nvoid Main() { Coin c; c.Go(); }",
         DiagnosticCodes.GenericCall, "Poke()", "Cannot infer a complete generic type vector for receiver method 'Poke'.")]
     [InlineData("void Poke<T>(this Mark self, T kind) where T : IKind { }\nvoid Poke<T>(this Mark self, Lamp last, T kind) where T : IKind { }\nvoid Main() { Mark m; Poke(m); }",
         DiagnosticCodes.GenericCall, "Poke(m)", "Cannot infer a unique complete generic type vector for helper 'Poke' from its arguments; inference does not use the result type.")]
@@ -1244,11 +1244,11 @@ public sealed class NameBindingTests
         DiagnosticCodes.GenericCall, "Bump<Mark>(m, 1)", "Generic helper 'Bump' is unknown; explicit type arguments require a generic declaration.")]
     [InlineData("u8 Twin<T>(T v, IKind k, u8 n) where T : IKind => 1;\nu8 Twin<T>(T v, IKind k, u8 n) where T : IBig => 2;\nvoid Main() { Mark m; Lamp l; u8 x = Twin(m, l, l); }",
         DiagnosticCodes.CallArgumentMismatch, "l", "Call 'Twin' does not match global helper 'Twin': parameter 'n' of type 'u8' does not take an argument of type 'Lamp'.")]
-    [InlineData("interface IHas { pure u8 Kind(); }\nclass Coin : IHas { u8 n; pure u8 Kind() => n; }\nclass Gem : IHas { u8 n; pure u8 Kind() => n; }\nunion Thing(Coin, Gem) : IHas;\nu8 Kind(Thing t) => 1;\nvoid Main() { Coin c; Thing t = c; u8 x = Kind(t); }",
+    [InlineData("interface IHas { pure u8 Kind(); }\nstruct Coin : IHas { u8 n; pure u8 Kind() => n; }\nstruct Gem : IHas { u8 n; pure u8 Kind() => n; }\nunion Thing(Coin, Gem) : IHas;\nu8 Kind(Thing t) => 1;\nvoid Main() { Coin c; Thing t = c; u8 x = Kind(t); }",
         DiagnosticCodes.InterfaceReceiverCall, "Kind(t)", "Call 'Kind' is ambiguous between global helper 'Kind' and receiver method 'Thing.Kind'. Use receiver syntax to select the receiver method.")]
     [InlineData("[target(\"gb\")] void Bump(Mark m, u8 v) { }\nvoid Bump(this Mark m, u8 v) { }\nvoid Main() { Mark m; Bump(m, 1); }",
         DiagnosticCodes.InterfaceReceiverCall, "Bump(m, 1)", "Call 'Bump' is ambiguous between global helper 'Bump' and receiver method 'Mark.Bump'. Use receiver syntax to select the receiver method.")]
-    [InlineData("class Actor { u8 x; void Move(u8 dx) { } }\nclass Enemy { u8 y; }\nvoid Move(Lamp l) { }\nvoid Main() { Enemy e; Move(e, 1); }",
+    [InlineData("struct Actor { u8 x; void Move(u8 dx) { } }\nstruct Enemy { u8 y; }\nvoid Move(Lamp l) { }\nvoid Main() { Enemy e; Move(e, 1); }",
         DiagnosticCodes.CallArgumentMismatch, "1", "Expected at most 1 argument(s) for 'Move', but got 2.")]
     [InlineData("struct Box<T> { T v; }\nvoid Bump(this Box<Mark> b, u8 a) { }\nvoid Bump(this Box<Lamp> b, u8 a, u8 c) { }\nvoid Main() { Box<Lamp> b; b.Bump(1, 2, 3); }",
         DiagnosticCodes.CallArgumentMismatch, "3", "Expected at most 2 argument(s) for 'Box.Bump', but got 3.")]
@@ -1285,8 +1285,8 @@ public sealed class NameBindingTests
     [InlineData("gb", "void Sort(IKind k, u8 n) { }\nvoid Sort(Mark k, u8 n, u8 o) { }\nvoid Main() { Rock r; Sort(r, 1); }")]
     [InlineData("gb", "void Bump(Mark m, u8 v) { }\nvoid Bump(Mark m, u8 v, u8 w) { }\nvoid Bump(this Mark m, u8 v) { }\nvoid Main() { Mark m; Bump(m, 1); }")]
     [InlineData("gb", "type Spot = Mark;\nvoid Bump(this Mark m, u8 a) { }\nvoid Bump(this Spot m, u16 a) { }\nvoid Main() { Mark m; m.Bump(1); }")]
-    [InlineData("gb", "interface IRun { void Go(); }\nclass Runner : IRun { u8 v; }\nvoid Main() { Runner r; r.Go(); }")]
-    [InlineData("gb", "interface IA { void Spawn(u8 x) { } }\ninterface IB { void Spawn(u8 x) { } }\nclass Walker : IA, IB { u8 v; }\nvoid Main() { Walker w; w.Spawn(1); }")]
+    [InlineData("gb", "interface IRun { void Go(); }\nstruct Runner : IRun { u8 v; }\nvoid Main() { Runner r; r.Go(); }")]
+    [InlineData("gb", "interface IA { void Spawn(u8 x) { } }\ninterface IB { void Spawn(u8 x) { } }\nstruct Walker : IA, IB { u8 v; }\nvoid Main() { Walker w; w.Spawn(1); }")]
     [InlineData("gb", "struct Box<T> { T v; }\nvoid Bump(this Box<Mark> b, u8 a) { }\nvoid Bump(this Box<Lamp> b, u8 a) { }\nvoid Main() { Box<Lamp> b; Lamp l; b.Bump(l); }")]
     [InlineData("gb", "u8 Twin<T>(Mark v) => 1;\nu8 Twin<T>(Mark v, u8 n = 0) => 2;\nvoid Tick<U>() { Mark m; u8 r = Twin<U>(m); }")]
     public void A_call_the_bind_leaves_to_specialization_or_the_build_is_no_bind_error(string target, string source)
@@ -1313,8 +1313,8 @@ public sealed class NameBindingTests
     {
         var file = new SourceFile("game.rcs", Kinds + """
                                                       struct Box<T> { T v; }
-                                                      class Coin { u8 n; }
-                                                      class Gem { u8 n; }
+                                                      struct Coin { u8 n; }
+                                                      struct Gem { u8 n; }
                                                       union Thing(Coin, Gem);
                                                       void Bump(this Box<Mark> b, u8 a) { }
                                                       void Poke(this Thing t) { }
@@ -1338,8 +1338,8 @@ public sealed class NameBindingTests
                                               interface IA { pure u8 Kind(); }
                                               interface IB { pure u8 Kind(); }
                                               interface IAB : IA, IB { }
-                                              class Coin : IAB { u8 n; pure u8 Kind() => n; }
-                                              class Gem : IAB { u8 n; pure u8 Kind() => n; }
+                                              struct Coin : IAB { u8 n; pure u8 Kind() => n; }
+                                              struct Gem : IAB { u8 n; pure u8 Kind() => n; }
                                               union Thing(Coin, Gem) : IAB;
                                               void Main() { Coin c; Thing t = c; u8 x = t.Kind() + 0; }
                                               """);
@@ -1431,7 +1431,7 @@ public sealed class NameBindingTests
         var file = new SourceFile("game.rcs", """
                                               static class Mark { static u8 Make() => 1; }
                                               struct Rock { u8 a; }
-                                              class Box<T> { T v; static u8 Pack() => 2; }
+                                              struct Box<T> { T v; static u8 Pack() => 2; }
                                               type Alias = Mark;
                                               type Again = Alias;
                                               type Rocks = Box<Rock>;
@@ -1461,14 +1461,14 @@ public sealed class NameBindingTests
     {
         var (file, binding) = BoundWhole($$"""
                                            struct S { u8 a; }
-                                           class Other { u8 b; void Run() { b = 1; } void Despawn() { } }
+                                           struct Other { u8 b; void Run() { b = 1; } void Despawn() { } }
                                            void Run(S s) { }
                                            enum Wide { A = 0, B = 300 }
                                            u16 Twice(this u16 v) => v + v;
                                            void Raise(this Wide w) { }
                                            struct State { u8 value; }
-                                           class Hero { pure i16 Value() => 1; void Fill(ref State state) { state.value = 1; } }
-                                           class Enemy { u8 hp; }
+                                           struct Hero { pure i16 Value() => 1; void Fill(ref State state) { state.value = 1; } }
+                                           struct Enemy { u8 hp; }
                                            void Main() { {{body}} }
                                            """, "gb");
 

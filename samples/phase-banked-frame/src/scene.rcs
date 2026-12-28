@@ -23,7 +23,7 @@ static class Player
     const i16 AnimFrames = 3;
 }
 
-class Scene
+struct Scene
 {
     Pixel cameraX;
     Pixel footY;

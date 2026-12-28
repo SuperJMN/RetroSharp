@@ -71,7 +71,7 @@ public abstract class MasterSystemScreenPublicationTests
         import RetroSharp.Portable2D;
         import RetroSharp.AI;
 
-        class GameContext
+        struct GameContext
         {
             u8 frames;
         }

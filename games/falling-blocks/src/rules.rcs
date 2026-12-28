@@ -92,7 +92,7 @@ static class Pieces
                         : 2 - (code & 3);
 }
 
-class PiecePose
+struct PiecePose
 {
     u8 shapeOffset;
     u8 rotation;
@@ -129,7 +129,7 @@ class PiecePose
     inline u8 CodeIndex(u8 cell) => shapeOffset + cell;
 }
 
-class CellPosition
+struct CellPosition
 {
     u8 x;
     u8 y;
@@ -177,7 +177,7 @@ class CellPosition
     }
 }
 
-class GameState
+struct GameState
 {
     u8 fallCounter;
     u8 fallDelay;

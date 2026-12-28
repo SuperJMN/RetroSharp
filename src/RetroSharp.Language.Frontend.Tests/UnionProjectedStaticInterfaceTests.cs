@@ -11,8 +11,8 @@ public sealed class UnionProjectedStaticInterfaceTests
         var parsed = new RetroSharpParser().Parse(
             """
             interface IValue { pure u8 Value(); }
-            class None : IValue { pure u8 Value() => 0; }
-            class Some : IValue { u8 value; pure u8 Value() => value; }
+            struct None : IValue { pure u8 Value() => 0; }
+            struct Some : IValue { u8 value; pure u8 Value() => value; }
             type ValueContract = IValue;
             union Option<T>(None, T) : ValueContract where T : IValue;
             Option<Some> current;
@@ -35,7 +35,7 @@ public sealed class UnionProjectedStaticInterfaceTests
         const string source =
             """
             interface IActor { pure u8 Value(); void Add(u8 amount); }
-            class Good : IActor
+            struct Good : IActor
             {
                 u8 value;
                 pure u8 Value() => value;
@@ -59,8 +59,8 @@ public sealed class UnionProjectedStaticInterfaceTests
     [InlineData(
         """
         interface IAction { void Apply(ref u8 amount); }
-        class Good : IAction { void Apply(ref u8 amount) { } }
-        class Incompatible : IAction { void Apply(u8 amount) { } }
+        struct Good : IAction { void Apply(ref u8 amount) { } }
+        struct Incompatible : IAction { void Apply(u8 amount) { } }
         union Slot(Good, Incompatible) : IAction;
         """,
         "Incompatible",
@@ -71,8 +71,8 @@ public sealed class UnionProjectedStaticInterfaceTests
     [InlineData(
         """
         interface IValue { pure u8 Read(); }
-        class Good : IValue { pure u8 Read() => 1; }
-        class Impure : IValue { u8 reads; u8 Read() { reads = reads + 1; return reads; } }
+        struct Good : IValue { pure u8 Read() => 1; }
+        struct Impure : IValue { u8 reads; u8 Read() { reads = reads + 1; return reads; } }
         union Slot(Good, Impure) : IValue;
         """,
         "Impure",
@@ -83,7 +83,7 @@ public sealed class UnionProjectedStaticInterfaceTests
     [InlineData(
         """
         interface IValue { pure u8 Read(); }
-        class Good : IValue { pure u8 Read() => 1; }
+        struct Good : IValue { pure u8 Read() => 1; }
         struct Ambiguous : IValue { u8 value; }
         pure u8 Read(this Ambiguous item) => item.value;
         pure u8 Read(this Ambiguous item) => item.value + 1;
@@ -121,8 +121,8 @@ public sealed class UnionProjectedStaticInterfaceTests
             """
             interface IValue { u8 Value(); }
             interface IPureValue { pure u8 Value(); }
-            class Small : IValue, IPureValue { u8 value; pure u8 Value() => value; }
-            class Wide : IValue, IPureValue { u16 padding; u8 value; pure u8 Value() => value; }
+            struct Small : IValue, IPureValue { u8 value; pure u8 Value() => value; }
+            struct Wide : IValue, IPureValue { u16 padding; u8 value; pure u8 Value() => value; }
             union Slot(Small, Wide) : IValue, IPureValue;
             pure u8 Read(Slot slot) => slot.Value();
             """);
@@ -147,8 +147,8 @@ public sealed class UnionProjectedStaticInterfaceTests
             """
             interface IMutable { void Apply(ref u8 amount); }
             interface IReadOnly { void Apply(u8 amount); }
-            class Small : IMutable { void Apply(ref u8 amount) { amount += 1; } }
-            class Wide : IReadOnly { void Apply(u8 amount) { } }
+            struct Small : IMutable { void Apply(ref u8 amount) { amount += 1; } }
+            struct Wide : IReadOnly { void Apply(u8 amount) { } }
             union Slot(Small, Wide) : IMutable, IReadOnly;
             """;
         var parsed = new RetroSharpParser().Parse(source);
@@ -170,13 +170,13 @@ public sealed class UnionProjectedStaticInterfaceTests
         var lowered = Lower(
             """
             interface IActor { pure u8 Value(); void Add(u8 amount); }
-            class Small : IActor
+            struct Small : IActor
             {
                 u8 value;
                 pure u8 Value() => value;
                 void Add(u8 amount) { value += amount; }
             }
-            class Wide : IActor
+            struct Wide : IActor
             {
                 u16 padding;
                 u8 value;
@@ -212,8 +212,8 @@ public sealed class UnionProjectedStaticInterfaceTests
         var lowered = Lower(
             """
             interface IValue { pure u8 Value(); }
-            class Small : IValue { u8 value; pure u8 Value() => value; }
-            class Wide : IValue { u16 padding; u8 value; pure u8 Value() => value; }
+            struct Small : IValue { u8 value; pure u8 Value() => value; }
+            struct Wide : IValue { u16 padding; u8 value; pure u8 Value() => value; }
             union Slot(Small, Wide) : IValue;
             pure u8 Read<T>(T value) where T : IValue => value.Value();
             inline u8 Main()
@@ -256,8 +256,8 @@ public sealed class UnionProjectedStaticInterfaceTests
     {
         const string source = """
             interface IShift { void Shift(ref u8 amount); }
-            class Left : IShift { u8 value; void Shift(ref u8 amount) { value += amount; } }
-            class Right : IShift { u16 padding; u8 value; void Shift(ref u8 amount) { value += amount; } }
+            struct Left : IShift { u8 value; void Shift(ref u8 amount) { value += amount; } }
+            struct Right : IShift { u16 padding; u8 value; void Shift(ref u8 amount) { value += amount; } }
             union Slot(Left, Right) : IShift;
             void ReadOnly(Slot item)
             {

@@ -22,14 +22,14 @@ public sealed class ReservedNameTests
         """,
         "__rs_recv_41_53746570")]
     [InlineData(
-        "interface IValue { } class Hero : IValue { } inline void Use<T>(T value) where T : IValue { } void __rs_gen_fn_0_4865726f() { } void Main() { Hero hero; Use(hero); }",
+        "interface IValue { } struct Hero : IValue { } inline void Use<T>(T value) where T : IValue { } void __rs_gen_fn_0_4865726f() { } void Main() { Hero hero; Use(hero); }",
         "__rs_gen_fn_0_4865726f")]
     [InlineData("struct __rs_gen_struct_0_75 { u8 x; } void Main() { }", "__rs_gen_struct_0_75")]
     [InlineData("struct S { u8 __rs_union_tag; } void Main() { S s; s.__rs_union_tag = 1; }", "__rs_union_tag")]
     [InlineData("void Main() { u8 __rs_count = 1; __rs_count = 2; }", "__rs_count")]
     [InlineData("void Set(u8 __rs_value) { } void Main() { Set(1); }", "__rs_value")]
     [InlineData("enum Mode { __rs_idle, Run } void Main() { }", "__rs_idle")]
-    [InlineData("class Counter { static u8 __rs_total; } void Main() { }", "__rs_total")]
+    [InlineData("static class Counter { static u8 __rs_total; } void Main() { }", "__rs_total")]
     public void A_declaration_of_a_reserved_name_is_one_error_at_its_name(string source, string name)
     {
         var parsed = new RetroSharpParser().Parse(source);

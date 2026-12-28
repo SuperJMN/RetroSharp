@@ -351,7 +351,7 @@ public sealed class GameBoyLargeWorldCameraTests
             {{(activated ? "SceneAsset Short = Scene.Load(\"short.tmj\");" : "")}}
             SceneAsset Tall = Scene.Load("tall.tmj");
 
-            class Walker : ICameraTarget
+            struct Walker : ICameraTarget
             {
                 i16 x;
                 i16 y;

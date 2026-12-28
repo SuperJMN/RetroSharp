@@ -28,7 +28,7 @@ public sealed class SdkPluginPostLinkSidecarTests : IDisposable
             i16 y;
         }
 
-        class Slime
+        struct Slime
         {
             Body body;
             u8 hp;
@@ -40,13 +40,13 @@ public sealed class SdkPluginPostLinkSidecarTests : IDisposable
 
         union Foe(Slime, Idle, u8);
 
-        class Pool<T, const N>
+        struct Pool<T, const N>
         {
             T slots[N];
             u8 count;
         }
 
-        class Wrap<T>
+        struct Wrap<T>
         {
             T inner;
         }
@@ -445,7 +445,7 @@ public sealed class SdkPluginPostLinkSidecarTests : IDisposable
                 u8 unrelated;
             }
 
-            class Box
+            struct Box
             {
                 static u8 slots[2];
                 static Box instance;
