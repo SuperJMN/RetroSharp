@@ -2813,8 +2813,7 @@ the parts of sprites that cross into them. Even a blank cell hides sprites.
 `Hud.UsesSprites` is false. Fonts and icons are resident across scenes.
 `Text.Print` writes to the background above the HUD and to the window in
 the HUD rows. It shares a limit with `Hud.Print` of 64 cells per blank,
-48 when pickups or edits reserve the other 16. See
-[Mega Drive text](MegaDriveTarget.md#text-and-fixed-hud).
+48 when pickups or edits reserve the other 16.
 
 The HUD's rows are not playfield: `Viewport.Height` is the screen's height
 less 8 pixels for each HUD row and for the NES's row below the HUD, the
