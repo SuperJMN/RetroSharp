@@ -2646,6 +2646,11 @@ void Update()
   rows or skips them.
 - Its lines are run-time prints, and show as fast as the target writes text:
   the build's RS2012 warning says over how many frames.
+- The Mega Drive extends the HUD window upwards. The box holds 32 cells
+  per row and stays on the screen grid while both camera axes keep moving.
+  The window replaces the visible part of plane A without changing its cells.
+  Page text and the HUD share up to 64 updates per blank, or 48 when the
+  program edits tiles or collects items.
 - The Game Boy builds it (#3704): the box opens and closes at a frame wait,
   no frame is without a picture, and the map under it is never written, so
   it comes back as it was. The box holds the screen's 20 characters a row.

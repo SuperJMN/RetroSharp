@@ -6,7 +6,7 @@ A box of text at a place of the screen over a scene that scrolls, which gives
 the map back when it closes (#3704): A opens a box of two lines over the last
 two rows of the playfield, right above the HUD, and A again closes it. It
 builds for the Game Boy, the NES (#4013), the Master System and the Game Gear
-(#4012).
+(#4012), and the Mega Drive (#297).
 
 - The zone, 40x28 tiles of 16 pixels, is the one of `samples/pause-screen`:
   it scrolls on both axes under a HUD row, which counts the talks. A slime,
@@ -22,6 +22,10 @@ builds for the Game Boy, the NES (#4013), the Master System and the Game Gear
 - A again calls `Scene.Uncover()`: the map shows under the box as it was. On
   the Game Boy the box is the cover's page shown from a scanline down, so the
   map is never written and no frame is without a picture.
+- On Mega Drive the VDP window extends up from the HUD. Both lines fit
+  in one publication and stay aligned with the screen, even during diagonal
+  scrolling. Sprites can pass in front of the box. The sample pauses walking
+  while the box is open.
 - On the Master System and the Game Gear the box's cells are the zone's own
   under the camera: its two rows turn blank one each frame, its text follows,
   and A writes the zone's cells into them again, a row each frame, with no

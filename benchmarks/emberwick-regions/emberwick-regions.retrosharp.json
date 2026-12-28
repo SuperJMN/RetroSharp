@@ -3,13 +3,15 @@
     "gb",
     "nes",
     "sms",
-    "gg"
+    "gg",
+    "md"
   ],
   "outputs": {
     "gb": "bin/emberwick-regions.gb",
     "nes": "bin/emberwick-regions.nes",
     "sms": "bin/emberwick-regions.sms",
-    "gg": "bin/emberwick-regions.gg"
+    "gg": "bin/emberwick-regions.gg",
+    "md": "bin/emberwick-regions.gen"
   },
   "libraries": [
     "RetroSharp.Portable2D"

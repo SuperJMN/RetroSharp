@@ -1429,6 +1429,149 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_dialogue_stays_above_the_hud_below_sprites_and_off_the_moving_map()
+    {
+        Font();
+        Coins(80, 40, [81, 26 * 80 + 4, 26 * 80 + 5, 26 * 80 + 6, 26 * 80 + 7]);
+        var screen = new Screen(Build("""
+            SceneAsset Field = Scene.Load("room.tmx");
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            enum TileKind { None, Coin, Sky }
+            void Main()
+            {
+                Hud.Print(Ui, 0, 0, "A");
+                if (!Scene.SetTile(32, 208, "sky") || Scene.Collect(40, 208, 8, 8, TileKind.Coin) != 1) { return; }
+                Video.WaitVBlank();
+                Scene.Cover(rows: 2);
+                Text.Print(Ui, 1, 25, "AB");
+                Hud.Print(Ui, 0, 0, "B");
+                if (!Scene.IsCovered() || Scene.SetTile(48, 208, "sky")
+                    || Scene.Collect(56, 208, 8, 8, TileKind.Coin) != 0) { return; }
+                for (u8 i in 1..13)
+                {
+                    Camera.SetPosition(i, i);
+                    Camera.Apply();
+                    Sprite.Draw(Dot, 16, 200, 0);
+                    Video.WaitVBlank();
+                }
+                Scene.Uncover();
+                if (!Scene.IsCovered()) { Video.WaitVBlank(); }
+                Scene.Cover();
+                Video.WaitVBlank();
+            }
+            """));
+        var before = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(before, 8, 8));
+        Assert.Equal([255, 0, 0], Pixel(before, 2, 217));
+        for (int i = 1; i <= 12; i++)
+        {
+            var box = screen.Frame();
+            Assert.Equal([255, 0, 0], Pixel(box, 15 - i, 15 - i));
+            Assert.Equal([0, 0, 255], Pixel(box, 16 - i, 15 - i));
+            Assert.Equal([0, 0, 255], Pixel(box, 15 - i, 16 - i));
+            Assert.Equal([255, 0, 0], Pixel(box, 10, 201));
+            Assert.Equal([0, 255, 0], Pixel(box, 19, 201));
+            Assert.Equal([0, 0, 0], Pixel(box, 44, 204));
+            Assert.Equal([255, 0, 0], Pixel(box, 3, 217));
+        }
+        var restored = screen.Frame();
+        Assert.Equal([0, 0, 255], Pixel(restored, 20, 202));
+        Assert.Equal([0, 0, 255], Pixel(restored, 28, 202));
+        Assert.Equal([255, 0, 0], Pixel(restored, 36, 202));
+        Assert.Equal([255, 0, 0], Pixel(restored, 44, 202));
+        Assert.Equal(WithWindow(new byte[256 * 224 * 3], "B"), screen.Frame());
+    }
+
+    [Fact]
+    public void A_page_can_borrow_the_hud_rows_and_return_the_updated_hud()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Hud.Print(Ui, 0, 0, "A");
+                Video.WaitVBlank();
+                Scene.Cover(hud: true);
+                Hud.Print(Ui, 0, 0, "B");
+                Text.Print(Ui, 1, 27, "A");
+                i16 row = 27;
+                u8 digit = 3;
+                Text.Print(Ui, 2, row, $"{digit}");
+                row = 2;
+                Text.Print(Ui, 2, row, "B");
+                Video.WaitVBlank();
+                Scene.Uncover();
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal(WithWindow(WhiteScreen(), "A"), screen.FirstPicture());
+        var page = screen.Frame();
+        Assert.Equal([255, 255, 255], Pixel(page, 0, 216));
+        Assert.Equal([255, 0, 0], Pixel(page, 10, 217));
+        Assert.Equal([255, 0, 0], Pixel(page, 19, 216));
+        Assert.Equal([255, 0, 0], Pixel(page, 19, 17));
+        Assert.Equal(WithWindow(WhiteScreen(), "B"), screen.Frame());
+    }
+
+    [Fact]
+    public void A_managed_page_returns_to_the_scene_printed_on_the_closing_step()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            class Menu : IGame
+            {
+                void Start() { }
+                void Draw() { }
+                void Update()
+                {
+                    if (Input.WasPressed(Button.A))
+                    {
+                        Scene.Cover();
+                        Text.Print(Ui, 0, 0, "A");
+                    }
+                    if (Input.WasPressed(Button.B))
+                    {
+                        Scene.Uncover();
+                        Text.Print(Ui, 0, 0, "B");
+                    }
+                }
+            }
+            void Main() { Menu game; Game.Run(ref game); }
+            """));
+        screen.FirstPicture();
+        for (int i = 0; i < 5; i++) screen.Frame("a");
+        screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 2, 1));
+        for (int i = 0; i < 5; i++) screen.Frame("b");
+        screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 3, 1));
+    }
+
+    [Fact]
+    public void A_blank_cover_needs_no_font_and_gives_the_map_back()
+    {
+        Coins(32, 28, [0]);
+        var screen = new Screen(Build("""
+            SceneAsset Field = Scene.Load("room.tmx");
+            enum TileKind { None, Coin, Sky }
+            void Main()
+            {
+                Video.WaitVBlank();
+                Scene.Cover();
+                Video.WaitVBlank();
+                Scene.Uncover();
+                Video.WaitVBlank();
+            }
+            """));
+        var before = screen.FirstPicture();
+        Assert.Equal(new byte[256 * 224 * 3], screen.Frame());
+        Assert.Equal(before, screen.Frame());
+    }
+
+    [Fact]
     public void The_fixed_window_shows_labels_and_numeric_limits_above_a_descending_sprite_even_in_empty_cells()
     {
         Font();
