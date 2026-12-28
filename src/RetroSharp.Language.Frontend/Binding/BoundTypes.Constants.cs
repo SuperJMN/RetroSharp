@@ -42,8 +42,8 @@ internal sealed partial class BoundTypes
         }
 
         return array is MemberAccessSyntax access
-               && binding.SymbolOf(access.Target) is TypeSymbol { Parameter: null } type
-               && Declarations(Resolved(type)).FirstOrDefault(declaration => declaration is StructSyntax) is { } structure
+               && binding.SymbolOf(access.Target) is { } type && type is ClassSymbol or TypeSymbol { Parameter: null }
+               && Declarations(Resolved(type)).FirstOrDefault(declaration => declaration is StructSyntax or ClassSyntax { IsStatic: false }) is { } structure
                && DeclaredBy(structure) is var through
                && FieldOf(through.Symbol, access.Member) is { } member && member.Declarations[0].Node is StructFieldSyntax declared
             ? FieldLength(declared, through)

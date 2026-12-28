@@ -984,7 +984,7 @@ public sealed class NameBindingTests
         {
             Binding = bound.Binding.Under(new Dictionary<NameSymbol, ResolvedType>
             {
-                [bound.Binding.TypeParametersOf(tick)[0]] = bound.Binding.TypeDeclaredBy(bound.Program.Structs.Single(structure => structure.Name == type)),
+                [bound.Binding.TypeParametersOf(tick)[0]] = bound.Binding.TypeDeclaredBy(bound.Program.Classes.Single(structure => structure.Name == type)),
             }),
         };
 
@@ -1050,7 +1050,7 @@ public sealed class NameBindingTests
                                               """);
         var bound = Bound.Of(file);
         var mute = Bound.Span(file, "Mute : ICue");
-        ResolvedType Declared(string name) => bound.Binding.TypeDeclaredBy(bound.Program.Structs.Single(structure => structure.Name == name));
+        ResolvedType Declared(string name) => bound.Binding.TypeDeclaredBy(bound.Program.Classes.Single(structure => structure.Name == name));
         Bound Under(string function, ResolvedType argument) => bound with
         {
             Binding = bound.Binding.Under(new Dictionary<NameSymbol, ResolvedType>

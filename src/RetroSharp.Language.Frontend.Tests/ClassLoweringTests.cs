@@ -135,12 +135,12 @@ public sealed class ClassLoweringTests
                               """;
 
         const string expected = """
+                                struct video
+                                {
+                                }
                                 struct Port
                                 {
                                  u8 value;
-                                }
-                                struct video
-                                {
                                 }
                                 inline void video::WaitVBlank()
                                 {

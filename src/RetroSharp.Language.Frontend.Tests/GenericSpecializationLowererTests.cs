@@ -26,7 +26,7 @@ public sealed class GenericSpecializationLowererTests
             """);
 
         result.Should().Succeed();
-        var pair = result.Value.Structs.Single();
+        var pair = result.Value.Classes.Single();
         pair.TypeParameters.Select(parameter => parameter.Name).Should().Equal("T", "U");
         pair.TypeParameters[0].Constraints.Should().Equal("IValue", "IReset");
         pair.TypeParameters[1].Constraints.Should().Equal("IValue");

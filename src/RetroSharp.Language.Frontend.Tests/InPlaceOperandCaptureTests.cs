@@ -283,7 +283,7 @@ public sealed class InPlaceOperandCaptureTests
               """;
 
     private static ProgramSyntax CaptureSource(string source) =>
-        LanguageFrontend.CaptureInPlaceOperands(Parse(source), Policy);
+        LanguageFrontend.CaptureInPlaceOperands(LanguageFrontend.LowerClasses(LanguageFrontend.Bind(Parse(source))), Policy);
 
     private static Func<ExpressionSyntax, bool>? Policy(string callee, FunctionSyntax declaration, int slot) =>
         (callee, declaration.IsExtern, slot) switch

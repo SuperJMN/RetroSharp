@@ -1427,7 +1427,7 @@ public class ParserTests
             """);
 
         result.Should().Succeed();
-        var state = result.Value.Structs.Single(s => s.Name == "State");
+        var state = result.Value.Classes.Single(s => s.Name == "State");
         state.Fields[0].Name.Should().Be("board");
         state.Fields[0].ArrayLength.HasValue.Should().BeTrue();
         state.Fields[1].Name.Should().Be("enemies");

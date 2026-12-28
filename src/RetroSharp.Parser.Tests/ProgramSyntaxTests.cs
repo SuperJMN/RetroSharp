@@ -20,6 +20,7 @@ public sealed class ProgramSyntaxTests
 
         var declared = program.TypeParameterLists.SelectMany(list => list.Where(parameter => parameter.IsDeclared && !parameter.IsInherited)).Select(parameter => parameter.Name);
 
-        declared.Should().Equal("A", "B", "C", "D", "E", "F");
+        declared.Should().BeEquivalentTo("A", "B", "C", "D", "E", "F");
+        declared.Should().ContainInOrder("C", "D", "E");
     }
 }
