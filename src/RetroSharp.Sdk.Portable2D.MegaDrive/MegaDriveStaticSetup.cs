@@ -36,7 +36,7 @@ public sealed class MegaDriveStaticSetup(Func<string, string> pathOf) : ISdkStat
 
     public void ApplyLogicalPalette(int slot, IReadOnlyList<int> tones, PaletteKind kind) => throw Unsupported("palette");
     public void SetRawPaletteColor(SdkStaticSetupStep.PluginRawPalette step) => throw Unsupported("palette");
-    public void SetTile(int x, int y, int tile) => throw Unsupported("tile");
+    public void SetTile(int x, int y, int tile) { } // Prints use the same path at startup and at run time.
     public void UseWorldMap(WorldMap2D map, WorldTileGrid tiles, int streamY) => throw Unsupported("map");
     public void RepeatWorldVertically() => throw Unsupported("map");
     public void LoadWorld(SdkStaticSetupStep.WorldLoad step)

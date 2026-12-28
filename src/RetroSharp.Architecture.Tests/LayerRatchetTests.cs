@@ -32,10 +32,11 @@ public sealed class LayerRatchetTests
             Portable2DIds.CameraAabbTilesOperationId, Portable2DIds.CameraAabbHitTopOperationId,
             Portable2DIds.WorldAabbTilesOperationId, Portable2DIds.WorldAabbHitTopOperationId, Portable2DIds.WorldTileKindScanOperationId,
             Portable2DIds.WorldCollectOperationId,
+            Portable2DIds.WorldSetTileOperationId, Portable2DIds.WorldTileChangeOperationId, Portable2DIds.WorldRunOperationId, Portable2DIds.ChangeCountOperationId, Portable2DIds.ChangeRowOperationId, Portable2DIds.ChangeCellOperationId, Portable2DIds.ChangeFlagsOperationId,
             Portable2DIds.WorldBeginActivateOperationId, Portable2DIds.WorldAdvanceActivationOperationId,
             Portable2DIds.WorldIsActiveOperationId, Portable2DIds.WorldIsActivatingOperationId,
             Portable2DIds.WorldHoldOperationId, Portable2DIds.WorldShowOperationId, Portable2DIds.WorldPlaceOperationId, Portable2DIds.WorldDisplayFramesOperationId,
-            Portable2DIds.SpriteDrawOperationId, Portable2DIds.SpriteDrawTransformedOperationId,
+            Portable2DIds.SpriteDrawOperationId, Portable2DIds.SpriteDrawWorldOperationId, Portable2DIds.SpriteDrawTransformedOperationId,
             Portable2DIds.SpriteWidthOperationId, Portable2DIds.AnimationFrameOperationId, Portable2DIds.AnimationAdvanceOperationId,
             Portable2DIds.AudioInitOperationId, Portable2DIds.AudioUpdateOperationId, Portable2DIds.MusicPlayOperationId,
             Portable2DIds.MusicStopOperationId, Portable2DIds.SfxPlayOperationId, Portable2DIds.SfxStopOperationId];

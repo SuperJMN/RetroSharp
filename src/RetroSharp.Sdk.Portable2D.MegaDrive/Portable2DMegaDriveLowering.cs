@@ -38,9 +38,10 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     private bool Activates => plans.Program.WorldActivation.RequiresTargetAdapter;
     private bool Streams => Activates || room is { Resident: false };
     private int TakenBytes => rooms.Select(scene => scene.Items?.StateBytes ?? 0).DefaultIfEmpty().Max();
-    private int ChangeSlots => TakenBytes == 0 ? 0 : MegaDriveRoom.ChangeCapacity;
+    private int ChangeSlots => TakenBytes == 0 && !SetsTiles ? 0 : MegaDriveRoom.ChangeCapacity;
     private WorldCollectiblePlan collectibles = null!;
     private int attributes;
+    private PaletteRgb paper;
 
     public void Prepare(Portable2DPlans plans) => this.plans = plans;
 
@@ -48,7 +49,9 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     {
         this.program = program;
         prints = new(program.ProgramIndex.Functions, program.ResourceDeclarations);
-        kept = plans.KeptCells(Capabilities.ScreenTiles);
+        var setupPrints = plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.PrintText>();
+        var textPlan = plans.Setup with { RuntimePrints = [.. setupPrints, .. plans.Setup.RuntimePrints] };
+        kept = (plans with { Setup = textPlan }).KeptCells(Capabilities.ScreenTiles);
         patterns.Clear();
         tables.Clear();
         widths.Clear();
@@ -72,7 +75,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var strip = setup.Strip;
         if (setup.Scenes.Count == 0 && strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
             throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive camera movement needs Scene.Load or Scene.Strip.");
-        if (setup.Scenes.Count == 0 && sheets.Count == 0 && strip is null && kept.HudCells == 0) return new([], [], 0);
+        if (setup.Scenes.Count == 0 && sheets.Count == 0 && strip is null && kept.Cells.Count == 0) return new([], [], 0);
         var sets = sheets.Select(s => new PaletteColorSet(s.Symbol, PaletteKind.Sprite, s.ColorCounts)).ToList();
         SpriteSheet? background = null;
         if (strip != null)
@@ -81,9 +84,12 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             background = SpriteSheet.Read(Target.Name, "$strip", SdkWorldStrip.Declaration, path, null, null);
             sets.Add(new(background.Symbol, PaletteKind.Background, background.ColorCounts));
         }
-        if (kept.HudCells != 0)
-            sets.Add(new("$window", Activates ? PaletteKind.Sprite : PaletteKind.Background, plans.Setup.Fonts.SelectMany(font => font.OpaquePixels)
-                .Append(default).CountBy(color => color).ToDictionary()));
+        // Dark ink needs light paper. Keep opaque margins even where a sprite crosses a blank HUD cell.
+        var ink = plans.Setup.Fonts.SelectMany(font => font.OpaquePixels).ToArray();
+        paper = ink.Length > 0 && ink.All(color => color.Luminance < 64) ? new(255, 255, 255) : default;
+        if (kept.Cells.Count != 0)
+            sets.Add(new("$window", Activates ? PaletteKind.Sprite : PaletteKind.Background, ink
+                .Append(paper).CountBy(color => color).ToDictionary()));
         rooms = setup.Scenes.Select(scene => new MegaDriveRoom(scene,
             setup.Load == null ? plans.Program.WorldActivation.Catalog.OrdinalOf(scene.Handle) : 0,
             setup.Load?.ResolvedPath ?? SdkCallReader.ResolveHostPath(scene.DeclaredPath, program.BaseDirectory),
@@ -130,7 +136,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
 
         var colors = Colors(palette);
         var tiles = new List<byte>();
-        var window = kept.HudCells == 0 ? null : PackWindow(palette.AssignmentFor("$window"), tiles);
+        var window = kept.Cells.Count == 0 ? null : PackWindow(palette.AssignmentFor("$window"), tiles);
         foreach (var sheet in sheets)
             patterns.Add(sheet.Symbol, Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn[sheet.Symbol]));
 
@@ -140,9 +146,14 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             var plan = scene == room ? palette : Plan(scene);
             scene.Pack(plan, tiles.Count / 32 + 1, scene == room ? colors : Colors(plan));
         }
+        var redraw = new WorldRedrawTarget("Mega Drive", MegaDriveRoom.ChangeCapacity, null) { ActivatesWorlds = Activates };
+        var edits = operations.TileChangeProgram.EachOnce();
+        var names = plans.Setup.WorldSetTileNames;
+        changeFlags = WorldTileChanges.ProgramFlags(names, rooms.Select(scene => (scene.Symbol, scene.Edits)), edits);
+        changes = WorldTileChangePlan.Create(rooms.Select(scene => scene.Source).OfType<WorldTileChangeSource>(), redraw, edits, names);
         collectibles = WorldCollectiblePlan.Create(rooms.Where(scene => scene.Items != null)
             .Select(scene => new WorldCollectibleSource(scene.Id, scene.Items!, scene.TileAt)),
-            new("Mega Drive", MegaDriveRoom.ChangeCapacity, null) { ActivatesWorlds = Activates }, operations.TileChangeProgram.EachOnce());
+            redraw, edits);
         foreach (var scene in rooms) scene.EncodeMap(collectibles);
         if (room != null && (!Activates || rooms.Length == 1)) tiles.AddRange(room.Patterns);
         if (room != null && tiles.Count == 0) tiles.AddRange(new byte[32]);
@@ -164,14 +175,14 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
 
     private VdpWindow PackWindow(PaletteSetAssignment palette, List<byte> tiles)
     {
-        // Tile 1 backs even a space with opaque black. Priority alone cannot hide a sprite through color zero.
+        // Tile 1 backs even a space with opaque paper. Priority alone cannot hide a sprite through color zero.
         attributes = 0x8000 | palette.Palettes.Single() << 13;
-        int Ink(PaletteRgb? color) => palette.EntryFor(color ?? default).Entry;
+        int Ink(PaletteRgb? color) => palette.EntryFor(color ?? paper).Entry;
         tiles.AddRange(Enumerable.Repeat((byte)(Ink(null) * 17), 32));
         foreach (var pixels in plans.Setup.Fonts.SelectMany(font => font.Pixels))
         for (int i = 0; i < 64; i += 2)
             tiles.Add((byte)(Ink(pixels[i]) << 4 | Ink(pixels[i + 1])));
-        return new(kept.HudTop, kept.HudCells, attributes | 1);
+        return new(kept.HudTop, kept.Cells.Count, attributes | 1);
     }
 
     public override bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit, M68kOperands context)
@@ -182,34 +193,42 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
 
     public override bool TryEmitResourceDeclarationCall(FunctionCall call, M68kOperands operands)
     {
-        prints.Read(call, out var print, out var digit, out bool hud);
-        if (!hud) return SdkResourceDeclarationResolver.TryResolve(program.ProgramIndex.Functions[call.Name], out var resource, program.ResourceDeclarations)
+        prints.Read(call, out var print, out var digit, out _);
+        if (prints.Begin == null) return SdkResourceDeclarationResolver.TryResolve(program.ProgramIndex.Functions[call.Name], out var resource, program.ResourceDeclarations)
             && (setup.Strip?.Descriptor == resource || setup.Load?.Descriptor == resource);
 
+        if (Window == null) return true;
         int[] Cells(int[] tiles) => tiles.Select(tile => attributes | Math.Max(1, tile)).ToArray();
-        int Start(int row) => kept.Slot(0, row) - kept.HudFirst;
+        int Start(int row) => kept.Rows[row].Slot - kept.Rows[row].First;
+        int? row = SdkTextPrint.Position(prints.Begin.Parameters.ElementAt(2));
+        if (row is < 0 || row >= kept.Screen.Height) return true;
+        int? start = row is int y ? Start(y) : null;
         if (call == prints.Begin)
         {
             operands.Word(1, 0);
             rom.Instruction(0x31C0, windowRam.Column);
+            if (start == null)
+            {
+                operands.Word(2, 0);
+                rom.Instruction(0x31C0, windowRam.Row);
+            }
         }
         if (digit is { } number)
         {
             var font = plans.Setup.PrintFont(number.Begin);
-            var row = SdkTextPrint.Position(number.Begin.Parameters.ElementAt(2))!.Value;
             if (number.IsAscii)
             {
                 var ascii = setup.Glyphs.AsciiTables.Single(table => table.Font == font);
-                WriteIndexed(operands, Start(row), number.Offset, ascii.FirstCode, Cells(ascii.Tiles));
+                WriteIndexed(operands, start, number.Offset, ascii.FirstCode, Cells(ascii.Tiles));
             }
             else
-                WriteIndexed(operands, Start(row), number.Offset, 0, Cells(setup.Glyphs.NumberTiles.Single(table => table.Font == font).Tiles));
+                WriteIndexed(operands, start, number.Offset, 0, Cells(setup.Glyphs.NumberTiles.Single(table => table.Font == font).Tiles));
         }
         if (print != null)
         {
             var text = plans.Setup.RuntimePrint(print);
             foreach (var (offset, tiles) in setup.Glyphs.Copied(text, kept.Screen))
-                WriteRun(Start(text.Y!.Value), text.X, offset, Cells(tiles));
+                WriteRun(start, text.X, offset, Cells(tiles));
             if (!video.HasWait) video.Publish();
         }
         return true;
@@ -245,6 +264,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         {
             if (activation == SdkWorldActivationOperationKind.BeginActivate)
             {
+                ClearText();
                 rom.Instruction(0x31FC, SceneId(call)); rom.Word(scroll.Request);
                 return true;
             }
@@ -353,11 +373,9 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     {
         var function = program.ProgramIndex.Functions[call.Name];
         var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
-        if (SdkTileChangeOperations.TryClassify(descriptor, out var change) && change == SdkTileChangeOperationKind.WorldCollect)
-        {
-            Collect((SdkCollectWorldTilesCall)reader.ReadTileChange(call), operands);
-            return true;
-        }
+        if (SdkTileChangeOperations.TryClassify(descriptor, out _))
+            return SdkTileChangeOperations.Emit(reader.ReadTileChange(call), take => Collect(take, operands),
+                write => SetTile(write, operands), entry => ReadList(entry, operands), _ => ReadChange(operands));
         if (SdkCollisionOperations.TryClassify(descriptor, out _))
         {
             Collision(call, operands);

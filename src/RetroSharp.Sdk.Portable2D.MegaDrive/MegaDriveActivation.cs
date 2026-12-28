@@ -135,6 +135,7 @@ public sealed partial class Portable2DMegaDriveLowering
                 rom.Reference(0x21FC, scene.Label("flags")); rom.Word(scroll.Flags);
             }
         }
+        if (SetsTiles) ResetChanges(scene);
         ResetScroll(scene);
         if (ChangeSlots != 0) rom.Instruction(0x4278, scroll.Queued);
         for (int i = 0; i < (scene.Items?.StateBytes ?? 0); i++) rom.Instruction(0x4238, scroll.Taken + i);

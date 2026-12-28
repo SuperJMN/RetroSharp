@@ -593,21 +593,8 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
         {
             var operation = Calls.ReadTileChange(call);
             var tileChanges = TileChanges;
-            switch (operation)
-            {
-                case SdkCollectWorldTilesCall collect:
-                    tileChanges.EmitCollect(collect);
-                    return true;
-                case SdkSetWorldTileCall setTile:
-                    tileChanges.EmitSetTile(setTile);
-                    return true;
-                case SdkReadChangeListCall list:
-                    tileChanges.EmitReadChangeList(list);
-                    return true;
-                case SdkReadWorldTileChangeCall readChange:
-                    tileChanges.EmitReadTileChange(readChange);
-                    return true;
-            }
+            return SdkTileChangeOperations.Emit(operation, tileChanges.EmitCollect, tileChanges.EmitSetTile,
+                tileChanges.EmitReadChangeList, tileChanges.EmitReadTileChange);
         }
 
         return false;

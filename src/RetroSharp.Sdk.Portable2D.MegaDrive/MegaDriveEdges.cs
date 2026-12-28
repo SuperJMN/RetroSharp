@@ -123,8 +123,13 @@ public sealed partial class Portable2DMegaDriveLowering
             var outside = rom.Branch(0x6400);
             CompareHeight();
             rom.Branch(0x6400, outside);
+            if (SetsTiles)
+            {
+                rom.Reference(0x4EB9, "$changedWord");
+                rom.Branch(0x6600, outside);
+            }
             ReadPlaneWord();
-            if (ChangeSlots != 0)
+            if (TakenBytes != 0)
             {
                 rom.Branch(0x6A00, outside); // ordinary plane word
                 rom.Word(0x2F0A); // save map base

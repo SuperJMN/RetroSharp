@@ -16,6 +16,9 @@ internal sealed class MegaDriveRoom
     private readonly Dictionary<uint, uint> group;
     private readonly IReadOnlyList<TiledAnimationDefinitionPlan> animations;
     public const int ChangeCapacity = 16;
+    public WorldTileChanges? Edits { get; }
+    public WorldTileChangeSource? Source { get; private set; }
+    private readonly IReadOnlyList<WorldSetTileName> names;
     public WorldCollectibles? Items { get; }
     public int Id { get; }
     public string Symbol => scene.Handle.Symbol;
@@ -48,14 +51,15 @@ internal sealed class MegaDriveRoom
     {
         this.scene = scene;
         var plane = target.BackgroundBufferTiles;
-        (map, _, Items) = LogicalTiledMapImporter.Import(path, setup.WorldTileKinds, null, setup.CollectibleCodes, (logical, _) => logical);
+        names = setup.WorldSetTileNames;
+        (map, Edits, Items) = LogicalTiledMapImporter.Import(path, setup.WorldTileKinds, names, setup.CollectibleCodes, (logical, _) => logical);
         Id = id;
         var g = map.Geometry;
         var name = Path.GetFileName(path);
         if (g.StreamY != 0)
             throw Diagnostics.Error(scene.Span, DiagnosticCodes.SdkOperationTarget,
                 $"Mega Drive streams from row zero. Set retrosharpStreamY to 0 in '{name}'.");
-        var animation = map.Animations(name);
+        var animation = map.Animations(name, names);
         animations = animation.Definitions;
         int parts = g.TileScaleX * g.TileScaleY;
         if (animations.Count != 0 && parts > Vdp.AnimatedPatterns)
@@ -65,7 +69,7 @@ internal sealed class MegaDriveRoom
             Enumerable.Repeat(parts, animations.Count), Vdp.AnimatedPatterns);
         if (Timing.Warning(scene.Handle.Name) is { } warning)
             Warning = Diagnostics.ResourceWarning(scene.Handle.Name, DiagnosticCodes.TileAnimationTooShort, warning);
-        World = new(scene.Handle.Name, g.Width, g.Height, SdkCollisionWorld.FlagsOf(map.WorldFlags));
+        World = SdkCollisionWorld.Of(scene.Handle.Name, g.Width, g.Height, SdkCollisionWorld.FlagsOf(map.WorldFlags), Edits);
         var rules = new SdkCameraInitRules(target.Name, g.Width, g.Height) { CoversWorldWidth = true };
         var init = SdkCameraInit.Setup(operations.CameraProgram, operations.CollisionProgram, () => rules);
         if (init != null) SdkCameraInit.Require(rules, init);
@@ -83,7 +87,7 @@ internal sealed class MegaDriveRoom
             ColumnAndRowWaitTogether = true, CommitsColumnAndRowTogether = true
         });
 
-        var gids = map.DrawnGids(animation, TilemapPlacedTiles.None, name, null);
+        var gids = map.DrawnGids(animation, TilemapPlacedTiles.None, name, names);
         cells = map.Cells(target.Name, name, gids);
         group = animation.PaletteGroups(gids);
         var tiles = TiledTilesetCells.ColorSets(group, cells, map.PlacementWeights(animation), TileId);
@@ -117,6 +121,13 @@ internal sealed class MegaDriveRoom
         foreach (var gid in map.ShownGids())
             if (!numbers.ContainsKey(gid)) numbers[gid] = Allocate(gid, false);
 
+        if (Edits != null)
+        {
+            var pictures = WorldTileChanges.Pictures(map, Path.GetFileName(scene.DeclaredPath), names,
+                "Mega Drive pattern memory", gid => (numbers.TryGetValue(gid, out var drawn) ? drawn : Allocate(gid, false))
+                    .Select(word => (int)word).ToArray());
+            Source = new(Id, Edits, pictures) { WordCells = true };
+        }
         Patterns = [.. patterns.Data];
         image = map.Compose(numbers);
 

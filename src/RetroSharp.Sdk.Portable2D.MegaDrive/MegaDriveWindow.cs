@@ -9,6 +9,7 @@ public sealed partial class Portable2DMegaDriveLowering
     private VdpWindow? Window => art.Window;
     private sealed class WindowRam(RamBlockFields fields, VdpWindow window, int capacity) : RamBlock(fields)
     {
+        public RamField Row { get; } = fields.Field(2);
         public RamField Column { get; } = fields.Field(2);
         public RamField Cursor { get; } = fields.Field(2);
         public RamField Wanted { get; } = fields.Field(window.Cells * 2);
@@ -30,13 +31,15 @@ public sealed partial class Portable2DMegaDriveLowering
 
     private void BootWindow(VdpWindow window)
     {
+        rom.Instruction(0x4278, windowRam.Cursor);
+        ClearText();
+        if (kept.HudCells == 0) return;
         video.Register(0x9280 | window.Top);
         video.Write(Vdp.Window + 64 * window.Top);
-        rom.Instruction(0x4278, windowRam.Cursor);
-        rom.Instruction(0x45F8, windowRam.Wanted);
-        rom.Instruction(0x47F8, windowRam.Shown);
+        rom.Instruction(0x45F8, windowRam.Wanted + kept.HudFirst * 2);
+        rom.Instruction(0x47F8, windowRam.Shown + kept.HudFirst * 2);
         rom.Instruction(0x303C, window.Blank);
-        rom.Instruction(0x323C, window.Cells - 1);
+        rom.Instruction(0x323C, kept.HudCells - 1);
         var clear = rom.Here();
         rom.Word(0x3080);
         rom.Word(0x34C0);
@@ -44,14 +47,24 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Dbcc(0x51C9, clear);
     }
 
-    private void WriteRun(int start, int? column, int offset, int[] cells)
+    private void ClearText()
+    {
+        if (kept.HudFirst == 0) return;
+        rom.Instruction(0x41F8, windowRam.Wanted);
+        rom.Instruction(0x303C, kept.HudFirst - 1);
+        var clear = rom.Here();
+        rom.Word(0x4258); // CLR.W (A0)+
+        rom.Dbcc(0x51C8, clear);
+    }
+
+    private void WriteRun(int? start, int? column, int offset, int[] cells)
     {
         for (int i = 0; i < cells.Length; i++)
         {
-            if (column is int x)
+            if (start is int first && column is int x)
             {
                 rom.Instruction(0x31FC, cells[i]);
-                rom.Word(windowRam.Wanted + 2 * (start + x + offset + i));
+                rom.Word(windowRam.Wanted + 2 * (first + x + offset + i));
                 continue;
             }
             rom.Instruction(0x3038, windowRam.Column);
@@ -60,7 +73,7 @@ public sealed partial class Portable2DMegaDriveLowering
         }
     }
 
-    private void WriteIndexed(M68kOperands operands, int start, int offset, int first, int[] table)
+    private string Codes(int[] table)
     {
         var label = codes.FirstOrDefault(pair => pair.Table.SequenceEqual(table)).Label;
         if (label == null)
@@ -68,6 +81,12 @@ public sealed partial class Portable2DMegaDriveLowering
             label = rom.NewLabel("codes");
             codes.Add((table, label));
         }
+        return label;
+    }
+
+    private void WriteIndexed(M68kOperands operands, int? start, int offset, int first, int[] table)
+    {
+        var label = Codes(table);
         operands.Word(0, 0);
         operands.Word(1, 1);
         rom.Instruction(0xD078, windowRam.Column); // ADD.W column,D0
@@ -85,13 +104,22 @@ public sealed partial class Portable2DMegaDriveLowering
         Place(start, offset);
     }
 
-    private void Place(int start, int offset)
+    private void Place(int? start, int offset)
     {
         if (offset != 0) rom.Instruction(0x0640, offset);
         rom.Instruction(0x0C40, 32);
         var clipped = rom.Branch(0x6400); // BCC also clips negative columns
         rom.Word(0xD040);
-        rom.Instruction(0x41F8, windowRam.Wanted + 2 * start);
+        if (start == null)
+        {
+            rom.Instruction(0x3078, windowRam.Row); // MOVEA.W
+            rom.Instruction(0xB0FC, kept.Screen.Height);
+            rom.Branch(0x6400, clipped);
+            rom.Word(0xD0C8); // ADDA.W A0,A0
+            rom.Reference(0x45F9, Codes([.. kept.Rows.Select(span => 2 * (span.Slot - span.First))]));
+            rom.Instruction(0xD072, 0x8000); // ADD.W (A2,A0.W),D0
+        }
+        rom.Instruction(0x41F8, windowRam.Wanted + 2 * (start ?? 0));
         rom.Instruction(0x3181, 0); // MOVE.W D1,(A0,D0.W)
         rom.Label(clipped);
     }
@@ -100,6 +128,20 @@ public sealed partial class Portable2DMegaDriveLowering
     // Resume after the last queued change so a busy first row cannot starve the rest.
     private void PrepareWindow(VdpWindow window)
     {
+        if (kept.HudFirst != 0)
+        {
+            if (Activates)
+            {
+                rom.Instruction(0x4278, windowRam.Queue);
+                rom.Instruction(0x4A78, scroll.Active);
+                rom.JumpUnless(0x6600, "$textReady");
+                rom.Instruction(0x4A78, scroll.Request);
+                rom.JumpUnless(0x6700, "$textReady");
+            }
+            int stride = room == null ? 32 : 64;
+            rom.Reference(0x4BF9, Codes([.. kept.Cells.Take(kept.HudFirst)
+                .Select(cell => 2 * (cell.Row * stride + cell.Column))]));
+        }
         rom.Word(0x3F02); // MOVE.W D2,-(SP)
         rom.Instruction(0x45F8, windowRam.Wanted);
         rom.Instruction(0x47F8, windowRam.Shown);
@@ -108,13 +150,54 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Instruction(0x343C, window.Cells - 1);
         var scan = rom.Here();
         rom.Instruction(0x3032, 0x1000); // MOVE.W (A2,D1.W),D0
-        rom.Instruction(0xB073, 0x1000); // CMP.W (A3,D1.W),D0
+        if (kept.HudFirst != 0)
+        {
+            rom.Instruction(0x0C41, kept.HudFirst * 2);
+            var hud = rom.Branch(0x6400);
+            rom.Word(0x4A40);
+            rom.JumpUnless(0x6600, "$unchanged");
+            // An edge or SetTile may overwrite the glyph before the next print.
+            rom.Instruction(0x4272, 0x1000);
+            rom.Instruction(0x0240, 0x7FFF);
+            // Start at the first whole cell in the current view. Once written
+            // the text travels with the plane, just like any other map cell.
+            rom.Word(0x3F00);
+            if (room != null || art.Strip != null)
+            {
+                rom.Instruction(0x3038, scroll.Y);
+                rom.Word(0x5E40); // ADDQ.W #7
+                rom.Instruction(0x0240, 0xF8);
+                rom.Word(room == null ? 0xE748 : 0xE948); // row offset
+                rom.Instruction(0xD075, 0x1000);
+                if (room != null)
+                {
+                    rom.Instruction(0x0240, 0xF80);
+                    rom.Word(0x3880);
+                    rom.Instruction(0x3038, scroll.X);
+                    rom.Word(0x5E40);
+                    rom.Word(0xE448); // LSR.W #2
+                    rom.Instruction(0xD075, 0x1000);
+                    rom.Instruction(0x0240, 0x7E);
+                    rom.Word(0xD054); // ADD.W (A4),D0
+                }
+                else rom.Instruction(0x0240, 0x7FE);
+            }
+            else rom.Instruction(0x3035, 0x1000);
+            rom.Instruction(0x0040, Vdp.WriteCommand(Vdp.PlaneA));
+            rom.Word(0x38C0);
+            rom.Word(0x301F);
+            rom.Reference(0x4EF9, "$enqueue");
+            rom.Label(hud);
+        }
+        rom.Instruction(0xB073, 0x1000);
         var unchanged = rom.Branch(0x6700);
-        rom.Instruction(0x3780, 0x1000); // MOVE.W D0,(A3,D1.W)
-        rom.Word(0x38C1); // MOVE.W D1,(A4)+
-        rom.Instruction(0x066C, Vdp.WriteCommand(Vdp.Window) + 64 * window.Top); rom.Word(-2);
+        rom.Instruction(0x3780, 0x1000);
+        rom.Word(0x38C1);
+        rom.Instruction(0x066C, Vdp.WriteCommand(Vdp.Window) + 64 * window.Top - 2 * kept.HudFirst); rom.Word(-2);
+        rom.Label("$enqueue");
         rom.Word(0x38C0);
         rom.Label(unchanged);
+        rom.Label("$unchanged");
         rom.Word(0x5441);
         rom.Instruction(0x0C41, 2 * window.Cells);
         var checkQueue = rom.Branch(0x6600);
@@ -125,5 +208,6 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Word(0x4254); // CLR.W (A4)
         rom.Instruction(0x31C1, windowRam.Cursor);
         rom.Word(0x341F);
+        rom.Label("$textReady");
     }
 }

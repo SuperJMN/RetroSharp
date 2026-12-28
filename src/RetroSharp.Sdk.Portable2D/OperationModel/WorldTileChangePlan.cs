@@ -26,6 +26,9 @@ public sealed record WorldTileChangeSource(int Id, WorldTileChanges Changes, IRe
     /// a change writes.
     /// </summary>
     public IReadOnlyDictionary<uint, byte>? Attributes { get; init; }
+
+    /// <summary>Two bytes per picture cell, high byte first, for a VDP name table.</summary>
+    public bool WordCells { get; init; }
 }
 
 /// <summary>
@@ -123,10 +126,10 @@ public sealed class WorldTileChangePlan
         var sources = worlds.ToArray();
         var collects = sources.Any(world => world.Changes.DrawsCollectibles);
         var plan = new WorldTileChangePlan(
-            sources.Select(world => new World(world.Id, world.Changes, Table(world.Changes, world.Pictures, world.Attributes, collects))).ToArray(),
+            sources.Select(world => new World(world.Id, world.Changes, Table(world, collects))).ToArray(),
             target.ActivatesWorlds)
         {
-            CollectedOffset = sources.Length == 0 ? 0 : CollectedStart(sources[0].Changes, sources[0].Attributes is not null),
+            CollectedOffset = sources.Length == 0 ? 0 : CollectedStart(sources[0]),
         };
         if (plan.Worlds.Count == 0)
         {
@@ -204,6 +207,14 @@ public sealed class WorldTileChangePlan
         port.EmitReturn(changed: false);
     }
 
+    /// <summary>A constant has already been bound. A restored number needs the target's run-time range check.</summary>
+    public static int? NamedTile(SdkSetWorldTileCall call, int names)
+    {
+        if (call.RuntimeTile != null) return null;
+        RequireNamedTile(call.TileIndex, names);
+        return call.TileIndex;
+    }
+
     /// <summary>Invariant: every emitted constant SetTile index was numbered by the tile-name binder (<paramref name="names"/>).</summary>
     public static void RequireNamedTile(int tileIndex, int names)
     {
@@ -215,14 +226,16 @@ public sealed class WorldTileChangePlan
 
     // The start, in a world's table, of the tiles a collected changed cell shows: past the presence bytes, the pictures
     // and the attributes a target gives.
-    private static int CollectedStart(WorldTileChanges changes, bool attributes) =>
-        changes.Tiles.Count * (1 + (changes.CellWidth * changes.CellHeight) + (attributes ? 1 : 0));
+    private static int CollectedStart(WorldTileChangeSource source) =>
+        source.Changes.Tiles.Count * (1 + source.Changes.CellWidth * source.Changes.CellHeight *
+            (source.WordCells ? 2 : 1) + (source.Attributes is null ? 0 : 1));
 
-    private static WorldTileChangeTable Table(WorldTileChanges changes, IReadOnlyDictionary<uint, IReadOnlyList<int>> pictures, IReadOnlyDictionary<uint, byte>? attributes, bool collects)
+    private static WorldTileChangeTable Table(WorldTileChangeSource source, bool collects)
     {
+        var (_, changes, pictures) = source;
         var cells = changes.CellWidth * changes.CellHeight;
         var count = changes.Tiles.Count;
-        var collected = CollectedStart(changes, attributes is not null);
+        var collected = CollectedStart(source);
         var table = new byte[collected + (collects ? count : 0)];
         for (var index = 0; index < count; index++)
         {
@@ -240,12 +253,15 @@ public sealed class WorldTileChangePlan
             var picture = pictures[tile.Gid];
             for (var cell = 0; cell < cells; cell++)
             {
-                table[count + index * cells + cell] = checked((byte)picture[cell]);
+                int at = index * cells + cell;
+                if (source.WordCells)
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(count + 2 * at), checked((ushort)picture[cell]));
+                else table[count + at] = checked((byte)picture[cell]);
             }
 
-            if (attributes is not null)
+            if (source.Attributes is { } attributes)
             {
-                table[count + count * cells + index] = attributes[tile.Gid];
+                table[collected - count + index] = attributes[tile.Gid];
             }
         }
 

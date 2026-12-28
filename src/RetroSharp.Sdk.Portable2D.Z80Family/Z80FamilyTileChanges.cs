@@ -91,10 +91,7 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
     /// </summary>
     public void EmitSetTile(SdkSetWorldTileCall operation)
     {
-        if (operation.RuntimeTile is null)
-        {
-            WorldTileChangePlan.RequireNamedTile(operation.TileIndex, tileNames);
-        }
+        var number = WorldTileChangePlan.NamedTile(operation, tileNames);
 
         if (plan.Worlds.Count == 0)
         {
@@ -104,14 +101,15 @@ public sealed class Z80FamilyTileChanges : IWorldTileChangePort
 
         EmitWord(operation.WorldX, operation.WorldXOffset, Layout.XLow);
         EmitWord(operation.WorldY, operation.WorldYOffset, Layout.YLow);
-        if (operation.RuntimeTile is not { } tile)
+        if (number is { } constant)
         {
-            Builder.LoadAImmediate(operation.TileIndex);
+            Builder.LoadAImmediate(constant);
             Builder.StoreA(Layout.Tile);
             Builder.CallBanked(SetLabel);
             return;
         }
 
+        var tile = operation.RuntimeTile!;
         // A run-time number (#3329) whose low byte no name has changes nothing, as a change the list refuses.
         var named = Builder.CreateLabel("settile_named");
         var done = Builder.CreateLabel("settile_runtime_done");

@@ -82,7 +82,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
             recorder.Record(Video.FirstFree - start, start, runtime.Name, "library runtime", Index.Main!.Span);
             start = Video.FirstFree;
         }
-        int stackRoom = Cartridge.Stack - start - (runtime == null ? 20 : 22);
+        int stackRoom = Cartridge.Stack - start - (runtime == null ? 20 : 22) - (extension?.ExtraStackBytes ?? 0);
         int available = stackRoom - 4 * SharedBodyPlan.Bodies.Count;
         if (available <= 0) throw CapacityExceededException.Stack("Mega Drive", 4 * SharedBodyPlan.Bodies.Count, stackRoom, "");
         locals = new(this, "Mega Drive", new(start, available), recorder,
@@ -115,6 +115,11 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
                 rom.Word(0x4E75); // RTS
             });
         }
+        Video.EmitRuntime = routine => locals.EmitRoutine(routine.Scratch, frame =>
+        {
+            var code = new FunctionLowering(this, frame.Access, this, this).Lower(routine.Body, routine.Bytes);
+            new M68kSelector(code, frame, this, calls, rom).EmitRegion();
+        });
         Video.Routines(Address);
         if (runtime != null)
         {
@@ -159,6 +164,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         var descriptor = TargetIntrinsicResolver.Resolve(function, TargetIntrinsics);
         switch (descriptor.BuiltInOperation)
         {
+            case TargetIntrinsicOperation.FlushCellWrites: Video.Flush(); return;
             case TargetIntrinsicOperation.QueueCellWrite: Video.QueueCell(operands); return;
             case TargetIntrinsicOperation.SetSpriteEntry: Video.SetEntry(operands); return;
             case TargetIntrinsicOperation.WritePalette: Video.WriteColor(operands); return;

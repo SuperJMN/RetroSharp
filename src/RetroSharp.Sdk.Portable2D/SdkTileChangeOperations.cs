@@ -17,6 +17,20 @@ public enum SdkTileChangeOperationKind
 /// <summary>Single classification table for Portable2D's tile-change and collectible plugin operations.</summary>
 public static class SdkTileChangeOperations
 {
+    public static bool Emit(SdkTileChangeOperation operation, Action<SdkCollectWorldTilesCall> collect,
+        Action<SdkSetWorldTileCall> set, Action<SdkReadChangeListCall> list, Action<SdkReadWorldTileChangeCall> read)
+    {
+        switch (operation)
+        {
+            case SdkCollectWorldTilesCall take: collect(take); break;
+            case SdkSetWorldTileCall write: set(write); break;
+            case SdkReadChangeListCall entry: list(entry); break;
+            case SdkReadWorldTileChangeCall change: read(change); break;
+            default: return false;
+        }
+        return true;
+    }
+
     public static bool TryClassify(TargetIntrinsicDescriptor descriptor, out SdkTileChangeOperationKind kind)
     {
         if (!descriptor.IsPluginOperation)

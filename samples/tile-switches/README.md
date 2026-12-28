@@ -3,7 +3,7 @@
 Sample Layer: `portable-sdk`
 
 A switch opens a gate in a level wider than the screen. The same `gate.rcs`
-builds for Game Boy, NES, Master System and Game Gear.
+builds for Game Boy, NES, Master System, Game Gear and Mega Drive.
 
 The game declares the kind of the switch tile, as it declares any tile kind:
 

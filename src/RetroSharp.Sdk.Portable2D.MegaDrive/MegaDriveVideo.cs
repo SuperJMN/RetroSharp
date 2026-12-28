@@ -64,6 +64,7 @@ public sealed partial class Portable2DMegaDriveLowering
             var fields = new RamBlockFields(room == null ? "strip" : "room");
             scroll = new(fields, art.Strip != null, ChangeSlots, TakenBytes, Activates);
             video.Reserve(fields);
+            if (SetsTiles) ReserveChanges();
             video.ExtraClocks = room == null ? 1300 : 200;
             if (room != null && (Streams || ChangeSlots != 0))
                 video.ExtraClocks += Vdp.CellClocks((Streams ? Capabilities.MaxBackgroundTileWritesPerFrame : 0) + ChangeSlots);
@@ -102,6 +103,7 @@ public sealed partial class Portable2DMegaDriveLowering
                 rom.Instruction(0x4278, scroll.Y);
                 rom.Instruction(0x4278, scroll.TargetX);
                 rom.Instruction(0x4278, scroll.TargetY);
+                if (SetsTiles) rom.Instruction(0x4238, change.Count);
                 if (ChangeSlots != 0) rom.Instruction(0x4278, scroll.Queued);
             }
             if (Activates || !video.HasWait)
@@ -169,7 +171,8 @@ public sealed partial class Portable2DMegaDriveLowering
         }
         if (room != null) RoomRoutines(room);
         if (Activates) ActivationRoutine();
-        if (TakenBytes != 0) CollectProbe();
+        if (SetsTiles) ChangeRoutines();
+        if (TakenBytes != 0 || changes.CollectsChanges) CollectProbe();
         if (applies)
         {
             rom.Label("$apply");
@@ -243,6 +246,7 @@ public sealed partial class Portable2DMegaDriveLowering
                 rom.AlignWord();
             }
         }
+        if (SetsTiles) ChangeData();
         foreach (var (table, label) in codes)
         {
             rom.Label(label);

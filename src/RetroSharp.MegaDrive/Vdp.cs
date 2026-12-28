@@ -22,6 +22,7 @@ public sealed partial class Vdp
     private bool Display => tiles.Length != 0;
     internal int FirstFree { get; private set; } = Loaded;
     public Cartridge Rom => rom;
+    public Action<RuntimeRoutine> EmitRuntime { get; internal set; } = null!;
     public int TransientSprites { get; set; }
     public bool WidePlane { get; set; }
     public bool HoldDisplay { get; set; }

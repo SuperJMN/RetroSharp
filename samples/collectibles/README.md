@@ -3,7 +3,7 @@
 Sample Layer: `portable-sdk`
 
 A runner takes the coins of a level wider than the screen. The same
-`coins.rcs` builds for Game Boy, NES, Master System and Game Gear.
+`coins.rcs` builds for Game Boy, NES, Master System, Game Gear and Mega Drive.
 
 The game declares the kind of tile it collects, as it declares any tile kind:
 
