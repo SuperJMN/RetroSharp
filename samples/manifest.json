@@ -200,7 +200,7 @@
       "path": "samples/save/save.rcs",
       "readme": "samples/save/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "scrolling-hud",

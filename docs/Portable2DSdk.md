@@ -3429,7 +3429,8 @@ of the value, each with a mark, the value's size and a checksum. A store
 writes the copy that is not the newest and sets its mark last, so a console
 switched off in the middle of a store keeps the save before it. A cartridge
 never saved to, whatever its RAM holds, and a save with a damaged byte load as
-no save. The cartridge RAM is closed except while a `Save` call runs, except on
+no save. The cartridge RAM is closed outside a `Save` call except on Mega
+Drive, where it has its own address range, and on
 a NES build whose volatile work storage shares the cartridge's 8 KiB PRG-RAM
 (`$6800-$7FFF`), where `$A001` stays enabled from bootstrap (#4234).
 
@@ -3444,7 +3445,7 @@ of code and 6 bytes of RAM to a program that calls it.
 
 A value that does not fit a copy is an error at the value the game stores,
 with its size: each copy takes half of the cartridge RAM less 6 bytes — 4,090
-bytes on Game Boy, Master System, Game Gear, and Save-only NES builds (8 KiB
+bytes on Game Boy, Master System, Game Gear, Mega Drive and Save-only NES builds (8 KiB
 cartridge RAM), or 1,018 bytes on a NES build whose volatile work storage
 shares the 8 KiB PRG-RAM (2 KiB `Save` partition at `$6000-$67FF`, #4234). The scenes' memory takes its bytes of the
 copy after the value, one for each remembered cell and one for each 8
@@ -3453,7 +3454,8 @@ remembered spawns, so in a program whose scenes remember cells or spawns a value
 
 `Save` is source in the library (`save.rcs`) over the target's cartridge RAM
 hardware work (`battery_ram_out`, `battery_ram_in`, `battery_ram_read`,
-`battery_ram_write`, `battery_ram_bytes`).
+`battery_ram_write`, `battery_ram_bytes`). On [Mega Drive](MegaDriveTarget.md#saved-progress)
+the cartridge maps 8 KiB of SRAM at odd addresses starting at `$200001`.
 The Game Boy has it, with an MBC1 cartridge of 8 KiB of battery-backed RAM,
 and so do the Master System and the Game Gear, whose program that saves gets
 the Sega mapper whatever its size and uses 8 KiB of its cartridge RAM

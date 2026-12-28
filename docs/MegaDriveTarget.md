@@ -371,7 +371,18 @@ return. The cave entrance is at the north end of the central path.
 The compiler warns that background text can scroll with a moving map.
 The game pauses movement for dialogue and opens a separate bag scene.
 
-Saves are unavailable.
+## Saved progress
+
+In the [save sample](../samples/save/README.md), A adds a coin, Start
+saves and B erases. Reopen the cartridge to continue from the last save.
+`Save.Store`, `Save.Load` and `Save.Erase` use the
+[shared two-copy format](Portable2DSdk.md#saved-progress).
+
+Programs that access cartridge RAM declare 8 KiB of battery-backed
+SRAM in the header and report its use in `batteryRam`. The 68000
+accesses one byte per odd address from `$200001` through `$203FFF`.
+The flat ROM fits below it in 2 MiB. Programs without cartridge RAM
+keep the full 4 MiB ROM space and the plain header.
 
 ## Language data
 

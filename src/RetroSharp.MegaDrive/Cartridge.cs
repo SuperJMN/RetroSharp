@@ -11,6 +11,9 @@ public sealed class Cartridge(int origin) : IFunctionCopies, ICodeLabels
 {
     internal const int Fault = 0x8000;
     internal const int Stack = 0xFFFC;
+    internal const int RamStart = 0x200001;
+    internal static readonly Sdk.BatteryRamCartridge Battery = new("Mega Drive", "rom+sram",
+        "The program accesses battery-backed RAM on the odd byte lane starting at $200001.", 8192);
     private const int Start = 0x200;
     private readonly List<byte> bytes = new(new byte[origin]);
     private readonly List<BuildReportMark> marks = [];
@@ -113,7 +116,7 @@ public sealed class Cartridge(int origin) : IFunctionCopies, ICodeLabels
     }
 
     public MegaDriveImage Link(IReadOnlyList<MegaDriveVariable> variables, IReadOnlyList<CompilerStorageSlot> slots,
-        IEnumerable<BuildReportSection> sections, IEnumerable<Sdk.CompilerGeneratedRomTable> tables)
+        IEnumerable<BuildReportSection> sections, IEnumerable<Sdk.CompilerGeneratedRomTable> tables, Sdk.BatteryRamUse? battery = null)
     {
         Begin(BuildReportOwners.Runtime);
         Label("$exception");
@@ -127,6 +130,9 @@ public sealed class Cartridge(int origin) : IFunctionCopies, ICodeLabels
             bytes.AddRange(table.Data);
         }
 
+        if (battery != null && bytes.Count > RamStart - 1)
+            throw Diagnostics.Error(SourceSpan.Program, DiagnosticCodes.TargetCapacityExceeded,
+                $"Mega Drive program needs {bytes.Count} bytes. Reduce it to 2 MiB to leave room for battery-backed RAM at $200001.");
         if (bytes.Count > 0x400000)
         {
             throw Diagnostics.Error(SourceSpan.Program, DiagnosticCodes.TargetCapacityExceeded,
@@ -160,6 +166,13 @@ public sealed class Cartridge(int origin) : IFunctionCopies, ICodeLabels
         Long(0x1A4, rom.Length - 1);
         Long(0x1A8, 0xFF0000);
         Long(0x1AC, 0xFFFFFF);
+        if (battery != null)
+        {
+            Long(0x1B0, 0x5241F820); // RA, battery-backed SRAM on odd addresses
+            Long(0x1B4, RamStart);
+            Long(0x1B8, RamStart + 2 * (battery.Cartridge.Bytes - 1));
+            sections = sections.Append(battery.ToSection());
+        }
         Text(0x1F0, "JUE");
         int checksum = 0;
         for (int i = Start; i < rom.Length; i += 2)
