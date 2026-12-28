@@ -68,6 +68,8 @@ public sealed class SdkPluginProgramViewTests : IDisposable
 
         var own = Assert.Single(view.Find("Game.Ui.Screen.Play"));
         var sdk = Assert.Single(view.Find("RetroSharp.Portable2D.Screen.Play"));
+        Assert.Equal(SdkPluginTypeKind.StaticClass, own.Container!.TypeKind);
+        Assert.Equal(SdkPluginTypeKind.StaticClass, sdk.Container!.TypeKind);
         Assert.Equal(("Play", "Game.Ui", "Screen", null), (own.Name, own.Namespace, own.Container!.Name, own.Package));
         Assert.Equal(("RetroSharp.Portable2D", "RetroSharp.Portable2D"), (sdk.Namespace, sdk.Package));
         var call = Assert.Single(Calls(view), call => call.Target == own);
