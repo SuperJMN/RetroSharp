@@ -169,7 +169,7 @@ internal static class TiledTriggersScenario
             DoorActivation.Handler => source,
             DoorActivation.Helper => source
                 .Replace(request, "Travel(target.scene);", StringComparison.Ordinal)
-                .Replace("struct TriggersGame", "void Travel(SceneAsset world) { Scene.Activate(world); }\n\nclass TriggersGame", StringComparison.Ordinal),
+                .Replace("struct TriggersGame", "void Travel(SceneAsset world) { Scene.Activate(world); }\n\nstruct TriggersGame", StringComparison.Ordinal),
             DoorActivation.Actor => Replace(source,
                 (request, "player.next = target.scene; player.leaving = true;"),
                 ("    pure i16 X() => x;\n", "    SceneAsset next;\n    bool leaving;\n\n    pure i16 X() => x;\n"),

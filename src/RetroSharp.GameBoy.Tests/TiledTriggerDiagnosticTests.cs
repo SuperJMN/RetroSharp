@@ -309,7 +309,7 @@ public sealed class TiledTriggerDiagnosticTests
     public void A_game_type_named_like_the_trigger_target_the_fields_need_is_reported_at_its_declaration()
     {
         // The game's own type wins over the library's, so the error names it and asks for another name.
-        var source = References.Replace("struct Player", "struct TriggerTarget { SceneAsset scene; i16 x; i16 y; }\n\nclass Player", StringComparison.Ordinal);
+        var source = References.Replace("struct Player", "struct TriggerTarget { SceneAsset scene; i16 x; i16 y; }\n\nstruct Player", StringComparison.Ordinal);
 
         var exception = DiagnosticAssert.ThrowsCode(() => Compile(source, Exit("spot"), Sign), DiagnosticCodes.PluginSourceError);
 
@@ -608,7 +608,7 @@ public sealed class TiledTriggerDiagnosticTests
 
     // The program with the player at the sign once RoomA is active, counting the sign's OnEnter in player.entered.
     private static string Entering(string program) => program
-        .Replace("u8 message;\n}\n\nclass Door", "u8 message;\n    u8 entered;\n}\n\nclass Door", StringComparison.Ordinal)
+        .Replace("u8 message;\n}\n\nstruct Door", "u8 message;\n    u8 entered;\n}\n\nstruct Door", StringComparison.Ordinal)
         .Replace("void OnEnter(ref Player player) { player.message = message; }", "void OnEnter(ref Player player) { player.entered += 1; }", StringComparison.Ordinal)
         .Replace("Player player;", "Player player; player.x = 64; player.y = 16; player.entered = 0; Scene.BeginActivate(RoomA); while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }", StringComparison.Ordinal);
 

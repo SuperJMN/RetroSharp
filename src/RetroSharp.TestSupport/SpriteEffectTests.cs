@@ -137,7 +137,7 @@ public abstract class SpriteEffectTests
     public void Only_blink_needs_a_clock_through_an_omitted_argument_or_a_union(string declaration, string call)
     {
         var source = Source("Effect.Blink")
-            .Replace("struct BlinkingGame", declaration + "\nclass BlinkingGame", StringComparison.Ordinal)
+            .Replace("struct BlinkingGame", declaration + "\nstruct BlinkingGame", StringComparison.Ordinal)
             .Replace(Call("Effect.Blink", Named), call, StringComparison.Ordinal);
 
         var frames = Observe(source, 30);
