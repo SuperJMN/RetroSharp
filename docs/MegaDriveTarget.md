@@ -71,8 +71,11 @@ known excess over 16 sprites on a scanline. The VDP drops excess sprites
 on each full line (Portable2D, "Sprites on a full line"). Use
 `effect: Effect.Blink` to show a sprite for four frames and hide it for
 four. It uses the SDK frame clock and the same pattern and palette.
-A draw that can ask for `Flash` or `Glow` reports an error at the call
-because it would need separate colours for the sprite.
+`Flash` turns the sprite white. `Glow` cycles through four steps of
+brightness. Both use a copy of the sprite patterns with separate entries
+in one palette, shared across rooms. The frame wait uploads only those
+entries from four precomputed rows of colors. If no bank has room or the patterns exceed VRAM, the
+compiler warns at the draw and uses `Blink`.
 
 The first wait uploads all drawn sheets in slices of up to 1 KiB per
 vertical blank. The palette and complete sprite table appear together

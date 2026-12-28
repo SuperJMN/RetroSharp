@@ -1504,9 +1504,11 @@ Sprite.Draw(Pilot, sx, sy, frame, effect: star > 0 ? Effect.Glow : hurt > 0 ? Ef
 | `Flash`, `Glow` without their colors | drawn as `Blink` when the target has no colors left for them: on the Game Boy and the NES when the program's draws use every sprite palette (both on the Game Boy, all four on the NES), on the Master System and the Game Gear when the sprite palette has too few entries left for the colors of the sprites drawn with them, or the sprite pattern table no room for a copy of their tiles; the build warns at each draw that can ask for one, a draw whose effect has a value that is `Flash` or `Glow` (a constant, or a branch of a `?:` or an arm of a `switch` expression whose branches are all constants), or one not known before the game runs (a stored or computed value, which can hold any member), and says why and what to write instead (`Screen.Play(Effect.Flash, frames)` for the whole screen). `hurt > 0 ? Effect.Blink : Effect.None` asks for neither. A library's draws are judged like the game's |
 | `FadeOut`, `FadeIn` | screen effects: written as a constant (`Effect.FadeOut`, or a constant number) they fail the build at the effect, naming `Screen.Play(Effect.FadeOut, frames)`; computed at run time they draw as `None` |
 
-On Mega Drive, `None` and `Blink` use the resident sprite art. A draw
-that can ask for `Flash` or `Glow` gives a diagnostic at the draw. Use
-`hurt > 0 ? Effect.Blink : Effect.None` to indicate damage.
+On Mega Drive, `None` and `Blink` use the resident sprite art. The compiler
+copies the patterns for `Flash` and `Glow` with their own colors in one
+palette. If the colors do not fit in the entries free across all rooms
+or the pattern copies do not fit in video memory,
+the draw uses `Blink` and the compiler warns.
 
 `Flash` and `Glow` need a color change on one sprite. The Game Boy and the NES give it the
 sprite palette no draw uses: a draw that asks for one of them draws in that

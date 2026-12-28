@@ -111,7 +111,7 @@ public sealed record SdkSpriteEffectPalette
         var free = Enumerable.Range(0, palettes).Where(slot => !used.Contains(slot)).Cast<int?>().FirstOrDefault();
         if (free is null)
         {
-            return Blinking(targetName, drawSpans,
+            return Blinking(targetName, capabilities, drawSpans,
                 "the program's draws use every sprite palette, and Flash and Glow change the colors of a palette no draw uses. Leave one paletteSlot unused to show them.");
         }
 
@@ -130,6 +130,7 @@ public sealed record SdkSpriteEffectPalette
     public static SdkSpriteEffectPalette InOwnColors(
         IEnumerable<SpriteDraw> operations,
         string targetName,
+        Target2DCapabilities capabilities,
         IReadOnlyList<SourceSpan> drawSpans,
         string? blinksBecause)
     {
@@ -140,7 +141,7 @@ public sealed record SdkSpriteEffectPalette
 
         return blinksBecause is null
             ? new SdkSpriteEffectPalette(true, drawSpans.ToHashSet(), null, 0, [])
-            : Blinking(targetName, drawSpans, blinksBecause);
+            : Blinking(targetName, capabilities, drawSpans, blinksBecause);
     }
 
     /// <summary>The sprites of the draws among <paramref name="operations"/> that can ask for Flash or Glow: those <paramref name="drawSpans"/> names.</summary>
@@ -167,11 +168,11 @@ public sealed record SdkSpriteEffectPalette
     };
 
     // The warning at each draw that can ask, which says why it blinks.
-    private static SdkSpriteEffectPalette Blinking(string targetName, IReadOnlyList<SourceSpan> drawSpans, string because)
+    private static SdkSpriteEffectPalette Blinking(string targetName, Target2DCapabilities capabilities, IReadOnlyList<SourceSpan> drawSpans, string because)
     {
         var message = $"Sprite effects: this sprite draw can ask for Effect.Flash or Effect.Glow, which the {targetName} draws as Effect.Blink "
-            + $"(the sprite appears and disappears, 4 frames on and 4 off) because {because} Use Effect.Blink where you mean a blink, "
-            + "or Screen.Play(Effect.Flash, frames) to flash the whole screen.";
+            + $"(the sprite appears and disappears, 4 frames on and 4 off) because {because} Use Effect.Blink where you mean a blink"
+            + (capabilities.ScreenFadeLevels == 0 ? "." : ", or Screen.Play(Effect.Flash, frames) to flash the whole screen.");
         return new SdkSpriteEffectPalette(false, new HashSet<SourceSpan>(), null, 0, [.. drawSpans.Select(span => Diagnostics.Warning(span, Portable2DDiagnosticCodes.SpriteEffectBlinks, message))]);
     }
 }
