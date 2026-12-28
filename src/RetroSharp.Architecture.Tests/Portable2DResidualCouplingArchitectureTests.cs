@@ -120,6 +120,7 @@ public sealed class Portable2DResidualCouplingArchitectureTests
         Portable2DPlugin.WorldIsActivatingOperationId,
         Portable2DPlugin.SceneColorOperationId,
         Portable2DPlugin.ScreenLevelOperationId,
+        Portable2DPlugin.WorldPreparedOperationId,
         Portable2DPlugin.WorldCommitOperationId,
         Portable2DPlugin.WorldShowOperationId,
         Portable2DPlugin.WorldPlaceOperationId,
@@ -224,6 +225,7 @@ public sealed class Portable2DResidualCouplingArchitectureTests
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldIsActivatingOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.SceneColorOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.ScreenLevelOperationId);
+        Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldPreparedOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldCommitOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldShowOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldPlaceOperationId);

@@ -52,8 +52,8 @@ static class __rs_clock
 // The display: its start-up and the frame boundary every game loop waits on.
 static class Video
 {
-    // Starts the screen: it takes the colors the setup loaded as the game's, which fades and sprite effects work from;
-    // the target sets its display up at boot. Call it once at start-up, before the frame loop.
+    // Starts the screen with the planned boot colors from ROM.
+    // The target sets its display up at boot. Call it once at start-up, before the frame loop.
     static void Init()
     {
         __rs_screen.Load();

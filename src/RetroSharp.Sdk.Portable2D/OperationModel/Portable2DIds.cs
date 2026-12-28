@@ -49,6 +49,7 @@ public static class Portable2DIds
     public const string WorldIsActivatingOperationId = "RetroSharp.Portable2D.WorldIsActivating";
     public const string SceneColorOperationId = "RetroSharp.Portable2D.SceneColor";
     public const string ScreenLevelOperationId = "RetroSharp.Portable2D.ScreenLevel";
+    public const string WorldPreparedOperationId = "RetroSharp.Portable2D.WorldPrepared";
     public const string WorldCommitOperationId = "RetroSharp.Portable2D.WorldCommit";
     public const string WorldShowOperationId = "RetroSharp.Portable2D.WorldShow";
     public const string WorldPlaceOperationId = "RetroSharp.Portable2D.WorldPlace";

@@ -332,7 +332,7 @@ static class Scene
         __rs_scene_Hold();
         __rs_animation_Restart();
         portable2d_world_begin_activate(scene);
-        __rs_screen.Change();
+        if (__rs_screen_effects != 0) { __rs_screen.changing = true; }
     }
 
     // Covers the scene with a blank page, for a pause or inventory screen: the page shows in the scene's place, above
@@ -462,14 +462,13 @@ static class Scene
         __rs_scene_Hold();
         __rs_animation_Restart();
         portable2d_world_begin_activate(scene);
-        __rs_screen.Change();
+        if (__rs_screen_effects != 0) { __rs_screen.changing = true; }
     }
 
     // Performs one bounded step of the activation Scene.BeginActivate started; true once the new scene
     // has replaced the old one, all at once.
     static bool AdvanceActivation()
     {
-        __rs_screen.Advance();
         return __rs_scene_Publish(__rs_scene_Advance());
     }
 
@@ -549,13 +548,21 @@ static class Scene
     }
 }
 
-// The NES scene loop hands a completed transfer to the next NMI after saving Advance's result.
+// A NES transfer can still have chunks outstanding when Advance returns false. Only the
+// last chunk may hand the scene to the next NMI, after saving the result of Advance.
+[intrinsic("RetroSharp.Portable2D.WorldPrepared")]
+extern bool portable2d_world_prepared();
+// Request publication of the finished transfer at the next NMI.
 [intrinsic("RetroSharp.Portable2D.WorldCommit")]
 extern void portable2d_world_commit();
 
 // Finish the step without changing the result it returned.
 [target("nes")]
-bool __rs_scene_Publish(bool done) { portable2d_world_commit(); return done; }
+bool __rs_scene_Publish(bool done)
+{
+    if (portable2d_world_prepared()) { portable2d_world_commit(); }
+    return done;
+}
 // Game Boy publishes during Advance.
 [target("gb")]
 bool __rs_scene_Publish(bool done) { return done; }

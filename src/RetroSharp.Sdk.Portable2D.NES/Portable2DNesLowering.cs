@@ -717,6 +717,9 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
                 case SdkWorldActivationOperationKind.IsActivating:
                     WorldActivation.EmitIsActivatingCall(context);
                     return true;
+                case SdkWorldActivationOperationKind.Prepared:
+                    WorldActivation.EmitPreparedCall(context);
+                    return true;
                 case SdkWorldActivationOperationKind.SceneColor:
                     context.Expressions.EmitExpressionToA(Portable2DAnalysis.ReadEffectByte(call));
                     WorldActivation.EmitSceneColor(context);

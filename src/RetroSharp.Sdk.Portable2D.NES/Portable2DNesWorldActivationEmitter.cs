@@ -453,13 +453,16 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         builder.Label(queried);
     }
 
-    // Keep the NES scene loop's two-phase handoff and timing for existing activations.
-    // The readiness test belongs to this backend. No SDK code can observe the intermediate state.
-    internal void EmitCommitCall(NesLoweringContext context)
+    // The scene loop distinguishes a complete upload from a chunk that still needs another frame.
+    internal void EmitPreparedCall(NesLoweringContext context)
     {
-        if (!context.Video.HasCompiledWorlds) return;
         var builder = context.Builder;
-        var end = builder.CreateLabel("nes_world_activation_not_ready");
+        if (!context.Video.HasCompiledWorlds)
+        {
+            builder.LoadAImmediate(0);
+            return;
+        }
+
         var waits = builder.CreateLabel("nes_world_activation_prepared");
         var asked = builder.CreateLabel("nes_world_activation_prepared_asked");
         builder.LoadAAbsolute(Activation.Request);
@@ -470,11 +473,18 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         builder.Label(waits);
         builder.LoadAImmediate(1);
         builder.Label(asked);
-        builder.CompareImmediate(0);
-        builder.BranchRelative(0xF0, end);
-        builder.LoadAImmediate(CommitRequest);
-        builder.StoreAAbsolute(Activation.Request);
-        builder.Label(end);
+    }
+
+    /// <summary>The WorldCommit operation: the prepared commit becomes the next NMI's.</summary>
+    internal void EmitCommitCall(NesLoweringContext context)
+    {
+        if (!context.Video.HasCompiledWorlds)
+        {
+            return;
+        }
+
+        context.Builder.LoadAImmediate(CommitRequest);
+        context.Builder.StoreAAbsolute(Activation.Request);
     }
 
     internal void EmitIsActiveCall(NesLoweringContext context, FunctionSyntax function, FunctionCall call)

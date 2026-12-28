@@ -77,6 +77,7 @@ internal static class Portable2DOperationContracts
         [Portable2DIds.WorldIsActivatingOperationId] = Value(),
         [Portable2DIds.SceneColorOperationId] = Value(1),
         [Portable2DIds.ScreenLevelOperationId] = Statement(),
+        [Portable2DIds.WorldPreparedOperationId] = Value(),
         [Portable2DIds.WorldCommitOperationId] = Statement(),
         [Portable2DIds.WorldShowOperationId] = Statement(),
         [Portable2DIds.WorldPlaceOperationId] = Value(),

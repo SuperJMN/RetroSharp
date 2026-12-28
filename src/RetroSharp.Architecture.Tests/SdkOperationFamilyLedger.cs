@@ -240,6 +240,7 @@ internal static class SdkOperationFamilyLedger
                 Portable2DPlugin.WorldIsActivatingOperationId,
                 Portable2DPlugin.SceneColorOperationId,
                 Portable2DPlugin.ScreenLevelOperationId,
+                Portable2DPlugin.WorldPreparedOperationId,
                 Portable2DPlugin.WorldCommitOperationId,
                 Portable2DPlugin.WorldShowOperationId,
                 Portable2DPlugin.WorldPlaceOperationId,

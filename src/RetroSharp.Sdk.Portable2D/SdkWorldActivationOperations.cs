@@ -13,6 +13,7 @@ public enum SdkWorldActivationOperationKind
     IsActivating,
     SceneColor,
     ScreenLevel,
+    Prepared,
     Commit,
     Show,
     Place,
@@ -56,6 +57,9 @@ public static class SdkWorldActivationOperations
                 return true;
             case Portable2DIds.ScreenLevelOperationId:
                 kind = SdkWorldActivationOperationKind.ScreenLevel;
+                return true;
+            case Portable2DIds.WorldPreparedOperationId:
+                kind = SdkWorldActivationOperationKind.Prepared;
                 return true;
             case Portable2DIds.WorldCommitOperationId:
                 kind = SdkWorldActivationOperationKind.Commit;

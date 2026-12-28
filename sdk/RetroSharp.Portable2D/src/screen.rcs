@@ -382,17 +382,11 @@ static class __rs_screen
         224, 208, 192, 176, 160, 144, 128, 112, 96, 80, 64, 48, 32, 16, 0, 0,
         240, 224, 208, 192, 176, 160, 144, 128, 112, 96, 80, 64, 48, 32, 16, 0];
 
-    // A request can still leave the old picture visible until the next wait. Stage its
-    // replacement once, just before the first transfer, while the effect clock is paused.
-    static void Change()
-    {
-        if (__rs_screen_effects != 0) { __rs_screen.changing = true; }
-    }
-
-    // Stage the new scene once, even when transfers take several frames.
+    // A request can leave the old picture visible until the next wait. Stage its replacement
+    // once before the first transfer, even when loading spans several frames.
     static void Advance()
     {
-        if (__rs_screen_effects != 0 && __rs_screen.changing)
+        if (__rs_screen.changing)
         {
             __rs_screen.changing = false;
             __rs_screen.Load();

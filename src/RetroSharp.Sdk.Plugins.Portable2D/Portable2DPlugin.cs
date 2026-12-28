@@ -98,6 +98,7 @@ public static partial class Portable2DPlugin
     public const string WorldIsActivatingOperationId = "RetroSharp.Portable2D.WorldIsActivating";
     public const string SceneColorOperationId = "RetroSharp.Portable2D.SceneColor";
     public const string ScreenLevelOperationId = "RetroSharp.Portable2D.ScreenLevel";
+    public const string WorldPreparedOperationId = "RetroSharp.Portable2D.WorldPrepared";
     public const string WorldCommitOperationId = "RetroSharp.Portable2D.WorldCommit";
     public const string WorldShowOperationId = "RetroSharp.Portable2D.WorldShow";
     public const string WorldPlaceOperationId = "RetroSharp.Portable2D.WorldPlace";
@@ -531,6 +532,8 @@ public static partial class Portable2DPlugin
                 [], []),
             new SdkPluginOperationDescriptor(ScreenLevelOperationId, SdkPluginReturnKind.Void, 1, SdkPluginOperationCallKind.Statement,
                 [], []),
+            new SdkPluginOperationDescriptor(WorldPreparedOperationId, SdkPluginReturnKind.Bool, 0, SdkPluginOperationCallKind.Value,
+                [], []),
             new SdkPluginOperationDescriptor(WorldCommitOperationId, SdkPluginReturnKind.Void, 0, SdkPluginOperationCallKind.Statement,
                 [], []),
             new SdkPluginOperationDescriptor(WorldShowOperationId, SdkPluginReturnKind.Void, 0, SdkPluginOperationCallKind.Statement,
@@ -611,6 +614,7 @@ public static partial class Portable2DPlugin
             new(WorldIsActivatingOperationId, ValidateNoOperands),
             new(SceneColorOperationId, ValidateByteOperand),
             new(ScreenLevelOperationId, ValidateByteOperand),
+            new(WorldPreparedOperationId, ValidateNoOperands),
             new(WorldCommitOperationId, ValidateNoOperands),
             new(WorldShowOperationId, ValidateNoOperands),
             new(WorldPlaceOperationId, ValidateNoOperands),
@@ -664,6 +668,7 @@ public static partial class Portable2DPlugin
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldIsActivatingOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, SceneColorOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, ScreenLevelOperationId, []),
+            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldPreparedOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldCommitOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldShowOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldPlaceOperationId, []),
