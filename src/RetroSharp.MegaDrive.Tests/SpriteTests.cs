@@ -2213,7 +2213,7 @@ public sealed class SpriteTests : IDisposable
                 {
                     Sprite.Draw(Art, 0, 0, 0);
                     Sprite.Draw(Art, 10, 0, 0, effect: Effect.Glow);
-                    Sprite.Draw(Art, 20, 0, 0, effect: step == 12 ? Effect.Flash : Effect.None);
+                    Sprite.DrawTransformed(Art, 20, 0, 0, false, true, effect: step == 12 ? Effect.Flash : Effect.None);
                     Video.WaitVBlank();
                     step += 1;
                 }
@@ -2225,10 +2225,29 @@ public sealed class SpriteTests : IDisposable
         Assert.InRange(Pixel(frames[3], 11, 0)[0], 1, 254);
         Assert.True(Pixel(frames[7], 11, 0)[0] > Pixel(frames[3], 11, 0)[0]);
         Assert.Equal([255, 255, 255], Pixel(frames[11], 11, 0));
-        Assert.Equal([255, 255, 255], Pixel(frames[11], 21, 0));
-        Assert.Equal([0, 255, 0], Pixel(frames[12], 21, 0));
+        Assert.Equal([255, 255, 255], Pixel(frames[11], 21, 7));
+        Assert.Equal([0, 255, 0], Pixel(frames[12], 21, 7));
         Assert.Equal(Pixel(frames[3], 11, 0), Pixel(frames[12], 11, 0));
         Assert.Equal([0, 255, 0], Pixel(frames[15], 11, 0));
+    }
+
+    [Fact]
+    public void Glow_warns_when_the_extra_patterns_would_displace_the_map()
+    {
+        Room(1, 1, 1, [1]);
+        TestPng.Write(PathOf("blocks.png"), 8, 8, Ink);
+        TestPng.Write(PathOf("hero.png"), 48 * 32, 32, Ink);
+        var lowering = new Portable2DMegaDriveLowering();
+        MegaDriveRomCompiler.Compile(Prepare("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Hero = Sprite.Asset("hero.png", 32, 32);
+            void Main()
+            {
+                Sprite.Draw(Hero, 0, 0, 0, effect: Effect.Glow);
+                Video.WaitVBlank();
+            }
+            """), lowering);
+        Assert.Contains(lowering.Warnings, warning => warning.Message.Contains("Effect.Blink") && warning.Message.Contains("video memory"));
     }
 
     [Fact]
@@ -2259,7 +2278,8 @@ public sealed class SpriteTests : IDisposable
                 }
             }
             """), lowering));
-        Assert.Contains(lowering.Warnings, warning => warning.Message.Contains("Effect.Blink"));
+        var warning = Assert.Single(lowering.Warnings, warning => warning.Message.Contains("Effect.Blink"));
+        Assert.DoesNotContain("Screen.Play", warning.Message);
         var shown = screen.FirstPicture();
         Assert.Equal([0, 0, 255], Pixel(shown, 0, 0));
         for (int i = 0; i < 3; i++) Assert.Equal(shown, screen.Frame());

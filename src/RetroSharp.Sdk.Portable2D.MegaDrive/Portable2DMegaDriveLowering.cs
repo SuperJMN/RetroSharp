@@ -140,11 +140,14 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             patterns.Add(sheet.Symbol, Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn[sheet.Symbol]));
 
         var plane = background == null ? null : PackStrip(operations.CameraProgram, strip!, background, palette.AssignmentFor(background.Symbol), tiles);
-        PlanEffects(palette, palettes, tiles);
-        foreach (var (scene, plan) in rooms.Zip(palettes))
+        void PackRooms()
         {
-            scene.Pack(plan, tiles.Count / 32 + 1, scene == room ? colors : Colors(plan));
+            foreach (var (scene, plan) in rooms.Zip(palettes))
+                scene.Pack(plan, tiles.Count / 32 + 1, scene == room ? colors : Colors(plan));
         }
+        PackRooms();
+        PlanEffects(palette, palettes, tiles);
+        if (effects.Shows) PackRooms(); // Map patterns now start after the effect copies.
         var redraw = new WorldRedrawTarget("Mega Drive", MegaDriveRoom.ChangeCapacity, null) { ActivatesWorlds = Activates };
         var edits = operations.TileChangeProgram.EachOnce();
         var names = plans.Setup.WorldSetTileNames;

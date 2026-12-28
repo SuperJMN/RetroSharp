@@ -120,6 +120,7 @@ internal sealed class MegaDriveRoom
             WriteColor(colors, 0, shade?.Id ?? TargetColorPalette.Rgb333.Identity(color));
         }
         var numbers = new Dictionary<uint, ushort[]>();
+        Frames.Clear();
         FirstPattern = firstPattern;
         var patterns = new GeneratedBackgroundTiles(FirstPattern, Vdp.PatternCount);
         foreach (var tile in animations)

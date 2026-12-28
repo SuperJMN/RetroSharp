@@ -1506,7 +1506,8 @@ Sprite.Draw(Pilot, sx, sy, frame, effect: star > 0 ? Effect.Glow : hurt > 0 ? Ef
 
 On Mega Drive, `None` and `Blink` use the resident sprite art. The compiler
 copies the patterns for `Flash` and `Glow` with their own colors in one
-palette. If the colors do not fit in the entries free across all rooms,
+palette. If the colors do not fit in the entries free across all rooms
+or the pattern copies do not fit in video memory,
 the draw uses `Blink` and the compiler warns.
 
 `Flash` and `Glow` need a color change on one sprite. The Game Boy and the NES give it the

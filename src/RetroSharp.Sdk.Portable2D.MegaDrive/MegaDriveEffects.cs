@@ -12,21 +12,26 @@ public sealed partial class Portable2DMegaDriveLowering
     private byte[] effectColors = [];
 
     // A sprite selects one bank. Its effect copy uses the same free entries in every room.
-    private void PlanEffects(PalettePlan palette, PalettePlan[] rooms, List<byte> tiles)
+    private void PlanEffects(PalettePlan palette, PalettePlan[] palettes, List<byte> tiles)
     {
         var draws = plans.Program.ReachableOperations;
         var sprites = plans.Setup.SpriteEffectSprites(draws);
+        effects = SdkSpriteEffectPalette.None;
         if (sprites.Count == 0) return;
         int Color(int bank, int index) => palette.Palettes[bank].HardwareColors[index]!.Value.Id;
         var colors = sprites.SelectMany(sprite => palette.AssignmentFor(sprite).Colors.Values)
             .Select(entry => Color(entry.Palette, entry.Entry)).Distinct().ToList();
         effectCount = colors.Count;
-        var used = rooms.Append(palette).SelectMany(plan => plan.Palettes)
+        var used = palettes.Append(palette).SelectMany(plan => plan.Palettes)
             .SelectMany(bank => bank.HardwareColors.Select((color, i) => color == null ? 0 : bank.Index * 16 + i)).ToHashSet();
         effectStart = Enumerable.Range(0, 4).SelectMany(bank => Enumerable.Range(1, Math.Max(0, 16 - effectCount))
             .Select(i => bank * 16 + i)).FirstOrDefault(start => !Enumerable.Range(start, effectCount).Any(used.Contains));
-        effects = plans.Setup.SpriteEffectColors(draws, Target.Name, effectStart == 0 || effectCount == 0
-            ? "no palette has enough free colors in every room. Reduce the colors used by the art." : null);
+        int copies = sprites.Sum(sprite => patterns[sprite].Frames * patterns[sprite].Tiles);
+        int largestMap = rooms.Select(scene => scene.Patterns.Length / 32).DefaultIfEmpty().Max();
+        effects = plans.Setup.SpriteEffectColors(draws, Target.Name, Capabilities,
+            effectStart == 0 || effectCount == 0 ? "no palette has enough free colors in every room. Reduce the colors used by the art."
+            : tiles.Count / 32 + largestMap + copies >= Vdp.PatternCount ? "the effect copies do not fit in video memory. Use fewer sprite frames."
+            : null);
         if (!effects.Shows) return;
 
         effectColors = new byte[8 * effectCount];
@@ -44,9 +49,6 @@ public sealed partial class Portable2DMegaDriveLowering
             int first = pattern.Pieces[0].Tile;
             int start = tiles.Count / 32 + 1;
             int length = pattern.Frames * pattern.Tiles;
-            if (start + length > Vdp.PatternCount)
-                throw RetroSharp.Core.Diagnostics.Error(plans.Setup.SpriteEffectDraws[0], RetroSharp.Core.DiagnosticCodes.ResourceLimitExceeded,
-                    "Mega Drive effect patterns exceed VRAM. Use smaller frames or Effect.Blink.");
             effectOffsets.Add(sprite, (effectStart / 16 << 13 | start) - first);
             int Entry(int pixel) => pixel == 0 ? 0 : effectStart % 16 + colors.IndexOf(Color(first >> 13, pixel));
             foreach (var pair in tiles.GetRange(((first & 0x7FF) - 1) * 32, length * 32))

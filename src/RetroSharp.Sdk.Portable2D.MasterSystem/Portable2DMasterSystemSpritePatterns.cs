@@ -216,6 +216,7 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
         EffectPalette = staticSetup.SpriteEffectColors(
             program.InCallOrder(),
             setup.TargetIntrinsics.TargetName,
+            setup.Profile.Capabilities,
             Effects.BlinksBecause);
     }
 

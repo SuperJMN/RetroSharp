@@ -74,7 +74,7 @@ four. It uses the SDK frame clock and the same pattern and palette.
 `Flash` turns the sprite white. `Glow` cycles through four steps of
 brightness. Both use a copy of the sprite patterns with separate entries
 in one palette, shared across rooms. The frame wait uploads only those
-entries from four precomputed rows of colors. If no bank has room the
+entries from four precomputed rows of colors. If no bank has room or the patterns exceed VRAM, the
 compiler warns at the draw and uses `Blink`.
 
 The first wait uploads all drawn sheets in slices of up to 1 KiB per
