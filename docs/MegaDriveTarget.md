@@ -168,7 +168,10 @@ plane queue runs last, up to 64 cells (3,900 clocks). If its queued
 cells exceed the remaining allowance, they take a fresh blank.
 The HUD resumes at the next cell on the following frame. Animated tiles
 take turns when their patterns cannot all fit. Each turn uploads a
-whole tile using its current frame. The build warns when a frame may
+whole tile using its current frame. The program resolves the active
+room and the frame addresses before waiting. The sprite upload copies
+four words per iteration, keeping the last writes inside blank even
+when a full table, animated tile and both edges coincide. The build warns when a frame may
 be skipped. No DMA is required.
 
 The camera guarantees 4 pixels per frame on each axis together.

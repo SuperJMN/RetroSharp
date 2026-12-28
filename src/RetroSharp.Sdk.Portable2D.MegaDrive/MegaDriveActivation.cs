@@ -143,7 +143,7 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Instruction(0x11FC, video.HoldDisplay ? 0 : 1); rom.Word(scroll.Visible);
         rom.Reference(0x4EB9, "$seed");
         RoomScroll();
-        animations.GetValueOrDefault(scene.Id)?.Initialize();
+        animations?.Initialize(scene);
 
         void Set(int address, int value)
         {

@@ -166,9 +166,23 @@ public sealed partial class Vdp
 
     public void Copy(int bytes)
     {
-        rom.Instruction(0x303C, bytes / 2 - 1);
+        // Count complete eight-byte records when possible. A full sprite
+        // table then saves 192 loop branches in a crowded blank.
+        int words = bytes % 8 == 0 ? 4 : 1;
+        rom.Instruction(0x303C, bytes / (2 * words) - 1);
+        CopyWords(words);
+    }
+
+    public void Copy(RamField lastWord)
+    {
+        rom.Instruction(0x3038, lastWord);
+        CopyWords(1);
+    }
+
+    private void CopyWords(int words)
+    {
         var copy = rom.Here();
-        rom.Word(0x309A); // MOVE.W (A2)+,(A0)
+        for (int i = 0; i < words; i++) rom.Word(0x309A); // MOVE.W (A2)+,(A0)
         rom.Dbcc(0x51C8, copy);
     }
 
@@ -226,7 +240,7 @@ public sealed partial class Vdp
         rom.JumpUnless(0x6700, "$resident");
         rom.Reference(0x45F9, "$patterns");
         // 37 full NTSC blank lines, about 18,000 clocks. At 22 clocks per
-        // word even a full 1 KiB slice leaves over 6,000 clocks free.
+        // word budgeted, even a full 1 KiB slice leaves over 6,000 clocks free.
         const int slice = 1024;
         int lastSlice = 0;
         for (int i = 0; i < tiles.Length; i += slice)

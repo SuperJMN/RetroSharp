@@ -10,7 +10,7 @@ using RetroSharp.Language.Frontend;
 public sealed partial class Portable2DMegaDriveLowering
 {
     private MegaDriveAudio? audio;
-    private readonly Dictionary<int, MegaDriveAnimations> animations = [];
+    private MegaDriveAnimations? animations;
     public override IReadOnlyList<Diagnostic> Warnings => [.. setup.Audio.Warnings, .. rooms.Select(scene => scene.Warning).OfType<Diagnostic>()];
     public override MegaDriveRuntime? Runtime => audio?.Runtime;
     private Vdp video = null!;
@@ -48,7 +48,7 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         video = vdp;
         rooms = [];
-        animations.Clear();
+        animations = null;
         readsFlags = false;
         applies = false;
         codes.Clear();
@@ -67,10 +67,8 @@ public sealed partial class Portable2DMegaDriveLowering
             video.ExtraClocks = room == null ? 1300 : 200;
             if (room != null && (Streams || ChangeSlots != 0))
                 video.ExtraClocks += Vdp.CellClocks((Streams ? Capabilities.MaxBackgroundTileWritesPerFrame : 0) + ChangeSlots);
-            if (SdkAnimationTimers.HasTimers(index))
-                foreach (var scene in rooms.Where(scene => scene.Frames.Count != 0))
-                    animations.Add(scene.Id, new(scene, video));
-            if (animations.Count != 0) video.ExtraClocks += 2000;
+            var animated = rooms.Where(scene => scene.Frames.Count != 0).ToArray();
+            if (animated.Length != 0 && SdkAnimationTimers.HasTimers(index)) animations = new(animated, video);
             video.WidePlane = room != null;
             video.HoldDisplay = room != null && (plans.Program.WorldActivation.HoldsBootDisplay || rooms.Length > 1);
             video.PollCounter = Activates;
@@ -185,7 +183,7 @@ public sealed partial class Portable2DMegaDriveLowering
     public override void PrepareBlank(Func<string, int> address)
     {
         if (room != null && (Streams || ChangeSlots != 0)) PrepareEdges(room);
-        if (animations.Count != 0) ForActive(scene => animations.GetValueOrDefault(scene.Id)?.Prepare(program.ProgramIndex, address));
+        animations?.Prepare(program.ProgramIndex, address, ForActive);
         if (Window != null) PrepareWindow(Window);
     }
 
@@ -219,7 +217,7 @@ public sealed partial class Portable2DMegaDriveLowering
             if (Streams || ChangeSlots != 0) video.Drain(scroll.Edges, Vdp.PlaneA);
             RoomScroll();
         }
-        if (animations.Count != 0) ForActive(scene => animations.GetValueOrDefault(scene.Id)?.Upload());
+        animations?.Upload();
         if (Window != null) video.Drain(windowRam.Queue, Vdp.Window);
     }
 
@@ -237,7 +235,7 @@ public sealed partial class Portable2DMegaDriveLowering
             if (scene.Items != null) CollectibleData(scene);
             rom.Label(scene.Label("room"));
             rom.Data(scene.Image);
-            animations.GetValueOrDefault(scene.Id)?.Data();
+            animations?.Data(scene);
             if (readsFlags || Activates && rooms.Length == 1)
             {
                 rom.Label(scene.Label("flags"));

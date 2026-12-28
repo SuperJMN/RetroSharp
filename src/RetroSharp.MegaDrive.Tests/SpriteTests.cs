@@ -521,6 +521,9 @@ public sealed class SpriteTests : IDisposable
     [Fact]
     public void Diagonal_scroll_publishes_both_edges_with_animation_a_full_SAT_and_64_window_changes()
     {
+        Room(1, 1, 1, [1]);
+        File.Move(PathOf("room.tmx"), PathOf("small.tmx"));
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (0, 0, 0));
         Font();
         TestPng.Write(PathOf("block.nes.png"), 8, 8, (_, _) => (255, 255, 255));
         TestPng.Write(PathOf("tiles.png"), 48, 16, (x, _) => (x / 16) switch
@@ -540,14 +543,16 @@ public sealed class SpriteTests : IDisposable
              <layer name="scene" width="48" height="48"><data encoding="csv">{{string.Join(',', gids)}}</data></layer>
             </map>
             """);
-        var screen = new Screen(Build("""
+        string Program(string scenes, string start) => $$"""
             [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            {{scenes}}
             SceneAsset Stage = Scene.Load("room.tmx");
             FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
             SpriteAsset Block = Sprite.Asset("block.png");
             void Main()
             {
                 Video.Init();
+                {{start}}
                 i16 pos = 0;
                 i16 step = 4;
                 while (true)
@@ -571,7 +576,14 @@ public sealed class SpriteTests : IDisposable
                     if (pos == Scene.Width() - Viewport.Width) { step = -4; }
                 }
             }
-            """));
+            """;
+        // A late scene must still fit the same blank. Screen.Frame checks every VRAM write.
+        string others = string.Join("\n", Enumerable.Range(0, 220).Select(i => $"SceneAsset Extra{i} = Scene.Load(\"small.tmx\");"));
+        var many = new Screen(Build(Program(others, "Scene.BeginActivate(Stage); while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }")));
+        for (int i = 0; i < 50; i++) many.Frame();
+        Assert.True(many.WindowWrites >= 128 && many.PlaneWrites >= 62 && many.UploadFrames >= 2,
+            "The late room must animate under a scrolling map and a busy window.");
+        var screen = new Screen(Build(Program("", "")));
         Assert.Equal(Expected(4), screen.FirstPicture());
         for (int position = 8; position <= 512; position += 4)
             Assert.Equal(Expected(position), screen.Frame());
