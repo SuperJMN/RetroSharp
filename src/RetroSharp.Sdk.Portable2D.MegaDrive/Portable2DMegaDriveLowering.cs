@@ -227,13 +227,13 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         if (prints.Begin == null) return setup.Strip?.Descriptor == declaration || setup.Load?.Descriptor == declaration;
 
         if (Window == null) return true;
-        int Start(int row) => kept.Rows[row].Slot - kept.Rows[row].First;
         int? row = SdkTextPrint.Position(prints.Begin.Parameters.ElementAt(2));
         if (row is < 0 || row >= kept.Screen.Height) return true;
-        int? start = row is int y ? Start(y) : null;
+        int? start = row is int y ? RowStart(y) : null;
         bool borrow = kept.PageHudCells != 0 && !hud && (row == null || row >= kept.HudTop);
         int shift = !borrow && row >= kept.HudTop ? hudOffset : 0;
-        int[] Cells(int[] tiles) => tiles.Select(tile => attributes | (shift + Math.Max(1, tile))).ToArray();
+        int flags = BoardText && !(row >= kept.HudTop) ? attributes & 0x7FFF : attributes;
+        int[] Cells(int[] tiles) => tiles.Select(tile => flags | (shift + Math.Max(1, tile))).ToArray();
         if (call == prints.Begin)
         {
             operands.Word(1, 0);

@@ -1107,6 +1107,59 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal(1, diagnostic.Location.Document!.PositionOf(diagnostic.Location.Start).Line);
     }
 
+    [Fact]
+    public void A_fixed_board_keeps_the_hud_and_orders_text_and_tiles_even_after_a_full_queue()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Hud.Print(Ui, 0, 0, "A");
+                Text.Print(Ui, 0, 0, "A");
+                Tilemap.Set(0, 0, 3);
+                Video.WaitVBlank();
+                u8 x = 0;
+                for (u8 i in 0..64) { Tilemap.Set(x, 0, 0); }
+                Text.Print(Ui, x, 0, "A");
+                Video.WaitVBlank();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([0, 0, 0], Pixel(image, 2, 1));
+        Assert.Equal([255, 0, 0], Pixel(image, 2, 217));
+        screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 2, 1));
+    }
+
+    [Fact]
+    public void A_fixed_board_queues_dynamic_text_without_reserving_a_screen_of_ram()
+    {
+        Font();
+        var program = Prepare("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Tilemap.Set(0, 1, 3);
+                u8 x = 1;
+                u8 y = 2;
+                Text.Print(Ui, x, y, "A");
+                Video.WaitVBlank();
+            }
+            """);
+        Assert.DoesNotContain(program.Warnings, warning => warning.Code == DiagnosticCodes.CostlyConstruct);
+    }
+
+    [Fact]
+    public void A_fixed_board_publishes_the_backdrop_even_without_a_tile_or_wait()
+    {
+        var screen = new Screen(Build("""
+            BackgroundPalette Ink = Palette.Background(0, 1, 1, 2, 3);
+            void Main() { }
+            """));
+        screen.FirstPicture();
+        Assert.InRange(Pixel(screen.Frame(), 0, 0)[0], 140, 200);
+    }
 
     [Fact]
     public void A_fixed_board_draws_the_fill_and_the_undrawn_sheet_in_declaration_order()

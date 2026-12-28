@@ -7,7 +7,7 @@ using RetroSharp.Sdk.CompilerModel;
 
 public sealed partial class Portable2DMegaDriveLowering
 {
-    private bool BoardText => Board && !Covers && kept.HudCells == 0;
+    private bool BoardText => plans.Setup.QueuesBoardText(Capabilities);
     private bool Board => !plans.Setup.PlacedTiles.IsEmpty;
     private SdkRuntimeTilemapSets cellWrites = null!;
     private bool scrollsBoard;
@@ -57,11 +57,6 @@ public sealed partial class Portable2DMegaDriveLowering
 
     private void BootBoard()
     {
-        if (!video.HasWait)
-        {
-            UploadArt();
-            rom.Instruction(0x50F8, Vdp.Loaded);
-        }
         int count = setup.Cells.Keys.DefaultIfEmpty(-1).Max() + 1;
         if (BoardText) count = Math.Max(count, setup.GlyphsOnBoard.Keys.DefaultIfEmpty(-1).Max() + 1);
         if (count == 0) return;

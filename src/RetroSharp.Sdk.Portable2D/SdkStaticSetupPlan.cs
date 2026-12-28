@@ -239,6 +239,9 @@ public sealed record SdkStaticSetupPlan(
     /// </summary>
     public bool CoversScene { get; init; }
 
+    public bool QueuesBoardText(Target2DCapabilities target) =>
+        target.QueuesBoardText && !PlacedTiles.IsEmpty && !CoversScene;
+
     /// <summary>The fonts the run-time prints use, by name, each once in walk order.</summary>
     public IEnumerable<string> RuntimeFonts => RuntimePrints.Select(print => print.Font.Handle.Name).Distinct();
 

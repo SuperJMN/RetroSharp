@@ -134,8 +134,13 @@ public sealed partial class Portable2DMegaDriveLowering
             if (LargePage) rom.Instruction(0x4238, page.Turning);
             rom.Instruction(0x31FC, 0x9280 | kept.HudTop); rom.Word(page.Split);
         }
+        if (!video.HasWait && room == null && art.Strip == null && (Board || setup.Palettes.Count != 0))
+        {
+            UploadArt();
+            rom.Instruction(0x50F8, Vdp.Loaded);
+        }
         if (Board) BootBoard();
-        if (Window != null && !BoardText) BootWindow(Window);
+        if (Window != null) BootWindow(Window);
         if (scrollsBoard) rom.Instruction(0x42B8, boardX);
     }
 

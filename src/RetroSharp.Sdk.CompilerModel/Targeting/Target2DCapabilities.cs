@@ -18,6 +18,7 @@ public sealed record Target2DCapabilities(
     int BackgroundPaletteSlots,
     SpriteTransform SupportedSpriteTransforms)
 {
+    public bool QueuesBoardText { get; init; }
     public bool SpriteColumnsFirst { get; init; }
     public bool HasBuiltinTiles { get; init; } = true;
     public bool SupportsFullPortable2D { get; init; } = true;

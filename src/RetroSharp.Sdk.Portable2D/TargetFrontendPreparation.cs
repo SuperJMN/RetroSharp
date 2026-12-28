@@ -654,7 +654,7 @@ internal static class TargetFrontendPreparation
                 .. SdkTextPrints.ClipWarnings([.. staticSetupPlan.LegacySteps, .. staticSetupPlan.RuntimePrints], options.Capabilities.ScreenTiles, targetIntrinsics.TargetName)
                     .Concat(SdkKeptCells.FrameWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles, options.Capabilities.TilemapQueueCapacity, targetIntrinsics.TargetName))
                     // A fixed window keeps whole rows regardless of the starting column.
-                    .Concat(SdkKeptCells.CostWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.SupportsFullPortable2D
+                    .Concat(staticSetupPlan.QueuesBoardText(options.Capabilities) ? [] : SdkKeptCells.CostWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.SupportsFullPortable2D
                         ? options.Capabilities.ScreenTiles
                         : options.Capabilities.ScreenTiles with { Height = hud.PlayfieldRows(options.Capabilities.ScreenTiles) }))
                     .Concat(hud.SpriteRowWarnings([.. staticSetupPlan.HudPrints], options.Capabilities.ScreenTiles, options.Capabilities, targetIntrinsics.TargetName, camera))

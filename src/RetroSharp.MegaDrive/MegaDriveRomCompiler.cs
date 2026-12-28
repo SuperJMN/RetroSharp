@@ -16,6 +16,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         ScrollAxes.Horizontal | ScrollAxes.Vertical, true, true, 62, 0, 64, SpriteSizeMode.Sprite8x8 | SpriteSizeMode.Sprite8x16 | SpriteSizeMode.Sprite16x16,
         16, 4, 4, SpriteTransform.FlipX | SpriteTransform.FlipY)
     {
+        QueuesBoardText = true,
         SpriteColumnsFirst = true,
         SupportsFullPortable2D = false,
         BatteryRamBytes = Cartridge.Battery.Bytes,
