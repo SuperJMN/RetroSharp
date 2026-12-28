@@ -479,6 +479,11 @@ inline void MoveRight(ref PlayerState player)
 MoveRight(ref player);
 ```
 
+You can pass a writable element directly, as in
+`total += Contacts(ref slots[i]);`, or through a `ref` local. The helper uses
+the element selected when the call starts, even if it changes `i`. The index
+runs once and the slot stays in place.
+
 A method declared `ref T` returns storage, not a value: its body names a
 variable, a field or an element with `ref`, and each call is that storage,
 written where the call is, so it is read, written, called on, passed with `ref`

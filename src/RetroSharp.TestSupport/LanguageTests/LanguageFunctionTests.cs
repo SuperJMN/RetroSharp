@@ -1592,6 +1592,10 @@ public abstract class LanguageFunctionTests
     }
 
     [Fact]
+    public void Four_slot_fixed_collection_keeps_the_selected_element_and_evaluates_each_index_once() =>
+        Target.RunToDone(CodegenResultCases.FourSlots).AssertValues(CodegenResultCases.FourSlotResults);
+
+    [Fact]
     public void Indexed_ref_mutates_the_selected_element_once()
     {
         const string source = """

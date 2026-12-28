@@ -516,7 +516,7 @@ public static class LanguageFrontend
             var trackedStorageLayouts = TrackedStorageLayoutRecorder.Record(preUnion, preAlias, binding, unionLayouts, trackedStorageRoots);
 
             // Before the ref locals are lowered, which checks their targets, and before anything else sees them.
-            prepared = FixedAggregateRefValidator.ValidateOrThrow(prepared, binding);
+            prepared = FixedAggregateRefValidator.ValidateOrThrow(prepared);
             prepared = RefLocalLowerer.LowerOrThrow(prepared, binding);
 
             // After union lowering, on the composed program, so it sees every type the libraries declare. The
@@ -541,7 +541,7 @@ public static class LanguageFrontend
             ArgumentNullException.ThrowIfNull(binding);
 
             var finalized = LetTypeInference.ResolveOrThrow(RequireLowered(program), binding);
-            finalized = FixedAggregateRefValidator.ValidateOrThrow(finalized, binding);
+            finalized = FixedAggregateRefValidator.ValidateOrThrow(finalized);
             ValidateFunctionContracts(finalized, []);
             finalized = InlineValueStatementLowerer.LowerOrThrow(finalized, binding);
             // With the ref methods the preparation lowered, so each body is folded and judged as a function of its own,

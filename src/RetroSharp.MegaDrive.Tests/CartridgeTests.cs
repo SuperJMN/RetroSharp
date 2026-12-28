@@ -329,6 +329,10 @@ public sealed class CartridgeTests
         AssertResults(CodegenResultCases.PositionScan(6141), "hits=2");
     }
 
+    [Fact]
+    public void Four_slot_fixed_collection_keeps_the_selected_element_and_evaluates_each_index_once() =>
+        AssertResults(CodegenResultCases.FourSlots, CodegenResultCases.FourSlotResults);
+
     public static IEnumerable<object[]> EquivalentPrograms()
     {
         (string Source, string ByHand, string Expected, string What)[] pairs =

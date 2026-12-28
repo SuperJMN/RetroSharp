@@ -42,9 +42,9 @@ public sealed class AuthoredNameDiagnosticTests
 
     private const string MissingRefMessage = "Helper 'Engine.Reset' parameter 'score' requires argument 'ref score'.";
 
-    private const string IndexedRef = "void Main() { Score scores[2]; u8 i = 0; u8 seen = Engine.Read(ref scores[i]); }";
+    private const string IndexedRef = "void Check(Score scores[2]) { u8 i = 0; u8 seen = Engine.Read(ref scores[i]); } void Main() { Score scores[2]; Check(scores); }";
 
-    private const string IndexedRefRule = "uses indexed ref, which is supported only for mutating void statement helpers or direct-result statement value helpers.";
+    private const string IndexedRefRule = "requires a writable fixed array for indexed ref; 'scores' is read-only.";
 
     private const string IndexedRefMessage = $"Helper 'Engine.Read' parameter 'score' {IndexedRefRule}";
 
@@ -54,7 +54,7 @@ public sealed class AuthoredNameDiagnosticTests
         { "", "class WorldGame : IPlay { }\nvoid Main() { WorldGame world; Engine.Run(ref world); }", "Type 'WorldGame' does not implement required member 'void IPlay.Update()'." },
         { "", MissingRef, MissingRefMessage },
         { "", IndexedRef, IndexedRefMessage },
-        { "", "void Main() { Score scores[2]; u8 i = 0; u8 seen = Peek(ref scores[i]); }", $"Helper 'Peek' parameter 'score' {IndexedRefRule}" },
+        { "", "void Check(Score scores[2]) { u8 i = 0; u8 seen = Peek(ref scores[i]); } void Main() { Score scores[2]; Check(scores); }", $"Helper 'Peek' parameter 'score' {IndexedRefRule}" },
         {
             "",
             "class Coin : IItem { void Use() { } }\nvoid Main() { Box<Coin> box; Engine.Run(ref box); }",

@@ -7,7 +7,7 @@ internal static class FixedAggregateRefValidator
     private static void AddRefViolation(this List<Diagnostic> errors, SourceSpan at, string message) =>
         errors.Add(Diagnostics.At(at, DiagnosticCodes.FixedAggregateRefViolation, message));
 
-    public static IReadOnlyList<Diagnostic> Validate(ProgramSyntax program, ConstantNames? names)
+    private static IReadOnlyList<Diagnostic> Validate(ProgramSyntax program)
     {
         var errors = new List<Diagnostic>();
         var aggregates = program.Structs.Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
@@ -17,7 +17,7 @@ internal static class FixedAggregateRefValidator
             .GroupBy(function => function.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
         var globals = Globals(program);
-        var walk = new Walk(functions, structs, aggregates, spellings, names, errors);
+        var walk = new Walk(functions, structs, aggregates, spellings, errors);
 
         foreach (var function in program.Functions)
         {
@@ -125,9 +125,9 @@ internal static class FixedAggregateRefValidator
         return globals;
     }
 
-    public static ProgramSyntax ValidateOrThrow(ProgramSyntax program, NameBinding binding)
+    public static ProgramSyntax ValidateOrThrow(ProgramSyntax program)
     {
-        Diagnostics.ThrowIfAny(Validate(program, binding.Names));
+        Diagnostics.ThrowIfAny(Validate(program));
 
         return program;
     }
@@ -137,7 +137,6 @@ internal static class FixedAggregateRefValidator
         IReadOnlyDictionary<string, StructSyntax> structs,
         IReadOnlySet<string> aggregates,
         StaticMethodSpellings spellings,
-        ConstantNames? names,
         List<Diagnostic> errors)
     {
         public void Block(BlockSyntax block, Scope scope)
@@ -154,13 +153,7 @@ internal static class FixedAggregateRefValidator
                         scope.Declare(refLocal.Name, new Symbol(refLocal.Type, true, false, true));
                         break;
                     case DeclarationSyntax declaration:
-                        declaration.Initialization.Execute(expression => Expression(
-                            expression,
-                            scope,
-                            allowInlineStatementValueIndexedRef: !declaration.IsImmutable
-                                && !declaration.ArrayLength.HasValue
-                                && !aggregates.Contains(declaration.Type)
-                                && expression is FunctionCall));
+                        declaration.Initialization.Execute(expression => Expression(expression, scope));
                         scope.Declare(declaration.Name, new Symbol(declaration.Type, !declaration.IsImmutable, declaration.ArrayLength.HasValue, true));
                         break;
                     case ConstDeclarationSyntax constant:
@@ -168,20 +161,7 @@ internal static class FixedAggregateRefValidator
                         scope.Declare(constant.Name, new Symbol(constant.Type, false, false, true));
                         break;
                     case ExpressionStatementSyntax expression:
-                        Expression(
-                            expression.Expression,
-                            scope,
-                            allowInlineStatementValueIndexedRef: expression.Expression is AssignmentSyntax
-                            {
-                                OperatorSymbol: "=",
-                                Left: IdentifierLValue identifier,
-                                Right: FunctionCall,
-                            }
-                            && scope.TryGet(identifier.Identifier, out var destination)
-                            && destination.Local
-                            && destination.Mutable
-                            && !destination.Array
-                            && !aggregates.Contains(destination.Type));
+                        Expression(expression.Expression, scope);
                         break;
                     case IfElseSyntax conditional:
                         Expression(conditional.Condition, scope);
@@ -223,12 +203,12 @@ internal static class FixedAggregateRefValidator
             }
         }
 
-        private void Expression(ExpressionSyntax expression, Scope scope, bool allowInlineStatementValueIndexedRef = false)
+        private void Expression(ExpressionSyntax expression, Scope scope)
         {
             switch (expression)
             {
                 case FunctionCall call:
-                    Call(call.Name, call.Parameters.ToList(), scope, allowInlineStatementValueIndexedRef);
+                    Call(call.Name, call.Parameters.ToList(), scope);
                     foreach (var argument in call.Parameters) Expression(argument, scope);
                     break;
                 case QualifiedCallSyntax call:
@@ -242,7 +222,7 @@ internal static class FixedAggregateRefValidator
                     break;
                 case AssignmentSyntax assignment:
                     LValue(assignment.Left, scope);
-                    Expression(assignment.Right, scope, allowInlineStatementValueIndexedRef);
+                    Expression(assignment.Right, scope);
                     break;
                 case BinaryExpressionSyntax binary:
                     Expression(binary.Left, scope);
@@ -289,8 +269,7 @@ internal static class FixedAggregateRefValidator
         private void Call(
             string name,
             IReadOnlyList<ExpressionSyntax> arguments,
-            Scope scope,
-            bool allowInlineStatementValueIndexedRef)
+            Scope scope)
         {
             var call = BindCall(name, arguments, functions);
             var helper = spellings.Spell(name);
@@ -353,15 +332,6 @@ internal static class FixedAggregateRefValidator
                 if (!parameter.IsRef || value is not RefArgumentSyntax suppliedRef) continue;
                 if (suppliedRef.Target is IndexExpressionSyntax indexed)
                 {
-                    var inlineStatementValue = allowInlineStatementValueIndexedRef
-                        && InlineValueStatementContract.IsStatementBodiedValueHelper(call.Function, names);
-                    if (!string.Equals(call.Function.Type, "void", StringComparison.Ordinal) && !inlineStatementValue)
-                    {
-                        errors.AddRefViolation(value.Span,
-                            $"Helper '{helper}' parameter '{spellings.Variable(parameter.Name)}' uses indexed ref, which is supported only for mutating void statement helpers or direct-result statement value helpers.");
-                        continue;
-                    }
-
                     ValidateIndexedRefArgument(helper, parameter, indexed, scope, structs, aggregates, spellings, errors);
                     continue;
                 }

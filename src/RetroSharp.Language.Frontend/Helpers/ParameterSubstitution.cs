@@ -12,17 +12,17 @@ internal static class ParameterSubstitution
     internal static IReadOnlyDictionary<string, ExpressionSyntax> BuildPlanParts(
         FunctionSyntax function,
         FunctionCall call,
-        bool captureSelectedElements,
+        bool captureByValueElements,
         Func<string, string>? spell,
         int? callSiteOrdinal,
-        out IReadOnlyList<StatementSyntax> captures,
+        out IReadOnlyList<(int Slot, DeclarationSyntax Index)> captures,
         out Dictionary<string, ExpressionSyntax> supplied,
         out bool keepSpans,
         ConstantNames names)
     {
         var parameters = function.Parameters.ToList();
         supplied = BindArguments(parameters, call);
-        captures = CaptureIndexedRefArguments(function.Name, parameters, call, supplied, captureSelectedElements, spell, callSiteOrdinal, names);
+        captures = CaptureIndexedRefArguments(function.Name, parameters, call, supplied, captureByValueElements, spell, callSiteOrdinal, names);
         keepSpans = call.Span.Document is null || function.Span.IsAuthored;
         return BuildSubstitutions(parameters, supplied, call, spell, names, keepSpans);
     }
@@ -291,56 +291,35 @@ internal static class ParameterSubstitution
     // An element of a fixed array that a call selects through a runtime index, passed with ref, as
     // the receiver or to a parameter that takes it whole, is selected once, when the call starts:
     // the index is evaluated into compiler-owned fixed storage that the body only reads, so a write
-    // to the index inside the body does not move the body to another element (#1272). A value helper
-    // keeps the index in its single expression instead, and a built-in scalar parameter keeps
-    // reading the element where the body names it.
-    private static IReadOnlyList<StatementSyntax> CaptureIndexedRefArguments(
+    // to the index inside the body does not move the body to another element (#1272). A single
+    // expression keeps a by-value element in place, and a built-in scalar parameter keeps reading
+    // the element where the body names it.
+    private static IReadOnlyList<(int Slot, DeclarationSyntax Index)> CaptureIndexedRefArguments(
         string helper,
         IReadOnlyList<ParameterSyntax> parameters,
         FunctionCall call,
         IDictionary<string, ExpressionSyntax> arguments,
-        bool captureSelectedElements,
+        bool captureByValueElements,
         Func<string, string>? spell,
         int? callSiteOrdinal,
         ConstantNames names)
     {
-        List<StatementSyntax>? captures = null;
+        List<(int, DeclarationSyntax)>? captures = null;
         HashSet<string>? namesInArguments = null;
 
         // An argument may name the capture this call makes for another parameter before it exists,
         // as a default that reads a ref element does; it is renamed to the capture once named.
         Dictionary<string, ExpressionSyntax>? pendingCaptures = null;
 
-        var positionalIndex = 0;
-        foreach (var callArgument in call.Parameters)
+        foreach (var (parameterIndex, _, _) in ArgumentBinding.Slots(parameters.Select(p => p.Name).ToArray(), call.Parameters.ToList()))
         {
-            int parameterIndex;
-            string parameterName;
-            if (callArgument is NamedArgumentSyntax named)
-            {
-                parameterName = named.Name;
-                parameterIndex = -1;
-                for (var i = 0; i < parameters.Count; i++)
-                {
-                    if (parameters[i].Name == parameterName)
-                    {
-                        parameterIndex = i;
-                        break;
-                    }
-                }
-            }
-            else
-            {
-                parameterIndex = positionalIndex++;
-                parameterName = parameters[parameterIndex].Name;
-            }
-
+            var parameterName = parameters[parameterIndex].Name;
             var argument = arguments[parameterName];
             var isRef = argument is RefArgumentSyntax;
             var selected = argument switch
             {
                 RefArgumentSyntax refArgument => refArgument.Target,
-                _ when captureSelectedElements && SelectsAggregate(parameters[parameterIndex]) => argument,
+                _ when captureByValueElements && SelectsAggregate(parameters[parameterIndex]) => argument,
                 _ => null,
             };
             if (selected is null || !TrySplitSelectedElement(selected, out var indexed, out var members))
@@ -390,7 +369,7 @@ internal static class ParameterSubstitution
                     $"index of the element passed to '{spell?.Invoke(helper) ?? helper}', fixed for the call",
                     selected.Span,
                     helper));
-            (captures ??= []).Add(capture);
+            (captures ??= []).Add((parameterIndex, capture));
             arguments[parameterName] = isRef ? new RefArgumentSyntax(captured) : captured;
             (pendingCaptures ??= new Dictionary<string, ExpressionSyntax>(StringComparer.Ordinal))[$"{PendingElementIndexCapturePrefix}{parameterIndex}"] = new IdentifierSyntax(captureName).Reads(capture.CompilerStorage);
         }
@@ -403,7 +382,7 @@ internal static class ParameterSubstitution
             }
         }
 
-        return captures ?? (IReadOnlyList<StatementSyntax>)[];
+        return captures ?? (IReadOnlyList<(int, DeclarationSyntax)>)[];
     }
 
     // The names ref locals stand for their targets with. Only they may stand for an element where a name is

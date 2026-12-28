@@ -1325,9 +1325,9 @@ Rationale:
 - A non-receiver helper parameter that may mutate fixed class/struct storage
   uses C#-style `ref Type parameter`, and its call site uses `ref variable`,
   `ref aggregate.field`, or `ref collection[index]` (including named forms). The
-  indexed form is available to mutating `void` statement helpers and to the
-  direct-result `inline` statement value form below; it requires a writable
-  fixed array whose element is the exact aggregate type declared by the
+  indexed form works whether the helper returns a value or `void`, including
+  in a larger expression. It requires a writable fixed array whose element
+  is the exact aggregate type declared by the
   parameter. A non-`ref` fixed aggregate parameter is a read-only promise for
   caller storage: direct, compound, and postfix member writes (also through a
   ref local), forwarding to a `ref` parameter, and direct or transitive calls to

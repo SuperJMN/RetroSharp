@@ -29,14 +29,13 @@ internal static class CallExpansion
         IReadOnlySet<string>? preservedDeclarationNames, IDictionary<FunctionCall, FunctionCall>? origins)
     {
         var names = NamesOf(program);
-        var plan = BuildPlan(function, call, program, captureSelectedElements: true, spell, callSiteOrdinal: null, out var captures, out var substitutions);
+        var plan = BuildPlan(function, call, program, captureByValueElements: true, spell, callSiteOrdinal: null, out var copyCaptures, out var substitutions);
         var renamed = preservedDeclarationNames is not null
             ? ParameterSubstitution.RenameLocals(function.Block, function.Name, preservedDeclarationNames, function, names).Block
             : ParameterSubstitution.RenameLocals(function, origins, names);
         var substituted = ParameterSubstitution.SubstituteBlock(renamed, substitutions, origins, names);
-        var (prologue, body) = plan is null ? ([], substituted) : BindBlock(function, call, substituted, plan, spell);
-        var allPrologue = captures.Concat(prologue).ToList();
-        return ParameterSubstitution.AtCall(allPrologue.Count == 0 ? body : new BlockSyntax([.. allPrologue, .. body.Statements]), call);
+        var (prologue, body) = Bind(function, call, substituted, copyCaptures, plan, spell);
+        return ParameterSubstitution.AtCall(prologue.Count == 0 ? body : new BlockSyntax([.. prologue, .. body.Statements]), call);
     }
 
     // The body of a value function expanded where it is called, ending where each of its returns goes (CopiedReturns):
@@ -48,18 +47,17 @@ internal static class CallExpansion
         FunctionSyntax function, FunctionCall call, string quoted, string? destination, int? callSiteOrdinal, Func<string, string> spell,
         ProgramFunctions program, IDictionary<FunctionCall, FunctionCall>? origins = null, FunctionSyntax? caller = null)
     {
-        var plan = BuildPlan(function, call, program, captureSelectedElements: true, spell, callSiteOrdinal, out var captures, out var substitutions, caller);
+        var plan = BuildPlan(function, call, program, captureByValueElements: true, spell, callSiteOrdinal, out var copyCaptures, out var substitutions, caller);
         var renamed = ParameterSubstitution.RenameForStatementValue(function, callSiteOrdinal, origins, program.Names, out var returnedFlag);
         var substituted = ParameterSubstitution.SubstituteBlock(renamed, substitutions, origins, program.Names);
-        var (prologue, body) = plan is null ? ([], substituted) : BindBlock(function, call, substituted, plan, spell);
+        var (prologue, body) = Bind(function, call, substituted, copyCaptures, plan, spell);
         var ended = CopiedReturns.EndAtReturns(
             body, returnedFlag, CopiedReturns.Origin(quoted, spell(function.Name), call.Span),
             returned => destination is null
                 ? returned.Expression.Map(InlineValueStatementLowerer.KeptEffects).GetValueOrDefault([])
                 : [new ExpressionStatementSyntax(new AssignmentSyntax(new IdentifierLValue(destination), returned.Expression.Value))],
             program.Names);
-        var allPrologue = captures.Concat(prologue).ToList();
-        return ParameterSubstitution.AtCall(allPrologue.Count == 0 ? ended : new BlockSyntax([.. allPrologue, .. ended.Statements]), call);
+        return ParameterSubstitution.AtCall(prologue.Count == 0 ? ended : new BlockSyntax([.. prologue, .. ended.Statements]), call);
     }
 
     // With origins, the copy hands back the declaration's call of each call it rebuilds, through the folding too.
@@ -77,18 +75,10 @@ internal static class CallExpansion
     {
         if (InlineValueStatementContract.SingleReturnExpression(function) is not { } returned)
             throw Diagnostics.Error(call.Span, DiagnosticCodes.InlineValueHelperContract, $"Helper '{call.Name}' can be used as a value only when its body is exactly one return expression.");
-        var plan = BuildPlan(function, call, program, captureSelectedElements: false, spell, callSiteOrdinal: null, out var captures, out var substitutions, caller);
-        if (captures.Count != 0)
-            throw Diagnostics.Error(call.Span, DiagnosticCodes.InlineValueHelperContract, $"Indexed ref arguments cannot be used in value helper '{call.Name}'; indexed ref is supported for mutating statement helpers.");
-
+        var plan = BuildPlan(function, call, program, captureByValueElements: false, spell, callSiteOrdinal: null, out var copyCaptures, out var substitutions, caller);
         var names = NamesOf(program);
         var body = ParameterSubstitution.Substitute(returned, substitutions, origins, names);
-        if (plan is null)
-            return ParameterSubstitution.AtCall(ConstantFolder.FoldConstants(body, origins: origins, names: names), call);
-
-        var (kept, sinkable, resolved) = Decide(body, plan);
-        var (prologue, placed) = EmitPlaced(function, call, kept, sinkable, resolved, plan, spell);
-        var expr = (ExpressionSyntax)placed;
+        var (prologue, expr) = Bind(function, call, body, copyCaptures, plan, spell);
         var result = prologue.Count == 0 ? expr
             : expr is BoundArgumentsExpressionSyntax inner ? new BoundArgumentsExpressionSyntax([.. prologue, .. inner.Bindings], inner.Expression)
             : new BoundArgumentsExpressionSyntax(prologue, expr);
@@ -99,26 +89,33 @@ internal static class CallExpansion
     // made of a folded program, reads literals alone.
     private static ConstantNames NamesOf(ProgramFunctions? program) => program?.Names ?? ConstantNames.None;
 
-    private static (List<StatementSyntax> Prologue, BlockSyntax Body) BindBlock(
-        FunctionSyntax function, FunctionCall call, BlockSyntax body, BindingPlan plan, Func<string, string>? spell)
+    // A selected ref element is fixed before the body runs, including when the body is one expression.
+    private static (IReadOnlyList<StatementSyntax> Prologue, T Body) Bind<T>(
+        FunctionSyntax function, FunctionCall call, T body, IReadOnlyList<StatementSyntax> copyCaptures, BindingPlan? plan, Func<string, string>? spell)
+        where T : ISyntax
     {
+        if (plan is null) return (copyCaptures, body);
         var (kept, sinkable, resolved) = Decide(body, plan);
         var (prologue, placed) = EmitPlaced(function, call, kept, sinkable, resolved, plan, spell);
-        return (prologue, (BlockSyntax)placed);
+        return (prologue, (T)placed);
     }
 
-    // The substitution of each parameter and, when the call binds an argument, the plan that binds it; a copy (no
-    // program) binds nothing.
+    // A copy (no program) only fixes its selected elements. An expansion binds the indices
+    // and scalars together in the plan.
     private static BindingPlan? BuildPlan(
-        FunctionSyntax function, FunctionCall call, ProgramFunctions? program, bool captureSelectedElements, Func<string, string>? spell,
-        int? callSiteOrdinal, out IReadOnlyList<StatementSyntax> captures, out IReadOnlyDictionary<string, ExpressionSyntax> substitutions, FunctionSyntax? caller = null)
+        FunctionSyntax function, FunctionCall call, ProgramFunctions? program, bool captureByValueElements, Func<string, string>? spell,
+        int? callSiteOrdinal, out IReadOnlyList<StatementSyntax> copyCaptures, out IReadOnlyDictionary<string, ExpressionSyntax> substitutions, FunctionSyntax? caller = null)
     {
         var parameters = function.Parameters.ToList();
         var rawSubstitutions = ParameterSubstitution.BuildPlanParts(
-            function, call, captureSelectedElements, spell, callSiteOrdinal, out captures, out var supplied, out var keepSpans, NamesOf(program));
+            function, call, captureByValueElements, spell, callSiteOrdinal, out var captures, out var supplied, out var keepSpans, NamesOf(program));
         substitutions = rawSubstitutions;
+        copyCaptures = [];
         if (program is null || parameters.Count == 0)
+        {
+            if (captures.Count != 0) copyCaptures = [.. captures.Select(c => c.Index)];
             return null;
+        }
 
         HashSet<string>? usedNames = null;
         HashSet<string> EnsureUsedNames()
@@ -136,9 +133,17 @@ internal static class CallExpansion
         var bound = new ParameterSubstitution.ExpansionSubstitutions { KeepsSpans = keepSpans };
         var candidates = new List<Candidate>();
 
+        // Select an element in the same argument order as scalar bindings. An earlier argument
+        // can change the index, and computing the index can change an earlier argument's value.
+        var nextCapture = 0;
         void Add(int slot, ExpressionSyntax value, ExpressionSyntax written, bool isDefault)
         {
             var parameter = parameters[slot];
+            if (nextCapture < captures.Count && captures[nextCapture].Slot == slot)
+            {
+                var index = captures[nextCapture++].Index;
+                candidates.Add(new Candidate(index.Name, slot, parameter, index.Initialization.Value, written, isDefault, false) { Index = index });
+            }
             var writes = writtenSlots.ContainsKey(slot);
             var bindable = !parameter.IsRef && !parameter.IsReceiver && !parameter.IsCompileTime && !parameter.ArrayLength.HasValue
                            && written is not RefArgumentSyntax
@@ -149,7 +154,7 @@ internal static class CallExpansion
             bound[parameter.Name] = new IdentifierSyntax(placeholder);
         }
 
-        foreach (var (slot, _, raw) in ArgumentBinding.Slots(parameters.Select(p => p.Name).ToArray(), call.Parameters.ToList()).OrderBy(b => b.Position))
+        foreach (var (slot, _, raw) in ArgumentBinding.Slots(parameters.Select(p => p.Name).ToArray(), call.Parameters.ToList()))
             Add(slot, rawSubstitutions[parameters[slot].Name], raw, isDefault: false);
 
         for (var slot = 0; slot < parameters.Count; slot++)
@@ -164,7 +169,7 @@ internal static class CallExpansion
             return null;
 
         var callerAliases = caller is null ? null : CollectCallerAliases(caller.Block);
-        return new BindingPlan(candidates, program, usedNames!, callSiteOrdinal, caller, callerAliases);
+        return new BindingPlan(candidates, program, EnsureUsedNames(), callSiteOrdinal, caller, callerAliases);
     }
 
     private static (List<Candidate> Kept, List<Candidate> Sinkable, ISyntax Body) Decide(ISyntax body, BindingPlan plan)
@@ -175,14 +180,14 @@ internal static class CallExpansion
 
         var effectful = candidates.Where(c => c.HasEffects).ToList();
         var inPlace = effectful is [var single]
-            && !single.WritesParameter
+            && single.Index is null && !single.WritesParameter
             && candidates.All(other => ReferenceEquals(other, single) || !Meets(other.Argument, single.Argument, plan))
             && !candidates.Any(other => other.IsDefault && ReadCount.Mentions(other.Argument, single.Placeholder))
             && IsReadInPlace(body, single.Placeholder, single.Argument, plan) ? single : null;
 
         var bodyWrites = !effects.WritesNothing(body);
         foreach (var c in candidates)
-            if (c.WritesParameter || (c.HasEffects && !ReferenceEquals(c, inPlace))
+            if (c.Index is not null || c.WritesParameter || (c.HasEffects && !ReferenceEquals(c, inPlace))
                 || (bodyWrites && !c.HasEffects && !IsConstantValue(c.Argument) && ReadsAfterChange(body, c.Placeholder, c.Argument, plan)))
                 c.KeepAtCall = true;
 
@@ -230,6 +235,11 @@ internal static class CallExpansion
         for (var i = 0; i < kept.Count; i++)
         {
             var c = kept[i];
+            if (c.Index is { } index)
+            {
+                prologue.Add(index);
+                continue;
+            }
             var arg = keptSubs.Count == 0 ? c.Argument : ParameterSubstitution.Substitute(c.Argument, keptSubs, origins: null, plan.Program.Names);
             var used = c.WritesParameter || ReadCount.Mentions(body, c.Placeholder)
                        || kept.Skip(i + 1).Any(l => ReadCount.Mentions(l.Argument, c.Placeholder))
@@ -538,6 +548,7 @@ internal static class CallExpansion
 
     private sealed class Candidate(string placeholder, int slot, ParameterSyntax parameter, ExpressionSyntax argument, ExpressionSyntax writtenArgument, bool isDefault, bool writesParameter)
     {
+        public DeclarationSyntax? Index { get; init; }
         public string Placeholder { get; } = placeholder;
         public int Slot { get; } = slot;
         public ParameterSyntax Parameter { get; } = parameter;

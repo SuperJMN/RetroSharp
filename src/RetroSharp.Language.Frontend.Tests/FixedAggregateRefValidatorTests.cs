@@ -133,55 +133,6 @@ public sealed class FixedAggregateRefValidatorTests
     }
 
     [Fact]
-    public void Indexed_ref_rejects_value_helpers_before_target_lowering()
-    {
-        const string source = """
-                              struct State { u8 value; }
-                              pure u8 Read(ref State state) => state.value;
-                              void Main() { State states[2]; u8 index = 0; u8 value = Read(ref states[index]); }
-                              """;
-
-        var error = Assert.Single(Validate(source));
-
-        Assert.Contains("supported only for mutating void statement helpers or direct-result statement value helpers", error, StringComparison.Ordinal);
-        Assert.DoesNotContain("Game Boy", error, StringComparison.Ordinal);
-        Assert.DoesNotContain("NES", error, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Indexed_ref_accepts_direct_result_inline_statement_value_helper_only_at_supported_destination()
-    {
-        const string accepted = """
-                                struct State { u8 value; }
-                                inline bool Set(ref State state) { state.value = 7; return true; }
-                                void Main() { State states[2]; u8 index = 0; bool result = Set(ref states[index]); }
-                                """;
-        Assert.Empty(Validate(accepted));
-
-        const string nested = """
-                              struct State { u8 value; }
-                              inline bool Set(ref State state) { state.value = 7; return true; }
-                              void Main() { State states[2]; u8 index = 0; bool result = Set(ref states[index]) && true; }
-                              """;
-        var error = Assert.Single(Validate(nested));
-        Assert.Contains("direct-result statement value helpers", error, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Indexed_ref_keeps_expression_only_inline_value_helpers_rejected()
-    {
-        const string source = """
-                              struct State { u8 value; }
-                              inline bool Read(ref State state) { return true; }
-                              void Main() { State states[2]; u8 index = 0; bool result = Read(ref states[index]); }
-                              """;
-
-        var error = Assert.Single(Validate(source));
-
-        Assert.Contains("direct-result statement value helpers", error, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void Non_ref_aggregate_parameter_rejects_direct_member_assignment()
     {
         const string source = "struct State { u8 value; } void Mutate(State state) { state.value = 1; }";
