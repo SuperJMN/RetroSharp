@@ -162,6 +162,22 @@ scene change the SDK restores only the edits and pickups whose original
 tiles Tiled marks `remembered`. `Scene.Forget()` clears that memory for
 the next visit and leaves the current picture alone.
 
+### Dialogue and inventory
+
+Use `Scene.Cover(rows: 2)` and `Text.Print` on the last two playfield rows,
+as in [dialogue-box](../samples/dialogue-box/). Omit the row count for a full
+page. `Scene.IsCovered()` lets the game pause movement or keep playing.
+The VDP window at $D000 expands above the HUD at a frame boundary. The
+window stays fixed while plane A scrolls. Its blank cells show the backdrop.
+Game sprites appear in front of the page and behind the HUD. With
+`hud: true`, the page can use the HUD rows too. `Hud.Print` continues
+updating the underlying HUD.
+
+`Scene.Uncover()` reveals the map at the current camera position. Previous
+edits and pickups are intact. As on the other targets, while covered,
+`Scene.SetTile` returns false and `Scene.Collect` returns zero. Activating
+a scene closes the page. See [Portable2D](Portable2DSdk.md#covering-the-scene).
+
 ### Vertical blank
 
 The 68000 prepares map cells, animation requests and HUD changes before
@@ -182,7 +198,9 @@ the picture waits for a fresh blank.
 | Polling and margin | | 850 |
 
 A program with collectibles or edits reserves 16 of the 64 writes for
-the map. In either case the maximum including margin is 17,962 clocks.
+the map. Moving the window split costs another 16 clocks in programs with a page.
+Selecting the window table costs 12 more when a page can exceed the queue.
+The maximum including margin is 17,990 clocks.
 A strip takes 1,300 clocks in place of map edges and scroll. The raw
 plane queue runs last, up to 64 cells (3,900 clocks). If its queued
 cells exceed the remaining allowance, they take a fresh blank.
@@ -292,7 +310,7 @@ Declare a font with `Font.Asset`. Use `Hud.Print(Ui, 0, 0, $"SC{score,5:D4}")`
 to show a label and a number. The highest row used plus one determines
 `Hud.Rows`. Two rows leave `Viewport.Height` at 208 pixels. The window
 replaces plane A below the playfield, with its own table at $D000.
-Plane B stays empty at $E000. Every window cell has priority and uses
+Plane B stays empty at $E000. Every HUD cell has priority and uses
 opaque paper behind the ink, so sprites disappear even under spaces.
 The fonts share a palette with up to 14 ink colors plus the paper.
 The paper is white when the darkest ink has luminance below 64 out of
@@ -302,13 +320,18 @@ For background text the compiler reserves two bytes per cell from the
 first through the last used column of each row. A dynamic position
 can cost up to 1,792 bytes and the compiler warns at the print.
 Each fixed HUD cell uses four bytes for the pending and displayed words.
+Programs that cover the scene also keep a displayed word per text cell.
 
 A print updates the cells it covers. Print spaces to erase any remaining
 letters of a longer label. Before each frame wait the program compares
 the pending and displayed cells in RAM. Up to 64 changes (48 in a scene
 with pickups or edits) go to VRAM in the same vertical blank as the sprite
 table, scroll and entering edges.
-The next scan resumes where the queue filled. Without frame waits each
+The next scan resumes where the queue filled. On a page change, any
+extra full batches take separate blanks before the window split moves,
+so a shorter page does not reveal the longer page's old lines. While
+turning a visible page, those blanks use the spare H32 window table at
+$D800 with the HUD unless the page borrows its rows. Without frame waits each
 print waits for vertical blank itself. The first publication with a
 window uses a fresh blank after the last pattern upload.
 
@@ -370,6 +393,41 @@ chest. Its wand stays in the bag and the chest stays open when you
 return. The cave entrance is at the north end of the central path.
 The compiler warns that background text can scroll with a moving map.
 The game pauses movement for dialogue and opens a separate bag scene.
+
+## Play emberwick-regions
+
+From the repository root, build the [frozen game](../benchmarks/emberwick-regions/)
+and run the [sign and cave walkthrough](emberwick-regions.rdbg) with fresh
+screenshot paths.
+
+```sh
+retrosharp --target md --out emberwick-regions.gen --symbols-out emberwick-regions.sym \
+  benchmarks/emberwick-regions/emberwick-regions.retrosharp.json
+retrodebug script docs/emberwick-regions.rdbg --json
+python3 tools/perf/frame_budget.py --benchmarks emberwick-regions --target md
+```
+
+Walk northeast to the sign and press A while moving. The game stops
+walking during the message. Close it with A, walk north and enter the
+cave. The door automatically saves. Reset to resume at the entrance
+with the same health. Start opens and closes the bag. Holding A in the
+bag erases the save and starts a new game.
+
+The nine rooms share 612 resident patterns including the font and all
+sprite frames. Each room uses two of the four palette banks. The count
+below excludes the reserved blank pattern.
+
+| Room | Map patterns | Total of 1,535 | Opaque colors per bank |
+| --- | ---: | ---: | --- |
+| World | 54 | 666 | 15 + 7 |
+| Grove | 32 | 644 | 14 + 7 |
+| Entry | 76 | 688 | 15 + 13 |
+| WestHall | 72 | 684 | 15 + 13 |
+| Vault | 70 | 682 | 15 + 12 |
+| Crypt | 64 | 676 | 15 + 12 |
+| Hall | 75 | 687 | 15 + 13 |
+| Chasm | 79 | 691 | 15 + 13 |
+| Lair | 60 | 672 | 15 + 12 |
 
 ## Saved progress
 

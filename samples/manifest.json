@@ -414,7 +414,7 @@
       "path": "samples/dialogue-box/dialogue-box.retrosharp.json",
       "readme": "samples/dialogue-box/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "emberwick-ai-fixture",

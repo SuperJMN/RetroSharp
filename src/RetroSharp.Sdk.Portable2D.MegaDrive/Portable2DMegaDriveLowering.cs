@@ -73,7 +73,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var strip = setup.Strip;
         if (setup.Scenes.Count == 0 && strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
             throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive camera movement needs Scene.Load or Scene.Strip.");
-        if (setup.Scenes.Count == 0 && sheets.Count == 0 && strip is null && kept.Cells.Count == 0) return new([], [], 0);
+        if (setup.Scenes.Count == 0 && sheets.Count == 0 && strip is null && kept.Cells.Count == 0 && !Covers) return new([], [], 0);
         var sets = sheets.Select(s => new PaletteColorSet(s.Symbol, PaletteKind.Sprite, s.ColorCounts)).ToList();
         SpriteSheet? background = null;
         if (strip != null)
@@ -154,7 +154,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             redraw, edits);
         foreach (var scene in rooms) scene.EncodeMap(collectibles);
         if (room != null && (!Activates || rooms.Length == 1)) tiles.AddRange(room.Patterns);
-        if (room != null && tiles.Count == 0) tiles.AddRange(new byte[32]);
+        if ((room != null || Covers) && tiles.Count == 0) tiles.AddRange(new byte[32]);
         if (sheets.Count == 0) return new(tiles.ToArray(), colors, 0, plane, window);
         placement = SpritePlacementPlan.Create(index.Main!.Block, index.Functions, Capabilities, bodies, options, Target,
             symbol =>
@@ -191,7 +191,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
 
     public override bool TryEmitResourceDeclarationCall(FunctionCall call, M68kOperands operands)
     {
-        prints.Read(call, out var print, out var digit, out _);
+        prints.Read(call, out var print, out var digit, out var hud);
         if (prints.Begin == null) return SdkResourceDeclarationResolver.TryResolve(program.ProgramIndex.Functions[call.Name], out var resource, program.ResourceDeclarations)
             && (setup.Strip?.Descriptor == resource || setup.Load?.Descriptor == resource);
 
@@ -201,6 +201,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         int? row = SdkTextPrint.Position(prints.Begin.Parameters.ElementAt(2));
         if (row is < 0 || row >= kept.Screen.Height) return true;
         int? start = row is int y ? Start(y) : null;
+        bool borrow = kept.PageHudCells != 0 && !hud && (row == null || row >= kept.HudTop);
         if (call == prints.Begin)
         {
             operands.Word(1, 0);
@@ -217,16 +218,16 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             if (number.IsAscii)
             {
                 var ascii = setup.Glyphs.AsciiTables.Single(table => table.Font == font);
-                WriteIndexed(operands, start, number.Offset, ascii.FirstCode, Cells(ascii.Tiles));
+                WriteIndexed(operands, borrow, start, number.Offset, ascii.FirstCode, Cells(ascii.Tiles));
             }
             else
-                WriteIndexed(operands, start, number.Offset, 0, Cells(setup.Glyphs.NumberTiles.Single(table => table.Font == font).Tiles));
+                WriteIndexed(operands, borrow, start, number.Offset, 0, Cells(setup.Glyphs.NumberTiles.Single(table => table.Font == font).Tiles));
         }
         if (print != null)
         {
             var text = plans.Setup.RuntimePrint(print);
             foreach (var (offset, tiles) in setup.Glyphs.Copied(text, kept.Screen))
-                WriteRun(start, text.X, offset, Cells(tiles));
+                WriteRun(borrow, start, text.X, offset, Cells(tiles));
             if (!video.HasWait) video.Publish();
         }
         return true;
@@ -237,6 +238,11 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var function = program.ProgramIndex.Functions[call.Name];
         if (SdkAudioPlayer.TryEmit(function, call, program.TargetIntrinsics, program.ResourceDeclarations, audio)) return true;
         var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
+        if (SdkScenePageOperation.Is(descriptor))
+        {
+            Page(operands);
+            return true;
+        }
         if (SdkCameraOperations.TryClassify(descriptor, out var kind))
         {
             switch (kind)

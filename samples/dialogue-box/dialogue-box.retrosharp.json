@@ -3,13 +3,15 @@
     "gb",
     "sms",
     "gg",
-    "nes"
+    "nes",
+    "md"
   ],
   "outputs": {
     "gb": "bin/dialogue-box.gb",
     "sms": "bin/dialogue-box.sms",
     "gg": "bin/dialogue-box.gg",
-    "nes": "bin/dialogue-box.nes"
+    "nes": "bin/dialogue-box.nes",
+    "md": "bin/dialogue-box.gen"
   },
   "libraries": [
     "RetroSharp.Portable2D"

@@ -317,7 +317,7 @@ internal static class TargetFrontendPreparation
                 .Where(call => call.Function.Container?.Name switch
                 {
                     "Scene" => call.Function.Name is not ("Strip" or "Load" or "Activate" or "BeginActivate" or "AdvanceActivation"
-                        or "IsActivating" or "IsActive" or "SetTile" or "TouchTiles" or "Forget" or "Collect" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
+                        or "Cover" or "IsCovered" or "Uncover" or "IsActivating" or "IsActive" or "SetTile" or "TouchTiles" or "Forget" or "Collect" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
                     "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetX" or "SetY" or "SetFollowWindow" or "Apply" or "Follow" or "SetFollowProfile"
                         or "ScreenX" or "ScreenY" or "X" or "Y" or "VerticalScrollMax" or "AabbOverlaps" or "AabbTiles" or "AabbHitTop"),
                     "Tilemap" or "Screen" or "Palette" => true,

@@ -1,0 +1,44 @@
+open emberwick-regions.gen --symbols emberwick-regions.sym
+run 30
+assert 'game.player.scene == 0'
+press right --frames 46
+press up --frames 36
+assert 'game.player.body.x == 334' --length 2
+assert 'game.player.body.y == 220' --length 2
+screenshot regions-road.png
+press right+up+a --frames 2
+run 4
+assert 'game.player.body.x == 335' --length 2
+assert 'game.player.body.y == 219' --length 2
+assert 'game.mode == 1'
+screenshot regions-sign.png
+press a --frames 2
+run 4
+assert 'game.mode == 0'
+screenshot regions-closed.png
+hold left
+until 'game.player.body.x <= 320' --length 2 --max-frames 50
+release
+press up --frames 182
+hold right
+until 'game.player.body.x >= 320' --length 2 --max-frames 45
+release
+hold up
+until 'game.player.scene == 2' --max-frames 240
+release
+run 20
+assert 'game.player.body.x == 96' --length 2
+assert 'game.player.body.y == 144' --length 2
+assert 'game.player.body.hp == 2'
+screenshot regions-cave.png
+reset
+run 45
+assert 'game.player.scene == 2'
+assert 'game.player.body.x == 96' --length 2
+assert 'game.player.body.y == 144' --length 2
+assert 'game.player.body.hp == 2'
+screenshot regions-resumed.png
+press up --frames 12
+assert 'game.player.body.y < 144' --length 2
+assert '$fault == 0'
+close
