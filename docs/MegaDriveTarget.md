@@ -306,7 +306,9 @@ row 4, counting from the first whole tile of the current view,
 including the margins of a centred room. The text moves with the background and streaming can
 replace it. The next scene drops that text. Prints after a request
 belong to the incoming scene. Text on a HUD row uses the fixed window.
-Labels, numbers and icons use the same font tiles in either place.
+The HUD masks sprites with opaque paper. Elsewhere labels, numbers and
+icons use transparent margins showing the backdrop, even on a page that
+borrows HUD rows. Programs using both reserve two sets of font patterns.
 A line of 20 cells costs up to 1,200 clocks plus 60 for the whole queue.
 
 Declare a font with `Font.Asset`. Use `Hud.Print(Ui, 0, 0, $"SC{score,5:D4}")`
@@ -416,21 +418,21 @@ cave. The door automatically saves. Reset to resume at the entrance
 with the same health. Start opens and closes the bag. Holding A in the
 bag erases the save and starts a new game.
 
-The nine rooms share 612 resident patterns including the font and all
+The nine rooms share 649 resident patterns including both font sets and all
 sprite frames. Each room uses two of the four palette banks. The count
 below excludes the reserved blank pattern.
 
 | Room | Map patterns | Total of 1,535 | Opaque colors per bank |
 | --- | ---: | ---: | --- |
-| World | 54 | 666 | 15 + 7 |
-| Grove | 32 | 644 | 14 + 7 |
-| Entry | 76 | 688 | 15 + 13 |
-| WestHall | 72 | 684 | 15 + 13 |
-| Vault | 70 | 682 | 15 + 12 |
-| Crypt | 64 | 676 | 15 + 12 |
-| Hall | 75 | 687 | 15 + 13 |
-| Chasm | 79 | 691 | 15 + 13 |
-| Lair | 60 | 672 | 15 + 12 |
+| World | 54 | 703 | 15 + 7 |
+| Grove | 32 | 681 | 14 + 7 |
+| Entry | 76 | 725 | 15 + 13 |
+| WestHall | 72 | 721 | 15 + 13 |
+| Vault | 70 | 719 | 15 + 12 |
+| Crypt | 64 | 713 | 15 + 12 |
+| Hall | 75 | 724 | 15 + 13 |
+| Chasm | 79 | 728 | 15 + 13 |
+| Lair | 60 | 709 | 15 + 12 |
 
 ## Saved progress
 

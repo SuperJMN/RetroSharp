@@ -494,7 +494,7 @@ public sealed class SpriteTests : IDisposable
     public void Dark_dialogue_starts_in_the_visible_view_after_scrolling()
     {
         Coins(80, 60, []);
-        TestPng.Write(PathOf("font.png"), 8, 8, (x, y) => x == y ? (16, 16, 24) : null);
+        TestPng.Write(PathOf("font.png"), 8, 8, (x, y) => x == y ? (48, 48, 48) : null);
         var screen = new Screen(Build("""
             enum TileKind { None, Coin, Sky }
             SceneAsset Field = Scene.Load("room.tmx");
@@ -511,9 +511,9 @@ public sealed class SpriteTests : IDisposable
         screen.FirstPicture();
         for (int i = 0; i < 10; i++) screen.Frame();
         var image = screen.Frame();
-        Assert.Equal([255, 255, 255], Pixel(image, 4, 27));
-        Assert.Equal([255, 255, 255], Pixel(image, 12, 27));
-        Assert.NotEqual([255, 255, 255], Pixel(image, 3, 27));
+        Assert.Equal([0, 0, 0], Pixel(image, 4, 27));
+        Assert.Equal([0, 0, 0], Pixel(image, 12, 27));
+        Assert.NotEqual(Pixel(image, 4, 27), Pixel(image, 3, 27));
         Assert.Equal([0, 0, 255], Pixel(image, 19, 27));
     }
 
@@ -1492,11 +1492,12 @@ public sealed class SpriteTests : IDisposable
             void Main()
             {
                 Hud.Print(Ui, 0, 0, "A");
+                i16 row = 27;
+                Text.Print(Ui, 1, row, "B");
                 Video.WaitVBlank();
                 Scene.Cover(hud: true);
                 Hud.Print(Ui, 0, 0, "B");
                 Text.Print(Ui, 1, 27, "A");
-                i16 row = 27;
                 u8 digit = 3;
                 Text.Print(Ui, 2, row, $"{digit}");
                 row = 2;
@@ -1506,13 +1507,16 @@ public sealed class SpriteTests : IDisposable
                 Video.WaitVBlank();
             }
             """));
-        Assert.Equal(WithWindow(WhiteScreen(), "A"), screen.FirstPicture());
+        Assert.Equal(WithWindow(WhiteScreen(), "AB"), screen.FirstPicture());
         var page = screen.Frame();
         Assert.Equal([255, 255, 255], Pixel(page, 0, 216));
+        Assert.Equal([255, 255, 255], Pixel(page, 9, 217));
+        Assert.Equal([255, 255, 255], Pixel(page, 18, 216));
+        Assert.Equal([255, 255, 255], Pixel(page, 18, 17));
         Assert.Equal([255, 0, 0], Pixel(page, 10, 217));
         Assert.Equal([255, 0, 0], Pixel(page, 19, 216));
         Assert.Equal([255, 0, 0], Pixel(page, 19, 17));
-        Assert.Equal(WithWindow(WhiteScreen(), "B"), screen.Frame());
+        Assert.Equal(WithWindow(WhiteScreen(), "BB"), screen.Frame());
     }
 
     [Fact]
@@ -1551,15 +1555,15 @@ public sealed class SpriteTests : IDisposable
             Assert.Equal(color, Pixel(frame, x, y));
             return frame;
         }
-        var first = Until(0, 192, [0, 0, 0]);
+        var first = Until(2, 193, [255, 0, 0]);
         Assert.Equal([255, 0, 0], Pixel(first, 250, 209));
         Assert.Equal([255, 0, 0], Pixel(first, 250, 217));
-        Until(0, 192, [255, 255, 255]);
-        var second = Until(0, 192, [0, 0, 0]);
+        Until(2, 193, [255, 255, 255]);
+        var second = Until(3, 193, [255, 0, 0]);
         Assert.Equal([255, 0, 0], Pixel(second, 3, 193));
         Assert.Equal([255, 255, 255], Pixel(second, 250, 209));
         Assert.Equal([255, 255, 255], Pixel(second, 250, 217));
-        Until(0, 192, [255, 255, 255]);
+        Until(3, 193, [255, 255, 255]);
         Assert.Equal(WhiteScreen(), Until(0, 216, [255, 255, 255]));
     }
 

@@ -40,7 +40,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     private int TakenBytes => rooms.Select(scene => scene.Items?.StateBytes ?? 0).DefaultIfEmpty().Max();
     private int ChangeSlots => TakenBytes == 0 && !SetsTiles ? 0 : MegaDriveRoom.ChangeCapacity;
     private WorldCollectiblePlan collectibles = null!;
-    private int attributes;
+    private int attributes, hudOffset;
     private PaletteRgb paper;
 
     public void Prepare(Portable2DPlans plans) => this.plans = plans;
@@ -177,14 +177,23 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
 
     private VdpWindow PackWindow(PaletteSetAssignment palette, List<byte> tiles)
     {
-        // Tile 1 backs even a space with opaque paper. Priority alone cannot hide a sprite through color zero.
         attributes = 0x8000 | palette.Palettes.Single() << 13;
-        int Ink(PaletteRgb? color) => palette.EntryFor(color ?? paper).Entry;
-        tiles.AddRange(Enumerable.Repeat((byte)(Ink(null) * 17), 32));
-        foreach (var pixels in plans.Setup.Fonts.SelectMany(font => font.Pixels))
-        for (int i = 0; i < 64; i += 2)
-            tiles.Add((byte)(Ink(pixels[i]) << 4 | Ink(pixels[i + 1])));
-        return new(kept.HudTop, kept.Cells.Count, attributes | 1);
+        if (kept.HudFirst != 0) Pack(0);
+        hudOffset = tiles.Count / 32;
+        if (kept.HudCells != 0) Pack(palette.EntryFor(paper).Entry);
+        return new(kept.HudTop, kept.Cells.Count, attributes | (hudOffset + 1));
+
+        void Pack(int blank)
+        {
+            int Ink(PaletteRgb? color) => color is { } rgb ? palette.EntryFor(rgb).Entry : blank;
+            tiles.AddRange(Enumerable.Repeat((byte)(blank * 17), 32));
+            foreach (var pixels in plans.Setup.Fonts.SelectMany(font => font.Pixels))
+            for (int i = 0; i < 64; i += 2)
+                tiles.Add((byte)(Ink(pixels[i]) << 4 | Ink(pixels[i + 1])));
+            if (tiles.Count / 32 >= Vdp.PatternCount)
+                throw Diagnostics.Error(plans.Setup.Hud.At, DiagnosticCodes.ResourceLimitExceeded,
+                    "Mega Drive text and HUD exceed 1,535 patterns. Use fewer glyphs.");
+        }
     }
 
     public override bool TryEmitTextSinkCall(TextSinkCallSyntax call, Action emit, M68kOperands context)
@@ -200,12 +209,13 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             && (setup.Strip?.Descriptor == resource || setup.Load?.Descriptor == resource);
 
         if (Window == null) return true;
-        int[] Cells(int[] tiles) => tiles.Select(tile => attributes | Math.Max(1, tile)).ToArray();
         int Start(int row) => kept.Rows[row].Slot - kept.Rows[row].First;
         int? row = SdkTextPrint.Position(prints.Begin.Parameters.ElementAt(2));
         if (row is < 0 || row >= kept.Screen.Height) return true;
         int? start = row is int y ? Start(y) : null;
         bool borrow = kept.PageHudCells != 0 && !hud && (row == null || row >= kept.HudTop);
+        int shift = !borrow && row >= kept.HudTop ? hudOffset : 0;
+        int[] Cells(int[] tiles) => tiles.Select(tile => attributes | (shift + Math.Max(1, tile))).ToArray();
         if (call == prints.Begin)
         {
             operands.Word(1, 0);
