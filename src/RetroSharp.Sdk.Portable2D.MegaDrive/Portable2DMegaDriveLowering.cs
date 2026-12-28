@@ -49,9 +49,6 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     {
         this.program = program;
         prints = new(program.ProgramIndex.Functions, program.ResourceDeclarations);
-        var setupPrints = plans.Setup.LegacySteps.OfType<SdkStaticSetupStep.PrintText>();
-        var textPlan = plans.Setup with { RuntimePrints = [.. setupPrints, .. plans.Setup.RuntimePrints] };
-        kept = (plans with { Setup = textPlan }).KeptCells(Capabilities.ScreenTiles);
         patterns.Clear();
         tables.Clear();
         widths.Clear();
@@ -72,6 +69,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var operations = Portable2DAnalysis.CollectProgram(index.Main!.Block, index.Functions, Capabilities, bodies, options, plans.Program.FrameRegions, plans.Setup.Camera);
         setup = new(path => SdkCallReader.ResolveHostPath(path, program.BaseDirectory));
         plans.Setup.ApplyTo(setup);
+        kept = plans.KeptCells(Capabilities.ScreenTiles, setup.TextCells);
         var strip = setup.Strip;
         if (setup.Scenes.Count == 0 && strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
             throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive camera movement needs Scene.Load or Scene.Strip.");
@@ -86,7 +84,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         }
         // Dark ink needs light paper. Keep opaque margins even where a sprite crosses a blank HUD cell.
         var ink = plans.Setup.Fonts.SelectMany(font => font.OpaquePixels).ToArray();
-        paper = ink.Length > 0 && ink.All(color => color.Luminance < 64) ? new(255, 255, 255) : default;
+        paper = ink.Any(color => color.Luminance < 64) && ink.All(color => color.Luminance < 192) ? new(255, 255, 255) : default;
         if (kept.Cells.Count != 0)
             sets.Add(new("$window", Activates ? PaletteKind.Sprite : PaletteKind.Background, ink
                 .Append(paper).CountBy(color => color).ToDictionary()));

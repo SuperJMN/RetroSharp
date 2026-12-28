@@ -56,6 +56,7 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out gate.nes gate.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out gate.sms gate.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gg --out gate.gg gate.rcs
+dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target md --out gate.gen gate.rcs
 ```
 
 The tiles come from `../shared/tile-switches`, drawn in four colors, one NES

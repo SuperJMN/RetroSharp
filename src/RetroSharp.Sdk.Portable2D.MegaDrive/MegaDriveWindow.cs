@@ -164,7 +164,7 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Word(0x3F00);
             if (room != null || art.Strip != null)
             {
-                rom.Instruction(0x3038, scroll.Y);
+                rom.Instruction(0x3038, room == null ? scroll.Pending : scroll.Y);
                 rom.Word(0x5E40); // ADDQ.W #7
                 rom.Instruction(0x0240, 0xF8);
                 rom.Word(room == null ? 0xE748 : 0xE948); // row offset

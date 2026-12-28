@@ -48,7 +48,8 @@ public sealed record Portable2DPlans(SdkStaticSetupPlan Setup, Portable2DPrepare
     public SdkRuntimeTilemapSets CellWrites(BlockSyntax main, ProgramFunctions functions, SdkResourceDeclarationRegistry resources) =>
         SdkRuntimeTilemapSets.Find(main, functions, resources, Setup.Hud);
 
-    public SdkKeptCells KeptCells(Size2D screen) => SdkKeptCells.Of(Setup, screen);
+    public SdkKeptCells KeptCells(Size2D screen, IEnumerable<(int Column, int Row)>? initial = null) =>
+        SdkKeptCells.Of(Setup, screen, initial);
 }
 
 internal sealed class PreparedTargetProgram : IFrontendProgram
@@ -563,7 +564,7 @@ internal static class TargetFrontendPreparation
             CoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId).Select(fact => fact.At).ToHashSet(),
             HudCoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId && fact.Value != 0).Select(fact => fact.At).ToHashSet(),
         };
-        WorldCollectiblePlan.RequireScene(tileChangeProgram.InCallOrder(), staticSetupPlan.ShowsScene);
+        WorldRedrawTarget.RequireScene(tileChangeProgram.InCallOrder(), staticSetupPlan.ShowsScene);
         var worldActivationProgram = SdkWorldActivationOperationCollector.Collect(
             loweredProgram,
             targetIntrinsics,

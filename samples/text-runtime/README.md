@@ -19,5 +19,5 @@ glyphs into the cells the build keeps for it in RAM, and each frame boundary
 moves as many as fit into the tilemap queue. Mega Drive shows all 64
 in one frame. Game Boy, Master System and Game Gear show 18 per frame
 and finish in four frames. The NES shows eight per frame and finishes
-in eight frames. Its build warns that each line takes two frames. The
-build report lists the kept cells among the compiler's storage.
+in eight frames. Its build warns that each line takes two frames. On
+Mega Drive the build report includes that RAM in the VDP publication total.

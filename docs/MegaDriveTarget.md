@@ -292,8 +292,8 @@ replaces plane A below the playfield, with its own table at $D000.
 Plane B stays empty at $E000. Every window cell has priority and uses
 opaque paper behind the ink, so sprites disappear even under spaces.
 The fonts share a palette with up to 14 ink colors plus the paper.
-The paper is white when every ink has luminance below 64 out of 255
-and black otherwise.
+The paper is white when the darkest ink has luminance below 64 out of
+255 and the lightest is below 192. Otherwise it is black.
 
 A print updates the cells it covers. Print spaces to erase any remaining
 letters of a longer label. Before each frame wait the program compares

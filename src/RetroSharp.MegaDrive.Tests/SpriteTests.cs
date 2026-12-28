@@ -444,6 +444,35 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_strip_moves_before_placing_a_dark_label_with_grey_shading()
+    {
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        TestPng.Write(PathOf("font.png"), 8, 8, (x, y) => x switch
+        {
+            0 => (0, 0, 0),
+            1 => (170, 170, 170),
+            _ => null
+        });
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "A");
+            void Main()
+            {
+                Video.Init();
+                Scene.Strip("strip.png", border: 8, fill: 8);
+                Video.WaitVBlank();
+                Camera.SetY(8);
+                Camera.Apply();
+                Text.Print(Ui, 1, 0, "A");
+                while (true) { Video.WaitVBlank(); }
+            }
+            """));
+        screen.FirstPicture();
+        var image = screen.Frame();
+        Assert.Equal([0, 0, 0], Pixel(image, 8, 0));
+        Assert.Equal([255, 255, 255], Pixel(image, 10, 0));
+    }
+
+    [Fact]
     public void Dark_dialogue_starts_in_the_visible_view_after_scrolling()
     {
         Coins(80, 60, []);
@@ -534,6 +563,41 @@ public sealed class SpriteTests : IDisposable
         var image = screen.FirstPicture();
         Assert.Equal([0, 0, 255], Pixel(image, 96, 64));
         Assert.Equal([0, 255, 0], Pixel(image, 104, 72));
+    }
+
+    [Fact]
+    public void Boxes_read_the_changed_cell_and_its_unchanged_neighbours_with_the_requested_mask()
+    {
+        Room(4, 2, 2, [1, 1, 1, 1, 2, 1, 2, 2],
+            """<property name="retrosharpCollision" value="Solid"/><property name="name" value="wall"/>""");
+        File.WriteAllText(PathOf("room.tmx"), File.ReadAllText(PathOf("room.tmx"))
+            .Replace("</tileset>", """
+                <tile id="1"><properties><property name="name" value="fire"/>
+                <property name="retrosharpCollision" value="Hazard"/></properties></tile></tileset>
+                """));
+        TestPng.Write(PathOf("blocks.png"), 16, 8, (x, _) => x < 8 ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)0, (byte)255));
+        TestPng.Write(PathOf("dot.png"), 8, 8, (_, _) => (0, 255, 0));
+        var screen = new Screen(Build("""
+            SceneAsset Field = Scene.Load("room.tmx");
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                if (Scene.SetTile(8, 0, "fire")
+                    && !Scene.AabbTiles(8, 0, 8, 8, CollisionFlag.Solid)
+                    && Scene.AabbTiles(8, 0, 8, 8, CollisionFlag.Hazard)
+                    && Scene.AabbHitTop(8, 0, 8, 16, CollisionFlag.Solid) == 8
+                    && Scene.AabbHitTop(8, 0, 9, 16, CollisionFlag.Solid) == 0
+                    && Scene.AabbHitTop(7, 0, 9, 16, CollisionFlag.Solid) == 0
+                    && Scene.SetTile(0, 8, "wall")
+                    && Scene.AabbTiles(0, 8, 8, 8, CollisionFlag.Solid)
+                    && !Scene.AabbTiles(0, 8, 16, 8, CollisionFlag.Hazard))
+                {
+                    Sprite.Draw(Dot, 0, 0, 0);
+                }
+                Video.WaitVBlank();
+            }
+            """));
+        Assert.Equal([0, 255, 0], Pixel(screen.FirstPicture(), 0, 0));
     }
 
     [Fact]
@@ -1509,18 +1573,41 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
-    public void A_direct_request_for_changes_to_a_static_room_is_rejected_even_in_a_dead_branch()
+    public void An_edit_without_a_scene_reports_the_call()
     {
         var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
             void Main()
             {
-                if (false) { u8 item = portable2d_change_count(); }
+                Scene.SetTile(0, 0, "sky");
                 Video.WaitVBlank();
             }
             """));
         var diagnostic = Assert.Single(error.Diagnostics);
-        Assert.Contains("portable2d_change_count", diagnostic.Message);
+        Assert.Equal(DiagnosticCodes.SdkOperationTarget, diagnostic.Code);
+        Assert.Contains("Scene.SetTile", diagnostic.Message);
         Assert.Equal(3, diagnostic.Location.Document!.PositionOf(diagnostic.Location.Start).Line);
+    }
+
+    [Fact]
+    public void A_setup_label_and_a_later_print_share_the_same_picture()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Video.Init();
+                Text.Print(Ui, 1, 1, "A");
+                while (true)
+                {
+                    Text.Print(Ui, 1, 2, "B");
+                    Video.WaitVBlank();
+                }
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(image, 10, 9));
+        Assert.Equal([255, 0, 0], Pixel(image, 11, 17));
     }
 
     [Fact]
