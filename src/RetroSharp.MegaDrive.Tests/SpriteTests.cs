@@ -2234,13 +2234,14 @@ public sealed class SpriteTests : IDisposable
     [Fact]
     public void Glow_warns_when_the_extra_patterns_would_displace_the_map()
     {
-        Room(1, 1, 1, [1]);
-        TestPng.Write(PathOf("blocks.png"), 8, 8, Ink);
-        TestPng.Write(PathOf("hero.png"), 48 * 32, 32, Ink);
+        // 767 base patterns and 767 copies leave only one slot for the two map tiles.
+        Room(2, 1, 2, [1, 2]);
+        TestPng.Write(PathOf("blocks.png"), 16, 8, Ink);
+        TestPng.Write(PathOf("hero.png"), 59 * 104, 8, Ink);
         var lowering = new Portable2DMegaDriveLowering();
         MegaDriveRomCompiler.Compile(Prepare("""
             SceneAsset Stage = Scene.Load("room.tmx");
-            SpriteAsset Hero = Sprite.Asset("hero.png", 32, 32);
+            SpriteAsset Hero = Sprite.Asset("hero.png", 104, 8);
             void Main()
             {
                 Sprite.Draw(Hero, 0, 0, 0, effect: Effect.Glow);
