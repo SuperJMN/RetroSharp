@@ -315,7 +315,8 @@ internal static class TargetFrontendPreparation
             Diagnostics.ThrowIfAny(programView.CallsTo(Portable2DLibrary.PluginId)
                 .Where(call => call.Function.Container?.Name switch
                 {
-                    "Scene" => call.Function.Name is not ("Strip" or "Load" or "Collect" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
+                    "Scene" => call.Function.Name is not ("Strip" or "Load" or "Activate" or "BeginActivate" or "AdvanceActivation"
+                        or "IsActivating" or "IsActive" or "Collect" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
                     "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetX" or "SetY" or "SetFollowWindow" or "Apply" or "Follow" or "SetFollowProfile"
                         or "ScreenX" or "ScreenY" or "X" or "Y" or "VerticalScrollMax" or "AabbOverlaps" or "AabbTiles" or "AabbHitTop"),
                     "Tilemap" or "Screen" or "Palette"

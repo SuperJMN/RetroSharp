@@ -17,10 +17,16 @@ internal sealed class MegaDriveRoom
     private readonly IReadOnlyList<TiledAnimationDefinitionPlan> animations;
     public const int ChangeCapacity = 16;
     public WorldCollectibles? Items { get; }
-    public WorldCollectiblePlan? Collectibles { get; private set; }
-    public int ChangeSlots => Items == null ? 0 : ChangeCapacity;
+    public int Id { get; }
+    public string Symbol => scene.Handle.Symbol;
+    public string Label(string name) => $"${name}.{Id}";
+    public IReadOnlyList<PaletteColorSet> Sets { get; }
+    public byte[] Patterns { get; private set; } = [];
+    public byte[] Colors { get; private set; } = [];
+    public byte[] Image { get; private set; } = [];
+    private ushort[] image = [];
+    public int TileAt(int x, int y) => image[y * World.Width + x];
     public List<(WorldCollectibles.Cell Cell, int Original)> Changes { get; } = [];
-    private readonly SdkTileChangeProgram changes;
     public bool Resident { get; }
     public SdkCameraStreamPlan Stream { get; }
     public SdkCameraStepPlan Step { get; }
@@ -35,15 +41,15 @@ internal sealed class MegaDriveRoom
     public int FollowLimit => SdkCameraInit.FixedFollowY(Y / 8) ?? Stream.LargestY(Rows);
     public byte[] Flags => map.WorldFlags.Select(flag => (byte)flag).ToArray();
     public IReadOnlyCollection<PaletteContact> Contacts => TiledPaletteContacts.Of(map, cells, backdrop);
-    private static string Id(uint gid) => $"$tile{gid}";
+    private static string TileId(uint gid) => $"$tile{gid}";
 
-    public MegaDriveRoom(WorldAssetDeclaration scene, string path, SdkStaticSetupPlan setup, Sdk2DProgram operations,
-        Target2DCapabilities target, int visibleRows, List<PaletteColorSet> sets)
+    public MegaDriveRoom(WorldAssetDeclaration scene, int id, string path, SdkStaticSetupPlan setup, Sdk2DProgram operations,
+        Target2DCapabilities target, int visibleRows)
     {
         this.scene = scene;
         var plane = target.BackgroundBufferTiles;
         (map, _, Items) = LogicalTiledMapImporter.Import(path, setup.WorldTileKinds, null, setup.CollectibleCodes, (logical, _) => logical);
-        changes = operations.TileChangeProgram;
+        Id = id;
         var g = map.Geometry;
         var name = Path.GetFileName(path);
         if (g.StreamY != 0)
@@ -80,14 +86,14 @@ internal sealed class MegaDriveRoom
         var gids = map.DrawnGids(animation, TilemapPlacedTiles.None, name, null);
         cells = map.Cells(target.Name, name, gids);
         group = animation.PaletteGroups(gids);
-        var tiles = TiledTilesetCells.ColorSets(group, cells, map.PlacementWeights(animation), Id);
-        sets.AddRange(tiles);
+        var tiles = TiledTilesetCells.ColorSets(group, cells, map.PlacementWeights(animation), TileId);
+        Sets = [.. tiles];
         backdrop = map.BackgroundColor is { } color ? new(color.R, color.G, color.B) : PalettePlan.MostUsedBackground(tiles);
     }
 
     public Exception PaletteOverflow(PalettePlanDiagnostic diagnostic)
     {
-        var images = cells.Keys.Where(gid => diagnostic.SetId == null || Id(group[gid]) == diagnostic.SetId)
+        var images = cells.Keys.Where(gid => diagnostic.SetId == null || TileId(group[gid]) == diagnostic.SetId)
             .Select(gid => LogicalTileset.FindTileset(map.Tilesets, gid).ImageSource).Distinct();
         return Overflow($"Tileset art ({string.Join(", ", images)}) cannot fit. Use four shared palettes of 15 opaque colors, one per tile, or a .md.png tileset.");
     }
@@ -95,11 +101,12 @@ internal sealed class MegaDriveRoom
     private Exception Overflow(string reason) => Diagnostics.Error(scene.Span, DiagnosticCodes.ResourceLimitExceeded,
         $"Mega Drive scene '{scene.Handle.Name}' ({scene.DeclaredPath}): {reason}");
 
-    public byte[] Pack(PalettePlan palette, List<byte> tiles, byte[] colors)
+    public void Pack(PalettePlan palette, int firstPattern, byte[] colors)
     {
+        Colors = colors;
         if (backdrop is { } color) WriteColor(colors, 0, TargetColorPalette.Rgb333.Identity(color));
         var numbers = new Dictionary<uint, ushort[]>();
-        FirstPattern = tiles.Count / 32 + 1;
+        FirstPattern = firstPattern;
         var patterns = new GeneratedBackgroundTiles(FirstPattern, Vdp.PatternCount);
         foreach (var tile in animations)
         {
@@ -110,15 +117,37 @@ internal sealed class MegaDriveRoom
         foreach (var gid in map.ShownGids())
             if (!numbers.ContainsKey(gid)) numbers[gid] = Allocate(gid, false);
 
-        tiles.AddRange(patterns.Data);
-        if (tiles.Count == 0) tiles.AddRange(new byte[32]);
-        var image = map.Compose(numbers);
+        Patterns = [.. patterns.Data];
+        image = map.Compose(numbers);
+
+        ushort[] Allocate(uint gid, bool animated)
+        {
+            int bank = palette.AssignmentFor(TileId(group[gid])).Palettes.SingleOrDefault();
+            return cells[gid].Select(cell =>
+            {
+                var pattern = Encode(gid, cell);
+                if ((animated ? patterns.Reserve(pattern) : patterns.TileFor(pattern)) is not { } tile)
+                    throw Overflow($"Tile gid {gid} exceeds the {Vdp.PatternCount - 1} patterns shared with sprites and the HUD. Use fewer tiles or sprite frames.");
+                return tile == 0 ? (ushort)0 : (ushort)(tile | bank << 13);
+            }).ToArray();
+        }
+
+        byte[] Encode(uint gid, int[] cell)
+        {
+            var assignment = palette.AssignmentFor(TileId(group[gid]));
+            int Pixel(int key) => key == CanonicalTileGenerator.Transparent ? 0 : assignment.EntryFor(PaletteRgb.FromKey(key)).Entry;
+            var bytes = new byte[32];
+            for (int i = 0; i < cell.Length; i += 2)
+                bytes[i / 2] = (byte)(Pixel(cell[i]) << 4 | Pixel(cell[i + 1]));
+            return bytes;
+        }
+    }
+
+    public void EncodeMap(WorldCollectiblePlan collectibles)
+    {
         if (Items != null)
         {
-            Collectibles = WorldCollectiblePlan.Create(
-                [new(0, Items, (x, y) => image[y * World.Width + x])],
-                new("Mega Drive", ChangeCapacity, null), changes.EachOnce());
-            var world = Collectibles.Worlds.Single();
+            var world = collectibles.Worlds.Single(item => item.Id == Id);
             // The plane uses no priority bit. Negative words point back from
             // the map to eight-byte records, at most 255 × 16 × 8 bytes.
             for (int i = 0; i < image.Length; i++)
@@ -131,29 +160,7 @@ internal sealed class MegaDriveRoom
         var bytes = new byte[image.Length * 2];
         for (int i = 0; i < image.Length; i++)
             BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(i * 2), image[i]);
-        return bytes;
-
-        ushort[] Allocate(uint gid, bool animated)
-        {
-            int bank = palette.AssignmentFor(Id(group[gid])).Palettes.SingleOrDefault();
-            return cells[gid].Select(cell =>
-            {
-                var pattern = Encode(gid, cell);
-                if ((animated ? patterns.Reserve(pattern) : patterns.TileFor(pattern)) is not { } tile)
-                    throw Overflow($"Tile gid {gid} exceeds the {Vdp.PatternCount - 1} patterns shared with sprites and the HUD. Use fewer tiles or sprite frames.");
-                return tile == 0 ? (ushort)0 : (ushort)(tile | bank << 13);
-            }).ToArray();
-        }
-
-        byte[] Encode(uint gid, int[] cell)
-        {
-            var assignment = palette.AssignmentFor(Id(group[gid]));
-            int Pixel(int key) => key == CanonicalTileGenerator.Transparent ? 0 : assignment.EntryFor(PaletteRgb.FromKey(key)).Entry;
-            var bytes = new byte[32];
-            for (int i = 0; i < cell.Length; i += 2)
-                bytes[i / 2] = (byte)(Pixel(cell[i]) << 4 | Pixel(cell[i + 1]));
-            return bytes;
-        }
+        Image = bytes;
     }
 
     internal static void WriteColor(byte[] colors, int at, int rgb)

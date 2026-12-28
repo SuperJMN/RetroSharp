@@ -32,14 +32,14 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         BeginPlaneRead();
         ReadPlaneWord();
-        rom.Branch(0x6A00, absent);
+        rom.JumpUnless(0x6B00, absent);
         ReadCollectible();
     }
 
     private void Collect(SdkCollectWorldTilesCall call, M68kOperands input)
     {
         WorldCollectiblePlan.RequireCollected(call.KindCode, plans.Setup.CollectibleCodes);
-        if (room?.Collectibles is not { } plan)
+        if (collectibles.Worlds.Count == 0)
         {
             rom.Word(0x7000);
             return;
@@ -51,7 +51,7 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Word(0x2A42); rom.Word(0x2C43); // save D2/D3
         rom.Word(0x7600); // count
         rom.Instruction(0x3F3C, call.KindBits); // kind below the return address
-        foreach (var (x, y) in plan.Probes(call, WorldTileChangePlan.Empty))
+        foreach (var (x, y) in collectibles.Probes(call, WorldTileChangePlan.Empty))
         {
             rom.Word(0x3008); rom.Word(0x3209);
             if (x != 0) rom.Instruction(0x0640, x);
@@ -69,20 +69,31 @@ public sealed partial class Portable2DMegaDriveLowering
         }
     }
 
-    private void CollectProbe(WorldCollectibles items)
+    private void CollectProbe()
     {
         rom.Label("$collect");
         rom.Word(0xE648); rom.Word(0xE649); // LSR.W #3,D0/D1
-        rom.Instruction(0x0C40, room!.World.Width);
-        var skip = rom.Branch(0x6400);
-        rom.Instruction(0x0C41, room.World.Height);
-        rom.Branch(0x6400, skip);
+        CompareWidth();
+        var skip = rom.NewLabel("missCoin");
+        rom.JumpUnless(0x6500, skip);
+        CompareHeight();
+        rom.JumpUnless(0x6500, skip);
         FindCollectible(skip);
         rom.Instruction(0x0202, WorldTileKinds.Mask);
         rom.Instruction(0xB42F, 5); // CMP.B low byte of caller's kind,D2
-        rom.Branch(0x6600, skip);
-        rom.Instruction(0x0C78, 4 * room.ChangeSlots); rom.Word(scroll.Queued);
-        rom.Branch(0x6400, skip);
+        rom.JumpUnless(0x6700, skip);
+        if (collectibles.RefusedWhileActivating)
+        {
+            rom.Instruction(0x4A78, scroll.Request);
+            rom.JumpUnless(0x6700, skip);
+        }
+        ForActive(scene =>
+        {
+            if (scene.Items is { } items)
+                rom.Instruction(0x343C, 4 * (ChangeSlots - items.CellWidth * items.CellHeight));
+        });
+        rom.Instruction(0xB478, scroll.Queued);
+        rom.Branch(0x6500, skip);
         rom.Instruction(0x142C, 2);
         rom.Word(0x05D2); // BSET D2,(A2)
         var taken = rom.Branch(0x6700);
@@ -90,22 +101,30 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Word(0x4E75);
         rom.Label(taken);
         rom.Word(0x5243);
-        rom.Instruction(0x0240, -items.CellWidth);
-        rom.Instruction(0x0241, -items.CellHeight);
+        ForActive(scene =>
+        {
+            if (scene.Items is { } items) QueueChange(items.CellWidth, items.CellHeight);
+        });
+        rom.Word(0x4E75);
+    }
+
+    private void QueueChange(int width, int height)
+    {
+        rom.Instruction(0x0240, -width);
+        rom.Instruction(0x0241, -height);
         rom.Instruction(0x47F8, scroll.Changes);
         rom.Instruction(0xD6F8, scroll.Queued);
-        for (int y = 0; y < items.CellHeight; y++)
+        for (int y = 0; y < height; y++)
         {
-            for (int x = 0; x < items.CellWidth; x++)
+            for (int x = 0; x < width; x++)
             {
                 rom.Word(0x36C0); rom.Word(0x36C1);
                 rom.Word(0x5240);
             }
-            rom.Instruction(0x0440, items.CellWidth);
+            rom.Instruction(0x0440, width);
             rom.Word(0x5241);
         }
-        rom.Instruction(0x0678, 4 * items.CellWidth * items.CellHeight); rom.Word(scroll.Queued);
-        rom.Word(0x4E75);
+        rom.Instruction(0x0678, 4 * width * height); rom.Word(scroll.Queued);
     }
 
     // Only the final viewport owns its wrapped addresses. A change outside
@@ -120,7 +139,7 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Instruction(0x49F8, scroll.Changes);
         rom.Instruction(0x3034, 0x2000);
         rom.Instruction(0x3234, 0x2002);
-        if (!scene.Resident)
+        if (Streams)
         {
             rom.Word(0x3400);
             rom.Instruction(0x9478, scroll.Left);

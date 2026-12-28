@@ -473,7 +473,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
                     Camera.ActivationEmitter.EmitBegin(context, call, currentTilemapWrites);
                     return true;
                 case SdkWorldActivationOperationKind.AdvanceActivation:
-                    Camera.ActivationEmitter.EmitAdvance(context, call);
+                    Portable2DMasterSystemWorldActivationEmitter.EmitAdvance(context);
                     return true;
                 case SdkWorldActivationOperationKind.Show:
                     Camera.ActivationEmitter.EmitShow(context);
@@ -547,7 +547,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
             switch (activationKind)
             {
                 case SdkWorldActivationOperationKind.AdvanceActivation:
-                    Camera.ActivationEmitter.EmitAdvance(context, call);
+                    Portable2DMasterSystemWorldActivationEmitter.EmitAdvance(context);
                     return true;
                 case SdkWorldActivationOperationKind.IsActivating:
                     Camera.ActivationEmitter.EmitIsActivating(context, call);

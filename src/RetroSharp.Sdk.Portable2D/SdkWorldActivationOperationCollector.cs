@@ -26,7 +26,7 @@ internal static class SdkWorldActivationOperationCollector
             targetIntrinsics,
             resourceDeclarations,
             LanguageFrontend.AuthoredLocals(program.Declarations),
-            mayBeShared);
+            mayBeShared, catalog);
         collector.CollectBlock(main.Block);
         return new SdkWorldActivationProgram(catalog, collector.Operations, collector.ShowsHeldWorld);
     }
@@ -36,7 +36,7 @@ internal static class SdkWorldActivationOperationCollector
         TargetIntrinsicCatalog targetIntrinsics,
         SdkResourceDeclarationRegistry resourceDeclarations,
         IReadOnlyDictionary<string, string> authoredLocals,
-        IReadOnlySet<string> mayBeShared)
+        IReadOnlySet<string> mayBeShared, SdkWorldCatalog catalog)
     {
         private readonly List<SdkWorldActivationOperation> operations = [];
 
@@ -198,20 +198,14 @@ internal static class SdkWorldActivationOperationCollector
                 return false;
             }
 
+            if (catalog.Worlds.Count == 0 && kind == SdkWorldActivationOperationKind.AdvanceActivation)
+                throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkOperationTarget,
+                    "Scene.AdvanceActivation works only over SceneAsset scenes. Declare a SceneAsset before requesting a scene.");
+
             switch (kind)
             {
                 case SdkWorldActivationOperationKind.BeginActivate:
-                    var resolved = TargetIntrinsicResolver.ResolveCall(
-                        function,
-                        call,
-                        targetIntrinsics,
-                        resourceDeclarations,
-                        runtimeLocals);
-                    var worldName = resolved.CompileTimeOperands
-                        .Single(operand => operand.Role == TargetIntrinsicOperandRole.AssetRef)
-                        .Identifier
-                        ?? throw new InternalCompilerError(
-                            $"Intrinsic '{descriptor.IntrinsicId}' requires a compile-time SceneAsset operand.");
+                    var worldName = SdkWorldActivationOperations.SceneSymbol(function, call, targetIntrinsics, resourceDeclarations, runtimeLocals);
                     var world = resourceDeclarations.ResolveHandle(worldName, Portable2DIds.WorldAssetResourceId, call.Span);
                     operations.Add(new SdkWorldActivationOperation.BeginActivate(world));
                     return true;
@@ -225,17 +219,7 @@ internal static class SdkWorldActivationOperationCollector
                     operations.Add(new SdkWorldActivationOperation.AdvanceActivation());
                     return true;
                 case SdkWorldActivationOperationKind.IsActive:
-                    var activeCall = TargetIntrinsicResolver.ResolveCall(
-                        function,
-                        call,
-                        targetIntrinsics,
-                        resourceDeclarations,
-                        runtimeLocals);
-                    var activeWorldName = activeCall.CompileTimeOperands
-                        .Single(operand => operand.Role == TargetIntrinsicOperandRole.AssetRef)
-                        .Identifier
-                        ?? throw new InternalCompilerError(
-                            $"Intrinsic '{descriptor.IntrinsicId}' requires a compile-time SceneAsset operand.");
+                    var activeWorldName = SdkWorldActivationOperations.SceneSymbol(function, call, targetIntrinsics, resourceDeclarations, runtimeLocals);
                     operations.Add(new SdkWorldActivationOperation.IsActive(
                         resourceDeclarations.ResolveHandle(activeWorldName, Portable2DIds.WorldAssetResourceId, call.Span)));
                     return true;

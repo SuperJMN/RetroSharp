@@ -15,7 +15,7 @@ public sealed partial class Portable2DMegaDriveLowering
         if (op is SdkWorldTileKindScanCall { IsOneCell: false } or SdkWorldAabbCall { Run: not null })
             throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive supports Scene.TileKindAt and fixed-size boxes only.");
         var plan = SdkAabbQueryPlan.Create(op, new(Capabilities.Name, Capabilities.ScreenPixels.Width, id => widths[id]),
-            room == null ? [] : [room.World]);
+            [.. rooms.Select(scene => scene.World)]);
         var query = plan.Query;
         if (plan.AlwaysMisses)
         {
@@ -25,21 +25,22 @@ public sealed partial class Portable2DMegaDriveLowering
 
         readsFlags = true;
         var found = rom.NewLabel("hit");
-        var world = plan.ActiveWorld;
         // A0/A1 first/last column, A2/A3 current/last row. Compute signed
         // inclusive ends before rounding down. Skip tiles outside the map.
         Bounds(0, plan.Coordinates.IsCameraRelative, plan.Probes.Width);
         Bounds(1, false, plan.Probes.Height);
-        rom.Reference(0x49F9, "$flags"); // A4
+        if (Activates) rom.Instruction(0x2878, scroll.Flags);
+        else rom.Reference(0x49F9, room!.Label("flags"));
         var row = rom.Here();
         rom.Word(0x320A); // MOVE.W A2,D1
-        rom.Instruction(0x0C41, world.Height);
+        CompareHeight();
         var next = rom.Branch(0x6400); // BHS, includes negative
-        rom.Instruction(0xC2FC, world.Width);
+        if (Activates) rom.Instruction(0xC2F8, scroll.Width);
+        else rom.Instruction(0xC2FC, room!.World.Width);
         rom.Instruction(0x4BF4, 0x1800); // LEA (A4,D1.L),A5
         rom.Word(0x3008); // MOVE.W A0,D0
         var column = rom.Here();
-        rom.Instruction(0x0C40, world.Width);
+        CompareWidth();
         var skip = rom.Branch(0x6400);
         rom.Instruction(0x1235, 0); // MOVE.B (A5,D0.W),D1
         rom.Instruction(0x0201, (int)query.Flags);
@@ -57,7 +58,7 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Label(found);
         if (query.ReadsKind)
         {
-            if (room?.Items != null)
+            if (TakenBytes != 0)
             {
                 rom.Word(0x3F02); // save D2
                 rom.Word(0x3F01); // original flags

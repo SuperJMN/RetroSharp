@@ -29,6 +29,129 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_door_replaces_the_whole_picture_and_returns_to_the_first_room()
+    {
+        Room(32, 28, 2, Enumerable.Repeat(1, 32 * 28).ToArray(),
+            """<property name="retrosharpCollision" value="Solid"/>""");
+        File.Move(PathOf("room.tmx"), PathOf("field.tmx"));
+        Room(2, 2, 2, [0, 2, 2, 0], background: """backgroundcolor="#00FF00" """);
+        TestPng.Write(PathOf("blocks.png"), 16, 8, (x, y) => x < 8 ? (255, 0, 0) : y < 4 ? (0, 0, 255) : null);
+        var screen = new Screen(Build("""
+            SceneAsset Field = Scene.Load("field.tmx");
+            SceneAsset Room = Scene.Load("room.tmx");
+            class Walk : IGame
+            {
+                void Start() { Scene.Activate(Field); }
+                void Draw() { }
+                void Update()
+                {
+                    if (Scene.IsActive(Field) && Scene.AabbTiles(248, 216, 8, 8, CollisionFlag.Solid)
+                        && Input.IsDown(Button.A)) { Scene.Activate(Room); }
+                    else if (Scene.IsActive(Room) && !Scene.AabbTiles(0, 0, 8, 8, CollisionFlag.Solid)
+                        && Input.IsDown(Button.B)) { Scene.Activate(Field); }
+                }
+            }
+            void Main() { Walk game; Game.Run(ref game); }
+            """));
+        var field = screen.FirstPicture();
+        Assert.Equal([255, 0, 0], Pixel(field, 255, 223));
+        screen.Frame("a");
+        for (int i = 0; i < 20; i++) screen.Frame();
+        var room = screen.Frame();
+        Assert.Equal([0, 255, 0], Pixel(room, 0, 0));
+        Assert.Equal([0, 255, 0], Pixel(room, 255, 223));
+        Assert.Equal([0, 0, 255], Pixel(room, 128, 104));
+        Assert.Equal([0, 255, 0], Pixel(room, 128, 108));
+        Assert.Equal([0, 0, 255], Pixel(room, 120, 112));
+        screen.Frame("b");
+        for (int i = 0; i < 20; i++) screen.Frame();
+        Assert.Equal(field, screen.Frame());
+    }
+
+    [Fact]
+    public void A_manual_activation_discards_sprites_drawn_for_the_old_room()
+    {
+        Coins(32, 28, [0, 1, 2]);
+        File.Copy(PathOf("room.tmx"), PathOf("other.tmx"));
+        var screen = new Screen(Build("""
+            SceneAsset Field = Scene.Load("room.tmx");
+            SceneAsset Another = Scene.Load("other.tmx");
+            [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            [intrinsic("vblank_cell_write")] extern void Cell(u8 x, u8 y, u8 tile);
+            enum TileKind { None, Coin, Sky }
+            SpriteAsset Dot = Sprite.Asset("dot.png");
+            void Main()
+            {
+                if (Scene.AdvanceActivation()) { return; }
+                Scene.BeginActivate(Another);
+                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                if (Scene.Collect(0, 0, 1, 1, TileKind.Coin) != 1) { return; }
+                Sprite.Draw(Dot, 0, 0, 0);
+                Color(2, 14);
+                Color(4, 14);
+                Color(6, 14);
+                Cell(0, 0, 0);
+                Scene.BeginActivate(Field);
+                if (Scene.Collect(16, 0, 1, 1, TileKind.Coin) != 0) { return; }
+                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                Sprite.Draw(Dot, 8, 0, 0);
+                Video.WaitVBlank();
+            }
+            """));
+        for (int i = 0; i < 30; i++) screen.Frame();
+        var picture = screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(picture, 0, 0));
+        Assert.Equal([0, 255, 0], Pixel(picture, 8, 0));
+        Assert.Equal([0, 0, 255], Pixel(picture, 24, 0));
+    }
+
+    [Fact]
+    public void Activation_without_a_declaration_names_the_call()
+    {
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("void Main() { bool ready = Scene.AdvanceActivation(); }"));
+        Assert.Contains("Scene.AdvanceActivation", error.Message);
+        Assert.Contains("SceneAsset", error.Message);
+    }
+
+    [Fact]
+    public void Resident_sprites_keep_their_colours_when_only_one_room_separates_neighbouring_tones()
+    {
+        Room(2, 1, 2, [1, 2]);
+        File.Move(PathOf("room.tmx"), PathOf("first.tmx"));
+        Room(2, 1, 2, [1, 1]);
+        TestPng.Write(PathOf("blocks.png"), 16, 8, (x, _) => x < 8 ? ((byte)97, (byte)97, (byte)97) : ((byte)122, (byte)122, (byte)122));
+        TestPng.Write(PathOf("a.png"), 8, 8, (_, _) => (97, 97, 97));
+        TestPng.Write(PathOf("b.png"), 8, 8, (_, _) => (122, 122, 122));
+        TestPng.Write(PathOf("c.png"), 8, 8, (_, _) => (255, 0, 0));
+        var screen = new Screen(Build("""
+            SceneAsset Day = Scene.Load("first.tmx");
+            SceneAsset Night = Scene.Load("room.tmx");
+            SpriteAsset A = Sprite.Asset("a.png");
+            SpriteAsset B = Sprite.Asset("b.png");
+            SpriteAsset C = Sprite.Asset("c.png");
+            class Walk : IGame
+            {
+                void Start() { Scene.Activate(Day); }
+                void Draw()
+                {
+                    Sprite.Draw(A, 0, 0, 0);
+                    Sprite.Draw(B, 8, 0, 0);
+                    Sprite.Draw(C, 16, 0, 0);
+                }
+                void Update() { if (Input.IsDown(Button.A)) { Scene.Activate(Night); } }
+            }
+            void Main() { Walk game; Game.Run(ref game); }
+            """));
+        for (int i = 0; i < 30; i++) screen.Frame();
+        var before = screen.Frame("a");
+        Assert.Equal([255, 0, 0], Pixel(before, 16, 0));
+        for (int i = 0; i < 20; i++) screen.Frame();
+        var after = screen.Frame();
+        Assert.NotEqual(before, after);
+        Assert.Equal(before[..72], after[..72]);
+    }
+
+    [Fact]
     public void An_empty_program_has_a_white_backdrop()
     {
         var screen = new Screen(Build("void Main() { Video.Init(); Video.WaitVBlank(); }"));
@@ -398,6 +521,9 @@ public sealed class SpriteTests : IDisposable
     [Fact]
     public void Diagonal_scroll_publishes_both_edges_with_animation_a_full_SAT_and_64_window_changes()
     {
+        Room(1, 1, 1, [1]);
+        File.Move(PathOf("room.tmx"), PathOf("small.tmx"));
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (0, 0, 0));
         Font();
         TestPng.Write(PathOf("block.nes.png"), 8, 8, (_, _) => (255, 255, 255));
         TestPng.Write(PathOf("tiles.png"), 48, 16, (x, _) => (x / 16) switch
@@ -417,14 +543,16 @@ public sealed class SpriteTests : IDisposable
              <layer name="scene" width="48" height="48"><data encoding="csv">{{string.Join(',', gids)}}</data></layer>
             </map>
             """);
-        var screen = new Screen(Build("""
+        string Program(string scenes, string start) => $$"""
             [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            {{scenes}}
             SceneAsset Stage = Scene.Load("room.tmx");
             FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
             SpriteAsset Block = Sprite.Asset("block.png");
             void Main()
             {
                 Video.Init();
+                {{start}}
                 i16 pos = 0;
                 i16 step = 4;
                 while (true)
@@ -448,7 +576,14 @@ public sealed class SpriteTests : IDisposable
                     if (pos == Scene.Width() - Viewport.Width) { step = -4; }
                 }
             }
-            """));
+            """;
+        // A late scene must still fit the same blank. Screen.Frame checks every VRAM write.
+        string others = string.Join("\n", Enumerable.Range(0, 220).Select(i => $"SceneAsset Extra{i} = Scene.Load(\"small.tmx\");"));
+        var many = new Screen(Build(Program(others, "Scene.BeginActivate(Stage); while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }")));
+        for (int i = 0; i < 50; i++) many.Frame();
+        Assert.True(many.WindowWrites >= 128 && many.PlaneWrites >= 62 && many.UploadFrames >= 2,
+            "The late room must animate under a scrolling map and a busy window.");
+        var screen = new Screen(Build(Program("", "")));
         Assert.Equal(Expected(4), screen.FirstPicture());
         for (int position = 8; position <= 512; position += 4)
             Assert.Equal(Expected(position), screen.Frame());

@@ -249,7 +249,7 @@
       "path": "samples/world-activation/world-activation.retrosharp.json",
       "readme": "samples/world-activation/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms"]
+      "targets": ["gb", "nes", "sms", "md"]
     },
     {
       "id": "tiled-triggers",

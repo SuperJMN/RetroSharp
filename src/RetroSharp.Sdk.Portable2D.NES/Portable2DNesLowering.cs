@@ -703,7 +703,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
             switch (activationKind)
             {
                 case SdkWorldActivationOperationKind.AdvanceActivation:
-                    WorldActivation.EmitAdvanceCall(context, call);
+                    WorldActivation.EmitAdvanceCall(context);
                     return true;
                 case SdkWorldActivationOperationKind.Hold:
                     WorldActivation.EmitHoldCall(context);

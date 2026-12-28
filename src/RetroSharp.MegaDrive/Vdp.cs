@@ -25,6 +25,7 @@ public sealed partial class Vdp
     public int TransientSprites { get; set; }
     public bool WidePlane { get; set; }
     public bool HoldDisplay { get; set; }
+    public bool PollCounter { get; set; }
     // NTSC H32, 37 full lines. The cell loop takes 58 clocks per command.
     private const int BlankClocks = 18000, Margin = 850, PaletteClocks = 1500;
     public static int CellClocks(int count) => 60 + 60 * count;
@@ -64,7 +65,7 @@ public sealed partial class Vdp
 
     public void Reserve(RamBlockFields block) => block.Place(checked((ushort)Reserve(block.Bytes)));
 
-    private void Ports()
+    public void Ports()
     {
         rom.Instruction(0x41F9, 0xC0); rom.Word(0); // LEA $C00000,A0
         rom.Instruction(0x43E8, 4); // LEA 4(A0),A1
@@ -126,18 +127,23 @@ public sealed partial class Vdp
             rom.Instruction(0x11FC, i + 1 == entries ? 0 : i + 1);
             rom.Word(Shadow + i * 8 + 3);
         }
+        ResetWrites("$colors");
+        extension?.Initialize();
+        if (!HoldDisplay) Register(0x8144);
+    }
+
+    public void ResetWrites(string colorsLabel)
+    {
         if (cells != 0) rom.Instruction(0x4278, cells);
         if (palette != 0)
         {
-            rom.Reference(0x45F9, "$colors");
+            rom.Reference(0x45F9, colorsLabel);
             rom.Instruction(0x47F8, palette);
             rom.Instruction(0x303C, colors.Length / 2 - 1);
             var copy = rom.Here();
             rom.Word(0x36DA); // MOVE.W (A2)+,(A3)+
             rom.Dbcc(0x51C8, copy);
         }
-        extension?.Initialize();
-        if (!HoldDisplay) Register(0x8144);
     }
 
     public void Publish()
@@ -160,9 +166,23 @@ public sealed partial class Vdp
 
     public void Copy(int bytes)
     {
-        rom.Instruction(0x303C, bytes / 2 - 1);
+        // Count complete eight-byte records when possible. A full sprite
+        // table then saves 192 loop branches in a crowded blank.
+        int words = bytes % 8 == 0 ? 4 : 1;
+        rom.Instruction(0x303C, bytes / (2 * words) - 1);
+        CopyWords(words);
+    }
+
+    public void Copy(RamField lastWord)
+    {
+        rom.Instruction(0x3038, lastWord);
+        CopyWords(1);
+    }
+
+    private void CopyWords(int words)
+    {
         var copy = rom.Here();
-        rom.Word(0x309A); // MOVE.W (A2)+,(A0)
+        for (int i = 0; i < words; i++) rom.Word(0x309A); // MOVE.W (A2)+,(A0)
         rom.Dbcc(0x51C8, copy);
     }
 
@@ -220,7 +240,7 @@ public sealed partial class Vdp
         rom.JumpUnless(0x6700, "$resident");
         rom.Reference(0x45F9, "$patterns");
         // 37 full NTSC blank lines, about 18,000 clocks. At 22 clocks per
-        // word even a full 1 KiB slice leaves over 6,000 clocks free.
+        // word budgeted, even a full 1 KiB slice leaves over 6,000 clocks free.
         const int slice = 1024;
         int lastSlice = 0;
         for (int i = 0; i < tiles.Length; i += slice)
@@ -270,7 +290,7 @@ public sealed partial class Vdp
         }
         // Clear only after the last VDP transfer, never when merely
         // making room for the next raw cell during a pending frame.
-        for (int i = 0; i < TransientSprites; i++) rom.Instruction(0x4278, Shadow + 8 * i);
+        ClearSprites();
         rom.Word(0x4E75);
         if (cells != 0)
         {
@@ -278,6 +298,11 @@ public sealed partial class Vdp
             DrainCells();
             rom.Word(0x4E75);
         }
+    }
+
+    public void ClearSprites(bool all = false)
+    {
+        for (int i = 0; i < (all ? entries : TransientSprites); i++) rom.Instruction(0x4278, Shadow + 8 * i);
     }
 
     private void Data()
@@ -291,7 +316,7 @@ public sealed partial class Vdp
 
     private void FrameEdge()
     {
-        if (!Display || HoldDisplay) CounterEdge();
+        if (!Display || HoldDisplay || PollCounter) CounterEdge();
         else Edge();
     }
 

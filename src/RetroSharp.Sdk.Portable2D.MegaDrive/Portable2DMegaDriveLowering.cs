@@ -33,7 +33,13 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     private SdkTextPrintEmission prints = null!;
     private SdkKeptCells kept = null!;
     private MegaDriveStaticSetup setup = null!;
-    private MegaDriveRoom? room;
+    private MegaDriveRoom[] rooms = [];
+    private MegaDriveRoom? room => rooms.FirstOrDefault();
+    private bool Activates => plans.Program.WorldActivation.RequiresTargetAdapter;
+    private bool Streams => Activates || room is { Resident: false };
+    private int TakenBytes => rooms.Select(scene => scene.Items?.StateBytes ?? 0).DefaultIfEmpty().Max();
+    private int ChangeSlots => TakenBytes == 0 ? 0 : MegaDriveRoom.ChangeCapacity;
+    private WorldCollectiblePlan collectibles = null!;
     private int attributes;
 
     public void Prepare(Portable2DPlans plans) => this.plans = plans;
@@ -64,9 +70,9 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         setup = new(path => SdkCallReader.ResolveHostPath(path, program.BaseDirectory));
         plans.Setup.ApplyTo(setup);
         var strip = setup.Strip;
-        if (setup.Scene == null && strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
+        if (setup.Scenes.Count == 0 && strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
             throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive camera movement needs Scene.Load or Scene.Strip.");
-        if (setup.Scene == null && sheets.Count == 0 && strip is null && kept.HudCells == 0) return new([], [], 0);
+        if (setup.Scenes.Count == 0 && sheets.Count == 0 && strip is null && kept.HudCells == 0) return new([], [], 0);
         var sets = sheets.Select(s => new PaletteColorSet(s.Symbol, PaletteKind.Sprite, s.ColorCounts)).ToList();
         SpriteSheet? background = null;
         if (strip != null)
@@ -76,44 +82,71 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             sets.Add(new(background.Symbol, PaletteKind.Background, background.ColorCounts));
         }
         if (kept.HudCells != 0)
-            sets.Add(new("$window", PaletteKind.Background, plans.Setup.Fonts.SelectMany(font => font.OpaquePixels)
+            sets.Add(new("$window", Activates ? PaletteKind.Sprite : PaletteKind.Background, plans.Setup.Fonts.SelectMany(font => font.OpaquePixels)
                 .Append(default).CountBy(color => color).ToDictionary()));
-        room = setup.Scene is { } scene
-            ? new(scene, setup.Load?.ResolvedPath ?? SdkCallReader.ResolveHostPath(scene.DeclaredPath, program.BaseDirectory),
-                plans.Setup, operations, Capabilities, kept.HudTop, sets)
-            : null;
-        var palette = PalettePlan.Create(PalettePlanProfile.From(Capabilities.Color), sets, contacts: room?.Contacts);
-        foreach (var diagnostic in palette.Diagnostics)
+        rooms = setup.Scenes.Select(scene => new MegaDriveRoom(scene,
+            setup.Load == null ? plans.Program.WorldActivation.Catalog.OrdinalOf(scene.Handle) : 0,
+            setup.Load?.ResolvedPath ?? SdkCallReader.ResolveHostPath(scene.DeclaredPath, program.BaseDirectory),
+            plans.Setup, operations, Capabilities, kept.HudTop)).ToArray();
+        // Sprites are planned first. Include the font in that pass when its cells survive a scene change.
+        // The same contacts must guide the choice of distinct tones for resident art in every plan.
+        var contacts = rooms.SelectMany(scene => scene.Contacts).Distinct().ToArray();
+        var palette = Plan(room);
+        PalettePlan Plan(MegaDriveRoom? scene)
         {
-            if (room != null && diagnostic.PaletteKind == PaletteKind.Background && diagnostic.SetId != "$window")
-                throw room.PaletteOverflow(diagnostic);
-            if (diagnostic.SetId == "$window" || diagnostic.PaletteKind == PaletteKind.Background && background == null)
-                throw Diagnostics.Error(plans.Setup.Hud.At, DiagnosticCodes.ResourceLimitExceeded,
-                    $"Mega Drive window: {diagnostic.Message} Use fewer colors in the fonts or other art.");
-            if (diagnostic.SetId == null && diagnostic.PaletteKind == PaletteKind.Sprite)
-                throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.ResourceLimitExceeded,
-                    $"Mega Drive sprites ({string.Join(", ", sheets.Select(sheet => sheet.Name))}) need more than four palettes of 15 opaque colors. Reduce colors or supply .md.png variants.");
-            var path = diagnostic.PaletteKind == PaletteKind.Background
-                ? background!.SourcePath : sheets.Single(s => s.Symbol == diagnostic.SetId).SourcePath;
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceLimitExceeded,
-                $"Mega Drive art: {diagnostic.Message} Reduce the art to four palettes of 15 opaque colors, one per asset, or supply a .md.png variant.");
+            var result = PalettePlan.Create(PalettePlanProfile.From(Capabilities.Color),
+                [.. sets, .. scene?.Sets ?? []], contacts: contacts);
+            Validate(result, scene);
+            return result;
         }
 
-        var colors = Vdp.DefaultColors();
-        foreach (var bank in palette.Palettes)
-        for (int i = 1; i < bank.HardwareColors.Count; i++)
+        void Validate(PalettePlan palette, MegaDriveRoom? room)
         {
-            MegaDriveRoom.WriteColor(colors, bank.Index * 32 + i * 2, bank.HardwareColors[i]?.Id ?? 0);
+            foreach (var diagnostic in palette.Diagnostics)
+            {
+                if (room != null && diagnostic.PaletteKind == PaletteKind.Background && diagnostic.SetId != "$window")
+                    throw room.PaletteOverflow(diagnostic);
+                if (diagnostic.SetId == "$window" || diagnostic.PaletteKind == PaletteKind.Background && background == null)
+                    throw Diagnostics.Error(plans.Setup.Hud.At, DiagnosticCodes.ResourceLimitExceeded,
+                        $"Mega Drive window: {diagnostic.Message} Use fewer colors in the fonts or other art.");
+                if (diagnostic.SetId == null && diagnostic.PaletteKind == PaletteKind.Sprite)
+                    throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.ResourceLimitExceeded,
+                        $"Mega Drive sprites ({string.Join(", ", sheets.Select(sheet => sheet.Name))}) need more than four palettes of 15 opaque colors. Reduce colors or supply .md.png variants.");
+                var path = diagnostic.PaletteKind == PaletteKind.Background
+                    ? background!.SourcePath : sheets.Single(s => s.Symbol == diagnostic.SetId).SourcePath;
+                throw ResourceFiles.Error(path, DiagnosticCodes.ResourceLimitExceeded,
+                    $"Mega Drive art: {diagnostic.Message} Reduce the art to four palettes of 15 opaque colors, one per asset, or supply a .md.png variant.");
+            }
         }
 
+        static byte[] Colors(PalettePlan palette)
+        {
+            var colors = Vdp.DefaultColors();
+            foreach (var bank in palette.Palettes)
+            for (int i = 1; i < bank.HardwareColors.Count; i++)
+                MegaDriveRoom.WriteColor(colors, bank.Index * 32 + i * 2, bank.HardwareColors[i]?.Id ?? 0);
+            return colors;
+        }
+
+        var colors = Colors(palette);
         var tiles = new List<byte>();
         var window = kept.HudCells == 0 ? null : PackWindow(palette.AssignmentFor("$window"), tiles);
         foreach (var sheet in sheets)
             patterns.Add(sheet.Symbol, Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn[sheet.Symbol]));
 
         var plane = background == null ? null : PackStrip(operations.CameraProgram, strip!, background, palette.AssignmentFor(background.Symbol), tiles);
-        var image = room?.Pack(palette, tiles, colors);
-        if (sheets.Count == 0) return new(tiles.ToArray(), colors, 0, plane, window, image);
+        foreach (var scene in rooms)
+        {
+            var plan = scene == room ? palette : Plan(scene);
+            scene.Pack(plan, tiles.Count / 32 + 1, scene == room ? colors : Colors(plan));
+        }
+        collectibles = WorldCollectiblePlan.Create(rooms.Where(scene => scene.Items != null)
+            .Select(scene => new WorldCollectibleSource(scene.Id, scene.Items!, scene.TileAt)),
+            new("Mega Drive", MegaDriveRoom.ChangeCapacity, null) { ActivatesWorlds = Activates }, operations.TileChangeProgram.EachOnce());
+        foreach (var scene in rooms) scene.EncodeMap(collectibles);
+        if (room != null && (!Activates || rooms.Length == 1)) tiles.AddRange(room.Patterns);
+        if (room != null && tiles.Count == 0) tiles.AddRange(new byte[32]);
+        if (sheets.Count == 0) return new(tiles.ToArray(), colors, 0, plane, window);
         placement = SpritePlacementPlan.Create(index.Main!.Block, index.Functions, Capabilities, bodies, options, Target,
             symbol =>
             {
@@ -126,7 +159,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             var asset = Target.Asset(patterns, draw.SpriteId);
             return SdkSpriteBudget.Draw(budget, draw, SpriteDrawPlan.Flips(draw).Select(asset.Budget));
         }, options, plans.Program.FrameRegions);
-        return new(tiles.ToArray(), colors, SpriteHidePlan.Create(Target, placement.MaxEnd).End, plane, window, image);
+        return new(tiles.ToArray(), colors, SpriteHidePlan.Create(Target, placement.MaxEnd).End, plane, window);
     }
 
     private VdpWindow PackWindow(PaletteSetAssignment palette, List<byte> tiles)
@@ -208,8 +241,19 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
                 case SdkCameraOperationKind.Apply: Apply(); return true;
             }
         }
-        if (SdkWorldActivationOperations.TryClassify(descriptor, out var activation) && activation == SdkWorldActivationOperationKind.Show)
+        if (SdkWorldActivationOperations.TryClassify(descriptor, out var activation))
         {
+            if (activation == SdkWorldActivationOperationKind.BeginActivate)
+            {
+                rom.Instruction(0x31FC, SceneId(call)); rom.Word(scroll.Request);
+                return true;
+            }
+            if (activation == SdkWorldActivationOperationKind.AdvanceActivation)
+            {
+                rom.Reference(0x4EB9, "$activate");
+                return true;
+            }
+            if (activation != SdkWorldActivationOperationKind.Show) return false;
             video.Show();
             if (room != null) rom.Instruction(0x50F8, scroll.Visible); // ST
             return true;
@@ -319,13 +363,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             Collision(call, operands);
             return true;
         }
-        if (SdkWorldActivationOperations.TryClassify(descriptor, out var activation)
-            && activation is SdkWorldActivationOperationKind.Place or SdkWorldActivationOperationKind.Hold or SdkWorldActivationOperationKind.DisplayFrames)
-        {
-            // The plane is already complete and the VDP counts frames even with display disabled.
-            operands.Rom.Word(activation == SdkWorldActivationOperationKind.Hold && !video.HoldDisplay ? 0x7000 : 0x7001);
-            return true;
-        }
+        if (SdkWorldActivationOperations.TryClassify(descriptor, out var activation))
+            return ActivationValue(call, activation);
         if (SdkCameraOperations.TryClassify(descriptor, out var camera))
         {
             switch (camera)
@@ -344,8 +383,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
                 case SdkCameraOperationKind.VerticalScrollMax:
                 case SdkCameraOperationKind.FollowVerticalLimit:
                     if (room == null) throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkOperationTarget, "A vertical limit needs a Tiled scene. Use Scene.Load.");
-                    operands.Rom.Instruction(0x303C, camera == SdkCameraOperationKind.FollowVerticalLimit
-                        ? room.FollowLimit : SdkCameraInit.VerticalScrollMax(call.Span, room.Rows, kept.HudTop));
+                    ForActive(scene => operands.Rom.Instruction(0x303C, camera == SdkCameraOperationKind.FollowVerticalLimit
+                        ? scene.FollowLimit : SdkCameraInit.VerticalScrollMax(call.Span, scene.Rows, kept.HudTop)));
                     return true;
             }
         }

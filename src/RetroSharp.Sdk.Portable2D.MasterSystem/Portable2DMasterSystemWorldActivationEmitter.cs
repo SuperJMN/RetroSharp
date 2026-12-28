@@ -247,9 +247,8 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         context.Builder.Call(BeginLabel);
     }
 
-    internal void EmitAdvance(MasterSystemLoweringContext context, FunctionCall call)
+    internal static void EmitAdvance(MasterSystemLoweringContext context)
     {
-        RequireScenes(context, call, "Scene.AdvanceActivation");
         context.Builder.Call(AdvanceLabel);
     }
 
@@ -817,9 +816,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         var function = context.Functions.TryGetValue(call.Name, out var found)
             ? found
             : throw new InternalCompilerError($"Unknown Master System activation function '{call.Name}'.");
-        var resolved = TargetIntrinsicResolver.ResolveCall(function, call, context.Intrinsics, resourceDeclarations: context.ResourceDeclarations);
-        var symbol = resolved.CompileTimeOperands.Single().Identifier
-                     ?? throw new InternalCompilerError($"Master System '{call.Name}' requires a compile-time SceneAsset handle.");
+        var symbol = SdkWorldActivationOperations.SceneSymbol(function, call, context.Intrinsics, context.ResourceDeclarations);
         foreach (var scene in video.ActivatedWorlds)
         {
             if (string.Equals(scene.Symbol, symbol, StringComparison.Ordinal))

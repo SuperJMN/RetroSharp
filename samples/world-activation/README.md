@@ -2,7 +2,7 @@
 
 Sample Layer: `portable-sdk`
 
-Portable Game Boy/NES/Master System canary for explicit `SceneAsset` activation. It runs
+Portable Game Boy/NES/Master System/Mega Drive canary for explicit `SceneAsset` activation. It runs
 Stage1 -> Stage2 -> Stage1 automatically while the music `Game.Run` plays goes
 on through every activation.
 

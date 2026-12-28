@@ -325,15 +325,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
                 "NES Scene.BeginActivate(...) requires a multiple-scene activation plan.");
         }
 
-        var resolved = TargetIntrinsicResolver.ResolveCall(
-            function,
-            call,
-            context.Intrinsics,
-            resourceDeclarations: context.ResourceDeclarations);
-        var worldSymbol = resolved.CompileTimeOperands
-            .Single(operand => operand.Role == TargetIntrinsicOperandRole.AssetRef)
-            .Identifier
-            ?? throw new InternalCompilerError("NES Scene.BeginActivate(...) requires a compile-time SceneAsset handle.");
+        var worldSymbol = SdkWorldActivationOperations.SceneSymbol(function, call, context.Intrinsics, context.ResourceDeclarations);
         var scene = ResolveScene(video, worldSymbol);
 
         var builder = context.Builder;
@@ -377,17 +369,9 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         tilemapWrites?.EmitDiscard(context);
     }
 
-    internal void EmitAdvanceCall(NesLoweringContext context, FunctionCall call)
+    internal void EmitAdvanceCall(NesLoweringContext context)
     {
         var video = context.Video;
-        if (!video.HasCompiledWorlds)
-        {
-            throw Diagnostics.Error(
-                call.Span,
-                DiagnosticCodes.TargetConstructUnsupported,
-                "NES Scene.AdvanceActivation() requires a multiple-scene activation plan.");
-        }
-
         var nameTableChunkCount = video.NameTableUploadByteCount / 32;
         if (nameTableChunkCount is < 1 or > 128)
         {
@@ -511,15 +495,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
                 "NES world_is_active(...) requires an explicit scene activation plan.");
         }
 
-        var resolved = TargetIntrinsicResolver.ResolveCall(
-            function,
-            call,
-            context.Intrinsics,
-            resourceDeclarations: context.ResourceDeclarations);
-        var worldSymbol = resolved.CompileTimeOperands
-            .Single(operand => operand.Role == TargetIntrinsicOperandRole.AssetRef)
-            .Identifier
-            ?? throw new InternalCompilerError("NES world_is_active(...) requires a compile-time SceneAsset handle.");
+        var worldSymbol = SdkWorldActivationOperations.SceneSymbol(function, call, context.Intrinsics, context.ResourceDeclarations);
         var scene = ResolveScene(video, worldSymbol);
 
         var builder = context.Builder;

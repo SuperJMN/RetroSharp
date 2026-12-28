@@ -1,5 +1,7 @@
 namespace RetroSharp.Sdk.Portable2D;
 
+using RetroSharp.Core;
+using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
 
 /// <summary>The Portable2D scene-activation operations, classified once from Portable2D's plugin operation IDs.</summary>
@@ -21,6 +23,12 @@ public enum SdkWorldActivationOperationKind
 /// <summary>Single classification table for Portable2D's scene-activation plugin operations.</summary>
 public static class SdkWorldActivationOperations
 {
+    public static string SceneSymbol(FunctionSyntax function, FunctionCall call, TargetIntrinsicCatalog intrinsics,
+        SdkResourceDeclarationRegistry resources, IReadOnlyDictionary<string, string>? locals = null) =>
+        TargetIntrinsicResolver.ResolveCall(function, call, intrinsics, resources, locals).CompileTimeOperands
+            .Single(operand => operand.Role == TargetIntrinsicOperandRole.AssetRef).Identifier
+            ?? throw new InternalCompilerError($"'{call.Name}' requires a compile-time SceneAsset handle.");
+
     public static bool TryClassify(TargetIntrinsicDescriptor descriptor, out SdkWorldActivationOperationKind kind)
     {
         if (!descriptor.IsPluginOperation)
