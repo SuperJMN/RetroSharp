@@ -1108,6 +1108,38 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_fixed_board_keeps_the_last_write_under_a_page()
+    {
+        Font();
+        var screen = new Screen(Build("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                Text.Print(Ui, 0, 0, "A");
+                Tilemap.Set(0, 0, 3);
+                u8 x = 1;
+                Text.Print(Ui, x, 0, "A");
+                Tilemap.Set(x, 0, 3);
+                x = 2;
+                Tilemap.Set(x, 0, 3);
+                Text.Print(Ui, x, 0, "A");
+                Video.WaitVBlank();
+                Scene.Cover();
+                Text.Print(Ui, x, 0, "B");
+                Video.WaitVBlank();
+                Scene.Uncover();
+                Video.WaitVBlank();
+            }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([0, 0, 0], Pixel(image, 2, 1));
+        Assert.Equal([0, 0, 0], Pixel(image, 10, 1));
+        Assert.Equal([255, 0, 0], Pixel(image, 18, 1));
+        Assert.NotEqual(image, screen.Frame());
+        Assert.Equal(image, screen.Frame());
+    }
+
+    [Fact]
     public void A_fixed_board_keeps_the_hud_and_orders_text_and_tiles_even_after_a_full_queue()
     {
         Font();
@@ -1122,6 +1154,10 @@ public sealed class SpriteTests : IDisposable
                 u8 x = 0;
                 for (u8 i in 0..64) { Tilemap.Set(x, 0, 0); }
                 Text.Print(Ui, x, 0, "A");
+                u8 y = 27;
+                Text.Print(Ui, 2, y, "A");
+                y = 2;
+                Text.Print(Ui, 4, y, "A");
                 Video.WaitVBlank();
             }
             """));
@@ -1129,7 +1165,10 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal([0, 0, 0], Pixel(image, 2, 1));
         Assert.Equal([255, 0, 0], Pixel(image, 2, 217));
         screen.Frame();
-        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 2, 1));
+        var after = screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(after, 2, 1));
+        Assert.Equal([255, 0, 0], Pixel(after, 18, 217));
+        Assert.Equal([255, 0, 0], Pixel(after, 34, 17));
     }
 
     [Fact]

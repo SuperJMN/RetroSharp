@@ -347,15 +347,19 @@ The fonts share a palette with up to 14 ink colors plus the paper.
 The paper is white when the darkest ink has luminance below 64 out of
 255 and the lightest is below 192. Otherwise it is black.
 
-For background text the compiler reserves two bytes per cell from the
+On a fixed board using `Tilemap.Set` or `Tilemap.Fill` without pages, text
+and HUD writes go straight into the tile queue. There is no copy of
+the screen in RAM to scan. The HUD still occupies the fixed window.
+
+For other programs the compiler reserves two bytes per background cell from the
 first through the last used column of each row. A dynamic position
 can cost up to 1,792 bytes and the compiler warns at the print.
 Each fixed HUD cell uses four bytes for the pending and displayed words.
 Programs that cover the scene also keep a displayed word per text cell.
 
 A print updates the cells it covers. Print spaces to erase any remaining
-letters of a longer label. Before each frame wait the program compares
-the pending and displayed cells in RAM. Up to 64 changes (48 in a scene
+letters of a longer label. Programs that keep cells in RAM compare
+the pending and displayed cells before each frame wait. Up to 64 changes (48 in a scene
 with pickups or edits) go to VRAM in the same vertical blank as the sprite
 table, scroll and entering edges.
 The next scan resumes where the queue filled. On a page change, any

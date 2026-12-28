@@ -262,7 +262,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         if (print != null)
         {
             var site = reader.Site(call);
-            if (BoardText && !cellWrites.IsRuntimePrint(print, site, cellWrites.IsSetupWrite(site))) return true;
+            if (Board && !cellWrites.IsRuntimePrint(print, site, cellWrites.IsSetupWrite(site))) return true;
             var text = plans.Setup.RuntimePrint(print);
             foreach (var (offset, tiles) in setup.Glyphs.Copied(text, kept.Screen))
                 WriteRun(borrow, start, text.X, offset, Cells(tiles));

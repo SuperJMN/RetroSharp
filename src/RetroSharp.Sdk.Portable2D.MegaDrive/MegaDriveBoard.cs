@@ -60,13 +60,12 @@ public sealed partial class Portable2DMegaDriveLowering
     private void BootBoard()
     {
         int count = setup.Cells.Keys.DefaultIfEmpty(-1).Max() + 1;
-        if (BoardText) count = Math.Max(count, setup.GlyphsOnBoard.Keys.DefaultIfEmpty(-1).Max() + 1);
+        count = Math.Max(count, setup.GlyphsOnBoard.Keys.DefaultIfEmpty(-1).Max() + 1);
         if (count == 0) return;
         var cells = new int[count];
         foreach (var (position, tile) in setup.Cells) cells[position] = boardCells.ElementAtOrDefault(tile);
-        if (BoardText)
-            foreach (var (position, glyph) in setup.GlyphsOnBoard)
-                cells[position] = (attributes & 0x7FFF) | Math.Max(1, glyph);
+        foreach (var (position, glyph) in setup.GlyphsOnBoard)
+            cells[position] = (attributes & 0x7FFF) | Math.Max(1, glyph);
         video.Write(Vdp.PlaneA);
         rom.Reference(0x45F9, Codes(cells));
         video.Copy(cells.Length * 2);
@@ -84,6 +83,7 @@ public sealed partial class Portable2DMegaDriveLowering
                 SdkRuntimeTilemapSets.Validate(call, 32, Target.Name, 1);
                 video.QueueCell(() => input.Word(0, 1), () => input.Word(1, 0), () =>
                 {
+                    ReplacePrint();
                     input.Word(2, 0);
                     rom.Instruction(0x0240, 255);
                     rom.Word(0xD040);
@@ -95,8 +95,32 @@ public sealed partial class Portable2DMegaDriveLowering
             {
                 var cell = set.Parameters.Select(arg => SdkCallReader.IntegerValue(arg)!.Value).ToArray();
                 video.QueueCell(() => rom.Instruction(0x323C, cell[0]), () => rom.Instruction(0x303C, cell[1]),
-                    () => rom.Instruction(0x303C, boardCells.ElementAtOrDefault(cell[2])));
+                    () => { ReplacePrint(); rom.Instruction(0x303C, boardCells.ElementAtOrDefault(cell[2])); });
             }
         }
+    }
+
+    // A program with pages buffers prints until it knows the destination at the frame boundary.
+    // The queued command is still in D0. Cancel an earlier board print at this cell only.
+    private void ReplacePrint()
+    {
+        if (!Covers || kept.PageHudFirst == 0) return;
+        var slots = new int[32 * kept.HudTop];
+        for (int i = 0; i < kept.PageHudFirst; i++)
+        {
+            var (x, y) = kept.Cells[i];
+            slots[y * 32 + x] = windowRam.Wanted + 2 * i;
+        }
+        rom.Instruction(0x0838, 0); rom.Word(page.State);
+        var skip = rom.Branch(0x6600);
+        rom.Instruction(0x0240, 0x7FF);
+        rom.Instruction(0x0C40, slots.Length * 2);
+        rom.Branch(0x6400, skip);
+        rom.Reference(0x45F9, Codes(slots));
+        rom.Instruction(0x3032, 0);
+        rom.Branch(0x6700, skip);
+        rom.Word(0x3440); // MOVEA.W D0,A2
+        rom.Word(0x4252); // CLR.W (A2)
+        rom.Label(skip);
     }
 }

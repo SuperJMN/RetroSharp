@@ -276,7 +276,7 @@ public sealed partial class Vdp
             rom.Instruction(0x45F8, Shadow);
             Copy(entries * 8);
         }
-        extension?.FinishBlank();
+        if (!QueuesCells) extension?.FinishBlank();
         if (cells != 0)
         {
             if (publication + raw + PaletteClocks > BlankClocks)
@@ -291,6 +291,8 @@ public sealed partial class Vdp
             }
             rom.Reference(0x4EB9, "$drainCells");
         }
+        // A board may still have pending text over its queued tiles.
+        if (QueuesCells) extension?.FinishBlank();
         // Clear only after the last VDP transfer, never when merely
         // making room for the next raw cell during a pending frame.
         ClearSprites();
