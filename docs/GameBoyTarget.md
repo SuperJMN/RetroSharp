@@ -320,21 +320,9 @@ draws that can `Glow` name, as the scene loaded them, lightened by that many
 shades (the screen effect's `Darken` on the complemented palette), which it
 writes through the screen effect (`__rs_screen.Write`), so a fade darkens them
 as it does the other palettes, and `vblank_palette_write` shows them at the
-next frame boundary. Boot and each scene's activation take the base colors
-(`__rs_screen.Load`), and so does the first write of a program of its own loop
-that never calls `Video.Init`. The cost is 1 byte of high RAM, the step's two
-locals, 5 bytes of the library's state (the three palettes' colors, the
-`Glow`'s base and whether they were taken) and, measured on a program with one
-`Glow` sprite and one frame wait against the same program with `Blink`, 435
-bytes of code: the step, the colors' lightening, the boot's and the
-activations' colors and their writes, and the draw's choice of palette, and
-about 30 bytes per further asking draw.
-A frame that draws neither effect pays the wait's test, 28 T-cycles; one that
-draws them, and the one after, about 1,500 T-cycles for the step and its
-writes, and the palette writes' job 172 T-cycles of VBlank for the copy. A
-program whose `Flash` and `Glow` draw as `Blink` still has the step, which does
-nothing there (#2491).
-A program with no `Flash` or `Glow` draw builds the same ROM as before.
+next frame boundary. The base shades come from the scene's ROM palette,
+including in a loop that omits `Video.Init`. The draw request occupies one byte
+of HRAM. A program whose effects fall back to blinking leaves the request idle.
 
 The resolved PNG (`.gb.png` ahead of the generic file) maps opaque colors to
 tones 1..3 by perceptual lightness through the neutral palette plan (ADR 0005)
@@ -457,23 +445,11 @@ is dropped. The call stores the byte in a WRAM shadow of the three registers
 registers in its VBlank when a call marked them. Boot loads the shadow with
 the registers the static setup wrote, and every scene activation with the
 registers it loads, marked, so a write lasts until a later write or an
-activation. A program that waits for frames and activates scenes keeps the
-LCD off after an activation until the next frame wait has written the
-registers, so the scene's first frame shows the colors the program chose for
-it. Portable2D's screen effect is SDK source over this intrinsic and
-`vblank_palette_read` (#4954): `__rs_screen` keeps the three registers'
-colors, taken at boot and after each scene's activation, and writes them
-darkened by its level (one shade a level, white at the `Flash`'s) once, at the
-frame wait of a frame whose level changed (#4955), so a faded screen stays
-black across a scene change. A program that never waits for a
-frame gets the register at once, which is
-safe at any time on the Game Boy. The shadow keeps its fixed range, unused in a
-program that does not call the intrinsic.
-
-The `vblank_palette_read(entry) -> u8` hardware intrinsic (#4952) answers the
-byte that entry shows from the next frame boundary: the shadow's, or, in a
-program that never waits for a frame, the register itself. The entry wraps at
-4, and entry 3 answers 0. A program that only reads keeps the shadow too.
+activation. A program without frame waits writes the register immediately.
+For screen effects, Portable2D stages the three bytes from the scene's ROM
+table at the current shade level before the transfer. Activation publishes
+those bytes while the LCD is off, before restoring it or handing it to the
+camera. No extra frame wait is required.
 
 The `bank_read(string table, u16 offset) -> u8` hardware intrinsic (#3346,
 #4821) reads one byte from a compile-time-named read-only ROM data table

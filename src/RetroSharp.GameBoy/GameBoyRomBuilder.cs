@@ -876,7 +876,7 @@ internal static class GameBoyRomBuilder
         builder.StoreHighRamA(0x49); // LDH ($49),A
         if (framePlan.PublishesPalette)
         {
-            GameBoyPaletteWrites.EmitBootInitialization(builder);
+            GameBoyPaletteWrites.EmitBootInitialization(builder, program.BackgroundImage);
         }
         EmitWindowRegisters(builder, program.BackgroundImage);
         runtime.SdkOperationLowerer.MapPublication.EmitSplitInitialization();

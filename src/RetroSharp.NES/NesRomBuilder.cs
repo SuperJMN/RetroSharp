@@ -342,7 +342,7 @@ internal static class NesRomBuilder
             extension.AllocateRam(ramAllocator.ForLibrary(extension.Id), ramSetup);
         }
 
-        // The palette shadow of vblank_palette_write (#4825) and vblank_palette_read (#4952), for a program that calls either.
+        // Reserve the write shadow only for programs that write palette entries.
         ushort? paletteWriteState = program.WritesPalette
             ? ramAllocator.ForLibrary(PaletteWriteLibrary).Allocate("palette writes", NesSdkOperationLowerer.PaletteWriteStateBytes).Start
             : null;

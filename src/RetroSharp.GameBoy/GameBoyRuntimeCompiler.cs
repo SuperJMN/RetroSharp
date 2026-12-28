@@ -310,7 +310,6 @@ internal sealed partial class GameBoyRuntimeCompiler
                 isStoragePlanning,
                 program.ObjectPatterns,
                 program.BackgroundImage.PlayfieldRows),
-            FrameBoundary.HoldsDisplayForPalettes,
             () => GameBoyPaletteWrites.EmitJobCall(builder));
     }
 

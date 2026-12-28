@@ -7,7 +7,7 @@ using RetroSharp.Sdk.Portable2D;
 public sealed class LayerRatchetTests
 {
     // The targets' hardware work a library's source calls (ADR 0019): a new entry is a reviewed edit of this list.
-    private static readonly string[] HardwareWork = ["vblank_wait", "vblank_cell_write", "vblank_cell_room", "vblank_cell_flush", "pad_read", "battery_ram_out", "battery_ram_in", "battery_ram_read", "battery_ram_write", "battery_ram_bytes", "sprite_entry_set", "vblank_scroll_set", "vblank_tile_upload", "vblank_tile_upload_hold", "vblank_palette_write", "vblank_palette_read", "bank_read"];
+    private static readonly string[] HardwareWork = ["vblank_wait", "vblank_cell_write", "vblank_cell_room", "vblank_cell_flush", "pad_read", "battery_ram_out", "battery_ram_in", "battery_ram_read", "battery_ram_write", "battery_ram_bytes", "sprite_entry_set", "vblank_scroll_set", "vblank_tile_upload", "vblank_tile_upload_hold", "vblank_palette_write", "bank_read"];
 
     [Fact]
     public void The_catalog_exposes_only_hardware_work()
@@ -38,7 +38,7 @@ public sealed class LayerRatchetTests
             Portable2DIds.ScenePageOperationId,
             Portable2DIds.WorldHoldOperationId, Portable2DIds.WorldShowOperationId, Portable2DIds.WorldPlaceOperationId, Portable2DIds.WorldDisplayFramesOperationId,
             Portable2DIds.SpriteDrawOperationId, Portable2DIds.SpriteDrawWorldOperationId, Portable2DIds.SpriteDrawTransformedOperationId,
-            Portable2DIds.SpriteEffectAskedOperationId, Portable2DIds.SpriteEffectPaletteOperationId, Portable2DIds.SpriteEffectShowLevelOperationId,
+            Portable2DIds.ScreenLevelOperationId, Portable2DIds.SpriteEffectAskedOperationId, Portable2DIds.SpriteEffectPaletteOperationId, Portable2DIds.SpriteEffectShowLevelOperationId,
             Portable2DIds.SpriteWidthOperationId, Portable2DIds.AnimationFrameOperationId, Portable2DIds.AnimationAdvanceOperationId,
             Portable2DIds.AudioInitOperationId, Portable2DIds.AudioUpdateOperationId, Portable2DIds.MusicPlayOperationId,
             Portable2DIds.MusicStopOperationId, Portable2DIds.SfxPlayOperationId, Portable2DIds.SfxStopOperationId];

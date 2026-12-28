@@ -193,7 +193,7 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
 
     private Func<bool>? TryEmitCellWriteRoutines { get; }
 
-    /// <summary>The shadow of CRAM that vblank_palette_write (#4825) writes and vblank_palette_read (#4952) reads, and their routines.</summary>
+    /// <summary>The shadow of CRAM that vblank_palette_write (#4825) writes, and its routines.</summary>
     internal MasterSystemPaletteWrites PaletteWrites { get; }
 
     /// <summary>The Master System's hardware primitives for <see cref="CellWriteQueue"/>.</summary>
@@ -443,9 +443,6 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
             case TargetIntrinsicOperation.ReadBatteryRamByte:
                 SdkCallReader.RequireArity(call, intrinsic.Arity);
                 BatteryRam.EmitRead(call);
-                return true;
-            case TargetIntrinsicOperation.ReadPalette:
-                PaletteWrites.EmitRead(call, Core);
                 return true;
             case TargetIntrinsicOperation.ReadBankByte:
                 MasterSystemBankRead.EmitCall(builder, Core, program, resourceDeclarations, bankReadWork, data, function, call);

@@ -424,7 +424,8 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
     }
 
     public override bool HasFixedRoutines(GameBoyLoweringContext context) =>
-        context.Video.MultiMap is not null
+        Background.StaticSetup.ReadsSceneColors
+        || context.Video.MultiMap is not null
         || (currentTileChanges?.ChangesTiles ?? false)
         || (currentCollision?.HasFixedRoutines ?? false)
         || (currentAudio?.HasRoutines ?? false);
@@ -522,6 +523,12 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
 
     public override void EmitFixedRoutinesAndData(GameBoyLoweringContext context)
     {
+        if (Background.StaticSetup.ReadsSceneColors)
+        {
+            var image = context.Video.Image;
+            Portable2DZ80FamilyLowering.EmitPalettes(context.Builder, [image.Bgp, image.Obp0, image.Obp1],
+                context.Video.MultiMap?.Maps.Select(map => (int)map.RuntimeId) ?? []);
+        }
         currentTileChanges?.AttachLoweringContext(context);
         if (context.Video.MultiMap is not null)
         {
@@ -532,7 +539,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                     ram,
                     RequireCamera(context),
                     RequireSprites(),
-                    RequireTileChanges(context)));
+                    RequireTileChanges(context), Background.StaticSetup.ScreenEffects));
         }
 
         if (currentTileChanges is { ChangesTiles: true } tileChanges)
@@ -571,15 +578,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
 
     public override bool TryEmitDisplayHoldRelease(string shownLabel, string heldLabel, GameBoyLoweringContext context)
     {
-        if (context.Video.HoldsBootDisplay)
-        {
-            Portable2DGameBoyWorldActivationEmitter.EmitReleaseBootHold(context, ram, currentFrame.Boundary.PublishesCameraScroll, shownLabel, heldLabel);
-        }
-        else
-        {
-            Portable2DGameBoyWorldActivationEmitter.EmitReleasePaletteHold(context, ram, shownLabel, heldLabel);
-        }
-
+        Portable2DGameBoyWorldActivationEmitter.EmitReleaseBootHold(context, ram, currentFrame.Boundary.PublishesCameraScroll, shownLabel, heldLabel);
         return true;
     }
 
@@ -607,7 +606,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
 
         if (SdkSpriteEffectOperations.TryClassify(descriptor, out var effectKind) && effectKind == SdkSpriteEffectOperationKind.ShowLevel)
         {
-            RequireSpriteEffects().EmitShowLevel(Portable2DAnalysis.ReadSpriteEffectLevel(call));
+            RequireSpriteEffects().EmitShowLevel(Portable2DAnalysis.ReadEffectByte(call));
             return true;
         }
 
@@ -712,6 +711,10 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                     return true;
                 case SdkWorldActivationOperationKind.DisplayFrames:
                     Portable2DGameBoyWorldActivationEmitter.EmitDisplayFrames(context);
+                    return true;
+                case SdkWorldActivationOperationKind.SceneColor:
+                    context.Expressions.EmitByteExpressionToA(Portable2DAnalysis.ReadEffectByte(call));
+                    Portable2DZ80FamilyLowering.EmitColor(context.Builder, context.Video.MultiMap is null ? null : ram.WorldActivation?.PendingWorld, ram.WorldActivation?.ActiveWorld);
                     return true;
                 case SdkWorldActivationOperationKind.IsActivating:
                     Portable2DGameBoyWorldActivationEmitter.EmitIsActivating(context, ram);

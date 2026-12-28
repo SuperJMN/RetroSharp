@@ -37,9 +37,6 @@ public sealed class GameGearPaletteWriteTests : PaletteWriteTests
     protected override (int Entry, int Color) Wrapped => (10, 0xF0);
 
     // Shown colors are the 32 entries as words: the even byte is the low one.
-    protected override int Byte(IReadOnlyList<int> shown, int entry) =>
-        entry % 2 == 0 ? shown[entry / 2] & 0xFF : shown[entry / 2] >> 8;
-
     protected override IReadOnlyList<int> Written(IReadOnlyList<int> shown, int entry, int color) =>
         base.Written(shown, entry / 2, entry % 2 == 0 ? (shown[entry / 2] & 0xF00) | color : (shown[entry / 2] & 0xFF) | ((color & 0x0F) << 8));
 }

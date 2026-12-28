@@ -240,13 +240,6 @@ A source library can use them without importing Portable2D.
   and the other targets wait for the next vertical blank and upload there. The
   Game Boy keeps the shadow at a fixed `$C0E4-$C0E7`; the other targets reserve
   it only in a program that calls the intrinsic.
-- `vblank_palette_read(u8 entry) -> u8`: the byte of the machine's palette
-  memory that shows from the next frame boundary (#4952). That is what boot or
-  the last scene activation loaded, or what a `vblank_palette_write` left since,
-  read from the same shadow, with the entry numbered and wrapped as for the
-  write. On Game Boy, entry 3 answers 0, and a program that never waits for a
-  frame reads the register itself. A program that only reads keeps the shadow
-  too. Library source reads a scene's colors with it.
 - `vblank_tile_upload(string table, u16 offset)` schedules a hardware pattern
   transfer from a named ROM table. The offset selects an eight-byte row of
   tile numbers on [Game Boy](GameBoyTarget.md) or an eight-byte row pointing

@@ -408,13 +408,10 @@ scene activation with the colors it loads, so a write lasts until a later
 write or an activation that loads that entry. A program that never waits for a
 frame waits for the next frame interrupt and writes the shadow there.
 
-The `vblank_palette_read(entry) -> u8` hardware intrinsic (#4952) answers the
-shadow's byte of that entry, the one that shows from the next frame boundary,
-and wraps the entry as the write does. CRAM itself cannot be read, so a program
-that only reads keeps the shadow too. Portable2D's screen effect is SDK source
-over both intrinsics (#4955): `__rs_screen` keeps the CRAM bytes the scene
-loaded, taken after each activation, and writes them darkened by its level at
-the frame wait, so a faded screen stays black across a scene change.
+Portable2D stages each screen effect from a full ROM palette. For a scene
+whose CRAM transfer ends before the last sprite entry, the remaining entries
+come from the shared sprite palette. The display stays off while transfers
+run. The commit uses the staged colors before enabling display.
 
 The `bank_read(string table, u16 offset) -> u8` hardware intrinsic (#3346,
 #4821) reads one byte from a compile-time-named read-only ROM data table

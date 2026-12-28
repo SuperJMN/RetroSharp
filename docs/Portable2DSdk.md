@@ -1552,44 +1552,26 @@ increments it once after each completed wait, wrapping after 255, in both
 `vblank_wait` does not advance it. The clock also stands still when the
 Game Boy camera settles with the LCD held off. A program whose draws use
 no effects needs no clock byte or increment.
-On the Game Boy a program whose `Flash` or `Glow` shows in the free palette
-also reserves 1 byte of HRAM (Portable2D's `sprite_effect` block), the step's two
-locals and 5 bytes of the library's state, about 435 bytes of code and 30 more
-per further such draw. It computes and writes that palette's colors, in SDK
-source, only in the frames that draw with `Flash` or `Glow` and the one after,
-which gives the palette back its colors: about 1,500 cycles, and 172 in the
-vertical blank. Every other frame tests one byte at its frame wait, 28 cycles.
-On the NES such a program reserves 3 bytes of work RAM (the `sprite_effect`
-block), 38 bytes of the library's state (the 32 palette bytes it keeps among
-them) and the 33 of `vblank_palette_write`'s shadow, and about 860 bytes of code
-and 60 more per further such draw; a glowing frame costs about 1,060 cycles, and
-the palette's upload holds 520 of every frame's vertical blank (#4956).
+Sprite tinting starts from the original palette in ROM, including when a
+custom loop omits `Video.Init`. On Mega Drive, sprite copies use spare entries
+in one palette shared across rooms. The frame wait selects their tint after
+applying the screen level.
 
-The fade has as many steps as the target has levels between the colors and
-black, spread evenly over the frames: three on the Game Boy (one shade each)
-and the Master System (one step of each color component), four on the NES (one
-luminance row each, `$0F` past the darkest) and fifteen on the Game Gear. A
-program that never calls `Screen.Play` reserves and runs none of this. One that
-plays an effect pays 5 bytes of the library's own state, placed as a game's
-fields are, and on each target:
+The fade spreads its levels evenly over the requested duration. Game Boy
+and Master System have three steps to black, NES four luminance rows,
+Mega Drive seven steps per component and Game Gear fifteen.
 
-| Target | RAM | Vertical blank, on a frame whose colors change | Main thread, on a frame whose level changes |
-| --- | --- | --- | --- |
-| Game Boy | 5 bytes more of the library's state: the colors it darkens are SDK source (#4954) | about 170 cycles | up to about 3,900 cycles (6% of a frame), at the darkest level |
-| NES | 34 bytes more of the library's state, the 32 palette bytes it darkens among them, and the 33 of `vblank_palette_write`'s shadow (#4956) | about 520 cycles, held in every frame's budget | up to about 5,200 cycles (17% of a frame) |
-| Master System | 36 bytes more of the library's state, the 32 CRAM bytes it darkens among them, and the 33 of `vblank_palette_write`'s shadow (#4955) | about 770 cycles | about 10,000 cycles (17% of a frame), and about 2,900 more when a sprite's `Flash` or `Glow` is lit |
-| Game Gear | 68 bytes more of the library's state, the 64 CRAM bytes it darkens among them, and the 65 of `vblank_palette_write`'s shadow (#4955) | about 1,440 cycles | about 24,000 cycles (40% of a frame), and about 7,500 more when a sprite's `Flash` or `Glow` is lit |
+Static setup supplies the boot and scene palettes in ROM. Where supported,
+`Palette.Set` is a setup declaration and its overrides are already in these
+colors. Runtime changes through the low-level `vblank_palette_write` affect
+the displayed palette only. The next screen repaint or scene load restores
+the planned colors at the current effect level.
 
-On other frames the step costs, while a fade plays, about 700 cycles on the
-Game Boy, 210 on the NES and 570 on the Master System and the Game Gear, and
-under 100 when no effect plays. The colors change only on the frames where the
-level does: a `Flash` twice, a fade once per level. SDK source
-writes them once in such a frame, at its frame wait, however often the frame's
-step and `Screen.Play` changed the level. The colors a scene's activation
-loads are taken as the new base and written at once at the screen's level,
-because the activation may show the new scene before that frame wait, as a
-camera that stopped following does, so a faded screen stays black across a
-scene change.
+When a scene is requested, the old picture keeps its colors until the
+transfer starts. The SDK pauses the effect clock during loading and stages
+the new palette at the current level before the first transfer. The target
+publishes it before showing the new picture. A completed fade out therefore
+stays black through the change, including the first frame of the new scene.
 
 ### Logical sprites and animation
 

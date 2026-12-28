@@ -91,13 +91,6 @@ public sealed class SdkWorldActivationProgram
     public bool RequiresTargetAdapter => Catalog.Worlds.Count > 1 || Operations.Count != 0;
 
     /// <summary>
-    /// Whether each commit also leaves the display off until the next frame wait has written the palette (#4954,
-    /// #4955): a program that activates scenes and writes the palette at its frame waits, so the screen shows the
-    /// colors the program, such as the screen effect's source, wrote after the commit.
-    /// </summary>
-    public bool HoldsDisplayForPalettes(bool writesPaletteAtFrameWaits) => RequiresTargetAdapter && writesPaletteAtFrameWaits;
-
-    /// <summary>
     /// Whether the boot leaves the display off for the program to show its one scene (#2370): a follow camera
     /// without activation settles on its target unseen, and its first picture already has the camera there.
     /// </summary>

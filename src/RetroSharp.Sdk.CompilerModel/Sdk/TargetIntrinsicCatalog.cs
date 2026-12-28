@@ -51,9 +51,6 @@ public enum TargetIntrinsicOperation
     // vblank_palette_write: one byte of the machine's palette memory, shown from the next frame boundary.
     WritePalette,
 
-    // vblank_palette_read: the byte of the machine's palette memory that shows from the next frame boundary.
-    ReadPalette,
-
     // bank_read: one byte of a named read-only ROM data table at a 16-bit offset, restoring the caller's flow bank.
     ReadBankByte,
 }
@@ -249,11 +246,6 @@ public sealed class TargetIntrinsicCatalog
         // 64 CRAM bytes, two to an entry (GGGGRRRR, then ----BBBB).
         new TargetIntrinsicDescriptor("vblank_palette_write", TargetIntrinsicOperation.WritePalette,
             TargetIntrinsicReturnKind.Void, runtimeArity: 2),
-        // The byte of the machine's palette memory (entry) that shows from the next frame boundary: what the boot or the
-        // last scene activation loaded, or what a vblank_palette_write left since (#4952). The entry wraps as the
-        // write's; on the Game Boy entry 3 answers 0. Library source reads a scene's colors with it.
-        new TargetIntrinsicDescriptor("vblank_palette_read", TargetIntrinsicOperation.ReadPalette,
-            TargetIntrinsicReturnKind.U8, runtimeArity: 1),
         // One byte of a named read-only ROM data table at a 16-bit offset (table, offset), placed in a switchable ROM
         // bank when banked; restores the caller's flow bank on return (#3346, #4821). Safe anywhere; no video access.
         new TargetIntrinsicDescriptor("bank_read", TargetIntrinsicOperation.ReadBankByte,

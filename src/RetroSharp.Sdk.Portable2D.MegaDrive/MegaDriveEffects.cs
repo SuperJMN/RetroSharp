@@ -79,6 +79,38 @@ public sealed partial class Portable2DMegaDriveLowering
         }
     }
 
+    private RamField rows, fade;
+
+    // One CRAM image per level. Each byte holds two even nibbles (0BBB0, GGG0RRR0).
+    // For sprites the four lightenings are contiguous within each screen level.
+    private static byte[] FadeRows(byte[] colors)
+    {
+        var result = new byte[9 * colors.Length];
+        for (int step = 0; step < 9; step++)
+        for (int i = 0; i < colors.Length; i++)
+        {
+            int Channel(int nibble) => step == 8 ? 14 : Math.Max(0, (nibble & 14) - 2 * step);
+            result[step * colors.Length + i] = (byte)(Channel(colors[i]) | (i % 2 == 0 ? 0 : Channel(colors[i] >> 4) << 4));
+        }
+        return result;
+    }
+
+    private void SelectRow(int stride)
+    {
+        rom.Word(0x7000);
+        rom.Instruction(0x1038, fade);
+        rom.Instruction(0xC0FC, stride);
+        rom.Word(0xD4C0); // ADDA.W D0,A2
+    }
+
+    private void UploadScreen()
+    {
+        video.Register(0xC000); video.Register(0);
+        rom.Instruction(0x2478, rows);
+        SelectRow(art.Colors.Length);
+        video.Copy(art.Colors.Length);
+    }
+
     private void UploadEffect()
     {
         video.Register(0xC000 | effectStart * 2);
@@ -88,6 +120,7 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Instruction(0xC0FC, effectCount * 2);
         rom.Reference(0x45F9, "$effectColors");
         rom.Word(0xD4C0); // ADDA.W D0,A2
+        if (plans.Setup.ScreenEffects) SelectRow(effectColors.Length);
         video.Copy(effectCount * 2);
     }
 }

@@ -10,6 +10,48 @@ using RetroSharp.Z80Family.Lowering;
 /// </summary>
 public static class Portable2DZ80FamilyLowering
 {
+    // Row zero is boot. The other rows use the same one-based ids as the activation descriptors.
+    // The pointer table and rows stay visible across switches of the asset and code banks.
+    public static void EmitPalettes(IZ80FamilyCodeBuilder builder, byte[] boot, IEnumerable<int> scenes)
+    {
+        var rows = scenes.Order().ToArray();
+        if (rows.Length != 0)
+        {
+            builder.Label("scene_palettes");
+            builder.EmitLabelAddress("palette_boot");
+            foreach (var id in rows) builder.EmitLabelAddress(PaletteLabel(id));
+        }
+        builder.Label("palette_boot");
+        builder.Emit(boot);
+    }
+
+    public static string PaletteLabel(int id) => $"palette_row_{id}";
+
+    // A holds the byte index. During activation the SDK stages the requested picture before its first transfer.
+    public static void EmitColor(IZ80FamilyCodeBuilder builder, ushort? pending, ushort? active)
+    {
+        builder.LoadEFromA();
+        builder.Emit(0x16, 0); // LD D,0
+        if (pending is { } request && active is { } current)
+        {
+            var selected = builder.CreateLabel("palette_selected");
+            builder.LoadA(request);
+            builder.Emit(0xB7); // OR A
+            builder.JumpRelative(0x20, selected);
+            builder.LoadA(current);
+            builder.Label(selected);
+            builder.LoadLFromA();
+            builder.LoadHImmediate(0);
+            builder.Emit(0x29); // ADD HL,HL
+            builder.Emit(0x01); // LD BC,table
+            builder.EmitLabelAddress("scene_palettes");
+            builder.Emit(0x09, 0x4E, 0x23, 0x66, 0x69); // ADD HL,BC / LD C,(HL) / INC HL / LD H,(HL) / LD L,C
+        }
+        else builder.LoadHlLabel("palette_boot");
+        builder.AddHlDe();
+        builder.LoadAFromHl();
+    }
+
     public const string ExtensionId = Portable2DLibrary.PluginId;
 
     /// <summary>

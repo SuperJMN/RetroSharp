@@ -54,7 +54,7 @@ public sealed record SdkFrameBoundaryProgram
     public required bool SetsVBlankScroll { get; init; }
 
     /// <summary>
-    /// The program writes or reads palette bytes through the <c>vblank_palette_write</c> or <c>vblank_palette_read</c>
+    /// The program writes palette bytes through the <c>vblank_palette_write</c>
     /// hardware intrinsic, so its target keeps the palette's shadow.
     /// </summary>
     public bool WritesPalette { get; init; }

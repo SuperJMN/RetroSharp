@@ -119,9 +119,15 @@ on each full line (Portable2D, "Sprites on a full line"). Use
 four. It uses the SDK frame clock and the same pattern and palette.
 `Flash` turns the sprite white. `Glow` cycles through four steps of
 brightness. Both use a copy of the sprite patterns with separate entries
-in one palette, shared across rooms. The frame wait uploads only those
+in one palette, shared across rooms. The frame wait uploads those
 entries from four precomputed rows of colors. If no bank has room or the patterns exceed VRAM, the
 compiler warns at the draw and uses `Blink`.
+
+`Screen.Play` supports fades and white flashes. The SDK chooses the level
+and the VDP uploads a 128-byte CRAM row in vertical blank. ROM holds the
+original colors, seven darker rows down to black and a white row for each
+picture. Where sprites can glow or flash, their four tints use the same
+screen levels. Activation switches rows with the display off.
 
 The first wait uploads all drawn sheets in slices of up to 1 KiB per
 vertical blank. The palette and complete sprite table appear together

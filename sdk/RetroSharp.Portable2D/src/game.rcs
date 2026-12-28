@@ -57,7 +57,8 @@ static class Game
             if (__rs_game_IsActivating())
             {
                 __rs_game_Loading();
-                __rs_screen.Activated(__rs_game_Load());
+                __rs_screen.Advance();
+                __rs_scene_Publish(__rs_game_Load());
                 __rs_game_AudioTick();
                 __rs_game_Poll();
             }

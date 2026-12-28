@@ -175,9 +175,6 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
                 SdkCallReader.RequireArity(call, intrinsic.Arity);
                 batteryRam.EmitRead(call);
                 break;
-            case TargetIntrinsicOperation.ReadPalette:
-                GameBoyPaletteWrites.EmitRead(builder, call, core, FrameBoundary);
-                break;
             case TargetIntrinsicOperation.ReadBankByte:
                 GameBoyBankRead.EmitCall(builder, core, program, romLayout, function, call);
                 break;

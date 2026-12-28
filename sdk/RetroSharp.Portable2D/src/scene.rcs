@@ -326,7 +326,7 @@ static class Scene
     // In a game run by Game.Run, requests the declared scene: the SDK loads it over the next frames and
     // makes it active at once. Scene.IsActivating and Scene.IsActive follow the request.
     // A covered scene is uncovered first (Scene.Cover).
-    static void Activate(SceneAsset scene) { __rs_scene_Uncover(); __rs_scene_Hold(); __rs_animation_Restart(); portable2d_world_begin_activate(scene); }
+    static void Activate(SceneAsset scene) { __rs_scene_Uncover(); __rs_scene_Hold(); __rs_animation_Restart(); portable2d_world_begin_activate(scene); __rs_screen.Change(); }
 
     // Covers the scene with a blank page, for a pause or inventory screen: the page shows in the scene's place, above
     // the HUD, which stays, and Text.Print at run time writes on the page, at the screen cells it names. The scene
@@ -454,14 +454,15 @@ static class Scene
         __rs_scene_Uncover();
         __rs_scene_Hold();
         __rs_animation_Restart();
-        portable2d_world_begin_activate(scene);
+        portable2d_world_begin_activate(scene); __rs_screen.Change();
     }
 
     // Performs one bounded step of the activation Scene.BeginActivate started; true once the new scene
     // has replaced the old one, all at once.
     static bool AdvanceActivation()
     {
-        return __rs_screen.Activated(__rs_scene_Advance());
+        __rs_screen.Advance();
+        return __rs_scene_Publish(__rs_scene_Advance());
     }
 
     // The game's own kind of the tile at world pixel x, y: the position, in the game's enum TileKind, of
@@ -539,3 +540,23 @@ static class Scene
         return portable2d_world_tile_flags_at(x, y);
     }
 }
+
+// The NES scene loop hands a completed transfer to the next NMI after saving Advance's result.
+[intrinsic("RetroSharp.Portable2D.WorldCommit")]
+extern void portable2d_world_commit();
+
+// Finish the step without changing the result it returned.
+[target("nes")]
+bool __rs_scene_Publish(bool done) { portable2d_world_commit(); return done; }
+// Game Boy publishes during Advance.
+[target("gb")]
+bool __rs_scene_Publish(bool done) { return done; }
+// Master System publishes during Advance.
+[target("sms")]
+bool __rs_scene_Publish(bool done) { return done; }
+// Game Gear publishes during Advance.
+[target("gg")]
+bool __rs_scene_Publish(bool done) { return done; }
+// Mega Drive publishes during Advance.
+[target("md")]
+bool __rs_scene_Publish(bool done) { return done; }

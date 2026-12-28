@@ -93,27 +93,6 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         builder.JumpAbsolute(shown);
     }
 
-    // In a program whose commit holds the LCD off for its palettes (HoldsDisplayForPalettes), a frame wait that finds it
-    // off writes the palettes the screen effect's source darkened after the commit and turns the LCD on, so the scene's
-    // first picture shows its colors at the screen's level (#4954); a registered follow that holds the LCD off shows
-    // the world itself (EmitShow). Jumps to shown with the LCD on, to held while the follow holds it off.
-    internal static void EmitReleasePaletteHold(GameBoyLoweringContext context, Portable2DGameBoyRam ram, string shown, string held)
-    {
-        var activation = ram.WorldActivation.Required();
-        var builder = context.Builder;
-        if (context.Video.HoldsDisplay)
-        {
-            builder.LoadA(activation.HoldsDisplay);
-            builder.Emit(0xB7); // OR A
-            builder.JumpAbsolute(0xC2, held); // JP NZ: the follow holds the LCD off
-        }
-
-        context.Video.EmitPaletteUpload();
-        builder.LoadA(activation.SavedLcdc);
-        context.Hardware.StoreHighRamA(0x40); // LCDC
-        builder.JumpAbsolute(shown);
-    }
-
     // Turns the LCD back on as the last commit found it. Turning the LCD on is safe at any time; only
     // turning it off needs a vertical blank. The follow walked the camera with the LCD off, where frame
     // waits return at once without writing the scroll, so a program that keeps the camera's scroll in the
@@ -133,11 +112,6 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             builder.JumpRelative(0x20, shown); // JR NZ: the picture is drawn, so the next frame wait writes it
             hardware.EmitPublishScrollShadow();
             builder.Label(shown);
-        }
-
-        if (video.HoldsDisplayForPalettes)
-        {
-            video.EmitPaletteUpload(); // the palettes the screen effect's source darkened after the commit
         }
 
         builder.LoadA(activation.SavedSoundPanning);
@@ -228,7 +202,8 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         Portable2DGameBoyRam ram,
         Portable2DGameBoyCamera camera,
         Portable2DGameBoySprites sprites,
-        Portable2DGameBoyTileChanges tileChanges)
+        Portable2DGameBoyTileChanges tileChanges,
+        bool screenEffects)
     {
         var video = context.Video;
         if (video.MultiMap is not { } mapSet)
@@ -268,7 +243,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         builder.LoadDe((ushort)DescriptorStateBytes(video, ram, camera));
         builder.AddHlDe(); // past the descriptor state, to its transfers.
         EmitTransfers(builder, hardware, banked);
-        EmitResetTargetState(context, ram, camera, mapSet, tileChanges);
+        EmitResetTargetState(context, ram, camera, mapSet, tileChanges, screenEffects);
         // The top row cursor, which the descriptor sets, lies above the world where the camera starts above it (#3662).
         camera.EmitRowWordsStarted(builder, camera.CameraStart.RowInRam ? null : 0);
         builder.LoadA(activation.PendingWorld);
@@ -303,17 +278,11 @@ internal static class Portable2DGameBoyWorldActivationEmitter
     }
 
     // A commit restores the LCD it turned off, unless a registered follow shows the world itself once its
-    // camera is in place (EmitHold, EmitShow), or the next frame wait shows it once it has written the palettes the
-    // screen effect's source darkens after the commit (EmitReleasePaletteHold).
+    // camera is in place (EmitHold, EmitShow).
     private static void EmitRestoreLcd(GameBoyLoweringContext context, Portable2DGameBoyRam.WorldActivationBlock activation)
     {
         var builder = context.Builder;
         var video = context.Video;
-        if (video.HoldsDisplayForPalettes)
-        {
-            return;
-        }
-
         var held = builder.CreateLabel("world_activation_lcd_held");
         if (video.HoldsDisplay)
         {
@@ -363,7 +332,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
     // that stays off.
     private static void EmitSaveLcdc(GameBoyLoweringContext context, Portable2DGameBoyRam.WorldActivationBlock activation)
     {
-        if (context.Video.HoldsDisplay || context.Video.HoldsDisplayForPalettes)
+        if (context.Video.HoldsDisplay)
         {
             EmitSaveShownLcdc(context, activation);
             return;
@@ -456,7 +425,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         Portable2DGameBoyRam ram,
         Portable2DGameBoyCamera camera,
         GameBoyMultiMapDescriptor mapSet,
-        Portable2DGameBoyTileChanges tileChanges)
+        Portable2DGameBoyTileChanges tileChanges, bool screenEffects)
     {
         var activation = ram.WorldActivation.Required();
         var cam = ram.Camera.Required();
@@ -537,7 +506,8 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             builder.StoreA(activation.OriginPixelXHigh);
         }
 
-        video.EmitActivatedPalettes();
+        if (screenEffects) video.EmitPaletteUpload();
+        else video.EmitActivatedPalettes();
         builder.LoadA(activation.PendingWorld);
         builder.StoreA(activation.PaletteProvenance);
         builder.StoreA(activation.TilesetProvenance);
@@ -710,6 +680,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
             builder.Emit(world.RepeatsHorizontally ? (byte)1 : (byte)0);
         }
 
+        builder.Label(Z80Family.Portable2DZ80FamilyLowering.PaletteLabel(world.RuntimeId));
         builder.Emit(world.Bgp, world.Obp0, world.Obp1);
     }
 

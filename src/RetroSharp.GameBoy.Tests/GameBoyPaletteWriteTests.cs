@@ -35,24 +35,8 @@ public sealed class GameBoyPaletteWriteTests : PaletteWriteTests
         Assert.Equal(0, run.Resets);
     }
 
-    [Fact]
-    public void A_read_of_entry_3_answers_0()
-    {
-        var reference = Target.Run(Program(string.Empty));
-        reference.RunFrames(10);
-
-        var run = Target.Run(Program("palette_write(0, palette_read(3)); palette_write(1, palette_read(7));"));
-        run.RunFrames(10);
-
-        Assert.Equal([0, 0, reference.ShownColors[2]], run.ShownColors);
-        Assert.Equal(0, run.Resets);
-    }
-
     private static string Program(string writes) => $$"""
         import RetroSharp.Portable2D;
-
-        [intrinsic("vblank_palette_read")]
-        extern u8 palette_read(u8 entry);
 
         [intrinsic("vblank_palette_write")]
         extern void palette_write(u8 entry, u8 color);

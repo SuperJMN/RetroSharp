@@ -22,9 +22,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
     private const byte UploadRequest = 1;
     private const byte CommitRequest = 2;
     private const byte BlankRequest = 3;
-
-    // The commit prepared, which the NMI leaves alone until SDK source, having written the scene's colors at the screen's
-    // level, asks for it (WorldPrepared, WorldCommit, #4956).
+    // The NMI may publish only once Advance has returned its result to the scene loop.
     private const byte PreparedRequest = 4;
 
     // HoldsDisplay from the boot that leaves rendering off for a follow's first settle until a frame wait or the
@@ -90,7 +88,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
 
     private static string PackedColumnAnimLabel(int world) => $"nes_world_activation_{world}_packed_col_anim";
 
-    internal static void CollectRomData(NesRomDataContext context, Portable2DNesImage image)
+    internal static void CollectRomData(NesRomDataContext context, Portable2DNesImage image, bool fixedColors)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!context.IsMmc3 || image.Runtime.ActivatedMaps is not { } maps)
@@ -103,7 +101,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         for (var index = 0; index < image.Scenes.Count; index++)
         {
             var scene = image.Scenes[index];
-            context.RomData.Add(BuildDescriptorBlob(scene, context.NameTableByteCount, !maps.PacksWorlds));
+            context.RomData.Add(BuildDescriptorBlob(scene, context.NameTableByteCount, !maps.PacksWorlds, fixedColors));
             if (context.UsesSeparateTables && context.DataSets is { } packedInputs)
             {
                 context.RomData.Add(BuildPackedTablesBlob(
@@ -118,7 +116,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
     private static NesRomDataBlob BuildDescriptorBlob(
         NesCompiledSceneDescriptor scene,
         int nameTableByteCount,
-        bool emitsWorldRows)
+        bool emitsWorldRows, bool fixedColors)
     {
         if (nameTableByteCount is not (2048 or 4096))
         {
@@ -130,8 +128,11 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         var offset = 0;
         labels[NameTableLabel(scene.Index)] = offset;
         offset += nameTableByteCount;
-        labels[PaletteLabel(scene.Index)] = offset;
-        offset += scene.FullPalette.Length;
+        if (!fixedColors)
+        {
+            labels[PaletteLabel(scene.Index)] = offset;
+            offset += scene.FullPalette.Length;
+        }
 
         int[]? flagRowOffsets = null;
         if (emitsWorldRows)
@@ -176,8 +177,11 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
                 var cursor = 0;
                 scene.NameTables.AsSpan(0, nameTableByteCount).CopyTo(buffer.AsSpan(cursor));
                 cursor += nameTableByteCount;
-                scene.FullPalette.CopyTo(buffer.AsSpan(cursor));
-                cursor += scene.FullPalette.Length;
+                if (!fixedColors)
+                {
+                    scene.FullPalette.CopyTo(buffer.AsSpan(cursor));
+                    cursor += scene.FullPalette.Length;
+                }
                 if (!emitsWorldRows)
                 {
                     return buffer;
@@ -401,7 +405,6 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         builder.CompareImmediate(checked((byte)nameTableChunkCount));
         builder.JumpIf(0x90, queueUpload); // BCC
 
-        // The commit waits for WorldCommit, so SDK source first writes the scene's colors (WorldPrepared).
         builder.Label(commit);
         builder.CallSubroutine(PrepareCommitHelperLabel);
         builder.LoadAImmediate(PreparedRequest);
@@ -450,16 +453,13 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         builder.Label(queried);
     }
 
-    /// <summary>The WorldPrepared operation: A = 1 while an activation's commit is prepared and waits for WorldCommit, else 0.</summary>
-    internal void EmitPreparedCall(NesLoweringContext context)
+    // Keep the NES scene loop's two-phase handoff and timing for existing activations.
+    // The readiness test belongs to this backend. No SDK code can observe the intermediate state.
+    internal void EmitCommitCall(NesLoweringContext context)
     {
+        if (!context.Video.HasCompiledWorlds) return;
         var builder = context.Builder;
-        if (!context.Video.HasCompiledWorlds)
-        {
-            builder.LoadAImmediate(0);
-            return;
-        }
-
+        var end = builder.CreateLabel("nes_world_activation_not_ready");
         var waits = builder.CreateLabel("nes_world_activation_prepared");
         var asked = builder.CreateLabel("nes_world_activation_prepared_asked");
         builder.LoadAAbsolute(Activation.Request);
@@ -470,18 +470,11 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         builder.Label(waits);
         builder.LoadAImmediate(1);
         builder.Label(asked);
-    }
-
-    /// <summary>The WorldCommit operation: the prepared commit becomes the next NMI's.</summary>
-    internal void EmitCommitCall(NesLoweringContext context)
-    {
-        if (!context.Video.HasCompiledWorlds)
-        {
-            return;
-        }
-
-        context.Builder.LoadAImmediate(CommitRequest);
-        context.Builder.StoreAAbsolute(Activation.Request);
+        builder.CompareImmediate(0);
+        builder.BranchRelative(0xF0, end);
+        builder.LoadAImmediate(CommitRequest);
+        builder.StoreAAbsolute(Activation.Request);
+        builder.Label(end);
     }
 
     internal void EmitIsActiveCall(NesLoweringContext context, FunctionSyntax function, FunctionCall call)
@@ -585,7 +578,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         builder.Label(held);
     }
 
-    internal void EmitHelpers(NesLoweringContext context)
+    internal void EmitHelpers(NesLoweringContext context, SdkStaticSetupPlan setup)
     {
         var video = context.Video;
         if (!video.HasCompiledWorlds)
@@ -616,8 +609,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
 
             var invalidCommit = builder.CreateLabel("nes_world_activation_prepare_commit_invalid");
             builder.Label(PrepareCommitHelperLabel);
-            EmitPrepareCommitResources(context, banked, invalidCommit);
-            video.EmitActivatedColors(Upload.UploadBuffer);
+            EmitPrepareCommitResources(context, banked, invalidCommit, setup.ScreenEffects);
 
             // The shadow emptied here is what the commit NMI publishes right before it turns rendering back on, so
             // the frames after it show no sprite of the old world however long the game's first step takes before its
@@ -639,7 +631,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
                 EmitBankedReadHelpers(context);
             }
 
-            EmitDescriptorLookupTables(context, banked);
+            EmitDescriptorLookupTables(context, banked, setup.ReadsSceneColors);
         });
     }
 
@@ -663,7 +655,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
             builder.LoadAAbsolute(Activation.Request);
             builder.JumpIf(0xF0, done); // BEQ
             builder.CompareImmediate(PreparedRequest);
-            builder.JumpIf(0xF0, done); // BEQ: the commit waits for WorldCommit
+            builder.JumpIf(0xF0, done);
             builder.CompareImmediate(CommitRequest);
             builder.JumpIf(0xF0, commit); // BEQ
             builder.CompareImmediate(BlankRequest);
@@ -682,10 +674,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
             builder.JumpAbsolute(done);
 
             builder.Label(commit);
-            // The world's palette as SDK source wrote it since the preparation, at the screen effect's level (#4956), in a
-            // program that writes the palette, else the palette itself.
-            hw.EmitPpuUploadPalette32(video.ActivatedColors(Upload.UploadBuffer));
-            video.EmitActivatedColorsShown();
+            hw.EmitPpuUploadPalette32(video.PaletteShadow ?? Upload.UploadBuffer);
             EmitResetCommittedState(builder, video);
             // The camera starts over the committed world: the packed camera streams its columns from the window its image
             // holds, and a camera may start left of a world narrower than the screen (#3602).
@@ -760,8 +749,44 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         });
     }
 
-    internal void EmitFixedData(NesLoweringContext context)
+    // The requested id remains selected after publication. Before the first request it is NoMap.
+    internal void EmitSceneColor(NesLoweringContext context)
     {
+        var builder = context.Builder;
+        if (!context.Video.HasCompiledWorlds)
+        {
+            builder.TransferAToX();
+            builder.LdaAbsoluteX("scene_colors_boot");
+            return;
+        }
+
+        builder.TransferAToY();
+        builder.LoadXAbsolute(Activation.PendingWorld);
+        builder.IncrementX(); // NoMap ($ff) wraps to the boot row just before scene zero.
+        builder.LdaAbsoluteX("scene_colors_low");
+        builder.StoreAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
+        builder.LdaAbsoluteX("scene_colors_high");
+        builder.StoreAZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
+        builder.LoadAIndirectY(NesLoweringMemory.Runtime.IndexScratch);
+    }
+
+    internal void EmitFixedData(NesLoweringContext context, bool fixedColors)
+    {
+        if (fixedColors)
+        {
+            context.Builder.Label("scene_colors_boot");
+            context.Builder.Emit(context.Video.Image.PaletteRam);
+            // On MMC3 keep the palette visible even when the caller uses the switchable bank.
+            if (HasBankedDescriptors(context))
+            {
+                foreach (var scene in context.Video.Scenes)
+                {
+                    context.Builder.Label(PaletteLabel(scene.Index));
+                    context.Builder.Emit(scene.FullPalette);
+                }
+            }
+        }
+
         var video = context.Video;
         if (!video.HasCompiledWorlds || HasBankedDescriptors(context))
         {
@@ -1118,7 +1143,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
     private void EmitPrepareCommitResources(
         NesLoweringContext context,
         bool usesBankedDescriptors,
-        string invalid)
+        string invalid, bool screenEffects)
     {
         var builder = context.Builder;
         var hw = context.Hardware;
@@ -1135,18 +1160,21 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
             hw.EmitMmc3SelectR6FromA();
         }
 
-        builder.LdaAbsoluteX(PaletteAddrLowTableLabel);
-        builder.StoreAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
-        builder.LdaAbsoluteX(PaletteAddrHighTableLabel);
-        builder.StoreAZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
-        var copy = builder.CreateLabel("nes_world_activation_prepare_palette");
-        builder.LoadYImmediate(0);
-        builder.Label(copy);
-        builder.LoadAIndirectY(NesLoweringMemory.Runtime.IndexScratch);
-        builder.StoreAAbsoluteY(Upload.UploadBuffer);
-        builder.IncrementY();
-        builder.CompareYImmediate(32);
-        builder.BranchRelative(0xD0, copy); // BNE
+        if (!screenEffects)
+        {
+            builder.LdaAbsoluteX(PaletteAddrLowTableLabel);
+            builder.StoreAZeroPage(NesLoweringMemory.Runtime.IndexScratch);
+            builder.LdaAbsoluteX(PaletteAddrHighTableLabel);
+            builder.StoreAZeroPage(NesLoweringMemory.Runtime.ExpressionScratch);
+            var copy = builder.CreateLabel("nes_world_activation_prepare_palette");
+            builder.LoadYImmediate(0);
+            builder.Label(copy);
+            builder.LoadAIndirectY(NesLoweringMemory.Runtime.IndexScratch);
+            builder.StoreAAbsoluteY(video.PaletteShadow ?? Upload.UploadBuffer);
+            builder.IncrementY();
+            builder.CompareYImmediate(32);
+            builder.BranchRelative(0xD0, copy); // BNE
+        }
 
         if (usesBankedDescriptors)
         {
@@ -1296,7 +1324,7 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
         }
     }
 
-    private void EmitDescriptorLookupTables(NesLoweringContext context, bool usesBankedDescriptors)
+    private void EmitDescriptorLookupTables(NesLoweringContext context, bool usesBankedDescriptors, bool fixedColors)
     {
         var builder = context.Builder;
         var video = context.Video;
@@ -1331,12 +1359,22 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
             builder.EmitLabelHighByte(NameTableLabel(scene.Index));
         }
 
+        if (fixedColors)
+        {
+            builder.Label("scene_colors_low");
+            builder.EmitLabelLowByte("scene_colors_boot");
+        }
         builder.Label(PaletteAddrLowTableLabel);
         foreach (var scene in scenes)
         {
             builder.EmitLabelLowByte(PaletteLabel(scene.Index));
         }
 
+        if (fixedColors)
+        {
+            builder.Label("scene_colors_high");
+            builder.EmitLabelHighByte("scene_colors_boot");
+        }
         builder.Label(PaletteAddrHighTableLabel);
         foreach (var scene in scenes)
         {

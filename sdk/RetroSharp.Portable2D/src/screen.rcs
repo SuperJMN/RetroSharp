@@ -22,26 +22,15 @@ enum Effect
     FadeIn
 }
 
-// Target intrinsic: the byte of the machine's palette that entry shows from the next frame boundary. On the Game Boy
-// entries 0, 1 and 2 are BGP, OBP0 and OBP1. Games do not call it.
-[intrinsic("vblank_palette_read")]
-extern u8 portable2d_palette_read(u8 entry);
+// The planned palette in ROM, for the requested scene or the boot picture.
+[intrinsic("RetroSharp.Portable2D.SceneColor")]
+extern u8 portable2d_scene_color(u8 entry);
+// Mega Drive uploads an entire precomputed row during vertical blank.
+[intrinsic("RetroSharp.Portable2D.ScreenLevel")]
+extern void portable2d_screen_level(u8 level);
 // Target intrinsic: entry of the machine's palette shows color from the next frame boundary. Games do not call it.
 [intrinsic("vblank_palette_write")]
 extern void portable2d_palette_write(u8 entry, u8 color);
-// Portable2D operation: on the Master System and the Game Gear, once a scene's activation is done, the bytes of CRAM it
-// wrote, from the first. Games do not call it.
-[intrinsic("RetroSharp.Portable2D.WorldActivatedColors")]
-extern u8 portable2d_world_activated_colors();
-// Portable2D operation: on the NES, whether a scene's activation prepared its commit, which waits for
-// portable2d_world_commit; games do not call it.
-[intrinsic("RetroSharp.Portable2D.WorldPrepared")]
-extern bool portable2d_world_prepared();
-// Portable2D operation: on the NES, the prepared scene shows from the next frame boundary, in the colors written since
-// it was prepared; games do not call it.
-[intrinsic("RetroSharp.Portable2D.WorldCommit")]
-extern void portable2d_world_commit();
-
 // The screen effect's state, which Screen.Play and portable2d_screen_step keep; games do not name it.
 static class __rs_screen
 {
@@ -58,21 +47,12 @@ static class __rs_screen
     // The level of white, which Screen.Play's Flash shows.
     const u8 White = 0x80;
 
-    // The game's colors, one byte of each of the machine's palette entries (vblank_palette_write's), which the screen
-    // shows darkened by level: on the Game Boy BGP, OBP0 and OBP1, and on the NES its 32 palette bytes, as the scene
-    // loaded them, but the sprite effects' palette, which they write (Write); on the Master System and the Game Gear
-    // every byte of CRAM, as the scene loaded it, the sprite effects' entries included, which show lightened by
-    // lightened (Lighten).
+    // The unfaded working palette includes the current sprite tint on NES and Game Boy.
     static u8 colors[__rs_screen_colors];
-    // The colors a Glow lightens: those of the sprite palette of the draws that can glow, as the scene loaded them, which
-    // may be the sprite effects' own palette; on the Game Boy the first holds the palette, on the NES each of its three
-    // colors.
-    static u8 glow[3];
+    // A new scene has been requested since the last transfer.
+    static bool changing;
     // The level the sprite effects' entries show lightened by on the Master System and the Game Gear (Lighten).
     static u8 lightened;
-    // Whether colors and glow hold the scene's (Load): a program of its own loop that never calls Video.Init takes
-    // them at its first sprite effect (Write, Lighten).
-    static bool taken;
     // Whether level or colors changed since the palette was last written at level (Repaint).
     static bool stale;
 
@@ -118,8 +98,22 @@ static class __rs_screen
     // Every byte of the palette shows the game's color at level from the next frame boundary; games do not call it.
     static [target("gb")] void ShowColors(u8 level) { __rs_screen.ShowEach(level); }
 
-    // The NES writes each byte (ShowEach).
-    static [target("nes")] void ShowColors(u8 level) { __rs_screen.ShowEach(level); }
+    // Shift the level once for the whole palette. A Flash fills it with NES white.
+    static [target("nes")] void ShowColors(u8 level)
+    {
+        u8 rows = level << 4;
+        for (u8 entry in 0..__rs_screen_colors)
+        {
+            u8 color = __rs_screen.colors[entry];
+            if (level == __rs_screen.White) { color = 0x30; }
+            else if (color < rows || color == rows + 13) { color = 0x0F; }
+            else { color -= rows; }
+            portable2d_palette_write(entry, color);
+        }
+    }
+
+    // The Mega Drive selects the white row after the eight fade rows.
+    static [target("md")] void Paint() { portable2d_screen_level(__rs_screen.level == __rs_screen.White ? 8 : __rs_screen.level); }
 
     // ShowColors' work, a byte at a time; games do not call it.
     static void ShowEach(u8 level)
@@ -194,7 +188,11 @@ static class __rs_screen
     // once, unless the frame wait repaints the palette; games do not call it.
     static void Write(u8 entry, u8 color)
     {
-        if (!__rs_screen.taken) { __rs_screen.Load(); }
+        if (__rs_screen_effects == 0)
+        {
+            portable2d_palette_write(entry, color);
+            return;
+        }
         if (__rs_screen.colors[entry] == color) { return; }
         __rs_screen.colors[entry] = color;
         if (!__rs_screen.stale) { __rs_screen.WriteEntry(entry, __rs_screen.level); }
@@ -204,7 +202,6 @@ static class __rs_screen
     // frame boundary, at the screen's level; games do not call it.
     static void Lighten(u8 level)
     {
-        if (!__rs_screen.taken) { __rs_screen.Load(); }
         if (level == __rs_screen.lightened) { return; }
         __rs_screen.lightened = level;
         if (!__rs_screen.stale) { __rs_screen.WriteLightened(); }
@@ -242,18 +239,20 @@ static class __rs_screen
             at -= bytes;
             if ((bits & 0x80) != 0)
             {
-                u8 each = at;
-                while (each != at + bytes)
-                {
-                    u8 color = ~__rs_screen.Darken(~__rs_screen.colors[each], steps);
-                    if (level != 0) { color = __rs_screen.Darken(color, level); }
-                    portable2d_palette_write(each, color);
-                    each += 1;
-                }
+                __rs_screen.LightenByte(at, steps, level);
+                if (bytes == 2) { __rs_screen.LightenByte(at + 1, steps, level); }
             }
 
             bits = bits << 1;
         }
+    }
+
+    // Compose the sprite tint with the screen level on one CRAM byte.
+    static void LightenByte(u8 entry, u8 steps, u8 level)
+    {
+        u8 color = ~(__rs_screen.Darken(~(portable2d_scene_color(entry)), steps));
+        if (level != 0) { color = __rs_screen.Darken(color, level); }
+        portable2d_palette_write(entry, color);
     }
 
     // color, a Game Boy palette of four 2-bit shades, at level: white at White, else each shade darkened by level, up to
@@ -261,6 +260,7 @@ static class __rs_screen
     static [target("gb")] u8 Darken(u8 color, u8 level)
     {
         if (level == __rs_screen.White) { return 0; }
+        if (level == 3) { return 0xFF; }
         while (level != 0)
         {
             color = ((color | (color << 1)) & 0xAA) | (((color >> 1) | ~color) & 0x55);
@@ -376,112 +376,52 @@ static class __rs_screen
         224, 208, 192, 176, 160, 144, 128, 112, 96, 80, 64, 48, 32, 16, 0, 0,
         240, 224, 208, 192, 176, 160, 144, 128, 112, 96, 80, 64, 48, 32, 16, 0];
 
-    // Takes the colors of the scene just loaded, which a frame boundary has not shown yet, as the game's (at boot, or
-    // at the first sprite effect of a program that never calls Video.Init, and after each scene's activation), and the
-    // colors a Glow lightens, and shows them at the screen's level, so a faded screen stays black; no sprite shows the
-    // sprite effects' palette before their step writes it. Only a program that plays a screen effect or shows sprite
-    // effects in a palette of their own does; games do not call it.
-    static [target("gb")] void Load()
+    // A request can still leave the old picture visible until the next wait. Stage its
+    // replacement once, just before the first transfer, while the effect clock is paused.
+    static void Change()
     {
-        __rs_screen.LoadColors(__rs_screen_colors);
-        if (__rs_sprite_palette_effects != 0)
+        if (__rs_screen_effects != 0) { __rs_screen.changing = true; }
+    }
+
+    // Stage the new scene once, even when transfers take several frames.
+    static void Advance()
+    {
+        if (__rs_screen_effects != 0 && __rs_screen.changing)
         {
-            if (portable2d_sprite_effect_palette())
-            {
-                __rs_screen.glow[0] = __rs_screen.colors[portable2d_sprite_effect_base_entry()];
-            }
+            __rs_screen.changing = false;
+            __rs_screen.Load();
         }
     }
 
-    // The NES takes the colors (LoadColors) and the three a Glow lightens.
-    static [target("nes")] void Load()
+    // Seed the working palette and write the current effect before the picture can appear.
+    static void Load()
     {
-        __rs_screen.LoadColors(__rs_screen_colors);
-        if (__rs_sprite_palette_effects != 0)
+        if (__rs_screen_effects != 0)
         {
-            if (portable2d_sprite_effect_palette())
-            {
-                u8 glow = portable2d_sprite_effect_base_entry();
-                for (u8 each in 0..3) { __rs_screen.glow[each] = __rs_screen.colors[glow + each]; }
-            }
-        }
-    }
-
-    // The Master System takes the colors (LoadColors).
-    static [target("sms")] void Load() { __rs_screen.LoadColors(__rs_screen_colors); }
-
-    // The Game Gear takes the colors (LoadColors).
-    static [target("gg")] void Load() { __rs_screen.LoadColors(__rs_screen_colors); }
-
-    // The Mega Drive keeps the colors in CRAM.
-    static [target("md")] void Load() { if (__rs_screen_effects != 0) { __rs_screen.LoadColors(__rs_screen_colors); } }
-
-    // Takes the first bytes of the palette as the game's colors, the rest keeping theirs, and writes them at the screen's
-    // level at once (Load), not at the next frame wait: a scene's activation may show the scene before it, as a camera
-    // that stopped following does. Games do not call it.
-    static void LoadColors(u8 bytes)
-    {
-        if (__rs_screen_effects != 0 || __rs_sprite_palette_effects != 0 && portable2d_sprite_effect_palette())
-        {
-            for (u8 entry in 0..bytes)
-            {
-                __rs_screen.colors[entry] = portable2d_palette_read(entry);
-            }
-
-            __rs_screen.taken = true;
+            __rs_screen.LoadPalette();
             __rs_screen.stale = false;
             __rs_screen.Paint();
         }
     }
 
-    // Takes the colors of the scene (Load) once its activation is done, and answers done, which Scene.AdvanceActivation
-    // passes on: a call that keeps no value of its own, so it costs nothing where it takes no colors. Games do not call
-    // it.
-    static [target("gb")] bool Activated(bool done)
+    // Mega Drive keeps every level in ROM.
+    static [target("md")] void LoadPalette() { }
+    // Load the planned colors into the working palette.
+    static [target("gb")] void LoadPalette() { __rs_screen.Copy(); }
+    // Load the planned colors into the working palette.
+    static [target("nes")] void LoadPalette() { __rs_screen.Copy(); }
+    // Load the planned colors into the working palette.
+    static [target("sms")] void LoadPalette() { __rs_screen.Copy(); }
+    // Load the planned colors into the working palette.
+    static [target("gg")] void LoadPalette() { __rs_screen.Copy(); }
+
+    // Copy the raw palette before applying a tint.
+    static void Copy()
     {
-        if (__rs_screen_effects != 0 || __rs_sprite_palette_effects != 0)
+        for (u8 entry in 0..__rs_screen_colors)
         {
-            if (done) { __rs_screen.Load(); }
+            __rs_screen.colors[entry] = portable2d_scene_color(entry);
         }
-
-        return done;
-    }
-
-    // The NES prepares a scene's commit before its frame boundary shows the scene (portable2d_world_prepared): it takes
-    // the colors then, so the commit shows them at the screen's level and a faded screen stays black, and asks for the
-    // commit, which every activation needs.
-    static [target("nes")] bool Activated(bool done)
-    {
-        if (portable2d_world_prepared())
-        {
-            __rs_screen.Load();
-            portable2d_world_commit();
-        }
-
-        return done;
-    }
-
-    // The Master System takes the colors the scene wrote (TakeWritten).
-    static [target("sms")] bool Activated(bool done) { return __rs_screen.TakeWritten(done); }
-
-    // The Game Gear takes the colors the scene wrote (TakeWritten).
-    static [target("gg")] bool Activated(bool done) { return __rs_screen.TakeWritten(done); }
-
-    // The display-off backend has no scene colors to take. Scene activation
-    // itself remains unavailable, diagnosed at the caller.
-    static [target("md")] bool Activated(bool done) { return done; }
-
-    // Activated's colors on the Master System and the Game Gear: once done, the bytes of CRAM the scene's activation
-    // wrote, its colors transfer's; the rest, which a scene of fewer sprite colors leaves, keep the game's colors they
-    // had, as CRAM does. Games do not call it.
-    static bool TakeWritten(bool done)
-    {
-        if (__rs_screen_effects != 0 || __rs_sprite_palette_effects != 0)
-        {
-            if (done) { __rs_screen.LoadColors(portable2d_world_activated_colors()); }
-        }
-
-        return done;
     }
 }
 
@@ -555,16 +495,19 @@ void portable2d_sprite_effect_step()
     }
 
     portable2d_sprite_effect_show_level(level);
-    // Machines without screen fades publish the level directly from ROM.
-    if (__rs_screen_levels != 0) { portable2d_sprite_effect_colors(level); }
+    portable2d_sprite_effect_colors(level);
 }
+
+// The Mega Drive reads precomputed sprite tints during the upload.
+[target("md")]
+void portable2d_sprite_effect_colors(u8 level) { }
 
 // The colors of the sprite effects' palette at level, written through the screen effect so they show at its level: the
 // Glow's colors lightened by level, each shade that much nearer white, all white at 3. Games do not call it.
 [target("gb")]
 void portable2d_sprite_effect_colors(u8 level)
 {
-    __rs_screen.Write(portable2d_sprite_effect_entry(), ~__rs_screen.Darken(~__rs_screen.glow[0], level));
+    __rs_screen.Write(portable2d_sprite_effect_entry(), ~__rs_screen.Darken(~(portable2d_scene_color(portable2d_sprite_effect_base_entry())), level));
 }
 
 // The NES writes the sprite effects' palette's three colors: the Glow's lightened by level luminance rows, white past
@@ -576,7 +519,7 @@ void portable2d_sprite_effect_colors(u8 level)
     for (u8 each in 0..3)
     {
         u8 color = 0x30;
-        if (level != 3) { color = __rs_screen.Lighter(__rs_screen.glow[each], level); }
+        if (level != 3) { color = __rs_screen.Lighter(portable2d_scene_color(portable2d_sprite_effect_base_entry() + each), level); }
         __rs_screen.Write(entry + each, color);
     }
 }

@@ -29,7 +29,7 @@ internal static class NesFixedRuntimeEmitter
     /// enabled: by then the mapper's IRQ is off (<see cref="EmitMmc3ResetTrampoline"/>) and so are
     /// the APU's, which no write raises again: the audio library compiles its streams with the APU interrupts off.
     /// </summary>
-    /// <param name="paletteCopies">Where the boot also copies the palette it uploads: a screen effect's base (#2395), the palette shadow of vblank_palette_write (#4825) and vblank_palette_read (#4952).</param>
+    /// <param name="paletteCopies">Where the boot also copies the palette it uploads: the write shadow when the program writes palette entries.</param>
     /// <param name="prgRamClearStartPage">High byte of the first volatile PRG-RAM page to zero at boot ($60 or $68), or 0 when unused.</param>
     /// <param name="prgRamClearPages">Number of 256-byte volatile PRG-RAM pages to zero at boot (32 without Save, 24 with Save, 0 when unused).</param>
     internal static void EmitBoot(

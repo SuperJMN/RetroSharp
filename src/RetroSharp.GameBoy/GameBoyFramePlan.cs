@@ -55,7 +55,6 @@ public sealed partial class GameBoyFramePlan
     internal bool SplitsMap => SecondMap?.Split == true;
     internal bool TurnsWindowOff => SecondMap?.TurnsWindowOff == true;
     internal bool CountsSteps { get; private set; }
-    internal bool HoldsDisplayForPalettes { get; private set; }
     internal Action<GameBoyLoweringContext, string?>? PendingTransfer { get; private set; }
     internal Action<GameBoyLoweringContext>? AfterPublication { get; private set; }
     internal Action<GameBoyLoweringContext>? CellDrain { get; private set; }
@@ -63,7 +62,6 @@ public sealed partial class GameBoyFramePlan
 
     public void PublishScroll() => publishesScroll = true;
     public void ObserveCompletedSteps() => CountsSteps = true;
-    public void HoldDisplayForPalettes() => HoldsDisplayForPalettes = true;
 
     public void RegisterAfterPublication(Action<GameBoyLoweringContext> emit) => AfterPublication += emit;
 

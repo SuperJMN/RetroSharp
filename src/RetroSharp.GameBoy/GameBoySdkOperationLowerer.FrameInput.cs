@@ -37,11 +37,11 @@ internal sealed partial class GameBoySdkOperationLowerer
 
     // A wait for the vertical blank, `wait`, that the LCD may skip: a commit holds the LCD off until the program shows
     // its world (#1507). LY then stays 0 and no frame comes, so a wait returns at once instead of polling forever, after
-    // `held`; video memory takes writes. A hold the frame wait itself ends, the boot's (#2370) or the palettes' (#4954),
+    // `held`; video memory takes writes. A hold the frame wait itself ends, the boot's (#2370),
     // turns the LCD on and waits.
     internal void EmitUnlessDisplayHeld(Action wait, Action? held = null)
     {
-        if (!program.BackgroundImage.HoldsDisplay && !framePlan.HoldsDisplayForPalettes)
+        if (!program.BackgroundImage.HoldsDisplay)
         {
             wait();
             return;
@@ -50,7 +50,7 @@ internal sealed partial class GameBoySdkOperationLowerer
         var lcdOff = builder.CreateLabel("wait_vblank_lcd_off");
         builder.LoadHighRamA(0x40); // LDH A,(LCDC)
         builder.AndImmediate(0x80);
-        if (program.BackgroundImage.HoldsBootDisplay || framePlan.HoldsDisplayForPalettes)
+        if (program.BackgroundImage.HoldsBootDisplay)
         {
             var lcdOn = builder.CreateLabel("wait_vblank_lcd_on");
             builder.JumpAbsolute(0xC2, lcdOn); // JP NZ

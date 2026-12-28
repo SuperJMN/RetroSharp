@@ -11,8 +11,7 @@ using Writes = GameBoyRuntimeMemoryLayout.PaletteWrites;
 /// keeps the three registers in a WRAM shadow, which the next frame wait writes in its vertical blank when a call
 /// changed it; boot loads the shadow with what the registers show, and a scene's activation with the scene's colors,
 /// which the screen effect's source darkens before a frame wait shows them (#4954). A program that never
-/// waits for a frame writes the register at once, which the CPU may do at any time. <c>vblank_palette_read(u8 entry)</c>
-/// answers the shadow's byte, or the register's in a program that keeps no shadow, and 0 for entry 3 (#4952).
+/// waits for a frame writes the register at once, which the CPU may do at any time.
 /// </summary>
 internal static class GameBoyPaletteWrites
 {
@@ -35,32 +34,6 @@ internal static class GameBoyPaletteWrites
         builder.LoadBFromA();
         core.PopTemporaryAf();
         builder.JumpAbsolute(0xCD, RoutineLabel); // CALL
-    }
-
-    /// <summary>The read, inline: A = the byte entry shows from the next frame boundary. Clobbers HL.</summary>
-    internal static void EmitRead(GbBuilder builder, FunctionCall call, Z80FamilyLanguageCompiler core, GameBoyFramePlan boundary)
-    {
-        SdkCallReader.RequireArity(call, 1);
-        if (boundary.WaitsForFrames && !boundary.PublishesPalette)
-        {
-            throw new InternalCompilerError("A Game Boy vblank_palette_read call was not found before emission.");
-        }
-
-        var first = boundary.PublishesPalette ? Writes.Shadow : (ushort)(0xFF00 + FirstRegister);
-        var read = builder.CreateLabel("palette_read");
-        var done = builder.CreateLabel("palette_read_done");
-        core.LoadByteArgument(call.Parameters.Single());
-        builder.AndImmediate(Writes.Registers);
-        builder.CompareImmediate(Writes.Registers);
-        builder.JumpRelative(0x20, read); // JR NZ
-        builder.XorA(); // entry 3
-        builder.JumpRelative(0x18, done); // JR
-        builder.Label(read);
-        builder.AddAImmediate((byte)(first & 0xFF));
-        builder.LoadLFromA();
-        builder.LoadHImmediate((byte)(first >> 8));
-        builder.LoadAFromHl();
-        builder.Label(done);
     }
 
     /// <summary>The fixed-region routines: the call's (A = entry, B = color) and, with frame waits, the job's.</summary>
@@ -138,16 +111,18 @@ internal static class GameBoyPaletteWrites
         {
             activation.LoadAImmediate(1);
             activation.StoreA(Writes.Dirty);
+            EmitJobCall(activation);
         }
     }
 
-    /// <summary>At boot, after the palette registers: the shadow holds what they show.</summary>
-    internal static void EmitBootInitialization(GbBuilder builder)
+    /// <summary>Seed the write shadow from the same constants as the registers.</summary>
+    internal static void EmitBootInitialization(GbBuilder builder, Lowering.GameBoyBackgroundImage image)
     {
-        for (var register = 0; register < Writes.Registers; register++)
-        {
-            builder.LoadHighRamA((byte)(FirstRegister + register));
-            builder.StoreA((ushort)(Writes.Shadow + register));
-        }
+        builder.LoadAImmediate(image.Bgp);
+        builder.StoreA(Writes.Shadow);
+        builder.LoadAImmediate(image.Obp0);
+        builder.StoreA(Writes.Shadow + 1);
+        builder.LoadAImmediate(image.Obp1);
+        builder.StoreA(Writes.Shadow + 2);
     }
 }

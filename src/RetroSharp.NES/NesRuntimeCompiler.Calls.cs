@@ -93,11 +93,6 @@ internal sealed partial class NesRuntimeCompiler
                 SdkCallReader.RequireArity(call, intrinsic.Arity);
                 EmitBatteryRamRead(call);
                 break;
-            case TargetIntrinsicOperation.ReadPalette:
-                SdkCallReader.RequireArity(call, intrinsic.Arity);
-                LoadByteArgument(call.Parameters.Single());
-                sdkOperationLowerer.EmitPaletteReadToA();
-                break;
             case TargetIntrinsicOperation.ReadBankByte:
                 EmitBankRead(function, call);
                 break;

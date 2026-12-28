@@ -40,11 +40,6 @@ public sealed partial class Portable2DGameBoyExtension
             frame.PublishScroll();
         }
 
-        if (Background.ActivationProgram.HoldsDisplayForPalettes(boundary.Does(SdkFrameBoundaryJob.PaletteWrites)))
-        {
-            frame.HoldDisplayForPalettes();
-        }
-
         if (currentFrame.CommitsUnpackedCamera)
         {
             frame.RegisterAfterPublication(context => RequireCamera(context).EmitFrameWaitCommit());
