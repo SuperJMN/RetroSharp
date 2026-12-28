@@ -3002,7 +3002,10 @@ column and row may be any integer expressions: a print whose row is not a
 constant keeps the cells of its columns in every row, one whose column is not
 a constant every cell of its row, and one whose column and row are both not
 constants every cell of the screen (720 bytes on the Game Boy and the Game
-Gear, 1,536 on the Master System, 1,920 on the NES), and the
+Gear, 1,536 on the Master System, 1,920 on the NES, 1,792 on Mega Drive
+without a HUD). Mega Drive keeps two bytes per background cell and four per
+fixed HUD cell, whose displayed value it also keeps. A variable position
+costs no extra RAM in the fixed rows. Elsewhere the
 build warns at such a print, naming the cells and bytes it keeps and the
 cheaper form, a constant position. On the NES a row that is not a constant
 keeps 30 cells for each character; past 256 kept cells the NES switches to

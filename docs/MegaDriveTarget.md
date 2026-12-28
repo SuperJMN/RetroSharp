@@ -295,6 +295,11 @@ The fonts share a palette with up to 14 ink colors plus the paper.
 The paper is white when the darkest ink has luminance below 64 out of
 255 and the lightest is below 192. Otherwise it is black.
 
+For background text the compiler reserves two bytes per cell from the
+first through the last used column of each row. A dynamic position
+can cost up to 1,792 bytes and the compiler warns at the print.
+Each fixed HUD cell uses four bytes for the pending and displayed words.
+
 A print updates the cells it covers. Print spaces to erase any remaining
 letters of a longer label. Before each frame wait the program compares
 the pending and displayed cells in RAM. Up to 64 changes (48 in a scene

@@ -500,6 +500,32 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void Dynamic_text_warns_about_the_cells_kept_outside_the_fixed_window()
+    {
+        Font();
+        var program = Prepare("""
+            FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
+            void Main()
+            {
+                i16 column = 0;
+                i16 row = 0;
+                while (true)
+                {
+                    Text.Print(Ui, column, row, "A");
+                    Hud.Print(Ui, column, 0, "B");
+                    column += 1;
+                    row += 1;
+                    Video.WaitVBlank();
+                }
+            }
+            """);
+        var warning = Assert.Single(program.Warnings, warning => warning.Code == DiagnosticCodes.CostlyConstruct);
+        Assert.Contains("864 cells", warning.Message);
+        Assert.Contains("1728 bytes", warning.Message);
+        Assert.Contains("constant column and row", warning.Message);
+    }
+
+    [Fact]
     public void A_dynamic_print_clips_the_column_and_row_and_shares_the_window_budget()
     {
         Font();
@@ -568,7 +594,7 @@ public sealed class SpriteTests : IDisposable
     [Fact]
     public void Boxes_read_the_changed_cell_and_its_unchanged_neighbours_with_the_requested_mask()
     {
-        Room(4, 2, 2, [1, 1, 1, 1, 2, 1, 2, 2],
+        Room(4, 2, 2, [1, 1, 2, 1, 2, 1, 2, 2],
             """<property name="retrosharpCollision" value="Solid"/><property name="name" value="wall"/>""");
         File.WriteAllText(PathOf("room.tmx"), File.ReadAllText(PathOf("room.tmx"))
             .Replace("</tileset>", """
@@ -586,7 +612,8 @@ public sealed class SpriteTests : IDisposable
                     && !Scene.AabbTiles(8, 0, 8, 8, CollisionFlag.Solid)
                     && Scene.AabbTiles(8, 0, 8, 8, CollisionFlag.Hazard)
                     && Scene.AabbHitTop(8, 0, 8, 16, CollisionFlag.Solid) == 8
-                    && Scene.AabbHitTop(8, 0, 9, 16, CollisionFlag.Solid) == 0
+                    && Scene.AabbHitTop(8, 0, 16, 16, CollisionFlag.Solid) == 8
+                    && Scene.AabbHitTop(8, 0, 17, 16, CollisionFlag.Solid) == 0
                     && Scene.AabbHitTop(7, 0, 9, 16, CollisionFlag.Solid) == 0
                     && Scene.SetTile(0, 8, "wall")
                     && Scene.AabbTiles(0, 8, 8, 8, CollisionFlag.Solid)
@@ -1063,13 +1090,15 @@ public sealed class SpriteTests : IDisposable
     }
 
 
-    private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Portable2DFrontend.Instance.Prepare(
+    private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
+
+    private IFrontendProgram Prepare(string source) => Portable2DFrontend.Instance.Prepare(
         new("import RetroSharp.Portable2D;\n" + source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
         {
             BaseDirectory = folder.FullName,
             BaseLibraryRegistry = Portable2DTestLibrary.Registry,
             PluginRegistry = Portable2DTestLibrary.WithPortable2D(null),
-        }), new Portable2DMegaDriveLowering());
+        });
 
     private static (byte R, byte G, byte B)? Ink(int x, int y) =>
         (x + 3 * y) % 7 == 0 ? null : x < y ? ((byte)255, (byte)0, (byte)0) : ((byte)0, (byte)255, (byte)0);

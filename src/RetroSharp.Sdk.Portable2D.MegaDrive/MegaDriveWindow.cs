@@ -7,13 +7,13 @@ public sealed partial class Portable2DMegaDriveLowering
 {
     private readonly List<(int[] Table, string Label)> codes = [];
     private VdpWindow? Window => art.Window;
-    private sealed class WindowRam(RamBlockFields fields, VdpWindow window, int capacity) : RamBlock(fields)
+    private sealed class WindowRam(RamBlockFields fields, VdpWindow window, int hudCells, int capacity) : RamBlock(fields)
     {
         public RamField Row { get; } = fields.Field(2);
         public RamField Column { get; } = fields.Field(2);
         public RamField Cursor { get; } = fields.Field(2);
         public RamField Wanted { get; } = fields.Field(window.Cells * 2);
-        public RamField Shown { get; } = fields.Field(window.Cells * 2);
+        public RamField Shown { get; } = fields.Field(Math.Max(1, hudCells) * 2, used: hudCells != 0);
         public RamField Queue { get; } = fields.Field(capacity * 4);
         public RamField QueueEnd { get; } = fields.Field(2);
     }
@@ -24,7 +24,7 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         var fields = new RamBlockFields("window");
         int capacity = Math.Min(window.Cells, Capabilities.TilemapQueueCapacity - ChangeSlots);
-        windowRam = new(fields, window, capacity);
+        windowRam = new(fields, window, kept.HudCells, capacity);
         video.Reserve(fields);
         video.ExtraClocks += Vdp.CellClocks(capacity);
     }
@@ -37,7 +37,7 @@ public sealed partial class Portable2DMegaDriveLowering
         video.Register(0x9280 | window.Top);
         video.Write(Vdp.Window + 64 * window.Top);
         rom.Instruction(0x45F8, windowRam.Wanted + kept.HudFirst * 2);
-        rom.Instruction(0x47F8, windowRam.Shown + kept.HudFirst * 2);
+        rom.Instruction(0x47F8, windowRam.Shown);
         rom.Instruction(0x303C, window.Blank);
         rom.Instruction(0x323C, kept.HudCells - 1);
         var clear = rom.Here();
@@ -144,7 +144,7 @@ public sealed partial class Portable2DMegaDriveLowering
         }
         rom.Word(0x3F02); // MOVE.W D2,-(SP)
         rom.Instruction(0x45F8, windowRam.Wanted);
-        rom.Instruction(0x47F8, windowRam.Shown);
+        if (kept.HudCells != 0) rom.Instruction(0x47F8, windowRam.Shown - kept.HudFirst * 2);
         rom.Instruction(0x49F8, windowRam.Queue);
         rom.Instruction(0x3238, windowRam.Cursor);
         rom.Instruction(0x343C, window.Cells - 1);
@@ -152,8 +152,11 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Instruction(0x3032, 0x1000); // MOVE.W (A2,D1.W),D0
         if (kept.HudFirst != 0)
         {
-            rom.Instruction(0x0C41, kept.HudFirst * 2);
-            var hud = rom.Branch(0x6400);
+            if (kept.HudCells != 0)
+            {
+                rom.Instruction(0x0C41, kept.HudFirst * 2);
+                rom.Branch(0x6400, "$hudCell");
+            }
             rom.Word(0x4A40);
             rom.JumpUnless(0x6600, "$unchanged");
             // An edge or SetTile may overwrite the glyph before the next print.
@@ -186,17 +189,19 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Instruction(0x0040, Vdp.WriteCommand(Vdp.PlaneA));
             rom.Word(0x38C0);
             rom.Word(0x301F);
-            rom.Reference(0x4EF9, "$enqueue");
-            rom.Label(hud);
+            if (kept.HudCells != 0) rom.Branch(0x6000, "$enqueue");
         }
-        rom.Instruction(0xB073, 0x1000);
-        var unchanged = rom.Branch(0x6700);
-        rom.Instruction(0x3780, 0x1000);
-        rom.Word(0x38C1);
-        rom.Instruction(0x066C, Vdp.WriteCommand(Vdp.Window) + 64 * window.Top - 2 * kept.HudFirst); rom.Word(-2);
+        if (kept.HudCells != 0)
+        {
+            rom.Label("$hudCell");
+            rom.Instruction(0xB073, 0x1000);
+            rom.Branch(0x6700, "$unchanged");
+            rom.Instruction(0x3780, 0x1000);
+            rom.Word(0x38C1);
+            rom.Instruction(0x066C, Vdp.WriteCommand(Vdp.Window) + 64 * window.Top - 2 * kept.HudFirst); rom.Word(-2);
+        }
         rom.Label("$enqueue");
         rom.Word(0x38C0);
-        rom.Label(unchanged);
         rom.Label("$unchanged");
         rom.Word(0x5441);
         rom.Instruction(0x0C41, 2 * window.Cells);
