@@ -37,9 +37,7 @@ void InitializeSlot(ref FixedSlot slot, u8 index)
     slot.facingLeft = false;
 }
 
-u8 Contacts(ref FixedSlot slot) => slot.contacts;
-
-void AdvanceSlot(ref FixedSlot slot)
+u8 AdvanceSlot(ref FixedSlot slot)
 {
     if (slot.contacts != 0)
     {
@@ -54,6 +52,8 @@ void AdvanceSlot(ref FixedSlot slot)
             slot.facingLeft = true;
         }
     }
+
+    return slot.contacts;
 }
 
 void Main()
@@ -99,18 +99,17 @@ void Main()
             }
         }
 
+        completedContactTotal = 0;
         for (u8 advanceIndex = 0; advanceIndex < countof(enemies.slots); advanceIndex += 1)
         {
-            AdvanceSlot(ref enemies.slots[advanceIndex]);
+            completedContactTotal += AdvanceSlot(ref enemies.slots[advanceIndex]);
         }
 
         completedComparisons = directedComparisons;
-        completedContactTotal = 0;
         completedStateTotal = 0;
         completedTickTotal = 0;
         for (u8 reportIndex = 0; reportIndex < countof(enemies.slots); reportIndex += 1)
         {
-            completedContactTotal += Contacts(ref enemies.slots[reportIndex]);
             completedStateTotal += enemies.slots[reportIndex].state;
             completedTickTotal += enemies.slots[reportIndex].presentationTick;
         }
