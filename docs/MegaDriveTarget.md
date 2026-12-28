@@ -303,7 +303,9 @@ row 4, counting from the first whole tile of the current view,
 including the margins of a centred room. The text moves with the background and streaming can
 replace it. The next scene drops that text. Prints after a request
 belong to the incoming scene. Text on a HUD row uses the fixed window.
-Labels, numbers and icons use the same font tiles in either place.
+The HUD masks sprites with opaque paper. Elsewhere labels, numbers and
+icons use transparent margins showing the backdrop, even on a page that
+borrows HUD rows. Programs using both reserve two sets of font patterns.
 A line of 20 cells costs up to 1,200 clocks plus 60 for the whole queue.
 
 Declare a font with `Font.Asset`. Use `Hud.Print(Ui, 0, 0, $"SC{score,5:D4}")`
