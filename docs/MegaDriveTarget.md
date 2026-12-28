@@ -41,6 +41,16 @@ zero and one respectively. Sprite entry zero stays transparent. Imported
 art keeps its planned colors. Background slot zero supplies the backdrop
 and the built-in tile shades. Raw `Palette.Set` is unavailable.
 
+Build the games and examples from the repository root.
+
+```sh
+python3 tools/roms/build_all.py --target md push-box falling-blocks ship text-print static-drawing managed-audio
+```
+
+Open the cartridges under `out/roms/games/` and `out/roms/samples/`.
+In Push Box press Left, then Down to solve level one and A to advance.
+In Falling Blocks press Up to drop a piece and Start after game over.
+
 ## Music and effects
 
 Build a cartridge from the repository root and press Start to change songs.

@@ -100,16 +100,9 @@ file, or add `md` to a project's targets. The 256×224 display supports
 animated sprites, vertically scrolling backgrounds with `Scene.Strip` and a
 fixed text HUD. Pad 1 provides directions, A, B and Start. Mega Drive
 supports Tiled scenes, scrolling on both axes, sprite effects, PSG audio
-and battery-backed saves. For a board without a scene see
-[fixed screens](MegaDriveTarget.md#fixed-screens).
-
-```sh
-python3 tools/roms/build_all.py --target md push-box falling-blocks ship text-print static-drawing managed-audio
-```
-
-Open the cartridges under `out/roms/games/` and `out/roms/samples/`.
-In Push Box press Left, then Down to solve level one and A to advance.
-In Falling Blocks press Up to drop a piece and Start after game over.
+and battery-backed saves. For a fixed board use `Tilemap.Fill` to lay out
+the initial cells and `Tilemap.Set` to change them. A 32×32 board shows
+32×28 cells at once. Use `Tilemap.SetScroll` to move the view in pixels.
 
 ## Project anatomy
 

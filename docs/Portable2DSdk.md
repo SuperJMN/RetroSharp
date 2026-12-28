@@ -1449,8 +1449,10 @@ leaves its backdrop unchanged. The non-portable `Palette.Set` writes a palette
 entry in the target's own values (see [Failure Modes](#failure-modes)).
 
 On a Mega Drive board without a scene, background slot zero supplies the
-backdrop and the three built-in shades. See [fixed screens](MegaDriveTarget.md#fixed-screens)
-for the palette layout. The board wraps at 256×256 pixels.
+backdrop and the three built-in shades. Logical background and sprite
+slots select groups of four entries in CRAM banks zero and one
+respectively. Imported art keeps its planned colors. The board wraps at
+256×256 pixels.
 
 For a board that places sprite art from tile 6, `TileLayout.SpriteColumnsFirst`
 is 1 when the cells of a 16×16 sprite are ordered down each column
