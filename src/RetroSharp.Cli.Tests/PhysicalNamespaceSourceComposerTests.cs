@@ -221,7 +221,7 @@ public sealed class PhysicalNamespaceSourceComposerTests
             (Path.Combine(root, "types.rcs"), "struct Actors_Door { u8 a; }\n"));
 
         Assert.Equal(["Main", "Main", "Game_Actors_Door", "Game_Actors_Door"], program.Functions.Select(function => function.Name));
-        Assert.Equal("Game_Actors_Door", Assert.Single(program.Structs).Name);
+        Assert.Equal("Game_Actors_Door", Assert.Single(program.Classes).Name);
     }
 
     // A static call names the nearest type of its name, as in C#, also when only a farther one declares the method.
