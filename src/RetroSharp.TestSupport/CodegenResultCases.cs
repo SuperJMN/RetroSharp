@@ -58,6 +58,8 @@ internal static class CodegenResultCases
         struct Cursor { u8 index; u8 calls; }
         u8 Select(ref Cursor cursor) { cursor.calls++; return cursor.index; }
         u8 Contacts(ref Slot slot) => slot.contacts;
+        inline u8 Read(u8 n, ref Slot slot) => n + slot.contacts;
+        inline u8 Move(ref Cursor c) => c.index = 2;
         u8 Advance(ref Slot slot, ref Cursor cursor)
         {
             cursor.index = 3;
@@ -76,12 +78,19 @@ internal static class CodegenResultCases
             cursor.index = 2;
             total += Advance(ref slots[cursor.index], ref cursor);
             total += Contacts(ref first);
+            cursor.index = 1;
+            u8 before = Read(Move(ref cursor), ref slots[cursor.index]);
+            cursor.index = 1;
+            u8 named = Read(slot: ref slots[cursor.index], n: Move(ref cursor));
+            cursor.index = 1;
+            u8 after = Read(cursor.index, ref slots[Move(ref cursor)]);
             u8 done = 1;
             while (true) { }
         }
         """;
 
-    public const string FourSlotResults = "total=17 cursor.calls=2 cursor.index=3 slots[0].state=0 slots[1].state=0 slots[2].state=1 slots[3].state=0";
+    public const string FourSlotResults =
+        "total=17 cursor.calls=2 before=9 named=7 after=8 slots[0].state=0 slots[1].state=0 slots[2].state=1 slots[3].state=0";
 
     private const string FragmentKeepMarker = "// __fragment_keep__";
 
