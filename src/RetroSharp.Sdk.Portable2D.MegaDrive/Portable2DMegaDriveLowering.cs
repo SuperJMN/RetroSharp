@@ -331,11 +331,6 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
                 rom.Instruction(0x31FC, SceneId(call)); rom.Word(scroll.Request);
                 return true;
             }
-            if (activation == SdkWorldActivationOperationKind.AdvanceActivation)
-            {
-                rom.Reference(0x4EB9, "$activate");
-                return true;
-            }
             if (activation != SdkWorldActivationOperationKind.Show) return false;
             video.Show();
             if (room != null) rom.Instruction(0x50F8, scroll.Visible); // ST
