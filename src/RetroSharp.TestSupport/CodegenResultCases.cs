@@ -53,6 +53,36 @@ internal sealed record CodegenCase
 /// </summary>
 internal static class CodegenResultCases
 {
+    public const string FourSlots = """
+        struct Slot { u8 contacts; u8 state; }
+        struct Cursor { u8 index; u8 calls; }
+        u8 Select(ref Cursor cursor) { cursor.calls++; return cursor.index; }
+        u8 Contacts(ref Slot slot) => slot.contacts;
+        u8 Advance(ref Slot slot, ref Cursor cursor)
+        {
+            cursor.index = 3;
+            slot.state += 1;
+            return Contacts(ref slot);
+        }
+        void Main()
+        {
+            Slot slots[4];
+            slots[1].contacts = 5;
+            slots[2].contacts = 7;
+            Cursor cursor;
+            cursor.index = 1;
+            u8 total = Contacts(ref slots[Select(ref cursor)]);
+            ref Slot first = ref slots[Select(ref cursor)];
+            cursor.index = 2;
+            total += Advance(ref slots[cursor.index], ref cursor);
+            total += Contacts(ref first);
+            u8 done = 1;
+            while (true) { }
+        }
+        """;
+
+    public const string FourSlotResults = "total=17 cursor.calls=2 cursor.index=3 slots[0].state=0 slots[1].state=0 slots[2].state=1 slots[3].state=0";
+
     private const string FragmentKeepMarker = "// __fragment_keep__";
 
     // Both sums wrap to 150. Widening that byte again must observe the intervening

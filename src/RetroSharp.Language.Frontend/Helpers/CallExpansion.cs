@@ -29,14 +29,13 @@ internal static class CallExpansion
         IReadOnlySet<string>? preservedDeclarationNames, IDictionary<FunctionCall, FunctionCall>? origins)
     {
         var names = NamesOf(program);
-        var plan = BuildPlan(function, call, program, captureSelectedElements: true, spell, callSiteOrdinal: null, out var captures, out var substitutions);
+        var plan = BuildPlan(function, call, program, captureByValueElements: true, spell, callSiteOrdinal: null, out var captures, out var substitutions);
         var renamed = preservedDeclarationNames is not null
             ? ParameterSubstitution.RenameLocals(function.Block, function.Name, preservedDeclarationNames, function, names).Block
             : ParameterSubstitution.RenameLocals(function, origins, names);
         var substituted = ParameterSubstitution.SubstituteBlock(renamed, substitutions, origins, names);
-        var (prologue, body) = plan is null ? ([], substituted) : BindBlock(function, call, substituted, plan, spell);
-        var allPrologue = captures.Concat(prologue).ToList();
-        return ParameterSubstitution.AtCall(allPrologue.Count == 0 ? body : new BlockSyntax([.. allPrologue, .. body.Statements]), call);
+        var (prologue, body) = Bind(function, call, substituted, captures, plan, spell);
+        return ParameterSubstitution.AtCall(prologue.Count == 0 ? body : new BlockSyntax([.. prologue, .. body.Statements]), call);
     }
 
     // The body of a value function expanded where it is called, ending where each of its returns goes (CopiedReturns):
@@ -48,18 +47,17 @@ internal static class CallExpansion
         FunctionSyntax function, FunctionCall call, string quoted, string? destination, int? callSiteOrdinal, Func<string, string> spell,
         ProgramFunctions program, IDictionary<FunctionCall, FunctionCall>? origins = null, FunctionSyntax? caller = null)
     {
-        var plan = BuildPlan(function, call, program, captureSelectedElements: true, spell, callSiteOrdinal, out var captures, out var substitutions, caller);
+        var plan = BuildPlan(function, call, program, captureByValueElements: true, spell, callSiteOrdinal, out var captures, out var substitutions, caller);
         var renamed = ParameterSubstitution.RenameForStatementValue(function, callSiteOrdinal, origins, program.Names, out var returnedFlag);
         var substituted = ParameterSubstitution.SubstituteBlock(renamed, substitutions, origins, program.Names);
-        var (prologue, body) = plan is null ? ([], substituted) : BindBlock(function, call, substituted, plan, spell);
+        var (prologue, body) = Bind(function, call, substituted, captures, plan, spell);
         var ended = CopiedReturns.EndAtReturns(
             body, returnedFlag, CopiedReturns.Origin(quoted, spell(function.Name), call.Span),
             returned => destination is null
                 ? returned.Expression.Map(InlineValueStatementLowerer.KeptEffects).GetValueOrDefault([])
                 : [new ExpressionStatementSyntax(new AssignmentSyntax(new IdentifierLValue(destination), returned.Expression.Value))],
             program.Names);
-        var allPrologue = captures.Concat(prologue).ToList();
-        return ParameterSubstitution.AtCall(allPrologue.Count == 0 ? ended : new BlockSyntax([.. allPrologue, .. ended.Statements]), call);
+        return ParameterSubstitution.AtCall(prologue.Count == 0 ? ended : new BlockSyntax([.. prologue, .. ended.Statements]), call);
     }
 
     // With origins, the copy hands back the declaration's call of each call it rebuilds, through the folding too.
@@ -77,18 +75,10 @@ internal static class CallExpansion
     {
         if (InlineValueStatementContract.SingleReturnExpression(function) is not { } returned)
             throw Diagnostics.Error(call.Span, DiagnosticCodes.InlineValueHelperContract, $"Helper '{call.Name}' can be used as a value only when its body is exactly one return expression.");
-        var plan = BuildPlan(function, call, program, captureSelectedElements: false, spell, callSiteOrdinal: null, out var captures, out var substitutions, caller);
-        if (captures.Count != 0)
-            throw Diagnostics.Error(call.Span, DiagnosticCodes.InlineValueHelperContract, $"Indexed ref arguments cannot be used in value helper '{call.Name}'; indexed ref is supported for mutating statement helpers.");
-
+        var plan = BuildPlan(function, call, program, captureByValueElements: false, spell, callSiteOrdinal: null, out var captures, out var substitutions, caller);
         var names = NamesOf(program);
         var body = ParameterSubstitution.Substitute(returned, substitutions, origins, names);
-        if (plan is null)
-            return ParameterSubstitution.AtCall(ConstantFolder.FoldConstants(body, origins: origins, names: names), call);
-
-        var (kept, sinkable, resolved) = Decide(body, plan);
-        var (prologue, placed) = EmitPlaced(function, call, kept, sinkable, resolved, plan, spell);
-        var expr = (ExpressionSyntax)placed;
+        var (prologue, expr) = Bind(function, call, body, captures, plan, spell);
         var result = prologue.Count == 0 ? expr
             : expr is BoundArgumentsExpressionSyntax inner ? new BoundArgumentsExpressionSyntax([.. prologue, .. inner.Bindings], inner.Expression)
             : new BoundArgumentsExpressionSyntax(prologue, expr);
@@ -99,23 +89,26 @@ internal static class CallExpansion
     // made of a folded program, reads literals alone.
     private static ConstantNames NamesOf(ProgramFunctions? program) => program?.Names ?? ConstantNames.None;
 
-    private static (List<StatementSyntax> Prologue, BlockSyntax Body) BindBlock(
-        FunctionSyntax function, FunctionCall call, BlockSyntax body, BindingPlan plan, Func<string, string>? spell)
+    // A selected ref element is fixed before the body runs, including when the body is one expression.
+    private static (IReadOnlyList<StatementSyntax> Prologue, T Body) Bind<T>(
+        FunctionSyntax function, FunctionCall call, T body, IReadOnlyList<StatementSyntax> captures, BindingPlan? plan, Func<string, string>? spell)
+        where T : ISyntax
     {
+        if (plan is null) return (captures, body);
         var (kept, sinkable, resolved) = Decide(body, plan);
         var (prologue, placed) = EmitPlaced(function, call, kept, sinkable, resolved, plan, spell);
-        return (prologue, (BlockSyntax)placed);
+        return (captures.Count == 0 ? prologue : [.. captures, .. prologue], (T)placed);
     }
 
     // The substitution of each parameter and, when the call binds an argument, the plan that binds it; a copy (no
     // program) binds nothing.
     private static BindingPlan? BuildPlan(
-        FunctionSyntax function, FunctionCall call, ProgramFunctions? program, bool captureSelectedElements, Func<string, string>? spell,
+        FunctionSyntax function, FunctionCall call, ProgramFunctions? program, bool captureByValueElements, Func<string, string>? spell,
         int? callSiteOrdinal, out IReadOnlyList<StatementSyntax> captures, out IReadOnlyDictionary<string, ExpressionSyntax> substitutions, FunctionSyntax? caller = null)
     {
         var parameters = function.Parameters.ToList();
         var rawSubstitutions = ParameterSubstitution.BuildPlanParts(
-            function, call, captureSelectedElements, spell, callSiteOrdinal, out captures, out var supplied, out var keepSpans, NamesOf(program));
+            function, call, captureByValueElements, spell, callSiteOrdinal, out captures, out var supplied, out var keepSpans, NamesOf(program));
         substitutions = rawSubstitutions;
         if (program is null || parameters.Count == 0)
             return null;

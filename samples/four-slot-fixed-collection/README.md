@@ -6,7 +6,8 @@ This stable portable canary proves custom four-slot gameplay without coupling
 the test to the Frost Arena benchmark. The game keeps four `FixedSlot`
 actors in an `ActorSlots<FixedSlot, 4>` pool and places them itself, with no
 Tiled spawn. It uses `countof(enemies.slots)` for every bounded loop and passes
-runtime-selected elements to ordinary `ref` helpers. The pool's `Draw` draws
+runtime-selected elements to ordinary `ref` helpers. `AdvanceSlot` updates the
+selected actor and `Contacts` reads its contact count in a sum. The pool's `Draw` draws
 them; `FixedSlot` is a `struct` that satisfies `IActor` with receiver helpers.
 
 Each slot has its own world position, state, presentation tick, and facing.

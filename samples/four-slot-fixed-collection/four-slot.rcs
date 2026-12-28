@@ -37,6 +37,8 @@ void InitializeSlot(ref FixedSlot slot, u8 index)
     slot.facingLeft = false;
 }
 
+u8 Contacts(ref FixedSlot slot) => slot.contacts;
+
 void AdvanceSlot(ref FixedSlot slot)
 {
     if (slot.contacts != 0)
@@ -108,7 +110,7 @@ void Main()
         completedTickTotal = 0;
         for (u8 reportIndex = 0; reportIndex < countof(enemies.slots); reportIndex += 1)
         {
-            completedContactTotal += enemies.slots[reportIndex].contacts;
+            completedContactTotal += Contacts(ref enemies.slots[reportIndex]);
             completedStateTotal += enemies.slots[reportIndex].state;
             completedTickTotal += enemies.slots[reportIndex].presentationTick;
         }

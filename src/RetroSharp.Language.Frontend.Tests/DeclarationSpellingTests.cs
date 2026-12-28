@@ -66,7 +66,7 @@ public sealed class DeclarationSpellingTests
     private const string Marks = "struct Mark { u8 v; } struct Sign { u8 w; } struct Box<T> { T item; } ";
 
     private const string IndexedRef =
-        "uses indexed ref, which is supported only for mutating void statement helpers or direct-result statement value helpers.";
+        "requires a writable fixed array for indexed ref; 'marks' is read-only.";
 
     // A specialization is named as its author writes the declaration it closes: a type with its arguments, each spelled so,
     // a function as its template. The specializers record what each generated name closes, and the spelling reads that
@@ -75,12 +75,12 @@ public sealed class DeclarationSpellingTests
     {
         {
             "static class Engine { static inline u8 Read<T>(ref T s) { return 1; } } " +
-            "void Main() { Mark marks[2]; u8 i = 0; u8 seen = Engine.Read(ref marks[i]); }",
+            "void Check(Mark marks[2]) { u8 i = 0; u8 seen = Engine.Read(ref marks[i]); } void Main() { Mark marks[2]; Check(marks); }",
             $"Helper 'Engine.Read' parameter 's' {IndexedRef}"
         },
         {
             "class Holder<T> { T item; inline u8 Read(ref Mark m) { return 1; } } " +
-            "void Main() { Holder<Mark> b; Holder<Sign> c; Mark marks[2]; u8 i = 0; u8 seen = b.Read(ref marks[i]); }",
+            "void Check(Mark marks[2]) { Holder<Mark> b; Holder<Sign> c; u8 i = 0; u8 seen = b.Read(ref marks[i]); } void Main() { Mark marks[2]; Check(marks); }",
             $"Helper 'Holder<Mark>.Read' parameter 'm' {IndexedRef}"
         },
         {
@@ -119,7 +119,7 @@ public sealed class DeclarationSpellingTests
         {
             "interface IItem { u8 Value(); } class Coin : IItem { u8 v; u8 Value() { return v; } } " +
             "static class Engine { static inline u8 Read(ref IItem s) { return s.Value(); } } " +
-            "void Main() { Coin coins[2]; u8 i = 0; u8 seen = Engine.Read(ref coins[i]); }",
+            "void Check(Coin marks[2]) { u8 i = 0; u8 seen = Engine.Read(ref marks[i]); } void Main() { Coin coins[2]; Check(coins); }",
             $"Helper 'Engine.Read' parameter 's' {IndexedRef}"
         },
         {

@@ -12,7 +12,7 @@ internal static class ParameterSubstitution
     internal static IReadOnlyDictionary<string, ExpressionSyntax> BuildPlanParts(
         FunctionSyntax function,
         FunctionCall call,
-        bool captureSelectedElements,
+        bool captureByValueElements,
         Func<string, string>? spell,
         int? callSiteOrdinal,
         out IReadOnlyList<StatementSyntax> captures,
@@ -22,7 +22,7 @@ internal static class ParameterSubstitution
     {
         var parameters = function.Parameters.ToList();
         supplied = BindArguments(parameters, call);
-        captures = CaptureIndexedRefArguments(function.Name, parameters, call, supplied, captureSelectedElements, spell, callSiteOrdinal, names);
+        captures = CaptureIndexedRefArguments(function.Name, parameters, call, supplied, captureByValueElements, spell, callSiteOrdinal, names);
         keepSpans = call.Span.Document is null || function.Span.IsAuthored;
         return BuildSubstitutions(parameters, supplied, call, spell, names, keepSpans);
     }
@@ -291,15 +291,15 @@ internal static class ParameterSubstitution
     // An element of a fixed array that a call selects through a runtime index, passed with ref, as
     // the receiver or to a parameter that takes it whole, is selected once, when the call starts:
     // the index is evaluated into compiler-owned fixed storage that the body only reads, so a write
-    // to the index inside the body does not move the body to another element (#1272). A value helper
-    // keeps the index in its single expression instead, and a built-in scalar parameter keeps
+    // to the index inside the body does not move the body to another element (#1272). A single expression keeps a by-value
+    // element in place, and a built-in scalar parameter keeps
     // reading the element where the body names it.
     private static IReadOnlyList<StatementSyntax> CaptureIndexedRefArguments(
         string helper,
         IReadOnlyList<ParameterSyntax> parameters,
         FunctionCall call,
         IDictionary<string, ExpressionSyntax> arguments,
-        bool captureSelectedElements,
+        bool captureByValueElements,
         Func<string, string>? spell,
         int? callSiteOrdinal,
         ConstantNames names)
@@ -340,7 +340,7 @@ internal static class ParameterSubstitution
             var selected = argument switch
             {
                 RefArgumentSyntax refArgument => refArgument.Target,
-                _ when captureSelectedElements && SelectsAggregate(parameters[parameterIndex]) => argument,
+                _ when captureByValueElements && SelectsAggregate(parameters[parameterIndex]) => argument,
                 _ => null,
             };
             if (selected is null || !TrySplitSelectedElement(selected, out var indexed, out var members))
