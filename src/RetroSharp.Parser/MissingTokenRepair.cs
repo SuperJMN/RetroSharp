@@ -142,8 +142,7 @@ public partial class RetroSharpParser
             ParserRuleContext read = owner switch
             {
                 BlockContext => parser.block(),
-                ClassDeclarationContext => parser.classDeclaration(),
-                StructDeclarationContext => parser.structDeclaration(),
+                AggregateDeclarationContext => parser.aggregateDeclaration(),
                 InterfaceDeclarationContext => parser.interfaceDeclaration(),
                 _ => parser.program(),
             };

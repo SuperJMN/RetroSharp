@@ -1,7 +1,7 @@
 namespace RetroSharp.Parser;
 
 /// <summary>
-/// A class or static class as its author wrote it: its members under their own names, in the lists of their kind.
+/// An aggregate as its author wrote it: its members under their own names, in the lists of their kind.
 /// A qualified use of a member, <c>Class.Method(...)</c> or <c>Class.NAME</c>, is not resolved here; the language
 /// frontend lowers the class to a struct and functions named <c>Class::Method</c>.
 /// </summary>
@@ -12,7 +12,8 @@ public sealed class ClassSyntax : Syntax
     public required string Name { get => name; init => name = value; }
 
     internal void Rename(string name) => this.name = name;
-    public bool IsStatic { get; init; }
+    public required AggregateDeclarationKind DeclarationKind { get; init; }
+    public bool IsStatic => DeclarationKind == AggregateDeclarationKind.StaticClass;
 
     /// <summary>The attributes written before the class, as <c>[text_sink] class PrintText</c>.</summary>
     public IReadOnlyList<AttributeSyntax> Attributes { get; init; } = [];

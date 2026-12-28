@@ -13,7 +13,7 @@ public class ProgramSyntax : Syntax
     public IList<StructSyntax> Structs { get; }
 
     /// <summary>
-    /// The classes as written, which the language frontend lowers to <see cref="Structs"/>, constants, top-level
+    /// The aggregates as written, which the language frontend lowers to <see cref="Structs"/>, constants, top-level
     /// declarations and functions before anything else reads the program; empty once it has.
     /// </summary>
     public IList<ClassSyntax> Classes { get; init; } = [];

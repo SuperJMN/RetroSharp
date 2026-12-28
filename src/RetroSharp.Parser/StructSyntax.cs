@@ -7,6 +7,16 @@ public enum AggregateDeclarationKind
     StaticClass,
 }
 
+public static class AggregateSpelling
+{
+    public static string Keyword(this AggregateDeclarationKind kind) => kind switch
+    {
+        AggregateDeclarationKind.Struct => "struct",
+        AggregateDeclarationKind.Class => "class",
+        _ => "static class",
+    };
+}
+
 public class StructSyntax : Syntax
 {
     public StructSyntax(string name, IList<StructFieldSyntax> fields)

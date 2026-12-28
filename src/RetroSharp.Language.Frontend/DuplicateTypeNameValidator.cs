@@ -18,12 +18,7 @@ internal static class DuplicateTypeNameValidator
             .Concat(program.Enums.Select(item => (item.Name, Keyword: "enum", Node: (Syntax)item)))
             .Concat(program.Interfaces.Select(item => (item.Name, Keyword: "interface", Node: (Syntax)item)))
             .Concat(program.Unions.Select(item => (item.Name, Keyword: "union", Node: (Syntax)item)))
-            .Concat(program.Structs.Select(item => (item.Name, Keyword: item.DeclarationKind switch
-            {
-                AggregateDeclarationKind.Struct => "struct",
-                AggregateDeclarationKind.Class => "class",
-                _ => "static class",
-            }, Node: (Syntax)item)));
+            .Concat(program.Structs.Select(item => (item.Name, Keyword: item.DeclarationKind.Keyword(), Node: (Syntax)item)));
         foreach (var (name, keyword, node) in declarations.OrderBy(declaration => declaration.Node.Span.Start))
         {
             if (!declared.TryAdd(name, keyword))

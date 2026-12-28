@@ -186,8 +186,10 @@ enum Facing
 An enum is stored in a byte when its values fit 0..255, otherwise in `u16` or,
 with a negative value, in `i16`.
 
-Structs and restricted classes are fixed-layout values. Classes do not imply a
-heap object or runtime dispatch.
+Structs and restricted classes are fixed-layout values. A struct can declare
+methods alongside its fields, including methods that satisfy an interface.
+A method can read and write fields by name. Calls use the same fixed storage
+as a receiver helper.
 
 ```csharp
 struct Point

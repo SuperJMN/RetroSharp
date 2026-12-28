@@ -4,7 +4,7 @@ grammar RetroSharp;
 program: (importDeclaration | usingDeclaration)* topLevelDeclaration* EOF;
 
 // A rule of its own, so that error recovery resynchronizes at each declaration instead of consuming up to the end of the file.
-topLevelDeclaration: typeAliasDeclaration | constDeclaration | constArrayDeclaration | enumDeclaration | interfaceDeclaration | unionDeclaration | structDeclaration | classDeclaration | variableDeclaration | externFunction | function;
+topLevelDeclaration: typeAliasDeclaration | constDeclaration | constArrayDeclaration | enumDeclaration | interfaceDeclaration | unionDeclaration | aggregateDeclaration | variableDeclaration | externFunction | function;
 
 importDeclaration: 'import' qualifiedIdentifier ';';
 usingDeclaration: 'using' qualifiedIdentifier ';';
@@ -28,11 +28,9 @@ unionDeclaration: 'union' IDENTIFIER typeParameterList? '(' type (',' type)* ')'
 
 conformanceList: ':' qualifiedIdentifier (',' qualifiedIdentifier)*;
 
-structDeclaration: 'struct' IDENTIFIER typeParameterList? conformanceList? typeParameterConstraints* '{' structField* '}';
 structField: type IDENTIFIER arraySize? ';';
 
-// A class takes attributes, as `[text_sink] class PrintText { ... }`.
-classDeclaration: attrs 'static'? 'class' IDENTIFIER typeParameterList? conformanceList? typeParameterConstraints* '{' classMember* '}';
+aggregateDeclaration: attrs ('struct' | 'static'? 'class') IDENTIFIER typeParameterList? conformanceList? typeParameterConstraints* '{' classMember* '}';
 classMember: structField | classConstDeclaration | classStaticField | classStaticFunction | classFunction;
 classStaticField: 'static' variableDeclarator ';';
 classConstDeclaration: 'static'? (constDeclaration | constArrayDeclaration);

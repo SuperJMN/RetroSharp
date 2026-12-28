@@ -2783,11 +2783,10 @@ Iteration 12 adds source ergonomics only when the lowering remains static and pr
   `Set(m, SMALL)` with `const SMALL = 5;` ties between `Set(this Mark m, u16 v)`
   and `Set(Mark m, u8 v)` as `Set(m, 5)` does, and it converts to a union one of
   whose integer cases holds it.
-- Lightweight object-oriented style can use restricted `class` declarations for
-  real mutable state such as `PlayerState` or `EnemyState`. A class value lowers
-  to the same fixed storage model as a plain `struct`; instance methods lower to
-  receiver helpers. Plain `struct` plus receiver methods remains the explicit
-  equivalent form.
+- A `struct` can declare methods alongside its fields and implement interface
+  requirements directly. Instance methods lower to receiver helpers on the
+  same fixed storage as a restricted `class`. External receiver functions
+  remain available for behaviour defined outside the type.
 - A `static class` with `const` members is the clean spelling for static
   configuration groups, for example
   `static class Level { const i16 Width = 48; }` accessed as `Level.Width` and
