@@ -58,11 +58,11 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         public RamField Row { get; } = fields.Field(2);
         public RamField Column { get; } = fields.Field(2);
-        public RamField Cursor { get; } = fields.Field(2);
-        public RamField Wanted { get; } = fields.Field(window.Cells * 2);
+        public RamField Cursor { get; } = fields.Field(2, used: capacity != 0);
+        public RamField Wanted { get; } = fields.Field(window.Cells * 2, used: capacity != 0);
         public RamField Shown { get; } = fields.Field(Math.Max(1, shownCells) * 2, used: shownCells != 0);
-        public RamField Queue { get; } = fields.Field(capacity * 4);
-        public RamField QueueEnd { get; } = fields.Field(2);
+        public RamField Queue { get; } = fields.Field(Math.Max(1, capacity) * 4, used: capacity != 0);
+        public RamField QueueEnd { get; } = fields.Field(2, used: capacity != 0);
     }
 
     private WindowRam windowRam = null!;
@@ -70,10 +70,10 @@ public sealed partial class Portable2DMegaDriveLowering
     private void ReserveWindow(VdpWindow window)
     {
         var fields = new RamBlockFields("window");
-        int capacity = Math.Min(window.Cells, TextCapacity);
+        int capacity = BoardText ? 0 : Math.Min(window.Cells, TextCapacity);
         windowRam = new(fields, window, Covers ? window.Cells : kept.HudCells, capacity);
         video.Reserve(fields);
-        video.ExtraClocks += Vdp.CellClocks(capacity);
+        if (!BoardText) video.ExtraClocks += Vdp.CellClocks(capacity);
     }
 
     private void BootWindow(VdpWindow window)
@@ -117,7 +117,7 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         for (int i = 0; i < cells.Length; i++)
         {
-            if (!borrow && start is int first && column is int x)
+            if (!BoardText && !borrow && start is int first && column is int x)
             {
                 rom.Instruction(0x31FC, cells[i]);
                 rom.Word(windowRam.Wanted + 2 * (first + x + offset + i));
@@ -174,6 +174,18 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Word(0xD0C8); // ADDA.W A0,A0
             rom.Reference(0x45F9, Codes([.. kept.Rows.Select(span => 2 * (span.Slot - span.First))]));
             rom.Instruction(0xD072, 0x8000); // ADD.W (A2,A0.W),D0
+        }
+        if (BoardText)
+        {
+            // Text and Set share the hardware queue so the last write wins.
+            if (start is int first && first != 0) rom.Instruction(0x0640, first * 2);
+            rom.Reference(0x45F9, Codes([.. kept.Cells.Select(cell =>
+                Vdp.WriteCommand(Vdp.PlaneA + 64 * cell.Row + 2 * cell.Column))]));
+            rom.Instruction(0x3032, 0);
+            rom.Instruction(0x0241, 0x7FFF);
+            video.QueuePrepared();
+            rom.Label(clipped);
+            return;
         }
         rom.Instruction(0x41F8, windowRam.Wanted + 2 * (start ?? 0));
         if (borrow)

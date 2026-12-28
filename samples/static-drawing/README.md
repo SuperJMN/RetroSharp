@@ -9,6 +9,7 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out drawing.nes drawing.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out drawing.sms drawing.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gg --out drawing.gg drawing.rcs
+dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target md --out drawing.gen drawing.rcs
 ```
 
 Preview the emitted ROMs with RetroArch Flatpak:

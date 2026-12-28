@@ -9,7 +9,7 @@ public sealed class MegaDriveStaticSetup(Func<string, string> pathOf) : ISdkStat
 {
     public Target2DCapabilities Capabilities => MegaDriveRomCompiler.Capabilities;
     public string TargetName => MegaDriveRomCompiler.Intrinsics.TargetName;
-    public Size2D Tilemap => Capabilities.BackgroundBufferTiles;
+    public Size2D Tilemap => new(32, 32);
     public bool PalettesFirst => false;
     public SceneTileTable? SetupTiles => null;
     public SdkStaticSetupStep.WorldStrip? Strip { get; private set; }
@@ -34,11 +34,26 @@ public sealed class MegaDriveStaticSetup(Func<string, string> pathOf) : ISdkStat
 
     public void ApplyWorldAsset(WorldAssetDeclaration world) => Scenes.Add(world);
 
-    public void ApplyLogicalPalette(int slot, IReadOnlyList<int> tones, PaletteKind kind) => throw Unsupported("palette");
-    public void SetRawPaletteColor(SdkStaticSetupStep.PluginRawPalette step) => throw Unsupported("palette");
+    internal Dictionary<(PaletteKind Kind, int Slot), IReadOnlyList<int>> Palettes { get; } = [];
+    public void ApplyLogicalPalette(int slot, IReadOnlyList<int> tones, PaletteKind kind) => Palettes[(kind, slot)] = tones;
+    public void SetRawPaletteColor(SdkStaticSetupStep.PluginRawPalette step) =>
+        throw Diagnostics.Error(step.Span, DiagnosticCodes.SdkTargetUnsupported,
+            "Mega Drive does not yet support Palette.Set. Use Palette.Background or Palette.Sprite.");
     // The first publication shares the print queue with every later one.
     internal List<(int Column, int Row)> TextCells { get; } = [];
-    public void SetTile(int x, int y, int tile) => TextCells.Add((x, y));
+    public void SetGlyph(int x, int y, int tile)
+    {
+        TextCells.Add((x, y));
+        GlyphsOnBoard[y * Tilemap.Width + x] = tile;
+    }
+    internal Dictionary<int, int> GlyphsOnBoard { get; } = [];
+    internal Dictionary<int, int> Cells { get; } = [];
+    public void SetTile(int x, int y, int tile)
+    {
+        int position = y * Tilemap.Width + x;
+        GlyphsOnBoard.Remove(position);
+        Cells[position] = tile;
+    }
     public void UseWorldMap(WorldMap2D map, WorldTileGrid tiles, int streamY) => throw Unsupported("map");
     public void RepeatWorldVertically() => throw Unsupported("map");
     public void LoadWorld(SdkStaticSetupStep.WorldLoad step)

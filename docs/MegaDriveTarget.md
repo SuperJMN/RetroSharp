@@ -15,6 +15,32 @@ After the first frame, `result` should hold 221. The program leaves the
 display off. The [sprite sample](../samples/sprite-draw/README.md)
 uses the 256×224 display. Plugin sidecars remain unavailable.
 
+## Fixed screens
+
+[Push Box](../games/push-box/README.md) and
+[Falling Blocks](../games/falling-blocks/README.md) use a 32×32 tile
+plane with 32×28 cells visible. `Tilemap.Fill` and constant setup calls to
+`Tilemap.Set` draw the initial board with the display off. Later writes
+use the same 64-cell queue as hardware writes. A full queue waits for
+a blank to drain it. On a plain board, text and tile writes to the same
+cell take effect in source order.
+
+`Tilemap.SetScroll(x, y)` moves the view in pixels on both axes,
+wrapping at 256. The next frame boundary publishes both coordinates.
+A program without a frame wait publishes in the next blank. Use
+`Camera` and `Scene.SetTile` for a Tiled scene.
+
+Tiles 1–5 are the built-in patterns. From 6, numbers follow sprite
+declarations, then frames, then the VDP's column order in each rectangle.
+The compiler maps these numbers to the resident patterns and their palette,
+so text can use the same video memory without changing tile numbers.
+
+`Palette.Background` and `Palette.Sprite` project four logical shades from
+white to black. Slots 0–3 select groups of four entries in CRAM banks
+zero and one respectively. Sprite entry zero stays transparent. Imported
+art keeps its planned colors. Background slot zero supplies the backdrop
+and the built-in tile shades. Raw `Palette.Set` is unavailable.
+
 ## Music and effects
 
 Build a cartridge from the repository root and press Start to change songs.

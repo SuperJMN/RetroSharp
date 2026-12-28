@@ -12,7 +12,7 @@
       "path": "samples/managed-audio/managed-audio.retrosharp.json",
       "readme": "samples/managed-audio/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms"]
+      "targets": ["gb", "nes", "sms", "md"]
     },
     {
       "id": "managed-world",
@@ -165,7 +165,7 @@
       "path": "samples/static-drawing/drawing.rcs",
       "readme": "samples/static-drawing/README.md",
       "layer": "target-intrinsic",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "sprite-draw",
@@ -179,7 +179,7 @@
       "path": "samples/text-print/text.rcs",
       "readme": "samples/text-print/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "text-runtime",

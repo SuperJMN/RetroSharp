@@ -24,6 +24,7 @@ public sealed partial class Vdp
     public Cartridge Rom => rom;
     public Action<RuntimeRoutine> EmitRuntime { get; internal set; } = null!;
     public int TransientSprites { get; set; }
+    public bool QueuesCells { get; set; }
     public bool WidePlane { get; set; }
     public bool HoldDisplay { get; set; }
     public bool PollCounter { get; set; }
@@ -44,6 +45,7 @@ public sealed partial class Vdp
         bool paints = Emits(TargetIntrinsicOperation.WritePalette);
         if (Emits(TargetIntrinsicOperation.SetSpriteEntry)) entries = MegaDriveRomCompiler.Capabilities.SpriteCount;
         extension?.Configure(program, bodies, this);
+        writes |= QueuesCells;
         if (!Display && (entries != 0 || paints || writes)) Builtins();
         if (paints) palette = Reserve(colors.Length);
         if (writes) cells = Reserve(4 * Capacity + 4);

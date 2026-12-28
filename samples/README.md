@@ -99,7 +99,7 @@ Full playable games live under `games/`:
 See [`games/README.md`](../games/README.md) for game documentation and instructions for building game ROMs.
 
 `samples/static-drawing/drawing.rcs` is the canonical static-rendering identity
-for both cartridge targets. Private compile-time target variants in that one
+for the five cartridge targets. Private compile-time target variants in that one
 source retain each original raw palette/tilemap fixture and its exact visible
 projection without adding runtime dispatch or a target-specific public API.
 The manifest alone declares target availability for the neutral identity.

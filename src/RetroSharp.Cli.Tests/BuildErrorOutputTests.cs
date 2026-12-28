@@ -19,11 +19,11 @@ public sealed class BuildErrorOutputTests : IDisposable
     [Fact]
     public void Mega_Drive_names_an_unsupported_operation_at_its_source()
     {
-        var source = Write("probe.rcs", "import RetroSharp.Portable2D;\nvoid Main()\n{\n    Tilemap.Set(0, 0, 1);\n}\n");
+        var source = Write("probe.rcs", "import RetroSharp.Portable2D;\nvoid Main()\n{\n    Palette.Set(0, 1);\n}\n");
         var (exitCode, _, stderr) = Run("--target", "md", source);
 
         Assert.Equal(1, exitCode);
-        Assert.Contains($"{source}:4:5: error: Mega Drive does not yet support 'RetroSharp.Portable2D.Tilemap.Set'", stderr);
+        Assert.Contains($"{source}:4:5: error: Mega Drive does not yet support Palette.Set", stderr);
         Assert.False(File.Exists(Path.ChangeExtension(source, ".gen")));
     }
 

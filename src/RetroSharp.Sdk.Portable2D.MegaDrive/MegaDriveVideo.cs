@@ -81,6 +81,15 @@ public sealed partial class Portable2DMegaDriveLowering
             video.Reserve(fields);
             video.ExtraClocks += LargePage ? 28 : 16;
         }
+        video.QueuesCells = Board && cellWrites.IsUsed;
+        if (scrollsBoard)
+        {
+            var fields = new RamBlockFields("board");
+            boardX = fields.Field(2, name: "x");
+            boardY = fields.Field(2, name: "y");
+            video.Reserve(fields);
+            video.ExtraClocks += 120;
+        }
         if (Window != null) ReserveWindow(Window);
     }
 
@@ -125,7 +134,9 @@ public sealed partial class Portable2DMegaDriveLowering
             if (LargePage) rom.Instruction(0x4238, page.Turning);
             rom.Instruction(0x31FC, 0x9280 | kept.HudTop); rom.Word(page.Split);
         }
-        if (Window != null) BootWindow(Window);
+        if (Board) BootBoard();
+        if (Window != null && !BoardText) BootWindow(Window);
+        if (scrollsBoard) rom.Instruction(0x42B8, boardX);
     }
 
     private void UploadArt()
@@ -210,7 +221,7 @@ public sealed partial class Portable2DMegaDriveLowering
     {
         if (room != null && (Streams || ChangeSlots != 0)) PrepareEdges(room);
         animations?.Prepare(program.ProgramIndex, address, ForActive);
-        if (Window != null) PrepareWindow(Window);
+        if (Window != null && !BoardText) PrepareWindow(Window);
     }
 
     public override void EnterBlank()
@@ -237,6 +248,13 @@ public sealed partial class Portable2DMegaDriveLowering
 
     public override void FinishBlank()
     {
+        if (scrollsBoard)
+        {
+            video.Write(Vdp.ScrollTable);
+            rom.Instruction(0x30B8, boardX);
+            video.Register(0x4000); video.Register(0x10);
+            rom.Instruction(0x30B8, boardY);
+        }
         if (art.Strip != null) Scroll(art.Strip);
         if (room != null)
         {
@@ -246,7 +264,7 @@ public sealed partial class Portable2DMegaDriveLowering
         animations?.Upload();
         if (LargePage) video.Register(0x8300 | Vdp.Window >> 10);
         if (Covers) rom.Instruction(0x32B8, page.Split); // MOVE.W split,(A1)
-        if (Window != null) video.Drain(windowRam.Queue, Vdp.Window);
+        if (Window != null && !BoardText) video.Drain(windowRam.Queue, Vdp.Window);
     }
 
     public override void EmitData()

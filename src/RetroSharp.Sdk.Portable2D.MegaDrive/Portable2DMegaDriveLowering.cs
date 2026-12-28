@@ -56,6 +56,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var options = new Sdk2DCollectionOptions(program.TargetIntrinsics, program.ResourceDeclarations);
         reader = new(index.Functions, plans.Program.FrameRegions, options);
         var drawn = SpriteDrawPlan.DrawnOrientations(plans.Program.ReachableOperations);
+        cellWrites = plans.CellWrites(index.Main!.Block, index.Functions, program.ResourceDeclarations);
+        var useArt = plans.Setup.UsesSpriteTilesAsBackground(BuiltinTilePatterns.Count);
         var sheets = new List<SpriteSheet>();
         foreach (var sprite in plans.Setup.TypedResources.OfType<SdkPluginSpriteAssetResourceDeclaration>())
         {
@@ -63,7 +65,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
                 SdkCallReader.ResolveHostPath(sprite.Descriptor.DeclaredPath, program.BaseDirectory), Capabilities.Name);
             var metadata = sprite.Interpret(Target.Name, path);
             widths.Add(sprite.Handle.Symbol, metadata.LogicalWidth);
-            if (drawn.ContainsKey(sprite.Handle.Symbol)) sheets.Add(SpriteSheet.Read(Target.Name, sprite, path, metadata));
+            if (useArt || drawn.ContainsKey(sprite.Handle.Symbol)) sheets.Add(SpriteSheet.Read(Target.Name, sprite, path, metadata));
         }
 
         var operations = Portable2DAnalysis.CollectProgram(index.Main!.Block, index.Functions, Capabilities, bodies, options, plans.Program.FrameRegions, plans.Setup.Camera);
@@ -73,8 +75,11 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var strip = setup.Strip;
         if (setup.Scenes.Count == 0 && strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
             throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive camera movement needs Scene.Load or Scene.Strip.");
-        if (setup.Scenes.Count == 0 && sheets.Count == 0 && strip is null && kept.Cells.Count == 0 && !Covers) return new([], [], 0);
+        scrollsBoard = TargetIntrinsicResolver.EmitsStatement(index.Main!.Block, index.Functions, bodies,
+            program.ResourceDeclarations, program.TargetIntrinsics, TargetIntrinsicOperation.SetScroll);
+        if (!Board && setup.Palettes.Count == 0 && !scrollsBoard && setup.Scenes.Count == 0 && sheets.Count == 0 && strip is null && kept.Cells.Count == 0 && !Covers) return new([], [], 0);
         var sets = sheets.Select(s => new PaletteColorSet(s.Symbol, PaletteKind.Sprite, s.ColorCounts)).ToList();
+        if (Board) sets.Add(new("$board", PaletteKind.Background, BoardInk().CountBy(color => color).ToDictionary()));
         SpriteSheet? background = null;
         if (strip != null)
         {
@@ -123,20 +128,28 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             }
         }
 
-        static byte[] Colors(PalettePlan palette)
+        byte[] Colors(PalettePlan palette)
         {
             var colors = Vdp.DefaultColors();
             foreach (var bank in palette.Palettes)
             for (int i = 1; i < bank.HardwareColors.Count; i++)
                 MegaDriveRoom.WriteColor(colors, bank.Index * 32 + i * 2, bank.HardwareColors[i]?.Id ?? 0);
+            ApplyPalettes(palette, colors);
             return colors;
         }
 
         var colors = Colors(palette);
         var tiles = new List<byte>();
         var window = kept.Cells.Count == 0 ? null : PackWindow(palette.AssignmentFor("$window"), tiles);
+        if (Board) PackBoard(palette.AssignmentFor("$board"), tiles);
         foreach (var sheet in sheets)
-            patterns.Add(sheet.Symbol, Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn[sheet.Symbol]));
+        {
+            var pattern = Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn.GetValueOrDefault(sheet.Symbol, [SpriteTransform.None]));
+            patterns.Add(sheet.Symbol, pattern);
+            if (useArt) AddCells(pattern.Pieces[0].Tile, pattern.Frames * pattern.Tiles);
+        }
+        if (useArt) SdkStaticSetupPlan.RequireSpriteBackgroundTilesFit(Target.Name, BuiltinTilePatterns.Count,
+            sheets.Select(sheet => (sheet.Name, sheet.SourcePath, patterns[sheet.Symbol].Frames * patterns[sheet.Symbol].Tiles)).ToArray());
 
         var plane = background == null ? null : PackStrip(operations.CameraProgram, strip!, background, palette.AssignmentFor(background.Symbol), tiles);
         foreach (var scene in rooms)
@@ -154,8 +167,9 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             redraw, edits);
         foreach (var scene in rooms) scene.EncodeMap(collectibles);
         if (room != null && (!Activates || rooms.Length == 1)) tiles.AddRange(room.Patterns);
-        if ((room != null || Covers) && tiles.Count == 0) tiles.AddRange(new byte[32]);
-        if (sheets.Count == 0) return new(tiles.ToArray(), colors, 0, plane, window);
+        if (setup.Palettes.Count != 0 && tiles.Count == 0) tiles.AddRange(Vdp.BuiltinPatterns([0, 1, 2, 3]));
+        if ((room != null || Covers || scrollsBoard) && tiles.Count == 0) tiles.AddRange(new byte[32]);
+        if (drawn.Count == 0) return new(tiles.ToArray(), colors, 0, plane, window);
         placement = SpritePlacementPlan.Create(index.Main!.Block, index.Functions, Capabilities, bodies, options, Target,
             symbol =>
             {
@@ -200,9 +214,17 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
 
     public override bool TryEmitResourceDeclarationCall(FunctionCall call, M68kOperands operands)
     {
+        if (SdkResourceDeclarationResolver.TryResolve(program.ProgramIndex.Functions[call.Name], out var declaration, program.ResourceDeclarations))
+        {
+            if (declaration.ResourceId is Portable2DIds.TilemapSetResourceId or Portable2DIds.TilemapFillResourceId)
+            {
+                WriteCells(call, operands);
+                return true;
+            }
+            if (declaration.ResourceId is Portable2DIds.BackgroundPaletteResourceId or Portable2DIds.SpritePaletteResourceId) return true;
+        }
         prints.Read(call, out var print, out var digit, out var hud);
-        if (prints.Begin == null) return SdkResourceDeclarationResolver.TryResolve(program.ProgramIndex.Functions[call.Name], out var resource, program.ResourceDeclarations)
-            && (setup.Strip?.Descriptor == resource || setup.Load?.Descriptor == resource);
+        if (prints.Begin == null) return setup.Strip?.Descriptor == declaration || setup.Load?.Descriptor == declaration;
 
         if (Window == null) return true;
         int Start(int row) => kept.Rows[row].Slot - kept.Rows[row].First;
@@ -235,10 +257,12 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         }
         if (print != null)
         {
+            var site = reader.Site(call);
+            if (BoardText && !cellWrites.IsRuntimePrint(print, site, cellWrites.IsSetupWrite(site))) return true;
             var text = plans.Setup.RuntimePrint(print);
             foreach (var (offset, tiles) in setup.Glyphs.Copied(text, kept.Screen))
                 WriteRun(borrow, start, text.X, offset, Cells(tiles));
-            if (!video.HasWait) video.Publish();
+            if (!video.HasWait && !BoardText) video.Publish();
         }
         return true;
     }
@@ -248,6 +272,17 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var function = program.ProgramIndex.Functions[call.Name];
         if (SdkAudioPlayer.TryEmit(function, call, program.TargetIntrinsics, program.ResourceDeclarations, audio)) return true;
         var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
+        if (descriptor.BuiltInOperation == TargetIntrinsicOperation.SetScroll)
+        {
+            RequireBoard(call);
+            operands.Word(0, 0);
+            rom.Word(0x4440); // NEG.W D0
+            rom.Instruction(0x31C0, boardX);
+            operands.Word(1, 0);
+            rom.Instruction(0x31C0, boardY);
+            if (!video.HasWait) video.Publish();
+            return true;
+        }
         if (SdkScenePageOperation.Is(descriptor))
         {
             Page(operands);

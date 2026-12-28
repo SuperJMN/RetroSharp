@@ -96,6 +96,8 @@ public sealed class SdkRuntimeTilemapSets
     /// <summary>Whether the program sets a tile-map cell at run time, with a tilemap_set, a Text.Print or a vblank_cell_write, reads the queue's room with a vblank_cell_room, or has a HUD, whose rows the frame boundary writes.</summary>
     public bool IsUsed { get; }
 
+    public bool IsSetupWrite(Sdk2DCallSite site) => met.Any(write => write.Site.Equals(site));
+
     public CellWriteUsage Queue => new(IsUsed, WritesCells);
 
     /// <summary>

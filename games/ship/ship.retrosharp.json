@@ -1,10 +1,11 @@
 {
-  "targets": ["gb", "nes", "sms", "gg"],
+  "targets": ["gb", "nes", "sms", "gg", "md"],
   "outputs": {
     "gb": "bin/ship.gb",
     "nes": "bin/ship.nes",
     "sms": "bin/ship.sms",
-    "gg": "bin/ship.gg"
+    "gg": "bin/ship.gg",
+    "md": "bin/ship.gen"
   },
   "libraries": ["RetroSharp.Portable2D"],
   "sources": [

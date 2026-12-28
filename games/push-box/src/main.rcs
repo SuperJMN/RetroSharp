@@ -1,21 +1,3 @@
-// The Game Boy lays a 16x16 sprite asset out column-major in tile memory, the other
-// targets row-major, so the top-right and bottom-left tiles swap places there.
-inline [target("gb")] u8 CellTopRightOffset() => 2;
-
-inline [target("nes")] u8 CellTopRightOffset() => 1;
-
-inline [target("sms")] u8 CellTopRightOffset() => 1;
-
-inline [target("gg")] u8 CellTopRightOffset() => 1;
-
-inline [target("gb")] u8 CellBottomLeftOffset() => 1;
-
-inline [target("nes")] u8 CellBottomLeftOffset() => 2;
-
-inline [target("sms")] u8 CellBottomLeftOffset() => 2;
-
-inline [target("gg")] u8 CellBottomLeftOffset() => 2;
-
 // Scrolls only where the board overflows the screen (View.BoardFits); the NES and Master System fit it.
 inline void ApplyView(u8 cameraX, u8 cameraY)
 {
@@ -38,6 +20,8 @@ inline [target("nes")] void SetupNesBackdrop()
 inline [target("sms")] void SetupNesBackdrop() { }
 
 inline [target("gg")] void SetupNesBackdrop() { }
+
+inline [target("md")] void SetupNesBackdrop() { }
 
 // falling-blocks' font: only the glyphs of LEVEL and the digits load.
 FontAsset Ui = Font.Asset("assets/fonts/font.png", "0123456789AEGILMNORSV");
@@ -168,8 +152,8 @@ class PushBoxGame : IGame
                 game.redrawX,
                 game.redrawY,
                 tile,
-                CellTopRightOffset(),
-                CellBottomLeftOffset());
+                TileLayout.SpriteColumnsFirst != 0 ? 2 : 1,
+                TileLayout.SpriteColumnsFirst != 0 ? 1 : 2);
         }
 
         ApplyView(cameraX, cameraY);

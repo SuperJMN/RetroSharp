@@ -48,6 +48,8 @@ public static class GameBoyTarget
         // A diagonal camera step writes its column and its row in alternate frames: 21 cells a vertical blank.
         ScrollEdgeWrites = ScrollEdgeWrites.Alternating,
         // Four shades a palette: three levels darken every shade by one up to the darkest.
+        SpriteColumnsFirst = true,
+        HasBuiltinTiles = false,
         ScreenFadeLevels = 3,
         // BGP, OBP0 and OBP1.
         PaletteBytes = 3,

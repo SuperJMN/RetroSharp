@@ -10,9 +10,9 @@ for the test suite.
 
 | Game | Targets | Description |
 | --- | --- | --- |
-| [Push Box](push-box/README.md) | Game Boy, NES, Master System, Game Gear | Sokoban-style puzzle game featuring 20 C-Soko levels, box pushing, wall collision, victory detection, chiptune BGM/fanfare, and the level number printed with `Text.Print` on NES. |
-| [Falling Blocks](falling-blocks/README.md) | Game Boy, NES | Classic block-stacking puzzle game with all 7 tetrominoes, rotation, soft/hard drop, line clearing, preview panel, increasing speed, a cleared-line meter, and a line count printed with `Text.Print`. |
-| [Ship](ship/README.md) | Game Boy, NES, Master System, Game Gear | Vertical shooter ported from [ship](https://github.com/thatbruh8080/ship) for the TI-84 Plus CE: an endlessly scrolling corridor, one diving enemy at a time, three-frame explosions, invincible redeploys, and score combos. |
+| [Push Box](push-box/README.md) | Game Boy, NES, Master System, Game Gear, Mega Drive | Sokoban-style puzzle game featuring 20 C-Soko levels, box pushing, wall collision, victory detection, chiptune BGM/fanfare, and the level number printed with `Text.Print` on NES, Master System and Mega Drive. |
+| [Falling Blocks](falling-blocks/README.md) | Game Boy, NES, Mega Drive | Classic block-stacking puzzle game with all 7 tetrominoes, rotation, soft/hard drop, line clearing, preview panel, increasing speed, a cleared-line meter, and a line count printed with `Text.Print`. |
+| [Ship](ship/README.md) | Game Boy, NES, Master System, Game Gear, Mega Drive | Vertical shooter ported from [ship](https://github.com/thatbruh8080/ship) for the TI-84 Plus CE: an endlessly scrolling corridor, one diving enemy at a time, three-frame explosions, invincible redeploys, and score combos. |
 
 ## Asset Layout
 

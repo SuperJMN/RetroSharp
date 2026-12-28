@@ -1,10 +1,11 @@
 {
-  "targets": ["gb", "nes", "sms", "gg"],
+  "targets": ["gb", "nes", "sms", "gg", "md"],
   "outputs": {
     "gb": "bin/push-box.gb",
     "nes": "bin/push-box.nes",
     "sms": "bin/push-box.sms",
-    "gg": "bin/push-box.gg"
+    "gg": "bin/push-box.gg",
+    "md": "bin/push-box.gen"
   },
   "libraries": ["RetroSharp.Portable2D"],
   "immutableData": [

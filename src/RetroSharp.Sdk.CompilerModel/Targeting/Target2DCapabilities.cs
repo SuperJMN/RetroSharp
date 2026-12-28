@@ -18,8 +18,9 @@ public sealed record Target2DCapabilities(
     int BackgroundPaletteSlots,
     SpriteTransform SupportedSpriteTransforms)
 {
-    /// <summary>Whether a program can edit individual background cells at run time.</summary>
-    public bool SupportsBackgroundUpdates { get; init; } = true;
+    public bool SpriteColumnsFirst { get; init; }
+    public bool HasBuiltinTiles { get; init; } = true;
+    public bool SupportsFullPortable2D { get; init; } = true;
 
     public required TargetColorCapabilities Color { get; init; }
 

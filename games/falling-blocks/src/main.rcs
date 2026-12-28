@@ -6,11 +6,8 @@ SpriteAsset Block = Sprite.Asset("assets/sprites/block.png", 8, 8);
 // The glyphs of GAME OVER, LINES and the line count: samples/text-print's letters, and digits drawn in their style.
 FontAsset Ui = Font.Asset("assets/fonts/font.png", "0123456789AEGILMNORSV");
 
-// The meter's tile. NES draws its built-in tile 3. The Game Boy has no built-in tiles: it draws the
-// block sheet's frame 1, which takes tile 8 after the block's two 8x16 tiles 6 and 7.
-inline [target("gb")] u8 MeterTile() => 8;
-
-inline [target("nes")] u8 MeterTile() => 3;
+// Use the solid built-in tile where available, otherwise the second frame of Block.
+inline u8 MeterTile() => TileLayout.HasBuiltinTiles != 0 ? 3 : 8;
 
 void SetupField()
 {

@@ -23,7 +23,7 @@ class Tilemap
     // Sets the raw background scroll to pixel (x, y) for the next frame boundary, published with the
     // sprites (or safely at once in a program that never waits for a frame). Escape hatch for dynamic
     // boards drawn with Tilemap.Set without a Scene; scrolling scenes should use Camera instead.
-    // Hardware surfaces differ by target: GB wraps 256x256, SMS/GG wraps 256x224, and NES wraps y mod 240
+    // Hardware surfaces differ by target: GB and MD wrap 256x256, SMS/GG wraps 256x224, and NES wraps y mod 240
     // over a 512 px-wide horizontal nametable pair ($2000 then $2400 under 2-screen vertical mirroring).
     static void SetScroll(u8 x, u8 y)
     {

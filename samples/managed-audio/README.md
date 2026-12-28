@@ -10,4 +10,6 @@ Assets live in samples/shared/managed-audio with supported GB/NES VGZ variants. 
 
 On the Master System the music and effects are transcoded to the PSG (ADR 0006), Start is Pause, and the pad has no Select: Select reads as never held (ADR 0008), so stopped music stays stopped there, and the compiler warns about it.
 
+On Mega Drive the PSG plays both streams. The pad has no Select button, so restart the game to hear stopped music again.
+
 Build its ROMs into `out/roms/samples/`: `python3 tools/roms/build_all.py managed-audio`.
