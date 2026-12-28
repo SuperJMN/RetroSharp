@@ -2,13 +2,14 @@
 
 Sample Layer: `portable-sdk`
 
-Build it for the Game Boy, the Master System, the Game Gear or the NES, every target with battery-backed cartridge RAM:
+Build it for Game Boy, Master System, Game Gear, NES or Mega Drive.
 
 ```bash
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gb --out save.gb save.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out save.sms save.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gg --out save.gg save.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out save.nes save.rcs
+dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target md --out save.gen save.rcs
 ```
 
 The game counts coins: A adds one, and the HUD row shows the count. Start saves
@@ -29,4 +30,6 @@ flash cartridges run it), and the build report says so, with the bytes the game 
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gb --out save.gb --build-report-out save.report.json save.rcs
 ```
 
-An emulator keeps the cartridge RAM in a `.sav` file beside the ROM.
+Mega Drive uses 8 KiB of SRAM on odd addresses from `$200001`. Close
+the emulator normally so it writes the cartridge RAM to its save file
+(`.sav` or `.srm`), then reopen the ROM to check the count.

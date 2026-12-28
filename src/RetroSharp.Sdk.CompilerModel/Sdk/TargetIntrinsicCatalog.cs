@@ -275,8 +275,7 @@ public sealed class TargetIntrinsicCatalog
 
     /// <summary>
     /// Hardware work of the targets whose cartridge holds battery-backed RAM, which keeps its bytes while the console is
-    /// off; each such target adds it to its catalog, and on any other the declaration is an error. A program that calls
-    /// any of it gets that cartridge. The RAM is open only while a call runs. A place is a byte of the RAM, counted from
+    /// off. A program that reads or writes the RAM gets that cartridge. A place is a byte of the RAM, counted from
     /// its first. <c>battery_ram_out(at, storage)</c> writes the bytes the storage holds, a variable, a field or an element
     /// at a constant index of any type, from the place on, in the order its type declares them, and
     /// <c>battery_ram_in(at, ref storage)</c> reads them back into it; their place is a constant, and bytes that would pass

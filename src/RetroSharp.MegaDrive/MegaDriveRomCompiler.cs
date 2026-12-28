@@ -9,7 +9,7 @@ using RetroSharp.Sdk.CompilerModel;
 public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctionTarget
 {
     public static TargetIntrinsicCatalog Intrinsics { get; } =
-        new("md", "Mega Drive", TargetIntrinsicCatalog.PortableIntrinsics);
+        new("md", "Mega Drive", [.. TargetIntrinsicCatalog.PortableIntrinsics, .. TargetIntrinsicCatalog.BatteryRam]);
 
     public static Target2DCapabilities Capabilities { get; } = new(
         "md", new(256, 224), new(32, 28), new(8, 8), new(64, 32),
@@ -17,6 +17,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         16, 4, 4, SpriteTransform.FlipX | SpriteTransform.FlipY)
     {
         SupportsBackgroundUpdates = false,
+        BatteryRamBytes = Cartridge.Battery.Bytes,
         TilemapQueueCapacity = 64,
         ClipsSpritesAtLeftEdge = true,
         PadButtons = 0xFB,
@@ -26,6 +27,9 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
 
     private readonly IFrontendProgram program;
     private readonly Cartridge rom;
+    // A flat cartridge needs no mapper decision before emission. Inlining can remove the last access.
+    private BatteryRamWork? battery;
+    private BatteryRamWork Battery => battery ??= new(Cartridge.Battery, isUsed: true);
     private readonly MegaDriveMachineExtension? extension;
     private readonly MegaDriveRuntime? runtime;
     private Vdp Video { get; }
@@ -49,6 +53,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
     // Tests can put code beyond the first 64 KiB without a filler program.
     internal static MegaDriveImage Compile(IFrontendProgram program, int origin, MegaDriveMachineExtension? extension = null)
     {
+        program = program.WithBatteryRamBytes(Capabilities.BatteryRamBytes);
         program.ProgramIndex.Require();
         return SharedBodyCompilation.WhereTheyFit(room => new MegaDriveRomCompiler(program, room, origin, extension).Build());
     }
@@ -137,7 +142,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         var variable = LanguageFrontend.VariableSpelling(Functions.Values, Structs.Values, Declarations);
         return rom.Link(locals.Variables.Select(pair => new MegaDriveVariable(variable(pair.Key), locals.Types[pair.Key], 0xFF0000 | pair.Value)).ToArray(),
             [.. locals.StorageRecorder.Slots.Select(slot => slot with { Address = 0xFF0000 | slot.Address })],
-            SharedBodyCompilation.ReportSection(choices), tables.Values);
+            SharedBodyCompilation.ReportSection(choices), tables.Values, battery?.Use);
     }
 
     private void Emit(BlockSyntax block)
@@ -170,6 +175,31 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
             case TargetIntrinsicOperation.WritePalette: Video.WriteColor(operands); return;
             case TargetIntrinsicOperation.ReadPad: Video.ReadPad(); return;
             case TargetIntrinsicOperation.WaitVBlank: Video.Publish(); return;
+            case TargetIntrinsicOperation.ReadBatteryRamByte:
+            case TargetIntrinsicOperation.WriteBatteryRamByte:
+                bool write = descriptor.BuiltInOperation == TargetIntrinsicOperation.WriteBatteryRamByte;
+                operands.Word(0, 0);
+                if (write) operands.Byte(1, 1);
+                rom.Instruction(0x0240, Battery.Cartridge.Bytes - 1); // ANDI.W
+                rom.Word(0xD040); // ADD.W D0,D0
+                RamAddress(0);
+                rom.Instruction(write ? 0x1181 : 0x1030, 0); // MOVE.B D1,(A0,D0.W) or (A0,D0.W),D0
+                return;
+            case TargetIntrinsicOperation.ReadBatteryRam:
+            case TargetIntrinsicOperation.WriteBatteryRam:
+                foreach (var chunk in Battery.Place(function, call, TargetIntrinsics, program.ResourceDeclarations,
+                    locals.Declarations.StorageRuns, 0, Battery.Cartridge.Bytes))
+                {
+                    RamAddress(chunk.InRam);
+                    rom.Instruction(0x43F8, chunk.InStorage); // LEA storage.W,A1
+                    rom.Instruction(0x303C, chunk.Length - 1);
+                    var loop = rom.Here();
+                    rom.Word(descriptor.BuiltInOperation == TargetIntrinsicOperation.WriteBatteryRam
+                        ? 0x1099 : 0x12D0); // MOVE.B (A1)+,(A0) or (A0),(A1)+
+                    rom.Word(0x5488); // ADDQ.L #2,A0
+                    rom.Dbcc(0x51C8, loop);
+                }
+                return;
             case TargetIntrinsicOperation.ReadBankByte:
                 var (table, _) = BankReadWork.ResolveCall(function, call, TargetIntrinsics, program.ResourceDeclarations,
                     GeneratedRomTables, program.ImportedRomTables);
@@ -183,6 +213,12 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
     }
 
     internal int Address(string name) => locals.VariableAddress(name);
+
+    private void RamAddress(int offset)
+    {
+        int address = Cartridge.RamStart + 2 * offset;
+        rom.Instruction(0x41F9, address >> 16); rom.Word(address); // LEA addr.L,A0
+    }
 
     private Exception UnsupportedCall(FunctionCall call) =>
         Functions.ContainsKey(call.Name) ? Unsupported(call.Span, TargetIntrinsics.SpellFunction(call.Name))

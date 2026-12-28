@@ -67,7 +67,9 @@ public sealed class BatteryRamWork(BatteryRamCartridge cartridge, bool isUsed)
         var storage = operand.Storage!;
         var runs = storageRuns(storage, function.Parameters[operand.Slot].Type);
         var bytes = runs.Sum(run => run.Length);
-        // The place is no negative number: the language refuses a constant its u16 parameter does not hold.
+        if (at < 0)
+            throw Diagnostics.Error(place.Span, DiagnosticCodes.ResourceLimitExceeded,
+                $"Byte {at} precedes the cartridge's RAM. Choose a starting byte from 0 to {Cartridge.Bytes - 1}.");
         if (at + bytes > Cartridge.Bytes)
         {
             var limit = Cartridge.TotalBytes > Cartridge.Bytes

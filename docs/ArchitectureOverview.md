@@ -165,18 +165,15 @@ A source library can use them without importing Portable2D.
   target constant `__rs_pad_buttons`.
 - The cartridge's battery-backed RAM, which keeps its bytes while the console
   is off (`TargetIntrinsicCatalog.BatteryRam`, #3085). A place is a byte of
-  that RAM, counted from its first; the RAM is open only while one of these
-  runs, and a program that calls any of them gets a cartridge that has it.
-  The catalogs of the Game Boy (`docs/GameBoyTarget.md`, "Battery RAM"), the
-  Master System and the Game Gear (`docs/MasterSystemTarget.md`, "ROM and
-  Boot") and the NES (`docs/NesTarget.md`, "Cartridge Profiles") hold them.
-  What every target decides the same way, whether a program calls them, where
-  a copy goes and whether it fits, and the build report's `batteryRam`
-  section, is `BatteryRamWork`'s; the Z80 targets lower them once by
-  `Z80FamilyBatteryRam`, whose routines lie in the fixed region and differ
-  only in how the target opens the RAM, and the NES by its own 6502 routines
-  in the pinned R7 bank. Portable2D's `Save` is source over them
-  (`save.rcs`).
+  that RAM, counted from its first. Reads and writes select the battery
+  cartridge. All five targets use `BatteryRamWork` for transfer placement,
+  bounds and the build report's `batteryRam` section. Game Boy, Master
+  System, Game Gear and NES check for calls before choosing a mapper.
+  `Z80FamilyBatteryRam` opens the RAM during each transfer. NES uses
+  6502 routines in the pinned R7 bank. Mega Drive
+  records use when emitting an access and maps RAM permanently at odd
+  addresses from `$200001` to `$203FFF`. Portable2D's `Save` is source
+  over these operations (`save.rcs`).
   - `battery_ram_out<T>(u16 at, T storage)`: the bytes a storage holds, written
     from the place `at` on. A storage is a variable, a field or an element at
     a constant index, of a struct, class or union type; its bytes go in the
@@ -189,7 +186,7 @@ A source library can use them without importing Portable2D.
     byte at a place, read or written. The place is a run-time value and wraps
     at the RAM's size, so none lies outside the RAM.
   - `battery_ram_bytes() -> i16`: the bytes of battery-backed RAM this build's
-    cartridge provides for `Save` (8,192 on Game Boy, Master System, Game Gear,
+    cartridge provides for `Save` (8,192 on Game Boy, Master System, Game Gear, Mega Drive,
     and Save-only NES builds; 2,048 on partitioned NES PRG-RAM builds). Resolved
     to a constant literal once the target knows its partition, without itself
     requiring a battery-backed cartridge.

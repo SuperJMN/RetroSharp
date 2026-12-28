@@ -14,14 +14,128 @@ using Zafiro.MegaDrive.Debug.Emulator;
 
 public sealed class CartridgeTests
 {
-    private static IFrontendProgram Prepare(string source, SdkPluginRegistry? plugins = null, TargetIntrinsicCatalog? catalog = null) => Portable2DFrontend.Instance.Prepare(
+    private static IFrontendProgram Prepare(string source, SdkPluginRegistry? plugins = null, TargetIntrinsicCatalog? catalog = null, string? directory = null) => Portable2DFrontend.Instance.Prepare(
         new(source, catalog ?? MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
         {
+            BaseDirectory = directory,
             BaseLibraryRegistry = Portable2DTestLibrary.Registry,
             PluginRegistry = Portable2DTestLibrary.WithPortable2D(plugins),
         });
 
     private static MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
+
+    [Fact]
+    public void The_save_sample_keeps_two_copies_on_the_odd_lane_across_power_cycles()
+    {
+        var program = Prepare(File.ReadAllText(TestRepository.File("samples/save/save.rcs")), directory: TestRepository.Directory("samples/save"));
+        var image = MegaDriveRomCompiler.Compile(program, new Portable2DMegaDriveLowering());
+        Assert.Equal([0x52, 0x41, 0xF8, 0x20, 0, 0x20, 0, 1, 0, 0x20, 0x3F, 0xFF], image.Rom[0x1B0..0x1BC]);
+        using var report = JsonDocument.Parse(image.Report(slot => slot));
+        var ram = report.RootElement.GetProperty("batteryRam");
+        Assert.Equal(8192, ram.GetProperty("bytes").GetInt32());
+        Assert.Equal([6, 6, 4102, 4102], ram.GetProperty("storages").EnumerateArray().Select(s => s.GetProperty("at").GetInt32()));
+
+        var variables = image.Variables.Select(v => new CodegenVariable(v.Name, v.Type, v.Address, v.Size)).ToArray();
+        MegaDriveMachine Play(byte[] battery, string expected, params string[] buttons)
+        {
+            var machine = new MegaDriveMachine(image.Rom, "ntsc");
+            machine.Cartridge.RestoreSaveRam(battery);
+            for (int i = 0; i < 20; i++) machine.RunWholeFrameFast();
+            foreach (var button in buttons)
+            {
+                machine.SetController(button);
+                machine.RunWholeFrameFast();
+                machine.SetController("");
+                machine.RunWholeFrameFast();
+            }
+            Assert.Equal(0, machine.PeekM68k(0xFF8000));
+            var run = new CodegenRun<MegaDriveMachine>("Mega Drive", machine, variables, address => machine.PeekM68k((uint)address),
+                [], machine.Cycles, null);
+            run.AssertValues(expected);
+            return machine;
+        }
+
+        const string empty = "progress.coins=0 progress.saves=0 shown=0";
+        const string first = "progress.coins=3 progress.saves=1 shown=3";
+        var fresh = Play(Enumerable.Repeat((byte)255, 8192).ToArray(), empty);
+        var stored = Play(fresh.Cartridge.CaptureSaveRam(), "progress.coins=4 progress.saves=1", "a", "a", "a", "start", "a");
+        var battery = stored.Cartridge.CaptureSaveRam();
+        // The same record as the Game Boy cartridge after three coins and one store.
+        Assert.Equal([0xA5, 0xAD, 0xFE, 1, 3, 0, 3, 1, 0], battery[..9]);
+        var loaded = Play(battery, first);
+        battery[6] ^= 1;
+        Play(battery, empty);
+        const string second = "progress.coins=4 progress.saves=2 shown=4";
+        var twice = Play(loaded.Cartridge.CaptureSaveRam(), second, "a", "start");
+        var both = twice.Cartridge.CaptureSaveRam();
+        var resumed = Play(both, second);
+        var erased = Play(resumed.Cartridge.CaptureSaveRam(), "shown=0", "b");
+        Play(erased.Cartridge.CaptureSaveRam(), empty);
+        both[4096 + 6] ^= 1;
+        Play(both, first);
+    }
+
+    [Fact]
+    public void Asking_for_battery_capacity_alone_keeps_the_plain_cartridge()
+    {
+        var image = Build("""
+            [intrinsic("battery_ram_bytes")] pure extern i16 Capacity();
+            void Main() { i16 bytes = Capacity(); }
+            """);
+        Assert.Equal(Build("void Main() { i16 bytes = 8192; }").Rom, image.Rom);
+        Assert.Equal(new string(' ', 12), Encoding.ASCII.GetString(image.Rom, 0x1B0, 12));
+        using var report = JsonDocument.Parse(image.Report(slot => slot));
+        Assert.False(report.RootElement.TryGetProperty("batteryRam", out _));
+    }
+
+    [Fact]
+    public void A_save_call_removed_by_inlining_leaves_no_battery_or_extra_code()
+    {
+        var image = Build("""
+            [intrinsic("battery_ram_write")] extern void Write(u16 at, u8 value);
+            inline void Maybe(bool use) { if (use) { Write(0, 7); } }
+            void Main() { Maybe(false); u8 done = 1; }
+            """);
+        Assert.Equal(Build("void Main() { u8 done = 1; }").Rom, image.Rom);
+        using var report = JsonDocument.Parse(image.Report(slot => slot));
+        Assert.False(report.RootElement.TryGetProperty("batteryRam", out _));
+    }
+
+    [Theory]
+    [InlineData("battery_ram_in", "ref ")]
+    [InlineData("battery_ram_out", "")]
+    public void A_signed_transfer_cannot_start_before_battery_ram(string intrinsic, string modifier)
+    {
+        var error = Assert.Throws<RetroSharp.Core.CompilerDiagnosticException>(() => Build($$"""
+            [intrinsic("{{intrinsic}}")] extern void Copy<T>(i16 at, {{modifier}}T data);
+            struct Pair { u8 first; u8 second; }
+            void Main() { Pair pair; Copy(-1, {{modifier}}pair); }
+            """));
+        Assert.Equal(RetroSharp.Core.DiagnosticCodes.ResourceLimitExceeded, Assert.Single(error.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void Battery_byte_access_wraps_within_the_declared_lane_and_rom_cannot_overlap_it()
+    {
+        const string source = """
+            [intrinsic("battery_ram_read")] extern u8 Read(u16 at);
+            [intrinsic("battery_ram_write")] extern void Write(u16 at, u8 value);
+            void Main()
+            {
+                Write(65535, 7);
+                u8 last = Read(8191);
+                Write(0, 9);
+                u8 first = Read(8192);
+                u8 done = 1;
+            }
+            """;
+        var run = AssertResults(source, "last=7 first=9");
+        Assert.Equal(7, run.Machine.PeekM68k(0x203FFF));
+        Assert.Equal(9, run.Machine.PeekM68k(0x200001));
+        var error = Assert.Throws<RetroSharp.Core.CompilerDiagnosticException>(() =>
+            MegaDriveRomCompiler.Compile(Prepare(source), origin: 0x200000));
+        Assert.Equal(RetroSharp.Core.DiagnosticCodes.TargetCapacityExceeded, Assert.Single(error.Diagnostics).Code);
+    }
 
     [Theory]
     [InlineData(0)]

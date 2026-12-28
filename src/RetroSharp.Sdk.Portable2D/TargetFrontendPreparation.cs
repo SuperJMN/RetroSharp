@@ -320,8 +320,7 @@ internal static class TargetFrontendPreparation
                         or "IsActivating" or "IsActive" or "SetTile" or "TouchTiles" or "Forget" or "Collect" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
                     "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetX" or "SetY" or "SetFollowWindow" or "Apply" or "Follow" or "SetFollowProfile"
                         or "ScreenX" or "ScreenY" or "X" or "Y" or "VerticalScrollMax" or "AabbOverlaps" or "AabbTiles" or "AabbHitTop"),
-                    "Tilemap" or "Screen" or "Palette"
-                        or "Save" => true,
+                    "Tilemap" or "Screen" or "Palette" => true,
                     _ => call.Function.IntrinsicId is { } id && !targetIntrinsics.TryResolve(id, out _),
                 })
                 .Select(call => Diagnostics.At(call.Span, DiagnosticCodes.SdkTargetUnsupported,
