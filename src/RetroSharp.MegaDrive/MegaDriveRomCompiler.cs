@@ -27,7 +27,9 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
 
     private readonly IFrontendProgram program;
     private readonly Cartridge rom;
-    private readonly BatteryRamWork battery;
+    // A flat cartridge needs no mapper decision before emission. Inlining can remove the last access.
+    private BatteryRamWork? battery;
+    private BatteryRamWork Battery => battery ??= new(Cartridge.Battery, isUsed: true);
     private readonly MegaDriveMachineExtension? extension;
     private readonly MegaDriveRuntime? runtime;
     private Vdp Video { get; }
@@ -59,7 +61,6 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
     private MegaDriveRomCompiler(IFrontendProgram program, SharedBodyRoom room, int origin, MegaDriveMachineExtension? extension)
     {
         this.program = program;
-        battery = new(Cartridge.Battery, BatteryRamWork.IsCalledBy(Functions, TargetIntrinsics));
         tables = GeneratedRomTables.Values.ToDictionary(table => table.Label);
         rom = new(origin);
         // JSR abs.L + RTS. A packed word transfer takes two MOVE.B abs.W
@@ -141,7 +142,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         var variable = LanguageFrontend.VariableSpelling(Functions.Values, Structs.Values, Declarations);
         return rom.Link(locals.Variables.Select(pair => new MegaDriveVariable(variable(pair.Key), locals.Types[pair.Key], 0xFF0000 | pair.Value)).ToArray(),
             [.. locals.StorageRecorder.Slots.Select(slot => slot with { Address = 0xFF0000 | slot.Address })],
-            SharedBodyCompilation.ReportSection(choices), tables.Values, battery.Use);
+            SharedBodyCompilation.ReportSection(choices), tables.Values, battery?.Use);
     }
 
     private void Emit(BlockSyntax block)
@@ -179,15 +180,15 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
                 bool write = descriptor.BuiltInOperation == TargetIntrinsicOperation.WriteBatteryRamByte;
                 operands.Word(0, 0);
                 if (write) operands.Byte(1, 1);
-                rom.Instruction(0x0240, Cartridge.Battery.Bytes - 1); // ANDI.W
+                rom.Instruction(0x0240, Battery.Cartridge.Bytes - 1); // ANDI.W
                 rom.Word(0xD040); // ADD.W D0,D0
                 RamAddress(0);
                 rom.Instruction(write ? 0x1181 : 0x1030, 0); // MOVE.B D1,(A0,D0.W) or (A0,D0.W),D0
                 return;
             case TargetIntrinsicOperation.ReadBatteryRam:
             case TargetIntrinsicOperation.WriteBatteryRam:
-                foreach (var chunk in battery.Place(function, call, TargetIntrinsics, program.ResourceDeclarations,
-                    locals.Declarations.StorageRuns, 0, Cartridge.Battery.Bytes))
+                foreach (var chunk in Battery.Place(function, call, TargetIntrinsics, program.ResourceDeclarations,
+                    locals.Declarations.StorageRuns, 0, Battery.Cartridge.Bytes))
                 {
                     RamAddress(chunk.InRam);
                     rom.Instruction(0x43F8, chunk.InStorage); // LEA storage.W,A1

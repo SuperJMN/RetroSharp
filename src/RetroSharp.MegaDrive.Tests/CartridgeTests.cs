@@ -89,6 +89,32 @@ public sealed class CartridgeTests
     }
 
     [Fact]
+    public void A_save_call_removed_by_inlining_leaves_no_battery_or_extra_code()
+    {
+        var image = Build("""
+            [intrinsic("battery_ram_write")] extern void Write(u16 at, u8 value);
+            inline void Maybe(bool use) { if (use) { Write(0, 7); } }
+            void Main() { Maybe(false); u8 done = 1; }
+            """);
+        Assert.Equal(Build("void Main() { u8 done = 1; }").Rom, image.Rom);
+        using var report = JsonDocument.Parse(image.Report(slot => slot));
+        Assert.False(report.RootElement.TryGetProperty("batteryRam", out _));
+    }
+
+    [Theory]
+    [InlineData("battery_ram_in", "ref ")]
+    [InlineData("battery_ram_out", "")]
+    public void A_signed_transfer_cannot_start_before_battery_ram(string intrinsic, string modifier)
+    {
+        var error = Assert.Throws<RetroSharp.Core.CompilerDiagnosticException>(() => Build($$"""
+            [intrinsic("{{intrinsic}}")] extern void Copy<T>(i16 at, {{modifier}}T data);
+            struct Pair { u8 first; u8 second; }
+            void Main() { Pair pair; Copy(-1, {{modifier}}pair); }
+            """));
+        Assert.Equal(RetroSharp.Core.DiagnosticCodes.ResourceLimitExceeded, Assert.Single(error.Diagnostics).Code);
+    }
+
+    [Fact]
     public void Battery_byte_access_wraps_within_the_declared_lane_and_rom_cannot_overlap_it()
     {
         const string source = """

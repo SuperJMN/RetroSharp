@@ -3454,7 +3454,7 @@ remembered spawns, so in a program whose scenes remember cells or spawns a value
 
 `Save` is source in the library (`save.rcs`) over the target's cartridge RAM
 hardware work (`battery_ram_out`, `battery_ram_in`, `battery_ram_read`,
-`battery_ram_write`, `battery_ram_bytes`). On [Mega Drive](MegaDriveTarget.md#saved-progress)
+`battery_ram_write`, `battery_ram_bytes`). On Mega Drive
 the cartridge maps 8 KiB of SRAM at odd addresses starting at `$200001`.
 The Game Boy has it, with an MBC1 cartridge of 8 KiB of battery-backed RAM,
 and so do the Master System and the Game Gear, whose program that saves gets

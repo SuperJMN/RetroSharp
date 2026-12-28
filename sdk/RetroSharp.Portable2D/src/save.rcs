@@ -1,7 +1,5 @@
-// The target's hardware work behind Save; games do not call it. The cartridge's battery-backed RAM keeps its bytes while
-// the console is off, and is open only while one of these calls runs. A place is a byte of that RAM, counted from its
-// first. This one writes the bytes storage holds from the place at on, in the order its type declares them; at is a
-// constant, and bytes that would pass the RAM's end are an error.
+// The target's hardware work behind Save. Battery-backed RAM keeps its bytes while the console is off.
+// Write storage in declaration order from the constant byte offset at. The copy must fit in the RAM.
 [intrinsic("battery_ram_out")]
 extern void portable2d_battery_ram_out<T>(u16 at, T storage);
 
