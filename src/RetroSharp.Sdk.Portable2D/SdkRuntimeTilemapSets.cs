@@ -340,7 +340,10 @@ public sealed class SdkRuntimeTilemapSets
         FunctionCall call,
         ProgramFunctions functions,
         SdkResourceDeclarationRegistry resources) =>
-        TilemapKind(call, functions, resources) is not null || IsTextPrint(call, functions, resources);
+        IsSetOrFill(call, functions, resources) || IsTextPrint(call, functions, resources);
+
+    public static bool IsSetOrFill(FunctionCall call, ProgramFunctions functions, SdkResourceDeclarationRegistry resources) =>
+        TilemapKind(call, functions, resources) is not null;
 
     /// <summary>
     /// Checks a run-time set's three arguments, x, y and tile: a constant x past the 32 columns, y past the

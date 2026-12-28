@@ -218,15 +218,15 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
 
     public override bool TryEmitResourceDeclarationCall(FunctionCall call, M68kOperands operands)
     {
-        if (SdkResourceDeclarationResolver.TryResolve(program.ProgramIndex.Functions[call.Name], out var declaration, program.ResourceDeclarations))
+        var functions = program.ProgramIndex.Functions;
+        var resources = program.ResourceDeclarations;
+        if (SdkRuntimeTilemapSets.IsSetOrFill(call, functions, resources))
         {
-            if (declaration.ResourceId is Portable2DIds.TilemapSetResourceId or Portable2DIds.TilemapFillResourceId)
-            {
-                WriteCells(call, operands);
-                return true;
-            }
-            if (declaration.ResourceId is Portable2DIds.BackgroundPaletteResourceId or Portable2DIds.SpritePaletteResourceId) return true;
+            WriteCells(call, operands);
+            return true;
         }
+        if (SdkStaticSetupPlan.IsPalette(call, functions, resources)) return true;
+        SdkResourceDeclarationResolver.TryResolve(functions[call.Name], out var declaration, resources);
         prints.Read(call, out var print, out var digit, out var hud);
         if (prints.Begin == null) return setup.Strip?.Descriptor == declaration || setup.Load?.Descriptor == declaration;
 

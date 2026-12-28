@@ -310,7 +310,7 @@ internal static class TargetFrontendPreparation
         var (binding, programView) = Bind(mergedSource, rounds.Bound);
         // Diagnose the call as written, before analyzers or target selection
         // can replace it with a call inside a library that has no backend here.
-        if (!options.Capabilities.SupportsFullPortable2D && Portable2DLibrary.IsActiveIn(pluginRegistry) &&
+        if (!options.Capabilities.SupportsMappedBackgroundWrites && Portable2DLibrary.IsActiveIn(pluginRegistry) &&
             mergedSource.LibraryDocuments.ContainsKey(Portable2DLibrary.PluginId))
         {
             Diagnostics.ThrowIfAny(programView.CallsTo(Portable2DLibrary.PluginId)
@@ -651,7 +651,7 @@ internal static class TargetFrontendPreparation
                 .. SdkTextPrints.ClipWarnings([.. staticSetupPlan.LegacySteps, .. staticSetupPlan.RuntimePrints], options.Capabilities.ScreenTiles, targetIntrinsics.TargetName)
                     .Concat(SdkKeptCells.FrameWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.ScreenTiles, options.Capabilities.TilemapQueueCapacity, targetIntrinsics.TargetName))
                     // A fixed window keeps whole rows regardless of the starting column.
-                    .Concat(staticSetupPlan.QueuesBoardText(options.Capabilities) ? [] : SdkKeptCells.CostWarnings(staticSetupPlan.RuntimePrints, options.Capabilities.SupportsFullPortable2D
+                    .Concat(staticSetupPlan.QueuesBoardText(options.Capabilities) ? [] : SdkKeptCells.CostWarnings(staticSetupPlan.RuntimePrints, !options.Capabilities.HasFixedTextWindow
                         ? options.Capabilities.ScreenTiles
                         : options.Capabilities.ScreenTiles with { Height = hud.PlayfieldRows(options.Capabilities.ScreenTiles) }))
                     .Concat(hud.SpriteRowWarnings([.. staticSetupPlan.HudPrints], options.Capabilities.ScreenTiles, options.Capabilities, targetIntrinsics.TargetName, camera))

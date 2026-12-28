@@ -18,10 +18,11 @@ public sealed record Target2DCapabilities(
     int BackgroundPaletteSlots,
     SpriteTransform SupportedSpriteTransforms)
 {
+    public bool HasFixedTextWindow { get; init; }
     public bool QueuesBoardText { get; init; }
     public bool SpriteColumnsFirst { get; init; }
     public bool HasBuiltinTiles { get; init; } = true;
-    public bool SupportsFullPortable2D { get; init; } = true;
+    public bool SupportsMappedBackgroundWrites { get; init; } = true;
 
     public required TargetColorCapabilities Color { get; init; }
 
