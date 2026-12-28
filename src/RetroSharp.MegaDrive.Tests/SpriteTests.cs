@@ -159,6 +159,24 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("backgroundcolor=\"#FCE8B1\"")]
+    public void The_backdrop_matches_the_tile_when_the_palette_separates_close_shades(string background)
+    {
+        Room(4, 1, 2, [1, 1, 2, 0], background: background);
+        TestPng.Write(PathOf("blocks.png"), 16, 8, (x, _) =>
+            x < 8 ? ((byte)252, (byte)232, (byte)177) : ((byte)240, (byte)215, (byte)160));
+        var screen = new Screen(Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            void Main() { Camera.SetPosition(0, 0); Camera.Apply(); Video.WaitVBlank(); }
+            """));
+        var image = screen.FirstPicture();
+        Assert.Equal([255, 255, 182], Pixel(image, 0, 0));
+        Assert.NotEqual(Pixel(image, 0, 0), Pixel(image, 16, 0));
+        Assert.Equal(Pixel(image, 0, 0), Pixel(image, 24, 0));
+    }
+
+    [Theory]
     [InlineData("", 0, 0, 255)]
     [InlineData("backgroundcolor=\"#00FF00\"", 0, 255, 0)]
     public void The_backdrop_fills_transparency_empty_cells_and_space_outside_the_map(string background, byte r, byte g, byte b)

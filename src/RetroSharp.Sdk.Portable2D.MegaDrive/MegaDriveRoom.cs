@@ -108,7 +108,17 @@ internal sealed class MegaDriveRoom
     public void Pack(PalettePlan palette, int firstPattern, byte[] colors)
     {
         Colors = colors;
-        if (backdrop is { } color) WriteColor(colors, 0, TargetColorPalette.Rgb333.Identity(color));
+        if (backdrop is { } color)
+        {
+            var shade = Sets.Where(set => set.Colors.ContainsKey(color))
+                .GroupBy(set =>
+                {
+                    var entry = palette.AssignmentFor(set.Id).EntryFor(color);
+                    return palette.Palettes[entry.Palette].HardwareColors[entry.Entry];
+                })
+                .MaxBy(group => group.Sum(set => (long)set.Weight * set.Colors[color]))?.Key;
+            WriteColor(colors, 0, shade?.Id ?? TargetColorPalette.Rgb333.Identity(color));
+        }
         var numbers = new Dictionary<uint, ushort[]>();
         FirstPattern = firstPattern;
         var patterns = new GeneratedBackgroundTiles(FirstPattern, Vdp.PatternCount);
