@@ -1492,11 +1492,12 @@ public sealed class SpriteTests : IDisposable
             void Main()
             {
                 Hud.Print(Ui, 0, 0, "A");
+                i16 row = 27;
+                Text.Print(Ui, 1, row, "B");
                 Video.WaitVBlank();
                 Scene.Cover(hud: true);
                 Hud.Print(Ui, 0, 0, "B");
                 Text.Print(Ui, 1, 27, "A");
-                i16 row = 27;
                 u8 digit = 3;
                 Text.Print(Ui, 2, row, $"{digit}");
                 row = 2;
@@ -1506,7 +1507,7 @@ public sealed class SpriteTests : IDisposable
                 Video.WaitVBlank();
             }
             """));
-        Assert.Equal(WithWindow(WhiteScreen(), "A"), screen.FirstPicture());
+        Assert.Equal(WithWindow(WhiteScreen(), "AB"), screen.FirstPicture());
         var page = screen.Frame();
         Assert.Equal([255, 255, 255], Pixel(page, 0, 216));
         Assert.Equal([255, 255, 255], Pixel(page, 9, 217));
@@ -1515,7 +1516,7 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal([255, 0, 0], Pixel(page, 10, 217));
         Assert.Equal([255, 0, 0], Pixel(page, 19, 216));
         Assert.Equal([255, 0, 0], Pixel(page, 19, 17));
-        Assert.Equal(WithWindow(WhiteScreen(), "B"), screen.Frame());
+        Assert.Equal(WithWindow(WhiteScreen(), "BB"), screen.Frame());
     }
 
     [Fact]

@@ -415,21 +415,21 @@ cave. The door automatically saves. Reset to resume at the entrance
 with the same health. Start opens and closes the bag. Holding A in the
 bag erases the save and starts a new game.
 
-The nine rooms share 612 resident patterns including the font and all
+The nine rooms share 649 resident patterns including both font sets and all
 sprite frames. Each room uses two of the four palette banks. The count
 below excludes the reserved blank pattern.
 
 | Room | Map patterns | Total of 1,535 | Opaque colors per bank |
 | --- | ---: | ---: | --- |
-| World | 54 | 666 | 15 + 7 |
-| Grove | 32 | 644 | 14 + 7 |
-| Entry | 76 | 688 | 15 + 13 |
-| WestHall | 72 | 684 | 15 + 13 |
-| Vault | 70 | 682 | 15 + 12 |
-| Crypt | 64 | 676 | 15 + 12 |
-| Hall | 75 | 687 | 15 + 13 |
-| Chasm | 79 | 691 | 15 + 13 |
-| Lair | 60 | 672 | 15 + 12 |
+| World | 54 | 703 | 15 + 7 |
+| Grove | 32 | 681 | 14 + 7 |
+| Entry | 76 | 725 | 15 + 13 |
+| WestHall | 72 | 721 | 15 + 13 |
+| Vault | 70 | 719 | 15 + 12 |
+| Crypt | 64 | 713 | 15 + 12 |
+| Hall | 75 | 724 | 15 + 13 |
+| Chasm | 79 | 728 | 15 + 13 |
+| Lair | 60 | 709 | 15 + 12 |
 
 ## Saved progress
 
