@@ -95,7 +95,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         // Sprites are planned first. Include the font in that pass when its cells survive a scene change.
         // The same contacts must guide the choice of distinct tones for resident art in every plan.
         var contacts = rooms.SelectMany(scene => scene.Contacts).Distinct().ToArray();
-        var palette = Plan(room);
+        var palettes = rooms.Select(Plan).ToArray();
+        var palette = palettes.FirstOrDefault() ?? Plan(null);
         PalettePlan Plan(MegaDriveRoom? scene)
         {
             var result = PalettePlan.Create(PalettePlanProfile.From(Capabilities.Color),
@@ -139,9 +140,9 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             patterns.Add(sheet.Symbol, Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn[sheet.Symbol]));
 
         var plane = background == null ? null : PackStrip(operations.CameraProgram, strip!, background, palette.AssignmentFor(background.Symbol), tiles);
-        foreach (var scene in rooms)
+        PlanEffects(palette, palettes, tiles);
+        foreach (var (scene, plan) in rooms.Zip(palettes))
         {
-            var plan = scene == room ? palette : Plan(scene);
             scene.Pack(plan, tiles.Count / 32 + 1, scene == room ? colors : Colors(plan));
         }
         var redraw = new WorldRedrawTarget("Mega Drive", MegaDriveRoom.ChangeCapacity, null) { ActivatesWorlds = Activates };
@@ -238,6 +239,16 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var function = program.ProgramIndex.Functions[call.Name];
         if (SdkAudioPlayer.TryEmit(function, call, program.TargetIntrinsics, program.ResourceDeclarations, audio)) return true;
         var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
+        if (SdkSpriteEffectOperations.TryClassify(descriptor, out var effect) && effect == SdkSpriteEffectOperationKind.ShowLevel)
+        {
+            if (effects.Shows)
+            {
+                operands.Byte(0, 0);
+                rom.Instruction(0x11C0, level);
+                rom.Instruction(0x4238, asked);
+            }
+            return true;
+        }
         if (SdkScenePageOperation.Is(descriptor))
         {
             Page(operands);
@@ -377,6 +388,16 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     {
         var function = program.ProgramIndex.Functions[call.Name];
         var descriptor = TargetIntrinsicResolver.Resolve(function, program.TargetIntrinsics);
+        if (effects.Value(descriptor) is int constant)
+        {
+            operands.Rom.Word(0x7000 | constant);
+            return true;
+        }
+        if (SdkSpriteEffectOperations.TryClassify(descriptor, out var effect) && effect == SdkSpriteEffectOperationKind.Asked)
+        {
+            operands.Rom.Instruction(0x1038, asked);
+            return true;
+        }
         if (SdkTileChangeOperations.TryClassify(descriptor, out _))
             return SdkTileChangeOperations.Emit(reader.ReadTileChange(call), take => Collect(take, operands),
                 write => SetTile(write, operands), entry => ReadList(entry, operands), _ => ReadChange(operands));

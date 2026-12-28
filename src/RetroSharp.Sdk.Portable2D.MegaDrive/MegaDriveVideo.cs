@@ -11,7 +11,7 @@ public sealed partial class Portable2DMegaDriveLowering
 {
     private MegaDriveAudio? audio;
     private MegaDriveAnimations? animations;
-    public override IReadOnlyList<Diagnostic> Warnings => [.. setup.Audio.Warnings, .. rooms.Select(scene => scene.Warning).OfType<Diagnostic>()];
+    public override IReadOnlyList<Diagnostic> Warnings => [.. effects.Warnings, .. setup.Audio.Warnings, .. rooms.Select(scene => scene.Warning).OfType<Diagnostic>()];
     public override MegaDriveRuntime? Runtime => audio?.Runtime;
     private Vdp video = null!;
     private Cartridge rom => video.Rom;
@@ -74,6 +74,14 @@ public sealed partial class Portable2DMegaDriveLowering
             video.HoldDisplay = room != null && (plans.Program.WorldActivation.HoldsBootDisplay || rooms.Length > 1);
             video.PollCounter = Activates;
         }
+        if (effects.Shows)
+        {
+            var fields = new RamBlockFields("spriteEffects");
+            asked = fields.Field(1, name: "asked");
+            level = fields.Field(1, name: "level");
+            video.Reserve(fields);
+            video.ExtraClocks += 180 + 24 * effectCount;
+        }
         if (Covers)
         {
             var fields = new RamBlockFields("page");
@@ -86,6 +94,7 @@ public sealed partial class Portable2DMegaDriveLowering
 
     public override void Initialize()
     {
+        if (effects.Shows) rom.Instruction(0x4278, asked);
         if (art.Strip != null)
         {
             ResetScroll();
@@ -244,6 +253,7 @@ public sealed partial class Portable2DMegaDriveLowering
             RoomScroll();
         }
         animations?.Upload();
+        if (effects.Shows) UploadEffect();
         if (LargePage) video.Register(0x8300 | Vdp.Window >> 10);
         if (Covers) rom.Instruction(0x32B8, page.Split); // MOVE.W split,(A1)
         if (Window != null) video.Drain(windowRam.Queue, Vdp.Window);
@@ -251,6 +261,11 @@ public sealed partial class Portable2DMegaDriveLowering
 
     public override void EmitData()
     {
+        if (effects.Shows)
+        {
+            rom.Label("$effectColors");
+            rom.Data(effectColors);
+        }
         foreach (var scene in rooms)
         {
             if (rooms.Length > 1)
@@ -381,6 +396,7 @@ public sealed partial class Portable2DMegaDriveLowering
         rom.Instruction(0xC0FC, pattern.Tiles);
         Flip(4, 0x0800);
         if (draw.FlipY is not null) Flip(5, 0x1000);
+        if (effects.Asks(draw)) Recolor(operands, draw);
         rom.Word(0x3240); // keep frame tile + flips in A1
         for (int i = 0; i < pattern.Pieces.Count; i++)
         {

@@ -2199,25 +2199,72 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal(shown, screen.Frame());
     }
 
-    [Theory]
-    [InlineData("Glow")]
-    [InlineData("Flash")]
-    public void Unsupported_effects_report_the_draw(string effect)
+    [Fact]
+    public void Glow_lightens_only_the_asking_draw_and_flash_wins_the_frame()
     {
         TestPng.Write(PathOf("art.png"), 8, 8, Ink);
-        var error = Assert.Throws<CompilerDiagnosticException>(() => Build($$"""
+        var screen = new Screen(Build("""
             SpriteAsset Art = Sprite.Asset("art.png");
             void Main()
             {
                 Video.Init();
-                Sprite.Draw(Art, 10, 0, 0, effect: Effect.{{effect}});
-                Video.WaitVBlank();
+                u8 step = 0;
+                while (true)
+                {
+                    Sprite.Draw(Art, 0, 0, 0);
+                    Sprite.Draw(Art, 10, 0, 0, effect: Effect.Glow);
+                    Sprite.Draw(Art, 20, 0, 0, effect: step == 12 ? Effect.Flash : Effect.None);
+                    Video.WaitVBlank();
+                    step += 1;
+                }
             }
             """));
-        Assert.Equal(DiagnosticCodes.SdkTargetUnsupported, Assert.Single(error.Diagnostics).Code);
-        Assert.Contains("sprite effects", error.Message);
-        var at = error.Diagnostics.Single().Location;
-        Assert.Equal(5, at.Document!.PositionOf(at.Start).Line);
+        Assert.Equal([0, 255, 0], Pixel(screen.FirstPicture(), 11, 0));
+        var frames = Enumerable.Range(1, 16).Select(_ => screen.Frame()).ToArray();
+        Assert.All(frames, frame => Assert.Equal([0, 255, 0], Pixel(frame, 1, 0)));
+        Assert.InRange(Pixel(frames[3], 11, 0)[0], 1, 254);
+        Assert.True(Pixel(frames[7], 11, 0)[0] > Pixel(frames[3], 11, 0)[0]);
+        Assert.Equal([255, 255, 255], Pixel(frames[11], 11, 0));
+        Assert.Equal([255, 255, 255], Pixel(frames[11], 21, 0));
+        Assert.Equal([0, 255, 0], Pixel(frames[12], 21, 0));
+        Assert.Equal(Pixel(frames[3], 11, 0), Pixel(frames[12], 11, 0));
+        Assert.Equal([0, 255, 0], Pixel(frames[15], 11, 0));
+    }
+
+    [Fact]
+    public void Glow_warns_and_blinks_when_the_room_uses_the_last_palette()
+    {
+        Room(3, 1, 3, [1, 2, 3]);
+        TestPng.Write(PathOf("blocks.png"), 24, 8, (x, y) =>
+        {
+            int color = (x % 8 + y * 8) % 15;
+            return ((byte)(color % 8 * 36), (byte)(color / 8 * 255), (byte)(x / 8 * 36));
+        });
+        TestPng.Write(PathOf("art.png"), 8, 8, (x, y) =>
+        {
+            int color = (x + y * 8) % 15;
+            return ((byte)(color % 8 * 36), (byte)(color / 8 * 255), (byte)255);
+        });
+        var lowering = new Portable2DMegaDriveLowering();
+        var screen = new Screen(MegaDriveRomCompiler.Compile(Prepare("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            SpriteAsset Art = Sprite.Asset("art.png");
+            void Main()
+            {
+                Video.Init();
+                while (true)
+                {
+                    Sprite.Draw(Art, 0, 0, 0, effect: Effect.Glow);
+                    Video.WaitVBlank();
+                }
+            }
+            """), lowering));
+        Assert.Contains(lowering.Warnings, warning => warning.Message.Contains("Effect.Blink"));
+        var shown = screen.FirstPicture();
+        Assert.Equal([0, 0, 255], Pixel(shown, 0, 0));
+        for (int i = 0; i < 3; i++) Assert.Equal(shown, screen.Frame());
+        for (int i = 0; i < 4; i++) Assert.NotEqual(shown, screen.Frame());
+        Assert.Equal(shown, screen.Frame());
     }
 
     [Fact]
