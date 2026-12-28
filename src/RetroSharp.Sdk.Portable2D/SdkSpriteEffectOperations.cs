@@ -33,6 +33,9 @@ public enum SdkSpriteEffectOperationKind
 /// <summary>Single classification table for Portable2D's sprite effect plugin operations.</summary>
 public static class SdkSpriteEffectOperations
 {
+    internal static bool SupportsPalette(TargetIntrinsicCatalog target) =>
+        target.TryResolve(Portable2DIds.SpriteEffectPaletteOperationId, out _);
+
     public static bool TryClassify(TargetIntrinsicDescriptor descriptor, out SdkSpriteEffectOperationKind kind)
     {
         if (!descriptor.IsPluginOperation)

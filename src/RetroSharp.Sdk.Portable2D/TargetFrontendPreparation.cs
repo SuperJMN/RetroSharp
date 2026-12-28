@@ -373,7 +373,7 @@ internal static class TargetFrontendPreparation
         }
         var spriteEffectDraws = analyses.Facts.Where(fact => fact.Name == Portable2DIds.SpriteEffectDrawFactId && fact.Value != 0)
             .Select(fact => fact.At).ToArray();
-        if (!options.Capabilities.SupportsBackgroundUpdates)
+        if (!SdkSpriteEffectOperations.SupportsPalette(targetIntrinsics))
             Diagnostics.ThrowIfAny(spriteEffectDraws.Select(at => Diagnostics.At(at, DiagnosticCodes.SdkTargetUnsupported,
                 $"{targetIntrinsics.TargetName} supports Blink only among sprite effects. Use Blink or omit the effect argument.")).ToArray());
         declaredTables = [.. declaredTables, .. ByName(analyses.Tables)];

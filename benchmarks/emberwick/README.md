@@ -31,10 +31,11 @@ more of them. The chest stays open, so the scene has one changed cell.
 
 The roadmap of the adventure (#3715) and the product-polish roadmap (#4165) ask
 for at least 57 steps in 60 displayed frames of this walk on every target with
-wand bolts in flight (#4161). On all four targets the game does not yet keep
-every step inside its frame, so `benchmarks/manifest.json` gives this copy
-`minimumStepsIn60Frames` of 57 on every target instead of a margin: the fewest
-steps the game may take in any 60 displayed frames of the measured walk.
+wand bolts in flight (#4161). The manifest sets `minimumStepsIn60Frames`
+to 57 on every target. Mega Drive takes 60 steps in 60 displayed frames,
+averaging 76,372.6 cycles and peaking at 107,514 of 128,006 cycles.
+
+The four 8-bit targets measured the following when #4161 restored the bolt hold.
 
 | | Game Boy | NES | Master System | Game Gear |
 | --- | --- | --- | --- | --- |
