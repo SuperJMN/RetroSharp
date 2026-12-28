@@ -192,6 +192,14 @@ public sealed partial class Portable2DMegaDriveLowering
             rom.Instruction(0x0440, kept.PageHudCells * 2);
             rom.Label(normal);
         }
+        // A dynamic Text.Print can reach the real HUD or a page borrowing its rows.
+        if (hudOffset != 0 && kept.HudCells != 0 && (borrow || start == null))
+        {
+            rom.Instruction(0x0C40, (kept.HudFirst - (start ?? 0)) * 2);
+            var text = rom.Branch(0x6D00); // BLT includes negative offsets into the page copy.
+            rom.Instruction(0x0641, hudOffset);
+            rom.Label(text);
+        }
         rom.Instruction(0x3181, 0); // MOVE.W D1,(A0,D0.W)
         rom.Label(clipped);
     }
