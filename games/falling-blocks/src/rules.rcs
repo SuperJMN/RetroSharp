@@ -108,14 +108,6 @@ class PiecePose
         y = 0;
     }
 
-    inline void CopyFrom(PiecePose source)
-    {
-        shapeOffset = source.shapeOffset;
-        rotation = source.rotation;
-        x = source.x;
-        y = source.y;
-    }
-
     inline void RotateClockwise()
     {
         rotation++;
