@@ -148,7 +148,14 @@ public sealed class PsgPlaybackTests : IDisposable
         Assert.Equal([0xF0, 0xF4], data[firstNote..lastPitch].Where(w => w.Register == 0x28).Select(w => w.Value));
         Assert.Contains(data[lastPitch..next], w => w.Register == 0x28 && w.Value == 4);
         Assert.Contains(data[next..], w => w.Register == 0x28 && w.Value == 0xF4);
-        Assert.All(md.Core.Ym2612.CaptureState().KeyOn, key => Assert.Equal(0, key));
+        // The log leaves routing at its stereo default. Key-off alone can
+        // leave a release tail audible over the next song.
+        var routes = data.Where(w => w.Port == 1 && w.Register == 0xB4);
+        Assert.Equal(0xC0, routes.Last(w => w.MasterCycle < pitches[0].MasterCycle).Value & 0xC0);
+        Assert.Equal(0, routes.Last(w => w.MasterCycle < data[next].MasterCycle).Value & 0xC0);
+        var stopped = md.Core.Ym2612.CaptureState();
+        Assert.All(stopped.KeyOn, key => Assert.Equal(0, key));
+        Assert.Equal(0, stopped.Registers[1, 0xB4] & 0xC0);
     }
 
     private MegaDriveMachine MegaDrive(string source)

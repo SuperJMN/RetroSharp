@@ -76,16 +76,7 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
         Label(MusicStopLabel);
         rom.Instruction(0x4238, active);
         Label(MusicSilenceLabel);
-        if (HasFm)
-        {
-            FmBase();
-            foreach (int channel in new[] { 0, 1, 2, 4, 5, 6 })
-            {
-                WaitReady();
-                rom.Instruction(0x12BC, 0x28); // key off
-                rom.Instruction(0x137C, channel); rom.Word(1);
-            }
-        }
+        if (HasFm) SilenceFm();
         rom.Reference(0x41F9, SilenceTableLabel);
         rom.Instruction(0x43F8, shadow);
         rom.Word(0x7000 | (ShadowLength - 1));
@@ -155,6 +146,31 @@ internal sealed class MegaDriveAudio(Cartridge rom, PsgAssets assets, RamBlockFi
         rom.Instruction(0x11D8, wait);
         rom.Instruction(0x21C8, pointer);
         Label(done);
+    }
+
+    private void SilenceFm()
+    {
+        FmBase();
+        // Key-off alone leaves a release tail. Disconnect both outputs until
+        // FM plays again. PMS 1 distinguishes mute from the emulator's zero
+        // (default stereo) and has no effect while disconnected.
+        rom.Word(0x7001);
+        rom.Instruction(0x0C38, Fm); rom.Word(active);
+        var muted = rom.Branch(0x6600);
+        rom.Word(0x70C0); // Default stereo before the log sets its own pan.
+        Label(muted);
+        foreach (int bank in new[] { 0, 1 })
+        {
+            for (int slot = 0; slot < 3; slot++)
+            {
+                WaitReady();
+                rom.Instruction(0x12BC, 0x28); // key off
+                rom.Instruction(0x137C, bank * 4 + slot); rom.Word(1);
+                WaitReady();
+                rom.Instruction(0x137C, 0xB4 + slot); rom.Word(bank * 2);
+                rom.Instruction(0x1340, bank * 2 + 1); // MOVE.B D0,(d16,A1)
+            }
+        }
     }
 
     private void FmBase()
