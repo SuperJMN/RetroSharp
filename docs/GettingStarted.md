@@ -98,9 +98,9 @@ A single `.rcs` file builds without a manifest or a template:
 Use `retrosharp --target md --out game.gen game.rcs` for a standalone source
 file, or add `md` to a project's targets. The 256×224 display supports
 animated sprites, vertically scrolling backgrounds with `Scene.Strip` and a
-fixed text HUD. Pad 1 provides directions, A, B and Start. Tiled scenes
-(including the template above), horizontal scrolling, sprite effects,
-sound and saves are unavailable.
+fixed text HUD. Pad 1 provides directions, A, B and Start. Mega Drive
+supports Tiled scenes, scrolling on both axes, `Effect.Blink` and PSG
+audio. Saves are unavailable.
 
 ## Project anatomy
 

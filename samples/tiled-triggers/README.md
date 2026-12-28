@@ -3,7 +3,7 @@
 Sample Layer: `portable-sdk`
 
 Doors and signs placed in Tiled, with what they do programmed by the game. The
-same `src/main.rcs` builds for Game Boy, NES, Master System and Game Gear.
+same `src/main.rcs` builds for Game Boy, NES, Master System, Game Gear and Mega Drive.
 
 Two rooms, `RoomA` and `RoomB`, are Tiled maps of 32 by 9 tiles of 16 pixels in
 `samples/shared/tiled-triggers/`, wider than the screen of every target, and
@@ -88,7 +88,7 @@ dotnet run --project src/RetroSharp.Cli/RetroSharp.Cli.csproj -- \
   samples/tiled-triggers/tiled-triggers.retrosharp.json
 ```
 
-Use `--target nes`, `--target sms` or `--target gg` for the other machines. The rooms are the
+Use `--target nes`, `--target sms`, `--target gg` or `--target md` for the other machines. The rooms are the
 same size and stream origin, which the NES needs to switch scenes
-(`docs/SceneActivation.md`). Master System plays the music through its PSG
+(`docs/SceneActivation.md`). Master System and Mega Drive play the music through the PSG
 (ADR 0006).

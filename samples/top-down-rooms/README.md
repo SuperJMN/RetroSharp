@@ -4,11 +4,11 @@ Sample Layer: `portable-sdk`
 
 A top-down world of three rooms joined by doors, a chest, a bush, a heart and gems: the sample of
 the RPG roadmap (#3327), whose sub-issues each prove themselves here. The same
-`src/main.rcs` builds for Game Boy, NES, Master System and Game Gear.
+`src/main.rcs` builds for Game Boy, NES, Master System, Game Gear and Mega Drive.
 
 - The hall is one Game Boy screen, 10x9 tiles of 16 pixels, with a heart and a
-  gem on its floor. Its door, on the right wall, leads to the field. The NES and
-  the Master System, whose screens are larger, show it
+  gem on its floor. Its door, on the right wall, leads to the field. The NES,
+  Master System and Mega Drive, whose screens are larger, show it
   centred on both axes, with the screen colour around it (#3524, #3602,
   #3635, #3637, #3666).
 - The field, 40x30 tiles, scrolls on both axes. A gem lies near
@@ -61,8 +61,8 @@ The sample shows the roadmap's starting point. Each of these sub-issues of
 #3327 changes it:
 
 - **The length of a change of scene.** Going through a door blanks the screen
-  for a moment on the Master System and Game Gear while the new room is drawn.
-  It is short on every target (`docs/SceneActivation.md`): 6 to 10 frames there
+  for a moment on the Master System, Game Gear and Mega Drive while the new room is drawn.
+  Loading takes 6 to 10 frames on Master System and Game Gear
   (#3331), 7 to 11 on the NES (#3429) and 3 to 11 on the Game Boy,
   and #3333 makes the change between neighbouring rooms slide.
 
@@ -85,5 +85,9 @@ dotnet run --project src/RetroSharp.Cli/RetroSharp.Cli.csproj -- \
 
 dotnet run --project src/RetroSharp.Cli/RetroSharp.Cli.csproj -- \
   --target gg --out samples/top-down-rooms/bin/top-down-rooms.gg \
+  samples/top-down-rooms/top-down-rooms.retrosharp.json
+
+dotnet run --project src/RetroSharp.Cli/RetroSharp.Cli.csproj -- \
+  --target md --out samples/top-down-rooms/bin/top-down-rooms.gen \
   samples/top-down-rooms/top-down-rooms.retrosharp.json
 ```

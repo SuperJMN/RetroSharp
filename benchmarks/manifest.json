@@ -60,8 +60,8 @@
       "readme": "benchmarks/emberwick/README.md",
       "script": "benchmarks/emberwick/script.json",
       "baseline": "benchmarks/emberwick/baseline.json",
-      "targets": ["gb", "nes", "sms", "gg"],
-      "minimumStepsIn60Frames": { "gb": 57, "nes": 57, "sms": 57, "gg": 57 }
+      "targets": ["gb", "nes", "sms", "gg", "md"],
+      "minimumStepsIn60Frames": { "gb": 57, "nes": 57, "sms": 57, "gg": 57, "md": 57 }
     },
     {
       "id": "emberwick-regions",

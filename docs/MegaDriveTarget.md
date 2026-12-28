@@ -68,8 +68,11 @@ hardware flips around the logical box. A 24×24 frame uses one sprite.
 Larger frames split into rectangles up to 32×32. The 64 table entries
 are shared across mutually exclusive draws. The compiler reports a
 known excess over 16 sprites on a scanline. The VDP drops excess sprites
-on each full line (Portable2D, "Sprites on a full line"). Omit the optional
-effect argument on Mega Drive.
+on each full line (Portable2D, "Sprites on a full line"). Use
+`effect: Effect.Blink` to show a sprite for four frames and hide it for
+four. It uses the SDK frame clock and the same pattern and palette.
+A draw that can ask for `Flash` or `Glow` reports an error at the call
+because it would need separate colours for the sprite.
 
 The first wait uploads all drawn sheets in slices of up to 1 KiB per
 vertical blank. The palette and complete sprite table appear together
@@ -348,7 +351,27 @@ to the reset vector and no unsafe writes. With the display on, a write
 to VRAM, CRAM or VSRAM or a change to a picture register on lines 0–223
 counts as unsafe, even at startup.
 
-Sprite effects and saves are unavailable.
+## Play and measure emberwick
+
+Build the [frozen adventure](../benchmarks/emberwick/) with its original
+maps and art. The Tiled triggers use the SDK's generated object tables.
+Entering a door places the hero at its destination in the next room.
+
+```sh
+retrosharp --target md --out emberwick.gen --symbols-out emberwick.sym \
+  --build-report-out emberwick.json benchmarks/emberwick/emberwick.retrosharp.json
+python3 tools/perf/frame_budget.py --benchmarks emberwick --target md
+```
+
+Walk with the directional pad. A swings the sword, talks and closes a
+message. Start opens the bag. Select an item with Up or Down, confirm
+with Start and use it with B. Walk east and then north to open the
+chest. Its wand stays in the bag and the chest stays open when you
+return. The cave entrance is at the north end of the central path.
+The compiler warns that background text can scroll with a moving map.
+The game pauses movement for dialogue and opens a separate bag scene.
+
+Saves are unavailable.
 
 ## Language data
 

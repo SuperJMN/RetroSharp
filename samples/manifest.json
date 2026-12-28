@@ -256,7 +256,7 @@
       "path": "samples/tiled-triggers/tiled-triggers.retrosharp.json",
       "readme": "samples/tiled-triggers/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "source-vscroll",
@@ -400,7 +400,7 @@
       "path": "samples/top-down-rooms/top-down-rooms.retrosharp.json",
       "readme": "samples/top-down-rooms/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "pause-screen",
