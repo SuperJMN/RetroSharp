@@ -18,6 +18,90 @@ public sealed record ResourceBoundProgram(
 
 public static class SdkResourceBinder
 {
+    /// <summary>
+    /// Before selectors and let inference read the values of calls, check calls whose factory the bind chose.
+    /// The handle check applies the same rule once specialization has chosen concrete interface implementations.
+    /// </summary>
+    public static void ValidateFactoryUses(ProgramSyntax program, SdkResourceDeclarationRegistry registry, NameBinding binding, string targetId) =>
+        new WrittenFactoryUseCheck(program, registry, binding, targetId).Visit(program);
+
+    private sealed class WrittenFactoryUseCheck(ProgramSyntax program, SdkResourceDeclarationRegistry registry, NameBinding binding, string targetId)
+        : FactoryUseCheck(registry, binding)
+    {
+        private DeclarationSyntax? declaration;
+
+        protected override void VisitDeclaration(DeclarationSyntax node)
+        {
+            var previous = declaration;
+            declaration = node;
+            base.VisitDeclaration(node);
+            declaration = previous;
+        }
+
+        // Bind checks the declaration's scope, type and arguments and erases the factory.
+        private bool InitializesDeclaration(ExpressionSyntax call) =>
+            declaration is not null && FactoryInitializer(declaration) == call
+            && !program.IsStaticField(declaration.Name);
+
+        protected override void Enter(ISyntax node)
+        {
+            if (node is not ExpressionSyntax call || call is not (FunctionCall or QualifiedCallSyntax)
+                || Binding.BoundNodeOf(call) is not { } written || InitializesDeclaration(call))
+            {
+                return;
+            }
+
+            // On a union, check the selected overload for each case here, while we still have the written call.
+            // An open call may choose a different overload under substitution. HandleUseCheck sees that choice.
+            foreach (var implementation in Binding.ImplementationsOf(written, targetId, closedOnly: true))
+            {
+                if (implementation.Declaration is FunctionSyntax function)
+                {
+                    CheckFactoryUse(call, function);
+                }
+            }
+        }
+    }
+
+    private abstract class FactoryUseCheck(SdkResourceDeclarationRegistry registry, NameBinding binding) : SyntaxWalker
+    {
+        protected SdkResourceDeclarationRegistry Registry { get; } = registry;
+        protected NameBinding Binding { get; } = binding;
+        private ExpressionSyntax? statement;
+
+        protected override void VisitExpressionStatement(ExpressionStatementSyntax node)
+        {
+            var previous = statement;
+            statement = node.Expression;
+            base.VisitExpressionStatement(node);
+            statement = previous;
+        }
+
+        protected void CheckFactoryUse(ExpressionSyntax call, FunctionSyntax? function)
+        {
+            if (function is null || !SdkResourceDeclarationResolver.TryResolve(function, out var resource, Registry)
+                || !resource.DeclaresNamedResource && (!resource.Declaration.Statement || statement == call)
+                || !Registry.TryResolveFactoryByResourceId(resource.ResourceId, function.Span, call.Span, out var factory))
+            {
+                return;
+            }
+
+            // Namespace lowering renames even the receiver of the bound call. Quote the invocation through its
+            // method name. A generated call, such as a union projection's call on each case, has no invocation
+            // in the source. Point to the name of the implementation that declares the resource.
+            var written = Binding.BoundNodeOf(call) ?? Binding.BoundNodeOf(function);
+            var location = written is FunctionSyntax ? written.NameSpan : written?.Span ?? function.Span;
+            var name = written?.NameSpan.Document is { } source
+                ? source.Text[location.Start..(written.NameSpan.Start + written.NameSpan.Length)]
+                : factory.Factory;
+            // The receiver of an instance method is not in scope at top level.
+            var instance = Binding.SymbolOf(function)?.Kind == NameSymbolKind.Method || function.Parameters.FirstOrDefault() is { IsReceiver: true };
+            var initializer = instance ? factory.Factory : name;
+            throw Diagnostics.Error(location, DiagnosticCodes.ResourceSymbolUse,
+                $"'{name}' must initialize a resource declaration. Write '{factory.DeclarationType} Name = {initializer}(...);' at top level and use 'Name' to refer to it.");
+        }
+    }
+
     public static ResourceBoundProgram Bind(
         ProgramSyntax program,
         SdkResourceDeclarationRegistry registry,
@@ -57,7 +141,7 @@ public static class SdkResourceBinder
 
         var runtimeProgram = new LexicalResourceRewriter(program, registry, binders, handles, resources, spans, binding, baseDirectory, targetId).RewriteAndErase();
         var consumerBindings = SdkRequirementBindingResolver.Resolve(runtimeProgram, requirementEffects ?? [], registry);
-        ValidateHandleUses(runtimeProgram, registry, handles, consumerBindings);
+        ValidateHandleUses(runtimeProgram, registry, handles, consumerBindings, binding);
 
         return new ResourceBoundProgram(runtimeProgram, handles, resources, spans);
     }
@@ -534,7 +618,8 @@ public static class SdkResourceBinder
         ProgramSyntax program,
         SdkResourceDeclarationRegistry registry,
         IReadOnlyList<SdkResourceHandle> handles,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, SdkRequirementConsumerBinding>> consumerBindings)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, SdkRequirementConsumerBinding>> consumerBindings,
+        NameBinding binding)
     {
         var handleIndex = handles
             .Where(handle => registry.TryResolveFactoryByResourceId(
@@ -546,7 +631,8 @@ public static class SdkResourceBinder
             program.Functions.ToDictionary(function => function.Name, StringComparer.Ordinal),
             registry,
             handleIndex,
-            consumerBindings);
+            consumerBindings,
+            binding);
         // The lexical rewriter renames handle uses in function bodies only, to symbols no source can declare, so every
         // identifier there that names a handle's symbol is a use of that handle.
         foreach (var function in program.Functions)
@@ -560,13 +646,14 @@ public static class SdkResourceBinder
         IReadOnlyDictionary<string, FunctionSyntax> functions,
         SdkResourceDeclarationRegistry registry,
         IReadOnlyDictionary<string, SdkResourceHandle> handles,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, SdkRequirementConsumerBinding>> consumerBindings) : SyntaxWalker
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, SdkRequirementConsumerBinding>> consumerBindings,
+        NameBinding binding) : FactoryUseCheck(registry, binding)
     {
         protected override void VisitIdentifier(IdentifierSyntax node)
         {
             if (handles.TryGetValue(node.Identifier, out var handle))
             {
-                ValidateHandleReference(registry, node, handle, expectedResourceId: null, expectedPackageImportPath: null);
+                ValidateHandleReference(Registry, node, handle, expectedResourceId: null, expectedPackageImportPath: null);
             }
         }
 
@@ -582,14 +669,14 @@ public static class SdkResourceBinder
         protected override void VisitFunctionCall(FunctionCall node)
         {
             var function = functions.GetValueOrDefault(node.Name);
-            RejectStatementFormResource(node, function, registry, handles);
+            CheckFactoryUse(node, function);
             var consumers = SdkRequirementBindingResolver.ConsumersOf(node, function, consumerBindings);
             foreach (var (argument, consumer) in node.Parameters.Zip(consumers))
             {
                 var value = argument is NamedArgumentSyntax named ? named.Expression : argument;
                 if (value is IdentifierSyntax identifier && handles.TryGetValue(identifier.Identifier, out var handle))
                 {
-                    ValidateHandleReference(registry, identifier, handle, consumer?.ResourceId, consumer?.PackageImportPath);
+                    ValidateHandleReference(Registry, identifier, handle, consumer?.ResourceId, consumer?.PackageImportPath);
                 }
                 else
                 {
@@ -597,30 +684,6 @@ public static class SdkResourceBinder
                 }
             }
         }
-    }
-
-    // A resource call with a name as its first argument declares nothing, so it is refused wherever it appears,
-    // with the declaration to write instead (#2194).
-    private static void RejectStatementFormResource(FunctionCall call,
-        FunctionSyntax? function,
-        SdkResourceDeclarationRegistry registry,
-        IReadOnlyDictionary<string, SdkResourceHandle> handles)
-    {
-        if (function is null
-            || call.Parameters.Select(CastSyntax.AsWritten).FirstOrDefault() is not IdentifierSyntax identifier
-            || !SdkResourceDeclarationResolver.TryResolve(function, out var descriptor, registry)
-            || !descriptor.DeclaresNamedResource
-            || !registry.TryResolveFactoryByResourceId(descriptor.ResourceId, function.Span, call.Span, out var factory))
-        {
-            return;
-        }
-
-        var name = handles.TryGetValue(identifier.Identifier, out var handle) ? handle.Name : identifier.Identifier;
-        var typedName = string.Concat(name.Split('_', StringSplitOptions.RemoveEmptyEntries)
-            .Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
-        throw Diagnostics.Error(call.Span, DiagnosticCodes.ResourceSymbolUse,
-            $"Resource call '{factory.Factory}' with name '{name}' as its first argument does not declare a resource; "
-            + $"declare it at top level instead: '{factory.DeclarationType} {typedName} = {factory.Factory}(...);'.");
     }
 
     private static void ValidateHandleReference(
@@ -682,6 +745,7 @@ public static class SdkResourceBinder
     {
         if (binding.SymbolOf(call) is not { Declarations: [{ Node: FunctionSyntax function }, ..] }
             || !SdkResourceDeclarationResolver.TryResolve(function, out var descriptor, registry)
+            || !descriptor.Declaration.Statement
             || !registry.TryResolveFactoryByResourceId(descriptor.ResourceId, function.Span, call.Span, out var contract)
             || AssetPathArgument(call, contract) is not { } argument
             || LanguageFrontend.ConstantValue(argument, binding) is not string path)
@@ -872,17 +936,16 @@ public static class SdkResourceBinder
                 : null;
     }
 
+    // A let stays immutable when inference gives it a type. It still cannot declare a resource.
+    private static ExpressionSyntax? FactoryInitializer(DeclarationSyntax declaration) =>
+        !declaration.IsImmutable && !declaration.ArrayLength.HasValue && declaration.Initialization.HasValue
+            ? declaration.Initialization.Value : null;
+
     internal static SdkResourceFactoryContract? ResolveFactory(
         DeclarationSyntax declaration,
         ProgramSyntax program,
         SdkResourceDeclarationRegistry registry)
-    {
-        if (!declaration.Initialization.HasValue || declaration.ArrayLength.HasValue)
-        {
-            return null;
-        }
-
-        return declaration.Initialization.Value switch
+        => FactoryInitializer(declaration) switch
         {
             QualifiedCallSyntax qualifiedCall when registry.TryResolveFactory(
                 $"{qualifiedCall.Qualifier}.{qualifiedCall.Method}", qualifiedCall.Span, out var contract) => contract,
@@ -892,7 +955,6 @@ public static class SdkResourceBinder
                 && registry.TryResolveFactoryByResourceId(descriptor.ResourceId, function.Span, functionCall.Span, out var contract) => contract,
             _ => null,
         };
-    }
 
     private static void ValidateResourceName(DeclarationSyntax declaration)
     {

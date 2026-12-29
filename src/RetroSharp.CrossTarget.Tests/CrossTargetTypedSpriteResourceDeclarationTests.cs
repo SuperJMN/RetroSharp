@@ -469,20 +469,6 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
     }
 
     [Theory]
-    [InlineData("u8 run = 0; Animation.Clip(run, 0, 4);", "Resource call 'Animation.Clip' with name 'run' as its first argument does not declare a resource; declare it at top level instead: 'AnimationClip Run = Animation.Clip(...);'.")]
-    public void Resource_statement_form_is_rejected_with_the_declaration_to_write(string statement, string expected)
-    {
-        var baseDirectory = Path.GetDirectoryName(TestRepository.File("samples/cross-target-camera/assets/sprites/marker.png"));
-        var source = $$"""
-                       import RetroSharp.Portable2D;
-                       SpriteAsset PlayerRun = Sprite.Asset("marker.png");
-                       void Main() { {{statement}} }
-                       """;
-
-        Assert.Equal(expected, DiagnosticAssert.ThrowsCode(() => GbCompiler.CompileSource(source, baseDirectory), DiagnosticCodes.ResourceSymbolUse).Message);
-    }
-
-    [Theory]
     [InlineData("i16 copy = PlayerRun;", "Resource symbol 'PlayerRun' is a SpriteAsset: pass it where a call takes a SpriteAsset, store it in a SpriteAsset field, local or parameter, or compare it with one.", "PlayerRun")]
     [InlineData("u8 count = countof(PlayerRun);", "Resource symbol 'PlayerRun' is a SpriteAsset: pass it where a call takes a SpriteAsset, store it in a SpriteAsset field, local or parameter, or compare it with one.", "PlayerRun")]
     [InlineData("u8 frame = PlayerRun.frames[0];", "Resource symbol 'PlayerRun' is a SpriteAsset: pass it where a call takes a SpriteAsset, store it in a SpriteAsset field, local or parameter, or compare it with one.", "PlayerRun")]

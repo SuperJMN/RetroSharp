@@ -453,6 +453,7 @@ internal static class TargetFrontendPreparation
 
         // Before the authored-program phase, so every later pass sees asset selectors as u8 storage and
         // constant handles.
+        SdkResourceBinder.ValidateFactoryUses(targetProgram, resourceDeclarations, binding, targetIntrinsics.TargetId);
         targetProgram = SdkResourceSelectorLowering.Lower(targetProgram, resourceDeclarations, binding);
         var trackedStorageRoots = analyses.TrackedStorages
             .Concat(publications.Select(publication => publication.Storage))

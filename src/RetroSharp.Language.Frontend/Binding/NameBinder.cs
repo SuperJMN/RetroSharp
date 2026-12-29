@@ -1940,7 +1940,7 @@ public sealed class NameBinding
     /// argument wherever a type names it, and an interface-typed parameter, the implicit type parameter by which the
     /// language specializes its function (<c>StaticInterfaceLowerer</c>), holds a value of its argument. Its
     /// <see cref="TypeOf(ExpressionSyntax)"/>, <see cref="MemberOf"/>, <see cref="TypeArgumentsOf(Syntax, Syntax)"/>,
-    /// <see cref="ImplementationsOf(Syntax, string)"/> and the rest are the bind's own read so; what does not depend on the substitution,
+    /// <see cref="ImplementationsOf"/> and the rest are the bind's own read so; what does not depend on the substitution,
     /// the symbols, the scopes and the whole program's tables, is the bind's, found once. It is always the bind's own
     /// under this substitution alone, since the type arguments of a call made under another are already in its terms.
     /// </summary>
@@ -2252,10 +2252,12 @@ public sealed class NameBinding
     /// receiver of each case's type, a case of a closed generic union being its argument's type; otherwise the symbol of
     /// the function it names there. Each comes with the type arguments the call takes it with (<see cref="TypeArgumentsOf(Syntax, Syntax)"/>
     /// for the function it names, a generic struct's for a case that is its instance), null where they do not complete, so
-    /// one function two cases run with different type arguments is two. Empty where it names none.
+    /// one function two cases run with different type arguments is two. Each declaration is the selected overload of its
+    /// symbol. Empty where it names none or, with <paramref name="closedOnly"/>, where specialization can change the
+    /// choice because the call takes a type parameter, an interface value or a value of unknown type.
     /// </summary>
-    public IReadOnlyList<(NameSymbol Function, IReadOnlyList<ResolvedType>? TypeArguments)> ImplementationsOf(Syntax call, string target) =>
-        Types(bound => bound.ImplementationsOf(call, target));
+    public IReadOnlyList<(NameSymbol Function, Syntax Declaration, IReadOnlyList<ResolvedType>? TypeArguments)> ImplementationsOf(Syntax call, string target, bool closedOnly = false) =>
+        Types(bound => bound.ImplementationsOf(call, target, closedOnly));
 
     /// <summary>
     /// The type a struct, union, enum or interface declaration declares, each of its own type parameters standing

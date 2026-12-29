@@ -436,12 +436,18 @@ call so the wrapper and direct intrinsic retain the same resource identity.
 These rules never reclassify mutable locals, fields, arrays, actor pools, or
 other gameplay RAM as resources.
 
-`Sprite.Asset`, `Music.Asset` and `Sfx.Asset` take no name, so an identifier passed
-first, as in the retired statement form `Sprite.Asset(name, "path");`, is an
-argument error. `Animation.Clip` called as a statement with an identifier first
-argument is rejected wherever it appears: the binder checks every call of every
-function and fails with the declaration to write, in the form
-`AnimationClip Name = Animation.Clip(...);` at top level.
+Before selector lowering and type inference, `SdkResourceBinder`
+checks that a factory for a named resource is the whole initializer of an
+explicitly typed declaration. A factory in a statement, arithmetic expression,
+`let` initializer or call argument gets RS1402 at the call, with the declaration
+to write. For example, replace `Music.Play(Music.Asset("theme.vgm"));` with
+`MusicAsset Theme = Music.Asset("theme.vgm");` at top level and
+`Music.Play(Theme);` in the function. Factories that also support setup
+statements, such as `Scene.Load`, keep that form. A static field holds a
+selector and never declares a handle. Only the selected overload counts.
+When generic or interface arguments can change that choice, the binder checks
+the implementation that specialization selects. Inferring a type for a
+`let` does not turn it into a resource declaration.
 
 The binder removes every accepted resource declaration from `RuntimeProgram`.
 The stable requirement-effect contract checks every declared consumer against

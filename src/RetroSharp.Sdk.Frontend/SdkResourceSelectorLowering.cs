@@ -62,7 +62,9 @@ public static class SdkResourceSelectorLowering
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var declaration in program.TopLevelDeclarations)
         {
-            if (factoryOf(declaration) is not { } contract
+            // A static field is selector storage. Selecting the field itself would expand the same selection again.
+            if (program.IsStaticField(declaration.Name)
+                || factoryOf(declaration) is not { } contract
                 || !string.Equals(declaration.Type, contract.DeclarationType, StringComparison.Ordinal)
                 || handles.ContainsKey(declaration.Name))
             {
