@@ -1614,6 +1614,18 @@ budgets use the largest selectable frame. The selected backend owns hardware
 tiles, palettes, OAM pieces, and hiding unused reserved pieces. Generic PNG
 paths may resolve target variants such as `.gb.png`, `.nes.png`, `.sms.png` or `.md.png`.
 
+A drawing that only moves down or up between frames, such as an idle bob or a
+flame that jumps a pixel, stores its tiles once (#348): each frame is cut into
+hardware sprites from the row that needs the fewest tiles, never with more
+hardware sprites than cut from its first row, in the frame or on a line. It shows
+in the build report, whose `sprites` section gives each asset's tiles. A drawing
+that moves sideways is stored again, unless it moves by whole tiles: a piece that
+starts left of the screen is hidden whole on the NES and the Master System, so
+cutting it elsewhere would change what shows there. Game Boy, Master System and
+Game Gear share them in both forms of `Sprite.Asset`, the NES in the explicit
+layout form, and Mega Drive stores every frame.
+[`samples/bobbing-sprite`](../samples/bobbing-sprite/README.md) shows one.
+
 Mega Drive draws screen sprites in rectangles up to
 32×32. Its 256×224 viewport clips all four edges. The first wait can span
 several blanks while loading patterns. The sprite table appears with the

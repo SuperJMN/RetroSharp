@@ -31,7 +31,7 @@ internal static class GameBoyPngSpriteSheet
         var image = PngImage.Read(path);
         var frameCount = SpriteSheetFrames.Count(path, image.Width, image.Height, frameWidth, frameHeight);
 
-        var frames = new List<GameBoyPngSpriteFrame>();
+        var frames = new List<List<string>>();
         var sets = PaletteSets(image, frameCount, frameWidth, frameHeight, useFrameLocalPalette);
         var plan = PalettePlan.Create(GameBoyPalettePlan.Profile, sets);
         var tones = new GameBoyObjectTones();
@@ -47,7 +47,6 @@ internal static class GameBoyPngSpriteSheet
         for (var frameIndex = 0; frameIndex < frameCount; frameIndex++)
         {
             var frame = new List<string>();
-            var occupied = new bool[frameWidth * frameHeight];
             var frameStartX = frameIndex * frameWidth;
             var assignment = plan.AssignmentFor(useFrameLocalPalette ? FrameSetId(frameIndex) : SheetSetId);
             for (var y = 0; y < frameHeight; y++)
@@ -56,17 +55,15 @@ internal static class GameBoyPngSpriteSheet
                 for (var x = 0; x < frameWidth; x++)
                 {
                     var sourceIndex = y * image.Width + frameStartX + x;
-                    var occupiedPixel = IsOccupied(image, sourceIndex, useFrameLocalPalette);
-                    row[x] = occupiedPixel
+                    row[x] = IsOccupied(image, sourceIndex, useFrameLocalPalette)
                         ? (char)('0' + assignment.Colors[PaletteRgb.FromKey(RgbKey(image, sourceIndex))].Entry)
                         : '0';
-                    occupied[y * frameWidth + x] = occupiedPixel;
                 }
 
                 frame.Add(new string(row));
             }
 
-            frames.Add(new GameBoyPngSpriteFrame(frame, occupied, frameWidth, frameHeight));
+            frames.Add(frame);
         }
 
         return new GameBoyPngSprite(frames, tones);
@@ -117,14 +114,8 @@ internal static class GameBoyPngSpriteSheet
         image.RgbaPixels[pixel * 4] << 16 | image.RgbaPixels[pixel * 4 + 1] << 8 | image.RgbaPixels[pixel * 4 + 2];
 }
 
-internal sealed record GameBoyPngSpriteFrame(
-    List<string> Rows,
-    bool[] Opaque,
-    int Width,
-    int Height)
-{
-    public bool IsOpaque(int x, int y) => Opaque[y * Width + x];
-}
-
-/// <summary>A sprite sheet's frames, and what its pixels lose in each shade an object palette may show them in.</summary>
-internal sealed record GameBoyPngSprite(List<GameBoyPngSpriteFrame> Frames, GameBoyObjectTones Tones);
+/// <summary>
+/// A sprite sheet's frames, each a row of color indexes ('0' transparent) per line, and what its pixels lose in each shade
+/// an object palette may show them in.
+/// </summary>
+internal sealed record GameBoyPngSprite(List<List<string>> Frames, GameBoyObjectTones Tones);

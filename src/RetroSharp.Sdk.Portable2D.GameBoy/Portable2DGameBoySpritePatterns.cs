@@ -115,6 +115,9 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     /// <summary>The logical width of the sprite asset <paramref name="symbol"/> names.</summary>
     internal int LogicalWidth(string symbol) => SpriteTarget.Asset(logicalWidths, symbol);
 
+    // Whether the program writes sprite tiles as background by their number (ADR 0012), so every cell keeps its own tile.
+    private bool NumbersTilesAsBackground => plans.Setup.UsesSpriteTilesAsBackground(setup.FirstTile);
+
     public bool IsEmpty => entriesInLoadOrder.Count == 0;
 
     public int FirstTile => tilePlan.FirstTile;
@@ -128,7 +131,6 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     public void Place(GameBoyObjectPatternWindow window)
     {
         var residency = Residency;
-        var allowPaging = !plans.Setup.UsesSpriteTilesAsBackground(setup.FirstTile);
         var inputs = entriesInLoadOrder
             .Select(entry =>
             {
@@ -141,7 +143,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
                     entry.Asset.TileData,
                     info?.Scenes,
                     info?.KeptResidentBy,
-                    FrameSlices: allowPaging && entry.Asset.FrameCount <= byte.MaxValue ? entry.Asset.FrameTileSlices() : null,
+                    FrameSlices: !NumbersTilesAsBackground && entry.Asset.FrameCount <= byte.MaxValue ? entry.Asset.FrameTileSlices() : null,
                     MaxConcurrentInstances: info?.MaxConcurrentInstances ?? 1,
                     MultiInstanceDraws: info?.MultiInstanceDraws);
             })
@@ -293,12 +295,12 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             });
     }
 
-    private static SpriteTileTarget TileTarget(int firstTile, int? maxSplitPeakTiles = null) => new(
+    private SpriteTileTarget TileTarget(int firstTile, int? maxSplitPeakTiles = null) => new(
         Name: "Game Boy",
         TileBytes: GameBoyObjectPatternWindow.TileBytes,
         FirstTile: firstTile,
         MaxTiles: GameBoyObjectPatternWindow.TableTiles,
-        Deduplication: SpriteTileDeduplication.None,
+        Deduplication: NumbersTilesAsBackground ? SpriteTileDeduplication.None : SpriteTileDeduplication.Exact,
         TileAlignment: GameBoyObjectPatternWindow.ObjectTiles,
         PreferredSplitEnd: GameBoyObjectPatternWindow.SplitEnd,
         WindowDescription: "the 256 tile VRAM index range",
@@ -317,7 +319,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
         logicalWidths[symbol] = metadata.LogicalWidth;
 
         if (!drawnSpriteIds.Contains(symbol)
-            && !plans.Setup.UsesSpriteTilesAsBackground(setup.FirstTile))
+            && !NumbersTilesAsBackground)
         {
             // Programs without a tileset scene may draw declared sprite art via tilemap_set/tilemap_fill/world_column >= 6
             // (ADR 0012); all other undrawn sprite assets are pruned and consume 0 sprite tiles.
@@ -334,7 +336,8 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             sprite.LogicalWidth,
             sprite.LogicalHeight,
             sprite.LogicalOriginX,
-            sprite.LogicalOriginY);
+            sprite.LogicalOriginY,
+            keepsCells: NumbersTilesAsBackground);
         if (asset.LogicalWidth != metadata.LogicalWidth || asset.LogicalHeight != metadata.LogicalHeight || asset.FrameCount != metadata.FrameCount)
         {
             throw new InternalCompilerError($"Game Boy sprite asset '{sprite.DisplayName}' decoded geometry disagrees with the Portable2D interpretation.");
@@ -368,7 +371,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             var entry = entriesInLoadOrder[i];
             var priorAsset = entry.Asset;
             int? pagedSlotTiles = plan.TryGetPagedAsset(entry.Symbol, out var paged) ? paged.SlotTiles : null;
-            var asset = priorAsset.WithFirstTile(plan.Asset(entry.Symbol).FirstTile, pagedSlotTiles);
+            var asset = priorAsset.WithTilePlan(plan.Asset(entry.Symbol), pagedSlotTiles);
             entriesInLoadOrder[i] = entry with { Asset = asset };
             assets[entry.Symbol] = asset;
             if (assetsByDisplayName.TryGetValue(asset.Name, out var displayedAsset)

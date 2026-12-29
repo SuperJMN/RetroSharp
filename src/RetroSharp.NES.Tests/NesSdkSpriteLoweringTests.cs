@@ -15,6 +15,42 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
 {
     internal override ITargetUnderTest Target => NesUnderTest.Instance;
 
+    protected override bool CutsSheetFramesFromTheirOwnRows => false;
+
+    // Five colors take two palettes, whose pieces overlap: both layers of a frame start at the row its drawing moved to.
+    [Fact]
+    public void A_two_palette_drawing_that_moves_down_a_pixel_shares_the_tiles_of_both_its_layers()
+    {
+        string[] still = ["11111110", "12222210", "12333210", "12343210", "12353210", "12222410", "11111510", "00000000"];
+        var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests-").FullName;
+        TestPng.WriteFrames(
+            Path.Combine(directory, "hero.png"),
+            8,
+            8,
+            [(0, 0, 0, 0), (255, 255, 255, 255), (117, 117, 117, 255), (0, 0, 0, 255), (248, 56, 0, 255), (0, 120, 248, 255)],
+            still,
+            ["00000000", .. still[..7]]);
+        var run = Target.Run(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8, 2, 8, 8, 0, 0);
+            void Main() {
+                Video.Init();
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Hero, 40, 40, 0);
+                    Sprite.Draw(Hero, 80, 40, 1);
+                }
+            }
+            """,
+            directory);
+        run.RunFrames(10);
+
+        var cells = run.ShownSprites.Select(cell => (cell.X, cell.Y, cell.Tile, cell.FlipX, cell.FlipY)).ToArray();
+        Assert.Equal(4, cells.Length);
+        Assert.Equal(cells[..2].Select(cell => cell with { X = 80, Y = cell.Y + 1 }), cells[2..]);
+    }
+
     [Fact]
     public void Explicit_png_layout_accepts_256_frames_and_rejects_257_before_lowering()
     {

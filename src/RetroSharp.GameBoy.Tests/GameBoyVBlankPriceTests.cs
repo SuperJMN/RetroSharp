@@ -174,9 +174,9 @@ public sealed class GameBoyVBlankPriceTests
         try
         {
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
-            // 64-frame 16x16 Hero (256 tiles) + 4-frame Coin (16 tiles) forces paging.
+            // 64-frame 16x16 Hero (256 tiles, each column's number across its top row) + 4-frame Coin forces paging.
             TestPng.Write(Path.Combine(directory, "hero.png"), 64 * 16, 16, (x, y) =>
-                (((x / 16) + x + y) & 1) != 0 ? ((byte)0, (byte)0, (byte)0) : ((byte)255, (byte)255, (byte)255));
+                (y == 0 ? (x / 8) >> (x % 8) & 1 : (x + y) & 1) != 0 ? ((byte)0, (byte)0, (byte)0) : ((byte)255, (byte)255, (byte)255));
             TestPng.Write(Path.Combine(directory, "coin.png"), 4 * 16, 16, (x, y) =>
                 ((x + y) & 1) != 0 ? ((byte)0, (byte)0, (byte)0) : ((byte)170, (byte)170, (byte)170));
             var mapJson = """

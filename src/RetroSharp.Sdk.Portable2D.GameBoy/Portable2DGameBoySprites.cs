@@ -108,66 +108,29 @@ internal sealed class Portable2DGameBoySprites(
         byte FlipAttributes(SpriteTransform flip) =>
             (byte)SpriteDrawPlan.FlipBits(flip, FlipXAttribute, FlipYAttribute);
 
-        Z80FamilySpriteFrame BuildFrame(IReadOnlyList<GameBoyMetaspritePiece> framePieces, SpriteTransform flip, int bufferBase, int sliceFirstTile) =>
-            new(
-                framePieces.Select(piece => new Z80FamilySpritePiece(
+        // Each frame with its tiles moved by `tiles`: 0 where the asset was placed, the slot's size for a paged one's buffer 1.
+        IEnumerable<Z80FamilySpriteFrame> Frames(IEnumerable<GameBoyCompiledSpriteFrame> frames, SpriteTransform flip, int tiles) =>
+            frames.Select(frame => new Z80FamilySpriteFrame(
+                frame.Pieces.Select(piece => new Z80FamilySpritePiece(
                     SpriteDrawPlan.Offset(flip, SpriteTransform.FlipX, asset.LogicalWidth, 8, piece.XOffset),
                     SpriteDrawPlan.Offset(flip, SpriteTransform.FlipY, asset.LogicalHeight, 16, piece.YOffset),
                     [
-                        checked((byte)(bufferBase + (piece.TileOffset - sliceFirstTile))),
+                        checked((byte)(asset.PlacedTile(piece) + tiles)),
                         FlipAttributes(flip),
-                    ])).ToArray());
+                    ])).ToArray()));
 
-        var framePieces = asset.Frames.Select(frame => frame.Pieces).ToArray();
-        if (asset.PagedSlotTiles is not { } pagedSlotTiles)
-        {
-            return new Z80FamilySprite(
-                symbol,
-                asset.Name,
-                orientations,
-                orientations.Flips.ToDictionary(
-                    flip => flip,
-                    flip => (IReadOnlyList<Z80FamilySpriteFrame>)framePieces
-                        .Select(frame => BuildFrame(frame, flip, asset.FirstTile, sliceFirstTile: 0))
-                        .ToArray()));
-        }
-
-        var buf0 = asset.FirstTile;
-        var buf1 = asset.FirstTile + pagedSlotTiles;
-        if (!asset.HasFrameLocalComposition)
-        {
-            return new Z80FamilySprite(
-                symbol,
-                asset.Name,
-                orientations,
-                orientations.Flips.ToDictionary(
-                    flip => flip,
-                    flip => (IReadOnlyList<Z80FamilySpriteFrame>)
-                    [
-                        BuildFrame(asset.Pieces, flip, buf0, sliceFirstTile: 0),
-                        BuildFrame(asset.Pieces, flip, buf1, sliceFirstTile: 0),
-                    ]));
-        }
-
-        var slices = asset.FrameTileSlices();
+        var shown = asset.PagedSlotTiles is null || asset.HasFrameLocalComposition ? asset.Frames : asset.Frames.Take(1);
         return new Z80FamilySprite(
             symbol,
             asset.Name,
             orientations,
             orientations.Flips.ToDictionary(
                 flip => flip,
-                flip =>
-                {
-                    var bufferFrames = new Z80FamilySpriteFrame[asset.FrameCount * 2];
-                    for (var f = 0; f < asset.FrameCount; f++)
-                    {
-                        var sliceFirst = slices[f].FirstTile;
-                        bufferFrames[f] = BuildFrame(framePieces[f], flip, buf0, sliceFirst);
-                        bufferFrames[asset.FrameCount + f] = BuildFrame(framePieces[f], flip, buf1, sliceFirst);
-                    }
-
-                    return (IReadOnlyList<Z80FamilySpriteFrame>)bufferFrames;
-                }));
+                flip => (IReadOnlyList<Z80FamilySpriteFrame>)
+                [
+                    .. Frames(shown, flip, tiles: 0),
+                    .. asset.PagedSlotTiles is { } slotTiles ? Frames(shown, flip, slotTiles) : [],
+                ]));
     }
 
     public IZ80FamilyCodeBuilder Builder => context.Builder;

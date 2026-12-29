@@ -1063,6 +1063,250 @@ public abstract class SdkSpriteLoweringTests
         Assert.All(run.ShownSprites, cell => Assert.Equal(16, cell.X));
     }
 
+    // Whether the frames of a sheet without an explicit layout are cut each from its own row: not on the NES, whose draw
+    // places the pieces of every such frame alike (docs/NesTarget.md).
+    protected virtual bool CutsSheetFramesFromTheirOwnRows => true;
+
+    // A drawing that lies one pixel lower in its second frame keeps the first one's tiles (#348), and every frame still
+    // shows its own picture: in each orientation, over each edge of the screen, and however the draw is lowered: alone,
+    // twice through a shared body, in a counted loop's bands, or with a constant frame.
+    [Theory]
+    [InlineData("alone")]
+    [InlineData("twice")]
+    [InlineData("band")]
+    [InlineData("constant")]
+    [InlineData("upright")]
+    [InlineData("explicit")]
+    public void A_drawing_that_moves_down_a_pixel_shares_its_tiles_and_keeps_its_picture(string shape)
+    {
+        string[] still = [.. Enumerable.Range(0, 15).Select(MovingRow), new string('0', 16)];
+        string[] moved = [new string('0', 16), .. still[..15]];
+        string[][] frames = [still, moved];
+        var directory = WritePng("hero.png", 16, 16, frames);
+        var asset = shape == "explicit" ? "\"hero.png\", 16, 16, 1, 16, 8, 0, 8" : "\"hero.png\", 16, 16";
+        var top = shape == "explicit" ? 8 : 0;
+        var draw = shape switch
+        {
+            "twice" => "Sprite.DrawTransformed(Hero, x, y, f, flipX, false); Sprite.DrawTransformed(Hero, x2, y, f, flipX, false);",
+            "band" => "for (u8 i in 0..2) { Sprite.DrawTransformed(Hero, xs[i], y, f, flipX, flipY); }",
+            "constant" => "if (f == 0) { Sprite.DrawTransformed(Hero, x, y, 0, flipX, flipY); } else { Sprite.DrawTransformed(Hero, x, y, 1, flipX, flipY); }",
+            "upright" => "Sprite.Draw(Hero, x, y, f);",
+            _ => "Sprite.DrawTransformed(Hero, x, y, f, flipX, flipY);",
+        };
+        var source = $$"""
+                       import RetroSharp.Portable2D;
+                       SpriteAsset Hero = Sprite.Asset({{asset}});
+                       void Main() {
+                           Video.Init();
+                           i16 x = 40;
+                           i16 x2 = 80;
+                           i16 y = 40;
+                           u8 f = 0;
+                           bool flipX = false;
+                           bool flipY = false;
+                           i16 xs[2];
+                           while (true) {
+                               Video.WaitVBlank();
+                               xs[0] = x; xs[1] = x2;
+                               {{draw}}
+                           }
+                       }
+                       """;
+        var run = Target.Run(source, directory);
+        var frame = 10;
+        run.RunFrames(frame);
+        (int X, int Y)[] places =
+        [
+            (40, 40),
+            (40, -5),
+            (40, 0),
+            (40, -1),
+            (40, Target.ScreenHeight - 6),
+            (Target.ScreenWidth - 6, 40),
+            (-5, 40),
+        ];
+        var pairs = shape is "twice" or "band";
+        var shares = CutsSheetFramesFromTheirOwnRows || shape == "explicit";
+        foreach (var (x, y) in places)
+        {
+            for (var flips = 0; flips < (shape switch { "upright" => 1, "twice" => 2, _ => 4 }); flips++)
+            {
+                var (flipX, flipY) = ((flips & 1) != 0, (flips & 2) != 0);
+                var tiles = new List<int[]>();
+                for (var f = 0; f < 2; f++)
+                {
+                    run.SetWord("x", x);
+                    run.SetWord("y", y);
+                    run.SetByteAt(run.Variables["f"].Address, f);
+                    run.SetByteAt(run.Variables["flipX"].Address, flipX ? 1 : 0);
+                    run.SetByteAt(run.Variables["flipY"].Address, flipY ? 1 : 0);
+                    run.RunFrames(frame += 4);
+
+                    var expected = ShownPicture(frames[f], x, y, top, flipX, flipY);
+                    if (pairs)
+                    {
+                        foreach (var (at, color) in ShownPicture(frames[f], 80, y, top, flipX, flipY))
+                        {
+                            expected[at] = color;
+                        }
+                    }
+
+                    var context = $"{Target.Id} {shape}: frame {f} at {x},{y}, flipX {flipX}, flipY {flipY}";
+                    AssertPicture(context, expected, Picture(run));
+                    tiles.Add([.. run.ShownSprites.Select(cell => cell.Tile).Distinct().Order()]);
+                }
+
+                if ((x, y) == (40, 40))
+                {
+                    Assert.True(tiles[0].SequenceEqual(tiles[1]) == shares, $"{Target.Id} {shape}: frames show tiles {string.Join(",", tiles[0])} and {string.Join(",", tiles[1])}");
+                }
+            }
+        }
+
+        Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+    }
+
+    // A sprite paged into video memory loads each frame's tiles as it shows it, and a frame cut from the row its drawing
+    // moved to shows its own picture too, in each orientation.
+    [Theory]
+    [InlineData("\"hero.png\", 16, 16")]
+    [InlineData("\"hero.png\", 16, 16, 1, 16, 16, 0, 0")]
+    public void A_paged_sprite_whose_drawing_moves_down_a_pixel_keeps_its_pictures(string asset)
+    {
+        string[][] drawings = [.. Enumerable.Range(0, 67).Select(NumberedDrawing)];
+        string[][] frames = [drawings[0], Lowered(drawings[0]), .. drawings[1..], Lowered(drawings[66])];
+        var build = Target.Build(
+            $$"""
+              import RetroSharp.Portable2D;
+              SpriteAsset Hero = Sprite.Asset({{asset}});
+              void Main() {
+                  Video.Init();
+                  u8 f = 0;
+                  bool flipX = false;
+                  bool flipY = false;
+                  while (true) {
+                      Video.WaitVBlank();
+                      Sprite.DrawTransformed(Hero, 40, 48, f, flipX, flipY);
+                  }
+              }
+              """,
+            WritePng("hero.png", 16, 16, frames));
+        Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
+        var run = Target.Run(build);
+        var shownFrames = 10;
+        run.RunFrames(shownFrames);
+
+        foreach (var f in new[] { 1, 0, 40, frames.Length - 1, frames.Length - 2 })
+        {
+            for (var flips = 0; flips < 4; flips++)
+            {
+                var (flipX, flipY) = ((flips & 1) != 0, (flips & 2) != 0);
+                run.SetByteAt(run.Variables["f"].Address, f);
+                run.SetByteAt(run.Variables["flipX"].Address, flipX ? 1 : 0);
+                run.SetByteAt(run.Variables["flipY"].Address, flipY ? 1 : 0);
+                run.RunFrames(shownFrames += 8);
+
+                AssertPicture($"{Target.Id}: frame {f}, flipX {flipX}, flipY {flipY}", ShownPicture(frames[f], 40, 48, 0, flipX, flipY), Picture(run));
+            }
+        }
+
+        Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+    }
+
+    // The public sample of #348: its ghost's two frames, four 8x8 tiles each, take the tiles of one.
+    [Fact]
+    public void The_bobbing_sprite_sample_stores_its_drawing_once()
+    {
+        var build = Target.Build(
+            File.ReadAllText(TestRepository.File("samples/bobbing-sprite/bobbing.rcs")),
+            TestRepository.Path("samples/bobbing-sprite"));
+
+        Assert.Equal(4, Assert.Single(build.ReportSections.Sprites().Assets).Tiles);
+    }
+
+    private static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];
+
+    // A 16x16 drawing over 15 rows none of whose 8x8 tiles is one of another number's, nor of its own other cells.
+    private static string[] NumberedDrawing(int number) =>
+        [.. Enumerable.Range(0, 16).Select(y => new string([.. Enumerable.Range(0, 16).Select(x => (x % 8, y % 8) switch
+        {
+            _ when y == 15 => '0',
+            (0, _) or (_, 0) => '3',
+            (var bit, 2) => (number >> (bit - 1) & 1) != 0 ? '1' : '2',
+            (var cell, 4) => cell == 1 + (x / 8) + (y / 8 * 2) ? '1' : '2',
+            var (column, row) => (column + (row * 2)) % 3 == 0 ? '1' : '2',
+        })]))];
+
+    // Row y of a drawing none of whose tiles repeats or mirrors another.
+    private static string MovingRow(int y) =>
+        new([.. Enumerable.Range(0, 16).Select(x => x == 0 || y == 0 || (x == 1 + y && y < 14) ? '3' : ((x * 7) + (y * y) + (x * y)) % 5 < 2 ? '1' : '2')]);
+
+    // The lines the NES's overscan crops, where a piece that starts above the screen is hidden whole.
+    private int FirstLine => Target.Id == "nes" ? 8 : 0;
+
+    // The pixels a 16-pixel frame shows on the screen, with its logical box, whose first row is `top`, mirrored in place. A
+    // column of pieces that starts left of the leftmost sprite the target shows is hidden whole.
+    private Dictionary<(int X, int Y), int> ShownPicture(string[] rows, int x, int y, int top, bool flipX, bool flipY)
+    {
+        (byte R, byte G, byte B)[] palette = [default, (0xFF, 0xFF, 0xFF), (0x75, 0x75, 0x75), (0, 0, 0)];
+        var shown = new Dictionary<(int X, int Y), int>();
+        // The NES shows no sprite on its first line, so a frame with a row of pieces there shows a line lower (#2364).
+        var lowered = Target.Id == "nes" && (y - (flipY ? 0 : top)) is 0 or -8 ? 1 : 0;
+        for (var row = 0; row < 16; row++)
+        {
+            for (var column = 0; column < 16; column++)
+            {
+                if (rows[row][column] == '0')
+                {
+                    continue;
+                }
+
+                var left = flipX ? 15 - column : column;
+                var at = (X: x + left, Y: y + lowered + (flipY ? 15 - row : row - top));
+                if (x + (left / 8 * 8) >= Target.LeftmostSpriteX && at.X >= 0 && at.X < Target.ScreenWidth && at.Y >= FirstLine && at.Y < Target.ScreenHeight)
+                {
+                    var (r, g, b) = palette[rows[row][column] - '0'];
+                    shown[at] = Target.ExpectedSpriteColor(r, g, b);
+                }
+            }
+        }
+
+        return shown;
+    }
+
+    // The pixels the sprites of the last published table show on the screen.
+    private Dictionary<(int X, int Y), int> Picture(ProgramRun run)
+    {
+        var shown = new Dictionary<(int X, int Y), int>();
+        foreach (var cell in run.ShownSprites)
+        {
+            for (var y = 0; y < 8; y++)
+            {
+                for (var x = 0; x < 8; x++)
+                {
+                    var at = (X: cell.X + x, Y: cell.Y + y);
+                    if (at.X >= 0 && at.X < Target.ScreenWidth && at.Y >= FirstLine && at.Y < Target.ScreenHeight && run.SpritePixelColor(cell, x, y) is >= 0 and var color)
+                    {
+                        Assert.True(shown.TryAdd(at, color), $"{Target.Id}: two sprites show pixel {at}.");
+                    }
+                }
+            }
+        }
+
+        return shown;
+    }
+
+    private static void AssertPicture(string context, Dictionary<(int X, int Y), int> expected, Dictionary<(int X, int Y), int> actual)
+    {
+        var wrong = expected.Keys.Union(actual.Keys)
+            .Where(at => expected.GetValueOrDefault(at, -1) != actual.GetValueOrDefault(at, -1))
+            .Order()
+            .ToArray();
+        Assert.True(wrong.Length == 0, $"{context}: {wrong.Length} of {expected.Count} pixels differ, first {string.Join(" ", wrong.Take(4).Select(at => $"{at}: {expected.GetValueOrDefault(at, -1)} vs {actual.GetValueOrDefault(at, -1)}"))}");
+    }
+
     // A frame whose 8x8 cells all differ: cell c has its column c % 8 and its row (c / 8 + frame) % 8 set.
     protected static string[] NumberedCells(int width, int height, int frame) =>
         [.. Enumerable.Range(0, height)

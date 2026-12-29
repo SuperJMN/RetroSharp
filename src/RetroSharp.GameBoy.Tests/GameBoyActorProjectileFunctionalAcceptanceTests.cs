@@ -109,11 +109,11 @@ public sealed class GameBoyActorProjectileFunctionalAcceptanceTests(ITestOutputH
             Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).AssetsByDisplayName.ToDictionary(
                 pair => pair.Key,
                 pair => new ActorProjectileAsset(
-                    pair.Value.Frames.Select((_, frameIndex) => (IReadOnlyList<ActorProjectilePiece>)pair.Value.Pieces
+                    pair.Value.Frames.Select(frame => (IReadOnlyList<ActorProjectilePiece>)frame.Pieces
                         .Select(piece => new ActorProjectilePiece(
                             piece.XOffset,
                             piece.YOffset,
-                            pair.Value.FirstTile + (frameIndex * pair.Value.TilesPerFrame) + piece.TileOffset,
+                            pair.Value.PlacedTile(piece),
                             0))
                         .ToArray()).ToArray())),
             rom => new Machine(rom, program, build));

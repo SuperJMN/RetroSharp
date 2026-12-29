@@ -1073,13 +1073,14 @@ public sealed class GameBoyPagedSpritesTests
                 return (ShadeMid.R, ShadeMid.G, ShadeMid.B, (byte)255);
             }
 
-            var alt = ((tx + ty + f) & 1) != 0 ? ShadeLight : ShadeMid;
+            var alt = ((tx + ty + f + (lx / 8)) & 1) != 0 ? ShadeLight : ShadeMid;
             return (alt.R, alt.G, alt.B, (byte)255);
         });
     }
 
     // Encodes each frame index f (0..63) in bits 0..5 and a 2-bit assetTag (0..3) in bits 6..7 of row 0 across
-    // every 8x8 quadrant of the 16x16 frame so any tearing or buffer overlap fails signature decoding.
+    // every 8x8 quadrant of the 16x16 frame so any tearing or buffer overlap fails signature decoding. The two columns'
+    // checks differ, so no frame shares a tile pair with itself or another.
     private static void WriteSignedHeroStrip(string path, int frameCount, int assetTag = 0)
     {
         TestPng.Write(path, frameCount * 16, 16, (x, y) =>
@@ -1099,7 +1100,7 @@ public sealed class GameBoyPagedSpritesTests
                 return ShadeMid;
             }
 
-            return ((tx + ty + f) & 1) != 0 ? ShadeLight : ShadeMid;
+            return ((tx + ty + f + (lx / 8)) & 1) != 0 ? ShadeLight : ShadeMid;
         });
     }
 

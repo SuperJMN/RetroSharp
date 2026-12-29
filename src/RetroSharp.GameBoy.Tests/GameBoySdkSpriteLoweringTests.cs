@@ -263,10 +263,10 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         File.WriteAllBytes(path, TestPng.EncodeRgba(16, 16, rgba));
 
         var explicitFrames = GameBoyPngSpriteSheet.ReadFrameLocal(path, 8, 16).Frames;
-        var legacyFrames = GameBoyPngSpriteSheet.ReadSheet(path, 8, 16).Frames.Select(frame => frame.Rows).ToList();
+        var legacyFrames = GameBoyPngSpriteSheet.ReadSheet(path, 8, 16).Frames;
 
-        Assert.StartsWith("31", explicitFrames[0].Rows[0], StringComparison.Ordinal);
-        Assert.StartsWith("31", explicitFrames[1].Rows[0], StringComparison.Ordinal);
+        Assert.StartsWith("31", explicitFrames[0][0], StringComparison.Ordinal);
+        Assert.StartsWith("31", explicitFrames[1][0], StringComparison.Ordinal);
         Assert.StartsWith("32", legacyFrames[0][0], StringComparison.Ordinal);
         Assert.StartsWith("21", legacyFrames[1][0], StringComparison.Ordinal);
 
@@ -294,10 +294,9 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         File.WriteAllBytes(path, TestPng.EncodeRgba(8, 16, rgba));
 
         var explicitFrame = Assert.Single(GameBoyPngSpriteSheet.ReadFrameLocal(path, 8, 16).Frames);
-        var legacyFrame = Assert.Single(GameBoyPngSpriteSheet.ReadSheet(path, 8, 16).Frames.Select(frame => frame.Rows).ToList());
+        var legacyFrame = Assert.Single(GameBoyPngSpriteSheet.ReadSheet(path, 8, 16).Frames);
 
-        Assert.True(explicitFrame.IsOpaque(0, 0));
-        Assert.NotEqual('0', explicitFrame.Rows[0][0]);
+        Assert.NotEqual('0', explicitFrame[0][0]);
         Assert.Equal('0', legacyFrame[0][0]);
     }
 
@@ -322,8 +321,6 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal([2, 4, 6], asset.Frames[1].Pieces.Select(piece => piece.TileOffset));
         Assert.Equal(8, asset.TileCount);
         Assert.Equal(0, asset.TilesPerFrame);
-        Assert.Equal(new GameBoySpriteVisualExtent(0, 0, 8, 16), asset.Frames[0].VisualExtent);
-        Assert.Equal(new GameBoySpriteVisualExtent(-8, 0, 16, 16), asset.Frames[1].VisualExtent);
     }
 
     // A sheet asset's pieces in OAM, as the draw places them: Y + 16, X + 8, the tile and the
@@ -344,7 +341,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [InlineData(16, 16, 1, "Sprite.Draw(Player, 72, 64, frame)", new[] { 0, 0, 0, 0, 0, 0, 0, 0 })]
     public void Sprite_draw_places_each_piece_of_a_sheet_asset_in_oam(int width, int height, int frames, string draw, int[] expected)
     {
-        var baseDirectory = WriteSpritePngAsset("player.sprite.png", Enumerable.Repeat(Rows(width, height), frames).ToArray());
+        var baseDirectory = WriteSpritePngAsset("player.sprite.png", Enumerable.Range(0, frames).Select(frame => NumberedCells(width, height, frame)).ToArray());
         var source = $$"""
             SpriteAsset Player = Sprite.Asset("player.sprite.png", {{width}}, {{height}});
             void Main() {

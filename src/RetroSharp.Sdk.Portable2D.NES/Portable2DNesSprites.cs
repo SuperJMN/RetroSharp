@@ -535,7 +535,6 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 operation,
                 asset,
                 constantFrame.Value,
-                asset.Frames[constantFrame.Value].Pieces,
                 physicalPaletteSlot,
                 firstHardwareSprite,
                 reservationPieceCount);
@@ -562,7 +561,6 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 operation,
                 asset,
                 frameIndex,
-                asset.Frames[frameIndex].Pieces,
                 physicalPaletteSlot,
                 firstHardwareSprite,
                 reservationPieceCount,
@@ -579,19 +577,19 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         SpriteDraw operation,
         NesCompiledSpriteAsset asset,
         int frameIndex,
-        IReadOnlyList<NesMetaspritePiece> pieces,
         int physicalPaletteSlot,
         int firstHardwareSprite,
         int reservationPieceCount,
         bool yStaged = false)
     {
+        var (pieces, startRow) = asset.Frames[frameIndex];
         if (patterns.BankPages(operation.SpriteId) is { } pagedChrPages)
         {
             builder.LoadAImmediate(pagedChrPages[frameIndex]);
             builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
         }
 
-        var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, pieces, yStaged);
+        var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, pieces, startRow, yStaged);
         for (var pieceIndex = 0; pieceIndex < pieces.Count; pieceIndex++)
         {
             var piece = pieces[pieceIndex];
@@ -991,12 +989,14 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     }
 
     // Prepares Y once per inline draw: folds a constant Y at compile time (returning its normal and FlipY values),
-    // or stages a variable Y into the draw operands' Y (and SpriteYHigh for word Y) and shifts it off physical line 0.
+    // or stages a variable Y into the draw operands' Y (and SpriteYHigh for word Y) and shifts it off physical line 0, at
+    // the same Y whichever row the frame's cells start at: where cells cut from its first row would start on that line.
     private (int Normal, int Flipped)? EmitPrepareSpriteY(
         SdkWordExpression yExpression,
         SdkByteExpression? flipYExpression,
         NesCompiledSpriteAsset asset,
         IReadOnlyList<NesMetaspritePiece> pieces,
+        int startRow = 0,
         bool yStaged = false)
     {
         if (pieces.Count == 0)
@@ -1005,8 +1005,8 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         }
 
         var flipY = StaticFlip(flipYExpression);
-        var normalOffsets = DistinctYOffsets(pieces);
-        var flippedOffsets = flipY == false ? normalOffsets : DistinctFlippedYOffsets(asset, pieces);
+        var normalOffsets = DistinctYOffsets(pieces).Select(offset => offset - startRow).ToArray();
+        var flippedOffsets = flipY == false ? normalOffsets : DistinctFlippedYOffsets(asset, pieces).Select(offset => offset + startRow).ToArray();
 
         if (yExpression is SdkWordExpression.Constant constant)
         {
