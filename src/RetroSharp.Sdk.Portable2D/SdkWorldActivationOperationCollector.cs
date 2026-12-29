@@ -11,7 +11,8 @@ internal static class SdkWorldActivationOperationCollector
         ProgramSyntax program,
         TargetIntrinsicCatalog targetIntrinsics,
         SdkResourceDeclarationRegistry resourceDeclarations,
-        SdkWorldCatalog catalog)
+        SdkWorldCatalog catalog,
+        IReadOnlyList<FunctionCall> runtimeWrites)
     {
         var main = program.Functions.FirstOrDefault(LanguageFrontend.IsEntry);
         if (main is null)
@@ -28,6 +29,9 @@ internal static class SdkWorldActivationOperationCollector
             LanguageFrontend.AuthoredLocals(program.Declarations),
             mayBeShared, catalog);
         collector.CollectBlock(main.Block);
+        // Resource declarations have no activation of their own. The frame walk supplies
+        // the writes whose runtime arguments are actually evaluated.
+        foreach (var write in runtimeWrites) collector.CollectCallArguments(write);
         return new SdkWorldActivationProgram(catalog, collector.Operations, collector.ShowsHeldWorld);
     }
 
@@ -160,7 +164,8 @@ internal static class SdkWorldActivationOperationCollector
 
         private void CollectCall(FunctionCall call)
         {
-            if (IsResourceDeclarationCall(call))
+            if (functions.TryGetValue(call.Name, out var function)
+                && SdkResourceDeclarationResolver.TryResolve(function, out _, resourceDeclarations))
             {
                 return;
             }
@@ -175,12 +180,6 @@ internal static class SdkWorldActivationOperationCollector
             {
                 CollectCallArguments(call);
             }
-        }
-
-        private bool IsResourceDeclarationCall(FunctionCall call)
-        {
-            return functions.TryGetValue(call.Name, out var function)
-                   && SdkResourceDeclarationResolver.TryResolve(function, out _, resourceDeclarations);
         }
 
         // A scene operation's scene operand names a SceneAsset, which the library binds it to; the target's intrinsic
@@ -310,7 +309,7 @@ internal static class SdkWorldActivationOperationCollector
             CollectCallArguments(call);
         }
 
-        private void CollectCallArguments(FunctionCall call)
+        public void CollectCallArguments(FunctionCall call)
         {
             foreach (var parameter in call.Parameters)
             {

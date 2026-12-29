@@ -98,7 +98,8 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
                 NesTarget.Capabilities,
                 sharedBodies,
                 patterns.Collection with { Declarations = program.Declarations },
-                patterns.FrameRegions);
+                patterns.FrameRegions,
+                plans.Setup);
             selected = (operations, plans.CellWrites(program.Main.Block, functions, patterns.Collection.ResourceDeclarations));
             programs.Add(key, selected);
         }

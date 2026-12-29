@@ -541,10 +541,10 @@ internal static class TargetFrontendPreparation
         SdkCollectWorldTilesCall[] CollectWorldTiles(SdkProgramIndex index) => [.. CollectOperations(index, written: true).TileChanges.InCallOrder().OfType<SdkCollectWorldTilesCall>()];
 
         // The 2D, camera, collision, and tile-change operations of the program the index reads, with every user function inlined; those no run reaches left
-        // out once the setup is known, as every target's run-time stream leaves them.
-        (IReadOnlyList<SpriteDraw> Operations, SdkCameraProgram Camera, SdkCollisionProgram Collision, SdkTileChangeProgram TileChanges) CollectOperations(SdkProgramIndex index, SdkStaticSetupPlan? setup = null, bool written = false) =>
+        // out where reachable asks, as every target's run-time stream leaves them.
+        (IReadOnlyList<SpriteDraw> Operations, SdkCameraProgram Camera, SdkCollisionProgram Collision, SdkTileChangeProgram TileChanges) CollectOperations(SdkProgramIndex index, bool reachable = false, bool written = false) =>
             index.Main is { } main
-                ? Portable2DAnalysis.CollectAll(main.Block, index.Functions, options.Capabilities, new Sdk2DCollectionOptions(targetIntrinsics, resourceDeclarations) { AuthoredLocals = authoredLocals, Declarations = index.Declarations, SkipUnreachableStatements = setup is not null, BeforeFolding = written, WithoutScene = setup is { ShowsScene: false } })
+                ? Portable2DAnalysis.CollectAll(main.Block, index.Functions, options.Capabilities, new Sdk2DCollectionOptions(targetIntrinsics, resourceDeclarations) { AuthoredLocals = authoredLocals, Declarations = index.Declarations, SkipUnreachableStatements = reachable, BeforeFolding = written })
                 : ([], SdkCameraProgram.Empty, SdkCollisionProgram.Empty, SdkTileChangeProgram.Empty);
 
         var staticSetupPlan = SdkStaticSetupPlanner.Create(
@@ -566,11 +566,7 @@ internal static class TargetFrontendPreparation
             CoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId).Select(fact => fact.At).ToHashSet(),
             HudCoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId && fact.Value != 0).Select(fact => fact.At).ToHashSet(),
         };
-        var worldActivationProgram = SdkWorldActivationOperationCollector.Collect(
-            loweredProgram,
-            targetIntrinsics,
-            resourceDeclarations,
-            worldCatalog);
+        Portable2DChecks.RequireScene(tileChangeProgram, staticSetupPlan.ShowsScene);
         var declaredScenes = boundResources.Resources
             .OfType<WorldAssetDeclaration>()
             .Select(world => world.Handle)
@@ -581,7 +577,17 @@ internal static class TargetFrontendPreparation
             AuthoredLocals = authoredLocals,
             Declarations = programIndex.Declarations,
         };
-        var frameRegions = Portable2DPreparedProgram.AnalyzeFrames(programIndex, options.Capabilities, analysisOptions);
+        // The frame walk knows which runtime writes survive helper expansion and returns.
+        // Only those writes evaluate arguments that can require activation storage.
+        var runtimeWrites = new List<FunctionCall>();
+        var frameRegions = Portable2DPreparedProgram.AnalyzeFrames(
+            programIndex, options.Capabilities, analysisOptions with { RuntimeWrites = runtimeWrites });
+        var worldActivationProgram = SdkWorldActivationOperationCollector.Collect(
+            loweredProgram,
+            targetIntrinsics,
+            resourceDeclarations,
+            worldCatalog,
+            runtimeWrites);
         var spriteResidency = programIndex.Main is { } residencyMain
             ? SpriteResidencyPlan.Analyze(
                 residencyMain.Block,
@@ -612,7 +618,7 @@ internal static class TargetFrontendPreparation
             var declaredWorlds = staticSetupPlan.TypedResources.OfType<WorldAssetDeclaration>().ToArray();
             SdkHorizontalRepeat.Require(staticSetupPlan.RepeatsHorizontally, scenes, declaredWorlds, options.Capabilities);
             SdkVerticalRepeat.Require(staticSetupPlan.RepeatsVertically);
-            (reachableOperations, reachableCameraProgram, reachableCollisionProgram, _) = CollectOperations(programIndex, staticSetupPlan);
+            (reachableOperations, reachableCameraProgram, reachableCollisionProgram, _) = CollectOperations(programIndex, reachable: true);
             var streaming = SdkCameraStreamingFeatures.From(
                 reachableCameraProgram.EachOnce(),
                 scenes,

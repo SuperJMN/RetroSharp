@@ -197,6 +197,7 @@ public sealed class Portable2DMasterSystemCamera
         sizes = background.WorldSizes;
         PlayfieldRows = background.PlayfieldRows;
         Features = background.StaticSetup.Camera;
+        IsUsed = background.StaticSetup.StreamsScene;
         holdsDisplay = background.Video.HoldsDisplay;
         this.setup = SdkCameraInit.Setup(operations.CameraProgram, operations.CollisionProgram, Rules);
         ram.ReserveCamera(
@@ -276,15 +277,15 @@ public sealed class Portable2DMasterSystemCamera
     /// Whether a later Camera.Init draws the screen again (<see cref="SdkCameraInit.Restarts"/>), as the boot drew it, for
     /// a camera that streams.
     /// </summary>
-    internal bool RestartsScreen => Features.UsesCamera && restarts.Count != 0 && WritesEdges;
+    internal bool RestartsScreen => IsUsed && restarts.Count != 0 && WritesEdges;
 
     internal int ConstantStartRow => ConstantStart.Row;
 
     public SdkCameraStreamingFeatures Features { get; }
 
-    /// <summary>The target the camera is built for, as diagnostics name it.</summary>
     internal SourceSpan VerticalRepeatAt => background.StaticSetup.VerticalRepeatAt;
 
+    /// <summary>The target the camera is built for, as diagnostics name it.</summary>
     internal string TargetId => profile.Id;
 
     /// <summary>The width of the screen the camera shows, which a camera box at a constant screen X must fit.</summary>
@@ -297,7 +298,7 @@ public sealed class Portable2DMasterSystemCamera
     internal int LeftSourceOffset => Plan.Columns.TrailingEdge;
 
     /// <summary>Whether the program places the camera, so boot resets it and the routines are emitted.</summary>
-    public bool IsUsed => Features.UsesCamera;
+    public bool IsUsed { get; }
 
     /// <summary>
     /// Whether boot and each activation commit put the camera at its start (<see cref="ResetLabel"/>): the program places
@@ -543,7 +544,7 @@ public sealed class Portable2DMasterSystemCamera
 
     internal static void CollectRomData(MasterSystemRomDataContext context, Portable2DMasterSystemBackgroundSetup background)
     {
-        if (!background.StaticSetup.Camera.UsesCamera)
+        if (!background.StaticSetup.StreamsScene)
         {
             return;
         }

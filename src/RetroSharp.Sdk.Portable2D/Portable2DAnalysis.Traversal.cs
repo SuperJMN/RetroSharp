@@ -326,15 +326,24 @@ public static partial class Portable2DAnalysis
             return resolved;
         }
 
-        // A call standing as a statement of its own. A resource declaration and an SDK 2D operation read their
-        // arguments themselves; a user function reads them where it evaluates them (UserFunction), and any other call
-        // walks them.
+        // The setup walk binds tile edits even in statement arguments. When no scene was
+        // declared the emission walk also checks those arguments for queries and camera calls.
+        private bool CheckStatementArguments => Options.WithoutScene || (!FollowsEmission && !Options.SkipUnreachableStatements);
+
+        // A call standing as a statement of its own. A setup or 2D operation normally reads its
+        // own operands. A user function reads its arguments where it evaluates them (UserFunction).
         private void Call(FunctionCall call)
         {
             Functions.TryGetValue(call.Name, out var function);
             if (function is not null
-                && SdkResourceDeclarationResolver.TryResolve(function, out var resource, ResourceDeclarations))
+                && SdkResourceDeclarationResolver.RuntimeOperands(function, ResourceDeclarations) is { } operands)
             {
+                if (operands.Count != 0)
+                {
+                    Options.RuntimeWrites?.Add(call);
+                    if (CheckStatementArguments) Arguments(call);
+                }
+
                 return;
             }
 
@@ -364,6 +373,7 @@ public static partial class Portable2DAnalysis
                     CameraOperation(cameraOperation);
                 }
 
+                if (CheckStatementArguments) Arguments(call);
                 return;
             }
 

@@ -26,19 +26,28 @@ public static class Portable2DChecks
         if (SdkCameraOperations.TryClassify(call.Descriptor, out var camera)
             && camera is not (SdkCameraOperationKind.ReadX or SdkCameraOperationKind.ReadY))
         {
-            throw Target(call.Location, $"The camera needs a scene. Load one with {SdkTileAnimationPlan.LoadedWorld} or {SdkWorldStrip.Declaration}.");
+            var sources = camera is SdkCameraOperationKind.VerticalScrollMax or SdkCameraOperationKind.FollowVerticalLimit
+                ? SdkTileAnimationPlan.LoadedWorld
+                : $"{SdkTileAnimationPlan.LoadedWorld} or {SdkWorldStrip.Declaration}";
+            throw Target(call.Location, $"The camera needs a scene. Load one with {sources}.");
         }
 
         if (SdkCollisionOperations.TryClassify(call.Descriptor, out _))
         {
             throw Target(call.Location, $"This query reads tiles of a scene, and the program shows none. Load a Tiled map with {SdkTileAnimationPlan.LoadedWorld}.");
         }
+    }
 
-        if (SdkTileChangeOperations.TryClassify(call.Descriptor, out var change)
-            && change is SdkTileChangeOperationKind.WorldCollect or SdkTileChangeOperationKind.WorldSetTile)
+    // Tile changes bind their tile names and kinds during setup, even past a return.
+    // Check them there, before the target tries to look up a name in a missing map.
+    internal static void RequireScene(SdkTileChangeProgram changes, bool showsScene)
+    {
+        if (showsScene) return;
+        foreach (var operation in changes.InCallOrder())
         {
-            var name = change == SdkTileChangeOperationKind.WorldCollect ? "Scene.Collect" : WorldTileChanges.Call;
-            throw Target(call.Location, $"{name} changes the tiles of a scene, and the program shows none; load one from a Tiled map.");
+            if (operation is not (SdkCollectWorldTilesCall or SdkSetWorldTileCall)) continue;
+            var name = operation is SdkCollectWorldTilesCall ? "Scene.Collect" : WorldTileChanges.Call;
+            throw Target(operation.Span, $"{name} changes the tiles of a scene, and the program shows none; load one from a Tiled map.");
         }
     }
 

@@ -96,7 +96,8 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
             setup.Profile.Capabilities,
             setup.SharedBodies,
             new Sdk2DCollectionOptions(setup.TargetIntrinsics, setup.ResourceDeclarations),
-            plans.Program.FrameRegions);
+            plans.Program.FrameRegions,
+            plans.Setup);
         return new Portable2DMasterSystemSpritePatterns(setup, currentOperations, plans);
     }
 

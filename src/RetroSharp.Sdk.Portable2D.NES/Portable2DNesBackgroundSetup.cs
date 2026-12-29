@@ -117,7 +117,7 @@ internal sealed class Portable2DNesBackgroundSetup
             WindowKeys = runtime.ActivatedMaps?.Worlds.Select(map => map.Handle.Symbol).ToArray() ?? [],
             BootHoldsRendering = ObjectPatterns.WorldActivation.HoldsBootDisplay || runtime.ActivatedMaps is not null,
             HoldsBootDisplay = ObjectPatterns.WorldActivation.HoldsBootDisplay,
-            StreamsMap = CameraStreaming.UsesCamera,
+            StreamsMap = StaticSetupPlan.StreamsScene,
             StreamsColumns = CameraStreaming.StreamsColumns,
             PlayfieldRows = KeptCells.HudTop,
             Split = SplitTopRow is { } top ? (top, StaticSetupPlan.Hud.Rows, StaticSetupPlan.Hud.At) : null,

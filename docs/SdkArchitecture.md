@@ -139,12 +139,17 @@ literal, arity, string, and path errors are positional deferred
 diagnostic steps, so typed physical failures and earlier physical legacy steps
 retain their prior precedence.
 
-The walk of reachable operations checks camera movement, tile queries and
-tile changes against `SdkStaticSetupPlan.ShowsScene`. A missing scene is
-reported at the resolved call. For a vertical repeat, targets use
+Setup checks tile changes when binding their names and kinds. The walk of
+the operations a target emits checks camera movement and tile queries.
+Both use `SdkStaticSetupPlan.ShowsScene` and report a missing scene at the
+resolved call. For a vertical repeat, targets use
 `VerticalRepeatAt` to report an unsupported layout at the repeat declaration
 or the strip. A request for the bottom of a repeating scene is an error at
 the query itself.
+
+The frame walk supplies the activation planner with the writes whose
+arguments run. This includes queries inside `Tilemap.Set` without reserving
+activation storage for a discarded write.
 
 On every target, the frontend delivers the final
 static setup, frame regions, residency and activation plans directly to the

@@ -83,7 +83,8 @@ public sealed class Sdk2DProgramStreamTests
             GameBoyTarget.Capabilities,
             SharedBodyPlan.None,
             new Sdk2DCollectionOptions(program.TargetIntrinsics, SdkResourceDeclarationRegistry.Default),
-            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).FrameRegions);
+            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).FrameRegions,
+            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).StaticSetup);
 
         Assert.Empty(streamed.Subroutines);
         var flattened = streamed.Main.Select(item => Assert.IsType<SpriteStreamItem.Op>(item).Operation).ToList();
@@ -111,7 +112,8 @@ public sealed class Sdk2DProgramStreamTests
             GameBoyTarget.Capabilities with { SupportsFineScrollX = false },
             SharedBodyPlan.None,
             new Sdk2DCollectionOptions(program.TargetIntrinsics, program.ResourceDeclarations),
-            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).FrameRegions));
+            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).FrameRegions,
+            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).StaticSetup));
 
         Assert.Contains("Target 'gb' does not support horizontal fine scrolling.", error.Message);
     }
@@ -123,6 +125,8 @@ public sealed class Sdk2DProgramStreamTests
             """
             import RetroSharp.Portable2D;
             void Main() {
+                Scene.Column(0, 1, 2);
+                Scene.Map(1, 0, 2);
                 i16 x = 8;
                 i16 y = 16;
                 bool inWorld = Scene.AabbTiles(x, y + 2, 8, 8, 1);
@@ -142,7 +146,8 @@ public sealed class Sdk2DProgramStreamTests
             GameBoyTarget.Capabilities,
             SharedBodyPlan.None,
             new Sdk2DCollectionOptions(program.TargetIntrinsics, program.ResourceDeclarations),
-            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).FrameRegions);
+            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).FrameRegions,
+            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).StaticSetup);
 
         Assert.Collection(
             collected.CollisionProgram.InCallOrder(),
@@ -182,7 +187,8 @@ public sealed class Sdk2DProgramStreamTests
             GameBoyTarget.Capabilities,
             program.SharedBodyPlan,
             new Sdk2DCollectionOptions(program.TargetIntrinsics, SdkResourceDeclarationRegistry.Default),
-            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).FrameRegions);
+            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).FrameRegions,
+            Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).StaticSetup);
 
         // The two tick() calls become CallSubroutine markers in the main stream
         // instead of inlining tick's body twice.

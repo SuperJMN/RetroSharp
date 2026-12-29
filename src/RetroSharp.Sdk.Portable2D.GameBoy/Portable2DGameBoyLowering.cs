@@ -310,7 +310,8 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
             GameBoyTarget.Capabilities,
             setup.SharedBodies,
             new Sdk2DCollectionOptions(setup.TargetIntrinsics, setup.ResourceDeclarations),
-            plans.Program.FrameRegions);
+            plans.Program.FrameRegions,
+            plans.Setup);
         drawsSprites = SdkFrameBoundaryProgram.DrawsSpritesIn(currentOperations.EachOnce());
         return new Portable2DGameBoySpritePatterns(setup, currentOperations, plans);
     }

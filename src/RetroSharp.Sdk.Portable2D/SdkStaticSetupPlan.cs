@@ -97,6 +97,12 @@ public sealed record SdkStaticSetupPlan(
     /// <summary>Whether the program shows a scene: one it loads, declares, composes (Scene.Strip) or maps (Scene.Map).</summary>
     internal bool ShowsScene => HasTilesetScene || LegacySteps.Any(step => step is SdkStaticSetupStep.WorldMap);
 
+    /// <summary>
+    /// Whether a scene needs camera streaming. The early camera walk includes moves in helper arms that the
+    /// target may discard after substituting arguments. CollectProgram checks the moves it actually emits.
+    /// </summary>
+    public bool StreamsScene => Camera.UsesCamera && ShowsScene;
+
     /// <summary>Exclusive end of the 256-tile ADR 0012 background pattern table shared by NES and Master System.</summary>
     public const int SpriteBackgroundTilesEnd = 256;
 

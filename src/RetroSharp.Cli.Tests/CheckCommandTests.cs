@@ -158,14 +158,76 @@ public sealed class CheckCommandTests : IDisposable
 
     [Theory]
     [InlineData("", "Camera.SetPosition(8, 0)", "Scene.Load")]
-    [InlineData("", "Camera.VerticalScrollMax()", "Scene.Load")]
+    [InlineData("", "Camera.VerticalScrollMax()", "Load one with Scene.Load.")]
     [InlineData("", "Camera.AabbOverlaps(0, 0, 8, 8, 1)", "Scene.Load")]
     [InlineData("", "Scene.AabbTiles(0, 0, 8, 8, 1)", "Scene.Load")]
     [InlineData("TileTouch touch = Scene.TouchTiles(0, 0, 16, 16);", "touch.Next()", "Scene.Load")]
+    [InlineData("return; bool ok =", "Scene.SetTile(0, 0, \"sky\")", "Tiled map")]
     [InlineData("", "Scene.AdvanceActivation()", "SceneAsset")]
     public void Every_target_places_an_operation_error_on_the_call(string setup, string call, string advice) =>
         ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main()\n{{\n    Video.Init();\n    {setup}\n    {call};\n}}\n",
             call, "RS1700", advice, "gb", "nes", "sms", "gg", "md");
+
+    [Theory]
+    [InlineData("Tilemap.Set(0, 0, Scene.TileKindAt(0, 0))", "Scene.TileKindAt(0, 0)", "Scene.Load")]
+    [InlineData("Tilemap.SetScroll(Scene.TileKindAt(0, 0), 0)", "Scene.TileKindAt(0, 0)", "Scene.Load")]
+    [InlineData("Tilemap.Set(0, 0, Camera.VerticalScrollMax())", "Camera.VerticalScrollMax()", "Load one with Scene.Load.")]
+    [InlineData("Tilemap.Set(0, 0, Scene.SetTile(0, 0, \"sky\") ? 1 : 0)", "Scene.SetTile(0, 0, \"sky\")", "Tiled map")]
+    [InlineData("Tilemap.Set(0, 0, Scene.AdvanceActivation() ? 1 : 0)", "Scene.AdvanceActivation()", "SceneAsset")]
+    public void A_query_in_a_statement_argument_points_to_the_inner_call(string statement, string query, string advice) =>
+        ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main() {{ Video.Init(); {statement}; Video.WaitVBlank(); }}\n",
+            query, "RS1700", advice, "gb", "nes", "sms", "gg", "md");
+
+    [Fact]
+    public void A_query_in_a_discarded_helper_arm_needs_no_scene() =>
+        CheckProgram("""
+            import RetroSharp.Portable2D;
+            void Query(bool enabled) { if (enabled) { bool ok = Scene.AabbTiles(0, 0, 8, 8, 1); } }
+            void Main() { Video.Init(); Query(false); Video.WaitVBlank(); }
+            """, "gb", "nes", "sms", "gg", "md");
+
+    [Fact]
+    public void A_move_in_a_discarded_helper_arm_needs_no_scene() =>
+        CheckProgram("""
+            import RetroSharp.Portable2D;
+            void Move(bool enabled) { if (enabled) { Camera.SetPosition(0, 0); } }
+            void Main() { Video.Init(); Move(false); Video.WaitVBlank(); }
+            """, "gb", "nes", "sms", "gg", "md");
+
+    [Fact]
+    public void A_query_in_a_discarded_write_needs_no_activation_storage() =>
+        CheckProgram("""
+            import RetroSharp.Portable2D;
+            void Main() { Video.Init(); return; Tilemap.Set(0, 0, Scene.AdvanceActivation() ? 1 : 0); }
+            """, "gb", "sms", "gg", "md");
+
+    [Fact]
+    public void A_query_in_a_tile_write_uses_the_declared_scene()
+    {
+        var path = TestRepository.File("samples/shared/tiled-triggers/room-a.tmj").Replace('\\', '/');
+        var source = $$"""
+            import RetroSharp.Portable2D;
+            SceneAsset Room = Scene.Load("{{path}}");
+            void Main()
+            {
+                Video.Init();
+                Tilemap.Set(0, 0, Scene.IsActive(Room) ? 1 : 0);
+                Video.WaitVBlank();
+            }
+            """;
+
+        CheckProgram(source, "gb", "nes", "sms", "gg");
+        ReportErrorAt(source, "Tilemap.Set(0, 0, Scene.IsActive(Room) ? 1 : 0)", "RS3402", "Scene.SetTile", "md");
+    }
+
+    private void CheckProgram(string source, params string[] targets)
+    {
+        var project = WriteTargetProject(source, targets);
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var exitCode = CliRunner.Run(["check", project], stdout, stderr);
+        Assert.True(exitCode == 0, stderr.ToString());
+    }
 
     [Fact]
     public void An_offset_too_large_for_a_sprite_piece_points_to_the_draw()
@@ -225,12 +287,19 @@ public sealed class CheckCommandTests : IDisposable
         ReportErrorAt(source, "Camera.SetPosition(0, 8)", "RS1700", $"Target '{target}'", target);
     }
 
-    private void ReportErrorAt(string source, string call, string code, string advice, params string[] targets)
+    private string WriteTargetProject(string source, string[] targets)
     {
         var file = Path.Combine(workspace.FullName, "main.rcs");
         File.WriteAllText(file, source);
         var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
         File.WriteAllText(project, JsonSerializer.Serialize(new { targets, sources = new[] { "main.rcs" } }));
+        return project;
+    }
+
+    private void ReportErrorAt(string source, string call, string code, string advice, params string[] targets)
+    {
+        var project = WriteTargetProject(source, targets);
+        var file = Path.Combine(workspace.FullName, "main.rcs");
         var stdout = new StringWriter();
 
         var exitCode = CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
