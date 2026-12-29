@@ -16,13 +16,16 @@ public interface ISdkSpriteEmitter
     void EmitAnimation(SdkSpriteValue call);
 }
 
-/// <summary>A resolved sprite width or animation call, with the symbol of the asset or clip it names.</summary>
-public sealed record SdkSpriteValue(SdkSpriteOperations.Kind Kind, string Asset, ResolvedTargetIntrinsicCall Call)
+/// <summary>
+/// A sprite width or animation call, with the symbol of the asset or clip it names: resolved as its author wrote it, which
+/// the checks read, and as the target emits it, where an argument the program computes may have become a constant.
+/// </summary>
+public sealed record SdkSpriteValue(SdkSpriteOperations.Kind Kind, string Asset, ResolvedTargetIntrinsicCall Written, FunctionCall Emitted)
 {
     public bool Advances => Kind == SdkSpriteOperations.Kind.AnimationAdvance;
 
     /// <summary>The tick of an animation call, or the position of a pose.</summary>
-    public ExpressionSyntax Tick => Call.Invocation.Call.Parameters.ElementAt(1);
+    public ExpressionSyntax Tick => Emitted.Parameters.ElementAt(1);
 }
 
 /// <summary>
@@ -96,9 +99,9 @@ public static class SdkSpriteOperations
             return null;
         }
 
-        var resolved = TargetIntrinsicResolver.ResolveCall(function, call, targetIntrinsics, resourceDeclarations);
-        return new(kind, resolved.CompileTimeOperands.Single().Identifier
-            ?? throw new InternalCompilerError($"SDK operation '{descriptor.PluginOperation!.OperationId}' reached its emitter without its compile-time operand."), resolved);
+        var written = TargetIntrinsicResolver.ResolveCall(function, call is EvaluatedCall evaluated ? evaluated.Bound : call, targetIntrinsics, resourceDeclarations);
+        return new(kind, written.CompileTimeOperands.Single().Identifier
+            ?? throw new InternalCompilerError($"SDK operation '{descriptor.PluginOperation!.OperationId}' reached its emitter without its compile-time operand."), written, call);
     }
 
     private static bool TryClassify(TargetIntrinsicDescriptor descriptor, out Kind kind)

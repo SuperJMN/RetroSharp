@@ -65,7 +65,7 @@ internal static class AnimationPosesScenario
         void Main() {
             Video.Init();
             u8 picks[4];
-            picks[0] = 0; picks[1] = 2; picks[2] = 3; picks[3] = 255;
+            picks[0] = 0; picks[1] = 2; picks[2] = 3; picks[3] = 4;
             u8 last = 2;
             i8 below = 0;
             while (true) {
@@ -77,15 +77,17 @@ internal static class AnimationPosesScenario
                 Sprite.Draw(Meter, 96, 24, Animation.Pose(Back, last + 1));
                 Sprite.Draw(Meter, 96, 40, Animation.Pose(Level, below - 1));
                 Sprite.Draw(Meter, 96, 56, Animation.Frame(Level, last));
+                Sprite.Draw(Meter, 96, 72, Animation.Pose(Level, (last & 0) + 9));
                 Video.WaitVBlank();
             }
         }
         """;
 
     // Where each draw stands and the lines it shows: Level holds the drawings of 2 to 4 lines, and Back, which plays there
-    // and back from the last, those of 5 to 3. The last draw is of tick 2, still the first drawing.
+    // and back from the last, those of 5 to 3. Tick 2 is still the first
+    // drawing, and a run-time number past the last shows nothing also when the compiler works it out.
     private static readonly (int X, int Y, int Lines)[] Draws =
-        [(40, 8, 2), (40, 24, 4), (40, 40, 5), (40, 56, 2), (40, 72, 4), (40, 88, 0), (40, 104, 0), (96, 8, 3), (96, 24, 0), (96, 40, 0), (96, 56, 2)];
+        [(40, 8, 2), (40, 24, 4), (40, 40, 5), (40, 56, 2), (40, 72, 4), (40, 88, 0), (40, 104, 0), (96, 8, 3), (96, 24, 0), (96, 40, 0), (96, 56, 2), (96, 72, 0)];
 
     public static void WriteArt(string directory) => Enumerable.Range(1, 5)
         .Aggregate(new TestAseprite(8, 8).Layer("only"), (art, lines) => art.Frame(100, TestAseprite.Cel.Of(0, 0, 0, [.. Enumerable.Repeat("44444444", lines)])))

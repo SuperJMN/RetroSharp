@@ -142,7 +142,7 @@ public sealed record SpriteAnimationClip
             throw new InternalCompilerError($"Unknown animation clip '{call.Asset}'. Declare it with Animation.Clip(...).");
         }
 
-        return call.Kind == SdkSpriteOperations.Kind.AnimationPose ? clip.Posed(call.Call) : clip;
+        return call.Kind == SdkSpriteOperations.Kind.AnimationPose ? clip.Posed(call.Written) : clip;
     }
 
     // Each drawing for a tick, then, held, none: Animation.Frame of this clip is the pose at a position.

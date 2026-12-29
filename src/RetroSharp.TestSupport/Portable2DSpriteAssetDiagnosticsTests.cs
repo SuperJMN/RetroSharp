@@ -106,6 +106,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     [InlineData("Animation.Pose(Rest, 2)", "2", DiagnosticCodes.SdkArgumentOutOfRange, "'Animation.Pose' argument 2 asks for drawing 2 of animation clip 'Rest', which has 2 drawings. Choose one from 0 to 1.")]
     [InlineData("Animation.Pose(Rest, -1)", "-1", DiagnosticCodes.SdkArgumentOutOfRange, "'Animation.Pose' argument 2 asks for drawing -1 of animation clip 'Rest', which has 2 drawings. Choose one from 0 to 1.")]
     [InlineData("Animation.Pose(Still, 256)", "256", DiagnosticCodes.SdkArgumentOutOfRange, "'Animation.Pose' argument 2 asks for drawing 256 of animation clip 'Still', which has 1 drawing. Choose drawing 0.")]
+    [InlineData("PickRest(7)", "7", DiagnosticCodes.SdkArgumentOutOfRange, "'Animation.Pose' argument 2 asks for drawing 7 of animation clip 'Rest', which has 2 drawings. Choose one from 0 to 1.")]
     [InlineData("Animation.Pose(Walk, tick)", "Walk", DiagnosticCodes.ResourceContentInvalid, "'Animation.Pose' argument 1 needs a tag with as many drawings in every file of the character, and tag 'walk' has 4 in 'pip.aseprite' and 8 in 'pip.md.aseprite'. Give them the same number.")]
     [InlineData("Pick(tick)", "Walk", DiagnosticCodes.ResourceContentInvalid, "'Animation.Pose' argument 1 needs a tag with as many drawings in every file of the character, and tag 'walk' has 4 in 'pip.aseprite' and 8 in 'pip.md.aseprite'. Give them the same number.")]
     public void A_pose_the_tag_does_not_have_in_every_file_is_reported_where_the_game_asks_for_it(string pose, string at, string code, string message)
@@ -120,6 +121,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
               AnimationClip Rest = Animation.Clip(0, 6, 6);
               AnimationClip Still = Animation.Clip(0, 6);
               u8 Pick(u8 number) { return Animation.Pose(Walk, number); }
+              u8 PickRest(u8 number) { return Animation.Pose(Rest, number); }
               void Main() { Video.Init(); u8 tick = 0; while (true) { tick += 1; Sprite.Draw(Pip, 40, 40, {{frame}}); Video.WaitVBlank(); } }
               """;
 
