@@ -62,6 +62,8 @@ public static partial class Portable2DPlugin
     public const string AnimationFrameCapabilityId = AnimationFrameOperationId;
     public const string AnimationAdvanceOperationId = "RetroSharp.Portable2D.AnimationAdvance";
     public const string AnimationAdvanceCapabilityId = AnimationAdvanceOperationId;
+    public const string AnimationPoseOperationId = "RetroSharp.Portable2D.AnimationPose";
+    public const string AnimationPoseCapabilityId = AnimationPoseOperationId;
 
     // The SDK's ActorSlots<T, N> (actor-slots.rcs), a pool whose slots, its field T slots[N], the compiler's storage
     // report counts one by one, and ActorSpawns<N, S, R> (actor-spawns.rcs), the spawn state of a pool type Tiled fills,
@@ -135,7 +137,7 @@ public static partial class Portable2DPlugin
                 ScreenLevelOperationId or SpriteEffectPaletteOperationId or SpriteEffectAskedOperationId or SpriteEffectShowLevelOperationId or
                 SpriteDrawOperationId or SpriteDrawWorldOperationId or SpriteDrawTransformedOperationId or SpriteWidthOperationId or
                 AudioInitOperationId or AudioUpdateOperationId or MusicPlayOperationId or MusicStopOperationId or
-                SfxPlayOperationId or SfxStopOperationId or AnimationFrameOperationId or AnimationAdvanceOperationId)];
+                SfxPlayOperationId or SfxStopOperationId or AnimationFrameOperationId or AnimationAdvanceOperationId or AnimationPoseOperationId)];
 
     public static SdkPluginDescriptor Create() => new(
         Id: PluginId,
@@ -521,6 +523,9 @@ public static partial class Portable2DPlugin
             new SdkPluginOperationDescriptor(AnimationAdvanceOperationId, SdkPluginReturnKind.U8, 1, SdkPluginOperationCallKind.Value,
                 [new(0, SdkPluginOperandRole.AssetRef, AnimationClipResourceId)], [AnimationAdvanceCapabilityId],
                 new SdkPluginOperationEffect(new SdkPluginRequirementEffect(SdkPluginRequirementEffectKind.ImmutableAffinity, [new("name", AnimationClipResourceId)]))),
+            new SdkPluginOperationDescriptor(AnimationPoseOperationId, SdkPluginReturnKind.U8, 1, SdkPluginOperationCallKind.Value,
+                [new(0, SdkPluginOperandRole.AssetRef, AnimationClipResourceId)], [AnimationPoseCapabilityId],
+                new SdkPluginOperationEffect(new SdkPluginRequirementEffect(SdkPluginRequirementEffectKind.ImmutableAffinity, [new("name", AnimationClipResourceId)]))),
             new SdkPluginOperationDescriptor(WorldBeginActivateOperationId, SdkPluginReturnKind.Void, 0, SdkPluginOperationCallKind.Statement,
                 [new(0, SdkPluginOperandRole.AssetRef, WorldAssetResourceId)], []),
             new SdkPluginOperationDescriptor(WorldAdvanceActivationOperationId, SdkPluginReturnKind.Bool, 0, SdkPluginOperationCallKind.Value,
@@ -573,6 +578,7 @@ public static partial class Portable2DPlugin
             new(CameraFollowVerticalLimitCapabilityId),
             new(AnimationFrameCapabilityId),
             new(AnimationAdvanceCapabilityId),
+            new(AnimationPoseCapabilityId),
         ],
         Validators:
         [
@@ -609,6 +615,7 @@ public static partial class Portable2DPlugin
             new(SpriteDrawTransformedOperationId, ValidateSpriteDraw),
             new(AnimationFrameOperationId, ValidateAnimationFrame),
             new(AnimationAdvanceOperationId, ValidateAnimationFrame),
+            new(AnimationPoseOperationId, ValidateAnimationFrame),
             new(WorldBeginActivateOperationId, ValidateWorldAssetOperand),
             new(WorldAdvanceActivationOperationId, ValidateNoOperands),
             new(WorldIsActiveOperationId, ValidateWorldAssetOperand),
@@ -660,6 +667,7 @@ public static partial class Portable2DPlugin
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, SpriteWidthOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, AnimationFrameOperationId, [AnimationFrameCapabilityId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, AnimationAdvanceOperationId, [AnimationAdvanceCapabilityId]),
+            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, AnimationPoseOperationId, [AnimationPoseCapabilityId]),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, SpriteDrawOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, SpriteDrawWorldOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, SpriteDrawTransformedOperationId, []),
@@ -836,7 +844,7 @@ public static partial class Portable2DPlugin
     {
         if (context.RuntimeOperands.Count != 1 || context.CompileTimeOperands.Count != 1)
         {
-            throw new SdkPluginContractException("Animation.Frame and Animation.Advance have an invalid runtime or compile-time operand shape.");
+            throw new SdkPluginContractException("Animation.Frame, Animation.Advance and Animation.Pose have an invalid runtime or compile-time operand shape.");
         }
     }
 

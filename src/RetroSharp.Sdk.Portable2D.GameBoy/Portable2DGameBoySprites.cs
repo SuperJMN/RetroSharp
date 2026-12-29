@@ -75,11 +75,7 @@ internal sealed class Portable2DGameBoySprites(
     public void EmitWidth(string assetSymbol) =>
         Z80FamilySpritePieces.EmitWidth(this, Portable2DGameBoySpritePatterns.SpriteTarget.Asset(Patterns.LogicalWidths, assetSymbol));
 
-    public void EmitAnimationFrame(string clipSymbol, ExpressionSyntax tick) =>
-        Z80FamilySpriteAnimation.EmitFrame(this, SpriteAnimationClip.Find(Patterns.AnimationClips, clipSymbol), tick);
-
-    public void EmitAnimationAdvance(string clipSymbol, ExpressionSyntax tick) =>
-        Z80FamilySpriteAnimation.EmitAdvance(this, SpriteAnimationClip.Find(Patterns.AnimationClips, clipSymbol), tick);
+    public void EmitAnimation(SdkSpriteValue call) => Z80FamilySpriteAnimation.Emit(this, Patterns.AnimationClips, call);
 
     /// <summary>The end of the sprites' period, in a program that draws sprites.</summary>
     internal void EmitPeriodEnd()

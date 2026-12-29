@@ -1359,6 +1359,19 @@ public abstract class SdkSpriteLoweringTests
         run.AssertVideoSafe();
     }
 
+    // A number past the tag's drawings shows nothing, whatever frame of the file follows them.
+    [Fact]
+    public void A_pose_is_the_drawing_of_its_tag_at_a_constant_or_a_run_time_number()
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-poses").FullName;
+        AnimationPosesScenario.WriteArt(directory);
+        var run = Target.Run(Target.Build(AnimationPosesScenario.Source, directory));
+        run.RunFrames(10);
+
+        var shown = Picture(run);
+        AnimationPosesScenario.AssertShown((x, y) => shown.ContainsKey((x, y)));
+    }
+
     protected static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];
 
     // A 16x16 drawing over 15 rows, for a number below 512, none of whose 8x8 tiles is one of another number's, nor of its own other cells.

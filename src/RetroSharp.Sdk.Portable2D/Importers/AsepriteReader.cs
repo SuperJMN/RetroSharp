@@ -301,7 +301,7 @@ internal sealed class AsepriteReader
             int[] drawings = [.. Enumerable.Range(tag.From, tag.To - tag.From + 1)];
             if (tag.Direction % 2 == 1) Array.Reverse(drawings);
             var steps = SdkPluginAnimationTimeline.Walk([.. drawings.Select(drawing => frames[drawing].Milliseconds)], repeat);
-            return new SpriteTag(tag.Name, repeat, [.. steps.Select(step => (drawings[step.Frame], step.Duration))]);
+            return new SpriteTag(tag.Name, repeat, drawings, [.. steps.Select(step => (drawings[step.Frame], step.Duration))]);
         })];
     }
 

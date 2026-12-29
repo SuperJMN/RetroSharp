@@ -100,7 +100,14 @@ public sealed record SpriteArt(
             RequireSameTags(files[0], other);
         }
 
-        return files.Single(file => file.SourcePath == path);
+        var loaded = files.Single(file => file.SourcePath == path);
+        return loaded with
+        {
+            Tags = [.. loaded.Tags.Select(tag => tag with
+            {
+                Files = [.. files.Select(file => (Path.GetFileName(file.SourcePath), file.Tags.Single(same => same.Name == tag.Name).Poses.Count))],
+            })],
+        };
     }
 
     private static void RequireSameTags(SpriteSheet first, SpriteSheet other)

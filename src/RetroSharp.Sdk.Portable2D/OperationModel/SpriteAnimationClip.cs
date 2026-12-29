@@ -5,6 +5,12 @@ using RetroSharp.Sdk.CompilerModel;
 
 public sealed record SpriteAnimationClip
 {
+    // The number a run-time pose gives for a position its clip does not have: a frame past the sprite's last, which shows nothing.
+    private const int NoFrame = byte.MaxValue;
+
+    private readonly IReadOnlyList<int> poses;
+    private readonly (SpriteSheet Sheet, SpriteTag Tag)? source;
+
     /// <summary>The clip a plugin's Animation.Clip declaration describes.</summary>
     public static SpriteAnimationClip From(SdkPluginAnimationClipDescriptor descriptor) =>
         new(descriptor.DisplayName, descriptor.FirstFrame, descriptor.FrameDurations, descriptor.Repeat);
@@ -48,7 +54,7 @@ public sealed record SpriteAnimationClip
         var played = SdkPluginAnimationTimeline.WithHold(timeline, tag.Repeat);
         var total = played.Sum(entry => (long)entry.Duration);
         return total <= byte.MaxValue
-            ? new SpriteAnimationClip(declaration.Handle.Name, played, tag.Repeat)
+            ? new SpriteAnimationClip(declaration.Handle.Name, played, tag.Repeat, tag.Poses, (sheet, tag))
             : throw Error($"tag '{tag.Name}' of '{file}' lasts {total} ticks of 60 Hz ({milliseconds} ms){SdkPluginAnimationTimeline.WayBack(tag.Repeat)}, and a clip lasts {byte.MaxValue} at most; shorten its frames, or split it into two tags.");
     }
 
@@ -64,7 +70,7 @@ public sealed record SpriteAnimationClip
         int firstFrame,
         IReadOnlyList<int> frameDurations,
         SdkPluginAnimationRepeat repeat = SdkPluginAnimationRepeat.Loop)
-        : this(name, Timeline(name, firstFrame, frameDurations, repeat), repeat)
+        : this(name, Timeline(name, firstFrame, frameDurations, repeat), repeat, [.. Enumerable.Range(firstFrame, frameDurations.Count)])
     {
     }
 
@@ -93,8 +99,11 @@ public sealed record SpriteAnimationClip
         return [.. SdkPluginAnimationTimeline.Expand(frameDurations, repeat).Select(entry => (firstFrame + entry.Frame, entry.Duration))];
     }
 
-    private SpriteAnimationClip(string name, IReadOnlyList<(int Frame, int Ticks)> timeline, SdkPluginAnimationRepeat repeat)
+    private SpriteAnimationClip(
+        string name, IReadOnlyList<(int Frame, int Ticks)> timeline, SdkPluginAnimationRepeat repeat, IReadOnlyList<int> poses, (SpriteSheet Sheet, SpriteTag Tag)? source = null)
     {
+        this.poses = poses;
+        this.source = source;
         Name = name;
         Repeat = repeat;
         FrameDurations = [.. timeline.Select(entry => entry.Ticks)];
@@ -121,11 +130,49 @@ public sealed record SpriteAnimationClip
 
     public int DurationTicks { get; }
 
-    /// <summary>The clip <paramref name="name"/> names among <paramref name="clips"/>; refuses a clip the program never declared, which the binder has already rejected.</summary>
-    public static SpriteAnimationClip Find(IReadOnlyDictionary<string, SpriteAnimationClip> clips, string name) =>
-        clips.TryGetValue(name, out var clip)
-            ? clip
-            : throw new InternalCompilerError($"Unknown animation clip '{name}'. Declare it with Animation.Clip(...).");
+    /// <summary>
+    /// The clip whose timeline answers <paramref name="call"/>: the one it names among <paramref name="clips"/>, or, for
+    /// Animation.Pose, that one's drawings by their position. Refuses a clip the program never declared, which the binder
+    /// has already rejected.
+    /// </summary>
+    public static SpriteAnimationClip For(IReadOnlyDictionary<string, SpriteAnimationClip> clips, SdkSpriteValue call)
+    {
+        if (!clips.TryGetValue(call.Asset, out var clip))
+        {
+            throw new InternalCompilerError($"Unknown animation clip '{call.Asset}'. Declare it with Animation.Clip(...).");
+        }
+
+        return call.Kind == SdkSpriteOperations.Kind.AnimationPose ? clip.Posed(call.Call) : clip;
+    }
+
+    // Each drawing for a tick, then, held, none: Animation.Frame of this clip is the pose at a position.
+    private SpriteAnimationClip Posed(ResolvedTargetIntrinsicCall call)
+    {
+        var (named, position) = (call.Argument(0), call.Argument(1));
+        if (source is var (_, tag) && tag.Files.DistinctBy(file => file.Poses).Count() > 1)
+        {
+            var counts = tag.Files.Select(file => $"{file.Poses} in '{file.File}'").ToArray();
+            throw Diagnostics.Error(named.Span, DiagnosticCodes.ResourceContentInvalid,
+                $"{named} needs a tag with as many drawings in every file of the character, and tag '{tag.Name}' has {string.Join(", ", counts[..^1])} and {counts[^1]}. Give them the same number.");
+        }
+
+        if (SdkCallReader.IntegerValue(position.Expression) is not { } index)
+        {
+            if (source is var (sheet, _) && sheet.Frames.Count > NoFrame)
+            {
+                throw Diagnostics.Error(position.Span, DiagnosticCodes.SdkArgumentOutOfRange,
+                    $"{position} is computed at run time, and '{Path.GetFileName(sheet.SourcePath)}' has {sheet.Frames.Count} frames: with more than {NoFrame}, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.");
+            }
+        }
+        else if (index < 0 || index >= poses.Count)
+        {
+            throw Diagnostics.Error(position.Span, DiagnosticCodes.SdkArgumentOutOfRange,
+                $"{position} asks for drawing {index} of animation clip '{Name}', which has {DiagnosticText.Count(poses.Count, "drawing")}. "
+                + (poses.Count == 1 ? "Choose drawing 0." : $"Choose one from 0 to {poses.Count - 1}."));
+        }
+
+        return new(Name, [.. poses.Append(NoFrame).Select(frame => (frame, 1))], SdkPluginAnimationRepeat.Once, poses);
+    }
 
     /// <summary>The tick Animation.Advance gives after <paramref name="tick"/>: the next, then the first (a looping clip) or the last (a one-pass clip) at the end.</summary>
     public int NextTick(int tick) => tick < DurationTicks - 1 ? tick + 1 : Loops ? 0 : DurationTicks - 1;
@@ -204,14 +251,13 @@ public sealed record SpriteAnimationClip
         Action<int> Load, Action<int> Compare, Action<string> Below, Action Increment, Action<int> Subtract,
         Action<string>? SkipIfAtLeast = null);
 
-    /// <summary>The frame at <paramref name="tick"/>, which wraps around a looping clip and stops at the end of a one-pass one.</summary>
+    /// <summary>
+    /// The frame at <paramref name="tick"/>, which wraps around a looping clip and stops at the end of a one-pass one. A
+    /// negative one is the byte a counter holds for it.
+    /// </summary>
     public int FrameAtTick(int tick)
     {
-        if (tick < 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(tick), tick, "Tick must be zero or greater.");
-        }
-
+        if (tick < 0) tick = (byte)tick;
         tick = Loops ? tick % DurationTicks : Math.Min(tick, DurationTicks - 1);
         for (var i = FrameStartTicks.Count - 1; i >= 0; i--)
         {

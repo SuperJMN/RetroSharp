@@ -19,7 +19,7 @@ types ("Game-owned actors" below).
 | Audio | `Audio.Init`, `Audio.Update`, `Music.Asset`, `Music.Play`, `Music.Stop`, `Sfx.Asset`, `Sfx.Play`, `Sfx.Stop` |
 | Scenes and collision | `Scene.Load`, `Scene.RepeatVertically`, `Scene.RepeatHorizontally`, `Scene.Activate`, `ISceneLoaded.OnSceneLoaded`, `Scene.IsActivating`, `Scene.IsActive`, `Scene.Cover`, `Scene.Uncover`, `Scene.IsCovered`, `Scene.Width`, `Scene.Height`, `Scene.BeginActivate`, `Scene.AdvanceActivation`, `Scene.TileFlagsAt`, `Scene.TileKindAt`, `Scene.TouchTiles`, `Scene.Collect`, `Scene.SetTile`, `Scene.Forget`, `Scene.AabbTiles`, `Scene.AabbHitTop`, `Camera.AabbOverlaps`, `Camera.AabbHitTop` |
 | Camera | `Camera.Follow`, `Camera.SetLookahead`, `Camera.SetFollowProfile`, `Camera.SetFollowWindow`, `Camera.SetFollowWindowX`, `Camera.SetFollowWindowY`, `Camera.SetFollowBottomLock`, `Camera.ScreenX`, `Camera.ScreenY`, `Camera.SetPosition`, `Camera.SetX`, `Camera.SetY`, `Camera.Apply`, `Camera.X`, `Camera.Y` |
-| Sprites and animation | `Sprite.Asset`, `Sprite.Width`, `Sprite.Draw`, `Sprite.DrawTransformed`, `Animation.Clip`, `Animation.Frame`, `Animation.Advance` |
+| Sprites and animation | `Sprite.Asset`, `Sprite.Width`, `Sprite.Draw`, `Sprite.DrawTransformed`, `Animation.Clip`, `Animation.Frame`, `Animation.Pose`, `Animation.Advance` |
 | Actors, shots and effects | game-owned `ActorSlots` with `pool.FreeSlot`, `pool.InWindow`, `pool.Retire`, `pool.Draw`, `pool.SpawnLayer`/`pool.SpawnWindow` from Tiled, `pool.Defeat`, `Contact.SlotTouchesBox`, `Contact.SlotsTouch`, `Contact.BoxesOverlap` |
 | Tiled triggers | game-defined `ITrigger` types with `OnEnter`, `OnExit` and `OnInteract`, run by `Triggers.Update` |
 | HUD | `Hud.Print`; see [HUD](#hud) |
@@ -1605,6 +1605,7 @@ stays black through the change, including the first frame of the new scene.
 | `Sprite.DrawWorld(asset, worldX, worldY, frame[, flipX[, paletteSlot[, effect]]])` | Project a full-word world position against the published camera before drawing, both in the active scene's pixels in any activated scene; offscreen pieces are clipped without coordinate wrap, as `Sprite.Draw` clips a 16-bit screen position. |
 | `Sprite.DrawTransformed(asset, x, y, frame, flipX, flipY[, paletteSlot[, effect]])` | Draw with horizontal and vertical transforms. `effect` (default `Effect.None`) is the sprite effect of all three draws ([Sprite effects](#sprite-effects)). |
 | `Animation.Frame(clip, tick)` | Resolve a clip frame, a `u8`, for the supplied tick. A looping clip wraps around its total duration; a one-pass clip shows its held frame from its end on. Constant ticks fold. On Mega Drive, a clip queried at run time uses one 256-byte table indexed by the byte counter. |
+| `Animation.Pose(clip, index)` | The frame of the drawing at position `index` of the clip, a `u8`, counted from 0 ([Drawings picked by a number](#drawings-picked-by-a-number)). A constant position folds, and one past the last is rejected, saying how many the clip has. One computed at run time is read as a byte, as a tick is, and past the last `Sprite.Draw` shows nothing. |
 | `Animation.Advance(clip, tick)` | The tick after `tick`, a `u8`, for a counter the game keeps in a byte: `tick + 1`, except at the clip's last tick, where a looping clip starts over at 0 and a one-pass clip stays. A constant tick folds; a runtime one costs a compare and an increment, with no table and no extra storage. |
 
 A draw's position, frame and flip may be any expression, such as `x + 4` or
@@ -1673,7 +1674,8 @@ tick = Animation.Advance(HeroWalk, tick);
   replaces it on the NES, as with any image. It may have other colors, sizes
   and numbers of drawings. The game stays the same, so every build checks that
   the character's files have the same tags, that each tag repeats alike and
-  that it lasts the same milliseconds in all of them.
+  that it lasts the same milliseconds in all of them. A tag the game takes
+  poses of also needs the same number of drawings in all of them.
 
 What the build cannot show is an error in the file that says what to change in
 Aseprite: a visible layer with a blend mode other than Normal or an opacity
@@ -1683,6 +1685,32 @@ between frames or leaves the canvas. A pixel that is itself translucent shows
 from half opaque on, as in a PNG. A tag the file does not have is an error at
 the declaration, which lists the ones it has. The `named-animations` sample
 plays one character on the five targets, with a file of its own for Mega Drive.
+
+#### Drawings picked by a number
+
+A tag can hold drawings that a number picks instead of the time, such as a
+battery's level or the direction a turret points:
+
+```csharp
+SpriteAsset Battery = Sprite.Asset("battery.aseprite");
+AnimationClip BatteryLevel = Animation.Clip(Battery, "level");
+
+Sprite.Draw(Battery, 12, 18, Animation.Pose(BatteryLevel, health));
+```
+
+`Animation.Pose` counts the tag's drawings from 0, in the order the tag plays
+them: a reverse tag starts at its last frame, and the way back of a ping-pong
+one is not counted. Their durations do not matter, but the limits of a clip
+still hold.
+
+The number means the same on every console, so every file of the character must
+have as many drawings in that tag. When they differ, the build of any target
+reports it at the call with each file's count. A tag the game only animates may
+differ.
+
+A number computed at run time is compared with the positions one by one, as
+`Animation.Frame` does with its ticks, and Mega Drive reads a 256-byte table for
+each clip. It needs a file of 255 frames at most.
 
 #### Hardware pieces
 
