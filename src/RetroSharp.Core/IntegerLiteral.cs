@@ -70,16 +70,6 @@ public static class IntegerLiteral
         }
     }
 
-    public static int Parse(string text)
-    {
-        if (!TryParse(text, out var value))
-        {
-            throw new FormatException($"Invalid integer literal '{text}'.");
-        }
-
-        return value;
-    }
-
     // Returns the explicit width-suffix type ("u8"/"i8"/"u16"/"i16") of a valid
     // integer literal, when present. Used to make width suffixes load-bearing for
     // type inference instead of erasing them.

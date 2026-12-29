@@ -9,12 +9,99 @@ generic-catch src/RetroSharp.Cli/CliRunner.cs CliRunner.Build 3 a command's or t
 generic-catch src/RetroSharp.Cli/DependencyCommands.cs DependencyCommands.EditAndRestoreLocked 1 rolls back a half-written dependency edit and rethrows the same exception: it decides nothing
 generic-catch src/RetroSharp.Cli/DependencyCommands.cs DependencyCommands.Run 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
 generic-catch src/RetroSharp.Cli/LanguageServerCommand.cs LanguageServerCommand.PluginSources 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
-generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.CreateDescriptor 1 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
-generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.CreateEntryPoint 1 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
-generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.FindEntryPointType 1 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
-generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.LoadAssembly 1 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
-generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.LoadDescriptor 1 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
+generic-catch src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs SdkPluginAssemblyLoader.Load 3 the boundary to plugin code: whatever a plugin's assembly or code throws becomes that plugin's error
 generic-catch src/RetroSharp.Cli/TargetBuildExecutor.cs TargetBuildExecutor.Execute 1 a target's build reports any failure as that target's result, so that the other targets still build
 generic-catch src/RetroSharp.Cli/WorldBudgetReportCommand.cs WorldBudgetReportCommand.Execute 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
 generic-catch src/RetroSharp.LanguageServer/RetroSharpLanguageServer.cs RetroSharpLanguageServer.CheckAsync 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
 generic-catch src/RetroSharp.LanguageServer/RetroSharpLanguageServer.cs RetroSharpLanguageServer.RunAsync 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
+generic-catch src/RetroSharp.Sdk.Frontend/ProjectImmutableDataReader.cs ProjectImmutableDataReader.ValidateJson 1 System.Text.Json reports unpaired Unicode escapes as InvalidOperationException when decoding a known string or property name
+generic-throw src/RetroSharp.AI.Host/AIGameSession.cs AIGameSession.ShowBarkAsync:ArgumentException 1 validates a host dialogue request
+generic-throw src/RetroSharp.AI.Host/AIGameSession.cs AIGameSession.StageAnswers:ArgumentException 1 validates a host dialogue request
+generic-throw src/RetroSharp.AI.Host/AIHostRuntime.cs AIHostRuntime.LookAsync:ArgumentException 2 validates the host configuration and observation arguments
+generic-throw src/RetroSharp.AI.Host/AIHostRuntime.cs AIHostRuntime:ArgumentException 1 validates the host configuration and observation arguments
+generic-throw src/RetroSharp.AI.Host/AIManifestLoader.cs AIManifestLoader.LoadFromFile:ArgumentException 1 requires a nonempty manifest path from the host
+generic-throw src/RetroSharp.AI.Host/AIStateReader.cs AIStateReader.ReadResourceAsync:ArgumentException 1 validates a host resource read
+generic-throw src/RetroSharp.AI.Host/AITextFormatter.cs AITextFormatter.BuildAllowedSet:ArgumentException 1 checks the host text and font contract
+generic-throw src/RetroSharp.AI.Host/AITextFormatter.cs AITextFormatter.PackOptions:ArgumentException 2 checks the host text and font contract
+generic-throw src/RetroSharp.AI.Host/AITextFormatter.cs AITextFormatter.Paginate:ArgumentException 1 checks the host text and font contract
+generic-throw src/RetroSharp.AI.Host/AITextFormatter.cs AITextFormatter.RequireSpaceFallback:ArgumentException 1 checks the host text and font contract
+generic-throw src/RetroSharp.AI.Host/AIToolCatalog.cs AIToolCatalog.RequireTools:InvalidDataException 1 checks the host tool catalog contract
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.ReadAnswerMove:ArgumentException 4 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.ReadDialogueArguments:ArgumentException 2 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.ReadDialogueText:ArgumentException 1 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.ReadLookRequest:ArgumentException 5 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.ReadOptionalArray:ArgumentException 2 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.ReadOptionalBool:ArgumentException 1 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.ReadOptionalDouble:ArgumentException 1 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.ReadOptionalString:ArgumentException 1 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.ReadRequiredInt:ArgumentException 1 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.ReadRequiredString:ArgumentException 1 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/AIToolExecutor.cs AIToolExecutor.RejectUnknownArguments:ArgumentException 1 checks the arguments of a host tool request
+generic-throw src/RetroSharp.AI.Host/EpisodicMemoryStore.cs EpisodicMemoryStore.Add:ArgumentException 3 checks the arguments of a host memory operation
+generic-throw src/RetroSharp.AI.Host/EpisodicMemoryStore.cs EpisodicMemoryStore.BeginGame:ArgumentException 1 checks the arguments of a host memory operation
+generic-throw src/RetroSharp.AI.Host/EpisodicMemoryStore.cs EpisodicMemoryStore.Change:ArgumentException 1 checks the arguments of a host memory operation
+generic-throw src/RetroSharp.AI.Host/EpisodicMemoryStore.cs EpisodicMemoryStore.SetOpinion:ArgumentException 1 checks the arguments of a host memory operation
+generic-throw src/RetroSharp.AI.Host/GamePlayer.cs GamePlayer.Field:InvalidDataException 2 validates the game player host protocol
+generic-throw src/RetroSharp.AI.Host/GamePlayer.cs GamePlayer.KeyboardPresses:ArgumentException 1 validates the game player host protocol
+generic-throw src/RetroSharp.AI.Host/GamePlayer.cs GamePlayer.PlaceHero:InvalidDataException 1 validates the game player host protocol
+generic-throw src/RetroSharp.AI.Host/IEmulatorMemoryTransport.cs AIFrame:ArgumentException 1 requires frame pixels to match the supplied dimensions
+generic-throw src/RetroSharp.AI.Host/RetroArchUdpConnection.cs RetroArchUdpConnection.PostedFrame:FormatException 2 checks the emulator transport contract
+generic-throw src/RetroSharp.AI.Host/RetroArchUdpConnection.cs RetroArchUdpConnection.ReadBusAsync:ArgumentException 1 checks the emulator transport contract
+generic-throw src/RetroSharp.AI.Host/TiledWorldSummarizer.cs TiledWorldSummarizer.Summarize:ArgumentException 1 validates a host map summary request
+generic-throw src/RetroSharp.AI.Mcp/McpSessionHandler.cs McpSessionHandler.ExecuteWaitEventAsync:ArgumentException 1 validates the MCP wait request
+generic-throw src/RetroSharp.AI.Measure/MeasureTool.cs MeasureTool.RunAsync:ArgumentException 3 checks measurement command arguments
+generic-throw src/RetroSharp.AI.Measure/SightScenes.cs SightScenes.Load:InvalidDataException 2 validates measurement scene data
+generic-throw src/RetroSharp.AI.Runner/AutonomousGameRunner.cs AutonomousGameRunner.Validate:ArgumentException 1 validates the runner options
+generic-throw src/RetroSharp.Cli/CliWorkspaceHost.cs CliWorkspaceHost.ForCurrentProcess:InvalidOperationException 1 the host cannot start a background check when the OS supplies no executable path
+generic-throw src/RetroSharp.Cli/CommandLineParser.cs CommandLineParser.NextValue:ArgumentException 1 reports command-line usage before any compilation
+generic-throw src/RetroSharp.Cli/CommandLineParser.cs CommandLineParser.Parse:ArgumentException 1 reports command-line usage before any compilation
+generic-throw src/RetroSharp.Cli/DependencyCommands.cs DependencyCommands.EditAndRestore:ArgumentException 2 validates dependency command arguments
+generic-throw src/RetroSharp.Cli/DependencyCommands.cs DependencyCommands.Run:ArgumentException 5 validates dependency command arguments
+generic-throw src/RetroSharp.Cli/ProjectBuildInputResolver.cs ProjectBuildInputResolver.NormalizeTarget:ArgumentException 1 rejects an unknown command-line --target without a source file
+generic-throw src/RetroSharp.Cli/ProjectBuildInputResolver.cs ProjectBuildInputResolver.Resolve:ArgumentException 1 requires the command-line input path and target
+generic-throw src/RetroSharp.Cli/ProjectBuildInputResolver.cs ProjectBuildInputResolver.ResolveProjectBuildInputs:ArgumentException 1 requires the command-line input path and target
+generic-throw src/RetroSharp.Cli/ProjectBuildInputResolver.cs ProjectBuildInputResolver.ResolveProjectBuildInputsLocked:InvalidOperationException 1 rejects a single-output command-line option for multiple targets
+generic-throw src/RetroSharp.Cli/ProjectBuildInputResolver.cs ProjectBuildInputResolver.ResolveSourceBuildInput:ArgumentException 2 requires the command-line input path and target
+generic-throw src/RetroSharp.Cli/SdkPluginVersion.cs SdkPluginVersion.Parse:FormatException 2 version parser reports bad input to the package reader, which owns its diagnostic
+generic-throw src/RetroSharp.Cli/TemplateCommands.cs TemplateCommands.Create:ArgumentException 2 validates template command arguments and installed template metadata
+generic-throw src/RetroSharp.Cli/TemplateCommands.cs TemplateCommands.Create:InvalidDataException 1 validates template command arguments and installed template metadata
+generic-throw src/RetroSharp.Cli/TemplateCommands.cs TemplateCommands.ReadTemplate:ArgumentException 1 validates template command arguments and installed template metadata
+generic-throw src/RetroSharp.Cli/TemplateCommands.cs TemplateCommands.ReadTemplate:InvalidDataException 1 validates template command arguments and installed template metadata
+generic-throw src/RetroSharp.Cli/TemplateCommands.cs TemplateCommands.Run:ArgumentException 1 validates template command arguments and installed template metadata
+generic-throw src/RetroSharp.Cli/WorldBudgetReportCommand.cs WorldBudgetReportCommand.Execute:ArgumentException 2 validates report command options
+generic-throw src/RetroSharp.Core/Operator.cs Operator.Get:ArgumentException 1 requires a recognized operator token from the parser
+generic-throw src/RetroSharp.GameBoy/Lowering/GameBoyMachineLowering.cs GameBoyRomDataContext.AddStream:ArgumentException 1 requires each registered ROM stream label to be unique
+generic-throw src/RetroSharp.LanguageServer/LspTransport.cs LspTransport.ReadAsync:InvalidDataException 2 rejects malformed language server protocol frames
+generic-throw src/RetroSharp.LanguageServer/RetroSharpLanguageServer.cs RetroSharpLanguageServer.PathOf:InvalidDataException 1 requires a file URI from the language server client
+generic-throw src/RetroSharp.Parser/NamespaceSyntax.cs DeclarationNames.WithName:ArgumentException 1 requires a syntax node that declares a name
+generic-throw src/RetroSharp.Parser/SwitchCaseSyntax.cs SwitchCaseSyntax:ArgumentException 1 requires a nonempty list of case patterns from the parser
+generic-throw src/RetroSharp.Sdk.Bundle/WorldBudgetReport.cs WorldBudgetReportFactory.Create:ArgumentException 1 the report API accepts only targets with a world budget
+generic-throw src/RetroSharp.Sdk.CompilerModel/Sdk/SymbolFileProjection.cs SymbolFileProjection.Hex:InvalidDataException 1 validates the debugger symbol file read by external tools
+generic-throw src/RetroSharp.Sdk.CompilerModel/Sdk/SymbolFileProjection.cs SymbolFileProjection.ParseSymbols:InvalidDataException 3 validates the debugger symbol file read by external tools
+generic-throw src/RetroSharp.Sdk.CompilerModel/Targeting/LibraryRamReservations.cs LibraryRamReservations.AlreadyReserved:ArgumentException 1 requires valid unique RAM names from machine extensions
+generic-throw src/RetroSharp.Sdk.CompilerModel/Targeting/LibraryRamReservations.cs LibraryRamReservations.RequireValidSymbols:ArgumentException 2 requires valid unique RAM names from machine extensions
+generic-throw src/RetroSharp.Sdk.CompilerModel/Targeting/MachineExtensionSet.cs MachineExtensionSet:ArgumentException 1 requires a unique id for each registered machine extension
+generic-throw src/RetroSharp.Sdk.Frontend/SdkLibrary.cs SdkLibrary:ArgumentException 1 requires a canonical import path from the library provider
+generic-throw src/RetroSharp.Sdk.Plugin.Abstractions/SdkPluginDescriptor.cs SdkPluginDescriptor.RequireText:ArgumentException 1 requires nonempty plugin descriptor fields
+generic-throw src/RetroSharp.Sdk.Plugin.Abstractions/SdkPluginProgramAnalysis.cs SdkPluginLinkedOutput:ArgumentException 2 requires a target id and ROM filename for the linked output
+generic-throw src/RetroSharp.Sdk.Plugin.Abstractions/SdkPluginProgramAnalysis.cs SdkPluginLinkedStorage.Scalar:ArgumentException 1 requires a valid storage type from the plugin API caller
+generic-throw src/RetroSharp.Sdk.Plugin.Abstractions/SdkPluginProgramAnalysis.cs SdkPluginLinkedStorage:ArgumentException 1 requires a valid storage type from the plugin API caller
+generic-throw src/RetroSharp.Sdk.Plugin.Abstractions/SdkPluginProgramAnalysis.cs SdkPluginMemoryRegion:ArgumentException 1 requires a nonempty region name from the plugin API caller
+generic-throw src/RetroSharp.Sdk.Plugin.Abstractions/SdkPluginTargetPorts.cs SdkPluginIntegerResultTargetPort.Require:NotSupportedException 1 checks whether the plugin API caller supplied a port for the requested width
+generic-throw src/RetroSharp.Sdk.Portable2D/Importers/Tiled/LogicalTiledMap.cs LogicalTiledMap:ArgumentException 3 requires cell buffers of the specified sizes from the importer
+generic-throw src/RetroSharp.Sdk.Portable2D/Importers/Tiled/LogicalTileset.cs LogicalTileAnimation:ArgumentException 1 requires the frames already checked by the importer
+generic-throw src/RetroSharp.Sdk.Portable2D/Importers/WorldPackSerializer.cs WorldPackSerializer.Build:ArgumentException 1 requires expansion bytes matching the supplied dimensions and stride
+generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/PaletteSlotSharing.cs PaletteSlotSharing.Validate:ArgumentException 2 requires compatible palette layers from the target planner
+generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/SpriteAnimationClip.cs SpriteAnimationClip:ArgumentException 3 requires a named clip with positive durations from the animation descriptor
+generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/SpriteTilePlan.cs SpriteTilePlan.CreateCore:ArgumentException 1 requires a tile transform for a flip-aware target policy
+generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/WorldMap2D.cs WorldMap2D:ArgumentException 1 requires one flag value per cell from the importer
+generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/WorldTileGrid.cs WorldTileGrid:ArgumentException 1 requires one tile id per cell from the importer
+generic-throw src/RetroSharp.Timeline/TimelineRun.cs TimelineRun.RunAsync:InvalidDataException 1 checks timeline input and symbol data
+generic-throw src/RetroSharp.Timeline/TimelineRun.cs TimelineRun.Watch:InvalidDataException 2 checks timeline input and symbol data
+generic-throw src/RetroSharp.Timeline/TimelineStep.cs TimelineStep.Parse:InvalidDataException 2 checks external timeline step data
+generic-throw src/RetroSharp.Timeline/TimelineStep.cs TimelineStep.Step:InvalidDataException 8 checks external timeline step data
+generic-throw src/RetroSharp.Timeline/TimelineTool.cs TimelineOptions.Parse:ArgumentException 6 checks timeline command arguments
+generic-throw src/RetroSharp.Timeline/TimelineTool.cs TimelineOptions.Positive:ArgumentException 1 checks timeline command arguments
+generic-throw src/RetroSharp.Z80Family/Lowering/Z80FamilyMachineLoweringAdapters.cs Z80FamilyRamAllocator.AllocateInHighRam:NotSupportedException 1 rejects high RAM requests on a machine without high RAM
+generic-throw src/RetroSharp.Z80Family/Lowering/Z80FamilyMachineLoweringAdapters.cs Z80FamilyRomDataAllocator.Add:ArgumentException 1 requires each registered ROM data label to be unique
+generic-throw src/RetroSharp.Z80Family/Z80FamilyDialect.cs Z80Dialect.NoHighPage:NotSupportedException 1 the Z80 instruction API cannot encode SM83 high-page access

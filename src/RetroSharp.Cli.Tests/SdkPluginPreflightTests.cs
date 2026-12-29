@@ -26,7 +26,9 @@ public sealed class SdkPluginPreflightTests
         fixture.Plugin[field] = value;
         fixture.Save();
 
-        RejectBeforeExecution(fixture, diagnostic);
+        var error = RejectBeforeExecution(fixture, diagnostic);
+
+        DiagnosticAssert.Located(error, DiagnosticCodes.SdkPackageMetadataInvalid, File.ReadAllText(fixture.ManifestPath), JsonSerializer.Serialize(value));
     }
 
     [Fact]
@@ -88,7 +90,9 @@ public sealed class SdkPluginPreflightTests
         fixture.Plugin["dependencies"] = new JsonArray("plugin/net10.0/Acme.PrivateHelper.dll");
         fixture.Save();
 
-        RejectBeforeExecution(fixture, "Declared private dependency");
+        var error = RejectBeforeExecution(fixture, "Declared private dependency");
+
+        DiagnosticAssert.Located(error, DiagnosticCodes.SdkFileNotFound, File.ReadAllText(fixture.ManifestPath), "\"plugin/net10.0/Acme.PrivateHelper.dll\"");
     }
 
     [Fact]
@@ -123,7 +127,9 @@ public sealed class SdkPluginPreflightTests
         using var fixture = new PluginFixture(extraReference: "Acme.PrivateHelper", privateVersion: "1.0.0.0");
         fixture.ReplacePrivateDependency("Acme.PrivateHelper", "2.0.0.0");
 
-        RejectBeforeExecution(fixture, "Private dependency identity mismatch");
+        var error = RejectBeforeExecution(fixture, "Private dependency identity mismatch");
+
+        DiagnosticAssert.Located(error, DiagnosticCodes.SdkPackageContentRejected, File.ReadAllText(fixture.ManifestPath), "\"plugin/net10.0/Acme.PrivateHelper.dll\"");
     }
 
     [Fact]
@@ -176,7 +182,9 @@ public sealed class SdkPluginPreflightTests
         using var fixture = new PluginFixture();
         File.WriteAllText(Path.Combine(fixture.Root, "plugin", "net10.0", "native.so"), "native");
 
-        RejectBeforeExecution(fixture, "Native asset");
+        var error = RejectBeforeExecution(fixture, "Native asset");
+
+        DiagnosticAssert.InFile(error, DiagnosticCodes.SdkPackageContentRejected, Path.Combine(fixture.Root, "plugin", "net10.0", "native.so"));
     }
 
     [Fact]
@@ -298,18 +306,19 @@ public sealed class SdkPluginPreflightTests
     }
 
     [Theory]
-    [InlineData("version")]
-    [InlineData("id")]
-    [InlineData("bounds")]
-    public void Descriptor_disagreement_is_identified_as_a_post_execution_failure(string field)
+    [InlineData("2.0.0", "Acme.Probe", null, "2.0.0")]
+    [InlineData("1.0.0", "Acme.Other", null, "Acme.Other")]
+    [InlineData("1.0.0", "Acme.Probe", "0.0.0", "0.0.0")]
+    public void Descriptor_disagreement_is_identified_as_a_post_execution_failure(
+        string version, string id, string? minimum, string expected)
     {
-        using var fixture = new PluginFixture();
-        if (field == "version") fixture.Manifest["version"] = "2.0.0";
-        if (field == "id") fixture.Manifest["packageId"] = "Acme.Other";
-        if (field == "bounds") fixture.Plugin["minimumCompilerVersion"] = "0.0.0";
+        using var fixture = new PluginFixture(minimumCompilerVersion: minimum);
+        fixture.Manifest["version"] = version;
+        fixture.Manifest["packageId"] = id;
         fixture.Save();
 
-        var error = Assert.Throws<InvalidOperationException>(() => SdkPluginAssemblyLoader.LoadDescriptor(fixture.ManifestPath));
+        var error = DiagnosticAssert.ThrowsAt(() => SdkPluginAssemblyLoader.LoadDescriptor(fixture.ManifestPath),
+            DiagnosticCodes.SdkPackageMetadataInvalid, JsonSerializer.Serialize(expected));
 
         Assert.Contains("Descriptor/metadata mismatch", error.Message);
         Assert.Contains("Descriptor code has executed", error.Message);
@@ -323,7 +332,7 @@ public sealed class SdkPluginPreflightTests
         var barePath = Path.Combine(fixture.Root, "bare.dll");
         File.Move(fixture.AssemblyPath, barePath);
         File.Delete(fixture.ManifestPath);
-        var error = Assert.Throws<InvalidOperationException>(() => SdkPluginAssemblyLoader.LoadDescriptor(barePath));
+        var error = DiagnosticAssert.ThrowsInFile(() => SdkPluginAssemblyLoader.LoadDescriptor(barePath), DiagnosticCodes.SdkFileNotFound, barePath);
 
         Assert.Contains("requires declarative metadata", error.Message);
         Assert.False(File.Exists(fixture.Marker));
@@ -347,7 +356,8 @@ public sealed class SdkPluginPreflightTests
         Assert.Equal(1, CliRunner.Run(args, output, error));
 
         Assert.Equal(verbose, error.ToString().Contains("BadImageFormatException", StringComparison.Ordinal));
-        Assert.Contains(fixture.ManifestPath, error.ToString());
+        Assert.Contains($"{fixture.ManifestPath}:8:", error.ToString());
+        Assert.Contains("error RS3407:", error.ToString());
         Assert.False(File.Exists(fixture.Marker));
     }
 
@@ -361,9 +371,9 @@ public sealed class SdkPluginPreflightTests
         Assert.Equal(comparison, Math.Sign(SdkPluginVersion.Parse(left).CompareTo(SdkPluginVersion.Parse(right))));
     }
 
-    private static InvalidOperationException RejectBeforeExecution(PluginFixture fixture, string diagnostic, bool useAssemblyPath = false)
+    private static CompilerDiagnosticException RejectBeforeExecution(PluginFixture fixture, string diagnostic, bool useAssemblyPath = false)
     {
-        var error = Assert.Throws<InvalidOperationException>(() =>
+        var error = Assert.Throws<CompilerDiagnosticException>(() =>
             SdkPluginAssemblyLoader.LoadDescriptor(useAssemblyPath ? fixture.AssemblyPath : fixture.ManifestPath));
         Assert.Contains(diagnostic, error.Message);
         Assert.Contains(fixture.ManifestPath, error.Message);
@@ -382,7 +392,7 @@ public sealed class SdkPluginPreflightTests
         internal PluginFixture(string? extraReference = null, string? privateVersion = null, bool transitive = false,
             bool nativeImport = false, bool wrongContract = false,
             string framework = ".NETCoreApp,Version=v10.0", bool ambiguous = false, bool bounds = false,
-            bool valueTypeEntry = false, bool auxiliaryValueType = false)
+            bool valueTypeEntry = false, bool auxiliaryValueType = false, string? minimumCompilerVersion = null)
         {
             Root = Path.Combine(Path.GetTempPath(), "retrosharp-preflight", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(Root, "plugin", "net10.0"));
@@ -468,6 +478,8 @@ public sealed class SdkPluginPreflightTests
                 ((JsonArray)Plugin["dependencies"]!).Add($"plugin/net10.0/{extraReference}.dll");
             if (transitive)
                 ((JsonArray)Plugin["dependencies"]!).Add("plugin/net10.0/Acme.Transitive.dll");
+            if (minimumCompilerVersion is not null)
+                Plugin["minimumCompilerVersion"] = minimumCompilerVersion;
             if (bounds)
             {
                 Plugin["minimumCompilerVersion"] = SdkPluginPackage.HostCompilerVersion;

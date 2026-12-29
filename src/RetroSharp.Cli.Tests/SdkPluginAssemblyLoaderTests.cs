@@ -29,10 +29,10 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
     {
         var suppliedPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "missing.dll");
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(suppliedPath));
+        var error = DiagnosticAssert.ThrowsInFile(() =>
+            SdkPluginAssemblyLoader.LoadDescriptor(suppliedPath), DiagnosticCodes.SdkFileNotFound, suppliedPath);
 
-        Assert.Equal($"SDK plugin path '{suppliedPath}' does not exist.", error.Message);
+        Assert.Contains($"SDK plugin path '{suppliedPath}' does not exist.", error.Message);
     }
 
     [Fact]
@@ -40,10 +40,10 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
     {
         var suppliedPath = "plugin\0.dll";
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(suppliedPath));
+        var error = DiagnosticAssert.ThrowsProgram(() =>
+            SdkPluginAssemblyLoader.LoadDescriptor(suppliedPath), DiagnosticCodes.SdkFileNotFound);
 
-        Assert.Equal($"SDK plugin path '{suppliedPath}' is invalid.", error.Message);
+        Assert.Contains($"SDK plugin path '{suppliedPath}' is invalid.", error.Message);
     }
 
     [Fact]
@@ -51,10 +51,10 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
     {
         using var workspace = TemporaryWorkspace();
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(workspace.Path));
+        var error = DiagnosticAssert.ThrowsInFile(() =>
+            SdkPluginAssemblyLoader.LoadDescriptor(workspace.Path), DiagnosticCodes.SdkFileNotFound, workspace.Path);
 
-        Assert.Equal(
+        Assert.Contains(
             $"SDK plugin path '{workspace.Path}' is a directory; expected a managed assembly file.",
             error.Message);
     }
@@ -67,10 +67,10 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         File.Copy(FixturePath, pluginPath);
         using var locked = new FileStream(pluginPath, FileMode.Open, FileAccess.Read, FileShare.None);
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath));
+        var error = DiagnosticAssert.ThrowsInFile(() =>
+            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath), DiagnosticCodes.SdkFileNotFound, pluginPath);
 
-        Assert.Equal($"SDK plugin path '{pluginPath}' could not be read.", error.Message);
+        Assert.Contains($"SDK plugin path '{pluginPath}' could not be read.", error.Message);
     }
 
     [Fact]
@@ -81,8 +81,8 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
             TestSdkPluginEntryPoint.PluginId, "1.0.0-test", typeof(TestSdkPluginEntryPoint).FullName!);
         File.WriteAllText(pluginPath, "not a managed assembly");
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath));
+        var error = DiagnosticAssert.ThrowsAt(() =>
+            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath), DiagnosticCodes.SdkPackageContentRejected, $"\"{Path.GetFileName(pluginPath)}\"");
 
         Assert.Contains("valid managed assembly", error.Message);
     }
@@ -92,8 +92,8 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
     {
         var pluginPath = typeof(RetroSharp.Cli.CliRunner).Assembly.Location;
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath));
+        var error = DiagnosticAssert.ThrowsInFile(() =>
+            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath), DiagnosticCodes.SdkFileNotFound, pluginPath);
 
         Assert.Contains($"SDK plugin path '{pluginPath}' requires declarative metadata", error.Message);
     }
@@ -105,8 +105,8 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         var pluginPath = SdkPluginPackageFixture.Stage(workspace.Path, typeof(FirstSdkPluginEntryPoint).Assembly.Location,
             "Acme.Multiple", "1.0.0", typeof(FirstSdkPluginEntryPoint).FullName!);
 
-        var error = Assert.Throws<InvalidOperationException>(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath));
+        var error = DiagnosticAssert.ThrowsAt(() =>
+            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath), DiagnosticCodes.SdkPackageMetadataInvalid, $"\"{typeof(FirstSdkPluginEntryPoint).FullName}\"");
 
         Assert.Contains("requires exactly one", error.Message);
         Assert.Contains("found 2", error.Message);
@@ -117,8 +117,8 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
     {
         WithFixtureMode(TestSdkPluginMode.ConstructionFailure, () =>
         {
-            var error = Assert.Throws<InvalidOperationException>(() =>
-                SdkPluginAssemblyLoader.LoadDescriptor(FixturePath));
+            var error = DiagnosticAssert.ThrowsAt(() =>
+                SdkPluginAssemblyLoader.LoadDescriptor(FixturePath), DiagnosticCodes.SdkPackageContentRejected, $"\"{typeof(TestSdkPluginEntryPoint).FullName}\"");
 
             Assert.Contains($"from path '{FixturePath}' could not be constructed.", error.Message);
             Assert.DoesNotContain("Deliberate", error.Message, StringComparison.Ordinal);
@@ -130,8 +130,8 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
     {
         WithFixtureMode(TestSdkPluginMode.DescriptorFailure, () =>
         {
-            var error = Assert.Throws<InvalidOperationException>(() =>
-                SdkPluginAssemblyLoader.LoadDescriptor(FixturePath));
+            var error = DiagnosticAssert.ThrowsAt(() =>
+                SdkPluginAssemblyLoader.LoadDescriptor(FixturePath), DiagnosticCodes.SdkPackageContentRejected, $"\"{typeof(TestSdkPluginEntryPoint).FullName}\"");
 
             Assert.Contains($"from path '{FixturePath}' failed to create a descriptor.", error.Message);
             Assert.DoesNotContain("Deliberate", error.Message, StringComparison.Ordinal);
@@ -156,8 +156,8 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
     {
         WithFixtureMode(TestSdkPluginMode.IncompatibleCompilerAbi, () =>
         {
-            var error = Assert.Throws<InvalidOperationException>(() =>
-                SdkPluginAssemblyLoader.LoadDescriptor(FixturePath));
+            var error = DiagnosticAssert.ThrowsAt(() =>
+                SdkPluginAssemblyLoader.LoadDescriptor(FixturePath), DiagnosticCodes.SdkPackageMetadataInvalid, $"\"{SdkPluginDescriptor.StaticCompilerAbi}\"");
 
             Assert.Contains("SDK plugin 'RetroSharp.TestPlugin'", error.Message);
             Assert.Contains("Descriptor/metadata mismatch", error.Message);
@@ -193,12 +193,25 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
 
         WithFixtureMode(TestSdkPluginMode.Success, () =>
         {
-            var error = Assert.Throws<InvalidOperationException>(() =>
+            var error = DiagnosticAssert.ThrowsInFile(() =>
                 SdkRegistryResolver.ResolvePlugins(
-                [FixturePath, missingPath]));
+                [FixturePath, missingPath]), DiagnosticCodes.SdkFileNotFound, missingPath);
 
-            Assert.Equal($"SDK plugin path '{missingPath}' does not exist.", error.Message);
+            Assert.Contains($"SDK plugin path '{missingPath}' does not exist.", error.Message);
         });
+    }
+
+    [Fact]
+    public void Duplicate_plugin_identity_points_to_the_second_manifest()
+    {
+        var other = SdkPluginPackageFixture.Stage(fixtureWorkspace.Path, typeof(TestSdkPluginEntryPoint).Assembly.Location,
+            TestSdkPluginEntryPoint.PluginId, "1.0.0-test", typeof(TestSdkPluginEntryPoint).FullName!);
+
+        var error = DiagnosticAssert.ThrowsAt(() => SdkRegistryResolver.ResolvePlugins([FixturePath, other]),
+            DiagnosticCodes.SdkCompositionConflict, $"\"{TestSdkPluginEntryPoint.PluginId}\"");
+
+        Assert.Equal(Path.GetDirectoryName(other), Path.GetDirectoryName(error.Diagnostics[0].Location.Document!.Path));
+        Assert.Contains(FixturePath, error.Message);
     }
 
     [Fact]

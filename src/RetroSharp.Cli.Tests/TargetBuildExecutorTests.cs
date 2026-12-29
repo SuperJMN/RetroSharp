@@ -15,25 +15,12 @@ public sealed class TargetBuildExecutorTests
     {
         var selectedPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "retrosharp-library.json");
 
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            SdkRegistryResolver.ResolveLibraries([], hostDefaultManifestPath: selectedPath));
+        var exception = DiagnosticAssert.ThrowsInFile(() =>
+            SdkRegistryResolver.ResolveLibraries([], hostDefaultManifestPath: selectedPath), RetroSharp.Core.DiagnosticCodes.SdkFileNotFound, selectedPath);
 
         Assert.Contains(selectedPath, exception.Message, StringComparison.Ordinal);
         Assert.Contains("--no-default-libraries", exception.Message, StringComparison.Ordinal);
         Assert.Contains("--lib-path", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Unsupported_target_reports_error_and_exit_code_1()
-    {
-        var buildInput = CreateBuildInput(target: "z80");
-        var stdout = new StringWriter();
-
-        var result = Build(buildInput, stdout);
-
-        Assert.True(result.Failed);
-        Assert.Equal([TargetBuildExecutor.UnknownTargetMessage("z80")], result.Errors);
-        Assert.Empty(stdout.ToString());
     }
 
     // What a build wrote and why it failed come back as data: the outputs written before the failure in order, and the

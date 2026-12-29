@@ -28,10 +28,9 @@ internal static class ProjectBuildInputResolver
     {
         var inputPath = options.InputPath ?? throw new ArgumentException("No source file has been specified");
         var fullPath = Path.GetFullPath(inputPath);
-        var target = options.Target
-            ?? throw new ArgumentException(MissingTargetMessage);
-        var composition = SdkPackageComposition.Compose(fullPath,
-            new RestoredSourceLibraries([], [], []), options.LibraryPaths,
+        var target = NormalizeTarget(options.Target ?? throw new ArgumentException(MissingTargetMessage));
+        var composition = SdkPackageComposition.Compose(
+            new RestoredSourceLibraries([], []), options.LibraryPaths,
             options.PluginPaths, options.NoDefaultLibraries);
         var sources = RetroSharp.Sdk.SdkProjectSources.Plain([new RetroSharp.Sdk.PhysicalNamespaceSourceFile(inputPath, InputFiles.ReadAllText(inputPath))]).Read();
         return new RetroSharpBuildInput(
@@ -55,14 +54,14 @@ internal static class ProjectBuildInputResolver
     {
         var projectPath = Path.GetFullPath(options.InputPath ?? throw new ArgumentException("No project file has been specified"));
         var projectDirectory = Path.GetDirectoryName(projectPath)
-            ?? throw new InvalidOperationException($"Could not resolve directory for RetroSharp project '{projectPath}'.");
+            ?? throw new InternalCompilerError($"Could not resolve directory for RetroSharp project '{projectPath}'.");
         using var mutex = new Mutex(false, NuGetSourceLibraryRestore.ProjectMutexName(projectDirectory));
         var acquired = false;
         try
         {
             try { acquired = mutex.WaitOne(TimeSpan.FromMinutes(2)); }
             catch (AbandonedMutexException) { acquired = true; }
-            if (!acquired) throw new InvalidOperationException($"Timed out waiting to resolve project '{projectPath}'.");
+            if (!acquired) throw new TimeoutException($"Timed out waiting to resolve project '{projectPath}'.");
             return ResolveProjectBuildInputsLocked(options, projectPath, projectDirectory);
         }
         finally
@@ -76,10 +75,8 @@ internal static class ProjectBuildInputResolver
     {
         DependencyCommands.RecoverPending(projectPath);
         var manifest = ProjectManifestReader.ReadManifest(projectPath);
-        if (options.LockedMode && manifest.LocalOverrides is { Count: > 0 } &&
-            !manifest.AllowLocalOverridesInLockedMode)
-            throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectDependencyRejected,
-                "The project has localOverrides. --locked-mode rejects them unless this project explicitly sets allowLocalOverridesInLockedMode to true.", "localOverrides");
+        LocalSdkOverrides.CheckLockedMode(manifest, options.LockedMode);
+        string[] targets = options.Target is { } selected ? [NormalizeTarget(selected)] : ProjectTargets(manifest);
         var sourceItems = manifest.Sources ?? [];
         if (sourceItems.Length == 0)
         {
@@ -87,35 +84,38 @@ internal static class ProjectBuildInputResolver
         }
 
         var sources = ProjectManifestReader.ReadSources(projectDirectory, manifest);
+        var projectLibraries = ResolveProjectLibraries(manifest);
         var authoredImports = sources.Imports;
-        var projectLibraryPaths = (manifest.LibraryPaths ?? [])
-            .Select((libraryPath, index) => ProjectManifestReader.ResolveItemPath(projectDirectory, manifest.File, libraryPath, "library path", "libraryPaths", index))
-            .ToArray();
+        var projectLibraryPaths = (manifest.LibraryPaths ?? []).SelectMany((libraryPath, index) =>
+        {
+            var path = ProjectManifestReader.ResolveItemPath(projectDirectory, manifest.File, libraryPath, "library", "libraryPaths", index);
+            return RetroSharp.Sdk.SdkLibraryRegistry.DiscoverManifests(path, JsonLocations.Of(manifest.File, "libraryPaths", index));
+        });
         var libraryPaths = projectLibraryPaths.Concat(options.LibraryPaths).ToArray();
-        var localOverrides = LocalSdkOverrides.Resolve(projectDirectory, projectPath, manifest);
+        var localOverrides = LocalSdkOverrides.Resolve(projectDirectory, manifest);
         libraryPaths = libraryPaths.Concat(localOverrides.LibraryPaths).ToArray();
         var restoredLibraries = NuGetSourceLibraryRestore.Resolve(
             projectDirectory,
             projectPath,
             manifest,
             options,
-            ResolveProjectTargets(options, manifest));
+            targets);
         foreach (var passive in restoredLibraries.SdkPackages.Where(package => !package.Activated))
         {
-            if (ResolveProjectLibraries(manifest).Contains(passive.ImportPath, StringComparer.Ordinal) ||
-                authoredImports.Contains(passive.ImportPath, StringComparer.Ordinal))
+            var index = Array.IndexOf(projectLibraries, passive.Import.Name);
+            if (index >= 0 || authoredImports.Contains(passive.Import.Name, StringComparer.Ordinal))
                 throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectDependencyRejected,
-                    $"SDK '{passive.Id} {passive.Version}' is restored transitively but its plugin is not activated. Declare \"sdkDependencies\": {{ \"{passive.Id}\": \"{passive.Version}\" }} directly in the project.", "sdkDependencies");
+                    $"SDK '{passive.Id} {passive.Version}' is restored transitively but its plugin is not activated. Declare \"sdkDependencies\": {{ \"{passive.Id}\": \"{passive.Version}\" }} directly in the project.",
+                    index >= 0 ? ["libraries", index] : ["sdkDependencies"]);
         }
         var localPluginPaths = options.PluginPaths.Concat(localOverrides.PluginPaths).ToArray();
-        var composition = SdkPackageComposition.Compose(projectPath, restoredLibraries, libraryPaths,
+        var composition = SdkPackageComposition.Compose(restoredLibraries, libraryPaths,
             localPluginPaths, options.NoDefaultLibraries);
         libraryPaths = composition.LibraryPaths;
-        var libraries = composition.Imports.Concat(ResolveProjectLibraries(manifest)).Distinct(StringComparer.Ordinal).ToArray();
+        var libraries = composition.Imports.Concat(projectLibraries).Distinct(StringComparer.Ordinal).ToArray();
         var pluginPaths = localPluginPaths.Concat(composition.PluginManifestPaths).ToArray();
         var assetImports = ResolveProjectAssetImports(projectDirectory, manifest);
         var projectImmutableData = ResolveProjectImmutableData(projectDirectory, manifest);
-        var targets = ResolveProjectTargets(options, manifest);
         if (targets.Length > 1 && options.RomOutputs.FirstOrDefault() is { } output)
         {
             throw new InvalidOperationException(output == "--out"
@@ -211,45 +211,39 @@ internal static class ProjectBuildInputResolver
         var libraries = manifest.Libraries ?? [];
         for (var i = 0; i < libraries.Length; i++)
         {
-            libraries[i] = libraries[i].Trim();
+            libraries[i] = libraries[i]?.Trim() ?? string.Empty;
             if (libraries[i].Length == 0)
             {
-                throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectFieldInvalid, "The project declares an empty library import.", "libraries", i);
+                throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectFieldInvalid, "The project declares an empty library import. Supply the library name or remove the entry.", "libraries", i);
             }
         }
 
         return libraries;
     }
 
-    private static string[] ResolveProjectTargets(CliOptions options, RetroSharpProjectManifest manifest)
+    internal static string[] ProjectTargets(RetroSharpProjectManifest manifest, string[]? defaults = null)
     {
-        if (!string.IsNullOrWhiteSpace(options.Target))
-        {
-            return [options.Target];
-        }
-
         if (manifest.Targets is { Length: > 0 })
-        {
-            return manifest.Targets.Select((target, index) => NormalizeTarget(manifest, target, "targets", index)).ToArray();
-        }
+            return manifest.Targets.Select((target, index) => NormalizeTarget(target, manifest, "targets", index)).ToArray();
 
-        if (string.IsNullOrWhiteSpace(manifest.Target))
-        {
-            throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectFieldInvalid,
-                $"{MissingTargetMessage} Or declare \"target\" or \"targets\" in the project.", "target");
-        }
+        if (!string.IsNullOrWhiteSpace(manifest.Target))
+            return [NormalizeTarget(manifest.Target, manifest, "target")];
 
-        return [NormalizeTarget(manifest, manifest.Target, "target")];
+        return defaults ?? throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectFieldInvalid,
+            $"{MissingTargetMessage} Or declare \"target\" or \"targets\" in the project.", "target");
     }
 
-    private static string NormalizeTarget(RetroSharpProjectManifest manifest, string target, params object[] at)
+    private static string NormalizeTarget(string target, RetroSharpProjectManifest? manifest = null, params object[] at)
     {
-        if (string.IsNullOrWhiteSpace(target))
-        {
-            throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectFieldInvalid, "The project declares an empty target.", at);
-        }
+        var normalized = target?.Trim().ToLowerInvariant();
+        if (normalized is { Length: > 0 } && SupportedTargets.Find(normalized) is not null)
+            return normalized;
 
-        return target.Trim().ToLowerInvariant();
+        var message = string.IsNullOrEmpty(normalized)
+            ? $"The project declares an empty target. Choose one of {string.Join(", ", SupportedTargets.Ids)}."
+            : TargetBuildExecutor.UnknownTargetMessage(target!);
+        if (manifest is null) throw new ArgumentException(message);
+        throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectFieldInvalid, message, at);
     }
 
     private static string? ResolveProjectOutput(RetroSharpProjectManifest manifest, string target)

@@ -20,7 +20,7 @@ internal sealed class CliWorkspaceHost(string fileName, IReadOnlyList<string> pr
     private const string LibraryManifestName = "retrosharp-library.json";
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-    private static readonly RestoredSourceLibraries NothingRestored = new([], [], []);
+    private static readonly RestoredSourceLibraries NothingRestored = new([], []);
     private readonly object gate = new();
     private readonly Dictionary<string, (RestoreStamp Stamp, RestoredSourceLibraries? Packages)> restoredPackages = new(PathComparer);
     private readonly Dictionary<string, IReadOnlyList<PluginSource>> pluginSources = new(StringComparer.Ordinal);
@@ -332,13 +332,7 @@ internal sealed class CliWorkspaceHost(string fileName, IReadOnlyList<string> pr
         try
         {
             var manifest = ProjectManifestReader.ReadManifest(projectPath);
-            var declared = manifest.Targets is { Length: > 0 } targetList ? targetList.AsEnumerable<string?>() : [manifest.Target];
-            string?[] targets = declared
-                .Where(target => !string.IsNullOrWhiteSpace(target))
-                .Select(target => target!.Trim().ToLowerInvariant())
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            return targets.Length > 0 ? targets : [null];
+            return ProjectBuildInputResolver.ProjectTargets(manifest).Distinct(StringComparer.Ordinal).ToArray();
         }
         catch (Exception exception) when (exception is CompilerDiagnosticException or IOException or UnauthorizedAccessException)
         {
@@ -421,8 +415,8 @@ internal sealed class CliWorkspaceHost(string fileName, IReadOnlyList<string> pr
     {
         try
         {
-            var overrides = LocalSdkOverrides.Resolve(projectDirectory, projectPath, manifest);
-            var composition = SdkPackageComposition.Compose(projectPath, RestoredPackages(projectPath, projectDirectory, manifest) ?? NothingRestored,
+            var overrides = LocalSdkOverrides.Resolve(projectDirectory, manifest);
+            var composition = SdkPackageComposition.Compose(RestoredPackages(projectPath, projectDirectory, manifest) ?? NothingRestored,
                 [.. libraryPaths, .. overrides.LibraryPaths], overrides.PluginPaths, noDefaultLibraries: false);
             string[] plugins = [.. overrides.PluginPaths, .. composition.PluginManifestPaths];
             return composition.SuppressBundle
@@ -454,7 +448,7 @@ internal sealed class CliWorkspaceHost(string fileName, IReadOnlyList<string> pr
         RestoredSourceLibraries? packages;
         try
         {
-            var targets = ProjectTargets(projectPath).OfType<string>().ToArray();
+            var targets = ProjectBuildInputResolver.ProjectTargets(manifest, defaults: []);
             packages = NuGetSourceLibraryRestore.ReadRestored(projectDirectory, projectPath, manifest, targets);
             if (packages is null)
             {

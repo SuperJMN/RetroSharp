@@ -1,7 +1,10 @@
 ﻿namespace RetroSharp.Parser;
 
 /// <summary>An attribute written before a declaration, as <c>[target("gb")]</c>: its name and its arguments.</summary>
-public sealed record AttributeSyntax(string Name, IReadOnlyList<ExpressionSyntax> Arguments);
+public sealed record AttributeSyntax(string Name, IReadOnlyList<ExpressionSyntax> Arguments)
+{
+    public RetroSharp.Core.SourceSpan Span { get; init; }
+}
 
 public class FunctionSyntax : Syntax, IMethodSignature
 {

@@ -76,6 +76,20 @@ public sealed class SdkPluginRegistryTests
     }
 
     [Fact]
+    public void Duplicate_asset_importers_name_both_plugins()
+    {
+        SdkPluginDescriptor Plugin(string id) => new(
+            id, "1.0", SdkPluginDescriptor.StaticCompilerAbi, new(id, string.Empty),
+            [], [], [], [], [], SdkPluginCompatibilityDescriptor.Unspecified,
+            AssetImporters: [new SdkPluginAssetImporterDescriptor("Test.First.Levels")]);
+        var registry = SdkPluginRegistry.Empty.Register(Plugin("Test"));
+
+        var exception = Assert.Throws<InternalCompilerError>(() => registry.Register(Plugin("Test.First")));
+
+        Assert.Equal("SDK plugins 'Test' and 'Test.First' both declare the asset importer 'Test.First.Levels'.", exception.Message);
+    }
+
+    [Fact]
     public void Target_intrinsic_catalog_can_expose_plugin_operations_without_core_enum_cases()
     {
         var registry = SdkPluginRegistry.Empty.Register(PlatformerPlugin());

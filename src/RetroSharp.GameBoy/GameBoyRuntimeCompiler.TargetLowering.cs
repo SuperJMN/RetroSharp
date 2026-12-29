@@ -146,7 +146,7 @@ internal sealed partial class GameBoyRuntimeCompiler : IZ80FamilyTargetLowering
                 GameBoyBankRead.EmitCall(builder, core, program, romLayout, function, call);
                 return true;
             default:
-                throw new NotSupportedException($"Game Boy intrinsic lowering does not support {intrinsic.Operation} yet.");
+                throw new InternalCompilerError($"Game Boy has no statement lowering for the resolved intrinsic {intrinsic.Operation}.");
         }
     }
 

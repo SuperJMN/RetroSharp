@@ -470,9 +470,10 @@ internal static class FixedUnionLowerer
                 function.IsInline,
                 function.IsPure,
                 function.IsExtern,
-                function.Attributes.Select(attribute => new AttributeSyntax(
-                    attribute.Name,
-                    attribute.Arguments.Select(argument => RewriteExpression(argument, scope)).ToList())).ToList(),
+                function.Attributes.Select(attribute => attribute with
+                {
+                    Arguments = attribute.Arguments.Select(argument => RewriteExpression(argument, scope)).ToList(),
+                }).ToList(),
                 function.IsCompilerGenerated).From(function).Rebuilt(function);
         }
 

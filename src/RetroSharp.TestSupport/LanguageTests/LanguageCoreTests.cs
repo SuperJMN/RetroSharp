@@ -896,12 +896,57 @@ public abstract class LanguageCoreTests
                        """;
     }
 
-    // A struct with an array field cannot be an array element: the target that lays the array out refuses it.
     [Fact]
-    public void Rejects_an_array_of_structs_whose_element_holds_an_array()
+    public void An_uncalled_function_does_not_need_storage_for_its_struct_array()
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => Target.Compile(LanguageRuleViolationSource("Strip strips[100];")));
-        Assert.Equal("Field 'cells' of 'Strip' is an array, which an array element cannot hold yet.", exception.Message);
+        const string source = """
+            struct S { u8 vals[2]; }
+            void Ignore() { S a[2]; }
+            void Main() { while (true) { } }
+            """;
+
+        Assert.NotEmpty(Target.Compile(source));
+    }
+
+    public static TheoryData<string, string> RejectedElements => new()
+    {
+        {
+            """
+            struct Shot { u8 age; u8 trail[3]; }
+            void Main() { Shot shots[2]; shots[1].age = 2; u8 done = 1; while (true) { } }
+            """,
+            "trail"
+        },
+        {
+            """
+            struct Motion { i16 x; u8 trail[2]; }
+            struct Shot { u8 age; Motion motion; }
+            struct Pool { Shot slots[2]; }
+            void Main() { Pool pool; pool.slots[1].age = 2; u8 done = 1; while (true) { } }
+            """,
+            "trail"
+        },
+        {
+            """
+            struct A { u8 a; }
+            struct B { i16 b; }
+            union Mode(A, B);
+            struct Inner { Mode mode; u8 count; }
+            struct Shot { u8 age; Inner inner; }
+            void Main() { Shot shots[2]; shots[1].age = 2; u8 done = 1; while (true) { } }
+            """,
+            "inner"
+        },
+        { LanguageRuleViolationSource("Strip strips[100];"), "cells" },
+    };
+
+    [Theory]
+    [MemberData(nameof(RejectedElements))]
+    public void An_element_layout_that_cannot_be_flattened_is_refused_at_its_field(string source, string field)
+    {
+        var error = DiagnosticAssert.ThrowsAt(() => Target.Compile(source), "RS1152", field);
+        Assert.Contains($"'{field}'", error.Message);
+        Assert.Contains("separate", error.Message);
     }
 
     public static TheoryData<string, string, string> LanguageRuleViolations => new()

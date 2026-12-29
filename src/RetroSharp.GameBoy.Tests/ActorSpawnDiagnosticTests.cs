@@ -402,14 +402,18 @@ public sealed class ActorSpawnDiagnosticTests
         Assert.Equal(1, cpu.Wram(variables["retired"]));
     }
 
+    [Fact]
+    public void Retiring_a_slot_with_an_array_field_reports_the_field_in_the_actor()
+    {
+        var source = RetireProgram(
+            "struct Trail : IActor { bool on; u8 marks[2]; pure bool IsActive() => on; pure i16 X() => 0; pure i16 Y() => 0; void Draw(i16 sx, i16 sy) { } } struct A { ActorSlots<Trail, 2> trails; }",
+            "A a; a.trails.Retire(0);");
+
+        DiagnosticAssert.ThrowsAt(() => ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source), "RS1152", "marks");
+    }
+
     public static TheoryData<string, string, string, string> RetireErrors => new()
     {
-        {
-            "an array field, which a slot cannot hold",
-            "struct Trail : IActor { bool on; u8 marks[2]; pure bool IsActive() => on; pure i16 X() => 0; pure i16 Y() => 0; void Draw(i16 sx, i16 sy) { } } struct A { ActorSlots<Trail, 2> trails; }",
-            "A a; a.trails.Retire(0);",
-            "Field 'marks' of 'Trail' is an array, which an array element cannot hold yet."
-        },
         {
             "a field of a type with no zero value",
             "struct Pointer : IActor { bool on; ptr<u8> at; pure bool IsActive() => on; pure i16 X() => 0; pure i16 Y() => 0; void Draw(i16 sx, i16 sy) { } } struct A { ActorSlots<Pointer, 2> pointers; }",

@@ -300,9 +300,11 @@ public sealed class ProjectBuildInputResolverTests
             { "target": "gb", "sources": ["probe.rcs"], "immutableData": [{ "name": "neutral", "path": "data.json" }] }
             """);
 
-        var error = Assert.Throws<InvalidOperationException>(() => ProjectBuildInputResolver.Resolve(OptionsForProject(project)));
+        var error = DiagnosticAssert.ThrowsInDocument(() => ProjectBuildInputResolver.Resolve(OptionsForProject(project)),
+            DiagnosticCodes.ProjectFieldInvalid, data);
 
-        Assert.StartsWith("Project immutable data 'data.json'", error.Message, StringComparison.Ordinal);
+        Assert.True(error.Diagnostics[0].Location.Length > 0);
+        Assert.Contains("data.json", error.Message);
     }
 
     [Theory]
@@ -359,6 +361,12 @@ public sealed class ProjectBuildInputResolverTests
     [Theory]
     [InlineData("""{ "target": "gb", "sources": ["main.rcs"], "localOverrides": { "Acme.Local": "local" } }""", null, Library,
         DiagnosticCodes.ProjectDependencyRejected, "\"local\"", "must name a direct packageDependencies or sdkDependencies product")]
+    [InlineData("""{ "target": "gb", "sources": ["main.rcs"], "libraries": ["Acme.Local", null] }""", null, Library,
+        DiagnosticCodes.ProjectFieldInvalid, "null", "empty library import")]
+    [InlineData("""{ "target": "gb", "sources": ["main.rcs"], "resources": [{ "name": "a", "importer": "b" }, null] }""", null, Library,
+        DiagnosticCodes.ProjectFieldInvalid, "null", "Resource declaration must be an object")]
+    [InlineData("""{ "target": "gb", "sources": ["main.rcs"], "packageDependencies": { "A": "1.0.0" }, "LocalOverrides": { "A": "missing", "a": "another" } }""", null, Library,
+        DiagnosticCodes.ProjectFileNotFound, "\"missing\"", "needs retrosharp-package.json")]
     [InlineData(Override, null, Library,
         DiagnosticCodes.ProjectFileNotFound, "\"local\"", "needs retrosharp-package.json")]
     [InlineData(Override, Source + """ "schemaVersion": "1", "version": "1.0.0" }""", Library,

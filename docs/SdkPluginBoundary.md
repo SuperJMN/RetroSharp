@@ -672,7 +672,8 @@ The complete fixed operation set is:
 All numeric selector fields are integer bytes. Unsupported operations or fields,
 duplicate JSON properties, record/table identities, invalid values, dimensions,
 and resulting function collisions fail deterministically with the artifact path
-and relevant record/table identity. No scripts, expressions, target configuration,
+and relevant record/table identity. Invalid JSON (RS3000) and invalid values
+(RS3001) point into the data file. No scripts, expressions, target configuration,
 or arbitrary transformations are evaluated. The neutral executable fixture is
 `validation/fixtures/immutable-data-neutral`.
 

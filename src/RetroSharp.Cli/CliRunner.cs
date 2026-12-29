@@ -1,4 +1,4 @@
-using RetroSharp.LanguageServer;
+using RetroSharp.Core;
 
 namespace RetroSharp.Cli;
 
@@ -120,7 +120,7 @@ public static class CliRunner
                     }
                     catch (Exception ex)
                     {
-                        stderr.WriteLine(options.SdkPluginDiagnostics ? ex.ToString() : ex.Message);
+                        BuildDiagnostics.WriteCommandFailure(ex, buildInput.PrimaryPath, stderr, options.SdkPluginDiagnostics);
                         return 1;
                     }
                 }
@@ -129,9 +129,8 @@ public static class CliRunner
                 string? finalOutput = null;
                 if (buildInputs.Count > 1)
                 {
-                    // An unknown target fails validation before anything is written; the fallback only names its staged path.
                     finalOutput = buildInput.OutputPath ?? BuildOutputWriter.DefaultOutputPath(buildInput,
-                        (SupportedTargets.Find(buildInput.Target) ?? SupportedTargets.GameBoy).RomExtension);
+                        SupportedTargets.Find(buildInput.Target)!.RomExtension);
                     var staged = finalOutput + ".retrosharp-stage-" + Guid.NewGuid().ToString("N");
                     stagedOutputs.Add((staged, finalOutput));
                     executedInput = buildInput with { OutputPath = staged };
@@ -183,7 +182,7 @@ public static class CliRunner
         }
         catch (Exception ex)
         {
-            stderr.WriteLine(ex.Message);
+            BuildDiagnostics.WriteCommandFailure(ex, options.InputPath!, stderr);
             return 1;
         }
         finally
@@ -221,8 +220,9 @@ public static class CliRunner
         {
             if (!sdkPluginRegistry.TryResolve(package.Id, out var descriptor) ||
                 descriptor.Version != package.Version ||
-                descriptor.SourcePackage.ImportPath != package.ImportPath)
-                throw new InvalidOperationException($"Restored SDK '{package.Id} {package.Version}' from '{package.ManifestPath}' has source import '{package.ImportPath}' that does not match its activated descriptor identity/version/import. Rebuild one coherent SDK package.");
+                descriptor.SourcePackage.ImportPath != package.Import.Name)
+                throw Diagnostics.Error(package.Import.Location, DiagnosticCodes.SdkCompositionConflict,
+                    $"Restored SDK '{package.Id} {package.Version}' from '{package.ManifestPath}' has source import '{package.Import.Name}' that does not match its activated descriptor identity/version/import. Rebuild one coherent SDK package.");
         }
 
         return sdkPluginRegistry;

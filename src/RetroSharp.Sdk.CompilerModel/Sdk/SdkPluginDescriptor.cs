@@ -6,6 +6,7 @@ using RetroSharp.Sdk.Plugin;
 public sealed class SdkPluginRegistry
 {
     private readonly Dictionary<string, SdkPluginDescriptor> plugins;
+    private readonly Dictionary<string, (string PluginId, SdkPluginAssetImporterDescriptor Importer)> importers = new(StringComparer.Ordinal);
     private readonly IReadOnlyDictionary<string, UserStorageGroup> storageGroups;
 
     public static SdkPluginRegistry Empty { get; } = new([]);
@@ -24,6 +25,12 @@ public sealed class SdkPluginRegistry
             if (!this.plugins.TryAdd(plugin.Id, plugin))
             {
                 throw new InternalCompilerError($"SDK plugin '{plugin.Id}' is registered more than once.");
+            }
+
+            foreach (var importer in plugin.AssetImporters)
+            {
+                if (!importers.TryAdd(importer.ResourceId, (plugin.Id, importer)))
+                    throw DuplicateDeclaration(importers[importer.ResourceId].PluginId, plugin.Id, "the asset importer", importer.ResourceId);
             }
         }
 
@@ -70,6 +77,9 @@ public sealed class SdkPluginRegistry
     public SdkPluginRegistry Register(SdkPluginDescriptor plugin) => new(plugins.Values.Append(plugin));
 
     public bool TryResolve(string pluginId, out SdkPluginDescriptor plugin) => plugins.TryGetValue(pluginId, out plugin!);
+
+    public bool TryResolveImporter(string resourceId, out (string PluginId, SdkPluginAssetImporterDescriptor Importer) importer) =>
+        importers.TryGetValue(resourceId, out importer);
 
     public bool TryResolveOperation(string operationId, out SdkPluginDescriptor plugin, out SdkPluginOperationDescriptor operation)
     {

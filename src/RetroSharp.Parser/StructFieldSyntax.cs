@@ -32,7 +32,8 @@ public class StructFieldSyntax : Syntax, IWrittenType
 
     /// <summary>The same field with another type and array length.</summary>
     public StructFieldSyntax With(string type, Maybe<ExpressionSyntax> arrayLength) =>
-        new StructFieldSyntax(type, Name, StorageOffset, arrayLength) { Union = Union };
+        new StructFieldSyntax(type, Name, StorageOffset, arrayLength) { Union = Union }
+            .MarkName<StructFieldSyntax>(NameSpan).From(this);
 
     public override void Accept(ISyntaxVisitor visitor)
     {

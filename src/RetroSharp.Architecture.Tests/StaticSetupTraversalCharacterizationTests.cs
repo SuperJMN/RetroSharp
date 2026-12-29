@@ -232,12 +232,12 @@ public sealed class StaticSetupTraversalCharacterizationTests
     {
         var prepared = TargetFrontendPreparation.Prepare(
             new FrontendRequest("[__rs_nes_authored] void Helper() { }", NesTarget.Intrinsics, NesTarget.Capabilities));
-        var exception = Assert.Throws<InvalidOperationException>(() =>
+        var exception = Assert.Throws<CompilerDiagnosticException>(() =>
             NesVideoProgram.FromPreparedProgram(prepared, prepared.GeneratedRomTables));
 
-        Assert.Equal(
-            "NES reserved compiler attribute '[__rs_nes_authored]' cannot be used on user function 'Helper'.",
-            exception.Message);
+        var error = Assert.Single(exception.Diagnostics);
+        Assert.Equal(DiagnosticCodes.ReservedName, error.Code);
+        Assert.Equal("[__rs_nes_authored]", error.Location.Document!.Text.Substring(error.Location.Start, error.Location.Length));
     }
 
     [Theory]

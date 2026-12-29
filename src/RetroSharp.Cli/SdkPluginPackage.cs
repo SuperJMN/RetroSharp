@@ -1,12 +1,12 @@
 namespace RetroSharp.Cli;
 
-using System.Reflection;
 using System.Text.Json;
 using RetroSharp.Sdk.Plugin;
+using RetroSharp.Core;
 
 /// <summary>Declarative local package metadata. Reading it never loads plugin code.</summary>
 internal sealed record SdkPluginPackage(
-    string ManifestPath,
+    SdkPackageMetadata Metadata,
     string PackageId,
     string Version,
     string AssemblyPath,
@@ -18,12 +18,46 @@ internal sealed record SdkPluginPackage(
     string? MinimumCompilerVersion,
     string? MaximumCompilerVersion)
 {
+    internal string ManifestPath => Metadata.File.Path;
     internal const string ManifestName = "retrosharp-package.json";
-    internal static string HostContractVersion => ProductVersion(typeof(ISdkPluginEntryPoint).Assembly);
-    internal static string HostCompilerVersion => ProductVersion(typeof(CliRunner).Assembly);
+    internal static string HostContractVersion => ProductVersion.Of(typeof(ISdkPluginEntryPoint).Assembly);
+    internal static string HostCompilerVersion => ProductVersion.Current;
+
+    /// <summary>A supplied package manifest or DLL, resolved the same way for composition and loading.</summary>
+    internal static SdkPluginPackage Open(string suppliedPath)
+    {
+        string path;
+        try
+        {
+            path = Path.GetFullPath(suppliedPath);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or IOException or System.Security.SecurityException)
+        {
+            throw Diagnostics.Error(SourceSpan.Program, DiagnosticCodes.SdkFileNotFound,
+                $"SDK plugin path '{suppliedPath}' is invalid. Supply a package manifest or DLL path.");
+        }
+
+        if (Directory.Exists(path))
+            throw ResourceFiles.Error(path, DiagnosticCodes.SdkFileNotFound,
+                $"SDK plugin path '{suppliedPath}' is a directory; expected a managed assembly file.");
+        try
+        {
+            using var stream = InputFiles.OpenRead(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            var reason = exception is FileNotFoundException or DirectoryNotFoundException ? "does not exist" : "could not be read";
+            throw ResourceFiles.Error(path, DiagnosticCodes.SdkFileNotFound,
+                $"SDK plugin path '{suppliedPath}' {reason}. Supply a readable package manifest or DLL.");
+        }
+        var manifest = FindManifest(path) ?? throw ResourceFiles.Error(path, DiagnosticCodes.SdkFileNotFound,
+            $"SDK plugin path '{suppliedPath}' requires declarative metadata. Supply retrosharp-package.json beside the DLL or select the package manifest explicitly. " +
+            $"Declare the required contract version (host provides '{HostContractVersion}') and rebuild a compatible package.");
+        return Read(manifest, path == manifest ? null : path);
+    }
 
     // Only explicit metadata or the fixed package layout is recognized, never ancestor discovery.
-    internal static string? FindManifest(string assemblyPath)
+    private static string? FindManifest(string assemblyPath)
     {
         if (string.Equals(Path.GetFileName(assemblyPath), ManifestName, StringComparison.Ordinal))
             return assemblyPath;
@@ -46,6 +80,11 @@ internal sealed record SdkPluginPackage(
         var metadata = SdkPackageMetadata.Open(manifestPath, reason =>
             $"SDK plugin package metadata '{manifestPath}' is invalid or unavailable: {reason} " +
             $"Host contract is '{HostContractVersion}'. Repair the schemaVersion 1 manifest and select or rebuild a compatible package.");
+        return Read(metadata, requestedAssembly);
+    }
+
+    internal static SdkPluginPackage Read(SdkPackageMetadata metadata, string? requestedAssembly = null)
+    {
         if (metadata.Integer("schemaVersion") != 1)
             throw metadata.Error("Required schemaVersion is 1; the declared format is unsupported.", "schemaVersion");
         if (metadata.Text("kind") != "sdk-plugin")
@@ -72,52 +111,64 @@ internal sealed record SdkPluginPackage(
             item.ValueKind == JsonValueKind.String
                 ? ResolvePayload(metadata, item.GetString()!, "plugin", "dependencies", index)
                 : throw metadata.Error("Each plugin.dependencies entry must be a package-relative DLL path.", "plugin", "dependencies", index)).ToArray();
-        if (dependencyPaths.Distinct(PathComparer).Count() != dependencyPaths.Length ||
-            dependencyPaths.Contains(assemblyPath, PathComparer))
-            throw metadata.Error("Plugin dependencies must list each private DLL exactly once and exclude the entry assembly.", "plugin", "dependencies");
+        var declared = new HashSet<string>(PathComparer) { assemblyPath };
+        for (var index = 0; index < dependencyPaths.Length; index++)
+            if (!declared.Add(dependencyPaths[index]))
+                throw metadata.Error("Plugin dependencies must list each private DLL exactly once and exclude the entry assembly.", "plugin", "dependencies", index);
 
-        return new SdkPluginPackage(manifestPath, packageId, version, assemblyPath,
+        return new SdkPluginPackage(metadata, packageId, version, assemblyPath,
             metadata.Text("plugin", "requiredContractVersion"), metadata.Text("plugin", "requiredCompilerAbi"),
             metadata.Text("plugin", "targetFramework"), metadata.Text("plugin", "entryPoint"), dependencyPaths,
             metadata.OptionalText("plugin", "minimumCompilerVersion"), metadata.OptionalText("plugin", "maximumCompilerVersion"));
     }
 
-    internal InvalidOperationException Error(string reason, Exception? inner = null) => new(
+    internal CompilerDiagnosticException Error(string reason, SourceSpan location, string code = DiagnosticCodes.SdkPackageContentRejected,
+        Exception? inner = null) => Diagnostics.Error(location, code,
         $"SDK plugin '{PackageId}' from '{ManifestPath}' (assembly '{AssemblyPath}'): {reason} " +
         $"Required contract '{RequiredContractVersion}'; host contract '{HostContractVersion}'. " +
         $"Recompile against RetroSharp.Sdk.Plugin.Abstractions {HostContractVersion} and correct the metadata, or select a compatible package/compiler.", inner);
 
+    internal CompilerDiagnosticException PluginError(string field, string reason) =>
+        Error(reason, Metadata.At("plugin", field), DiagnosticCodes.SdkPackageMetadataInvalid);
+
     internal void ValidateCompilerRange()
     {
-        try
+        SdkPluginVersion? Bound(string field, string? value)
         {
-            var host = SdkPluginVersion.Parse(HostCompilerVersion);
-            var minimum = MinimumCompilerVersion is null ? null : SdkPluginVersion.Parse(MinimumCompilerVersion);
-            var maximum = MaximumCompilerVersion is null ? null : SdkPluginVersion.Parse(MaximumCompilerVersion);
-            if ((minimum is not null && maximum is not null && minimum.CompareTo(maximum) > 0) ||
-                (minimum is not null && host.CompareTo(minimum) < 0) ||
-                (maximum is not null && host.CompareTo(maximum) > 0))
-                throw Error($"Requires compiler in inclusive range [{MinimumCompilerVersion ?? "unbounded"}, {MaximumCompilerVersion ?? "unbounded"}]; available '{HostCompilerVersion}'.");
+            try
+            {
+                return value is null ? null : SdkPluginVersion.Parse(value);
+            }
+            catch (FormatException exception)
+            {
+                throw PluginError(field, $"Invalid compiler version range: {exception.Message}");
+            }
         }
-        catch (FormatException exception)
-        {
-            throw Error($"Invalid compiler version range: {exception.Message}", exception);
-        }
+
+        var host = SdkPluginVersion.Parse(HostCompilerVersion);
+        var minimum = Bound("minimumCompilerVersion", MinimumCompilerVersion);
+        var maximum = Bound("maximumCompilerVersion", MaximumCompilerVersion);
+        var below = minimum is not null && host.CompareTo(minimum) < 0;
+        if (below || (maximum is not null && host.CompareTo(maximum) > 0))
+            throw PluginError(below ? "minimumCompilerVersion" : "maximumCompilerVersion",
+                $"Requires compiler in inclusive range [{MinimumCompilerVersion ?? "unbounded"}, {MaximumCompilerVersion ?? "unbounded"}]; available '{HostCompilerVersion}'.");
     }
 
     internal void ValidateDescriptor(SdkPluginDescriptor descriptor)
     {
-        var compatibility = descriptor.Compatibility;
-        if (descriptor.Id != PackageId || descriptor.Version != Version ||
-            descriptor.RequiredCompilerAbi != RequiredCompilerAbi ||
-            compatibility.MinimumCompilerVersion != MinimumCompilerVersion ||
-            compatibility.MaximumCompilerVersion != MaximumCompilerVersion)
-            throw Error($"Descriptor/metadata mismatch: declared id/version/ABI '{PackageId}'/'{Version}'/'{RequiredCompilerAbi}', " +
-                $"descriptor '{descriptor.Id}'/'{descriptor.Version}'/'{descriptor.RequiredCompilerAbi}'; compiler bounds must also agree. Descriptor code has executed; registration was refused.");
-    }
+        void Match(string? expected, string? actual, params object[] path)
+        {
+            if (expected != actual)
+                throw Error($"Descriptor/metadata mismatch for '{string.Join(".", path)}': declared '{expected ?? "unbounded"}', descriptor '{actual ?? "unbounded"}'. " +
+                    "Descriptor code has executed; registration was refused.", Metadata.At(path), DiagnosticCodes.SdkPackageMetadataInvalid);
+        }
 
-    private static string ProductVersion(Assembly assembly) =>
-        assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
+        Match(PackageId, descriptor.Id, "packageId");
+        Match(Version, descriptor.Version, "version");
+        Match(RequiredCompilerAbi, descriptor.RequiredCompilerAbi, "plugin", "requiredCompilerAbi");
+        Match(MinimumCompilerVersion, descriptor.Compatibility.MinimumCompilerVersion, "plugin", "minimumCompilerVersion");
+        Match(MaximumCompilerVersion, descriptor.Compatibility.MaximumCompilerVersion, "plugin", "maximumCompilerVersion");
+    }
 
     private static StringComparison PathComparison => OperatingSystem.IsWindows()
         ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

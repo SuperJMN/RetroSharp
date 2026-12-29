@@ -24,6 +24,7 @@ public sealed class SdkPluginPackageTests : IDisposable
     private string ManifestPath => Path.Combine(directory, "retrosharp-package.json");
 
     [Theory]
+    [InlineData("\"schemaVersion\": 1", "\"schemaVersion\": 0, \"SchemaVersion\": 1", "0", "Required schemaVersion is 1")]
     [InlineData("\"schemaVersion\": 1", "\"schemaVersion\": 2", "2", "Required schemaVersion is 1")]
     [InlineData("\"schemaVersion\": 1", "\"schemaVersion\": \"1\"", "\"1\"", "Required 'schemaVersion' must be an integer.")]
     [InlineData("\"kind\": \"sdk-plugin\"", "\"kind\": \"source-library\"", "\"source-library\"", "Required kind is 'sdk-plugin'")]
@@ -42,8 +43,8 @@ public sealed class SdkPluginPackageTests : IDisposable
     [InlineData("\"dependencies\": []", "\"dependencies\": \"p.dll\"", "\"p.dll\"", "Required plugin.dependencies is an array")]
     [InlineData("\"dependencies\": []", "\"dependencies\": [\"plugin/d.dll\", 7]", "7", "Each plugin.dependencies entry must be a package-relative DLL path.")]
     [InlineData("\"dependencies\": []", "\"dependencies\": [\"plugin/d\\u0000.dll\"]", "\"plugin/d\\u0000.dll\"", "A payload path holds a NUL character")]
-    [InlineData("\"dependencies\": []", "\"dependencies\": [\"plugin/d.dll\", \"plugin/d.dll\"]", "[\"plugin/d.dll\", \"plugin/d.dll\"]", "must list each private DLL exactly once")]
-    [InlineData("\"dependencies\": []", "\"dependencies\": [\"plugin/p.dll\"]", "[\"plugin/p.dll\"]", "exclude the entry assembly")]
+    [InlineData("\"dependencies\": []", "\"dependencies\": [\"plugin/d.dll\", \"plugin/d.dll\"]", "\"plugin/d.dll\"", "must list each private DLL exactly once")]
+    [InlineData("\"dependencies\": []", "\"dependencies\": [\"plugin/p.dll\"]", "\"plugin/p.dll\"", "exclude the entry assembly")]
     [InlineData("\"dependencies\": []", "\"dependencies\": [{ \"a\": 1 }, { \"a\": 2, \"a\": 3 }]", "3", "Duplicate metadata property 'a'.")]
     public void An_error_of_the_metadata_is_placed_at_the_value_that_causes_it(string old, string replacement, string located, string message)
     {

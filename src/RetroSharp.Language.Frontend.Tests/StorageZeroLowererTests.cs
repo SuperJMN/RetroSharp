@@ -111,6 +111,7 @@ public sealed class StorageZeroLowererTests
     [InlineData("u8 n = __rs_zero(hud);", "'__rs_zero(hud)' clears storage, so it must be a statement of its own.", DiagnosticCodes.ZeroFormMisuse, "__rs_zero(hud)")]
     [InlineData("__rs_zero(pieces[Next()]);", "'__rs_zero(pieces[Next()])' reads the index 'Next()' at each store", DiagnosticCodes.ZeroIndexNotStable, "Next()")]
     [InlineData("__rs_zero(pieces[pieces[0].point.X]);", "'__rs_zero(pieces[pieces[0].point.X])' reads the index 'pieces[0].point.X' at each store", DiagnosticCodes.ZeroIndexNotStable, "pieces[0].point.X")]
+    [InlineData("Hud panels[2]; __rs_zero(panels[0].marks);", "Field 'marks'", DiagnosticCodes.StructElementLayout, "marks")]
     [InlineData("u8 n = 3; u8 buffer[n]; __rs_zero(buffer);", "'buffer' is an array of length 'n', which is no integer constant, so it cannot be cleared to zero.", DiagnosticCodes.StorageCannotBeCleared, "__rs_zero(buffer)")]
     public void A_zero_form_whose_stores_would_not_clear_the_storage_once_is_reported(string statement, string message, string code, string located)
     {

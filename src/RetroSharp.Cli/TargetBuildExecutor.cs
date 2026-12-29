@@ -106,7 +106,7 @@ internal static class TargetBuildExecutor
             return $"Symbol sidecars are not supported for target {buildInput.Target} yet.";
         }
 
-        return target is not null ? null : UnknownTargetMessage(buildInput.Target);
+        return null;
     }
 
     private static string CapacityReportTargets(string[] targets) => targets.Length == 1

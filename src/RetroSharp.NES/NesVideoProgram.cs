@@ -298,8 +298,8 @@ internal sealed partial class NesVideoProgram : ILocalProgram
                 attribute.Name.StartsWith("__rs_nes_", StringComparison.Ordinal));
             if (reserved is not null)
             {
-                throw new InvalidOperationException(
-                    $"NES reserved compiler attribute '[{reserved.Name}]' cannot be used on user function '{function.Name}'.");
+                throw Diagnostics.Error(reserved.Span, DiagnosticCodes.ReservedName,
+                    $"The NES compiler reserves '[{reserved.Name}]'. Remove this attribute from the function.");
             }
         }
     }

@@ -30,6 +30,47 @@ public sealed class CrossTargetCliAcceptanceTests
             StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("\"target\": \"Z80\"", 11)]
+    [InlineData("\"targets\": [\"gb\", \"Z80\"]", 19)]
+    public void Unknown_project_target_is_located_before_package_restore(string declaration, int column)
+    {
+        using var workspace = TemporaryWorkspace();
+        var project = Path.Combine(workspace.Path, "retrosharp.json");
+        File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
+        File.WriteAllText(project, $$"""
+            {
+            {{declaration}},
+            "sources": ["main.rcs"],
+            "packageDependencies": { "Acme.P": "1.0.0" }
+            }
+            """);
+
+        var result = RunCli("--offline", project);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains($"{project}:2:{column}: error RS3001: Unknown target 'Z80'", result.StandardError);
+        Assert.Contains("Supported targets", result.StandardError);
+    }
+
+    [Fact]
+    public void A_missing_project_library_points_to_its_path()
+    {
+        using var workspace = TemporaryWorkspace();
+        var project = Path.Combine(workspace.Path, "retrosharp.json");
+        File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
+        File.WriteAllText(project, """
+            { "target": "gb", "sources": ["main.rcs"],
+            "libraryPaths": ["missing"] }
+            """);
+
+        var result = RunCli(project);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains($"{project}:2:18: error RS3401:", result.StandardError);
+        Assert.Contains("missing", result.StandardError);
+    }
+
     [Fact]
     public void Cli_requires_an_explicit_cartridge_target()
     {
@@ -1930,6 +1971,7 @@ public sealed class CrossTargetCliAcceptanceTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.False(File.Exists(outputPath), result.CombinedOutput);
+        Assert.Contains($"{projectPath}:8:19: error RS3001:", result.CombinedOutput);
         Assert.Contains(
             $"SDK plugin asset 'levels' declared at 'assets/levels.sok' (resolved to '{Path.GetFullPath(assetPath)}') failed: " +
             "No SDK plugin asset importer is registered for resource 'RetroSharp.PushBox.Levels'.",

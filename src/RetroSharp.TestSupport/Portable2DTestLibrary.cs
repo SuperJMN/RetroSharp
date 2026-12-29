@@ -14,7 +14,7 @@ internal static class Portable2DTestLibrary
 
     // The import code names the package by, as its manifest declares it.
     internal static string Import { get; } =
-        SdkLibraryRegistry.ReadImport(Path.Combine(PackageDirectory(), "retrosharp-library.json"));
+        SdkLibraryRegistry.ReadImport(Path.Combine(PackageDirectory(), "retrosharp-library.json")).Name;
 
     // A compiler host's inputs with Portable2D composed explicitly: this package unless the test
     // names a registry, its import unless the test names imports or a registry of its own, and the

@@ -5,29 +5,27 @@ using Xunit;
 
 /// <summary>
 /// The SDK products a build composes from the packages a restore left, local overrides and the command line: products
-/// that disagree are an error of the composition, placed on the program, which names them and says what to select.
+/// that disagree name both origins and point at the conflicting product.
 /// </summary>
 public sealed class SdkPackageCompositionTests : IDisposable
 {
-    private static readonly RestoredSourceLibraries NothingRestored = new([], [], []);
+    private static readonly RestoredSourceLibraries NothingRestored = new([], []);
     private readonly string directory = Directory.CreateTempSubdirectory("retrosharp-composition-tests-").FullName;
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
-
-    private string ProjectPath => Path.Combine(directory, "game.retrosharp.json");
 
     [Fact]
     public void A_plugin_path_that_does_not_exist_is_reported()
     {
         var missing = Path.Combine(directory, "missing.dll");
 
-        Rejects(DiagnosticCodes.SdkFileNotFound, $"SDK plugin path '{missing}' does not exist.", NothingRestored, [], [missing]);
+        RejectsFile($"SDK plugin path '{missing}' does not exist.", missing);
     }
 
     [Fact]
     public void A_plugin_path_that_is_a_directory_is_reported()
     {
-        Rejects(DiagnosticCodes.SdkFileNotFound, $"SDK plugin path '{directory}' is a directory; expected a managed assembly file.", NothingRestored, [], [directory]);
+        RejectsFile($"SDK plugin path '{directory}' is a directory; expected a managed assembly file.", directory);
     }
 
     [Fact]
@@ -36,7 +34,7 @@ public sealed class SdkPackageCompositionTests : IDisposable
         var bare = Path.Combine(directory, "bare.dll");
         File.WriteAllBytes(bare, []);
 
-        Rejects(DiagnosticCodes.SdkFileNotFound, $"SDK plugin path '{bare}' requires retrosharp-package.json metadata.", NothingRestored, [], [bare]);
+        RejectsFile($"SDK plugin path '{bare}' requires declarative metadata.", bare);
     }
 
     [Fact]
@@ -45,8 +43,8 @@ public sealed class SdkPackageCompositionTests : IDisposable
         var restored = Product("restored", "1.0.0", "Acme.P");
         var local = Product("local", "1.0.0", "Acme.P");
 
-        Rejects(DiagnosticCodes.SdkCompositionConflict, $"SDK 'Acme.P 1.0.0' from '{restored.Package}' has a partial local override.",
-            Restored(restored), [local.Library], []);
+        Rejects($"SDK 'Acme.P 1.0.0' from '{restored.Package}' has a partial local override.",
+            Restored(restored), [local.Library], [], local.Library, "\"Acme.P\"");
     }
 
     [Fact]
@@ -55,8 +53,8 @@ public sealed class SdkPackageCompositionTests : IDisposable
         var restored = Product("restored", "1.0.0", "Acme.P");
         var local = Product("local", "2.0.0", "Acme.P");
 
-        Rejects(DiagnosticCodes.SdkCompositionConflict, $"SDK 'Acme.P' local plugin '{local.Assembly}' has version '2.0.0', but restored source",
-            Restored(restored), [local.Library], [local.Assembly]);
+        Rejects($"SDK 'Acme.P' local plugin '{local.Assembly}' has version '2.0.0', but restored source",
+            Restored(restored), [local.Library], [local.Assembly], local.Package, "\"2.0.0\"");
     }
 
     [Fact]
@@ -66,9 +64,20 @@ public sealed class SdkPackageCompositionTests : IDisposable
         var source = Product("source", "1.0.0", "Acme.P");
         var plugin = Product("plugin", "1.0.0", "Acme.P");
 
-        Rejects(DiagnosticCodes.SdkCompositionConflict,
-            $"belong to different package manifests '{source.Package}' and '{plugin.Package}'",
-            Restored(restored), [source.Library], [plugin.Assembly]);
+        Rejects($"belong to different package manifests '{source.Package}' and '{plugin.Package}'",
+            Restored(restored), [source.Library], [plugin.Assembly], plugin.Package, "\"Acme.P\"");
+    }
+
+    [Fact]
+    public void A_library_path_does_not_auto_import_a_passive_sdk()
+    {
+        var sdk = Product("passive", "1.0.0", "Acme.P");
+        var restored = Restored(sdk, activated: false);
+
+        var composition = SdkPackageComposition.Compose(restored, [sdk.Library], [], noDefaultLibraries: true);
+
+        Assert.Empty(composition.Imports);
+        Assert.Empty(composition.PluginManifestPaths);
     }
 
     [Fact]
@@ -77,8 +86,8 @@ public sealed class SdkPackageCompositionTests : IDisposable
         var first = Product("first", "1.0.0", "Acme.P");
         var second = Product("second", "1.0.0", "Acme.P");
 
-        Rejects(DiagnosticCodes.SdkCompositionConflict, $"Library import 'Acme.P' is supplied by both '{first.Library}' and '{second.Library}'.",
-            NothingRestored, [first.Library, second.Library], []);
+        Rejects($"Library import 'Acme.P' is supplied by both '{first.Library}' and '{second.Library}'.",
+            NothingRestored, [first.Library, first.Library, second.Library], [], second.Library, "\"Acme.P\"");
     }
 
     [Fact]
@@ -86,22 +95,33 @@ public sealed class SdkPackageCompositionTests : IDisposable
     {
         var local = Product("local", "1.0.0", "RetroSharp.Portable2D");
 
-        Rejects(DiagnosticCodes.SdkCompositionConflict, "Bundled SDK 'RetroSharp.Portable2D' has a partial local override.",
-            NothingRestored, [local.Library], []);
+        Rejects("Bundled SDK 'RetroSharp.Portable2D' has a partial local override.",
+            NothingRestored, [local.Library], [], local.Library, "\"RetroSharp.Portable2D\"");
     }
 
-    private void Rejects(string code, string message, RestoredSourceLibraries restored, string[] libraries, string[] plugins)
+    private void RejectsFile(string message, string path)
     {
-        var error = Assert.Throws<CompilerDiagnosticException>(() =>
-            SdkPackageComposition.Compose(ProjectPath, restored, libraries, plugins, noDefaultLibraries: false));
-
-        var diagnostic = Assert.Single(error.Diagnostics);
-        Assert.Equal((code, true), (diagnostic.Code, diagnostic.Location.IsProgram));
-        Assert.Contains(message, diagnostic.Message, StringComparison.Ordinal);
+        var error = DiagnosticAssert.ThrowsInFile(() =>
+            SdkPackageComposition.Compose(NothingRestored, [], [path], noDefaultLibraries: false),
+            DiagnosticCodes.SdkFileNotFound, path);
+        Assert.Contains(message, error.Message);
     }
 
-    private static RestoredSourceLibraries Restored((string Package, string Library, string Assembly) product) =>
-        new([product.Library], ["Acme.P"], [new RestoredSdkPackage("Acme.P", "1.0.0", product.Package, product.Library, "Acme.P", Activated: true)]);
+    private void Rejects(string message, RestoredSourceLibraries restored, string[] libraries, string[] plugins, string file, string value)
+    {
+        var error = DiagnosticAssert.ThrowsAt(() =>
+            SdkPackageComposition.Compose(restored, libraries, plugins, noDefaultLibraries: false),
+            DiagnosticCodes.SdkCompositionConflict, value);
+
+        Assert.Equal(file, error.Diagnostics[0].Location.Document!.Path);
+        Assert.Contains(message, error.Message);
+    }
+
+    private static RestoredSourceLibraries Restored((string Package, string Library, string Assembly) product, bool activated = true)
+    {
+        var import = RetroSharp.Sdk.SdkLibraryRegistry.ReadImport(product.Library);
+        return new([import], [new RestoredSdkPackage("Acme.P", "1.0.0", product.Package, import, Activated: activated)]);
+    }
 
     /// <summary>An SDK product in its packed layout: its metadata, its library of the import given and its plugin assembly.</summary>
     private (string Package, string Library, string Assembly) Product(string name, string version, string import)
