@@ -1,7 +1,6 @@
 namespace RetroSharp.Cli;
 
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using RetroSharp.Core;
 
 /// <summary>Small, project-scoped authoring surface around the existing host-owned restore.</summary>
@@ -92,26 +91,29 @@ internal static class DependencyCommands
         var lockPath = Path.Combine(Path.GetDirectoryName(projectPath)!, "retrosharp.lock.json");
         var originalLock = File.Exists(lockPath) ? RetroSharp.Core.InputFiles.ReadAllBytes(lockPath) : null;
         var manifest = ProjectManifestReader.ReadManifest(projectPath);
-        var root = JsonNode.Parse(manifest.File.Text, new JsonNodeOptions { PropertyNameCaseInsensitive = true },
-            new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
+        var (all, sdks) = NuGetSourceLibraryRestore.DeclaredDependencies(manifest);
         var field = sdk ? "sdkDependencies" : "packageDependencies";
         var opposite = sdk ? "packageDependencies" : "sdkDependencies";
-        if (root[opposite] is JsonObject other && other.ContainsKey(id))
-            throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectDependencyRejected,
-                $"'{id}' is already declared in {opposite}. Remove it before changing product kind.", opposite, id);
-        var dependencies = (root[field] ??= new JsonObject()).AsObject();
-        var exists = dependencies.ContainsKey(id);
-        if (action == "add" && exists)
-            throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectDeclaredTwice,
-                $"'{id}' already exists in {field}. Use deps update.", field, id);
-        if (action != "add" && !exists)
+        id = id.Trim();
+        if (all.TryGetValue(id, out var existing))
+        {
+            if (sdks.ContainsKey(id) != sdk)
+                throw Diagnostics.Error(existing.Location, DiagnosticCodes.ProjectDependencyRejected,
+                    $"'{id}' is already declared in {opposite}. Remove it before changing product kind.");
+            if (action == "add")
+                throw Diagnostics.Error(existing.Location, DiagnosticCodes.ProjectDeclaredTwice,
+                    $"'{id}' already exists in {field}. Use deps update.");
+        }
+        else if (action != "add")
             throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectDependencyRejected,
                 $"'{id}' is not declared in {field}. Check the package id or use deps add.", field);
-        if (action == "remove") dependencies.Remove(id);
-        else dependencies[id] = version;
-        var updated = JsonSerializer.SerializeToUtf8Bytes(root, new JsonSerializerOptions { WriteIndented = true });
+
+        var edited = (sdk ? manifest.SdkDependencies : manifest.PackageDependencies) ?? [];
+        var key = existing?.Key ?? id;
+        if (action == "remove") edited.Remove(key);
+        else edited[key] = version!;
+        var updated = EditProject(manifest.File, field, edited);
         // Only the dependencies change. Restore errors about the project belong in the original file on disk.
-        var edited = dependencies.Deserialize<Dictionary<string, string>>();
         var updatedManifest = sdk ? manifest with { SdkDependencies = edited } : manifest with { PackageDependencies = edited };
         var journalPath = JournalPath(projectPath);
         var stagedLock = lockPath + ".retrosharp-edit-" + Guid.NewGuid().ToString("N");
@@ -139,6 +141,25 @@ internal static class DependencyCommands
         {
             if (File.Exists(stagedLock)) File.Delete(stagedLock);
         }
+    }
+
+    private static byte[] EditProject(SourceFile file, string field, Dictionary<string, string> edited)
+    {
+        // The manifest is valid. Disallow comments here because serializing the edited project would erase them.
+        Dictionary<string, JsonElement> root;
+        try
+        {
+            root = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(file.Text,
+                new JsonSerializerOptions { AllowTrailingCommas = true })!;
+        }
+        catch (JsonException exception)
+        {
+            throw Diagnostics.Error(JsonLocations.Of(file, exception), DiagnosticCodes.ProjectDependencyRejected,
+                "Editing dependencies would remove project comments. Edit the manifest directly, then run retrosharp deps restore.");
+        }
+        var name = root.Keys.LastOrDefault(key => string.Equals(key, field, StringComparison.OrdinalIgnoreCase)) ?? field;
+        root[name] = JsonSerializer.SerializeToElement(edited);
+        return JsonSerializer.SerializeToUtf8Bytes(root, new JsonSerializerOptions { WriteIndented = true });
     }
 
     internal static void RecoverPending(string projectPath)

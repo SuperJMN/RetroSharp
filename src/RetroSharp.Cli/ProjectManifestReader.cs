@@ -93,6 +93,9 @@ internal static class ProjectManifestReader
         RetroSharpProjectResource resource,
         int index)
     {
+        if (resource is null)
+            throw Error(manifest, DiagnosticCodes.ProjectFieldInvalid,
+                "Resource declaration must be an object with a name, importer and path.", "resources", index);
         var assetId = RequireResourceField(manifest, resource.Name, "name", index);
         var resourceId = RequireResourceField(manifest, resource.Importer, "importer", index, assetId);
         return (resourceId, assetId);

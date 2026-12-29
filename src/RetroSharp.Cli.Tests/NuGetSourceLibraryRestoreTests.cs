@@ -88,6 +88,7 @@ public sealed class NuGetSourceLibraryRestoreTests
 
     [Theory]
     [InlineData("add", "Acme.P", 32, "RS3003")]
+    [InlineData("add", "acme.p", 32, "RS3003")]
     [InlineData("update", "Other", 20, "RS3004")]
     [InlineData("remove", "Other", 20, "RS3004")]
     public void Dependency_edit_conflicts_point_into_the_original_project(string action, string id, int column, string code)
@@ -106,6 +107,102 @@ public sealed class NuGetSourceLibraryRestoreTests
         Assert.Equal(1, rejected.ExitCode);
         Assert.Contains($"{project}:2:{column}: error {code}:", rejected.Output);
         Assert.Equal(original, File.ReadAllText(project));
+    }
+
+    [Theory]
+    [InlineData("packageDependencies")]
+    [InlineData("sdkDependencies")]
+    public void Dependency_edits_report_duplicate_ids_before_changing_either_list(string field)
+    {
+        using var workspace = new TemporaryDirectory();
+        var project = Path.Combine(workspace.Path, "retrosharp.json");
+        var original = $$"""
+            { "{{field}}": { "A": "1.0.0",
+            "a": "2.0.0" } }
+            """;
+        File.WriteAllText(project, original);
+
+        var rejected = RunDeps("add", project, "B", "1.0.0");
+
+        Assert.Equal(1, rejected.ExitCode);
+        Assert.Contains($"{project}:2:6: error RS3003:", rejected.Output);
+        Assert.Equal(original, File.ReadAllText(project));
+    }
+
+    [Fact]
+    public void Dependency_edits_can_remove_a_bad_version_by_package_id()
+    {
+        using var workspace = new TemporaryDirectory();
+        var project = Path.Combine(workspace.Path, "retrosharp.json");
+        File.WriteAllText(project, """{ "PackageDependencies": { "Acme.A": "broken" } }""");
+
+        var removed = RunDeps("remove", project, "acme.a");
+
+        Assert.True(removed.ExitCode == 0, removed.Output);
+        Assert.Empty(ProjectManifestReader.ReadManifest(project).PackageDependencies!);
+    }
+
+    [Fact]
+    public void Dependency_edits_refuse_to_erase_project_comments()
+    {
+        using var workspace = new TemporaryDirectory();
+        var project = Path.Combine(workspace.Path, "retrosharp.json");
+        const string original = """
+            {
+              // This game needs mapper support.
+              "target": "nes",
+              "packageDependencies": { "A": "1.0.0" }
+            }
+            """;
+        File.WriteAllText(project, original);
+
+        var rejected = RunDeps("remove", project, "a");
+
+        Assert.Equal(1, rejected.ExitCode);
+        Assert.Contains($"{project}:2:3: error RS3004:", rejected.Output);
+        Assert.Contains("comments", rejected.Output);
+        Assert.Equal(original, File.ReadAllText(project));
+    }
+
+    [Fact]
+    public void Dependency_edits_restore_from_distinct_feeds_with_case_sensitive_names()
+    {
+        using var workspace = new TemporaryDirectory();
+        var project = Path.Combine(workspace.Path, "retrosharp.json");
+        var feedA = Directory.CreateDirectory(Path.Combine(workspace.Path, "feed")).FullName;
+        var feedB = Directory.CreateDirectory(Path.Combine(workspace.Path, "Feed")).FullName;
+        WritePackage(feedA, "Acme.A", "1.0.0", "Acme.A", "a.rcs", "struct A { }");
+        WritePackage(feedB, "Acme.B", "1.0.0", "Acme.B", "b.rcs", "struct B { }");
+        File.WriteAllText(project, """
+            { "packageSources": ["feed", "Feed"],
+              "packageSourceMappings": { "feed": ["Acme.A"], "Feed": ["Acme.B"] },
+              "PackageDependencies": { "Acme.A": "1.0.0" } }
+            """);
+
+        var added = RunDeps("add", project, "Acme.B", "1.0.0");
+
+        Assert.True(added.ExitCode == 0, added.Output);
+        Assert.Equal(2, ReadRestored(project, "gb")!.Libraries.Count);
+    }
+
+    [Fact]
+    public void A_target_alias_selects_the_canonical_package_target_and_the_written_output()
+    {
+        using var workspace = new TemporaryDirectory();
+        var project = Path.Combine(workspace.Path, "retrosharp.json");
+        var feed = Directory.CreateDirectory(Path.Combine(workspace.Path, "feed")).FullName;
+        WritePackage(feed, "Acme.A", "1.0.0", "Acme.A", "a.rcs", "struct A { }");
+        File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
+        File.WriteAllText(project, """
+            { "target": "gameboy", "sources": ["main.rcs"], "outputs": { "gameboy": "alias.gb" },
+              "packageSources": ["feed"], "packageDependencies": { "Acme.A": "1.0.0" } }
+            """);
+
+        var restored = RunDeps("restore", project);
+        Assert.True(restored.ExitCode == 0, restored.Output);
+        var built = Run(project, "--no-default-libraries", "--offline");
+        Assert.True(built.ExitCode == 0, built.Error);
+        Assert.True(File.Exists(Path.Combine(workspace.Path, "alias.gb")));
     }
 
     [Fact]

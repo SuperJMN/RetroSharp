@@ -69,8 +69,11 @@ internal static class SdkPackageComposition
 
         var pluginManifests = restoredPlugins.Where(package => !excludedRestored.Contains(package.Id))
             .Select(package => package.ManifestPath).ToArray();
-        return new Result(selected.Select(library => library.ManifestPath).ToArray(),
-            selected.Select(library => library.Name).ToArray(), pluginManifests, suppressBundle);
+        // A local library path can point into the cache of a passive SDK. It cannot activate that SDK.
+        var autoImports = selected.Where(library => restored.SdkPackages.All(package =>
+                package.Activated || package.Import.ManifestPath != library.ManifestPath))
+            .Select(library => library.Name).ToArray();
+        return new Result(selected.Select(library => library.ManifestPath).ToArray(), autoImports, pluginManifests, suppressBundle);
     }
 
     internal static string? FindOwningPackageManifest(string libraryManifestPath)

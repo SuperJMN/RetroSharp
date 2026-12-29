@@ -121,16 +121,17 @@ internal static class NuGetSourceLibraryRestore
         string? stagedLockPath)
     {
         var project = manifest.File;
-        var dependencies = NormalizeDependencies(project, "packageDependencies", manifest.PackageDependencies);
-        var sdkDependencies = NormalizeDependencies(project, "sdkDependencies", manifest.SdkDependencies);
-        foreach (var dependency in sdkDependencies)
-            if (!dependencies.TryAdd(dependency.Key, dependency.Value))
-                throw Diagnostics.Error(dependency.Value.Location, DiagnosticCodes.ProjectDeclaredTwice,
-                    $"RetroSharp project '{projectPath}' declares '{dependency.Key}' in both packageDependencies and sdkDependencies. Declare a product once.");
+        var (dependencies, sdkDependencies) = DeclaredDependencies(manifest);
         if (dependencies.Count == 0)
         {
             return new RestoredSourceLibraries([], []);
         }
+
+        // Edits can repair a bad pin. Only the graph we intend to restore needs exact versions.
+        foreach (var (id, dependency) in dependencies)
+            if (!NuGetVersion.TryParse(dependency.Version, out _))
+                throw Diagnostics.Error(dependency.Location, DiagnosticCodes.ProjectFieldInvalid,
+                    $"NuGet package '{id}' needs an exact version such as '1.2.3'.");
 
         if (options.Offline && !options.NoRestore)
         {
@@ -175,12 +176,26 @@ internal static class NuGetSourceLibraryRestore
             ValidateDirectDependencies(lockPath, dependencies, lockGraph);
             ValidateSourceMappings(projectPath, cachePath, sources, lockGraph);
         }
-        var packages = ValidatePackages(cachePath, lockGraph!, targets, sdkDependencies);
+        var targetIds = targets.Select(target => SupportedTargets.Find(target)?.Id ?? target).ToArray();
+        var packages = ValidatePackages(cachePath, lockGraph!, targetIds, sdkDependencies);
         return new RestoredSourceLibraries(
             packages.Select(package => package.Import).ToArray(),
             packages.Where(package => package.ManifestPath is not null)
                 .Select(package => new RestoredSdkPackage(package.Id, package.Version, package.ManifestPath!, package.Import, package.Activated))
                 .ToArray());
+    }
+
+    internal static (Dictionary<string, Dependency> All, Dictionary<string, Dependency> Sdk) DeclaredDependencies(
+        RetroSharpProjectManifest manifest)
+    {
+        var project = manifest.File;
+        var dependencies = NormalizeDependencies(project, "packageDependencies", manifest.PackageDependencies);
+        var sdkDependencies = NormalizeDependencies(project, "sdkDependencies", manifest.SdkDependencies);
+        foreach (var dependency in sdkDependencies)
+            if (!dependencies.TryAdd(dependency.Key, dependency.Value))
+                throw Diagnostics.Error(dependency.Value.Location, DiagnosticCodes.ProjectDeclaredTwice,
+                    $"RetroSharp project '{project.Path}' declares '{dependency.Key}' in both packageDependencies and sdkDependencies. Declare a product once.");
+        return (dependencies, sdkDependencies);
     }
 
     /// <summary>The products the project declares in <paramref name="field"/>, by id.</summary>
@@ -194,16 +209,16 @@ internal static class NuGetSourceLibraryRestore
         {
             var id = pair.Key.Trim();
             var version = pair.Value?.Trim() ?? string.Empty;
-            if (id.Length == 0 || !NuGetVersion.TryParse(version, out _))
+            if (id.Length == 0)
             {
                 throw ProjectManifestReader.Error(project, DiagnosticCodes.ProjectFieldInvalid,
-                    $"RetroSharp project '{project.Path}' {field} must use a package id and an exact version such as '1.2.3'.", field, pair.Key);
+                    $"Use a nonempty NuGet package id in {field}.", field, pair.Key);
             }
 
-            if (!dependencies.TryAdd(id, new Dependency(version, JsonLocations.Of(project, field, pair.Key))))
+            if (!dependencies.TryAdd(id, new Dependency(pair.Key, version, JsonLocations.Of(project, field, pair.Key))))
             {
                 throw ProjectManifestReader.Error(project, DiagnosticCodes.ProjectDeclaredTwice,
-                    $"RetroSharp project '{project.Path}' declares NuGet package '{id}' more than once.", field, pair.Key);
+                    $"RetroSharp project '{project.Path}' declares NuGet package '{id}' more than once. Keep one version for each package id.", field, pair.Key);
             }
         }
 
@@ -461,6 +476,9 @@ internal static class NuGetSourceLibraryRestore
 
     private static void WriteConfig(string path, IReadOnlyList<PackageFeed> sources)
     {
+        // NuGet compares source keys ignoring case, even when the declared paths are case-sensitive.
+        string Key(int index) => $"{index + 1}. {sources[index].Declared}";
+
         using var writer = System.Xml.XmlWriter.Create(path, new System.Xml.XmlWriterSettings { Indent = true, Encoding = new UTF8Encoding(false) });
         writer.WriteStartDocument();
         writer.WriteStartElement("configuration");
@@ -469,7 +487,7 @@ internal static class NuGetSourceLibraryRestore
         for (var index = 0; index < sources.Count; index++)
         {
             writer.WriteStartElement("add");
-            writer.WriteAttributeString("key", sources[index].Declared);
+            writer.WriteAttributeString("key", Key(index));
             writer.WriteAttributeString("value", sources[index].Value);
             writer.WriteEndElement();
         }
@@ -479,7 +497,7 @@ internal static class NuGetSourceLibraryRestore
         for (var index = 0; index < sources.Count; index++)
         {
             writer.WriteStartElement("packageSource");
-            writer.WriteAttributeString("key", sources[index].Declared);
+            writer.WriteAttributeString("key", Key(index));
             foreach (var pattern in sources[index].Patterns)
             {
                 writer.WriteStartElement("package");
@@ -974,7 +992,7 @@ internal static class NuGetSourceLibraryRestore
     private sealed record LockSource(string? Declared, string? OriginSha256);
     /// <summary>A package's <c>retrosharp-package.json</c>, with the plugin it declares when it is an <c>sdk-plugin</c>.</summary>
     private sealed record PackageDescriptor(SdkPackageMetadata Metadata, SdkPluginPackage? Plugin);
-    private sealed record Dependency(string Version, SourceSpan Location);
+    internal sealed record Dependency(string Key, string Version, SourceSpan Location);
     private sealed record PackageFeed(string Declared, string Value, IReadOnlyList<string> Patterns);
     private sealed record ValidatedPackage(string Id, string Version, string? ManifestPath, SdkLibraryImportDeclaration Import, bool Activated);
 }

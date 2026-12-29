@@ -142,8 +142,11 @@ the prior bytes if the process stops between the two file moves; the next
 build or dependency command restores that prior pair before reading it. An
 ordinary error also rolls back. Filesystem and hardware durability still depend
 on the host's storage guarantees. Edit commands reject `--offline` and
-`--locked-mode` because they intentionally change the graph. `deps restore` intentionally
-refreshes the lock. Build with `--locked-mode` to reject graph drift and
+`--locked-mode` because they intentionally change the graph. To keep project
+comments intact, add, update and remove refuse to rewrite a commented manifest
+(`RS3004`). Edit the dependencies in the manifest and run
+`retrosharp deps restore game.retrosharp.json` to refresh the lock.
+Build with `--locked-mode` to reject graph drift and
 `--offline` to require material already present in the project-local
 `.retrosharp/packages` cache. `deps inspect` reports package origin, resolved
 version, manifest path, activation, targets, ABI/contract for active plugins,

@@ -69,6 +69,18 @@ public sealed class SdkPackageCompositionTests : IDisposable
     }
 
     [Fact]
+    public void A_library_path_does_not_auto_import_a_passive_sdk()
+    {
+        var sdk = Product("passive", "1.0.0", "Acme.P");
+        var restored = Restored(sdk, activated: false);
+
+        var composition = SdkPackageComposition.Compose(restored, [sdk.Library], [], noDefaultLibraries: true);
+
+        Assert.Empty(composition.Imports);
+        Assert.Empty(composition.PluginManifestPaths);
+    }
+
+    [Fact]
     public void One_import_from_two_libraries_names_both()
     {
         var first = Product("first", "1.0.0", "Acme.P");
@@ -105,10 +117,10 @@ public sealed class SdkPackageCompositionTests : IDisposable
         Assert.Contains(message, error.Message);
     }
 
-    private static RestoredSourceLibraries Restored((string Package, string Library, string Assembly) product)
+    private static RestoredSourceLibraries Restored((string Package, string Library, string Assembly) product, bool activated = true)
     {
         var import = RetroSharp.Sdk.SdkLibraryRegistry.ReadImport(product.Library);
-        return new([import], [new RestoredSdkPackage("Acme.P", "1.0.0", product.Package, import, Activated: true)]);
+        return new([import], [new RestoredSdkPackage("Acme.P", "1.0.0", product.Package, import, Activated: activated)]);
     }
 
     /// <summary>An SDK product in its packed layout: its metadata, its library of the import given and its plugin assembly.</summary>

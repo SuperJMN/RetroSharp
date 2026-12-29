@@ -211,10 +211,10 @@ internal static class ProjectBuildInputResolver
         var libraries = manifest.Libraries ?? [];
         for (var i = 0; i < libraries.Length; i++)
         {
-            libraries[i] = libraries[i].Trim();
+            libraries[i] = libraries[i]?.Trim() ?? string.Empty;
             if (libraries[i].Length == 0)
             {
-                throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectFieldInvalid, "The project declares an empty library import.", "libraries", i);
+                throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectFieldInvalid, "The project declares an empty library import. Supply the library name or remove the entry.", "libraries", i);
             }
         }
 
