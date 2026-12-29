@@ -334,8 +334,8 @@ internal static class GameBoyStepLoopRom
         List<byte> code =
         [
             0x31, 0x00, 0xE0,                                           // ld sp,$E000, the end of the reserved stack
-            0x3E, 0xE4, 0xE0, 0x47,                                     // the palette, and a tile in the map's first cell
-            0x3E, 0xFF, 0xEA, 0x10, 0x80, 0x3E, 0x01, 0xEA, 0x00, 0x98,
+            0x3E, 0xE4, 0xE0, 0x47,                                     // the palette, and a tile in the map's fifth cell, on the screen at every scroll the loop writes
+            0x3E, 0xFF, 0xEA, 0x10, 0x80, 0x3E, 0x01, 0xEA, 0x04, 0x98,
             0x3E, 0x91, 0xE0, 0x40,                                     // LCD on
         ];
         if (vblankHandler)

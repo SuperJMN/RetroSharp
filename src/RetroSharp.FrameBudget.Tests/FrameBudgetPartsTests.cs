@@ -171,7 +171,15 @@ public sealed class FrameBudgetPartsTests
     {
         var rom = MasterSystemSafetyLoopRom.Build(MasterSystemSafetyLoopRom.Writes.VerticalBlank, reset: false, MasterSystemFrameTarget.FramePending);
         ulong Picture(byte border) => FrameBudgetMeasurement.Measure(
-            new MasterSystemFrameTarget(gameGear) { StepObserver = (session, _) => session.WriteMemory(16, [border], "cram") },
+            new MasterSystemFrameTarget(gameGear)
+            {
+                StepObserver = (session, _) =>
+                {
+                    // Mode 4, whose frame shows no sprite color here; the Game Gear's colors take two bytes each.
+                    session.WriteMemory(0, [0x04], "vdp");
+                    session.WriteMemory(gameGear ? 32 : 16, [border], "cram");
+                },
+            },
             rom,
             buildReportPath: null,
             InputScript.Parse("""{ "warmupSteps": 1, "measuredSteps": 2 }""", "border script"),
