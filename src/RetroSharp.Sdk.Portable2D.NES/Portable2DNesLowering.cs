@@ -78,6 +78,9 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
 
     internal Sdk2DProgram Operations { get; private set; } = null!;
 
+    // A move in an arm discarded by helper expansion needs neither camera RAM nor scroll publication.
+    private bool HasCamera => SdkCameraInit.HasCamera(Operations.CameraProgram, Operations.CollisionProgram);
+
     public override INesObjectPatterns CreateObjectPatterns(NesObjectPatternSetup setup)
     {
         programs.Clear();
@@ -195,7 +198,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
             ram.ReserveAudio(allocator);
         }
 
-        if (SdkCameraInit.HasCamera(Operations.CameraProgram, Operations.CollisionProgram))
+        if (HasCamera)
         {
             ram.ReserveCamera(allocator);
         }

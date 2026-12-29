@@ -179,6 +179,19 @@ public sealed class CheckCommandTests : IDisposable
             query, "RS1700", advice, "gb", "nes", "sms", "gg", "md");
 
     [Fact]
+    public void A_collect_in_a_tile_write_needs_a_scene() =>
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            enum TileKind { None, Coin }
+            void Main()
+            {
+                Video.Init();
+                Tilemap.Set(0, 0, Scene.Collect(0, 0, 8, 8, TileKind.Coin));
+                Video.WaitVBlank();
+            }
+            """, "Scene.Collect(0, 0, 8, 8, TileKind.Coin)", "RS1700", "Tiled map", "gb", "nes", "sms", "gg", "md");
+
+    [Fact]
     public void A_query_in_a_discarded_helper_arm_needs_no_scene() =>
         CheckProgram("""
             import RetroSharp.Portable2D;
@@ -193,6 +206,17 @@ public sealed class CheckCommandTests : IDisposable
             void Move(bool enabled) { if (enabled) { Camera.SetPosition(0, 0); } }
             void Main() { Video.Init(); Move(false); Video.WaitVBlank(); }
             """, "gb", "nes", "sms", "gg", "md");
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("Scene.Column(0, 1, 2); Scene.Map(1, 0, 2);", "")]
+    [InlineData("", "i16 x = Camera.X(); i16 y = Camera.Y();")]
+    public void A_discarded_vertical_move_needs_no_camera_stream(string setup, string reads) =>
+        CheckProgram($$"""
+            import RetroSharp.Portable2D;
+            void Move(bool enabled) { if (enabled) { Camera.SetPosition(0, 5); } }
+            void Main() { Video.Init(); {{setup}} Move(false); {{reads}} Video.WaitVBlank(); }
+            """, "gb", "nes");
 
     [Fact]
     public void A_query_in_a_discarded_write_needs_no_activation_storage() =>
