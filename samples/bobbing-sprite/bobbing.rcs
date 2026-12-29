@@ -1,0 +1,49 @@
+import RetroSharp.Portable2D;
+
+// A ghost that floats: its second frame is the first one's drawing a pixel lower. The compiler cuts each frame from the
+// row its drawing starts at, so both show the same tiles. The explicit layout (the logical box after the palette count)
+// lets the NES do it too: its draw places the pieces of each frame by themselves.
+SpriteAsset Ghost = Sprite.Asset("assets/sprites/ghost.png", 16, 16, 1, 16, 16, 0, 0);
+
+void Main()
+{
+    Video.Init();
+    Video.Present();
+    i16 x = 72;
+    i16 y = 64;
+    u8 ticks = 0;
+    u8 frame = 0;
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        if (Input.IsDown(Button.Right))
+        {
+            x += 1;
+        }
+
+        if (Input.IsDown(Button.Left))
+        {
+            x -= 1;
+        }
+
+        if (Input.IsDown(Button.Down))
+        {
+            y += 1;
+        }
+
+        if (Input.IsDown(Button.Up))
+        {
+            y -= 1;
+        }
+
+        ticks += 1;
+        if (ticks == 16)
+        {
+            ticks = 0;
+            frame = 1 - frame;
+        }
+
+        Sprite.Draw(Ghost, x, y, frame);
+    }
+}

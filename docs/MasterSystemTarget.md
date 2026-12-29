@@ -431,7 +431,11 @@ through `bank_read_paged` (`bank = firstBank + (offset >> 14)`,
 without one or the unsuffixed file, the `.nes.png` and then the `.gb.png`
 variant is read, ADR 0010), cuts it into frames of its declared size, and each
 frame into 8x8 pieces; empty cells are dropped and identical tiles are stored
-once per asset. The explicit layout form (`Sprite.Asset(path, sourceWidth,
+once per asset. A frame is cut from its first row, or from a lower one, up to its
+first opaque row, where the asset, mirrored copies included, then stores fewer
+tiles (`SpriteFrameCuts`, #348): a drawing that bobs a pixel between frames is cut
+into the same tiles in both, and each frame's pieces carry their own offsets
+anyway, so drawing it costs nothing more. The explicit layout form (`Sprite.Asset(path, sourceWidth,
 sourceHeight, slots, width, height, originX, originY)`) cuts each source frame
 the same way but places its pieces from the logical origin, and mirrors them
 inside the logical box, as Game Boy and NES do. Pieces above or left of the
@@ -554,7 +558,8 @@ what shows is the same either way.
 The VDP cannot flip sprites, so flips are mirrored copies. For every asset some
 draw may flip (a flip argument other than the constant `false`), the compiler
 mirrors each frame's pixels inside the frame's own box, in X, in Y or in both as
-the draws need, and cuts them into pieces like the authored frame. A flipped
+the draws need, and cuts them into pieces like the authored frame, from a row of
+their own. A flipped
 sprite therefore keeps its logical position, as on Game Boy and NES, even when
 the frame is not a multiple of 8 pixels. The mirrored tiles follow the asset's
 own in the sprite pattern table and share any tile that already matches; their

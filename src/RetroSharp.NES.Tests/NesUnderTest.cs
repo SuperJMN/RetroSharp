@@ -72,6 +72,7 @@ internal sealed class NesUnderTest : ITargetUnderTest
             build.Report.Segments.Sum(segment => segment.Length))
         {
             Warnings = [.. build.Report.PerformanceWarnings.Select(warning => warning.Message)],
+            ReportSections = build.Report.ExtensionSections,
             Symbols = targetNes::RetroSharp.NES.NesSymbolFileProjection.Serialize(build),
             SavePartition = build.Report.PrgRam?.Regions.FirstOrDefault(region => region.Name == "save") is { } saveRegion
                 ? (saveRegion.Start - targetNes::RetroSharp.NES.NesBatteryRam.Start, saveRegion.Bytes)

@@ -125,6 +125,40 @@ public partial class NesRomCompilerTests
         Assert.Contains(Enumerable.Range(6, 8), tile => TilePattern(cpu, backgroundTable + (tile * 16)).Any(value => value != 0));
     }
 
+    // Each frame keeps a tile for every cell, cut from its first row, where the program numbers them: the second frame,
+    // the first one a pixel lower, shares none, and neither does the third, the first one again (#348).
+    [Theory]
+    [InlineData("\"hero.png\", 8, 16")]
+    [InlineData("\"hero.png\", 8, 16, 1, 8, 16, 0, 0")]
+    public void Sprite_art_shown_as_background_keeps_a_tile_for_each_cell_of_each_frame(string asset)
+    {
+        string[] still = [.. Enumerable.Range(1, 15).Select(row => $"1{row:B7}"), "00000000"];
+        string[] moved = ["00000000", .. still[..15]];
+        var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests-").FullName;
+        TestPng.WriteFrames(Path.Combine(directory, "hero.png"), 8, 16, [(0, 0, 0, 0), (255, 255, 255, 255)], still, moved, still);
+        var source = $$"""
+                       import RetroSharp.Portable2D;
+                       SpriteAsset Hero = Sprite.Asset({{asset}});
+                       void Main() {
+                           Video.Init();
+                           Tilemap.Set(2, 3, 11);
+                           while (true) {
+                               Video.WaitVBlank();
+                               Sprite.Draw(Hero, 40, 40, 1);
+                           }
+                       }
+                       """;
+        var cpu = new NesTestCpu(ExplicitPortable2DTestHost.Nes.CompileSource(source, directory));
+        cpu.RunFrames(20);
+
+        var shown = Enumerable.Range(6, 6).SelectMany(tile =>
+        {
+            var pattern = TilePattern(cpu, ((cpu.PpuControl & 0x10) != 0 ? 0x1000 : 0) + (tile * 16));
+            return Enumerable.Range(0, 8).Select(row => $"{pattern[row] | pattern[row + 8]:B8}");
+        });
+        Assert.Equal([.. still, .. moved, .. still], shown);
+    }
+
     private static byte[] TilePattern(NesTestCpu cpu, int address) =>
         Enumerable.Range(0, 16).Select(offset => cpu.PpuVram((ushort)(address + offset))).ToArray();
 }

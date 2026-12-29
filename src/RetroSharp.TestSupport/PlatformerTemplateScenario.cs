@@ -434,13 +434,14 @@ internal sealed class PlatformerTemplateScenario(
 
     private bool Inside(int left, int top) => left >= 0 && left + WalkerSize <= screenWidth && top >= 0 && top + WalkerSize <= screenHeight;
 
-    // The walkers the sprites show: the four cells of a walker pose, at their places from a cell
-    // that lies on the screen.
+    // The walkers the sprites show: the cells of a walker pose, cut from its first row or from a lower one (#348), at
+    // their places from a cell that lies on the screen.
     private List<(int Left, int Top, int Pose)> WalkersShown(IReadOnlyList<ShownSpriteCell> shown)
     {
         var cells = shown.Select(cell => (cell.X, cell.Y, Rows: string.Join(',', cell.Rows))).ToHashSet();
         var found = new List<(int Left, int Top, int Pose)>();
-        foreach (var origin in shown.Select(cell => (cell.X, cell.Y)).Distinct())
+        foreach (var (origin, startRow) in shown.Select(cell => (cell.X, cell.Y)).Distinct()
+            .SelectMany(cell => Enumerable.Range(0, 8).Select(startRow => ((cell.X, Y: cell.Y - startRow), startRow))))
         {
             if (!Inside(origin.X, origin.Y))
             {
@@ -449,7 +450,7 @@ internal sealed class PlatformerTemplateScenario(
 
             for (var pose = 0; pose < walkerPoses.Length; pose++)
             {
-                var pieces = Pieces(walkerPoses[pose]);
+                var pieces = Pieces(walkerPoses[pose], startRow);
                 if (pieces.All(piece => cells.Contains((origin.X + piece.X, origin.Y + piece.Y, piece.Rows))))
                 {
                     found.Add((origin.X, origin.Y, pose));
@@ -460,15 +461,15 @@ internal sealed class PlatformerTemplateScenario(
         return found;
     }
 
-    private static List<(int X, int Y, string Rows)> Pieces(bool[,] pose)
+    private static List<(int X, int Y, string Rows)> Pieces(bool[,] pose, int startRow)
     {
         var pieces = new List<(int X, int Y, string Rows)>();
-        for (var top = 0; top < WalkerSize; top += 8)
+        for (var top = startRow; top < WalkerSize; top += 8)
         {
             for (var left = 0; left < WalkerSize; left += 8)
             {
                 var rows = Enumerable.Range(0, 8)
-                    .Select(row => Enumerable.Range(0, 8).Sum(column => pose[top + row, left + column] ? 0x80 >> column : 0))
+                    .Select(row => Enumerable.Range(0, 8).Sum(column => top + row < WalkerSize && pose[top + row, left + column] ? 0x80 >> column : 0))
                     .ToArray();
                 if (rows.Any(row => row != 0))
                 {

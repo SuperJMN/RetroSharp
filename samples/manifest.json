@@ -168,6 +168,13 @@
       "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
+      "id": "bobbing-sprite",
+      "path": "samples/bobbing-sprite/bobbing.rcs",
+      "readme": "samples/bobbing-sprite/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg", "md"]
+    },
+    {
       "id": "sprite-draw",
       "path": "samples/sprite-draw/sprite.rcs",
       "readme": "samples/sprite-draw/README.md",

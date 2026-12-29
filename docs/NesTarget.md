@@ -878,6 +878,18 @@ frame changes on the same displayed frame (0-frame latency). Undrawn `SpriteAsse
 declaration time, while tile/palette art compilation runs only for drawn assets
 or ADR 0012 background copies).
 
+A frame of the explicit layout form is cut into 8x8 pieces from its first row, or
+from a lower one, up to its first opaque row, where the asset then stores fewer
+tiles, flipped matches included (`SpriteFrameCuts`, #348): a drawing that bobs a
+pixel between frames is cut into the same tiles in both. The two layers of a
+two-palette frame start at the same row. A piece that starts above the screen is
+hidden whole, so such a frame can lose up to 7 more of the 8 lines the overscan
+crops at the top. A program that places sprite tiles as background (ADR 0012)
+keeps every frame cut from its first row, and so does a sheet without a layout,
+whose draw places the pieces of all its frames alike: declare the layout
+(`Sprite.Asset("ghost.png", 16, 16, 1, 16, 16, 0, 0)` for a whole 16x16 frame) to
+share such a drawing, at the cost of drawing code for each frame.
+
 Each metasprite piece carries its placed CHR tile index and piece-level flip
 bits, which sprite draws XOR with any draw-level `flipX`/`flipY` into OAM
 attributes; un-deduplicated contiguous assets keep direct arithmetic indexing,

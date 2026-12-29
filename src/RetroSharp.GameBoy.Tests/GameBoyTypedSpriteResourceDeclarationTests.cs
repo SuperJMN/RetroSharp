@@ -461,19 +461,12 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
         return $"{name}.tmj";
     }
 
+    // 8x16 frames whose tiles all differ: their left edge, and their number across two rows.
     internal static string CreateSpriteFrames(string directory, string name, int tileCount)
     {
-        var frameCount = tileCount / 2;
-        var frames = new string[frameCount][];
-        for (var i = 0; i < frameCount; i++)
-        {
-            var rows = new string[16];
-            for (var r = 0; r < 16; r++)
-            {
-                rows[r] = "10000000";
-            }
-            frames[i] = rows;
-        }
+        var frames = Enumerable.Range(0, tileCount / 2)
+            .Select(frame => Enumerable.Range(0, 16).Select(row => row switch { 1 => $"1{frame % 128:B7}", 2 => $"1{frame / 128:B7}", _ => "10000000" }).ToArray())
+            .ToArray();
 
         var fileName = $"{name}.png";
         GameBoyTestSupport.WriteSpritePngFile(Path.Combine(directory, fileName), frames);

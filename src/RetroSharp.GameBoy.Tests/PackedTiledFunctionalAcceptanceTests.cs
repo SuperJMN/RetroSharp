@@ -801,7 +801,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             var screenX = state.PlayerX - state.CameraX;
             var screenY = state.PlayerY - state.CameraY;
             var spriteFrame = state.Grounded ? 0 : 4;
-            var expectedPlayer = ShownOam(playerAsset.Pieces.SelectMany(piece =>
+            var expectedPlayer = ShownOam(playerAsset.Frames[spriteFrame].Pieces.SelectMany(piece =>
             {
                 var pieceX = state.FlipX
                     ? playerAsset.LogicalWidth - 8 - piece.XOffset
@@ -810,7 +810,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
                 {
                     screenY + piece.YOffset + 16,
                     screenX + pieceX + 8,
-                    playerAsset.FirstTile + spriteFrame * playerAsset.TilesPerFrame + piece.TileOffset,
+                    playerAsset.PlacedTile(piece),
                     state.FlipX ? 0x20 : 0,
                 };
             }));
@@ -843,7 +843,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
         }
 
         private int[] SpriteOam(int screenX, int screenY, int spriteFrame, bool flipX) =>
-            ShownOam(playerAsset!.Pieces.SelectMany(piece =>
+            ShownOam(playerAsset!.Frames[spriteFrame].Pieces.SelectMany(piece =>
             {
                 var pieceX = flipX
                     ? playerAsset.LogicalWidth - 8 - piece.XOffset
@@ -852,7 +852,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
                 {
                     screenY + piece.YOffset + 16,
                     screenX + pieceX + 8,
-                    playerAsset.FirstTile + spriteFrame * playerAsset.TilesPerFrame + piece.TileOffset,
+                    playerAsset.PlacedTile(piece),
                     flipX ? 0x20 : 0,
                 };
             }));

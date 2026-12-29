@@ -24,8 +24,8 @@
   "audio": {
     "serviceExpectedByDefault": true,
     "authoredSilence": [],
-    "minimumRegisterEvents": 619,
-    "maximumRegisterEvents": 619,
+    "minimumRegisterEvents": 620,
+    "maximumRegisterEvents": 620,
     "maximumRegisterEventGapFrames": 4,
     "minimumSoundEffectStarts": 2,
     "maximumSoundEffectStarts": 2,
@@ -43,7 +43,7 @@
   },
   "budgetEvidence": {
     "hardwareTimingRationale": "The small canary services gameplay and audio exactly once per physical DMG frame; no missed service frame or cumulative drift is audible headroom.",
-    "productionTraceRationale": "The generated score, jump effects and channel restores produce 619 APU writes in the observation window. The production ROM keeps target-variant BGM active through two completed SFX lifecycles, two airborne arcs, two moving metasprites, collision probes and sub-tile camera/background work. Authored silence is empty, so every physical observation requires one service tick."
+    "productionTraceRationale": "The generated score, jump effects and channel restores produce 620 APU writes in the observation window. The production ROM keeps target-variant BGM active through two completed SFX lifecycles, two airborne arcs, two moving metasprites, collision probes and sub-tile camera/background work. Authored silence is empty, so every physical observation requires one service tick."
   },
   "budgets": {
     "minimumGameplayTickRatio": 1.0,

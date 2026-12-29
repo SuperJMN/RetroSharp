@@ -19,10 +19,13 @@ public enum SpriteResidency
 /// <summary>How <see cref="SpriteTilePlan"/> shares identical pattern tiles across drawn sprite assets.</summary>
 public enum SpriteTileDeduplication
 {
-    /// <summary>Keep every asset's tiles verbatim in declaration order (Game Boy 8x16 pairs, #4567).</summary>
+    /// <summary>Keep every asset's tiles verbatim in declaration order.</summary>
     None,
 
-    /// <summary>Share byte-identical tiles across frames, mirrored copies, and assets (Master System / Game Gear).</summary>
+    /// <summary>
+    /// Share byte-identical tiles across frames, mirrored copies, and assets, <see cref="SpriteTileTarget.TileAlignment"/> of
+    /// them together (Master System / Game Gear, and Game Boy 8x16 pairs).
+    /// </summary>
     Exact,
 
     /// <summary>Share tiles that match directly or under hardware X/Y flips across frames and assets (NES).</summary>
@@ -431,7 +434,7 @@ public sealed class SpriteTilePlan
 
         foreach (var asset in assets)
         {
-            ValidateAssetData(asset, target.TileBytes);
+            ValidateAssetData(asset, target.TileBytes, SharedRunTiles(target));
         }
 
         var initial = TryBuildLayout(
@@ -1129,6 +1132,7 @@ public sealed class SpriteTilePlan
             ? null
             : new Dictionary<TileKey, ResidentSlot>();
         var residentSpillCount = 0;
+        var runTiles = SharedRunTiles(target);
         var relativeByIndex = new RelativeAsset[assets.Count];
         var staticUniqueTilesBySymbol = new Dictionary<string, int>(assets.Count, StringComparer.Ordinal);
 
@@ -1154,10 +1158,10 @@ public sealed class SpriteTilePlan
             var firstSpillAdded = int.MaxValue;
             var spilledEnd = 0;
             var uniqueAdded = 0;
-            for (var i = 0; i < rawCount; i++)
+            for (var i = 0; i < rawCount; i += runTiles)
             {
-                var slice = asset.TileData.AsSpan(i * target.TileBytes, target.TileBytes);
-                var tile = PlaceResidentTile(
+                var slice = asset.TileData.AsSpan(i * target.TileBytes, runTiles * target.TileBytes);
+                var tile = PlaceResidentRun(
                     target,
                     residentTiles,
                     residentIndexByTile,
@@ -1169,14 +1173,14 @@ public sealed class SpriteTilePlan
                     ref residentSpillCount,
                     slice,
                     out var addedNew);
-                placed[i] = tile;
+                PlaceRun(placed, i, runTiles, tile);
                 if (addedNew)
                 {
-                    uniqueAdded++;
+                    uniqueAdded += runTiles;
                     if (tile.IsSceneRelative)
                     {
                         firstSpillAdded = Math.Min(firstSpillAdded, tile.Index);
-                        spilledEnd = Math.Max(spilledEnd, tile.Index + 1);
+                        spilledEnd = Math.Max(spilledEnd, tile.Index + runTiles);
                     }
                 }
             }
@@ -1224,48 +1228,44 @@ public sealed class SpriteTilePlan
             if (target.Deduplication == SpriteTileDeduplication.None)
             {
                 var rel = FindContiguousFreeOffset(sceneSlots, assetScenes, rawCount, target.TileAlignment);
-                for (var i = 0; i < rawCount; i++)
+                foreach (var scene in assetScenes)
                 {
-                    foreach (var scene in assetScenes)
-                    {
-                        SetSceneSlot(sceneSlots[scene], rel + i, TileSpanInScene(asset, scene, i, target.TileBytes).ToArray());
-                    }
-
-                    placed[i] = new RelativeTile(IsSceneRelative: true, rel + i, SpriteTransform.None);
+                    SetSlots(sceneSlots[scene], rel, TileSpanInScene(asset, scene, 0, rawCount, target.TileBytes), target.TileBytes);
                 }
 
+                PlaceRun(placed, 0, rawCount, new RelativeTile(IsSceneRelative: true, rel, SpriteTransform.None));
                 firstSceneSlot = rel;
                 maxSceneEnd = rel + rawCount;
                 sceneSlotsAdded = rawCount;
             }
             else
             {
-                for (var i = 0; i < rawCount; i++)
+                for (var i = 0; i < rawCount; i += runTiles)
                 {
                     if (TryMatchResident(target, residentIndexByTile!, asset, assetScenes, i, out var residentMatch))
                     {
-                        placed[i] = residentMatch;
+                        PlaceRun(placed, i, runTiles, residentMatch);
                         continue;
                     }
 
                     if (TryMatchExistingSceneSlot(target, sceneSlots, asset, assetScenes, i, out var sceneMatch))
                     {
-                        placed[i] = new RelativeTile(IsSceneRelative: true, sceneMatch.TileIndex, sceneMatch.Flip);
+                        PlaceRun(placed, i, runTiles, new RelativeTile(IsSceneRelative: true, sceneMatch.TileIndex, sceneMatch.Flip));
                         firstSceneSlot = Math.Min(firstSceneSlot, sceneMatch.TileIndex);
-                        maxSceneEnd = Math.Max(maxSceneEnd, sceneMatch.TileIndex + 1);
+                        maxSceneEnd = Math.Max(maxSceneEnd, sceneMatch.TileIndex + runTiles);
                         continue;
                     }
 
-                    var slot = FindLowestFreeSlot(sceneSlots, assetScenes);
+                    var slot = FindContiguousFreeOffset(sceneSlots, assetScenes, runTiles, runTiles);
                     foreach (var scene in assetScenes)
                     {
-                        SetSceneSlot(sceneSlots[scene], slot, TileSpanInScene(asset, scene, i, target.TileBytes).ToArray());
+                        SetSlots(sceneSlots[scene], slot, TileSpanInScene(asset, scene, i, runTiles, target.TileBytes), target.TileBytes);
                     }
 
-                    placed[i] = new RelativeTile(IsSceneRelative: true, slot, SpriteTransform.None);
+                    PlaceRun(placed, i, runTiles, new RelativeTile(IsSceneRelative: true, slot, SpriteTransform.None));
                     firstSceneSlot = Math.Min(firstSceneSlot, slot);
-                    maxSceneEnd = Math.Max(maxSceneEnd, slot + 1);
-                    sceneSlotsAdded++;
+                    maxSceneEnd = Math.Max(maxSceneEnd, slot + runTiles);
+                    sceneSlotsAdded += runTiles;
                 }
 
                 if (firstSceneSlot == int.MaxValue)
@@ -1686,17 +1686,17 @@ public sealed class SpriteTilePlan
         }
 
         var seen = new Dictionary<TileKey, int>();
-        var unique = 0;
-        for (var i = 0; i < rawCount; i++)
+        var runBytes = SharedRunTiles(target) * target.TileBytes;
+        for (var offset = 0; offset < tileData.Length; offset += runBytes)
         {
-            var span = tileData.AsSpan(i * target.TileBytes, target.TileBytes);
+            var span = tileData.AsSpan(offset, runBytes);
             if (!TryLookupBankTile(target, seen, span, out _))
             {
-                seen.TryAdd(new TileKey(span.ToArray()), unique++);
+                seen.TryAdd(new TileKey(span.ToArray()), seen.Count);
             }
         }
 
-        return unique;
+        return seen.Count * SharedRunTiles(target);
     }
 
     private static int FindAssetIndex(IReadOnlyList<SpriteTileAssetInput> assets, string symbol)
@@ -1712,7 +1712,7 @@ public sealed class SpriteTilePlan
         throw new InternalCompilerError($"Sprite tile plan could not locate paged asset '{symbol}'.");
     }
 
-    private static void ValidateAssetData(SpriteTileAssetInput asset, int tileBytes)
+    private static void ValidateAssetData(SpriteTileAssetInput asset, int tileBytes, int runTiles)
     {
         if (asset.TileData.Length % tileBytes != 0)
         {
@@ -1721,6 +1721,11 @@ public sealed class SpriteTilePlan
         }
 
         var rawCount = asset.TileData.Length / tileBytes;
+        if (rawCount % runTiles != 0)
+        {
+            throw new InternalCompilerError($"Sprite asset '{asset.Name}' stores {rawCount} tiles, which its target shares {runTiles} at a time.");
+        }
+
         if (asset.FrameSlices is { } slices)
         {
             foreach (var slice in slices)
@@ -1783,12 +1788,24 @@ public sealed class SpriteTilePlan
         return order;
     }
 
-    private static ReadOnlySpan<byte> TileSpanInScene(SpriteTileAssetInput asset, string scene, int tileIndex, int tileBytes)
+    // How many tiles are shared, and placed, together: the pair a Game Boy 8x16 piece shows.
+    private static int SharedRunTiles(SpriteTileTarget target) =>
+        target.Deduplication == SpriteTileDeduplication.None ? 1 : target.TileAlignment;
+
+    private static void PlaceRun(RelativeTile[] placed, int first, int tileCount, RelativeTile tile)
+    {
+        for (var i = 0; i < tileCount; i++)
+        {
+            placed[first + i] = tile with { Index = tile.Index + i };
+        }
+    }
+
+    private static ReadOnlySpan<byte> TileSpanInScene(SpriteTileAssetInput asset, string scene, int tileIndex, int tileCount, int tileBytes)
     {
         var source = asset.TileDataByScene is { } byScene && byScene.TryGetValue(scene, out var sceneData)
             ? sceneData
             : asset.TileData;
-        return source.AsSpan(tileIndex * tileBytes, tileBytes);
+        return source.AsSpan(tileIndex * tileBytes, tileCount * tileBytes);
     }
 
     private static int FindContiguousFreeOffset(
@@ -1825,38 +1842,32 @@ public sealed class SpriteTilePlan
         }
     }
 
-    private static int FindLowestFreeSlot(
-        Dictionary<string, List<byte[]?>> sceneSlots,
-        IReadOnlyList<string> assetScenes)
+    private static void SetSlots(List<byte[]?> slots, int index, ReadOnlySpan<byte> tiles, int tileBytes)
     {
-        for (var slot = 0; ; slot++)
-        {
-            var free = true;
-            foreach (var scene in assetScenes)
-            {
-                var slots = sceneSlots[scene];
-                if (slot < slots.Count && slots[slot] is not null)
-                {
-                    free = false;
-                    break;
-                }
-            }
-
-            if (free)
-            {
-                return slot;
-            }
-        }
-    }
-
-    private static void SetSceneSlot(List<byte[]?> slots, int index, byte[] tile)
-    {
-        while (slots.Count <= index)
+        var end = index + tiles.Length / tileBytes;
+        while (slots.Count < end)
         {
             slots.Add(null);
         }
 
-        slots[index] = tile;
+        for (var slot = index; slot < end; slot++)
+        {
+            slots[slot] = tiles.Slice((slot - index) * tileBytes, tileBytes).ToArray();
+        }
+    }
+
+    // Whether the occupied slots from `index` hold these tiles.
+    private static bool SlotsHold(List<byte[]?> slots, int index, ReadOnlySpan<byte> tiles, int tileBytes)
+    {
+        for (var offset = 0; offset < tiles.Length; offset += tileBytes)
+        {
+            if (!slots[index + offset / tileBytes].AsSpan().SequenceEqual(tiles.Slice(offset, tileBytes)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool TryLookupResidentTile(
@@ -1899,7 +1910,7 @@ public sealed class SpriteTilePlan
         int tileIndex,
         out RelativeTile match)
     {
-        if (!TryLookupResidentTile(target, residentIndexByTile, TileSpanInScene(asset, assetScenes[0], tileIndex, target.TileBytes), out var first))
+        if (!TryLookupResidentTile(target, residentIndexByTile, TileSpanInScene(asset, assetScenes[0], tileIndex, SharedRunTiles(target), target.TileBytes), out var first))
         {
             match = default;
             return false;
@@ -1907,7 +1918,7 @@ public sealed class SpriteTilePlan
 
         for (var i = 1; i < assetScenes.Count; i++)
         {
-            var slice = TileSpanInScene(asset, assetScenes[i], tileIndex, target.TileBytes);
+            var slice = TileSpanInScene(asset, assetScenes[i], tileIndex, SharedRunTiles(target), target.TileBytes);
             var candidate = first.Flip == SpriteTransform.None ? slice.ToArray() : target.TransformTile!(slice, first.Flip);
             if (!residentIndexByTile.TryGetValue(new TileKey(candidate), out var other)
                 || other.IsSceneRelative != first.IsSceneRelative
@@ -1930,6 +1941,7 @@ public sealed class SpriteTilePlan
         int tileIndex,
         out PlacedSpriteTile match)
     {
+        var runTiles = SharedRunTiles(target);
         var maxSlots = 0;
         foreach (var scene in assetScenes)
         {
@@ -1939,21 +1951,21 @@ public sealed class SpriteTilePlan
         var flips = target.Deduplication == SpriteTileDeduplication.FlipAware ? FlipOrderWithNone : [SpriteTransform.None];
         foreach (var flip in flips)
         {
-            for (var slot = 0; slot < maxSlots; slot++)
+            for (var slot = 0; slot < maxSlots; slot += runTiles)
             {
                 var matchedAnyOccupied = false;
                 var compatible = true;
                 foreach (var scene in assetScenes)
                 {
                     var slots = sceneSlots[scene];
-                    if (slot >= slots.Count || slots[slot] is not { } existing)
+                    if (slot >= slots.Count || slots[slot] is null)
                     {
                         continue;
                     }
 
-                    var slice = TileSpanInScene(asset, scene, tileIndex, target.TileBytes);
+                    var slice = TileSpanInScene(asset, scene, tileIndex, runTiles, target.TileBytes);
                     var candidate = flip == SpriteTransform.None ? slice : target.TransformTile!(slice, flip);
-                    if (!existing.AsSpan().SequenceEqual(candidate))
+                    if (!SlotsHold(slots, slot, candidate, target.TileBytes))
                     {
                         compatible = false;
                         break;
@@ -1972,9 +1984,9 @@ public sealed class SpriteTilePlan
                             continue;
                         }
 
-                        var slice = TileSpanInScene(asset, scene, tileIndex, target.TileBytes);
+                        var slice = TileSpanInScene(asset, scene, tileIndex, runTiles, target.TileBytes);
                         var candidate = flip == SpriteTransform.None ? slice.ToArray() : target.TransformTile!(slice, flip);
-                        SetSceneSlot(slots, slot, candidate);
+                        SetSlots(slots, slot, candidate, target.TileBytes);
                     }
 
                     match = new PlacedSpriteTile(slot, flip);
@@ -2009,7 +2021,7 @@ public sealed class SpriteTilePlan
         _ => throw new InternalCompilerError($"Unsupported sprite residency '{residency}'."),
     };
 
-    private static RelativeTile PlaceResidentTile(
+    private static RelativeTile PlaceResidentRun(
         SpriteTileTarget target,
         List<byte[]> residentTiles,
         Dictionary<TileKey, ResidentSlot>? indexByTile,
@@ -2033,7 +2045,7 @@ public sealed class SpriteTilePlan
         if (residentTiles.Count < residentWindowCapacity || (!hasBankedPaging && sceneOrder.Count == 0))
         {
             var index = residentTiles.Count;
-            residentTiles.Add(bytes);
+            SetSlots(residentTiles!, index, bytes, target.TileBytes);
             indexByTile?.TryAdd(new TileKey(bytes), new ResidentSlot(IsSceneRelative: false, index));
             return new RelativeTile(IsSceneRelative: false, index, SpriteTransform.None);
         }
@@ -2041,17 +2053,18 @@ public sealed class SpriteTilePlan
         // Resident tiles past a fixed resident bank ceiling (e.g. NES MMC3 R0) occupy the same opening slots
         // in every scene's bank (or the static secondary bank when single-scene banked paging is active) so every
         // scene keeps them without runtime dispatch.
-        var spillIndex = residentSpillCount++;
+        var spillIndex = residentSpillCount;
+        residentSpillCount += SharedRunTiles(target);
         if (sceneOrder.Count > 0)
         {
             foreach (var scene in sceneOrder)
             {
-                SetSceneSlot(sceneSlots[scene], spillIndex, bytes);
+                SetSlots(sceneSlots[scene], spillIndex, bytes, target.TileBytes);
             }
         }
         else
         {
-            staticSpillSlots.Add(bytes);
+            SetSlots(staticSpillSlots!, spillIndex, bytes, target.TileBytes);
         }
 
         indexByTile?.TryAdd(new TileKey(bytes), new ResidentSlot(IsSceneRelative: true, spillIndex));

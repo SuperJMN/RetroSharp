@@ -597,9 +597,10 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   consuming `SpriteResidencyPlan` to classify every drawn sprite asset into
   `SpriteResidency` (`Resident`, `Scene`, `Paged`), pruning undrawn
   `SpriteAsset` declarations to 0 sprite tiles, applying each target's hardware
-  pattern window and deduplication (`None` on Game Boy, cross-asset `Exact`
-  on Master System and Game Gear with `SpriteDrawPlan.DrawnFlippedFrames`
-  mirroring only frames drawn flipped, flip-aware `FlipAware` on NES), placing
+  pattern window and deduplication (cross-asset `Exact` on Game Boy, whose
+  8x16 pieces share their tiles in pairs, and on Master System and Game Gear,
+  with `SpriteDrawPlan.DrawnFlippedFrames` mirroring only frames drawn flipped;
+  flip-aware `FlipAware` on NES), placing
   resident tiles once and overlapping per-scene sprite sets in the shared scene
   pattern region (keeping multi-scene assets aligned across their scenes and
   allowing per-scene palette-encoded tile bytes), automatically promoting the
@@ -674,6 +675,11 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   the hide of every hardware sprite the draws reserve, by its Y alone
   (`SpriteHidePlan`). `SpriteHideScenario` in `RetroSharp.TestSupport` checks
   the rule on the three targets and the Game Gear.
+- `SpriteFrameCuts` chooses the row each frame of a sprite is cut from (#348), so
+  that frames whose drawing lies lower share their tiles: the first row unless
+  others store fewer tiles, and never more hardware sprites in a frame or on a
+  line. The Game Boy, the Master System and the NES's explicit layout form take it;
+  a program that numbers sprite tiles as background keeps the first row.
 - `SpriteCellGrid` cuts sprite frames into hardware sprites for every target:
   cells 8 pixels wide and as tall as the target's sprites (16 on the Game Boy,
   8 on the NES and the Master System), padded to whole cells for a sheet,

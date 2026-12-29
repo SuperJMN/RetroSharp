@@ -97,14 +97,16 @@ internal sealed class NesCompiledSpriteAsset
     public NesCompiledSpriteAsset WithTilePlan(PlannedSpriteTileAsset placed)
     {
         var remappedFrames = Frames
-            .Select(frame => new NesCompiledSpriteFrame(
-                frame.Pieces
+            .Select(frame => frame with
+            {
+                Pieces = frame.Pieces
                     .Select(piece =>
                     {
                         var tile = placed.Tiles[piece.TileOffset];
                         return piece with { TileOffset = tile.TileIndex, TileFlip = tile.Flip };
                     })
-                    .ToArray()))
+                    .ToArray(),
+            })
             .ToArray();
 
         var contiguous = placed.Residency != SpriteResidency.Paged
@@ -222,8 +224,8 @@ internal readonly record struct NesMetaspritePiece(
     int LayerIndex = 0,
     SpriteTransform TileFlip = SpriteTransform.None);
 
-/// <summary>The pieces of one frame of a compiled sprite.</summary>
-internal sealed record NesCompiledSpriteFrame(IReadOnlyList<NesMetaspritePiece> Pieces);
+/// <summary>The pieces of one frame of a compiled sprite, cut from its row <paramref name="StartRow"/> (<see cref="SpriteFrameCuts"/>).</summary>
+internal sealed record NesCompiledSpriteFrame(IReadOnlyList<NesMetaspritePiece> Pieces, int StartRow = 0);
 
 internal static class NesSpriteAssetCompiler
 {
@@ -234,6 +236,9 @@ internal static class NesSpriteAssetCompiler
     // 8x8 hardware sprites, 64 of them.
     private static readonly SpriteCellGrid CellGrid = new("NES", CellHeight: 8, NesTarget.Capabilities.SpriteCount);
 
+    /// <param name="keepsCells">
+    /// Whether the program numbers the sheet's tiles as background (ADR 0012), so every frame is cut from its first row.
+    /// </param>
     public static NesCompiledSpriteAsset CompileFromFile(
         string name,
         string path,
@@ -244,7 +249,8 @@ internal static class NesSpriteAssetCompiler
         int? logicalWidth = null,
         int? logicalHeight = null,
         int? logicalOriginX = null,
-        int? logicalOriginY = null)
+        int? logicalOriginY = null,
+        bool keepsCells = false)
     {
         if (!File.Exists(path))
         {
@@ -281,7 +287,8 @@ internal static class NesSpriteAssetCompiler
                 logicalWidth.Value,
                 logicalHeight.Value,
                 logicalOriginX.Value,
-                logicalOriginY.Value);
+                logicalOriginY.Value,
+                keepsCells);
         }
 
         if (!string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
@@ -356,7 +363,8 @@ internal static class NesSpriteAssetCompiler
         int logicalWidth,
         int logicalHeight,
         int logicalOriginX,
-        int logicalOriginY)
+        int logicalOriginY,
+        bool keepsCells)
     {
         SpriteSheetFrames.RequirePositiveFrameSize(sourceFrameWidth, sourceFrameHeight);
         if (maxPaletteSlots is < 1 or > 2)
@@ -409,6 +417,16 @@ internal static class NesSpriteAssetCompiler
                     IncludeAllHardwareCells: false));
         }
 
+        // Each frame's draw places its own pieces, so its cells may start at a row of its own.
+        IReadOnlyList<int> startRows = keepsCells
+            ? new int[frameCount]
+            : SpriteFrameCuts.StartRows(
+                CellGrid,
+                sourceFrameWidth,
+                sourceFrameHeight,
+                [.. Enumerable.Range(0, frameCount).Select(frame => new SpriteFramePixels(
+                    [.. layers.Select(layer => (Func<int, int, int>)((x, y) => layer.Frames[frame][y][x] - '0'))]))],
+                sharesFlippedTiles: true);
         var frames = new List<NesCompiledSpriteFrame>(frameCount);
         var tileData = new List<byte>();
         for (var frameIndex = 0; frameIndex < frameCount; frameIndex++)
@@ -423,7 +441,8 @@ internal static class NesSpriteAssetCompiler
                     sourceFrameHeight,
                     logicalOriginX,
                     logicalOriginY,
-                    (x, y) => frame[y][x] != '0');
+                    (x, y) => frame[y][x] != '0',
+                    startRows[frameIndex]);
                 foreach (var cell in cells)
                 {
                     var tileOffset = tileData.Count / 16;
@@ -439,7 +458,7 @@ internal static class NesSpriteAssetCompiler
             }
 
             CellGrid.RequireFrameFits(path, frameIndex, pieces.Count);
-            frames.Add(new NesCompiledSpriteFrame(pieces));
+            frames.Add(new NesCompiledSpriteFrame(pieces, startRows[frameIndex]));
         }
 
         var compactTileData = tileData.ToArray();

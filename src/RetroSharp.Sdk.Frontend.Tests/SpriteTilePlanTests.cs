@@ -53,6 +53,36 @@ public sealed class SpriteTilePlanTests
         Assert.Equal(150, large.PeakTileCount);
     }
 
+    // An 8x16 piece shows a pair of tiles, so a target aligned to two shares whole pairs: neither half alone, nor the
+    // same tiles the other way round.
+    [Fact]
+    public void Exact_deduplication_shares_as_many_tiles_together_as_the_target_aligns()
+    {
+        var a = Solid2bpp(0x80, 0x00);
+        var b = Solid2bpp(0x40, 0x00);
+        var c = Solid2bpp(0x20, 0x00);
+        var target = new SpriteTileTarget("Game Boy", TileBytes: 16, FirstTile: 6, MaxTiles: 256, SpriteTileDeduplication.Exact, TileAlignment: 2);
+
+        var plan = SpriteTilePlan.Create(
+            target,
+            [
+                new SpriteTileAssetInput("Hero", "Hero", "/art/hero.png", SpriteResidency.Resident, Concat(a, b, b, a, a, b)),
+                new SpriteTileAssetInput("Foe", "Foe", "/art/foe.png", SpriteResidency.Scene, Concat(c, a, b, a, c, b), ["A"]),
+                new SpriteTileAssetInput("Bat", "Bat", "/art/bat.png", SpriteResidency.Scene, Concat(c, b), ["A", "B"]),
+            ],
+            hasMultipleScenes: true,
+            declaredScenes: ["A", "B"]);
+
+        Assert.Equal([6, 7, 8, 9, 6, 7], plan.Asset("Hero").Tiles.Select(tile => tile.TileIndex));
+        Assert.Equal([12, 13, 8, 9, 10, 11], plan.Asset("Foe").Tiles.Select(tile => tile.TileIndex));
+        Assert.Equal([10, 11], plan.Asset("Bat").Tiles.Select(tile => tile.TileIndex));
+        Assert.Equal(Concat(a, b, b, a), plan.ResidentTileData);
+        Assert.Equal(Concat(c, b, c, a), plan.Scenes["A"].TileData);
+        Assert.Equal(Concat(c, b), plan.Scenes["B"].TileData);
+        Assert.Equal((4, 2, 2), (plan.Asset("Hero").UniqueTilesAdded, plan.Asset("Foe").UniqueTilesAdded, plan.Asset("Bat").UniqueTilesAdded));
+        Assert.Equal(8, plan.PeakTileCount);
+    }
+
     [Fact]
     public void Exact_deduplication_shares_identical_tiles_across_assets()
     {
@@ -695,7 +725,7 @@ public sealed class SpriteTilePlanTests
             TileBytes: 16,
             FirstTile: 6,
             MaxTiles: 256,
-            Deduplication: SpriteTileDeduplication.None,
+            Deduplication: SpriteTileDeduplication.Exact,
             TileAlignment: 2,
             PreferredSplitEnd: 128,
             WindowDescription: "the 256 tile VRAM index range",

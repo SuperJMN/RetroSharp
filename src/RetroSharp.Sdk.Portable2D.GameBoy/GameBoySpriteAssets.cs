@@ -43,6 +43,16 @@ internal sealed class GameBoyCompiledSpriteAsset
     // Non-null when promoted to DoubleBufferedSlot paging (#4586): BufferFirstTile is FirstTile, Buffer 1 starts at FirstTile + PagedSlotTiles.
     public int? PagedSlotTiles { get; init; }
 
+    // The same sheet with every frame cut from its first row, for one that lists the pieces of each frame only because some
+    // frame is cut from a lower one (#348).
+    public Func<GameBoyCompiledSpriteAsset>? CutFromFirstRow { get; init; }
+
+    // Where each tile of TileData lies in the pattern table, once SpriteTilePlan placed the asset: in buffer 0 for a paged one.
+    private IReadOnlyList<PlacedSpriteTile> PlacedTiles { get; init; } = [];
+
+    /// <summary>The pattern-table tile a piece shows, in buffer 0 for a paged asset.</summary>
+    public int PlacedTile(GameBoyMetaspritePiece piece) => PlacedTiles[piece.TileOffset].TileIndex;
+
     public int MaxPieceCount => HasFrameLocalComposition
         ? Frames.Max(frame => frame.Pieces.Count)
         : Pieces.Count;
@@ -91,13 +101,13 @@ internal sealed class GameBoyCompiledSpriteAsset
         return slices;
     }
 
-    public GameBoyCompiledSpriteAsset WithFirstTile(int firstTile, int? pagedSlotTiles = null)
+    public GameBoyCompiledSpriteAsset WithTilePlan(PlannedSpriteTileAsset placed, int? pagedSlotTiles)
     {
         return new GameBoyCompiledSpriteAsset
         {
             Name = Name,
             SourcePath = SourcePath,
-            FirstTile = firstTile,
+            FirstTile = placed.FirstTile,
             Width = Width,
             Height = Height,
             LogicalWidth = LogicalWidth,
@@ -110,18 +120,16 @@ internal sealed class GameBoyCompiledSpriteAsset
             Frames = Frames,
             HasFrameLocalComposition = HasFrameLocalComposition,
             Tones = Tones,
+            CutFromFirstRow = CutFromFirstRow,
             PagedSlotTiles = pagedSlotTiles,
+            PlacedTiles = placed.Tiles,
         };
     }
 }
 
 public readonly record struct GameBoyMetaspritePiece(int XOffset, int YOffset, int TileOffset);
 
-internal sealed record GameBoyCompiledSpriteFrame(
-    IReadOnlyList<GameBoyMetaspritePiece> Pieces,
-    GameBoySpriteVisualExtent? VisualExtent);
-
-internal readonly record struct GameBoySpriteVisualExtent(int Left, int Top, int Right, int Bottom);
+internal sealed record GameBoyCompiledSpriteFrame(IReadOnlyList<GameBoyMetaspritePiece> Pieces);
 
 internal static class GameBoySpriteAssetCompiler
 {
@@ -135,6 +143,10 @@ internal static class GameBoySpriteAssetCompiler
         CellHeight: 16,
         Portable2DGameBoySpritePatterns.SpriteTarget.HardwareSprites);
 
+    /// <param name="keepsCells">
+    /// Whether every frame is cut from its first row: the program numbers the sheet's tiles as background (ADR 0012), or
+    /// the sheet is paged.
+    /// </param>
     public static GameBoyCompiledSpriteAsset CompileFromFile(
         string name,
         string path,
@@ -145,7 +157,8 @@ internal static class GameBoySpriteAssetCompiler
         int? logicalWidth = null,
         int? logicalHeight = null,
         int? logicalOriginX = null,
-        int? logicalOriginY = null)
+        int? logicalOriginY = null,
+        bool keepsCells = false)
     {
         if (!File.Exists(path))
         {
@@ -186,7 +199,8 @@ internal static class GameBoySpriteAssetCompiler
                 logicalWidth.Value,
                 logicalHeight.Value,
                 logicalOriginX.Value,
-                logicalOriginY.Value);
+                logicalOriginY.Value,
+                keepsCells);
         }
 
         if (!string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
@@ -203,6 +217,25 @@ internal static class GameBoySpriteAssetCompiler
         frames = CellGrid.PadFrames(frames, path);
         var width = frames[0][0].Length;
         var height = frames[0].Count;
+        var startRows = StartRows(frames, width, height, keepsCells);
+        if (startRows.Any(row => row != 0))
+        {
+            return FrameLocalAsset(
+                name,
+                path,
+                firstTile,
+                width,
+                height,
+                legacyLogicalWidth,
+                legacyLogicalHeight,
+                0,
+                0,
+                frames,
+                startRows,
+                tones,
+                () => CompileFromFile(name, path, firstTile, frameWidth, frameHeight, maxPaletteSlots, keepsCells: true));
+        }
+
         var pieces = BuildPieces(width, height);
         var tilesPerFrame = pieces.Count * 2;
         var tileCount = frames.Count * tilesPerFrame;
@@ -245,8 +278,7 @@ internal static class GameBoySpriteAssetCompiler
             Pieces = pieces,
             Frames = Enumerable.Range(0, frameCount)
                 .Select(frameIndex => new GameBoyCompiledSpriteFrame(
-                    pieces.Select(piece => piece with { TileOffset = frameIndex * tilesPerFrame + piece.TileOffset }).ToArray(),
-                    VisualExtent: null))
+                    pieces.Select(piece => piece with { TileOffset = frameIndex * tilesPerFrame + piece.TileOffset }).ToArray()))
                 .ToArray(),
             HasFrameLocalComposition = false,
             Tones = tones,
@@ -262,29 +294,67 @@ internal static class GameBoySpriteAssetCompiler
         int logicalWidth,
         int logicalHeight,
         int logicalOriginX,
-        int logicalOriginY)
+        int logicalOriginY,
+        bool keepsCells)
     {
         var sheet = GameBoyPngSpriteSheet.ReadFrameLocal(path, sourceFrameWidth, sourceFrameHeight);
-        var pngFrames = sheet.Frames;
-        var compiledFrames = new List<GameBoyCompiledSpriteFrame>(pngFrames.Count);
+        return FrameLocalAsset(
+            name,
+            path,
+            firstTile,
+            sourceFrameWidth,
+            sourceFrameHeight,
+            logicalWidth,
+            logicalHeight,
+            logicalOriginX,
+            logicalOriginY,
+            sheet.Frames,
+            StartRows(sheet.Frames, sourceFrameWidth, sourceFrameHeight, keepsCells),
+            sheet.Tones);
+    }
+
+    // The row each frame is cut from, by the shades its pixels show.
+    private static IReadOnlyList<int> StartRows(IReadOnlyList<IReadOnlyList<string>> frames, int width, int height, bool keepsCells) =>
+        keepsCells
+            ? new int[frames.Count]
+            : SpriteFrameCuts.StartRows(
+                CellGrid,
+                width,
+                height,
+                [.. frames.Select(frame => new SpriteFramePixels([(x, y) => frame[y][x] - '0']))]);
+
+    // An asset each of whose frames lists the pieces that hold its pixels.
+    private static GameBoyCompiledSpriteAsset FrameLocalAsset(
+        string name,
+        string path,
+        int firstTile,
+        int sourceFrameWidth,
+        int sourceFrameHeight,
+        int logicalWidth,
+        int logicalHeight,
+        int logicalOriginX,
+        int logicalOriginY,
+        IReadOnlyList<IReadOnlyList<string>> frames,
+        IReadOnlyList<int> startRows,
+        GameBoyObjectTones tones,
+        Func<GameBoyCompiledSpriteAsset>? cutFromFirstRow = null)
+    {
+        var compiledFrames = new List<GameBoyCompiledSpriteFrame>(frames.Count);
         var tiles = new List<byte>();
-        foreach (var (pngFrame, frameIndex) in pngFrames.Select((frame, index) => (frame, index)))
+        foreach (var (frame, frameIndex) in frames.Select((frame, index) => (frame, index)))
         {
             var pieces = new List<GameBoyMetaspritePiece>();
-            var cells = CellGrid.OccupiedCells(sourceFrameWidth, sourceFrameHeight, logicalOriginX, logicalOriginY, pngFrame.IsOpaque);
+            var cells = CellGrid.OccupiedCells(sourceFrameWidth, sourceFrameHeight, logicalOriginX, logicalOriginY, (x, y) => frame[y][x] != '0', startRows[frameIndex]);
             foreach (var cell in cells)
             {
                 var tileOffset = tiles.Count / 16;
-                WriteTile(pngFrame.Rows, cell.SourceX, cell.SourceY, tiles);
-                WriteTile(pngFrame.Rows, cell.SourceX, cell.SourceY + 8, tiles);
+                WriteTile(frame, cell.SourceX, cell.SourceY, tiles);
+                WriteTile(frame, cell.SourceX, cell.SourceY + 8, tiles);
                 pieces.Add(new GameBoyMetaspritePiece(cell.XOffset, cell.YOffset, tileOffset));
             }
 
             CellGrid.RequireFrameFits(path, frameIndex, pieces.Count);
-
-            compiledFrames.Add(new GameBoyCompiledSpriteFrame(
-                pieces,
-                FrameVisualExtent(pngFrame, logicalOriginX, logicalOriginY)));
+            compiledFrames.Add(new GameBoyCompiledSpriteFrame(pieces));
         }
 
         if ((firstTile & 1) != 0)
@@ -317,42 +387,9 @@ internal static class GameBoySpriteAssetCompiler
             Pieces = widestFrame.Pieces,
             Frames = compiledFrames,
             HasFrameLocalComposition = true,
-            Tones = sheet.Tones,
+            Tones = tones,
+            CutFromFirstRow = cutFromFirstRow,
         };
-    }
-
-    private static GameBoySpriteVisualExtent? FrameVisualExtent(
-        GameBoyPngSpriteFrame frame,
-        int logicalOriginX,
-        int logicalOriginY)
-    {
-        var left = frame.Width;
-        var top = frame.Height;
-        var right = 0;
-        var bottom = 0;
-        for (var y = 0; y < frame.Height; y++)
-        {
-            for (var x = 0; x < frame.Width; x++)
-            {
-                if (!frame.IsOpaque(x, y))
-                {
-                    continue;
-                }
-
-                left = Math.Min(left, x);
-                top = Math.Min(top, y);
-                right = Math.Max(right, x + 1);
-                bottom = Math.Max(bottom, y + 1);
-            }
-        }
-
-        return right == 0 || bottom == 0
-            ? null
-            : new GameBoySpriteVisualExtent(
-                left - logicalOriginX,
-                top - logicalOriginY,
-                right - logicalOriginX,
-                bottom - logicalOriginY);
     }
 
     private static (List<List<string>> Frames, GameBoyObjectTones Tones) ReadPngFrames(string path, int? frameWidth, int? frameHeight)
@@ -364,7 +401,7 @@ internal static class GameBoySpriteAssetCompiler
 
         var sheet = GameBoyPngSpriteSheet.ReadSheet(path, frameWidth.Value, frameHeight.Value);
         return (
-            SpriteFrameAsset.ValidateFrames(sheet.Frames.Select(frame => frame.Rows).ToList(), path, FrameAssetContext),
+            SpriteFrameAsset.ValidateFrames(sheet.Frames, path, FrameAssetContext),
             sheet.Tones);
     }
 

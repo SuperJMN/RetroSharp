@@ -1172,11 +1172,12 @@ public sealed class MasterSystemSpriteHudTests
         return path;
     }
 
-    // A sprite image of 8x8 frames, each a different tile: frame n's line y is blue where bit y of firstPattern + n is set.
+    // A sprite image of 8x8 frames, each a different tile: frame n's line y is blue where bit y of firstPattern + n is set,
+    // and its first pixel always is, so no frame is another one moved.
     private static string ArtFile(int frames, int firstPattern = 1)
     {
         var path = Path.Combine(Directory.CreateTempSubdirectory("retrosharp-sprite-hud-art-").FullName, "many.png");
-        TestPng.Write(path, 8 * frames, 8, (x, y) => (((x / 8) + firstPattern) >> y & 1) == 1 ? ((byte R, byte G, byte B)?)(0, 0, 255) : null);
+        TestPng.Write(path, 8 * frames, 8, (x, y) => (x % 8, y) == (0, 0) || (((x / 8) + firstPattern) >> y & 1) == 1 ? ((byte R, byte G, byte B)?)(0, 0, 255) : null);
         return path;
     }
 
