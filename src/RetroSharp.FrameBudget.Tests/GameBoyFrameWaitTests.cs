@@ -331,7 +331,13 @@ internal static class GameBoyStepLoopRom
         handler.CopyTo(rom, 0x0040);
         byte[] waitPicture = [0xF0, 0x44, 0xFE, 0x90, 0x30, 0xFA];       // ldh a,(LY); cp 144; jr nc,-6
         byte[] waitVblank = [0xF0, 0x44, 0xFE, 0x90, 0x38, 0xFA];        // ldh a,(LY); cp 144; jr c,-6
-        List<byte> code = [0x31, 0x00, 0xE0, 0x3E, 0x91, 0xE0, 0x40];   // ld sp,$E000, the end of the reserved stack; LCD on
+        List<byte> code =
+        [
+            0x31, 0x00, 0xE0,                                           // ld sp,$E000, the end of the reserved stack
+            0x3E, 0xE4, 0xE0, 0x47,                                     // the palette, and a tile in the map's first cell
+            0x3E, 0xFF, 0xEA, 0x10, 0x80, 0x3E, 0x01, 0xEA, 0x00, 0x98,
+            0x3E, 0x91, 0xE0, 0x40,                                     // LCD on
+        ];
         if (vblankHandler)
         {
             code.AddRange([0x3E, 0x01, 0xE0, 0xFF, 0xAF, 0xE0, 0x0F, 0xFB]); // ld a,1; ldh (IE),a; xor a; ldh (IF),a; ei

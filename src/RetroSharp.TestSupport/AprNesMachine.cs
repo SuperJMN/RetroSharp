@@ -65,6 +65,9 @@ internal sealed class AprNesMachine : IDisposable
 
     internal bool RenderingEnabled => NesCore.DebugReadPpuState().RenderingEnabled;
 
+    /// <summary>The last frame's 256 by 240 pixels, row by row, each its color in the NES palette, from 0 to 63.</summary>
+    internal byte[] Frame() => NesCore.DebugReadPaletteIndices();
+
     /// <summary>The console's work RAM, as the CPU's writes left it.</summary>
     internal byte Ram(ushort address) => ram[address];
 

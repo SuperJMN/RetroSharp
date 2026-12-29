@@ -55,12 +55,7 @@ internal sealed class MegaDriveFrameTarget : FrameTarget
         };
         recorder.SetHold(buttons => machine.SetController(string.Join(' ', buttons)));
         recorder.SetVBlanks(() => machine.Frames);
-        recorder.SetPicture(() =>
-        {
-            var picture = new PictureHash();
-            picture.Add(core.RenderFrameRgb());
-            return picture.Value;
-        });
+        recorder.SetPicture(() => PictureHash.Of(core.RenderFrameRgb()));
 
         long lastFrame = 0, entered = 0;
         int line = 0;

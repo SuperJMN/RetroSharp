@@ -22,7 +22,9 @@ tree's heaviest step against the base's same step.
 with its own frame budget tool, which understands that build's marks.
 The working tree compares the resulting reports. If a public game's inputs
 changed or the base compiler rejects it, the base uses its own game and says
-so. The comparison checks the picture after each step, including warm-up.
+so. The comparison checks the pixels shown after each step, including warm-up,
+wherever a build keeps its tiles. The working tree's tool draws both sides'
+pictures, playing the base's ROM once more for them.
 It reports the first difference and late steps. If pictures differ, use the
 "same play" figures to compare work only on steps showing the same picture.
 Each side without numbers reports why.
@@ -48,12 +50,11 @@ Master System and Game Gear.
 
 The default script (tools/perf/default-script.json) knows no game: it holds
 directions and presses A and B periodically. The script is also played with an
-idle pad. Unless the picture the player sees (video memory, sprites, scroll)
-differs from the idle pad's from the first measured step on, the measured steps
-are not all gameplay the input drives: the script never reached it, or reached
-it only during the measurement. The game's numbers are then withheld and the
-exit status is 1: write a script for that game and pass it with --script, or
-raise its warmupSteps.
+idle pad. Unless the picture the player sees differs from the idle pad's from
+the first measured step on, the measured steps are not all gameplay the input
+drives: the script never reached it, or reached it only during the measurement.
+The game's numbers are then withheld and the exit status is 1: write a script
+for that game and pass it with --script, or raise its warmupSteps.
 
 A script for a game that names RetroSharp.AI may hold a host, a list of calls that
 plays beside the pad as RetroSharp.Timeline does: the host serves the game on every
@@ -240,6 +241,8 @@ def build_and_measure(repo: Path, head_cli: list[str], work: Path, builds: list[
         def run(item: tuple[list[str], Measurement, Side]) -> None:
             command, m, side = item
             measure(command, m.target, side, tool_options(m.script, args.profile, args.profile_steps, args.no_input_check))
+            if side is m.base:
+                redraw(tool, m)
 
         list(pool.map(run, sides))
     return tool
@@ -386,20 +389,49 @@ def tool_options(script: Path, profile: bool, profile_steps: int | None, no_inpu
     return options
 
 
-def measure(tool: list[str], target: str, side: Side, options: list[str]) -> None:
-    if side.rom is None:
-        return
+def play(tool: list[str], target: str, side: Side, options: list[str]) -> subprocess.CompletedProcess[str]:
+    """Runs the frame budget tool on the side's ROM, with the sidecars its build wrote."""
     command = [*tool, "--target", target, "--rom", str(side.rom), *options]
     if side.build_report:
         command.extend(["--build-report", str(side.build_report)])
     if side.runtime_abi:
         command.extend(["--runtime-abi", str(side.runtime_abi)])
-    result = subprocess.run(command, capture_output=True, text=True)
+    return subprocess.run(command, capture_output=True, text=True)
+
+
+def failure_of(result: subprocess.CompletedProcess[str]) -> str:
+    return (result.stderr or result.stdout).strip() or f"the tool exited with {result.returncode}"
+
+
+def measure(tool: list[str], target: str, side: Side, options: list[str]) -> None:
+    if side.rom is None:
+        return
+    result = play(tool, target, side, options)
     if result.returncode == 0:
         side.report = side.rom.with_name(side.rom.name + ".frame-budget.json")
         side.report.write_text(result.stdout, encoding="utf-8")
     else:
-        side.error = (result.stderr or result.stdout).strip() or f"the tool exited with {result.returncode}"
+        side.error = failure_of(result)
+
+
+def redraw(tool: list[str], measurement: Measurement) -> None:
+    """Gives the base's report the pictures the working tree's `tool` draws of the base's ROM: the base's own tool may
+    draw them another way, and only one way compares. Everything else in the report stays as the base's tool, which
+    understands its build's marks, measured it. A ROM the working tree's tool cannot play keeps its own pictures."""
+    base = measurement.base
+    if base.report is None:
+        return
+    result = play(tool, measurement.target, base, tool_options(measurement.script, False, None, True))
+    if result.returncode != 0:
+        print(f"{measurement.game} {measurement.target}: the working tree's tool cannot play the base's ROM, so the base's "
+              f"pictures are those its own tool draws: {failure_of(result)}", file=sys.stderr, flush=True)
+        return
+    drawn = json.loads(result.stdout)
+    report = json.loads(base.report.read_text(encoding="utf-8"))
+    report["warmupPictures"] = drawn["warmupPictures"]
+    for step, seen in zip(report["steps"], drawn["steps"], strict=True):
+        step["picture"] = seen["picture"]
+    base.report.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
 def status_of(measurements: list[Measurement], compared: int) -> int:

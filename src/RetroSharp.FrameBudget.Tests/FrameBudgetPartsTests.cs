@@ -2,6 +2,7 @@ namespace RetroSharp.FrameBudget.Tests;
 
 using RetroSharp.GameBoy.Testing;
 using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.TestSupport;
 using Xunit;
 
 /// <summary>The input script, the label lookup and the frame wait detector, each on its own.</summary>
@@ -89,7 +90,8 @@ public sealed class FrameBudgetPartsTests
         var io = new byte[0x100];
         io[0x40] = 0x93; // LCD on, sprites on.
         var lines = Enumerable.Repeat(new GameBoyTestCpu.LineRegisters(0x93, 0, 0), 144).ToArray();
-        ulong Picture() => GameBoyFrameTarget.Picture(_ => 0, address => oam[address - 0xFE00], address => io[address - 0xFF00], lines);
+        // Every tile is color 1.
+        ulong Picture() => GameBoyFrameTarget.Picture(address => (byte)(address < 0x9800 && address % 2 == 0 ? 0xFF : 0), address => oam[address - 0xFE00], address => io[address - 0xFF00], lines);
         ulong With(int register, byte value)
         {
             var saved = io[register - 0xFF00];
@@ -137,7 +139,13 @@ public sealed class FrameBudgetPartsTests
         var io = new byte[0x100];
         io[0x40] = 0x91;
         var lines = Enumerable.Repeat(new GameBoyTestCpu.LineRegisters(0x91, 0, 0), 144).ToArray();
-        ulong Picture() => GameBoyFrameTarget.Picture(_ => 0, _ => 0, address => io[address - 0xFF00], lines);
+        io[0x47] = 0xE4;
+        // The map at $9800 shows a dark cell in its thirteenth row, which line 100 crosses, and the one at $9C00 none.
+        ulong Picture() => GameBoyFrameTarget.Picture(
+            address => (byte)(address is >= 0x8010 and < 0x8020 ? 0xFF : address == 0x9800 + (12 * 32) ? 1 : 0),
+            _ => 0,
+            address => io[address - 0xFF00],
+            lines);
         var drawn = Picture();
 
         // A line drawn with another scroll or map shows another picture.
@@ -152,6 +160,25 @@ public sealed class FrameBudgetPartsTests
         // The display off shows another picture than the frame last drawn.
         io[0x40] = 0x11;
         Assert.NotEqual(drawn, Picture());
+    }
+
+    // #358: the Master System shows a border around the frame its VDP draws, in register 7's sprite color; the Game Gear's
+    // screen has none.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_border_is_part_of_the_picture_where_the_console_shows_one(bool gameGear)
+    {
+        var rom = MasterSystemSafetyLoopRom.Build(MasterSystemSafetyLoopRom.Writes.VerticalBlank, reset: false, MasterSystemFrameTarget.FramePending);
+        ulong Picture(byte border) => FrameBudgetMeasurement.Measure(
+            new MasterSystemFrameTarget(gameGear) { StepObserver = (session, _) => session.WriteMemory(16, [border], "cram") },
+            rom,
+            buildReportPath: null,
+            InputScript.Parse("""{ "warmupSteps": 1, "measuredSteps": 2 }""", "border script"),
+            profiledSteps: 0,
+            checkInput: false).Steps[0].Picture;
+
+        Assert.Equal(gameGear, Picture(0x00) == Picture(0x03));
     }
 
     // #4498: a host makes its calls in step order, each by its tool's name and with its arguments.

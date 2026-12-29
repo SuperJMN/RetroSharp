@@ -5,7 +5,7 @@ using Xunit;
 using Xunit.Abstractions;
 
 /// <summary>
-/// The cycles <see cref="NesFrameTarget"/> reports, against those of an emulator written by others that plays the same ROM
+/// The cycles and pictures <see cref="NesFrameTarget"/> reports, against those of an emulator written by others that plays the same ROM
 /// with the same script (<see cref="AprNesFrameTarget"/>). Both reach the same game state in every step; what is left
 /// between their cycles is what <c>NesTestCpu</c> leaves out: the cycle a sprite DMA may wait to align, and the time the
 /// sound's sample channel takes from the CPU.
@@ -48,6 +48,10 @@ public sealed class NesTimingCalibrationTests(ITestOutputHelper output)
         output.WriteLine($"{id}, NesTestCpu: {measured.Summary}");
         output.WriteLine($"{id}, AprNes: {other.Summary}");
         Assert.Equal(states, otherStates);
+        // #358: and both show the same frame, pixel by pixel, as each step ends, but for the boot's, which ends with no
+        // frame drawn with the picture on: AprNes leaves its screen as it was at power-on.
+        Assert.Equal(other.WarmupPictures.Skip(1), measured.WarmupPictures.Skip(1));
+        Assert.Equal(other.Steps.Select(step => step.Picture), measured.Steps.Select(step => step.Picture));
         Assert.Equal(
             (measured.Summary.Overruns, measured.Summary.FewestStepsIn60Frames),
             (other.Summary.Overruns, other.Summary.FewestStepsIn60Frames));

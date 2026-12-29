@@ -1,27 +1,20 @@
 namespace RetroSharp.FrameBudget;
 
-/// <summary>A 64-bit FNV-1a hash of what the player sees: video memory, sprites and scroll.</summary>
-internal struct PictureHash
+/// <summary>
+/// A 64-bit FNV-1a hash of the pixels the player sees. Nothing else enters it, such as a tile's number or its place in
+/// video memory: two builds that show the same pixels show the same picture, wherever each keeps its tiles.
+/// </summary>
+internal static class PictureHash
 {
-    private ulong value = 14695981039346656037;
-
-    public PictureHash()
+    internal static ulong Of(ReadOnlySpan<byte> pixels)
     {
-    }
-
-    internal readonly ulong Value => value;
-
-    internal void Add(byte data)
-    {
-        value ^= data;
-        value *= 1099511628211;
-    }
-
-    internal void Add(ReadOnlySpan<byte> data)
-    {
-        foreach (var item in data)
+        var value = 14695981039346656037;
+        foreach (var data in pixels)
         {
-            Add(item);
+            value ^= data;
+            value *= 1099511628211;
         }
+
+        return value;
     }
 }

@@ -12,8 +12,8 @@ internal sealed class GameBoyScreen
     /// <summary>The manifest's target this renderer draws.</summary>
     public const string Target = "gb";
 
-    private const int Width = 160;
-    private const int Height = 144;
+    internal const int Width = 160;
+    internal const int Height = 144;
     private const ushort Registers = 0xFF40;
     private const ushort SpriteTable = 0xFE00;
     private const ushort VideoMemory = 0x8000;
@@ -75,23 +75,40 @@ internal sealed class GameBoyScreen
         int Value(AIStorageNode part, string name) => checked((int)Field(part, name).RawValue);
 
         var registers = bytes[0];
-        var sprites = bytes[1];
-        var video = bytes[2];
         var lcdc = registers[Lcdc];
         var camera = screen.Camera;
         var worldX = Value(camera, "x") - (camera.Fields.Any(field => field.Name == "originX") ? Value(camera, "originX") : 0);
-        var pixels = new byte[Width * Height];
-        var view = new AIScreenView(Width, Height, pixels, Tones, worldX, Value(camera, "y"));
-        if ((lcdc & 0x80) == 0)
-        {
-            // The display is off: a blank screen.
-            return view;
-        }
-
         var band = screen.PageBand is { } described
             && Field(described, "shown").EnumName == BandShown
                 ? described
                 : null;
+        (byte Lcdc, byte ScrollX, byte ScrollY) Scrolled(AIStorageNode shown, string part) => (
+            (byte)(Value(shown, part + "Map") == 0x9C00 ? lcdc | 0x08 : lcdc & ~0x08),
+            (byte)Value(shown, part + "ScrollX"),
+            (byte)Value(shown, part + "ScrollY"));
+
+        var pixels = Compose(registers, bytes[1], bytes[2], line => band is null
+            ? (lcdc, registers[ScrollX], registers[ScrollY])
+            : Scrolled(band, pageBand && line > Value(band, "line") ? "page" : "scene"));
+        return new AIScreenView(Width, Height, pixels, Tones, worldX, Value(camera, "y"));
+    }
+
+    /// <summary>
+    /// The screen's pixels, row by row, each its tone from 0, the lightest, to 3: composed from the registers from LCDC
+    /// on, the sprite table and video memory, with the LCDC and scroll <paramref name="lineRegisters"/> gives each line.
+    /// A display that is off, by <paramref name="registers"/>, is blank.
+    /// </summary>
+    internal static byte[] Compose(
+        byte[] registers,
+        byte[] sprites,
+        byte[] video,
+        Func<int, (byte Lcdc, byte ScrollX, byte ScrollY)> lineRegisters)
+    {
+        var pixels = new byte[Width * Height];
+        if ((registers[Lcdc] & 0x80) == 0)
+        {
+            return pixels;
+        }
 
         int Color(int tile, int x, int y)
         {
@@ -101,7 +118,7 @@ internal sealed class GameBoyScreen
         }
 
         // A pixel of a tile map: LCDC bit 4 picks where the tiles' pictures are, from $8000 or, signed, around $9000.
-        int MapColor(int map, int x, int y)
+        int MapColor(byte lcdc, int map, int x, int y)
         {
             var tile = video[map - VideoMemory + ((y >> 3) * 32) + (x >> 3)];
             return Color((lcdc & 0x10) != 0 ? tile * 16 : 0x1000 + ((sbyte)tile * 16), x & 7, y & 7);
@@ -109,16 +126,12 @@ internal sealed class GameBoyScreen
 
         static byte Tone(byte palette, int color) => (byte)((palette >> (color * 2)) & 3);
 
-        var spriteHeight = (lcdc & 0x04) != 0 ? 16 : 8;
         var windowLine = 0;
         var colors = new int[Width];
         for (var line = 0; line < Height; line++)
         {
-            var (map, scrollX, scrollY) = band is null
-                ? ((lcdc & 0x08) != 0 ? 0x9C00 : 0x9800, registers[ScrollX], registers[ScrollY])
-                : pageBand && line > Value(band, "line")
-                    ? (Value(band, "pageMap"), Value(band, "pageScrollX"), Value(band, "pageScrollY"))
-                    : (Value(band, "sceneMap"), Value(band, "sceneScrollX"), Value(band, "sceneScrollY"));
+            var (lcdc, scrollX, scrollY) = lineRegisters(line);
+            var spriteHeight = (lcdc & 0x04) != 0 ? 16 : 8;
             var windowLeft = registers[WindowX] - 7;
             var window = (lcdc & 0x20) != 0 && registers[WindowY] <= line && windowLeft < Width;
             for (var x = 0; x < Width; x++)
@@ -127,8 +140,8 @@ internal sealed class GameBoyScreen
                 colors[x] = (lcdc & 0x01) == 0
                     ? 0
                     : window && x >= windowLeft
-                        ? MapColor((lcdc & 0x40) != 0 ? 0x9C00 : 0x9800, x - windowLeft, windowLine)
-                        : MapColor(map, (x + scrollX) & 0xFF, (line + scrollY) & 0xFF);
+                        ? MapColor(lcdc, (lcdc & 0x40) != 0 ? 0x9C00 : 0x9800, x - windowLeft, windowLine)
+                        : MapColor(lcdc, (lcdc & 0x08) != 0 ? 0x9C00 : 0x9800, (x + scrollX) & 0xFF, (line + scrollY) & 0xFF);
                 pixels[(line * Width) + x] = Tone(registers[BackgroundPalette], colors[x]);
             }
 
@@ -182,7 +195,7 @@ internal sealed class GameBoyScreen
             }
         }
 
-        return view;
+        return pixels;
     }
 
     // The range that holds the bytes, or -1.

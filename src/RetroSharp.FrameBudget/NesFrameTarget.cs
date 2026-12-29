@@ -54,39 +54,10 @@ internal sealed class NesFrameTarget(string? runtimeAbiPath) : FrameTarget
                 : previous is { } last && (last.Value & 0x80) == 0 && (read.Value & 0x80) != 0,
             cycle => cpu.PpuTiming(cycle).Scanline,
             owners);
-        recorder.SetPicture(() =>
-        {
-            var hash = new PictureHash();
-            for (var address = 0x2000; address < 0x3000; address++)
-            {
-                hash.Add(cpu.PpuVram((ushort)address));
-            }
-
-            for (var address = 0x3F00; address < 0x3F20; address++)
-            {
-                hash.Add(cpu.PpuVram((ushort)address));
-            }
-
-            // A sprite whose Y is $EF or more is not on any line the PPU draws, whatever its other bytes hold.
-            for (var sprite = 0; sprite < 64; sprite++)
-            {
-                var y = cpu.Oam((byte)(sprite * 4));
-                for (var offset = 0; offset < 4; offset++)
-                {
-                    hash.Add(y >= 0xEF ? (byte)0xFF : cpu.Oam((byte)((sprite * 4) + offset)));
-                }
-            }
-
-            hash.Add([cpu.ScrollX, cpu.ScrollY, cpu.PpuControl, cpu.PpuMask]);
-
-            // A CHR bank switch changes the tiles every pattern shows: an animation can be one.
-            foreach (var bank in cpu.ChrBanks)
-            {
-                hash.Add((byte)bank);
-            }
-
-            return hash.Value;
-        });
+        // The frame as the PPU finished it: the NMI handler changes video memory for the next one before the wait ends.
+        byte[] shown = [];
+        cpu.OnVBlank = () => shown = cpu.ScreenColors();
+        recorder.SetPicture(() => PictureHash.Of(shown));
         recorder.SetHold(held =>
         {
             cpu.Held.Clear();
