@@ -7,15 +7,17 @@ coding agent.
 
 ## Find the debugger
 
-Run `retrodebug --help`. If it is missing, put the standalone executable on
-`PATH` or install the `Zafiro.RetroDebug` .NET tool. With the .NET 10 SDK
-and a local package, point `--source` at the directory containing the
-`.nupkg` file. For example, if the package is in `artifacts`, run the following commands.
+Run `retrodebug --help`. If it is missing, install the `Zafiro.RetroDebug` .NET
+tool from NuGet with the .NET 10 SDK.
 
 ```sh
-dotnet tool install --global Zafiro.RetroDebug --source ./artifacts
+dotnet tool install --global Zafiro.RetroDebug
 retrodebug --help
 ```
+
+Without the SDK, build the standalone executable as the
+[RetroDebug repository](https://github.com/SuperJMN/Zafiro.RetroDebug) describes
+and put it on `PATH`.
 
 Discover operations with `retrodebug capabilities --system gb`. The system IDs
 are `gb` (Game Boy), `nes` (NES), `sms` (Master System), `gg` (Game Gear) and
