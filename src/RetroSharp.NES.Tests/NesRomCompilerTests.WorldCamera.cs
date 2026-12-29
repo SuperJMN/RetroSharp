@@ -124,8 +124,8 @@ public partial class NesRomCompilerTests
                                      }
                                      """;
 
-        var paletteException = DiagnosticAssert.ThrowsCode(() => ExplicitPortable2DTestHost.Nes.CompileSource(paletteSource, baseDirectory), DiagnosticCodes.SdkOperationTarget);
-        Assert.Equal("Target 'nes' supports sprite palette slots 0..3, but slot 4 was requested.", paletteException.Message);
+        var paletteException = DiagnosticAssert.ThrowsAt(() => ExplicitPortable2DTestHost.Nes.CompileSource(paletteSource, baseDirectory), DiagnosticCodes.SdkOperationTarget, "Sprite.Draw(Hero, 24, 32, 0, false, 4)");
+        Assert.Equal("Target 'nes' supports sprite palette slots 0..3, but slot 4 was requested. Choose a supported slot or omit the palette argument.", paletteException.Message);
 
         var draws = string.Join(
             Environment.NewLine,

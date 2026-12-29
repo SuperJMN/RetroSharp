@@ -1007,7 +1007,7 @@ public abstract class SdkSpriteLoweringTests
 
         var exception = DiagnosticAssert.ThrowsCode(() => Target.Compile(source, baseDirectory), DiagnosticCodes.SdkOperationTarget);
 
-        Assert.Equal($"Target '{Target.Id}' supports sprite palette slots 0..{slot - 1}, but slot {slot} was requested.", exception.Message);
+        Assert.Equal($"Target '{Target.Id}' supports sprite palette slots 0..{slot - 1}, but slot {slot} was requested. Choose a supported slot or omit the palette argument.", exception.Message);
         var span = exception.Diagnostics[0].Location;
         Assert.Equal($"Sprite.Draw(Hero, 24, 32, 0, false, {slot})", span.Document!.Text.Substring(span.Start, span.Length));
     }

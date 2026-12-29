@@ -30,7 +30,7 @@ public static class SdkPaletteValidator
         if (slot < 0 || slot > maxSlot)
         {
             throw Diagnostics.Error(at, DiagnosticCodes.SdkArgumentOutOfRange,
-                $"Target '{capabilities.Name}' supports {PaletteName(kind)} palette slots 0..{maxSlot}, but palette slot {slot} was requested.");
+                $"Target '{capabilities.Name}' supports {PaletteName(kind)} palette slots 0..{maxSlot}, but palette slot {slot} was requested. Choose a supported slot or remove the palette override.");
         }
     }
 

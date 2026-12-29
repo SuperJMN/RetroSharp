@@ -11,6 +11,9 @@ public sealed partial class Portable2DMegaDriveLowering
     // Camera boxes take a screen X and a world Y.
     private void Collision(FunctionCall call, M68kOperands operands)
     {
+        if (setup.Strip != null)
+            throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkOperationTarget,
+                "Mega Drive tile queries need a Tiled scene. Use Scene.Load instead of Scene.Strip.");
         var op = reader.ReadCollision(call);
         bool run = op is SdkWorldAabbCall { Run: not null };
         bool rows = op is SdkWorldTileKindScanCall { IsOneCell: false };

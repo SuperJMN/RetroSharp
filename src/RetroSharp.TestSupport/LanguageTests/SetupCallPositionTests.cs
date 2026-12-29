@@ -166,8 +166,29 @@ public abstract class SetupCallPositionTests
         var error = DiagnosticAssert.ThrowsCode(() => Target.Compile(source, TestRepository.Path("samples")), DiagnosticCodes.SdkArgumentForm);
 
         Assert.Contains(expected, error.Message, StringComparison.Ordinal);
+        Assert.Contains($"Target '{Target.Id}'", error.Message, StringComparison.Ordinal);
         Assert.Contains("Keep one scene statement, or declare each scene as a SceneAsset", error.Message, StringComparison.Ordinal);
         Assert.Equal(source.LastIndexOf(at, StringComparison.Ordinal), error.Diagnostics[0].Location.Start);
+    }
+
+    [Fact]
+    public void A_vertical_limit_over_a_repeating_scene_points_to_the_query()
+    {
+        const string source = """
+            import RetroSharp.Portable2D;
+            void Main()
+            {
+                Video.Init();
+                Scene.Column(0, 1, 2, 3, 4);
+                Scene.Map(1, 0, 4);
+                Scene.RepeatVertically();
+                i16 limit = Camera.VerticalScrollMax();
+            }
+            """;
+
+        var error = DiagnosticAssert.ThrowsAt(() => Target.Compile(source), DiagnosticCodes.SdkOperationTarget, "Camera.VerticalScrollMax()");
+        Assert.Contains("no Camera.VerticalScrollMax()", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Remove the query", error.Message, StringComparison.Ordinal);
     }
 
     // A scene of another size than room-a's, so that the size a program reads would depend on the scene.

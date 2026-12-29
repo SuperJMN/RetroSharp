@@ -553,6 +553,7 @@ internal static class TargetFrontendPreparation
             resourceDeclarations,
             options.BaseDirectory,
             serviceIds,
+            options.Capabilities.Name,
             tileKinds.Kinds,
             tileKinds.Collected,
             tileNames.Names,
@@ -565,12 +566,7 @@ internal static class TargetFrontendPreparation
             CoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId).Select(fact => fact.At).ToHashSet(),
             HudCoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId && fact.Value != 0).Select(fact => fact.At).ToHashSet(),
         };
-        WorldRedrawTarget.RequireScene(tileChangeProgram.InCallOrder(), staticSetupPlan.ShowsScene);
-        var worldActivationProgram = SdkWorldActivationOperationCollector.Collect(
-            loweredProgram,
-            targetIntrinsics,
-            resourceDeclarations,
-            worldCatalog);
+        Portable2DChecks.RequireScene(tileChangeProgram, staticSetupPlan.ShowsScene);
         var declaredScenes = boundResources.Resources
             .OfType<WorldAssetDeclaration>()
             .Select(world => world.Handle)
@@ -581,7 +577,17 @@ internal static class TargetFrontendPreparation
             AuthoredLocals = authoredLocals,
             Declarations = programIndex.Declarations,
         };
-        var frameRegions = Portable2DPreparedProgram.AnalyzeFrames(programIndex, options.Capabilities, analysisOptions);
+        // The frame walk knows which runtime writes survive helper expansion and returns.
+        // Only those writes evaluate arguments that can require activation storage.
+        var runtimeWrites = new List<FunctionCall>();
+        var frameRegions = Portable2DPreparedProgram.AnalyzeFrames(
+            programIndex, options.Capabilities, analysisOptions with { RuntimeWrites = runtimeWrites });
+        var worldActivationProgram = SdkWorldActivationOperationCollector.Collect(
+            loweredProgram,
+            targetIntrinsics,
+            resourceDeclarations,
+            worldCatalog,
+            runtimeWrites);
         var spriteResidency = programIndex.Main is { } residencyMain
             ? SpriteResidencyPlan.Analyze(
                 residencyMain.Block,

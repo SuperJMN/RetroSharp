@@ -98,7 +98,7 @@ internal static class Portable2DGameBoyCameraEmitter
         var video = context.Video;
         if (video.RepeatsWorldVertically)
         {
-            throw SdkVerticalRepeat.NoVerticalScrollMax("gb");
+            throw SdkVerticalRepeat.NoVerticalScrollMax("gb", at);
         }
 
         if (video.MultiMap is { } multiMap)

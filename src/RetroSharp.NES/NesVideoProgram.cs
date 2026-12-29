@@ -110,7 +110,7 @@ internal sealed partial class NesVideoProgram : ILocalProgram
 
     public required IReadOnlyDictionary<string, CompilerGeneratedRomTable> GeneratedRomTables { get; init; }
 
-    public BankReadWork BankReadWork { get; init; } = BankReadWork.Empty;
+    public BankReadWork BankReadWork { get; private set; } = BankReadWork.Empty;
 
     public required BlockSyntax MainBlock { get; set; }
 
@@ -164,7 +164,6 @@ internal sealed partial class NesVideoProgram : ILocalProgram
         var initialWarnings = prepared.Warnings;
 
         var validatedRomTables = CompilerGeneratedRomTable.Validate(generatedRomTables, functions, enums);
-        var bankReadWork = BankReadWork.Find(functions, targetIntrinsics, resourceDeclarations, validatedRomTables, prepared.ImportedRomTables);
         var result = new NesVideoProgram
         {
             BaseDirectory = fullBaseDirectory,
@@ -177,7 +176,6 @@ internal sealed partial class NesVideoProgram : ILocalProgram
             Declarations = programIndex.Declarations,
             StorageGroupTypes = programIndex.StorageGroupTypes,
             GeneratedRomTables = validatedRomTables,
-            BankReadWork = bankReadWork,
             MainBlock = main.Block,
             TargetIntrinsics = targetIntrinsics,
             ResourceDeclarations = resourceDeclarations,
@@ -190,6 +188,8 @@ internal sealed partial class NesVideoProgram : ILocalProgram
         var backgroundSetup = new NesBackgroundSetup(fullBaseDirectory, result.ObjectPatterns);
         result.BackgroundImage = result.MachineExtensions.SelectSingleOrDefault(
             extension => extension.CreateBackgroundImage(backgroundSetup), "NES background image") ?? NesBackgroundImage.Blank();
+        // Setup reports malformed resource calls by their public names before the bank walk expands helpers.
+        result.BankReadWork = BankReadWork.Find(functions, targetIntrinsics, resourceDeclarations, validatedRomTables, prepared.ImportedRomTables);
         result.ValidatePreparedProgram();
         result.ScrollSplit = result.BackgroundImage.PrepareSplit();
 

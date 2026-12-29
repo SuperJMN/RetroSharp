@@ -19,7 +19,10 @@ internal sealed record NesCompiledSoundEffectAsset(
     byte[] Data,
     int LingerFrames,
     byte ChannelMask,
-    IReadOnlyList<NesDpcmSampleBlock> DpcmBlocks);
+    IReadOnlyList<NesDpcmSampleBlock> DpcmBlocks)
+{
+    internal SourceSpan Span { get; init; }
+}
 
 internal readonly record struct NesApuTraceOrderEntry(int BodyOffset, byte Wait);
 

@@ -495,12 +495,8 @@ internal sealed partial class Portable2DGameBoyTileChanges
             }
             else
             {
-                var call = owner.CollectsTiles ? "Scene.Collect" : WorldTileChanges.Call;
-                var at = owner.CollectsTiles
-                    ? WorldRedrawTarget.CollectCall(owner.tileChangeProgram.EachOnce())
-                    : WorldRedrawTarget.SetTileCall(owner.tileChangeProgram.EachOnce(), owner.background.SetTileNames);
                 var bound = (rows ? owner.CameraSetup.SingleWorldHeight : owner.CameraSetup.SingleWorldWidth)
-                    ?? throw WorldTileChanges.Worldless(call, at);
+                    ?? throw new InternalCompilerError("A tile change reached emission without a scene.");
                 builder.LoadAFromL();
                 builder.SubtractAImmediate(bound & 0xFF);
                 builder.LoadAFromH();

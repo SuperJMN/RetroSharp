@@ -35,7 +35,7 @@ internal static class Portable2DMasterSystemCameraEmitter
         if (camera.ShapeRepeatsVertically)
         {
             init = SdkVerticalRepeat.Camera(rules, init);
-            SdkVerticalRepeat.RequireScene(camera.TargetId, init.Span, init.StreamY, camera.ShapeHeight);
+            SdkVerticalRepeat.RequireScene(camera.TargetId, camera.VerticalRepeatAt, init.StreamY, camera.ShapeHeight);
         }
 
         SdkCameraInit.Require(rules, init);
@@ -91,7 +91,7 @@ internal static class Portable2DMasterSystemCameraEmitter
     {
         if (camera.WorldRepeatsVertically)
         {
-            throw SdkVerticalRepeat.NoVerticalScrollMax(camera.TargetId);
+            throw SdkVerticalRepeat.NoVerticalScrollMax(camera.TargetId, at);
         }
 
         if (camera.WorldHeights is { } heights)

@@ -53,13 +53,12 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
                               }
                               """;
 
-        var exception = DiagnosticAssert.ThrowsInFile(
+        var exception = DiagnosticAssert.ThrowsAt(
             () => ExplicitPortable2DTestHost.Nes.CompileSource(source, baseDirectory),
-            DiagnosticCodes.ResourceLimitExceeded,
-            Path.Combine(baseDirectory, "late-overlay.png"));
+            DiagnosticCodes.SdkOperationTarget, "Sprite.Draw(Shot, 24, 40, frame, false, 3)");
 
         Assert.Equal(
-            "NES sprite asset 'Shot' needs sprite palette slot 4 for an automatic PNG overlay, but target 'nes' supports slots 0..3.",
+            "NES sprite asset 'Shot' needs sprite palette slot 4 for an automatic PNG overlay, but target 'nes' supports slots 0..3. Choose a lower base slot or reduce the sprite to three opaque colors.",
             exception.Diagnostics[0].Message);
     }
 
@@ -327,13 +326,12 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
                               }
                               """;
 
-        var exception = DiagnosticAssert.ThrowsInFile(
+        var exception = DiagnosticAssert.ThrowsAt(
             () => ExplicitPortable2DTestHost.Nes.CompileSource(source, baseDirectory),
-            DiagnosticCodes.ResourceLimitExceeded,
-            Path.Combine(baseDirectory, "hero.nes.png"));
+            DiagnosticCodes.SdkOperationTarget, "Sprite.Draw(Hero, 24, 32, 0, false, 3)");
 
         Assert.Equal(
-            "NES sprite asset 'Hero' needs sprite palette slot 4 for an automatic PNG overlay, but target 'nes' supports slots 0..3.",
+            "NES sprite asset 'Hero' needs sprite palette slot 4 for an automatic PNG overlay, but target 'nes' supports slots 0..3. Choose a lower base slot or reduce the sprite to three opaque colors.",
             exception.Diagnostics[0].Message);
     }
 

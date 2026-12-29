@@ -39,14 +39,6 @@ internal static class NesCompiledWorlds
             throw new InternalCompilerError("NES explicit scene compilation requires at least one scene descriptor.");
         }
 
-        if (worlds.Count > byte.MaxValue)
-        {
-            throw Diagnostics.Error(
-                SourceSpan.Program,
-                DiagnosticCodes.ResourceLimitExceeded,
-                "NES explicit scene activation supports at most 255 declared scenes.");
-        }
-
         var packsWorlds = usesCamera && !FitsResidentSurface(scenes.Select(scene => ShapeOf(scene.Packed.LoweredWorld)).ToArray());
         if (packsWorlds)
         {
@@ -133,7 +125,7 @@ internal static class NesCompiledWorlds
             if (world.StreamY < 0 || world.StreamY + world.Height > rows)
             {
                 throw Diagnostics.Error(
-                    SourceSpan.Program,
+                    descriptor.Span,
                     DiagnosticCodes.ResourceLimitExceeded,
                     $"{Prefix}, so each fits the nametables' {rows} rows below its stream row; {named}. Make the scene at most {rows - world.StreamY} rows tall{(rows == NesTarget.Capabilities.ScreenTiles.Height ? $", or move the camera vertically, which gives the scenes {NesCameraConfig.FourScreenRows} rows" : "")}.");
             }
@@ -142,7 +134,7 @@ internal static class NesCompiledWorlds
             {
                 var shape = first.Packed.LoweredWorld;
                 throw Diagnostics.Error(
-                    SourceSpan.Program,
+                    descriptor.Span,
                     DiagnosticCodes.ResourceContentInvalid,
                     $"{Prefix}, so all of them start at one stream row; SceneAsset '{first.Name}' is {shape.Width}x{shape.Height} tiles from row {shape.StreamY} and {named}. Start the scenes at one row.");
             }
@@ -152,7 +144,7 @@ internal static class NesCompiledWorlds
             if (pack.MetatileWidth != firstPack.MetatileWidth || pack.MetatileHeight != firstPack.MetatileHeight)
             {
                 throw Diagnostics.Error(
-                    SourceSpan.Program,
+                    descriptor.Span,
                     DiagnosticCodes.ResourceContentInvalid,
                     $"{Prefix}, so all of them have one tile size; SceneAsset '{first.Name}' has {firstPack.MetatileWidth * 8}x{firstPack.MetatileHeight * 8}-pixel tiles and {named} with {pack.MetatileWidth * 8}x{pack.MetatileHeight * 8}-pixel tiles. Draw the scenes with one tile size.");
             }
@@ -160,7 +152,7 @@ internal static class NesCompiledWorlds
             if (world.BackgroundTileIds is not null && (world.Width < width || world.Height < height))
             {
                 throw Diagnostics.Error(
-                    SourceSpan.Program,
+                    descriptor.Span,
                     DiagnosticCodes.ResourceContentInvalid,
                     $"{Prefix}, {width}x{height} tiles, and fills a smaller scene's other cells with the empty tile; {named} and has a background layer those cells would cover. Give it the shape of the others, or remove the background layer.");
             }
@@ -181,7 +173,7 @@ internal static class NesCompiledWorlds
             if (!FitsNametables(ShapeOf(world)))
             {
                 throw Diagnostics.Error(
-                    SourceSpan.Program,
+                    descriptor.Span,
                     DiagnosticCodes.ResourceLimitExceeded,
                     $"{Prefix}, so each is at most {screen.Width * 2} 8x8 columns wide and {screen.Height} rows high; SceneAsset '{descriptor.Name}' is {world.Width}x{world.Height} tiles from row {world.StreamY}. Scroll the scenes with the camera (Camera.Follow or {SdkCameraInit.SetPositionCall}) and they stream, or make the scene smaller, or split it into rooms of one shape.");
             }
@@ -189,7 +181,7 @@ internal static class NesCompiledWorlds
             if (ShapeOf(world) != shapeSize)
             {
                 throw Diagnostics.Error(
-                    SourceSpan.Program,
+                    descriptor.Span,
                     DiagnosticCodes.ResourceContentInvalid,
                     $"{Prefix}, so all of them share one width, height and stream row; SceneAsset '{worlds[0].Name}' is {shape.Width}x{shape.Height} tiles from row {shape.StreamY} and SceneAsset '{descriptor.Name}' is {world.Width}x{world.Height} tiles from row {world.StreamY}. Scroll the scenes with the camera (Camera.Follow or {SdkCameraInit.SetPositionCall}) and they stream, or give the scenes one shape.");
             }

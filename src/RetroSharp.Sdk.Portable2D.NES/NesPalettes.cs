@@ -265,7 +265,7 @@ internal sealed class NesPalettes
         return ResourceFiles.Error(
             requests[^1].SourcePath,
             DiagnosticCodes.ResourceLimitExceeded,
-            $"NES sprite assets {string.Join(", ", allNames)} need incompatible cross-scene derived PNG palettes across shared sprite slots, exceeding the {slotCount} physical object palette slots.");
+            $"NES sprite assets {string.Join(", ", allNames)} need incompatible cross-scene derived PNG palettes across shared sprite slots, exceeding the {slotCount} physical object palette slots. Reduce colors or give the shared sprites a common palette.");
     }
 
     // An automatic PNG overlay takes the slots after the requested one, which the NES's four must hold.
@@ -280,10 +280,10 @@ internal sealed class NesPalettes
         var requiredSlot = basePaletteSlot + request.Colours.SlotSpan - 1;
         if (requiredSlot >= NesTarget.Capabilities.SpritePaletteSlots)
         {
-            throw ResourceFiles.Error(
-                request.SourcePath,
-                DiagnosticCodes.ResourceLimitExceeded,
-                $"NES sprite asset '{request.Name}' needs sprite palette slot {requiredSlot} for an automatic PNG overlay, but target 'nes' supports slots 0..{NesTarget.Capabilities.SpritePaletteSlots - 1}.");
+            throw Diagnostics.Error(
+                request.DrawAt,
+                DiagnosticCodes.SdkOperationTarget,
+                $"NES sprite asset '{request.Name}' needs sprite palette slot {requiredSlot} for an automatic PNG overlay, but target 'nes' supports slots 0..{NesTarget.Capabilities.SpritePaletteSlots - 1}. Choose a lower base slot or reduce the sprite to three opaque colors.");
         }
     }
 

@@ -1070,7 +1070,7 @@ internal sealed class MasterSystemStaticSetupTarget(
     {
         if (repeatsVertically && activatedWorlds.Count != 0)
         {
-            throw SdkVerticalRepeat.Unsupported(Profile.Id, "it activates scenes");
+            throw SdkVerticalRepeat.Unsupported(Profile.Id, plan.VerticalRepeatAt, "it activates scenes; use a single scene");
         }
 
         if (image.World is { } singleWorld)

@@ -68,10 +68,10 @@ public sealed class SdkVerticalRepeatTests
         SdkVerticalRepeat.RequireScene("gb", OperationSpan.At, sceneRow: 0, height: 255);
 
         Assert.Equal(
-            "Target 'gb' repeats a scene vertically only when the scene starts at the top row; it starts at row 2.",
+            "Target 'gb' repeats a scene vertically only when the scene starts at the top row; it starts at row 2. Start it at row 0.",
             Refusal("gb", sceneRow: 2, height: 10));
         Assert.Equal(
-            "Target 'sms' repeats a scene vertically only up to 255 rows tall; the scene has 300.",
+            "Target 'sms' repeats a scene vertically only up to 255 rows tall; the scene has 300. Use a shorter scene.",
             Refusal("sms", sceneRow: 0, height: 300));
     }
 

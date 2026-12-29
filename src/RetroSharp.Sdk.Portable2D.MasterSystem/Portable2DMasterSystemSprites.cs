@@ -138,10 +138,11 @@ internal sealed class Portable2DMasterSystemSprites(
     }
 
     // A piece carries its tile; a paged asset's draws select their frame from the double buffer instead of a table.
-    private static Z80FamilySprite PieceSprite(MasterSystemSpriteAsset asset, IReadOnlyList<SpriteTransform> flips, bool isPaged) => new(
+    private static Z80FamilySprite PieceSprite(MasterSystemSpriteAsset asset, SpriteOrientations orientations, bool isPaged) => new(
         asset.Symbol,
         asset.Name,
-        flips.ToDictionary(
+        orientations,
+        orientations.Flips.ToDictionary(
             flip => flip,
             flip => (IReadOnlyList<Z80FamilySpriteFrame>)asset.FramesFor(flip).Select(frame => new Z80FamilySpriteFrame(
                 frame.Pieces.Select(piece => new Z80FamilySpritePiece(

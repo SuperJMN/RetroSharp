@@ -142,7 +142,7 @@ cases of each migrated operation family guard the split.
 5. **Compile-time refusals live in the plan.** Every compile-time refusal of an
    SDK operation (capacity, unnamed tile, repeating scene, no scene to
    change) has its check and its text in layer 1, as
-   `WorldTileChanges.WorldlessRefusal` does; "draws tile number ..." is
+   `Portable2DChecks.RequireScene` does; "draws tile number ..." is
    today spelled by Game Boy, NES and the Master System. For a migrated family
    a target forwards the plan's refusal and composes none of its own; it may
    still refuse a hardware limit it states as a target fact, the reason it

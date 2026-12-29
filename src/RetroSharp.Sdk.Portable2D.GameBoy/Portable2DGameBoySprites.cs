@@ -103,7 +103,7 @@ internal sealed class Portable2DGameBoySprites(
     private static Z80FamilySprite PieceSprite(
         string symbol,
         GameBoyCompiledSpriteAsset asset,
-        IReadOnlyList<SpriteTransform> flips)
+        SpriteOrientations orientations)
     {
         byte FlipAttributes(SpriteTransform flip) =>
             (byte)SpriteDrawPlan.FlipBits(flip, FlipXAttribute, FlipYAttribute);
@@ -124,7 +124,8 @@ internal sealed class Portable2DGameBoySprites(
             return new Z80FamilySprite(
                 symbol,
                 asset.Name,
-                flips.ToDictionary(
+                orientations,
+                orientations.Flips.ToDictionary(
                     flip => flip,
                     flip => (IReadOnlyList<Z80FamilySpriteFrame>)framePieces
                         .Select(frame => BuildFrame(frame, flip, asset.FirstTile, sliceFirstTile: 0))
@@ -138,7 +139,8 @@ internal sealed class Portable2DGameBoySprites(
             return new Z80FamilySprite(
                 symbol,
                 asset.Name,
-                flips.ToDictionary(
+                orientations,
+                orientations.Flips.ToDictionary(
                     flip => flip,
                     flip => (IReadOnlyList<Z80FamilySpriteFrame>)
                     [
@@ -151,7 +153,8 @@ internal sealed class Portable2DGameBoySprites(
         return new Z80FamilySprite(
             symbol,
             asset.Name,
-            flips.ToDictionary(
+            orientations,
+            orientations.Flips.ToDictionary(
                 flip => flip,
                 flip =>
                 {

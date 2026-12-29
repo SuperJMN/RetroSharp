@@ -104,7 +104,7 @@ public static class SdkVerticalRepeat
 
     /// <summary>
     /// The scene a target repeats: it starts at the target's top row, <paramref name="sceneRow"/> counting from it, and is
-    /// at most <see cref="MaximumHeight"/> rows tall. A refusal is placed <paramref name="at"/>, the camera's initialization.
+    /// at most <see cref="MaximumHeight"/> rows tall. A refusal is placed <paramref name="at"/>, the declaration of the repeat.
     /// </summary>
     public static void RequireScene(string target, SourceSpan at, int sceneRow, int height)
     {
@@ -113,7 +113,7 @@ public static class SdkVerticalRepeat
             throw Diagnostics.Error(
                 at,
                 DiagnosticCodes.SdkOperationTarget,
-                $"Target '{target}' repeats a scene vertically only when the scene starts at the top row; it starts at row {sceneRow}.");
+                $"Target '{target}' repeats a scene vertically only when the scene starts at the top row; it starts at row {sceneRow}. Start it at row 0.");
         }
 
         if (height > MaximumHeight)
@@ -121,15 +121,16 @@ public static class SdkVerticalRepeat
             throw Diagnostics.Error(
                 at,
                 DiagnosticCodes.SdkOperationTarget,
-                $"Target '{target}' repeats a scene vertically only up to {MaximumHeight} rows tall; the scene has {height}.");
+                $"Target '{target}' repeats a scene vertically only up to {MaximumHeight} rows tall; the scene has {height}. Use a shorter scene.");
         }
     }
 
     /// <summary>A world this target cannot repeat, and why.</summary>
-    public static InvalidOperationException Unsupported(string target, string reason) =>
-        new($"Target '{target}' cannot repeat this scene vertically: {reason}.");
+    public static CompilerDiagnosticException Unsupported(string target, SourceSpan at, string reason) =>
+        Diagnostics.Error(at, DiagnosticCodes.SdkOperationTarget, $"Target '{target}' cannot repeat this scene vertically: {reason}.");
 
     /// <summary>The vertical scroll maximum has no answer over a world whose camera Y has no end.</summary>
-    public static InvalidOperationException NoVerticalScrollMax(string target) =>
-        new($"Target '{target}' has no Camera.VerticalScrollMax() for a scene that repeats vertically: its camera Y has no end.");
+    public static CompilerDiagnosticException NoVerticalScrollMax(string target, SourceSpan at) =>
+        Diagnostics.Error(at, DiagnosticCodes.SdkOperationTarget,
+            $"Target '{target}' has no Camera.VerticalScrollMax() for a scene that repeats vertically: its camera Y has no end. Remove the query or use a scene that does not repeat.");
 }

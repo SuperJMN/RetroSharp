@@ -437,11 +437,6 @@ public sealed class SdkAabbQueryPlan
             throw Refusal(query, $"Target '{target.Id}' {query.Call} reads the default scene only, not scene '{query.WorldId}'.");
         }
 
-        if (worlds.Count == 0)
-        {
-            throw Refusal(query, NoWorldRefusal(target.Id, query.Call));
-        }
-
         var probes = query.Probes(target.SpriteWidth);
         var coordinates = query.Coordinates(target);
         if (coordinates.Rows == SdkAabbRows.World && target.WorldTileLimit is { } limit
@@ -471,13 +466,6 @@ public sealed class SdkAabbQueryPlan
     // A refusal of what the target cannot read or probe for the query, placed on the author's call.
     private static CompilerDiagnosticException Refusal(SdkAabbQuery query, string message) =>
         Diagnostics.Error(query.At, DiagnosticCodes.SdkOperationTarget, message);
-
-    /// <summary>
-    /// The refusal of <paramref name="call"/> in a program without a world to read, which the target's own
-    /// flag reads (its transitional calls) give as well.
-    /// </summary>
-    public static string NoWorldRefusal(string target, string call) =>
-        $"Target '{target}' {call} needs a scene with collision flags: declare one with Scene.Map and Scene.Flags, or load one from a Tiled map.";
 
     /// <summary>
     /// Whether a query with these probes and flags always misses over these worlds. A target that plans

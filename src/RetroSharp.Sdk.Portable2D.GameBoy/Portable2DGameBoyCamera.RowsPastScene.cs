@@ -33,9 +33,10 @@ internal sealed partial class Portable2DGameBoyCamera
     /// <summary>
     /// The camera streams rows over a scene that does not repeat vertically, whose rows outside it show the blank tile:
     /// the unpacked camera's commit writes them blank (#3640), the packed camera's preparation stages them blank (#3644).
-    /// A program whose camera never moves vertically streams no row.
+    /// The early streaming plan can include a move that helper expansion discards. Only a
+    /// camera the emitted program sets up can need these rows.
     /// </summary>
-    internal bool BlanksRowsPastScene => Streaming.StreamsRows && !setup.RepeatsWorldVertically;
+    internal bool BlanksRowsPastScene => Streaming.StreamsRows && !setup.RepeatsWorldVertically && HasCameraSetup;
 
     // The rows a streamed column holds, where a collected or changed cell is placed: its first source row and that row's
     // tilemap row, and how many rows follow; the camera's top rows and Col.StreamRows, or, where the rows outside the

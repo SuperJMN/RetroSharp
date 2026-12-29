@@ -458,7 +458,7 @@ internal sealed partial class Portable2DNesTileChanges
         EmitCollectColumn(outside);
         builder.LoadAAbsolute(Col.Scratch);
         EmitCollectCoordinate(Col.YLow, Col.YHigh, Col.Row, outside);
-        var world = ChangedWorld("Scene.Collect", WorldRedrawTarget.CollectCall(operations.TileChangeProgram.EachOnce()));
+        var world = ChangedWorld;
         EmitJumpUnlessColumnInWorld(world.Width, outside);
         builder.LoadAAbsolute(Col.Row);
         if (WorldCollectiblePlan.CellRows.EndsBeforeLimit(world.Height))

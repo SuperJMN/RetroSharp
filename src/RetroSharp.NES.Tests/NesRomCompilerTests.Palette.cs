@@ -36,9 +36,9 @@ public partial class NesRomCompilerTests
                               }
                               """;
 
-        var exception = DiagnosticAssert.ThrowsCode(() => ExplicitPortable2DTestHost.Nes.CompileSource(source), DiagnosticCodes.SdkArgumentOutOfRange);
+        var exception = DiagnosticAssert.ThrowsAt(() => ExplicitPortable2DTestHost.Nes.CompileSource(source), DiagnosticCodes.SdkArgumentOutOfRange, "Palette.Sprite(4, 15, 17, 34, 51)");
 
-        Assert.Equal("Target 'nes' supports sprite palette slots 0..3, but palette slot 4 was requested.", exception.Message);
+        Assert.Equal("Target 'nes' supports sprite palette slots 0..3, but palette slot 4 was requested. Choose a supported slot or remove the palette override.", exception.Message);
     }
 
     [Fact]
