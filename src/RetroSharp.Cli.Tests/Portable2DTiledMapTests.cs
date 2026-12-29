@@ -109,7 +109,6 @@ public sealed class Portable2DTiledMapTests : IDisposable
         (_, _, _, _) => { },
         (_, _) => { },
         resource => resource == Room ? reading : throw new NotSupportedException(),
-        _ => 0,
         (_, _) => { },
         (_, _) => { },
         (_, _) => { },

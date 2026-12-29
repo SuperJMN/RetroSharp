@@ -133,7 +133,7 @@ public static class SdkResourceBinder
                     $"Resource declaration '{declaration.Name}' must use type '{contract.DeclarationType}' for factory '{contract.Factory}'.");
             }
 
-            var resource = BindResource(declaration, contract, SdkResourceSymbol.TopLevelOwnerPath, binders, program.Declarations, binding, baseDirectory, targetId);
+            var resource = BindResource(declaration, contract, SdkResourceSymbol.TopLevelOwnerPath, registry, binders, program.Declarations, binding, baseDirectory, targetId);
             handles.Add(resource.Handle);
             resources.Add(resource);
             spans[declaration.Name] = declaration.Span;
@@ -415,7 +415,7 @@ public static class SdkResourceBinder
                     $"Resource declaration '{declaration.Name}' must use type '{contract.DeclarationType}' for factory '{contract.Factory}'.");
             }
 
-            var resource = BindResource(declaration, contract, lexicalOwnerPath, binders, program.Declarations, binding, baseDirectory, targetId);
+            var resource = BindResource(declaration, contract, lexicalOwnerPath, registry, binders, program.Declarations, binding, baseDirectory, targetId);
             handles.Add(resource.Handle);
             resources.Add(resource);
             spans.TryAdd(declaration.Name, declaration.Span);
@@ -712,6 +712,7 @@ public static class SdkResourceBinder
         DeclarationSyntax declaration,
         SdkResourceFactoryContract contract,
         string lexicalOwnerPath,
+        SdkResourceDeclarationRegistry registry,
         IReadOnlyDictionary<string, SdkResourceDeclarationBinder> binders,
         IReadOnlyList<DeclarationSymbol> declarations,
         NameBinding binding,
@@ -725,7 +726,7 @@ public static class SdkResourceBinder
         }
 
         var handle = HandleOf(declaration, contract, lexicalOwnerPath);
-        return bind(new SdkResourceDeclaration(declaration, contract, handle, declarations, binding, baseDirectory, targetId));
+        return bind(new SdkResourceDeclaration(declaration, contract, handle, registry, declarations, binding, baseDirectory, targetId));
     }
 
     internal static SdkResourceHandle TopLevelHandleOf(DeclarationSyntax declaration, SdkResourceFactoryContract contract) =>
@@ -899,7 +900,8 @@ public static class SdkResourceBinder
     private static string FormatArities(IReadOnlyList<SdkResourceFactoryForm> forms)
     {
         var fixedArities = forms
-            .Where(form => form.Operands.LastOrDefault()?.IsVariadic != true)
+            .Where(form => form.Operands.LastOrDefault()?.IsVariadic != true
+                && !forms.Any(other => other.Operands.LastOrDefault()?.IsVariadic == true && AcceptsArity(other, form.Operands.Count)))
             .Select(form => form.Operands.Count)
             .Distinct()
             .Order()

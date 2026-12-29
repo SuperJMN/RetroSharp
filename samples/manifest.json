@@ -168,6 +168,13 @@
       "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
+      "id": "named-animations",
+      "path": "samples/named-animations/animations.rcs",
+      "readme": "samples/named-animations/README.md",
+      "layer": "portable-sdk",
+      "targets": ["gb", "nes", "sms", "gg", "md"]
+    },
+    {
       "id": "bobbing-sprite",
       "path": "samples/bobbing-sprite/bobbing.rcs",
       "readme": "samples/bobbing-sprite/README.md",

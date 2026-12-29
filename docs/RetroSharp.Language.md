@@ -2356,7 +2356,9 @@ void Enter(ref Door door)
   a handle where a call takes it keeps today's lowering. Asset
   returns and arrays of selectors remain invalid.
 
-`Animation.Clip` accepts an optional leading `AnimationRepeat` member, then `firstFrame` plus one or more duration constants. Frames
+`Animation.Clip(Hero, "walk")` takes a sprite asset declared at top level and a
+constant string, the name of a tag of its Aseprite file. Its other form
+accepts an optional leading `AnimationRepeat` member, then `firstFrame` plus one or more duration constants. Frames
 and individual durations fit in `0..255` and `1..255` respectively, the last
 frame index fits in one byte, and the total duration is at most 255 ticks.
 Music, SFX, and scene paths are non-empty compile-time constant strings. Palette

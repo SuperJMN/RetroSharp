@@ -20,17 +20,22 @@ enum AnimationRepeat
     PingPongOnce,
 }
 
-// Frame sequences of a sprite sheet, resolved from a tick counter the game keeps.
+// The animations of a sprite, resolved from a tick counter the game keeps.
 static class Animation
 {
-    // Declares a clip at compile time: AnimationClip Run = Animation.Clip(firstFrame, d0, d1, ...)
+    // Declares a clip at compile time: AnimationClip Walk = Animation.Clip(Hero, "walk") is the animation that the tag
+    // "walk" names in the Aseprite file of the sprite asset Hero: its drawings, how long each shows and how it repeats. A
+    // console may have a file of its own beside it, such as hero.gb.aseprite, with other drawings and the same length.
+    // The clip lasts 255 ticks at most, a tick being one 60 Hz frame.
+    //
+    // For a sprite of PNG art, AnimationClip Run = Animation.Clip(firstFrame, d0, d1, ...)
     // shows frame firstFrame for d0 ticks, the next frame for d1 ticks, and so on, then starts over.
     // Each duration is 1..255 ticks and they add up to at most 255; the frames are 0..255.
     // A leading AnimationRepeat member, as in Animation.Clip(AnimationRepeat.PingPong, firstFrame, d0, d1, ...),
     // says how the clip goes on after its last frame instead. The
     // limits then apply to the whole sequence: a ping-pong clip counts the way back too, and PingPongOnce
     // one more tick for the first frame it holds.
-    static [resource("RetroSharp.Portable2D.AnimationClip")] void Clip(i16 name, i16 firstFrame, i16 duration)
+    static [resource("RetroSharp.Portable2D.AnimationClip")] void Clip()
     {
     }
 

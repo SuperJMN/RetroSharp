@@ -1,12 +1,62 @@
 namespace RetroSharp.Sdk.Portable2D;
 
 using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
 
 public sealed record SpriteAnimationClip
 {
     /// <summary>The clip a plugin's Animation.Clip declaration describes.</summary>
     public static SpriteAnimationClip From(SdkPluginAnimationClipDescriptor descriptor) =>
         new(descriptor.DisplayName, descriptor.FirstFrame, descriptor.FrameDurations, descriptor.Repeat);
+
+    /// <summary>
+    /// The clip of the tag <paramref name="declaration"/> names in <paramref name="sheet"/>, its sprite's on one target. A
+    /// drawing starts at the 60 Hz tick nearest to its milliseconds, so rounding never adds up and a tag lasts the same
+    /// in every file of a character.
+    /// </summary>
+    public static SpriteAnimationClip From(SdkPluginTagClipResourceDeclaration declaration, SpriteSheet sheet)
+    {
+        CompilerDiagnosticException Error(string what) =>
+            Diagnostics.Error(declaration.Span, DiagnosticCodes.PluginSourceError, $"Animation clip '{declaration.Handle.Name}': {what}");
+        var file = Path.GetFileName(sheet.SourcePath);
+        if (sheet.Tags.FirstOrDefault(tag => tag.Name == declaration.Tag) is not { } tag)
+        {
+            throw Error(sheet.Tags.Count == 0
+                ? $"'{file}' has no tags; name the animation '{declaration.Tag}' with a tag of an Aseprite file."
+                : $"'{file}' has no tag '{declaration.Tag}'; its tags are {string.Join(", ", sheet.Tags.Select(tag => $"'{tag.Name}'"))}.");
+        }
+
+        var timeline = new List<(int Frame, int Ticks)>();
+        var milliseconds = 0L;
+        foreach (var (frame, shown) in tag.Drawings)
+        {
+            var start = Ticks(milliseconds);
+            milliseconds += shown;
+            if (Ticks(milliseconds) == start)
+            {
+                throw Error($"frame {frame + 1} of '{file}', in tag '{tag.Name}', shows for {shown} ms, which gives it no tick of 60 Hz; make it last 17 ms or more, or take it out of the tag.");
+            }
+
+            if (frame > byte.MaxValue)
+            {
+                throw Error($"tag '{tag.Name}' of '{file}' reaches frame {frame + 1}, and a clip shows the first {byte.MaxValue + 1}; move the tag forward, or give the character a second file.");
+            }
+
+            timeline.Add((frame, (int)(Ticks(milliseconds) - start)));
+        }
+
+        if (tag.Repeat == SdkPluginAnimationRepeat.PingPongOnce)
+        {
+            timeline.Add((tag.Drawings[0].Frame, 1));
+        }
+
+        var total = timeline.Sum(entry => (long)entry.Ticks);
+        return total <= byte.MaxValue
+            ? new SpriteAnimationClip(declaration.Handle.Name, timeline, tag.Repeat)
+            : throw Error($"tag '{tag.Name}' of '{file}' lasts {total} ticks of 60 Hz ({milliseconds} ms){SdkPluginAnimationTimeline.WayBack(tag.Repeat)}, and a clip lasts {byte.MaxValue} at most; shorten its frames, or split it into two tags.");
+    }
+
+    private static long Ticks(long milliseconds) => ((milliseconds * 60) + 500) / 1000;
 
     /// <summary>
     /// A clip whose timeline is <paramref name="frameDurations"/> played forward from <paramref name="firstFrame"/>,
@@ -18,6 +68,11 @@ public sealed record SpriteAnimationClip
         int firstFrame,
         IReadOnlyList<int> frameDurations,
         SdkPluginAnimationRepeat repeat = SdkPluginAnimationRepeat.Loop)
+        : this(name, Timeline(name, firstFrame, frameDurations, repeat), repeat)
+    {
+    }
+
+    private static (int Frame, int Ticks)[] Timeline(string name, int firstFrame, IReadOnlyList<int> frameDurations, SdkPluginAnimationRepeat repeat)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -39,22 +94,20 @@ public sealed record SpriteAnimationClip
             throw new ArgumentException("Animation frame durations must be greater than zero.", nameof(frameDurations));
         }
 
-        var timeline = SdkPluginAnimationTimeline.Expand(frameDurations, repeat);
-        var indices = timeline.Select(entry => firstFrame + entry.Frame).ToList();
-        var durations = timeline.Select(entry => entry.Duration).ToList();
+        return [.. SdkPluginAnimationTimeline.Expand(frameDurations, repeat).Select(entry => (firstFrame + entry.Frame, entry.Duration))];
+    }
 
+    private SpriteAnimationClip(string name, IReadOnlyList<(int Frame, int Ticks)> timeline, SdkPluginAnimationRepeat repeat)
+    {
         Name = name;
-        FirstFrame = firstFrame;
         Repeat = repeat;
-        FrameDurations = durations;
-        FrameIndices = indices;
+        FrameDurations = [.. timeline.Select(entry => entry.Ticks)];
+        FrameIndices = [.. timeline.Select(entry => entry.Frame)];
         FrameStartTicks = BuildFrameStartTicks(FrameDurations);
-        DurationTicks = durations.Sum();
+        DurationTicks = FrameDurations.Sum();
     }
 
     public string Name { get; }
-
-    public int FirstFrame { get; }
 
     public SdkPluginAnimationRepeat Repeat { get; }
 

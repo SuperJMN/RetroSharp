@@ -146,7 +146,7 @@ public sealed class ArchitectureBoundaryTests
         // (SdkResourceDeclarationRegistry.Register also stays even though its one parameter
         // is named SdkPluginDescriptor -- a type reference, not a fresh vocabulary match.)
 
-        // Incidental: ResolvePngVariant/ResolveVariant, its only public entry points, take
+        // Incidental: ResolveImageVariant/ResolveVariant, its only public entry points, take
         // `platform` as a runtime string parameter -- "gb"/"gameboy"/"nes" only ever appear as
         // data inside a private switch (PlatformSuffixes) and a private suffix list
         // (KnownPlatformSuffixes), never as part of a public identifier. Naming the platform

@@ -26,5 +26,7 @@
     <ProjectReference Include="..\RetroSharp.Sdk.Frontend\RetroSharp.Sdk.Frontend.csproj" />
     <ProjectReference Include="..\RetroSharp.Sdk.Portable2D\RetroSharp.Sdk.Portable2D.csproj" />
     <Compile Include="../RetroSharp.TestSupport/DiagnosticAssert.cs" Link="DiagnosticAssert.cs" />
+    <Compile Include="../RetroSharp.TestSupport/TestAseprite.cs" Link="TestAseprite.cs" />
+    <Compile Include="../RetroSharp.TestSupport/TestPng.cs" Link="TestPng.cs" />
   </ItemGroup>
 </Project>

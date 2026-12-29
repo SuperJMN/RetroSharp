@@ -356,7 +356,7 @@ internal static class TargetFrontendPreparation
                     pluginRegistry,
                     programView,
                     mergedSource.LibraryDocuments.Keys.ToHashSet(StringComparer.Ordinal),
-                    new SdkPluginResourceReadings(programView, binding, resourceDeclarations, options.BaseTargetIntrinsics.TargetId, options.BaseDirectory,
+                    new SdkPluginResourceReadings(programView, binding, resourceDeclarations, options.BaseDirectory,
                         Portable2DResources.FileKind, maps.Read),
                     Portable2DConstants.All,
                     rounds.Target);

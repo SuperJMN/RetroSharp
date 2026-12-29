@@ -82,7 +82,7 @@ internal sealed class SdkPluginTiledMapReader(string targetId, IReadOnlyList<Wor
                 .ToDictionary(group => group.Key, group => group.Single().Gid, StringComparer.Ordinal),
             Tilesets = map.Tilesets.Select(tileset => tileset.External).OfType<LogicalTilesetFile>(),
             Images = map.Tilesets.Where(tileset => tileset.ImagePath is not null).DistinctBy(tileset => tileset.ImagePath, StringComparer.Ordinal)
-                .Select(tileset => new { Source = tileset.ImageSource, Path = tileset.ImagePath, File = PlatformAssetPathResolver.ResolvePng(tileset.ImagePath!, targetId).Path }),
+                .Select(tileset => new { Source = tileset.ImageSource, Path = tileset.ImagePath, File = PlatformAssetPathResolver.ResolveImage(tileset.ImagePath!, targetId).Path }),
             Animations = animations.Definitions.Select(animation => animation.Frames.Select(frame => frame.DurationTicks)),
         }, Options);
     }

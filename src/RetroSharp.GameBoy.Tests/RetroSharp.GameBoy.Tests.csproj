@@ -109,6 +109,7 @@
     <Compile Include="..\RetroSharp.TestSupport\InputIsDownCases.cs" Link="InputIsDownCases.cs" />
     <Compile Include="..\RetroSharp.TestSupport\ManagedGameTests.cs" Link="ManagedGameTests.cs" />
     <Compile Include="..\RetroSharp.TestSupport\SdkSpriteLoweringTests.cs" Link="SdkSpriteLoweringTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\NamedAnimationsScenario.cs" Link="NamedAnimationsScenario.cs" />
     <Compile Include="..\RetroSharp.TestSupport\ManagedAudioCompileTests.cs" Link="ManagedAudioCompileTests.cs" />
     <Compile Include="..\RetroSharp.TestSupport\Portable2DSpriteAssetDiagnosticsTests.cs" Link="Portable2DSpriteAssetDiagnosticsTests.cs" />
     <Compile Include="..\RetroSharp.TestSupport\ManagedTransitionsTests.cs" Link="ManagedTransitionsTests.cs" />

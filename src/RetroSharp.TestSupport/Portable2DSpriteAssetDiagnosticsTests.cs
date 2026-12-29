@@ -56,7 +56,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     [InlineData("marker.txt", "{")]
     public void Plugin_sprite_asset_interpretation_rejects_json_and_other_extensions(string file, string content) =>
         Assert.Equal(
-            $"{Target.Name} sprite asset '{file}' must be a .png file.",
+            $"{Target.Name} sprite asset '{file}' must be an .aseprite or a .png file.",
             Rejection(Draw(file), DirectoryWith(file, content), DiagnosticCodes.PluginSourceError));
 
     [Theory]
@@ -70,6 +70,46 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
         Assert.Equal(
             "PNG sprite asset 'marker.png' requires matching positive frame width and height; omit both for one full-image frame.",
             Rejection(Draw("marker.png", frames), DirectoryWith("marker.png", TestPng.EncodeRgba(width, height, new byte[width * height * 4])), DiagnosticCodes.PluginSourceError));
+
+    // The game is wrong, so the error is at the declaration, on every target.
+    [Theory]
+    [InlineData("Animation.Clip(Pip, \"wlak\")", DiagnosticCodes.PluginSourceError, "Animation clip 'Walk': 'pip.aseprite' has no tag 'wlak'; its tags are 'walk', 'rest'.")]
+    [InlineData("Animation.Clip(Other, \"walk\")", DiagnosticCodes.PluginSourceError, "Animation clip 'Walk': 'other.png' has no tags; name the animation 'walk' with a tag of an Aseprite file.")]
+    [InlineData("Animation.Clip(Pip)", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
+    [InlineData("Animation.Clip(\"walk\")", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
+    [InlineData("Animation.Clip(\"walk\", Pip)", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
+    [InlineData("Animation.Clip(Pip, \"walk\", 6)", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
+    [InlineData("Animation.Clip(Strip, \"walk\")", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
+    public void An_animation_that_names_no_tag_of_a_sprites_file_is_reported_at_its_declaration(string clip, string code, string message)
+    {
+        var directory = DirectoryWith("other.png", TestPng.EncodeRgba(8, 8, new byte[8 * 8 * 4]));
+        File.Copy(TestRepository.Path("samples/named-animations/assets/sprites/pip.aseprite"), Path.Combine(directory, "pip.aseprite"));
+
+        var error = DiagnosticAssert.ThrowsAt(
+            () => Target.Compile(
+                $$"""
+                 import RetroSharp.Portable2D;
+                 AnimationClip Walk = {{clip}};
+                 SpriteAsset Pip = Sprite.Asset("pip.aseprite");
+                 SpriteAsset Other = Sprite.Asset("other.png");
+                 AnimationClip Strip = Animation.Clip(0, 6, 6);
+                 void Main() { Video.Init(); Sprite.Draw(Pip, 0, 0, Animation.Frame(Walk, 0)); }
+                 """,
+                directory),
+            code,
+            clip);
+
+        Assert.Equal(message, error.Message);
+    }
+
+    [Fact]
+    public void An_aseprite_sprite_with_sizes_is_told_to_leave_them_out() =>
+        Assert.Equal(
+            "Sprite asset 'Marker' takes its sizes from 'pip.aseprite': leave them out here. The canvas is the box; mark a smaller one in Aseprite with a slice named 'box'.",
+            Rejection(Draw("pip.aseprite", ", 16, 16"), TestRepository.Path("samples/named-animations/assets/sprites"), DiagnosticCodes.PluginSourceError));
+
+    private const string TagForm =
+        "Animation clip 'Walk' takes a SpriteAsset declared at top level and the name of a tag of its file: Animation.Clip(Hero, \"walk\").";
 
     private static string Draw(string file, string frames = "") =>
         $"import RetroSharp.Portable2D; SpriteAsset Marker = Sprite.Asset(\"{file}\"{frames}); void Main() {{ Video.Init(); Sprite.Draw(Marker, 0, 0, 0); }}";

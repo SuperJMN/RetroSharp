@@ -427,7 +427,6 @@ author's source, on an instance method, a receiver function or an extern, or on 
   tile no map places runs again with them, #4945); a field the reader and the
   plugin do not both name fails the first map a build reads.
   The importer refuses an infinite map and two object layers of one name.
-  `CountOpaquePngColors(resource)` counts the opaque colors of the PNG a resource loads, the target's variant of it if it has one.
   The file is the asset path of the resource factory that initializes the declaration, found by
   the bind; an error in it carries a note at the declaration (#2584). A top-level variable that no
   factory call initializes is the author's error at its declaration, after the bind's errors, as

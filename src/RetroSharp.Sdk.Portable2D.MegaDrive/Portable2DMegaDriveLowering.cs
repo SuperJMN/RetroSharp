@@ -40,6 +40,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     private int TakenBytes => rooms.Select(scene => scene.Items?.StateBytes ?? 0).DefaultIfEmpty().Max();
     private int ChangeSlots => TakenBytes == 0 && !SetsTiles ? 0 : MegaDriveRoom.ChangeCapacity;
     private WorldCollectiblePlan collectibles = null!;
+    private IReadOnlyDictionary<string, SpriteAnimationClip> clips = null!;
     private int attributes, hudOffset;
     private PaletteRgb paper;
 
@@ -59,11 +60,12 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         cellWrites = plans.CellWrites(index.Main!.Block, index.Functions, program.ResourceDeclarations);
         var useArt = plans.Setup.UsesSpriteTilesAsBackground(BuiltinTilePatterns.Count);
         var sheets = new List<SpriteSheet>();
-        foreach (var sprite in plans.Setup.TypedResources.OfType<SdkPluginSpriteAssetResourceDeclaration>())
+        var art = SpriteArt.Read(plans.Setup.TypedResources, Target.Name, Capabilities.Name, program.BaseDirectory);
+        clips = art.Clips;
+        foreach (var (_, sheet) in art.Sprites)
         {
-            var sheet = sprite.ReadSheet(Target.Name, Capabilities.Name, program.BaseDirectory);
-            widths.Add(sprite.Handle.Symbol, sheet.Box.Width);
-            if (useArt || drawn.ContainsKey(sprite.Handle.Symbol)) sheets.Add(sheet);
+            widths.Add(sheet.Symbol, sheet.Box.Width);
+            if (useArt || drawn.ContainsKey(sheet.Symbol)) sheets.Add(sheet);
         }
 
         var operations = Portable2DAnalysis.CollectProgram(index.Main!.Block, index.Functions, Capabilities, bodies, options, plans.Program.FrameRegions, plans.Setup, plans.Setup.Camera);
@@ -490,8 +492,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             return true;
         }
 
-        var declaration = plans.Setup.TypedResources.OfType<SdkPluginAnimationClipResourceDeclaration>().Single(c => c.Handle.Symbol == symbol);
-        var clip = SpriteAnimationClip.From(declaration.Descriptor);
+        var clip = SpriteAnimationClip.Find(clips, symbol);
         bool advance = kind == SdkSpriteOperations.Kind.AnimationAdvance;
         if (operands.Constant(1) is int tick)
             rom.Word(0x7000 | (byte)(advance ? clip.NextTick(tick) : clip.FrameAtTick(tick)));

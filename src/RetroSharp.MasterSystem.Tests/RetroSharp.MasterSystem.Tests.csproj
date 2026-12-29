@@ -47,6 +47,7 @@
     <Compile Include="..\RetroSharp.Cli.Tests\ManagedGameFixture.cs" Link="ManagedGameFixture.cs" />
     <Compile Include="..\RetroSharp.TestSupport\ButtonStateScenario.cs" Link="ButtonStateScenario.cs" />
     <Compile Include="..\RetroSharp.TestSupport\SdkSpriteLoweringTests.cs" Link="SdkSpriteLoweringTests.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\NamedAnimationsScenario.cs" Link="NamedAnimationsScenario.cs" />
     <Compile Include="..\RetroSharp.TestSupport\RelationalConditionProgram.cs" Link="RelationalConditionProgram.cs" />
     <Compile Include="..\RetroSharp.TestSupport\BoolHelperConditionProgram.cs" Link="BoolHelperConditionProgram.cs" />
     <Compile Include="..\RetroSharp.TestSupport\ActorContactProgram.cs" Link="ActorContactProgram.cs" />

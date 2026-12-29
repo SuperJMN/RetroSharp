@@ -1296,6 +1296,30 @@ public abstract class SdkSpriteLoweringTests
         Assert.Equal(4, Assert.Single(build.ReportSections.Sprites().Assets).Tiles);
     }
 
+    [Fact]
+    public void The_named_animations_sample_plays_each_tag_of_its_file()
+    {
+        var run = Target.Run(Target.Build(
+            File.ReadAllText(TestRepository.File($"{NamedAnimationsScenario.Folder}/animations.rcs")),
+            TestRepository.Path(NamedAnimationsScenario.Folder)));
+        var frames = 20;
+        run.RunFrames(frames);
+
+        NamedAnimationsScenario.AssertPlays(
+            right =>
+            {
+                run.Held.Clear();
+                if (right) run.Held.Add("right");
+                run.RunFrames(++frames);
+                return Picture(run);
+            },
+            walk: ([6, 6, 6, 6], 4),
+            rest: ([60, 6], 2));
+
+        Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+    }
+
     protected static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];
 
     // A 16x16 drawing over 15 rows, for a number below 512, none of whose 8x8 tiles is one of another number's, nor of its own other cells.
