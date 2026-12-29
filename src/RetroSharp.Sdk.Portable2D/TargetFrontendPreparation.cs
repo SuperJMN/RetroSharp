@@ -256,7 +256,7 @@ internal static class TargetFrontendPreparation
         // The author's files, each read once, which the merge keeps as their trees.
         var project = options.Project.Read();
         var libraryRegistry = (options.BaseLibraryRegistry ?? SdkLibraryRegistry.Default).WithSdkPlugins(pluginRegistry);
-        var resourceDeclarations = AddPluginResources(SdkResourceDeclarationRegistry.Default, pluginRegistry);
+        var resourceDeclarations = pluginRegistry.ResourceDeclarations;
         var importedAssets = SdkPluginAssetImportPreparation.Prepare(pluginRegistry, options.AssetImports);
         var projectImmutableData = ProjectImmutableDataPreparation.Prepare(options.ProjectImmutableData);
         // The author's files are trees of the program, with the generated asset code and each library file beside them.
@@ -736,17 +736,5 @@ internal static class TargetFrontendPreparation
         {
             SdkSpriteAssetValidator.ValidatePaletteSlots(capabilities, sprite.Descriptor.DisplayName, sprite.Descriptor.MaxPaletteSlots, sprite.Span);
         }
-    }
-
-    private static SdkResourceDeclarationRegistry AddPluginResources(
-        SdkResourceDeclarationRegistry resourceDeclarations,
-        SdkPluginRegistry pluginRegistry)
-    {
-        foreach (var plugin in pluginRegistry.Plugins)
-        {
-            resourceDeclarations = resourceDeclarations.Register(plugin);
-        }
-
-        return resourceDeclarations;
     }
 }
