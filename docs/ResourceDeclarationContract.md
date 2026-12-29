@@ -97,11 +97,10 @@ type the registry holds.
 `Text.Print(font, x, y, text)` is a setup resource call
 (`RetroSharp.Portable2D.TextPrint`) whose descriptor names `font` among its
 `ConsumedResources`, so a font's name is accepted there, directly or through a
-helper's parameter, as at an operation's requirement binding. A custom
+helper's parameter, as at an operation's requirement binding. Calling a custom
 resource function that omits a required resource parameter or declares the
-wrong number of parameters for a text part gets RS1400 at its declaration.
-The static setup
-planner reads the font, the constant cell and the constant text and calls
+wrong number of parameters for a text part reports RS1400 at its declaration.
+The static setup planner reads the font, the constant cell and the constant text and calls
 Portable2D's `Portable2DResources.Glyphs`, which returns each character's glyph index, null
 for a space the font lacks, and refuses a character it lacks at the text.
 The plan loads, for each font its prints use, those glyphs from the resolved

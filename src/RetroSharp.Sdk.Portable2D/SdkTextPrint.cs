@@ -172,7 +172,7 @@ public sealed record SdkTextPrint(
         blocks.SelectMany(block => SdkDirectCallTraversal.Enumerate(block, functions, resources, texts: false))
             .Select(item => (item.Call, Kind: PartOf(item.Call, functions, resources)))
             .Where(item => item.Kind is not null)
-            .Select(item => (item.Call, item.Kind!));
+            .Select(item => (SdkRuntimeTilemapSets.PlanOperands(item.Call, functions), item.Kind!));
 }
 
 /// <summary>
@@ -287,7 +287,7 @@ public sealed class SdkTextPrintEmission(
                 print = SdkTextPrint.Read(emitting.Text, call, functions, resources) with { Begin = emitting.Begin! };
                 break;
             case Portable2DIds.TextBeginResourceId:
-                emitting.Begin = call;
+                emitting.Begin = SdkRuntimeTilemapSets.PlanOperands(call, functions);
                 break;
             case Portable2DIds.TextDigitResourceId:
                 digit = (emitting.Begin!, emitting.Offset!.Value, emitting.Width, emitting.IsAscii);

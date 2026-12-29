@@ -308,6 +308,24 @@ public sealed class FontAssetTests : IDisposable
             stderr);
     }
 
+    [Fact]
+    public void A_custom_print_part_supplies_its_default_text()
+    {
+        WriteFont("font.png", columns: 3, rows: 1);
+        var (exitCode, stderr) = Build("gb", $$"""
+            {{Declaration}}
+            [resource("RetroSharp.Portable2D.TextCells")] void Prefix(string text = "B") {}
+            void Show(i16 font, i16 x, i16 y, [text_sink_args("font", "x", "y")] TextLine text)
+            {
+                Prefix();
+                Text.Print(font, x, y, text);
+            }
+            void Main() { Video.Init(); Show(Ui, 1, 2, "A"); }
+            """);
+
+        Assert.True(exitCode == 0, stderr);
+    }
+
     // Neither overload accepts 18 rows. With a one-row HUD the receiver accepts 17, even when
     // the other candidate would have needed another argument.
     [Theory]
