@@ -3,6 +3,7 @@ namespace RetroSharp.Sdk.Portable2D.MasterSystem;
 using RetroSharp.Core;
 using RetroSharp.MasterSystem;
 using RetroSharp.MasterSystem.Lowering;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
 
 /// <summary>
@@ -10,8 +11,11 @@ using RetroSharp.Sdk.Portable2D;
 /// collectible, sprite, animation, and read-only data subsystems until Stages D.2b–D.4d move
 /// those subsystems out of <c>RetroSharp.MasterSystem</c>.
 /// </summary>
-internal sealed record MasterSystemCompiledWorld(int Id, string Symbol, string Name, MasterSystemTiledWorld Tiled, SourceSpan Declaration)
+internal sealed record MasterSystemCompiledWorld(int Id, SdkResourceHandle Handle, MasterSystemTiledWorld Tiled, SourceSpan Declaration)
 {
+    internal string Symbol { get; } = Handle.Symbol;
+    internal string Name => Handle.Name;
+
     internal byte[] NameTable { get; init; } = [];
 
     internal byte[] Colors { get; init; } = [];

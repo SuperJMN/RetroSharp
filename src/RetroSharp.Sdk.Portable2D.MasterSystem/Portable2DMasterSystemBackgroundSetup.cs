@@ -383,7 +383,7 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
     /// Takes a Scene.Load world: its tiles and flags, its background patterns, and the background
     /// palette planned from its art; an explicit Palette.Set on an entry wins.
     /// </summary>
-    internal void SetTiledWorld(MasterSystemTiledWorld tiled, string? worldName, string? symbol = null)
+    internal void SetTiledWorld(MasterSystemTiledWorld tiled, string? worldName, SdkResourceHandle? scene = null)
     {
         World = tiled.World;
         WorldCollectibles = tiled.Collectibles;
@@ -399,7 +399,7 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
         }
 
         worldBorderSource = tiled.BorderSource;
-        if (symbol is not null) RegisterAnimations(symbol, worldName, tiled);
+        if (scene is not null) RegisterAnimations(scene, worldName, tiled);
         for (var entry = 0; entry < tiled.BackgroundColors.Count; entry++)
         {
             if (tiled.BackgroundColors[entry] is { } color && !explicitColors[entry])
@@ -413,7 +413,7 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
         NeedsUpload = true;
     }
 
-    private void RegisterAnimations(string symbol, string? worldName, MasterSystemTiledWorld tiled)
+    private void RegisterAnimations(SdkResourceHandle scene, string? worldName, MasterSystemTiledWorld tiled)
     {
         var tiles = tiled.AnimatedTiles;
         if (tiles.Count == 0) return;
@@ -434,10 +434,10 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
             tiles.Select(tile => tile.Cells), room);
         if (plan.Warning(worldName) is { } warning)
         {
-            Warnings.Add(Diagnostics.ResourceWarning(worldName, DiagnosticCodes.TileAnimationTooShort, warning));
+            Warnings.Add(Diagnostics.ResourceWarning(scene.Name, DiagnosticCodes.TileAnimationTooShort, warning));
         }
 
-        AnimatedTiles.Add(symbol, tiles);
+        AnimatedTiles.Add(scene.Symbol, tiles);
     }
 
     /// <summary>
@@ -461,7 +461,7 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
             }
 
             Warnings.AddRange(world.Tiled.Warnings);
-            RegisterAnimations(world.Symbol, world.Name, world.Tiled);
+            RegisterAnimations(world.Handle, world.Name, world.Tiled);
         }
 
         // Every scene's tiles that show in the background palette lie below those any scene shows in the sprite palette,
@@ -984,7 +984,7 @@ internal sealed class MasterSystemStaticSetupTarget(
             }
             else
             {
-                LoadWorld(path, world.Handle.Name, world.Handle.Symbol);
+                LoadWorld(path, world.Handle.Name, world.Handle);
             }
         }
     }
@@ -1041,7 +1041,7 @@ internal sealed class MasterSystemStaticSetupTarget(
 
     public void RepeatWorldVertically() => repeatsVertically = true;
 
-    public void LoadWorld(SdkStaticSetupStep.WorldLoad step) => LoadWorld(step.ResolvedPath, null, step.Scene.Handle.Symbol);
+    public void LoadWorld(SdkStaticSetupStep.WorldLoad step) => LoadWorld(step.ResolvedPath, null, step.Scene.Handle);
 
     // Scene.Strip composes a world the screen's width from the image and lowers it as Scene.Load does.
     public void LoadWorldStrip(SdkStaticSetupStep.WorldStrip step)
@@ -1097,8 +1097,8 @@ internal sealed class MasterSystemStaticSetupTarget(
     }
 
     // Scene.Load lowers a Tiled map through the raw route.
-    private void LoadWorld(string path, string? worldName, string symbol) =>
-        image.SetTiledWorld(MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, plan.CollectCalls, image.SetTileNames, image.PlacedTiles, image.SceneRoom, worldName), worldName, symbol);
+    private void LoadWorld(string path, string? worldName, SdkResourceHandle scene) =>
+        image.SetTiledWorld(MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, plan.CollectCalls, image.SetTileNames, image.PlacedTiles, image.SceneRoom, worldName), worldName, scene);
 
     private void Activate(WorldAssetDeclaration world, string path, SdkWorldActivationProgram activation)
     {
@@ -1108,7 +1108,7 @@ internal sealed class MasterSystemStaticSetupTarget(
             tiled = tiled with { World = tiled.World with { RepeatsHorizontally = true } };
         }
 
-        activatedWorlds.Add(new MasterSystemCompiledWorld(activation.Catalog.OrdinalOf(world.Handle), world.Handle.Symbol, world.Handle.Name, tiled, world.Span));
+        activatedWorlds.Add(new MasterSystemCompiledWorld(activation.Catalog.OrdinalOf(world.Handle), world.Handle, tiled, world.Span));
         if (activation.Catalog.StartupWorld?.Handle == world.Handle)
         {
             image.SetupTiles = tiled.Tiles;
