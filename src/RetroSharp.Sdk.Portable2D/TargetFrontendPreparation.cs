@@ -451,6 +451,8 @@ internal static class TargetFrontendPreparation
         CompilerGeneratedRomTable.RequireOwnNames(declaredTables, targetProgram);
         targetProgram = Portable2DConstants.All.Inject(targetProgram, rounds.Bound);
 
+        SdkResourceBinder.ValidateFactoryUses(targetProgram, resourceDeclarations, binding, targetIntrinsics.TargetId);
+
         // Before the authored-program phase, so every later pass sees asset selectors as u8 storage and
         // constant handles.
         targetProgram = SdkResourceSelectorLowering.Lower(targetProgram, resourceDeclarations, binding);

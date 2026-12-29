@@ -18,6 +18,52 @@ public sealed record ResourceBoundProgram(
 
 public static class SdkResourceBinder
 {
+    /// <summary>
+    /// Before selectors and let inference read the values of calls, check that a factory which declares a named
+    /// resource is the whole initializer of a typed declaration. Bind checks that declaration's scope, type and arguments.
+    /// </summary>
+    public static void ValidateFactoryUses(ProgramSyntax program, SdkResourceDeclarationRegistry registry, NameBinding binding, string targetId) =>
+        new FactoryUseCheck(program, registry, binding, targetId).Visit(program);
+
+    private sealed class FactoryUseCheck(ProgramSyntax program, SdkResourceDeclarationRegistry registry, NameBinding binding, string targetId) : SyntaxWalker
+    {
+        private DeclarationSyntax? declaration;
+
+        protected override void VisitDeclaration(DeclarationSyntax node)
+        {
+            var previous = declaration;
+            declaration = node;
+            base.VisitDeclaration(node);
+            declaration = previous;
+        }
+
+        private bool InitializesDeclaration(ExpressionSyntax call) =>
+            declaration is { Type: not DeclarationSyntax.InferredTypeName, ArrayLength.HasValue: false, Initialization.HasValue: true }
+            && declaration.Initialization.Value == call
+            && !program.IsStaticField(declaration.Name);
+
+        protected override void Enter(ISyntax node)
+        {
+            if (node is not ExpressionSyntax call || call is not (FunctionCall or QualifiedCallSyntax)
+                || binding.BoundNodeOf(call) is not { } written
+                || binding.FunctionOf(written, targetId) is not FunctionSyntax function
+                || !SdkResourceDeclarationResolver.TryResolve(function, out var resource, registry)
+                || !resource.DeclaresNamedResource || InitializesDeclaration(call)
+                || !registry.TryResolveFactoryByResourceId(resource.ResourceId, function.Span, call.Span, out var factory))
+            {
+                return;
+            }
+
+            // Namespace lowering renames even the receiver of the bound call. Quote the invocation through its
+            // method name, whose span the parser kept, including any qualification the author chose.
+            var name = written.NameSpan.Document is { } source
+                ? source.Text[written.Span.Start..(written.NameSpan.Start + written.NameSpan.Length)]
+                : factory.Factory;
+            throw Diagnostics.Error(call.Span, DiagnosticCodes.ResourceSymbolUse,
+                $"'{name}' must initialize a resource declaration. Write '{factory.DeclarationType} Name = {name}(...);' at top level and use 'Name' to refer to it.");
+        }
+    }
+
     public static ResourceBoundProgram Bind(
         ProgramSyntax program,
         SdkResourceDeclarationRegistry registry,
@@ -582,7 +628,6 @@ public static class SdkResourceBinder
         protected override void VisitFunctionCall(FunctionCall node)
         {
             var function = functions.GetValueOrDefault(node.Name);
-            RejectStatementFormResource(node, function, registry, handles);
             var consumers = SdkRequirementBindingResolver.ConsumersOf(node, function, consumerBindings);
             foreach (var (argument, consumer) in node.Parameters.Zip(consumers))
             {
@@ -597,30 +642,6 @@ public static class SdkResourceBinder
                 }
             }
         }
-    }
-
-    // A resource call with a name as its first argument declares nothing, so it is refused wherever it appears,
-    // with the declaration to write instead (#2194).
-    private static void RejectStatementFormResource(FunctionCall call,
-        FunctionSyntax? function,
-        SdkResourceDeclarationRegistry registry,
-        IReadOnlyDictionary<string, SdkResourceHandle> handles)
-    {
-        if (function is null
-            || call.Parameters.Select(CastSyntax.AsWritten).FirstOrDefault() is not IdentifierSyntax identifier
-            || !SdkResourceDeclarationResolver.TryResolve(function, out var descriptor, registry)
-            || !descriptor.DeclaresNamedResource
-            || !registry.TryResolveFactoryByResourceId(descriptor.ResourceId, function.Span, call.Span, out var factory))
-        {
-            return;
-        }
-
-        var name = handles.TryGetValue(identifier.Identifier, out var handle) ? handle.Name : identifier.Identifier;
-        var typedName = string.Concat(name.Split('_', StringSplitOptions.RemoveEmptyEntries)
-            .Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
-        throw Diagnostics.Error(call.Span, DiagnosticCodes.ResourceSymbolUse,
-            $"Resource call '{factory.Factory}' with name '{name}' as its first argument does not declare a resource; "
-            + $"declare it at top level instead: '{factory.DeclarationType} {typedName} = {factory.Factory}(...);'.");
     }
 
     private static void ValidateHandleReference(
@@ -682,6 +703,7 @@ public static class SdkResourceBinder
     {
         if (binding.SymbolOf(call) is not { Declarations: [{ Node: FunctionSyntax function }, ..] }
             || !SdkResourceDeclarationResolver.TryResolve(function, out var descriptor, registry)
+            || !descriptor.Declaration.Statement
             || !registry.TryResolveFactoryByResourceId(descriptor.ResourceId, function.Span, call.Span, out var contract)
             || AssetPathArgument(call, contract) is not { } argument
             || LanguageFrontend.ConstantValue(argument, binding) is not string path)

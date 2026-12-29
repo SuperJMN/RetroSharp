@@ -49,25 +49,32 @@ public sealed class DiagnosticLocationTests : IDisposable
         AssertErrorIsInFile(Compile(input), file);
     }
 
-    // The post-bind resource guard reports an author's misuse of a resource symbol at the identifier or call that
-    // causes it, in the author's file (#2526).
     [Theory]
-    [InlineData("i16 x = Sprite.Asset(\"marker.png\") + 1;", "Sprite.Asset(\"marker.png\")", "Post-bind resource guard requires 'RetroSharp_Portable2D_Sprite::Asset' to declare its resource with a canonical symbol.")]
-    public void A_resource_symbol_misuse_found_by_the_post_bind_guard_is_placed_at_the_authors_code(string body, string located, string message)
+    [InlineData("i16 x = «Sprite.Asset(\"marker.png\")» + 1;", "Sprite.Asset", "SpriteAsset")]
+    [InlineData("«Sprite.Asset(\"marker.png\")»;", "Sprite.Asset", "SpriteAsset")]
+    [InlineData("«Sfx.Asset(\"tone.vgm\")»;", "Sfx.Asset", "SfxAsset")]
+    [InlineData("Music.Play(«Music.Asset(\"theme.vgm\")»);", "Music.Asset", "MusicAsset")]
+    [InlineData("u8 run = 0; «Animation.Clip(run, 0, 4)»;", "Animation.Clip", "AnimationClip")]
+    [InlineData("let x = «RetroSharp.Portable2D.Sprite.Asset(\"marker.png\")»;", "RetroSharp.Portable2D.Sprite.Asset", "SpriteAsset")]
+    public void A_misplaced_resource_factory_points_to_the_call_and_suggests_a_declaration(string body, string factory, string type)
     {
-        var file = Path.Combine(workspace.FullName, "loose.rcs");
-        File.Copy(TestRepository.File("samples/cross-target-camera/assets/sprites/marker.png"), Path.Combine(workspace.FullName, "marker.png"));
-        var source = $"import RetroSharp.Portable2D;\nvoid Main() {{\n    Video.Init();\n    {body}\n}}\n";
-        File.WriteAllText(file, source);
-        var input = Assert.Single(ProjectBuildInputResolver.Resolve(new CliOptions(InputPath: file, OutputPath: null, RuntimeAbiOutputPath: null, SymbolsOutputPath: null, Target: "gb", LibraryPaths: [], PluginPaths: [])));
+        var file = Path.Combine(workspace.FullName, "game.rcs");
+        var marked = $"import RetroSharp.Portable2D;\nvoid Main() {{\n    {body}\n}}\n";
+        File.WriteAllText(file, marked.Replace("«", "").Replace("»", ""));
+        var plugins = SdkRegistryResolver.ResolvePlugins([], includeHostPortable2D: true);
 
-        var error = Compile(input).Diagnostics[0];
+        foreach (var target in new[] { "gb", "nes", "sms", "gg" })
+        {
+            var input = Assert.Single(ProjectBuildInputResolver.Resolve(new CliOptions(file, null, null, null, target, [], [])));
+            var result = TargetBuildExecutor.Execute(input, plugins, TextWriter.Null);
 
-        Assert.Equal(DiagnosticCodes.ResourceSymbolUse, error.Code);
-        Assert.Equal(message, error.Message);
-        Assert.Equal(Path.GetFullPath(file), error.Location.Document!.Path);
-        Assert.Equal(source.LastIndexOf(located, StringComparison.Ordinal), error.Location.Start);
-        Assert.Equal(located, source.Substring(error.Location.Start, error.Location.Length));
+            var error = Assert.Single(result.Diagnostics);
+            Assert.Equal(DiagnosticCodes.ResourceSymbolUse, error.Code);
+            Assert.Equal(file, error.Location.Document!.Path);
+            Assert.Equal(marked.IndexOf('«'), error.Location.Start);
+            Assert.Equal(marked.IndexOf('»') - marked.IndexOf('«') - 1, error.Location.Length);
+            Assert.Equal($"'{factory}' must initialize a resource declaration. Write '{type} Name = {factory}(...);' at top level and use 'Name' to refer to it.", error.Message);
+        }
     }
 
     // An author's resource declaration with an unknown id is placed at the id in the attribute, in the author's file (#2567).
