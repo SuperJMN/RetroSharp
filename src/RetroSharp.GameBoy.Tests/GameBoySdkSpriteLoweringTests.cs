@@ -649,31 +649,35 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         return directory;
     }
 
-    // A paged sheet stores every frame's tiles whole, so a pose that lies a pixel lower shares none: the sheet keeps its two
-    // lists of pieces for each orientation, where one for each of its 200 frames would not fit the fixed bank.
+    // A paged sheet stores every frame's tiles whole, so a pose that lies a pixel lower shares none: the sheet is cut from
+    // its first row, and takes the bytes of one whose poses are all different.
     [Fact]
-    public void A_paged_sheet_with_a_pose_a_pixel_lower_fits_as_many_frames_as_one_without()
+    public void A_paged_sheet_with_a_pose_a_pixel_lower_takes_the_bytes_of_one_without()
     {
-        string[][] poses = [.. Enumerable.Range(0, 199).Select(NumberedDrawing)];
-
-        var build = Target.Build(
-            """
-            import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
-            void Main() {
-                Video.Init();
-                u8 f = 0;
-                bool flipX = false;
-                bool flipY = false;
-                while (true) {
-                    Video.WaitVBlank();
-                    Sprite.DrawTransformed(Hero, 40, 48, f, flipX, flipY);
+        string[][] poses = [.. Enumerable.Range(0, 200).Select(NumberedDrawing)];
+        TargetBuild Build(string[] last)
+        {
+            var build = Target.Build(
+                """
+                import RetroSharp.Portable2D;
+                SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+                void Main() {
+                    Video.Init();
+                    u8 f = 0;
+                    bool flipX = false;
+                    bool flipY = false;
+                    while (true) {
+                        Video.WaitVBlank();
+                        Sprite.DrawTransformed(Hero, 40, 48, f, flipX, flipY);
+                    }
                 }
-            }
-            """,
-            WritePng("hero.png", 16, 16, [.. poses, Lowered(poses[0])]));
+                """,
+                WritePng("hero.png", 16, 16, [.. poses[..199], last]));
+            Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
+            return build;
+        }
 
-        Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
+        Assert.Equal(Build(poses[199]).CodeBytes, Build(Lowered(poses[0])).CodeBytes);
     }
 
     // Two sheets of two hundred frames hold two poses, whose tiles are resident, beside one that is paged, so the program
