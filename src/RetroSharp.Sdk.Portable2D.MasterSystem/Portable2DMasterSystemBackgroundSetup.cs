@@ -453,8 +453,12 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
             var streamY = world.Tiled.World.StreamY;
             if (streamY != first.Tiled.World.StreamY)
             {
-                throw new InvalidOperationException(
-                    $"Target 'sms' activates scenes that start at one name table row: '{first.Name}' starts at row {first.Tiled.World.StreamY}, but '{world.Name}' at row {streamY}; give every scene the same 'retrosharpStreamY'.");
+                throw Diagnostics.Error(world.Declaration, DiagnosticCodes.SdkOperationTarget,
+                    $"Target '{profile.Id}' activates scenes that start at one name table row: '{first.Name}' starts at row {first.Tiled.World.StreamY}, but '{world.Name}' at row {streamY}. Give every scene the same 'retrosharpStreamY'.")
+                    .WithNotes([
+                        new DiagnosticNote(first.Tiled.MapAt, $"scene '{first.Name}' starts at row {first.Tiled.World.StreamY}"),
+                        new DiagnosticNote(world.Tiled.MapAt, $"scene '{world.Name}' starts at row {streamY}")
+                    ]);
             }
 
             Warnings.AddRange(world.Tiled.Warnings);
@@ -1105,7 +1109,7 @@ internal sealed class MasterSystemStaticSetupTarget(
             tiled = tiled with { World = tiled.World with { RepeatsHorizontally = true } };
         }
 
-        activatedWorlds.Add(new MasterSystemCompiledWorld(activation.Catalog.OrdinalOf(world.Handle), world.Handle.Symbol, world.Handle.Name, tiled));
+        activatedWorlds.Add(new MasterSystemCompiledWorld(activation.Catalog.OrdinalOf(world.Handle), world.Handle.Symbol, world.Handle.Name, tiled, world.Span));
         if (activation.Catalog.StartupWorld?.Handle == world.Handle)
         {
             image.SetupTiles = tiled.Tiles;

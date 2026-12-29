@@ -1311,8 +1311,11 @@ public sealed class NesWorldActivationTests
                                   }
                                   """;
 
-            var error = Assert.ThrowsAny<InvalidOperationException>(() => ExplicitPortable2DTestHost.Nes.CompileSource(source, directory));
-
+            var error = DiagnosticAssert.ThrowsAt(
+                () => ExplicitPortable2DTestHost.Nes.CompileSource(source, directory),
+                RetroSharp.Core.DiagnosticCodes.TargetCapacityExceeded,
+                """Scene.Load("cave.tmj")""");
+            Assert.Contains(error.Diagnostics[0].Notes, note => note.Location.Document?.Path == Path.Combine(directory, "cave.tmj"));
             Assert.StartsWith(
                 "NES scene 'cave.tmj' animates its background by switching 1 KiB CHR pages: it needs 131, 3 for its tiles and one for each of the 128 combinations of frames its animations show, and the MMC3 addresses 256 pages, of which 121 are left for it. Give its animations fewer frames, or frame durations whose changes fall together",
                 error.Message,

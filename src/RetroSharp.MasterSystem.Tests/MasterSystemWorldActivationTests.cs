@@ -412,17 +412,23 @@ public sealed class MasterSystemWorldActivationTests
     }
 
     // The name table holds every world from one row, so worlds that start at different rows are refused, naming them.
-    [Fact]
-    public void Worlds_that_start_at_different_rows_fail_with_a_diagnostic_naming_them()
+    [Theory]
+    [InlineData(false, "sms")]
+    [InlineData(true, "gg")]
+    public void Worlds_that_start_at_different_rows_fail_with_a_diagnostic_naming_them(bool gameGear, string target)
     {
         var directory = TempDirectory();
         WriteWorld(directory, "one", Red, Blue, (x, y) => 1);
         WriteWorld(directory, "two", Green, Yellow, (x, y) => 1, streamY: 2);
         File.WriteAllBytes(Path.Combine(directory, "long.sms.vgm"), MasterSystemBankedDataTests.MusicVgm());
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Compile(directory));
+        var profile = gameGear ? MasterSystemProfile.GameGear : MasterSystemProfile.MasterSystem;
+        var exception = DiagnosticAssert.ThrowsAt(() => Compile(directory, profile), DiagnosticCodes.SdkOperationTarget, """Scene.Load("two/map.tmj")""");
 
+        Assert.Contains($"Target '{target}'", exception.Message);
         Assert.Contains("'One' starts at row 0, but 'Two' at row 2", exception.Message, StringComparison.Ordinal);
+        Assert.Contains(exception.Diagnostics[0].Notes, note => note.Location.Document?.Path == Path.Combine(directory, "one", "map.tmj"));
+        Assert.Contains(exception.Diagnostics[0].Notes, note => note.Location.Document?.Path == Path.Combine(directory, "two", "map.tmj"));
     }
 
     // Scene.SetTile redraws only worlds that fit the screen's rows, so the worlds of this program are a wide one of 14
@@ -1078,10 +1084,11 @@ public sealed class MasterSystemWorldActivationTests
         Assert.Equal(0, machine.ResetCount);
     }
 
-    private static MasterSystemCompileResult Compile(string directory) =>
+    private static MasterSystemCompileResult Compile(string directory, MasterSystemProfile? profile = null) =>
         MasterSystemRomCompiler.CompileSourceWithReport(
             Program,
             directory,
             sdkLibraryRegistry: Portable2DTestLibrary.Registry,
-            sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()));
+            sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()),
+            profile: profile);
 }

@@ -39,6 +39,8 @@ internal sealed record MasterSystemTiledWorld(
     /// <summary>Where the world layer lies in the map file, for an error about what the world declares.</summary>
     internal SourceSpan WorldLayerAt { get; init; }
 
+    internal SourceSpan MapAt { get; init; }
+
     /// <summary>The world's table for Tilemap.Set and Tilemap.Fill (#2368), or null when the program places no tile.</summary>
     internal SceneTileTable? Tiles { get; init; }
 
@@ -310,6 +312,7 @@ internal static class MasterSystemTiledWorldImporter
             FirstTile = room.FirstTile,
             Tiles = placed,
             WorldLayerAt = logical.WorldLayerAt,
+            MapAt = logical.MapAt,
             SpritePalettePatterns = patterns.UpperData,
             SpritePaletteFirstTile = patterns.UpperFirst,
             SpritePaletteColors = showsSprites ? spriteColors : new Dictionary<int, ushort>(),

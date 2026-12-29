@@ -249,7 +249,7 @@ internal sealed class GameBoyBackgroundWorld(SdkCameraStreamingFeatures camera)
     {
         if (tileId is < 0 or > 255)
         {
-            throw new InvalidOperationException($"world_map tile ({x}, {y}) must be between 0 and 255 for the Game Boy target.");
+            throw new InternalCompilerError($"Game Boy scene tile ({x}, {y}) has invalid index {tileId} after lowering.");
         }
 
         return (byte)tileId;
@@ -261,7 +261,7 @@ internal sealed class GameBoyBackgroundWorld(SdkCameraStreamingFeatures camera)
         var allowedFlags = (int)(WorldTileFlags.Solid | WorldTileFlags.Hazard | WorldTileFlags.Platform) | WorldTileKinds.Mask;
         if (value < 0 || (value & ~allowedFlags) != 0)
         {
-            throw new InvalidOperationException($"world_map flags ({x}, {y}) contain unsupported Game Boy flag bits.");
+            throw new InternalCompilerError($"Game Boy scene tile ({x}, {y}) has invalid flags {value} after lowering.");
         }
 
         return (byte)value;

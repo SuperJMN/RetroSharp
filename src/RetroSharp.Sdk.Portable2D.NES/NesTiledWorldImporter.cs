@@ -19,6 +19,8 @@ internal sealed record NesTiledWorldPack(
     NesTiledAnimationPlan Animations,
     IReadOnlyList<TiledAnimationPlacement> AnimationPlacements)
 {
+    public SourceSpan WorldLayerAt { get; init; }
+
     /// <summary>The world's collectibles (#1444), or null when the program collects none of its tiles.</summary>
     public WorldCollectibles? Collectibles { get; init; }
 
@@ -276,7 +278,7 @@ internal static class NesTiledWorldImporter
             lowered.BackgroundPalette,
             lowered,
             lowering.Animations,
-            animationPlan.Placements);
+            animationPlan.Placements) { WorldLayerAt = logical.WorldLayerAt };
     }
 
     public static NesTiledWorld Load(string path, int firstGeneratedTile)

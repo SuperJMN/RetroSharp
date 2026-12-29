@@ -227,7 +227,7 @@ internal sealed class NesStaticSetupTarget(
             return;
         }
 
-        program.Background.ApplyWorldLoad(world.DeclaredPath, world.Handle.Name, world.Handle.Symbol);
+        program.Background.ApplyWorldLoad(world.DeclaredPath, world.Span, world.Handle.Name, world.Handle.Symbol);
     }
 
     public void CompleteTypedResources()
@@ -267,7 +267,7 @@ internal sealed class NesStaticSetupTarget(
         {
             Array.Clear(program.Background.NameTable);
             program.Palettes.RestoreBackground(paletteSeed);
-            program.Background.ApplyWorldLoad(worlds[index].DeclaredPath, worlds[index].Handle.Name, worlds[index].Handle.Symbol);
+            program.Background.ApplyWorldLoad(worlds[index].DeclaredPath, worlds[index].Span, worlds[index].Handle.Name, worlds[index].Handle.Symbol);
             var packed = program.Background.PackedWorld
                          ?? throw new InternalCompilerError(
                              "NES SceneAsset materialization did not produce a WorldPack descriptor.");
@@ -374,7 +374,7 @@ internal sealed class NesStaticSetupTarget(
 
     public void RepeatWorldVertically() => program.Background.RepeatWorldVertically();
 
-    public void LoadWorld(SdkStaticSetupStep.WorldLoad step) => program.Background.ApplyWorldLoad(step.ResolvedPath);
+    public void LoadWorld(SdkStaticSetupStep.WorldLoad step) => program.Background.ApplyWorldLoad(step.ResolvedPath, step.Span);
 
     public void LoadWorldStrip(SdkStaticSetupStep.WorldStrip step) =>
         program.Background.ApplyWorldStrip(step.ResolvedPath, step.Border, step.Fill, step.End, step.Span);
