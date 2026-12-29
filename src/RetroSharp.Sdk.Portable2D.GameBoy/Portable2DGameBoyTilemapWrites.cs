@@ -44,6 +44,7 @@ internal sealed class Portable2DGameBoyTilemapWrites
         var activation = setup.HasMultiMap ? ram.WorldActivation.Required() : null;
         sets = new Z80FamilyTilemapSetEmitter(
             context.Builder,
+            context.Intrinsics,
             setup.QueueLayout,
             context.Hardware.EmitCellWriteQueueCellRoutine,
             setup.IsUsed,

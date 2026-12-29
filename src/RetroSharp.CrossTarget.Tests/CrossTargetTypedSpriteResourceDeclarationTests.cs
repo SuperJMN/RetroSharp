@@ -418,7 +418,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
         },
         {
             "u8 Width() => 8; SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", Width(), 8); void Main() { }",
-            "Sprite asset 'PlayerRun' frameWidth is not a compile-time constant integer."
+            "Sprite asset 'PlayerRun' frameWidth is not a compile-time constant integer. Write the value directly as a literal or a constant expression."
         },
         {
             "SpriteAsset PlayerRun = Sprite.Asset(\"\"); void Main() { }",

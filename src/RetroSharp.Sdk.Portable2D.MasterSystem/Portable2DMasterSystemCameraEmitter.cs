@@ -34,7 +34,7 @@ internal static class Portable2DMasterSystemCameraEmitter
         var rules = camera.Rules();
         if (camera.ShapeRepeatsVertically)
         {
-            init = SdkVerticalRepeat.Camera(rules, init);
+            init = SdkVerticalRepeat.Camera(rules, init, camera.VerticalRepeatAt);
             SdkVerticalRepeat.RequireScene(camera.TargetId, camera.VerticalRepeatAt, init.StreamY, camera.ShapeHeight);
         }
 
@@ -59,7 +59,7 @@ internal static class Portable2DMasterSystemCameraEmitter
 
     internal static void EmitSetCameraPosition(MasterSystemLoweringContext context, Portable2DMasterSystemCamera camera, FunctionCall call, Sdk2DCallSite site)
     {
-        var position = Portable2DAnalysis.ReadSetCameraPosition(call, call.Span, site);
+        var position = Portable2DAnalysis.ReadSetCameraPosition(call, context.Intrinsics, site);
         var step = camera.Step;
         var walk = new Portable2DZ80FamilyCameraStep(new MasterSystemCameraStepPrimitives(context, camera));
         if (position.Sets.HasFlag(ScrollAxes.Horizontal))

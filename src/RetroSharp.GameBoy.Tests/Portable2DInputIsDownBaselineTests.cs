@@ -19,7 +19,7 @@ public sealed class Portable2DInputIsDownBaselineTests(ITestOutputHelper output)
     private const long MaximumQueryWithStoreTCycles = 84;
     private const long MaximumQueryWithWordStoreTCycles = 108;
 
-    public static TheoryData<string, string, string?> ArgumentDiagnostics => InputIsDownCases.ArgumentDiagnostics;
+    public static TheoryData<string, string, string> ArgumentDiagnostics => InputIsDownCases.ArgumentDiagnostics;
 
     public static TheoryData<string> FoldedConstantForms => InputIsDownCases.FoldedConstantForms;
 
@@ -33,7 +33,7 @@ public sealed class Portable2DInputIsDownBaselineTests(ITestOutputHelper output)
 
     [Theory]
     [MemberData(nameof(ArgumentDiagnostics))]
-    public void Input_isdown_preserves_argument_diagnostics(string query, string diagnostic, string? code) =>
+    public void Input_isdown_preserves_argument_diagnostics(string query, string diagnostic, string code) =>
         InputIsDownCases.AssertArgumentDiagnostic(GameBoyUnderTest.Instance, query, diagnostic, code, output.WriteLine);
 
     [Theory]

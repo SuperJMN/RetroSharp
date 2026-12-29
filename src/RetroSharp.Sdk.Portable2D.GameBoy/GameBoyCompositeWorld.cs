@@ -39,19 +39,21 @@ internal sealed class GameBoyCompositeWorld
     internal GameBoyCompositeWorld(
         IReadOnlyList<GameBoyCompiledMap> maps,
         GameBoyTiledWorldPack compositeWorld,
-        byte startupMapId,
-        int firstSceneTile)
+        GameBoyMapLayout layout)
     {
         Maps = maps;
         CompositeWorld = compositeWorld;
-        StartupMapId = startupMapId;
-        FirstSceneTile = firstSceneTile;
+        Size = layout.Size;
+        StartupMapId = layout.StartupId;
+        FirstSceneTile = layout.FirstSceneTile;
         mapsBySymbol = maps.ToDictionary(map => map.Declaration.Handle.Symbol, StringComparer.Ordinal);
     }
 
     public IReadOnlyList<GameBoyCompiledMap> Maps { get; }
 
     public GameBoyTiledWorldPack CompositeWorld { get; }
+
+    public GameBoyCompositeSize Size { get; }
 
     public byte StartupMapId { get; }
 

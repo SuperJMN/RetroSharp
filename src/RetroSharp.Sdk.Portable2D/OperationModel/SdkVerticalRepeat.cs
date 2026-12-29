@@ -99,8 +99,8 @@ public static class SdkVerticalRepeat
     /// The camera an initialization sets up over a repeating scene: the width it names, over the scene's every row from the
     /// scene's own, whatever stream row and height it names, since the camera shows the scene's rows in turn without end.
     /// </summary>
-    public static SdkCameraInitCall Camera(SdkCameraInitRules rules, SdkCameraInitCall init) =>
-        init with { StreamY = rules.WorldRow, Height = rules.WorldHeight };
+    public static SdkCameraInitCall Camera(SdkCameraInitRules rules, SdkCameraInitCall init, SourceSpan repeatAt) =>
+        init with { StreamY = rules.WorldRow, Height = rules.WorldHeight, SceneRowsAt = repeatAt };
 
     /// <summary>
     /// The scene a target repeats: it starts at the target's top row, <paramref name="sceneRow"/> counting from it, and is

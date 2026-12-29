@@ -468,7 +468,7 @@ public static partial class Portable2DAnalysis
         SdkCameraOperation? operation = kind switch
         {
             SdkCameraOperationKind.Init => ReadCameraInit(resolved),
-            SdkCameraOperationKind.SetPosition => ReadSetCameraPosition(call, displayName: resolved.Descriptor.PluginOperation?.DisplayName),
+            SdkCameraOperationKind.SetPosition => ReadSetCameraPosition(call, resolved.Invocation.Target),
             SdkCameraOperationKind.Apply => ReadApplyCamera(call, capabilities.ScrollAxes),
             _ => null,
         };
@@ -486,8 +486,8 @@ public static partial class Portable2DAnalysis
         {
             SdkCollisionOperationKind.WorldRun or SdkCollisionOperationKind.WorldAabbTiles or SdkCollisionOperationKind.WorldAabbHitTop
                 => ReadWorldAabb(resolved, scope, kind),
-            SdkCollisionOperationKind.CameraAabbTiles => ReadCameraAabb(resolved, scope, "camera_aabb_tiles", TargetIntrinsicOperandRole.FoldedConstant, hitTop: false),
-            SdkCollisionOperationKind.CameraAabbHitTop => ReadCameraAabb(resolved, scope, "camera_aabb_hit_top", TargetIntrinsicOperandRole.EnumFlags, hitTop: true),
+            SdkCollisionOperationKind.CameraAabbTiles => ReadCameraAabb(resolved, scope, hitTop: false),
+            SdkCollisionOperationKind.CameraAabbHitTop => ReadCameraAabb(resolved, scope, hitTop: true),
             SdkCollisionOperationKind.WorldTileKindScan => ReadScanWorldTileKinds(resolved),
             SdkCollisionOperationKind.WorldTileFlagsAt => ReadWorldTileFlags(resolved),
             _ => null,
@@ -521,7 +521,7 @@ public static partial class Portable2DAnalysis
             SdkTileChangeOperationKind.WorldCollect => ReadCollectWorldTiles(resolved),
             SdkTileChangeOperationKind.ChangeCount => new SdkReadChangeListCall(SdkAabbQuery.DefaultWorldId, null, kind),
             SdkTileChangeOperationKind.ChangeCell or SdkTileChangeOperationKind.ChangeFlags or SdkTileChangeOperationKind.ChangeRow =>
-                new SdkReadChangeListCall(SdkAabbQuery.DefaultWorldId, ReadByteExpression(resolved.RuntimeOperands.Single().Expression, "tile change index"),
+                new SdkReadChangeListCall(SdkAabbQuery.DefaultWorldId, ReadByteExpression(resolved.RuntimeOperands.Single().Expression, resolved.Argument(0)),
                     kind),
             SdkTileChangeOperationKind.WorldSetTile => ReadSetWorldTile(resolved),
             SdkTileChangeOperationKind.WorldTileChange => ReadWorldTileChange(resolved),

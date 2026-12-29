@@ -612,7 +612,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
 
         if (SdkSpriteEffectOperations.TryClassify(descriptor, out var effectKind) && effectKind == SdkSpriteEffectOperationKind.ShowLevel)
         {
-            RequireSpriteEffects(context).EmitShowLevel(Portable2DAnalysis.ReadEffectByte(call));
+            RequireSpriteEffects(context).EmitShowLevel(Portable2DAnalysis.ReadEffectByte(call, context.Intrinsics));
             return true;
         }
 
@@ -726,7 +726,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
                     WorldActivation.EmitPreparedCall(context);
                     return true;
                 case SdkWorldActivationOperationKind.SceneColor:
-                    context.Expressions.EmitExpressionToA(Portable2DAnalysis.ReadEffectByte(call));
+                    context.Expressions.EmitExpressionToA(Portable2DAnalysis.ReadEffectByte(call, context.Intrinsics));
                     WorldActivation.EmitSceneColor(context);
                     return true;
                 case SdkWorldActivationOperationKind.IsActive:

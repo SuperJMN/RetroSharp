@@ -47,7 +47,7 @@ internal static class Portable2DNesCameraEmitter
     internal static void EmitSetCameraPosition(NesLoweringContext context, Portable2DNesCamera camera, FunctionCall call)
     {
         var builder = context.Builder;
-        var operation = Portable2DAnalysis.ReadSetCameraPosition(call, call.Span, camera.Calls.Site(call));
+        var operation = Portable2DAnalysis.ReadSetCameraPosition(call, context.Intrinsics, camera.Calls.Site(call));
         var config = camera.ConfiguredCamera();
         var step = camera.CameraStep(config);
 

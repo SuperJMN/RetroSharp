@@ -30,12 +30,6 @@ public sealed record SdkCameraInitRules(string Target, int WorldWidth, int World
     /// <summary>The background rows the camera's stream area starts within.</summary>
     public int StreamRows { get; init; }
 
-    /// <summary>What those rows are, as in "the 30-row visible nametable height".</summary>
-    public string StreamRowsName { get; init; } = "background height";
-
-    /// <summary>What the stream area is, as the target names it.</summary>
-    public string StreamAreaName { get; init; } = "camera stream area";
-
     /// <summary>
     /// The target buffers only the rows that fit below the stream row and streams the rest, so only
     /// the stream row must fall within <see cref="StreamRows"/>; otherwise the whole height must.
@@ -68,62 +62,27 @@ public static class SdkCameraInit
     public const string SetPositionCall = "Camera.SetPosition";
 
     /// <summary>
-    /// Refuses an initialization whose width, stream row or height the target's world and background cannot hold, at
-    /// the call's span: the operation keeps no span of each argument.
+    /// Checks the arguments in declaration order. A camera that starts on the world's own row still
+    /// reports a band outside the background before a mismatch with that row.
     /// </summary>
     public static void Require(SdkCameraInitRules rules, SdkCameraInitCall init)
     {
-        var (width, streamY, height) = (init.Width, init.StreamY, init.Height);
-        if (rules is { CoversWorldWidth: true, WorldRow: var worldStreamY })
+        if (rules.CoversWorldWidth)
         {
-            if (width != rules.WorldWidth || streamY != worldStreamY || height < 1 || height > rules.WorldHeight)
-            {
-                throw OutOfRange(
-                    init,
-                    $"Target '{rules.Target}' covers the scene's whole width from the scene's stream row, so {InitCall}({rules.WorldWidth}, {worldStreamY}, height) must match its width and stream row, with a height of 1 to {rules.WorldHeight} rows; it has ({width}, {streamY}, {height}).");
-            }
-
+            Check(init, 0, init.Width, rules.WorldWidth, rules.WorldWidth, rules.Target, $"{rules.WorldWidth} to match the scene's width");
+            RequireWorldRow();
+            Check(init, 2, init.Height, 1, rules.WorldHeight, rules.Target);
             return;
         }
 
-        if (width is < 1 or > MaximumWidth)
-        {
-            throw OutOfRange(
-                init,
-                $"Target '{rules.Target}' {InitCall} width must be between 1 and {MaximumWidth} columns; it is {width}.");
-        }
+        Check(init, 0, init.Width, 1, Math.Min(MaximumWidth, rules.WorldWidth), rules.Target);
+        Check(init, 1, init.StreamY, 0, rules.StreamRows - 1, rules.Target);
+        var height = rules.ClipsHeight ? rules.WorldHeight : Math.Min(rules.WorldHeight, rules.StreamRows - init.StreamY);
+        Check(init, 2, init.Height, 1, height, rules.Target);
+        if (rules.StartsAtWorldRow) RequireWorldRow();
 
-        if (width > rules.WorldWidth)
-        {
-            throw OutOfRange(
-                init,
-                $"Target '{rules.Target}' {InitCall} width must not exceed the scene's {rules.WorldWidth} columns; it is {width}.");
-        }
-
-        if (streamY < 0 || streamY >= rules.StreamRows)
-        {
-            throw StreamAreaOutside(rules, init);
-        }
-
-        if (height < 1 || height > rules.WorldHeight)
-        {
-            throw OutOfRange(
-                init,
-                $"Target '{rules.Target}' {InitCall} height must be between 1 and the scene's {rules.WorldHeight} rows; it is {height}.");
-        }
-
-        if (!rules.ClipsHeight && streamY + height > rules.StreamRows)
-        {
-            throw StreamAreaOutside(rules, init);
-        }
-
-        if (rules is { StartsAtWorldRow: true, WorldRow: var rowsStart } && streamY != rowsStart)
-        {
-            throw OutOfRange(
-                init,
-                $"Target '{rules.Target}' {InitCall}({width}, {streamY}, {height}) must start its stream area at the scene's stream row, {rowsStart}: " +
-                $"the camera writes the scene's rows from its stream row, and the scene's rows start at background row {rowsStart}; it starts at row {streamY}.");
-        }
+        void RequireWorldRow() => Check(init, 1, init.StreamY, rules.WorldRow, rules.WorldRow, rules.Target,
+            $"{rules.WorldRow} to match the scene's stream row");
     }
 
     /// <summary>
@@ -178,13 +137,14 @@ public static class SdkCameraInit
     // Refuses a later initialization that names another band than the program's first, at its call.
     private static void RequireBand(SdkCameraInitCall first, SdkCameraInitCall later)
     {
-        if ((later.Width, later.StreamY, later.Height) != (first.Width, first.StreamY, first.Height))
+        Match(0, later.Width, first.Width);
+        Match(1, later.StreamY, first.StreamY);
+        Match(2, later.Height, first.Height);
+
+        void Match(int slot, int value, int expected)
         {
-            var band = $"{InitCall}({first.Width}, {first.StreamY}, {first.Height})";
-            throw OutOfRange(
-                later,
-                $"{InitCall}({later.Width}, {later.StreamY}, {later.Height}) names another band than the program's first {band}: " +
-                $"a program has one camera, which a later {InitCall} restarts; repeat the first one's arguments, {band}.");
+            if (value != expected)
+                Check(later, slot, value, expected, expected, null, $"{expected} to match the first camera band");
         }
     }
 
@@ -253,9 +213,22 @@ public static class SdkCameraInit
         }
     }
 
-    private static CompilerDiagnosticException StreamAreaOutside(SdkCameraInitRules rules, SdkCameraInitCall init) =>
-        OutOfRange(init, $"Target '{rules.Target}' {InitCall}({init.Width}, {init.StreamY}, {init.Height}): the {rules.StreamAreaName} must fit within the {rules.StreamRows}-row {rules.StreamRowsName}.");
-
-    private static CompilerDiagnosticException OutOfRange(SdkCameraInitCall init, string message) =>
-        Diagnostics.Error(init.Span, DiagnosticCodes.SdkArgumentOutOfRange, message);
+    private static void Check(SdkCameraInitCall init, int slot, int value, int min, int max, string? target, string? meaning = null)
+    {
+        if (meaning is null && min == max) meaning = $"{min}";
+        if ((slot == 0 ? init.SceneWidthAt : init.SceneRowsAt) is { } scene)
+        {
+            var dimension = slot switch
+            {
+                0 => $"Combined scene width ({value} columns)",
+                1 => $"Scene stream row ({value})",
+                _ => $"Scene height ({value} rows)",
+            };
+            SdkArgumentRange.Checked(value, min, max, dimension, scene, target, meaning);
+        }
+        else if (init.Invocation?.Argument(slot) is { } operand)
+            SdkArgumentRange.Checked(value, min, max, operand, operand.Span, operand.Invocation.Target.TargetName, meaning);
+        else
+            SdkArgumentRange.Checked(value, min, max, $"'{InitCall}' argument {slot + 1}", init.Span, target, meaning);
+    }
 }

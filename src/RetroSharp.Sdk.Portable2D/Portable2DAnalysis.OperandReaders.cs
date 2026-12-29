@@ -19,22 +19,27 @@ public static partial class Portable2DAnalysis
             return operand.Constant ?? throw new InternalCompilerError($"{resolved.Descriptor.Name} argument {slot + 1} was not folded by the intrinsic resolver.");
         }
 
-        return new SdkCameraInitCall(Constant(0), Constant(1), Constant(2)) { Span = span == default ? resolved.Location : span, Site = site ?? Sdk2DCallSite.None };
+        return new SdkCameraInitCall(Constant(0), Constant(1), Constant(2))
+        {
+            Span = span == default ? resolved.Location : span,
+            Site = site ?? Sdk2DCallSite.None,
+            Invocation = resolved.Invocation,
+        };
     }
 
     // Shared reader so Portable2D machine extensions lowering a camera position drive emission from the same
     // representation the collector produces. The third operand is the constant ScrollAxes of the axes the call sets
     // (#3609), the fourth those it keeps the camera within the scene on (#3654).
-    public static SdkCameraSetPositionCall ReadSetCameraPosition(FunctionCall call, SourceSpan span = default, Sdk2DCallSite? site = null, string? displayName = null)
+    public static SdkCameraSetPositionCall ReadSetCameraPosition(FunctionCall call, TargetIntrinsicCatalog target, Sdk2DCallSite? site = null)
     {
-        SdkCallReader.RequireArity(call, 4);
+        var invocation = new SdkInvocation(call, target);
+        SdkCallReader.RequireArity(call, 4, invocation.Name);
         var args = call.Parameters.ToList();
-        var name = displayName ?? call.Name;
-        var x = ReadWordExpression(args[0], $"{name} argument 1");
-        var y = ReadWordExpression(args[1], $"{name} argument 2");
-        var sets = (ScrollAxes)SdkCallReader.ConstRange(args[2], 1, 3, $"{name} argument 3");
-        var within = (ScrollAxes)SdkCallReader.ConstRange(args[3], 0, 3, $"{name} argument 4");
-        return new SdkCameraSetPositionCall(x, y, sets, within) { Span = span == default ? call.Span : span, Site = site ?? Sdk2DCallSite.None };
+        var x = ReadWordExpression(args[0], invocation.Argument(0));
+        var y = ReadWordExpression(args[1], invocation.Argument(1));
+        var sets = (ScrollAxes)invocation.Argument(2).ConstRange(args[2], 1, 3);
+        var within = (ScrollAxes)invocation.Argument(3).ConstRange(args[3], 0, 3);
+        return new SdkCameraSetPositionCall(x, y, sets, within) { Span = call.Span, Site = site ?? Sdk2DCallSite.None };
     }
 
     // A call of a plugin sprite draw, which IsPluginSpriteDrawDescriptor recognises by its shape. A draw passes the
@@ -53,22 +58,20 @@ public static partial class Portable2DAnalysis
             .FirstOrDefault(operand => operand.Role == TargetIntrinsicOperandRole.AssetRef)
             ?.Identifier
             ?? throw new InternalCompilerError($"{resolved.Descriptor.Name} requires a compile-time sprite asset operand.");
-        var paletteSlot = resolved.CompileTimeOperands
-            .FirstOrDefault(operand => operand.Role == TargetIntrinsicOperandRole.ConstPaletteSlot)
-            ?.Constant ?? 0;
+        var palette = resolved.CompileTimeOperands.SingleOrDefault(operand => operand.Role == TargetIntrinsicOperandRole.ConstPaletteSlot);
         var fullWordCoordinates = IsPluginWorldSpriteDraw(resolved.Descriptor);
         var x = fullWordCoordinates
-            ? ReadWordExpression(xArg.Expression, $"{resolved.Descriptor.Name} argument {xArg.Slot + 1}")
-            : ReadScreenSpriteCoordinate(xArg.Expression, $"{resolved.Descriptor.Name} argument {xArg.Slot + 1}");
+            ? ReadWordExpression(xArg.Expression, resolved.Argument(xArg.Slot))
+            : ReadScreenSpriteCoordinate(xArg.Expression, resolved.Argument(xArg.Slot));
         var y = fullWordCoordinates
-            ? ReadWordExpression(yArg.Expression, $"{resolved.Descriptor.Name} argument {yArg.Slot + 1}")
-            : ReadScreenSpriteCoordinate(yArg.Expression, $"{resolved.Descriptor.Name} argument {yArg.Slot + 1}");
-        var frame = ReadByteExpression(frameArg.Expression, $"{resolved.Descriptor.Name} argument {frameArg.Slot + 1}");
-        var flipX = ReadFlipXExpression(flipXArg.Expression, $"{resolved.Descriptor.Name} argument {flipXArg.Slot + 1}");
+            ? ReadWordExpression(yArg.Expression, resolved.Argument(yArg.Slot))
+            : ReadScreenSpriteCoordinate(yArg.Expression, resolved.Argument(yArg.Slot));
+        var frame = ReadByteExpression(frameArg.Expression, resolved.Argument(frameArg.Slot));
+        var flipX = ReadFlipXExpression(flipXArg.Expression, resolved.Argument(flipXArg.Slot));
         var flipY = runtimeOperands.Count == 5
-            ? ReadFlipXExpression(runtimeOperands[4].Expression, $"{resolved.Descriptor.Name} argument {runtimeOperands[4].Slot + 1}")
+            ? ReadFlipXExpression(runtimeOperands[4].Expression, resolved.Argument(runtimeOperands[4].Slot))
             : null;
-        var effect = ReadByteExpression(effectArg.Expression, $"{resolved.Descriptor.Name} argument {effectArg.Slot + 1}");
+        var effect = ReadByteExpression(effectArg.Expression, resolved.Argument(effectArg.Slot));
 
         return new SpriteDraw(
             spriteId,
@@ -76,11 +79,15 @@ public static partial class Portable2DAnalysis
             y,
             frame,
             flipX,
-            paletteSlot,
+            palette?.Constant ?? 0,
             SpriteTransform.None,
             flipY,
             fullWordCoordinates,
-            Effect: effect);
+            Effect: effect)
+        {
+            FrameArgument = resolved.Argument(frameArg.Slot),
+            PaletteArgument = palette is null ? null : resolved.Argument(palette.Slot),
+        };
     }
 
     private static SdkCameraApplyCall ReadApplyCamera(FunctionCall call, ScrollAxes axes)
@@ -98,8 +105,8 @@ public static partial class Portable2DAnalysis
         }
 
         var worldId = SdkAabbQuery.DefaultWorldId;
-        var worldX = ReadByteExpression(worldXArg.Expression, $"{resolved.Descriptor.Name} argument {worldXArg.Slot + 1}");
-        var worldY = ReadByteExpression(worldYArg.Expression, $"{resolved.Descriptor.Name} argument {worldYArg.Slot + 1}");
+        var worldX = ReadByteExpression(worldXArg.Expression, resolved.Argument(worldXArg.Slot));
+        var worldY = ReadByteExpression(worldYArg.Expression, resolved.Argument(worldYArg.Slot));
         return new SdkWorldTileFlagsCall(worldId, worldX, worldY);
     }
 
@@ -114,15 +121,14 @@ public static partial class Portable2DAnalysis
 
         return new SdkWorldTileKindScanCall(
             SdkAabbQuery.DefaultWorldId,
-            ReadWordExpression(left.Expression, $"{resolved.Descriptor.Name} argument 1"),
-            ReadWordExpression(top.Expression, $"{resolved.Descriptor.Name} argument 2"),
-            ReadByteExpression(columns.Expression, $"{resolved.Descriptor.Name} argument 3"),
-            ReadByteExpression(rows.Expression, $"{resolved.Descriptor.Name} argument 4"));
+            ReadWordExpression(left.Expression, resolved.Argument(0)),
+            ReadWordExpression(top.Expression, resolved.Argument(1)),
+            ReadByteExpression(columns.Expression, resolved.Argument(2)),
+            ReadByteExpression(rows.Expression, resolved.Argument(3)));
     }
 
     // Scene.Collect: a world pixel, each coordinate with a constant offset, as a world box takes its origin, then the
-    // box's width and height and the kind's code,
-    // constants.
+    // box's width and height and the kind's code, all constants.
     private static SdkCollectWorldTilesCall ReadCollectWorldTiles(ResolvedTargetIntrinsicCall resolved)
     {
         if (resolved.RuntimeOperands is not [var worldXArg, var worldYArg])
@@ -132,19 +138,15 @@ public static partial class Portable2DAnalysis
         }
 
         TargetIntrinsicCompileTimeValue Operand(int slot) => resolved.CompileTimeOperands.Single(operand => operand.Slot == slot);
-        int Constant(int slot) => Operand(slot).Constant ?? throw SdkCallReader.NotConstant(Operand(slot).Span, $"Scene.Collect argument {slot + 1}", "integer");
-        var width = Constant(2);
-        var height = Constant(3);
-        if (width is < 1 or > SdkCollectWorldTilesCall.MaxExtent || height is < 1 or > SdkCollectWorldTilesCall.MaxExtent)
-        {
-            throw Diagnostics.Error(resolved.Location, DiagnosticCodes.SdkArgumentOutOfRange,
-                $"Scene.Collect takes a box of 1 to {SdkCollectWorldTilesCall.MaxExtent} pixels each way, and this one is {width}x{height}.");
-        }
+        int Constant(int slot) => Operand(slot).Constant ?? throw SdkCallReader.NotConstant(resolved.Argument(slot).Expression, resolved.Argument(slot).Description, "integer");
+        int Extent(int slot) => resolved.Argument(slot).Checked(Constant(slot), 1, SdkCollectWorldTilesCall.MaxExtent, Operand(slot).Span);
+        var width = Extent(2);
+        var height = Extent(3);
 
         var worldId = SdkAabbQuery.DefaultWorldId;
-        var (worldX, worldXOffset) = ReadWorldAabbCoordinate(worldXArg.Expression, $"{resolved.Descriptor.Name} argument 1");
-        var (worldY, worldYOffset) = ReadWorldAabbCoordinate(worldYArg.Expression, $"{resolved.Descriptor.Name} argument 2");
-        return new SdkCollectWorldTilesCall(worldId, worldX, worldXOffset, worldY, worldYOffset, width, height, Constant(4)) { KindSpan = Operand(4).Span };
+        var (worldX, worldXOffset) = ReadWorldAabbCoordinate(worldXArg.Expression, resolved.Argument(0));
+        var (worldY, worldYOffset) = ReadWorldAabbCoordinate(worldYArg.Expression, resolved.Argument(1));
+        return new SdkCollectWorldTilesCall(worldId, worldX, worldXOffset, worldY, worldYOffset, width, height, Constant(4)) { KindArgument = resolved.Argument(4) };
     }
 
     // SetTile: a world pixel as Scene.Collect takes it, then the tile's number, a constant the SDK source
@@ -158,14 +160,14 @@ public static partial class Portable2DAnalysis
         }
 
         var worldId = SdkAabbQuery.DefaultWorldId;
-        var (worldX, worldXOffset) = ReadWorldAabbCoordinate(worldXArg.Expression, $"{resolved.Descriptor.Name} argument 1");
-        var (worldY, worldYOffset) = ReadWorldAabbCoordinate(worldYArg.Expression, $"{resolved.Descriptor.Name} argument 2");
+        var (worldX, worldXOffset) = ReadWorldAabbCoordinate(worldXArg.Expression, resolved.Argument(0));
+        var (worldY, worldYOffset) = ReadWorldAabbCoordinate(worldYArg.Expression, resolved.Argument(1));
 
         // The number [tile_name] binds is a constant; one the SDK's source computes, a run-time value (#3329).
         return SdkCallReader.TryConstValue(tileArg.Expression, out var tile)
             ? new SdkSetWorldTileCall(worldId, worldX, worldXOffset, worldY, worldYOffset, tile)
             : new SdkSetWorldTileCall(worldId, worldX, worldXOffset, worldY, worldYOffset, TileIndex: 0,
-                RuntimeTile: ReadWordExpression(tileArg.Expression, $"{resolved.Descriptor.Name} argument 3"));
+                RuntimeTile: ReadWordExpression(tileArg.Expression, resolved.Argument(2)));
     }
 
     // WorldTileChange: a world pixel as SetTile takes it, answering the cell's current entry in the change list (#4074).
@@ -177,16 +179,17 @@ public static partial class Portable2DAnalysis
                 $"{resolved.Descriptor.Name} expects 2 runtime arguments, got {resolved.RuntimeOperands.Count}.");
         }
 
-        var (worldX, worldXOffset) = ReadWorldAabbCoordinate(worldXArg.Expression, $"{resolved.Descriptor.Name} argument 1");
-        var (worldY, worldYOffset) = ReadWorldAabbCoordinate(worldYArg.Expression, $"{resolved.Descriptor.Name} argument 2");
+        var (worldX, worldXOffset) = ReadWorldAabbCoordinate(worldXArg.Expression, resolved.Argument(0));
+        var (worldY, worldYOffset) = ReadWorldAabbCoordinate(worldYArg.Expression, resolved.Argument(1));
         return new SdkReadWorldTileChangeCall(SdkAabbQuery.DefaultWorldId, worldX, worldXOffset, worldY, worldYOffset);
     }
 
     /// <summary>The palette index or level of an effect operation.</summary>
-    public static SdkByteExpression ReadEffectByte(FunctionCall call)
+    public static SdkByteExpression ReadEffectByte(FunctionCall call, TargetIntrinsicCatalog target)
     {
-        SdkCallReader.RequireArity(call, 1);
-        return ReadByteExpression(call.Parameters.Single(), $"{call.Name} argument 1");
+        var invocation = new SdkInvocation(call, target);
+        SdkCallReader.RequireArity(call, 1, invocation.Name);
+        return ReadByteExpression(call.Parameters.Single(), invocation.Argument(0));
     }
 
     /// <summary>
@@ -312,8 +315,8 @@ public static partial class Portable2DAnalysis
     // The value of a runtime operand the reader takes as a constant, within a range. Its entry declares the operand
     // CompileTime, which is what keeps a function that passes its parameter there expanded: an operand read as a
     // constant without that declaration is the reader's defect.
-    private static int CompileTimeRange(ResolvedTargetIntrinsicCall resolved, TargetIntrinsicRuntimeOperand operand, int min, int max, string context) =>
-        SdkCallReader.ConstRange(DeclaredCompileTime(resolved, operand), min, max, context);
+    private static int CompileTimeRange(ResolvedTargetIntrinsicCall resolved, TargetIntrinsicRuntimeOperand operand, int min, int max) =>
+        resolved.Argument(operand.Slot).ConstRange(DeclaredCompileTime(resolved, operand), min, max);
 
     private static ExpressionSyntax DeclaredCompileTime(ResolvedTargetIntrinsicCall resolved, TargetIntrinsicRuntimeOperand operand) =>
         RuntimeOperandForm(resolved.Descriptor, operand.Slot) == OperandForm.CompileTime
@@ -348,20 +351,20 @@ public static partial class Portable2DAnalysis
         && descriptor.PluginOperation.CompileTimeOperands.Any(operand => operand.Role == SdkPluginOperandRole.AssetRef);
 
     // A rejected operand is quoted as the caller spells it, and the diagnostic is placed on that expression.
-    private static CompilerDiagnosticException NotInPlace(ExpressionSyntax expression, string context, string kind) =>
+    private static CompilerDiagnosticException NotInPlace(ExpressionSyntax expression, SdkOperand context, string kind) =>
         Diagnostics.Error(expression.Span, DiagnosticCodes.SdkArgumentForm, $"{context} must be {kind} constant or variable, not '{LanguageFrontend.SourceText(expression)}'; store it in a local first.");
 
-    public static SdkByteExpression ReadByteExpression(ExpressionSyntax expression, string context) =>
+    private static SdkByteExpression ReadByteExpression(ExpressionSyntax expression, SdkOperand context) =>
         ReadByteExpression(expression, context, "a byte");
 
-    private static SdkByteExpression ReadByteExpression(ExpressionSyntax expression, string context, string kind)
+    private static SdkByteExpression ReadByteExpression(ExpressionSyntax expression, SdkOperand context, string kind)
     {
         switch (expression)
         {
             case EvaluatedArgument operand:
                 return new SdkByteExpression.Variable(operand.Location);
             case ConstantSyntax:
-                return new SdkByteExpression.Constant(SdkCallReader.ConstRange(expression, 0, 255, context));
+                return new SdkByteExpression.Constant(context.ConstRange(expression, 0, 255));
             case IdentifierSyntax { Identifier: "true" }:
                 return new SdkByteExpression.Constant(1);
             case IdentifierSyntax { Identifier: "false" }:
@@ -384,15 +387,15 @@ public static partial class Portable2DAnalysis
     // its extension, so a target that places pieces with word arithmetic reads (u8)-6 as 250, as byte targets do.
     // A constant is the i16 it spells, so -12 is 12 px past the top or left edge and 300 is past the other one. The
     // language frontend spells an i8 operand as an (i8) cast of it (LanguageFrontend.CaptureInPlaceOperands).
-    private static SdkWordExpression ReadScreenSpriteCoordinate(ExpressionSyntax expression, string context) =>
+    private static SdkWordExpression ReadScreenSpriteCoordinate(ExpressionSyntax expression, SdkOperand context) =>
         expression switch
         {
             EvaluatedArgument argument => argument.Word,
-            ConstantSyntax => new SdkWordExpression.Constant(SdkCallReader.ConstRange(expression, short.MinValue, short.MaxValue, context)),
+            ConstantSyntax => new SdkWordExpression.Constant(context.ConstRange(expression, short.MinValue, short.MaxValue)),
             CastSyntax { Type: "u8" or "i8" } cast => ApplyByteCast(
                 cast.Type,
                 SdkCallReader.TryConstValue(cast.Expression, out var constant)
-                    ? new SdkWordExpression.Constant(SdkArgumentRange.Checked(constant, short.MinValue, short.MaxValue, context, cast.Expression.Span))
+                    ? new SdkWordExpression.Constant(context.Checked(constant, short.MinValue, short.MaxValue, cast.Expression.Span))
                     : ReadScreenSpriteCoordinate(cast.Expression, context)),
             CastSyntax cast => ReadScreenSpriteCoordinate(cast.Expression, context),
             _ => ReadByteExpression(expression, context, "an i16") switch
@@ -414,14 +417,14 @@ public static partial class Portable2DAnalysis
             _ => value,
         };
 
-    public static SdkWordExpression ReadWordExpression(ExpressionSyntax expression, string context)
+    private static SdkWordExpression ReadWordExpression(ExpressionSyntax expression, SdkOperand context)
     {
         switch (expression)
         {
             case EvaluatedArgument operand:
                 return operand.Word;
             case ConstantSyntax:
-                return new SdkWordExpression.Constant(SdkCallReader.ConstRange(expression, short.MinValue, short.MaxValue, context));
+                return new SdkWordExpression.Constant(context.ConstRange(expression, short.MinValue, short.MaxValue));
             case IdentifierSyntax { Identifier: "true" }:
                 return new SdkWordExpression.Constant(1);
             case IdentifierSyntax { Identifier: "false" }:
@@ -441,7 +444,7 @@ public static partial class Portable2DAnalysis
         }
     }
 
-    private static SdkStorageLocation ReadStorageLocation(ExpressionSyntax expression, string context)
+    private static SdkStorageLocation ReadStorageLocation(ExpressionSyntax expression, SdkOperand context)
     {
         return expression switch
         {
@@ -456,12 +459,12 @@ public static partial class Portable2DAnalysis
         };
     }
 
-    private static SdkStorageLocation RuntimeIndexedFieldLocation(IndexExpressionSyntax indexExpression, string fieldName, string context)
+    private static SdkStorageLocation RuntimeIndexedFieldLocation(IndexExpressionSyntax indexExpression, string fieldName, SdkOperand context)
     {
         if (SdkCallReader.TryConstValue(indexExpression.Index, out var index))
         {
             return new SdkStorageLocation.Field(
-                new SdkStorageLocation.IndexedElement(LocalDeclarations.StorageName(indexExpression.Base), SdkArgumentRange.Checked(index, 0, 255, context, indexExpression.Index.Span)),
+                new SdkStorageLocation.IndexedElement(LocalDeclarations.StorageName(indexExpression.Base), context.Checked(index, 0, 255, indexExpression.Index.Span)),
                 fieldName);
         }
 
@@ -471,9 +474,9 @@ public static partial class Portable2DAnalysis
             fieldName);
     }
 
-    private static SdkStorageLocation IndexedElementLocation(string baseIdentifier, ExpressionSyntax index, string context)
+    private static SdkStorageLocation IndexedElementLocation(string baseIdentifier, ExpressionSyntax index, SdkOperand context)
     {
-        var value = SdkCallReader.ConstRange(index, 0, 255, context);
+        var value = context.ConstRange(index, 0, 255);
         return new SdkStorageLocation.IndexedElement(baseIdentifier, value);
     }
 
@@ -484,18 +487,10 @@ public static partial class Portable2DAnalysis
             ?.Identifier;
     }
 
-    private static int? CompileTimeConstant(ResolvedTargetIntrinsicCall resolved, TargetIntrinsicOperandRole role)
-    {
-        return resolved.CompileTimeOperands
-            .FirstOrDefault(operand => operand.Role == role)
-            ?.Constant;
-    }
-
     // A box's width: a sprite asset's, or a constant.
     private static SdkAabbExtent ReadAabbExtent(
         ResolvedTargetIntrinsicCall resolved,
         TargetIntrinsicRuntimeOperand operand,
-        string context,
         PluginOperandScope scope)
     {
         var expression = DeclaredCompileTime(resolved, operand);
@@ -504,7 +499,7 @@ public static partial class Portable2DAnalysis
             return new SdkAabbExtent.SpriteWidth(spriteId);
         }
 
-        return new SdkAabbExtent.Constant(SdkCallReader.ConstRange(expression, 0, 255, context));
+        return new SdkAabbExtent.Constant(resolved.Argument(operand.Slot).ConstRange(expression, 0, 255));
     }
 
     private static bool TryReadSpriteWidth(
@@ -601,13 +596,13 @@ public static partial class Portable2DAnalysis
         return false;
     }
 
-    private static (SdkWordExpression Expression, int Offset) ReadWordExpressionWithConstantOffset(ExpressionSyntax expression, string context)
+    private static (SdkWordExpression Expression, int Offset) ReadWordExpressionWithConstantOffset(ExpressionSyntax expression, SdkOperand context)
     {
         TrySplitConstantOffset(expression, out var operand, out var offset);
         return (ReadWordExpression(operand, context), offset);
     }
 
-    private static (SdkWordExpression Expression, int Offset) ReadWorldAabbCoordinate(ExpressionSyntax expression, string context)
+    private static (SdkWordExpression Expression, int Offset) ReadWorldAabbCoordinate(ExpressionSyntax expression, SdkOperand context)
     {
         if (SdkCallReader.TryConstValue(expression, out var value) && value is >= short.MinValue and <= short.MaxValue)
             return (new SdkWordExpression.Constant(value), 0);
@@ -615,6 +610,6 @@ public static partial class Portable2DAnalysis
     }
 
     // The language keeps a bool 0 or 1, so a flip reads as any byte does.
-    private static SdkByteExpression ReadFlipXExpression(ExpressionSyntax flipX, string context) =>
+    private static SdkByteExpression ReadFlipXExpression(ExpressionSyntax flipX, SdkOperand context) =>
         ReadByteExpression(flipX, context, "a bool");
 }

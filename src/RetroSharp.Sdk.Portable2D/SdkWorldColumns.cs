@@ -29,7 +29,7 @@ internal sealed class SdkWorldColumns(string targetName)
         }
         else if (tiles.Length != columnHeight)
         {
-            throw Diagnostics.Error(step.Span, DiagnosticCodes.SdkArgumentForm, "All world_column calls must use the same tile count.");
+            throw Diagnostics.Error(step.Span, DiagnosticCodes.SdkArgumentForm, $"{step.InvocationName} on {targetName} needs {columnHeight} tile{(columnHeight == 1 ? "" : "s")} per column. Match the first column's height.");
         }
 
         columns[index] = tiles;
@@ -48,7 +48,7 @@ internal sealed class SdkWorldColumns(string targetName)
         }
         else if (flags.Length != flagHeight)
         {
-            throw Diagnostics.Error(step.Span, DiagnosticCodes.SdkArgumentForm, "All world_flags calls must use the same flag count.");
+            throw Diagnostics.Error(step.Span, DiagnosticCodes.SdkArgumentForm, $"{step.InvocationName} on {targetName} needs {flagHeight} flag{(flagHeight == 1 ? "" : "s")} per column. Match the first flag column's height.");
         }
 
         flagColumns[index] = flags;
@@ -74,7 +74,7 @@ internal sealed class SdkWorldColumns(string targetName)
             throw Diagnostics.Error(
                 step.Span,
                 DiagnosticCodes.SdkArgumentForm,
-                "world_map height must not exceed the declared world_flags height.");
+                $"{step.InvocationName} argument 3 on {targetName} exceeds the {flagHeight} row{(flagHeight == 1 ? "" : "s")} of declared flags. Add flags or reduce the height to {flagHeight}.");
         }
 
         var tileIds = new int[width * height];

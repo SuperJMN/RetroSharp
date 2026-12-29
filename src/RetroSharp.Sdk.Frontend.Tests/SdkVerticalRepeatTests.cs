@@ -58,7 +58,7 @@ public sealed class SdkVerticalRepeatTests
     {
         var rules = new SdkCameraInitRules("gb", WorldWidth: 20, WorldHeight: 10) { WorldRow = 1 };
 
-        Assert.Equal(new SdkCameraInitCall(12, 1, 10), SdkVerticalRepeat.Camera(rules, new SdkCameraInitCall(12, 3, 8)));
+        Assert.Equal(new SdkCameraInitCall(12, 1, 10), SdkVerticalRepeat.Camera(rules, new SdkCameraInitCall(12, 3, 8), OperationSpan.At));
     }
 
     // What a repeating scene must be is placed on the Camera.Init call that shows it.

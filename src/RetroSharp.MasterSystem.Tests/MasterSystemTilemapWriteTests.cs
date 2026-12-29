@@ -1,5 +1,6 @@
 namespace RetroSharp.MasterSystem.Tests;
 
+using RetroSharp.Core;
 using RetroSharp.MasterSystem.Testing;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Plugins.Portable2D;
@@ -36,9 +37,9 @@ public sealed class MasterSystemTilemapWriteTests
                               }
                               """;
 
-        var exception = Assert.ThrowsAny<Exception>(() => Compile(source));
+        var exception = DiagnosticAssert.ThrowsAt(() => Compile(source), DiagnosticCodes.SdkArgumentOutOfRange, "28");
 
-        Assert.Contains("runtime Tilemap.Set y must be between 0 and 27, got 28", exception.ToString(), StringComparison.Ordinal);
+        Assert.Equal("'Tilemap.Set' argument 2 must be between 0 and 27 on Master System.", exception.Message);
     }
 
     /// <summary>

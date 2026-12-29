@@ -21,14 +21,14 @@ public sealed record ImportedRomTable(string Name, string Library, string Resour
     public CompilerGeneratedRomTable Fill(byte[] data) => CompilerGeneratedRomTable.DeclaredBanked(Name, data, Owner);
 
     /// <summary>
-    /// The error of a reachable <c>bank_read</c> at <paramref name="at"/> of this table that no extension filled, with a
+    /// The error at the <paramref name="argument"/> naming this table that no extension filled, with a
     /// note at the declaration it is declared from.
     /// </summary>
-    public CompilerDiagnosticException Unfilled(SourceSpan at) => Diagnostics.Error(
-            at,
+    public CompilerDiagnosticException Unfilled(SdkOperand argument) => Diagnostics.Error(
+            argument.Span,
             DiagnosticCodes.ExternIntrinsicCall,
-            $"Intrinsic 'bank_read' names ROM data table '{Name}', which {Owner} declares from '{ResourceName}' for its library's "
-            + "machine extension to fill, and no machine extension of this target fills it.")
+            $"{argument.Description} names ROM data table '{Name}', which {Owner} declares from '{ResourceName}'. " +
+            $"No machine extension fills this table on {argument.Invocation.Target.TargetName}. Use a library that supplies its data.")
         .WithNotes([new DiagnosticNote(Declaration, $"'{ResourceName}' declared here")]);
 
     /// <summary>

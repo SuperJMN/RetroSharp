@@ -120,7 +120,7 @@ internal sealed class Portable2DNesTilemapWrites
             throw new InternalCompilerError($"A NES run-time {SdkRuntimeTilemapSets.Call} was not found before emission.");
         }
 
-        SdkRuntimeTilemapSets.Validate(call, rows: 30, "NES", SceneTileTable.SmallestScale(scenes.TileTables.Select(scene => scene.Table), setup.MapCount));
+        SdkRuntimeTilemapSets.Validate(call, rows: 30, context.Intrinsics, SceneTileTable.SmallestScale(scenes.TileTables.Select(scene => scene.Table), setup.MapCount));
         NesCellWriteQueue.EmitStackCellCall(context.Builder, context.Expressions, call, SetLabel);
     }
 

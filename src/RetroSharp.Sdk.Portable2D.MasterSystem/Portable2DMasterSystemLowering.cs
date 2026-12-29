@@ -463,7 +463,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
 
         if (SdkSpriteEffectOperations.TryClassify(descriptor, out var effectKind) && effectKind == SdkSpriteEffectOperationKind.ShowLevel)
         {
-            RequireSpriteEffects().EmitShowLevel(Portable2DAnalysis.ReadEffectByte(call));
+            RequireSpriteEffects().EmitShowLevel(Portable2DAnalysis.ReadEffectByte(call, context.Intrinsics));
             return true;
         }
 
@@ -565,7 +565,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
                     Portable2DMasterSystemWorldActivationEmitter.EmitAdvance(context);
                     return true;
                 case SdkWorldActivationOperationKind.SceneColor:
-                    context.Expressions.EmitByteExpressionToA(Portable2DAnalysis.ReadEffectByte(call));
+                    context.Expressions.EmitByteExpressionToA(Portable2DAnalysis.ReadEffectByte(call, context.Intrinsics));
                     Portable2DZ80FamilyLowering.EmitColor(context.Builder, ram.WorldActivation?.PendingWorld, ram.WorldActivation?.ActiveWorld);
                     return true;
                 case SdkWorldActivationOperationKind.IsActivating:

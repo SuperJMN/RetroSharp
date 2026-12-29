@@ -40,6 +40,6 @@ public partial class GameBoyRomCompilerTests
 
         var exception = DiagnosticAssert.ThrowsCode(() => GameBoyRomCompiler.CompileSource(source), DiagnosticCodes.SdkArgumentOutOfRange);
 
-        Assert.Equal("Target 'gb' supports sprite palette slots 0..1, but palette slot 2 was requested. Choose a supported slot or remove the palette override.", exception.Message);
+        Assert.Equal("'Palette.Sprite' argument 1 must be between 0 and 1 on Game Boy.", exception.Message);
     }
 }

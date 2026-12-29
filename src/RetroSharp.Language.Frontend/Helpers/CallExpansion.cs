@@ -35,7 +35,7 @@ internal static class CallExpansion
             : ParameterSubstitution.RenameLocals(function, origins, names);
         var substituted = ParameterSubstitution.SubstituteBlock(renamed, substitutions, origins, names);
         var (prologue, body) = Bind(function, call, substituted, copyCaptures, plan, spell);
-        return ParameterSubstitution.AtCall(prologue.Count == 0 ? body : new BlockSyntax([.. prologue, .. body.Statements]), call);
+        return ParameterSubstitution.AtCall(prologue.Count == 0 ? body : new BlockSyntax([.. prologue, .. body.Statements]), call, function);
     }
 
     // The body of a value function expanded where it is called, ending where each of its returns goes (CopiedReturns):
@@ -57,7 +57,7 @@ internal static class CallExpansion
                 ? returned.Expression.Map(InlineValueStatementLowerer.KeptEffects).GetValueOrDefault([])
                 : [new ExpressionStatementSyntax(new AssignmentSyntax(new IdentifierLValue(destination), returned.Expression.Value))],
             program.Names);
-        return ParameterSubstitution.AtCall(prologue.Count == 0 ? ended : new BlockSyntax([.. prologue, .. ended.Statements]), call);
+        return ParameterSubstitution.AtCall(prologue.Count == 0 ? ended : new BlockSyntax([.. prologue, .. ended.Statements]), call, function);
     }
 
     // With origins, the copy hands back the declaration's call of each call it rebuilds, through the folding too.
@@ -82,7 +82,7 @@ internal static class CallExpansion
         var result = prologue.Count == 0 ? expr
             : expr is BoundArgumentsExpressionSyntax inner ? new BoundArgumentsExpressionSyntax([.. prologue, .. inner.Bindings], inner.Expression)
             : new BoundArgumentsExpressionSyntax(prologue, expr);
-        return ParameterSubstitution.AtCall(ConstantFolder.FoldConstants(result, origins: origins, names: names), call);
+        return ParameterSubstitution.AtCall(ConstantFolder.FoldConstants(result, origins: origins, names: names), call, function);
     }
 
     // The leaves of a constant expression the expansion reads: the bind's while the program is not folded (#4048); a copy,

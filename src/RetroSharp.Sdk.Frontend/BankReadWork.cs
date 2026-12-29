@@ -93,10 +93,11 @@ public sealed class BankReadWork
         var name = operand.Identifier!;
         if (!tables.TryGetValue(name, out var table))
         {
-            throw imported?.FirstOrDefault(table => table.Name == name)?.Unfilled(operand.Span) ?? Diagnostics.Error(
-                operand.Span,
+            var argument = resolved.Argument(operand.Slot);
+            throw imported?.FirstOrDefault(table => table.Name == name)?.Unfilled(argument) ?? Diagnostics.Error(
+                argument.Span,
                 DiagnosticCodes.ExternIntrinsicCall,
-                $"Intrinsic '{resolved.Descriptor.IntrinsicId}' names ROM data table '{name}', which is not declared in this build.");
+                $"{argument.Description} names ROM data table '{name}', which is not declared in this build. Use the name of a declared table.");
         }
 
         return (table, resolved.RuntimeOperands[0].Expression);

@@ -1007,9 +1007,9 @@ public abstract class SdkSpriteLoweringTests
 
         var exception = DiagnosticAssert.ThrowsCode(() => Target.Compile(source, baseDirectory), DiagnosticCodes.SdkOperationTarget);
 
-        Assert.Equal($"Target '{Target.Id}' supports sprite palette slots 0..{slot - 1}, but slot {slot} was requested. Choose a supported slot or omit the palette argument.", exception.Message);
+        Assert.Equal($"{Target.Name} supports sprite palette slots 0..{slot - 1}, but 'Sprite.Draw' argument 6 requests slot {slot}. Choose a supported slot or omit the palette argument.", exception.Message);
         var span = exception.Diagnostics[0].Location;
-        Assert.Equal($"Sprite.Draw(Hero, 24, 32, 0, false, {slot})", span.Document!.Text.Substring(span.Start, span.Length));
+        Assert.Equal($"{slot}", span.Document!.Text.Substring(span.Start, span.Length));
     }
 
     // An undrawn SpriteAsset consumes 0 sprite pattern tiles (and 0 palette entries) on every target

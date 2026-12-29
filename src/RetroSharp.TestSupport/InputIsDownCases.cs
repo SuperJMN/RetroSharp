@@ -115,11 +115,11 @@ internal static class InputIsDownCases
     /// <summary>One hardware sprite per draw, the cost the frame-budget walk adds for each.</summary>
     public static Sdk2DFrameBudget FrameBudgetOfDraw(SpriteDraw draw) => new(hardwareSprites: 1);
 
-    // A wrong argument, the message it reports and, when the call's own rules reject it, the diagnostic code; {target} stands for the target's name.
-    public static TheoryData<string, string, string?> ArgumentDiagnostics => new()
+    // A wrong argument, its message and code. {target} stands for the target's name.
+    public static TheoryData<string, string, string> ArgumentDiagnostics => new()
     {
-        { "Camera.AabbOverlaps(0, 0, 8, 8, 8)", "camera_aabb_tiles argument 5 must be between 0 and 7.", DiagnosticCodes.SdkArgumentOutOfRange },
-        { "Camera.AabbHitTop(0, 0, 8, 8, 8)", "camera_aabb_hit_top argument 5 must be between 0 and 7.", DiagnosticCodes.SdkArgumentOutOfRange },
+        { "Camera.AabbOverlaps(0, 0, 8, 8, 8)", "'Camera.AabbOverlaps' argument 5 must be between 0 and 7 on {target}.", DiagnosticCodes.SdkArgumentOutOfRange },
+        { "Camera.AabbHitTop(0, 0, 8, 8, 8)", "'Camera.AabbHitTop' argument 5 must be between 0 and 7 on {target}.", DiagnosticCodes.SdkArgumentOutOfRange },
         { "Input.IsDown()", "Expected argument 1 for 'Input.IsDown' because parameter 'button' has no default value.", DiagnosticCodes.CallArgumentMismatch },
         { "Input.IsDown(Button.A, Button.B)", "Expected at most 1 argument(s) for 'Input.IsDown', but got 2.", DiagnosticCodes.CallArgumentMismatch },
         { "Input.IsDown(x: Button.A)", "Call 'Input.IsDown' has no parameter named 'x'.", DiagnosticCodes.CallArgumentMismatch },
@@ -191,7 +191,7 @@ internal static class InputIsDownCases
         Assert.Equal(1, run.Byte("helperVal"));
     }
 
-    public static void AssertArgumentDiagnostic(ITargetUnderTest target, string query, string diagnostic, string? code, Action<string> output)
+    public static void AssertArgumentDiagnostic(ITargetUnderTest target, string query, string diagnostic, string code, Action<string> output)
     {
         var source = $$"""
             import RetroSharp.Portable2D;
@@ -203,9 +203,7 @@ internal static class InputIsDownCases
             }
             """;
 
-        var exception = code is null
-            ? Assert.ThrowsAny<InvalidOperationException>(() => target.Compile(source))
-            : DiagnosticAssert.ThrowsCode(() => target.Compile(source), code);
+        var exception = DiagnosticAssert.ThrowsCode(() => target.Compile(source), code);
         output(exception.Message);
         Assert.Equal(diagnostic.Replace("{target}", target.Name, StringComparison.Ordinal), exception.Message);
     }

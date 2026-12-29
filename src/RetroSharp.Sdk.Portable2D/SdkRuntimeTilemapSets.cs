@@ -349,22 +349,25 @@ public sealed class SdkRuntimeTilemapSets
     /// Checks a run-time set's three arguments, x, y and tile: a constant x past the 32 columns, y past the
     /// <paramref name="rows"/> of the tilemap, both counted in tiles of <paramref name="scale"/> x
     /// <paramref name="scale"/> cells (the smallest of the scenes' tilesets, a scene without one counting as 1), or tile past 255 fails with a diagnostic
-    /// naming <paramref name="targetName"/>.
+    /// naming the <paramref name="target"/>.
     /// </summary>
-    public static void Validate(FunctionCall call, int rows, string targetName, int scale)
+    public static void Validate(FunctionCall call, int rows, TargetIntrinsicCatalog target, int scale)
     {
         if (call is EvaluatedCall evaluated)
         {
             call = evaluated.Bound;
         }
-        SdkCallReader.RequireArity(call, 3);
-        (string Name, int Max)[] arguments = [("x", SceneTileTable.GridCells(32, scale) - 1), ("y", SceneTileTable.GridCells(rows, scale) - 1), ("tile", 255)];
-        foreach (var (argument, (name, max)) in call.Parameters.Zip(arguments))
+        var invocation = new SdkInvocation(call, target);
+        SdkCallReader.RequireArity(call, 3, invocation.Name);
+        Check(0, SceneTileTable.GridCells(32, scale) - 1);
+        Check(1, SceneTileTable.GridCells(rows, scale) - 1);
+        Check(2, 255);
+
+        void Check(int slot, int max)
         {
-            if (SdkCallReader.IntegerValue(argument) is { } value && (value < 0 || value > max))
-            {
-                throw new InvalidOperationException($"{targetName} runtime {Call} {name} must be between 0 and {max}, got {value}.");
-            }
+            var argument = call.Parameters.ElementAt(slot);
+            if (SdkCallReader.IntegerValue(argument) is { } value)
+                invocation.Argument(slot).Checked(value, 0, max, argument.Span);
         }
     }
 

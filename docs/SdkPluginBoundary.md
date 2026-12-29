@@ -186,6 +186,13 @@ geometry and chooses a collision plan. Its machine extensions resolve the
 active map and emit the query using the machine's word convention. Neither
 a camera port nor a catalog entry is needed.
 
+An operand range error names the source call, its argument number and the
+allowed range on the selected target. A library helper that forwards an
+argument keeps the caller's location and spelling through expansion. This
+distinguishes calls such as `Camera.AabbTiles` and `Camera.AabbOverlaps` even
+when they use the same intrinsic. An operation's `DisplayName` can name a
+library operation without a source call.
+
 Each runtime pass preflights reachable bound calls, including returned helpers
 and branch expressions, before startup or storage-planning emission. A
 plugin's own value hooks are supported only with zero runtime operands,

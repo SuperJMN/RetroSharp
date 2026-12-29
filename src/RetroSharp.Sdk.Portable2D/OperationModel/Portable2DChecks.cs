@@ -29,12 +29,12 @@ public static class Portable2DChecks
             var sources = camera is SdkCameraOperationKind.VerticalScrollMax or SdkCameraOperationKind.FollowVerticalLimit
                 ? SdkTileAnimationPlan.LoadedWorld
                 : $"{SdkTileAnimationPlan.LoadedWorld} or {SdkWorldStrip.Declaration}";
-            throw Target(call.Location, $"The camera needs a scene. Load one with {sources}.");
+            throw Target(call.Location, $"{call.Invocation.Name} needs a scene. Load one with {sources}.");
         }
 
         if (SdkCollisionOperations.TryClassify(call.Descriptor, out _))
         {
-            throw Target(call.Location, $"This query reads tiles of a scene, and the program shows none. Load a Tiled map with {SdkTileAnimationPlan.LoadedWorld}.");
+            throw Target(call.Location, $"{call.Invocation.Name} reads tiles of a scene, and the program shows none. Load a Tiled map with {SdkTileAnimationPlan.LoadedWorld}.");
         }
     }
 
@@ -163,7 +163,7 @@ public static class Portable2DChecks
                 ValidateWorldAabb(span, worldAabb.WorldX, worldAabb.WorldY, worldAabb.Width, worldAabb.Height, worldAabb.Flags);
                 return;
             case SdkCameraAabbCall cameraAabb:
-                ValidateCameraAabbGeometry(span, capabilities, cameraAabb.ScreenX, cameraAabb.Width, cameraAabb.Height, cameraAabb.WorldY, cameraAabb.Flags);
+                ValidateCameraAabbGeometry(capabilities, cameraAabb);
                 return;
             default:
                 throw new InternalCompilerError($"Unsupported SDK collision operation '{operation.GetType().Name}'.");
@@ -265,8 +265,10 @@ public static class Portable2DChecks
 
         if (draw.PaletteSlot < 0 || draw.PaletteSlot >= capabilities.SpritePaletteSlots)
         {
-            throw Target(span,
-                $"Target '{capabilities.Name}' supports sprite palette slots 0..{capabilities.SpritePaletteSlots - 1}, but slot {draw.PaletteSlot} was requested. Choose a supported slot or omit the palette argument.");
+            var name = draw.PaletteArgument?.ToString() ?? "the draw";
+            var target = draw.PaletteArgument?.Invocation.Target.TargetName ?? capabilities.Name;
+            throw Target(draw.PaletteArgument?.Span ?? span,
+                $"{target} supports sprite palette slots 0..{capabilities.SpritePaletteSlots - 1}, but {name} requests slot {draw.PaletteSlot}. Choose a supported slot or omit the palette argument.");
         }
 
         TargetCapabilityChecks.RequireSpriteTransform(span, capabilities, draw.StaticTransform);
@@ -286,57 +288,43 @@ public static class Portable2DChecks
         ValidateCollisionFlags(span, flags, "scene AABB flags");
     }
 
-    private static void ValidateCameraAabbGeometry(
-        SourceSpan span,
-        Target2DCapabilities capabilities,
-        SdkWordExpression screenX,
-        SdkAabbExtent width,
-        int height,
-        SdkWordExpression worldY,
-        WorldTileFlags flags)
+    private static void ValidateCameraAabbGeometry(Target2DCapabilities capabilities, SdkCameraAabbCall box)
     {
-        ValidateWordExpression(span, screenX, "camera AABB screen X", allowNegative: true);
-        ValidateAabbWidth(span, capabilities, screenX.ConstantValue, width);
-
-        if (height < 0 || height > 255)
+        void Check(int slot, string field, int value, int min, int max)
         {
-            throw Value(span, $"camera AABB height must be between 0 and 255 for target '{capabilities.Name}'.");
+            if (box.Invocation?.Argument(slot) is { } operand)
+                operand.Checked(value, min, max, operand.Span);
+            else
+                SdkArgumentRange.Checked(value, min, max, field, box.Span, capabilities.Name);
         }
 
-        ValidateWordExpression(span, worldY, "camera AABB world Y");
-        ValidateCollisionFlags(span, flags, "camera AABB flags");
-    }
-
-    // A box at a constant screen X, `constantScreenX`, ends within the visible width, and a camera box's may start left
-    // of it; one at a screen X the program computes may lie anywhere.
-    private static void ValidateAabbWidth(SourceSpan span, Target2DCapabilities capabilities, int? constantScreenX, SdkAabbExtent width)
-    {
-        switch (width)
+        ValidateWordExpression(box.Span, box.ScreenX, "camera AABB screen X", allowNegative: true);
+        // A camera box at a constant screen X may start left of the screen, but must end within it.
+        // One at an X the program computes may lie anywhere.
+        switch (box.Width)
         {
-            case SdkAabbExtent.Constant constant when constant.Value < 0 || constant.Value > capabilities.ScreenPixels.Width:
-                throw Value(span, $"camera AABB width must be between 0 and {capabilities.ScreenPixels.Width} for target '{capabilities.Name}'.");
-            case SdkAabbExtent.Constant constant:
-                if (constantScreenX is { } screenX)
+            case SdkAabbExtent.Constant width:
+                var pixels = capabilities.ScreenPixels.Width;
+                Check(2, "Camera box width", width.Value, 0, pixels);
+                if (box.ScreenX.ConstantValue is { } x)
                 {
-                    if (screenX >= capabilities.ScreenPixels.Width)
-                    {
-                        throw Value(span, $"camera AABB screen X must be below {capabilities.ScreenPixels.Width} for target '{capabilities.Name}'.");
-                    }
-
-                    if (screenX + constant.Value > capabilities.ScreenPixels.Width)
-                    {
-                        throw Value(span, $"camera AABB screen span must fit within target '{capabilities.Name}' visible width {capabilities.ScreenPixels.Width}.");
-                    }
+                    Check(0, "Camera box X", x, short.MinValue, pixels - 1);
+                    if (x > 0) Check(2, "Camera box width", width.Value, 0, pixels - x);
                 }
 
-                return;
+                break;
             case SdkAabbExtent.SpriteWidth { SpriteId.Length: > 0 }:
-                return;
+                break;
             case SdkAabbExtent.SpriteWidth:
                 throw new InternalCompilerError("camera AABB sprite width asset id must not be empty.");
             default:
-                throw new InternalCompilerError($"camera AABB width uses unsupported SDK extent '{width.GetType().Name}'.");
+                throw new InternalCompilerError($"camera AABB width uses unsupported SDK extent '{box.Width.GetType().Name}'.");
         }
+
+        Check(3, "Camera box height", box.Height, 0, 255);
+        if (box.WorldY.ConstantValue is { } y) Check(1, "Camera box world Y", y, 0, short.MaxValue);
+        else ValidateWordExpression(box.Span, box.WorldY, "camera AABB world Y");
+        ValidateCollisionFlags(box.Span, box.Flags, "camera AABB flags");
     }
 
     private static void ValidateCollisionFlags(SourceSpan span, WorldTileFlags flags, string context)

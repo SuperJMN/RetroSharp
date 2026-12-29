@@ -33,7 +33,7 @@ public sealed class TileKindDeclarationTests
         var source = Program("enum TileKind { None, Coin }", "Scene.Collect(8, 16, 8, 8, TileKind.None)");
 
         var error = Located(source, DiagnosticCodes.SdkArgumentOutOfRange, "TileKind.None");
-        Assert.Contains("Scene.Collect collects tiles of kind None", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'Scene.Collect' argument 5 on NES cannot use kind None", error.Message, StringComparison.Ordinal);
     }
 
     // Two files of a project with namespaceMode "physical" each declare TileKind, under namespaces of their own.

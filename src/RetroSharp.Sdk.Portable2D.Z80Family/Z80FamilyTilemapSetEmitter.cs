@@ -2,6 +2,7 @@ namespace RetroSharp.Sdk.Portable2D.Z80Family;
 
 using RetroSharp.Core;
 using RetroSharp.Parser;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Z80Family;
 using RetroSharp.Z80Family.Lowering;
@@ -13,6 +14,7 @@ using RetroSharp.Z80Family.Lowering;
 /// </summary>
 public sealed class Z80FamilyTilemapSetEmitter(
     IZ80FamilyCodeBuilder builder,
+    TargetIntrinsicCatalog target,
     Z80FamilyCellWriteQueueLayout layout,
     Action emitCellRoutine,
     bool isUsed,
@@ -45,7 +47,7 @@ public sealed class Z80FamilyTilemapSetEmitter(
             throw new InternalCompilerError($"A {Layout.TargetName} run-time {SdkRuntimeTilemapSets.Call} was not found before emission.");
         }
 
-        SdkRuntimeTilemapSets.Validate(call, Layout.Rows, Layout.TargetName, SceneTileTable.SmallestScale(TileTables.Select(entry => entry.Table), sceneCount));
+        SdkRuntimeTilemapSets.Validate(call, Layout.Rows, target, SceneTileTable.SmallestScale(TileTables.Select(entry => entry.Table), sceneCount));
         Z80FamilyCellWriteQueue.EmitXyTileCall(Builder, expressions, call, SetLabel);
     }
 

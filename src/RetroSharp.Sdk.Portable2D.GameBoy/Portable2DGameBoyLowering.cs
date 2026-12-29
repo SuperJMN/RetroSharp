@@ -609,7 +609,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
 
         if (SdkSpriteEffectOperations.TryClassify(descriptor, out var effectKind) && effectKind == SdkSpriteEffectOperationKind.ShowLevel)
         {
-            RequireSpriteEffects().EmitShowLevel(Portable2DAnalysis.ReadEffectByte(call));
+            RequireSpriteEffects().EmitShowLevel(Portable2DAnalysis.ReadEffectByte(call, context.Intrinsics));
             return true;
         }
 
@@ -716,7 +716,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                     Portable2DGameBoyWorldActivationEmitter.EmitDisplayFrames(context);
                     return true;
                 case SdkWorldActivationOperationKind.SceneColor:
-                    context.Expressions.EmitByteExpressionToA(Portable2DAnalysis.ReadEffectByte(call));
+                    context.Expressions.EmitByteExpressionToA(Portable2DAnalysis.ReadEffectByte(call, context.Intrinsics));
                     Portable2DZ80FamilyLowering.EmitColor(context.Builder,
                         context.Video.MultiMap is null ? null : ram.WorldActivation?.PendingWorld, ram.WorldActivation?.ActiveWorld);
                     return true;

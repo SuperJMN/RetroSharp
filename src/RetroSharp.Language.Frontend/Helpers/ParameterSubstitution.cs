@@ -6,8 +6,9 @@ internal static class ParameterSubstitution
 {
     // What the expansion copies from the helper's body is written where the call is; an argument keeps its own span,
     // and a default value the place in the helper's declaration where it is written.
-    internal static T AtCall<T>(T expansion, FunctionCall call) where T : ISyntax =>
-        SpanInheritance.FillMissing(expansion, call.Span);
+    internal static T AtCall<T>(T expansion, FunctionCall call, FunctionSyntax function) where T : ISyntax =>
+        SpanInheritance.FillMissing(expansion, call.Span, call.ExpansionName ?? (function.Span.IsAuthored ? null
+            : InlineValueStatementLowerer.ResultParameter(function)?.ResultOf ?? function.Name));
 
     internal static IReadOnlyDictionary<string, ExpressionSyntax> BuildPlanParts(
         FunctionSyntax function,
@@ -24,6 +25,18 @@ internal static class ParameterSubstitution
         supplied = BindArguments(parameters, call);
         captures = CaptureIndexedRefArguments(function.Name, parameters, call, supplied, captureByValueElements, spell, callSiteOrdinal, names);
         keepSpans = call.Span.Document is null || function.Span.IsAuthored;
+        // The first library expansion knows which parameter each written argument supplies. Keep that
+        // binding through other library calls, even when two parameters take the very same expression.
+        if (!keepSpans && call.ExpansionName is null)
+        {
+            for (var slot = 0; slot < parameters.Count; slot++)
+            {
+                var parameter = parameters[slot];
+                if (!parameter.IsReceiver && supplied.TryGetValue(parameter.Name, out var value))
+                    supplied[parameter.Name] = value.AtArgument(slot + (parameters[0].IsReceiver ? 0 : 1));
+            }
+        }
+
         return BuildSubstitutions(parameters, supplied, call, spell, names, keepSpans);
     }
 
@@ -739,7 +752,9 @@ internal static class ParameterSubstitution
         {
             var placed = !Relocates ? base.Place(rewritten, original)
                 : original is IdentifierSyntax use && Substitutions.ContainsKey(use.Identifier) || rewritten is not Syntax node ? rewritten
-                : node.WithoutSpan();
+                : original is CastSyntax && node is CastSyntax { Expression.ArgumentPosition: not null } cast
+                    ? cast.WithoutSpan().From(cast.Expression)
+                    : node.WithoutSpan();
             subtreeHasEffects |= FunctionEffects.IsCallOrWrite(placed);
             RecordOrigin(origins, original, placed);
             return placed;

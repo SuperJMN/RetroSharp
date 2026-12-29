@@ -80,7 +80,7 @@ public sealed partial class Portable2DMegaDriveLowering
         {
             if (ReferenceEquals(set, call))
             {
-                SdkRuntimeTilemapSets.Validate(call, 32, Target.Name, 1);
+                SdkRuntimeTilemapSets.Validate(call, 32, program.TargetIntrinsics, 1);
                 video.QueueCell(() => input.Word(0, 1), () => input.Word(1, 0), () =>
                 {
                     ReplacePrint();

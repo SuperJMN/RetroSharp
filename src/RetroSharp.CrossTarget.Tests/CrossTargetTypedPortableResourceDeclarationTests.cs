@@ -103,7 +103,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
         var error = DiagnosticAssert.ThrowsCode(() => GbCompiler.CompileSource(source), DiagnosticCodes.SdkArgumentNotConstant).Diagnostics[0];
 
         Assert.Equal("Ticks()", error.Location.Document!.Text.Substring(error.Location.Start, error.Location.Length));
-        Assert.Equal("Animation clip 'Run' frame duration is not a compile-time constant integer.", error.Message);
+        Assert.Equal("Animation clip 'Run' frame duration is not a compile-time constant integer. Write the value directly as a literal or a constant expression.", error.Message);
     }
 
     // The binder reads a repeat mode by its member's number, so the library declares AnimationRepeat's members in the
@@ -173,7 +173,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
         },
         {
             "AnimationRepeat Mode() => AnimationRepeat.Loop; AnimationClip Run = Animation.Clip(Mode(), 0, 1); void Main() { }",
-            "Animation clip 'Run' repeat mode is not a compile-time constant integer."
+            "Animation clip 'Run' repeat mode is not a compile-time constant integer. Write the value directly as a literal or a constant expression."
         },
         {
             "enum Frames { Zero, One } AnimationClip Run = Animation.Clip(Frames, 1); void Main() { }",
@@ -229,11 +229,11 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
         },
         {
             "u8 Slot() => 0; BackgroundPalette Background = Palette.Background(Slot(), 0, 1, 2, 3); void Main() { }",
-            "Palette.Background argument 1 is not a compile-time constant integer."
+            "Palette.Background argument 1 is not a compile-time constant integer. Write the value directly as a literal or a constant expression."
         },
         {
             "bool Pick() => true; FontAsset Ui = Font.Asset(\"font.png\", Pick() ? \"AB\" : \"CD\"); void Main() { }",
-            "Font 'Ui' characters is not a compile-time constant string."
+            "Font 'Ui' characters is not a compile-time constant string. Write the value directly as a literal or a constant expression."
         },
         {
             "BackgroundPalette Background = Palette.Background(-1, 0, 1, 2, 3); void Main() { }",
@@ -265,7 +265,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
                                      """;
         var exception = DiagnosticAssert.ThrowsCode(() => GbCompiler.CompileSource(paletteSource), DiagnosticCodes.SdkArgumentOutOfRange);
         // Its place, the factory call, is asserted through the CLI (CheckCommandTests).
-        Assert.Contains("Target 'gb' supports background palette slots 0..0, but palette slot 1 was requested.", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("'Palette.Background' argument 1 must be 0 on Game Boy.", exception.Message, StringComparison.Ordinal);
         Assert.NotEmpty(ExplicitPortable2DTestHost.Nes.CompileSource(paletteSource));
     }
 

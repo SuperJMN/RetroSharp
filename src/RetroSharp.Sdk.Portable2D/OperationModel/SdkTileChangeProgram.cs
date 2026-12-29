@@ -37,7 +37,7 @@ public sealed record SdkCollectWorldTilesCall(
     public int KindBits => KindCode << WorldTileKinds.Shift;
 
     /// <summary>Where the author wrote the kind.</summary>
-    public SourceSpan KindSpan { get; init; }
+    internal SdkOperand KindArgument { get; init; }
 
     /// <summary>
     /// The offsets from a box's edge, across <paramref name="extent"/> pixels, at which the probes cover every

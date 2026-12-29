@@ -266,7 +266,7 @@ internal static class SpriteBudgetConformanceCases
         Drawing(asset, string.Join("\n", Enumerable.Range(0, 8).Select(index => $"Sprite.Draw(Art, 24, {index * 20}, 0);")));
 
     // A constant frame just past the last, the same refusal on every target whatever the asset's form.
-    private const string FrameOneOfOne = "Sprite.Draw asks for frame 1 of sprite 'Art', which has 1 frame; ask for a frame from 0 to 0.";
+    private const string FrameOneOfOne = "'Sprite.Draw' argument 4 asks for frame 1 of sprite 'Art', which has 1 frame";
 
     // Ten draws of the art over five frames, two in each: no frame passes its limits, but each draw keeps its own
     // hardware sprites, 80 of them, 90 with the NES overlay.

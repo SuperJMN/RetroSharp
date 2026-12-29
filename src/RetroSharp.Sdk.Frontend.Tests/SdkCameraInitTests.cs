@@ -8,17 +8,16 @@ using Xunit;
 public sealed class SdkCameraInitTests
 {
     // A camera over up to the world's width, whose whole stream area must fit 30 background rows.
-    private static readonly SdkCameraInitRules Band = new("nes", WorldWidth: 64, WorldHeight: 12)
+    private static readonly SdkCameraInitRules Band = new("NES", WorldWidth: 64, WorldHeight: 12)
     {
         StreamRows = 30,
-        StreamRowsName = "visible nametable height",
     };
 
     // The same camera over a background that buffers what fits below the stream row.
-    private static readonly SdkCameraInitRules Clipped = Band with { StreamRows = 32, StreamRowsName = "background tilemap height", ClipsHeight = true };
+    private static readonly SdkCameraInitRules Clipped = Band with { StreamRows = 32, ClipsHeight = true };
 
     // A camera that must name the world's own width and stream row.
-    private static readonly SdkCameraInitRules Matching = new("sms", WorldWidth: 40, WorldHeight: 4) { WorldRow = 10, StartsAtWorldRow = true, CoversWorldWidth = true };
+    private static readonly SdkCameraInitRules Matching = new("Master System", WorldWidth: 40, WorldHeight: 4) { WorldRow = 10, StartsAtWorldRow = true, CoversWorldWidth = true };
 
     // The author's Camera.Init call.
     private static SdkCameraInitCall Init(int width, int streamY, int height) =>
@@ -28,6 +27,17 @@ public sealed class SdkCameraInitTests
     private static string Refusal(SdkCameraInitRules rules, int width, int streamY, int height) =>
         OperationSpan.Located(DiagnosticCodes.SdkArgumentOutOfRange, () => SdkCameraInit.Require(rules, Init(width, streamY, height))).Diagnostics[0].Message;
 
+    [Fact]
+    public void The_repeating_scene_sets_the_stream_row()
+    {
+        var rules = Band with { WorldRow = 30 };
+        var camera = SdkVerticalRepeat.Camera(rules, new SdkCameraInitCall(1, 0, 1), OperationSpan.At);
+
+        var error = OperationSpan.Located(DiagnosticCodes.SdkArgumentOutOfRange, () => SdkCameraInit.Require(rules, camera));
+
+        Assert.Contains("Scene stream row (30) must be between 0 and 29 on NES.", error.Diagnostics[0].Message);
+    }
+
     [Theory]
     [InlineData(1, 0, 1)]
     [InlineData(64, 18, 12)]
@@ -36,17 +46,17 @@ public sealed class SdkCameraInitTests
         SdkCameraInit.Require(Band, Init(width, streamY, height));
 
     [Theory]
-    [InlineData(0, 0, 1, "Camera.Init width must be between 1 and 4096 columns; it is 0.")]
-    [InlineData(4097, 0, 1, "Camera.Init width must be between 1 and 4096 columns; it is 4097.")]
-    [InlineData(65, 0, 1, "Camera.Init width must not exceed the scene's 64 columns; it is 65.")]
-    [InlineData(64, -1, 1, "Camera.Init(64, -1, 1): the camera stream area must fit within the 30-row visible nametable height.")]
-    [InlineData(64, 0, 0, "Camera.Init height must be between 1 and the scene's 12 rows; it is 0.")]
-    [InlineData(64, 0, 13, "Camera.Init height must be between 1 and the scene's 12 rows; it is 13.")]
-    [InlineData(64, 19, 12, "Camera.Init(64, 19, 12): the camera stream area must fit within the 30-row visible nametable height.")]
+    [InlineData(0, 0, 1, "argument 1 must be between 1 and 64")]
+    [InlineData(4097, 0, 1, "argument 1 must be between 1 and 64")]
+    [InlineData(65, 0, 1, "argument 1 must be between 1 and 64")]
+    [InlineData(64, -1, 1, "argument 2 must be between 0 and 29")]
+    [InlineData(64, 0, 0, "argument 3 must be between 1 and 12")]
+    [InlineData(64, 0, 13, "argument 3 must be between 1 and 12")]
+    [InlineData(64, 19, 12, "argument 3 must be between 1 and 11")]
     public void A_camera_outside_the_world_or_the_stream_rows_is_rejected(int width, int streamY, int height, string message)
     {
         var error = Refusal(Band, width, streamY, height);
-        Assert.Equal($"Target 'nes' {message}", error);
+        Assert.Equal($"'Camera.Init' {message} on NES.", error);
     }
 
     // A clipping background only needs the stream row among its rows; the height may run past them.
@@ -56,7 +66,7 @@ public sealed class SdkCameraInitTests
         SdkCameraInit.Require(Clipped, Init(64, 31, 12));
 
         Assert.Contains(
-            "the camera stream area must fit within the 32-row background tilemap height",
+            "argument 2 must be between 0 and 31",
             Refusal(Clipped, 64, 32, 1),
             StringComparison.Ordinal);
     }
@@ -69,9 +79,9 @@ public sealed class SdkCameraInitTests
     [Theory]
     [InlineData(64, 6, 12, null)]
     [InlineData(1, 6, 1, null)]
-    [InlineData(64, 0, 12, "Camera.Init(64, 0, 12) must start its stream area at the scene's stream row, 6: the camera writes the scene's rows from its stream row, and the scene's rows start at background row 6; it starts at row 0.")]
-    [InlineData(64, 8, 12, "Camera.Init(64, 8, 12) must start its stream area at the scene's stream row, 6: the camera writes the scene's rows from its stream row, and the scene's rows start at background row 6; it starts at row 8.")]
-    [InlineData(64, 19, 12, "Camera.Init(64, 19, 12): the camera stream area must fit within the 30-row visible nametable height.")]
+    [InlineData(64, 0, 12, "argument 2 must be 6 to match the scene's stream row")]
+    [InlineData(64, 8, 12, "argument 2 must be 6 to match the scene's stream row")]
+    [InlineData(64, 19, 12, "argument 3 must be between 1 and 11")]
     public void A_camera_that_writes_from_its_stream_row_names_the_worlds_row(int width, int streamY, int height, string? message)
     {
         if (message is null)
@@ -81,28 +91,25 @@ public sealed class SdkCameraInitTests
         }
 
         var error = Refusal(FromWorldRow, width, streamY, height);
-        Assert.Equal($"Target 'nes' {message}", error);
+        Assert.Equal($"'Camera.Init' {message} on NES.", error);
     }
 
     [Theory]
-    [InlineData(40, 10, 1, true)]
-    [InlineData(40, 10, 4, true)]
-    [InlineData(32, 10, 4, false)]
-    [InlineData(40, 9, 4, false)]
-    [InlineData(40, 10, 0, false)]
-    [InlineData(40, 10, 5, false)]
-    public void A_matching_camera_names_the_worlds_width_and_stream_row(int width, int streamY, int height, bool accepted)
+    [InlineData(40, 10, 1, null)]
+    [InlineData(40, 10, 4, null)]
+    [InlineData(32, 10, 4, "argument 1 must be 40 to match the scene's width")]
+    [InlineData(40, 9, 4, "argument 2 must be 10 to match the scene's stream row")]
+    [InlineData(40, 10, 0, "argument 3 must be between 1 and 4")]
+    [InlineData(40, 10, 5, "argument 3 must be between 1 and 4")]
+    public void A_matching_camera_names_the_worlds_width_and_stream_row(int width, int streamY, int height, string? message)
     {
-        if (accepted)
+        if (message is null)
         {
             SdkCameraInit.Require(Matching, Init(width, streamY, height));
             return;
         }
 
-        var error = Refusal(Matching, width, streamY, height);
-        Assert.Equal(
-            $"Target 'sms' covers the scene's whole width from the scene's stream row, so Camera.Init(40, 10, height) must match its width and stream row, with a height of 1 to 4 rows; it has ({width}, {streamY}, {height}).",
-            error);
+        Assert.Equal($"'Camera.Init' {message} on Master System.", Refusal(Matching, width, streamY, height));
     }
 
     public static TheoryData<string, SdkCameraInitRules, int, int, int> WorldCameras => new()
@@ -134,9 +141,9 @@ public sealed class SdkCameraInitTests
     // first that names another band is refused at its call (#3686).
     [Theory]
     [InlineData(32, 0, 4, null)]
-    [InlineData(31, 0, 4, "Camera.Init(31, 0, 4)")]
-    [InlineData(32, 1, 4, "Camera.Init(32, 1, 4)")]
-    [InlineData(32, 0, 3, "Camera.Init(32, 0, 3)")]
+    [InlineData(31, 0, 4, "argument 1 must be 32")]
+    [InlineData(32, 1, 4, "argument 2 must be 0")]
+    [InlineData(32, 0, 3, "argument 3 must be 4")]
     public void The_setup_is_the_first_band_and_a_later_init_repeats_it(int width, int streamY, int height, string? refused)
     {
         var first = new SdkCameraInitCall(32, 0, 4) { Span = Elsewhere };
@@ -151,7 +158,7 @@ public sealed class SdkCameraInitTests
 
         var error = OperationSpan.Located(DiagnosticCodes.SdkArgumentOutOfRange, () => SdkCameraInit.Setup(SdkCameraProgram.FromOperations(callOrder), SdkCollisionProgram.Empty, () => Band));
         Assert.Equal(
-            $"{refused} names another band than the program's first Camera.Init(32, 0, 4): a program has one camera, which a later Camera.Init restarts; repeat the first one's arguments, Camera.Init(32, 0, 4).",
+            $"'Camera.Init' {refused} to match the first camera band.",
             error.Diagnostics[0].Message);
     }
 

@@ -19,6 +19,9 @@ public class FunctionCall : ExpressionSyntax
 
     public string Name { get; internal set; }
 
+    /// <summary>The source call whose expansion supplied this call's location, through nested library calls.</summary>
+    public string? ExpansionName { get; internal set; }
+
     /// <summary>Written after <c>global::</c>: the function is looked up in the global namespace only.</summary>
     public bool IsGlobal { get; init; }
     public IEnumerable<ExpressionSyntax> Parameters { get; }

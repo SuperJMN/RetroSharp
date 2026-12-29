@@ -143,7 +143,7 @@ public sealed class GameBoySdkPluginValueLoweringTests : RetroSharp.TestSupport.
 
         var exception = DiagnosticAssert.ThrowsCode(() => Prepare(source, registry), DiagnosticCodes.SdkArgumentNotConstant);
 
-        Assert.Equal($"Intrinsic '{operationId}' argument 1 on extern 'query' is not a compile-time constant integer.", exception.Message);
+        Assert.Equal("query argument 1 is not a compile-time constant integer. Write the value directly as a literal or a constant expression.", exception.Message);
         Assert.Equal(0, invocations);
     }
 }

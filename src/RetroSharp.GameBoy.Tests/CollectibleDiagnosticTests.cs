@@ -36,31 +36,31 @@ public sealed class CollectibleDiagnosticTests
             "Scene.Collect in a game without tile kinds",
             "",
             Collect("Scene.Collect(0, 0, 8, 8, 1)"),
-            "Scene.Collect collects the tiles of one of the game's tile kinds, and the game declares none"
+            "'Scene.Collect' argument 5 on Game Boy needs a tile kind"
         },
         {
             "a kind the game does not declare",
             Kinds,
             Collect("Scene.Collect(0, 0, 8, 8, 3)"),
-            "Scene.Collect collects tiles of kind 3, which enum TileKind does not declare; its kinds are Coin, Gem."
+            "'Scene.Collect' argument 5 on Game Boy cannot use kind 3. Choose a TileKind from 1 to 2 (Coin, Gem)."
         },
         {
             "a kind known only at run time",
             Kinds,
             "i16 kind = 1;\n" + Collect("Scene.Collect(0, 0, 8, 8, kind)"),
-            "Scene.Collect argument 5 is not a compile-time constant integer."
+            "Scene.Collect argument 5 is not a compile-time constant integer. Write the value directly as a literal or a constant expression."
         },
         {
             "a box of runtime size",
             Kinds,
             "i16 width = 8;\n" + Collect("Scene.Collect(0, 0, width, 8, TileKind.Coin)"),
-            "Scene.Collect argument 3 is not a compile-time constant integer."
+            "Scene.Collect argument 3 is not a compile-time constant integer. Write the value directly as a literal or a constant expression."
         },
         {
             "a box larger than 32 pixels",
             Kinds,
             Collect("Scene.Collect(0, 0, 40, 8, TileKind.Coin)"),
-            "Scene.Collect takes a box of 1 to 32 pixels each way, and this one is 40x8."
+            "'Scene.Collect' argument 3 must be between 1 and 32 on Game Boy."
         },
     };
 
