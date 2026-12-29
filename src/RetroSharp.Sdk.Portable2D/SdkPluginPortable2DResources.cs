@@ -39,12 +39,20 @@ public enum SdkPluginAnimationRepeat
 /// <summary>The one rule for the timeline a clip plays: the forward frames, a ping-pong clip's way back and a PingPongOnce clip's hold.</summary>
 public static class SdkPluginAnimationTimeline
 {
+    /// <summary>What a message about a clip's total duration adds of one that also plays its way back.</summary>
+    public static string WayBack(SdkPluginAnimationRepeat repeat) =>
+        repeat is SdkPluginAnimationRepeat.PingPong or SdkPluginAnimationRepeat.PingPongOnce ? ", the way back included" : "";
+
     /// <summary>
     /// The (frame offset from the first frame, ticks) entries <paramref name="repeat"/> plays for a clip with
     /// <paramref name="frameDurations"/>: the frames forward, then for a ping-pong clip the way back without repeating
     /// the endpoints, then for PingPongOnce a one-tick hold of the first frame.
     /// </summary>
-    public static IReadOnlyList<(int Frame, int Duration)> Expand(IReadOnlyList<int> frameDurations, SdkPluginAnimationRepeat repeat)
+    public static IReadOnlyList<(int Frame, int Duration)> Expand(IReadOnlyList<int> frameDurations, SdkPluginAnimationRepeat repeat) =>
+        WithHold(Walk(frameDurations, repeat), repeat);
+
+    /// <summary>The entries of <see cref="Expand"/> without the hold, in any unit of time.</summary>
+    public static IReadOnlyList<(int Frame, int Duration)> Walk(IReadOnlyList<int> frameDurations, SdkPluginAnimationRepeat repeat)
     {
         var count = frameDurations.Count;
         var steps = Enumerable.Range(0, count).ToList();
@@ -53,14 +61,12 @@ public static class SdkPluginAnimationTimeline
             steps.AddRange(Enumerable.Range(1, Math.Max(count - 2, 0)).Reverse());
         }
 
-        var timeline = steps.Select(step => (step, frameDurations[step])).ToList();
-        if (repeat == SdkPluginAnimationRepeat.PingPongOnce)
-        {
-            timeline.Add((0, 1));
-        }
-
-        return timeline;
+        return [.. steps.Select(step => (step, frameDurations[step]))];
     }
+
+    /// <summary><paramref name="walk"/>, in ticks, and the tick a PingPongOnce clip holds its first frame for.</summary>
+    public static IReadOnlyList<(int Frame, int Duration)> WithHold(IReadOnlyList<(int Frame, int Duration)> walk, SdkPluginAnimationRepeat repeat) =>
+        repeat == SdkPluginAnimationRepeat.PingPongOnce ? [.. walk, (walk[0].Frame, 1)] : walk;
 }
 
 /// <summary>A checked AnimationClip declaration.</summary>

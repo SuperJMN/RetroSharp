@@ -1296,6 +1296,69 @@ public abstract class SdkSpriteLoweringTests
         Assert.Equal(4, Assert.Single(build.ReportSections.Sprites().Assets).Tiles);
     }
 
+    // A slice named box is the sprite's box: its corner stands at the draw's position, its width is the sprite's, and a flip
+    // mirrors the drawing around it (#366).
+    [Fact]
+    public void An_aseprite_sprite_stands_by_the_slice_that_marks_its_box()
+    {
+        var directory = Directory.CreateTempSubdirectory("retrosharp-aseprite-box").FullName;
+        new TestAseprite(24, 24).Layer("only")
+            .Frame(100, TestAseprite.Cel.Of(0, 0, 0, [.. Enumerable.Repeat(new string('1', 24), 24)]))
+            .Slice("box", (0, 5, 4, 10, 16))
+            .Write(directory, "hero.aseprite");
+        var run = Target.Run(
+            Target.Build(
+                """
+                import RetroSharp.Portable2D;
+                SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+                void Main() {
+                    Video.Init();
+                    u8 frames = 0;
+                    while (true) {
+                        Video.WaitVBlank();
+                        Sprite.Draw(Hero, 30 + Sprite.Width(Hero), 40, 0, frames >= 60);
+                        if (frames < 60) { frames += 1; }
+                    }
+                }
+                """,
+                directory));
+
+        run.RunFrames(30);
+        Assert.Equal((35, 58, 36, 59), Edges());
+        run.RunFrames(120);
+        Assert.Equal((31, 54, 36, 59), Edges());
+
+        (int Left, int Right, int Top, int Bottom) Edges()
+        {
+            var shown = Picture(run).Keys;
+            return (shown.Min(at => at.X), shown.Max(at => at.X), shown.Min(at => at.Y), shown.Max(at => at.Y));
+        }
+    }
+
+    [Fact]
+    public void The_named_animations_sample_plays_each_tag_of_its_file()
+    {
+        var run = Target.Run(Target.Build(
+            File.ReadAllText(TestRepository.File($"{NamedAnimationsScenario.Folder}/animations.rcs")),
+            TestRepository.Path(NamedAnimationsScenario.Folder)));
+        var frames = 20;
+        run.RunFrames(frames);
+
+        NamedAnimationsScenario.AssertPlays(
+            right =>
+            {
+                run.Held.Clear();
+                if (right) run.Held.Add("right");
+                run.RunFrames(++frames);
+                return Picture(run);
+            },
+            walk: ([6, 6, 6, 6], 4),
+            rest: ([60, 6], 2));
+
+        Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+    }
+
     protected static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];
 
     // A 16x16 drawing over 15 rows, for a number below 512, none of whose 8x8 tiles is one of another number's, nor of its own other cells.

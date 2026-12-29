@@ -692,10 +692,11 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   a flip points to the draw that introduces that flip. A target keeps how a cell's pixels
   become tile bytes.
 - `SpriteSheet` is what a target receives of a sprite asset: its frames of opaque
-  pixels, the pixel count of each color and its logical box.
-  `SdkPluginSpriteAssetResourceDeclaration.ReadSheet` picks the file for the
-  target, reads it and checks its frames; no target reads a sprite file or knows
-  its format (#110). A target keeps how those colors take its palette entries.
+  pixels, the pixel count of each color, its logical box and its file's tags.
+  `SpriteArt.Read` picks the file for the target, reads it, PNG or Aseprite, checks
+  its frames and gives them with the program's clips, by strip or by tag; no
+  target reads a sprite file or knows its format (#110). A target keeps how those
+  colors take its palette entries.
 - `WorldPackRuntimeGeometry` and `WorldPackDirectoryLayout` give the chunk
   extents, section slices, and directory field offsets of a WorldPack reader.
 - `SdkCameraStreamingFeatures` describes the program's camera once per build,

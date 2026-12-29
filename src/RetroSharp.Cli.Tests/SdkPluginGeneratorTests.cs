@@ -359,33 +359,32 @@ public sealed class SdkPluginGeneratorTests : IDisposable
         Assert.Contains(6, Stored(Prepare(plugin)));
     }
 
-    // A generator reads the map and the PNG of resources of the view, declares a ROM table that its document reads, and
+    // A generator reads the map of a resource of the view, declares a ROM table that its document reads, and
     // keeps what it read in a static field of its document (#2958).
     [Fact]
-    public void A_generator_reads_resources_declares_a_rom_table_and_a_static_field_of_its_document()
+    public void A_generator_reads_a_resource_declares_a_rom_table_and_a_static_field_of_its_document()
     {
         CopyActorFramework();
         var room = Path.Combine(workspace.FullName, "actors.tmj");
         File.WriteAllText(room, File.ReadAllText(room)
             .Replace("\"retrosharpStreamY\", \"type\": \"int\", \"value\": 0", "\"retrosharpStreamY\", \"type\": \"int\", \"value\": 1", StringComparison.Ordinal));
-        (int Width, int Height, int StreamRow, int Colors) read = default;
+        (int Width, int Height, int StreamRow) read = default;
         var plugin = Analyzer(analysis =>
         {
             var room = analysis.View.Declarations.Single(symbol => symbol is { Kind: SdkPluginSymbolKind.Global, Name: "Room" });
             var map = Portable2DTiledMap.Read(analysis, room);
-            var hero = analysis.View.Declarations.Single(symbol => symbol is { Kind: SdkPluginSymbolKind.Global, Name: "Hero" });
-            read = (map.Width, map.Height, map.StreamRow, analysis.CountOpaquePngColors(hero));
+            read = (map.Width, map.Height, map.StreamRow);
             analysis.DeclareRomTable("gen_spawns", map.ObjectLayers["actors"].Select(spawn => (byte)(spawn.X / 8)).ToArray());
             analysis.AddSource("speed", $$"""
-                static class GenTally { static u8 colors; }
+                static class GenTally { static u8 rows; }
                 u8 Speed() { return gen_spawns(1); }
-                void Note() { GenTally.colors = {{read.Colors}}; }
+                void Note() { GenTally.rows = {{read.Height + 1}}; }
                 """);
         });
 
         var prepared = Prepare(plugin, main: ActorMain, portable2D: true);
 
-        Assert.Equal((60, 2, 1, 3), read);
+        Assert.Equal((60, 2, 1), read);
         Assert.Equal([4, 21], prepared.GeneratedRomTables["gen_spawns"].Data);
         Assert.Contains(3, Stored(prepared));
     }
@@ -496,8 +495,8 @@ public sealed class SdkPluginGeneratorTests : IDisposable
             switch (kind)
             {
                 case "read-function": analysis.ReadResource(analysis.View.Declarations.Single(symbol => symbol.Name == "Faster")); break;
-                case "read-constant": analysis.CountOpaquePngColors(analysis.View.Declarations.Single(symbol => symbol.Name == "Limit")); break;
-                case "read-pathless": analysis.CountOpaquePngColors(analysis.View.Declarations.Single(symbol => symbol.Name == "Shades")); break;
+                case "read-constant": analysis.ReadResource(analysis.View.Declarations.Single(symbol => symbol.Name == "Limit")); break;
+                case "read-pathless": analysis.ReadResource(analysis.View.Declarations.Single(symbol => symbol.Name == "Shades")); break;
                 case "read-unread": analysis.ReadResource(analysis.View.Declarations.Single(symbol => symbol.Name == "Hero")); break;
                 case "table-name": analysis.DeclareRomTable("if", [1]); break;
                 case "table-keyword": analysis.DeclareRomTable("union", [1]); break;

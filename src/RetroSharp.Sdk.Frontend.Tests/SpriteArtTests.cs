@@ -1,0 +1,381 @@
+namespace RetroSharp.Sdk.Frontend.Tests;
+
+using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Portable2D;
+using RetroSharp.TestSupport;
+using Xunit;
+using static RetroSharp.TestSupport.TestAseprite;
+
+/// <summary>What a target receives of a sprite asset and of the clips of its tags when its file comes from Aseprite.</summary>
+public sealed class SpriteArtTests : IDisposable
+{
+    private readonly string directory = Directory.CreateTempSubdirectory("retrosharp-sprite-art").FullName;
+
+    public void Dispose() => Directory.Delete(directory, recursive: true);
+
+    // Reading a file
+
+    [Fact]
+    public void A_frame_shows_its_visible_layers_from_back_to_front_with_the_drawings_cut_at_the_canvas()
+    {
+        var sheet = Sheet(new TestAseprite(4, 2)
+            .Layer("back").Layer("front")
+            .Frame(100, Cel.Of(0, 0, 0, "1111", "1111"), Cel.Of(1, 2, -1, "333", "202"))
+            .Frame(100, Cel.Of(1, -1, 1, "22")));
+
+        Assert.Equal(["1121/1111", "..../2..."], Pictures(sheet));
+        Assert.Equal(new SpriteSheetBox(4, 2, 0, 0), sheet.Box);
+        Assert.Equal((7, 2), (sheet.ColorCounts[Color(1)], sheet.ColorCounts[Color(2)]));
+    }
+
+    [Fact]
+    public void Hidden_and_reference_layers_and_what_a_hidden_group_holds_are_left_out_whatever_they_use()
+    {
+        var sheet = Sheet(new TestAseprite(4, 1)
+            .Layer("shown")
+            .Layer("hidden", layerFlags: 0, blend: 1)
+            .Layer("sketch", layerFlags: 65, opacity: 90)
+            .Layer("hidden group", layerFlags: 0, type: 1)
+            .Layer("inside", type: 2, level: 1)
+            .Layer("deeper group", type: 1, level: 1)
+            .Layer("deep", level: 2)
+            .Layer("group", type: 1)
+            .Layer("grouped", level: 1)
+            .Frame(100, [Cel.Of(0, 0, 0, "1111"), .. new[] { 1, 2, 4, 6 }.Select(layer => Cel.Of(layer, 0, 0, "333")), Cel.Of(8, 3, 0, "2")]));
+
+        Assert.Equal(["1112"], Pictures(sheet));
+    }
+
+    [Fact]
+    public void Linked_and_uncompressed_drawings_show_as_any_other_each_at_its_own_place()
+    {
+        var sheet = Sheet(new TestAseprite(3, 1)
+            .Layer("only")
+            .Frame(100, Cel.Of(0, 0, 0, "12") with { Compressed = false })
+            .Frame(100, Cel.Of(0, 1, 0, "0") with { LinkedFrame = 0 })
+            .Frame(100, Cel.Of(0, 0, 0, "0") with { LinkedFrame = 1 }));
+
+        Assert.Equal(["12.", ".12", "12."], Pictures(sheet));
+    }
+
+    // Aseprite counts hidden layers when it moves a drawing past others.
+    [Theory]
+    [InlineData(0, "3")]
+    [InlineData(1, "3")]
+    [InlineData(2, "1")]
+    public void A_drawing_with_an_order_of_its_own_moves_past_that_many_layers(int order, string shown)
+    {
+        var sheet = Sheet(new TestAseprite(1, 1)
+            .Layer("moved").Layer("hidden", layerFlags: 0).Layer("front")
+            .Frame(100, Cel.Of(0, 0, 0, "1") with { Order = order }, Cel.Of(2, 0, 0, "3")));
+
+        Assert.Equal([shown], Pictures(sheet));
+    }
+
+    [Fact]
+    public void The_transparent_index_is_a_color_in_the_background_layer()
+    {
+        var sheet = Sheet(new TestAseprite(2, 1)
+            .Layer("Background", layerFlags: 9).Layer("front")
+            .Frame(100, Cel.Of(0, 0, 0, "00"), Cel.Of(1, 0, 0, "01")));
+
+        Assert.Equal(["01"], Pictures(sheet));
+    }
+
+    [Fact]
+    public void Partly_transparent_pixels_mix_with_what_is_below_and_show_from_half_opaque()
+    {
+        byte[] below = [200, 100, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0];
+        byte[] above = [0, 0, 255, 128, 10, 20, 30, 128, 10, 20, 30, 127];
+        var sheet = Sheet(new TestAseprite(3, 1, depth: 32)
+            .Layer("below").Layer("above")
+            .Frame(100, new Cel(0, 0, 0, 3, 1, below), new Cel(1, 0, 0, 3, 1, above)));
+
+        Assert.Equal([new PaletteRgb(100, 50, 128), new PaletteRgb(10, 20, 30), null], sheet.Frames[0].Cast<PaletteRgb?>());
+    }
+
+    [Theory]
+    [InlineData(0x0004)]
+    [InlineData(0x0011)]
+    [InlineData(0x2019)]
+    public void An_indexed_file_takes_each_frames_colors_from_each_kind_of_palette(int chunk)
+    {
+        var art = new TestAseprite(4, 1) { PaletteChunk = chunk, LaterPalette = [Palette[0], Palette[2], Palette[1], Palette[4], Palette[3]] };
+
+        var sheet = Sheet(art.Layer("only").Frame(100, Cel.Of(0, 0, 0, "1234")).Frame(100, Cel.Of(0, 0, 0, "1234")));
+
+        Assert.Equal(["1234", "2143"], Pictures(sheet));
+    }
+
+    [Fact]
+    public void A_grayscale_file_gives_its_grays()
+    {
+        var sheet = Sheet(new TestAseprite(2, 1, depth: 16).Layer("only").Frame(100, new Cel(0, 0, 0, 2, 1, [70, 255, 90, 0])));
+
+        Assert.Equal([new PaletteRgb(70, 70, 70), null], sheet.Frames[0].Cast<PaletteRgb?>());
+    }
+
+    [Fact]
+    public void A_slice_named_box_marks_the_box_and_other_slices_do_not()
+    {
+        var sheet = Sheet(Still(8, 8).Slice("hand", (0, 0, 0, 2, 2)).Slice("box", (0, 1, 2, 6, 5), (3, 1, 2, 6, 5)));
+
+        Assert.Equal(new SpriteSheetBox(6, 5, 1, 2), sheet.Box);
+    }
+
+    public static TheoryData<string, string> Unsupported => new()
+    {
+        { "tilemap", "layer 'ground' is a tilemap; convert it to a normal layer, or hide it." },
+        { "blend", "layer 'glow' has a blend mode other than Normal; set it to Normal, or merge the layer down." },
+        { "opacity", "layer 'ghost' has an opacity of 128; set it to 255, or merge the layer down." },
+        { "group", "layer 'parts' has an opacity of 128; set it to 255, or merge the layer down." },
+        { "cel", "layer 'only' has an opacity of 100 in frame 2; set that cel's opacity to 255." },
+        { "boxes", "slice 'box' is not the same in every frame; a character has one box, so keep one slice of that name, with one place and size." },
+        { "outside", "slice 'box' at (4, 0) with size 5x8 does not fit in the 8x8 canvas; move it inside, or enlarge the canvas." },
+        { "twice", "2 tags are named 'walk'; give each animation a name of its own." },
+        { "past", "tag 'walk' names frames the file does not have; set its first and last frame again." },
+        { "three", "tag 'walk' repeats 3 times; an animation goes on without end (no repeat count) or plays once (1 time)." },
+        { "three-ping-pong", "tag 'walk' repeats 3 times; an animation goes on without end (no repeat count) or plays once (1 time in one direction, 2 there and back)." },
+    };
+
+    [Theory]
+    [MemberData(nameof(Unsupported))]
+    public void What_a_sprite_cannot_show_is_an_error_in_the_file_that_says_what_to_do(string kind, string message)
+    {
+        var art = kind switch
+        {
+            "tilemap" => new TestAseprite(8, 8).Layer("ground", type: 2).Frame(100),
+            "blend" => new TestAseprite(8, 8).Layer("glow", blend: 1).Frame(100),
+            "opacity" => new TestAseprite(8, 8).Layer("ghost", opacity: 128).Frame(100),
+            "group" => new TestAseprite(8, 8, flags: 3).Layer("parts", type: 1, opacity: 128).Frame(100),
+            "cel" => Still(8, 8).Frame(100, Cel.Of(0, 0, 0, "1") with { Opacity = 100 }),
+            "boxes" => Still(8, 8).Slice("box", (0, 0, 0, 8, 8), (1, 0, 0, 8, 7)),
+            "outside" => Still(8, 8).Slice("box", (0, 4, 0, 5, 8)),
+            "twice" => Still(8, 8).Tag("walk", 0, 0).Tag("walk", 0, 0),
+            "past" => Still(8, 8).Tag("walk", 0, 1),
+            "three" => Still(8, 8).Tag("walk", 0, 0, repeat: 3),
+            _ => Still(8, 8).Tag("walk", 0, 0, direction: 2, repeat: 3),
+        };
+
+        var error = InFile(art, DiagnosticCodes.ResourceContentInvalid);
+
+        Assert.Equal($"'hero.aseprite': {message}", error.Diagnostics[0].Message);
+    }
+
+    // Old files give no group its own opacity, and some give no layer one: what they hold there means nothing.
+    [Fact]
+    public void An_opacity_the_file_does_not_say_it_uses_is_ignored()
+    {
+        var sheet = Sheet(new TestAseprite(1, 1, flags: 0)
+            .Layer("parts", type: 1, blend: 3, opacity: 0).Layer("only", level: 1, opacity: 0)
+            .Frame(100, Cel.Of(1, 0, 0, "1")));
+
+        Assert.Equal(["1"], Pictures(sheet));
+    }
+
+    [Fact]
+    public void A_file_cut_short_or_of_another_kind_is_an_error_in_the_file()
+    {
+        var whole = Still(8, 8).Encode();
+        foreach (var length in new[] { 0, 3, 100, 140, whole.Length - 1 })
+        {
+            File.WriteAllBytes(Path.Combine(directory, "hero.aseprite"), whole[..length]);
+            Assert.Equal("'hero.aseprite' is not a whole Aseprite file: save it again from Aseprite.", InFile(DiagnosticCodes.ResourceFileInvalid).Diagnostics[0].Message);
+        }
+
+        TestPng.Write(Path.Combine(directory, "hero.aseprite"), 8, 8, (_, _) => (1, 2, 3));
+        InFile(DiagnosticCodes.ResourceFileInvalid);
+    }
+
+    // The height of the canvas after its width, and the size of the first frame and of its first chunk.
+    [Theory]
+    [InlineData(8, 0xFFFFFFFF)]
+    [InlineData(128, 0xFFFFFFFF)]
+    [InlineData(128, 3)]
+    [InlineData(144, 0xFFFFFFFF)]
+    [InlineData(144, 0)]
+    public void A_file_with_an_impossible_size_is_an_error_in_the_file(int at, uint size)
+    {
+        var file = Still(8, 8).Encode();
+        BitConverter.TryWriteBytes(file.AsSpan(at), size);
+        File.WriteAllBytes(Path.Combine(directory, "hero.aseprite"), file);
+
+        InFile(DiagnosticCodes.ResourceFileInvalid);
+    }
+
+    // Clips of a tag
+
+    // Direction, repeat count, the frames shown over ticks and the length of a tag of three drawings of 2, 1 and 1 ticks.
+    [Theory]
+    [InlineData(0, 0, "11231123", 4)]
+    [InlineData(1, 0, "32113211", 4)]
+    [InlineData(2, 0, "11232112", 5)]
+    [InlineData(3, 0, "32112321", 5)]
+    [InlineData(0, 1, "11233333", 4)]
+    [InlineData(1, 1, "32111111", 4)]
+    [InlineData(2, 1, "11233333", 4)]
+    [InlineData(2, 2, "11232111", 6)]
+    [InlineData(3, 2, "32112333", 6)]
+    public void A_clip_plays_its_tag_in_its_direction_and_repeats_as_it_says(int direction, int repeat, string shown, int ticks)
+    {
+        var clip = Clip(Frames(100, 33, 17, 17).Tag("walk", 1, 3, direction, repeat));
+
+        Assert.Equal(shown, string.Concat(Enumerable.Range(0, shown.Length).Select(clip.FrameAtTick)));
+        Assert.Equal(ticks, clip.DurationTicks);
+    }
+
+    // 50 ms are 3 ticks; 25 ms, 1.5. Rounded one by one, four of 25 ms would last 8 ticks instead of 6.
+    [Fact]
+    public void Rounding_a_drawing_to_ticks_never_changes_how_long_its_tag_lasts()
+    {
+        Assert.Equal([2, 1, 2, 1], Clip(Frames(25, 25, 25, 25).Tag("walk", 0, 3)).FrameDurations);
+        Assert.Equal(60, Clip(Frames([.. Enumerable.Repeat(40, 25)]).Tag("walk", 0, 24)).DurationTicks);
+    }
+
+    [Fact]
+    public void A_clip_of_255_ticks_is_the_longest()
+    {
+        Assert.Equal(255, Clip(Frames(4250).Tag("walk", 0, 0)).DurationTicks);
+
+        Assert.Equal(
+            "Animation clip 'HeroWalk': tag 'walk' of 'hero.aseprite' lasts 256 ticks of 60 Hz (4267 ms), and a clip lasts 255 at most; shorten its frames, or split it into two tags.",
+            ClipError(Frames(4267).Tag("walk", 0, 0)));
+        Assert.Equal(
+            "Animation clip 'HeroWalk': tag 'walk' of 'hero.aseprite' lasts 360 ticks of 60 Hz (6000 ms), the way back included, and a clip lasts 255 at most; shorten its frames, or split it into two tags.",
+            ClipError(Frames(1000, 2000, 1000).Tag("walk", 0, 2, direction: 2)));
+    }
+
+    [Fact]
+    public void What_a_clip_cannot_play_of_its_tag_is_an_error_at_the_clip()
+    {
+        Assert.Equal("Animation clip 'HeroWalk': 'hero.aseprite' has no tag 'walk'; its tags are 'run', 'Walk'.", ClipError(Still(8, 8).Tag("run", 0, 0).Tag("Walk", 0, 0)));
+        Assert.Equal("Animation clip 'HeroWalk': 'hero.aseprite' has no tags; name the animation 'walk' with a tag of an Aseprite file.", ClipError(Still(8, 8)));
+        Assert.Equal(
+            "Animation clip 'HeroWalk': frame 2 of 'hero.aseprite', in tag 'walk', shows for 5 ms, which gives it no tick of 60 Hz; make it last 17 ms or more, or take it out of the tag.",
+            ClipError(Frames(100, 5).Tag("walk", 0, 1)));
+        Assert.Equal(
+            "Animation clip 'HeroWalk': tag 'walk' of 'hero.aseprite' reaches frame 257, and a clip shows the first 256; move the tag forward, or give the character a second file.",
+            ClipError(Frames([.. Enumerable.Repeat(100, 257)]).Tag("walk", 255, 256)));
+    }
+
+    // A file per console
+
+    [Fact]
+    public void A_console_reads_its_own_file_and_its_clip_lasts_the_same()
+    {
+        Frames(200, 200).Tag("walk", 0, 1).Write(directory, "hero.aseprite");
+        Frames(100, 150, 90, 60).Tag("walk", 0, 3).Write(directory, "hero.sms.aseprite");
+
+        var clips = new[] { "nes", "sms", "gg" }.Select(platform => Read(platform).Clips.Values.Single()).ToArray();
+
+        Assert.Equal([2, 4, 4], clips.Select(clip => clip.FrameCount));
+        Assert.All(clips, clip => Assert.Equal(24, clip.DurationTicks));
+    }
+
+    // A PNG loads under these names too.
+    [Theory]
+    [InlineData("hero.Nes.aseprite")]
+    [InlineData("hero.gameboy.aseprite")]
+    public void A_declared_file_with_a_suffix_of_its_own_is_read_and_compared(string declared)
+    {
+        Frames(100, 100).Tag("walk", 0, 1).Write(directory, declared);
+        Assert.Equal(12, Read("md", file: declared).Clips.Values.Single().DurationTicks);
+
+        Frames(100).Tag("walk", 0, 0).Write(directory, "hero.gb.aseprite");
+        DiagnosticAssert.ThrowsInFile(() => Read("md", file: declared), DiagnosticCodes.ResourceContentInvalid, Path.Combine(directory, declared));
+    }
+
+    // The way back of a ping-pong tag skips its ends, so the same forward time with other drawings lasts another total.
+    [Theory]
+    [InlineData(new[] { 100, 100 }, 0, 0, null)]
+    [InlineData(new[] { 100, 101 }, 0, 0, "tag 'walk' lasts 201 ms in the first and 200 ms in the second: change the durations of its frames until both last the same")]
+    [InlineData(new[] { 200 }, 0, 1, "tag 'walk' does not repeat alike in both: give it the same direction and repeat count")]
+    [InlineData(new[] { 50, 100, 50 }, 2, 2, "tag 'walk' lasts 300 ms in the first and 200 ms in the second, the way back included: change the durations of its frames until both last the same")]
+    public void The_files_of_a_character_agree_on_how_each_tag_repeats_and_how_long_it_lasts(int[] durations, int direction, int repeat, string? disagreement)
+    {
+        Frames(100, 100).Tag("walk", 0, 1, direction, direction == 0 ? 0 : repeat).Write(directory, "hero.aseprite");
+        Frames(durations).Tag("walk", 0, durations.Length - 1, direction, repeat).Write(directory, "hero.nes.aseprite");
+
+        AssertDisagreement(disagreement);
+    }
+
+    [Theory]
+    [InlineData("walk,run", "run,walk", null)]
+    [InlineData("walk,run", "walk", "tag 'run' is only in 'hero.aseprite': add it to 'hero.nes.aseprite'")]
+    [InlineData("walk", "walk,run", "tag 'run' is only in 'hero.nes.aseprite': add it to 'hero.aseprite', or remove it")]
+    public void The_files_of_a_character_have_the_same_tags(string first, string second, string? disagreement)
+    {
+        Write(first, "hero.aseprite");
+        Write(second, "hero.nes.aseprite");
+
+        AssertDisagreement(disagreement);
+
+        void Write(string tags, string file) => tags.Split(',').Aggregate(Still(8, 8), (art, tag) => art.Tag(tag, 0, 0)).Write(directory, file);
+    }
+
+    // Reported on the build of a target that loads neither file at fault.
+    private void AssertDisagreement(string? disagreement)
+    {
+        if (disagreement is null)
+        {
+            Assert.Single(Read("gb").Sprites);
+            return;
+        }
+
+        var error = DiagnosticAssert.ThrowsInFile(() => Read("gb"), DiagnosticCodes.ResourceContentInvalid, Path.Combine(directory, "hero.nes.aseprite"));
+        Assert.Equal($"'hero.nes.aseprite' and 'hero.aseprite' are files of one character, and {disagreement}.", error.Diagnostics[0].Message);
+    }
+
+    private static TestAseprite Still(int width, int height) => new TestAseprite(width, height).Layer("only").Frame(100, Cel.Of(0, 0, 0, "1"));
+
+    private static TestAseprite Frames(params int[] durations) =>
+        durations.Aggregate(new TestAseprite(8, 8).Layer("only"), (art, milliseconds) => art.Frame(milliseconds, Cel.Of(0, 0, 0, "1")));
+
+    private static PaletteRgb Color(int index) => new(Palette[index].R, Palette[index].G, Palette[index].B);
+
+    // Each frame as its rows, a pixel by its index in the test's palette and '.' where it is transparent.
+    private static IReadOnlyList<string> Pictures(SpriteSheet sheet) =>
+        [.. sheet.Frames.Select(frame => string.Join('/', Enumerable.Range(0, sheet.FrameHeight).Select(y => string.Concat(
+            Enumerable.Range(0, sheet.FrameWidth).Select(x => frame[y, x] is { } color ? Array.FindIndex(Palette, entry => (entry.R, entry.G, entry.B) == (color.R, color.G, color.B)).ToString() : ".")))))];
+
+    private SpriteSheet Sheet(TestAseprite art)
+    {
+        art.Write(directory, "hero.aseprite");
+        return Read("gb", clip: false).Sprites.Single().Sheet;
+    }
+
+    private SpriteAnimationClip Clip(TestAseprite art)
+    {
+        art.Write(directory, "hero.aseprite");
+        return Read("gb").Clips.Values.Single();
+    }
+
+    private string ClipError(TestAseprite art)
+    {
+        art.Write(directory, "hero.aseprite");
+        return DiagnosticAssert.ThrowsCode(() => Read("gb"), DiagnosticCodes.PluginSourceError).Diagnostics[0].Message;
+    }
+
+    private CompilerDiagnosticException InFile(TestAseprite art, string code)
+    {
+        art.Write(directory, "hero.aseprite");
+        return InFile(code);
+    }
+
+    private CompilerDiagnosticException InFile(string code) =>
+        DiagnosticAssert.ThrowsInFile(() => Read("gb", clip: false), code, Path.Combine(directory, "hero.aseprite"));
+
+    // The asset Hero, and the clip HeroWalk of its tag walk.
+    private SpriteArt Read(string platform, bool clip = true, string file = "hero.aseprite")
+    {
+        var hero = new SdkResourceHandle("Hero", Portable2DIds.SpriteAssetResourceId, "SpriteAsset");
+        var walk = new SdkResourceHandle("HeroWalk", Portable2DIds.AnimationClipResourceId, "AnimationClip");
+        SdkTypedResourceDeclaration[] declarations =
+        [
+            new SdkPluginTagClipResourceDeclaration(walk, hero, "walk", default),
+            new SdkPluginSpriteAssetResourceDeclaration(hero, new SdkPluginSpriteAssetDescriptor(hero.Symbol, "Hero", file, null, null, 2), default),
+        ];
+        return SpriteArt.Read(clip ? declarations : declarations[1..], "Target", platform, directory);
+    }
+}

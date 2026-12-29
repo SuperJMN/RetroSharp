@@ -25,7 +25,6 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
     private readonly Dictionary<string, NesCompiledSpriteAsset> assetsByDisplayName = [];
     private readonly Dictionary<string, int> logicalWidths = new(StringComparer.Ordinal);
     private readonly HashSet<string> ambiguousAssetNames = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, SpriteAnimationClip> animationClips = [];
     private readonly IReadOnlySet<string> drawnSpriteIds;
     private readonly HashSet<string> recoloredResident = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (int Request, Dictionary<string, byte[]> Bytes)> perMapBytes = new(StringComparer.Ordinal);
@@ -49,17 +48,11 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
         drawnSpriteIds = plans.Program.ReachableOperations
             .Select(draw => draw.SpriteId)
             .ToHashSet(StringComparer.Ordinal);
-        foreach (var declaration in plans.Setup.TypedResources)
+        var art = SpriteArt.Read(plans.Setup.TypedResources, NesTarget.Intrinsics.TargetName, "nes", setup.BaseDirectory);
+        AnimationClips = art.Clips;
+        foreach (var (sprite, sheet) in art.Sprites)
         {
-            switch (declaration)
-            {
-                case SdkPluginSpriteAssetResourceDeclaration sprite:
-                    ApplySpriteAsset(sprite);
-                    break;
-                case SdkPluginAnimationClipResourceDeclaration clip:
-                    ApplyAnimationClip(clip.Handle.Symbol, SpriteAnimationClip.From(clip.Descriptor));
-                    break;
-            }
+            ApplySpriteAsset(sprite, sheet);
         }
     }
 
@@ -84,7 +77,7 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
 
     internal IReadOnlyDictionary<string, int> LogicalWidths => logicalWidths;
 
-    internal IReadOnlyDictionary<string, SpriteAnimationClip> AnimationClips => animationClips;
+    internal IReadOnlyDictionary<string, SpriteAnimationClip> AnimationClips { get; }
 
     /// <summary>The unified Portable2D sprite tile and residency plan for this program (#4568).</summary>
     internal SpriteTilePlan TilePlan => tilePlan;
@@ -412,11 +405,10 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
             .ToArray();
     }
 
-    private void ApplySpriteAsset(SdkPluginSpriteAssetResourceDeclaration declaration)
+    private void ApplySpriteAsset(SdkPluginSpriteAssetResourceDeclaration declaration, SpriteSheet sheet)
     {
         var sprite = declaration.Descriptor;
         var symbol = declaration.Handle.Symbol;
-        var sheet = declaration.ReadSheet(NesTarget.Intrinsics.TargetName, "nes", setup.BaseDirectory);
         logicalWidths[symbol] = sheet.Box.Width;
         if (sheet.HasExplicitLayout && sheet.Frames.Count > 256)
         {
@@ -458,16 +450,6 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
             assetsByDisplayName,
             ambiguousAssetNames);
         entriesInLoadOrder.Add(new MaterializedAsset(symbol, asset));
-    }
-
-    private void ApplyAnimationClip(string symbol, SpriteAnimationClip clip)
-    {
-        if (animationClips.ContainsKey(symbol))
-        {
-            throw new InternalCompilerError($"Animation clip '{clip.Name}' is already declared.");
-        }
-
-        animationClips.Add(symbol, clip);
     }
 }
 

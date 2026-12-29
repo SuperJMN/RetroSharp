@@ -258,7 +258,6 @@ public sealed class SdkPluginAuthorContractTests
         (_, _, _, _) => { },
         (_, _) => { },
         _ => throw new NotSupportedException(),
-        _ => 0,
         (_, _) => { },
         (_, _) => { },
         (_, _) => { },

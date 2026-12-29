@@ -2,7 +2,6 @@ namespace RetroSharp.Sdk;
 
 using System.Text.Json;
 using RetroSharp.Core;
-using RetroSharp.Core.Imaging;
 using RetroSharp.Language.Frontend;
 using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
@@ -11,14 +10,13 @@ using RetroSharp.Sdk.Plugin;
 /// <summary>
 /// What a plugin reads of a resource file: what the library that prepares the build makes of it, a JSON document its
 /// reader gives (<paramref name="read"/>, given the id of the resource that names the file, the file's path as its
-/// source names it and the file's resolved path), and the colors of a PNG. An analyzer asks for a resource of its view (<see cref="Resource"/>, <see cref="Colors"/>),
+/// source names it and the file's resolved path). An analyzer asks for a resource of its view (<see cref="Resource"/>),
 /// so an error in the file also points at the declaration that names it.
 /// </summary>
 public sealed class SdkPluginResourceReadings(
     SdkPluginProgramViewBuilder view,
     NameBinding binding,
     SdkResourceDeclarationRegistry registry,
-    string targetId,
     string? baseDirectory,
     Func<string, string> resourceKind,
     Func<string, string, string, string?, JsonElement> read)
@@ -33,9 +31,6 @@ public sealed class SdkPluginResourceReadings(
         var file = SdkHostPathResolver.Resolve(path, baseDirectory);
         return File.Exists(file) ? file : null;
     }
-
-    /// <summary>The opaque colors of the PNG a resource of the view loads, for the build's target.</summary>
-    public int Colors(SdkPluginSymbol resource) => Read(resource, (_, path, _) => CountOpaquePngColors(path, targetId, baseDirectory));
 
     // The file of a resource the view gave, read with the resource's id, its factory found through the bind's symbol for
     // the initializer's call; an error in that file gets a note at the declaration. Every top-level variable is a
@@ -74,19 +69,4 @@ public sealed class SdkPluginResourceReadings(
     public static IEnumerable<(string Path, DeclaredResourceFile Declared)> FilesOf(string name, SourceSpan declaration, string path, string? baseDirectory) =>
         PlatformAssetPathResolver.FilesRead(SdkHostPathResolver.Resolve(path, baseDirectory))
             .Select(file => (file, new DeclaredResourceFile(name, declaration)));
-
-    /// <summary>The opaque colors of a PNG, by the path a source names it with, the target's variant of it if it has one.</summary>
-    private static int CountOpaquePngColors(string path, string targetId, string? baseDirectory)
-    {
-        var resolved = SdkHostPathResolver.Resolve(path, Path.GetFullPath(baseDirectory ?? Directory.GetCurrentDirectory()));
-        resolved = PlatformAssetPathResolver.ResolvePngVariant(resolved, targetId);
-        var image = PngImage.Read(resolved);
-        var colors = new HashSet<int>();
-        for (var i = 0; i < image.RgbaPixels.Length; i += 4)
-        {
-            if (image.RgbaPixels[i + 3] < 128) continue;
-            colors.Add(image.RgbaPixels[i] << 16 | image.RgbaPixels[i + 1] << 8 | image.RgbaPixels[i + 2]);
-        }
-        return colors.Count;
-    }
 }

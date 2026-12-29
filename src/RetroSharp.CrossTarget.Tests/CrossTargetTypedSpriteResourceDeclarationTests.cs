@@ -414,7 +414,11 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
         },
         {
             "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8); void Main() { }",
-            "Sprite.Asset for 'PlayerRun' expects 1, 3, 4, or 8 arguments; got 2."
+            "Sprite asset 'PlayerRun' maxPaletteSlots must be 1 or 2; got 8."
+        },
+        {
+            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 8, 2, 8); void Main() { }",
+            "Sprite.Asset for 'PlayerRun' expects 1, 2, 3, 4, or 8 arguments; got 5."
         },
         {
             "u8 Width() => 8; SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", Width(), 8); void Main() { }",

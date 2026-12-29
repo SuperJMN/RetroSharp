@@ -12,6 +12,9 @@ public enum SdkResourceFactoryOperandRole
 
     /// <summary>A compile-time constant string, such as a font's characters.</summary>
     Text,
+
+    /// <summary>The name of another resource, such as the sprite asset a clip animates.</summary>
+    Resource,
 }
 
 public sealed record SdkResourceFactoryOperandContract(

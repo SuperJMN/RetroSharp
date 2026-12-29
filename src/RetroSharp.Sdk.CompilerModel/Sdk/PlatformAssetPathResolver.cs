@@ -4,13 +4,17 @@ public readonly record struct ResolvedAssetPath(string Path, bool IsPlatformVari
 
 public static class PlatformAssetPathResolver
 {
-    public static string ResolvePngVariant(string path, string platform) =>
-        ResolvePng(path, platform).Path;
+    /// <summary>The extension of an Aseprite file, an image whose variants a platform picks as it does a PNG's.</summary>
+    public const string AsepriteExtension = ".aseprite";
 
-    public static ResolvedAssetPath ResolvePng(string path, string platform)
+    public static string ResolveImageVariant(string path, string platform) =>
+        ResolveImage(path, platform).Path;
+
+    public static ResolvedAssetPath ResolveImage(string path, string platform)
     {
         var extension = Path.GetExtension(path);
-        if (!extension.Equals(".png", StringComparison.OrdinalIgnoreCase))
+        if (!extension.Equals(".png", StringComparison.OrdinalIgnoreCase)
+            && !extension.Equals(AsepriteExtension, StringComparison.OrdinalIgnoreCase))
         {
             return new(path, IsPlatformVariant: false);
         }
@@ -43,9 +47,7 @@ public static class PlatformAssetPathResolver
 
         // The unsuffixed file is the art meant for every target, so it comes before another
         // platform's variant.
-        var unsuffixed = Path.Combine(
-            Path.GetDirectoryName(path) ?? string.Empty,
-            StripKnownPlatformSuffix(Path.GetFileNameWithoutExtension(path)) + extension);
+        var unsuffixed = Candidate(path, string.Empty, extension);
         if (File.Exists(unsuffixed))
         {
             return new(unsuffixed, IsPlatformVariant: false);
@@ -69,7 +71,7 @@ public static class PlatformAssetPathResolver
     /// since a target may read another platform's variant (Master System draws and plays NES and Game Boy files).
     /// </summary>
     public static IEnumerable<string> FilesRead(string path) =>
-        Platforms.SelectMany(platform => new[] { ResolvePngVariant(path, platform), ResolveVariant(path, platform) })
+        Platforms.SelectMany(platform => new[] { ResolveImageVariant(path, platform), ResolveVariant(path, platform) })
             .Append(path)
             .Distinct();
 
@@ -111,6 +113,10 @@ public static class PlatformAssetPathResolver
 
     private static string? Variant(string path, string platform) =>
         TryResolveVariant(path, platform, out var variant) ? variant : null;
+
+    /// <summary>The files of one image that exist: the unsuffixed one first, then the variants for every known platform.</summary>
+    public static IReadOnlyList<string> ImageFiles(string path) =>
+        [.. new[] { Candidate(path, string.Empty, Path.GetExtension(path)) }.Where(File.Exists).Concat(Variants(path))];
 
     /// <summary>The variants of <paramref name="path"/> that exist, for every known platform.</summary>
     public static IReadOnlyList<string> Variants(string path) =>

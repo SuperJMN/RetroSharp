@@ -427,7 +427,7 @@ through `bank_read_paged` (`bank = firstBank + (offset >> 14)`,
 
 ## Sprite Assets
 
-`SpriteAsset Name = Sprite.Asset("file.png")` reads the PNG (a `.sms.png` variant wins;
+`SpriteAsset Name = Sprite.Asset("file.png")` reads the PNG or Aseprite file (a `.sms.png` variant wins;
 without one or the unsuffixed file, the `.nes.png` and then the `.gb.png`
 variant is read, ADR 0010), cuts it into frames of its declared size, and each
 frame into 8x8 pieces; empty cells are dropped and identical tiles are stored
@@ -702,8 +702,8 @@ draws three faces and answers its functional scenario like Game Boy and NES.
 
 ## Actors and Animation Clips
 
-`Animation.Clip(firstFrame, durations...)` is compile-time data: the clip's
-frames run from `firstFrame`, each for its duration in ticks, and its frame
+A clip, of a tag or of a list of durations, is compile-time data: its frames,
+each for its duration in ticks. Its frame
 indices and total length must fit in a byte. `Animation.Frame(clip, tick)` is a
 constant for a constant tick; otherwise the shared Z80-family lookup
 (`Z80FamilySpriteAnimation`, ADR 0004) wraps the tick in A by subtracting the

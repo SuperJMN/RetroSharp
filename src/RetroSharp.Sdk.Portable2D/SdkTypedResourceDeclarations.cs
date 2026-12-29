@@ -11,22 +11,23 @@ using RetroSharp.Sdk.CompilerModel;
 /// </summary>
 public interface ISdkObjectPatternResourceDeclaration : SdkTypedResourceDeclaration;
 
-/// <summary>A checked SpriteAsset declaration, with the span of its factory call.</summary>
+/// <summary>A checked SpriteAsset declaration, with the span of its factory call. <see cref="SpriteArt"/> reads its file.</summary>
 public sealed record SdkPluginSpriteAssetResourceDeclaration(
     SdkResourceHandle Handle,
     SdkPluginSpriteAssetDescriptor Descriptor,
-    SourceSpan Span) : ISdkObjectPatternResourceDeclaration
-{
-    /// <summary>
-    /// The asset's pixels and geometry on one target, the only way a target gets them: read from the variant of its
-    /// declared path that <paramref name="platform"/> loads. <paramref name="targetName"/> names the target in the error
-    /// at the declaration when that is no PNG of whole frames.
-    /// </summary>
-    public SpriteSheet ReadSheet(string targetName, string platform, string? baseDirectory) =>
-        Portable2DResources.ReadSprite(this, targetName, platform, baseDirectory);
-}
+    SourceSpan Span) : ISdkObjectPatternResourceDeclaration;
 
-/// <summary>A checked AnimationClip declaration.</summary>
+/// <summary>
+/// An AnimationClip declaration that names a tag of a sprite asset's file, with the span of its factory call. Its
+/// drawings are those of the file each console loads, so <see cref="SpriteArt"/> finds the tag.
+/// </summary>
+public sealed record SdkPluginTagClipResourceDeclaration(
+    SdkResourceHandle Handle,
+    SdkResourceHandle Sprite,
+    string Tag,
+    SourceSpan Span) : ISdkObjectPatternResourceDeclaration;
+
+/// <summary>A checked AnimationClip declaration that lists its frames' durations.</summary>
 public sealed record SdkPluginAnimationClipResourceDeclaration(
     SdkResourceHandle Handle,
     SdkPluginAnimationClipDescriptor Descriptor) : ISdkObjectPatternResourceDeclaration;
