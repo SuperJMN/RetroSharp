@@ -182,11 +182,8 @@ public static partial class Portable2DAnalysis
         return new SdkReadWorldTileChangeCall(SdkAabbQuery.DefaultWorldId, worldX, worldXOffset, worldY, worldYOffset);
     }
 
-    /// <summary>
-    /// A call of Portable2D's sprite effect level (<see cref="SdkSpriteEffectOperationKind.ShowLevel"/>): the level the
-    /// free sprite palette shows, a byte, 0 to 2 lightened or 3 white.
-    /// </summary>
-    public static SdkByteExpression ReadSpriteEffectLevel(FunctionCall call)
+    /// <summary>The palette index or level of an effect operation.</summary>
+    public static SdkByteExpression ReadEffectByte(FunctionCall call)
     {
         SdkCallReader.RequireArity(call, 1);
         return ReadByteExpression(call.Parameters.Single(), $"{call.Name} argument 1");
@@ -284,6 +281,12 @@ public static partial class Portable2DAnalysis
                     SdkCollisionOperationKind.WorldTileFlagsAt => [InPlace, InPlace],
                     _ => [],
                 };
+            }
+
+            if (SdkWorldActivationOperations.TryClassify(descriptor, out var operation)
+                && operation is SdkWorldActivationOperationKind.SceneColor or SdkWorldActivationOperationKind.ScreenLevel)
+            {
+                return [InPlace];
             }
 
             if (SdkSpriteEffectOperations.TryClassify(descriptor, out var spriteEffectKind))

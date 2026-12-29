@@ -10,8 +10,6 @@ using RetroSharp.Core;
 /// mirror 16 entries away too, which the upload writes after it or before it. The next frame boundary uploads the shadow
 /// in its vertical blank when a call changed it; in a program that never
 /// waits for a frame, a call that changes it waits for the next vertical blank and uploads it there.
-/// <c>vblank_palette_read(u8 entry)</c> answers the shadow's byte, the entry wrapping at 32 (#4952): the palette itself
-/// cannot be read while the PPU renders.
 /// </summary>
 internal sealed partial class NesSdkOperationLowerer
 {
@@ -31,7 +29,7 @@ internal sealed partial class NesSdkOperationLowerer
 
     /// <summary>
     /// The shadow of the 32 palette bytes and its dirty byte, which the ROM builder reserves for a program that calls
-    /// vblank_palette_write or vblank_palette_read.
+    /// vblank_palette_write.
     /// </summary>
     internal ushort? PaletteWriteState { get; set; }
 
@@ -56,61 +54,8 @@ internal sealed partial class NesSdkOperationLowerer
         builder.CallSubroutine(PaletteWriteLabel);
     }
 
-    /// <summary>A = the entry: A = the shadow's byte of the entry. Clobbers X.</summary>
-    internal void EmitPaletteReadToA()
-    {
-        if (!WritesPalette)
-        {
-            throw new InternalCompilerError("A NES vblank_palette_read call was not found before emission.");
-        }
-
-        builder.AndImmediate(PaletteColors - 1);
-        builder.TransferAToX();
-        builder.LoadAAbsoluteX(PaletteWriteShadow);
-    }
-
-    /// <summary>
-    /// At a scene activation's commit preparation, with rendering off: the shadow takes the 32 colors at
-    /// <paramref name="palette"/>, which SDK source may write before the commit (<see cref="ActivatedColors"/>). Clobbers
-    /// A and X.
-    /// </summary>
-    internal void EmitActivatedColors(ushort palette)
-    {
-        if (!WritesPalette)
-        {
-            return;
-        }
-
-        var copy = builder.CreateLabel("nes_palette_write_activated_copy");
-        builder.LoadXImmediate(PaletteColors - 1);
-        builder.Label(copy);
-        builder.LoadAAbsoluteX(palette);
-        builder.StoreAAbsoluteX(PaletteWriteShadow);
-        builder.DecrementX();
-        builder.BranchRelative(0x10, copy); // BPL
-    }
-
-    /// <summary>
-    /// The 32 bytes a scene activation's commit writes to the palette for the scene's colors at
-    /// <paramref name="palette"/>: the shadow, which took them (<see cref="EmitActivatedColors"/>) and holds what SDK
-    /// source wrote since, in a program that writes the palette, else the colors themselves.
-    /// </summary>
-    internal ushort ActivatedColors(ushort palette) => WritesPalette ? PaletteWriteShadow : palette;
-
-    /// <summary>
-    /// After a scene activation's commit wrote the shadow (<see cref="ActivatedColors"/>) to the palette: the frame boundary
-    /// does not write it again. Clobbers A.
-    /// </summary>
-    internal void EmitActivatedColorsShown()
-    {
-        if (!WritesPalette)
-        {
-            return;
-        }
-
-        builder.LoadAImmediate(0);
-        builder.StoreAAbsolute(PaletteWriteDirty);
-    }
+    // A raw palette writer keeps partial edits in this shadow across frame waits.
+    internal ushort? PaletteShadow => WritesPalette ? PaletteWriteShadow : null;
 
     private void EmitPaletteWriteJobCall()
     {

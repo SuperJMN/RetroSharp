@@ -320,7 +320,6 @@ internal static class TargetFrontendPreparation
                         or "Cover" or "IsCovered" or "Uncover" or "IsActivating" or "IsActive" or "SetTile" or "TouchTiles" or "Forget" or "Collect" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
                     "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetX" or "SetY" or "SetFollowWindow" or "Apply" or "Follow" or "SetFollowProfile"
                         or "ScreenX" or "ScreenY" or "X" or "Y" or "VerticalScrollMax" or "AabbOverlaps" or "AabbTiles" or "AabbHitTop"),
-                    "Screen" => true,
                     _ => call.Function.IntrinsicId is { } id && !targetIntrinsics.TryResolve(id, out _),
                 })
                 .Select(call => Diagnostics.At(call.Span, DiagnosticCodes.SdkTargetUnsupported,
@@ -526,9 +525,12 @@ internal static class TargetFrontendPreparation
         loweredProgram = LanguageFrontend.RemoveConstantBranches(loweredProgram);
         var programIndex = SdkProgramIndex.Create(loweredProgram, pluginRegistry);
         // A hardware call may contain a library operation the 2D collector does not need to read.
+        bool readsSceneColors = false;
         foreach (var intrinsic in TargetIntrinsicResolver.CalledIntrinsics(programIndex.Functions, targetIntrinsics))
         {
             Portable2DOperationContracts.Require(intrinsic);
+            readsSceneColors |= SdkWorldActivationOperations.TryClassify(intrinsic, out var operation)
+                && operation == SdkWorldActivationOperationKind.SceneColor;
         }
 
         var (_, cameraProgram, collisionProgram, tileChangeProgram) = CollectOperations(programIndex);
@@ -555,6 +557,8 @@ internal static class TargetFrontendPreparation
             tileNames.Names,
             hud) with
         {
+            ScreenEffects = Portable2DConstants.ScreenEffects(rounds.Bound),
+            ReadsSceneColors = readsSceneColors,
             SpriteEffectDraws = spriteEffectDraws,
             CoverRows = SdkCoverRows.Declared(analyses.Facts),
             CoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId).Select(fact => fact.At).ToHashSet(),

@@ -214,7 +214,7 @@
       "path": "samples/effects/effects.rcs",
       "readme": "samples/effects/README.md",
       "layer": "portable-sdk",
-      "targets": ["gb", "nes", "sms", "gg"]
+      "targets": ["gb", "nes", "sms", "gg", "md"]
     },
     {
       "id": "input-response",

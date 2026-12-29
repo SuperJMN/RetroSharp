@@ -695,9 +695,7 @@ public sealed class NesVideoServices
         bool emitsColumnAnimationTables,
         IReadOnlyList<IReadOnlyList<int>> payloadSegmentBanks,
         bool hasScrollSplit,
-        Action<ushort> emitActivatedColors,
-        Func<ushort, ushort> activatedColors,
-        Action emitActivatedColorsShown,
+        ushort? paletteShadow,
         Action emitRestoreScrollAfterPpuWrites,
         Func<SdkStorageLocation, bool> isWordStorage,
         Action<string> recordSharedSubroutineLabel,
@@ -711,9 +709,7 @@ public sealed class NesVideoServices
         EmitsColumnAnimationTables = emitsColumnAnimationTables;
         PayloadSegmentBanks = payloadSegmentBanks;
         HasScrollSplit = hasScrollSplit;
-        EmitActivatedColors = emitActivatedColors;
-        ActivatedColors = activatedColors;
-        EmitActivatedColorsShown = emitActivatedColorsShown;
+        PaletteShadow = paletteShadow;
         EmitRestoreScrollAfterPpuWrites = emitRestoreScrollAfterPpuWrites;
         IsWordStorage = isWordStorage;
         RecordSharedSubroutineLabel = recordSharedSubroutineLabel;
@@ -736,24 +732,7 @@ public sealed class NesVideoServices
 
     public bool HasScrollSplit { get; }
 
-    /// <summary>
-    /// At a scene activation's commit preparation, with rendering off: the 32 palette bytes at the given address, the
-    /// scene's colors, become those vblank_palette_write keeps, which SDK source reads and writes before the commit.
-    /// Emits nothing in a program that keeps none. Clobbers A and X.
-    /// </summary>
-    public Action<ushort> EmitActivatedColors { get; }
-
-    /// <summary>
-    /// The 32 bytes a scene activation's commit writes to the palette for the scene's colors at the given address: those
-    /// vblank_palette_write keeps (<see cref="EmitActivatedColors"/>) in a program that keeps them, else those colors.
-    /// </summary>
-    public Func<ushort, ushort> ActivatedColors { get; }
-
-    /// <summary>
-    /// After the commit wrote <see cref="ActivatedColors"/> to the palette: those vblank_palette_write keeps no longer wait
-    /// for a frame boundary. Emits nothing in a program that keeps none. Clobbers A.
-    /// </summary>
-    public Action EmitActivatedColorsShown { get; }
+    public ushort? PaletteShadow { get; }
 
     /// <summary>
     /// In a vertical blank, after writes through $2006 and $2007, which overwrote the scroll: the scroll the frame shows,

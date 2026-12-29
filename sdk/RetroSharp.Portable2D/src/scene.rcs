@@ -326,7 +326,14 @@ static class Scene
     // In a game run by Game.Run, requests the declared scene: the SDK loads it over the next frames and
     // makes it active at once. Scene.IsActivating and Scene.IsActive follow the request.
     // A covered scene is uncovered first (Scene.Cover).
-    static void Activate(SceneAsset scene) { __rs_scene_Uncover(); __rs_scene_Hold(); __rs_animation_Restart(); portable2d_world_begin_activate(scene); }
+    static void Activate(SceneAsset scene)
+    {
+        __rs_scene_Uncover();
+        __rs_scene_Hold();
+        __rs_animation_Restart();
+        portable2d_world_begin_activate(scene);
+        if (__rs_screen_effects != 0) { __rs_screen.changing = true; }
+    }
 
     // Covers the scene with a blank page, for a pause or inventory screen: the page shows in the scene's place, above
     // the HUD, which stays, and Text.Print at run time writes on the page, at the screen cells it names. The scene
@@ -455,13 +462,14 @@ static class Scene
         __rs_scene_Hold();
         __rs_animation_Restart();
         portable2d_world_begin_activate(scene);
+        if (__rs_screen_effects != 0) { __rs_screen.changing = true; }
     }
 
     // Performs one bounded step of the activation Scene.BeginActivate started; true once the new scene
     // has replaced the old one, all at once.
     static bool AdvanceActivation()
     {
-        return __rs_screen.Activated(__rs_scene_Advance());
+        return __rs_scene_Publish(__rs_scene_Advance());
     }
 
     // The game's own kind of the tile at world pixel x, y: the position, in the game's enum TileKind, of
@@ -539,3 +547,35 @@ static class Scene
         return portable2d_world_tile_flags_at(x, y);
     }
 }
+
+// A NES transfer can still have chunks outstanding when Advance returns false. Only the
+// last chunk may hand the scene to the next NMI, after saving the result of Advance.
+[intrinsic("RetroSharp.Portable2D.WorldPrepared")]
+extern bool portable2d_world_prepared();
+// Request publication of the finished transfer at the next NMI.
+[intrinsic("RetroSharp.Portable2D.WorldCommit")]
+extern void portable2d_world_commit();
+
+// Finish the step without changing the result it returned.
+[target("nes")]
+bool __rs_scene_Publish(bool done)
+{
+    if (portable2d_world_prepared()) { portable2d_world_commit(); }
+    return done;
+}
+// Game Boy publishes during Advance.
+[target("gb")]
+bool __rs_scene_Publish(bool done) { return done; }
+// Master System publishes during Advance.
+[target("sms")]
+bool __rs_scene_Publish(bool done) { return __rs_scene_Transferred(done); }
+// Game Gear publishes during Advance.
+[target("gg")]
+bool __rs_scene_Publish(bool done) { return __rs_scene_Transferred(done); }
+// Mega Drive publishes during Advance.
+[target("md")]
+bool __rs_scene_Publish(bool done) { return done; }
+
+// Keep the transfer result in a separate argument on SMS and Game Gear. Inlining it changes
+// the generated code of games without effects, including world-activation and collectibles.
+bool __rs_scene_Transferred(bool done) { return done; }

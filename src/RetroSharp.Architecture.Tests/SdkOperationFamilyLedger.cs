@@ -238,7 +238,8 @@ internal static class SdkOperationFamilyLedger
                 Portable2DPlugin.WorldAdvanceActivationOperationId,
                 Portable2DPlugin.WorldIsActiveOperationId,
                 Portable2DPlugin.WorldIsActivatingOperationId,
-                Portable2DPlugin.WorldActivatedColorsOperationId,
+                Portable2DPlugin.SceneColorOperationId,
+                Portable2DPlugin.ScreenLevelOperationId,
                 Portable2DPlugin.WorldPreparedOperationId,
                 Portable2DPlugin.WorldCommitOperationId,
                 Portable2DPlugin.WorldShowOperationId,
@@ -261,8 +262,8 @@ internal static class SdkOperationFamilyLedger
         PerMachine("VBlank scroll", [], Intrinsics(SetScroll)),
 
         // One byte of the machine's palette memory shown from the next frame boundary, the target's hardware work
-        // vblank_palette_write and vblank_palette_read (#3346, #4825, #4952).
-        PerMachine("Palette writes", [], Intrinsics(WritePalette, ReadPalette)),
+        // vblank_palette_write (#3346, #4825).
+        PerMachine("Palette writes", [], Intrinsics(WritePalette)),
 
         // One byte of a named read-only ROM data table at a 16-bit offset, the target's hardware work bank_read (#3346, #4821).
         PerMachine("Banked data read", [], Intrinsics(ReadBankByte)),

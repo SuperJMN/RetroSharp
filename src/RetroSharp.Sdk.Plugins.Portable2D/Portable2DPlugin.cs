@@ -96,7 +96,8 @@ public static partial class Portable2DPlugin
     public const string WorldAdvanceActivationOperationId = "RetroSharp.Portable2D.WorldAdvanceActivation";
     public const string WorldIsActiveOperationId = "RetroSharp.Portable2D.WorldIsActive";
     public const string WorldIsActivatingOperationId = "RetroSharp.Portable2D.WorldIsActivating";
-    public const string WorldActivatedColorsOperationId = "RetroSharp.Portable2D.WorldActivatedColors";
+    public const string SceneColorOperationId = "RetroSharp.Portable2D.SceneColor";
+    public const string ScreenLevelOperationId = "RetroSharp.Portable2D.ScreenLevel";
     public const string WorldPreparedOperationId = "RetroSharp.Portable2D.WorldPrepared";
     public const string WorldCommitOperationId = "RetroSharp.Portable2D.WorldCommit";
     public const string WorldShowOperationId = "RetroSharp.Portable2D.WorldShow";
@@ -131,7 +132,7 @@ public static partial class Portable2DPlugin
                 ScenePageOperationId or WorldHoldOperationId or WorldShowOperationId or WorldPlaceOperationId or WorldDisplayFramesOperationId or
                 CameraXOperationId or CameraYOperationId or CameraFollowVerticalLimitOperationId or
                 CameraVerticalScrollMaxOperationId or CameraAabbTilesOperationId or CameraAabbHitTopOperationId or
-                SpriteEffectPaletteOperationId or SpriteEffectAskedOperationId or SpriteEffectShowLevelOperationId or
+                ScreenLevelOperationId or SpriteEffectPaletteOperationId or SpriteEffectAskedOperationId or SpriteEffectShowLevelOperationId or
                 SpriteDrawOperationId or SpriteDrawWorldOperationId or SpriteDrawTransformedOperationId or SpriteWidthOperationId or
                 AudioInitOperationId or AudioUpdateOperationId or MusicPlayOperationId or MusicStopOperationId or
                 SfxPlayOperationId or SfxStopOperationId or AnimationFrameOperationId or AnimationAdvanceOperationId)];
@@ -527,7 +528,9 @@ public static partial class Portable2DPlugin
                 [new(0, SdkPluginOperandRole.AssetRef, WorldAssetResourceId)], []),
             new SdkPluginOperationDescriptor(WorldIsActivatingOperationId, SdkPluginReturnKind.Bool, 0, SdkPluginOperationCallKind.Value,
                 [], []),
-            new SdkPluginOperationDescriptor(WorldActivatedColorsOperationId, SdkPluginReturnKind.U8, 0, SdkPluginOperationCallKind.Value,
+            new SdkPluginOperationDescriptor(SceneColorOperationId, SdkPluginReturnKind.U8, 1, SdkPluginOperationCallKind.Value,
+                [], []),
+            new SdkPluginOperationDescriptor(ScreenLevelOperationId, SdkPluginReturnKind.Void, 1, SdkPluginOperationCallKind.Statement,
                 [], []),
             new SdkPluginOperationDescriptor(WorldPreparedOperationId, SdkPluginReturnKind.Bool, 0, SdkPluginOperationCallKind.Value,
                 [], []),
@@ -609,7 +612,8 @@ public static partial class Portable2DPlugin
             new(WorldAdvanceActivationOperationId, ValidateNoOperands),
             new(WorldIsActiveOperationId, ValidateWorldAssetOperand),
             new(WorldIsActivatingOperationId, ValidateNoOperands),
-            new(WorldActivatedColorsOperationId, ValidateNoOperands),
+            new(SceneColorOperationId, ValidateByteOperand),
+            new(ScreenLevelOperationId, ValidateByteOperand),
             new(WorldPreparedOperationId, ValidateNoOperands),
             new(WorldCommitOperationId, ValidateNoOperands),
             new(WorldShowOperationId, ValidateNoOperands),
@@ -619,7 +623,7 @@ public static partial class Portable2DPlugin
             new(ScenePageOperationId, ValidateScenePage),
             new(SpriteEffectPaletteOperationId, ValidateNoOperands),
             new(SpriteEffectAskedOperationId, ValidateNoOperands),
-            new(SpriteEffectShowLevelOperationId, ValidateSpriteEffectShowLevel),
+            new(SpriteEffectShowLevelOperationId, ValidateByteOperand),
             new(SpriteEffectEntryOperationId, ValidateNoOperands),
             new(SpriteEffectBaseEntryOperationId, ValidateNoOperands),
             new(SpriteEffectEntriesOperationId, ValidateNoOperands),
@@ -662,7 +666,8 @@ public static partial class Portable2DPlugin
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldAdvanceActivationOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldIsActiveOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldIsActivatingOperationId, []),
-            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldActivatedColorsOperationId, []),
+            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, SceneColorOperationId, []),
+            target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, ScreenLevelOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldPreparedOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldCommitOperationId, []),
             target => SdkPluginTargetLoweringDescriptor.LibraryEmitter(target, WorldShowOperationId, []),
@@ -784,12 +789,12 @@ public static partial class Portable2DPlugin
         }
     }
 
-    private static void ValidateSpriteEffectShowLevel(SdkPluginValidationContext context)
+    private static void ValidateByteOperand(SdkPluginValidationContext context)
     {
         if (context.RuntimeOperands is not [{ Slot: 0 }]
             || context.CompileTimeOperands.Count != 0)
         {
-            throw new SdkPluginContractException("The level of the sprite effects' colors requires one runtime operand, the level.");
+            throw new SdkPluginContractException("Expected one runtime byte operand.");
         }
     }
 

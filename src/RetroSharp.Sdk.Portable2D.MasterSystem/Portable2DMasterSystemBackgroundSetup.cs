@@ -262,7 +262,7 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
     // The entries of the sprite palette, CRAM 16-31.
     private const int SpriteEntries = CramEntries - MasterSystemObjectPatternWindow.CramBase;
 
-    private byte[] CramBytes
+    internal byte[] CramBytes
     {
         get
         {
@@ -366,14 +366,10 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
     /// <summary>Whether the boot leaves the one scene's display off for a follow camera's first settle (#2370).</summary>
     internal bool HoldsBootDisplay { get; private set; }
 
-    /// <summary>Whether a commit leaves the display off for the colors the program writes at its frame waits after it (#4955).</summary>
-    internal bool HoldsDisplayForPalettes { get; private set; }
-
     internal void SetDisplayHold(SdkWorldActivationProgram? activation)
     {
         HoldsDisplay = activation?.HoldsDisplay == true;
         HoldsBootDisplay = activation?.HoldsBootDisplay == true;
-        HoldsDisplayForPalettes = activation?.HoldsDisplayForPalettes(writesPaletteAtFrameWaits: true) == true;
     }
 
     /// <summary>The background patterns a Scene.Load world's tiles use, from the first tile after the built-in ones.</summary>

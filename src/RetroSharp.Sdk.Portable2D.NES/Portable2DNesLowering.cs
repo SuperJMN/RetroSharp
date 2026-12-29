@@ -485,7 +485,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
     {
         romData = context.RomData;
         banksAudio = NesAudioRomData.Collect(Background.Audio, context);
-        Portable2DNesWorldActivationEmitter.CollectRomData(context, Background.Image);
+        Portable2DNesWorldActivationEmitter.CollectRomData(context, Background.Image, Background.StaticSetupPlan.ReadsSceneColors);
     }
 
     public override int DefinePinnedMapLabels(INesCodeBuilder builder, NesResidentMapDataInput data, int startAddress) =>
@@ -541,10 +541,10 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
         RequireAudio(context)?.EmitData();
 
     public override void EmitFixedRoutines(NesLoweringContext context) =>
-        WorldActivation.EmitHelpers(context);
+        WorldActivation.EmitHelpers(context, Background.StaticSetupPlan);
 
     public override void EmitFixedData(NesLoweringContext context) =>
-        WorldActivation.EmitFixedData(context);
+        WorldActivation.EmitFixedData(context, Background.StaticSetupPlan.ReadsSceneColors);
 
     private INesRamAllocator RequireRamAllocator() =>
         ramAllocator ?? throw new InternalCompilerError("Portable2D NES reserved RAM before the build attempt gave it an allocator.");
@@ -607,7 +607,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
 
         if (SdkSpriteEffectOperations.TryClassify(descriptor, out var effectKind) && effectKind == SdkSpriteEffectOperationKind.ShowLevel)
         {
-            RequireSpriteEffects(context).EmitShowLevel(Portable2DAnalysis.ReadSpriteEffectLevel(call));
+            RequireSpriteEffects(context).EmitShowLevel(Portable2DAnalysis.ReadEffectByte(call));
             return true;
         }
 
@@ -625,14 +625,14 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
             SdkCallReader.RequireArity(call, descriptor.Arity);
             switch (activationKind)
             {
+                case SdkWorldActivationOperationKind.Commit:
+                    WorldActivation.EmitCommitCall(context);
+                    return true;
                 case SdkWorldActivationOperationKind.BeginActivate:
                     WorldActivation.EmitBeginCall(context, camera, tileChanges, tilemapWrites, function, call);
                     return true;
                 case SdkWorldActivationOperationKind.Show:
                     WorldActivation.EmitShowCall(context, camera);
-                    return true;
-                case SdkWorldActivationOperationKind.Commit:
-                    WorldActivation.EmitCommitCall(context);
                     return true;
                 case SdkWorldActivationOperationKind.Place:
                     Portable2DNesHeldPlaceEmitter.EmitCall(context, camera);
@@ -719,6 +719,10 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
                     return true;
                 case SdkWorldActivationOperationKind.Prepared:
                     WorldActivation.EmitPreparedCall(context);
+                    return true;
+                case SdkWorldActivationOperationKind.SceneColor:
+                    context.Expressions.EmitExpressionToA(Portable2DAnalysis.ReadEffectByte(call));
+                    WorldActivation.EmitSceneColor(context);
                     return true;
                 case SdkWorldActivationOperationKind.IsActive:
                     WorldActivation.EmitIsActiveCall(context, function, call);

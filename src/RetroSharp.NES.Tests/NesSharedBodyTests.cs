@@ -287,9 +287,10 @@ public sealed class NesSharedBodyTests
                 Video.Init();
                 u8 none = 0;
                 Keep(none);
-                u8 first = portable2d_palette_read(1);
+                Video.WaitVBlank();
+                u8 first = 1;
                 Keep(none + 2);
-                u8 second = portable2d_palette_read(1);
+                Video.WaitVBlank();
                 u8 done = 1;
                 while (true) { Video.WaitVBlank(); }
             }
@@ -298,10 +299,11 @@ public sealed class NesSharedBodyTests
         var cpu = new NesTestCpu(build.Rom);
         ushort Address(string name) => (ushort)build.Report.UserVariables.Single(variable => variable.Name == name).Address;
 
-        cpu.RunUntilRamEquals(Address("done"), 1);
-
         Assert.Contains(build.Report.SharedUserBodies, body => body.Function == "Keep");
-        Assert.Equal((1, 2), (cpu.Ram(Address("first")), cpu.Ram(Address("second"))));
+        cpu.RunUntilRamEquals(Address("first"), 1);
+        Assert.Equal(1, cpu.PpuVram(0x3F01));
+        cpu.RunUntilRamEquals(Address("done"), 1);
+        Assert.Equal(2, cpu.PpuVram(0x3F01));
     }
 
     // In code-banked builds, shared user bodies live in switchable R6 banks; calls from different program banks

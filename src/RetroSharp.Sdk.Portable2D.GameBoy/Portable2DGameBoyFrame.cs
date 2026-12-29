@@ -18,6 +18,7 @@ public sealed partial class Portable2DGameBoyExtension
 
     public override void PrepareFrame(GameBoyFramePlan frame)
     {
+        frame.UsesRomPalette = Background.StaticSetup.ReadsSceneColors;
         var boundary = SdkFrameBoundaryPlan.Create(
             new SdkFrameBoundaryProgram
             {
@@ -38,11 +39,6 @@ public sealed partial class Portable2DGameBoyExtension
         if (boundary.PublishesCameraScroll)
         {
             frame.PublishScroll();
-        }
-
-        if (Background.ActivationProgram.HoldsDisplayForPalettes(boundary.Does(SdkFrameBoundaryJob.PaletteWrites)))
-        {
-            frame.HoldDisplayForPalettes();
         }
 
         if (currentFrame.CommitsUnpackedCamera)

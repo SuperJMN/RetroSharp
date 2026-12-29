@@ -8,7 +8,7 @@ public sealed class NesScreenEffectTests : ScreenEffectTests
 {
     internal override ITargetUnderTest Target => NesUnderTest.Instance;
 
-    // A scene's commit shows the colors SDK source wrote since its preparation, and the frame boundaries after it, where
+    // A scene's commit shows the colors SDK source staged for the new scene, and the frame boundaries after it, where
     // no color changes, write none (#4956): from update 40, once the fade out ended, to update 59, the palette is written
     // in the vertical blank of room B's commit only.
     [Fact]

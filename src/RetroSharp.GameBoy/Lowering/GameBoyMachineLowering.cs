@@ -239,7 +239,6 @@ public sealed class GameBoyVideoServices
         Action<Action, Action?> emitUnlessDisplayHeld,
         Action emitVBlankJobs,
         GameBoySpriteDrawBridge sprites,
-        bool holdsDisplayForPalettes,
         Action emitPaletteUpload)
     {
         HoldsDisplay = holdsDisplay;
@@ -253,7 +252,6 @@ public sealed class GameBoyVideoServices
         EmitUnlessDisplayHeld = emitUnlessDisplayHeld;
         EmitVBlankJobs = emitVBlankJobs;
         Sprites = sprites;
-        HoldsDisplayForPalettes = holdsDisplayForPalettes;
         EmitPaletteUpload = emitPaletteUpload;
     }
 
@@ -281,13 +279,6 @@ public sealed class GameBoyVideoServices
     public Action EmitVBlankJobs { get; }
 
     public GameBoySpriteDrawBridge Sprites { get; }
-
-    /// <summary>
-    /// A commit leaves the LCD off for the frame wait (or the follow's show) to turn on once it has written the palettes
-    /// the shadow holds (<see cref="EmitPaletteUpload"/>), which the screen effect's source darkened after the commit
-    /// (#4954): the scene's first picture shows its colors at the screen's level.
-    /// </summary>
-    public bool HoldsDisplayForPalettes { get; }
 
     /// <summary>Writes the palette registers from the shadow when a call changed it; with the LCD off it is safe at any time.</summary>
     public Action EmitPaletteUpload { get; }

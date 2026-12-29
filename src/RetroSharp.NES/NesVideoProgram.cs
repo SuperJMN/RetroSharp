@@ -47,7 +47,7 @@ internal sealed partial class NesVideoProgram : ILocalProgram
 
     private bool? writesSpriteEntries;
 
-    /// <summary>Whether the program writes or reads palette bytes through <c>vblank_palette_write</c> or <c>vblank_palette_read</c> (#4825, #4952).</summary>
+    /// <summary>Whether the program writes palette bytes through <c>vblank_palette_write</c> (#4825).</summary>
     internal bool WritesPalette => writesPalette ??= TargetIntrinsicResolver.UsesPalette(Functions, TargetIntrinsics);
 
     private bool? writesPalette;

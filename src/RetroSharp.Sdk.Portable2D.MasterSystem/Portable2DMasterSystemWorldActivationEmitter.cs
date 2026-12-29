@@ -32,8 +32,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
 
     // Bit 0: a registered Camera.Follow holds the display off across scene commits (#1507).
     // Bit 1: boot left the display off until a follow's first settle (#2370) or, in a multi-scene program
-    // without a startup scene, until the first frame wait finds no scene activation pending (#3384); or a scene
-    // activation's commit left it off until the next frame wait writes the colors the program wrote after it (#4955).
+    // without a startup scene, until the first frame wait finds no scene activation pending (#3384).
     private const byte FollowHold = 1;
     private const byte BootHold = 2;
 
@@ -46,7 +45,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
     private const int TransferBytes = 7;
 
     // Each world's transfers: its patterns, its name table (index 1), its patterns that show in the sprite palette (#4157),
-    // its per-scene sprite pattern tiles (#4570), and its colors (always last); empty transfers copy nothing.
+    // its per-scene sprite pattern tiles (#4570), and optionally its colors (last); empty transfers copy nothing.
     private const int TransferCount = 5;
 
     // The offset in a world's descriptor of its colors transfer, after a header of headerBytes.
@@ -55,9 +54,6 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
     internal bool IsUsed => video.ActivatesWorlds;
 
     private bool DefersBootDisplay => IsUsed && !video.StartsWithActiveWorld && !video.HoldsBootDisplay && setup.WaitsForFrames;
-
-    // The colors written after the commit must be in CRAM before the display comes back on (#4955).
-    private bool HoldsForPalettes => IsUsed && video.HoldsDisplayForPalettes && setup.UsesPalette && setup.WaitsForFrames;
 
     private bool SizesVary => video.WorldSizes is not null;
 
@@ -73,7 +69,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
                 repeats: camera.MixesHorizontalRepeat);
         }
 
-        if (video.HoldsBootDisplay || (IsUsed && video.HoldsDisplay) || HoldsForPalettes || DefersBootDisplay)
+        if (video.HoldsBootDisplay || (IsUsed && video.HoldsDisplay) || DefersBootDisplay)
         {
             ram.ReserveDisplayHold(setup.Ram);
         }
@@ -100,7 +96,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
                 context.RomData.Add(new Z80FamilyRomDataBlob(SpriteTilesLabel(scene.SpriteSetIndex), scene.SpriteTiles));
             }
 
-            context.RomData.Add(new Z80FamilyRomDataBlob(ColorsLabel(scene.Id), scene.Colors));
+            if (!video.StaticSetupPlan.ScreenEffects) context.RomData.Add(new Z80FamilyRomDataBlob(ColorsLabel(scene.Id), scene.Colors));
         }
     }
 
@@ -152,7 +148,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
     // The frame wait, after it wrote the palette: the display the boot or a commit left off for it (bit 1) comes on.
     internal void EmitDisplayHoldRelease(MasterSystemLoweringContext context)
     {
-        if (!video.HoldsBootDisplay && !DefersBootDisplay && !HoldsForPalettes)
+        if (!video.HoldsBootDisplay && !DefersBootDisplay)
         {
             return;
         }
@@ -180,16 +176,11 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         var builder = context.Builder;
         if (!video.HoldsBootDisplay)
         {
-            if (DefersBootDisplay || HoldsForPalettes)
+            if (DefersBootDisplay)
             {
                 builder.LoadA(ram.DisplayHold.Required().HoldsDisplay);
                 builder.AndImmediate(unchecked((byte)~BootHold));
                 builder.StoreA(ram.DisplayHold.Required().HoldsDisplay);
-            }
-
-            if (HoldsForPalettes)
-            {
-                context.Video.EmitPaletteUpload(); // the colors the program wrote after the commit
             }
 
             context.Hardware.EmitDisplayOnWithInterruptsOff();
@@ -264,17 +255,6 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         builder.Label(done);
     }
 
-    // The WorldActivatedColors operation, once an activation is done: A = the bytes of CRAM the active world's colors
-    // transfer wrote, its length's low byte (at most 64). Clobbers HL and DE.
-    internal void EmitActivatedColors(MasterSystemLoweringContext context)
-    {
-        var builder = context.Builder;
-        EmitDescriptorToHl(builder, ram.WorldActivation.Required().ActiveWorld);
-        builder.LoadDe(checked((ushort)(ColorsTransfer(DescriptorHeaderBytes) + 3)));
-        builder.AddHlDe();
-        builder.LoadAFromHl();
-    }
-
     internal void EmitIsActive(MasterSystemLoweringContext context, FunctionCall call)
     {
         var scene = ResolveScene(context, call, "Scene.IsActive");
@@ -343,11 +323,6 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         {
             camera.EmitStage();
             camera.EmitCommit();
-        }
-
-        if (HoldsForPalettes)
-        {
-            context.Video.EmitPaletteUpload(); // the colors the program wrote after the commit
         }
 
         context.Hardware.EmitDisplayOnWithInterruptsOff();
@@ -463,7 +438,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         builder.Emit(0xB5); // OR L
         builder.JumpAbsolute(0xC2, copy); // JP NZ
         builder.LoadA(activation.NextTransfer);
-        // Transfer 0..TransferCount-2 copy VRAM in bounded chunks; the final transfer (Colors, <= 64 B) runs in commit.
+        // Transfer 0..TransferCount-2 copy VRAM in bounded chunks; commit publishes the colors.
         builder.CompareImmediate(TransferCount - 1);
         builder.JumpAbsolute(0xCA, commit); // JP Z
 
@@ -471,7 +446,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         builder.Emit(0xB7); // OR A
         builder.JumpRelative(0x20, $"{AdvanceLabel}_display_off");
         hardware.EmitDisplayOffWithInterruptsOff();
-        if (DefersBootDisplay || HoldsForPalettes)
+        if (DefersBootDisplay)
         {
             builder.LoadA(ram.DisplayHold.Required().HoldsDisplay);
             builder.AndImmediate(unchecked((byte)~BootHold)); // activation owns the display now
@@ -561,11 +536,17 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         // Every VRAM transfer is done: upload the world's CRAM colors (<= 64 B, display is off), then make the pending
         // world active with its banks, reset the camera to its start (#3524), and turn the display back on unless held.
         builder.Label(commit);
-        EmitCommitColorsUpload(context, headerBytes);
-        if (setup.UsesPalette)
+        if (video.StaticSetupPlan.ScreenEffects)
         {
-            // The world's colors, which its transfer wrote to CRAM, become the target's copies of them, and show at the
-            // screen effect's level before the display comes back on.
+            context.Video.EmitPaletteUpload();
+        }
+        else
+        {
+            EmitCommitColorsUpload(context, headerBytes);
+        }
+        if (setup.UsesPalette && !video.StaticSetupPlan.ScreenEffects)
+        {
+            // A raw writer may change just one entry after the activation.
             EmitDescriptorToHl(builder, activation.PendingWorld);
             builder.Emit(0x11, (byte)ColorsTransfer(headerBytes), 0x00); // LD DE,nn: the colors transfer
             builder.AddHlDe();
@@ -618,18 +599,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
             builder.JumpRelative(0x20, held); // JR NZ: a registered follow shows the world
         }
 
-        if (HoldsForPalettes)
-        {
-            // The next frame wait turns the display on once it wrote the colors the program writes after the commit,
-            // such as the screen effect's source darkening them (EmitDisplayHoldRelease, #4955).
-            builder.LoadAImmediate(BootHold);
-            builder.StoreA(ram.DisplayHold.Required().HoldsDisplay);
-        }
-        else
-        {
-            hardware.EmitDisplayOnWithInterruptsOff();
-        }
-
+        hardware.EmitDisplayOnWithInterruptsOff();
         builder.Label(held);
 
         builder.Emit(0xFB); // EI
@@ -751,11 +721,10 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
                 scene.SpriteSetIndex < 0 ? null : SpriteTilesLabel(scene.SpriteSetIndex),
                 scene.SpriteTiles.Length,
                 hardware.VramWriteCommand(checked((ushort)(hardware.SpritePatternsVramAddress + (scene.SpriteFirstTile * hardware.TileBytes)))));
-            EmitTransfer(
-                context,
-                ColorsLabel(scene.Id),
-                scene.Colors.Length,
-                hardware.CramWriteCommand);
+            if (!video.StaticSetupPlan.ScreenEffects)
+            {
+                EmitTransfer(context, ColorsLabel(scene.Id), scene.Colors.Length, hardware.CramWriteCommand);
+            }
         }
     }
 

@@ -35,6 +35,10 @@ public sealed record SdkStaticSetupPlan(
     // when it draws none.
     public IReadOnlyList<WorldSetTileName> WorldSetTileNames { get; init; } = [];
 
+    // Screen effects replace the activation's palette transfer. Sprite-only effects also read ROM colors.
+    public bool ScreenEffects { get; init; }
+    public bool ReadsSceneColors { get; init; }
+
     // The calls of the draws whose effect Portable2D's sprite-effects analyzer found can be Flash or Glow (#2403, #2625),
     // which a collected draw's Span names (#4637).
     public IReadOnlyList<SourceSpan> SpriteEffectDraws { get; init; } = [];

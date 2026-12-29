@@ -59,13 +59,22 @@ public sealed partial class Portable2DMegaDriveLowering
         if (art.Tiles.Length == 0) return;
         video.Patterns(art.Tiles, art.Colors, art.Entries);
         video.TransientSprites = art.Entries;
+        if (plans.Setup.ScreenEffects)
+        {
+            var fields = new RamBlockFields("screen");
+            rows = fields.Field(4, name: "rows");
+            fade = fields.Field(1, name: "level");
+            repaint = fields.Field(1, name: "repaint");
+            video.Reserve(fields);
+            video.ExtraClocks += 1800;
+        }
         if (art.Strip != null || room != null)
         {
             var fields = new RamBlockFields(room == null ? "strip" : "room");
             scroll = new(fields, art.Strip != null, ChangeSlots, TakenBytes, Activates);
             video.Reserve(fields);
             if (SetsTiles) ReserveChanges();
-            video.ExtraClocks = room == null ? 1300 : 200;
+            video.ExtraClocks += room == null ? 1300 : 200;
             if (room != null && (Streams || ChangeSlots != 0))
                 video.ExtraClocks += Vdp.CellClocks((Streams ? Capabilities.MaxBackgroundTileWritesPerFrame : 0) + ChangeSlots);
             var animated = rooms.Where(scene => scene.Frames.Count != 0).ToArray();
@@ -103,6 +112,11 @@ public sealed partial class Portable2DMegaDriveLowering
 
     public override void Initialize()
     {
+        if (plans.Setup.ScreenEffects)
+        {
+            rom.Reference(0x21FC, "$screen"); rom.Word(rows);
+            rom.Instruction(0x4278, fade); // Clear level and repaint together.
+        }
         if (effects.Shows) rom.Instruction(0x4278, asked);
         if (art.Strip != null)
         {
@@ -276,6 +290,13 @@ public sealed partial class Portable2DMegaDriveLowering
             RoomScroll();
         }
         animations?.Upload();
+        if (plans.Setup.ScreenEffects && !video.HasPaletteWrites)
+        {
+            rom.Instruction(0x4A38, repaint);
+            var unchanged = rom.Branch(0x6700);
+            UploadScreen();
+            rom.Label(unchanged);
+        }
         if (effects.Shows) UploadEffect();
         if (LargePage) video.Register(0x8300 | Vdp.Window >> 10);
         if (Covers) rom.Instruction(0x32B8, page.Split); // MOVE.W split,(A1)
@@ -284,10 +305,15 @@ public sealed partial class Portable2DMegaDriveLowering
 
     public override void EmitData()
     {
+        if (plans.Setup.ScreenEffects)
+        {
+            rom.Label("$screen");
+            rom.Data(FadeRows(art.Colors));
+        }
         if (effects.Shows)
         {
             rom.Label("$effectColors");
-            rom.Data(effectColors);
+            rom.Data(plans.Setup.ScreenEffects ? FadeRows(effectColors) : effectColors);
         }
         foreach (var scene in rooms)
         {
@@ -297,6 +323,11 @@ public sealed partial class Portable2DMegaDriveLowering
                 rom.Data(scene.Patterns);
                 rom.Label(scene.Label("colors"));
                 rom.Data(scene.Colors);
+                if (plans.Setup.ScreenEffects)
+                {
+                    rom.Label(scene.Label("screen"));
+                    rom.Data(FadeRows(scene.Colors));
+                }
             }
             if (scene.Items != null) CollectibleData(scene);
             rom.Label(scene.Label("room"));

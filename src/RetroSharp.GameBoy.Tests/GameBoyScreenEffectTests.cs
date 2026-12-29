@@ -8,8 +8,7 @@ public sealed class GameBoyScreenEffectTests : ScreenEffectTests
     internal override ITargetUnderTest Target => GameBoyUnderTest.Instance;
 
     // A loop of the game's own whose work after Scene.AdvanceActivation takes frames, so that its first frame wait comes
-    // late, shows room B's colors on every frame that shows room B's map: the commit holds the LCD off until a frame wait
-    // has written the colors the screen's source took after it (#4954). The Glow keeps the palettes in source.
+    // late, shows room B's colors from its first visible frame. Activation writes them before restoring the LCD.
     [Fact]
     public void A_loop_of_the_games_own_that_waits_late_after_an_activation_shows_the_scenes_colors_from_its_first_frame()
     {

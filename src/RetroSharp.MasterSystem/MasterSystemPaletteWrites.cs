@@ -13,8 +13,6 @@ using Ram = MasterSystemRuntimeMemoryLayout;
 /// bulk transfers load with what CRAM holds, and a call changes. The next frame wait writes the whole shadow to CRAM
 /// in its vertical blank when a call changed it, in order, so the Game Gear's latch of an entry's two bytes holds; in a
 /// program that never waits for a frame, the call waits for the next frame interrupt and writes it there.
-/// <c>vblank_palette_read(u8 entry)</c> answers the shadow's byte, the entry wrapping as the write's (#4952): CRAM itself
-/// cannot be read.
 /// </summary>
 internal sealed class MasterSystemPaletteWrites
 {
@@ -42,7 +40,7 @@ internal sealed class MasterSystemPaletteWrites
         }
     }
 
-    /// <summary>The program calls vblank_palette_write or vblank_palette_read.</summary>
+    /// <summary>The program calls vblank_palette_write.</summary>
     internal bool IsUsed { get; }
 
     // The CRAM bytes, the shadow's length.
@@ -71,24 +69,6 @@ internal sealed class MasterSystemPaletteWrites
         builder.JumpAbsolute(0xCD, RoutineLabel); // CALL
     }
 
-    /// <summary>The read, inline: A = the shadow's byte of the entry. Clobbers DE and HL.</summary>
-    internal void EmitRead(FunctionCall call, Z80FamilyLanguageCompiler core)
-    {
-        SdkCallReader.RequireArity(call, 1);
-        if (!IsUsed)
-        {
-            throw new InternalCompilerError("A Master System vblank_palette_read call was not found before emission.");
-        }
-
-        core.LoadByteArgument(call.Parameters.Single());
-        builder.AndImmediate(ColorBytes - 1);
-        builder.LoadEFromA();
-        builder.Emit(0x16, 0x00); // LD D,0
-        builder.LoadHl(shadow);
-        builder.AddHlDe();
-        builder.LoadAFromHl();
-    }
-
     /// <summary>In the frame wait's vertical blank, with interrupts off: the shadow, when a call changed it.</summary>
     internal void EmitFrameWork()
     {
@@ -99,8 +79,7 @@ internal sealed class MasterSystemPaletteWrites
     }
 
     /// <summary>
-    /// At boot, after the CRAM upload: the shadow holds what CRAM does, white everywhere, as boot clears CRAM, in the bytes
-    /// a read answers (%00111111, or $FF then $0F on the Game Gear), and the static colors from <paramref name="cramLabel"/>
+    /// At boot, after the CRAM upload: the shadow holds what CRAM does, white everywhere, as boot clears CRAM, in hardware format (%00111111, or $FF then $0F on the Game Gear), and the static colors from <paramref name="cramLabel"/>
     /// over them.
     /// </summary>
     internal void EmitBootInitialization(string? cramLabel, int cramBytes)

@@ -213,7 +213,7 @@ internal sealed partial class GameBoyVideoProgram
 
     private bool? uploadsTiles;
 
-    /// <summary>Whether the program writes or reads palette registers through <c>vblank_palette_write</c> or <c>vblank_palette_read</c> (#4825, #4952).</summary>
+    /// <summary>Whether the program writes palette registers through <c>vblank_palette_write</c> (#4825).</summary>
     internal bool WritesPalette => writesPalette ??= TargetIntrinsicResolver.UsesPalette(Functions, TargetIntrinsics);
 
     private bool? writesPalette;

@@ -1104,12 +1104,6 @@ public abstract class LanguageCoreTests
         "Extern intrinsic 'probe_scroll' declares parameter 'state' of type 'Head', but intrinsic 'vblank_scroll_set' takes a number there.")]
     [InlineData(
         "struct Head { u8 mark; u8 sum; }",
-        "[intrinsic(\"vblank_palette_read\")]\nextern u8 palette_read(Head state);",
-        "Head heads[2]; u8 i = 0; u8 color = palette_read(heads[i]);",
-        "Head state",
-        "Extern intrinsic 'palette_read' declares parameter 'state' of type 'Head', but intrinsic 'vblank_palette_read' takes a number there.")]
-    [InlineData(
-        "struct Head { u8 mark; u8 sum; }",
         "[intrinsic(\"vblank_scroll_set\")]\nextern void probe_scroll(Head state, u8 row);",
         "",
         "Head state",

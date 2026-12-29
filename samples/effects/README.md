@@ -9,6 +9,7 @@ dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target 
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out effects.nes effects.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out effects.sms effects.rcs
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target gg --out effects.gg effects.rcs
+dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target md --out effects.gen effects.rcs
 ```
 
 A game run by `Game.Run` over a blue backdrop (`backdrop.tmj`, an empty map
@@ -31,7 +32,7 @@ drawn with one effect each, from left to right:
   `Effect.None` the rest, chosen in `Draw` with `ticks < 8 ? Effect.Flash :
   Effect.None`. The SDK shares the colors of Flash and Glow (a free sprite
   palette on Game Boy and NES, sprite palette entries of their own on the
-  Master System and the Game Gear), so while the face flashes the glowing one
+  Master System, Game Gear and Mega Drive), so while the face flashes the glowing one
   turns white as well; once the hit ends it shows its shades again.
 - `Effect.Glow`: shown in its colors lightened by 0, 1, 2 and 1 shades, 4
   frames each.

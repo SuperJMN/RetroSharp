@@ -24,6 +24,7 @@ public sealed class MegaDriveRomCompiler : ILocalProgram, ICallEffects, IFunctio
         TilemapQueueCapacity = 64,
         ClipsSpritesAtLeftEdge = true,
         PadButtons = 0xFB,
+        ScreenFadeLevels = 7,
         PaletteBytes = 128,
         Color = new(16, 4, TargetColorSpace.Rgb333, 0, true, 4, 4, 4, false),
     };

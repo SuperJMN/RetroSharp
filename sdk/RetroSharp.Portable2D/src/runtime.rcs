@@ -52,8 +52,8 @@ static class __rs_clock
 // The display: its start-up and the frame boundary every game loop waits on.
 static class Video
 {
-    // Starts the screen: it takes the colors the setup loaded as the game's, which fades and sprite effects work from;
-    // the target sets its display up at boot. Call it once at start-up, before the frame loop.
+    // Starts the screen with the planned boot colors from ROM.
+    // The target sets its display up at boot. Call it once at start-up, before the frame loop.
     static void Init()
     {
         __rs_screen.Load();
@@ -69,7 +69,7 @@ static class Video
         }
 
         // The colors change where a screen effect plays or the sprite effects show in colors of their own.
-        if (__rs_screen_effects != 0 || __rs_screen_levels != 0 && __rs_sprite_palette_effects != 0 && portable2d_sprite_effect_palette()) { __rs_screen.Repaint(); }
+        if (__rs_screen_effects != 0) { __rs_screen.Repaint(); }
         __rs_animation_Step();
         portable2d_vblank_wait();
         __rs_clock_Step();

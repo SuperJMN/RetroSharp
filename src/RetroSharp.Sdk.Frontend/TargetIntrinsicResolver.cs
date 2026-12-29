@@ -384,11 +384,11 @@ public static class TargetIntrinsicResolver
     }
 
     /// <summary>
-    /// Whether the compiled program writes or reads palette bytes (<c>vblank_palette_write</c>, <c>vblank_palette_read</c>),
-    /// so its target keeps the shadow of the palette that shows from the next frame boundary (#4825, #4952).
+    /// Whether the compiled program writes palette bytes (<c>vblank_palette_write</c>),
+    /// so its target keeps the shadow of the palette that shows from the next frame boundary (#4825).
     /// </summary>
     public static bool UsesPalette(IReadOnlyDictionary<string, FunctionSyntax> functions, TargetIntrinsicCatalog intrinsics) =>
-        CallsAny(functions, intrinsics, intrinsic => intrinsic.BuiltInOperation is TargetIntrinsicOperation.WritePalette or TargetIntrinsicOperation.ReadPalette);
+        CallsAny(functions, intrinsics, intrinsic => intrinsic.BuiltInOperation is TargetIntrinsicOperation.WritePalette);
 
     /// <summary>
     /// Resolves the calls of the externs that resolve in <paramref name="intrinsics"/> to an intrinsic

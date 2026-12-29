@@ -409,7 +409,8 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
     }
 
     public override bool HasFixedRoutines(MasterSystemLoweringContext context) =>
-        Camera.ActivationEmitter.IsUsed
+        Background.Video.StaticSetupPlan.ReadsSceneColors
+        || Camera.ActivationEmitter.IsUsed
         || (currentPage is { IsUsed: true })
         || (currentTileChanges is { UsesQueue: true })
         || (currentCollision is { IsUsed: true } or { WalksCells: true } or { ReadsCells: true })
@@ -417,6 +418,19 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
 
     public override void EmitFixedRoutinesAndData(MasterSystemLoweringContext context)
     {
+        if (Background.Video.StaticSetupPlan.ReadsSceneColors)
+        {
+            var video = Background.Video;
+            var boot = video.CramBytes;
+            Portable2DZ80FamilyLowering.EmitPalettes(context.Builder, boot, video.ActivatedWorlds.Select(scene => (int)scene.Id));
+            foreach (var scene in video.ActivatedWorlds)
+            {
+                context.Builder.Label(Portable2DZ80FamilyLowering.PaletteLabel(scene.Id));
+                context.Builder.Emit(scene.Colors);
+                // A short transfer leaves the shared sprite entries in the tail.
+                context.Builder.Emit(boot[scene.Colors.Length..]);
+            }
+        }
         currentPage?.EmitRoutine(Camera, currentTileChanges);
         if (Camera.ActivationEmitter.IsUsed)
         {
@@ -448,7 +462,7 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
 
         if (SdkSpriteEffectOperations.TryClassify(descriptor, out var effectKind) && effectKind == SdkSpriteEffectOperationKind.ShowLevel)
         {
-            RequireSpriteEffects().EmitShowLevel(Portable2DAnalysis.ReadSpriteEffectLevel(call));
+            RequireSpriteEffects().EmitShowLevel(Portable2DAnalysis.ReadEffectByte(call));
             return true;
         }
 
@@ -549,11 +563,12 @@ public sealed class Portable2DMasterSystemExtension : MasterSystemMachineExtensi
                 case SdkWorldActivationOperationKind.AdvanceActivation:
                     Portable2DMasterSystemWorldActivationEmitter.EmitAdvance(context);
                     return true;
+                case SdkWorldActivationOperationKind.SceneColor:
+                    context.Expressions.EmitByteExpressionToA(Portable2DAnalysis.ReadEffectByte(call));
+                    Portable2DZ80FamilyLowering.EmitColor(context.Builder, ram.WorldActivation?.PendingWorld, ram.WorldActivation?.ActiveWorld);
+                    return true;
                 case SdkWorldActivationOperationKind.IsActivating:
                     Camera.ActivationEmitter.EmitIsActivating(context, call);
-                    return true;
-                case SdkWorldActivationOperationKind.ActivatedColors:
-                    Camera.ActivationEmitter.EmitActivatedColors(context);
                     return true;
                 case SdkWorldActivationOperationKind.Hold:
                     Camera.ActivationEmitter.EmitHold(context);

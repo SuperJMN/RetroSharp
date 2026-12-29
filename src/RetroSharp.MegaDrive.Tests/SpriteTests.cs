@@ -69,6 +69,80 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_fade_hides_the_entire_room_change_and_glow_until_fade_in()
+    {
+        Room(1, 1, 1, [0], background: """backgroundcolor="#FF0000" """);
+        File.Move(PathOf("room.tmx"), PathOf("field.tmx"));
+        Room(1, 1, 1, [0], background: """backgroundcolor="#0000FF" """);
+        TestPng.Write(PathOf("blocks.png"), 8, 8, Ink);
+        var screen = new Screen(Build("""
+            SceneAsset Field = Scene.Load("field.tmx");
+            SceneAsset Room = Scene.Load("room.tmx");
+            SpriteAsset Art = Sprite.Asset("blocks.png");
+            struct Walk : IGame
+            {
+                void Start() { Scene.Activate(Field); }
+                void Draw() { Sprite.Draw(Art, 10, 0, 0, effect: Effect.Glow); }
+                void Update()
+                {
+                    if (Input.WasPressed(Button.A)) { Screen.Play(Effect.FadeOut, 14); }
+                    if (Input.WasPressed(Button.B)) { Scene.Activate(Room); }
+                    if (Input.WasPressed(Button.Right)) { Screen.Play(Effect.FadeIn, 14); }
+                    if (Input.WasPressed(Button.Left)) { Screen.Play(Effect.Flash, 6); }
+                }
+            }
+            void Main() { Walk game; Game.Run(ref game); }
+            """));
+        Assert.Equal([255, 0, 0], Pixel(screen.FirstPicture(), 0, 0));
+        for (int i = 0; i < 5; i++) screen.Frame();
+        screen.Frame("a");
+        var fading = Enumerable.Range(0, 20).Select(_ => screen.Frame()).ToArray();
+        Assert.InRange(Pixel(fading[8], 0, 0)[0], 1, 254);
+        var black = new byte[256 * 224 * 3];
+        Assert.Equal(black, fading[^1]);
+        Assert.Equal(black, screen.Frame("b"));
+        for (int i = 0; i < 24; i++) Assert.Equal(black, screen.Frame());
+        screen.Frame("right");
+        var entering = Enumerable.Range(0, 32).Select(_ => screen.Frame()).ToArray();
+        Assert.InRange(Pixel(entering[8], 0, 0)[2], 1, 254);
+        Assert.Equal([0, 0, 255], Pixel(entering[^1], 0, 0));
+        Assert.Contains(entering[16..], frame => Pixel(frame, 11, 0)[0] > 0);
+        screen.Frame("left");
+        for (int i = 0; i < 3; i++) screen.Frame();
+        Assert.Equal(WhiteScreen(), screen.Frame());
+        for (int i = 0; i < 6; i++) screen.Frame();
+        Assert.Equal([0, 0, 255], Pixel(screen.Frame(), 0, 0));
+    }
+
+    [Fact]
+    public void A_palette_write_after_fade_in_lasts_until_the_next_screen_repaint()
+    {
+        var screen = new Screen(Build("""
+            [intrinsic("vblank_palette_write")] extern void Color(u8 entry, u8 color);
+            struct Walk : IGame
+            {
+                void Start() { Screen.Play(Effect.FadeIn, 8); }
+                void Draw() { }
+                void Update()
+                {
+                    if (Input.WasPressed(Button.A)) { Color(0, 0); Color(1, 14); }
+                    if (Input.WasPressed(Button.B)) { Screen.Play(Effect.None, 0); }
+                }
+            }
+            void Main() { Walk game; Game.Run(ref game); }
+            """));
+        screen.FirstPicture();
+        for (int i = 0; i < 16; i++) screen.Frame();
+        Assert.Equal(WhiteScreen(), screen.Frame());
+        screen.Frame("a");
+        for (int i = 0; i < 4; i++) screen.Frame();
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 0, 0));
+        screen.Frame("b");
+        for (int i = 0; i < 4; i++) screen.Frame();
+        Assert.Equal(WhiteScreen(), screen.Frame());
+    }
+
+    [Fact]
     public void A_manual_activation_discards_sprites_drawn_for_the_old_room()
     {
         Coins(32, 28, [0, 1, 2]);
@@ -2492,7 +2566,7 @@ public sealed class SpriteTests : IDisposable
             }
             """), lowering));
         var warning = Assert.Single(lowering.Warnings, warning => warning.Message.Contains("Effect.Blink"));
-        Assert.DoesNotContain("Screen.Play", warning.Message);
+        Assert.Contains("Screen.Play", warning.Message);
         var shown = screen.FirstPicture();
         Assert.Equal([0, 0, 255], Pixel(shown, 0, 0));
         for (int i = 0; i < 3; i++) Assert.Equal(shown, screen.Frame());

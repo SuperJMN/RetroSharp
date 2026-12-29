@@ -78,6 +78,8 @@ internal static class Portable2DConstants
     /// </summary>
     internal static int PlayfieldRows(IReadOnlyDictionary<string, int> values) => values[All.Named("Viewport", "Height")!.Lowered] / CellPixels;
 
+    internal static bool ScreenEffects(IReadOnlyDictionary<string, int> values) => values[All.Named("", "__rs_screen_effects")!.Lowered] != 0;
+
     /// <summary>The values of <paramref name="capabilities"/>' target with the HUD drawn with sprites or not.</summary>
     internal static IReadOnlyDictionary<string, int> Values(Target2DCapabilities capabilities, bool hudSprites) =>
         new Dictionary<string, int>(All.Values(capabilities), StringComparer.Ordinal)

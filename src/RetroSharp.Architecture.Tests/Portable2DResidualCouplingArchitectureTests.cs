@@ -29,7 +29,6 @@ public sealed class Portable2DResidualCouplingArchitectureTests
         [TargetIntrinsicOperation.HoldTileUploads] = "Hardware work: suspend or resume pending background pattern transfers",
         [TargetIntrinsicOperation.SetScroll] = "Hardware work: background scroll published at the next frame boundary",
         [TargetIntrinsicOperation.WritePalette] = "Hardware work: one byte of the palette memory, shown from the next frame boundary",
-        [TargetIntrinsicOperation.ReadPalette] = "Hardware work: the byte of the palette memory shown from the next frame boundary",
         [TargetIntrinsicOperation.ReadBankByte] = "Hardware work: one byte of a named read-only ROM data table at a 16-bit offset, restoring the flow bank",
     };
 
@@ -119,7 +118,8 @@ public sealed class Portable2DResidualCouplingArchitectureTests
         Portable2DPlugin.WorldAdvanceActivationOperationId,
         Portable2DPlugin.WorldIsActiveOperationId,
         Portable2DPlugin.WorldIsActivatingOperationId,
-        Portable2DPlugin.WorldActivatedColorsOperationId,
+        Portable2DPlugin.SceneColorOperationId,
+        Portable2DPlugin.ScreenLevelOperationId,
         Portable2DPlugin.WorldPreparedOperationId,
         Portable2DPlugin.WorldCommitOperationId,
         Portable2DPlugin.WorldShowOperationId,
@@ -223,7 +223,8 @@ public sealed class Portable2DResidualCouplingArchitectureTests
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldAdvanceActivationOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldIsActiveOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldIsActivatingOperationId);
-        Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldActivatedColorsOperationId);
+        Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.SceneColorOperationId);
+        Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.ScreenLevelOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldPreparedOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldCommitOperationId);
         Assert.Contains(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.WorldShowOperationId);

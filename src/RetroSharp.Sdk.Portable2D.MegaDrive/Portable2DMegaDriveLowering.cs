@@ -77,7 +77,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive camera movement needs Scene.Load or Scene.Strip.");
         scrollsBoard = TargetIntrinsicResolver.EmitsStatement(index.Main!.Block, index.Functions, bodies,
             program.ResourceDeclarations, program.TargetIntrinsics, TargetIntrinsicOperation.SetScroll);
-        if (!Board && setup.Palettes.Count == 0 && !scrollsBoard && setup.Scenes.Count == 0 && sheets.Count == 0 && strip is null && kept.Cells.Count == 0 && !Covers) return new([], [], 0);
+        if (!plans.Setup.ScreenEffects && !Board && setup.Palettes.Count == 0 && !scrollsBoard && setup.Scenes.Count == 0 && sheets.Count == 0 && strip is null && kept.Cells.Count == 0 && !Covers) return new([], [], 0);
         var sets = sheets.Select(s => new PaletteColorSet(s.Symbol, PaletteKind.Sprite, s.ColorCounts)).ToList();
         if (Board) sets.Add(new("$board", PaletteKind.Background, BoardInk().CountBy(color => color).ToDictionary()));
         SpriteSheet? background = null;
@@ -172,7 +172,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         foreach (var scene in rooms) scene.EncodeMap(collectibles);
         if (room != null && (!Activates || rooms.Length == 1)) tiles.AddRange(room.Patterns);
         if (setup.Palettes.Count != 0 && tiles.Count == 0) tiles.AddRange(Vdp.BuiltinPatterns([0, 1, 2, 3]));
-        if ((room != null || Covers || scrollsBoard) && tiles.Count == 0) tiles.AddRange(new byte[32]);
+        if ((room != null || Covers || scrollsBoard || plans.Setup.ScreenEffects) && tiles.Count == 0) tiles.AddRange(new byte[32]);
         if (drawn.Count == 0) return new(tiles.ToArray(), colors, 0, plane, window);
         placement = SpritePlacementPlan.Create(index.Main!.Block, index.Functions, Capabilities, bodies, options, Target,
             symbol =>
@@ -325,6 +325,14 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         }
         if (SdkWorldActivationOperations.TryClassify(descriptor, out var activation))
         {
+            if (activation == SdkWorldActivationOperationKind.ScreenLevel)
+            {
+                operands.Byte(0, 0);
+                rom.Instruction(0x11C0, fade);
+                if (video.HasPaletteWrites) video.StagePalette(ScreenRow);
+                else rom.Instruction(0x50F8, repaint);
+                return true;
+            }
             if (activation == SdkWorldActivationOperationKind.BeginActivate)
             {
                 ClearText();
