@@ -94,7 +94,6 @@ internal sealed class TestAseprite(int width, int height, int depth = 8, uint fl
                 {
                     chunks = [.. PaletteChunks(Palette), .. layers.Select(layer => Chunk(0x2004, layer)), Chunk(0x2018, Tags()), .. slices.Select(slice => Chunk(0x2022, slice)), .. chunks];
                 }
-
                 else if (LaterPalette is { } later)
                 {
                     chunks = [.. PaletteChunks(later), .. chunks];
