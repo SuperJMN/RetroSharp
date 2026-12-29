@@ -33,8 +33,12 @@ public static class JsonLocations
         return new SourceSpan(file, Encoding.UTF8.GetCharCount(utf8[..start]) - quotes, Encoding.UTF8.GetCharCount(token) + 2 * quotes);
     }
 
+    /// <summary>A name matched exactly, as in a dictionary or a case-sensitive metadata object.</summary>
+    public sealed record Key(string Name);
+
     /// <summary>
-    /// The value at <paramref name="path"/>, a property name (matched ignoring case) for an object and an index for an array.
+    /// The value at <paramref name="path"/>. A string matches a property ignoring case, a <see cref="Key"/> matches
+    /// its exact spelling, and an integer selects an array element.
     /// A value that is not there is placed on the opening brace or bracket of the nearest container that exists.
     /// </summary>
     public static SourceSpan Of(SourceFile file, params object[] path)
@@ -132,9 +136,13 @@ public static class JsonLocations
         (int Start, int Length)? last = null;
         for (var index = 0; reader.Read() && reader.TokenType is not (JsonTokenType.EndObject or JsonTokenType.EndArray); index++)
         {
-            var match = array
-                ? path[depth] is int wanted && wanted == index
-                : path[depth] is string name && string.Equals(name, reader.GetString(), StringComparison.OrdinalIgnoreCase);
+            var match = path[depth] switch
+            {
+                int wanted => array && wanted == index,
+                Key key => !array && reader.ValueTextEquals(key.Name),
+                string name => !array && string.Equals(name, reader.GetString(), StringComparison.OrdinalIgnoreCase),
+                _ => false,
+            };
             if (!array)
             {
                 reader.Read();

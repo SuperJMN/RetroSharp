@@ -60,7 +60,8 @@ internal sealed class SdkPackageMetadata
     }
 
     /// <summary>The place of the value at <paramref name="path"/>, or of the nearest container that exists.</summary>
-    public SourceSpan At(params object[] path) => JsonLocations.Of(File, path);
+    public SourceSpan At(params object[] path) =>
+        JsonLocations.Of(File, path.Select(part => part is string name ? new JsonLocations.Key(name) : part).ToArray());
 
     /// <summary>An error of the metadata at <paramref name="path"/>, worded by the reader.</summary>
     public CompilerDiagnosticException Error(string reason, params object[] path) =>

@@ -207,18 +207,19 @@ internal static class NuGetSourceLibraryRestore
         var dependencies = new Dictionary<string, Dependency>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in declared ?? [])
         {
+            var key = new JsonLocations.Key(pair.Key);
             var id = pair.Key.Trim();
             var version = pair.Value?.Trim() ?? string.Empty;
             if (id.Length == 0)
             {
                 throw ProjectManifestReader.Error(project, DiagnosticCodes.ProjectFieldInvalid,
-                    $"Use a nonempty NuGet package id in {field}.", field, pair.Key);
+                    $"Use a nonempty NuGet package id in {field}.", field, key);
             }
 
-            if (!dependencies.TryAdd(id, new Dependency(pair.Key, version, JsonLocations.Of(project, field, pair.Key))))
+            if (!dependencies.TryAdd(id, new Dependency(pair.Key, version, JsonLocations.Of(project, field, key))))
             {
                 throw ProjectManifestReader.Error(project, DiagnosticCodes.ProjectDeclaredTwice,
-                    $"RetroSharp project '{project.Path}' declares NuGet package '{id}' more than once. Keep one version for each package id.", field, pair.Key);
+                    $"RetroSharp project '{project.Path}' declares NuGet package '{id}' more than once. Keep one version for each package id.", field, key);
             }
         }
 
@@ -341,12 +342,12 @@ internal static class NuGetSourceLibraryRestore
         patterns ??= ["*"];
         if (patterns.Length == 0)
             throw ProjectManifestReader.Error(project, DiagnosticCodes.ProjectFieldInvalid,
-                $"RetroSharp project '{project.Path}' source '{declared}' has an empty package source mapping.", "packageSourceMappings", declared);
+                $"RetroSharp project '{project.Path}' source '{declared}' has an empty package source mapping.", "packageSourceMappings", new JsonLocations.Key(declared));
         for (var pattern = 0; pattern < patterns.Length; pattern++)
             if (string.IsNullOrWhiteSpace(patterns[pattern]))
                 throw ProjectManifestReader.Error(project, DiagnosticCodes.ProjectFieldInvalid,
                     $"Source '{declared}' has an empty package source mapping. Supply a package id or prefix pattern.",
-                    "packageSourceMappings", declared, pattern);
+                    "packageSourceMappings", new JsonLocations.Key(declared), pattern);
         return new PackageFeed(declared, source, patterns.Select(pattern => pattern.Trim()).OrderBy(pattern => pattern, StringComparer.Ordinal).ToArray());
     }
 
@@ -699,6 +700,9 @@ internal static class NuGetSourceLibraryRestore
         };
     }
 
+    private static SourceSpan LockEntryAt(SourceFile file, string framework, string id, params object[] within) =>
+        JsonLocations.Of(file, ["dependencies", new JsonLocations.Key(framework), new JsonLocations.Key(id), .. within]);
+
     /// <summary>The lockfile, read through <see cref="LockFile"/> so that a value of the wrong kind is a <see cref="JsonException"/>.</summary>
     private static LockGraph ReadLock(string lockPath)
     {
@@ -735,7 +739,7 @@ internal static class NuGetSourceLibraryRestore
             var dependencies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (key, range) in declared ?? [])
                 if (!dependencies.TryAdd(key, range ?? string.Empty))
-                    throw Diagnostics.Error(JsonLocations.Of(lockFile, "dependencies", framework, id, "dependencies"), DiagnosticCodes.SdkLockInvalid,
+                    throw Diagnostics.Error(LockEntryAt(lockFile, framework, id, "dependencies"), DiagnosticCodes.SdkLockInvalid,
                         InvalidLock(lockPath, $"'{id}' lists dependency '{key}' more than once"));
             return dependencies;
         }
@@ -747,16 +751,16 @@ internal static class NuGetSourceLibraryRestore
         foreach (var package in packages)
         {
             if (!seen.Add(package.Id))
-                throw Diagnostics.Error(JsonLocations.Of(lockFile, "dependencies", package.Framework, package.Id), DiagnosticCodes.SdkLockInvalid,
+                throw Diagnostics.Error(LockEntryAt(lockFile, package.Framework, package.Id), DiagnosticCodes.SdkLockInvalid,
                     InvalidLock(lockPath, $"contains duplicate package IDs for '{package.Id}'"));
             if (!NuGetVersion.TryParse(package.Version, out _))
-                throw Diagnostics.Error(JsonLocations.Of(lockFile, "dependencies", package.Framework, package.Id, "resolved"), DiagnosticCodes.SdkLockInvalid,
+                throw Diagnostics.Error(LockEntryAt(lockFile, package.Framework, package.Id, "resolved"), DiagnosticCodes.SdkLockInvalid,
                     InvalidLock(lockPath, $"'{package.Id}' has no valid resolved version"));
             if (!package.IsDirect && !string.Equals(package.Type, "Transitive", StringComparison.OrdinalIgnoreCase))
-                throw Diagnostics.Error(JsonLocations.Of(lockFile, "dependencies", package.Framework, package.Id, "type"), DiagnosticCodes.SdkLockInvalid,
+                throw Diagnostics.Error(LockEntryAt(lockFile, package.Framework, package.Id, "type"), DiagnosticCodes.SdkLockInvalid,
                     InvalidLock(lockPath, $"'{package.Id}' has no valid dependency type"));
             if (package.IsDirect && !VersionRange.TryParse(package.Requested, out _))
-                throw Diagnostics.Error(JsonLocations.Of(lockFile, "dependencies", package.Framework, package.Id, "requested"), DiagnosticCodes.SdkLockInvalid,
+                throw Diagnostics.Error(LockEntryAt(lockFile, package.Framework, package.Id, "requested"), DiagnosticCodes.SdkLockInvalid,
                     InvalidLock(lockPath, $"'{package.Id}' has no valid requested version range"));
         }
         var sources = file!.RetrosharpSources;
@@ -825,7 +829,7 @@ internal static class NuGetSourceLibraryRestore
                     || !string.Equals(lockedRange.ToNormalizedString(), declaredRange.ToNormalizedString(), StringComparison.Ordinal)
                     || !declaredRange.Satisfies(childVersion))
                     throw graph.Error(package, $"NuGet lockfile '{lockPath}' has an invalid dependency graph for '{package.Id}' -> '{dependency.Key}'. Run retrosharp --restore.",
-                        "dependencies", dependency.Key);
+                        "dependencies", new JsonLocations.Key(dependency.Key));
             }
         }
         var reachable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -926,7 +930,7 @@ internal static class NuGetSourceLibraryRestore
             var manifestPath = Path.Combine(PackageDirectory(Path.Combine(directory, ".retrosharp", "packages"), package), PackageManifestName);
             var sdk = restored.SdkPackages.FirstOrDefault(item => string.Equals(item.Id, package.Id, StringComparison.OrdinalIgnoreCase));
             var overridePath = project.LocalOverrides is not null && project.LocalOverrides.TryGetValue(package.Id, out var local)
-                ? ProjectManifestReader.ResolveItemPath(directory, project.File, local, "local override", "localOverrides", package.Id) : null;
+                ? ProjectManifestReader.ResolveItemPath(directory, project.File, local, "local override", "localOverrides", new JsonLocations.Key(package.Id)) : null;
             var origin = overridePath is null ? "locked package" : "local override";
             var actualManifest = overridePath is null ? manifestPath : Path.Combine(overridePath, PackageManifestName);
             var selectedLibrary = Path.Combine(Path.GetDirectoryName(actualManifest)!, LibraryManifestPath);
@@ -975,7 +979,7 @@ internal static class NuGetSourceLibraryRestore
 
         /// <summary>The place of <paramref name="within"/> in the lock's entry of <paramref name="package"/>.</summary>
         public SourceSpan At(LockedPackage package, params object[] within) =>
-            JsonLocations.Of(File, ["dependencies", package.Framework, package.Id, .. within]);
+            LockEntryAt(File, package.Framework, package.Id, within);
     }
     private static string SourceFingerprint(string source) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)));

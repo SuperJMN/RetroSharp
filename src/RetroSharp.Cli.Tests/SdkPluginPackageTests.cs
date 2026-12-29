@@ -24,6 +24,7 @@ public sealed class SdkPluginPackageTests : IDisposable
     private string ManifestPath => Path.Combine(directory, "retrosharp-package.json");
 
     [Theory]
+    [InlineData("\"schemaVersion\": 1", "\"schemaVersion\": 0, \"SchemaVersion\": 1", "0", "Required schemaVersion is 1")]
     [InlineData("\"schemaVersion\": 1", "\"schemaVersion\": 2", "2", "Required schemaVersion is 1")]
     [InlineData("\"schemaVersion\": 1", "\"schemaVersion\": \"1\"", "\"1\"", "Required 'schemaVersion' must be an integer.")]
     [InlineData("\"kind\": \"sdk-plugin\"", "\"kind\": \"source-library\"", "\"source-library\"", "Required kind is 'sdk-plugin'")]

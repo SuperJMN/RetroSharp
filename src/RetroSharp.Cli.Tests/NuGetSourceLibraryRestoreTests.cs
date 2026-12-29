@@ -903,6 +903,9 @@ public sealed class NuGetSourceLibraryRestoreTests
     // What the language server reads of a restored project: a project, lock or package that disagrees is an error of the
     // author's, placed at the value that causes it, never another exception.
     [Theory]
+    [InlineData("retrosharp.json", "[\"feed\"]", "[\"feed\", \"Feed\"], \"PackageSourceMappings\": {\"feed\":[],\"Feed\":[\"Other.*\"]}", "gb", DiagnosticCodes.ProjectFieldInvalid, "[]")]
+    [InlineData("retrosharp.json", "[\"feed\"]", "[\"feed\", \"Feed\"], \"PackageSourceMappings\": {\"feed\":[\" \"],\"Feed\":[\"Other.*\"]}", "gb", DiagnosticCodes.ProjectFieldInvalid, "\" \"")]
+    [InlineData("retrosharp.lock.json", "\"Acme.Placed\": {", "\"Acme.Placed\": {\"resolved\":\"bad\"}, \"acme.placed\": {", "gb", DiagnosticCodes.SdkLockInvalid, "\"bad\"")]
     [InlineData("retrosharp.lock.json", "\"resolved\": \"1.0.0\"", "\"resolved\": \"1.0.1\"", "gb", DiagnosticCodes.SdkLockInvalid, "\"1.0.1\"")]
     [InlineData("retrosharp.json", "\"Acme.Placed\": \"1.0.0\"", "\"Acme.Placed\": \"1...\"", "gb", DiagnosticCodes.ProjectFieldInvalid, "\"1...\"")]
     [InlineData("retrosharp.json", "[\"feed\"]", "[\"feed\", \"./feed\"], \"packageSourceMappings\": {\"feed\":[\"Acme.*\"],\"./feed\":[\"Other.*\"]}", "gb", DiagnosticCodes.ProjectDeclaredTwice, "\"./feed\"")]
