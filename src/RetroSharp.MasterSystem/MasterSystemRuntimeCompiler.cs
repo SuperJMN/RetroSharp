@@ -290,7 +290,7 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
                 MasterSystemBankRead.EmitCall(builder, Core, program, resourceDeclarations, bankReadWork, data, function, call);
                 return true;
             default:
-                throw Unsupported(intrinsic.Operation.ToString());
+                throw new InternalCompilerError($"The Master System and Game Gear have no statement lowering for the resolved intrinsic {intrinsic.Operation}.");
         }
     }
 
@@ -537,7 +537,4 @@ internal sealed class MasterSystemRuntimeCompiler : IZ80FamilyTargetLowering
         EmitCellWriteDrainCall();
         builder.Emit(0xFB); // EI
     }
-
-    private static InvalidOperationException Unsupported(string operation) =>
-        new($"Target 'sms' does not support intrinsic '{operation}' yet.");
 }

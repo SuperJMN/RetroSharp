@@ -58,7 +58,7 @@ public sealed class StructElementLayout
     {
         if (Refusal(element, structures) is { } refusal)
         {
-            throw new InvalidOperationException(refusal);
+            throw new CompilerDiagnosticException(refusal);
         }
 
         var fields = new List<StructElementField>();
@@ -247,11 +247,16 @@ public sealed class StructElementLayout
         }
     }
 
+    /// <summary>The same field is invalid when laying out the element and when clearing it.</summary>
+    public static Diagnostic ArrayFieldError(StructFieldSyntax field) =>
+        Diagnostics.At(field.NameSpan, DiagnosticCodes.StructElementLayout,
+            $"Field '{field.Name}' is an array, which an array element cannot hold. Store its values in a separate array.");
+
     /// <summary>
     /// Why <see cref="Of"/> refuses an element of type <paramref name="element"/>, naming the first field it cannot
     /// lay out, or null when it lays the element out.
     /// </summary>
-    public static string? Refusal(StructSyntax element, IReadOnlyDictionary<string, StructSyntax> structures)
+    public static Diagnostic? Refusal(StructSyntax element, IReadOnlyDictionary<string, StructSyntax> structures)
     {
         if (element.ExplicitSize.HasValue)
         {
@@ -262,14 +267,15 @@ public sealed class StructElementLayout
         {
             if (field.ArrayLength.HasValue)
             {
-                return $"Field '{field.Name}' of '{element.Name}' is an array, which an array element cannot hold yet.";
+                return ArrayFieldError(field);
             }
 
             if (structures.TryGetValue(field.Type, out var nested))
             {
                 if (nested.ExplicitSize.HasValue)
                 {
-                    return $"Field '{field.Name}' of '{element.Name}' has type '{field.Type}', which holds a union field; an array element cannot hold such an aggregate yet.";
+                    return Diagnostics.At(field.NameSpan, DiagnosticCodes.StructElementLayout,
+                        $"Field '{field.Name}' holds an aggregate with a union field, which cannot be nested in an array element. Store it in a separate array.");
                 }
 
                 if (Refusal(nested, structures) is { } inner)

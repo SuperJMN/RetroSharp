@@ -58,7 +58,7 @@ internal sealed partial class NesRuntimeCompiler
                 EmitBankRead(function, call);
                 return true;
             default:
-                throw new NotSupportedException($"NES intrinsic lowering does not support {intrinsic.Operation} yet.");
+                throw new InternalCompilerError($"NES has no statement lowering for the resolved intrinsic {intrinsic.Operation}.");
         }
     }
 

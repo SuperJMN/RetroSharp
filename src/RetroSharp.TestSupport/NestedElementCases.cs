@@ -175,41 +175,6 @@ internal static class NestedElementCases
     };
 
     /// <summary>
-    /// Elements whose layout the targets cannot flatten yet, and the message that names the field at fault:
-    /// an array field, directly or in a nested aggregate, and a nested aggregate that holds a union field.
-    /// </summary>
-    public static TheoryData<string, string> Rejected => new()
-    {
-        {
-            """
-            struct Shot { u8 age; u8 trail[3]; }
-            void Main() { Shot shots[2]; shots[1].age = 2; u8 done = 1; while (true) { } }
-            """,
-            "Field 'trail' of 'Shot' is an array, which an array element cannot hold yet."
-        },
-        {
-            """
-            struct Motion { i16 x; u8 trail[2]; }
-            struct Shot { u8 age; Motion motion; }
-            struct Pool { Shot slots[2]; }
-            void Main() { Pool pool; pool.slots[1].age = 2; u8 done = 1; while (true) { } }
-            """,
-            "Field 'trail' of 'Motion' is an array, which an array element cannot hold yet."
-        },
-        {
-            """
-            struct A { u8 a; }
-            struct B { i16 b; }
-            union Mode(A, B);
-            struct Inner { Mode mode; u8 count; }
-            struct Shot { u8 age; Inner inner; }
-            void Main() { Shot shots[2]; shots[1].age = 2; u8 done = 1; while (true) { } }
-            """,
-            "Field 'inner' of 'Shot' has type 'Inner', which holds a union field; an array element cannot hold such an aggregate yet."
-        },
-    };
-
-    /// <summary>
     /// The same program with a nested <c>Motion</c> in each element and with its fields written into the
     /// element by hand: the nested layout costs no byte and no cycle.
     /// </summary>

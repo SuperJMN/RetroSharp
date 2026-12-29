@@ -300,9 +300,11 @@ public sealed class ProjectBuildInputResolverTests
             { "target": "gb", "sources": ["probe.rcs"], "immutableData": [{ "name": "neutral", "path": "data.json" }] }
             """);
 
-        var error = Assert.Throws<InvalidOperationException>(() => ProjectBuildInputResolver.Resolve(OptionsForProject(project)));
+        var error = DiagnosticAssert.ThrowsInDocument(() => ProjectBuildInputResolver.Resolve(OptionsForProject(project)),
+            DiagnosticCodes.ProjectFieldInvalid, data);
 
-        Assert.StartsWith("Project immutable data 'data.json'", error.Message, StringComparison.Ordinal);
+        Assert.True(error.Diagnostics[0].Location.Length > 0);
+        Assert.Contains("data.json", error.Message);
     }
 
     [Theory]

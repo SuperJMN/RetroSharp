@@ -505,21 +505,24 @@ public sealed class CheckCommandTests : IDisposable
         Assert.True(exitCode == 0, stderr.ToString());
     }
 
-    // An error the compiler words as text is a string of its target, with no diagnostic, so no path and no range.
     [Fact]
-    public void An_error_the_compiler_words_as_text_is_reported_without_a_place()
+    public void A_reserved_NES_attribute_has_its_own_range_in_the_report()
     {
         var source = Path.Combine(workspace.FullName, "bad.rcs");
-        File.WriteAllText(source, "[__rs_nes_probe]\nvoid Main() { }\n");
+        File.WriteAllText(source, "[target(\"nes\")]\n  [__rs_nes_probe]\nvoid Main() { }\n");
         var stdout = new StringWriter();
 
         var exitCode = CliRunner.Run(["check", "--json", "--target", "nes", source], stdout, new StringWriter());
 
         Assert.Equal(1, exitCode);
         using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
-        var target = report.RootElement.GetProperty("targets")[0];
-        Assert.Equal(["NES reserved compiler attribute '[__rs_nes_probe]' cannot be used on user function 'Main'."], target.GetProperty("errors").EnumerateArray().Select(error => error.GetString()));
-        Assert.Empty(DiagnosticLocationGuard.Diagnostics(report.RootElement));
+        var diagnostic = Assert.Single(DiagnosticLocationGuard.Diagnostics(report.RootElement));
+        Assert.Equal("RS1014", diagnostic.GetProperty("code").GetString());
+        Assert.Equal(source, diagnostic.GetProperty("path").GetString());
+        var range = diagnostic.GetProperty("range");
+        Assert.Equal((1, 2, 1, 18), (
+            range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("column").GetInt32(),
+            range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("column").GetInt32()));
     }
 
     // A syntax error is a diagnostic at its file and range in the report, whether the project's sources are composed by

@@ -335,7 +335,7 @@ public abstract class SyntaxRewriter
     protected virtual AttributeSyntax RewriteAttribute(AttributeSyntax node)
     {
         var arguments = RewriteList(node.Arguments, RewriteNode, out var changed);
-        return changed ? new AttributeSyntax(node.Name, arguments) : node;
+        return changed ? node with { Arguments = arguments } : node;
     }
 
     protected virtual ConstantSyntax RewriteConstant(ConstantSyntax node) => node;

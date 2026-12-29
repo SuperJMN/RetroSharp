@@ -634,18 +634,19 @@ public sealed class BuildErrorOutputTests : IDisposable
             errors);
     }
 
-    // An error the compiler words as text has no place: it prints with none, never at a name its message quotes or at the file built.
     [Fact]
-    public void An_error_the_compiler_words_as_text_prints_without_a_position()
+    public void A_reserved_NES_attribute_is_reported_at_the_attribute_in_build_and_check()
     {
-        var source = Write("bad.rcs", "[__rs_nes_probe]\nvoid Main() { }\n");
-        var message = "NES reserved compiler attribute '[__rs_nes_probe]' cannot be used on user function 'Main'.";
+        var source = Write("bad.rcs", "[target(\"nes\")]\n  [__rs_nes_probe]\nvoid Main() { }\n");
 
         var build = Run("--target", "nes", source);
         var check = Run("check", "--target", "nes", source);
 
-        Assert.Equal((1, Lines($"error: {message}")), (build.ExitCode, build.Stderr));
-        Assert.Equal((1, Lines($"error: {message}")), (check.ExitCode, check.Stderr));
+        Assert.Equal(1, build.ExitCode);
+        Assert.Equal((build.ExitCode, build.Stderr), (check.ExitCode, check.Stderr));
+        Assert.StartsWith($"{source}:2:3: error: ", build.Stderr);
+        Assert.Contains("[__rs_nes_probe]", build.Stderr);
+        Assert.Contains("remove", build.Stderr, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

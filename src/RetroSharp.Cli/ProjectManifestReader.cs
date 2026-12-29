@@ -114,7 +114,7 @@ internal static class ProjectManifestReader
             throw Error(manifest, DiagnosticCodes.ProjectFileNotFound, $"Immutable data '{name}' path '{declaredPath}' was not found.", "immutableData", index, "path");
         }
 
-        return RetroSharp.Sdk.ProjectImmutableDataReader.Read(name, declaredPath, InputFiles.ReadAllText(resolvedPath));
+        return RetroSharp.Sdk.ProjectImmutableDataReader.Read(name, declaredPath, InputFiles.ReadAllText(resolvedPath), resolvedPath);
     }
 
     private static string RequireImmutableField(RetroSharp.Core.SourceFile manifest, string? value, string field, int index, string? name = null)

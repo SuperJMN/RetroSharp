@@ -223,14 +223,15 @@ internal static class StaticInterfaceLowerer
                 }.From(parameter))
                 .ToList();
             var rewrittenAttributes = source.Attributes
-                .Select(attribute => new AttributeSyntax(
-                    attribute.Name,
-                    attribute.Arguments
+                .Select(attribute => attribute with
+                {
+                    Arguments = attribute.Arguments
                         .Select(argument => RewriteConcreteValue(
                             argument,
                             scope,
                             $"attribute '{attribute.Name}' on helper '{spellings.Spell(source.Name)}'"))
-                        .ToList()))
+                        .ToList(),
+                })
                 .ToList();
             return new FunctionSyntax(
                 source.Type,
