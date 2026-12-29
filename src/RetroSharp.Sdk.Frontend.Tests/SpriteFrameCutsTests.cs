@@ -93,11 +93,13 @@ public sealed class SpriteFrameCutsTests
     }
 
     [Theory]
-    [InlineData(112, new[] { 0, 1 })]
-    [InlineData(120, new[] { 0, 0 })] // Its flipped pieces' offsets would not fit a signed byte.
-    public void A_frame_larger_than_a_signed_offset_reaches_keeps_its_cells(int height, int[] expected)
+    [InlineData(8, 112, new[] { 0, 1 })]
+    [InlineData(8, 120, new[] { 0, 0 })] // Its flipped pieces' offsets would not fit a signed byte.
+    [InlineData(112, 16, new[] { 0, 1 })]
+    [InlineData(120, 16, new[] { 0, 0 })] // Nor would its last column's, which a piece above the origin makes signed.
+    public void A_frame_larger_than_a_signed_offset_reaches_keeps_its_cells(int width, int height, int[] expected)
     {
-        Assert.Equal(expected, StartRows(Cells8, 8, height, [Drawing, Lower(Drawing, 1)]));
+        Assert.Equal(expected, StartRows(Cells8, width, height, [Drawing, Lower(Drawing, 1)]));
     }
 
     [Fact]

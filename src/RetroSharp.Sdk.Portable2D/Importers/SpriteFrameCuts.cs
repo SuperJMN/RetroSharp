@@ -18,7 +18,8 @@ public sealed record SpriteFramePixels(IReadOnlyList<Func<int, int, int>> Layers
 public static class SpriteFrameCuts
 {
     // A flipped draw places a piece up to a cell and the rows its cut starts lower above the logical origin, however short
-    // the logical box, and that offset takes a signed byte: 1 - 16 - (112 - 1) fits it for the tallest cell, 16 rows.
+    // the logical box, and that offset takes a signed byte: 1 - 16 - (112 - 1) fits it for the tallest cell, 16 rows. A sprite
+    // with one such offset reads all of them as signed, across as well as down, so the width takes the limit too.
     private const int LargestMovedFrame = 112;
 
     private sealed record Cut(int StartRow, int Pieces, int BusiestLine, string[] Tiles);
@@ -40,7 +41,7 @@ public static class SpriteFrameCuts
         bool sharesFlippedTiles = false)
     {
         var fromTop = new int[frames.Count];
-        if (frameHeight > LargestMovedFrame)
+        if (Math.Max(frameWidth, frameHeight) > LargestMovedFrame)
         {
             return fromTop;
         }

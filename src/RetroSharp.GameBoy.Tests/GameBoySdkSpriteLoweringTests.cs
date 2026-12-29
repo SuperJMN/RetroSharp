@@ -676,6 +676,39 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
     }
 
+    // Two sheets of two hundred frames hold two poses, whose tiles are resident, beside one that is paged, so the program
+    // spans banks: the frames of a pose share its list of pieces, where one for each frame and orientation would not fit
+    // the fixed bank.
+    [Fact]
+    public void Frames_that_hold_a_pose_share_its_list_of_pieces()
+    {
+        var directory = WritePng("hero.png", 16, 16, [.. Enumerable.Range(0, 200).Select(frame => NumberedDrawing(frame % 2))]);
+        File.Move(Path.Combine(WritePng("foe.png", 16, 16, [.. Enumerable.Range(2, 200).Select(NumberedDrawing)]), "foe.png"), Path.Combine(directory, "foe.png"));
+
+        var build = Target.Build(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+            SpriteAsset Twin = Sprite.Asset("hero.png", 16, 16);
+            SpriteAsset Foe = Sprite.Asset("foe.png", 16, 16);
+            void Main() {
+                Video.Init();
+                u8 f = 0;
+                bool flipX = false;
+                bool flipY = false;
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.DrawTransformed(Hero, 40, 48, f, flipX, flipY);
+                    Sprite.DrawTransformed(Twin, 80, 48, f, flipX, flipY);
+                    Sprite.Draw(Foe, 120, 48, f);
+                }
+            }
+            """,
+            directory);
+
+        Assert.Equal(["resident", "resident", "paged"], build.ReportSections.Sprites().Assets.Select(asset => asset.Residency));
+    }
+
     private static string WriteVariableCompositionSpritePng()
     {
         var normal = new string('0', 8) + new string('1', 8) + new string('0', 16);
