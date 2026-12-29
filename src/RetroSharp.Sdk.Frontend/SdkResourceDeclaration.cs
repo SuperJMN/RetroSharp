@@ -19,6 +19,7 @@ public sealed class SdkResourceDeclaration(
     DeclarationSyntax syntax,
     SdkResourceFactoryContract contract,
     SdkResourceHandle handle,
+    SdkResourceDeclarationRegistry registry,
     IReadOnlyList<DeclarationSymbol> declarations,
     NameBinding binding,
     string? baseDirectory,
@@ -41,6 +42,17 @@ public sealed class SdkResourceDeclaration(
     public bool IsOf(ExpressionSyntax expression, string writtenType) =>
         LoweredType(writtenType) is { } type && binding.TypeOf(expression)?.Name == type;
 
+    /// <summary>The handle of the top-level resource <paramref name="expression"/> names, or null when it names none.</summary>
+    public SdkResourceHandle? Resource(ExpressionSyntax expression) =>
+        binding.SymbolOf(expression is NamedArgumentSyntax argument ? argument.Expression : expression) is { Declarations: [{ Node: DeclarationSyntax named }, ..] }
+        && SdkResourceBinder.BoundFactory(named, binding, registry) is { } factory
+            ? SdkResourceBinder.TopLevelHandleOf(named, factory.Contract)
+            : null;
+
+    /// <summary>Whether <paramref name="expression"/> is a string.</summary>
+    public bool IsText(ExpressionSyntax expression) =>
+        binding.TypeOf(expression is NamedArgumentSyntax argument ? argument.Expression : expression)?.Name == "string";
+
     /// <summary>The target the program is built for.</summary>
     public string TargetId => targetId;
 
@@ -61,6 +73,12 @@ public sealed class SdkResourceDeclaration(
 
     /// <summary>The value of the declaration's text operand, such as a font's characters, or an error at it as <see cref="AssetPath"/> says.</summary>
     public string Text(string kind) => SdkResourceBinder.StringOperand(syntax, contract, SdkResourceFactoryOperandRole.Text, kind, binding);
+
+    /// <summary>
+    /// The value of an operand that must be a compile-time constant string (<see cref="SdkCallReader.StringValue"/>);
+    /// <paramref name="context"/> names it in its error.
+    /// </summary>
+    public string Text(ExpressionSyntax expression, string context) => SdkCallReader.StringValue(expression, context, binding);
 
     /// <summary>The form of the factory that takes <paramref name="argumentCount"/> arguments, or an error at the call.</summary>
     public SdkResourceFactoryForm Form(int argumentCount) => SdkResourceBinder.ResolveForm(argumentCount, syntax, contract);

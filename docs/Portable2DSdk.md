@@ -1206,8 +1206,9 @@ its intentional color compaction. Transparent pixels keep tone 0.
 
 PNG-backed Tiled scenes use the same target variant resolution. NES derives
 background palettes from their selected tileset PNGs; Game Boy quantizes them
-to DMG shades. Sprite assets are PNG-only; without frame dimensions, the full
-image is one frame, while horizontal sheets declare frame width and height.
+to DMG shades. A sprite asset is an Aseprite file, whose frames and animations
+the game names, or a PNG: without frame dimensions, the full image is one
+frame, while horizontal sheets declare frame width and height.
 Explicit logical
 palette declarations and raw target writes remain available as overrides;
 they take precedence over inferred sprite colors in the affected slots. Two
@@ -1593,8 +1594,10 @@ stays black through the change, including the first frame of the new scene.
 
 | Signature | Semantics |
 | --- | --- |
+| `SpriteAsset Name = Sprite.Asset("hero.aseprite"[, maxPaletteSlots])` | Declare a sprite of an Aseprite file, which gives its frames, box and animations ([Sprites from Aseprite files](#sprites-from-aseprite-files)). `maxPaletteSlots` and the range of a piece are as in the next row. |
 | `SpriteAsset Name = Sprite.Asset(path[, frameWidth, frameHeight[, maxPaletteSlots]])` | Declare a PNG sprite. Omit dimensions for one full-image frame; provide both for a horizontal frame sheet. `maxPaletteSlots` defaults to 2 and may not exceed the target's palette slots per sprite. Each piece of a frame, the mirrored copies any draw of the asset shows included, lies at most 255 pixels from the frame's origin on each axis, or -128 to 127 once a piece lies above or left of it, as a flipped draw of a frame that is not a whole number of pieces wide or tall puts one; a larger frame of an asset the program draws is rejected when the program is built, with a diagnostic naming the asset. |
 | `SpriteAsset Name = Sprite.Asset(path, sourceFrameWidth, sourceFrameHeight, maxPaletteSlots, logicalWidth, logicalHeight, logicalOriginX, logicalOriginY)` | Separate uniform source canvas from stable logical geometry. Every target supports this form with target-owned frame-local hardware compositions. Pieces lie in the plain form's range, measured from the logical origin: at most 255 pixels on each axis, or -128 to 127 once a piece of an orientation some draw of the asset shows lies above or left of the origin; a larger frame of an asset the program draws is rejected when the program is built, with the same diagnostic naming the asset on every target. One exception, in either form: the Game Boy's 8x16 pieces put the last piece of a box whose height is 8 more than a multiple of 16 above the origin when it is flipped on Y, so such art 136 pixels tall or more drawn flipped on Y is rejected on the Game Boy alone (#1799). |
+| `AnimationClip Name = Animation.Clip(Hero, "walk")` | Declare the animation a tag of the sprite's Aseprite file names, with its drawings, durations and way of repeating. `Hero` is a `SpriteAsset` declared at top level. |
 | `AnimationClip Name = Animation.Clip(firstFrame, duration, duration...)` | Declare a looping compile-time frame table. |
 | `AnimationClip Name = Animation.Clip(AnimationRepeat.Mode, firstFrame, duration, duration...)` | The same table with a leading `AnimationRepeat` member saying how the clip goes on after its last frame: `Loop` (the default) starts over; `PingPong` walks back to the first frame without showing either end twice (0, 1, 2, 1, 0, ...), each frame for its own duration, and goes on; `Once` holds the last frame; `PingPongOnce` walks back as `PingPong` does and then holds the first frame. The limits below apply to the whole sequence, the way back included, and `PingPongOnce` adds one tick for the first frame it holds. Any other first argument is the first frame. |
 | `Sprite.Width(asset)` | Return logical width, a `u8`, at compile time. |
@@ -1619,10 +1622,10 @@ declaration to write.
 The explicit sprite layout keeps logical size and origin stable while frame
 composition varies. Transforms mirror around that logical rectangle, and target
 budgets use the largest selectable frame. The selected backend owns hardware
-tiles, palettes, OAM pieces, and hiding unused reserved pieces. Generic PNG
-paths may resolve target variants such as `.gb.png`, `.nes.png`, `.sms.png` or `.md.png`.
+tiles, palettes, OAM pieces, and hiding unused reserved pieces. A generic path
+may resolve a target variant beside it, such as `.gb.png`, `.nes.png`, `.sms.aseprite` or `.md.aseprite`.
 
-Every target reads a sprite's PNG alike, in both forms of `Sprite.Asset`. A
+Every target reads a sprite's file alike, in every form of `Sprite.Asset`. A
 pixel shows when its alpha is 128 or more and is transparent otherwise, and a
 color looks the same in every frame of the sheet.
 
@@ -1636,6 +1639,52 @@ starts left of the screen is hidden whole on the NES and the Master System, so
 cutting it elsewhere would change what shows there. Game Boy, Master System and
 Game Gear share them in both forms of `Sprite.Asset`, the NES in the explicit
 layout form, and Mega Drive stores every frame.
+
+#### Sprites from Aseprite files
+
+One Aseprite file holds a character: its drawings, how long each one shows, its
+box and its animations, which the game asks for by name:
+
+```csharp
+SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+AnimationClip HeroWalk = Animation.Clip(Hero, "walk");
+
+Sprite.Draw(Hero, x, y, Animation.Frame(HeroWalk, tick));
+tick = Animation.Advance(HeroWalk, tick);
+```
+
+- **Frames.** The visible layers, flattened as Aseprite shows them. RGB,
+  grayscale and indexed files, groups, linked cels, the order of cels and the
+  background layer are read; hidden and reference layers are left out.
+- **Box.** The canvas is the sprite's logical box and its corner the origin. A
+  slice named `box` marks a smaller one, for a character whose drawings reach
+  past its body: `Sprite.Draw` places the slice's corner at `x`, `y`, and
+  `Sprite.Width` is the slice's width.
+- **Animations.** Each tag is one, named as in the file, letter case included.
+  Its direction counts, forward, reverse or ping-pong, and so does its repeat
+  count: none goes on without end, one plays it once and holds its last
+  drawing, and two in a ping-pong tag, which Aseprite counts one for each
+  direction, go there and back once and hold the first.
+- **Durations.** Milliseconds become ticks of 60 Hz: each drawing starts at the
+  tick nearest to its time in the animation, so rounding does not add up and an
+  animation of 400 ms lasts 24 ticks whichever drawings share them. A clip
+  lasts 255 ticks at most, about 4.2 seconds, and a drawing one tick at least.
+- **A file for one console.** `hero.nes.aseprite` beside `hero.aseprite`
+  replaces it on the NES, as with any image. It may have other colors, sizes
+  and numbers of drawings. The game stays the same, so every build checks that
+  the character's files have the same tags, that each tag repeats alike and
+  that it lasts the same milliseconds in all of them.
+
+What the build cannot show is an error in the file that says what to change in
+Aseprite: a visible layer with a blend mode other than Normal or an opacity
+below 255, a cel with an opacity below 255, a visible tilemap layer, two tags of
+one name, a tag with any other repeat count, or a `box` slice that changes
+between frames or leaves the canvas. A pixel that is itself translucent shows
+from half opaque on, as in a PNG. A tag the file does not have is an error at
+the declaration, which lists the ones it has. The `named-animations` sample
+plays one character on the five targets, with a file of its own for Mega Drive.
+
+#### Hardware pieces
 
 Mega Drive draws screen sprites in rectangles up to
 32×32. Its 256×224 viewport clips all four edges. The first wait can span

@@ -33,7 +33,6 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     private readonly Dictionary<string, GameBoyCompiledSpriteAsset> assetsByDisplayName = [];
     private readonly Dictionary<string, int> logicalWidths = new(StringComparer.Ordinal);
     private readonly HashSet<string> ambiguousAssetNames = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, SpriteAnimationClip> animationClips = [];
     private readonly IReadOnlySet<string> drawnSpriteIds;
     private SpriteTilePlan tilePlan;
     private SpritePlacementPlan? placement;
@@ -61,17 +60,11 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             setup.TargetIntrinsics.TargetName);
         drawnSpriteIds = Operations.Select(draw => draw.SpriteId).ToHashSet(StringComparer.Ordinal);
         tilePlan = SpriteTilePlan.Empty(TileTarget(setup.FirstTile));
-        foreach (var declaration in plans.Setup.TypedResources)
+        var art = SpriteArt.Read(plans.Setup.TypedResources, GameBoyTarget.Intrinsics.TargetName, "gb", setup.BaseDirectory);
+        AnimationClips = art.Clips;
+        foreach (var (sprite, sheet) in art.Sprites)
         {
-            switch (declaration)
-            {
-                case SdkPluginSpriteAssetResourceDeclaration sprite:
-                    ApplySpriteAsset(sprite);
-                    break;
-                case SdkPluginAnimationClipResourceDeclaration clip:
-                    ApplyAnimationClip(clip.Handle.Symbol, SpriteAnimationClip.From(clip.Descriptor));
-                    break;
-            }
+            ApplySpriteAsset(sprite, sheet);
         }
 
         if (fourGraySheets.Count > 0)
@@ -104,7 +97,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
 
     internal IReadOnlyDictionary<string, int> LogicalWidths => logicalWidths;
 
-    internal IReadOnlyDictionary<string, SpriteAnimationClip> AnimationClips => animationClips;
+    internal IReadOnlyDictionary<string, SpriteAnimationClip> AnimationClips { get; }
 
     /// <summary>The unified Portable2D sprite tile and residency plan for this program (#4568).</summary>
     internal SpriteTilePlan TilePlan => tilePlan;
@@ -418,11 +411,10 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
         MaxPagedAssets: MaxPagedSpriteAssets,
         MaxSplitPeakTiles: maxSplitPeakTiles);
 
-    private void ApplySpriteAsset(SdkPluginSpriteAssetResourceDeclaration declaration)
+    private void ApplySpriteAsset(SdkPluginSpriteAssetResourceDeclaration declaration, SpriteSheet sheet)
     {
         var sprite = declaration.Descriptor;
         var symbol = declaration.Handle.Symbol;
-        var sheet = declaration.ReadSheet(GameBoyTarget.Intrinsics.TargetName, "gb", setup.BaseDirectory);
         logicalWidths[symbol] = sheet.Box.Width;
 
         if (!drawnSpriteIds.Contains(symbol)
@@ -446,16 +438,6 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
         {
             fourGraySheets.Add(symbol, sheet);
         }
-    }
-
-    private void ApplyAnimationClip(string symbol, SpriteAnimationClip clip)
-    {
-        if (animationClips.ContainsKey(symbol))
-        {
-            throw new InternalCompilerError($"Animation clip '{clip.Name}' is already declared.");
-        }
-
-        animationClips.Add(symbol, clip);
     }
 
     private void Apply(SpriteTilePlan plan)

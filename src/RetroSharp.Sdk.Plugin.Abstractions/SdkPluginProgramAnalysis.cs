@@ -306,7 +306,6 @@ public sealed class SdkPluginProgramAnalysis(
     Action<string, string, int, SdkPluginSourceSpan> declareConstant,
     Action<string, string> addSource,
     Func<SdkPluginSymbol, JsonElement> readResource,
-    Func<SdkPluginSymbol, int> countOpaquePngColors,
     Action<string, byte[]> declareRomTable,
     Action<string, byte[]> declareBankedData,
     Action<string, SdkPluginSymbol> declareImportedRomTable,
@@ -386,12 +385,6 @@ public sealed class SdkPluginProgramAnalysis(
     /// <see cref="SdkPluginContractException"/>.
     /// </summary>
     public JsonElement ReadResource(SdkPluginSymbol resource) => readResource(resource);
-
-    /// <summary>
-    /// The opaque colors of the PNG a resource of <see cref="View"/> loads, for the build's target (its variant of the
-    /// file, if it has one), as <see cref="ReadResource"/> reads a file.
-    /// </summary>
-    public int CountOpaquePngColors(SdkPluginSymbol resource) => countOpaquePngColors(resource);
 
     /// <summary>
     /// Declares an immutable byte table and its lookup <c>u8 name(u8 index)</c>, which a document the analyzer adds

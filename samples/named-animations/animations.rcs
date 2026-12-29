@@ -1,0 +1,44 @@
+import RetroSharp.Portable2D;
+
+// Pip's drawings and animations live in one Aseprite file, and the game asks for them by name. Mega Drive has a file of
+// its own, pip.md.aseprite, with twice the steps and other colors: each animation lasts the same there, so nothing here
+// changes.
+SpriteAsset Pip = Sprite.Asset("assets/sprites/pip.aseprite");
+AnimationClip PipWalk = Animation.Clip(Pip, "walk");
+AnimationClip PipRest = Animation.Clip(Pip, "rest");
+
+void Main()
+{
+    Video.Init();
+    Video.Present();
+    i16 x = 72;
+    u8 tick = 0;
+    bool walking = false;
+    bool facingLeft = false;
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        bool left = Input.IsDown(Button.Left);
+        bool walks = left || Input.IsDown(Button.Right);
+        if (walks != walking)
+        {
+            walking = walks;
+            tick = 0;
+        }
+
+        if (walking)
+        {
+            facingLeft = left;
+            if (left && x > 8) { x -= 1; }
+            if (!left && x < 144) { x += 1; }
+            Sprite.Draw(Pip, x, 72, Animation.Frame(PipWalk, tick), facingLeft);
+            tick = Animation.Advance(PipWalk, tick);
+        }
+        else
+        {
+            Sprite.Draw(Pip, x, 72, Animation.Frame(PipRest, tick), facingLeft);
+            tick = Animation.Advance(PipRest, tick);
+        }
+    }
+}

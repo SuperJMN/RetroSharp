@@ -723,8 +723,8 @@ PPU draws each OAM entry on scanline `Y + 1` and cannot render sprites on
 scanline 0, a draw whose piece would land on physical scanline 0 shifts down by
 one line so its pieces stay visible without overlapping (#2364).
 
-Sprite assets must be PNG. Without frame dimensions, the entire image is one
-frame; horizontal animation sheets specify frame width and height. The explicit
+Sprite assets are Aseprite or PNG files. Without frame dimensions, an entire
+PNG is one frame; horizontal animation sheets specify frame width and height. The explicit
 eight-operand PNG layout compiles each frame and
 base/overlay layer to its own compact row-major 8x8 composition. Piece offsets
 are relative to the declared logical origin, transforms mirror around the

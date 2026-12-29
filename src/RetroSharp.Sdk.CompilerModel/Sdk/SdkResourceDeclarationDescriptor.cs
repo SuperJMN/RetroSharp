@@ -89,6 +89,7 @@ public sealed class SdkResourceDeclarationRegistry
                                 SdkPluginResourceOperandRole.PositiveConstant => SdkResourceFactoryOperandRole.PositiveConstant,
                                 SdkPluginResourceOperandRole.PaletteLimit => SdkResourceFactoryOperandRole.PaletteLimit,
                                 SdkPluginResourceOperandRole.Text => SdkResourceFactoryOperandRole.Text,
+                                SdkPluginResourceOperandRole.Resource => SdkResourceFactoryOperandRole.Resource,
                                 _ => SdkResourceFactoryOperandRole.CompileTimeConstant,
                             },
                             operand.DefaultValue,

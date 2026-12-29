@@ -34,7 +34,7 @@ public static class SdkWorldStrip
 
     public static string ResolveImage(string path, string platform, SourceSpan at)
     {
-        var imagePath = PlatformAssetPathResolver.ResolvePngVariant(path, platform);
+        var imagePath = PlatformAssetPathResolver.ResolveImageVariant(path, platform);
         if (!File.Exists(imagePath))
         {
             var image = Path.GetFileName(imagePath);

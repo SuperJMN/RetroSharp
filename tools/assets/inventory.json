@@ -243,6 +243,8 @@
       "samples/effects/assets/sprites/hero.png",
       "samples/hud/assets/fonts/font.png",
       "samples/hud/assets/icons/face.png",
+      "samples/named-animations/assets/sprites/pip.aseprite",
+      "samples/named-animations/assets/sprites/pip.md.aseprite",
       "samples/repeat-vscroll/assets/sprites/ship.png",
       "samples/scrolling-hud/assets/fonts/font.png",
       "samples/scrolling-hud/assets/icons/face.png",

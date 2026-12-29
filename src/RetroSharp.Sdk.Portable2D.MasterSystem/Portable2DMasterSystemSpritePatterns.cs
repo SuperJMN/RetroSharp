@@ -22,7 +22,7 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
     internal SdkKeptCells KeptCells { get; }
     private readonly Sdk2DProgram program;
     private readonly Dictionary<string, int> logicalWidths = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, SpriteAnimationClip> animationClips = new(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, SpriteAnimationClip> animationClips = new Dictionary<string, SpriteAnimationClip>();
     private MasterSystemSpritePlanResult? planned;
     private IReadOnlyDictionary<string, MasterSystemSpriteAsset> assetsBySymbol = new Dictionary<string, MasterSystemSpriteAsset>(StringComparer.Ordinal);
     private IReadOnlySet<int> declaredEntries = new HashSet<int>();
@@ -145,26 +145,14 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
         var staticSetup = plans.Setup;
         var usesSpriteTilesAsBackground = staticSetup.UsesSpriteTilesAsBackground(window.FirstBackgroundTile);
         var sources = new List<SpriteSheet>();
-        foreach (var declaration in staticSetup.TypedResources)
+        var art = SpriteArt.Read(staticSetup.TypedResources, profile.DisplayName, profile.Id, setup.BaseDirectory);
+        animationClips = art.Clips;
+        foreach (var (_, sheet) in art.Sprites)
         {
-            switch (declaration)
+            logicalWidths[sheet.Symbol] = sheet.Box.Width;
+            if (drawnOrientations.ContainsKey(sheet.Symbol) || usesSpriteTilesAsBackground)
             {
-                case SdkPluginSpriteAssetResourceDeclaration sprite:
-                    var sheet = sprite.ReadSheet(profile.DisplayName, profile.Id, setup.BaseDirectory);
-                    logicalWidths[sprite.Handle.Symbol] = sheet.Box.Width;
-                    if (drawnOrientations.ContainsKey(sprite.Handle.Symbol) || usesSpriteTilesAsBackground)
-                    {
-                        sources.Add(sheet);
-                    }
-
-                    break;
-                case SdkPluginAnimationClipResourceDeclaration clip:
-                    if (!animationClips.TryAdd(clip.Handle.Symbol, SpriteAnimationClip.From(clip.Descriptor)))
-                    {
-                        throw new InternalCompilerError($"Animation clip '{clip.Handle.Name}' is already declared.");
-                    }
-
-                    break;
+                sources.Add(sheet);
             }
         }
 

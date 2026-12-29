@@ -1430,12 +1430,33 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal([255, 255, 255], Pixel(image, 16, 8));
     }
 
+    // Its own file has twice the steps of the other consoles' and two more drawings to blink (#366).
+    [Fact]
+    public void The_named_animations_sample_plays_the_drawings_of_its_own_file_at_the_same_pace()
+    {
+        var source = File.ReadAllText(TestRepository.File($"{NamedAnimationsScenario.Folder}/animations.rcs"));
+        var screen = new Screen(MegaDriveRomCompiler.Compile(
+            Prepare(source[(source.IndexOf(';') + 1)..], TestRepository.Path(NamedAnimationsScenario.Folder)), new Portable2DMegaDriveLowering()));
+        screen.FirstPicture();
+
+        NamedAnimationsScenario.AssertPlays(
+            right =>
+            {
+                var picture = screen.Frame(right ? "right" : "");
+                int At(int x, int y) => BitConverter.ToInt32([.. Pixel(picture, x, y), 0]);
+                return (from y in Enumerable.Range(0, 224) from x in Enumerable.Range(0, 256) where At(x, y) != At(0, 0) select (x, y))
+                    .ToDictionary(at => at, at => At(at.x, at.y));
+            },
+            walk: ([3, 3, 3, 3, 3, 3, 3, 3], 8),
+            rest: ([54, 3, 6, 3], 3));
+    }
+
     private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
 
-    private IFrontendProgram Prepare(string source) => Portable2DFrontend.Instance.Prepare(
+    private IFrontendProgram Prepare(string source, string? directory = null) => Portable2DFrontend.Instance.Prepare(
         new("import RetroSharp.Portable2D;\n" + source, MegaDriveRomCompiler.Intrinsics, MegaDriveRomCompiler.Capabilities)
         {
-            BaseDirectory = folder.FullName,
+            BaseDirectory = directory ?? folder.FullName,
             BaseLibraryRegistry = Portable2DTestLibrary.Registry,
             PluginRegistry = Portable2DTestLibrary.WithPortable2D(null),
         });

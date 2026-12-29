@@ -120,43 +120,15 @@ internal static class Portable2DResources
             declaration.Span);
     }
 
-    /// <summary>The sheet of a sprite asset on one target (<see cref="SdkPluginSpriteAssetResourceDeclaration.ReadSheet"/>).</summary>
-    public static SpriteSheet ReadSprite(SdkPluginSpriteAssetResourceDeclaration declaration, string targetName, string platform, string? baseDirectory)
-    {
-        var sprite = declaration.Descriptor;
-        var path = PlatformAssetPathResolver.ResolvePngVariant(SdkCallReader.ResolveHostPath(sprite.DeclaredPath, baseDirectory), platform);
-        if (!Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
-        {
-            throw Author(declaration.Span, $"{targetName} sprite asset '{sprite.DeclaredPath}' must be a .png file.");
-        }
-
-        if (!File.Exists(path))
-        {
-            throw Author(declaration.Span, $"{targetName} sprite asset file '{sprite.DeclaredPath}' does not exist.");
-        }
-
-        var image = PngImage.Read(path);
-        var width = sprite.SourceFrameWidth ?? image.Width;
-        var height = sprite.SourceFrameHeight ?? image.Height;
-        if (width <= 0 || height <= 0 || image.Width < width || image.Width % width != 0 || image.Height != height)
-        {
-            throw Author(declaration.Span, $"PNG sprite asset '{sprite.DeclaredPath}' requires matching positive frame width and height; omit both for one full-image frame.");
-        }
-
-        var sheet = SpriteSheet.Cut(declaration.Handle.Symbol, declaration.Handle.Name, path, image, width, height);
-        return sprite.HasExplicitLayout
-            ? sheet with
-            {
-                Box = new SpriteSheetBox(sprite.LogicalWidth!.Value, sprite.LogicalHeight!.Value, sprite.LogicalOriginX!.Value, sprite.LogicalOriginY!.Value),
-                HasExplicitLayout = true,
-            }
-            : sheet;
-    }
-
-    private static SdkPluginAnimationClipResourceDeclaration BindAnimationClip(SdkResourceDeclaration declaration)
+    private static ISdkObjectPatternResourceDeclaration BindAnimationClip(SdkResourceDeclaration declaration)
     {
         var name = declaration.Name;
         var arguments = declaration.Arguments;
+        if (arguments.Any(argument => declaration.IsText(argument) || declaration.Resource(argument) is not null))
+        {
+            return BindTagClip(declaration);
+        }
+
         // A leading value of AnimationRepeat is the clip's repeat mode; any other leading argument is its first frame.
         var repeat = SdkPluginAnimationRepeat.Loop;
         if (arguments.Count > 0 && arguments[0] is not NamedArgumentSyntax && RepeatMode(arguments[0], declaration) is { } leading)
@@ -190,15 +162,33 @@ internal static class Portable2DResources
             throw Author(declaration.Span, $"Animation clip '{name}' frame indices must fit in one byte.");
         }
 
-        var pingPong = repeat is SdkPluginAnimationRepeat.PingPong or SdkPluginAnimationRepeat.PingPongOnce;
         if (SdkPluginAnimationTimeline.Expand(durations, repeat).Sum(entry => entry.Duration) > 255)
         {
-            throw Author(declaration.Span, $"Animation clip '{name}' total duration must be 255 ticks or less{(pingPong ? ", the way back included." : ".")}");
+            throw Author(declaration.Span, $"Animation clip '{name}' total duration must be 255 ticks or less{SdkPluginAnimationTimeline.WayBack(repeat)}.");
         }
 
         return new SdkPluginAnimationClipResourceDeclaration(
             declaration.Handle,
             new SdkPluginAnimationClipDescriptor(declaration.Handle.Symbol, name, firstFrame, durations, repeat));
+    }
+
+    // A clip of a tag of a sprite asset's file, which a resource or a text among its arguments tells from one that lists
+    // its frames' durations.
+    private static SdkPluginTagClipResourceDeclaration BindTagClip(SdkResourceDeclaration declaration)
+    {
+        var form = declaration.Contract.Forms.Single(form => form.Operands.Any(operand => operand.Role == SdkResourceFactoryOperandRole.Resource));
+        if (declaration.Arguments.Count == form.Operands.Count)
+        {
+            var operands = declaration.Operands(declaration.Arguments, form);
+            if (declaration.Resource(operands["sprite"]) is { ResourceId: Portable2DIds.SpriteAssetResourceId } sprite)
+            {
+                return new SdkPluginTagClipResourceDeclaration(
+                    declaration.Handle, sprite, declaration.Text(operands["tag"], $"Animation clip '{declaration.Name}' tag"), declaration.Span);
+            }
+        }
+
+        throw Diagnostics.Error(declaration.Span, DiagnosticCodes.ResourceFactoryArguments,
+            $"Animation clip '{declaration.Name}' takes a SpriteAsset declared at top level and the name of a tag of its file: Animation.Clip(Hero, \"walk\").");
     }
 
     // The repeat mode an Animation.Clip leads with, a value of the library's AnimationRepeat, whose members the library
@@ -304,7 +294,7 @@ internal static class Portable2DResources
         var path = declaration.AssetPath(kind);
         return (
             path,
-            PlatformAssetPathResolver.ResolvePngVariant(declaration.Resolve(path), declaration.TargetId),
+            PlatformAssetPathResolver.ResolveImageVariant(declaration.Resolve(path), declaration.TargetId),
             PlatformAssetPathResolver.VariantPath(path, declaration.TargetId));
     }
 

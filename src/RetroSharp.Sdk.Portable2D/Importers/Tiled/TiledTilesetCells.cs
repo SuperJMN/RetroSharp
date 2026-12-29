@@ -16,7 +16,7 @@ public sealed class TiledTilesetCells
         Logical = logical;
         if (logical.ImagePath is not null)
         {
-            var resolved = PlatformAssetPathResolver.ResolvePng(logical.ImagePath, platform);
+            var resolved = PlatformAssetPathResolver.ResolveImage(logical.ImagePath, platform);
             var image = logical.Explain(() => PngImage.Read(resolved.Path));
             Image = logical.MirrorsImageX ? image.MirroredX() : image;
             IsPlatformVariant = resolved.IsPlatformVariant;

@@ -5,7 +5,7 @@ using RetroSharp.Core.Imaging;
 /// <summary>
 /// The pixels of a sprite asset, as every target receives them before it plans palettes: frames of opaque RGB pixels
 /// (null where transparent), with the pixel count of every color for the palette plan. A target reads no sprite file:
-/// <see cref="SdkPluginSpriteAssetResourceDeclaration.ReadSheet"/> gives it the sheet of an asset.
+/// <see cref="SpriteArt"/> gives it the sheet of each asset.
 /// </summary>
 public sealed record SpriteSheet(
     string Symbol,
@@ -26,10 +26,13 @@ public sealed record SpriteSheet(
     public SpriteSheetBox Box { get; init; } = new(FrameWidth, FrameHeight, 0, 0);
 
     /// <summary>
-    /// Whether the asset is declared in the explicit layout form, for which the Game Boy and the NES list the hardware
-    /// sprites of each frame instead of giving every frame the same ones.
+    /// Whether the asset is declared in the explicit layout form, or marks its box in its Aseprite file, for which the
+    /// Game Boy and the NES list the hardware sprites of each frame instead of giving every frame the same ones.
     /// </summary>
     public bool HasExplicitLayout { get; init; }
+
+    /// <summary>The animations the file names, in its order; none in a PNG.</summary>
+    public IReadOnlyList<SpriteTag> Tags { get; init; } = [];
 
     /// <summary>
     /// The sheet of the PNG at <paramref name="path"/>: whole frames of this size side by side, or one frame the size of
@@ -41,18 +44,35 @@ public sealed record SpriteSheet(
         return Cut(symbol, name, path, image, frameWidth ?? image.Width, frameHeight ?? image.Height);
     }
 
-    internal static SpriteSheet Cut(string symbol, string name, string path, PngImage image, int frameWidth, int frameHeight)
+    internal static SpriteSheet Cut(string symbol, string name, string path, PngImage image, int frameWidth, int frameHeight) =>
+        Of(symbol, name, path, frameWidth, frameHeight, image.Width / frameWidth, (frame, x, y) =>
+        {
+            var i = image.PixelOffset((frame * frameWidth) + x, y);
+            var rgba = image.RgbaPixels;
+            return (new PaletteRgb(rgba[i], rgba[i + 1], rgba[i + 2]), rgba[i + 3]);
+        });
+
+    /// <summary>The sheet of a file's frames, whose pixels <paramref name="pixel"/> gives by frame, column and row, with their alpha.</summary>
+    internal static SpriteSheet Of(
+        string symbol,
+        string name,
+        string path,
+        int frameWidth,
+        int frameHeight,
+        int frameCount,
+        Func<int, int, int, (PaletteRgb Color, byte Alpha)> pixel)
     {
         var frames = new List<PaletteRgb?[,]>();
         var counts = new Dictionary<PaletteRgb, int>();
-        for (var left = 0; left < image.Width; left += frameWidth)
+        for (var frame = 0; frame < frameCount; frame++)
         {
             var pixels = new PaletteRgb?[frameHeight, frameWidth];
             for (var y = 0; y < frameHeight; y++)
             {
                 for (var x = 0; x < frameWidth; x++)
                 {
-                    if (Pixel(image, left + x, y) is not { } color) continue;
+                    var (color, alpha) = pixel(frame, x, y);
+                    if (alpha < OpaqueAlpha) continue;
                     pixels[y, x] = color;
                     counts[color] = counts.GetValueOrDefault(color) + 1;
                 }
@@ -78,14 +98,16 @@ public sealed record SpriteSheet(
                 }
             }))
             .ToList())];
-
-    private static PaletteRgb? Pixel(PngImage image, int x, int y)
-    {
-        var i = image.PixelOffset(x, y);
-        var rgba = image.RgbaPixels;
-        return rgba[i + 3] < OpaqueAlpha ? null : new PaletteRgb(rgba[i], rgba[i + 1], rgba[i + 2]);
-    }
 }
 
 /// <summary>A sprite's logical box and where its origin sits in each source frame.</summary>
 public readonly record struct SpriteSheetBox(int Width, int Height, int OriginX, int OriginY);
+
+/// <summary>
+/// An animation a sprite's file names: the drawings it plays in order, each by its frame of the sheet and the
+/// milliseconds it shows, the way back of a ping-pong one included.
+/// </summary>
+public sealed record SpriteTag(string Name, SdkPluginAnimationRepeat Repeat, IReadOnlyList<(int Frame, int Milliseconds)> Drawings)
+{
+    public long Milliseconds => Drawings.Sum(drawing => (long)drawing.Milliseconds);
+}

@@ -66,7 +66,6 @@ public static class SdkPluginProgramAnalyses
                     },
                     (name, text) => documents.Add(Document(plugin.SourcePackage.ImportPath, analyzer.Id, name, text)),
                     readings.Resource,
-                    readings.Colors,
                     (name, data) => tables.Add(CompilerGeneratedRomTable.Declared(name, data, who) with { ReadInPlace = true }),
                     (name, data) => tables.Add(CompilerGeneratedRomTable.DeclaredBanked(name, data, who)),
                     (name, resource) => importedTables.Add(Imported(plugin.Id, who, name, resource)),

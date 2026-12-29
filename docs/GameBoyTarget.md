@@ -378,8 +378,8 @@ projects each tone to its corresponding DMG shade. Explicit palette
 declarations and raw register writes override that projection; a scene's
 `backgroundcolor` then exchanges indexes 0 and its tone in BGP (below), so a
 raw BGP entry lands at the index of the tone it colors.
-Sprite assets must be PNG. Without frame dimensions, the entire image is one
-frame; horizontal animation sheets specify frame width and height. Drawn sprite
+Sprite assets are Aseprite or PNG files. Without frame dimensions, an entire
+PNG is one frame; horizontal animation sheets specify frame width and height. Drawn sprite
 assets are placed by `SpriteTilePlan` (#4568, #4570); undrawn `SpriteAsset`
 declarations consume 0 sprite tiles (unless a no-tileset program uses them as
 background tiles from tile 6 under ADR 0012). In multi-scene programs with

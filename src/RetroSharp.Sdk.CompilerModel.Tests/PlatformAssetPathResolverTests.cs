@@ -27,7 +27,7 @@ public sealed class PlatformAssetPathResolverTests
         File.WriteAllText(fallback, "fallback");
         File.WriteAllText(sms, "sms");
 
-        Assert.Equal(sms, PlatformAssetPathResolver.ResolvePngVariant(fallback, "sms"));
+        Assert.Equal(sms, PlatformAssetPathResolver.ResolveImageVariant(fallback, "sms"));
     }
 
     [Fact]
@@ -40,16 +40,16 @@ public sealed class PlatformAssetPathResolverTests
         var gameGear = Path.Combine(directory, "hero.gg.png");
         File.WriteAllText(nes, "nes");
 
-        Assert.Equal(nes, PlatformAssetPathResolver.ResolvePngVariant(requested, "gg"));
+        Assert.Equal(nes, PlatformAssetPathResolver.ResolveImageVariant(requested, "gg"));
 
         File.WriteAllText(sms, "sms");
 
-        Assert.Equal(sms, PlatformAssetPathResolver.ResolvePngVariant(requested, "gg"));
+        Assert.Equal(sms, PlatformAssetPathResolver.ResolveImageVariant(requested, "gg"));
 
         File.WriteAllText(gameGear, "gg");
 
-        Assert.Equal(gameGear, PlatformAssetPathResolver.ResolvePngVariant(requested, "gg"));
-        Assert.Equal(sms, PlatformAssetPathResolver.ResolvePngVariant(requested, "sms"));
+        Assert.Equal(gameGear, PlatformAssetPathResolver.ResolveImageVariant(requested, "gg"));
+        Assert.Equal(sms, PlatformAssetPathResolver.ResolveImageVariant(requested, "sms"));
     }
 
     [Fact]
@@ -63,15 +63,15 @@ public sealed class PlatformAssetPathResolverTests
         File.WriteAllText(plain, "plain");
         File.WriteAllText(nes, "nes");
 
-        Assert.Equal(new ResolvedAssetPath(plain, IsPlatformVariant: false), PlatformAssetPathResolver.ResolvePng(plain, "gg"));
+        Assert.Equal(new ResolvedAssetPath(plain, IsPlatformVariant: false), PlatformAssetPathResolver.ResolveImage(plain, "gg"));
 
         File.WriteAllText(sms, "sms");
-        Assert.Equal(new ResolvedAssetPath(sms, IsPlatformVariant: false), PlatformAssetPathResolver.ResolvePng(plain, "gg"));
-        Assert.Equal(new ResolvedAssetPath(nes, IsPlatformVariant: true), PlatformAssetPathResolver.ResolvePng(plain, "nes"));
-        Assert.Equal(new ResolvedAssetPath(plain, IsPlatformVariant: false), PlatformAssetPathResolver.ResolvePng(plain, "gb"));
+        Assert.Equal(new ResolvedAssetPath(sms, IsPlatformVariant: false), PlatformAssetPathResolver.ResolveImage(plain, "gg"));
+        Assert.Equal(new ResolvedAssetPath(nes, IsPlatformVariant: true), PlatformAssetPathResolver.ResolveImage(plain, "nes"));
+        Assert.Equal(new ResolvedAssetPath(plain, IsPlatformVariant: false), PlatformAssetPathResolver.ResolveImage(plain, "gb"));
 
         File.WriteAllText(gameGear, "gg");
-        Assert.Equal(new ResolvedAssetPath(gameGear, IsPlatformVariant: true), PlatformAssetPathResolver.ResolvePng(plain, "gg"));
+        Assert.Equal(new ResolvedAssetPath(gameGear, IsPlatformVariant: true), PlatformAssetPathResolver.ResolveImage(plain, "gg"));
     }
 
     [Fact]
@@ -83,11 +83,11 @@ public sealed class PlatformAssetPathResolverTests
         var gameBoy = Path.Combine(directory, "hero.gb.png");
         File.WriteAllText(gameBoy, "gb");
 
-        Assert.Equal(gameBoy, PlatformAssetPathResolver.ResolvePngVariant(requested, "sms"));
+        Assert.Equal(gameBoy, PlatformAssetPathResolver.ResolveImageVariant(requested, "sms"));
 
         File.WriteAllText(nes, "nes");
 
-        Assert.Equal(nes, PlatformAssetPathResolver.ResolvePngVariant(requested, "sms"));
+        Assert.Equal(nes, PlatformAssetPathResolver.ResolveImageVariant(requested, "sms"));
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public sealed class PlatformAssetPathResolverTests
         File.WriteAllText(requested, "plain");
         File.WriteAllText(Path.Combine(directory, "hero.nes.png"), "nes");
 
-        Assert.Equal(requested, PlatformAssetPathResolver.ResolvePngVariant(requested, "sms"));
+        Assert.Equal(requested, PlatformAssetPathResolver.ResolveImageVariant(requested, "sms"));
     }
 
     [Fact]
@@ -110,12 +110,12 @@ public sealed class PlatformAssetPathResolverTests
         File.WriteAllText(Path.Combine(directory, "hero.gb.png"), "gb");
 
         // A missing variant resolves like its asset: the unsuffixed file first, then the fallbacks.
-        Assert.Equal(Path.Combine(directory, "hero.gb.png"), PlatformAssetPathResolver.ResolvePngVariant(requestedNes, "sms"));
+        Assert.Equal(Path.Combine(directory, "hero.gb.png"), PlatformAssetPathResolver.ResolveImageVariant(requestedNes, "sms"));
         File.WriteAllText(plain, "plain");
-        Assert.Equal(plain, PlatformAssetPathResolver.ResolvePngVariant(requestedNes, "sms"));
+        Assert.Equal(plain, PlatformAssetPathResolver.ResolveImageVariant(requestedNes, "sms"));
 
         File.WriteAllText(requestedNes, "nes");
-        Assert.Equal(requestedNes, PlatformAssetPathResolver.ResolvePngVariant(requestedNes, "sms"));
+        Assert.Equal(requestedNes, PlatformAssetPathResolver.ResolveImageVariant(requestedNes, "sms"));
     }
 
     [Fact]
@@ -126,10 +126,10 @@ public sealed class PlatformAssetPathResolverTests
         File.WriteAllText(Path.Combine(directory, "hero.nes.png"), "nes");
         File.WriteAllText(Path.Combine(directory, "hero.sms.png"), "sms");
 
-        Assert.Equal(requested, PlatformAssetPathResolver.ResolvePngVariant(requested, "gb"));
+        Assert.Equal(requested, PlatformAssetPathResolver.ResolveImageVariant(requested, "gb"));
         File.Delete(Path.Combine(directory, "hero.nes.png"));
         File.WriteAllText(Path.Combine(directory, "hero.gb.png"), "gb");
-        Assert.Equal(requested, PlatformAssetPathResolver.ResolvePngVariant(requested, "nes"));
+        Assert.Equal(requested, PlatformAssetPathResolver.ResolveImageVariant(requested, "nes"));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public sealed class PlatformAssetPathResolverTests
         File.WriteAllText(fallback, "fallback");
         File.WriteAllText(gameBoy, "gb");
 
-        var resolved = PlatformAssetPathResolver.ResolvePngVariant(fallback, "gb");
+        var resolved = PlatformAssetPathResolver.ResolveImageVariant(fallback, "gb");
 
         Assert.Equal(gameBoy, resolved);
     }
@@ -192,27 +192,43 @@ public sealed class PlatformAssetPathResolverTests
     }
 
     [Fact]
-    public void ResolvePng_reports_whether_the_chosen_file_is_the_requested_platforms_variant()
+    public void ResolveImage_reports_whether_the_chosen_file_is_the_requested_platforms_variant()
     {
         var directory = CreateTempDirectory();
         var plain = Path.Combine(directory, "world.png");
         var nes = Path.Combine(directory, "world.nes.png");
         File.WriteAllText(plain, "plain");
 
-        var portable = PlatformAssetPathResolver.ResolvePng(plain, "nes");
+        var portable = PlatformAssetPathResolver.ResolveImage(plain, "nes");
         Assert.Equal(plain, portable.Path);
         Assert.False(portable.IsPlatformVariant);
 
         File.WriteAllText(nes, "nes");
-        var variant = PlatformAssetPathResolver.ResolvePng(plain, "nes");
+        var variant = PlatformAssetPathResolver.ResolveImage(plain, "nes");
         Assert.Equal(nes, variant.Path);
         Assert.True(variant.IsPlatformVariant);
 
         // Master System falling back to a NES variant is not a Master System variant.
         File.Delete(plain);
-        var fallback = PlatformAssetPathResolver.ResolvePng(plain, "sms");
+        var fallback = PlatformAssetPathResolver.ResolveImage(plain, "sms");
         Assert.Equal(nes, fallback.Path);
         Assert.False(fallback.IsPlatformVariant);
+    }
+
+    [Fact]
+    public void ImageFiles_are_the_unsuffixed_file_then_every_platforms_own_of_the_same_kind()
+    {
+        var directory = CreateTempDirectory();
+        string[] files = ["hero.aseprite", "hero.gb.aseprite", "hero.md.aseprite"];
+        foreach (var file in (string[])[.. files, "hero.nes.png", "heroine.aseprite", "hero.old.aseprite"])
+        {
+            File.WriteAllText(Path.Combine(directory, file), file);
+        }
+
+        var all = files.Select(file => Path.Combine(directory, file));
+        Assert.Equal(all.Order(), PlatformAssetPathResolver.ImageFiles(Path.Combine(directory, "hero.aseprite")).Order());
+        Assert.Equal(Path.Combine(directory, "hero.aseprite"), PlatformAssetPathResolver.ImageFiles(Path.Combine(directory, "hero.md.aseprite"))[0]);
+        Assert.Equal(Path.Combine(directory, "hero.md.aseprite"), PlatformAssetPathResolver.ResolveImageVariant(Path.Combine(directory, "hero.aseprite"), "md"));
     }
 
     [Theory]
