@@ -1,6 +1,5 @@
 namespace RetroSharp.Sdk.Frontend.Tests;
 
-using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
 using Xunit;
 
