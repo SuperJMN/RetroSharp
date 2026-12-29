@@ -1,5 +1,6 @@
 namespace RetroSharp.FrameBudget;
 
+using RetroSharp.AI.Host;
 using RetroSharp.GameBoy;
 using RetroSharp.GameBoy.Testing;
 
@@ -15,8 +16,6 @@ internal sealed class GameBoyFrameTarget : FrameTarget
 {
     private const ushort Lcdc = 0xFF40;
     private const byte LcdEnable = 0x80;
-    private const byte SpritesEnable = 0x02;
-    private const byte SpritePalette1 = 0x10;
     private const int LinesPerFrame = 154;
 
     internal override string Id => "gb";
@@ -30,14 +29,12 @@ internal sealed class GameBoyFrameTarget : FrameTarget
     internal override int VBlankLine => 144;
 
     /// <summary>
-    /// A hash of what the player sees (<see cref="PictureHash"/>), from the machine's VRAM, OAM and I/O registers by
-    /// address and the registers each line of the last frame drawn started with: the tiles and maps, the sprites on
-    /// screen, whether the display is on, each line's LCDC and scroll, the window position, the background palette
-    /// and each sprite palette that a sprite on screen selects. A sprite palette no visible sprite selects shows
-    /// nothing, so an SDK palette cycle that no sprite on screen uses leaves the picture as it was. The lines' LCDC and
-    /// scroll are those the frame drew with, not the live ones: a game that splits its scroll and restores the top
-    /// band's in its vertical blank handler shows the same picture whether the handler ran before the frame wait
-    /// ended or after (#4664). Before the display has drawn a whole frame, <paramref name="shownLines"/> is null.
+    /// The picture the player sees (<see cref="PictureHash"/>): the pixels <see cref="GameBoyScreen"/> composes from the
+    /// machine's VRAM, OAM and I/O registers by address and the registers each line of the last frame drawn started
+    /// with. The lines' LCDC and scroll are those the frame drew with, not the live ones: a game that splits its scroll
+    /// and restores the top band's in its vertical blank handler shows the same picture whether the handler ran before
+    /// the frame wait ended or after (#4664). Before the display has drawn a whole frame,
+    /// <paramref name="shownLines"/> is null and the screen is blank, as it is while the display is off.
     /// </summary>
     internal static ulong Picture(
         Func<ushort, byte> vram,
@@ -45,52 +42,16 @@ internal sealed class GameBoyFrameTarget : FrameTarget
         Func<ushort, byte> io,
         IReadOnlyList<GameBoyTestCpu.LineRegisters>? shownLines)
     {
-        var hash = new PictureHash();
-        for (var address = 0x8000; address < 0xA000; address++)
-        {
-            hash.Add(vram((ushort)address));
-        }
+        static byte[] Bytes(Func<ushort, byte> read, ushort start, int count) =>
+            [.. Enumerable.Range(start, count).Select(address => read((ushort)address))];
 
-        // A sprite whose Y is 0 or 160 or more, or whose X is 0 or 168 or more, is not on any pixel the LCD
-        // draws, whatever its other bytes hold. One off the sides still takes one of the ten sprites of its
-        // lines, which the hash leaves out: it tells the pictures apart only past ten sprites on a line.
-        var spritesOn = shownLines?.Any(line => (line.Lcdc & SpritesEnable) != 0) ?? false;
-        var selected = new bool[2];
-        for (var sprite = 0; sprite < 40; sprite++)
-        {
-            var address = (ushort)(0xFE00 + (sprite * 4));
-            var hidden = oam(address) is 0 or >= 160 || oam((ushort)(address + 1)) is 0 or >= 168;
-            for (var offset = 0; offset < 4; offset++)
-            {
-                hash.Add(hidden ? (byte)0xFF : oam((ushort)(address + offset)));
-            }
-
-            if (spritesOn && !hidden)
-            {
-                selected[(oam((ushort)(address + 3)) & SpritePalette1) != 0 ? 1 : 0] = true;
-            }
-        }
-
-        // Whether the display is on now, each line's LCDC and scroll as the frame drew it, the background palette and
-        // the window position; not LY or STAT.
-        hash.Add((byte)(io(Lcdc) & LcdEnable));
-        foreach (var line in shownLines ?? [])
-        {
-            hash.Add([line.Lcdc, line.ScrollY, line.ScrollX]);
-        }
-
-        foreach (var register in (ushort[])[0xFF47, 0xFF4A, 0xFF4B])
-        {
-            hash.Add(io(register));
-        }
-
-        // OBP0 and OBP1, each while a sprite on screen selects it.
-        for (var palette = 0; palette < 2; palette++)
-        {
-            hash.Add(selected[palette] ? io((ushort)(0xFF48 + palette)) : (byte)0);
-        }
-
-        return hash.Value;
+        return PictureHash.Of(shownLines is null
+            ? new byte[GameBoyScreen.Width * GameBoyScreen.Height]
+            : GameBoyScreen.Compose(
+                Bytes(io, Lcdc, 12),
+                Bytes(oam, 0xFE00, 160),
+                Bytes(vram, 0x8000, 0x2000),
+                line => (shownLines[line].Lcdc, shownLines[line].ScrollX, shownLines[line].ScrollY)));
     }
 
     /// <summary>

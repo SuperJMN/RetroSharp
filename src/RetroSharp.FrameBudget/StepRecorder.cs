@@ -45,7 +45,7 @@ internal sealed class StepRecorder
     internal void SetMemory(Func<int, int> read, Action<int, int> write) => host?.Attach(read, write);
 
     /// <summary>
-    /// How the machine sums up what the player sees: a hash of its video memory, sprites and scroll.
+    /// How the machine sums up what the player sees: a hash of the pixels of the last frame it drew.
     /// </summary>
     internal void SetPicture(Func<ulong> picture) => this.picture = picture;
 

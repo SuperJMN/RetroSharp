@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -255,7 +256,8 @@ class PluginTests(unittest.TestCase):
             if checkout == broken_meter:
                 return None
             tool = checkout / "measure.py"
-            tool.write_text("from pathlib import Path\nprint(Path(__file__).parent.name)\n")
+            tool.write_text("import json\nfrom pathlib import Path\nname = Path(__file__).parent.name\n"
+                            "print(json.dumps({'tool': name, 'warmupPictures': [name], 'steps': []}))\n")
             return [sys.executable, str(tool)]
 
         measurement = frame_budget.Measurement(game="sample", target="gb")
@@ -276,15 +278,16 @@ class PluginTests(unittest.TestCase):
 
         self.assertIsNone(measurement.head.error)
         self.assertIsNone(measurement.base.error)
-        self.assertEqual("repo\n", measurement.head.report.read_text())
-        self.assertEqual("base\n", measurement.base.report.read_text())
+        # The working tree's meter draws the pictures of both.
+        self.assertEqual({"tool": "repo", "warmupPictures": ["repo"], "steps": []}, json.loads(measurement.head.report.read_text()))
+        self.assertEqual({"tool": "base", "warmupPictures": ["repo"], "steps": []}, json.loads(measurement.base.report.read_text()))
 
     def test_a_base_meter_that_does_not_build_leaves_the_working_tree_measurement(self) -> None:
         measurement = self.sides(broken_meter=self.base)
 
         self.assertIn("frame budget tool", measurement.base.error)
         self.assertIsNone(measurement.base.report)
-        self.assertEqual("repo\n", measurement.head.report.read_text())
+        self.assertEqual("repo", json.loads(measurement.head.report.read_text())["tool"])
 
     def test_each_side_compiles_the_sample_with_its_own_build_of_the_plugin(self) -> None:
         measurement = self.sides()
@@ -334,6 +337,32 @@ class CompareTests(unittest.TestCase):
                                  "gb", failed, [])
             self.assertIsNone(failed.report)
             self.assertEqual("Two frame waits ended 100 cycles apart.", failed.error)
+
+    def test_the_working_trees_tool_draws_the_bases_pictures_and_leaves_its_other_numbers(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            def tool(name: str, body: str) -> list[str]:
+                path = Path(directory) / name
+                path.write_text(body)
+                return [sys.executable, str(path)]
+
+            def report(cycles: int, first: int) -> dict:
+                return {"warmupPictures": [first], "lateSteps": [cycles],
+                        "steps": [{"cycles": cycles, "picture": first + 1}, {"cycles": cycles, "picture": 2**64 - first}]}
+
+            base = frame_budget.Side(rom=Path(directory) / "game.gb")
+            measurement = frame_budget.Measurement("game", "gb", base=base)
+            frame_budget.measure(tool("base.py", f"print({json.dumps(json.dumps(report(100, 1)))})"), "gb", base, [])
+
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                frame_budget.redraw(tool("old.py", "import sys; sys.exit('no marks')"), measurement)
+            self.assertEqual(report(100, 1), json.loads(base.report.read_text()))
+            self.assertIn("cannot play the base's ROM", stderr.getvalue())
+            self.assertIn("no marks", stderr.getvalue())
+
+            frame_budget.redraw(tool("head.py", f"print({json.dumps(json.dumps(report(999, 7)))})"), measurement)
+            redrawn = report(100, 7)
+            self.assertEqual(redrawn, json.loads(base.report.read_text()))
 
     def test_the_plan_names_each_sides_report_source_and_error(self) -> None:
         measurement = frame_budget.Measurement(

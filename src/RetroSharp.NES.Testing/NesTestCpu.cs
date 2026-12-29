@@ -315,6 +315,9 @@ public sealed class NesTestCpu
 
     public Action<NesCpuStep>? OnStep { get; set; }
 
+    /// <summary>Called as each vertical blank begins, with the frame drawn and before the NMI handler runs.</summary>
+    public Action? OnVBlank { get; set; }
+
     /// <summary>Whether the instruction about to run belongs to an NMI handler.</summary>
     public bool InNmi => nmiDepth > 0;
 
@@ -433,12 +436,83 @@ public sealed class NesTestCpu
     /// split); a line not reached yet takes the writes made so far. A line whose PPUMASK, as its first tiles are fetched,
     /// leaves the background off is the backdrop (#4096).
     /// </summary>
-    public uint BackgroundColor(int x, int y)
+    public uint BackgroundColor(int x, int y) => BackgroundPixel(LineScrolls()[y], x).Color;
+
+    /// <summary>
+    /// The color, a palette index from 0 to 63, of every pixel of the current frame, row by row: the background as
+    /// <see cref="BackgroundColor"/> draws it, and over it the sprites, of 8x8 or 8x16, with their flips, palettes and
+    /// priorities. A line shows the first eight sprites of the table that cross it. Taken as the vertical blank begins
+    /// (<see cref="OnVBlank"/>), it is the frame the PPU drew.
+    /// </summary>
+    public byte[] ScreenColors()
     {
-        var line = LineScrolls()[y];
+        var colors = new byte[256 * 240];
+        var lines = LineScrolls();
+        var opaque = new bool[256];
+        var covered = new bool[256];
+        for (var y = 0; y < 240; y++)
+        {
+            var line = lines[y];
+            for (var x = 0; x < 256; x++)
+            {
+                (var color, opaque[x]) = BackgroundPixel(line, x);
+                colors[(y * 256) + x] = (byte)(color & 0x3F);
+            }
+
+            if ((line.Mask & 0x10) == 0)
+            {
+                continue;
+            }
+
+            Array.Clear(covered);
+            var height = (line.Control & 0x20) != 0 ? 16 : 8;
+            var onLine = 0;
+            for (var entry = 0; entry < oam.Length && onLine < 8; entry += 4)
+            {
+                var row = y - (oam[entry] + 1);
+                if (row < 0 || row >= height)
+                {
+                    continue;
+                }
+
+                onLine++;
+                var tile = oam[entry + 1];
+                var attributes = oam[entry + 2];
+                row = (attributes & 0x80) != 0 ? height - 1 - row : row;
+                var pattern = height == 16
+                    ? ((tile & 1) * 0x1000) + ((tile & 0xFE) * 16) + (row / 8 * 16) + (row % 8)
+                    : ((line.Control & 0x08) != 0 ? 0x1000 : 0) + (tile * 16) + row;
+                var low = PpuVram((ushort)pattern);
+                var high = PpuVram((ushort)(pattern + 8));
+                for (var column = 0; column < 8 && oam[entry + 3] + column < 256; column++)
+                {
+                    var x = oam[entry + 3] + column;
+                    var bit = (attributes & 0x40) != 0 ? column : 7 - column;
+                    var index = (((high >> bit) & 1) << 1) | ((low >> bit) & 1);
+                    if (index == 0 || covered[x])
+                    {
+                        continue;
+                    }
+
+                    // The first sprite of the table with a pixel here takes it, even where it then lies behind the background.
+                    covered[x] = true;
+                    if ((attributes & 0x20) == 0 || !opaque[x])
+                    {
+                        colors[(y * 256) + x] = (byte)(PpuVram((ushort)(0x3F10 + ((attributes & 3) * 4) + index)) & 0x3F);
+                    }
+                }
+            }
+        }
+
+        return colors;
+    }
+
+    // A pixel of the background layer, and whether it is a tile's color rather than the backdrop.
+    private (uint Color, bool Opaque) BackgroundPixel(LineScroll line, int x)
+    {
         if ((line.Mask & 0x08) == 0)
         {
-            return PpuVram(0x3F00);
+            return (PpuVram(0x3F00), false);
         }
 
         var pixelX = (line.V & 0x1F) * 8 + line.FineX + x;
@@ -452,12 +526,12 @@ public sealed class NesTestCpu
         var index = ((PpuVram((ushort)(address + 8)) >> bit) & 1) << 1 | ((PpuVram((ushort)address) >> bit) & 1);
         if (index == 0)
         {
-            return PpuVram(0x3F00);
+            return (PpuVram(0x3F00), false);
         }
 
         var attribute = PpuVram((ushort)(nametable + 0x3C0 + row / 4 * 8 + column / 4));
         var palette = (attribute >> (row % 4 / 2 * 4 + column % 4 / 2 * 2)) & 3;
-        return PpuVram((ushort)(0x3F00 + palette * 4 + index));
+        return (PpuVram((ushort)(0x3F00 + palette * 4 + index)), true);
     }
 
     /// <summary>
@@ -719,6 +793,7 @@ public sealed class NesTestCpu
             {
                 ppuStatus |= 0x80;
                 VBlanks++;
+                OnVBlank?.Invoke();
                 nextVblankPpuCycle = long.MaxValue;
                 if ((ppuControl & 0x80) != 0)
                 {
