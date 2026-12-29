@@ -340,7 +340,7 @@ class Sandbox:
 
     def pushed(self) -> bool:
         """Whether the issue's branch reached origin."""
-        return bool(issue.git(self.base / "origin.git", "branch", "--list", "agent/1570-*"))
+        return bool(issue.git(self.base, "--git-dir", "origin.git", "branch", "--list", "agent/1570-*"))
 
     def ran(self, where: Path, *command: str, code: int = 0) -> str:
         """What a command printed, which ended with this code."""
@@ -2838,7 +2838,7 @@ class RehearsalTests(unittest.TestCase):
         master = issue.git(root, "rev-parse", "origin/master")
 
         def origin(*arguments: str) -> str:
-            return issue.git(sandbox.base / "origin.git", *arguments)
+            return issue.git(sandbox.base, "--git-dir", "origin.git", *arguments)
 
         claimed = sandbox.claim()
 

@@ -112,7 +112,7 @@ the tool outside the checkout before exposing the local feed.
 To inspect what DotnetDeployer will actually pack, run
 `dotnet pack RetroSharp.sln -c Release -o /path/to/empty-directory`.
 Expect one package for each of the [four release IDs](../CONTRIBUTING.md#validation-and-releases).
-The AI SDK, MCP server and runner can each be packed directly with
+The AI SDK, MCP server and runner and the character art tool can each be packed directly with
 `dotnet pack <project.csproj> -c Release`. Solution packing excludes them.
 
 To rehearse the NuGet step alone, copy `deployer.yaml` to a temporary file

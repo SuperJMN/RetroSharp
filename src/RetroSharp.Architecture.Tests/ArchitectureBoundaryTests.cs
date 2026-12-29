@@ -338,6 +338,18 @@ public sealed class ArchitectureBoundaryTests
         Assert.Empty(ProjectReferences("src/RetroSharp.AI.Runner/RetroSharp.AI.Runner.csproj"));
     }
 
+    // #354: the art tool asks the library, and nothing of the compiler knows the tool.
+    [Fact]
+    public void Art_tool_references_only_the_portable_library_and_only_its_tests_reference_it()
+    {
+        Assert.Equal(["RetroSharp.Sdk.Portable2D"], ProjectReferences("src/RetroSharp.Art/RetroSharp.Art.csproj"));
+
+        var root = TestRepository.Root();
+        Assert.Equal(["RetroSharp.Art.Tests"], Directory.EnumerateFiles(Path.Combine(root, "src"), "*.csproj", SearchOption.AllDirectories)
+            .Where(project => ProjectReferences(Path.GetRelativePath(root, project)).Contains("RetroSharp.Art"))
+            .Select(project => Path.GetFileNameWithoutExtension(project)));
+    }
+
     // #4469: RetroSharp.Cli does not know the AI service, its environment variables or its catalog.
     [Fact]
     public void Cli_sources_and_readme_do_not_name_the_AI_service_variables_or_catalog()

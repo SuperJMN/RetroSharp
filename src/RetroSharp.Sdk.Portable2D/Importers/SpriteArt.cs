@@ -91,54 +91,67 @@ public sealed record SpriteArt(
                 $"Sprite asset '{declaration.Handle.Name}' takes its sizes from '{sprite.DeclaredPath}': leave them out here. The canvas is the box; mark a smaller one in Aseprite with a slice named 'box'.");
         }
 
-        // The declaration may name a file whose suffix no platform's own file has.
-        var files = PlatformAssetPathResolver.ImageFiles(path).Append(path).Distinct()
-            .Select(file => AsepriteReader.Read(declaration.Handle.Symbol, declaration.Handle.Name, file))
-            .ToArray();
-        foreach (var other in files.Skip(1))
+        var files = CharacterFiles(path).Select(AsepriteFile.Read).ToArray();
+        if (files.SelectMany(file => file.Problems).Concat(Disagreements(files)).FirstOrDefault() is { } problem)
         {
-            RequireSameTags(files[0], other);
+            throw problem.Error();
         }
 
-        var loaded = files.Single(file => file.SourcePath == path);
+        var loaded = files.Single(file => file.SourcePath == path).Sheet(declaration.Handle.Symbol, declaration.Handle.Name);
         return loaded with
         {
             Tags = [.. loaded.Tags.Select(tag => tag with
             {
-                Files = [.. files.Select(file => (Path.GetFileName(file.SourcePath), file.Tags.Single(same => same.Name == tag.Name).Poses.Count))],
+                Files = [.. files.Select(file => (Path.GetFileName(file.SourcePath), file.Tags.Single(same => same.Animation.Name == tag.Name).Animation.Poses.Count))],
             })],
         };
     }
 
-    private static void RequireSameTags(SpriteSheet first, SpriteSheet other)
+    /// <summary>
+    /// The files of the character <paramref name="path"/> belongs to, the one every console may read first. The path is one of
+    /// them even with a suffix that no platform's own file has.
+    /// </summary>
+    public static IReadOnlyList<string> CharacterFiles(string path) => [.. PlatformAssetPathResolver.ImageFiles(path).Append(path).Distinct()];
+
+    /// <summary>What the files of one character do not agree on with the first: the tags they have, how each repeats and how long it lasts.</summary>
+    public static IEnumerable<SpriteArtProblem> Disagreements(IReadOnlyList<AsepriteFile> files) =>
+        files.Skip(1).SelectMany(other => Disagreements(files[0], other));
+
+    private static IEnumerable<SpriteArtProblem> Disagreements(AsepriteFile first, AsepriteFile other)
     {
         var (firstFile, otherFile) = (Path.GetFileName(first.SourcePath), Path.GetFileName(other.SourcePath));
-        CompilerDiagnosticException Disagree(string what) =>
-            ResourceFiles.Error(other.SourcePath, DiagnosticCodes.ResourceContentInvalid, $"'{otherFile}' and '{firstFile}' are files of one character, and {what}.");
+        SpriteArtProblem Disagree(string rule, string tag, string what, params (string Name, object Value)[] values) =>
+            new(rule, other.SourcePath, $"'{otherFile}' and '{firstFile}' are files of one character, and {what}.", [("other", firstFile), .. values]) { Tag = tag };
 
-        var tags = other.Tags.ToDictionary(tag => tag.Name, StringComparer.Ordinal);
-        foreach (var expected in first.Tags)
+        // A tag with a problem of its own in either file is not compared: what it plays is not known.
+        var unclear = first.Problems.Concat(other.Problems).Select(problem => problem.Tag).ToHashSet();
+        IEnumerable<SpriteTag> Clear(AsepriteFile file) => file.Tags.Select(tag => tag.Animation).Where(tag => !unclear.Contains(tag.Name));
+        var tags = Clear(other).ToDictionary(tag => tag.Name, StringComparer.Ordinal);
+        foreach (var expected in Clear(first))
         {
             if (!tags.Remove(expected.Name, out var tag))
             {
-                throw Disagree($"tag '{expected.Name}' is only in '{firstFile}': add it to '{otherFile}'");
+                yield return Disagree("tag-missing", expected.Name, $"tag '{expected.Name}' is only in '{firstFile}': add it to '{otherFile}'");
             }
-
-            if (tag.Repeat != expected.Repeat)
+            else if (tag.Repeat != expected.Repeat)
             {
-                throw Disagree($"tag '{tag.Name}' does not repeat alike in both: give it the same direction and repeat count");
+                yield return Disagree(
+                    "tag-repeat-differs", tag.Name, $"tag '{tag.Name}' does not repeat alike in both: give it the same direction and repeat count",
+                    ("repeat", tag.Repeat), ("otherRepeat", expected.Repeat));
             }
-
-            if (tag.Milliseconds != expected.Milliseconds)
+            else if (tag.Milliseconds != expected.Milliseconds)
             {
-                throw Disagree($"tag '{tag.Name}' lasts {tag.Milliseconds} ms in the first and {expected.Milliseconds} ms in the second"
-                    + $"{SdkPluginAnimationTimeline.WayBack(tag.Repeat)}: change the durations of its frames until both last the same");
+                yield return Disagree(
+                    "tag-duration-differs", tag.Name,
+                    $"tag '{tag.Name}' lasts {tag.Milliseconds} ms in the first and {expected.Milliseconds} ms in the second"
+                        + $"{SdkPluginAnimationTimeline.WayBack(tag.Repeat)}: change the durations of its frames until both last the same",
+                    ("milliseconds", tag.Milliseconds), ("otherMilliseconds", expected.Milliseconds));
             }
         }
 
-        if (tags.Keys.FirstOrDefault() is { } extra)
+        foreach (var extra in tags.Keys)
         {
-            throw Disagree($"tag '{extra}' is only in '{otherFile}': add it to '{firstFile}', or remove it");
+            yield return Disagree("tag-extra", extra, $"tag '{extra}' is only in '{otherFile}': add it to '{firstFile}', or remove it");
         }
     }
 

@@ -1684,6 +1684,9 @@ from half opaque on, as in a PNG. A tag the file does not have is an error at
 the declaration, which lists the ones it has. The `named-animations` sample
 plays one character on the five targets, with a file of its own for Mega Drive.
 
+`retrosharp-art`, a tool of its own, checks such a file, lists what it holds and
+draws it without building a game.
+
 #### Drawings picked by a number
 
 A tag can hold drawings that a number picks instead of the time, such as a

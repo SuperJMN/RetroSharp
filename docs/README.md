@@ -47,6 +47,7 @@ behind the shorter programming reference.
 | Check a console's limits | [Target reference](#target-reference) |
 | Author a reusable source library or SDK | [SDK authoring](SdkAuthoring.md) |
 | Get highlighting, diagnostics, completion and code navigation in VS Code, Claude Code or another LSP client | [Language server](LanguageServer.md) |
+| Check or draw a character's Aseprite file without building a game | [Checking character art](CharacterArtTool.md) |
 | Play the running game and read its state from an AI agent | [Playing and debugging at runtime](RuntimeDebugging.md) |
 
 ## Target reference

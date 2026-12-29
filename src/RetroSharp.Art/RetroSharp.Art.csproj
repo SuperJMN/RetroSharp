@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackAsTool>true</PackAsTool>
+    <!-- The release packs the solution and publishes exactly its four packages; this one is packed on its own. -->
+    <IsPackable Condition="'$(BuildingSolutionFile)' == 'true'">false</IsPackable>
+    <AssemblyName>RetroSharp.Art</AssemblyName>
+    <ToolCommandName>retrosharp-art</ToolCommandName>
+    <PackageId>RetroSharp.Art</PackageId>
+    <Authors>SuperJMN</Authors>
+    <Description>Inspects, checks, compares and draws the Aseprite character art of RetroSharp games, as JSON and pictures</Description>
+    <PackageTags>retrosharp;8bit;gameboy;nes;mastersystem;gamegear;megadrive;retro;aseprite;sprites</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RetroSharp.Sdk.Portable2D\RetroSharp.Sdk.Portable2D.csproj" />
+  </ItemGroup>
+</Project>
