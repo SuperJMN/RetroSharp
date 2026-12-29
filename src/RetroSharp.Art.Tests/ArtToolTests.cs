@@ -130,6 +130,15 @@ public sealed class ArtToolTests : IDisposable
         Assert.Equal(["1 sword/long/blade", "2 "], info["frames"]!.AsArray().Select(frame => $"{frame!["frame"]} {string.Join(',', frame["cels"]!.AsArray().Select(cel => cel!["layer"]))}"));
     }
 
+    [Fact]
+    public void Info_gives_the_problems_of_a_hidden_layer_only_when_it_is_chosen()
+    {
+        Write("hero", new TestAseprite(4, 2, flags: 3).Layer("only").Layer("glow", layerFlags: 0, type: 1, blend: 3).Layer("inside", level: 1).Frame(100, Cel.Of(0, 0, 0, "1"), Cel.Of(2, 0, 0, "2")));
+
+        Assert.Null(Answer(0, "info hero.aseprite")["problems"]);
+        Assert.Equal("blend", (string)Assert.Single(Answer(0, "info hero.aseprite --layer glow/inside")["problems"]!.AsArray())!["rule"]!);
+    }
+
     // check
 
     [Fact]

@@ -61,7 +61,8 @@ retrosharp-art info hero.aseprite --only files                     # each consol
 ```
 
 `canvas`, `box` and `frameCount` always come. The box says whether it comes from
-the slice named `box` or is the whole canvas. The sections of `--only` are:
+the slice named `box` or is the whole canvas. `problems` comes when the file, or
+the layers chosen, break a rule that `check` lists. The sections of `--only` are:
 
 - `files`: every file of the character, the consoles that read it, its canvas,
   box, number of frames and colors, and the frames and total time of each tag.
