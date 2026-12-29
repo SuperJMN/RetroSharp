@@ -1502,7 +1502,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             }
             else if ((named ?? (receiverApart || binding.CandidatesOf(call) is { Count: > 0 } ? binding.MemberOf(call) : null)) is { } method)
             {
-                Judge(call, method, arguments, unclosed, receiverApart);
+                Judge(binding, call, method, arguments, unclosed, receiverApart);
             }
         }
     }
@@ -1521,7 +1521,7 @@ internal sealed partial class NameBinder : SyntaxWalker
     // its arguments, the implicit one or one written before it ('h.Add(1)'), passes none to a receiver function's 'this'
     // and names its member after the type that declares it; one written with its receiver first passes the receiver as
     // the first argument, to a struct's instance method too, which takes it first once aggregates are lowered.
-    private void Judge(Syntax call, NameSymbol method, IReadOnlyList<ExpressionSyntax> arguments, bool unclosed, bool receiverApart)
+    private void Judge(NameBinding binding, Syntax call, NameSymbol method, IReadOnlyList<ExpressionSyntax> arguments, bool unclosed, bool receiverApart)
     {
         var declarations = method.Declarations.Select(declaration => declaration.Node).OfType<FunctionSyntax>().Where(declaration => declaration.IsKeptFor(buildTarget)).ToList();
         if (unclosed
@@ -1535,6 +1535,8 @@ internal sealed partial class NameBinder : SyntaxWalker
 
         if (ShapeRejection(call, declarations[0], arguments, receiverApart) is { } rejection)
         {
+            // Every candidate takes the same parameters. A refusal of just one overload can change with types.
+            binding.HasInvalidCallShape = true;
             Report(rejection.Location, rejection.Code, rejection.Message);
         }
     }
@@ -1924,6 +1926,7 @@ public sealed class NameBinding
         TargetConstants = root.TargetConstants;
         TargetValues = root.TargetValues;
         Errors = root.Errors;
+        HasInvalidCallShape = root.HasInvalidCallShape;
         Target = root.Target;
         ScalarFields = root.ScalarFields;
         CallErrors = root.CallErrors;
@@ -2189,6 +2192,9 @@ public sealed class NameBinding
     /// nodes at one place.
     /// </summary>
     public IEnumerable<KeyValuePair<Syntax, NameSymbol>> References => references.Concat(Types(bound => bound.Members()));
+
+    /// <summary>A call has missing, extra, misplaced or incorrectly passed arguments, independent of their types.</summary>
+    public bool HasInvalidCallShape { get; internal set; }
 
     public IReadOnlyList<Diagnostic> Errors { get; internal set; } = [];
 

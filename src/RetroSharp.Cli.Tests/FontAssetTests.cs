@@ -308,6 +308,50 @@ public sealed class FontAssetTests : IDisposable
             stderr);
     }
 
+    [Fact]
+    public void A_custom_print_part_supplies_its_default_text()
+    {
+        WriteFont("font.png", columns: 3, rows: 1);
+        var (exitCode, stderr) = Build("gb", $$"""
+            {{Declaration}}
+            [resource("RetroSharp.Portable2D.TextCells")] void Prefix(string text = "B") {}
+            void Show(i16 font, i16 x, i16 y, [text_sink_args("font", "x", "y")] TextLine text)
+            {
+                Prefix();
+                Text.Print(font, x, y, text);
+            }
+            void Main() { Video.Init(); Show(Ui, 1, 2, "A"); }
+            """);
+
+        Assert.True(exitCode == 0, stderr);
+    }
+
+    // Neither overload accepts 18 rows. With a one-row HUD the receiver accepts 17, even when
+    // the other candidate would have needed another argument.
+    [Theory]
+    [InlineData("u8 rows[20]")]
+    [InlineData("u8 rows[20], u8 extra")]
+    public void An_overload_over_the_viewport_is_judged_over_the_playfield(string parameters)
+    {
+        WriteFont("font.png", columns: 3, rows: 1);
+        var (exitCode, stderr) = Build("gb", $$"""
+            {{Declaration}}
+            struct Mark { u8 dummy; }
+            void Check(this Mark m, u8 rows[17]) { }
+            void Check(Mark m, {{parameters}}) { }
+            void Main()
+            {
+                Video.Init();
+                u8 rows[Viewport.Height / 8];
+                Mark m;
+                Check(m, rows);
+                Hud.Print(Ui, 1, 0, "A");
+            }
+            """);
+
+        Assert.True(exitCode == 0, stderr);
+    }
+
     // The language judges an index over Viewport.Height with the playfield's height, the one the program runs with
     // (#3237): under a HUD of two rows the last playfield row of the Game Boy and the Game Gear is 15, inside 16 elements,
     // and the NES's, above the HUD and row 29 (#3477), and the Master System's, 26 and 21, are outside them.

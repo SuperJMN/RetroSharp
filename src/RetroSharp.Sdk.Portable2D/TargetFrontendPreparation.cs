@@ -413,13 +413,16 @@ internal static class TargetFrontendPreparation
                 new WholeProgram(romTables.ToArray())
                 {
                     Documents = project.Documents,
-                    ArgumentsBoundLater = ResourceCalls(merged.Program),
+                    ArgumentsBoundLater = ResourceCalls(merged.Program, resourceDeclarations),
                     ParametersBoundLater = SdkTileNameBinder.Parameters(merged.Program),
                     Target = options.BaseTargetIntrinsics.TargetId,
                     ScalarFields = selectorFields,
                 },
                 Portable2DConstants.All.Symbols,
                 TargetConstants.Definitions(constants));
+            // The analyses read calls by parameter. A missing or extra argument cannot change as constants settle.
+            if (bound.HasInvalidCallShape)
+                LanguageFrontend.ThrowErrors(bound);
             return (bound, new SdkPluginProgramViewBuilder(
                 merged.Program,
                 bound,
@@ -719,11 +722,13 @@ internal static class TargetFrontendPreparation
             () => unfiltered.Functions.Where(function => function.Span.IsAuthored).Select(function => function.Name).ToHashSet(StringComparer.Ordinal));
     }
 
-    // The functions written [resource("id")], whose calls the SDK binds by the resource's own forms: Animation.Clip takes
-    // the declaration's name for its first parameter, and a setup call such as Scene.Column any number of arguments.
-    private static IReadOnlyCollection<FunctionSyntax> ResourceCalls(ProgramSyntax program) =>
+    // The SDK interprets resource operands, but only factories and variadic setup calls have argument lists
+    // of their own. The language checks the shape of the others while it still knows the written name.
+    private static IReadOnlyCollection<FunctionSyntax> ResourceCalls(ProgramSyntax program, SdkResourceDeclarationRegistry registry) =>
         program.Functions.Concat(program.Aggregates.SelectMany(source => source.StaticMethods.Concat(source.InstanceMethods)))
-            .Where(function => TargetAttributeReader.StringArgument(function, "resource") is not null)
+            .Where(function => TargetAttributeReader.StringArgument(function, "resource") is { } id
+                && (id is Portable2DIds.WorldColumnResourceId or Portable2DIds.WorldFlagsResourceId
+                    || registry.TryResolve(id, out var resource) && resource.Declaration.Forms.Count != 0))
             .ToList();
 
     // Sprite assets reach the target either as bound typed resources or through static setup calls;

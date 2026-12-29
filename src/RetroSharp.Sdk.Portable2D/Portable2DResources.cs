@@ -215,6 +215,12 @@ internal static class Portable2DResources
         var form = VgmImporter.IsVgm(resolvedPath)
             ? SdkPluginMusicSourceForm.DirectTrace
             : SdkPluginMusicSourceForm.PortableEnvelope;
+        if (form == SdkPluginMusicSourceForm.PortableEnvelope && !File.Exists(resolvedPath))
+        {
+            throw Author(declaration.Span,
+                $"Music asset '{declaration.Name}' file '{declaredPath}' does not exist. Add a music envelope there or name a VGM/VGZ log.");
+        }
+
         return new SdkPluginMusicAssetResourceDeclaration(
             declaration.Handle,
             new SdkPluginMusicAssetInterpretation(declaration.Handle.Symbol, declaration.Name, form),

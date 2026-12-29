@@ -48,7 +48,8 @@ public sealed record SdkTextPrint(
     {
         if (text is null)
         {
-            throw new InternalCompilerError($"The print '{print.Name}' stands outside the call that passes its text.");
+            throw Diagnostics.Error(print.Span, DiagnosticCodes.TextSinkDeclaration,
+                $"'{functions.Spell(print.Name)}' has no text to display. Declare a text sink parameter as Text.Print does, or call Text.Print directly.");
         }
 
         var begin = Calls([text.Begin], functions, resources).Where(item => item.Kind == Portable2DIds.TextBeginResourceId).Select(item => item.Call).FirstOrDefault()
@@ -114,11 +115,24 @@ public sealed record SdkTextPrint(
     internal static string? PartOf(
         FunctionCall call,
         ProgramFunctions functions,
-        SdkResourceDeclarationRegistry resources) =>
-        Portable2DResources.IdOf(call, functions, resources) is { } kind && kind is Portable2DIds.TextBeginResourceId or Portable2DIds.TextCellsResourceId
-            or Portable2DIds.TextNumberResourceId or Portable2DIds.TextDigitResourceId or Portable2DIds.TextIconResourceId
-            ? kind
-            : null;
+        SdkResourceDeclarationRegistry resources)
+    {
+        var kind = Portable2DResources.IdOf(call, functions, resources);
+        // A custom [resource] function can match its own declaration but supply the wrong layout for a text part.
+        var slots = kind switch
+        {
+            Portable2DIds.TextBeginResourceId or Portable2DIds.TextNumberResourceId => 3,
+            Portable2DIds.TextDigitResourceId => 2,
+            Portable2DIds.TextCellsResourceId or Portable2DIds.TextIconResourceId => 1,
+            _ => 0,
+        };
+        if (slots == 0) return null;
+        var declaration = functions[call.Name];
+        if (declaration.Parameters.Count != slots)
+            throw Diagnostics.Error(declaration.Span, DiagnosticCodes.ResourceDeclaration,
+                $"Declare '{functions.Spell(call.Name)}' with {slots} {(slots == 1 ? "parameter" : "parameters")} for this text part.");
+        return kind;
+    }
 
     /// <summary>The cells a part writes: a character of its text each, a number's width, or an icon's one.</summary>
     internal static int Cells(string kind, FunctionCall call) => kind switch
@@ -131,8 +145,7 @@ public sealed record SdkTextPrint(
 
     /// <summary>The text of a part of constant text, a compile-time constant string once its helper is expanded.</summary>
     internal static string Text(FunctionCall cells) =>
-        LanguageFrontend.ConstantValue(cells.Parameters.ElementAt(0)) as string
-            ?? throw new InternalCompilerError($"The text of '{cells.Name}' is no compile-time constant string.");
+        SdkCallReader.StringValue(cells.Parameters.ElementAt(0), "The printed text");
 
     /// <summary>
     /// The value of a print's column or row, <paramref name="position"/>, when it is a constant expression once its
@@ -143,8 +156,12 @@ public sealed record SdkTextPrint(
 
     /// <summary>The constant argument <paramref name="index"/> of a part.</summary>
     internal static int Constant(FunctionCall part, int index) =>
-        SdkCallReader.IntegerValue(part.Parameters.ElementAt(index))
-        ?? throw new InternalCompilerError($"Argument {index + 1} of '{part.Name}' is not a constant.");
+        SdkCallReader.ConstValue(part.Parameters.ElementAt(index), index switch
+        {
+            0 => "The printed number's width",
+            1 => "The printed number's radix",
+            _ => "The printed number's sign flag",
+        });
 
     // The starts and parts blocks write, their helpers expanded, in order, each with its kind, but those of the texts
     // passed inside them; a number's digits stand in a loop, which setup position does not reach.
@@ -155,7 +172,7 @@ public sealed record SdkTextPrint(
         blocks.SelectMany(block => SdkDirectCallTraversal.Enumerate(block, functions, resources, texts: false))
             .Select(item => (item.Call, Kind: PartOf(item.Call, functions, resources)))
             .Where(item => item.Kind is not null)
-            .Select(item => (item.Call, item.Kind!));
+            .Select(item => (SdkRuntimeTilemapSets.PlanOperands(item.Call, functions), item.Kind!));
 }
 
 /// <summary>

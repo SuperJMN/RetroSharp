@@ -52,7 +52,7 @@ public sealed partial class Portable2DMegaDriveLowering
         readsFlags = false;
         applies = false;
         codes.Clear();
-        art = Build(program, bodies);
+        art = program.Locations.Read(() => Build(program, bodies));
         var index = program.ProgramIndex;
         audio = SdkAudioOperationCollector.Collect(index.Main!.Block, index.Functions, program.TargetIntrinsics,
             program.ResourceDeclarations).Count == 0 ? null : new(rom, setup.Audio);

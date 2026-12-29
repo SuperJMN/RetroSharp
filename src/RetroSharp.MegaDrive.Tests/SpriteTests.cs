@@ -1451,6 +1451,19 @@ public sealed class SpriteTests : IDisposable
             rest: ([54, 3, 6, 3], 3));
     }
 
+    [Theory]
+    [InlineData("SpriteAsset Hero = Sprite.Asset(\"broken.png\");", "Hero", "broken.png")]
+    [InlineData("MusicAsset Theme = Music.Asset(\"broken.vgm\");", "Theme", "broken.vgm")]
+    public void A_damaged_resource_points_back_to_its_declaration(string declaration, string name, string file)
+    {
+        File.WriteAllText(PathOf(file), "bad");
+        var error = DiagnosticAssert.ThrowsInFile(() => Build(declaration + "\nvoid Main() { Video.Init(); }"),
+            DiagnosticCodes.ResourceFileInvalid, PathOf(file));
+        var note = Assert.Single(error.Diagnostics[0].Notes);
+        Assert.Equal($"resource '{name}' declared here", note.Message);
+        Assert.Equal(declaration, note.Location.Document!.Text.Substring(note.Location.Start, note.Location.Length));
+    }
+
     [Fact]
     public void A_pose_is_the_drawing_of_its_tag_at_a_constant_or_a_run_time_number()
     {
