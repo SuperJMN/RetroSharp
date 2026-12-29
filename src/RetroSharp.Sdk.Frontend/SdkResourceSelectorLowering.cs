@@ -253,7 +253,8 @@ public static class SdkResourceSelectorLowering
         // or out of it, as the constant it starts at is.
         private DeclarationSyntax LowerStaticField(DeclarationSyntax field)
         {
-            if (!program.IsStaticField(field.Name))
+            // As for a local, leave a factory initializer to the resource binder, which reports its placement.
+            if (!program.IsStaticField(field.Name) || SdkResourceBinder.ResolveFactory(field, program, registry) is not null)
             {
                 return field;
             }

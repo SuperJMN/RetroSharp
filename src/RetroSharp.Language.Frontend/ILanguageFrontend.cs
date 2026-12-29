@@ -17,8 +17,14 @@ public interface ILanguageFrontend
     /// each of its calls, steps, functions and elements stands for a node of that program (<see cref="NameBinding.BoundNodeOf"/>),
     /// and the preparation records in it the instance each closed generic body was closed under (<see cref="NameBinding.InstanceOf"/>)
     /// and the ref methods it lowers, whose bodies the finalization judges (<see cref="NameBinding.RefMethods"/>).
+    /// <paramref name="validateCalls"/> checks calls once each names its concrete function and before its result
+    /// participates in type inference, so a misplaced compile-time call can be diagnosed at the call itself.
     /// </summary>
-    AuthoredProgramPreparation PrepareAuthoredProgram(ProgramSyntax program, NameBinding binding, IReadOnlyDictionary<string, string>? specializations = null);
+    AuthoredProgramPreparation PrepareAuthoredProgram(
+        ProgramSyntax program,
+        NameBinding binding,
+        IReadOnlyDictionary<string, string>? specializations = null,
+        Action<ProgramSyntax>? validateCalls = null);
 
     /// <summary>
     /// Validates and normalizes code generated or rewritten by the SDK into the target-ready language subset.

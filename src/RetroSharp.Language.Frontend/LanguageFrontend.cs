@@ -471,7 +471,8 @@ public static class LanguageFrontend
         public AuthoredProgramPreparation PrepareAuthoredProgram(
             ProgramSyntax program,
             NameBinding binding,
-            IReadOnlyDictionary<string, string>? specializations = null)
+            IReadOnlyDictionary<string, string>? specializations = null,
+            Action<ProgramSyntax>? validateCalls = null)
         {
             ArgumentNullException.ThrowIfNull(program);
             ArgumentNullException.ThrowIfNull(binding);
@@ -486,6 +487,8 @@ public static class LanguageFrontend
             // receives the sink's instance, a value of its type, after the calls that write the text.
             prepared = TextSinkLowerer.Lower(prepared, binding);
             (prepared, var pureImplementations) = StaticInterfaceLowerer.LowerOrThrow(prepared, binding, specializations ?? new Dictionary<string, string>());
+
+            validateCalls?.Invoke(prepared);
 
             // Once every call names one function, and before any pass reads a call's value or a target: each call of a
             // ref method becomes the storage it names, and the ref methods go.

@@ -50,16 +50,17 @@ public sealed class DiagnosticLocationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("i16 x = «Sprite.Asset(\"marker.png\")» + 1;", "Sprite.Asset", "SpriteAsset")]
-    [InlineData("«Sprite.Asset(\"marker.png\")»;", "Sprite.Asset", "SpriteAsset")]
-    [InlineData("«Sfx.Asset(\"tone.vgm\")»;", "Sfx.Asset", "SfxAsset")]
-    [InlineData("Music.Play(«Music.Asset(\"theme.vgm\")»);", "Music.Asset", "MusicAsset")]
-    [InlineData("u8 run = 0; «Animation.Clip(run, 0, 4)»;", "Animation.Clip", "AnimationClip")]
-    [InlineData("let x = «RetroSharp.Portable2D.Sprite.Asset(\"marker.png\")»;", "RetroSharp.Portable2D.Sprite.Asset", "SpriteAsset")]
+    [InlineData("void Main() { i16 x = «Sprite.Asset(\"marker.png\")» + 1; }", "Sprite.Asset", "SpriteAsset")]
+    [InlineData("void Main() { «Sprite.Asset(\"marker.png\")»; }", "Sprite.Asset", "SpriteAsset")]
+    [InlineData("void Main() { «Sfx.Asset(\"tone.vgm\")»; }", "Sfx.Asset", "SfxAsset")]
+    [InlineData("void Main() { Music.Play(«Music.Asset(\"theme.vgm\")»); }", "Music.Asset", "MusicAsset")]
+    [InlineData("void Main() { u8 run = 0; «Animation.Clip(run, 0, 4)»; }", "Animation.Clip", "AnimationClip")]
+    [InlineData("void Main() { let x = «RetroSharp.Portable2D.Sprite.Asset(\"marker.png\")»; }", "RetroSharp.Portable2D.Sprite.Asset", "SpriteAsset")]
+    [InlineData("static class Data { static MusicAsset Tune = «Music.Asset(\"theme.vgm\")»; } void Main() { }", "Music.Asset", "MusicAsset")]
     public void A_misplaced_resource_factory_points_to_the_call_and_suggests_a_declaration(string body, string factory, string type)
     {
         var file = Path.Combine(workspace.FullName, "game.rcs");
-        var marked = $"import RetroSharp.Portable2D;\nvoid Main() {{\n    {body}\n}}\n";
+        var marked = $"import RetroSharp.Portable2D;\n{body}\n";
         File.WriteAllText(file, marked.Replace("«", "").Replace("»", ""));
         var plugins = SdkRegistryResolver.ResolvePlugins([], includeHostPortable2D: true);
 
@@ -75,6 +76,32 @@ public sealed class DiagnosticLocationTests : IDisposable
             Assert.Equal(marked.IndexOf('»') - marked.IndexOf('«') - 1, error.Location.Length);
             Assert.Equal($"'{factory}' must initialize a resource declaration. Write '{type} Name = {factory}(...);' at top level and use 'Name' to refer to it.", error.Message);
         }
+    }
+
+    [Theory]
+    [InlineData("void Run(Package obj) { obj.Read(); } void Main() { Package obj; Run(obj); }", "obj.Read()", "obj.Read")]
+    [InlineData("void Run(I obj) { obj.Read(); } void Main() { Package obj; Run(obj); }", "obj.Read()", "obj.Read")]
+    [InlineData("void Run<T>(T obj) where T : I { obj.Read(); } void Main() { Package obj; Run(obj); }", "obj.Read()", "obj.Read")]
+    // The compiler writes the case call in the union projection. Point to the method it calls.
+    [InlineData("union Data(Package) : I; void Main() { Data obj = Package { dummy: 1 }; obj.Read(); }", "Read", "Read")]
+    public void A_factory_chosen_for_a_receiver_call_suggests_the_top_level_factory(string body, string located, string name)
+    {
+        var file = Path.Combine(workspace.FullName, "game.rcs");
+        var source = $$"""
+            import RetroSharp.Portable2D;
+            interface I { void Read(); }
+            struct Package : I { u8 dummy; [resource("music_asset")] void Read() {} }
+            {{body}}
+            """;
+        File.WriteAllText(file, source);
+        var input = Assert.Single(ProjectBuildInputResolver.Resolve(new CliOptions(file, null, null, null, "gb", [], [])));
+
+        var error = Assert.Single(Compile(input).Diagnostics);
+
+        Assert.Equal(DiagnosticCodes.ResourceSymbolUse, error.Code);
+        Assert.Equal(file, error.Location.Document!.Path);
+        Assert.Equal(located, source.Substring(error.Location.Start, error.Location.Length));
+        Assert.Equal($"'{name}' must initialize a resource declaration. Write 'MusicAsset Name = Music.Asset(...);' at top level and use 'Name' to refer to it.", error.Message);
     }
 
     // An author's resource declaration with an unknown id is placed at the id in the attribute, in the author's file (#2567).

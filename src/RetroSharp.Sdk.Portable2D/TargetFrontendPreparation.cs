@@ -451,8 +451,6 @@ internal static class TargetFrontendPreparation
         CompilerGeneratedRomTable.RequireOwnNames(declaredTables, targetProgram);
         targetProgram = Portable2DConstants.All.Inject(targetProgram, rounds.Bound);
 
-        SdkResourceBinder.ValidateFactoryUses(targetProgram, resourceDeclarations, binding, targetIntrinsics.TargetId);
-
         // Before the authored-program phase, so every later pass sees asset selectors as u8 storage and
         // constant handles.
         targetProgram = SdkResourceSelectorLowering.Lower(targetProgram, resourceDeclarations, binding);
@@ -463,7 +461,9 @@ internal static class TargetFrontendPreparation
         var languageFrontend = LanguageFrontend.WithCompileTimeParameters(
             function => Portable2DAnalysis.CompileTimeOperandNames(function, targetIntrinsics),
             trackedStorageRoots);
-        var authoredProgram = languageFrontend.PrepareAuthoredProgram(targetProgram, binding, specializedPoints);
+        var authoredProgram = languageFrontend.PrepareAuthoredProgram(
+            targetProgram, binding, specializedPoints,
+            program => SdkResourceBinder.ValidateFactoryUses(program, resourceDeclarations, binding));
         targetProgram = authoredProgram.Program;
         // From here on the program holds the specializations of the externs with type parameters, which a message about
         // an intrinsic names as their author declared them, and every struct, class and union in targetProgram.Structs.

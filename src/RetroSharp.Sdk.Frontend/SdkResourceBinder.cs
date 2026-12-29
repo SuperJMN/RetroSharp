@@ -19,14 +19,15 @@ public sealed record ResourceBoundProgram(
 public static class SdkResourceBinder
 {
     /// <summary>
-    /// Before selectors and let inference read the values of calls, check that a factory which declares a named
-    /// resource is the whole initializer of a typed declaration. Bind checks that declaration's scope, type and arguments.
+    /// Once every call names its implementation, before let inference, a factory which declares a named resource
+    /// must be the whole initializer of a typed declaration. Bind checks that declaration's scope, type and arguments.
     /// </summary>
-    public static void ValidateFactoryUses(ProgramSyntax program, SdkResourceDeclarationRegistry registry, NameBinding binding, string targetId) =>
-        new FactoryUseCheck(program, registry, binding, targetId).Visit(program);
+    public static void ValidateFactoryUses(ProgramSyntax program, SdkResourceDeclarationRegistry registry, NameBinding binding) =>
+        new FactoryUseCheck(program, registry, binding).Visit(program);
 
-    private sealed class FactoryUseCheck(ProgramSyntax program, SdkResourceDeclarationRegistry registry, NameBinding binding, string targetId) : SyntaxWalker
+    private sealed class FactoryUseCheck(ProgramSyntax program, SdkResourceDeclarationRegistry registry, NameBinding binding) : SyntaxWalker
     {
+        private readonly ProgramFunctions functions = LanguageFrontend.FunctionsByName(program);
         private DeclarationSyntax? declaration;
 
         protected override void VisitDeclaration(DeclarationSyntax node)
@@ -42,25 +43,29 @@ public static class SdkResourceBinder
             && declaration.Initialization.Value == call
             && !program.IsStaticField(declaration.Name);
 
-        protected override void Enter(ISyntax node)
+        protected override void VisitFunctionCall(FunctionCall call)
         {
-            if (node is not ExpressionSyntax call || call is not (FunctionCall or QualifiedCallSyntax)
-                || binding.BoundNodeOf(call) is not { } written
-                || binding.FunctionOf(written, targetId) is not FunctionSyntax function
-                || !SdkResourceDeclarationResolver.TryResolve(function, out var resource, registry)
-                || !resource.DeclaresNamedResource || InitializesDeclaration(call)
-                || !registry.TryResolveFactoryByResourceId(resource.ResourceId, function.Span, call.Span, out var factory))
+            if (functions.TryGetValue(call.Name, out var function)
+                && SdkResourceDeclarationResolver.TryResolve(function, out var resource, registry)
+                && resource.DeclaresNamedResource && !InitializesDeclaration(call)
+                && registry.TryResolveFactoryByResourceId(resource.ResourceId, function.Span, call.Span, out var factory))
             {
-                return;
+                // Namespace lowering renames even the receiver of the bound call. Quote the invocation through its
+                // method name, whose span the parser kept, including any qualification the author chose.
+                // A generated call, such as a union projection's call on each case, has no invocation in the
+                // source. Point to the name of the implementation that declares the resource.
+                var written = binding.BoundNodeOf(call) ?? binding.BoundNodeOf(function);
+                var location = written is FunctionSyntax ? written.NameSpan : written?.Span ?? function.Span;
+                var name = written?.NameSpan.Document is { } source
+                    ? source.Text[location.Start..(written.NameSpan.Start + written.NameSpan.Length)]
+                    : factory.Factory;
+                // The receiver of an instance method is not in scope at top level.
+                var initializer = function.Parameters.FirstOrDefault() is { IsReceiver: true } ? factory.Factory : name;
+                throw Diagnostics.Error(location, DiagnosticCodes.ResourceSymbolUse,
+                    $"'{name}' must initialize a resource declaration. Write '{factory.DeclarationType} Name = {initializer}(...);' at top level and use 'Name' to refer to it.");
             }
 
-            // Namespace lowering renames even the receiver of the bound call. Quote the invocation through its
-            // method name, whose span the parser kept, including any qualification the author chose.
-            var name = written.NameSpan.Document is { } source
-                ? source.Text[written.Span.Start..(written.NameSpan.Start + written.NameSpan.Length)]
-                : factory.Factory;
-            throw Diagnostics.Error(call.Span, DiagnosticCodes.ResourceSymbolUse,
-                $"'{name}' must initialize a resource declaration. Write '{factory.DeclarationType} Name = {name}(...);' at top level and use 'Name' to refer to it.");
+            base.VisitFunctionCall(call);
         }
     }
 
