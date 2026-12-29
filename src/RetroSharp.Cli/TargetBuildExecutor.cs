@@ -129,7 +129,7 @@ internal static class TargetBuildExecutor
             input.Sources, MegaDrive.MegaDriveRomCompiler.Intrinsics, MegaDrive.MegaDriveRomCompiler.Capabilities)
         {
             BaseDirectory = input.BaseDirectory,
-            BaseLibraryRegistry = SdkRegistryResolver.ResolveLibraries(input.LibraryPaths, includeHostDefault: !input.NoDefaultLibraries),
+            BaseLibraryRegistry = input.Libraries,
             LibraryImports = input.LibraryImports,
             PluginRegistry = plugins,
             AssetImports = input.AssetImports,
@@ -164,9 +164,7 @@ internal static class TargetBuildExecutor
         string? finalRomOutputPath,
         HashSet<string> claimedOutputs)
     {
-        var sdkLibraryRegistry = SdkRegistryResolver.ResolveLibraries(
-            buildInput.LibraryPaths,
-            includeHostDefault: !buildInput.NoDefaultLibraries);
+        var sdkLibraryRegistry = buildInput.Libraries;
         var sdk = BundledSdk.ForNes(sdkPluginRegistry);
         var result = RetroSharp.NES.NesRomCompiler.CompileSourceWithReport(
             sdk.Frontend,
@@ -234,9 +232,7 @@ internal static class TargetBuildExecutor
         string? finalRomOutputPath,
         HashSet<string> claimedOutputs)
     {
-        var sdkLibraryRegistry = SdkRegistryResolver.ResolveLibraries(
-            buildInput.LibraryPaths,
-            includeHostDefault: !buildInput.NoDefaultLibraries);
+        var sdkLibraryRegistry = buildInput.Libraries;
         var sdk = BundledSdk.ForGameBoy(sdkPluginRegistry);
         var result = RetroSharp.GameBoy.GameBoyRomCompiler.CompileSourceWithReport(
             sdk.Frontend,
@@ -320,9 +316,7 @@ internal static class TargetBuildExecutor
         string? finalRomOutputPath,
         HashSet<string> claimedOutputs)
     {
-        var sdkLibraryRegistry = SdkRegistryResolver.ResolveLibraries(
-            buildInput.LibraryPaths,
-            includeHostDefault: !buildInput.NoDefaultLibraries);
+        var sdkLibraryRegistry = buildInput.Libraries;
         var sdk = BundledSdk.ForMasterSystem(sdkPluginRegistry);
         var result = RetroSharp.MasterSystem.MasterSystemRomCompiler.CompileSourceWithReport(
             sdk.Frontend,

@@ -62,9 +62,10 @@ public static class SdkLibrarySource
             .. assets,
         ];
         // Resolve imports from the original files, never the plain project's synthetic header.
+        var locations = read.ImportLocations(registry, libraryImportPaths ?? []);
         var requests = imports.Concat(assets.SelectMany(file => file.Tree!.Imports))
             .Select(import => (import.Path, import.Span))
-            .Concat((libraryImportPaths ?? []).Select(path => (path, read.DeclaredLibraries?.GetValueOrDefault(path) ?? default)));
+            .Concat((libraryImportPaths ?? []).Select(path => (path, locations.GetValueOrDefault(path))));
         return Compose(read.Physical, consumers, ResolveLibrarySourceSets(catalog, registry, requests));
     }
 

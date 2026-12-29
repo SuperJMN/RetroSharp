@@ -277,6 +277,17 @@ public sealed class NuGetSdkPackageTests
         Assert.Contains("second.rcs:1:1: error RS3004", unauthorized.Output, StringComparison.Ordinal);
         Assert.Contains("sdkDependencies", unauthorized.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(fixture.Sentinel));
+
+        var local = Directory.CreateDirectory(Path.Combine(fixture.Root, "local")).FullName;
+        File.WriteAllText(Path.Combine(local, "retrosharp-library.json"), """{"import":"Acme.Local","sources":["bridge.rcs"]}""");
+        File.WriteAllText(Path.Combine(local, "bridge.rcs"), "\nimport Acme.Probe;");
+        fixture.WriteProject("packageDependencies", "Acme.Parent", "import Acme.Local; void Main() { }");
+
+        var indirect = fixture.Run("--lib-path", local);
+
+        Assert.Equal(1, indirect.ExitCode);
+        Assert.Contains("bridge.rcs:2:1: error RS3004:", indirect.Output, StringComparison.Ordinal);
+        Assert.False(File.Exists(fixture.Sentinel));
     }
 
     [Fact]

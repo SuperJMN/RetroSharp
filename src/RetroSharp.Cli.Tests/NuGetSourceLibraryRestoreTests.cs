@@ -309,6 +309,37 @@ public sealed class NuGetSourceLibraryRestoreTests
         return (result, output.ToString() + error.ToString());
     }
 
+    [Theory]
+    [InlineData(""" "libraryPaths": ["End", "Start"] """)]
+    [InlineData(""" "libraryPaths": ["Start", "End"], "libraries": ["Acme.Start"] """)]
+    [InlineData(""" "libraryPaths": ["Start"], "packageDependencies": { "Acme.End": "1.0.0" } """)]
+    [InlineData(""" "packageDependencies": { "Acme.Start": "1.0.0" } """)]
+    public void A_library_target_error_points_to_the_import_even_when_the_dependency_is_loaded_first(string dependencies)
+    {
+        using var workspace = new TemporaryDirectory();
+        var feed = Directory.CreateDirectory(Path.Combine(workspace.Path, "feed")).FullName;
+        const string importer = "\n  import Acme.End;";
+        WritePackage(feed, "Acme.End", "1.0.0", "Acme.End", "end.rcs", "");
+        ReplaceLibraryManifest(feed, "Acme.End", "1.0.0", "Acme.End", "end.rcs", "[\"nes\"]");
+        WritePackage(feed, "Acme.Start", "1.0.0", "Acme.Start", "start.rcs", importer, ("Acme.End", "[1.0.0]"));
+        var start = Directory.CreateDirectory(Path.Combine(workspace.Path, "Start")).FullName;
+        var end = Directory.CreateDirectory(Path.Combine(workspace.Path, "End")).FullName;
+        File.WriteAllText(Path.Combine(start, "retrosharp-library.json"), """{"import":"Acme.Start","sources":["start.rcs"]}""");
+        File.WriteAllText(Path.Combine(end, "retrosharp-library.json"), """{"import":"Acme.End","sources":["end.rcs"],"targets":["nes"]}""");
+        File.WriteAllText(Path.Combine(start, "start.rcs"), importer);
+        File.WriteAllText(Path.Combine(end, "end.rcs"), "");
+        File.WriteAllText(Path.Combine(workspace.Path, "main.rcs"), "void Main() { }");
+        var project = Path.Combine(workspace.Path, "retrosharp.json");
+        File.WriteAllText(project, $$"""
+            { "target": "gb", "sources": ["main.rcs"], "packageSources": ["feed"], {{dependencies}} }
+            """);
+
+        var result = Run(project, "--no-default-libraries");
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("start.rcs:2:3: error RS3402:", result.Error);
+    }
+
     [Fact]
     public void Package_internal_imports_are_composed_before_the_importer_without_a_consumer_import()
     {
@@ -509,6 +540,8 @@ public sealed class NuGetSourceLibraryRestoreTests
         var unsupported = Run(project, "--no-default-libraries");
 
         Assert.Equal(1, unsupported.ExitCode);
+        Assert.Contains("retrosharp-library.json:1:", unsupported.Error);
+        Assert.Contains("error RS3402:", unsupported.Error);
         Assert.Contains("does not support target 'nes'", unsupported.Error, StringComparison.Ordinal);
         Assert.Equal("old-gb", File.ReadAllText(gb));
         Assert.Equal("old-nes", File.ReadAllText(nes));

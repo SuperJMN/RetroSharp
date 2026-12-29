@@ -85,8 +85,6 @@ internal static class ProjectBuildInputResolver
 
         var sources = ProjectManifestReader.ReadSources(projectDirectory, manifest);
         var declared = ResolveProjectLibraries(manifest);
-        var requests = sources.Imports.ToDictionary(import => import.Path, import => import.Span, StringComparer.Ordinal);
-        foreach (var (name, location) in declared) requests.TryAdd(name, location);
         sources = sources.WithDeclaredLibraries(declared);
         var projectLibraryPaths = (manifest.LibraryPaths ?? []).SelectMany((libraryPath, index) =>
         {
@@ -96,23 +94,25 @@ internal static class ProjectBuildInputResolver
         var libraryPaths = projectLibraryPaths.Concat(options.LibraryPaths).ToArray();
         var localOverrides = LocalSdkOverrides.Resolve(projectDirectory, manifest);
         libraryPaths = libraryPaths.Concat(localOverrides.LibraryPaths).ToArray();
-        var restoredLibraries = NuGetSourceLibraryRestore.Resolve(
-            projectDirectory,
-            projectPath,
-            manifest,
-            options,
-            targets, requests: requests);
-        foreach (var passive in restoredLibraries.SdkPackages.Where(package => !package.Activated))
-        {
-            if (requests.TryGetValue(passive.Import.Name, out var request))
-                throw Diagnostics.Error(request, DiagnosticCodes.ProjectDependencyRejected,
-                    $"SDK '{passive.Id} {passive.Version}' is restored transitively but its plugin is not activated. Declare \"sdkDependencies\": {{ \"{passive.Id}\": \"{passive.Version}\" }} directly in the project.");
-        }
+        var restoredLibraries = NuGetSourceLibraryRestore.Resolve(projectDirectory, projectPath, manifest, options);
         var localPluginPaths = options.PluginPaths.Concat(localOverrides.PluginPaths).ToArray();
         var composition = SdkPackageComposition.Compose(restoredLibraries, libraryPaths,
             localPluginPaths, options.NoDefaultLibraries);
         libraryPaths = composition.LibraryPaths;
         var libraries = composition.Imports.Concat(declared.Keys).Distinct(StringComparer.Ordinal).ToArray();
+        RetroSharp.Sdk.SdkLibraryRegistry? registry = null;
+        if (restoredLibraries.Libraries.Count != 0)
+        {
+            registry = SdkRegistryResolver.ResolveLibraries(libraryPaths, includeHostDefault: !composition.SuppressBundle);
+            var requests = sources.ImportLocations(registry, libraries);
+            restoredLibraries.RequireTargets(targets, requests);
+            foreach (var passive in restoredLibraries.SdkPackages.Where(package => !package.Activated))
+            {
+                if (requests.TryGetValue(passive.Import.Name, out var request))
+                    throw Diagnostics.Error(request, DiagnosticCodes.ProjectDependencyRejected,
+                        $"SDK '{passive.Id} {passive.Version}' is restored transitively but its plugin is not activated. Declare \"sdkDependencies\": {{ \"{passive.Id}\": \"{passive.Version}\" }} directly in the project.");
+            }
+        }
         var pluginPaths = localPluginPaths.Concat(composition.PluginManifestPaths).ToArray();
         var assetImports = ResolveProjectAssetImports(projectDirectory, manifest);
         var projectImmutableData = ResolveProjectImmutableData(projectDirectory, manifest);
@@ -141,7 +141,7 @@ internal static class ProjectBuildInputResolver
                 composition.SuppressBundle,
                 restoredLibraries.SdkPackages.Where(package => package.Activated &&
                     composition.PluginManifestPaths.Contains(package.ManifestPath, StringComparer.Ordinal)).ToArray(),
-                options.BuildReportOutputPath))
+                options.BuildReportOutputPath) { RestoredRegistry = registry })
             .ToArray();
     }
 

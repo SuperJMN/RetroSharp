@@ -2,6 +2,7 @@ namespace RetroSharp.Sdk;
 
 using System.Collections.Immutable;
 using RetroSharp.Core;
+using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
 
 public sealed class SdkLibrary
@@ -31,6 +32,9 @@ public sealed class SdkLibrary
     }
 
     public string ImportPath { get; }
+
+    /// <summary>Imports already read from the package's files, before a build activates its plugins.</summary>
+    internal IReadOnlyList<ImportSyntax> DeclaredImports { get; init; } = [];
 
     public SdkLibrarySourceSet SourceSetForTarget(TargetIntrinsicCatalog catalog, SourceSpan request = default)
     {
