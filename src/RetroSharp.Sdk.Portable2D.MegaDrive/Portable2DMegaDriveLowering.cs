@@ -433,7 +433,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         return new(sheet.Name, sheet.Frames.Count, count, pieces);
     }
 
-    private readonly Dictionary<string, CompilerGeneratedRomTable> tables = [];
+    private readonly Dictionary<(string Clip, SdkSpriteOperations.Kind Kind), CompilerGeneratedRomTable> tables = [];
 
     public override bool TryEmitValueCall(FunctionCall call, M68kOperands operands)
     {
@@ -484,16 +484,15 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         }
         if (SdkSpriteOperations.Value(function, descriptor, call, program.TargetIntrinsics, program.ResourceDeclarations) is not { } value)
             return false;
-        var (kind, symbol) = value;
         var rom = operands.Rom;
-        if (kind == SdkSpriteOperations.Kind.Width)
+        if (value.Kind == SdkSpriteOperations.Kind.Width)
         {
-            rom.Word(0x7000 | (byte)Target.Asset(widths, symbol));
+            rom.Word(0x7000 | (byte)Target.Asset(widths, value.Asset));
             return true;
         }
 
-        var clip = SpriteAnimationClip.Find(clips, symbol);
-        bool advance = kind == SdkSpriteOperations.Kind.AnimationAdvance;
+        var clip = SpriteAnimationClip.For(clips, value);
+        bool advance = value.Advances;
         if (operands.Constant(1) is int tick)
             rom.Word(0x7000 | (byte)(advance ? clip.NextTick(tick) : clip.FrameAtTick(tick)));
         else if (advance)
@@ -510,8 +509,8 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         }
         else
         {
-            if (!tables.TryGetValue(symbol, out var table))
-                tables[symbol] = table = new($"$lookup{tables.Count}", [.. Enumerable.Range(0, 256).Select(i => (byte)clip.FrameAtTick(i))]);
+            if (!tables.TryGetValue((value.Asset, value.Kind), out var table))
+                tables[(value.Asset, value.Kind)] = table = new($"$lookup{tables.Count}", [.. Enumerable.Range(0, 256).Select(i => (byte)clip.FrameAtTick(i))]);
             operands.Lookup(1, table);
         }
         return true;

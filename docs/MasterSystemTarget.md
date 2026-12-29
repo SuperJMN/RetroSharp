@@ -709,7 +709,8 @@ constant for a constant tick; otherwise the shared Z80-family lookup
 (`Z80FamilySpriteAnimation`, ADR 0004) wraps the tick in A by subtracting the
 clip's length until it is shorter, then compares it against each frame's start,
 so a clip of n frames costs n - 1 compares after the wrap; Game Boy emits the
-same code.
+same code. `Animation.Pose(clip, index)` is the same lookup without the wrap, a
+compare for each drawing of the clip.
 
 `ActorSlots` pools are ordinary source over portable calls: their actors draw
 with `Sprite.Draw` and `Sprite.DrawTransformed`, whose sprites count against the

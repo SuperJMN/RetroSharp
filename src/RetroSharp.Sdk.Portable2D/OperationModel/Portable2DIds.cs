@@ -13,6 +13,7 @@ public static class Portable2DIds
     public const string SpriteWidthOperationId = "RetroSharp.Portable2D.SpriteWidth";
     public const string AnimationFrameOperationId = "RetroSharp.Portable2D.AnimationFrame";
     public const string AnimationAdvanceOperationId = "RetroSharp.Portable2D.AnimationAdvance";
+    public const string AnimationPoseOperationId = "RetroSharp.Portable2D.AnimationPose";
     public const string CameraAabbTilesOperationId = "RetroSharp.Portable2D.CameraAabbTiles";
     public const string CameraAabbHitTopOperationId = "RetroSharp.Portable2D.CameraAabbHitTop";
     public const string WorldRunOperationId = "RetroSharp.Portable2D.WorldRun";

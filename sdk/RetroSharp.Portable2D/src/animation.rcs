@@ -6,6 +6,10 @@ extern u8 portable2d_animation_frame(i16 name, i16 tick);
 [intrinsic("RetroSharp.Portable2D.AnimationAdvance")]
 extern u8 portable2d_animation_advance(i16 name, i16 tick);
 
+// Target intrinsic behind Animation.Pose; call that instead.
+[intrinsic("RetroSharp.Portable2D.AnimationPose")]
+extern u8 portable2d_animation_pose(i16 name, i16 index);
+
 // How an Animation.Clip goes on once its frames have all been shown.
 enum AnimationRepeat
 {
@@ -52,5 +56,14 @@ static class Animation
     static u8 Advance(i16 name, i16 tick)
     {
         return portable2d_animation_advance(name, tick);
+    }
+
+    // The frame of the drawing at a position of the clip, counted from 0 in the order it plays, for a drawing a
+    // number picks instead of the time, such as a battery's level: Sprite.Draw(Battery, x, y, Animation.Pose(Level, health)).
+    // The way back of a ping-pong clip is not counted. A constant past the last is an error, and a number computed at
+    // run time past it draws nothing. Every file of the character must have as many drawings in the tag.
+    static u8 Pose(i16 name, i16 index)
+    {
+        return portable2d_animation_pose(name, index);
     }
 }

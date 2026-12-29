@@ -1464,6 +1464,17 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal(declaration, note.Location.Document!.Text.Substring(note.Location.Start, note.Location.Length));
     }
 
+    [Fact]
+    public void A_pose_is_the_drawing_of_its_tag_at_a_constant_or_a_run_time_number()
+    {
+        AnimationPosesScenario.WriteArt(folder.FullName);
+        var source = AnimationPosesScenario.Source;
+        var picture = new Screen(Build(source[(source.IndexOf(';') + 1)..])).FirstPicture();
+
+        AnimationPosesScenario.AssertShown((x, y) => !Pixel(picture, x, y).SequenceEqual(Pixel(picture, 0, 0)));
+        DiagnosticAssert.ThrowsAt(() => Build(source[(source.IndexOf(';') + 1)..].Replace("1 + 1", "1 + 2")), DiagnosticCodes.SdkArgumentOutOfRange, "1 + 2");
+    }
+
     private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
 
     private IFrontendProgram Prepare(string source, string? directory = null) => Portable2DFrontend.Instance.Prepare(

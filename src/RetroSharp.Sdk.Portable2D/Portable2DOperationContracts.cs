@@ -26,6 +26,7 @@ internal static class Portable2DOperationContracts
         [Portable2DIds.SpriteWidthOperationId] = Value(),
         [Portable2DIds.AnimationFrameOperationId] = Value(runtimeArity: 1),
         [Portable2DIds.AnimationAdvanceOperationId] = Value(runtimeArity: 1),
+        [Portable2DIds.AnimationPoseOperationId] = Value(runtimeArity: 1),
         [Portable2DIds.CameraAabbTilesOperationId] = Value(runtimeArity: 4),
         [Portable2DIds.CameraAabbHitTopOperationId] = Value(runtimeArity: 4) with
         {

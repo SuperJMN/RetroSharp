@@ -116,10 +116,10 @@ internal static class SdkOperationFamilyLedger
             Hooks(Portable2DPlugin.WorldCollectOperationId)),
         Migrated("Sprites", [typeof(SpriteDrawPlan), typeof(SpriteOrientations), typeof(SpriteHidePlan), typeof(SpriteDrawTarget), typeof(SpritePlacementPlan), typeof(SpriteTilePlan), typeof(SpriteResidencyPlan), typeof(BuildReportSprites), typeof(SpriteScanlineBudget), typeof(SdkSpriteBudget)],
             [
-                Roots(typeof(Portable2DGameBoySprites), "EmitDraw", "EmitWidth", "EmitAnimationFrame", "EmitAnimationAdvance"),
-                Roots(typeof(Portable2DMasterSystemSprites), "EmitDraw", "EmitWidth", "EmitAnimationFrame", "EmitAnimationAdvance"),
+                Roots(typeof(Portable2DGameBoySprites), "EmitDraw", "EmitWidth", "EmitAnimation"),
+                Roots(typeof(Portable2DMasterSystemSprites), "EmitDraw", "EmitWidth", "EmitAnimation"),
                 Roots(typeof(Sdk.Portable2D.MegaDrive.Portable2DMegaDriveLowering), "Draw", "TryEmitValueCall"),
-                Roots(typeof(Portable2DNesSprites), "EmitDraw", "EmitWidth", "EmitAnimationFrame", "EmitAnimationAdvance"),
+                Roots(typeof(Portable2DNesSprites), "EmitDraw", "EmitWidth", "EmitAnimation"),
             ],
             emitters: [typeof(Z80FamilySpritePieces), typeof(Z80FamilySpriteAnimation)],
             ports: [typeof(IZ80FamilySpritePiecePrimitives)],
@@ -136,7 +136,8 @@ internal static class SdkOperationFamilyLedger
                 Portable2DPlugin.SpriteDrawTransformedOperationId,
                 Portable2DPlugin.SpriteWidthOperationId,
                 Portable2DPlugin.AnimationFrameOperationId,
-                Portable2DPlugin.AnimationAdvanceOperationId)),
+                Portable2DPlugin.AnimationAdvanceOperationId,
+                Portable2DPlugin.AnimationPoseOperationId)),
         // The query's plan and unified box coordinate contract are layer 1 (SdkAabbQueryPlan, SdkAabbBoxCoordinates,
         // #1648, #4820); emission lives in Portable2D's per-target lowering extensions (Portable2DGameBoyCollision,
         // Portable2DMasterSystemCollision, Portable2DNesCollision, Portable2DZ80FamilyTileTouch).
