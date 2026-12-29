@@ -39,7 +39,7 @@ internal static class NuGetSourceLibraryRestore
         string projectPath,
         RetroSharpProjectManifest manifest,
         CliOptions options,
-        IReadOnlyList<string> targets,
+        IReadOnlyList<string>? targets = null,
         string? stagedLockPath = null)
     {
         var lockName = ProjectMutexName(projectDirectory);
@@ -117,7 +117,7 @@ internal static class NuGetSourceLibraryRestore
         string projectPath,
         RetroSharpProjectManifest manifest,
         CliOptions options,
-        IReadOnlyList<string> targets,
+        IReadOnlyList<string>? targets,
         string? stagedLockPath)
     {
         var project = manifest.File;
@@ -176,13 +176,15 @@ internal static class NuGetSourceLibraryRestore
             ValidateDirectDependencies(lockPath, dependencies, lockGraph);
             ValidateSourceMappings(projectPath, cachePath, sources, lockGraph);
         }
-        var targetIds = targets.Select(target => SupportedTargets.Find(target)?.Id ?? target).ToArray();
-        var packages = ValidatePackages(cachePath, lockGraph!, targetIds, sdkDependencies);
-        return new RestoredSourceLibraries(
+        var packages = ValidatePackages(cachePath, lockGraph!, sdkDependencies);
+        var restored = new RestoredSourceLibraries(
             packages.Select(package => package.Import).ToArray(),
             packages.Where(package => package.ManifestPath is not null)
                 .Select(package => new RestoredSdkPackage(package.Id, package.Version, package.ManifestPath!, package.Import, package.Activated))
                 .ToArray());
+        // Standalone restore has no program. A build checks the same contracts after reading the selected sources.
+        if (targets is not null) restored.RequireTargets(targets);
+        return restored;
     }
 
     internal static (Dictionary<string, Dependency> All, Dictionary<string, Dependency> Sdk) DeclaredDependencies(
@@ -517,7 +519,7 @@ internal static class NuGetSourceLibraryRestore
         && File.Exists(Path.Combine(PackageDirectory(cachePath, package), ".nupkg.metadata"))
         && ContentHashMatches(cachePath, package));
 
-    private static IReadOnlyList<ValidatedPackage> ValidatePackages(string cachePath, LockGraph graph, IReadOnlyList<string> targets,
+    private static IReadOnlyList<ValidatedPackage> ValidatePackages(string cachePath, LockGraph graph,
         IReadOnlyDictionary<string, Dependency> sdkDependencies)
     {
         var manifests = new List<ValidatedPackage>();
@@ -557,7 +559,7 @@ internal static class NuGetSourceLibraryRestore
                     $"NuGet package '{package.Id} {package.Version}' declares missing library manifest '{LibraryManifestPath}'. Repack the library with its manifest.");
             }
 
-            var importPath = SdkLibraryRegistry.ReadImportFor(libraryPath, targets);
+            var importPath = SdkLibraryRegistry.ReadImportWithTargets(libraryPath);
             var activated = sdkDependencies.TryGetValue(package.Id, out var sdk);
             if (sdk is not null && descriptor.Plugin is null)
                 throw Diagnostics.Error(sdk.Location, DiagnosticCodes.ProjectDependencyRejected,
@@ -1001,5 +1003,14 @@ internal static class NuGetSourceLibraryRestore
     private sealed record ValidatedPackage(string Id, string Version, string? ManifestPath, SdkLibraryImportDeclaration Import, bool Activated);
 }
 
-internal sealed record RestoredSourceLibraries(IReadOnlyList<SdkLibraryImportDeclaration> Libraries, IReadOnlyList<RestoredSdkPackage> SdkPackages);
+internal sealed record RestoredSourceLibraries(IReadOnlyList<SdkLibraryImportDeclaration> Libraries, IReadOnlyList<RestoredSdkPackage> SdkPackages)
+{
+    public void RequireTargets(IReadOnlyList<string> targets, IReadOnlyDictionary<string, SourceSpan>? requests = null)
+    {
+        var targetIds = targets.Select(target => SupportedTargets.Find(target)?.Id ?? target).ToArray();
+        foreach (var library in Libraries)
+            foreach (var target in targetIds)
+                library.RequireTarget(target, requests?.GetValueOrDefault(library.Name) ?? default);
+    }
+}
 internal sealed record RestoredSdkPackage(string Id, string Version, string ManifestPath, SdkLibraryImportDeclaration Import, bool Activated);

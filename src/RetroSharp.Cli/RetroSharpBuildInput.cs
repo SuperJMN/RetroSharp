@@ -24,6 +24,12 @@ internal sealed record RetroSharpBuildInput(
     IReadOnlyList<RestoredSdkPackage>? RestoredSdkPackages = null,
     string? BuildReportOutputPath = null)
 {
+    /// <summary>A restore reads the selected libraries before any plugin runs. Reuse those trees on each target.</summary>
+    internal RetroSharp.Sdk.SdkLibraryRegistry? RestoredRegistry { get; init; }
+
+    internal RetroSharp.Sdk.SdkLibraryRegistry Libraries =>
+        RestoredRegistry ?? SdkRegistryResolver.ResolveLibraries(LibraryPaths, includeHostDefault: !NoDefaultLibraries);
+
     /// <summary>The program's own source files, in project order.</summary>
     public IReadOnlyList<string> SourcePaths => Sources.Files.Select(file => file.Path).ToArray();
 }

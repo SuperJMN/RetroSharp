@@ -184,6 +184,21 @@ public partial class GameBoyRomCompilerTests
         });
 
     [Fact]
+    public void A_factory_already_provided_by_the_package_plugin_is_refused_at_the_manifest_name()
+    {
+        var package = WriteResourceFactoryPackage("RetroSharp.Portable2D", "struct Example { }",
+            Portable2DPlugin.SpriteAssetResourceId, "Sprite.Asset");
+        var error = DiagnosticAssert.ThrowsAt(() => TargetFrontendPreparation.Prepare(new FrontendRequest(
+            "import RetroSharp.Portable2D; void Main() { }", GameBoyTarget.Intrinsics, GameBoyTarget.Capabilities)
+        {
+            BaseLibraryRegistry = SdkLibraryRegistry.FromDirectories([package]),
+            PluginRegistry = new SdkPluginRegistry([Portable2DPlugin.Create()]),
+        }), DiagnosticCodes.SdkLibraryManifestInvalid, "\"Sprite.Asset\"");
+
+        Assert.Equal(Path.Combine(package, "retrosharp-library.json"), error.Diagnostics[0].Location.Document!.Path);
+    }
+
+    [Fact]
     public void An_import_two_library_manifests_declare_is_reported_at_the_second()
     {
         var first = WriteLibraryPackage("Acme.Twice", "first.rcs", "u8 First() { return 1; }");
@@ -262,21 +277,23 @@ public partial class GameBoyRomCompilerTests
     }
 
     [Theory]
-    [InlineData("missing", "binds unknown source parameter 'missing'")]
-    [InlineData("resource", "operation 'unknown_intrinsic' is unknown")]
+    [InlineData("missing", "vblank_wait", """{ "parameter": "missing", "resourceId": "music_asset" }""", "binds unknown source parameter 'missing'")]
+    [InlineData("resource", "unknown_intrinsic", "\"unknown_intrinsic\"", "operation 'unknown_intrinsic' is unknown")]
     public void Requirement_effect_package_boundary_rejects_unknown_parameter_and_intrinsic(
         string parameter,
+        string intrinsicId,
+        string located,
         string expected)
     {
-        var intrinsicId = parameter == "missing" ? "vblank_wait" : "unknown_intrinsic";
         var package = WriteRequirementEffectPackage(
             "Acme.UnknownContract",
             $"{{ \"intrinsicId\": \"{intrinsicId}\", \"kind\": \"frameLocal\", \"bindings\": [ {{ \"parameter\": \"{parameter}\", \"resourceId\": \"music_asset\" }} ] }}",
             sourceIntrinsicId: "vblank_wait");
 
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            SdkLibraryRegistry.FromDirectories([package]));
+        var exception = DiagnosticAssert.ThrowsAt(() =>
+            SdkLibraryRegistry.FromDirectories([package]), DiagnosticCodes.SdkLibraryManifestInvalid, located);
 
+        Assert.Equal(Path.Combine(package, "retrosharp-library.json"), exception.Diagnostics[0].Location.Document!.Path);
         Assert.Contains("Package 'Acme.UnknownContract'", exception.Message, StringComparison.Ordinal);
         Assert.Contains(expected, exception.Message, StringComparison.Ordinal);
     }
@@ -291,11 +308,57 @@ public partial class GameBoyRomCompilerTests
             Path.Combine(package, "package.rcs"),
             "[target(\"gb\")] [intrinsic(\"music_play\")] extern void duplicate(u8 resource);\n");
 
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            SdkLibraryRegistry.FromDirectories([package]));
+        var exception = DiagnosticAssert.ThrowsAt(() =>
+            SdkLibraryRegistry.FromDirectories([package]), DiagnosticCodes.SdkLibraryManifestInvalid, "\"music_play\"");
 
         Assert.Contains("Package 'Acme.DuplicateExtern'", exception.Message, StringComparison.Ordinal);
         Assert.Contains("exactly one source extern declaration; found 2", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_requirement_effect_provided_by_a_plugin_conflicts_at_the_manifest_operation()
+    {
+        const string operation = Portable2DPlugin.SpriteWidthOperationId;
+        var package = WriteRequirementEffectPackage("Acme.Probe",
+            $$"""{ "intrinsicId": "{{operation}}", "kind": "frameLocal", "bindings": [] }""", operation);
+        var error = DiagnosticAssert.ThrowsAt(() => PrepareWithPortable2D("import Acme.Probe; void Main() { }", package),
+            DiagnosticCodes.SdkCompositionConflict, $"\"{operation}\"");
+
+        Assert.Equal(Path.Combine(package, "retrosharp-library.json"), error.Diagnostics[0].Location.Document!.Path);
+    }
+
+    [Theory]
+    [InlineData("import RetroSharp.Portable2D;", "spriteId", "Remove the extra extern")]
+    [InlineData("", "other", "spriteId")]
+    public void An_extern_conflicting_with_a_plugin_effect_is_reported_at_the_written_declaration(
+        string import, string parameter, string repair)
+    {
+        var declaration = $"[intrinsic(\"{Portable2DPlugin.SpriteWidthOperationId}\")] extern u8 Width(i16 {parameter});";
+        var source = $"{import}\n{declaration}\nvoid Main() {{ }}";
+        var error = DiagnosticAssert.Throws(() => TargetFrontendPreparation.Prepare(new FrontendRequest(
+            source, GameBoyTarget.Intrinsics, GameBoyTarget.Capabilities)
+        {
+            BaseLibraryRegistry = Portable2DRegistry,
+            PluginRegistry = new SdkPluginRegistry([Portable2DPlugin.Create()]),
+        }), DiagnosticCodes.ExternIntrinsicDeclaration, source, declaration);
+
+        Assert.Contains(repair, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_conflicting_requirement_effect_is_reported_in_the_second_manifest()
+    {
+        const string effect = """{ "intrinsicId": "music_play", "kind": "frameLocal", "bindings": [] }""";
+        var first = WriteRequirementEffectPackage("Acme.One", effect);
+        var second = WriteRequirementEffectPackage("Acme.Two", effect);
+        var registry = SdkLibraryRegistry.FromDirectories([first, second]);
+
+        var error = DiagnosticAssert.ThrowsAt(() => SdkLibrarySource.Merge(GameBoyTarget.Intrinsics,
+            "import Acme.One; import Acme.Two; void Main() { }", registry),
+            DiagnosticCodes.SdkCompositionConflict, "\"music_play\"");
+
+        Assert.Equal(Path.Combine(second, "retrosharp-library.json"), error.Diagnostics[0].Location.Document!.Path);
+        Assert.Contains("Acme.One", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -310,7 +373,7 @@ public partial class GameBoyRomCompilerTests
         var contractLibrary = new SdkLibrary(
             "Acme.Programmatic",
             _ => SdkLibrarySourceSet.FromSource("Acme.Programmatic", "void Main() { }") with { ResourceFactoryContracts = [contract] });
-        var contractException = Assert.Throws<InvalidOperationException>(() =>
+        var contractException = Assert.Throws<InternalCompilerError>(() =>
             contractLibrary.SourceSetForTarget(GameBoyTarget.Intrinsics));
         Assert.Contains("mismatched package importPath 'Acme.Other'", contractException.Message, StringComparison.Ordinal);
 
@@ -322,7 +385,7 @@ public partial class GameBoyRomCompilerTests
         var effectLibrary = new SdkLibrary(
             "Acme.Programmatic",
             _ => SdkLibrarySourceSet.FromSource("Acme.Programmatic", "void Main() { }") with { RequirementEffects = [effect] });
-        var effectException = Assert.Throws<InvalidOperationException>(() =>
+        var effectException = Assert.Throws<InternalCompilerError>(() =>
             effectLibrary.SourceSetForTarget(GameBoyTarget.Intrinsics));
         Assert.Contains("mismatched package importPath 'Acme.Other'", effectException.Message, StringComparison.Ordinal);
     }
@@ -352,6 +415,29 @@ public partial class GameBoyRomCompilerTests
             "Second");
 
         Assert.Equal("Unknown SceneAsset resource 'Second'.", error.Message);
+    }
+
+    [Fact]
+    public void A_parameter_forwarded_to_incompatible_consumers_is_reported_at_the_conflicting_argument()
+    {
+        var left = WriteIdentityPackage("Acme.Left.Shared", Portable2DPlugin.WorldBeginActivateOperationId, "use_resource(scene);");
+        var right = WriteIdentityPackage("Acme.Right.Shared", Portable2DPlugin.WorldIsActiveOperationId, "bool active = use_resource(scene);");
+        const string source = """
+            import Acme.Left.Shared;
+            import Acme.Right.Shared;
+            void UseBoth(i16 level) { Acme.Left.Shared.Shared.Use(level); Acme.Right.Shared.Shared.Use(level); }
+            void Main() { UseBoth(1); }
+            """;
+
+        var error = DiagnosticAssert.Throws(() => TargetFrontendPreparation.Prepare(new FrontendRequest(
+            source, GameBoyTarget.Intrinsics, GameBoyTarget.Capabilities)
+        {
+            BaseLibraryRegistry = SdkLibraryRegistry.FromDirectories([left, right]),
+            PluginRegistry = new SdkPluginRegistry([WorldLoadDeclaration()]),
+        }), DiagnosticCodes.ResourceSymbolUse, source, "level");
+
+        Assert.Equal(source.LastIndexOf("level", StringComparison.Ordinal), error.Diagnostics[0].Location.Start);
+        Assert.Contains("separate parameters", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -621,12 +707,14 @@ public partial class GameBoyRomCompilerTests
                               }
                               """;
 
-        var exception = DiagnosticAssert.ThrowsAt(
+        var exception = DiagnosticAssert.Throws(
             () => GameBoyRomCompiler.CompileSource(source, sdkLibraryRegistry: registry),
             DiagnosticCodes.SdkTargetUnsupported,
-            "[ \"nes\" ]");
+            source,
+            "import Acme.NesOnly;");
 
-        Assert.Equal("Library 'Acme.NesOnly' does not support target 'gb'.", exception.Message);
+        Assert.Contains("Library 'Acme.NesOnly' does not support target 'gb'.", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("nes", exception.Message, StringComparison.Ordinal);
     }
 
 }

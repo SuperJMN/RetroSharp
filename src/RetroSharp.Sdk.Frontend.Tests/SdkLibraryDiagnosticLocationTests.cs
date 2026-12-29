@@ -2,6 +2,7 @@ namespace RetroSharp.Sdk.Frontend.Tests;
 
 using RetroSharp.Core;
 using RetroSharp.Sdk;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.TestSupport;
 using Xunit;
 
@@ -38,11 +39,13 @@ public sealed class SdkLibraryDiagnosticLocationTests
     [InlineData("""{ "import": " ", "sources": ["src/a.rcs"] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\" \"", "The RetroSharp library manifest must declare an import path.")]
     [InlineData("""{ "importPath": " ", "import": "Acme.Lib", "sources": ["src/a.rcs"] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\" \"", "must declare an import path")]
     [InlineData("null", DiagnosticCodes.SdkLibraryManifestInvalid, "null", "The RetroSharp library manifest is empty.")]
-    [InlineData("""{ "import": "Acme.Lib", "sources": "src/a.rcs" }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\"src/a.rcs\"", "Invalid RetroSharp library manifest: ")]
+    [InlineData("""{ "import": "Acme.Lib", "sources": "src/a.rcs" }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\"src/a.rcs\"", "Check the JSON syntax and value types")]
     [InlineData("""{ "import": "Acme.Lib", "sources": [] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "[]", "The RetroSharp library manifest must list at least one source file.")]
     [InlineData("""{ "import": "Acme.Lib" }""", DiagnosticCodes.SdkLibraryManifestInvalid, "{", "must list at least one source file")]
     [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "namespaceMode": "nested" }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\"nested\"", "The RetroSharp library manifest declares unsupported namespaceMode 'nested'.")]
     [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "namespaceMode": "physical", "sourceRoot": "" }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\"\"", "The sourceRoot must be a non-empty path.")]
+    [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "namespaceMode": "physical", "rootNamespace": ".." }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\"..\"", "rootNamespace")]
+    [InlineData("""{ "importPath": ". .", "sources": ["src/a.rcs"], "namespaceMode": "physical" }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\". .\"", "rootNamespace")]
     [InlineData("""{ "import": "Acme.Lib", "sources": ["../a.rcs"] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\"../a.rcs\"", "The source path '../a.rcs' must stay inside the package directory.")]
     [InlineData("""{ "import": "Acme.Lib", "sources": ["/a.rcs"] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\"/a.rcs\"", "The source path '/a.rcs' must be relative.")]
     [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs", "src/ma\u0000in.rcs"] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\"src/ma\\u0000in.rcs\"", "The source path holds a NUL character, which no path can hold.")]
@@ -53,6 +56,7 @@ public sealed class SdkLibraryDiagnosticLocationTests
     [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "requirementEffects": [""" + Persistent + "] }", DiagnosticCodes.SdkLibraryManifestInvalid, Persistent, "Package 'Acme.Lib' persistent requirement effect operation 'music_play' must declare a channel.")]
     [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "requirementEffects": [""" + Effect + ", " + Effect + "] }", DiagnosticCodes.SdkLibraryManifestInvalid, Effect, "Package 'Acme.Lib' declares requirement effect operation 'music_play' more than once.")]
     [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "resourceFactories": [null] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "null", "The resource factory metadata must declare resourceId, factory, and declarationType.")]
+    [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "resourceFactories": [""" + Factory + """[{}] }, { "resourceId": "other", "factory": "Music\u002eLoad", "declarationType": "Other", "forms": [{}] }] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "\"Music\\u002eLoad\"", "Music.Load")]
     [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "resourceFactories": [""" + Factory + """[] }] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "[]", "Resource factory 'Music.Load' must declare at least one form.")]
     [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "resourceFactories": [""" + Factory + """[{ }, null] }] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "null", "Resource factory 'Music.Load' declares a null form; a form without operands is { }.")]
     [InlineData("""{ "import": "Acme.Lib", "sources": ["src/a.rcs"], "resourceFactories": [""" + Factory + """[{ "operands": [null] }] }] }""", DiagnosticCodes.SdkLibraryManifestInvalid, "null", "Resource factory 'Music.Load' has an operand with an invalid name or role ''.")]
@@ -73,6 +77,43 @@ public sealed class SdkLibraryDiagnosticLocationTests
         {
             Directory.Delete(directory, true);
         }
+    }
+
+    [Fact]
+    public void A_provider_must_supply_a_library_name_and_source_set()
+    {
+        Assert.Throws<InternalCompilerError>(() => new SdkLibrary(" ", _ => ""));
+        var library = new SdkLibrary("Acme.Invalid", _ => (SdkLibrarySourceSet)null!);
+        Assert.Throws<InternalCompilerError>(() => library.SourceSetForTarget(new TargetIntrinsicCatalog("gb", "Game Boy", [])));
+    }
+
+    [Fact]
+    public void A_missing_import_in_the_second_file_belongs_to_that_file()
+    {
+        var project = SdkProjectSources.Plain([
+            new PhysicalNamespaceSourceFile("main.rcs", "void Main() { }"),
+            new PhysicalNamespaceSourceFile("other.rcs", "\n  import Acme.Missing;")
+        ]);
+        var error = DiagnosticAssert.ThrowsAt(() => SdkLibrarySource.Merge(new TargetIntrinsicCatalog("gb", "Game Boy", []), project),
+            DiagnosticCodes.SdkUnknownImport, "import Acme.Missing;");
+
+        Assert.Equal(Path.GetFullPath("other.rcs"), error.Diagnostics[0].Location.Document!.Path);
+    }
+
+    [Theory]
+    [InlineData("Acme.Unknown", DiagnosticCodes.SdkUnknownImport)]
+    [InlineData("Acme.First", DiagnosticCodes.SdkCompositionConflict)]
+    public void A_failed_transitive_import_is_placed_in_the_library_that_wrote_it(string dependency, string code)
+    {
+        var libraries = new SdkLibraryRegistry([
+            new SdkLibrary("Acme.First", _ => "import Acme.Second;"),
+            new SdkLibrary("Acme.Second", _ => $"import {dependency};")
+        ]);
+
+        var error = DiagnosticAssert.ThrowsAt(() => SdkLibrarySource.Merge(new TargetIntrinsicCatalog("gb", "Game Boy", []),
+            "import Acme.First; void Main() { }", libraries), code, $"import {dependency};");
+
+        Assert.Equal("<sdk library Acme.Second>", error.Diagnostics[0].Location.Document!.Path);
     }
 
     [Fact]

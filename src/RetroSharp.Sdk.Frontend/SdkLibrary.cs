@@ -1,11 +1,13 @@
 namespace RetroSharp.Sdk;
 
 using System.Collections.Immutable;
+using RetroSharp.Core;
+using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
 
 public sealed class SdkLibrary
 {
-    private readonly Func<TargetIntrinsicCatalog, SdkLibrarySourceSet> sourceFactory;
+    private readonly Func<TargetIntrinsicCatalog, SourceSpan, SdkLibrarySourceSet> sourceFactory;
 
     public SdkLibrary(string importPath, Func<TargetIntrinsicCatalog, string> sourceFactory)
         : this(importPath, catalog => SdkLibrarySourceSet.FromSource(importPath, sourceFactory(catalog)))
@@ -13,10 +15,16 @@ public sealed class SdkLibrary
     }
 
     public SdkLibrary(string importPath, Func<TargetIntrinsicCatalog, SdkLibrarySourceSet> sourceFactory)
+        : this(importPath, (catalog, _) => sourceFactory(catalog))
+    {
+        ArgumentNullException.ThrowIfNull(sourceFactory);
+    }
+
+    internal SdkLibrary(string importPath, Func<TargetIntrinsicCatalog, SourceSpan, SdkLibrarySourceSet> sourceFactory)
     {
         if (string.IsNullOrWhiteSpace(importPath) || !string.Equals(importPath, importPath.Trim(), StringComparison.Ordinal))
         {
-            throw new ArgumentException("SDK library importPath must be non-empty and canonical.", nameof(importPath));
+            throw new InternalCompilerError("SDK library importPath must be non-empty and canonical.");
         }
 
         ImportPath = importPath;
@@ -25,10 +33,13 @@ public sealed class SdkLibrary
 
     public string ImportPath { get; }
 
-    public SdkLibrarySourceSet SourceSetForTarget(TargetIntrinsicCatalog catalog)
+    /// <summary>Imports already read from the package's files, before a build activates its plugins.</summary>
+    internal IReadOnlyList<ImportSyntax> DeclaredImports { get; init; } = [];
+
+    public SdkLibrarySourceSet SourceSetForTarget(TargetIntrinsicCatalog catalog, SourceSpan request = default)
     {
-        var sourceSet = sourceFactory(catalog)
-            ?? throw new InvalidOperationException($"SDK library '{ImportPath}' returned no source set.");
+        var sourceSet = sourceFactory(catalog, request)
+            ?? throw new InternalCompilerError($"SDK library '{ImportPath}' returned no source set.");
         var contracts = sourceSet.ResourceFactoryContracts.Select(contract =>
         {
             ValidatePackageIdentity(contract.PackageImportPath, "resource factory", contract.Factory);
@@ -58,7 +69,7 @@ public sealed class SdkLibrary
     {
         if (!string.Equals(packageImportPath, ImportPath, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException(
+            throw new InternalCompilerError(
                 $"SDK library '{ImportPath}' {contractKind} '{contractId}' declares mismatched package importPath '{packageImportPath}'.");
         }
     }

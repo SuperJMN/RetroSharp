@@ -178,17 +178,6 @@ public sealed class CrossTargetFrontendPreparationTests
     {
         {
             """
-            import RetroSharp.Experimental;
-
-            void Main() {
-                let speed = 2;
-                speed = 3;
-            }
-            """,
-            "Unknown import 'RetroSharp.Experimental'."
-        },
-        {
-            """
             import RetroSharp.Portable2D;
 
             static class Viewport
@@ -207,6 +196,18 @@ public sealed class CrossTargetFrontendPreparationTests
     // The errors of the language's own rules are diagnostics placed on the source that causes them.
     public static TheoryData<string, string, string, string> PlacedFrontendDiagnostics => new()
     {
+        {
+            """
+            import RetroSharp.Platformer2D;
+
+            void Main() {
+                Platformer.GroundProbe();
+            }
+            """,
+            "Unknown import 'RetroSharp.Platformer2D'. Check the library name or add its package to the project.",
+            DiagnosticCodes.SdkUnknownImport,
+            "import RetroSharp.Platformer2D;"
+        },
         {
             """
             enum Viewport { Wide, Tall }

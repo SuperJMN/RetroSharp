@@ -21,14 +21,8 @@ public sealed record SourceTree(
     /// <summary>The names of the namespace the project's layout gives the file, such as <c>Game</c>, <c>Level</c>; none for a file without one.</summary>
     public IReadOnlyList<string> Namespace { get; init; } = [];
 
-    /// <summary>The paths the file imports, as written.</summary>
-    public IReadOnlyList<string> Imports => Program.importDeclaration().Select(import => import.Path()).ToArray();
-}
-
-/// <summary>The path an import declaration names, as written.</summary>
-public static class ImportDeclarationContextExtensions
-{
-    public static string Path(this ImportDeclarationContext import) => import.qualifiedIdentifier().GetText();
+    /// <summary>The file's imports with their original locations, before library composition.</summary>
+    public IReadOnlyList<ImportSyntax> Imports => RetroSharpParser.ImportsOf(this);
 }
 
 /// <summary>The declarations of a program in the parse tree, whatever top-level rule holds them.</summary>

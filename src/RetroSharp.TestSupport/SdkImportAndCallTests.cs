@@ -44,10 +44,11 @@ public abstract class SdkImportAndCallTests
     [Fact]
     public void Rejects_unknown_imports()
     {
-        var exception = Assert.Throws<InvalidOperationException>(
-            () => Target.Compile("import RetroSharp.Experimental; void Main() { }"));
+        const string source = "\n  import RetroSharp.Experimental; void Main() { }";
+        var exception = DiagnosticAssert.Throws(() => Target.Compile(source),
+            DiagnosticCodes.SdkUnknownImport, source, "import RetroSharp.Experimental;");
 
-        Assert.Equal("Unknown import 'RetroSharp.Experimental'.", exception.Message);
+        Assert.Contains("Unknown import 'RetroSharp.Experimental'.", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

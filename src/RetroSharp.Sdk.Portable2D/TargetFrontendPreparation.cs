@@ -267,7 +267,7 @@ internal static class TargetFrontendPreparation
             options.LibraryImports,
             SdkPluginAssetImportPreparation.GeneratedFiles(importedAssets));
         SdkExtensionPoints.CheckDeclarations(mergedSource.Program);
-        var pluginRequirementEffects = pluginRegistry.Plugins.SelectMany(plugin => plugin.Operations)
+        var pluginRequirementEffects = pluginRegistry.Plugins.SelectMany(plugin => plugin.Operations
             .Where(operation => operation.Effect.RequirementEffect is not null)
             .Select(operation => new SdkRequirementEffectMetadata(
                 operation.OperationId,
@@ -276,12 +276,12 @@ internal static class TargetFrontendPreparation
                     SdkPluginRequirementEffectKind.CompileTimeOnly => SdkRequirementEffectKind.CompileTimeOnly,
                     SdkPluginRequirementEffectKind.FrameLocal => SdkRequirementEffectKind.FrameLocal,
                     SdkPluginRequirementEffectKind.ImmutableAffinity => SdkRequirementEffectKind.ImmutableAffinity,
-                    _ => throw new InvalidOperationException("Unsupported SDK plugin requirement effect."),
+                    _ => throw new InternalCompilerError("Unsupported SDK plugin requirement effect."),
                 },
-                pluginRegistry.Plugins.Single(plugin => plugin.Operations.Contains(operation)).SourcePackage.ImportPath,
+                plugin.SourcePackage.ImportPath,
                 operation.Effect.RequirementEffect.Bindings
                     .Select(binding => new SdkRequirementEffectBinding(binding.ParameterName, binding.ResourceId))
-                    .ToArray()))
+                    .ToArray())))
             .ToArray();
         // Each source's tables by name, the sources in this order: the order the program declares their lookups in.
         IReadOnlyList<CompilerGeneratedRomTable> declaredTables = [.. ByName(projectImmutableData), .. ByName(importedAssets.GeneratedRomTables)];
@@ -442,7 +442,8 @@ internal static class TargetFrontendPreparation
         SdkRequirementEffectContractValidator.Validate(
             tileNames.Program,
             requirementEffects,
-            resourceDeclarations.ResourceFactoryContracts.ToArray());
+            resourceDeclarations.ResourceFactoryContracts.ToArray(),
+            mergedSource.LibraryDocuments);
         var withLookups = CompilerGeneratedRomTable.DeclareLookups(tileNames.Program, romTables);
         // Once the target's functions are chosen, so a member a type writes for another target only is not its own,
         // and before the passes below, which read only the program's functions, meet a body.
