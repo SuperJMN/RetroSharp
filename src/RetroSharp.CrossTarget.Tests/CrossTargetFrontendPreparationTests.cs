@@ -1036,6 +1036,18 @@ public sealed class CrossTargetFrontendPreparationTests
     }
 
     [Fact]
+    public void Missing_import_hook_names_the_plugin_and_the_manifest_entry()
+    {
+        var file = new SourceFile("game.retrosharp.json", "\"Test.Assets.Tables\"");
+        var request = AssetRequest() with { ImporterLocation = new SourceSpan(file, 0, file.Text.Length) };
+
+        var error = DiagnosticAssert.ThrowsAt(() => PrepareGameBoy("void Main() { }", AssetPlugin(null!), [request]),
+            DiagnosticCodes.ProjectFieldInvalid, file.Text);
+
+        Assert.Contains("Test.Assets", error.Message);
+    }
+
+    [Fact]
     public void Duplicate_plugin_asset_identity_is_rejected_before_the_importer_executes()
     {
         var importCount = 0;
@@ -1045,10 +1057,10 @@ public sealed class CrossTargetFrontendPreparationTests
             return new SdkPluginAssetImportResult(string.Empty, []);
         });
 
-        var exception = Assert.Throws<InvalidOperationException>(() => PrepareGameBoy(
+        var exception = DiagnosticAssert.ThrowsProgram(() => PrepareGameBoy(
             "void Main() { }",
             registry,
-            [AssetRequest(), AssetRequest("other/levels.sok")]));
+            [AssetRequest(), AssetRequest("other/levels.sok")]), DiagnosticCodes.ProjectDeclaredTwice);
 
         Assert.Contains("is declared more than once", exception.Message, StringComparison.Ordinal);
         Assert.Equal(0, importCount);

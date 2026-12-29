@@ -42,15 +42,16 @@ internal static partial class BuildDiagnostics
     /// Writes a failure a command ends with: the diagnostics of a <see cref="RetroSharp.Core.CompilerDiagnosticException"/>
     /// where they are placed, any other exception as its message.
     /// </summary>
-    internal static void WriteCommandFailure(Exception error, string primaryPath, TextWriter writer)
+    internal static void WriteCommandFailure(Exception error, string primaryPath, TextWriter writer, bool verbose = false)
     {
         if (error is RetroSharp.Core.CompilerDiagnosticException diagnosed)
         {
             Write(diagnosed.Diagnostics.Select(diagnostic => CheckDiagnostic.From(diagnostic, primaryPath)), writer);
+            if (verbose && error.InnerException is { } cause) writer.WriteLine(cause);
         }
         else
         {
-            writer.WriteLine(error.Message);
+            writer.WriteLine(verbose ? error.ToString() : error.Message);
         }
     }
 

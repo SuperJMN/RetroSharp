@@ -1,5 +1,7 @@
 namespace RetroSharp.Sdk.CompilerModel;
 
+using RetroSharp.Core;
+
 /// <summary>
 /// A project-declared asset whose path and contents have already been resolved by the host.
 /// </summary>
@@ -20,6 +22,9 @@ public sealed record SdkPluginAssetImportRequest
         this.ResolvedPath = ResolvedPath;
         bytes = Bytes.ToArray();
     }
+
+    /// <summary>The importer selected by the author in the project manifest.</summary>
+    public SourceSpan ImporterLocation { get; init; } = SourceSpan.Program;
 
     public string ResourceId { get; }
 

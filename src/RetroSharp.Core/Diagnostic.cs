@@ -14,8 +14,8 @@ public sealed record Diagnostic(string Code, DiagnosticSeverity Severity, string
 }
 
 /// <summary>A compile error that carries its diagnostics; its message is theirs, one per line.</summary>
-public class CompilerDiagnosticException(IReadOnlyList<Diagnostic> diagnostics)
-    : InvalidOperationException(string.Join(Environment.NewLine, diagnostics.Select(diagnostic => diagnostic.Message)))
+public class CompilerDiagnosticException(IReadOnlyList<Diagnostic> diagnostics, Exception? inner = null)
+    : InvalidOperationException(string.Join(Environment.NewLine, diagnostics.Select(diagnostic => diagnostic.Message)), inner)
 {
     public CompilerDiagnosticException(Diagnostic diagnostic) : this([diagnostic])
     {
@@ -25,7 +25,7 @@ public class CompilerDiagnosticException(IReadOnlyList<Diagnostic> diagnostics)
 
     /// <summary>This error with <paramref name="notes"/> added to each of its diagnostics.</summary>
     public CompilerDiagnosticException WithNotes(IReadOnlyList<DiagnosticNote> notes) =>
-        notes.Count == 0 ? this : new(Diagnostics.Select(diagnostic => diagnostic with { Notes = [.. diagnostic.Notes, .. notes] }).ToList());
+        notes.Count == 0 ? this : new(Diagnostics.Select(diagnostic => diagnostic with { Notes = [.. diagnostic.Notes, .. notes] }).ToList(), InnerException);
 }
 
 /// <summary>A broken invariant of the compiler itself, not an error in the program being compiled.</summary>
@@ -51,8 +51,8 @@ public static class Diagnostics
     public static Diagnostic ResourceWarning(string? resource, string code, string message) =>
         Warning(SourceSpan.Program, code, message) with { Subject = resource };
 
-    public static CompilerDiagnosticException Error(SourceSpan location, string code, string message) =>
-        new(At(location, code, message));
+    public static CompilerDiagnosticException Error(SourceSpan location, string code, string message, Exception? inner = null) =>
+        new([At(location, code, message)], inner);
 
     /// <summary>
     /// The error a pass throws when it found <paramref name="errors"/>, in the order found, each once; none is no error.

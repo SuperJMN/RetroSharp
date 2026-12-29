@@ -82,7 +82,10 @@ internal static class ProjectManifestReader
             assetId,
             declaredPath,
             resolvedPath,
-            InputFiles.ReadAllBytes(resolvedPath));
+            InputFiles.ReadAllBytes(resolvedPath))
+        {
+            ImporterLocation = JsonLocations.Of(manifest, "resources", index, "importer"),
+        };
     }
 
     internal static (string ResourceId, string AssetId) ResolveAssetIdentity(

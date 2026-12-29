@@ -6,6 +6,12 @@ using RetroSharp.Core;
 using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
 
+/// <summary>What a library manifest calls its import and where it declares that name.</summary>
+public sealed record SdkLibraryImportDeclaration(string Name, SourceSpan Location)
+{
+    public string ManifestPath => Location.Document!.Path;
+}
+
 public sealed class SdkLibraryRegistry
 {
     private const string ManifestFileName = "retrosharp-library.json";
@@ -90,7 +96,9 @@ public sealed class SdkLibraryRegistry
     /// The library manifests a library path names: the file itself, the directory's <c>retrosharp-library.json</c>, or
     /// else that of each of its subdirectories, in order.
     /// </summary>
-    public static IEnumerable<string> DiscoverManifests(string libraryPath)
+    public static IEnumerable<string> DiscoverManifests(string libraryPath) => DiscoverManifests(libraryPath, SourceSpan.Program);
+
+    public static IEnumerable<string> DiscoverManifests(string libraryPath, SourceSpan declaredAt)
     {
         var fullPath = Path.GetFullPath(libraryPath);
         if (File.Exists(fullPath))
@@ -101,7 +109,7 @@ public sealed class SdkLibraryRegistry
 
         if (!Directory.Exists(fullPath))
         {
-            throw Diagnostics.Error(SourceSpan.Program, DiagnosticCodes.SdkFileNotFound, $"Library path '{libraryPath}' does not exist.");
+            throw Diagnostics.Error(declaredAt, DiagnosticCodes.SdkFileNotFound, $"Library path '{libraryPath}' does not exist.");
         }
 
         var manifestPath = Path.Combine(fullPath, ManifestFileName);
@@ -171,10 +179,10 @@ public sealed class SdkLibraryRegistry
     /// The name code imports a library by: its manifest's <c>importPath</c>, else its <c>import</c>. Only the import is
     /// read, so composing the products of a project does not fail on a library the build later rejects for another reason.
     /// </summary>
-    public static string ReadImport(string manifestPath)
+    public static SdkLibraryImportDeclaration ReadImport(string manifestPath)
     {
         var (file, declared) = Deserialize<SdkLibraryImport>(manifestPath);
-        return ImportOf(file, declared);
+        return new(ImportOf(file, declared), JsonLocations.Of(file, declared.ImportProperty));
     }
 
     /// <summary>
@@ -182,7 +190,7 @@ public sealed class SdkLibraryRegistry
     /// support each of <paramref name="targetIds"/>, as a build for that target requires it. Only its import and its
     /// targets are read.
     /// </summary>
-    public static string ReadImportFor(string manifestPath, IEnumerable<string> targetIds)
+    public static SdkLibraryImportDeclaration ReadImportFor(string manifestPath, IEnumerable<string> targetIds)
     {
         var (file, declared) = Deserialize<SdkLibraryTargets>(manifestPath);
         var importPath = ImportOf(file, declared);
@@ -192,8 +200,12 @@ public sealed class SdkLibraryRegistry
             ValidateTarget(file, importPath, targets, targetId);
         }
 
-        return importPath;
+        return new(importPath, JsonLocations.Of(file, declared.ImportProperty));
     }
+
+    /// <summary>The targets declared by a library in the dependency inventory.</summary>
+    public static IReadOnlyList<string> ReadTargets(string manifestPath) =>
+        Deserialize<SdkLibraryTargets>(manifestPath).Value.Targets ?? [];
 
     private static IReadOnlySet<string> TargetsOf(SdkLibraryTargets declared) => (declared.Targets ?? [])
         .Where(target => !string.IsNullOrWhiteSpace(target))

@@ -1,6 +1,7 @@
 namespace RetroSharp.Cli;
 
 using RetroSharp.Sdk.Bundle;
+using RetroSharp.Core;
 
 /// <summary>
 /// Resolves the SDK plugin and library registries the compiler needs from the CLI/project
@@ -15,51 +16,39 @@ internal static class SdkRegistryResolver
         bool includeHostPortable2D = false)
     {
         var requestedIds = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var pluginPath in pluginPaths)
+        var packages = pluginPaths.Select(path =>
         {
-            var path = Path.GetFullPath(pluginPath);
-            var manifest = SdkPluginPackage.FindManifest(path);
-            if (manifest is null) continue; // The loader emits the metadata diagnostic.
-            var package = SdkPluginPackage.Read(manifest,
-                string.Equals(path, manifest, StringComparison.Ordinal) ? null : path);
-            if (!requestedIds.TryAdd(package.PackageId, pluginPath))
-                throw new InvalidOperationException($"SDK plugin '{package.PackageId}' is supplied by both '{requestedIds[package.PackageId]}' and '{pluginPath}'. Select one product.");
-        }
+            var package = SdkPluginPackage.Open(path);
+            if (!requestedIds.TryAdd(package.PackageId, path))
+                throw Diagnostics.Error(package.Metadata.At("packageId"), DiagnosticCodes.SdkCompositionConflict,
+                    $"SDK plugin '{package.PackageId}' is supplied by both '{requestedIds[package.PackageId]}' and '{path}'. Select one product.");
+            return (Path: path, Package: package);
+        }).ToArray();
 
-        var resolved = pluginPaths.Select(SdkPluginAssemblyLoader.LoadDescriptor).ToArray();
-        var origins = pluginPaths.ToList();
-        if (includeHostPortable2D && !resolved.Any(descriptor =>
-                string.Equals(descriptor.Id, BundledSdk.PluginId, StringComparison.Ordinal)))
-        {
-            var pluginPath = HostPortable2DPluginPath();
-            if (!File.Exists(pluginPath))
-            {
-                throw new InvalidOperationException(
-                    $"The CLI bundled Portable2D SDK plugin was not found at '{pluginPath}'. " +
-                    "Reinstall the RetroSharp CLI, or use --no-default-libraries to opt out of Portable2D.");
-            }
-
-            resolved = [SdkPluginAssemblyLoader.LoadBundledDescriptor(), .. resolved];
-            origins.Insert(0, pluginPath);
-        }
-
-        var pluginIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        var resolved = new List<RetroSharp.Sdk.Plugin.SdkPluginDescriptor>();
         var imports = new Dictionary<string, string>(StringComparer.Ordinal);
         var operations = new Dictionary<string, string>(StringComparer.Ordinal);
-        for (var index = 0; index < resolved.Length; index++)
-        {
-            var plugin = resolved[index];
-            var origin = origins[index];
-            if (!pluginIds.TryAdd(plugin.Id, origin))
-                throw new InvalidOperationException($"SDK plugin '{plugin.Id}' is supplied by both '{pluginIds[plugin.Id]}' and '{origin}'. Select one product.");
-            if (!imports.TryAdd(plugin.SourcePackage.ImportPath, origin))
-                throw new InvalidOperationException($"SDK plugin import '{plugin.SourcePackage.ImportPath}' is supplied by both '{imports[plugin.SourcePackage.ImportPath]}' and '{origin}'. Select one product.");
-            foreach (var operation in plugin.Operations)
-                if (!operations.TryAdd(operation.OperationId, origin))
-                    throw new InvalidOperationException($"SDK operation '{operation.OperationId}' is supplied by both '{operations[operation.OperationId]}' and '{origin}'. Select one product.");
-        }
-
+        if (includeHostPortable2D && !requestedIds.ContainsKey(BundledSdk.PluginId))
+            Register(SdkPluginAssemblyLoader.LoadBundledDescriptor(), HostPortable2DPluginPath(), null);
+        foreach (var (path, package) in packages)
+            Register(SdkPluginAssemblyLoader.LoadDescriptor(path, package), path, package);
         return new RetroSharp.Sdk.CompilerModel.SdkPluginRegistry(resolved);
+
+        void Register(RetroSharp.Sdk.Plugin.SdkPluginDescriptor plugin, string origin, SdkPluginPackage? package)
+        {
+            void Claim(Dictionary<string, string> owners, string kind, string key)
+            {
+                if (!owners.TryAdd(key, origin))
+                    throw Diagnostics.Error(package?.Metadata.At("plugin", "assembly") ?? ResourceFiles.Whole(origin),
+                        DiagnosticCodes.SdkCompositionConflict,
+                        $"{kind} '{key}' is supplied by both '{owners[key]}' and '{origin}'. Select one product.");
+            }
+
+            Claim(imports, "SDK plugin import", plugin.SourcePackage.ImportPath);
+            foreach (var operation in plugin.Operations)
+                Claim(operations, "SDK operation", operation.OperationId);
+            resolved.Add(plugin);
+        }
     }
 
     internal static RetroSharp.Sdk.SdkLibraryRegistry ResolveLibraries(
@@ -73,7 +62,7 @@ internal static class SdkRegistryResolver
             var bundleManifest = hostDefaultManifestPath ?? HostPortable2DManifestPath();
             if (!File.Exists(bundleManifest))
             {
-                throw new InvalidOperationException(
+                throw ResourceFiles.Error(bundleManifest, DiagnosticCodes.SdkFileNotFound,
                     $"The CLI bundled SDK library was not found at '{bundleManifest}'. " +
                     "Reinstall the RetroSharp CLI, or use --no-default-libraries together with " +
                     "--lib-path <directory-or-retrosharp-library.json> to opt out or replace Portable2D.");
