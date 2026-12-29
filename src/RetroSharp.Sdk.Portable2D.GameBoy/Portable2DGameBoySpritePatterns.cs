@@ -146,7 +146,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             DiagnosticCodes.AssetLimitation,
             $"Game Boy sprite asset '{assets[sprite].Name}' is drawn in four grays and an object palette shows three: "
             + (threeGraysBecause is null
-                ? $"each draw takes up to {assets[sprite].Frames.Max(frame => frame.Pieces.Count(piece => piece.Layer > 0))} more hardware sprites for the fourth (40 in total, 10 on a line). Draw it in three grays, or declare maxPaletteSlots: 1, to save them."
+                ? $"the hardware sprites a draw adds for the fourth are up to {assets[sprite].Frames.Max(frame => frame.Pieces.Count(piece => piece.Layer > 0))} (40 in total, 10 on a line). Draw it in three grays, or declare maxPaletteSlots: 1, to save them."
                 : $"its light and dark gray show as one because {threeGraysBecause}."))),
     ];
 
@@ -290,7 +290,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
         foreach (var map in PaletteMaps.Append(null))
         {
             var sprites = DrawnIn(draws, map).Select(draw => draw.SpriteId).ToHashSet(StringComparer.Ordinal);
-            if (sprites.Count == 0)
+            if (!sprites.Overlaps(fourGraySheets.Keys))
             {
                 continue;
             }

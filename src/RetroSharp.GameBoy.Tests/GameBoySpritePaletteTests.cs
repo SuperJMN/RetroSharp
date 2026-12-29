@@ -123,19 +123,30 @@ public sealed class GameBoySpritePaletteTests
         Assert.Contains(four.Warnings, warning => warning.Contains(reason, StringComparison.Ordinal));
     }
 
+    // The sheet does not enter a palette that lacks white, nor one whose shades it would change: with a little light gray
+    // in the palette and much dark gray in the sheet, the two together would show dark gray.
+    [Theory]
+    [InlineData(2, "Sprite.Draw(Hero, 40, 40, 0); Sprite.Draw(Dark, 100, 40, 0);", "SpriteAsset Dark = Sprite.Asset(\"assets/dark.png\", 32, 32);")]
+    [InlineData(1, "Sprite.Draw(Hero, 40, 40, 0, paletteSlot: 1); Sprite.Draw(Foe, 120, 40, 0);", "")]
+    public void A_sheet_of_four_grays_does_not_change_the_shades_of_others(int rare, string draws, string declarations)
+    {
+        var four = GameBoyUnderTest.Instance.Build(Game(draws, declarations, "24, 24"), OneRareGray(rare));
+        var one = GameBoyUnderTest.Instance.Build(Game(draws, declarations, "24, 24, maxPaletteSlots: 1"), OneRareGray(rare));
+
+        Assert.Equal(one.Rom, four.Rom);
+        Assert.Contains(four.Warnings, warning => warning.Contains("ask for other shades", StringComparison.Ordinal));
+    }
+
     // The second layer holds whichever gray the sheet's own palette leaves out, the rarer one.
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
     public void The_rarer_gray_is_the_one_shown_apart(int rare)
     {
-        int Pixel(int x, int y) => (x, y) is (3, 3) ? rare : (x + y) % 4 is var shade && shade == rare ? 3 - rare : (x + y) % 4;
-        var directory = FourGrays(1);
-        TestPng.Write(Path.Combine(directory, "assets", "hero.png"), 24, 24, (x, y) => Gray(Pixel(x, y)));
-        var run = GameBoyUnderTest.Instance.Run(GameBoyUnderTest.Instance.Build(Game("Sprite.Draw(Hero, 40, 40, 0);", "", "24, 24"), directory));
+        var run = GameBoyUnderTest.Instance.Run(GameBoyUnderTest.Instance.Build(Game("Sprite.Draw(Hero, 40, 40, 0);", "", "24, 24"), OneRareGray(rare)));
         run.RunFrames(12);
 
-        Assert.Equal(Picture(Pixel), Picture((x, y) => Shown(run, 40 + x, 40 + y)));
+        Assert.Equal(Picture((x, y) => RareGray(rare, x, y)), Picture((x, y) => Shown(run, 40 + x, 40 + y)));
         Assert.Equal(7, run.ShownSprites.Select(cell => cell.Slot).Distinct().Count());
     }
 
@@ -145,7 +156,7 @@ public sealed class GameBoySpritePaletteTests
     {
         var build = GameBoyUnderTest.Instance.Build(Game("Sprite.Draw(Hero, 40, 40, 0);", "", "80, 16"), FourGrays(1, 80, 16));
 
-        Assert.Contains(build.Warnings, warning => warning.Contains("up to 10 more hardware sprites", StringComparison.Ordinal));
+        Assert.Contains(build.Warnings, warning => warning.Contains("for the fourth are up to 10 ", StringComparison.Ordinal));
     }
 
     private static ProgramRun Run(string draws, string asset)
@@ -162,6 +173,18 @@ public sealed class GameBoySpritePaletteTests
         var row = x / 24 % 2 == 0 ? y : y - 4;
         var column = (uint)((x / 48 * 24) + (x % 24));
         return row is < 0 or >= 20 ? -1 : (int)(((column * 73856093) ^ ((uint)row * 19349663)) >> 7) % 5 - 1;
+    }
+
+    // The four grays, one of the middle ones in a single pixel.
+    private static int RareGray(int rare, int x, int y) =>
+        (x, y) is (3, 3) ? rare : (x + y) % 4 == rare ? 3 - rare : (x + y) % 4;
+
+    private static string OneRareGray(int rare)
+    {
+        var directory = FourGrays(1);
+        TestPng.Write(Path.Combine(directory, "assets", "hero.png"), 24, 24, (x, y) => Gray(RareGray(rare, x, y)));
+        TestPng.Write(Path.Combine(directory, "assets", "dark.png"), 32, 32, (x, y) => Gray(1 + ((x + y) % 3)));
+        return directory;
     }
 
     private static string FourGrays(int frames, int width = 24, int height = 24)
