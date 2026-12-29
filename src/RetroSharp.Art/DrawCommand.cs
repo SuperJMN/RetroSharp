@@ -10,6 +10,9 @@ internal static class DrawCommand
     private const int Gap = 4;
     private const int SheetWidth = 1200;
     private const long MostPixels = 100_000_000;
+
+    // Ten minutes, which a GIF can hold even in one frame.
+    private const int MostTicks = 36_000;
     private static readonly PaletteRgb Outline = new(255, 0, 255);
     private static readonly PaletteRgb White = new(255, 255, 255);
 
@@ -38,7 +41,7 @@ internal static class DrawCommand
         }
 
         var steps = animated || played
-            ? Play(selection, arguments.Number("--from-tick", 0) ?? 0, arguments.Number("--ticks", 1))
+            ? Play(selection, arguments.Number("--from-tick", 0, MostTicks) ?? 0, arguments.Number("--ticks", 1, MostTicks))
             : [.. selection.Frames.Select(frame => new Step(frame, null, null))];
         var box = arguments.Has("--box") ? selection.Sheet.Box : (SpriteSheetBox?)null;
         var (width, height) = (selection.Sheet.FrameWidth * scale, selection.Sheet.FrameHeight * scale);
@@ -108,13 +111,13 @@ internal static class DrawCommand
         return Program.Done;
 
         // A chosen stretch plays once: its end need not meet its start.
-        bool Loops() => !played && selection.Tag!.Animation.Repeat is SdkPluginAnimationRepeat.Loop or SdkPluginAnimationRepeat.PingPong;
+        bool Loops() => !played && SdkPluginAnimationTimeline.Loops(selection.Tag!.Animation.Repeat);
     }
 
     /// <summary>Stops at what a picture of the selection would not show as Aseprite does.</summary>
     public static void RequireFaithful(Selection selection)
     {
-        if (selection.File.PictureProblems(selection.Shows).FirstOrDefault() is { } problem) throw problem.Error();
+        if (selection.File.PictureProblems(selection.Shows, selection.Frames).FirstOrDefault() is { } problem) throw problem.Error();
     }
 
     // What the tag shows over the ticks, as the game's clip does, a step for each time the frame changes.

@@ -135,7 +135,7 @@ public sealed record SpriteAnimationClip
     public SdkPluginAnimationRepeat Repeat { get; }
 
     /// <summary>True for a clip that starts over after its last tick, false for one that holds it.</summary>
-    public bool Loops => Repeat is SdkPluginAnimationRepeat.Loop or SdkPluginAnimationRepeat.PingPong;
+    public bool Loops => SdkPluginAnimationTimeline.Loops(Repeat);
 
     /// <summary>The entries of the timeline, a ping-pong clip's way back included.</summary>
     public int FrameCount => FrameDurations.Count;

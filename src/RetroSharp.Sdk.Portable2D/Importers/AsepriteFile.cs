@@ -35,11 +35,13 @@ public sealed record AsepriteFile(
         return Box is { } marked ? sheet with { Box = marked, HasExplicitLayout = true } : sheet;
     }
 
-    /// <summary>What a flattened picture of the layers <paramref name="shown"/> chooses would not show as Aseprite does.</summary>
-    public IEnumerable<SpriteArtProblem> PictureProblems(Func<AsepriteLayer, bool> shown) =>
-        Layers.Where(shown).Select(layer => layer.Problem)
-            .Concat(Frames.SelectMany(frame => frame.Cels).Where(cel => shown(cel.Layer)).Select(cel => cel.Problem))
-            .OfType<SpriteArtProblem>()
+    /// <summary>
+    /// What pictures of <paramref name="frames"/>, counted from 0, with the layers <paramref name="shown"/> chooses would not
+    /// show as Aseprite does.
+    /// </summary>
+    public IEnumerable<SpriteArtProblem> PictureProblems(Func<AsepriteLayer, bool> shown, IEnumerable<int> frames) =>
+        Layers.Where(shown).SelectMany(layer => layer.Problems)
+            .Concat(frames.SelectMany(frame => Frames[frame].Cels).Where(cel => shown(cel.Layer)).Select(cel => cel.Problem).OfType<SpriteArtProblem>())
             .Distinct();
 
     private AsepriteColor[] Flatten(AsepriteFrame frame, Func<AsepriteLayer, bool> shown)
@@ -65,7 +67,7 @@ public enum AsepriteLayerKind { Image, Group, Tilemap }
 
 /// <summary>
 /// A layer or group, by its place in the file from the back, groups counted. <paramref name="Visible"/> is its own mark,
-/// whatever its group's; <paramref name="Problem"/> is what a picture that shows it would get wrong, its group's included.
+/// whatever its group's; <paramref name="Problems"/> are what a picture that shows it would get wrong, its group's included.
 /// </summary>
 public sealed record AsepriteLayer(
     int Index,
@@ -75,7 +77,7 @@ public sealed record AsepriteLayer(
     bool Visible,
     bool IsReference,
     bool IsBackground,
-    SpriteArtProblem? Problem)
+    IReadOnlyList<SpriteArtProblem> Problems)
 {
     /// <summary>Whether a build draws it: visible, inside visible groups and not a reference to draw over.</summary>
     public bool Shown => Visible && !IsReference && Parent is not { Shown: false };

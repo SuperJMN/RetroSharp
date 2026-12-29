@@ -66,6 +66,11 @@ internal sealed class Selection
             throw new RefusedException($"'{Path.GetFileName(path)}' has no layer '{missing}'; its layers are {string.Join(", ", file.Layers.Select(layer => $"'{layer.Path}'"))}");
         }
 
+        if (layers.FirstOrDefault(layer => file.Layers.Count(known => known.Path == layer) > 1) is { } repeated)
+        {
+            throw new RefusedException($"'{Path.GetFileName(path)}' has more than one layer '{repeated}'; give each a name of its own");
+        }
+
         return new Selection(file, console, tag, frames, layers);
     }
 

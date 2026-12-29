@@ -39,6 +39,9 @@ public enum SdkPluginAnimationRepeat
 /// <summary>The one rule for the timeline a clip plays: the forward frames, a ping-pong clip's way back and a PingPongOnce clip's hold.</summary>
 public static class SdkPluginAnimationTimeline
 {
+    /// <summary>Whether a clip starts over after its last tick, instead of holding it.</summary>
+    public static bool Loops(SdkPluginAnimationRepeat repeat) => repeat is SdkPluginAnimationRepeat.Loop or SdkPluginAnimationRepeat.PingPong;
+
     /// <summary>What a message about a clip's total duration adds of one that also plays its way back.</summary>
     public static string WayBack(SdkPluginAnimationRepeat repeat) =>
         repeat is SdkPluginAnimationRepeat.PingPong or SdkPluginAnimationRepeat.PingPongOnce ? ", the way back included" : "";

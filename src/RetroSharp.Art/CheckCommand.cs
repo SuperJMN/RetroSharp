@@ -51,9 +51,14 @@ internal static class CheckCommand
         var name = Path.GetFileName(file.SourcePath);
         SpriteArtProblem Hint(string rule, string what, params (string Name, object Value)[] values) => new(rule, file.SourcePath, $"'{name}': {what}.", values);
 
-        if (file.Box is null && !file.Problems.Any(problem => problem.Rule.StartsWith("box", StringComparison.Ordinal)))
+        if (file.Box is null && !file.Problems.Any(problem => problem.Rule is "box-changes" or "box-outside"))
         {
             yield return Hint("no-box", $"no slice named 'box' marks the character's box, so it is the whole {file.Width}x{file.Height} canvas");
+        }
+
+        foreach (var repeated in file.Layers.GroupBy(layer => layer.Path).Where(named => named.Count() > 1))
+        {
+            yield return Hint("layer-repeated", $"{repeated.Count()} layers are '{repeated.Key}', which nothing here tells apart; give each a name of its own", ("count", repeated.Count())) with { Layer = repeated.Key };
         }
 
         foreach (var hint in layers.SelectMany(Outside)) yield return hint;
@@ -94,7 +99,7 @@ internal static class CheckCommand
             // The way back of a ping-pong tag passes each frame again.
             var seen = new HashSet<int>();
             var steps = tag.Drawings.Select(drawing => drawing.Frame).ToArray();
-            var loops = tag.Repeat is SdkPluginAnimationRepeat.Loop or SdkPluginAnimationRepeat.PingPong;
+            var loops = SdkPluginAnimationTimeline.Loops(tag.Repeat);
             for (var step = loops ? 0 : 1; steps.Length >= 3 && step < steps.Length - (loops ? 0 : 1); step++)
             {
                 var shows = At(steps[step], layer) is not null;

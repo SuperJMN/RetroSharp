@@ -98,6 +98,7 @@ jumps:
 | `jump` | The same drawing moves 3 pixels or more from one frame to the next |
 | `loop-step` | When a loop starts again, a drawing moves more than anywhere inside the loop |
 | `outside-box`, `cut` | A layer reaches past the box, or past the canvas, where it is lost. The values say how far on each side |
+| `layer-repeated` | Several layers have one path, so nothing here tells them apart, and `--layer` refuses it |
 | `no-box` | No slice named `box`: the whole canvas is the box |
 
 ## Comparing
@@ -128,7 +129,7 @@ retrosharp-art draw hero.aseprite --tag walk --from-tick 20 --ticks 120 --out la
 | `--scale <n>` | Pixels for each pixel of the art, 1 to 32. 4 without it |
 | `--background <color>` | `#rrggbb`, `checker` (the default) or `none` |
 | `--box` | Outlines the box |
-| `--from-tick <n>`, `--ticks <n>` | Plays the tag from a tick, for as many as asked. A sheet then shows a cell for each change of frame |
+| `--from-tick <n>`, `--ticks <n>` | Plays the tag from a tick, for as many as asked, up to 36000 each, ten minutes. A sheet then shows a cell for each change of frame |
 
 The answer gives the place of each frame in the sheet. An agent reads a
 sheet better than a GIF.

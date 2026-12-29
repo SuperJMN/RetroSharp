@@ -27,8 +27,8 @@ public static class Program
               --scale <n>             pixels for each pixel of the art, 1 to 32 (4)
               --background <color>    #rrggbb, checker or none (checker)
               --box                   outline the box
-              --from-tick <n>         play the tag from this tick of 60 Hz (0)
-              --ticks <n>             play the tag for this many ticks (one time through)
+              --from-tick <n>         play the tag from this tick of 60 Hz, up to 36000 (0)
+              --ticks <n>             play the tag for this many ticks, up to 36000 (one time through)
 
         Filters:
           --console <gb|nes|sms|gg|md>   the file that console reads
@@ -47,7 +47,7 @@ public static class Program
         {
             switch (args)
             {
-                case [] or ["--help" or "-h" or "help", ..]:
+                case [] or ["help", ..] or [.., "--help" or "-h"]:
                     output.WriteLine(Usage);
                     return args.Length == 0 ? Refused : Done;
                 case ["info", .. var rest]:

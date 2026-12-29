@@ -135,7 +135,7 @@ public sealed class ArtToolTests : IDisposable
     [Fact]
     public void Check_lists_every_problem_of_every_file_with_its_place_and_values()
     {
-        Write("hero", new TestAseprite(8, 8).Layer("arm", type: 1).Layer("glow", level: 1, blend: 3).Layer("only")
+        Write("hero", new TestAseprite(8, 8).Layer("arm", type: 1).Layer("glow", level: 1, blend: 3, opacity: 80).Layer("only")
             .Slice("box", (0, 4, 0, 5, 8))
             .Frame(100, Cel.Of(2, 0, 0, "1")).Frame(5, Cel.Of(2, 0, 0, "1") with { Opacity = 90 })
             .Tag("walk", 0, 1).Tag("spin", 0, 0, repeat: 3).Tag("run", 0, 0));
@@ -149,6 +149,7 @@ public sealed class ArtToolTests : IDisposable
             [
                 """{"rule":"broken-file","file":"hero.nes.aseprite"}""",
                 """{"rule":"blend","file":"hero.aseprite","layer":"arm/glow","values":{"blend":3}}""",
+                """{"rule":"opacity","file":"hero.aseprite","layer":"arm/glow","values":{"opacity":80}}""",
                 """{"rule":"opacity","file":"hero.aseprite","frame":2,"layer":"only","values":{"opacity":90}}""",
                 """{"rule":"box-outside","file":"hero.aseprite","values":{"x":4,"y":0,"width":5,"height":8}}""",
                 """{"rule":"tag-repeat","file":"hero.aseprite","tag":"spin","values":{"repeats":3}}""",
@@ -220,6 +221,17 @@ public sealed class ArtToolTests : IDisposable
         Assert.Equal(hints, string.Join(", ", Answer(0, "check hero.aseprite")["hints"]!.AsArray().Select(hint => $"{hint!["rule"]} {Text(hint["values"])}")));
     }
 
+    [Fact]
+    public void Two_layers_of_one_path_are_a_hint_and_each_counts_its_own_drawings()
+    {
+        Write("hero", new TestAseprite(8, 8).Layer("arm").Layer("arm").Slice("box", (0, 0, 0, 8, 8)).Frame(100, Cel.Of(0, 0, 0, "1"), Cel.Of(1, 2, 0, "1")));
+
+        var hint = Assert.Single(Answer(0, "check hero.aseprite")["hints"]!.AsArray())!;
+        Assert.Equal(("layer-repeated", "arm"), ((string)hint["rule"]!, (string)hint["layer"]!));
+        Assert.Equal("""[{"layer":"arm","frames":[1]},{"layer":"arm","frames":[1]}]""", Text(Answer(0, "info hero.aseprite")["drawings"]![0]!["uses"]));
+        Assert.Contains("more than one layer 'arm'", Refusal(2, "info hero.aseprite --layer arm"));
+    }
+
     // compare
 
     [Fact]
@@ -247,6 +259,15 @@ public sealed class ArtToolTests : IDisposable
         // The same tag, whichever frames it holds in each.
         var hit = Answer(1, "compare hero.aseprite other.aseprite --tag hit");
         Assert.Equal("""[{"frame":2,"otherFrame":1,"pixels":7,"x":0,"y":0,"width":4,"height":3}]""", Text(hit["frames"]));
+    }
+
+    [Fact]
+    public void Compare_finds_a_box_of_another_size_a_difference_even_with_the_same_picture()
+    {
+        Write("hero", Still(8, 8).Slice("box", (0, 0, 0, 4, 4)));
+        Write("wide", Still(8, 8).Slice("box", (0, 0, 0, 5, 4)));
+
+        Assert.Equal("[]", Text(Answer(1, "compare hero.aseprite wide.aseprite")["frames"]));
     }
 
     // draw
@@ -281,6 +302,8 @@ public sealed class ArtToolTests : IDisposable
 
         var picture = Png("one.png");
         Assert.Equal((8, 4, art), (picture.Width, picture.Height, Art(picture, 4, 2, 2, 0, 0)));
+        // The end of every PNG, with the checksum other readers ask for.
+        Assert.Equal([0, 0, 0, 0, .. "IEND"u8, 0xAE, 0x42, 0x60, 0x82], File.ReadAllBytes(Path.Combine(directory, "one.png"))[^12..]);
     }
 
     [Fact]
@@ -316,17 +339,30 @@ public sealed class ArtToolTests : IDisposable
     public void An_animation_keeps_every_pixel_of_a_large_picture()
     {
         var random = new Random(1);
-        var pixels = Enumerable.Range(0, 100 * 90).Select(_ => (byte)random.Next(5)).ToArray();
-        Write("noise", new TestAseprite(100, 90).Layer("only").Frame(100, new Cel(0, 0, 0, 100, 90, pixels)).Tag("all", 0, 0));
+        var pixels = Enumerable.Range(0, 200 * 200).Select(_ => (byte)random.Next(5)).ToArray();
+        Write("noise", new TestAseprite(200, 200).Layer("only").Frame(100, new Cel(0, 0, 0, 200, 200, pixels)).Tag("all", 0, 0));
 
         Answer(0, "draw noise.aseprite --tag all --scale 1 --background none --out noise.gif");
         Answer(0, "draw noise.aseprite --frame 1 --scale 1 --background none --out noise.png");
 
         var frame = Assert.Single(TestGif.Read(File.ReadAllBytes(Path.Combine(directory, "noise.gif"))).Frames);
-        Assert.Equal(Art(Png("noise.png"), 100, 90, 1, 0, 0), Art(frame.Picture, 100, 90, 1, 0, 0));
+        Assert.True(frame.Tables > 1, "The noise no longer fills the table of codes: enlarge it.");
+        Assert.Equal(Art(Png("noise.png"), 200, 200, 1, 0, 0), Art(frame.Picture, 200, 200, 1, 0, 0));
     }
 
     // Exit codes
+
+    [Theory]
+    [InlineData("draw hero.aseprite --frame 1 --out x.png")]
+    [InlineData("draw hero.aseprite --tag rest --out x.gif")]
+    [InlineData("compare hero.aseprite hero.aseprite --frame 1")]
+    public void A_problem_in_a_frame_the_command_leaves_out_does_not_stop_it(string command)
+    {
+        Write("hero", Still(8, 8).Frame(100, Cel.Of(0, 0, 0, "1") with { Opacity = 90 }).Tag("rest", 0, 0));
+
+        Answer(0, command);
+        Assert.Contains("opacity of 90 in frame 2", Refusal(1, command.Replace("--frame 1", "--frame 2").Replace("--tag rest --out x.gif", "--out x.png")));
+    }
 
     [Theory]
     [InlineData("draw glow.aseprite --out x.png", "layer 'glow' has a blend mode other than Normal")]
@@ -363,6 +399,8 @@ public sealed class ArtToolTests : IDisposable
     [InlineData("draw hero.aseprite --out x.bmp", "neither a .png nor a .gif")]
     [InlineData("draw hero.aseprite --out x.gif", "name it with --tag")]
     [InlineData("draw hero.aseprite --out x.png --scale 0", "from 1 to 32")]
+    [InlineData("draw hero.aseprite --tag walk --out x.gif --ticks 36001", "from 1 to 36000")]
+    [InlineData("draw hero.aseprite --tag walk --out x.gif --from-tick 36001", "from 0 to 36000")]
     [InlineData("draw hero.aseprite --out x.png --background red", "#rrggbb, checker or none")]
     [InlineData("draw hero.aseprite --out gone/x.png", "gone")]
     public void A_command_that_cannot_run_says_what_it_takes(string command, string message, string file = "hero")

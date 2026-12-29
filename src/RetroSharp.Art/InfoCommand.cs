@@ -19,6 +19,7 @@ internal static class InfoCommand
         var selection = Selection.Of(arguments, arguments.Files[0]);
         var file = selection.File;
         var frames = new Drawings(file).Frames;
+        var problems = file.Problems.Union(file.PictureProblems(selection.Shows, selection.Frames)).ToArray();
         object? Section(string name, Func<object> read) => only.Contains(name) ? read() : null;
         Json.Write(output, new
         {
@@ -26,7 +27,7 @@ internal static class InfoCommand
             Canvas = Json.Canvas(file),
             Box = Json.Box(file),
             FrameCount = file.Frames.Count,
-            Problems = file.Problems.Count == 0 ? null : file.Problems.Select(Json.Of),
+            Problems = problems.Length == 0 ? null : problems.Select(Json.Of),
             Files = Section("files", () => Files(file.SourcePath)),
             Tags = Section("tags", () => file.Tags
                 .Where(tag => (selection.Tag ?? tag) == tag && tag.Animation.Poses.Intersect(selection.Frames).Any())
@@ -59,7 +60,7 @@ internal static class InfoCommand
                     Drawing = uses.Key,
                     uses.First().Cel.Width,
                     uses.First().Cel.Height,
-                    Uses = uses.GroupBy(use => use.Cel.Cel.Layer.Path).Select(layer => new { Layer = layer.Key, Frames = layer.Select(use => use.Frame + 1) }),
+                    Uses = uses.GroupBy(use => use.Cel.Cel.Layer).Select(layer => new { Layer = layer.Key.Path, Frames = layer.Select(use => use.Frame + 1) }),
                 })),
             Colors = Section("colors", () => Colors(selection.Sheet, selection.Frames)),
             ConsoleColors = only.Contains("colors") ? Json.ConsoleColors(selection) : null,

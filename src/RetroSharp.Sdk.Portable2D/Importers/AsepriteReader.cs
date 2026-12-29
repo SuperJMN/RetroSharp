@@ -53,7 +53,7 @@ internal sealed class AsepriteReader
         var box = reader.Box();
         var tags = reader.Tags();
         var file = new AsepriteFile(path, reader.width, reader.height, box, reader.layers, reader.frames, tags, []);
-        return file with { Problems = [.. file.PictureProblems(layer => layer.Shown), .. reader.problems] };
+        return file with { Problems = [.. file.PictureProblems(layer => layer.Shown, Enumerable.Range(0, file.Frames.Count)), .. reader.problems] };
     }
 
     private void ReadFile()
@@ -165,25 +165,27 @@ internal sealed class AsepriteReader
         Require(depth <= parents.Count);
         var parent = depth == 0 ? null : parents[depth - 1];
         var kind = type switch { 1 => AsepriteLayerKind.Group, 2 => AsepriteLayerKind.Tilemap, _ => AsepriteLayerKind.Image };
-        var layer = new AsepriteLayer(layers.Count, name, parent, kind, Visible: (flags & 1) != 0, IsReference: (flags & 64) != 0, IsBackground: (flags & 8) != 0, parent?.Problem);
+        var layer = new AsepriteLayer(layers.Count, name, parent, kind, Visible: (flags & 1) != 0, IsReference: (flags & 64) != 0, IsBackground: (flags & 8) != 0, parent?.Problems ?? []);
 
         // A group's own blend and opacity count only in a file that says so.
         var isGroup = kind == AsepriteLayerKind.Group;
-        SpriteArtProblem? own = null;
+        var own = new List<SpriteArtProblem>();
         if (kind == AsepriteLayerKind.Tilemap)
         {
-            own = Problem("tilemap", $"layer '{name}' is a tilemap; convert it to a normal layer, or hide it");
-        }
-        else if (blend != 0 && (!isGroup || groupsBlend))
-        {
-            own = Problem("blend", $"layer '{name}' has a blend mode other than Normal; set it to Normal, or merge the layer down", ("blend", blend));
-        }
-        else if (opacity != 255 && (isGroup ? groupsBlend : layersHaveOpacity))
-        {
-            own = Problem("opacity", $"layer '{name}' has an opacity of {opacity}; set it to 255, or merge the layer down", ("opacity", opacity));
+            own.Add(Problem("tilemap", $"layer '{name}' is a tilemap; convert it to a normal layer, or hide it"));
         }
 
-        if (own is not null) layer = layer with { Problem = own with { Layer = layer.Path } };
+        if (blend != 0 && (!isGroup || groupsBlend))
+        {
+            own.Add(Problem("blend", $"layer '{name}' has a blend mode other than Normal; set it to Normal, or merge the layer down", ("blend", blend)));
+        }
+
+        if (opacity != 255 && (isGroup ? groupsBlend : layersHaveOpacity))
+        {
+            own.Add(Problem("opacity", $"layer '{name}' has an opacity of {opacity}; set it to 255, or merge the layer down", ("opacity", opacity)));
+        }
+
+        layer = layer with { Problems = [.. layer.Problems, .. own.Select(problem => problem with { Layer = layer.Path })] };
         parents.RemoveRange(depth, parents.Count - depth);
         parents.Add(layer);
         layers.Add(layer);
