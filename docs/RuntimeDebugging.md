@@ -8,12 +8,11 @@ coding agent.
 ## Find the debugger
 
 Run `retrodebug --help`. If it is missing, put the standalone executable on
-`PATH` or install the `Zafiro.RetroDebug` .NET tool. With the .NET 10 SDK
-and a local package, point `--source` at the directory containing the
-`.nupkg` file. For example, if the package is in `artifacts`, run the following commands.
+`PATH` or install the `Zafiro.RetroDebug` .NET tool from NuGet with the .NET 10
+SDK.
 
 ```sh
-dotnet tool install --global Zafiro.RetroDebug --source ./artifacts
+dotnet tool install --global Zafiro.RetroDebug
 retrodebug --help
 ```
 
