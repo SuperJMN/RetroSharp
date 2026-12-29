@@ -12,6 +12,77 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
 
+    // A hero every scene shows takes all the sprite palette, or all but one entry. A scene's foe that needs more colors
+    // shows each in the nearest color its scene has, the hero's included, and the other scene keeps its own.
+    [Theory]
+    [InlineData(15)]
+    [InlineData(14)]
+    public void A_scene_without_room_for_its_sprite_colors_shows_the_nearest_ones(int heroColors)
+    {
+        (byte, byte, byte)[] colors =
+        [
+            (255, 255, 255), (255, 0, 0), (0, 255, 0), (255, 255, 0), (255, 0, 255), (0, 255, 255), (170, 170, 170),
+            (85, 85, 85), (170, 85, 0), (0, 85, 170), (85, 170, 85), (170, 0, 85), (255, 170, 170), (0, 0, 0), (0, 0, 255),
+        ];
+        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-scene-colors-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)0, (byte)85, (byte)0));
+            TestPng.Write(Path.Combine(directory, "hero.png"), 16, 16, (x, y) => colors[(y * 16 + x) % heroColors]);
+            WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 1, seed: 100, new ThreeColors((255, 85, 0), (0, 0, 255), (255, 255, 255)));
+            WriteSpriteStrip(Path.Combine(directory, "foe_b.png"), frames: 1, seed: 200, new ThreeColors((255, 0, 0), (0, 0, 0), (255, 255, 255)));
+            File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
+            File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
+
+            const string source = """
+                import RetroSharp.Portable2D;
+
+                SceneAsset RoomA = Scene.Load("room_a.tmj");
+                SceneAsset RoomB = Scene.Load("room_b.tmj");
+                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
+                SpriteAsset FoeA = Sprite.Asset("foe_a.png", 16, 16);
+                SpriteAsset FoeB = Sprite.Asset("foe_b.png", 16, 16);
+
+                struct TwoRooms : IGame
+                {
+                    u8 ticks;
+                    u8 phase;
+
+                    void Start() { Scene.Activate(RoomA); }
+                    void Update()
+                    {
+                        ticks += 1;
+                        if (phase == 0 && Scene.IsActive(RoomA) && ticks >= 8) { phase = 1; Scene.Activate(RoomB); ticks = 0; }
+                        else if (phase == 1 && Scene.IsActive(RoomB) && ticks >= 8) { phase = 2; }
+                    }
+                    void Draw()
+                    {
+                        Sprite.Draw(HeroArt, 16, 16, 0);
+                        if (Scene.IsActive(RoomA)) { Sprite.Draw(FoeA, 48, 48, 0); }
+                        if (Scene.IsActive(RoomB)) { Sprite.Draw(FoeB, 48, 48, 0); }
+                    }
+                }
+
+                void Main() { TwoRooms game; Game.Run(ref game); }
+                """;
+
+            var build = Target.Build(source, directory);
+            var run = Target.Run(build);
+            run.RunUntil("game.phase", 1);
+            AssertSpriteColorsAt(run, 48, 48, new ThreeColors((255, 0, 0), (0, 0, 255), (255, 255, 255)));
+            run.RunUntil("game.phase", 2);
+            AssertSpriteColorsAt(run, 48, 48, new ThreeColors((255, 0, 0), (0, 0, 0), (255, 255, 255)));
+            Assert.Contains("in scene 'RoomA'", Assert.Single(build.Warnings, warning => warning.Contains("'FoeA' shows #FF5500 as #FF0000.", StringComparison.Ordinal)), StringComparison.Ordinal);
+            Assert.DoesNotContain(build.Warnings, warning => warning.Contains("RoomB", StringComparison.Ordinal));
+            run.AssertVideoSafe();
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
