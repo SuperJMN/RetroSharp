@@ -256,8 +256,12 @@ internal sealed record Portable2DGameRun(SdkPluginCall Call, SdkPluginTypeRefere
         }
 
         var call = node.Call!;
-        run = new Portable2DGameRun(call, call.TypeArguments is [var game] ? game
-            : throw new SdkPluginContractException("Portable2D managed game: Main's Game.Run call has no game type."));
+        if (call.TypeArguments is not [var game])
+        {
+            analysis.Report(call.Span, "Game.Run cannot infer the game type. Declare a game that implements IGame and pass it as Game.Run(ref game).");
+            return false;
+        }
+        run = new Portable2DGameRun(call, game);
         return true;
     }
 

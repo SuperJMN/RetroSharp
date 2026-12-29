@@ -25,6 +25,7 @@ public sealed class ProgramFunctions : ReadOnlyDictionary<string, FunctionSyntax
         : base(ByName(program))
     {
         Binding = binding;
+        spellings = new(() => StaticMethodSpellings.Build(program));
         Effects = ProgramEffects.Of(this, program.Enums.Select(e => e.Name), binding);
         Structs = program.Structs.GroupBy(s => s.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         Globals = program.TopLevelDeclarations.GroupBy(d => d.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Type, StringComparer.Ordinal);
@@ -35,6 +36,11 @@ public sealed class ProgramFunctions : ReadOnlyDictionary<string, FunctionSyntax
     /// its symbol; null for a folded program, whose constants are their literals.
     /// </summary>
     internal NameBinding? Binding { get; }
+
+    private readonly Lazy<StaticMethodSpellings> spellings;
+
+    /// <summary>The name of a lowered function as its author writes it.</summary>
+    public string Spell(string name) => spellings.Value.Spell(name);
 
     /// <summary>The leaves of a constant expression an expansion evaluates: the bind's, or none once the program is folded.</summary>
     internal ConstantNames Names => Binding?.Names ?? ConstantNames.None;

@@ -482,8 +482,7 @@ internal static class SdkStaticSetupPlanner
         }
 
         var steps = ImmutableArray.CreateBuilder<SdkStaticSetupStep>();
-        var spelling = Spelling(index);
-        string spell(string name) => $"'{spelling(name)}'";
+        string spell(string name) => $"'{index.Functions.Spell(name)}'";
         var runtimeSets = SdkRuntimeTilemapSets.Find(index.Main.Block, index.Functions, resourceDeclarations, hud);
         try
         {
@@ -523,7 +522,7 @@ internal static class SdkStaticSetupPlanner
                         index.Functions,
                         resourceDeclarations,
                         baseDirectory,
-                        spelling(call.Name),
+                        index.Functions.Spell(call.Name),
                         typed));
                 }
             }
@@ -591,13 +590,12 @@ internal static class SdkStaticSetupPlanner
     {
         if (index.Main is { } main)
         {
-            var spelling = Spelling(index);
             RequireSetupPosition(
                 SdkRuntimeTilemapSets.Find(main.Block, index.Functions, resourceDeclarations),
                 index,
                 resourceDeclarations,
                 sdkServices,
-                name => $"'{spelling(name)}'");
+                name => $"'{index.Functions.Spell(name)}'");
         }
     }
 
@@ -615,9 +613,6 @@ internal static class SdkStaticSetupPlanner
             throw OutsideSetup(outOfSetup, index, name => sdkServices.Contains(name), resourceDeclarations, spell);
         }
     }
-
-    private static Func<string, string> Spelling(SdkProgramIndex index) =>
-        LanguageFrontend.FunctionSpelling(index.Functions.Values, index.Structs.Values, index.Declarations);
 
     // The one diagnostic for a resource declaration static setup never reaches: it quotes the call with its arguments as
     // the author wrote them and names the function that holds it, which places it on that call, not on another call of
