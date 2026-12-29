@@ -35,9 +35,8 @@ internal sealed class GameBoyCompiledSpriteAsset
 
     public required bool HasFrameLocalComposition { get; init; }
 
-    // What the pixels of each layer lose in each shade, which chooses the shades of the object palette the layer shows in
-    // (#4118). A second one holds the gray the first leaves out (#371).
-    public required IReadOnlyList<GameBoyObjectTones> LayerTones { get; init; }
+    // What its pixels lose in each shade, which chooses the shades of the object palette it is drawn in (#4118).
+    public required GameBoyObjectTones Tones { get; init; }
 
     // Non-null when promoted to DoubleBufferedSlot paging (#4586): BufferFirstTile is FirstTile, Buffer 1 starts at FirstTile + PagedSlotTiles.
     public int? PagedSlotTiles { get; init; }
@@ -117,7 +116,7 @@ internal sealed class GameBoyCompiledSpriteAsset
             Pieces = Pieces,
             Frames = Frames,
             HasFrameLocalComposition = HasFrameLocalComposition,
-            LayerTones = LayerTones,
+            Tones = Tones,
             CutFromFirstRow = CutFromFirstRow,
             PagedSlotTiles = pagedSlotTiles,
             PlacedTiles = placed.Tiles,
@@ -125,13 +124,9 @@ internal sealed class GameBoyCompiledSpriteAsset
     }
 }
 
-/// <param name="Layer">The place in <see cref="GameBoyCompiledSpriteAsset.LayerTones"/> of the layer whose pixels it holds.</param>
-public readonly record struct GameBoyMetaspritePiece(int XOffset, int YOffset, int TileOffset, int Layer = 0);
+public readonly record struct GameBoyMetaspritePiece(int XOffset, int YOffset, int TileOffset);
 
 internal sealed record GameBoyCompiledSpriteFrame(IReadOnlyList<GameBoyMetaspritePiece> Pieces);
-
-/// <summary>The frames of a sheet's pixels that one object palette shows, as rows of its entries, and what they lose in each shade.</summary>
-internal sealed record GameBoySpriteLayer(List<List<string>> Frames, GameBoyObjectTones Tones);
 
 internal static class GameBoySpriteAssetCompiler
 {
@@ -146,25 +141,22 @@ internal static class GameBoySpriteAssetCompiler
     /// Whether every frame is cut from its first row: the program numbers the sheet's tiles as background (ADR 0012), or
     /// the sheet is paged.
     /// </param>
-    /// <param name="separateGray">The gray a sheet drawn in the four grays shows in a second layer of pieces (<see cref="Shades"/>).</param>
-    public static GameBoyCompiledSpriteAsset Compile(SpriteSheet sheet, bool keepsCells = false, int? separateGray = null)
+    public static GameBoyCompiledSpriteAsset Compile(SpriteSheet sheet, bool keepsCells = false)
     {
-        var layers = Shades(sheet, separateGray);
+        var (frames, tones) = Shades(sheet);
         if (sheet.HasExplicitLayout)
         {
-            var rows = StartRows(layers, sheet.FrameWidth, sheet.FrameHeight, keepsCells);
-            return FrameLocalAsset(sheet, sheet.FrameWidth, sheet.FrameHeight, layers, rows);
+            var rows = StartRows(frames, sheet.FrameWidth, sheet.FrameHeight, keepsCells);
+            return FrameLocalAsset(sheet, sheet.FrameWidth, sheet.FrameHeight, frames, rows, tones);
         }
 
-        layers = [.. layers.Select(layer => layer with { Frames = CellGrid.PadFrames(layer.Frames, sheet.SourcePath) })];
-        var frames = layers[0].Frames;
+        frames = CellGrid.PadFrames(frames, sheet.SourcePath);
         var width = frames[0][0].Length;
         var height = frames[0].Count;
-        var startRows = StartRows(layers, width, height, keepsCells);
-        if (layers.Count > 1 || startRows.Any(row => row != 0))
+        var startRows = StartRows(frames, width, height, keepsCells);
+        if (startRows.Any(row => row != 0))
         {
-            return FrameLocalAsset(sheet, width, height, layers, startRows,
-                startRows.Any(row => row != 0) ? () => Compile(sheet, keepsCells: true, separateGray) : null);
+            return FrameLocalAsset(sheet, width, height, frames, startRows, tones, () => Compile(sheet, keepsCells: true));
         }
 
         var pieces = BuildPieces(width, height);
@@ -202,91 +194,58 @@ internal static class GameBoySpriteAssetCompiler
                     pieces.Select(piece => piece with { TileOffset = frameIndex * tilesPerFrame + piece.TileOffset }).ToArray()))
                 .ToArray(),
             HasFrameLocalComposition = false,
-            LayerTones = [layers[0].Tones],
+            Tones = tones,
         };
     }
 
-    /// <summary>
-    /// The sheet's frames in the entries its colors take, planned over the whole sheet so a color keeps its entry in every
-    /// frame, and what its pixels lose in each shade an object palette may show them in. An object palette shows three
-    /// shades, so a sheet drawn in the four grays (<see cref="UsesFourGrays"/>) may take two layers: <paramref name="separateGray"/>,
-    /// shade 1 or 2, alone in the second, whose pieces show in the other object palette over the holes it leaves in the
-    /// first (#371).
-    /// </summary>
-    internal static IReadOnlyList<GameBoySpriteLayer> Shades(SpriteSheet sheet, int? separateGray = null)
+    // The sheet's frames in the entries its colors take, planned over the whole sheet so a color keeps its entry in every
+    // frame, and what its pixels lose in each shade an object palette may show them in.
+    internal static (List<List<string>> Frames, GameBoyObjectTones Tones) Shades(SpriteSheet sheet)
     {
-        if (separateGray is { } separate)
-        {
-            return
-            [
-                Layer(sheet, new Dictionary<PaletteRgb, int> { [Gray(0)] = 1, [Gray(3 - separate)] = 2, [Gray(3)] = 3 }),
-                Layer(sheet, new Dictionary<PaletteRgb, int> { [Gray(separate)] = 2 }),
-            ];
-        }
-
         var colors = PalettePlan.Create(GameBoyPalettePlan.Profile, [new PaletteColorSet(sheet.Symbol, PaletteKind.Sprite, sheet.ColorCounts)])
             .AssignmentFor(sheet.Symbol)
             .Colors;
-        return [Layer(sheet, colors.ToDictionary(color => color.Key, color => color.Value.Entry))];
-    }
-
-    /// <summary>Whether the sheet's opaque pixels are exactly the Game Boy's four grays, all of them.</summary>
-    internal static bool UsesFourGrays(SpriteSheet sheet) =>
-        sheet.ColorCounts.Count == 4 && Enumerable.Range(0, 4).All(shade => sheet.ColorCounts.ContainsKey(Gray(shade)));
-
-    private static PaletteRgb Gray(int shade) => TargetColorPalette.Grayscale4.Colors.Single(gray => gray.Id == shade).Color;
-
-    // The sheet's pixels of these colors in their entries, the others transparent.
-    private static GameBoySpriteLayer Layer(SpriteSheet sheet, IReadOnlyDictionary<PaletteRgb, int> entries)
-    {
         var tones = new GameBoyObjectTones();
-        foreach (var (color, entry) in entries)
+        foreach (var (color, pixels) in sheet.ColorCounts)
         {
-            tones.Add(entry, color, sheet.ColorCounts[color]);
+            tones.Add(colors[color].Entry, color, pixels);
         }
 
-        return new GameBoySpriteLayer(sheet.Indexed(color => entries.GetValueOrDefault(color)), tones);
+        return (sheet.Indexed(color => colors[color].Entry), tones);
     }
 
     // The row each frame is cut from, by the shades its pixels show.
-    private static IReadOnlyList<int> StartRows(IReadOnlyList<GameBoySpriteLayer> layers, int width, int height, bool keepsCells)
-    {
-        var frameCount = layers[0].Frames.Count;
-        return keepsCells
-            ? new int[frameCount]
+    private static IReadOnlyList<int> StartRows(IReadOnlyList<IReadOnlyList<string>> frames, int width, int height, bool keepsCells) =>
+        keepsCells
+            ? new int[frames.Count]
             : SpriteFrameCuts.StartRows(
                 CellGrid,
                 width,
                 height,
-                [.. Enumerable.Range(0, frameCount).Select(frame => new SpriteFramePixels(
-                    [.. layers.Select(layer => (Func<int, int, int>)((x, y) => layer.Frames[frame][y][x] - '0'))]))]);
-    }
+                [.. frames.Select(frame => new SpriteFramePixels([(x, y) => frame[y][x] - '0']))]);
 
     // An asset each of whose frames lists the pieces that hold its pixels.
     private static GameBoyCompiledSpriteAsset FrameLocalAsset(
         SpriteSheet sheet,
         int frameWidth,
         int frameHeight,
-        IReadOnlyList<GameBoySpriteLayer> layers,
+        IReadOnlyList<IReadOnlyList<string>> frames,
         IReadOnlyList<int> startRows,
+        GameBoyObjectTones tones,
         Func<GameBoyCompiledSpriteAsset>? cutFromFirstRow = null)
     {
-        var frameCount = layers[0].Frames.Count;
-        var compiledFrames = new List<GameBoyCompiledSpriteFrame>(frameCount);
+        var compiledFrames = new List<GameBoyCompiledSpriteFrame>(frames.Count);
         var tiles = new List<byte>();
-        for (var frameIndex = 0; frameIndex < frameCount; frameIndex++)
+        foreach (var (frame, frameIndex) in frames.Select((frame, index) => (frame, index)))
         {
             var pieces = new List<GameBoyMetaspritePiece>();
-            for (var layer = 0; layer < layers.Count; layer++)
+            var cells = CellGrid.OccupiedCells(frameWidth, frameHeight, sheet.Box.OriginX, sheet.Box.OriginY, (x, y) => frame[y][x] != '0', startRows[frameIndex]);
+            foreach (var cell in cells)
             {
-                var frame = layers[layer].Frames[frameIndex];
-                foreach (var cell in CellGrid.OccupiedCells(frameWidth, frameHeight, sheet.Box.OriginX, sheet.Box.OriginY, (x, y) => frame[y][x] != '0', startRows[frameIndex]))
-                {
-                    var tileOffset = tiles.Count / 16;
-                    WriteTile(frame, cell.SourceX, cell.SourceY, tiles);
-                    WriteTile(frame, cell.SourceX, cell.SourceY + 8, tiles);
-                    pieces.Add(new GameBoyMetaspritePiece(cell.XOffset, cell.YOffset, tileOffset, layer));
-                }
+                var tileOffset = tiles.Count / 16;
+                WriteTile(frame, cell.SourceX, cell.SourceY, tiles);
+                WriteTile(frame, cell.SourceX, cell.SourceY + 8, tiles);
+                pieces.Add(new GameBoyMetaspritePiece(cell.XOffset, cell.YOffset, tileOffset));
             }
 
             CellGrid.RequireFrameFits(sheet.SourcePath, frameIndex, pieces.Count);
@@ -311,7 +270,7 @@ internal static class GameBoySpriteAssetCompiler
             Pieces = widestFrame.Pieces,
             Frames = compiledFrames,
             HasFrameLocalComposition = true,
-            LayerTones = [.. layers.Select(layer => layer.Tones)],
+            Tones = tones,
             CutFromFirstRow = cutFromFirstRow,
         };
     }

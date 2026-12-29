@@ -97,19 +97,16 @@ internal sealed class Portable2DGameBoySprites(
         Pieces.EmitRoutinesAndData();
     }
 
-    // A piece carries its tile, its flip bits and, in a sprite of two layers, its palette: OAM flips each 8x16 piece in place, so a flipped frame also mirrors
+    // A piece carries its tile and its flip bits: OAM flips each 8x16 piece in place, so a flipped frame also mirrors
     // the offsets inside the logical box. Paged regular strips emit only 2 buffer frames per orientation (buffer 0 and
     // buffer 1); paged frame-local assets emit FrameCount buffer-0 frames followed by FrameCount buffer-1 frames (#4586).
-    private Z80FamilySprite PieceSprite(
+    private static Z80FamilySprite PieceSprite(
         string symbol,
         GameBoyCompiledSpriteAsset asset,
         SpriteOrientations orientations)
     {
         byte FlipAttributes(SpriteTransform flip) =>
             (byte)SpriteDrawPlan.FlipBits(flip, FlipXAttribute, FlipYAttribute);
-
-        byte PaletteOf(GameBoyMetaspritePiece piece) =>
-            asset.LayerTones.Count > 1 && Patterns.LayerPalette(symbol, 0, piece.Layer) != 0 ? Portable2DGameBoySpriteEffects.PaletteAttribute : (byte)0;
 
         // Each frame with its tiles moved by `tiles`: 0 where the asset was placed, the slot's size for a paged one's buffer 1.
         IEnumerable<Z80FamilySpriteFrame> Frames(IEnumerable<GameBoyCompiledSpriteFrame> frames, SpriteTransform flip, int tiles) =>
@@ -119,7 +116,7 @@ internal sealed class Portable2DGameBoySprites(
                     SpriteDrawPlan.Offset(flip, SpriteTransform.FlipY, asset.LogicalHeight, 16, piece.YOffset),
                     [
                         checked((byte)(asset.PlacedTile(piece) + tiles)),
-                        (byte)(FlipAttributes(flip) | PaletteOf(piece)),
+                        FlipAttributes(flip),
                     ])).ToArray()));
 
         var shown = asset.PagedSlotTiles is null || asset.HasFrameLocalComposition ? asset.Frames : asset.Frames.Take(1);
