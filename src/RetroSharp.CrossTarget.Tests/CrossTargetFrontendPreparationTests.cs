@@ -198,16 +198,15 @@ public sealed class CrossTargetFrontendPreparationTests
     {
         {
             """
-            import RetroSharp.Experimental;
+            import RetroSharp.Platformer2D;
 
             void Main() {
-                let speed = 2;
-                speed = 3;
+                Platformer.GroundProbe();
             }
             """,
-            "Unknown import 'RetroSharp.Experimental'. Check the library name or add its package to the project.",
+            "Unknown import 'RetroSharp.Platformer2D'. Check the library name or add its package to the project.",
             DiagnosticCodes.SdkUnknownImport,
-            "import RetroSharp.Experimental;"
+            "import RetroSharp.Platformer2D;"
         },
         {
             """
