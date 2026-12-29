@@ -7,64 +7,75 @@ public sealed class SdkPluginRegistry
 {
     private readonly Dictionary<string, SdkPluginDescriptor> plugins;
     private readonly Dictionary<string, (string PluginId, SdkPluginAssetImporterDescriptor Importer)> importers = new(StringComparer.Ordinal);
-    private readonly IReadOnlyDictionary<string, UserStorageGroup> storageGroups;
+    private readonly Dictionary<string, UserStorageGroup> storageGroups = new(StringComparer.Ordinal);
 
-    public static SdkPluginRegistry Empty { get; } = new([]);
+    public static SdkPluginRegistry Empty { get; } = new(Array.Empty<SdkPluginDescriptor>());
 
     public SdkPluginRegistry(IEnumerable<SdkPluginDescriptor> plugins)
+        : this(plugins.Select(plugin => (plugin, default(SourceSpan))))
     {
-        this.plugins = new Dictionary<string, SdkPluginDescriptor>(StringComparer.Ordinal);
-        foreach (var plugin in plugins)
+    }
+
+    /// <summary>Register each selected product with the location that names its plugin assembly.</summary>
+    public static SdkPluginRegistry FromPackages(IEnumerable<(SdkPluginDescriptor Plugin, SourceSpan Origin)> packages) =>
+        new(packages);
+
+    private SdkPluginRegistry(IEnumerable<(SdkPluginDescriptor Plugin, SourceSpan Origin)> packages)
+    {
+        plugins = new Dictionary<string, SdkPluginDescriptor>(StringComparer.Ordinal);
+        var imports = new Dictionary<string, string>(StringComparer.Ordinal);
+        var operations = new Dictionary<string, string>(StringComparer.Ordinal);
+        var storage = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (plugin, origin) in packages)
         {
+            void Claim(Dictionary<string, string> owners, string what, string key)
+            {
+                if (!owners.TryAdd(key, plugin.Id))
+                    throw DuplicateDeclaration(owners[key], plugin.Id, what, key, origin);
+            }
+
             if (!string.Equals(plugin.RequiredCompilerAbi, SdkPluginDescriptor.StaticCompilerAbi, StringComparison.Ordinal))
             {
                 throw new InternalCompilerError(
                     $"SDK plugin '{plugin.Id}' requires compiler ABI '{plugin.RequiredCompilerAbi}', but this compiler supports '{SdkPluginDescriptor.StaticCompilerAbi}'.");
             }
 
-            if (!this.plugins.TryAdd(plugin.Id, plugin))
+            if (!plugins.TryAdd(plugin.Id, plugin))
             {
                 throw new InternalCompilerError($"SDK plugin '{plugin.Id}' is registered more than once.");
             }
 
+            Claim(imports, "the import", plugin.SourcePackage.ImportPath);
+            foreach (var operation in plugin.Operations)
+                Claim(operations, "the operation", operation.OperationId);
             foreach (var importer in plugin.AssetImporters)
             {
                 if (!importers.TryAdd(importer.ResourceId, (plugin.Id, importer)))
-                    throw DuplicateDeclaration(importers[importer.ResourceId].PluginId, plugin.Id, "the asset importer", importer.ResourceId);
+                    throw DuplicateDeclaration(importers[importer.ResourceId].PluginId, plugin.Id, "the asset importer", importer.ResourceId, origin);
             }
-        }
-
-        var storage = this.plugins.Values
-            .SelectMany(plugin => plugin.StorageGroups.Select(group => (Plugin: plugin.Id, Policy: group)))
-            .ToArray();
-        RejectDuplicates(storage, item => [item.Policy.Type], "the storage group of the type");
-        storageGroups = storage.ToDictionary(
-            item => item.Policy.Type,
-            item => new UserStorageGroup(item.Policy.Name, item.Policy.SlotsField),
-            StringComparer.Ordinal);
-    }
-
-    // The one wording of a duplicate declaration; the error names the plugin or plugins.
-    internal static InternalCompilerError DuplicateDeclaration(string first, string second, string what, string key) =>
-        new(first == second
-            ? $"SDK plugin '{first}' declares {what} '{key}' more than once."
-            : $"SDK plugins '{first}' and '{second}' both declare {what} '{key}'.");
-
-    // Two plugins, or one twice, may not declare the same key; the error names them.
-    private static void RejectDuplicates<T>(IEnumerable<(string Plugin, T Policy)> items, Func<(string Plugin, T Policy), string[]> keysOf, string what)
-    {
-        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var item in items)
-        {
-            foreach (var key in keysOf(item))
+            foreach (var group in plugin.StorageGroups)
             {
-                if (!owners.TryAdd(key, item.Plugin))
-                {
-                    throw DuplicateDeclaration(owners[key], item.Plugin, what, key);
-                }
+                Claim(storage, "the storage group of the type", group.Type);
+                storageGroups.Add(group.Type, new UserStorageGroup(group.Name, group.SlotsField));
             }
+
+            ResourceDeclarations = ResourceDeclarations.Register(plugin, origin);
         }
     }
+
+    // Only a collision between distinct products is a choice the user can correct.
+    internal static InvalidOperationException DuplicateDeclaration(string first, string second, string what, string key, SourceSpan origin)
+    {
+        if (first == second)
+            return new InternalCompilerError($"SDK plugin '{first}' declares {what} '{key}' more than once.");
+
+        var message = $"SDK plugins '{first}' and '{second}' both declare {what} '{key}'.";
+        return origin.Document is null
+            ? new InternalCompilerError(message)
+            : Diagnostics.Error(origin, DiagnosticCodes.SdkCompositionConflict, message + " Select one of these plugins.");
+    }
+
+    public SdkResourceDeclarationRegistry ResourceDeclarations { get; } = SdkResourceDeclarationRegistry.Default;
 
     public IReadOnlyCollection<SdkPluginDescriptor> Plugins => Array.AsReadOnly(plugins.Values.ToArray());
 

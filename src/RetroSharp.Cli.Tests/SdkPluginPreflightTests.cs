@@ -101,8 +101,8 @@ public sealed class SdkPluginPreflightTests
         using var first = new PluginFixture(extraReference: "Acme.PrivateHelper", privateVersion: "1.0.0.0");
         using var second = new PluginFixture(extraReference: "Acme.PrivateHelper", privateVersion: "2.0.0.0");
 
-        Assert.Equal("Acme.Probe", SdkPluginAssemblyLoader.LoadDescriptor(first.ManifestPath).Id);
-        Assert.Equal("Acme.Probe", SdkPluginAssemblyLoader.LoadDescriptor(second.ManifestPath).Id);
+        Assert.Equal("Acme.Probe", Assert.Single(SdkRegistryResolver.ResolvePlugins([first.ManifestPath]).Plugins).Id);
+        Assert.Equal("Acme.Probe", Assert.Single(SdkRegistryResolver.ResolvePlugins([second.ManifestPath]).Plugins).Id);
         Assert.Contains("1.0.0.0", File.ReadAllLines(first.Marker));
         Assert.Contains("2.0.0.0", File.ReadAllLines(second.Marker));
         Assert.DoesNotContain("2.0.0.0", File.ReadAllLines(first.Marker));
@@ -114,7 +114,7 @@ public sealed class SdkPluginPreflightTests
         using var fixture = new PluginFixture(extraReference: "Acme.HostHomonym", privateVersion: "1.0.0.0");
         fixture.LoadHostHomonym("9.0.0.0");
 
-        Assert.Equal("Acme.Probe", SdkPluginAssemblyLoader.LoadDescriptor(fixture.ManifestPath).Id);
+        Assert.Equal("Acme.Probe", Assert.Single(SdkRegistryResolver.ResolvePlugins([fixture.ManifestPath]).Plugins).Id);
         Assert.Contains("1.0.0.0", File.ReadAllLines(fixture.Marker));
 
         using var undeclared = new PluginFixture(extraReference: "Acme.HostHomonym");
@@ -192,7 +192,7 @@ public sealed class SdkPluginPreflightTests
     {
         using var fixture = new PluginFixture(extraReference: "Acme.PrivateHelper", privateVersion: "1.0.0.0", transitive: true);
 
-        Assert.Equal("Acme.Probe", SdkPluginAssemblyLoader.LoadDescriptor(fixture.ManifestPath).Id);
+        Assert.Equal("Acme.Probe", Assert.Single(SdkRegistryResolver.ResolvePlugins([fixture.ManifestPath]).Plugins).Id);
         Assert.Contains("transitive-1.0.0.0", File.ReadAllLines(fixture.Marker));
     }
 
@@ -247,7 +247,7 @@ public sealed class SdkPluginPreflightTests
     {
         using var fixture = new PluginFixture(auxiliaryValueType: true);
 
-        var descriptor = SdkPluginAssemblyLoader.LoadDescriptor(fixture.ManifestPath);
+        var descriptor = Assert.Single(SdkRegistryResolver.ResolvePlugins([fixture.ManifestPath]).Plugins);
 
         Assert.Equal("Acme.Probe", descriptor.Id);
         Assert.Equal(new[] { "module", "static", "constructor", "factory" }, File.ReadAllLines(fixture.Marker));
@@ -285,7 +285,7 @@ public sealed class SdkPluginPreflightTests
             File.WriteAllText(fixture.ManifestPath, File.ReadAllText(fixture.ManifestPath).Replace("\"schemaVersion\": 1", "\"schemaVersion\": 1, \"schemaVersion\": 1"));
         if (mode == "missing-metadata") File.Delete(fixture.ManifestPath);
 
-        var error = Assert.Throws<CompilerDiagnosticException>(() => SdkPluginAssemblyLoader.LoadDescriptor(fixture.AssemblyPath));
+        var error = Assert.Throws<CompilerDiagnosticException>(() => SdkRegistryResolver.ResolvePlugins([fixture.AssemblyPath]));
 
         Assert.Equal((code, fixture.ManifestPath), (Assert.Single(error.Diagnostics).Code, error.Diagnostics[0].Location.Document!.Path));
         Assert.Contains(SdkPluginPackage.HostContractVersion, error.Message);
@@ -299,7 +299,7 @@ public sealed class SdkPluginPreflightTests
     {
         using var fixture = new PluginFixture(bounds: true);
 
-        var descriptor = SdkPluginAssemblyLoader.LoadDescriptor(useAssemblyPath ? fixture.AssemblyPath : fixture.ManifestPath);
+        var descriptor = Assert.Single(SdkRegistryResolver.ResolvePlugins([useAssemblyPath ? fixture.AssemblyPath : fixture.ManifestPath]).Plugins);
 
         Assert.Equal("Acme.Probe", descriptor.Id);
         Assert.Equal(new[] { "module", "static", "constructor", "factory" }, File.ReadAllLines(fixture.Marker));
@@ -317,7 +317,7 @@ public sealed class SdkPluginPreflightTests
         fixture.Manifest["packageId"] = id;
         fixture.Save();
 
-        var error = DiagnosticAssert.ThrowsAt(() => SdkPluginAssemblyLoader.LoadDescriptor(fixture.ManifestPath),
+        var error = DiagnosticAssert.ThrowsAt(() => SdkRegistryResolver.ResolvePlugins([fixture.ManifestPath]),
             DiagnosticCodes.SdkPackageMetadataInvalid, JsonSerializer.Serialize(expected));
 
         Assert.Contains("Descriptor/metadata mismatch", error.Message);
@@ -332,11 +332,43 @@ public sealed class SdkPluginPreflightTests
         var barePath = Path.Combine(fixture.Root, "bare.dll");
         File.Move(fixture.AssemblyPath, barePath);
         File.Delete(fixture.ManifestPath);
-        var error = DiagnosticAssert.ThrowsInFile(() => SdkPluginAssemblyLoader.LoadDescriptor(barePath), DiagnosticCodes.SdkFileNotFound, barePath);
+        var error = DiagnosticAssert.ThrowsInFile(() => SdkRegistryResolver.ResolvePlugins([barePath]), DiagnosticCodes.SdkFileNotFound, barePath);
 
         Assert.Contains("requires declarative metadata", error.Message);
         Assert.False(File.Exists(fixture.Marker));
         Assert.DoesNotContain(AppDomain.CurrentDomain.GetAssemblies(), assembly => assembly.GetName().Name == fixture.AssemblyName);
+    }
+
+    [Theory]
+    [InlineData("""[], [], AssetImporters: [new("Acme.Probe.Levels")]""", "the asset importer 'Acme.Probe.Levels'")]
+    [InlineData("""[], [], StorageGroups: [new("Game.Pool", "slots")]""", "the storage group of the type 'Game.Pool'")]
+    [InlineData("""[new("sprite")], []""", "the resource declaration 'sprite'")]
+    [InlineData("""[], [new("Acme.Probe.Run", SdkPluginReturnKind.Void, 0, SdkPluginOperationCallKind.Statement, [], [])]""",
+        "the operation 'Acme.Probe.Run'")]
+    [InlineData("[], []", "the import 'Acme'", "Acme")]
+    public void CLI_locates_conflicting_plugins_at_the_second_assembly(string declarations, string conflict, string? import = null)
+    {
+        using var first = new PluginFixture(id: "Acme", declarations: declarations);
+        using var second = new PluginFixture(import: import, declarations: declarations);
+        var source = Path.Combine(first.Root, "main.rcs");
+        File.WriteAllText(source, "void Main() { while (true) { } }");
+        using var error = new StringWriter();
+
+        Assert.Equal(1, CliRunner.Run(["--target", "gb", "--no-default-libraries",
+            "--sdk-plugin-path", first.ManifestPath, "--sdk-plugin-path", second.AssemblyPath, source], TextWriter.Null, error));
+
+        Assert.Contains($"{second.ManifestPath}:8:17: error RS3404: SDK plugins 'Acme' and 'Acme.Probe' both declare {conflict}. Select one",
+            error.ToString());
+    }
+
+    [Fact]
+    public void A_plugin_repeating_its_own_declaration_breaks_the_contract()
+    {
+        using var fixture = new PluginFixture(declarations: """[new("sprite"), new("sprite")], []""");
+
+        var error = Assert.Throws<InternalCompilerError>(() => SdkRegistryResolver.ResolvePlugins([fixture.ManifestPath]));
+
+        Assert.Contains("SDK plugin 'Acme.Probe' declares the resource declaration 'sprite' more than once.", error.Message);
     }
 
     [Theory]
@@ -374,7 +406,7 @@ public sealed class SdkPluginPreflightTests
     private static CompilerDiagnosticException RejectBeforeExecution(PluginFixture fixture, string diagnostic, bool useAssemblyPath = false)
     {
         var error = Assert.Throws<CompilerDiagnosticException>(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(useAssemblyPath ? fixture.AssemblyPath : fixture.ManifestPath));
+            SdkRegistryResolver.ResolvePlugins([useAssemblyPath ? fixture.AssemblyPath : fixture.ManifestPath]));
         Assert.Contains(diagnostic, error.Message);
         Assert.Contains(fixture.ManifestPath, error.Message);
         Assert.Contains(SdkPluginPackage.HostContractVersion, error.Message);
@@ -392,7 +424,8 @@ public sealed class SdkPluginPreflightTests
         internal PluginFixture(string? extraReference = null, string? privateVersion = null, bool transitive = false,
             bool nativeImport = false, bool wrongContract = false,
             string framework = ".NETCoreApp,Version=v10.0", bool ambiguous = false, bool bounds = false,
-            bool valueTypeEntry = false, bool auxiliaryValueType = false, string? minimumCompilerVersion = null)
+            bool valueTypeEntry = false, bool auxiliaryValueType = false, string? minimumCompilerVersion = null,
+            string id = "Acme.Probe", string? import = null, string declarations = "[], []")
         {
             Root = Path.Combine(Path.GetTempPath(), "retrosharp-preflight", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(Root, "plugin", "net10.0"));
@@ -426,9 +459,10 @@ public sealed class SdkPluginPreflightTests
             }
             var bound = bounds ? JsonSerializer.Serialize(SdkPluginPackage.HostCompilerVersion) : "null";
             var descriptor = wrongContract ? "return null!;" : $$"""
-                return new SdkPluginDescriptor("Acme.Probe", "1.0.0", SdkPluginDescriptor.StaticCompilerAbi,
-                    new SdkPluginSourcePackageDescriptor("Acme.Probe", "void probe() { }"), [], [], [], [], [],
-                    new SdkPluginCompatibilityDescriptor({{bound}}, {{bound}}));
+                return new SdkPluginDescriptor("{{id}}", "1.0.0", SdkPluginDescriptor.StaticCompilerAbi,
+                    new SdkPluginSourcePackageDescriptor("{{import ?? id}}", "void probe() { }"), {{declarations}},
+                    Capabilities: [], Validators: [], TargetLoweringHooks: [],
+                    Compatibility: new SdkPluginCompatibilityDescriptor({{bound}}, {{bound}}));
                 """;
             var source = $$"""
                 using System.IO;
@@ -488,7 +522,7 @@ public sealed class SdkPluginPreflightTests
             Manifest = new JsonObject
             {
                 ["schemaVersion"] = 1,
-                ["packageId"] = "Acme.Probe",
+                ["packageId"] = id,
                 ["version"] = "1.0.0",
                 ["kind"] = "sdk-plugin",
                 ["libraryManifest"] = "retrosharp/retrosharp-library.json",

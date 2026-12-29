@@ -6,6 +6,8 @@ using RetroSharp.Sdk.Plugin;
 /// <summary>A resource a plugin declares (<see cref="SdkPluginResourceDeclarationDescriptor"/>), with the plugin's id.</summary>
 public sealed record SdkResourceDeclarationDescriptor(string PluginId, SdkPluginResourceDeclarationDescriptor Declaration)
 {
+    internal SourceSpan Origin { get; init; }
+
     public string ResourceId => Declaration.ResourceId;
 
     /// <summary>
@@ -38,7 +40,7 @@ public sealed class SdkResourceDeclarationRegistry
             if (!this.descriptors.TryAdd(descriptor.ResourceId, descriptor))
             {
                 throw SdkPluginRegistry.DuplicateDeclaration(
-                    this.descriptors[descriptor.ResourceId].PluginId, descriptor.PluginId, "the resource declaration", descriptor.ResourceId);
+                    this.descriptors[descriptor.ResourceId].PluginId, descriptor.PluginId, "the resource declaration", descriptor.ResourceId, descriptor.Origin);
             }
         }
 
@@ -67,10 +69,11 @@ public sealed class SdkResourceDeclarationRegistry
         }
     }
 
-    public SdkResourceDeclarationRegistry Register(SdkPluginDescriptor plugin)
+    public SdkResourceDeclarationRegistry Register(SdkPluginDescriptor plugin, SourceSpan origin = default)
     {
         return new SdkResourceDeclarationRegistry(
-            descriptors.Values.Concat(plugin.ResourceDeclarations.Select(resource => new SdkResourceDeclarationDescriptor(plugin.Id, resource))),
+            descriptors.Values.Concat(plugin.ResourceDeclarations.Select(resource =>
+                new SdkResourceDeclarationDescriptor(plugin.Id, resource) { Origin = origin })),
             factories.Concat(plugin.ResourceDeclarations
                 .Where(resource => !string.IsNullOrWhiteSpace(resource.Factory))
                 .Select(resource => new SdkResourceFactoryContract(

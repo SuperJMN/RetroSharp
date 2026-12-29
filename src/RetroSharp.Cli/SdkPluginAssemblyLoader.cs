@@ -11,9 +11,6 @@ using RetroSharp.Sdk.Plugin;
 /// </summary>
 internal static class SdkPluginAssemblyLoader
 {
-    internal static SdkPluginDescriptor LoadDescriptor(string suppliedPath) =>
-        LoadDescriptor(suppliedPath, SdkPluginPackage.Open(suppliedPath));
-
     internal static SdkPluginDescriptor LoadDescriptor(string suppliedPath, SdkPluginPackage package)
     {
         var inspected = SdkPluginPreflight.Inspect(package);
