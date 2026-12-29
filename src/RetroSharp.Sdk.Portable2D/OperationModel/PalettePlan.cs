@@ -928,6 +928,15 @@ internal sealed class PalettePlanner
             }
         }
 
+        // A kept set's colors fill entries of the capacity too, though it does not make the scene's tones split from them.
+        foreach (var color in kindSets.Where(set => set.Palette is not null).SelectMany(set => set.Colors.Keys))
+        {
+            var kept = Natural(color);
+            fixedColors.TryAdd(color, kept);
+            reservedIds.Add(kept.Id);
+            counts.TryAdd(color, 1);
+        }
+
         var totalCapacity = candidates.Sum(slot => slot.Capacity) + (kind == PaletteKind.Background && sharedColor is not null ? 1 : 0);
         var scopes = packedSets.Select(set => set.Colors.Keys).ToArray();
         if (counts.Keys.Select(color => fixedColors.TryGetValue(color, out var pinned) ? pinned.Id : profile.HardwarePalette.Nearest(color).Id).Union(reservedIds).Count() > totalCapacity)

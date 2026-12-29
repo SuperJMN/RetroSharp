@@ -891,7 +891,7 @@ internal static class MasterSystemSpritePalette
         var where = sceneName is null ? string.Empty : $" in scene '{sceneName}'";
         var losers = changed.Select(color => color.Source).Distinct().ToArray();
         return Diagnostics.ResourceWarning(
-            losers.FirstOrDefault()?.Name,
+            losers[0].Name,
             DiagnosticCodes.AssetLimitation,
             $"The sprites{where} use more colors than the sprite palette of the {machine.DisplayName} has room for, so {Named(losers)} {(losers.Length == 1 ? "shows" : "show")} "
                 + $"{string.Join("; ", merged)}. "

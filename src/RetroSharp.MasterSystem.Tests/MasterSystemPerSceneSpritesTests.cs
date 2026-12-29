@@ -24,13 +24,53 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
             (255, 255, 255), (255, 0, 0), (0, 255, 0), (255, 255, 0), (255, 0, 255), (0, 255, 255), (170, 170, 170),
             (85, 85, 85), (170, 85, 0), (0, 85, 170), (85, 170, 85), (170, 0, 85), (255, 170, 170), (0, 0, 0), (0, 0, 255),
         ];
+        TwoRooms(
+            (x, y) => colors[(y * 16 + x) % heroColors],
+            directory => WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 1, seed: 100, new ThreeColors((255, 85, 0), (0, 0, 255), (255, 255, 255))),
+            (build, run) =>
+            {
+                run.RunUntil("game.phase", 1);
+                AssertSpriteColorsAt(run, 48, 48, new ThreeColors((255, 0, 0), (0, 0, 255), (255, 255, 255)));
+                run.RunUntil("game.phase", 2);
+                AssertSpriteColorsAt(run, 48, 48, new ThreeColors((255, 0, 0), (0, 0, 0), (255, 255, 255)));
+                Assert.Contains("in scene 'RoomA'", Assert.Single(build.Warnings, warning => warning.Contains("'FoeA' shows #FF5500 as #FF0000.", StringComparison.Ordinal)), StringComparison.Ordinal);
+                Assert.DoesNotContain(build.Warnings, warning => warning.Contains("RoomB", StringComparison.Ordinal));
+            });
+    }
+
+    // Close tones that fit in the entries the hero leaves keep apart what those entries can: the hero's colors are not
+    // room for them.
+    [Fact]
+    public void A_scene_keeps_its_close_tones_apart_in_the_entries_left()
+    {
+        (byte, byte, byte)[] hero =
+        [
+            (255, 255, 255), (255, 0, 0), (0, 255, 0), (255, 255, 0), (255, 0, 255), (0, 255, 255), (170, 170, 170), (85, 85, 85), (170, 85, 0), (0, 85, 170),
+        ];
+        (byte, byte, byte)[] foe = [(0x68, 0x01, 0x55), (0x59, 0x39, 0x8E), (0x70, 0x45, 0x6B), (0x5A, 0x19, 0x6A), (0x8D, 0x17, 0x4B), (0x33, 0x38, 0x99), (0x54, 0x00, 0x6D)];
+        TwoRooms(
+            (x, y) => hero[(y * 16 + x) % hero.Length],
+            directory => TestPng.Write(Path.Combine(directory, "foe_a.png"), 16, 16, (x, y) => foe[(y * 16 + x) % foe.Length]),
+            (build, run) =>
+            {
+                run.RunUntil("game.phase", 1);
+                var cell = Assert.Single(run.ShownSprites, sprite => sprite.X == 48 && sprite.Y == 48);
+                Assert.NotEqual(run.SpritePixelColor(cell, 0, 0), run.SpritePixelColor(cell, 2, 0));
+                Assert.NotEqual(run.SpritePixelColor(cell, 3, 0), run.SpritePixelColor(cell, 2, 0));
+                Assert.DoesNotContain(build.Warnings, warning => warning.Contains("RoomA", StringComparison.Ordinal));
+            });
+    }
+
+    // The hero in both rooms, with a foe of its own in each.
+    private void TwoRooms(Func<int, int, (byte R, byte G, byte B)?> hero, Action<string> writeFoeA, Action<TargetBuild, ProgramRun> check)
+    {
         var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-scene-colors-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
         try
         {
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)0, (byte)85, (byte)0));
-            TestPng.Write(Path.Combine(directory, "hero.png"), 16, 16, (x, y) => colors[(y * 16 + x) % heroColors]);
-            WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 1, seed: 100, new ThreeColors((255, 85, 0), (0, 0, 255), (255, 255, 255)));
+            TestPng.Write(Path.Combine(directory, "hero.png"), 16, 16, hero);
+            writeFoeA(directory);
             WriteSpriteStrip(Path.Combine(directory, "foe_b.png"), frames: 1, seed: 200, new ThreeColors((255, 0, 0), (0, 0, 0), (255, 255, 255)));
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
@@ -69,12 +109,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
 
             var build = Target.Build(source, directory);
             var run = Target.Run(build);
-            run.RunUntil("game.phase", 1);
-            AssertSpriteColorsAt(run, 48, 48, new ThreeColors((255, 0, 0), (0, 0, 255), (255, 255, 255)));
-            run.RunUntil("game.phase", 2);
-            AssertSpriteColorsAt(run, 48, 48, new ThreeColors((255, 0, 0), (0, 0, 0), (255, 255, 255)));
-            Assert.Contains("in scene 'RoomA'", Assert.Single(build.Warnings, warning => warning.Contains("'FoeA' shows #FF5500 as #FF0000.", StringComparison.Ordinal)), StringComparison.Ordinal);
-            Assert.DoesNotContain(build.Warnings, warning => warning.Contains("RoomB", StringComparison.Ordinal));
+            check(build, run);
             run.AssertVideoSafe();
         }
         finally
