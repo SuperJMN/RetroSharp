@@ -556,11 +556,11 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   else every frame, in each mirrored set the draw may ask for), and each
   scanline the most sprites one of those frames puts on it; an actor in a pool
   takes the widest frame of the asset, and its busiest line is checked the
-  same way. Optional pieces, those a sprite draws in a second palette on
-  the NES (its overlay) and the Game Boy (its fourth gray), take hardware sprites in the frame like
+  same way. Optional pieces, the NES overlay layer
+  drawn with a second palette slot, take hardware sprites in the frame like
   any other, since each fills an OAM entry, but do not count on a scanline:
   the hardware may drop one on a busy line while the base layer shows. The
-  Master System has no optional pieces. The library's
+  Game Boy and the Master System have no optional pieces. The library's
   machine extension for a target lists its asset's frames as
   `SdkSpriteBudgetFrame`s and passes the sprite size and screen height
   (`SdkSpriteBudgetTarget`); `Portable2DAnalysis.ValidateFrameBudgets`

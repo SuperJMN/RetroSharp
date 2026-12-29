@@ -2906,7 +2906,7 @@ public sealed partial class EmberwickAISampleTests
     }
 
     private static readonly Lazy<IReadOnlyList<string[]>> LyraSheet = new(() =>
-        GameBoySpriteAssetCompiler.Shades(SpriteSheet.Read("villager", "Villager", TestRepository.Path($"{SampleDirRelative}/assets/sprites/villager.gb.png"), 16, 16))[0]
+        GameBoySpriteAssetCompiler.Shades(SpriteSheet.Read("villager", "Villager", TestRepository.Path($"{SampleDirRelative}/assets/sprites/villager.gb.png"), 16, 16))
             .Frames.Select(frame => frame.ToArray()).ToArray());
 
     private static string[] Mirror(string[] rows) => [.. rows.Select(row => new string([.. row.Reverse()]))];
