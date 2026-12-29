@@ -308,6 +308,29 @@ public sealed class FontAssetTests : IDisposable
             stderr);
     }
 
+    // With no HUD neither overload accepts 18 rows. The HUD leaves 17, which selects the global helper.
+    [Fact]
+    public void An_overload_over_the_viewport_is_judged_over_the_playfield()
+    {
+        WriteFont("font.png", columns: 3, rows: 1);
+        var (exitCode, stderr) = Build("gb", $$"""
+            {{Declaration}}
+            struct Mark { u8 dummy; }
+            void Check(this Mark m, u8 rows[20]) { }
+            void Check(Mark m, u8 rows[17]) { }
+            void Main()
+            {
+                Video.Init();
+                u8 rows[Viewport.Height / 8];
+                Mark m;
+                Check(m, rows);
+                Hud.Print(Ui, 1, 0, "A");
+            }
+            """);
+
+        Assert.True(exitCode == 0, stderr);
+    }
+
     // The language judges an index over Viewport.Height with the playfield's height, the one the program runs with
     // (#3237): under a HUD of two rows the last playfield row of the Game Boy and the Game Gear is 15, inside 16 elements,
     // and the NES's, above the HUD and row 29 (#3477), and the Master System's, 26 and 21, are outside them.

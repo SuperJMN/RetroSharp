@@ -421,7 +421,7 @@ internal static class TargetFrontendPreparation
                 Portable2DConstants.All.Symbols,
                 TargetConstants.Definitions(constants));
             // The analyses read calls by parameter. A missing or extra argument cannot change as constants settle.
-            if (bound.Errors.Any(error => error.Code == DiagnosticCodes.CallArgumentMismatch))
+            if (bound.HasInvalidCallShape)
                 LanguageFrontend.ThrowErrors(bound);
             return (bound, new SdkPluginProgramViewBuilder(
                 merged.Program,

@@ -48,7 +48,8 @@ public sealed record SdkTextPrint(
     {
         if (text is null)
         {
-            throw new InternalCompilerError($"The print '{print.Name}' stands outside the call that passes its text.");
+            throw Diagnostics.Error(print.Span, DiagnosticCodes.TextSinkDeclaration,
+                $"'{functions.Spell(print.Name)}' has no text to display. Declare a text sink parameter as Text.Print does, or call Text.Print directly.");
         }
 
         var begin = Calls([text.Begin], functions, resources).Where(item => item.Kind == Portable2DIds.TextBeginResourceId).Select(item => item.Call).FirstOrDefault()
@@ -131,8 +132,7 @@ public sealed record SdkTextPrint(
 
     /// <summary>The text of a part of constant text, a compile-time constant string once its helper is expanded.</summary>
     internal static string Text(FunctionCall cells) =>
-        LanguageFrontend.ConstantValue(cells.Parameters.ElementAt(0)) as string
-            ?? throw new InternalCompilerError($"The text of '{cells.Name}' is no compile-time constant string.");
+        SdkCallReader.StringValue(cells.Parameters.ElementAt(0), "The printed text");
 
     /// <summary>
     /// The value of a print's column or row, <paramref name="position"/>, when it is a constant expression once its
@@ -143,8 +143,12 @@ public sealed record SdkTextPrint(
 
     /// <summary>The constant argument <paramref name="index"/> of a part.</summary>
     internal static int Constant(FunctionCall part, int index) =>
-        SdkCallReader.IntegerValue(part.Parameters.ElementAt(index))
-        ?? throw new InternalCompilerError($"Argument {index + 1} of '{part.Name}' is not a constant.");
+        SdkCallReader.ConstValue(part.Parameters.ElementAt(index), index switch
+        {
+            0 => "The printed number's width",
+            1 => "The printed number's radix",
+            _ => "The printed number's sign flag",
+        });
 
     // The starts and parts blocks write, their helpers expanded, in order, each with its kind, but those of the texts
     // passed inside them; a number's digits stand in a loop, which setup position does not reach.

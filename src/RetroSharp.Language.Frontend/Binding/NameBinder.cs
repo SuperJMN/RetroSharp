@@ -32,6 +32,7 @@ internal sealed partial class NameBinder : SyntaxWalker
     private ILookup<TypeIdentity, (string Name, FunctionSyntax Function)> receiverFunctions =
         Enumerable.Empty<(TypeIdentity Type, (string Name, FunctionSyntax Function) Written)>().ToLookup(entry => entry.Type, entry => entry.Written);
     private readonly List<Diagnostic> errors = [];
+    private bool invalidCallShape;
     private readonly HashSet<(SourceSpan, string)> reported = [];
     private readonly IReadOnlyDictionary<string, string> types;
     private readonly IReadOnlyDictionary<string, string> namespaces;
@@ -280,6 +281,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         };
         binder.JudgeValueMembers(binding);
         binder.JudgeCalls(binding);
+        binding.HasInvalidCallShape = binder.invalidCallShape;
         binder.JudgeTypeArguments(binding);
         binder.JudgeReservedNames();
         binder.JudgeAliasCycles(program, binding);
@@ -1555,7 +1557,9 @@ internal sealed partial class NameBinder : SyntaxWalker
         IReadOnlyList<ParameterSyntax> parameters = receiverApart ? declaration.Parameters.Where(parameter => !parameter.IsReceiver).ToList()
             : self is not null ? [AggregateLowerer.Receiver(self), .. declaration.Parameters]
             : declaration.Parameters.ToList();
-        return ParameterSubstitution.ArgumentShapeRejection(parameters, arguments, function, call.Span);
+        var rejection = ParameterSubstitution.ArgumentShapeRejection(parameters, arguments, function, call.Span);
+        invalidCallShape |= rejection is not null;
+        return rejection;
     }
 
     // What the rule reads of a parameter list: each parameter's name, whether it has a default and whether it is ref.
@@ -1924,6 +1928,7 @@ public sealed class NameBinding
         TargetConstants = root.TargetConstants;
         TargetValues = root.TargetValues;
         Errors = root.Errors;
+        HasInvalidCallShape = root.HasInvalidCallShape;
         Target = root.Target;
         ScalarFields = root.ScalarFields;
         CallErrors = root.CallErrors;
@@ -2189,6 +2194,9 @@ public sealed class NameBinding
     /// nodes at one place.
     /// </summary>
     public IEnumerable<KeyValuePair<Syntax, NameSymbol>> References => references.Concat(Types(bound => bound.Members()));
+
+    /// <summary>A call has missing, extra, misplaced or incorrectly passed arguments, independent of their types.</summary>
+    public bool HasInvalidCallShape { get; internal set; }
 
     public IReadOnlyList<Diagnostic> Errors { get; internal set; } = [];
 

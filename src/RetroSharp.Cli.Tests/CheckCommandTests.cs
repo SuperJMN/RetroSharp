@@ -181,11 +181,31 @@ public sealed class CheckCommandTests : IDisposable
             """, "Camera.Follow()", "RS1205", "for 'Camera.Follow'", "gb");
 
     [Theory]
-    [InlineData("Game.Run(ref missing)")]
-    [InlineData("SpawnLayer(missing, 0, \"actors\", 0, 0)")]
-    public void An_unknown_argument_that_prevents_type_inference_points_to_the_name(string call) =>
+    [InlineData("Game.Run(ref missing)", "ref missing")]
+    [InlineData("SpawnLayer(missing, 0, \"actors\", 0, 0)", "missing")]
+    public void An_unknown_argument_that_prevents_type_inference_points_to_the_argument(string call, string argument) =>
         ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main() {{ {call}; }}",
-            "missing", "RS3106", "undeclared variable 'missing'", "gb");
+            argument, "RS3106", "undeclared variable 'missing'", "gb");
+
+    [Fact]
+    public void A_print_declared_without_a_sink_points_to_its_call() =>
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            [resource("RetroSharp.Portable2D.TextPrint")] void Write(i16 font, i16 x, i16 y) {}
+            void Main() { Write(0, 1, 2); }
+            """, "Write(0, 1, 2)", "RS1148", "'Write' has no text", "gb");
+
+    [Fact]
+    public void A_dynamic_print_width_points_to_the_argument() =>
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            void Show(i16 font, i16 x, i16 y, u8 width, [text_sink_args("font", "x", "y")] TextLine text)
+            {
+                TextLine.__rs_number(width, 10, false);
+                Text.Print(font, x, y, text);
+            }
+            void Main() { u8 size = 3; Show(0, 1, 2, size, "A"); }
+            """, "size", "RS1601", "width is not a compile-time constant", "gb");
 
     [Fact]
     public void A_missing_music_envelope_points_to_the_factory() =>
