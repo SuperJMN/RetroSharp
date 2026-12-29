@@ -91,7 +91,8 @@ public sealed record SpriteArt(
                 $"Sprite asset '{declaration.Handle.Name}' takes its sizes from '{sprite.DeclaredPath}': leave them out here. The canvas is the box; mark a smaller one in Aseprite with a slice named 'box'.");
         }
 
-        var files = PlatformAssetPathResolver.ImageFiles(path)
+        // The declaration may name a file whose suffix no platform's own file has.
+        var files = PlatformAssetPathResolver.ImageFiles(path).Append(path).Distinct()
             .Select(file => AsepriteReader.Read(declaration.Handle.Symbol, declaration.Handle.Name, file))
             .ToArray();
         foreach (var other in files.Skip(1))

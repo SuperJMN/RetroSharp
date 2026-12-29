@@ -18,6 +18,9 @@ internal sealed class TestAseprite(int width, int height, int depth = 8, uint fl
     /// <summary>The chunk that holds the palette: 0x0004, 0x0011 (components of 6 bits) or 0x2019, whose reader leaves out the older ones.</summary>
     public int PaletteChunk { get; init; } = 0x0004;
 
+    /// <summary>The colors of the frames after the first, when they have others.</summary>
+    public (byte R, byte G, byte B)[]? LaterPalette { get; init; }
+
     /// <summary>A drawing of a layer in a frame: its pixels, or the frame it is linked with.</summary>
     internal sealed record Cel(int Layer, int X, int Y, int Width, int Height, byte[] Pixels)
     {
@@ -89,7 +92,12 @@ internal sealed class TestAseprite(int width, int height, int depth = 8, uint fl
                 var chunks = frames[index].Cels.Select(cel => Chunk(0x2005, Encoded(cel)));
                 if (index == 0)
                 {
-                    chunks = [.. PaletteChunks(), .. layers.Select(layer => Chunk(0x2004, layer)), Chunk(0x2018, Tags()), .. slices.Select(slice => Chunk(0x2022, slice)), .. chunks];
+                    chunks = [.. PaletteChunks(Palette), .. layers.Select(layer => Chunk(0x2004, layer)), Chunk(0x2018, Tags()), .. slices.Select(slice => Chunk(0x2022, slice)), .. chunks];
+                }
+
+                else if (LaterPalette is { } later)
+                {
+                    chunks = [.. PaletteChunks(later), .. chunks];
                 }
 
                 var data = chunks.ToArray();
@@ -132,14 +140,14 @@ internal sealed class TestAseprite(int width, int height, int depth = 8, uint fl
         zlib.Write(cel.Pixels);
     });
 
-    private byte[][] PaletteChunks()
+    private byte[][] PaletteChunks((byte R, byte G, byte B)[] palette)
     {
         byte[] Old(Func<byte, byte> component) => Bytes(file =>
         {
             // The first color, then the rest as a packet of their own.
             Words(file, 2);
-            file.Write([0, 1, component(Palette[0].R), component(Palette[0].G), component(Palette[0].B), 0, (byte)(Palette.Length - 1)]);
-            foreach (var (r, g, b) in Palette[1..]) file.Write([component(r), component(g), component(b)]);
+            file.Write([0, 1, component(palette[0].R), component(palette[0].G), component(palette[0].B), 0, (byte)(palette.Length - 1)]);
+            foreach (var (r, g, b) in palette[1..]) file.Write([component(r), component(g), component(b)]);
         });
         return PaletteChunk switch
         {
@@ -147,8 +155,8 @@ internal sealed class TestAseprite(int width, int height, int depth = 8, uint fl
             0x0011 => [Chunk(0x0011, Old(component => (byte)(component >> 2)))],
             _ => [Chunk(0x2019, Bytes(file =>
             {
-                foreach (var value in new[] { Palette.Length, 0, Palette.Length - 1, 0, 0 }) file.Write(value);
-                foreach (var (r, g, b) in Palette)
+                foreach (var value in new[] { palette.Length, 0, palette.Length - 1, 0, 0 }) file.Write(value);
+                foreach (var (r, g, b) in palette)
                 {
                     Words(file, 1);
                     file.Write([r, g, b, 255]);

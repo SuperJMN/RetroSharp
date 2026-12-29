@@ -45,14 +45,10 @@ public sealed record SpriteAnimationClip
             timeline.Add((frame, (int)(Ticks(milliseconds) - start)));
         }
 
-        if (tag.Repeat == SdkPluginAnimationRepeat.PingPongOnce)
-        {
-            timeline.Add((tag.Drawings[0].Frame, 1));
-        }
-
-        var total = timeline.Sum(entry => (long)entry.Ticks);
+        var played = SdkPluginAnimationTimeline.WithHold(timeline, tag.Repeat);
+        var total = played.Sum(entry => (long)entry.Duration);
         return total <= byte.MaxValue
-            ? new SpriteAnimationClip(declaration.Handle.Name, timeline, tag.Repeat)
+            ? new SpriteAnimationClip(declaration.Handle.Name, played, tag.Repeat)
             : throw Error($"tag '{tag.Name}' of '{file}' lasts {total} ticks of 60 Hz ({milliseconds} ms){SdkPluginAnimationTimeline.WayBack(tag.Repeat)}, and a clip lasts {byte.MaxValue} at most; shorten its frames, or split it into two tags.");
     }
 

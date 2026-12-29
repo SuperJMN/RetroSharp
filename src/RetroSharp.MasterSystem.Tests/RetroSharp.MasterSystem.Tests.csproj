@@ -127,6 +127,7 @@
     <Compile Include="..\RetroSharp.TestSupport\ConformanceCase.cs" Link="ConformanceCase.cs" />
     <Compile Include="..\RetroSharp.TestSupport\SpriteBudgetConformanceCases.cs" Link="SpriteBudgetConformanceCases.cs" />
     <Compile Include="..\RetroSharp.TestSupport\TestPng.cs" Link="TestPng.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TestAseprite.cs" Link="TestAseprite.cs" />
     <Compile Include="..\RetroSharp.TestSupport\TestTemp.cs" Link="TestTemp.cs" />
     <Compile Include="..\RetroSharp.TestSupport\TileAnimationScenario.cs" Link="TileAnimationScenario.cs" />
     <Compile Include="..\RetroSharp.TestSupport\WorldRedrawConformanceCases.cs" Link="WorldRedrawConformanceCases.cs" />

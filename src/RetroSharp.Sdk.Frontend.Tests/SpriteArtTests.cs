@@ -99,11 +99,13 @@ public sealed class SpriteArtTests : IDisposable
     [InlineData(0x0004)]
     [InlineData(0x0011)]
     [InlineData(0x2019)]
-    public void An_indexed_file_takes_its_colors_from_each_kind_of_palette(int chunk)
+    public void An_indexed_file_takes_each_frames_colors_from_each_kind_of_palette(int chunk)
     {
-        var sheet = Sheet(new TestAseprite(4, 1) { PaletteChunk = chunk }.Layer("only").Frame(100, Cel.Of(0, 0, 0, "1234")));
+        var art = new TestAseprite(4, 1) { PaletteChunk = chunk, LaterPalette = [Palette[0], Palette[2], Palette[1], Palette[4], Palette[3]] };
 
-        Assert.Equal(["1234"], Pictures(sheet));
+        var sheet = Sheet(art.Layer("only").Frame(100, Cel.Of(0, 0, 0, "1234")).Frame(100, Cel.Of(0, 0, 0, "1234")));
+
+        Assert.Equal(["1234", "2143"], Pictures(sheet));
     }
 
     [Fact]
@@ -186,24 +188,41 @@ public sealed class SpriteArtTests : IDisposable
         InFile(DiagnosticCodes.ResourceFileInvalid);
     }
 
+    // The height of the canvas after its width, and the size of the first frame and of its first chunk.
+    [Theory]
+    [InlineData(8, 0xFFFFFFFF)]
+    [InlineData(128, 0xFFFFFFFF)]
+    [InlineData(128, 3)]
+    [InlineData(144, 0xFFFFFFFF)]
+    [InlineData(144, 0)]
+    public void A_file_with_an_impossible_size_is_an_error_in_the_file(int at, uint size)
+    {
+        var file = Still(8, 8).Encode();
+        BitConverter.TryWriteBytes(file.AsSpan(at), size);
+        File.WriteAllBytes(Path.Combine(directory, "hero.aseprite"), file);
+
+        InFile(DiagnosticCodes.ResourceFileInvalid);
+    }
+
     // Clips of a tag
 
-    // Direction, repeat count and the frames shown over ticks of a tag of three drawings of 2, 1 and 1 ticks.
+    // Direction, repeat count, the frames shown over ticks and the length of a tag of three drawings of 2, 1 and 1 ticks.
     [Theory]
-    [InlineData(0, 0, "11231123")]
-    [InlineData(1, 0, "32113211")]
-    [InlineData(2, 0, "11232112")]
-    [InlineData(3, 0, "32112321")]
-    [InlineData(0, 1, "11233333")]
-    [InlineData(1, 1, "32111111")]
-    [InlineData(2, 1, "11233333")]
-    [InlineData(2, 2, "11232111")]
-    [InlineData(3, 2, "32112333")]
-    public void A_clip_plays_its_tag_in_its_direction_and_repeats_as_it_says(int direction, int repeat, string shown)
+    [InlineData(0, 0, "11231123", 4)]
+    [InlineData(1, 0, "32113211", 4)]
+    [InlineData(2, 0, "11232112", 5)]
+    [InlineData(3, 0, "32112321", 5)]
+    [InlineData(0, 1, "11233333", 4)]
+    [InlineData(1, 1, "32111111", 4)]
+    [InlineData(2, 1, "11233333", 4)]
+    [InlineData(2, 2, "11232111", 6)]
+    [InlineData(3, 2, "32112333", 6)]
+    public void A_clip_plays_its_tag_in_its_direction_and_repeats_as_it_says(int direction, int repeat, string shown, int ticks)
     {
         var clip = Clip(Frames(100, 33, 17, 17).Tag("walk", 1, 3, direction, repeat));
 
         Assert.Equal(shown, string.Concat(Enumerable.Range(0, shown.Length).Select(clip.FrameAtTick)));
+        Assert.Equal(ticks, clip.DurationTicks);
     }
 
     // 50 ms are 3 ticks; 25 ms, 1.5. Rounded one by one, four of 25 ms would last 8 ticks instead of 6.
@@ -252,6 +271,19 @@ public sealed class SpriteArtTests : IDisposable
 
         Assert.Equal([2, 4, 4], clips.Select(clip => clip.FrameCount));
         Assert.All(clips, clip => Assert.Equal(24, clip.DurationTicks));
+    }
+
+    // A PNG loads under these names too.
+    [Theory]
+    [InlineData("hero.Nes.aseprite")]
+    [InlineData("hero.gameboy.aseprite")]
+    public void A_declared_file_with_a_suffix_of_its_own_is_read_and_compared(string declared)
+    {
+        Frames(100, 100).Tag("walk", 0, 1).Write(directory, declared);
+        Assert.Equal(12, Read("md", file: declared).Clips.Values.Single().DurationTicks);
+
+        Frames(100).Tag("walk", 0, 0).Write(directory, "hero.gb.aseprite");
+        DiagnosticAssert.ThrowsInFile(() => Read("md", file: declared), DiagnosticCodes.ResourceContentInvalid, Path.Combine(directory, declared));
     }
 
     // The way back of a ping-pong tag skips its ends, so the same forward time with other drawings lasts another total.
@@ -334,15 +366,15 @@ public sealed class SpriteArtTests : IDisposable
     private CompilerDiagnosticException InFile(string code) =>
         DiagnosticAssert.ThrowsInFile(() => Read("gb", clip: false), code, Path.Combine(directory, "hero.aseprite"));
 
-    // The asset Hero of hero.aseprite, and the clip HeroWalk of its tag walk.
-    private SpriteArt Read(string platform, bool clip = true)
+    // The asset Hero, and the clip HeroWalk of its tag walk.
+    private SpriteArt Read(string platform, bool clip = true, string file = "hero.aseprite")
     {
         var hero = new SdkResourceHandle("Hero", Portable2DIds.SpriteAssetResourceId, "SpriteAsset");
         var walk = new SdkResourceHandle("HeroWalk", Portable2DIds.AnimationClipResourceId, "AnimationClip");
         SdkTypedResourceDeclaration[] declarations =
         [
             new SdkPluginTagClipResourceDeclaration(walk, hero, "walk", default),
-            new SdkPluginSpriteAssetResourceDeclaration(hero, new SdkPluginSpriteAssetDescriptor(hero.Symbol, "Hero", "hero.aseprite", null, null, 2), default),
+            new SdkPluginSpriteAssetResourceDeclaration(hero, new SdkPluginSpriteAssetDescriptor(hero.Symbol, "Hero", file, null, null, 2), default),
         ];
         return SpriteArt.Read(clip ? declarations : declarations[1..], "Target", platform, directory);
     }

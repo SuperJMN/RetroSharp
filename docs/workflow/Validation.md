@@ -120,8 +120,8 @@ checks a detail.
 - A scenario that several targets run alike is written once in
   `src/RetroSharp.TestSupport/` (`ITargetUnderTest`, the abstract classes of
   `LanguageTests/`); each project keeps only what its hardware shows its own
-  way. Test art goes through `TestPng`, and repository paths through
-  `TestRepository`, which every test project links.
+  way. Test art goes through `TestPng` or `TestAseprite`, and repository paths
+  through `TestRepository`, which every test project links.
 - A change to what `tools/agent/batch.py` decides (which issue a lane starts, a
   resume, a backlog pick, a design review, a stop, or session supervision) adds
   its case to `tools/agent/tests/test_batch.py`, which runs `BatchRunner` with

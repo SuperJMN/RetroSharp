@@ -72,7 +72,7 @@ internal sealed class AsepriteReader
         width = file.ReadUInt16();
         height = file.ReadUInt16();
         bytesPerPixel = file.ReadUInt16() / 8;
-        Require(frameCount > 0 && width > 0 && height > 0 && bytesPerPixel is 1 or 2 or 4);
+        Require(frameCount > 0 && width > 0 && height > 0 && bytesPerPixel is 1 or 2 or 4 && (long)width * height <= Array.MaxLength);
         var flags = file.ReadUInt32();
         layersHaveOpacity = (flags & 1) != 0;
         groupsBlend = (flags & 2) != 0;
@@ -81,7 +81,7 @@ internal sealed class AsepriteReader
         file.BaseStream.Position = 128;
         for (var frame = 0; frame < frameCount; frame++)
         {
-            var end = file.BaseStream.Position + file.ReadUInt32();
+            var end = ReadEnd();
             Require(file.ReadUInt16() == 0xF1FA);
             uint chunks = file.ReadUInt16();
             var milliseconds = file.ReadUInt16();
@@ -90,8 +90,7 @@ internal sealed class AsepriteReader
             var cels = new List<Cel>();
             for (var chunk = 0u; chunk < chunks; chunk++)
             {
-                var chunkEnd = file.BaseStream.Position + file.ReadUInt32();
-                Require(chunkEnd >= file.BaseStream.Position);
+                var chunkEnd = ReadEnd();
                 ReadChunk(file.ReadUInt16(), chunkEnd, frame, cels);
                 file.BaseStream.Position = chunkEnd;
             }
@@ -301,10 +300,7 @@ internal sealed class AsepriteReader
             };
             int[] drawings = [.. Enumerable.Range(tag.From, tag.To - tag.From + 1)];
             if (tag.Direction % 2 == 1) Array.Reverse(drawings);
-            // The tick a there-and-back animation holds its first drawing for is the clip's, not the file's.
-            var steps = SdkPluginAnimationTimeline.Expand(
-                [.. drawings.Select(drawing => frames[drawing].Milliseconds)],
-                repeat == SdkPluginAnimationRepeat.PingPongOnce ? SdkPluginAnimationRepeat.PingPong : repeat);
+            var steps = SdkPluginAnimationTimeline.Walk([.. drawings.Select(drawing => frames[drawing].Milliseconds)], repeat);
             return new SpriteTag(tag.Name, repeat, [.. steps.Select(step => (drawings[step.Frame], step.Duration))]);
         })];
     }
@@ -341,6 +337,14 @@ internal sealed class AsepriteReader
             // The transparent index is a color like any other in the background layer.
             _ => pixels[at] == transparentIndex && !layers[cel.Layer].IsBackground ? default : colors[pixels[at]],
         };
+    }
+
+    // The end of a frame or a chunk, which starts with its size.
+    private long ReadEnd()
+    {
+        var end = file.BaseStream.Position + file.ReadUInt32();
+        Require(end >= file.BaseStream.Position && end <= file.BaseStream.Length);
+        return end;
     }
 
     private string ReadText() => Encoding.UTF8.GetString(ReadBytes(file.ReadUInt16()));
