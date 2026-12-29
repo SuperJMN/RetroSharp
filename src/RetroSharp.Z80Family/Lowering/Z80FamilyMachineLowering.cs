@@ -150,6 +150,8 @@ public interface IZ80FamilyCodeBuilder : ICodeLabels
 
     void OrAFromHl();
 
+    void XorAFromHl();
+
     /// <summary>A *= <paramref name="factor"/> (1..255), low byte, with shifts and adds; uses C.</summary>
     void MultiplyAByConstantUsingC(int factor);
 

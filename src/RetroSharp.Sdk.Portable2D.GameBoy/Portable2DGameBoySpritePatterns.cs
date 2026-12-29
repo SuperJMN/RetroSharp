@@ -48,10 +48,6 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
         TilemapSets = plans.CellWrites(setup.MainBlock, setup.Functions, setup.ResourceDeclarations);
         KeptCells = plans.KeptCells(GameBoyTarget.Capabilities.ScreenTiles);
         Operations = operations.EachOnce();
-        EffectPalette = plans.Setup.SpriteEffectPalette(
-            operations.InCallOrder(),
-            GameBoyTarget.Capabilities,
-            setup.TargetIntrinsics.TargetName);
         drawnSpriteIds = Operations.Select(draw => draw.SpriteId).ToHashSet(StringComparer.Ordinal);
         tilePlan = SpriteTilePlan.Empty(TileTarget(setup.FirstTile));
         foreach (var declaration in plans.Setup.TypedResources)
@@ -66,6 +62,12 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
                     break;
             }
         }
+
+        EffectPalette = plans.Setup.SpriteEffectPalette(
+            operations.InCallOrder(),
+            GameBoyTarget.Capabilities,
+            setup.TargetIntrinsics.TargetName,
+            (sprite, slot) => [.. assets[sprite].LayerTones.Select((_, layer) => LayerPalette(slot, layer))]);
     }
 
     /// <summary>The library's tenant among the Game Boy's answers, which only a program compiled with the library has.</summary>
@@ -126,7 +128,17 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
 
     public bool Splits => tilePlan.UsesSplitWindow;
 
-    public IReadOnlyList<Diagnostic> Warnings => EffectPalette.Warnings;
+    public IReadOnlyList<Diagnostic> Warnings =>
+    [
+        .. EffectPalette.Warnings,
+        .. entriesInLoadOrder
+            .Select(entry => (entry.Asset.Name, Extra: entry.Asset.Frames.Max(frame => frame.Pieces.Count(piece => piece.Layer > 0))))
+            .Where(asset => asset.Extra > 0)
+            .Select(asset => Diagnostics.ResourceWarning(
+                asset.Name,
+                DiagnosticCodes.AssetLimitation,
+                $"Game Boy sprite asset '{asset.Name}' is drawn in four grays and an object palette shows three: each draw takes up to {asset.Extra} more hardware {(asset.Extra == 1 ? "sprite" : "sprites")} for its dark gray (40 in total, 10 on a line). Draw it in three grays, or declare maxPaletteSlots: 1, to save them.")),
+    ];
 
     public void Place(GameBoyObjectPatternWindow window)
     {
@@ -241,7 +253,9 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     // In multi-scene programs (#4570) each scene shows the resident sprites and its own.
     public IReadOnlyList<string> PaletteMaps => Residency.DeclaredScenes.Count > 1 ? Residency.DeclaredScenes : [];
 
-    // A draw selects the palette of its slot's low bit.
+    // A draw selects the palette of its slot's low bit, in which the first layer of its sprite shows; the second shows in the other.
+    private static int LayerPalette(int paletteSlot, int layer) => (paletteSlot + layer) & 1;
+
     public IReadOnlyList<GameBoyObjectTones> Tones(int palette, string? map)
     {
         var residency = Residency;
@@ -256,10 +270,8 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
         }
 
         return draws
-            .Where(draw => (draw.PaletteSlot & 1) == palette)
-            .Select(draw => draw.SpriteId)
-            .Distinct(StringComparer.Ordinal)
-            .Select(sprite => assets[sprite].Tones)
+            .SelectMany(draw => assets[draw.SpriteId].LayerTones.Where((_, layer) => LayerPalette(draw.PaletteSlot, layer) == palette))
+            .Distinct()
             .ToArray();
     }
 
@@ -278,7 +290,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
 
     private IReadOnlyList<SdkSpriteBudgetFrame> BudgetFrames(string art) =>
         SpriteTarget.Asset(assets, art).Frames
-            .Select(frame => new SdkSpriteBudgetFrame(frame.Pieces.Select(piece => new SdkSpriteBudgetPiece(piece.YOffset)).ToArray()))
+            .Select(frame => new SdkSpriteBudgetFrame(frame.Pieces.Select(piece => new SdkSpriteBudgetPiece(piece.YOffset, Optional: piece.Layer > 0)).ToArray()))
             .ToArray();
 
     /// <summary>Builds the <c>sprites</c> build-report section for Game Boy (#4569, #4586).</summary>
@@ -308,11 +320,14 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
 
                     foreach (var slot in slots)
                     {
-                        for (var entry = 1; entry <= 3; entry++)
+                        for (var layer = 0; layer < asset.LayerTones.Count; layer++)
                         {
-                            if (asset.Tones.UsesEntry(entry))
+                            for (var entry = 1; entry <= 3; entry++)
                             {
-                                used.Add((slot, entry));
+                                if (asset.LayerTones[layer].UsesEntry(entry))
+                                {
+                                    used.Add((LayerPalette(slot, layer), entry));
+                                }
                             }
                         }
                     }
@@ -350,7 +365,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             return;
         }
 
-        var asset = GameBoySpriteAssetCompiler.Compile(sheet, keepsCells: NumbersTilesAsBackground);
+        var asset = GameBoySpriteAssetCompiler.Compile(sheet, keepsCells: NumbersTilesAsBackground, usesBothPalettes: sprite.MaxPaletteSlots > 1 && !NumbersTilesAsBackground);
         SdkResourcePresentation.AddCanonicalResourceWithDisplayProjection(
             symbol,
             sprite.DisplayName,

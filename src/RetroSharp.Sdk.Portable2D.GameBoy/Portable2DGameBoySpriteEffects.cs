@@ -14,7 +14,7 @@ using RetroSharp.Z80Family.Lowering;
 internal sealed class Portable2DGameBoySpriteEffects(GameBoyLoweringContext context, Portable2DGameBoyRam ram)
 {
     // The OAM attribute bit of the second object palette.
-    private const byte PaletteAttribute = 0x10;
+    internal const byte PaletteAttribute = 0x10;
 
     private SdkSpriteEffectPalette Palette => Portable2DGameBoySpritePatterns.Of(context.Video.Sprites.Patterns).EffectPalette;
 

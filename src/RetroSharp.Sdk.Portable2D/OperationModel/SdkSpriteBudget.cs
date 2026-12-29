@@ -5,7 +5,7 @@ using RetroSharp.Sdk.CompilerModel;
 /// <summary>
 /// One hardware sprite of a metasprite frame as the sprite budget sees it: its row offset from the
 /// frame's origin, its height when the hardware permits different sizes, and whether it is
-/// optional. An optional piece (the NES overlay layer, drawn with a
+/// optional. An optional piece (the NES overlay layer or the Game Boy's dark gray, drawn with a
 /// second palette slot) takes a hardware sprite in the frame like any other, but it does not count
 /// toward a scanline's sprites: on a busy line the hardware may drop it, and the base layer it adds
 /// colors to still shows.

@@ -1,8 +1,8 @@
 namespace RetroSharp.Sdk.Portable2D;
 
 /// <summary>
-/// The pixels of one sprite frame, one reader per layer drawn with pieces of its own (the NES's palette overlay is a
-/// second one): the color its tiles hold at a column and a row, 0 where transparent.
+/// The pixels of one sprite frame, one reader per layer drawn with pieces of its own (the NES's palette overlay and
+/// the Game Boy's dark gray are second ones): the color its tiles hold at a column and a row, 0 where transparent.
 /// </summary>
 public sealed record SpriteFramePixels(IReadOnlyList<Func<int, int, int>> Layers);
 

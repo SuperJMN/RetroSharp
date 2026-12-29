@@ -97,7 +97,7 @@ internal sealed class Portable2DGameBoySprites(
         Pieces.EmitRoutinesAndData();
     }
 
-    // A piece carries its tile and its flip bits: OAM flips each 8x16 piece in place, so a flipped frame also mirrors
+    // A piece carries its tile, its flip bits and, in the second layer, the palette bit that exchanges the draw's palette: OAM flips each 8x16 piece in place, so a flipped frame also mirrors
     // the offsets inside the logical box. Paged regular strips emit only 2 buffer frames per orientation (buffer 0 and
     // buffer 1); paged frame-local assets emit FrameCount buffer-0 frames followed by FrameCount buffer-1 frames (#4586).
     private static Z80FamilySprite PieceSprite(
@@ -116,7 +116,7 @@ internal sealed class Portable2DGameBoySprites(
                     SpriteDrawPlan.Offset(flip, SpriteTransform.FlipY, asset.LogicalHeight, 16, piece.YOffset),
                     [
                         checked((byte)(asset.PlacedTile(piece) + tiles)),
-                        FlipAttributes(flip),
+                        (byte)(FlipAttributes(flip) | (piece.Layer > 0 ? Portable2DGameBoySpriteEffects.PaletteAttribute : 0)),
                     ])).ToArray()));
 
         var shown = asset.PagedSlotTiles is null || asset.HasFrameLocalComposition ? asset.Frames : asset.Frames.Take(1);
@@ -158,7 +158,7 @@ internal sealed class Portable2DGameBoySprites(
 
     public Z80FamilySpriteAxis Y => new(16, 1, (Bridge.PlayfieldRows * 8) + 15);
 
-    // The tile, then the flip bits of the frame's orientation.
+    // The tile, then the attributes the draw's palette bit is exchanged with.
     public int PayloadBytes => 2;
 
     public ushort? ActiveWorldAddress => context.Video.MultiMap is not null
@@ -212,10 +212,10 @@ internal sealed class Portable2DGameBoySprites(
         builder.StoreAToHlIncrement(); // X
         builder.Emit(0x1A, 0x13); // LD A,(DE); INC DE: the tile
         builder.StoreAToHlIncrement();
-        builder.Emit(0x1A, 0x13); // LD A,(DE); INC DE: the flip bits
+        builder.Emit(0x1A, 0x13); // LD A,(DE); INC DE: the attributes
         builder.StoreAToHl();
         builder.LoadA(Draw.DrawPalette);
-        builder.OrAFromHl();
+        builder.XorAFromHl();     // a second-layer piece takes the palette the draw does not select
         builder.StoreAToHl();     // attributes
     }
 }

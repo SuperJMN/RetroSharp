@@ -761,6 +761,11 @@ internal abstract class Z80FamilyBuilder : IFunctionCopies
         Emit(0xB6);
     }
 
+    public void XorAFromHl()
+    {
+        Emit(0xAE);
+    }
+
     public void OrAFromB()
     {
         Emit(0xB0);

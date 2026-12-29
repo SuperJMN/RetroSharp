@@ -152,6 +152,8 @@ internal sealed class Z80FamilyCodeBuilderAdapter(Z80FamilyBuilder builder) : IZ
 
     public void OrAFromHl() => builder.OrAFromHl();
 
+    public void XorAFromHl() => builder.XorAFromHl();
+
     public void MultiplyAByConstantUsingC(int factor) => builder.MultiplyAByConstantUsingC(factor);
 
     public void AddAImmediate(byte value) => builder.AddAImmediate(value);
