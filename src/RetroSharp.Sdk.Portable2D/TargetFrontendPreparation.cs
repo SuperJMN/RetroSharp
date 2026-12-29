@@ -318,7 +318,7 @@ internal static class TargetFrontendPreparation
                 {
                     "Scene" => call.Function.Name is not ("Strip" or "Load" or "Activate" or "BeginActivate" or "AdvanceActivation"
                         or "Cover" or "IsCovered" or "Uncover" or "IsActivating" or "IsActive" or "SetTile" or "TouchTiles" or "Forget" or "Collect" or "Width" or "Height" or "TileKindAt" or "AabbTiles" or "AabbHitTop"),
-                    "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetX" or "SetY" or "SetFollowWindow" or "Apply" or "Follow" or "SetFollowProfile"
+                    "Camera" => call.Function.Name is not ("Init" or "SetPosition" or "SetX" or "SetY" or "SetFollowWindow" or "Apply" or "Follow" or "StopFollow" or "ResumeFollow" or "SetFollowProfile"
                         or "ScreenX" or "ScreenY" or "X" or "Y" or "VerticalScrollMax" or "AabbOverlaps" or "AabbTiles" or "AabbHitTop"),
                     _ => call.Function.IntrinsicId is { } id && !targetIntrinsics.TryResolve(id, out _),
                 })

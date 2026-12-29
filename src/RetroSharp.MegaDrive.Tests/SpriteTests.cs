@@ -1101,6 +1101,46 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_resumed_follow_brings_the_camera_back_to_its_target()
+    {
+        var gids = new int[96 * 40];
+        gids[12 * 96 + 64] = 1;
+        Room(96, 40, 1, gids);
+        TestPng.Write(PathOf("blocks.png"), 8, 8, (_, _) => (255, 0, 0));
+        var screen = new Screen(Build("""
+            SceneAsset Stage = Scene.Load("room.tmx");
+            struct Player : ICameraTarget
+            {
+                pure i16 X() => 520;
+                pure i16 Y() => 96;
+            }
+            struct Walk : IGame
+            {
+                Player player;
+                u8 step;
+                void Start()
+                {
+                    Camera.SetFollowWindow(80, 80, 48, 48);
+                    Camera.Follow(player);
+                }
+                void Draw() { }
+                void Update()
+                {
+                    if (step < 60) { step += 1; }
+                    if (step == 1) { Camera.SetPosition(424, 48); }
+                    if (step == 30) { Camera.ResumeFollow(); }
+                }
+            }
+            void Main() { Walk game; Game.Run(ref game); }
+            """));
+        Assert.Equal([255, 0, 0], Pixel(screen.FirstPicture(), 72, 48));
+        for (var frame = 0; frame < 20; frame++) { screen.Frame(); }
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 88, 48));
+        for (var frame = 0; frame < 40; frame++) { screen.Frame(); }
+        Assert.Equal([255, 0, 0], Pixel(screen.Frame(), 72, 48));
+    }
+
+    [Fact]
     public void The_first_room_picture_has_the_followed_sprite_and_the_camera_moves_with_it()
     {
         var gids = new int[32 * 30];

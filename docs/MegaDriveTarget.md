@@ -171,7 +171,8 @@ then `Camera.Apply()`. Manual coordinates outside the map reveal the
 backdrop. To follow an actor, register `Camera.Follow` in Start and
 choose a profile or set a window with `Camera.SetFollowWindow(left,
 right, top, bottom)`. Follow stays within the scene. The first picture
-shows the followed sprite at the requested start. Use `Camera.ScreenX`
+shows the followed sprite at the requested start. Manual coordinates,
+or `Camera.StopFollow()`, pause it until `Camera.ResumeFollow()`. Use `Camera.ScreenX`
 and `Camera.ScreenY` for drawing, or pass world pixels directly to
 `Sprite.DrawWorld`. `Camera.AabbOverlaps` and
 `Camera.AabbHitTop` take a screen X and a world Y. The latter returns
