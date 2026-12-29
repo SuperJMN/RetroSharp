@@ -2,6 +2,7 @@ namespace RetroSharp.Cli.Tests;
 
 using System.Text.Json;
 using RetroSharp.TestFixtures;
+using RetroSharp.TestSupport;
 using Xunit;
 
 /// <summary>
@@ -129,6 +130,11 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Equal(1, exitCode);
         using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
         var diagnostic = report.RootElement.GetProperty("targets")[0].GetProperty("diagnostics")[0];
+        AssertLocated(diagnostic, code, file, source, located);
+    }
+
+    private static void AssertLocated(JsonElement diagnostic, string code, string file, string source, string located)
+    {
         Assert.Equal(code, diagnostic.GetProperty("code").GetString());
         Assert.Equal(file, diagnostic.GetProperty("path").GetString());
         var offset = source.LastIndexOf(located, StringComparison.Ordinal);
@@ -138,6 +144,107 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Equal((line, column, line, column + located.Length), (
             range.GetProperty("start").GetProperty("line").GetInt32(), range.GetProperty("start").GetProperty("column").GetInt32(),
             range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("column").GetInt32()));
+    }
+
+    [Fact]
+    public void An_activation_query_without_activation_storage_points_to_the_call() =>
+        ReportErrorAt("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); bool active = Scene.IsActivating(); }\n",
+            "Scene.IsActivating()", "RS1700", "Scene.BeginActivate", "gb", "sms", "gg");
+
+    [Fact]
+    public void A_missing_strip_argument_names_the_setup_call_as_written() =>
+        ReportErrorAt("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); Scene.Strip(\"absent.png\"); }\n",
+            "Scene.Strip(\"absent.png\")", "RS1205", "for 'Scene.Strip'", "nes", "gb", "sms", "gg", "md");
+
+    [Theory]
+    [InlineData("", "Camera.SetPosition(8, 0)", "Scene.Load")]
+    [InlineData("", "Camera.VerticalScrollMax()", "Scene.Load")]
+    [InlineData("", "Camera.AabbOverlaps(0, 0, 8, 8, 1)", "Scene.Load")]
+    [InlineData("", "Scene.AabbTiles(0, 0, 8, 8, 1)", "Scene.Load")]
+    [InlineData("TileTouch touch = Scene.TouchTiles(0, 0, 16, 16);", "touch.Next()", "Scene.Load")]
+    [InlineData("", "Scene.AdvanceActivation()", "SceneAsset")]
+    public void Every_target_places_an_operation_error_on_the_call(string setup, string call, string advice) =>
+        ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main()\n{{\n    Video.Init();\n    {setup}\n    {call};\n}}\n",
+            call, "RS1700", advice, "gb", "nes", "sms", "gg", "md");
+
+    [Fact]
+    public void An_offset_too_large_for_a_sprite_piece_points_to_the_draw()
+    {
+        TestPng.Write(Path.Combine(workspace.FullName, "tower.png"), 8, 272, (_, _) => ((byte)40, (byte)120, (byte)60, (byte)255));
+        const string source = """
+            import RetroSharp.Portable2D;
+            SpriteAsset Tower = Sprite.Asset("tower.png", 8, 272);
+            void Main()
+            {
+                Video.Init();
+                Sprite.Draw(Tower, 24, 8, 0);
+            }
+            """;
+
+        ReportErrorAt(source, "Sprite.Draw(Tower, 24, 8, 0)", "RS1700", "smaller", "gb", "nes", "sms", "gg", "md");
+    }
+
+    [Fact]
+    public void A_hit_top_narrowed_through_a_helper_points_to_the_query()
+    {
+        const string query = "Scene.AabbHitTop(0, 248, 8, 8, 1)";
+        var source = $$"""
+            import RetroSharp.Portable2D;
+            i16 Top() { return {{query}}; }
+            void Main()
+            {
+                Video.Init();
+                Scene.Column(0, {{string.Join(", ", Enumerable.Repeat(0, 33))}});
+                Scene.Map(32, 0, 33);
+                Camera.SetPosition(0, 1);
+                u8 hit = (u8)Top();
+            }
+            """;
+
+        ReportErrorAt(source, query, "RS1700", "i16", "gb", "nes", "sms", "gg");
+    }
+
+    [Theory]
+    [InlineData("sms")]
+    [InlineData("gg")]
+    public void A_scene_too_tall_to_scroll_points_to_the_vertical_move_and_names_the_target(string target)
+    {
+        var source = $$"""
+            import RetroSharp.Portable2D;
+            void Main()
+            {
+                Video.Init();
+                Scene.Column(0, {{string.Join(", ", Enumerable.Repeat(0, 257))}});
+                Scene.Map(1, 0, 257);
+                Camera.SetX(1);
+                Camera.SetPosition(0, 8);
+                Camera.Apply();
+            }
+            """;
+
+        ReportErrorAt(source, "Camera.SetPosition(0, 8)", "RS1700", $"Target '{target}'", target);
+    }
+
+    private void ReportErrorAt(string source, string call, string code, string advice, params string[] targets)
+    {
+        var file = Path.Combine(workspace.FullName, "main.rcs");
+        File.WriteAllText(file, source);
+        var project = Path.Combine(workspace.FullName, "game.retrosharp.json");
+        File.WriteAllText(project, JsonSerializer.Serialize(new { targets, sources = new[] { "main.rcs" } }));
+        var stdout = new StringWriter();
+
+        var exitCode = CliRunner.Run(["check", "--json", project], stdout, new StringWriter());
+
+        Assert.Equal(1, exitCode);
+        using var report = DiagnosticLocationGuard.ParseReport(stdout.ToString());
+        var results = report.RootElement.GetProperty("targets");
+        Assert.Equal(targets.Length, results.GetArrayLength());
+        Assert.All(results.EnumerateArray(), result =>
+        {
+            var diagnostic = Assert.Single(result.GetProperty("diagnostics").EnumerateArray());
+            AssertLocated(diagnostic, code, file, source, call);
+            Assert.Contains(advice, diagnostic.GetProperty("message").GetString(), StringComparison.Ordinal);
+        });
     }
 
     // An error in a resource file is placed on the file and carries a note at the declaration that names it, which is what the

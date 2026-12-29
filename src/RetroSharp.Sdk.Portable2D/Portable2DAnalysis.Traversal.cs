@@ -319,6 +319,13 @@ public static partial class Portable2DAnalysis
             }
         }
 
+        private ResolvedTargetIntrinsicCall ResolveCall(FunctionSyntax function, FunctionCall call, PluginOperandScope scope)
+        {
+            var resolved = TargetIntrinsicResolver.ResolveCall(function, call, scope.TargetIntrinsics, scope.ResourceDeclarations, scope.RuntimeLocals);
+            if (Options.WithoutScene) Portable2DChecks.RequireScene(resolved);
+            return resolved;
+        }
+
         // A call standing as a statement of its own. A resource declaration and an SDK 2D operation read their
         // arguments themselves; a user function reads them where it evaluates them (UserFunction), and any other call
         // walks them.
@@ -343,7 +350,7 @@ public static partial class Portable2DAnalysis
                 if (Deferred(function)) return;
                 OnExternCall(function, call);
                 var scope = OperandScope(call);
-                var resolved = TargetIntrinsicResolver.ResolveCall(function, call, scope.TargetIntrinsics, scope.ResourceDeclarations, scope.RuntimeLocals);
+                var resolved = ResolveCall(function, call, scope);
                 if (resolved.Descriptor.BuiltInOperation == TargetIntrinsicOperation.WaitVBlank)
                 {
                     FrameBoundary();
@@ -388,7 +395,7 @@ public static partial class Portable2DAnalysis
                 }
 
                 var scope = OperandScope(call);
-                var resolved = TargetIntrinsicResolver.ResolveCall(function, call, scope.TargetIntrinsics, scope.ResourceDeclarations, scope.RuntimeLocals);
+                var resolved = ResolveCall(function, call, scope);
                 if (CollisionOperationOf(resolved, call, scope) is { } collisionOperation)
                 {
                     CollisionOperation(collisionOperation);

@@ -283,6 +283,8 @@ public sealed class Portable2DMasterSystemCamera
     public SdkCameraStreamingFeatures Features { get; }
 
     /// <summary>The target the camera is built for, as diagnostics name it.</summary>
+    internal SourceSpan VerticalRepeatAt => background.StaticSetup.VerticalRepeatAt;
+
     internal string TargetId => profile.Id;
 
     /// <summary>The width of the screen the camera shows, which a camera box at a constant screen X must fit.</summary>
@@ -471,12 +473,7 @@ public sealed class Portable2DMasterSystemCamera
 
     private Portable2DZ80FamilyCameraEdges Edges => new(EdgePrimitives);
 
-    internal SdkCameraStepPlan Step => SdkCameraStepPlan.Create(PlanFor(sizes?.Largest ?? MovedWorld, Features), MovedWorld.StreamY, Features, StepTarget);
-
-    // The world the camera moves over: PlaceWorld refuses a program that moves the camera without one, before any of
-    // its code is emitted.
-    private MasterSystemWorld MovedWorld =>
-        world ?? throw new InternalCompilerError("PlaceWorld refuses a camera that moves with no scene.");
+    internal SdkCameraStepPlan Step => SdkCameraStepPlan.Create(PlanFor(sizes?.Largest ?? World, Features), World.StreamY, Features, StepTarget);
 
     // The Master System facts of the camera's step. Its queues never fill at a crossing: the camera takes one step
     // between two commits, which write every edge it queued. Their vertical blank writes the column and the row
@@ -510,11 +507,6 @@ public sealed class Portable2DMasterSystemCamera
     {
         if (image.World is not { } world)
         {
-            if (features.UsesCamera)
-            {
-                throw SdkCameraInit.NoWorld();
-            }
-
             return;
         }
 
@@ -523,9 +515,9 @@ public sealed class Portable2DMasterSystemCamera
             if (world.StreamY != 0)
             {
                 throw Diagnostics.Error(
-                    SourceSpan.Program,
+                    features.StreamsRowsAt,
                     DiagnosticCodes.SdkOperationTarget,
-                    $"Target 'sms' scrolls a scene vertically only when it starts at the top row; Scene.Map starts it at row {world.StreamY}.");
+                    $"Target '{image.Profile.Id}' scrolls a scene vertically only when it starts at the top row; it starts at row {world.StreamY}. Start the scene at row 0.");
             }
 
             // Worlds of different sizes all stream through the tallest's byte cursors.
@@ -533,9 +525,9 @@ public sealed class Portable2DMasterSystemCamera
             if (height > byte.MaxValue)
             {
                 throw Diagnostics.Error(
-                    SourceSpan.Program,
+                    features.StreamsRowsAt,
                     DiagnosticCodes.SdkOperationTarget,
-                    $"Target 'sms' scrolls scenes up to {byte.MaxValue} rows tall vertically; Scene.Map declares {height}.");
+                    $"Target '{image.Profile.Id}' scrolls scenes up to {byte.MaxValue} rows tall vertically; this scene has {height}. Use a shorter scene or keep the camera fixed vertically.");
             }
         }
 
@@ -827,7 +819,7 @@ public sealed class Portable2DMasterSystemCamera
         }
     }
 
-    private MasterSystemWorld World => world ?? throw SdkCameraInit.NoWorld();
+    private MasterSystemWorld World => world ?? throw new InternalCompilerError("The camera reached emission without scene data.");
 
     private MasterSystemLineTable Table => table ??= WorldTable(
         World,

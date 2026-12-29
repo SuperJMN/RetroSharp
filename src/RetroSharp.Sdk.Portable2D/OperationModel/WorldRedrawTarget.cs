@@ -36,17 +36,6 @@ public sealed record WorldRedrawTarget(string Name, int QueueCapacity, int? Colu
     internal static SourceSpan? FirstCollect(IEnumerable<SdkTileChangeOperation> operations) =>
         operations.OfType<SdkCollectWorldTilesCall>().FirstOrDefault()?.Span;
 
-    /// <summary>Both ways of changing tiles need a scene, even in a program with no other art.</summary>
-    internal static void RequireScene(IEnumerable<SdkTileChangeOperation> operations, bool showsScene)
-    {
-        if (showsScene) return;
-        foreach (var operation in operations)
-        {
-            if (operation is SdkCollectWorldTilesCall collect) throw WorldTileChanges.Worldless("Scene.Collect", collect.Span);
-            if (operation is SdkSetWorldTileCall edit) throw WorldTileChanges.Worldless(WorldTileChanges.Call, edit.Span);
-        }
-    }
-
     /// <summary>The author's first collect call in <paramref name="operations"/>, or <c>default</c>.</summary>
     public static SourceSpan CollectCall(IEnumerable<SdkTileChangeOperation> operations) =>
         FirstCollect(operations) ?? default;
@@ -70,10 +59,6 @@ public sealed record WorldRedrawTarget(string Name, int QueueCapacity, int? Colu
     public static SourceSpan RedrawCall(IEnumerable<SdkTileChangeOperation> operations, IReadOnlyList<WorldSetTileName> names) =>
         operations.FirstOrDefault(operation => operation is SdkCollectWorldTilesCall or SdkSetWorldTileCall)?.Span
         ?? (names.Count > 0 ? names[0].Use : default);
-
-    /// <summary>The author's first tile-kind scan call in <paramref name="operations"/>, or <c>default</c>.</summary>
-    public static SourceSpan TileKindCall(IEnumerable<SdkCollisionOperation> operations) =>
-        operations.OfType<SdkWorldTileKindScanCall>().FirstOrDefault()?.Span ?? default;
 
     /// <summary>Whether the program's world repeats vertically, where a changed or collected cell would show in every repeat.</summary>
     public bool RepeatsVertically { get; init; }

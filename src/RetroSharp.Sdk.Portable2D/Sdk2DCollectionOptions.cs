@@ -21,6 +21,9 @@ public sealed record Sdk2DCollectionOptions(
 
     internal bool BeforeFolding { get; init; }
 
+    // Only the walk of reachable calls knows the program's completed setup.
+    internal bool WithoutScene { get; init; }
+
     /// <summary>
     /// The locals the program names apart (<see cref="LanguageFrontend.AuthoredLocals"/>), so that a message spells them
     /// as written. The first walk of a program, which resolves every intrinsic call, sets it.

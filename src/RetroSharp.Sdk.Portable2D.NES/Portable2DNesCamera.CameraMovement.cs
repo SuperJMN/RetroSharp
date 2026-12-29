@@ -99,7 +99,7 @@ internal sealed partial class Portable2DNesCamera
     {
         if (setup.SingleMapWidth is not { } singleWidth || setup.SingleMapHeight is not { } singleHeight)
         {
-            throw SdkCameraInit.NoWorld();
+            throw new InternalCompilerError("The camera reached emission without scene data.");
         }
 
         var (worldWidth, worldHeight) = setup.PacksWorlds
@@ -123,11 +123,6 @@ internal sealed partial class Portable2DNesCamera
 
     private NesCameraConfig ConfigureCamera(SdkCameraInitCall init)
     {
-        if (setup.SingleMapHeight is not { } singleHeight)
-        {
-            throw SdkCameraInit.NoWorld();
-        }
-
         var rules = CameraRules();
         // Over a repeating world the camera shows the world's rows, whatever rows the call names.
         if (setup.RepeatsWorldVertically)
@@ -150,7 +145,7 @@ internal sealed partial class Portable2DNesCamera
 
         if (setup.RepeatsWorldVertically)
         {
-            RequireVerticalRepeat(init.Span, mapWidth, streamY, singleHeight);
+            RequireVerticalRepeat(Background.StaticSetupPlan.VerticalRepeatAt, mapWidth, streamY, worldHeight);
         }
 
         var streamsColumnsOnFourScreen = useFourScreenNametables
@@ -343,19 +338,19 @@ internal sealed partial class Portable2DNesCamera
     {
         if (setup.HasCompiledWorlds)
         {
-            throw SdkVerticalRepeat.Unsupported("nes", "it activates scenes");
+            throw SdkVerticalRepeat.Unsupported("nes", at, "it activates scenes; use a single scene");
         }
 
         if (usePackedColumns)
         {
-            throw SdkVerticalRepeat.Unsupported("nes", "world_load packs it, as it does a scene taller than 32 rows or with animated tiles");
+            throw SdkVerticalRepeat.Unsupported("nes", at, "Scene.Load packs its data; use at most 32 rows and no animated tiles");
         }
 
         SdkVerticalRepeat.RequireScene("nes", at, streamY, worldHeight);
         if (NesCameraConfig.FourScreenRows % worldHeight != 0)
         {
             throw SdkVerticalRepeat.Unsupported(
-                "nes",
+                "nes", at,
                 $"its {worldHeight} rows do not divide the {NesCameraConfig.FourScreenRows} rows of the four-screen nametables; use 1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60 rows");
         }
 
@@ -364,7 +359,7 @@ internal sealed partial class Portable2DNesCamera
         if (mapWidth > residentColumns)
         {
             throw SdkVerticalRepeat.Unsupported(
-                "nes",
+                "nes", at,
                 $"its camera would stream columns of a scene {mapWidth} columns wide, and a repeating scene keeps all its columns in the nametables; use at most {residentColumns} columns{vertical}, or write the rows out instead of repeating them");
         }
     }

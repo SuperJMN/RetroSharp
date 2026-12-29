@@ -229,6 +229,9 @@ public sealed record SdkStaticSetupPlan(
     internal IEnumerable<SdkStaticSetupStep> RepeatsVertically =>
         LegacySteps.Where(step => step is SdkStaticSetupStep.WorldRepeatVertically or SdkStaticSetupStep.WorldStrip);
 
+    /// <summary>The declaration of a vertical repeat, after <see cref="SdkVerticalRepeat.Require"/> checks uniqueness.</summary>
+    public SourceSpan VerticalRepeatAt => RepeatsVertically.Single().Span;
+
     /// <summary>The program's Scene.RepeatHorizontally declarations, in walk order (<see cref="SdkHorizontalRepeat.Require"/>).</summary>
     internal IEnumerable<SdkStaticSetupStep.WorldRepeatHorizontally> RepeatsHorizontally => LegacySteps.OfType<SdkStaticSetupStep.WorldRepeatHorizontally>();
 
@@ -459,6 +462,7 @@ internal static class SdkStaticSetupPlanner
         SdkResourceDeclarationRegistry resourceDeclarations,
         string? baseDirectory,
         IReadOnlySet<string> sdkServices,
+        string target,
         IReadOnlyList<string>? worldTileKinds = null,
         IReadOnlyDictionary<int, SourceSpan>? collectCalls = null,
         IReadOnlyList<WorldSetTileName>? worldSetTileNames = null,
@@ -472,7 +476,8 @@ internal static class SdkStaticSetupPlanner
         }
 
         var steps = ImmutableArray.CreateBuilder<SdkStaticSetupStep>();
-        var spell = Spell(index);
+        var spelling = Spelling(index);
+        string spell(string name) => $"'{spelling(name)}'";
         var runtimeSets = SdkRuntimeTilemapSets.Find(index.Main.Block, index.Functions, resourceDeclarations, hud);
         try
         {
@@ -512,7 +517,7 @@ internal static class SdkStaticSetupPlanner
                         index.Functions,
                         resourceDeclarations,
                         baseDirectory,
-                        spell,
+                        spelling(call.Name),
                         typed));
                 }
             }
@@ -523,7 +528,7 @@ internal static class SdkStaticSetupPlanner
         }
 
         RefuseCellsBeforeScenes(typed, steps);
-        RefuseSecondScenes(typed, steps);
+        RefuseSecondScenes(typed, steps, target);
         RefusePrintsOverScenes(steps);
         RefuseDuplicatePalettes(typed, steps);
         SdkStaticSetupStep.PrintText[] runtimePrints =
@@ -580,12 +585,13 @@ internal static class SdkStaticSetupPlanner
     {
         if (index.Main is { } main)
         {
+            var spelling = Spelling(index);
             RequireSetupPosition(
                 SdkRuntimeTilemapSets.Find(main.Block, index.Functions, resourceDeclarations),
                 index,
                 resourceDeclarations,
                 sdkServices,
-                Spell(index));
+                name => $"'{spelling(name)}'");
         }
     }
 
@@ -604,13 +610,8 @@ internal static class SdkStaticSetupPlanner
         }
     }
 
-    // A step names its call as its messages quote it: as the author writes it, in single quotes, for the reader; each
-    // message is placed at the span it carries.
-    private static Func<string, string> Spell(SdkProgramIndex index)
-    {
-        var spelling = LanguageFrontend.FunctionSpelling(index.Functions.Values, index.Structs.Values, index.Declarations);
-        return loweredName => $"'{spelling(loweredName)}'";
-    }
+    private static Func<string, string> Spelling(SdkProgramIndex index) =>
+        LanguageFrontend.FunctionSpelling(index.Functions.Values, index.Structs.Values, index.Declarations);
 
     // The one diagnostic for a resource declaration static setup never reaches: it quotes the call with its arguments as
     // the author wrote them and names the function that holds it, which places it on that call, not on another call of
@@ -786,7 +787,7 @@ internal static class SdkStaticSetupPlanner
     // A program shows one scene: the one a scene statement (a world map, a statement-form world load or a world strip)
     // gives it, or the SceneAsset scenes it declares, which it activates. Two cannot both show, so a second scene source
     // fails the build at its call, on every target alike (#1833).
-    private static void RefuseSecondScenes(ImmutableArray<SdkTypedResourceDeclaration> typed, ImmutableArray<SdkStaticSetupStep>.Builder steps)
+    private static void RefuseSecondScenes(ImmutableArray<SdkTypedResourceDeclaration> typed, ImmutableArray<SdkStaticSetupStep>.Builder steps, string target)
     {
         const string load = SdkTileAnimationPlan.LoadedWorld;
         var first = typed.OfType<WorldAssetDeclaration>().FirstOrDefault() is { } scene ? $"SceneAsset {scene.Handle.Name}" : null;
@@ -813,7 +814,7 @@ internal static class SdkStaticSetupPlanner
             steps[index] = new SdkStaticSetupStep.DeferredDiagnostic(Diagnostics.Error(
                 steps[index].Span,
                 DiagnosticCodes.SdkArgumentForm,
-                $"{source} is a second scene beside {first}: a program shows one scene, the one a Scene.Map, {load} or {SdkWorldStrip.Declaration} statement gives it, "
+                $"Target '{target}': {source} is a second scene beside {first}. A program shows one scene, the one a Scene.Map, {load} or {SdkWorldStrip.Declaration} statement gives it, "
                 + "or the SceneAsset scenes it declares, which it activates. Keep one scene statement, or declare each scene as a SceneAsset, "
                 + $"such as SceneAsset Level = {load}(\"level.tmj\"), and activate it."));
         }
@@ -909,16 +910,15 @@ internal static class SdkStaticSetupPlanner
         ProgramFunctions functions,
         SdkResourceDeclarationRegistry resourceDeclarations,
         string? baseDirectory,
-        Func<string, string> spell,
+        string spelling,
         ImmutableArray<SdkTypedResourceDeclaration> typed)
     {
-        // Only the world strip reads the lowered helper behind the name.
         var lowered = call;
         if (descriptor.ResourceId is Portable2DIds.TilemapSetResourceId or Portable2DIds.TilemapFillResourceId)
         {
             call = SdkRuntimeTilemapSets.PlanOperands(call, functions);
         }
-        call = new FunctionCall(spell(call.Name), call.Parameters).From(lowered);
+        call = new FunctionCall($"'{spelling}'", call.Parameters).From(lowered);
         // A palette is the one resource of its id, which says what it plans (#4950).
         switch (descriptor.ResourceId)
         {
@@ -939,7 +939,7 @@ internal static class SdkStaticSetupPlanner
             Portable2DIds.WorldMapResourceId => ParseWorldMap(call, descriptor),
             Portable2DIds.WorldRepeatVerticallyResourceId or Portable2DIds.WorldRepeatHorizontallyResourceId => ParseWorldRepeat(call, descriptor, typed),
             Portable2DIds.WorldAssetResourceId => ParseWorldLoad(call, functions[lowered.Name], descriptor, resourceDeclarations, baseDirectory),
-            Portable2DIds.WorldStripResourceId => ParseWorldStrip(call, lowered, descriptor, functions, baseDirectory),
+            Portable2DIds.WorldStripResourceId => ParseWorldStrip(call, spelling, functions[lowered.Name], descriptor, baseDirectory),
             _ => throw new InternalCompilerError($"SDK resource '{descriptor.ResourceId}' is not a static setup resource."),
         };
     }
@@ -1143,13 +1143,12 @@ internal static class SdkStaticSetupPlanner
 
     private static SdkStaticSetupStep ParseWorldStrip(
         FunctionCall call,
-        FunctionCall lowered,
+        string spelling,
+        FunctionSyntax function,
         SdkResourceDeclarationDescriptor descriptor,
-        ProgramFunctions functions,
         string? baseDirectory)
     {
-        var function = functions[lowered.Name];
-        var arguments = LanguageFrontend.BindHelperArguments(function, lowered);
+        var arguments = LanguageFrontend.BindHelperArguments(function, new FunctionCall(spelling, call.Parameters).From(call));
         var bound = new FunctionCall(call.Name, function.Parameters.Select(parameter => arguments[parameter.Name])).From(call);
         return new SdkStaticSetupStep.WorldStrip(
             descriptor,

@@ -1,6 +1,7 @@
 namespace RetroSharp.NES.Tests;
 
 using System.Text.Json.Nodes;
+using RetroSharp.Core;
 using RetroSharp.NES;
 using RetroSharp.NES.Lowering;
 using RetroSharp.Sdk.Portable2D;
@@ -1999,7 +2000,7 @@ public sealed class NesWorldActivationTests
     // What a streamed program cannot do yet, or a world past its own limits, stays a compile error that names the world
     // and says why, though the camera streams the worlds: the files of the program written by the key, the world it
     // names and the clause that tells the cause.
-    private static readonly Dictionary<string, (Func<string> Directory, string World, string Clause)> RejectedStreamedPrograms = new()
+    private static readonly Dictionary<string, (Func<string> Directory, string World, string Clause, string Map, string Code)> RejectedStreamedPrograms = new()
     {
         ["background layer"] = (
             () => StreamedDirectory(stage1: map =>
@@ -2014,10 +2015,10 @@ public sealed class NesWorldActivationTests
                     ["data"] = new JsonArray([.. Enumerable.Range(0, cells).Select(cell => (JsonNode)(cell == 0 ? 1 : 0))]),
                 });
             }),
-            "SceneAsset 'Stage1'", "has a background layer"),
+            "SceneAsset 'Stage1'", "has a background layer", "stage1.tmj", DiagnosticCodes.ResourceContentInvalid),
         ["stream row"] = (
             () => StreamedDirectory(stage2: map => map["properties"]![0]!["value"] = 1),
-            "SceneAsset 'Stage2'", "start at one stream row"),
+            "SceneAsset 'Stage2'", "start at one stream row", "stage2.tmj", DiagnosticCodes.ResourceContentInvalid),
         ["tile size"] = (
             () => StreamedDirectory(stage2: map =>
             {
@@ -2029,10 +2030,10 @@ public sealed class NesWorldActivationTests
                 tileset["tilecount"] = 4;
                 tileset["columns"] = 2;
             }),
-            "SceneAsset 'Stage2'", "one tile size"),
+            "SceneAsset 'Stage2'", "one tile size", "stage2.tmj", DiagnosticCodes.ResourceContentInvalid),
         ["rows below the stream row"] = (
             () => StreamedDirectory(tall: Tall with { Height = 31 }),
-            "SceneAsset 'Stage2' is 96x62 tiles from row 0", "rows below its stream row"),
+            "SceneAsset 'Stage2' is 96x62 tiles from row 0", "rows below its stream row", "stage2.tmj", DiagnosticCodes.ResourceLimitExceeded),
     };
 
     public static TheoryData<string> RejectedStreamedProgramNames => new([.. RejectedStreamedPrograms.Keys]);
@@ -2041,12 +2042,12 @@ public sealed class NesWorldActivationTests
     [MemberData(nameof(RejectedStreamedProgramNames))]
     public void A_streamed_world_past_its_own_limits_is_rejected_by_name_and_cause(string program)
     {
-        var (writeDirectory, world, clause) = RejectedStreamedPrograms[program];
+        var (writeDirectory, world, clause, map, code) = RejectedStreamedPrograms[program];
         var directory = writeDirectory();
         try
         {
-            var error = Assert.ThrowsAny<InvalidOperationException>(
-                () => ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(StreamedWorldsSource, directory));
+            var error = DiagnosticAssert.ThrowsAt(
+                () => ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(StreamedWorldsSource, directory), code, $"Scene.Load(\"{map}\")");
 
             Assert.Contains(world, error.Message, StringComparison.Ordinal);
             Assert.Contains(clause, error.Message, StringComparison.Ordinal);
@@ -2085,9 +2086,9 @@ public sealed class NesWorldActivationTests
     // and its size and says what to write instead. A camera that scrolls them streams them instead, whatever their
     // shapes (Worlds_of_different_shapes_switch_with_the_camera_on_the_player_and_the_active_world_shown_and_collided).
     [Theory]
-    [InlineData(300, "each is at most 64 8x8 columns wide and 30 rows high; SceneAsset 'Stage2' is 300x1 tiles from row 0")]
-    [InlineData(2, "all of them share one width, height and stream row; SceneAsset 'Stage1' is 1x1 tiles from row 0 and SceneAsset 'Stage2' is 2x1 tiles from row 0")]
-    public void A_world_the_nametables_cannot_hold_whole_is_rejected_by_name_and_size(int stage2Width, string expected)
+    [InlineData(300, DiagnosticCodes.ResourceLimitExceeded, "each is at most 64 8x8 columns wide and 30 rows high; SceneAsset 'Stage2' is 300x1 tiles from row 0")]
+    [InlineData(2, DiagnosticCodes.ResourceContentInvalid, "all of them share one width, height and stream row; SceneAsset 'Stage1' is 1x1 tiles from row 0 and SceneAsset 'Stage2' is 2x1 tiles from row 0")]
+    public void A_world_the_nametables_cannot_hold_whole_is_rejected_by_name_and_size(int stage2Width, string code, string expected)
     {
         var directory = WriteTwoWorlds(stage2Width);
         try
@@ -2110,8 +2111,8 @@ public sealed class NesWorldActivationTests
                                   }
                                   """;
 
-            var error = Assert.ThrowsAny<InvalidOperationException>(
-                () => ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, directory));
+            var error = DiagnosticAssert.ThrowsAt(
+                () => ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, directory), code, "Scene.Load(\"stage2.tmj\")");
 
             Assert.Contains(expected, error.Message, StringComparison.Ordinal);
         }

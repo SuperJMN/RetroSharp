@@ -512,7 +512,7 @@ public sealed class SdkSemanticsBrakeArchitectureTests
         {
             0 => new InvalidOperationException("Scene.SetTile draws tile number past the tile set."),
             1 => new InvalidOperationException(label + "_overflow"),
-            2 => new InvalidOperationException(WorldTileChanges.WorldlessRefusal(label)),
+            2 => WorldTileChanges.Undrawn(label, label, default),
             _ => new InternalCompilerError($"Tile {tile} passed the plan's check."),
         };
     }

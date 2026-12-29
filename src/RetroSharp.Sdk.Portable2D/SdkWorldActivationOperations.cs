@@ -24,6 +24,11 @@ public enum SdkWorldActivationOperationKind
 /// <summary>Single classification table for Portable2D's scene-activation plugin operations.</summary>
 public static class SdkWorldActivationOperations
 {
+    /// <summary>A query on a target that needs the scene activation state to answer it.</summary>
+    public static CompilerDiagnosticException NoActivation(string target, SourceSpan at) =>
+        Diagnostics.Error(at, DiagnosticCodes.SdkOperationTarget,
+            $"Target '{target}' can answer Scene.IsActivating only over SceneAsset scenes. Request a SceneAsset with Scene.BeginActivate or remove the query.");
+
     public static string SceneSymbol(FunctionSyntax function, FunctionCall call, TargetIntrinsicCatalog intrinsics,
         SdkResourceDeclarationRegistry resources, IReadOnlyDictionary<string, string>? locals = null) =>
         TargetIntrinsicResolver.ResolveCall(function, call, intrinsics, resources, locals).CompileTimeOperands

@@ -109,7 +109,7 @@ public partial class GameBoyRomCompilerTests
                                      """;
 
         var paletteException = DiagnosticAssert.ThrowsCode(() => GameBoyRomCompiler.CompileSource(paletteSource, baseDirectory), DiagnosticCodes.SdkOperationTarget);
-        Assert.Equal("Target 'gb' supports sprite palette slots 0..1, but slot 2 was requested.", paletteException.Message);
+        Assert.Equal("Target 'gb' supports sprite palette slots 0..1, but slot 2 was requested. Choose a supported slot or omit the palette argument.", paletteException.Message);
 
         var draws = string.Join(
             Environment.NewLine,

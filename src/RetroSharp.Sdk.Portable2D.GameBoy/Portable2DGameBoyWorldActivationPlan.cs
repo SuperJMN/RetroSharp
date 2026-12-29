@@ -27,7 +27,7 @@ internal static class Portable2DGameBoyWorldActivationPlan
             throw Diagnostics.Error(
                 inputs[byte.MaxValue].Span,
                 DiagnosticCodes.TargetCapacityExceeded,
-                "Game Boy scene activation supports at most 255 declared scenes.");
+                "Game Boy scene activation supports at most 255 declared scenes. Combine smaller scenes or remove unused declarations.");
         }
 
         var firstSceneTile = GameBoyBackgroundImage.FirstTile + context.Glyphs;
@@ -48,7 +48,7 @@ internal static class Portable2DGameBoyWorldActivationPlan
                 throw Diagnostics.Error(
                     input.Span,
                     DiagnosticCodes.TargetCapacityExceeded,
-                    $"Game Boy multi-scene placement requires {nextOrigin} hardware columns, exceeding the 16-bit WorldPack coordinate limit.");
+                    $"Game Boy multi-scene placement requires {nextOrigin} hardware columns, exceeding the 16-bit coordinate limit. Make the scenes narrower or remove unused declarations.");
             }
 
             placedMaps.Add(RebaseMap(
@@ -161,7 +161,7 @@ internal static class Portable2DGameBoyWorldActivationPlan
             throw Diagnostics.Error(
                 overflowSpan,
                 DiagnosticCodes.TargetCapacityExceeded,
-                $"Game Boy multi-scene tiles require tile id {maximumTileId}, exceeding the 8-bit background tile range.");
+                $"Game Boy multi-scene tiles require tile id {maximumTileId}, exceeding the 8-bit background tile range. Reuse tiles or reduce the number of unique tiles in the scene.");
         }
 
         var visualCount = maximumTileId + 1;

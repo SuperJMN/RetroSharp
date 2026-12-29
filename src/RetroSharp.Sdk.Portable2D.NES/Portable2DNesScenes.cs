@@ -1,5 +1,6 @@
 namespace RetroSharp.Sdk.Portable2D.NES;
 
+using RetroSharp.Core;
 using RetroSharp.Sdk.Portable2D;
 
 /// <summary>
@@ -84,6 +85,7 @@ internal sealed record Portable2DNesScenes(
 internal sealed record Portable2DNesActivatedScene(
     byte Index,
     string Name,
+    SourceSpan Span,
     NesTiledWorldPack Packed,
     WorldMap2D Map,
     WorldTileGrid Tiles,

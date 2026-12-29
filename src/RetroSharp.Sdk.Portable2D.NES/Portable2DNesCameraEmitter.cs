@@ -263,7 +263,7 @@ internal static class Portable2DNesCameraEmitter
         var builder = context.Builder;
         if (camera.Setup.RepeatsWorldVertically)
         {
-            throw SdkVerticalRepeat.NoVerticalScrollMax("nes");
+            throw SdkVerticalRepeat.NoVerticalScrollMax("nes", at);
         }
 
         var bandRows = camera.VerticalScrollMaxBandRows();

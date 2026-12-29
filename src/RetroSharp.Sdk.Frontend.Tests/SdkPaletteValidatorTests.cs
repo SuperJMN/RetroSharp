@@ -80,7 +80,7 @@ public sealed class SdkPaletteValidatorTests
         var exception = Assert.Throws<CompilerDiagnosticException>(() =>
             SdkPaletteValidator.Validate(Capabilities(), PaletteKind.Sprite, slot: 2, colorCount: 4, At));
 
-        Assert.Equal("Target 'gb' supports sprite palette slots 0..1, but palette slot 2 was requested.", exception.Message);
+        Assert.Equal("Target 'gb' supports sprite palette slots 0..1, but palette slot 2 was requested. Choose a supported slot or remove the palette override.", exception.Message);
         AssertAt(exception, DiagnosticCodes.SdkArgumentOutOfRange);
     }
 
@@ -90,7 +90,7 @@ public sealed class SdkPaletteValidatorTests
         var exception = Assert.Throws<CompilerDiagnosticException>(() =>
             SdkPaletteValidator.Validate(Capabilities(), PaletteKind.Background, slot: 1, colorCount: 4, At));
 
-        Assert.Equal("Target 'gb' supports background palette slots 0..0, but palette slot 1 was requested.", exception.Message);
+        Assert.Equal("Target 'gb' supports background palette slots 0..0, but palette slot 1 was requested. Choose a supported slot or remove the palette override.", exception.Message);
         AssertAt(exception, DiagnosticCodes.SdkArgumentOutOfRange);
     }
 

@@ -233,7 +233,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
             tilemapWrites.EmitDiscard(); // the queued and printed cells were for the world it replaces
         }
 
-        var scene = ResolveScene(context, call, "Scene.BeginActivate");
+        var scene = ResolveScene(context, call);
         context.Builder.LoadAImmediate(checked((byte)scene.Id));
         context.Builder.Call(BeginLabel);
     }
@@ -245,7 +245,11 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
 
     internal void EmitIsActivating(MasterSystemLoweringContext context, FunctionCall call)
     {
-        RequireScenes(context, call, "Scene.IsActivating");
+        if (!IsUsed)
+        {
+            throw SdkWorldActivationOperations.NoActivation(context.Hardware.Profile.Id, call.Span);
+        }
+
         var builder = context.Builder;
         var done = builder.CreateLabel("world_is_activating_done");
         builder.LoadA(ram.WorldActivation.Required().PendingWorld);
@@ -257,7 +261,7 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
 
     internal void EmitIsActive(MasterSystemLoweringContext context, FunctionCall call)
     {
-        var scene = ResolveScene(context, call, "Scene.IsActive");
+        var scene = ResolveScene(context, call);
         var builder = context.Builder;
         var inactive = builder.CreateLabel("world_is_active_false");
         var done = builder.CreateLabel("world_is_active_done");
@@ -768,20 +772,8 @@ public sealed class Portable2DMasterSystemWorldActivationEmitter
         throw new InternalCompilerError($"Master System scene data '{label}' must live in a data bank.");
     }
 
-    private void RequireScenes(MasterSystemLoweringContext context, FunctionCall call, string operationName)
+    private MasterSystemCompiledWorld ResolveScene(MasterSystemLoweringContext context, FunctionCall call)
     {
-        if (!IsUsed)
-        {
-            throw Diagnostics.Error(
-                call.Span,
-                DiagnosticCodes.SdkOperationTarget,
-                $"Target '{context.Hardware.Profile.Id}' lowers '{operationName}' only over SceneAsset scenes: declare them with 'SceneAsset Name = Scene.Load(\"map.tmj\");'.");
-        }
-    }
-
-    private MasterSystemCompiledWorld ResolveScene(MasterSystemLoweringContext context, FunctionCall call, string operationName)
-    {
-        RequireScenes(context, call, operationName);
         var function = context.Functions.TryGetValue(call.Name, out var found)
             ? found
             : throw new InternalCompilerError($"Unknown Master System activation function '{call.Name}'.");

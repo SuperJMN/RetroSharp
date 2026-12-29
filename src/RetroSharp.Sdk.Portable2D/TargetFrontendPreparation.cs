@@ -541,10 +541,10 @@ internal static class TargetFrontendPreparation
         SdkCollectWorldTilesCall[] CollectWorldTiles(SdkProgramIndex index) => [.. CollectOperations(index, written: true).TileChanges.InCallOrder().OfType<SdkCollectWorldTilesCall>()];
 
         // The 2D, camera, collision, and tile-change operations of the program the index reads, with every user function inlined; those no run reaches left
-        // out where reachable asks, as every target's run-time stream leaves them.
-        (IReadOnlyList<SpriteDraw> Operations, SdkCameraProgram Camera, SdkCollisionProgram Collision, SdkTileChangeProgram TileChanges) CollectOperations(SdkProgramIndex index, bool reachable = false, bool written = false) =>
+        // out once the setup is known, as every target's run-time stream leaves them.
+        (IReadOnlyList<SpriteDraw> Operations, SdkCameraProgram Camera, SdkCollisionProgram Collision, SdkTileChangeProgram TileChanges) CollectOperations(SdkProgramIndex index, SdkStaticSetupPlan? setup = null, bool written = false) =>
             index.Main is { } main
-                ? Portable2DAnalysis.CollectAll(main.Block, index.Functions, options.Capabilities, new Sdk2DCollectionOptions(targetIntrinsics, resourceDeclarations) { AuthoredLocals = authoredLocals, Declarations = index.Declarations, SkipUnreachableStatements = reachable, BeforeFolding = written })
+                ? Portable2DAnalysis.CollectAll(main.Block, index.Functions, options.Capabilities, new Sdk2DCollectionOptions(targetIntrinsics, resourceDeclarations) { AuthoredLocals = authoredLocals, Declarations = index.Declarations, SkipUnreachableStatements = setup is not null, BeforeFolding = written, WithoutScene = setup is { ShowsScene: false } })
                 : ([], SdkCameraProgram.Empty, SdkCollisionProgram.Empty, SdkTileChangeProgram.Empty);
 
         var staticSetupPlan = SdkStaticSetupPlanner.Create(
@@ -553,6 +553,7 @@ internal static class TargetFrontendPreparation
             resourceDeclarations,
             options.BaseDirectory,
             serviceIds,
+            options.Capabilities.Name,
             tileKinds.Kinds,
             tileKinds.Collected,
             tileNames.Names,
@@ -565,7 +566,6 @@ internal static class TargetFrontendPreparation
             CoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId).Select(fact => fact.At).ToHashSet(),
             HudCoveredPrints = analyses.Facts.Where(fact => fact.Name == Portable2DIds.CoveredTextPrintFactId && fact.Value != 0).Select(fact => fact.At).ToHashSet(),
         };
-        WorldRedrawTarget.RequireScene(tileChangeProgram.InCallOrder(), staticSetupPlan.ShowsScene);
         var worldActivationProgram = SdkWorldActivationOperationCollector.Collect(
             loweredProgram,
             targetIntrinsics,
@@ -612,7 +612,7 @@ internal static class TargetFrontendPreparation
             var declaredWorlds = staticSetupPlan.TypedResources.OfType<WorldAssetDeclaration>().ToArray();
             SdkHorizontalRepeat.Require(staticSetupPlan.RepeatsHorizontally, scenes, declaredWorlds, options.Capabilities);
             SdkVerticalRepeat.Require(staticSetupPlan.RepeatsVertically);
-            (reachableOperations, reachableCameraProgram, reachableCollisionProgram, _) = CollectOperations(programIndex, reachable: true);
+            (reachableOperations, reachableCameraProgram, reachableCollisionProgram, _) = CollectOperations(programIndex, staticSetupPlan);
             var streaming = SdkCameraStreamingFeatures.From(
                 reachableCameraProgram.EachOnce(),
                 scenes,

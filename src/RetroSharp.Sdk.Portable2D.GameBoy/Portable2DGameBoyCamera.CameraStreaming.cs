@@ -197,7 +197,7 @@ internal sealed partial class Portable2DGameBoyCamera
     {
         if (setup.MapColumnHeight == 0)
         {
-            throw SdkCameraInit.NoWorld();
+            throw new InternalCompilerError("The camera reached emission without scene data.");
         }
 
         return new SdkCameraInitRules("gb", setup.MapDataStride, setup.MapColumnHeight)
@@ -237,7 +237,7 @@ internal sealed partial class Portable2DGameBoyCamera
 
         if (setup.RepeatsWorldVertically)
         {
-            RequireVerticalRepeat(init.Span, y);
+            RequireVerticalRepeat(background.StaticSetup.VerticalRepeatAt, y);
         }
 
         return new GameBoyCameraConfig(mapWidth, y, requestedHeight, setup.MapColumnHeight, CreateCameraStreamPlan(mapWidth, y, requestedHeight));
@@ -481,14 +481,14 @@ internal sealed partial class Portable2DGameBoyCamera
     {
         if (setup.MultiMap is not null)
         {
-            throw SdkVerticalRepeat.Unsupported("gb", "it activates scenes");
+            throw SdkVerticalRepeat.Unsupported("gb", at, "it activates scenes; use a single scene");
         }
 
         if (usesPackedCameraRuntime)
         {
             throw SdkVerticalRepeat.Unsupported(
-                "gb",
-                $"world_load packs it, as it does a scene taller than {SdkWorldSetShape.ByteMapRows} rows, wider than {byte.MaxValue} columns or with animated tiles");
+                "gb", at,
+                $"Scene.Load packs its data; use a scene up to {SdkWorldSetShape.ByteMapRows} rows and {byte.MaxValue} columns without animated tiles");
         }
 
         SdkVerticalRepeat.RequireScene("gb", at, streamY, setup.MapColumnHeight);

@@ -381,8 +381,8 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
         var residency = Residency;
         var uses = plans.Program.ReachableOperations
             .Where(draw => draw.PaletteSlot >= 0 && assets.ContainsKey(draw.SpriteId))
-            .Select(draw => (Art: draw.SpriteId, Slot: draw.PaletteSlot))
-            .Distinct()
+            .Select(draw => (Art: draw.SpriteId, Slot: draw.PaletteSlot, draw.Span))
+            .DistinctBy(use => (use.Art, use.Slot))
             .OrderBy(use => use.Art, StringComparer.Ordinal)
             .ThenBy(use => use.Slot)
             .ToArray();
@@ -405,6 +405,7 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
                     use.Art,
                     asset.Name,
                     asset.SourcePath,
+                    use.Span,
                     new PaletteSlotRequest(use.Slot, asset.MaxPaletteSlotOffset + 1, layers, use.Art),
                     hasSceneSprites && InScenes(use.Art) ? residency.Assets[use.Art].Scenes : null);
             })
@@ -497,5 +498,6 @@ internal sealed record NesPaletteRequest(
     string Art,
     string Name,
     string SourcePath,
+    SourceSpan DrawAt,
     PaletteSlotRequest Colours,
     IReadOnlyList<string>? Maps);

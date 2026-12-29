@@ -720,7 +720,7 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
                         context.Video.MultiMap is null ? null : ram.WorldActivation?.PendingWorld, ram.WorldActivation?.ActiveWorld);
                     return true;
                 case SdkWorldActivationOperationKind.IsActivating:
-                    Portable2DGameBoyWorldActivationEmitter.EmitIsActivating(context, ram);
+                    Portable2DGameBoyWorldActivationEmitter.EmitIsActivating(context, ram, call.Span);
                     return true;
                 case SdkWorldActivationOperationKind.IsActive:
                     SdkCallReader.RequireArity(call, descriptor.Arity);

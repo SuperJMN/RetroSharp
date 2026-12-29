@@ -70,7 +70,8 @@ public sealed class NesWorldStripTests
             var corridor = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(samplePath)!, "assets", "backgrounds", "corridor.png"));
             File.WriteAllBytes(Path.Combine(directory, "corridor-56.png"), CropHeight(corridor, 56));
 
-            var error = Assert.Throws<InvalidOperationException>(() => ExplicitPortable2DTestHost.Nes.CompileSource(source, directory));
+            var error = DiagnosticAssert.ThrowsAt(() => ExplicitPortable2DTestHost.Nes.CompileSource(source, directory),
+                DiagnosticCodes.SdkOperationTarget, "Scene.Strip(\"corridor-56.png\", border: Corridor.Wall, fill: Corridor.Floor)");
             Assert.Contains("its 7 rows do not divide the 60 rows of the four-screen nametables", error.Message, StringComparison.Ordinal);
         }
         finally

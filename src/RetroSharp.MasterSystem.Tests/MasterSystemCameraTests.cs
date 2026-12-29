@@ -932,9 +932,9 @@ public sealed class MasterSystemCameraTests
                               }
                               """;
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Compile(source));
+        var exception = DiagnosticAssert.ThrowsAt(() => Compile(source), DiagnosticCodes.SdkOperationTarget, "Camera.SetPosition(x, 0)");
         Assert.Equal(
-            "The camera moves over a scene, and the program declares none; declare one with Scene.Column and Scene.Map, or load one with Scene.Load.",
+            "The camera needs a scene. Load one with Scene.Load or Scene.Strip.",
             exception.Message);
     }
 
@@ -961,7 +961,7 @@ public sealed class MasterSystemCameraTests
                               }
                               """;
 
-        var exception = DiagnosticAssert.ThrowsCode(() => Compile(source), DiagnosticCodes.SdkOperationTarget);
+        var exception = DiagnosticAssert.ThrowsAt(() => Compile(source), DiagnosticCodes.SdkOperationTarget, "Camera.SetPosition(0, y)");
         Assert.Contains("vertically only when it starts at the top row", exception.Message, StringComparison.Ordinal);
     }
 
