@@ -1006,8 +1006,10 @@ Rationale:
   whose name a function that takes no receiver also has, a call through a value
   of a built-in type and a call whose declarations take different parameters
   are judged where their function is chosen, and a call whose arguments the SDK
-  binds by rules of its own, a resource call such as `Sprite.Asset("hero.png")`
-  or `Palette.Set(0, 9)`, is the SDK's to judge. A
+  binds by rules of its own, such as a factory (`Sprite.Asset("hero.png")`)
+  or a variable-length setup call (`Scene.Column`, `Scene.Flags`), is the SDK's
+  to judge. Calls such as `Text.Print` and `Tilemap.Set` follow their declared
+  parameter lists and report missing or extra arguments before SDK analysis. A
   default is the function's own and is not judged at the call, and a type the
   language does not declare, such as an SDK resource handle (`SpriteAsset`), is
   the SDK's to check.

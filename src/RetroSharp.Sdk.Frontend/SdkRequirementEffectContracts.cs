@@ -188,8 +188,9 @@ internal static class SdkRequirementBindingResolver
             {
                 if (!function.Parameters.Any(parameter => string.Equals(parameter.Name, binding.ParameterName, StringComparison.Ordinal)))
                 {
-                    throw new InternalCompilerError(
-                        $"Resource function '{function.Name}' consumes a '{binding.ResourceId}' resource through unknown parameter '{binding.ParameterName}'.");
+                    var spell = LanguageFrontend.FunctionSpelling(program.Functions, program.Structs, program.Declarations);
+                    throw Diagnostics.Error(function.Span, DiagnosticCodes.ResourceDeclaration,
+                        $"Resource function '{spell(function.Name)}' needs a parameter named '{binding.ParameterName}'. Declare it or rename the parameter that takes the resource.");
                 }
 
                 // The factory of the consumer's own package, when another package also declares one for the resource.

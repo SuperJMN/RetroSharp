@@ -108,7 +108,10 @@ internal sealed class Portable2DSpawns
         foreach (var edge in calls)
         {
             if (edge.Call.TypeArguments is not [var element, var capacity])
-                throw new SdkPluginContractException($"Portable2D actor spawns: {edge.Callee.Function.Name} is entered without its pool's type arguments.");
+            {
+                reporter.Report(edge.Call.Span, $"Call {edge.Callee.Function.Name} on an ActorSlots pool with a known actor type and capacity.");
+                continue;
+            }
             var group = groups.FirstOrDefault(each => each.Is(element, capacity));
             if (group is null)
                 groups.Add(group = new Group(groups.Count, element, capacity));

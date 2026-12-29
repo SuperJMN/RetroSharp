@@ -151,10 +151,77 @@ public sealed class CheckCommandTests : IDisposable
         ReportErrorAt("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); bool active = Scene.IsActivating(); }\n",
             "Scene.IsActivating()", "RS1700", "Scene.BeginActivate", "gb", "sms", "gg");
 
+    [Theory]
+    [InlineData("Scene.Strip(\"absent.png\")", "Scene.Strip")]
+    [InlineData("Text.Print()", "Text.Print")]
+    [InlineData("Text.Print(0, 1, 2)", "Text.Print")]
+    [InlineData("Hud.Print()", "Hud.Print")]
+    [InlineData("Game.Run()", "Game.Run")]
+    [InlineData("Tilemap.Set(0, 1)", "Tilemap.Set")]
+    [InlineData("Tilemap.Fill()", "Tilemap.Fill")]
+    public void A_missing_argument_names_the_call_as_written(string call, string name) =>
+        ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main() {{ Video.Init(); {call}; }}\n",
+            call, "RS1205", $"for '{name}'", "nes", "gb", "sms", "gg", "md");
+
     [Fact]
-    public void A_missing_strip_argument_names_the_setup_call_as_written() =>
-        ReportErrorAt("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); Scene.Strip(\"absent.png\"); }\n",
-            "Scene.Strip(\"absent.png\")", "RS1205", "for 'Scene.Strip'", "nes", "gb", "sms", "gg", "md");
+    public void An_extra_argument_names_the_call_as_written() =>
+        ReportErrorAt("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); Tilemap.Set(0, 1, 2, 3); }",
+            "3", "RS1205", "for 'Tilemap.Set'", "gb");
+
+    [Fact]
+    public void A_missing_argument_in_a_managed_game_points_to_the_registration() =>
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            struct Demo : IGame {
+                void Start() { Camera.Follow(); }
+                void Update() {}
+                void Draw() {}
+            }
+            void Main() { Demo game; Game.Run(ref game); }
+            """, "Camera.Follow()", "RS1205", "for 'Camera.Follow'", "gb");
+
+    [Theory]
+    [InlineData("Game.Run(ref missing)", "ref missing")]
+    [InlineData("SpawnLayer(missing, 0, \"actors\", 0, 0)", "missing")]
+    public void An_unknown_argument_that_prevents_type_inference_points_to_the_argument(string call, string argument) =>
+        ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main() {{ {call}; }}",
+            argument, "RS3106", "undeclared variable 'missing'", "gb");
+
+    [Fact]
+    public void A_print_declared_without_a_sink_points_to_its_call() =>
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            [resource("RetroSharp.Portable2D.TextPrint")] void Write(i16 font, i16 x, i16 y) {}
+            void Main() { Write(0, 1, 2); }
+            """, "Write(0, 1, 2)", "RS1148", "'Write' has no text", "gb");
+
+    [Theory]
+    [InlineData("TextNumber", "Declare 'Write' with 3 parameters")]
+    [InlineData("TextCells", "Declare 'Write' with 1 parameter")]
+    [InlineData("TextIcon", "'Write' needs a parameter named 'icon'")]
+    public void A_malformed_text_part_names_its_own_function(string kind, string message) =>
+        ReportErrorAt($$"""
+            import RetroSharp.Portable2D;
+            void Main() { Write(); }
+            [resource("RetroSharp.Portable2D.{{kind}}")] void Write() {}
+            """, $"[resource(\"RetroSharp.Portable2D.{kind}\")] void Write() {{}}", "RS1400", message, "gb");
+
+    [Fact]
+    public void A_dynamic_print_width_points_to_the_argument() =>
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            void Show(i16 font, i16 x, i16 y, u8 width, [text_sink_args("font", "x", "y")] TextLine text)
+            {
+                TextLine.__rs_number(width, 10, false);
+                Text.Print(font, x, y, text);
+            }
+            void Main() { u8 size = 3; Show(0, 1, 2, size, "A"); }
+            """, "size", "RS1601", "width is not a compile-time constant", "gb");
+
+    [Fact]
+    public void A_missing_music_envelope_points_to_the_factory() =>
+        ReportErrorAt("import RetroSharp.Portable2D;\nMusicAsset Theme = Music.Asset(\"theme.ogg\");\nvoid Main() { Video.Init(); }",
+            "Music.Asset(\"theme.ogg\")", "RS1900", "'theme.ogg' does not exist", "nes", "gb", "sms", "gg", "md");
 
     [Theory]
     [InlineData("gg", "Camera.AabbOverlaps(0, 0, 8, flags: 9, height: 8)", "9", "'Camera.AabbOverlaps' argument 5 must be between 0 and 7 on Game Gear.")]
