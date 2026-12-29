@@ -1,6 +1,7 @@
 namespace RetroSharp.FrameBudget.Tests;
 
 using RetroSharp.TestFixtures;
+using RetroSharp.TestSupport;
 using Xunit;
 
 /// <summary>
@@ -189,6 +190,73 @@ public sealed class FrameBudgetMeasurementTests
         Assert.Equal(pictures[0], report.WarmupPictures[^1]);
         Assert.NotEqual(pictures[0], report.WarmupPictures[0]);
     }
+
+    // Two characters, the second shown from the measured step 5 on, once the script holds A.
+    private static string TwoCharacters(string first, string second) => $$"""
+        import RetroSharp.Portable2D;
+
+        {{first}}
+        {{second}}
+
+        struct TwoGame : IGame
+        {
+            i16 y;
+            void Start() { y = 40; }
+            void Draw()
+            {
+                Sprite.Draw(Hero, 40, 80, 0);
+                if (y > 40) { Sprite.Draw(Foe, 80, 80, 0); }
+            }
+            void Update() { if (Input.IsDown(Button.A)) { y = 41; } }
+        }
+
+        void Main() { TwoGame game; Game.Run(ref game); }
+        """;
+
+    private const string HeroAsset = """SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);""";
+    private const string FoeAsset = """SpriteAsset Foe = Sprite.Asset("assets/sprites/foe.png", 16, 16);""";
+
+    private static readonly InputScript TwoCharactersScript = InputScript.Parse(
+        """{ "warmupSteps": 10, "measuredSteps": 15, "hold": [{ "buttons": ["a"], "from": 15, "to": 15 }] }""", "two characters script");
+
+    // #358: where the compiler puts a tile is not what the player sees: declared the other way round, the two characters'
+    // tiles change places and the pictures stay. A character drawn one pixel otherwise is reported from the step that
+    // first shows it.
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public void Builds_are_compared_by_the_pixels_they_show_and_not_by_where_their_tiles_lie(string target)
+    {
+        var build = TwoCharactersBuild("two_characters", HeroAsset, FoeAsset, target);
+        var moved = TwoCharactersBuild("two_characters_moved", FoeAsset, HeroAsset, target);
+        var redrawn = TwoCharactersBuild("two_characters_redrawn", HeroAsset, FoeAsset, target, drawnOtherwise: true);
+        Assert.False(build.Rom.SequenceEqual(moved.Rom), $"{target}: the order of the declarations no longer moves the tiles.");
+        var report = build.Measure(TwoCharactersScript);
+        ulong[] pictures = [.. report.WarmupPictures, .. report.Steps.Select(step => step.Picture)];
+        var foeShown = Array.LastIndexOf(pictures, pictures[TwoCharactersScript.WarmupSteps]) + 1;
+        Assert.True(foeShown > 15 && foeShown < pictures.Length, $"{target}: the foe shows from step {foeShown}, not after the script's A.");
+
+        int? FirstDifference(FrameBudgetBuilds.Build other) => new FrameBudgetComparison(
+            "two characters",
+            target,
+            "",
+            new MeasuredSide(GameSource.WorkingTree, null, other.Measure(TwoCharactersScript)),
+            new MeasuredSide(GameSource.WorkingTree, null, report),
+            null).FirstDifference;
+
+        Assert.Null(FirstDifference(moved));
+        Assert.Equal(foeShown, FirstDifference(redrawn));
+    }
+
+    private static FrameBudgetBuilds.Build TwoCharactersBuild(string name, string first, string second, string target, bool drawnOtherwise = false) =>
+        FrameBudgetBuilds.Program(name, TwoCharacters(first, second), target, [], directory =>
+        {
+            var sprites = Directory.CreateDirectory(Path.Combine(directory, "assets", "sprites")).FullName;
+            TestPng.Write(Path.Combine(sprites, "hero.png"), 16, 16, (x, y) => Tone((x + y) % 3));
+            TestPng.Write(Path.Combine(sprites, "foe.png"), 16, 16, (x, y) => Tone(drawnOtherwise && (x, y) == (9, 3) ? 0 : 1 + (x * y % 2)));
+        });
+
+    // Black and two grays, which every target tells apart.
+    private static (byte R, byte G, byte B)? Tone(int index) => ((byte)(index * 0x55), (byte)(index * 0x55), (byte)(index * 0x55));
 
     [Theory]
     [MemberData(nameof(Targets))]

@@ -1,5 +1,6 @@
 namespace RetroSharp.FrameBudget;
 
+using System.Runtime.InteropServices;
 using RetroSharp.MasterSystem.Testing;
 using Zafiro.MasterSystem.Debug.Core;
 using Zafiro.MasterSystem.Debug.Emulator;
@@ -56,11 +57,9 @@ internal sealed class MasterSystemFrameTarget(bool gameGear) : FrameTarget
         recorder.Display(video.DisplayOn);
         recorder.SetPicture(() =>
         {
-            var hash = new PictureHash();
-            hash.Add(session.ReadMemory(0, 0x4000, "vram").Bytes);
-            hash.Add(session.ReadMemory(0, 32, "cram").Bytes);
-            hash.Add(session.ReadVdpState().Registers);
-            return hash.Value;
+            // The frame the VDP drew and, around it on the Master System, the border: register 7's sprite color.
+            byte[] border = gameGear ? [] : session.ReadMemory(16 + (session.ReadVdpState().Registers[7] & 0x0F), 1, "cram").Bytes;
+            return PictureHash.Of([.. MemoryMarshal.AsBytes<uint>(session.ScreenPixels()), .. border]);
         });
         recorder.SetHold(held => session.SetController(string.Join(' ', held.Select(PadButton).OfType<string>())));
         recorder.SetMemory(address => session.ReadMemory(address, 1).Bytes[0], (address, value) => session.WriteMemory(address, [(byte)value]));

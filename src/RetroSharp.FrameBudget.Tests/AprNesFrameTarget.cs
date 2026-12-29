@@ -39,6 +39,7 @@ internal sealed class AprNesFrameTarget(ushort framePending, Action<AprNesMachin
         // A store with an index reads its address first, as the console does, so a read that comes with a write is no wait.
         nes.OnWrite = (address, _) => acknowledged |= address == framePending;
         recorder.SetHold(nes.Hold);
+        recorder.SetPicture(() => PictureHash.Of(nes.Frame()));
         recorder.SetVBlanks(() => vblanks.Count);
         recorder.SetStepObserver(_ => stepEnded(nes));
         while (!recorder.Done)

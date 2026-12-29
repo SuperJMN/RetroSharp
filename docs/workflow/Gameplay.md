@@ -50,7 +50,8 @@ overruns, resets and unsafe video writes. A step with the display off loads a
 scene: named on its own line, it is left out of the work, margins and overruns.
 `--compare origin/master` measures the merge base too, with the base's own
 game source when the change edits the game, and says whether both showed the
-same picture: a change meant to keep a game as it was must show the same
+same picture, by the pixels on the screen and not by where a build keeps its
+tiles: a change meant to keep a game as it was must show the same
 picture on every step. When the pictures differ, it names the step of the
 script where they first differ, during the warm-up or on which measured step,
 and which of that step and the one before it ran late on each side (its frame
