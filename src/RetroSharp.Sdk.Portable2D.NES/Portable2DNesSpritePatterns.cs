@@ -416,17 +416,14 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
     {
         var sprite = declaration.Descriptor;
         var symbol = declaration.Handle.Symbol;
-        var path = PlatformAssetPathResolver.ResolvePngVariant(
-            SdkCallReader.ResolveHostPath(sprite.DeclaredPath, setup.BaseDirectory),
-            "nes");
-        var metadata = declaration.Interpret(NesTarget.Intrinsics.TargetName, path);
-        logicalWidths[symbol] = metadata.LogicalWidth;
-        if (sprite.HasExplicitLayout && metadata.FrameCount > 256)
+        var sheet = declaration.ReadSheet(NesTarget.Intrinsics.TargetName, "nes", setup.BaseDirectory);
+        logicalWidths[symbol] = sheet.Box.Width;
+        if (sheet.HasExplicitLayout && sheet.Frames.Count > 256)
         {
             throw ResourceFiles.Error(
-                path,
+                sheet.SourcePath,
                 DiagnosticCodes.ResourceLimitExceeded,
-                $"NES sprite asset '{declaration.Handle.Name}' has {metadata.FrameCount} frames, but explicit layouts support at most 256.");
+                $"NES sprite asset '{sheet.Name}' has {sheet.Frames.Count} frames, but explicit layouts support at most 256.");
         }
 
         // Programs that write tiles >= 6 with no tileset scene draw the declared sprite art as background (ADR 0012),
@@ -438,23 +435,7 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
             return;
         }
 
-        var asset = NesSpriteAssetCompiler.CompileFromFile(
-            declaration.Handle.Name,
-            path,
-            firstTile: 0,
-            sprite.SourceFrameWidth,
-            sprite.SourceFrameHeight,
-            sprite.MaxPaletteSlots,
-            sprite.LogicalWidth,
-            sprite.LogicalHeight,
-            sprite.LogicalOriginX,
-            sprite.LogicalOriginY,
-            keepsCells: needsBackgroundCopy);
-        if (asset.LogicalWidth != metadata.LogicalWidth || asset.LogicalHeight != metadata.LogicalHeight || asset.FrameCount != metadata.FrameCount)
-        {
-            throw new InternalCompilerError($"NES sprite asset '{sprite.DisplayName}' decoded geometry disagrees with the Portable2D interpretation.");
-        }
-
+        var asset = NesSpriteAssetCompiler.Compile(sheet, sprite.MaxPaletteSlots, keepsCells: needsBackgroundCopy);
         if (needsBackgroundCopy)
         {
             backgroundAssets.Add(asset);

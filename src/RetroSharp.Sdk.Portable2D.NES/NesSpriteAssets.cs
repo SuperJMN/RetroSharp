@@ -1,5 +1,4 @@
 using RetroSharp.Core;
-using RetroSharp.Core.Imaging;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.NES;
 using RetroSharp.Sdk.Portable2D;
@@ -229,94 +228,40 @@ internal sealed record NesCompiledSpriteFrame(IReadOnlyList<NesMetaspritePiece> 
 
 internal static class NesSpriteAssetCompiler
 {
-    private static readonly SpriteFrameAssetContext FrameAssetContext = new(
-        AssetDescription: "NES sprite asset",
-        ColorIndexDescription: "NES color indexes");
-
     // 8x8 hardware sprites, 64 of them.
     private static readonly SpriteCellGrid CellGrid = new("NES", CellHeight: 8, NesTarget.Capabilities.SpriteCount);
 
+    /// <summary>The asset of a sheet, its tiles still to be placed (<see cref="NesCompiledSpriteAsset.WithTilePlan"/>).</summary>
     /// <param name="keepsCells">
     /// Whether the program numbers the sheet's tiles as background (ADR 0012), so every frame is cut from its first row.
     /// </param>
-    public static NesCompiledSpriteAsset CompileFromFile(
-        string name,
-        string path,
-        int firstTile,
-        int? frameWidth = null,
-        int? frameHeight = null,
-        int? maxPaletteSlots = null,
-        int? logicalWidth = null,
-        int? logicalHeight = null,
-        int? logicalOriginX = null,
-        int? logicalOriginY = null,
-        bool keepsCells = false)
+    public static NesCompiledSpriteAsset Compile(SpriteSheet sheet, int maxPaletteSlots = 2, bool keepsCells = false)
     {
-        if (!File.Exists(path))
+        if (maxPaletteSlots is < 1 or > 2)
         {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceFileInvalid, $"NES sprite asset file '{path}' does not exist.");
+            throw new InternalCompilerError($"Sprite asset '{sheet.Name}' reached the NES compiler with {maxPaletteSlots} palette slots; the declaration check allows one or two.");
         }
 
-        if (logicalWidth.HasValue)
-        {
-            if (frameWidth is null
-                || frameHeight is null
-                || logicalHeight is null
-                || logicalOriginX is null
-                || logicalOriginY is null)
-            {
-                throw new InternalCompilerError(
-                    $"NES sprite asset '{name}' explicit layout reached the compiler without source dimensions, logical dimensions, and logical origin together; the declaration binding requires them.");
-            }
+        var layers = Layers(sheet, maxPaletteSlots);
+        return sheet.HasExplicitLayout
+            ? FrameLocalAsset(sheet, layers, keepsCells)
+            : RectangularAsset(sheet, layers.Select(layer => layer with { Frames = CellGrid.PadFrames(layer.Frames, sheet.SourcePath) }).ToList());
+    }
 
-            if (!string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
-            {
-                throw ResourceFiles.Error(
-                    path,
-                    DiagnosticCodes.ResourceFileInvalid,
-                    $"NES sprite asset '{name}' explicit layout form requires a PNG source.");
-            }
-
-            return CompileFrameLocalPng(
-                name,
-                path,
-                firstTile,
-                frameWidth.Value,
-                frameHeight.Value,
-                maxPaletteSlots ?? 2,
-                logicalWidth.Value,
-                logicalHeight.Value,
-                logicalOriginX.Value,
-                logicalOriginY.Value,
-                keepsCells);
-        }
-
-        if (!string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
-        {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceFileInvalid, $"NES sprite asset '{path}' must be a .png file.");
-        }
-
-        var sprite = ReadPngFrames(path, frameWidth, frameHeight, maxPaletteSlots ?? 2);
-
-        var sourceFrames = sprite.Layers[0].Frames;
-        var frameCount = sourceFrames.Count;
-        var legacyLogicalWidth = sourceFrames[0][0].Length;
-        var legacyLogicalHeight = sourceFrames[0].Count;
-
-        var layers = sprite.Layers
-            .Select(layer => layer with { Frames = CellGrid.PadFrames(layer.Frames, path) })
-            .ToList();
+    // An asset whose frames all show the same cells: every one for the base layer, those some frame uses for the overlay.
+    private static NesCompiledSpriteAsset RectangularAsset(SpriteSheet sheet, IReadOnlyList<SpriteLayerSource> layers)
+    {
         var frames = layers[0].Frames;
+        var frameCount = frames.Count;
         var width = frames[0][0].Length;
         var height = frames[0].Count;
-        ValidateLayerGeometry(layers, frameCount, width, height);
 
         var pieces = BuildPieces(layers, width, height);
         var tilesPerFrame = pieces.Count;
-        var tileCount = frames.Count * tilesPerFrame;
+        var tileCount = frameCount * tilesPerFrame;
 
         var tileData = new byte[tileCount * 16];
-        for (var frameIndex = 0; frameIndex < frames.Count; frameIndex++)
+        for (var frameIndex = 0; frameIndex < frameCount; frameIndex++)
         {
             for (var pieceIndex = 0; pieceIndex < pieces.Count; pieceIndex++)
             {
@@ -329,13 +274,13 @@ internal static class NesSpriteAssetCompiler
 
         return new NesCompiledSpriteAsset
         {
-            Name = name,
-            SourcePath = path,
-            FirstTile = firstTile,
+            Name = sheet.Name,
+            SourcePath = sheet.SourcePath,
+            FirstTile = 0,
             Width = width,
             Height = height,
-            LogicalWidth = legacyLogicalWidth,
-            LogicalHeight = legacyLogicalHeight,
+            LogicalWidth = sheet.Box.Width,
+            LogicalHeight = sheet.Box.Height,
             FrameCount = frameCount,
             TilesPerFrame = tilesPerFrame,
             TileData = tileData,
@@ -353,77 +298,18 @@ internal static class NesSpriteAssetCompiler
         };
     }
 
-    private static NesCompiledSpriteAsset CompileFrameLocalPng(
-        string name,
-        string path,
-        int firstTile,
-        int sourceFrameWidth,
-        int sourceFrameHeight,
-        int maxPaletteSlots,
-        int logicalWidth,
-        int logicalHeight,
-        int logicalOriginX,
-        int logicalOriginY,
-        bool keepsCells)
+    // An asset each of whose frames lists the pieces that hold its pixels.
+    private static NesCompiledSpriteAsset FrameLocalAsset(SpriteSheet sheet, IReadOnlyList<SpriteLayerSource> layers, bool keepsCells)
     {
-        SpriteSheetFrames.RequirePositiveFrameSize(sourceFrameWidth, sourceFrameHeight);
-        if (maxPaletteSlots is < 1 or > 2)
-        {
-            throw new InternalCompilerError($"PNG sprite asset '{Path.GetFileName(path)}' reached the NES compiler with {maxPaletteSlots} palette slots; the declaration check allows one or two.");
-        }
-
-        if (logicalWidth <= 0 || logicalHeight <= 0 || logicalOriginX < 0 || logicalOriginY < 0
-            || (long)logicalOriginX + logicalWidth > sourceFrameWidth
-            || (long)logicalOriginY + logicalHeight > sourceFrameHeight)
-        {
-            throw new InternalCompilerError(
-                $"NES sprite asset '{name}' logical rectangle at ({logicalOriginX}, {logicalOriginY}) with size {logicalWidth}x{logicalHeight} must fit inside source frame {sourceFrameWidth}x{sourceFrameHeight}; the declaration binding checks it.");
-        }
-
-        var image = PngImage.Read(path);
-        var frameCount = SpriteSheetFrames.Count(path, image.Width, image.Height, sourceFrameWidth, sourceFrameHeight);
-
-        const int explicitAlphaThreshold = 1;
-        var colorMap = BuildPngColorMap(image, path, maxPaletteSlots, explicitAlphaThreshold);
-        var layers = new List<SpriteLayerSource>
-        {
-            new(
-                ReadPngFrames(
-                    path,
-                    image,
-                    sourceFrameWidth,
-                    sourceFrameHeight,
-                    colorMap?.BaseColorIndexes,
-                    explicitAlphaThreshold),
-                colorMap?.BaseSuggestedPalette,
-                PaletteSlotOffset: 0,
-                Optional: false,
-                IncludeAllHardwareCells: false),
-        };
-        if (colorMap?.OverlayColorIndexes.Count > 0)
-        {
-            layers.Add(
-                new SpriteLayerSource(
-                    ReadPngFrames(
-                        path,
-                        image,
-                        sourceFrameWidth,
-                        sourceFrameHeight,
-                        colorMap.OverlayColorIndexes,
-                        explicitAlphaThreshold),
-                    colorMap.OverlaySuggestedPalette,
-                    PaletteSlotOffset: 1,
-                    Optional: true,
-                    IncludeAllHardwareCells: false));
-        }
+        var frameCount = sheet.Frames.Count;
 
         // Each frame's draw places its own pieces, so its cells may start at a row of its own.
         IReadOnlyList<int> startRows = keepsCells
             ? new int[frameCount]
             : SpriteFrameCuts.StartRows(
                 CellGrid,
-                sourceFrameWidth,
-                sourceFrameHeight,
+                sheet.FrameWidth,
+                sheet.FrameHeight,
                 [.. Enumerable.Range(0, frameCount).Select(frame => new SpriteFramePixels(
                     [.. layers.Select(layer => (Func<int, int, int>)((x, y) => layer.Frames[frame][y][x] - '0'))]))],
                 sharesFlippedTiles: true);
@@ -437,10 +323,10 @@ internal static class NesSpriteAssetCompiler
                 var layer = layers[layerIndex];
                 var frame = layer.Frames[frameIndex];
                 var cells = CellGrid.OccupiedCells(
-                    sourceFrameWidth,
-                    sourceFrameHeight,
-                    logicalOriginX,
-                    logicalOriginY,
+                    sheet.FrameWidth,
+                    sheet.FrameHeight,
+                    sheet.Box.OriginX,
+                    sheet.Box.OriginY,
                     (x, y) => frame[y][x] != '0',
                     startRows[frameIndex]);
                 foreach (var cell in cells)
@@ -457,25 +343,23 @@ internal static class NesSpriteAssetCompiler
                 }
             }
 
-            CellGrid.RequireFrameFits(path, frameIndex, pieces.Count);
+            CellGrid.RequireFrameFits(sheet.SourcePath, frameIndex, pieces.Count);
             frames.Add(new NesCompiledSpriteFrame(pieces, startRows[frameIndex]));
         }
-
-        var compactTileData = tileData.ToArray();
 
         var widestFrame = frames.OrderByDescending(frame => frame.Pieces.Count).First();
         return new NesCompiledSpriteAsset
         {
-            Name = name,
-            SourcePath = path,
-            FirstTile = firstTile,
-            Width = sourceFrameWidth,
-            Height = sourceFrameHeight,
-            LogicalWidth = logicalWidth,
-            LogicalHeight = logicalHeight,
+            Name = sheet.Name,
+            SourcePath = sheet.SourcePath,
+            FirstTile = 0,
+            Width = sheet.FrameWidth,
+            Height = sheet.FrameHeight,
+            LogicalWidth = sheet.Box.Width,
+            LogicalHeight = sheet.Box.Height,
             FrameCount = frameCount,
             TilesPerFrame = 0,
-            TileData = compactTileData,
+            TileData = tileData.ToArray(),
             Pieces = widestFrame.Pieces,
             Frames = frames,
             HasFrameLocalComposition = true,
@@ -497,76 +381,6 @@ internal static class NesSpriteAssetCompiler
         return (byte)mask;
     }
 
-    private static SpriteSource ReadPngFrames(string path, int? frameWidth, int? frameHeight, int maxPaletteSlots)
-    {
-        SpriteSheetFrames.RequireBothDimensionsOrNeither(path, frameWidth, frameHeight);
-        var image = PngImage.Read(path);
-        frameWidth ??= image.Width;
-        frameHeight ??= image.Height;
-
-        SpriteSheetFrames.RequirePositiveFrameSize(frameWidth.Value, frameHeight.Value);
-        if (maxPaletteSlots is < 1 or > 2)
-        {
-            throw new InternalCompilerError($"PNG sprite asset '{Path.GetFileName(path)}' reached the NES compiler with {maxPaletteSlots} palette slots; the declaration check allows one or two.");
-        }
-
-        _ = SpriteSheetFrames.Count(path, image.Width, image.Height, frameWidth.Value, frameHeight.Value);
-        const int legacyAlphaThreshold = 128;
-        var colorMap = BuildPngColorMap(image, path, maxPaletteSlots, legacyAlphaThreshold);
-        var layers = new List<SpriteLayerSource>
-        {
-            new(
-                ReadPngFrames(path, image, frameWidth.Value, frameHeight.Value, colorMap?.BaseColorIndexes, legacyAlphaThreshold),
-                colorMap?.BaseSuggestedPalette,
-                PaletteSlotOffset: 0,
-                Optional: false,
-                IncludeAllHardwareCells: true),
-        };
-
-        if (colorMap?.OverlayColorIndexes.Count > 0)
-        {
-            layers.Add(
-                new SpriteLayerSource(
-                    ReadPngFrames(path, image, frameWidth.Value, frameHeight.Value, colorMap.OverlayColorIndexes, legacyAlphaThreshold),
-                    colorMap.OverlaySuggestedPalette,
-                    PaletteSlotOffset: 1,
-                    Optional: true,
-                    IncludeAllHardwareCells: false));
-        }
-
-        return new SpriteSource(layers);
-    }
-
-    private static List<List<string>> ReadPngFrames(
-        string path,
-        PngImage image,
-        int frameWidth,
-        int frameHeight,
-        IReadOnlyDictionary<int, int>? colorIndexes,
-        int alphaThreshold)
-    {
-        var frameCount = image.Width / frameWidth;
-        var frames = new List<List<string>>();
-        for (var frameIndex = 0; frameIndex < frameCount; frameIndex++)
-        {
-            var frame = new List<string>();
-            for (var y = 0; y < frameHeight; y++)
-            {
-                var row = new char[frameWidth];
-                for (var x = 0; x < frameWidth; x++)
-                {
-                    row[x] = (char)('0' + SpriteTone(image, frameIndex * frameWidth + x, y, colorIndexes, alphaThreshold));
-                }
-
-                frame.Add(new string(row));
-            }
-
-            frames.Add(frame);
-        }
-
-        return SpriteFrameAsset.ValidateFrames(frames, path, FrameAssetContext);
-    }
-
     // NES projection of the neutral palette plan (ADR 0005): a sprite asset spreads over its palette
     // by relative luminance, or splits into a base and an overlay palette of three colors each.
     // Hardware color selection and ramp preservation use the shared perceptual rule in PalettePlan.
@@ -578,49 +392,33 @@ internal static class NesSpriteAssetCompiler
         SingleColorRampEntry = PaletteSingleColorRamp.Thresholds(192, 96),
     };
 
-    private const string SpriteSetId = "sprite";
-
-    private static PngColorMap? BuildPngColorMap(PngImage image, string path, int maxPaletteSlots, int alphaThreshold)
+    // The sheet's frames in the entries its colors take: a base layer and, for the colors past its palette, an overlay
+    // of optional pieces in a second one.
+    private static IReadOnlyList<SpriteLayerSource> Layers(SpriteSheet sheet, int maxPaletteSlots)
     {
-        var colorCounts = new Dictionary<PaletteRgb, int>();
-        for (var y = 0; y < image.Height; y++)
+        if (sheet.ColorCounts.Count == 0)
         {
-            for (var x = 0; x < image.Width; x++)
-            {
-                if (SpriteSheet.Pixel(image, x, y, alphaThreshold) is not { } color) continue;
-                colorCounts[color] = colorCounts.TryGetValue(color, out var count) ? count + 1 : 1;
-            }
-        }
-
-        if (colorCounts.Count == 0)
-        {
-            return null;
+            return [new(sheet.Indexed(_ => 0), SuggestedPalette: null, PaletteSlotOffset: 0, Optional: false)];
         }
 
         var plan = PalettePlan.Create(
             SpritePaletteProfile,
-            [new PaletteColorSet(SpriteSetId, PaletteKind.Sprite, colorCounts, MaxPalettes: maxPaletteSlots)]);
+            [new PaletteColorSet(sheet.Symbol, PaletteKind.Sprite, sheet.ColorCounts, MaxPalettes: maxPaletteSlots)]);
         if (plan.Diagnostics.Any(diagnostic => diagnostic.Kind == PalettePlanDiagnosticKind.SetColorsQuantized))
         {
             throw ResourceFiles.Error(
-                path,
+                sheet.SourcePath,
                 DiagnosticCodes.ResourceLimitExceeded,
-                $"NES sprite asset '{path}' has {colorCounts.Count} opaque PNG colors, exceeding six colors across two physical object palette slots. Reduce colors or supply a .nes.png variant.");
+                $"NES sprite asset '{sheet.SourcePath}' has {sheet.ColorCounts.Count} opaque PNG colors, exceeding six colors across two physical object palette slots. Reduce colors or supply a .nes.png variant.");
         }
 
-        var assignment = plan.AssignmentFor(SpriteSetId);
-        var overlay = assignment.Palettes.Count > 1;
-        return new PngColorMap(
-            ColorIndexes(assignment, assignment.Palettes[0]),
-            SuggestedPalette(assignment.OwnPalettes[0]),
-            overlay ? ColorIndexes(assignment, assignment.Palettes[1]) : new Dictionary<int, int>(),
-            overlay ? SuggestedPalette(assignment.OwnPalettes[1]) : null);
+        var assignment = plan.AssignmentFor(sheet.Symbol);
+        return [.. assignment.Palettes.Take(2).Select((palette, layer) => new SpriteLayerSource(
+            sheet.Indexed(color => assignment.Colors[color] is var shown && shown.Palette == palette ? shown.Entry : 0),
+            SuggestedPalette(assignment.OwnPalettes[layer]),
+            PaletteSlotOffset: layer,
+            Optional: layer > 0))];
     }
-
-    private static Dictionary<int, int> ColorIndexes(PaletteSetAssignment assignment, int palette) =>
-        assignment.Colors
-            .Where(pair => pair.Value.Palette == palette)
-            .ToDictionary(pair => pair.Key.Key, pair => pair.Value.Entry);
 
     // Each represented entry takes the hardware color chosen by PalettePlan; the others keep the default sprite palette.
     private static byte[] SuggestedPalette(PlannedPalette palette)
@@ -638,34 +436,6 @@ internal static class NesSpriteAssetCompiler
         return suggestedPalette;
     }
 
-    private static int SpriteTone(
-        PngImage image,
-        int x,
-        int y,
-        IReadOnlyDictionary<int, int>? colorIndexes,
-        int alphaThreshold)
-    {
-        return SpriteSheet.Pixel(image, x, y, alphaThreshold) is { } color &&
-            colorIndexes is not null && colorIndexes.TryGetValue(color.Key, out var index) ? index : 0;
-    }
-
-    private static void ValidateLayerGeometry(
-        IReadOnlyList<SpriteLayerSource> layers,
-        int frameCount,
-        int width,
-        int height)
-    {
-        foreach (var layer in layers)
-        {
-            if (layer.Frames.Count != frameCount ||
-                layer.Frames[0].Count != height ||
-                layer.Frames[0][0].Length != width)
-            {
-                throw new InternalCompilerError("NES PNG sprite layers reached the geometry check with different frame geometry; layers are cut from one image and padded to one grid.");
-            }
-        }
-    }
-
     private static IReadOnlyList<NesMetaspritePiece> BuildPieces(
         IReadOnlyList<SpriteLayerSource> layers,
         int width,
@@ -677,7 +447,7 @@ internal static class NesSpriteAssetCompiler
             var layer = layers[layerIndex];
             foreach (var cell in CellGrid.Cells(width, height))
             {
-                if (!layer.IncludeAllHardwareCells && !CellGrid.AnyFrameHoldsPixel(layer.Frames, cell))
+                if (layer.Optional && !CellGrid.AnyFrameHoldsPixel(layer.Frames, cell))
                 {
                     continue;
                 }
@@ -771,18 +541,10 @@ internal static class NesSpriteAssetCompiler
         return reversed;
     }
 
-    private sealed record SpriteSource(IReadOnlyList<SpriteLayerSource> Layers);
-
+    // The frames of one palette of the sheet: the base, or the overlay whose pieces may be left out.
     private sealed record SpriteLayerSource(
         List<List<string>> Frames,
         byte[]? SuggestedPalette,
         int PaletteSlotOffset,
-        bool Optional,
-        bool IncludeAllHardwareCells);
-
-    private sealed record PngColorMap(
-        IReadOnlyDictionary<int, int> BaseColorIndexes,
-        byte[] BaseSuggestedPalette,
-        IReadOnlyDictionary<int, int> OverlayColorIndexes,
-        byte[]? OverlaySuggestedPalette);
+        bool Optional);
 }

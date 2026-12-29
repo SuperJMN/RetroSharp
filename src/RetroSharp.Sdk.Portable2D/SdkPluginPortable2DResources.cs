@@ -92,7 +92,7 @@ public sealed record SdkPluginMusicAssetInterpretation(
     string DisplayName,
     SdkPluginMusicSourceForm SourceForm);
 
-/// <summary>Authored SpriteAsset facts.  Nullable source dimensions preserve JSON compatibility forms.</summary>
+/// <summary>Authored SpriteAsset facts. Without source dimensions, the image is one frame.</summary>
 public sealed record SdkPluginSpriteAssetDescriptor(
     string HandleSymbol,
     string DisplayName,
@@ -107,6 +107,3 @@ public sealed record SdkPluginSpriteAssetDescriptor(
 {
     public bool HasExplicitLayout => LogicalWidth.HasValue;
 }
-
-/// <summary>A sprite asset's geometry as its image gives it for one target.</summary>
-public sealed record SdkPluginSpriteAssetMetadata(int LogicalWidth, int LogicalHeight, int FrameCount);

@@ -689,8 +689,13 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   (`SpriteOrientations.PieceOffsetsAreSigned`).
   `SpriteDrawPlan.DrawnOrientations` keeps the first draw that needs each
   orientation so an offset that first falls outside the signed range after
-  a flip points to the draw that introduces that flip. `SpriteSheetFrames` splits a PNG sheet into
-  frames. A target keeps how a cell's pixels become tile bytes.
+  a flip points to the draw that introduces that flip. A target keeps how a cell's pixels
+  become tile bytes.
+- `SpriteSheet` is what a target receives of a sprite asset: its frames of opaque
+  pixels, the pixel count of each color and its logical box.
+  `SdkPluginSpriteAssetResourceDeclaration.ReadSheet` picks the file for the
+  target, reads it and checks its frames; no target reads a sprite file or knows
+  its format (#110). A target keeps how those colors take its palette entries.
 - `WorldPackRuntimeGeometry` and `WorldPackDirectoryLayout` give the chunk
   extents, section slices, and directory field offsets of a WorldPack reader.
 - `SdkCameraStreamingFeatures` describes the program's camera once per build,

@@ -4,11 +4,6 @@ using RetroSharp.Core;
 
 public sealed record SpriteAnimationClip
 {
-    public SpriteAnimationClip(string Name, int FirstFrame, int FrameCount)
-        : this(Name, FirstFrame, Enumerable.Repeat(1, FrameCount).ToArray())
-    {
-    }
-
     /// <summary>The clip a plugin's Animation.Clip declaration describes.</summary>
     public static SpriteAnimationClip From(SdkPluginAnimationClipDescriptor descriptor) =>
         new(descriptor.DisplayName, descriptor.FirstFrame, descriptor.FrameDurations, descriptor.Repeat);

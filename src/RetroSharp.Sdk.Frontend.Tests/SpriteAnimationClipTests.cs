@@ -24,27 +24,6 @@ public sealed class SpriteAnimationClipTests
         Assert.Equal(3, clip.FrameAtTick(17));
     }
 
-    [Fact]
-    public void Default_sprite_metadata_keeps_one_tick_animation_data_for_loaded_frames()
-    {
-        var metadata = SpriteAssetMetadata.Default(
-            id: "player",
-            logicalSize: new Size2D(18, 32),
-            frameCount: 5,
-            paletteSlots: 1);
-
-        var clip = Assert.Single(metadata.AnimationClips);
-
-        Assert.Equal("default", clip.Name);
-        Assert.Equal(0, clip.FirstFrame);
-        Assert.Equal(5, clip.FrameCount);
-        Assert.Equal([0, 1, 2, 3, 4], clip.FrameIndices);
-        Assert.Equal([1, 1, 1, 1, 1], clip.FrameDurations);
-        Assert.Equal([0, 1, 2, 3, 4], clip.FrameStartTicks);
-        Assert.Equal(5, clip.DurationTicks);
-        Assert.Equal(4, clip.FrameAtTick(4));
-    }
-
     private static int[] Timeline(SpriteAnimationClip clip, int ticks) =>
         Enumerable.Range(0, ticks).Select(clip.FrameAtTick).ToArray();
 

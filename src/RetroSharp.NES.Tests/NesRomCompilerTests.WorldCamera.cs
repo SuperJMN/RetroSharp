@@ -4,6 +4,7 @@ using RetroSharp.Core;
 using RetroSharp.NES;
 using RetroSharp.Parser;
 using RetroSharp.Sdk.Plugins.Portable2D;
+using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.NES;
 using static RetroSharp.NES.Tests.NesTestAssets;
 using Xunit;
@@ -272,12 +273,8 @@ public partial class NesRomCompilerTests
                 "11114411",
                 "11114411"));
 
-        var asset = NesSpriteAssetCompiler.CompileFromFile(
-            "hero",
-            Path.Combine(baseDirectory, "hero.nes.png"),
-            6,
-            8,
-            8);
+        var asset = NesSpriteAssetCompiler.Compile(
+            SpriteSheet.Read("hero", "hero", Path.Combine(baseDirectory, "hero.nes.png"), 8, 8));
 
         Assert.Equal(2, asset.Pieces.Count);
         Assert.False(asset.Pieces[0].Optional);
@@ -320,13 +317,8 @@ public partial class NesRomCompilerTests
                 "11114411",
                 "11114411"));
 
-        var asset = NesSpriteAssetCompiler.CompileFromFile(
-            "hero",
-            Path.Combine(baseDirectory, "hero.nes.png"),
-            6,
-            8,
-            8,
-            maxPaletteSlots: 1);
+        var asset = NesSpriteAssetCompiler.Compile(
+            SpriteSheet.Read("hero", "hero", Path.Combine(baseDirectory, "hero.nes.png"), 8, 8), maxPaletteSlots: 1);
 
         Assert.Single(asset.Pieces);
         Assert.False(asset.Pieces[0].Optional);
@@ -366,13 +358,8 @@ public partial class NesRomCompilerTests
                 "03344330",
                 "03344330"));
 
-        var asset = NesSpriteAssetCompiler.CompileFromFile(
-            "outlined",
-            Path.Combine(baseDirectory, "outlined.nes.png"),
-            6,
-            8,
-            8,
-            maxPaletteSlots: 1);
+        var asset = NesSpriteAssetCompiler.Compile(
+            SpriteSheet.Read("outlined", "outlined", Path.Combine(baseDirectory, "outlined.nes.png"), 8, 8), maxPaletteSlots: 1);
         var outlinedTile = asset.TileData.Take(16).ToArray();
 
         Assert.NotEqual(TileColor(outlinedTile, 0, 0), TileColor(outlinedTile, 1, 1));

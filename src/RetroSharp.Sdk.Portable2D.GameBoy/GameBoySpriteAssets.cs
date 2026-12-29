@@ -25,8 +25,6 @@ internal sealed class GameBoyCompiledSpriteAsset
 
     public required int FrameCount { get; init; }
 
-    public required SpriteAssetMetadata Metadata { get; init; }
-
     public required int TilesPerFrame { get; init; }
 
     public required byte[] TileData { get; init; }
@@ -113,7 +111,6 @@ internal sealed class GameBoyCompiledSpriteAsset
             LogicalWidth = LogicalWidth,
             LogicalHeight = LogicalHeight,
             FrameCount = FrameCount,
-            Metadata = Metadata,
             TilesPerFrame = TilesPerFrame,
             TileData = TileData,
             Pieces = Pieces,
@@ -133,117 +130,38 @@ internal sealed record GameBoyCompiledSpriteFrame(IReadOnlyList<GameBoyMetasprit
 
 internal static class GameBoySpriteAssetCompiler
 {
-    private static readonly SpriteFrameAssetContext FrameAssetContext = new(
-        AssetDescription: "Sprite asset",
-        ColorIndexDescription: "Game Boy color indexes");
-
     // 8x16 hardware sprites, 40 of them.
     private static readonly SpriteCellGrid CellGrid = new(
         "Game Boy",
         CellHeight: 16,
         Portable2DGameBoySpritePatterns.SpriteTarget.HardwareSprites);
 
+    /// <summary>The asset of a sheet, its tiles still to be placed (<see cref="GameBoyCompiledSpriteAsset.WithTilePlan"/>).</summary>
     /// <param name="keepsCells">
     /// Whether every frame is cut from its first row: the program numbers the sheet's tiles as background (ADR 0012), or
     /// the sheet is paged.
     /// </param>
-    public static GameBoyCompiledSpriteAsset CompileFromFile(
-        string name,
-        string path,
-        int firstTile,
-        int? frameWidth = null,
-        int? frameHeight = null,
-        int? maxPaletteSlots = null,
-        int? logicalWidth = null,
-        int? logicalHeight = null,
-        int? logicalOriginX = null,
-        int? logicalOriginY = null,
-        bool keepsCells = false)
+    public static GameBoyCompiledSpriteAsset Compile(SpriteSheet sheet, bool keepsCells = false)
     {
-        if (!File.Exists(path))
+        var (frames, tones) = Shades(sheet);
+        if (sheet.HasExplicitLayout)
         {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceFileInvalid, $"Game Boy sprite asset file '{path}' does not exist.");
+            var rows = StartRows(frames, sheet.FrameWidth, sheet.FrameHeight, keepsCells);
+            return FrameLocalAsset(sheet, sheet.FrameWidth, sheet.FrameHeight, frames, rows, tones);
         }
 
-        if (maxPaletteSlots is < 1 or > 2)
-        {
-            throw new InternalCompilerError($"PNG sprite asset '{Path.GetFileName(path)}' reached the Game Boy compiler with {maxPaletteSlots} palette slots; the declaration check allows one or two.");
-        }
-
-        if (logicalWidth.HasValue)
-        {
-            if (frameWidth is null
-                || frameHeight is null
-                || logicalHeight is null
-                || logicalOriginX is null
-                || logicalOriginY is null)
-            {
-                throw new InternalCompilerError(
-                    $"Game Boy sprite asset '{name}' explicit layout reached the compiler without source dimensions, logical dimensions, and logical origin together; the declaration binding requires them.");
-            }
-
-            if (!string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
-            {
-                throw ResourceFiles.Error(
-                    path,
-                    DiagnosticCodes.ResourceFileInvalid,
-                    $"Game Boy sprite asset '{name}' explicit layout form requires a PNG source.");
-            }
-
-            return CompileFrameLocalPng(
-                name,
-                path,
-                firstTile,
-                frameWidth.Value,
-                frameHeight.Value,
-                logicalWidth.Value,
-                logicalHeight.Value,
-                logicalOriginX.Value,
-                logicalOriginY.Value,
-                keepsCells);
-        }
-
-        if (!string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
-        {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceFileInvalid, $"Game Boy sprite asset '{path}' must be a .png file.");
-        }
-
-        var (frames, tones) = ReadPngFrames(path, frameWidth, frameHeight);
-
-        var frameCount = frames.Count;
-        var legacyLogicalWidth = frames[0][0].Length;
-        var legacyLogicalHeight = frames[0].Count;
-
-        frames = CellGrid.PadFrames(frames, path);
+        frames = CellGrid.PadFrames(frames, sheet.SourcePath);
         var width = frames[0][0].Length;
         var height = frames[0].Count;
         var startRows = StartRows(frames, width, height, keepsCells);
         if (startRows.Any(row => row != 0))
         {
-            return FrameLocalAsset(
-                name,
-                path,
-                firstTile,
-                width,
-                height,
-                legacyLogicalWidth,
-                legacyLogicalHeight,
-                0,
-                0,
-                frames,
-                startRows,
-                tones,
-                () => CompileFromFile(name, path, firstTile, frameWidth, frameHeight, maxPaletteSlots, keepsCells: true));
+            return FrameLocalAsset(sheet, width, height, frames, startRows, tones, () => Compile(sheet, keepsCells: true));
         }
 
         var pieces = BuildPieces(width, height);
         var tilesPerFrame = pieces.Count * 2;
         var tileCount = frames.Count * tilesPerFrame;
-
-        if ((firstTile & 1) != 0)
-        {
-            throw new InternalCompilerError($"Game Boy 8x16 sprite asset '{name}' was placed at odd tile index {firstTile}.");
-        }
 
         var tileData = new byte[tileCount * 16];
         for (var frameIndex = 0; frameIndex < frames.Count; frameIndex++)
@@ -260,23 +178,18 @@ internal static class GameBoySpriteAssetCompiler
 
         return new GameBoyCompiledSpriteAsset
         {
-            Name = name,
-            SourcePath = path,
-            FirstTile = firstTile,
+            Name = sheet.Name,
+            SourcePath = sheet.SourcePath,
+            FirstTile = 0,
             Width = width,
             Height = height,
-            LogicalWidth = legacyLogicalWidth,
-            LogicalHeight = legacyLogicalHeight,
-            FrameCount = frameCount,
-            Metadata = SpriteAssetMetadata.Default(
-                name,
-                new Size2D(legacyLogicalWidth, legacyLogicalHeight),
-                frameCount,
-                paletteSlots: 1),
+            LogicalWidth = sheet.Box.Width,
+            LogicalHeight = sheet.Box.Height,
+            FrameCount = frames.Count,
             TilesPerFrame = tilesPerFrame,
             TileData = tileData,
             Pieces = pieces,
-            Frames = Enumerable.Range(0, frameCount)
+            Frames = Enumerable.Range(0, frames.Count)
                 .Select(frameIndex => new GameBoyCompiledSpriteFrame(
                     pieces.Select(piece => piece with { TileOffset = frameIndex * tilesPerFrame + piece.TileOffset }).ToArray()))
                 .ToArray(),
@@ -285,32 +198,20 @@ internal static class GameBoySpriteAssetCompiler
         };
     }
 
-    private static GameBoyCompiledSpriteAsset CompileFrameLocalPng(
-        string name,
-        string path,
-        int firstTile,
-        int sourceFrameWidth,
-        int sourceFrameHeight,
-        int logicalWidth,
-        int logicalHeight,
-        int logicalOriginX,
-        int logicalOriginY,
-        bool keepsCells)
+    // The sheet's frames in the entries its colors take, planned over the whole sheet so a color keeps its entry in every
+    // frame, and what its pixels lose in each shade an object palette may show them in.
+    internal static (List<List<string>> Frames, GameBoyObjectTones Tones) Shades(SpriteSheet sheet)
     {
-        var sheet = GameBoyPngSpriteSheet.ReadFrameLocal(path, sourceFrameWidth, sourceFrameHeight);
-        return FrameLocalAsset(
-            name,
-            path,
-            firstTile,
-            sourceFrameWidth,
-            sourceFrameHeight,
-            logicalWidth,
-            logicalHeight,
-            logicalOriginX,
-            logicalOriginY,
-            sheet.Frames,
-            StartRows(sheet.Frames, sourceFrameWidth, sourceFrameHeight, keepsCells),
-            sheet.Tones);
+        var colors = PalettePlan.Create(GameBoyPalettePlan.Profile, [new PaletteColorSet(sheet.Symbol, PaletteKind.Sprite, sheet.ColorCounts)])
+            .AssignmentFor(sheet.Symbol)
+            .Colors;
+        var tones = new GameBoyObjectTones();
+        foreach (var (color, pixels) in sheet.ColorCounts)
+        {
+            tones.Add(colors[color].Entry, color, pixels);
+        }
+
+        return (sheet.Indexed(color => colors[color].Entry), tones);
     }
 
     // The row each frame is cut from, by the shades its pixels show.
@@ -325,15 +226,9 @@ internal static class GameBoySpriteAssetCompiler
 
     // An asset each of whose frames lists the pieces that hold its pixels.
     private static GameBoyCompiledSpriteAsset FrameLocalAsset(
-        string name,
-        string path,
-        int firstTile,
-        int sourceFrameWidth,
-        int sourceFrameHeight,
-        int logicalWidth,
-        int logicalHeight,
-        int logicalOriginX,
-        int logicalOriginY,
+        SpriteSheet sheet,
+        int frameWidth,
+        int frameHeight,
         IReadOnlyList<IReadOnlyList<string>> frames,
         IReadOnlyList<int> startRows,
         GameBoyObjectTones tones,
@@ -344,7 +239,7 @@ internal static class GameBoySpriteAssetCompiler
         foreach (var (frame, frameIndex) in frames.Select((frame, index) => (frame, index)))
         {
             var pieces = new List<GameBoyMetaspritePiece>();
-            var cells = CellGrid.OccupiedCells(sourceFrameWidth, sourceFrameHeight, logicalOriginX, logicalOriginY, (x, y) => frame[y][x] != '0', startRows[frameIndex]);
+            var cells = CellGrid.OccupiedCells(frameWidth, frameHeight, sheet.Box.OriginX, sheet.Box.OriginY, (x, y) => frame[y][x] != '0', startRows[frameIndex]);
             foreach (var cell in cells)
             {
                 var tileOffset = tiles.Count / 16;
@@ -353,56 +248,31 @@ internal static class GameBoySpriteAssetCompiler
                 pieces.Add(new GameBoyMetaspritePiece(cell.XOffset, cell.YOffset, tileOffset));
             }
 
-            CellGrid.RequireFrameFits(path, frameIndex, pieces.Count);
+            CellGrid.RequireFrameFits(sheet.SourcePath, frameIndex, pieces.Count);
             compiledFrames.Add(new GameBoyCompiledSpriteFrame(pieces));
         }
-
-        if ((firstTile & 1) != 0)
-        {
-            throw new InternalCompilerError($"Game Boy 8x16 sprite asset '{name}' was placed at odd tile index {firstTile}.");
-        }
-
-        var tileData = tiles.ToArray();
 
         var widestFrame = compiledFrames
             .OrderByDescending(frame => frame.Pieces.Count)
             .First();
         return new GameBoyCompiledSpriteAsset
         {
-            Name = name,
-            SourcePath = path,
-            FirstTile = firstTile,
-            Width = sourceFrameWidth,
-            Height = sourceFrameHeight,
-            LogicalWidth = logicalWidth,
-            LogicalHeight = logicalHeight,
+            Name = sheet.Name,
+            SourcePath = sheet.SourcePath,
+            FirstTile = 0,
+            Width = frameWidth,
+            Height = frameHeight,
+            LogicalWidth = sheet.Box.Width,
+            LogicalHeight = sheet.Box.Height,
             FrameCount = compiledFrames.Count,
-            Metadata = SpriteAssetMetadata.Default(
-                name,
-                new Size2D(logicalWidth, logicalHeight),
-                compiledFrames.Count,
-                paletteSlots: 1),
             TilesPerFrame = 0,
-            TileData = tileData,
+            TileData = tiles.ToArray(),
             Pieces = widestFrame.Pieces,
             Frames = compiledFrames,
             HasFrameLocalComposition = true,
             Tones = tones,
             CutFromFirstRow = cutFromFirstRow,
         };
-    }
-
-    private static (List<List<string>> Frames, GameBoyObjectTones Tones) ReadPngFrames(string path, int? frameWidth, int? frameHeight)
-    {
-        SpriteSheetFrames.RequireBothDimensionsOrNeither(path, frameWidth, frameHeight);
-        var dimensions = GameBoyPngSpriteSheet.Dimensions(path);
-        frameWidth ??= dimensions.Width;
-        frameHeight ??= dimensions.Height;
-
-        var sheet = GameBoyPngSpriteSheet.ReadSheet(path, frameWidth.Value, frameHeight.Value);
-        return (
-            SpriteFrameAsset.ValidateFrames(sheet.Frames, path, FrameAssetContext),
-            sheet.Tones);
     }
 
     private static IReadOnlyList<GameBoyMetaspritePiece> BuildPieces(int width, int height)

@@ -102,15 +102,15 @@ internal static class MasterSystemSpriteAssetCompiler
         IReadOnlyDictionary<(string SpriteId, SpriteTransform Flip), IReadOnlySet<int>?>? flippedFrames = null)
     {
         var tiles = new List<byte[]>();
-        var layout = source.Layout;
+        var box = source.Box;
 
         // A mirrored frame keeps the logical box: a pixel at logical x shows at width - 1 - x, which in
         // the mirrored source frame puts the origin at FrameWidth - width - OriginX.
         var cut = ShownFrames(source, flips, flippedFrames).Zip(startRows, (shown, startRow) => (shown.Flip, Frame: Cut(
             shown.Pixels,
             source,
-            SpriteDrawPlan.Offset(shown.Flip, SpriteTransform.FlipX, source.FrameWidth, layout.Width, layout.OriginX),
-            SpriteDrawPlan.Offset(shown.Flip, SpriteTransform.FlipY, source.FrameHeight, layout.Height, layout.OriginY),
+            SpriteDrawPlan.Offset(shown.Flip, SpriteTransform.FlipX, source.FrameWidth, box.Width, box.OriginX),
+            SpriteDrawPlan.Offset(shown.Flip, SpriteTransform.FlipY, source.FrameHeight, box.Height, box.OriginY),
             startRow,
             entryOf,
             tiles))).ToLookup(shown => shown.Flip, shown => shown.Frame);
@@ -171,8 +171,8 @@ internal static class MasterSystemSpriteAssetCompiler
             raw.Source.Symbol,
             raw.Source.Name,
             raw.Source.SourcePath,
-            raw.Source.Layout.Width,
-            raw.Source.Layout.Height,
+            raw.Source.Box.Width,
+            raw.Source.Box.Height,
             frames,
             mirrored);
     }
@@ -788,7 +788,7 @@ internal static class MasterSystemSpritePalette
             : [];
         var backgroundExplicit = bgSources.Count > 0
             ? bgSources
-                .Where(source => source.Layout != new SpriteSheetLayout(source.FrameWidth, source.FrameHeight, 0, 0))
+                .Where(source => source.Box != new SpriteSheetBox(source.FrameWidth, source.FrameHeight, 0, 0))
                 .Select(source => source.Name)
                 .ToArray()
             : [];

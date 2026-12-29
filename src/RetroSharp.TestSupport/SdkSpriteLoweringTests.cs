@@ -1199,6 +1199,44 @@ public abstract class SdkSpriteLoweringTests
         AssertPicture(Target.Id, expected, Picture(run));
     }
 
+    // Every form of Sprite.Asset reads a file alike: a pixel shows from half opaque on, and a color looks the same in every
+    // frame, also beside colors that make it the lightest of one frame and the darkest of another.
+    [Theory]
+    [InlineData("\"hero.png\", 8, 16, 1")]
+    [InlineData("\"hero.png\", 8, 16, 1, 8, 16, 0, 0")]
+    public void A_sheet_shows_the_same_pixels_and_colors_in_every_form(string asset)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sdk-sprite-lowering", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        TestPng.Write(Path.Combine(directory, "hero.png"), 16, 16, (x, _) => (x % 8) switch
+        {
+            0 or 1 => ((byte)150, (byte)150, (byte)150, (byte)128),
+            2 or 3 when x < 8 => ((byte)60, (byte)60, (byte)60, (byte)255),
+            2 or 3 => ((byte)250, (byte)250, (byte)250, (byte)255),
+            _ => ((byte)255, (byte)255, (byte)255, (byte)127),
+        });
+        var run = Target.Run(
+            $$"""
+              import RetroSharp.Portable2D;
+              SpriteAsset Hero = Sprite.Asset({{asset}});
+              void Main() {
+                  Video.Init();
+                  while (true) {
+                      Video.WaitVBlank();
+                      Sprite.Draw(Hero, 40, 40, 0);
+                      Sprite.Draw(Hero, 80, 40, 1);
+                  }
+              }
+              """,
+            directory);
+        run.RunFrames(10);
+
+        var shown = Picture(run);
+        Assert.Equal([40, 41, 42, 43, 80, 81, 82, 83], shown.Keys.Select(at => at.X).Distinct().Order());
+        Assert.Equal(shown[(40, 40)], shown[(80, 40)]);
+        Assert.Equal(3, new[] { shown[(40, 40)], shown[(42, 40)], shown[(82, 40)] }.Distinct().Count());
+    }
+
     // A sprite paged into video memory loads each frame's tiles as it shows it, and a frame cut from the row its drawing
     // moved to shows its own picture too, in each orientation.
     [Theory]

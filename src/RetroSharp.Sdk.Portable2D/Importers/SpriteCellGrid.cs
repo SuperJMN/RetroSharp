@@ -49,8 +49,8 @@ public sealed record SpriteCellGrid(string TargetName, int CellHeight, int Hardw
     {
         var width = frames[0][0].Length;
         var height = frames[0].Count;
-        var paddedWidth = SpriteFrameAsset.RoundUp(width, CellWidth);
-        var paddedHeight = SpriteFrameAsset.RoundUp(height, CellHeight);
+        var paddedWidth = RoundUp(width, CellWidth);
+        var paddedHeight = RoundUp(height, CellHeight);
         var pieceCount = paddedWidth / CellWidth * (paddedHeight / CellHeight);
         if (pieceCount > HardwareSpriteLimit)
         {
@@ -129,6 +129,8 @@ public sealed record SpriteCellGrid(string TargetName, int CellHeight, int Hardw
         }
     }
 
+    private static int RoundUp(int value, int unit) => (value + unit - 1) / unit * unit;
+
     private bool HoldsPixel(SpriteCell cell, int frameWidth, int frameHeight, Func<int, int, bool> holdsPixel)
     {
         for (var y = cell.Y; y < Math.Min(cell.Y + CellHeight, frameHeight); y++)
@@ -143,51 +145,5 @@ public sealed record SpriteCellGrid(string TargetName, int CellHeight, int Hardw
         }
 
         return false;
-    }
-}
-
-/// <summary>
-/// How a horizontal sprite sheet splits into frames: the checks every target's PNG sprite import
-/// makes before it reads a frame's pixels.
-/// </summary>
-public static class SpriteSheetFrames
-{
-    /// <summary>A sheet names both frame dimensions, or neither, for one frame the size of the image.</summary>
-    public static void RequireBothDimensionsOrNeither(string path, int? frameWidth, int? frameHeight)
-    {
-        if (frameWidth.HasValue != frameHeight.HasValue)
-        {
-            throw new InternalCompilerError($"PNG sprite asset '{path}' requires both frame width and height, or neither for one full-image frame.");
-        }
-    }
-
-    public static void RequirePositiveFrameSize(int frameWidth, int frameHeight)
-    {
-        if (frameWidth <= 0 || frameHeight <= 0)
-        {
-            throw new InternalCompilerError("PNG sprite frame dimensions must be positive.");
-        }
-    }
-
-    /// <summary>The frames of a sheet one frame tall whose width is a whole number of frames.</summary>
-    public static int Count(string path, int imageWidth, int imageHeight, int frameWidth, int frameHeight)
-    {
-        if (imageWidth % frameWidth != 0)
-        {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"PNG sprite sheet '{Path.GetFileName(path)}' width must be a multiple of the frame width.");
-        }
-
-        if (imageHeight != frameHeight)
-        {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"PNG sprite sheet '{Path.GetFileName(path)}' height must match the frame height.");
-        }
-
-        var frameCount = imageWidth / frameWidth;
-        if (frameCount == 0)
-        {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceContentInvalid, $"PNG sprite sheet '{Path.GetFileName(path)}' must contain at least one frame.");
-        }
-
-        return frameCount;
     }
 }

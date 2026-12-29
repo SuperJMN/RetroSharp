@@ -39,8 +39,17 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     }
 
     [Fact]
-    public void Plugin_sprite_asset_interpretation_rejects_malformed_png() =>
-        Assert.Equal("PNG sprite asset 'marker.png' is invalid.", Rejection(Draw("marker.png"), DirectoryWith("marker.png", "not a PNG"), DiagnosticCodes.PluginSourceError));
+    public void A_sprite_file_that_is_no_png_is_reported_in_the_file()
+    {
+        var directory = DirectoryWith("marker.png", "not a PNG");
+
+        var error = DiagnosticAssert.ThrowsInFile(
+            () => Target.Compile(Draw("marker.png"), directory),
+            DiagnosticCodes.ResourceFileInvalid,
+            Path.Combine(directory, "marker.png"));
+
+        Assert.Equal("PNG image 'marker.png' is not a PNG file.", error.Diagnostics[0].Message);
+    }
 
     [Theory]
     [InlineData("marker.json", "{}")]
@@ -50,27 +59,20 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
             $"{Target.Name} sprite asset '{file}' must be a .png file.",
             Rejection(Draw(file), DirectoryWith(file, content), DiagnosticCodes.PluginSourceError));
 
-    // The frames are checked against the size a PNG's header gives, before its pixels are read.
     [Theory]
     [InlineData(0, 8, "")]
     [InlineData(8, 0, "")]
     [InlineData(0, 8, ", 8, 8")]
     [InlineData(12, 8, ", 8, 8")]
     [InlineData(8, 8, ", 8, 4")]
+    [InlineData(8, 8, ", 16, 8")]
     public void Plugin_sprite_asset_frames_must_tile_the_image(int width, int height, string frames) =>
         Assert.Equal(
             "PNG sprite asset 'marker.png' requires matching positive frame width and height; omit both for one full-image frame.",
-            Rejection(Draw("marker.png", frames), DirectoryWith("marker.png", PngHeader(width, height)), DiagnosticCodes.PluginSourceError));
+            Rejection(Draw("marker.png", frames), DirectoryWith("marker.png", TestPng.EncodeRgba(width, height, new byte[width * height * 4])), DiagnosticCodes.PluginSourceError));
 
     private static string Draw(string file, string frames = "") =>
         $"import RetroSharp.Portable2D; SpriteAsset Marker = Sprite.Asset(\"{file}\"{frames}); void Main() {{ Video.Init(); Sprite.Draw(Marker, 0, 0, 0); }}";
-
-    // A PNG's signature and IHDR header, 24 bytes, with the width and height big-endian.
-    private static byte[] PngHeader(int width, int height) =>
-    [
-        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R',
-        0, 0, (byte)(width >> 8), (byte)width, 0, 0, (byte)(height >> 8), (byte)height,
-    ];
 
     private static string DirectoryWith(string file, string content) => DirectoryWith(file, System.Text.Encoding.UTF8.GetBytes(content));
 

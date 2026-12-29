@@ -1620,6 +1620,10 @@ budgets use the largest selectable frame. The selected backend owns hardware
 tiles, palettes, OAM pieces, and hiding unused reserved pieces. Generic PNG
 paths may resolve target variants such as `.gb.png`, `.nes.png`, `.sms.png` or `.md.png`.
 
+Every target reads a sprite's PNG alike, in both forms of `Sprite.Asset`. A
+pixel shows when its alpha is 128 or more and is transparent otherwise, and a
+color looks the same in every frame of the sheet.
+
 A drawing that only moves down or up between frames, such as an idle bob or a
 flame that jumps a pixel, stores its tiles once (#348): each frame is cut into
 hardware sprites from the row that needs the fewest tiles, never with more

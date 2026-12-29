@@ -150,12 +150,11 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
             switch (declaration)
             {
                 case SdkPluginSpriteAssetResourceDeclaration sprite:
-                    var path = PlatformAssetPathResolver.ResolvePngVariant(SdkCallReader.ResolveHostPath(sprite.Descriptor.DeclaredPath, setup.BaseDirectory), profile.Id);
-                    var metadata = sprite.Interpret(profile.DisplayName, path);
-                    logicalWidths[sprite.Handle.Symbol] = metadata.LogicalWidth;
+                    var sheet = sprite.ReadSheet(profile.DisplayName, profile.Id, setup.BaseDirectory);
+                    logicalWidths[sprite.Handle.Symbol] = sheet.Box.Width;
                     if (drawnOrientations.ContainsKey(sprite.Handle.Symbol) || usesSpriteTilesAsBackground)
                     {
-                        sources.Add(SpriteSheet.Read(profile.DisplayName, sprite, path, metadata));
+                        sources.Add(sheet);
                     }
 
                     break;
