@@ -444,8 +444,10 @@ to write. For example, replace `Music.Play(Music.Asset("theme.vgm"));` with
 `MusicAsset Theme = Music.Asset("theme.vgm");` at top level and
 `Music.Play(Theme);` in the function. Factories that also support setup
 statements, such as `Scene.Load`, keep that form. A static field holds a
-selector and never declares a handle. The binder also checks the concrete
-implementations of calls through interfaces once specialization chooses them.
+selector and never declares a handle. Only the selected overload counts.
+When generic or interface arguments can change that choice, the binder checks
+the implementation that specialization selects. Inferring a type for a
+`let` does not turn it into a resource declaration.
 
 The binder removes every accepted resource declaration from `RuntimeProgram`.
 The stable requirement-effect contract checks every declared consumer against

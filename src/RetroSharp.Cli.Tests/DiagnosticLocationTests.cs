@@ -82,18 +82,21 @@ public sealed class DiagnosticLocationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("void Run(Package obj) { obj.Read(); } void Main() { Package obj; Run(obj); }")]
-    [InlineData("void Run(I obj) { obj.Read(); } void Main() { Package obj; Run(obj); }")]
-    [InlineData("void Run<T>(T obj) where T : I { obj.Read(); } void Main() { Package obj; Run(obj); }")]
-    [InlineData("union Data(Package) : I; void Main() { Data obj = Package { dummy: 1 }; obj.Read(); }")]
-    public void A_factory_chosen_for_a_receiver_call_suggests_the_top_level_factory(string body)
+    [InlineData("void Run(Package obj) { obj.Read(); }", "void", "{}")]
+    [InlineData("void Run(I obj) { obj.Read(); }", "void", "{}")]
+    [InlineData("void Run<T>(T obj) where T : I { obj.Read(); }", "void", "{}")]
+    [InlineData("void Run(I obj) { let x = obj.Read(); }", "i16", "=> 5;")]
+    [InlineData("void Run<T>(T obj) where T : I { let x = obj.Read(); }", "i16", "=> 5;")]
+    [InlineData("union Data(Package) : I; void Run(Package p) { Data obj = p; obj.Read(); }", "void", "{}")]
+    public void A_factory_chosen_for_a_receiver_call_suggests_the_top_level_factory(string body, string type, string implementation)
     {
         var file = Path.Combine(workspace.FullName, "game.rcs");
         var source = $$"""
             import RetroSharp.Portable2D;
-            interface I { void Read(); }
-            struct Package : I { u8 dummy; [resource("music_asset")] void Read() {} }
+            interface I { {{type}} Read(); }
+            struct Package : I { u8 dummy; [resource("music_asset")] {{type}} Read() {{implementation}} }
             {{body}}
+            void Main() { Package obj; Run(obj); }
             """;
         File.WriteAllText(file, source);
         var input = Assert.Single(ProjectBuildInputResolver.Resolve(new CliOptions(file, null, null, null, "gb", [], [])));
@@ -104,6 +107,25 @@ public sealed class DiagnosticLocationTests : IDisposable
         Assert.Equal(file, error.Location.Document!.Path);
         Assert.Equal("obj.Read()", source.Substring(error.Location.Start, error.Location.Length));
         Assert.Equal("'obj.Read' must initialize a resource declaration. Write 'MusicAsset Name = Music.Asset(...);' at top level and use 'Name' to refer to it.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("[resource(\"music_asset\")] void Load(string s) {} void Load<T>(T i) where T : I {}", "Load(i);")]
+    [InlineData("[target(\"gb\")] void Load(Item i) {} [resource(\"music_asset\")] void Load<T>(T i) where T : I {}", "Load(i);")]
+    [InlineData("[resource(\"music_asset\")] void Load<T>(T i) where T : I {} void Load(Item i) {} void Run<T>(T item) where T : I { Load(item); }", "Run(i);")]
+    public void An_ordinary_call_can_share_a_name_with_a_factory(string functions, string call)
+    {
+        var file = Path.Combine(workspace.FullName, "game.rcs");
+        File.WriteAllText(file, $$"""
+            import RetroSharp.Portable2D;
+            interface I {}
+            struct Item : I { u8 dummy; }
+            {{functions}}
+            void Main() { Item i; {{call}} }
+            """);
+        var input = Assert.Single(ProjectBuildInputResolver.Resolve(new CliOptions(file, null, null, null, "gb", [], [])));
+
+        Prepare(input, SdkRegistryResolver.ResolvePlugins([], includeHostPortable2D: true));
     }
 
     // An author's resource declaration with an unknown id is placed at the id in the attribute, in the author's file (#2567).

@@ -938,8 +938,9 @@ public sealed class SdkPluginProgramViewBuilder
                 : chosen is InterfaceMethodSyntax { Body: not null } && typeArguments is [var self]
                     ? [view.ImplicitArgument(values.GetValueOrDefault(view.Receiver(chosen)), bind.ImplicitReceiverOf(call.Node) is not null, self, function, bind, substitution)]
                     : [.. typeArguments.Select(view.Reference), .. implicitArguments];
-            IReadOnlyList<(NameSymbol Function, IReadOnlyList<ResolvedType>? TypeArguments)> implementations =
-                chosen is not null ? bind.ImplementationsOf(call.Node, view.targetId) : call.Named is not null ? [(call.Named, null)] : [];
+            IEnumerable<(NameSymbol Function, IReadOnlyList<ResolvedType>? TypeArguments)> implementations =
+                chosen is not null ? bind.ImplementationsOf(call.Node, view.targetId).Select(item => (item.Function, item.TypeArguments))
+                : call.Named is not null ? [(call.Named, null)] : [];
             var own = chosen is null ? null : bind.TypeArgumentsOf(call.Node, chosen);
             var entered = implementations
                 .Select(implementation => view.View(implementation.Function) is { } function

@@ -40,8 +40,7 @@ public static class SdkResourceBinder
 
         // Bind checks the declaration's scope, type and arguments and erases the factory.
         private bool InitializesDeclaration(ExpressionSyntax call) =>
-            declaration is { Type: not DeclarationSyntax.InferredTypeName, ArrayLength.HasValue: false, Initialization.HasValue: true }
-            && declaration.Initialization.Value == call
+            declaration is not null && FactoryInitializer(declaration) == call
             && !program.IsStaticField(declaration.Name);
 
         protected override void Enter(ISyntax node)
@@ -52,16 +51,13 @@ public static class SdkResourceBinder
                 return;
             }
 
-            // A call on a union runs the implementation of each case, selected before the projection writes
-            // those calls. Diagnose the invocation the author wrote, not one of those generated calls.
-            foreach (var (implementation, _) in Binding.ImplementationsOf(written, targetId))
+            // On a union, check the selected overload for each case here, while we still have the written call.
+            // An open call may choose a different overload under substitution. HandleUseCheck sees that choice.
+            foreach (var implementation in Binding.ImplementationsOf(written, targetId, closedOnly: true))
             {
-                foreach (var declaration in implementation.Declarations)
+                if (implementation.Declaration is FunctionSyntax function)
                 {
-                    if (declaration.Node is FunctionSyntax function && function.IsKeptFor(targetId))
-                    {
-                        CheckFactoryUse(call, function);
-                    }
+                    CheckFactoryUse(call, function);
                 }
             }
         }
@@ -940,17 +936,16 @@ public static class SdkResourceBinder
                 : null;
     }
 
+    // A let stays immutable when inference gives it a type. It still cannot declare a resource.
+    private static ExpressionSyntax? FactoryInitializer(DeclarationSyntax declaration) =>
+        !declaration.IsImmutable && !declaration.ArrayLength.HasValue && declaration.Initialization.HasValue
+            ? declaration.Initialization.Value : null;
+
     internal static SdkResourceFactoryContract? ResolveFactory(
         DeclarationSyntax declaration,
         ProgramSyntax program,
         SdkResourceDeclarationRegistry registry)
-    {
-        if (!declaration.Initialization.HasValue || declaration.ArrayLength.HasValue)
-        {
-            return null;
-        }
-
-        return declaration.Initialization.Value switch
+        => FactoryInitializer(declaration) switch
         {
             QualifiedCallSyntax qualifiedCall when registry.TryResolveFactory(
                 $"{qualifiedCall.Qualifier}.{qualifiedCall.Method}", qualifiedCall.Span, out var contract) => contract,
@@ -960,7 +955,6 @@ public static class SdkResourceBinder
                 && registry.TryResolveFactoryByResourceId(descriptor.ResourceId, function.Span, functionCall.Span, out var contract) => contract,
             _ => null,
         };
-    }
 
     private static void ValidateResourceName(DeclarationSyntax declaration)
     {
