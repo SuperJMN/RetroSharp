@@ -11,6 +11,23 @@ internal sealed record SdkRequirementConsumerBinding(
 
 public static class SdkRequirementEffectContractValidator
 {
+    // Effects from source packages have locations. A broken contract supplied only by a plugin or host is internal.
+    private static Exception Error(SourceSpan span, string message, string code = DiagnosticCodes.SdkLibraryManifestInvalid) =>
+        span.Document is null ? new InternalCompilerError(message) : Diagnostics.Error(span, code, message);
+
+    internal static void RequireUniqueOperations(IEnumerable<SdkRequirementEffectMetadata> effects)
+    {
+        var declarations = new Dictionary<string, SdkRequirementEffectMetadata>(StringComparer.Ordinal);
+        foreach (var effect in effects)
+        {
+            if (declarations.TryAdd(effect.IntrinsicId, effect)) continue;
+            var earlier = declarations[effect.IntrinsicId];
+            throw Error(effect.Span.Document is null ? earlier.Span : effect.Span,
+                $"Packages '{earlier.PackageImportPath}' and '{effect.PackageImportPath}' both declare the requirement effect for '{effect.IntrinsicId}'. "
+                + "Keep one declaration of the effect.", DiagnosticCodes.SdkCompositionConflict);
+        }
+    }
+
     /// <summary>
     /// The effects against the program's externs, and each binding against the factories of the program's plugins and
     /// libraries: a binding names a resource a factory of its own package produces, which the package's manifest or a
@@ -20,9 +37,11 @@ public static class SdkRequirementEffectContractValidator
     public static void Validate(
         ProgramSyntax program,
         IReadOnlyList<SdkRequirementEffectMetadata> effects,
-        IReadOnlyList<SdkResourceFactoryContract> resourceFactoryContracts)
+        IReadOnlyList<SdkResourceFactoryContract> resourceFactoryContracts,
+        IReadOnlyDictionary<string, IReadOnlyCollection<SourceFile>>? libraryDocuments = null)
     {
-        ValidateSource(program, effects);
+        RequireUniqueOperations(effects);
+        ValidateSource(program, effects, libraryDocuments);
         foreach (var effect in effects)
         {
             foreach (var binding in effect.ValidatedBindings.Where(binding => !resourceFactoryContracts.Any(contract =>
@@ -32,9 +51,7 @@ public static class SdkRequirementEffectContractValidator
                 var message = $"Package '{effect.PackageImportPath}' requirement effect operation '{effect.IntrinsicId}' parameter '{binding.ParameterName}' binds resourceId '{binding.ResourceId}', "
                     + "for which neither the package's manifest nor a loaded plugin of the package declares a factory. "
                     + "Bind the resourceId of one of the package's factories.";
-                throw binding.Span.Document is null
-                    ? new InternalCompilerError(message)
-                    : Diagnostics.Error(binding.Span, DiagnosticCodes.SdkLibraryManifestInvalid, message);
+                throw Error(binding.Span, message);
             }
         }
     }
@@ -42,7 +59,8 @@ public static class SdkRequirementEffectContractValidator
     /// <summary>The effects against the program's externs: each operation's one extern, and the parameters it binds.</summary>
     public static void ValidateSource(
         ProgramSyntax program,
-        IReadOnlyList<SdkRequirementEffectMetadata> effects)
+        IReadOnlyList<SdkRequirementEffectMetadata> effects,
+        IReadOnlyDictionary<string, IReadOnlyCollection<SourceFile>>? libraryDocuments = null)
     {
         var externsByIntrinsic = program.Functions
             .Where(function => function.IsExtern)
@@ -57,26 +75,37 @@ public static class SdkRequirementEffectContractValidator
         {
             if (string.IsNullOrWhiteSpace(effect.PackageImportPath))
             {
-                throw new InvalidOperationException(
+                throw new InternalCompilerError(
                     $"Requirement effect operation '{effect.IntrinsicId}' must preserve a non-empty package importPath.");
             }
 
             if (effect.Bindings is null)
             {
-                throw new InvalidOperationException(
+                throw new InternalCompilerError(
                     $"Package '{effect.PackageImportPath}' requirement effect operation '{effect.IntrinsicId}' must declare bindings (use [] when it consumes no resource).");
             }
 
             if (!externsByIntrinsic.TryGetValue(effect.IntrinsicId, out var declarations))
             {
-                throw new InvalidOperationException(
-                    $"Package '{effect.PackageImportPath}' requirement effect operation '{effect.IntrinsicId}' is unknown in source extern declarations.");
+                throw Error(effect.Span,
+                    $"Package '{effect.PackageImportPath}' requirement effect operation '{effect.IntrinsicId}' is unknown in source extern declarations. "
+                    + "Use the intrinsicId of an extern in this package.");
             }
+
+            // Once the program is composed, a game or another library can introduce a conflicting extern.
+            // The individual package has already checked its own declarations against the manifest.
+            bool OutsidePackage(FunctionSyntax declaration) =>
+                libraryDocuments is not null && declaration.Span.Document is { } file
+                && (!libraryDocuments.TryGetValue(effect.PackageImportPath, out var files) || !files.Contains(file));
 
             if (declarations.Length != 1)
             {
-                throw new InvalidOperationException(
-                    $"Package '{effect.PackageImportPath}' requirement effect operation '{effect.IntrinsicId}' must have exactly one source extern declaration; found {declarations.Length}.");
+                Diagnostics.ThrowIfAny(declarations.Where(OutsidePackage).Select(declaration =>
+                    Diagnostics.At(declaration.Span, DiagnosticCodes.ExternIntrinsicDeclaration,
+                        $"Operation '{effect.IntrinsicId}' has more than one extern declaration. Remove the extra extern or give it a different intrinsicId.")).ToArray());
+                throw Error(effect.Span,
+                    $"Package '{effect.PackageImportPath}' requirement effect operation '{effect.IntrinsicId}' must have exactly one source extern declaration; found {declarations.Length}. "
+                    + "Give each distinct operation its own intrinsicId.");
             }
 
             var parameterNames = declarations[0].Parameters
@@ -88,20 +117,24 @@ public static class SdkRequirementEffectContractValidator
                 if (string.IsNullOrWhiteSpace(binding.ParameterName)
                     || string.IsNullOrWhiteSpace(binding.ResourceId))
                 {
-                    throw new InvalidOperationException(
+                    throw new InternalCompilerError(
                         $"Package '{effect.PackageImportPath}' requirement effect operation '{effect.IntrinsicId}' has a binding with an empty or invalid parameter or resourceId.");
                 }
 
                 if (!seen.Add(binding.ParameterName))
                 {
-                    throw new InvalidOperationException(
+                    throw new InternalCompilerError(
                         $"Package '{effect.PackageImportPath}' requirement effect operation '{effect.IntrinsicId}' declares parameter binding '{binding.ParameterName}' more than once.");
                 }
 
                 if (!parameterNames.Contains(binding.ParameterName))
                 {
-                    throw new InvalidOperationException(
-                        $"Package '{effect.PackageImportPath}' requirement effect operation '{effect.IntrinsicId}' binds unknown source parameter '{binding.ParameterName}'.");
+                    if (OutsidePackage(declarations[0]))
+                        throw Diagnostics.Error(declarations[0].Span, DiagnosticCodes.ExternIntrinsicDeclaration,
+                            $"Operation '{effect.IntrinsicId}' requires a parameter named '{binding.ParameterName}'. Use the parameter names declared by '{effect.PackageImportPath}'.");
+                    throw Error(binding.Span,
+                        $"Package '{effect.PackageImportPath}' requirement effect operation '{effect.IntrinsicId}' binds unknown source parameter '{binding.ParameterName}'. "
+                        + "Use a parameter name from the extern declaration.");
                 }
             }
         }
@@ -205,8 +238,8 @@ internal static class SdkRequirementBindingResolver
                             if (!string.Equals(existing.PackageImportPath, binding.PackageImportPath, StringComparison.Ordinal)
                                 || !string.Equals(existing.ResourceId, binding.ResourceId, StringComparison.Ordinal))
                             {
-                                throw new InvalidOperationException(
-                                    $"Function '{function.Name}' parameter '{identifier.Identifier}' is bound to incompatible requirement resources '{existing.ResourceId}' and '{binding.ResourceId}'.");
+                                throw Diagnostics.Error(identifier.Span, DiagnosticCodes.ResourceSymbolUse,
+                                    "This parameter is passed to calls that require incompatible resources. Use separate parameters for the two calls.");
                             }
 
                             continue;

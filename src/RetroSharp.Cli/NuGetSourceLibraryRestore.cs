@@ -40,7 +40,8 @@ internal static class NuGetSourceLibraryRestore
         RetroSharpProjectManifest manifest,
         CliOptions options,
         IReadOnlyList<string> targets,
-        string? stagedLockPath = null)
+        string? stagedLockPath = null,
+        IReadOnlyDictionary<string, SourceSpan>? requests = null)
     {
         var lockName = ProjectMutexName(projectDirectory);
         using var restoreMutex = new Mutex(false, lockName);
@@ -63,7 +64,7 @@ internal static class NuGetSourceLibraryRestore
             if (!mutexAcquired)
                 throw new TimeoutException(
                     $"Timed out waiting to restore source libraries for '{projectPath}'. Another RetroSharp build is still restoring this project.");
-            return ResolveLocked(projectDirectory, projectPath, manifest, options, targets, stagedLockPath);
+            return ResolveLocked(projectDirectory, projectPath, manifest, options, targets, stagedLockPath, requests);
         }
         finally
         {
@@ -118,7 +119,8 @@ internal static class NuGetSourceLibraryRestore
         RetroSharpProjectManifest manifest,
         CliOptions options,
         IReadOnlyList<string> targets,
-        string? stagedLockPath)
+        string? stagedLockPath,
+        IReadOnlyDictionary<string, SourceSpan>? requests = null)
     {
         var project = manifest.File;
         var (dependencies, sdkDependencies) = DeclaredDependencies(manifest);
@@ -177,7 +179,7 @@ internal static class NuGetSourceLibraryRestore
             ValidateSourceMappings(projectPath, cachePath, sources, lockGraph);
         }
         var targetIds = targets.Select(target => SupportedTargets.Find(target)?.Id ?? target).ToArray();
-        var packages = ValidatePackages(cachePath, lockGraph!, targetIds, sdkDependencies);
+        var packages = ValidatePackages(cachePath, lockGraph!, targetIds, sdkDependencies, requests);
         return new RestoredSourceLibraries(
             packages.Select(package => package.Import).ToArray(),
             packages.Where(package => package.ManifestPath is not null)
@@ -518,7 +520,7 @@ internal static class NuGetSourceLibraryRestore
         && ContentHashMatches(cachePath, package));
 
     private static IReadOnlyList<ValidatedPackage> ValidatePackages(string cachePath, LockGraph graph, IReadOnlyList<string> targets,
-        IReadOnlyDictionary<string, Dependency> sdkDependencies)
+        IReadOnlyDictionary<string, Dependency> sdkDependencies, IReadOnlyDictionary<string, SourceSpan>? requests)
     {
         var manifests = new List<ValidatedPackage>();
         var ordered = OrderPackages(graph);
@@ -557,7 +559,7 @@ internal static class NuGetSourceLibraryRestore
                     $"NuGet package '{package.Id} {package.Version}' declares missing library manifest '{LibraryManifestPath}'. Repack the library with its manifest.");
             }
 
-            var importPath = SdkLibraryRegistry.ReadImportFor(libraryPath, targets);
+            var importPath = SdkLibraryRegistry.ReadImportFor(libraryPath, targets, requests);
             var activated = sdkDependencies.TryGetValue(package.Id, out var sdk);
             if (sdk is not null && descriptor.Plugin is null)
                 throw Diagnostics.Error(sdk.Location, DiagnosticCodes.ProjectDependencyRejected,

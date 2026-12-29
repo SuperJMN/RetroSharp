@@ -48,18 +48,18 @@ public sealed class SdkLibraryRegistry
     // as the package (PhysicalNamespaceSourceFile.IsPluginPackage). The files are read here, once, and the merge keeps them.
     public SdkLibraryRegistry WithSdkPlugins(SdkPluginRegistry pluginRegistry)
     {
-        var composed = libraries.ToDictionary(pair => pair.Key, pair => new SdkLibrary(pair.Key, catalog =>
+        var composed = libraries.ToDictionary(pair => pair.Key, pair => new SdkLibrary(pair.Key, (catalog, request) =>
         {
-            var source = pair.Value.SourceSetForTarget(catalog);
+            var source = pair.Value.SourceSetForTarget(catalog, request);
             return source with { Files = source.Files.Select(file => file.Read()).ToArray() };
         }), StringComparer.Ordinal);
         foreach (var plugin in pluginRegistry.Plugins)
         {
             var package = plugin.SourcePackage;
             composed.TryGetValue(package.ImportPath, out var existing);
-            composed[package.ImportPath] = new SdkLibrary(package.ImportPath, catalog =>
+            composed[package.ImportPath] = new SdkLibrary(package.ImportPath, (catalog, request) =>
             {
-                var sourceSet = existing?.SourceSetForTarget(catalog) ?? new SdkLibrarySourceSet([], [], []);
+                var sourceSet = existing?.SourceSetForTarget(catalog, request) ?? new SdkLibrarySourceSet([], [], []);
                 var pluginFile = (PhysicalNamespaceSourceFile.OfSdk($"<sdk plugin {package.ImportPath}>", package.Source) with { IsPluginPackage = true }).Read();
                 return sourceSet with { Files = [.. sourceSet.Files, pluginFile] };
             });
@@ -171,7 +171,8 @@ public sealed class SdkLibraryRegistry
         }
         catch (JsonException ex)
         {
-            throw Diagnostics.Error(JsonLocations.Of(file, ex), DiagnosticCodes.SdkLibraryManifestInvalid, $"Invalid RetroSharp library manifest: {ex.Message}");
+            throw Diagnostics.Error(JsonLocations.Of(file, ex), DiagnosticCodes.SdkLibraryManifestInvalid,
+                "Invalid RetroSharp library manifest. Check the JSON syntax and value types at the highlighted entry.", ex);
         }
     }
 
@@ -190,14 +191,15 @@ public sealed class SdkLibraryRegistry
     /// support each of <paramref name="targetIds"/>, as a build for that target requires it. Only its import and its
     /// targets are read.
     /// </summary>
-    public static SdkLibraryImportDeclaration ReadImportFor(string manifestPath, IEnumerable<string> targetIds)
+    public static SdkLibraryImportDeclaration ReadImportFor(string manifestPath, IEnumerable<string> targetIds,
+        IReadOnlyDictionary<string, SourceSpan>? requests = null)
     {
         var (file, declared) = Deserialize<SdkLibraryTargets>(manifestPath);
         var importPath = ImportOf(file, declared);
         var targets = TargetsOf(declared);
         foreach (var targetId in targetIds)
         {
-            ValidateTarget(file, importPath, targets, targetId);
+            ValidateTarget(file, importPath, targets, targetId, requests?.GetValueOrDefault(importPath) ?? default);
         }
 
         return new(importPath, JsonLocations.Of(file, declared.ImportProperty));
@@ -247,6 +249,8 @@ public sealed class SdkLibraryRegistry
         var rootNamespace = string.IsNullOrWhiteSpace(manifest.RootNamespace)
             ? importPath
             : manifest.RootNamespace;
+        PhysicalNamespaceSourceComposer.ValidateRootNamespace(rootNamespace, read.File,
+            string.IsNullOrWhiteSpace(manifest.RootNamespace) ? manifest.ImportProperty : "rootNamespace", DiagnosticCodes.SdkLibraryManifestInvalid);
         return new SdkLibraryLayout(importPath, resolved, (rootNamespace, sourceRoot));
     }
 
@@ -281,9 +285,9 @@ public sealed class SdkLibraryRegistry
 
         return new SdkLibrary(
             importPath,
-            catalog =>
+            (catalog, request) =>
             {
-                ValidateTarget(read.File, importPath, targets, catalog.TargetId);
+                ValidateTarget(read.File, importPath, targets, catalog.TargetId, request);
                 return sourceSet;
             });
     }
@@ -369,7 +373,8 @@ public sealed class SdkLibraryRegistry
                 kind,
                 importPath,
                 bindings,
-                string.IsNullOrWhiteSpace(effect.Channel) ? null : effect.Channel.Trim()));
+                string.IsNullOrWhiteSpace(effect.Channel) ? null : effect.Channel.Trim(),
+                JsonLocations.Of(read.File, "requirementEffects", index, "intrinsicId")));
         }
 
         return effects.OrderBy(effect => effect.IntrinsicId, StringComparer.Ordinal).ToArray();
@@ -430,17 +435,20 @@ public sealed class SdkLibraryRegistry
                 factory.Factory,
                 factory.DeclarationType,
                 forms,
-                importPath));
+                importPath,
+                JsonLocations.Of(read.File, "resourceFactories", index, "factory")));
         }
 
+        SdkResourceDeclarationRegistry.RequireUniqueFactories(contracts);
         return contracts;
     }
 
-    private static void ValidateTarget(SourceFile file, string importPath, IReadOnlySet<string> targets, string targetId)
+    private static void ValidateTarget(SourceFile file, string importPath, IReadOnlySet<string> targets, string targetId, SourceSpan request)
     {
         if (targets.Count != 0 && !targets.Contains(targetId))
         {
-            throw Diagnostics.Error(JsonLocations.Of(file, "targets"), DiagnosticCodes.SdkTargetUnsupported, $"Library '{importPath}' does not support target '{targetId}'.");
+            throw Diagnostics.Error(request.Document is null ? JsonLocations.Of(file, "targets") : request, DiagnosticCodes.SdkTargetUnsupported,
+                $"Library '{importPath}' does not support target '{targetId}'. Choose a supported target ({string.Join(", ", targets)}) or use a different library.");
         }
     }
 

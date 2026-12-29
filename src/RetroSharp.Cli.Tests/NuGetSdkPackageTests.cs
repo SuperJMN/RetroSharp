@@ -274,6 +274,7 @@ public sealed class NuGetSdkPackageTests
         var unauthorized = fixture.Run();
 
         Assert.Equal(1, unauthorized.ExitCode);
+        Assert.Contains("second.rcs:1:1: error RS3004", unauthorized.Output, StringComparison.Ordinal);
         Assert.Contains("sdkDependencies", unauthorized.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(fixture.Sentinel));
     }
@@ -341,6 +342,7 @@ public sealed class NuGetSdkPackageTests
         var result = fixture.Run("--no-default-libraries");
 
         Assert.Equal(1, result.ExitCode);
+        Assert.Contains("main.rcs:1:1: error RS3402", result.Output, StringComparison.Ordinal);
         Assert.Contains("does not support target 'nes'", result.Output, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(fixture.Root, "game.gb")));
         Assert.False(File.Exists(Path.Combine(fixture.Root, "game.nes")));

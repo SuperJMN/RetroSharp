@@ -2339,7 +2339,7 @@ public sealed class CrossTargetCliAcceptanceTests
         var result = RunCli(projectPath);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("Unknown import 'Acme.Missing'.", result.CombinedOutput, StringComparison.Ordinal);
+        Assert.Contains("runner.retrosharp.json:7:5: error RS3410: Unknown import 'Acme.Missing'.", result.CombinedOutput, StringComparison.Ordinal);
     }
 
     [Theory]

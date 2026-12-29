@@ -122,7 +122,15 @@ consumer project can use either exact-version map:
 
 `packageDependencies` supplies source only. `sdkDependencies` explicitly
 activates a coherent source+plugin product. Transitive SDK packages stay
-passive. An existing project need not migrate to package dependencies.
+passive. To import a passive SDK, add it directly to `sdkDependencies`.
+The error (RS3004) points to the requesting `import` or `libraries` entry.
+
+In `retrosharp-library.json`, declare each resource factory once per package,
+including factories the package's plugin provides. Group its overloads in
+`forms`. A duplicate (RS3400) points to the repeated `factory` value.
+Each requirement effect names one extern through `intrinsicId` and binds
+that extern's parameters. RS3400 points to the invalid operation or binding.
+Two packages that declare an effect for the same operation conflict (RS3404).
 
 ## Manage and inspect dependencies
 
@@ -161,13 +169,16 @@ error about the contents of the asset points to the asset itself.
 
 | Code | Where to look and what to do |
 | --- | --- |
+| `RS3400` | Correct the highlighted entry in `retrosharp-library.json`. |
 | `RS3401` | Restore the missing SDK file or correct its declared path. |
+| `RS3402` | Choose one of the library's supported targets or a library for your target. |
 | `RS3403` | Correct the highlighted field in `retrosharp-package.json` or rebuild against the indicated host contract. |
-| `RS3404` | Select one version of the product supplying the import or plugin. Check both origins in the message. |
+| `RS3404` | Remove the import that closes a cycle, or keep just one provider of the conflicting operation, import or plugin. |
 | `RS3405` | Check the entry in `retrosharp.lock.json`. Run `retrosharp --restore` to refresh a stale lock. |
 | `RS3406` | Check the indicated package in the project cache, clear stale material and restore. |
 | `RS3407` | Repack the product without unsafe paths, build content or native DLLs. Match each managed DLL to its declared entry. |
 | `RS3408` | Check the project’s exact versions, package sources and dependency chains. |
+| `RS3410` | Check the name in the `import` directive or `libraries` entry and add the package to the project. |
 
 An unreachable feed or timeout can have no file to point to. The CLI reports
 the problem as text. Use `--sdk-plugin-diagnostics` with a build for runtime

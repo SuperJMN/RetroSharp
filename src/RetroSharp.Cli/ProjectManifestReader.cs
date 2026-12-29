@@ -157,6 +157,7 @@ internal static class ProjectManifestReader
         var rootNamespace = string.IsNullOrWhiteSpace(manifest.RootNamespace)
             ? DefaultRootNamespace(manifest.File.Path)
             : manifest.RootNamespace;
+        RetroSharp.Sdk.PhysicalNamespaceSourceComposer.ValidateRootNamespace(rootNamespace, manifest.File, "rootNamespace", DiagnosticCodes.ProjectFieldInvalid);
         return (rootNamespace, ResolveItemPath(projectDirectory, manifest.File, manifest.SourceRoot ?? "src", "sourceRoot", "sourceRoot"));
     }
 

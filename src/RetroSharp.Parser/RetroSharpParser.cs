@@ -393,9 +393,12 @@ public partial class RetroSharpParser
         return elements.Where(element => element.Level is not null).Select(element => element.Level!).ToList();
     }
 
+    internal static IReadOnlyList<ImportSyntax> ImportsOf(SourceTree tree) =>
+        tree.Program.importDeclaration().Select(new RetroSharpParser().Enter(tree).ParseImport).ToArray();
+
     private ImportSyntax ParseImport(ImportDeclarationContext importContext)
     {
-        return Mark(new ImportSyntax(importContext.Path()), importContext);
+        return Mark(new ImportSyntax(importContext.qualifiedIdentifier().GetText()), importContext);
     }
 
     private TypeAliasSyntax ParseTypeAlias(TypeAliasDeclarationContext aliasContext)

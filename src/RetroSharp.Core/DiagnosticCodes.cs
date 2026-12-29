@@ -160,7 +160,7 @@ public static class DiagnosticCodes
     public const string ResourceContentInvalid = "RS3301";
     public const string ResourceLimitExceeded = "RS3302";
 
-    // Errors of the SDK libraries and packages a build composes (#3527): the location is the manifest that holds the value.
+    // Errors of the SDK libraries and packages a build composes, at the import or the manifest value.
     public const string SdkLibraryManifestInvalid = "RS3400";
     public const string SdkFileNotFound = "RS3401";
     public const string SdkTargetUnsupported = "RS3402";
@@ -173,4 +173,5 @@ public static class DiagnosticCodes
     public const string SdkPackageCacheInvalid = "RS3406";
     public const string SdkPackageContentRejected = "RS3407";
     public const string SdkRestoreFailed = "RS3408";
+    public const string SdkUnknownImport = "RS3410";
 }

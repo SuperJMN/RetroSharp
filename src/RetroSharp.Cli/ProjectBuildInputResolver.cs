@@ -84,8 +84,10 @@ internal static class ProjectBuildInputResolver
         }
 
         var sources = ProjectManifestReader.ReadSources(projectDirectory, manifest);
-        var projectLibraries = ResolveProjectLibraries(manifest);
-        var authoredImports = sources.Imports;
+        var declared = ResolveProjectLibraries(manifest);
+        var requests = sources.Imports.ToDictionary(import => import.Path, import => import.Span, StringComparer.Ordinal);
+        foreach (var (name, location) in declared) requests.TryAdd(name, location);
+        sources = sources.WithDeclaredLibraries(declared);
         var projectLibraryPaths = (manifest.LibraryPaths ?? []).SelectMany((libraryPath, index) =>
         {
             var path = ProjectManifestReader.ResolveItemPath(projectDirectory, manifest.File, libraryPath, "library", "libraryPaths", index);
@@ -99,20 +101,18 @@ internal static class ProjectBuildInputResolver
             projectPath,
             manifest,
             options,
-            targets);
+            targets, requests: requests);
         foreach (var passive in restoredLibraries.SdkPackages.Where(package => !package.Activated))
         {
-            var index = Array.IndexOf(projectLibraries, passive.Import.Name);
-            if (index >= 0 || authoredImports.Contains(passive.Import.Name, StringComparer.Ordinal))
-                throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectDependencyRejected,
-                    $"SDK '{passive.Id} {passive.Version}' is restored transitively but its plugin is not activated. Declare \"sdkDependencies\": {{ \"{passive.Id}\": \"{passive.Version}\" }} directly in the project.",
-                    index >= 0 ? ["libraries", index] : ["sdkDependencies"]);
+            if (requests.TryGetValue(passive.Import.Name, out var request))
+                throw Diagnostics.Error(request, DiagnosticCodes.ProjectDependencyRejected,
+                    $"SDK '{passive.Id} {passive.Version}' is restored transitively but its plugin is not activated. Declare \"sdkDependencies\": {{ \"{passive.Id}\": \"{passive.Version}\" }} directly in the project.");
         }
         var localPluginPaths = options.PluginPaths.Concat(localOverrides.PluginPaths).ToArray();
         var composition = SdkPackageComposition.Compose(restoredLibraries, libraryPaths,
             localPluginPaths, options.NoDefaultLibraries);
         libraryPaths = composition.LibraryPaths;
-        var libraries = composition.Imports.Concat(projectLibraries).Distinct(StringComparer.Ordinal).ToArray();
+        var libraries = composition.Imports.Concat(declared.Keys).Distinct(StringComparer.Ordinal).ToArray();
         var pluginPaths = localPluginPaths.Concat(composition.PluginManifestPaths).ToArray();
         var assetImports = ResolveProjectAssetImports(projectDirectory, manifest);
         var projectImmutableData = ResolveProjectImmutableData(projectDirectory, manifest);
@@ -206,19 +206,21 @@ internal static class ProjectBuildInputResolver
         return tables;
     }
 
-    private static string[] ResolveProjectLibraries(RetroSharpProjectManifest manifest)
+    private static IReadOnlyDictionary<string, SourceSpan> ResolveProjectLibraries(RetroSharpProjectManifest manifest)
     {
         var libraries = manifest.Libraries ?? [];
+        var imports = new Dictionary<string, SourceSpan>(StringComparer.Ordinal);
         for (var i = 0; i < libraries.Length; i++)
         {
-            libraries[i] = libraries[i]?.Trim() ?? string.Empty;
-            if (libraries[i].Length == 0)
+            var name = libraries[i]?.Trim();
+            if (string.IsNullOrEmpty(name))
             {
                 throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectFieldInvalid, "The project declares an empty library import. Supply the library name or remove the entry.", "libraries", i);
             }
+            imports.TryAdd(name, JsonLocations.Of(manifest.File, "libraries", i));
         }
 
-        return libraries;
+        return imports;
     }
 
     internal static string[] ProjectTargets(RetroSharpProjectManifest manifest, string[]? defaults = null)

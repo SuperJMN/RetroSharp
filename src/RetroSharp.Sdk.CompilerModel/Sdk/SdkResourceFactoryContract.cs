@@ -1,6 +1,7 @@
 namespace RetroSharp.Sdk.CompilerModel;
 
 using System.Text;
+using RetroSharp.Core;
 
 public enum SdkResourceFactoryOperandRole
 {
@@ -28,7 +29,8 @@ public sealed record SdkResourceFactoryContract(
     string Factory,
     string DeclarationType,
     IReadOnlyList<SdkResourceFactoryForm> Forms,
-    string PackageImportPath);
+    string PackageImportPath,
+    SourceSpan Span = default);
 
 public sealed record SdkResourceHandle(
     string Name,

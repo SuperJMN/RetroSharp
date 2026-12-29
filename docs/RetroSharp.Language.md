@@ -2160,8 +2160,13 @@ additional import paths inject source-level SDK libraries, and the CLI can build
 the same registry from local source-only packages passed with `--lib-path` or
 declared through project `libraryPaths`. A package is a directory with
 `retrosharp-library.json` declaring `import`, `sources`, and optional `targets`;
-sources are loaded relative to that directory and target mismatches fail during
-library injection. Library manifests can also opt into physical namespaces with
+sources are loaded relative to that directory. An unknown library (RS3410),
+an unsupported target (RS3402) or an import cycle (RS3404) points to the
+`import` directive, including one in another library. A project import
+points to its entry in `libraries`. When the build loads a package automatically,
+an unsupported target points to the package's `targets`.
+
+Library manifests can also opt into physical namespaces with
 `rootNamespace`, `sourceRoot`, and `namespaceMode: "physical"`; each file of
 the package and of the importing program is read once, the declarations of the
 package's folders take unique internal symbols, and those symbols are written
