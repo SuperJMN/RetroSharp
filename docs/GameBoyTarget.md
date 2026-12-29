@@ -235,7 +235,7 @@ bits of its orientation, and each orientation a program draws a sprite in has
 its own frame table, with the offsets mirrored inside the logical box, since
 OAM flips each piece in place. The draw's object palette is stored once per
 draw in Portable2D's `sprite_draw` HRAM block and added to every piece's
-attributes. At run time a draw stores its position as two words at the start
+attributes; the pieces of a sheet in two palettes (#371) carry theirs. At run time a draw stores its position as two words at the start
 of that block, the 6 bytes of its scratch in high RAM, points DE at its frame (a runtime frame index goes through the frame
 table), and calls the
 routine in the fixed bank, which takes as many OAM entries as the draw
@@ -351,7 +351,16 @@ So a sprite whose art draws white, such as runner-lift's Pilot, shows white:
 its OBP0 is 0-1-3 (`0xD0`). The art's lightness decides, not the scene behind
 the sprite: a sprite color as light as the backdrop shows the backdrop's shade.
 The object palette no draw selects keeps `0xE4`; Flash and Glow write the one
-no draw keeps. Tiled background tiles use the
+no draw keeps. A sheet drawn in exactly the four grays (0,
+85, 170 and 255) shows them all (#371) when one object palette is free: three in
+the palette its slot's other sprites use, which keeps its shades, and the light
+or dark gray that palette leaves out in the free one, on extra hardware sprites
+over the holes it leaves in the first. The build warns how many a draw can take;
+they are optional for the scanline budget. The sheet shows three grays, and the
+build says why, when other sprites use both palettes or a palette without white
+and black, a draw can ask for Flash or Glow, or the program declares a sprite
+palette; also, with no warning, under `maxPaletteSlots: 1` or in a program that
+numbers sprite tiles as background. Tiled background tiles use the
 identity layout over `TargetColorPalette.Grayscale4`: each map plans all of its
 shown and drawn tiles together. Its colors keep their lightness order and take
 the four grays (0 for the lightest) that lose least: each color's distance to
