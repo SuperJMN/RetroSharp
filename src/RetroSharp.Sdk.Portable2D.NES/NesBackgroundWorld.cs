@@ -90,7 +90,7 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
     internal IReadOnlyList<string> TileKinds { get; set; } = [];
 
     /// <summary>The codes of the kinds the program collects with Scene.Collect.</summary>
-    internal IReadOnlyCollection<int> CollectibleCodes { get; set; } = [];
+    internal IReadOnlyDictionary<int, SourceSpan> CollectCalls { get; set; } = new Dictionary<int, SourceSpan>();
 
     // The names of the tiles the program draws with SetTile (#1502), in the numbering its calls carry.
     internal IReadOnlyList<WorldSetTileName> SetTileNames { get; set; } = [];
@@ -108,7 +108,7 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
     internal int FirstSceneTile => NesBackgroundPatternTable.FirstTile + SceneGlyphs.Count;
 
     // A scene loaded in setup, or a declared one, named by its declaration or else its file.
-    internal void ApplyWorldLoad(string relativePath, string? name = null, string? sceneSymbol = null)
+    internal void ApplyWorldLoad(string relativePath, SourceSpan at, string? name = null, string? sceneSymbol = null)
     {
         var repeats = camera.RepeatsHorizontally(sceneSymbol);
         RepeatsHorizontally = repeats;
@@ -118,7 +118,7 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
                 path,
                 FirstSceneTile,
                 TileKinds,
-                CollectibleCodes,
+                CollectCalls,
                 SetTileNames,
                 PlacedTiles,
                 NoRoomBesideGlyphs(name ?? SdkSceneGlyphs.SceneName(relativePath)),
@@ -126,7 +126,8 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
                 repeatsHorizontally: repeats,
                 minimumPresentedWidth: SeedsWholeRing ? shownColumns : NesTarget.Capabilities.ScreenTiles.Width),
             relativePath,
-            repeats);
+            repeats,
+            at);
     }
 
     // The error for a scene whose tiles find no number left beside the glyphs, given the room the tiles pass; none
@@ -145,7 +146,7 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
     internal void ApplyWorldStrip(string relativePath, int border, int fill, int end, SourceSpan at)
     {
         var path = pathOf(relativePath);
-        var imagePath = PlatformAssetPathResolver.ResolvePngVariant(path, "nes");
+        var imagePath = SdkWorldStrip.ResolveImage(path, "nes", at);
         var image = PngImage.Read(imagePath);
         var logical = SdkWorldStrip.Compose(
             "nes",
@@ -160,7 +161,7 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
             at);
         var repeats = camera.RepeatsHorizontally();
         RepeatsHorizontally = repeats;
-        ApplyWorldPack(NesTiledWorldImporter.CompileWorldPack(logical, Path.GetFileName(path), FirstSceneTile, noRoom: NoRoomBesideGlyphs(SdkSceneGlyphs.SceneName(path)), hudFonts: HudFonts, repeatsHorizontally: repeats), relativePath, repeats);
+        ApplyWorldPack(NesTiledWorldImporter.CompileWorldPack(logical, Path.GetFileName(path), FirstSceneTile, noRoom: NoRoomBesideGlyphs(SdkSceneGlyphs.SceneName(path)), hudFonts: HudFonts, repeatsHorizontally: repeats), relativePath, repeats, at);
         RepeatWorldVertically();
     }
 
@@ -281,7 +282,7 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
     /// </summary>
     internal int ColumnsTaken { get; private set; }
 
-    private void ApplyWorldPack(NesTiledWorldPack packed, string relativePath, bool repeatsHorizontally)
+    private void ApplyWorldPack(NesTiledWorldPack packed, string relativePath, bool repeatsHorizontally, SourceSpan at)
     {
         PackedWorld = Shown(packed);
         var world = PackedWorld.LoweredWorld;
@@ -314,8 +315,9 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
             PackedWorld.Animations.BankedChrPageBase = CurrentBackgroundTileSet.ChrPageBase + 3;
             if (CurrentBackgroundTileSet.ChrPageBase + CurrentBackgroundTileSet.PageCount > 256)
             {
-                throw new InvalidOperationException(
-                    $"NES scene '{relativePath}' animates its background by switching 1 KiB CHR pages: it needs {CurrentBackgroundTileSet.PageCount}, 3 for its tiles and one for each of the {bankedPages.Length / 1_024} combinations of frames its animations show, and the MMC3 addresses 256 pages, of which {256 - CurrentBackgroundTileSet.ChrPageBase} are left for it. Give its animations fewer frames, or frame durations whose changes fall together so that fewer combinations show, or animate fewer cells so that their tiles are rewritten in the name tables.");
+                throw Diagnostics.Error(at, DiagnosticCodes.TargetCapacityExceeded,
+                    $"NES scene '{relativePath}' animates its background by switching 1 KiB CHR pages: it needs {CurrentBackgroundTileSet.PageCount}, 3 for its tiles and one for each of the {bankedPages.Length / 1_024} combinations of frames its animations show, and the MMC3 addresses 256 pages, of which {256 - CurrentBackgroundTileSet.ChrPageBase} are left for it. Give its animations fewer frames, or frame durations whose changes fall together so that fewer combinations show, or animate fewer cells so that their tiles are rewritten in the name tables.")
+                    .WithNotes([new DiagnosticNote(packed.WorldLayerAt, "animated scene layer defined here")]);
             }
         }
 

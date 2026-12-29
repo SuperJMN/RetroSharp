@@ -112,17 +112,27 @@ public sealed class SetTileDiagnosticTests
 
     [Theory]
     [MemberData(nameof(Worlds))]
-    public void A_world_whose_tiles_set_tile_cannot_change_stops_the_build(string what, object[] tiles, int size, int[]? data, string message) =>
-        AssertError(what, Program("Scene.SetTile(0, 0, \"sky\");\nScene.SetTile(0, 0, \"wall\");"), World(tiles, size, data), message);
+    public void A_world_whose_tiles_set_tile_cannot_change_stops_the_build(string what, object[] tiles, int size, int[]? data, string message)
+    {
+        var directory = World(tiles, size, data);
+        var error = AssertLocated(what, Program("Scene.SetTile(0, 0, \"wall\");\nScene.SetTile(0, 0, \"sky\");"),
+            directory, DiagnosticCodes.ResourceContentInvalid, "\"sky\"", message);
+        var notes = error.Diagnostics[0].Notes.Where(note => note.Location.Document?.Path == Path.Combine(directory, "settile.tmj")).ToArray();
+        Assert.Equal(2, notes.Length);
+        Assert.NotEqual(notes[0].Location, notes[1].Location);
+        Assert.All(notes, note => Assert.Equal("\"sky\"", note.Location.Document!.Text.Substring(note.Location.Start, note.Location.Length)));
+    }
 
     [Fact]
     public void A_tile_of_a_kind_the_game_collects_that_names_no_collected_tile_is_refused()
     {
         object[] tiles = [Tile(0, ("name", "sky")), Tile(1), Tile(2, ("kind", "Coin"), ("collected", "sky")), Tile(3, ("kind", "Coin"), ("name", "coin"))];
-        AssertError(
+        AssertLocated(
             "a coin Scene.SetTile draws that names no tile to show once collected",
             Program("enum TileKind { None, Coin }", "i16 taken = Scene.Collect(0, 0, 8, 8, TileKind.Coin);\nScene.SetTile(0, 0, \"coin\");"),
             World(tiles, data: [1, 3, 1, 2, 1, 1, 1, 1]),
+            DiagnosticCodes.ResourceContentInvalid,
+            "\"coin\"",
             "tileset 'tiles' tile 3 ('coin') is a 'Coin' tile, which the game collects with Scene.Collect, but names no tile to show once collected; give it a string property 'collected' naming another tile of the tileset, which has that name in its own 'name' property.");
     }
 
@@ -133,13 +143,14 @@ public sealed class SetTileDiagnosticTests
         object[] tiles = [.. GoodTiles, Tile(4, ("kind", "Coin"), ("collected", "sky"), ("name", "coin"))];
         var body = "i16 taken = Scene.Collect(0, 0, 8, 8, TileKind.Coin);\nScene.SetTile(0, 0, \"coin\");\n"
             + string.Concat(Enumerable.Range(0, 31).Select(index => $"Scene.SetTile(0, 0, \"tile{index}\");\n"));
-        AssertLocated(
+        var error = AssertLocated(
             "a coin whose collected tile is the 33rd",
             Program("enum TileKind { None, Coin }", body),
             World(tiles),
             DiagnosticCodes.SdkArgumentOutOfRange,
             "\"coin\"",
             "Scene.SetTile draws 32 different tiles, and Scene.Collect turns those of a kind it collects into 1 tile more; a program names at most 32.");
+        Assert.Contains(error.Diagnostics[0].Notes, note => note.Location.Document?.Text.Substring(note.Location.Start, note.Location.Length) == "\"sky\"");
     }
 
     [Fact]
@@ -147,13 +158,27 @@ public sealed class SetTileDiagnosticTests
     {
         var directory = World(GoodTiles);
         World([Tile(0, ("name", "sky")), Tile(1), Tile(2, ("name", "wall"))], directory: directory, fileName: "second.tmj");
-        AssertLocated(
+        var error = AssertLocated(
             "a wall that is solid in one scene and empty in the other",
             TwoWorlds("Scene.SetTile(0, 0, \"wall\");"),
             directory,
             DiagnosticCodes.SdkOperationTarget,
             "\"wall\"",
             "Scene.SetTile draws the tile named 'wall', which collides as Solid in scene 'First' and as Empty in scene 'Second'; give the tile one collision and one kind in every scene.");
+        Assert.Equal(["settile.tmj", "second.tmj"], error.Diagnostics[0].Notes.Select(note => Path.GetFileName(note.Location.Document?.Path)));
+    }
+
+    [Fact]
+    public void The_same_tile_with_different_kinds_names_the_kind_as_written()
+    {
+        var directory = World(GoodTiles);
+        World([Tile(0, ("name", "sky"), ("kind", "Dust"))], directory: directory, fileName: "second.tmj");
+        var error = AssertLocated(
+            "sky has a kind in one scene",
+            "enum TileKind { None, Coin, Dust }\n" + TwoWorlds("""Scene.SetTile(0, 0, "sky");"""),
+            directory, DiagnosticCodes.SdkOperationTarget, "\"sky\"", "kind 'Dust'");
+        var at = Assert.Single(error.Diagnostics[0].Notes, note => note.Location.Document?.Path == Path.Combine(directory, "second.tmj")).Location;
+        Assert.Equal("\"Dust\"", at.Document!.Text.Substring(at.Start, at.Length));
     }
 
     [Fact]
@@ -161,13 +186,27 @@ public sealed class SetTileDiagnosticTests
     {
         var directory = World(GoodTiles);
         World(GoodTiles, size: 16, data: [1, 3, 1, 1], directory: directory, fileName: "second.tmj");
-        AssertLocated(
+        var error = AssertLocated(
             "a scene of 8x8 tiles and one of 16x16",
             TwoWorlds("Scene.SetTile(0, 0, \"wall\");"),
             directory,
             DiagnosticCodes.SdkOperationTarget,
             "Scene.SetTile(0, 0, \"wall\")",
             "Scene.SetTile changes the tiles of scenes of different tile sizes ('First' 8x8, 'Second' 16x16); give the scenes whose tiles it draws one tile size.");
+        Assert.Equal(["settile.tmj", "second.tmj"], error.Diagnostics[0].Notes.Select(note => Path.GetFileName(note.Location.Document?.Path)));
+    }
+
+    [Fact]
+    public void The_row_limit_points_to_a_call_that_draws_in_the_tall_scene()
+    {
+        var directory = World([Tile(0, ("name", "sky"))], size: 16);
+        World([Tile(0, ("name", "wall"))], size: 16, data: Enumerable.Repeat(1, 129).ToArray(),
+            width: 1, height: 129, directory: directory, fileName: "second.tmj");
+        var error = AssertLocated(
+            "only the second scene holds the wall",
+            TwoWorlds("""Scene.SetTile(0, 0, "sky"); Scene.SetTile(0, 0, "wall");"""),
+            directory, DiagnosticCodes.ResourceLimitExceeded, """Scene.SetTile(0, 0, "wall")""", "first 256 rows");
+        Assert.Contains(error.Diagnostics[0].Notes, note => note.Location.Document?.Path == Path.Combine(directory, "second.tmj"));
     }
 
     // A camera that follows the runner both ways over a world taller than the screen streams its rows with their
@@ -207,20 +246,13 @@ public sealed class SetTileDiagnosticTests
     }
 
     // Built as the build command builds a file, with the map of where the program comes from, so the error has a place in it.
-    private static void AssertLocated(string what, string source, string directory, string code, string located, string message)
+    private static CompilerDiagnosticException AssertLocated(string what, string source, string directory, string code, string located, string message)
     {
         var program = SdkProjectSources.Plain([new PhysicalNamespaceSourceFile(Path.Combine(directory, "main.rcs"), source)]);
         var error = Assert.Throws<CompilerDiagnosticException>(() => ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             program, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]));
         Assert.True(error.Message.Contains(message, StringComparison.Ordinal), $"{what}: {error.Message}");
-        DiagnosticAssert.Located(error, code, source, located);
-    }
-
-    private static void AssertError(string what, string source, string directory, string message)
-    {
-        var error = Assert.ThrowsAny<Exception>(() =>
-            ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]));
-        Assert.True(error.Message.Contains(message, StringComparison.Ordinal), $"{what}: {error.Message}");
+        return DiagnosticAssert.Located(error, code, source, located);
     }
 
     private static string Program(string body) => Program("", body);

@@ -19,6 +19,8 @@ internal sealed record NesTiledWorldPack(
     NesTiledAnimationPlan Animations,
     IReadOnlyList<TiledAnimationPlacement> AnimationPlacements)
 {
+    public SourceSpan WorldLayerAt { get; init; }
+
     /// <summary>The world's collectibles (#1444), or null when the program collects none of its tiles.</summary>
     public WorldCollectibles? Collectibles { get; init; }
 
@@ -103,7 +105,7 @@ internal sealed record NesTiledWorldPack(
             throw WorldTileChanges.Undrawn(
                 name,
                 "whose background tile animation the NES runs by rewriting the animated cells, which would draw over a changed cell; change tiles in a scene without tile animation, or with an animation the NES runs by switching CHR banks",
-                firstUse);
+                firstUse).WithNotes([new DiagnosticNote(WorldLayerAt, "animated scene layer defined here")]);
         }
 
         var slots = TileChangePalettes;
@@ -121,15 +123,16 @@ internal sealed record NesTiledWorldPack(
         throw Diagnostics.Error(
             names[firstTileIndex].Use,
             DiagnosticCodes.SdkOperationTarget,
-            $"{WorldTileChanges.Call} draws '{changes.Tiles[firstTileIndex]!.Name}' in Tiled map '{changes.Map}', which is drawn with background palettes {string.Join(" and ", slots)}; {reason}.");
+            $"{WorldTileChanges.Call} draws '{changes.Tiles[firstTileIndex]!.Name}' in Tiled map '{changes.Map}', which is drawn with background palettes {string.Join(" and ", slots)}; {reason}.")
+            .WithNotes([changes.SizeNote]);
     }
 
     /// <summary>
-    /// Rejects collectibles, at the first Scene.Collect call in <paramref name="operations"/>, whose cell would not show
+    /// Rejects collectibles, at the Scene.Collect call for their kind, whose cell would not show
     /// its replacement's palette (#4002): a replacement drawn with another palette than its collectible where the cell is
     /// off the attribute grid, whose rows start at name-table row <paramref name="bandRow"/>.
     /// </summary>
-    public void RequireRedrawnCollectibles(WorldCollectibles collectibles, int bandRow, IEnumerable<SdkTileChangeOperation> operations)
+    public void RequireRedrawnCollectibles(WorldCollectibles collectibles, int bandRow)
     {
         if (Recolored is not { } recolored
             || UnshownCellPalette(collectibles.CellWidth, collectibles.CellHeight, bandRow, "draw the replacement with the collectible's colors") is not { } reason)
@@ -137,10 +140,9 @@ internal sealed record NesTiledWorldPack(
             return;
         }
 
-        throw WorldCollectibles.UndrawnReplacement(
-            recolored.Kind,
-            $"is drawn with background palette {string.Join(" and ", recolored.Collectibles)}, and its replacement tile with palette {recolored.Replacement}; {reason}",
-            WorldRedrawTarget.CollectCall(operations));
+        throw Diagnostics.Error(recolored.Kind.CollectAt, DiagnosticCodes.SdkOperationTarget,
+            $"A collectible of tile kind {recolored.Kind.Kind} is drawn with background palette {string.Join(" and ", recolored.Collectibles)}, and its replacement tile with palette {recolored.Replacement}; {reason}.")
+            .WithNotes([recolored.Kind.ReplacementNote]);
     }
 
     /// <summary>What the run time reads of this world, whose first row shows at name-table row <paramref name="bandRow"/>.</summary>
@@ -175,9 +177,10 @@ internal sealed record NesTiledWorldPack(
             if (AnimationPlacements.Any(placement => placement.SourceX == kind.ReplacementColumn && placement.SourceY == kind.ReplacementRow))
             {
                 throw Diagnostics.Error(
-                    collectibles.SceneLayerAt,
+                    kind.CollectAt,
                     DiagnosticCodes.ResourceContentInvalid,
-                    $"Scene.Collect collects tile kind {kind.Kind} into a tile that Tiled animates; a NES cell is drawn with the replacement's first frame once collected, so give the replacement tile no animation.");
+                    $"Scene.Collect collects tile kind {kind.Kind} into a tile that Tiled animates; a NES cell is drawn with the replacement's first frame once collected, so give the replacement tile no animation.")
+                    .WithNotes([kind.ReplacementNote]);
             }
         }
 
@@ -209,7 +212,7 @@ internal sealed record NesTiledWorldPack(
 internal static class NesTiledWorldImporter
 {
     // tileKinds are the program's tile kinds (LogicalTiledMapImporter.Load), or null to leave kinds out of the flags;
-    // collectibleCodes are the codes of the kinds the program collects with Scene.Collect (#1444), and setTileNames
+    // collectCalls holds the first call by code of the kinds the program collects with Scene.Collect (#1444), and setTileNames
     // the names of the tiles it draws with SetTile (#1502); placedTiles are the tiles its tilemap_set and tilemap_fill
     // may place (#2368), which load after the map's own; noRoom is the error, given the room its tiles pass, for a map
     // whose tiles find no number left, where the tiles before the first are glyphs (#3292).
@@ -217,7 +220,7 @@ internal static class NesTiledWorldImporter
         string path,
         int firstGeneratedTile,
         IReadOnlyList<string>? tileKinds = null,
-        IReadOnlyCollection<int>? collectibleCodes = null,
+        IReadOnlyDictionary<int, SourceSpan>? collectCalls = null,
         IReadOnlyList<WorldSetTileName>? setTileNames = null,
         TilemapPlacedTiles? placedTiles = null,
         Func<string, Exception>? noRoom = null,
@@ -225,7 +228,7 @@ internal static class NesTiledWorldImporter
         bool repeatsHorizontally = false,
         int minimumPresentedWidth = NesHardwareGeometry.RingColumns / 2)
     {
-        var (image, changes, collectibles) = LogicalTiledMapImporter.Import(path, tileKinds, setTileNames, collectibleCodes,
+        var (image, changes, collectibles) = LogicalTiledMapImporter.Import(path, tileKinds, setTileNames, collectCalls,
             (logical, name) => CompileWorldPack(logical, name, firstGeneratedTile, placedTiles, noRoom, hudFonts, setTileNames, repeatsHorizontally, minimumPresentedWidth));
         return image with { TileChanges = changes, Collectibles = collectibles };
     }
@@ -276,7 +279,7 @@ internal static class NesTiledWorldImporter
             lowered.BackgroundPalette,
             lowered,
             lowering.Animations,
-            animationPlan.Placements);
+            animationPlan.Placements) { WorldLayerAt = logical.WorldLayerAt };
     }
 
     public static NesTiledWorld Load(string path, int firstGeneratedTile)

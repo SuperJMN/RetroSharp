@@ -129,7 +129,7 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
     private IReadOnlyList<string> TileKinds => StaticSetup.WorldTileKinds;
 
     // The codes of the kinds the program collects with Scene.Collect (#1444), which each world numbers its cells of.
-    internal bool CollectsTiles => StaticSetup.WorldCollectibleKinds.Count != 0;
+    internal bool CollectsTiles => StaticSetup.CollectCalls.Count != 0;
 
     internal bool SetsTiles => SetTileNames.Count != 0;
 
@@ -533,7 +533,7 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
                 ScenePath(declaration),
                 GameBoyBackgroundImage.FirstTile,
                 TileKinds,
-                CollectibleCodes,
+                StaticSetup.CollectCalls,
                 SetTileNames,
                 PlacedTiles,
                 highSlot: PadsAnimatedTiles ? GameBoyBackgroundTiles.SignedHigh - SceneGlyphs.Count : null);
@@ -580,7 +580,7 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
                 path,
                 GameBoyBackgroundImage.FirstTile + GeneratedBackgroundTileCount,
                 TileKinds,
-                CollectibleCodes,
+                StaticSetup.CollectCalls,
                 SetTileNames,
                 PlacedTiles,
                 fullRoomError,
@@ -598,7 +598,7 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
                 path,
                 GameBoyBackgroundImage.FirstTile + GeneratedBackgroundTileCount,
                 TileKinds,
-                CollectibleCodes,
+                StaticSetup.CollectCalls,
                 SetTileNames,
                 PlacedTiles,
                 NoRoom(name, path),
@@ -616,7 +616,7 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
     private void ApplyWorldStrip(string relativePath, int border, int fill, int end, SourceSpan at)
     {
         var path = setup.PathOf(relativePath);
-        var imagePath = PlatformAssetPathResolver.ResolvePngVariant(path, "gb");
+        var imagePath = SdkWorldStrip.ResolveImage(path, "gb", at);
         var image = PngImage.Read(imagePath);
         var logical = SdkWorldStrip.Compose(
             "gb",

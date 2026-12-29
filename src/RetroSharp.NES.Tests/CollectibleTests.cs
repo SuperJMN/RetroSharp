@@ -380,7 +380,9 @@ public sealed class CollectibleTests
                 while (true) { }
             }
             """;
-        var error = Assert.ThrowsAny<Exception>(() => Compile(source, directory));
+        var error = DiagnosticAssert.ThrowsAt(() => Compile(source, directory), RetroSharp.Core.DiagnosticCodes.ResourceContentInvalid,
+            "Scene.Collect(8, 16, 8, 8, TileKind.Coin)");
+        Assert.Contains(error.Diagnostics[0].Notes, note => Path.GetFileName(note.Location.Document?.Path) == CollectiblePrograms.MapFileName);
         Assert.Contains("Scene.Collect collects tile kind Coin into a tile that Tiled animates; a NES cell is drawn with the replacement's first frame once collected, so give the replacement tile no animation.", error.Message, StringComparison.Ordinal);
     }
 
@@ -937,6 +939,7 @@ public sealed class CollectibleTests
             () => Compile(source, directory),
             RetroSharp.Core.DiagnosticCodes.SdkOperationTarget,
             "Scene.Collect(runner.x, runner.y, 16, 16, TileKind.Coin)");
+        Assert.Contains(error.Diagnostics[0].Notes, note => note.Location.Document?.Path == Path.Combine(directory, "assets", "maps", "level.tmj"));
         Assert.Contains("Scene.Collect collects tiles of a scene the NES reads through its packed scene runtime without a camera", error.Message, StringComparison.Ordinal);
         Assert.Contains("only from a resident grid of at most 1024 cells of 8x8, and this scene is 64x18, 1152 cells.", error.Message, StringComparison.Ordinal);
     }

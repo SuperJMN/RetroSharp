@@ -114,6 +114,23 @@ public sealed class LogicalTileset
     // Where each tile names its kind, by local tile id.
     public IReadOnlyDictionary<int, SourceSpan> TileKindLocations { get; init; } = new Dictionary<int, SourceSpan>();
 
+    internal IReadOnlyDictionary<int, SourceSpan> NameLocations { get; init; } = new Dictionary<int, SourceSpan>();
+
+    internal IReadOnlyDictionary<int, SourceSpan> CollectedLocations { get; init; } = new Dictionary<int, SourceSpan>();
+
+    internal DiagnosticNote NameNote(int localId) =>
+        new(NameLocations.GetValueOrDefault(localId, Location), $"tile {localId} of tileset '{Name}' named here");
+
+    internal DiagnosticNote CollectNote(int localId) =>
+        new(CollectedLocations.GetValueOrDefault(localId, KindLocation(localId)), $"collectible tile {localId} of tileset '{Name}' defined here");
+
+    internal CompilerDiagnosticException CollectError(SourceSpan use, int localId, string message)
+    {
+        var note = CollectNote(localId);
+        return Diagnostics.Error(use, DiagnosticCodes.ResourceContentInvalid, message)
+            .WithNotes([note, .. Notes(note.Location)]);
+    }
+
     public SourceSpan KindLocation(int localId) => TileKindLocations.GetValueOrDefault(localId, Location);
 
     /// <summary>

@@ -39,6 +39,8 @@ internal sealed record MasterSystemTiledWorld(
     /// <summary>Where the world layer lies in the map file, for an error about what the world declares.</summary>
     internal SourceSpan WorldLayerAt { get; init; }
 
+    internal SourceSpan MapAt { get; init; }
+
     /// <summary>The world's table for Tilemap.Set and Tilemap.Fill (#2368), or null when the program places no tile.</summary>
     internal SceneTileTable? Tiles { get; init; }
 
@@ -121,7 +123,7 @@ internal static class MasterSystemTiledWorldImporter
         HardwarePalette: profile.ColorPalette);
 
     // tileKinds are the program's tile kinds (LogicalTiledMapImporter.Load), or null to leave kinds out of the flags;
-    // collectibleCodes are the codes of the kinds the program collects with Scene.Collect (#1444), and setTileNames
+    // collectCalls holds the first call by code of the kinds the program collects with Scene.Collect (#1444), and setTileNames
     // the names of the tiles it draws with Scene.SetTile (#1502); placedTiles are the tiles its Tilemap.Set and
     // Tilemap.Fill may place (#2368), which load after the map's own; room is what the scene's art takes beside the
     // glyphs (#3291), and sceneName the scene's name in their error.
@@ -129,13 +131,13 @@ internal static class MasterSystemTiledWorldImporter
         MasterSystemProfile profile,
         string path,
         IReadOnlyList<string>? tileKinds = null,
-        IReadOnlyCollection<int>? collectibleCodes = null,
+        IReadOnlyDictionary<int, SourceSpan>? collectCalls = null,
         IReadOnlyList<WorldSetTileName>? setTileNames = null,
         TilemapPlacedTiles? placedTiles = null,
         MasterSystemSceneRoom? room = null,
         string? sceneName = null)
     {
-        var (image, changes, collectibles) = LogicalTiledMapImporter.Import(path, tileKinds, setTileNames, collectibleCodes,
+        var (image, changes, collectibles) = LogicalTiledMapImporter.Import(path, tileKinds, setTileNames, collectCalls,
             (logical, name) => Import(profile, logical, name, placedTiles, room, sceneName, setTileNames));
         return image with { TileChanges = changes, Collectibles = collectibles };
     }
@@ -310,6 +312,7 @@ internal static class MasterSystemTiledWorldImporter
             FirstTile = room.FirstTile,
             Tiles = placed,
             WorldLayerAt = logical.WorldLayerAt,
+            MapAt = logical.MapAt,
             SpritePalettePatterns = patterns.UpperData,
             SpritePaletteFirstTile = patterns.UpperFirst,
             SpritePaletteColors = showsSprites ? spriteColors : new Dictionary<int, ushort>(),

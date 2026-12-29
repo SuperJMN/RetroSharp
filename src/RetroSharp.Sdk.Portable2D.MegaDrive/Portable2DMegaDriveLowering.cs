@@ -83,7 +83,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         SpriteSheet? background = null;
         if (strip != null)
         {
-            var path = PlatformAssetPathResolver.ResolvePngVariant(strip.ResolvedPath, Capabilities.Name);
+            var path = SdkWorldStrip.ResolveImage(strip.ResolvedPath, Capabilities.Name, strip.Span);
             background = SpriteSheet.Read(Target.Name, "$strip", SdkWorldStrip.Declaration, path, null, null);
             sets.Add(new(background.Symbol, PaletteKind.Background, background.ColorCounts));
         }
@@ -164,11 +164,11 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var redraw = new WorldRedrawTarget("Mega Drive", MegaDriveRoom.ChangeCapacity, null) { ActivatesWorlds = Activates };
         var edits = operations.TileChangeProgram.EachOnce();
         var names = plans.Setup.WorldSetTileNames;
-        changeFlags = WorldTileChanges.ProgramFlags(names, rooms.Select(scene => (scene.Symbol, scene.Edits)), edits);
+        changeFlags = WorldTileChanges.ProgramFlags(names, rooms.Select(scene => (scene.World.Name!, scene.Edits)), edits);
         changes = WorldTileChangePlan.Create(rooms.Select(scene => scene.Source).OfType<WorldTileChangeSource>(), redraw, edits, names);
         collectibles = WorldCollectiblePlan.Create(rooms.Where(scene => scene.Items != null)
             .Select(scene => new WorldCollectibleSource(scene.Id, scene.Items!, scene.TileAt)),
-            redraw, edits);
+            redraw);
         foreach (var scene in rooms) scene.EncodeMap(collectibles);
         if (room != null && (!Activates || rooms.Length == 1)) tiles.AddRange(room.Patterns);
         if (setup.Palettes.Count != 0 && tiles.Count == 0) tiles.AddRange(Vdp.BuiltinPatterns([0, 1, 2, 3]));

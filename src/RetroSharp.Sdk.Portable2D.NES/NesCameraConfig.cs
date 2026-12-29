@@ -19,16 +19,17 @@ internal readonly record struct NesCameraConfig(
 {
     public const int FourScreenRows = NesHardwareGeometry.FourScreenRows;
 
-    public void RequireNoRowStreaming(SourceSpan at)
+    public void RequireNoRowStreaming(SdkStaticSetupPlan setup)
     {
         if (CanStreamRows)
         {
             throw Diagnostics.Error(
-                at,
+                setup.Camera.StreamsRowsAt,
                 DiagnosticCodes.TargetConstructUnsupported,
                 $"NES camera over a {MapWidth}x{MapHeight}-tile scene is not supported: it is a camera on four-screen nametables that would stream rows, " +
                 $"since the scene's {MapHeight} rows are more than the {FourScreenRows} the nametables hold. " +
-                $"Keep the scene at most {FourScreenRows} rows tall, or split it into several scenes or levels.");
+                $"Keep the scene at most {FourScreenRows} rows tall, or split it into several scenes or levels.")
+                .WithNotes(setup.SceneNotes(size => size.Height > FourScreenRows));
         }
     }
 

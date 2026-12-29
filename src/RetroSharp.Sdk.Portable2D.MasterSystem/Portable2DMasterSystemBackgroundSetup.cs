@@ -331,19 +331,18 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
     internal MasterSystemWorldSizesSummary? WorldSizes { get; private set; }
 
     /// <summary>
-    /// The compiled maps with their runtime ids, names, symbols, tile-change tables and collectibles:
-    /// every activated map, or the single map with id 0 and null name/symbol.
+    /// The compiled maps with their runtime ids, names, tile-change tables and collectibles:
+    /// every activated map, or the single map with id 0 and null name.
     /// </summary>
     internal IReadOnlyList<MasterSystemCompiledMapData> CompiledMaps => ActivatesWorlds
         ? ActivatedWorlds.Select(activated => new MasterSystemCompiledMapData(
             activated.Id,
             activated.Name,
-            activated.Symbol,
             activated.Tiled.World,
             activated.Tiled.TileChanges,
             activated.Tiled.Collectibles)).ToArray()
         : World is { } single
-            ? [new MasterSystemCompiledMapData(0, null, null, single, WorldTileChanges, WorldCollectibles)]
+            ? [new MasterSystemCompiledMapData(0, null, single, WorldTileChanges, WorldCollectibles)]
             : [];
 
     /// <summary>
@@ -453,8 +452,12 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
             var streamY = world.Tiled.World.StreamY;
             if (streamY != first.Tiled.World.StreamY)
             {
-                throw new InvalidOperationException(
-                    $"Target 'sms' activates scenes that start at one name table row: '{first.Name}' starts at row {first.Tiled.World.StreamY}, but '{world.Name}' at row {streamY}; give every scene the same 'retrosharpStreamY'.");
+                throw Diagnostics.Error(world.Declaration, DiagnosticCodes.SdkOperationTarget,
+                    $"Target '{profile.Id}' activates scenes that start at one name table row: '{first.Name}' starts at row {first.Tiled.World.StreamY}, but '{world.Name}' at row {streamY}. Give every scene the same 'retrosharpStreamY'.")
+                    .WithNotes([
+                        new DiagnosticNote(first.Tiled.MapAt, $"scene '{first.Name}' starts at row {first.Tiled.World.StreamY}"),
+                        new DiagnosticNote(world.Tiled.MapAt, $"scene '{world.Name}' starts at row {streamY}")
+                    ]);
             }
 
             Warnings.AddRange(world.Tiled.Warnings);
@@ -882,7 +885,7 @@ internal sealed class Portable2DMasterSystemBackgroundSetup
 
     /// <summary>The flags of every map of <see cref="Maps"/>, as a box query reads them, with the tiles SetTile may draw into it.</summary>
     internal IReadOnlyList<SdkCollisionWorld> FlagMaps => flagMaps ??= [.. Maps.Select(map => SdkCollisionWorld.Of(
-        map.Symbol,
+        map.Name,
         map.Map.Width,
         map.Map.Height,
         SdkCollisionWorld.FlagsOf(map.Map.ColumnMajorFlags.Select(tile => (WorldTileFlags)tile)),
@@ -1045,7 +1048,7 @@ internal sealed class MasterSystemStaticSetupTarget(
     {
         var capabilities = Profile.Capabilities;
         var path = setup.PathOf(step.ResolvedPath);
-        var imagePath = PlatformAssetPathResolver.ResolvePngVariant(path, Profile.Id);
+        var imagePath = SdkWorldStrip.ResolveImage(path, Profile.Id, step.Span);
         var source = PngImage.Read(imagePath);
         var logical = SdkWorldStrip.Compose(
             Profile.Id,
@@ -1095,17 +1098,17 @@ internal sealed class MasterSystemStaticSetupTarget(
 
     // Scene.Load lowers a Tiled map through the raw route.
     private void LoadWorld(string path, string? worldName, string symbol) =>
-        image.SetTiledWorld(MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, image.CollectibleCodes, image.SetTileNames, image.PlacedTiles, image.SceneRoom, worldName), worldName, symbol);
+        image.SetTiledWorld(MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, plan.CollectCalls, image.SetTileNames, image.PlacedTiles, image.SceneRoom, worldName), worldName, symbol);
 
     private void Activate(WorldAssetDeclaration world, string path, SdkWorldActivationProgram activation)
     {
-        var tiled = MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, image.CollectibleCodes, image.SetTileNames, image.PlacedTiles, image.SceneRoomFor(world.Handle.Symbol), world.Handle.Name);
+        var tiled = MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, plan.CollectCalls, image.SetTileNames, image.PlacedTiles, image.SceneRoomFor(world.Handle.Symbol), world.Handle.Name);
         if (plan.Camera.RepeatsHorizontally(world.Handle.Symbol))
         {
             tiled = tiled with { World = tiled.World with { RepeatsHorizontally = true } };
         }
 
-        activatedWorlds.Add(new MasterSystemCompiledWorld(activation.Catalog.OrdinalOf(world.Handle), world.Handle.Symbol, world.Handle.Name, tiled));
+        activatedWorlds.Add(new MasterSystemCompiledWorld(activation.Catalog.OrdinalOf(world.Handle), world.Handle.Symbol, world.Handle.Name, tiled, world.Span));
         if (activation.Catalog.StartupWorld?.Handle == world.Handle)
         {
             image.SetupTiles = tiled.Tiles;

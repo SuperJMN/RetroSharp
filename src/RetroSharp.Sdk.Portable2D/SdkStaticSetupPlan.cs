@@ -25,11 +25,10 @@ public sealed record SdkStaticSetupPlan(
 
     public IReadOnlyList<string> WorldTileKinds { get; init; } = [];
 
-    // The kinds the program collects with Scene.Collect (#1444), members of WorldTileKinds; empty when it collects none.
-    public IReadOnlyList<string> WorldCollectibleKinds { get; init; } = [];
+    // The first Scene.Collect call of each kind, keyed by its index in WorldTileKinds (#1444).
+    public IReadOnlyDictionary<int, SourceSpan> CollectCalls { get; init; } = ImmutableDictionary<int, SourceSpan>.Empty;
 
-    public IReadOnlyCollection<int> CollectibleCodes =>
-        WorldCollectibles.Codes(WorldTileKinds, WorldCollectibleKinds);
+    public IReadOnlyCollection<int> CollectibleCodes => [.. CollectCalls.Keys];
 
     // The names of the tiles the program draws with SetTile (#1502), in the numbering its calls carry; empty
     // when it draws none.
@@ -175,6 +174,12 @@ public sealed record SdkStaticSetupPlan(
     /// <summary>The program's camera, which the frontend describes once (#3620) and the HUD and every target read.</summary>
     public SdkCameraStreamingFeatures Camera { get; init; } = SdkCameraStreamingFeatures.None;
 
+    internal IReadOnlyList<SdkSceneShape> Scenes { get; init; } = [];
+
+    public IReadOnlyList<DiagnosticNote> SceneNotes(Func<Size2D, bool> conflicts) =>
+        [.. Scenes.Where(scene => conflicts(scene.Cells)).Select(scene =>
+            new DiagnosticNote(scene.Location, $"scene of {scene.Cells.Width}x{scene.Cells.Height} tiles defined here"))];
+
     /// <summary>
     /// The program's scenes, each with its size in cells, its stream row, whether it repeats vertically (the program's
     /// world does where Scene.RepeatVertically declares it, or a world strip composes it) and whether it repeats
@@ -191,19 +196,19 @@ public sealed record SdkStaticSetupPlan(
             .Select(step => step.Scene!.Symbol)
             .ToHashSet(StringComparer.Ordinal);
         return LegacySteps.OfType<SdkStaticSetupStep.WorldMap>()
-            .Select(map => new SdkSceneShape(new Size2D(map.Width, map.Height), map.StreamY, repeatsY, unnamedRepeatsX))
+            .Select(map => new SdkSceneShape(new Size2D(map.Width, map.Height), map.StreamY, repeatsY, unnamedRepeatsX) { Location = map.Span })
             .Concat(TiledScenes(TypedResources, LegacySteps, baseDirectory).Select(scene =>
             {
-                var geometry = LogicalTiledMapImporter.Load(scene.Path).Geometry;
-                return scene.Declaration is { } declared
-                    ? new SdkSceneShape(
-                        new Size2D(geometry.Width, geometry.Height),
-                        geometry.StreamY,
-                        repeatsY,
-                        repeatingScenes.Contains(declared.Handle.Symbol),
-                        declared.Handle.Symbol,
-                        declared.Handle.Name)
-                    : new SdkSceneShape(new Size2D(geometry.Width, geometry.Height), geometry.StreamY, repeatsY, unnamedRepeatsX);
+                var map = LogicalTiledMapImporter.Load(scene.Path);
+                var geometry = map.Geometry;
+                var symbol = scene.Declaration?.Handle.Symbol;
+                return new SdkSceneShape(
+                    new Size2D(geometry.Width, geometry.Height),
+                    geometry.StreamY,
+                    repeatsY,
+                    symbol is null ? unnamedRepeatsX : repeatingScenes.Contains(symbol),
+                    symbol,
+                    scene.Declaration?.Handle.Name) { Location = map.WorldLayerAt };
             }));
     }
 
@@ -455,7 +460,7 @@ internal static class SdkStaticSetupPlanner
         string? baseDirectory,
         IReadOnlySet<string> sdkServices,
         IReadOnlyList<string>? worldTileKinds = null,
-        IReadOnlyList<string>? worldCollectibleKinds = null,
+        IReadOnlyDictionary<int, SourceSpan>? collectCalls = null,
         IReadOnlyList<WorldSetTileName>? worldSetTileNames = null,
         SdkHud? hud = null)
     {
@@ -463,7 +468,7 @@ internal static class SdkStaticSetupPlanner
         hud ??= SdkHud.None;
         if (index.Main is null)
         {
-            return new SdkStaticSetupPlan(typed, []) { WorldTileKinds = worldTileKinds ?? [], WorldCollectibleKinds = worldCollectibleKinds ?? [], WorldSetTileNames = worldSetTileNames ?? [] };
+            return new SdkStaticSetupPlan(typed, []) { WorldTileKinds = worldTileKinds ?? [], CollectCalls = collectCalls ?? ImmutableDictionary<int, SourceSpan>.Empty, WorldSetTileNames = worldSetTileNames ?? [] };
         }
 
         var steps = ImmutableArray.CreateBuilder<SdkStaticSetupStep>();
@@ -550,8 +555,8 @@ internal static class SdkStaticSetupPlanner
             Fonts = fonts,
             SceneGlyphs = scenes.Length != 0 ? new SdkSceneGlyphs(fonts, scenes) : SdkSceneGlyphs.None,
             WorldTileKinds = worldTileKinds ?? [],
-            WorldCollectibleKinds = worldCollectibleKinds ?? [],
-            WorldSetTileNames = WithCollectedTiles(worldSetTileNames ?? [], typed, steps, baseDirectory, worldTileKinds ?? [], worldCollectibleKinds ?? []),
+            CollectCalls = collectCalls ?? ImmutableDictionary<int, SourceSpan>.Empty,
+            WorldSetTileNames = WithCollectedTiles(worldSetTileNames ?? [], typed, steps, baseDirectory, worldTileKinds ?? [], collectCalls),
             PlacedTiles = runtimeSets.PlacedTiles,
             RuntimeFillWarnings =
             [
@@ -841,16 +846,15 @@ internal static class SdkStaticSetupPlanner
         IEnumerable<SdkStaticSetupStep> steps,
         string? baseDirectory,
         IReadOnlyList<string> tileKinds,
-        IReadOnlyList<string> collectedKinds)
+        IReadOnlyDictionary<int, SourceSpan>? collectCalls)
     {
-        if (names.Count == 0 || collectedKinds.Count == 0)
+        if (names.Count == 0 || collectCalls is not { Count: > 0 })
         {
             return names;
         }
 
-        var codes = WorldCollectibles.Codes(tileKinds, collectedKinds);
         var maps = SdkStaticSetupPlan.TiledScenes(typed, steps, baseDirectory).Select(scene => LogicalTiledMapImporter.Load(scene.Path));
-        return WorldTileChanges.WithCollectedTiles(names, maps, tileKinds, codes);
+        return WorldTileChanges.WithCollectedTiles(names, maps, tileKinds, collectCalls);
     }
 
     // The scenes of the program that number their own background tiles, as a declared scene, a world load and a world

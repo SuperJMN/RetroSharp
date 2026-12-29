@@ -152,7 +152,7 @@ internal sealed class Portable2DNesBackgroundSetup
             ? packed.ForRunTime(Background.BandRow(packed.LoweredWorld)) with
             {
                 // The commit of the one scene's tile animation keeps its collected cells collected (#1444).
-                AnimatedCollectibles = Background.CollectibleCodes.Count != 0 ? packed.AnimatedCollectibles(packed.Animations) : null,
+                AnimatedCollectibles = Background.CollectCalls.Count != 0 ? packed.AnimatedCollectibles(packed.Animations) : null,
             }
             : null,
         ActivatedMaps = CompiledWorlds is { } scenes
@@ -165,7 +165,7 @@ internal sealed class Portable2DNesBackgroundSetup
             }
             : null,
         SetsTiles = Background.SetTileNames.Count != 0,
-        CollectedKinds = Background.CollectibleCodes,
+        CollectedKinds = StaticSetupPlan.CollectibleCodes,
         SpritePaletteSlots = Palettes.SpritePaletteSlots(),
         MapOpaqueSpriteEntries = Palettes.MapOpaqueSpriteEntries(),
     };
@@ -196,7 +196,7 @@ internal sealed class NesStaticSetupTarget(
         NesBackgroundSetup setup)
     {
         program.Background.TileKinds = plan.WorldTileKinds;
-        program.Background.CollectibleCodes = plan.CollectibleCodes;
+        program.Background.CollectCalls = plan.CollectCalls;
         program.Background.SetTileNames = plan.WorldSetTileNames;
         program.Background.PlacedTiles = plan.PlacedTiles;
         program.Background.SceneGlyphs = plan.SceneGlyphs;
@@ -227,7 +227,7 @@ internal sealed class NesStaticSetupTarget(
             return;
         }
 
-        program.Background.ApplyWorldLoad(world.DeclaredPath, world.Handle.Name, world.Handle.Symbol);
+        program.Background.ApplyWorldLoad(world.DeclaredPath, world.Span, world.Handle.Name, world.Handle.Symbol);
     }
 
     public void CompleteTypedResources()
@@ -267,7 +267,7 @@ internal sealed class NesStaticSetupTarget(
         {
             Array.Clear(program.Background.NameTable);
             program.Palettes.RestoreBackground(paletteSeed);
-            program.Background.ApplyWorldLoad(worlds[index].DeclaredPath, worlds[index].Handle.Name, worlds[index].Handle.Symbol);
+            program.Background.ApplyWorldLoad(worlds[index].DeclaredPath, worlds[index].Span, worlds[index].Handle.Name, worlds[index].Handle.Symbol);
             var packed = program.Background.PackedWorld
                          ?? throw new InternalCompilerError(
                              "NES SceneAsset materialization did not produce a WorldPack descriptor.");
@@ -374,7 +374,7 @@ internal sealed class NesStaticSetupTarget(
 
     public void RepeatWorldVertically() => program.Background.RepeatWorldVertically();
 
-    public void LoadWorld(SdkStaticSetupStep.WorldLoad step) => program.Background.ApplyWorldLoad(step.ResolvedPath);
+    public void LoadWorld(SdkStaticSetupStep.WorldLoad step) => program.Background.ApplyWorldLoad(step.ResolvedPath, step.Span);
 
     public void LoadWorldStrip(SdkStaticSetupStep.WorldStrip step) =>
         program.Background.ApplyWorldStrip(step.ResolvedPath, step.Border, step.Fill, step.End, step.Span);

@@ -115,7 +115,7 @@ public sealed class WorldTileChangePlan
     /// target does not redraw: a world that repeats vertically, a world of more rows than a cell's row counts
     /// (<see cref="WorldCollectiblePlan.CellRows"/>, #1691), a world taller than the camera redraws, a cell its
     /// queue, a streamed column or a streamed row does not hold. Refusals about the program's calls are placed at the
-    /// first SetTile call in <paramref name="operations"/> (or <paramref name="names"/>).
+    /// first SetTile call that draws in the tallest scene.
     /// </summary>
     public static WorldTileChangePlan Create(
         IEnumerable<WorldTileChangeSource> worlds,
@@ -136,7 +136,9 @@ public sealed class WorldTileChangePlan
             return plan;
         }
 
-        var at = WorldRedrawTarget.SetTileCall(operations, names);
+        // The tallest scene sets the row limit. All changed scenes share one tile size.
+        var tall = plan.Worlds.MaxBy(world => world.Changes.Height)!.Changes;
+        var at = WorldRedrawTarget.SetTileCall(operations, names, tall);
 
         if (target.RepeatsVertically)
         {
@@ -146,23 +148,21 @@ public sealed class WorldTileChangePlan
                 $"{WorldTileChanges.Call} changes tiles of a scene that repeats vertically (Scene.RepeatVertically), where each change would show in every repeat; change tiles in a scene that does not repeat.");
         }
 
-        foreach (var changes in plan.Worlds.Select(world => world.Changes))
-        {
-            WorldCollectiblePlan.RequireCellRows(WorldTileChanges.Call, changes.Map, changes.Height, changes.SceneLayerAt);
-        }
-
-        if (target.TallestWorld is { } tallest && plan.Worlds.Select(world => world.Changes.Height).Max() is var height && height > tallest)
+        WorldCollectiblePlan.RequireCellRows(WorldTileChanges.Call, tall.Map, tall.Height, at, tall.LayerNote);
+        if (target.TallestWorld is { } tallest && tall.Height > tallest)
         {
             var wider = target.TallestWorldUpToWidth is { } width ? $" or wider than {width} tiles" : "";
             throw Diagnostics.Error(
                 at,
                 DiagnosticCodes.SdkOperationTarget,
-                $"{WorldTileChanges.Call} changes tiles of a scene {height} tiles tall; the {target.Name} camera redraws changed tiles in a scene at most {tallest} tiles tall{wider}, so make the scene at most {tallest} tiles tall{wider}.");
+                $"{WorldTileChanges.Call} changes tiles of a scene {tall.Height} tiles tall; the {target.Name} camera redraws changed tiles in a scene at most {tallest} tiles tall{wider}, so make the scene at most {tallest} tiles tall{wider}.")
+                .WithNotes([tall.LayerNote]);
         }
 
         if (target.Overruns(plan.Cells))
         {
-            throw CellsOverQueue($"{WorldTileChanges.Call} draws", plan.CellWidth, plan.CellHeight, target, at);
+            throw CellsOverQueue($"{WorldTileChanges.Call} draws", plan.CellWidth, plan.CellHeight, target, at)
+                .WithNotes([tall.SizeNote]);
         }
 
         if (target.ColumnChangedTiles is { } columnTiles && plan.CellHeight > columnTiles)
@@ -170,7 +170,8 @@ public sealed class WorldTileChangePlan
             throw Diagnostics.Error(
                 at,
                 DiagnosticCodes.SdkOperationTarget,
-                $"{WorldTileChanges.Call} draws tiles {plan.CellHeight * 8} pixels tall; a streamed {target.Name} column redraws at most {DiagnosticText.Count(columnTiles, "changed tile")} in its vertical blank, so draw the scene with tiles of at most {columnTiles * 8} pixels tall.");
+                $"{WorldTileChanges.Call} draws tiles {plan.CellHeight * 8} pixels tall; a streamed {target.Name} column redraws at most {DiagnosticText.Count(columnTiles, "changed tile")} in its vertical blank, so draw the scene with tiles of at most {columnTiles * 8} pixels tall.")
+                .WithNotes([tall.SizeNote]);
         }
 
         if (target.Row is { } row && plan.CellWidth > row.ChangedTiles)
@@ -178,7 +179,8 @@ public sealed class WorldTileChangePlan
             throw Diagnostics.Error(
                 at,
                 DiagnosticCodes.SdkOperationTarget,
-                $"{WorldTileChanges.Call} draws tiles {plan.CellWidth * 8} pixels wide; a streamed {target.Name} row redraws at most {DiagnosticText.Count(row.ChangedTiles, "changed tile")} in its vertical blank, so draw the scene with tiles of at most {row.ChangedTiles * 8} pixels wide.");
+                $"{WorldTileChanges.Call} draws tiles {plan.CellWidth * 8} pixels wide; a streamed {target.Name} row redraws at most {DiagnosticText.Count(row.ChangedTiles, "changed tile")} in its vertical blank, so draw the scene with tiles of at most {row.ChangedTiles * 8} pixels wide.")
+                .WithNotes([tall.SizeNote]);
         }
 
         return plan;

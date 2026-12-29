@@ -606,22 +606,23 @@ internal static class TargetFrontendPreparation
         IReadOnlyList<SpriteDraw> reachableOperations = [];
         var reachableCameraProgram = SdkCameraProgram.Empty;
         var reachableCollisionProgram = SdkCollisionProgram.Empty;
-        var camera = locations.Read(() =>
+        var (camera, sceneShapes) = locations.Read(() =>
         {
             var scenes = staticSetupPlan.SceneShapes(options.BaseDirectory).ToArray();
             var declaredWorlds = staticSetupPlan.TypedResources.OfType<WorldAssetDeclaration>().ToArray();
             SdkHorizontalRepeat.Require(staticSetupPlan.RepeatsHorizontally, scenes, declaredWorlds, options.Capabilities);
             SdkVerticalRepeat.Require(staticSetupPlan.RepeatsVertically);
             (reachableOperations, reachableCameraProgram, reachableCollisionProgram, _) = CollectOperations(programIndex, reachable: true);
-            return SdkCameraStreamingFeatures.From(
+            var streaming = SdkCameraStreamingFeatures.From(
                 reachableCameraProgram.EachOnce(),
                 scenes,
                 options.Capabilities,
                 hud.PlayfieldRows(options.Capabilities.ScreenTiles),
                 staticSetupPlan.RepeatsHorizontally.Any(step => step.Scene is null));
+            return (streaming, scenes);
         });
         hud = hud.Drawn(options.Capabilities, camera);
-        staticSetupPlan = staticSetupPlan with { Hud = hud, Camera = camera };
+        staticSetupPlan = staticSetupPlan with { Hud = hud, Camera = camera, Scenes = sceneShapes };
 
         return (new PreparedTargetProgram(
             loweredProgram,

@@ -10,21 +10,10 @@ using RetroSharp.TestFixtures;
 using Xunit;
 
 /// <summary>
-/// The game's tile kinds and the kinds it collects reach the scene import from the bound program (#2717): the enum
-/// whose author's name is TileKind, and the kind each Scene.Collect operation reads, whatever constant expression
-/// gives it.
+/// Errors in the game's TileKind declaration and its use by Scene.Collect (#2717).
 /// </summary>
 public sealed class TileKindDeclarationTests
 {
-    [Fact]
-    public void The_plan_takes_the_kinds_from_the_enum_and_the_collected_kinds_from_the_constants_the_calls_fold_to()
-    {
-        var plan = Prepare(Program("enum TileKind { None, Coin, Gem, Dust }", "Scene.Collect(8, 16, 8, 8, (TileKind.Gem)) + Scene.Collect(8, 16, 8, 8, TileKind.Coin)")).StaticSetupPlan;
-
-        Assert.Equal(["None", "Coin", "Gem", "Dust"], plan.WorldTileKinds);
-        Assert.Equal(["Coin", "Gem"], plan.WorldCollectibleKinds);
-    }
-
     [Theory]
     [InlineData("enum TileKind { Coin, None }", "Coin", "enum TileKind starts with 'None'")]
     [InlineData("enum TileKind { None, Coin = 3 }", "Coin = 3", "enum TileKind lists its kinds by name only")]

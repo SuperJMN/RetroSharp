@@ -4,7 +4,7 @@ using RetroSharp.Core;
 using RetroSharp.Parser;
 
 /// <summary>The program's tile kinds in code order, the first standing for no kind, and the kinds it collects.</summary>
-internal sealed record SdkTileKinds(IReadOnlyList<string> Kinds, IReadOnlyList<string> Collected);
+internal sealed record SdkTileKinds(IReadOnlyList<string> Kinds, IReadOnlyDictionary<int, SourceSpan> Collected);
 
 /// <summary>
 /// Game-defined tile kinds (#1442, #2717). The game declares its kinds as <c>enum TileKind { None, ... }</c>: <c>None</c>
@@ -47,8 +47,14 @@ internal static class SdkTileKindBinder
             }
         }
 
-        var collected = new SortedSet<int>(compiled.Select(collect => collect.KindCode));
-        return new SdkTileKinds(kinds, collected.Select(code => kinds[code]).ToArray());
+        // Preserve enum order for the runtime and the first call of each kind for import diagnostics.
+        var collected = new SortedDictionary<int, SourceSpan>();
+        foreach (var collect in compiled)
+        {
+            collected.TryAdd(collect.KindCode, collect.Span);
+        }
+
+        return new SdkTileKinds(kinds, collected);
     }
 
     // enum TileKind { None, A, B }: the members in order, None first, each worth its position.

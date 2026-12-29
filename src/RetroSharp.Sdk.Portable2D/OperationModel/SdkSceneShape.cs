@@ -1,5 +1,6 @@
 namespace RetroSharp.Sdk.Portable2D;
 
+using RetroSharp.Core;
 using RetroSharp.Sdk.CompilerModel;
 
 /// <summary>
@@ -21,6 +22,9 @@ public readonly record struct SdkSceneShape(
     string? Symbol = null,
     string? Name = null)
 {
+    /// <summary>The Scene.Map call or Tiled layer that supplies the scene's dimensions.</summary>
+    public SourceSpan Location { get; init; }
+
     /// <summary>
     /// The row the camera starts at over the scene, on a playfield of <paramref name="playfieldRows"/> rows
     /// (<see cref="SdkCameraStreamPlan.StartRow"/>, #3635): above a scene that shows once from the playfield's top and is

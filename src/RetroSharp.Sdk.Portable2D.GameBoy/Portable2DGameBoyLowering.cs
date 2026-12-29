@@ -61,9 +61,10 @@ public sealed partial class Portable2DGameBoyExtension : GameBoyMachineExtension
         const int cursorRows = 256;
         if (Image.StreamsRows && Image.CameraWorldHeight > cursorRows)
         {
-            throw Diagnostics.Error(plans.Setup.Camera.ScrollsAt, DiagnosticCodes.TargetCapacityExceeded,
+            throw Diagnostics.Error(plans.Setup.Camera.StreamsRowsAt, DiagnosticCodes.TargetCapacityExceeded,
                 $"Target 'gb' scrolls a scene vertically up to {cursorRows} rows tall; this scene is {Image.CameraWorldHeight} rows tall. "
-                + $"Split it into scenes of up to {cursorRows} rows, or keep the camera's vertical position at 0.");
+                + $"Split it into scenes of up to {cursorRows} rows, or keep the camera's vertical position at 0.")
+                .WithNotes(plans.Setup.SceneNotes(size => size.Height > cursorRows));
         }
     }
 

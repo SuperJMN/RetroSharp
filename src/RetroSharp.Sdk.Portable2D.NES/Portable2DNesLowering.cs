@@ -230,7 +230,8 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
         throw Diagnostics.Error(
             at,
             DiagnosticCodes.SdkOperationTarget,
-            $"{what} tiles of a scene the NES reads through its packed scene runtime without a camera (a scene with background animation, or a program too large for mapper 0); without a camera it reads a packed scene's collision flags only from a resident grid of at most {limit} cells of 8x8, and this scene is {map.Width}x{map.Height}, {map.Width * map.Height} cells. Follow the scene with the camera, or make it smaller.");
+            $"{what} tiles of a scene the NES reads through its packed scene runtime without a camera (a scene with background animation, or a program too large for mapper 0); without a camera it reads a packed scene's collision flags only from a resident grid of at most {limit} cells of 8x8, and this scene is {map.Width}x{map.Height}, {map.Width * map.Height} cells. Follow the scene with the camera, or make it smaller.")
+            .WithNotes(Background.StaticSetupPlan.SceneNotes(size => size.Width * size.Height > limit));
     }
 
     public override byte? FirstNameTableShownFlag => ram.ScenePage is { } page ? page.Shown.ZeroPage() : null;

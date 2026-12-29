@@ -9,8 +9,8 @@ using Xunit;
 /// </summary>
 internal sealed record WorldRedrawConformanceCase(string Name, string Source, Func<string> Directory, Func<string, string?> Rejection)
 {
-    /// <summary>The file name of the map whose scene layer a rejection stands at (#3712), or null for one placed elsewhere.</summary>
-    public string? At { get; init; }
+    /// <summary>The file name of the map whose scene layer a rejection points to, or null for one placed elsewhere.</summary>
+    public string? MapNote { get; init; }
 
     /// <summary>The code of a rejection that stands at the program's text, and that text, or null for one placed elsewhere.</summary>
     public (string Code, string Text)? AtSource { get; init; }
@@ -226,7 +226,11 @@ internal static class WorldRedrawConformanceCases
                 "Game Boy" or "NES" => $"Tiled map 'collectibles.tmj' holds 9 collectibles of 2 tiles in column 3, 18 tiles a streamed column may redraw; a streamed {target} column redraws at most {(target == "Game Boy" ? 16 : 8)} beside it in one vertical blank, so spread the collectibles over more columns.",
                 // A Master System or Game Gear column is staged with every collected cell it shows (#4715).
                 _ => null,
-            }) { At = CollectiblePrograms.MapFileName },
+            })
+        {
+            AtSource = (RetroSharp.Core.DiagnosticCodes.ResourceLimitExceeded, "Scene.Collect(48, 0, 16, 16, TileKind.Coin)"),
+            MapNote = CollectiblePrograms.MapFileName,
+        },
         new(
             "Scene.SetTile beside more collectibles in one column than a streamed column redraws with the changed tiles",
             CollectAndSetTileUnderCamera,
@@ -237,7 +241,11 @@ internal static class WorldRedrawConformanceCases
                 // A Game Boy column's list has room for its 16 collected tiles beside a changed tile in every row (#4712),
                 // and a Master System or Game Gear column is staged with every cell it shows (#4715).
                 _ => null,
-            }) { At = CollectiblePrograms.MapFileName },
+            })
+        {
+            AtSource = (RetroSharp.Core.DiagnosticCodes.ResourceLimitExceeded, "Scene.Collect(48, 0, 16, 16, TileKind.Coin)"),
+            MapNote = CollectiblePrograms.MapFileName,
+        },
         new(
             "Scene.Collect over more collectibles in one column of a scene taller than the screen than a streamed column redraws",
             FollowGame(FollowCollect),
@@ -247,7 +255,11 @@ internal static class WorldRedrawConformanceCases
                 "Game Boy" => "Tiled map 'collectibles.tmj' holds 9 collectibles of 2 tiles in column 10, 18 tiles a streamed column may redraw; a streamed Game Boy column redraws at most 16 beside it in one vertical blank, so spread the collectibles over more columns.",
                 "NES" => "Tiled map 'collectibles.tmj' holds 9 collectibles of 2 tiles in column 10, 18 tiles a streamed column may redraw; a streamed NES column redraws at most 8 beside it in one vertical blank, so spread the collectibles over more columns.",
                 _ => null,
-            }) { At = CollectiblePrograms.MapFileName },
+            })
+        {
+            AtSource = (RetroSharp.Core.DiagnosticCodes.ResourceLimitExceeded, "Scene.Collect(spot.x, spot.y, 8, 8, TileKind.Coin)"),
+            MapNote = CollectiblePrograms.MapFileName,
+        },
         new(
             "Scene.SetTile beside more collectibles in one column of a scene taller than the screen than a streamed column redraws with the changed tiles",
             FollowGame(FollowCollect + " " + FollowSetTile),
@@ -256,7 +268,11 @@ internal static class WorldRedrawConformanceCases
             {
                 "NES" => "Tiled map 'collectibles.tmj' holds 7 collectibles of 2 tiles in column 10, 14 tiles a streamed column may redraw; a streamed NES column redraws at most 8 beside it in one vertical blank, so spread the collectibles over more columns.",
                 _ => null,
-            }) { At = CollectiblePrograms.MapFileName },
+            })
+        {
+            AtSource = (RetroSharp.Core.DiagnosticCodes.ResourceLimitExceeded, "Scene.Collect(spot.x, spot.y, 8, 8, TileKind.Coin)"),
+            MapNote = CollectiblePrograms.MapFileName,
+        },
         new(
             "Scene.SetTile in a scene that remembers four cells in one column a camera streams",
             FollowGame(FollowSetTile),
@@ -305,12 +321,20 @@ internal static class WorldRedrawConformanceCases
             "Scene.Collect in a scene taller than 256 rows of 8x8 tiles",
             Collect("u8 coins = (u8)Scene.Collect(0, 2064, 16, 16, TileKind.Coin);"),
             () => OverTallDirectory.Value,
-            _ => "Tiled map 'collectibles.tmj' is 260 tiles of 8x8 tall, and Scene.Collect finds a cell in the first 256 rows of a scene; make the scene at most 256 tiles of 8x8 tall.") { At = CollectiblePrograms.MapFileName },
+            _ => "Tiled map 'collectibles.tmj' is 260 tiles of 8x8 tall, and Scene.Collect finds a cell in the first 256 rows of a scene; make the scene at most 256 tiles of 8x8 tall.")
+        {
+            AtSource = (RetroSharp.Core.DiagnosticCodes.ResourceLimitExceeded, "Scene.Collect(0, 2064, 16, 16, TileKind.Coin)"),
+            MapNote = CollectiblePrograms.MapFileName,
+        },
         new(
             "Scene.SetTile in a scene taller than 256 rows of 8x8 tiles",
             Collect("""bool set = Scene.SetTile(16, 2064, "sky");"""),
             () => OverTallDirectory.Value,
-            _ => "Tiled map 'collectibles.tmj' is 260 tiles of 8x8 tall, and Scene.SetTile finds a cell in the first 256 rows of a scene; make the scene at most 256 tiles of 8x8 tall.") { At = CollectiblePrograms.MapFileName },
+            _ => "Tiled map 'collectibles.tmj' is 260 tiles of 8x8 tall, and Scene.SetTile finds a cell in the first 256 rows of a scene; make the scene at most 256 tiles of 8x8 tall.")
+        {
+            AtSource = (RetroSharp.Core.DiagnosticCodes.ResourceLimitExceeded, "Scene.SetTile(16, 2064, \"sky\")"),
+            MapNote = CollectiblePrograms.MapFileName,
+        },
         // Scene.Collect takes the cells of a scene, so a program that shows none is refused at the call (#4638).
         new(
             "Scene.Collect in a program that shows no scene",
@@ -361,8 +385,8 @@ internal static class WorldRedrawConformanceCases
     public static WorldRedrawConformanceCase Named(string name) => All.Single(conformanceCase => conformanceCase.Name == name);
 
     /// <summary>
-    /// Builds the case's program on a target and checks that it fails with the target's message, at the map's file where
-    /// the case names one (<see cref="WorldRedrawConformanceCase.At"/>) or at the program's text with its code where it
+    /// Builds the case's program on a target and checks that it fails with the target's message, with a note at the map where
+    /// the case names one (<see cref="WorldRedrawConformanceCase.MapNote"/>) and at the program's text with its code where it
     /// names that (<see cref="WorldRedrawConformanceCase.AtSource"/>), or builds.
     /// </summary>
     public static void Assert(WorldRedrawConformanceCase conformanceCase, string target, Action<string, string> build)
@@ -377,10 +401,10 @@ internal static class WorldRedrawConformanceCases
         Xunit.Assert.True(
             error.Message.Contains(rejection, StringComparison.Ordinal),
             $"{target} rejected '{conformanceCase.Name}' with '{error.Message}', expected a message containing '{rejection}'.");
-        if (conformanceCase.At is { } map)
+        if (conformanceCase.MapNote is { } map)
         {
             var diagnostic = Xunit.Assert.Single(Xunit.Assert.IsType<RetroSharp.Core.CompilerDiagnosticException>(error).Diagnostics);
-            Xunit.Assert.Equal(map, Path.GetFileName(diagnostic.Location.Document?.Path));
+            Xunit.Assert.Contains(diagnostic.Notes, note => Path.GetFileName(note.Location.Document?.Path) == map);
         }
 
         if (conformanceCase.AtSource is var (code, text))

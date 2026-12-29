@@ -38,7 +38,7 @@ internal sealed partial class Portable2DGameBoyTileChanges
             }
         }
 
-        return WorldCollectiblePlan.Create(sources, RedrawTarget, tileChangeProgram.EachOnce());
+        return WorldCollectiblePlan.Create(sources, RedrawTarget);
     }
 
     // The shared collectible emission (ADR 0016 D3.2), over the tile-change emitter and the Game Boy's primitives.

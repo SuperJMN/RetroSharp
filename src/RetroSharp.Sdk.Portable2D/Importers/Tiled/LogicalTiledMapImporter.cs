@@ -14,15 +14,15 @@ public static partial class LogicalTiledMapImporter
 {
     public static (T Image, WorldTileChanges? Changes, WorldCollectibles? Collectibles) Import<T>(
         string path, IReadOnlyList<string>? tileKinds, IReadOnlyList<WorldSetTileName>? setTileNames,
-        IReadOnlyCollection<int>? collectibleCodes, Func<LogicalTiledMap, string, T> encode)
+        IReadOnlyDictionary<int, SourceSpan>? collectCalls, Func<LogicalTiledMap, string, T> encode)
     {
         var logical = Load(path, tileKinds);
         var name = Path.GetFileName(path);
         var image = encode(logical, name);
         var changes = setTileNames is { Count: > 0 }
-            ? WorldTileChanges.Create(logical, name, setTileNames, tileKinds, collectibleCodes) : null;
-        var collectibles = tileKinds is null || collectibleCodes is null
-            ? null : WorldCollectibles.Create(logical, name, tileKinds, collectibleCodes);
+            ? WorldTileChanges.Create(logical, name, setTileNames, tileKinds, collectCalls) : null;
+        var collectibles = tileKinds is null || collectCalls is null
+            ? null : WorldCollectibles.Create(logical, name, tileKinds, collectCalls);
         return (image, changes, collectibles);
     }
 
@@ -181,7 +181,7 @@ public static partial class LogicalTiledMapImporter
 
     // The tile kind a world-layer tile names, with the tileset and local id that name it, or null. A tile no
     // tileset holds names none: the import reports it where it reads the tile, not here.
-    private static (string Kind, LogicalTileset Tileset, int LocalId)? KindFromTiledGid(IReadOnlyList<LogicalTileset> tilesets, uint gid)
+    internal static (string Kind, LogicalTileset Tileset, int LocalId)? KindFromTiledGid(IReadOnlyList<LogicalTileset> tilesets, uint gid)
     {
         var cleanGid = LogicalTileset.CleanTiledGid(gid);
         if (cleanGid == 0 || LogicalTileset.TryFindTileset(tilesets, cleanGid) is not { } tileset)
@@ -440,12 +440,14 @@ public static partial class LogicalTiledMapImporter
             TiledCollisionFlags.ReadJsonTileFlags(root),
             ReadJsonTileAnimations(root, tileCount, name),
             tileKinds: TiledTileKinds.ReadJson(root, name, out var kindLocations),
-            tileNames: TiledTileNames.ReadJson(root.Element, TiledTileNames.NameProperty),
-            collectedTiles: TiledTileNames.ReadJson(root.Element, TiledTileNames.CollectedProperty),
+            tileNames: TiledTileNames.ReadJson(root, TiledTileNames.NameProperty, out var nameLocations),
+            collectedTiles: TiledTileNames.ReadJson(root, TiledTileNames.CollectedProperty, out var collectedLocations),
             rememberedTiles: TiledRememberedTiles.ReadJson(root, name))
         {
             Location = root.Span,
             TileKindLocations = kindLocations,
+            NameLocations = nameLocations,
+            CollectedLocations = collectedLocations,
             ImageLocation = root.TryGetProperty("image", out var image) ? image.Span : root.Span,
             ImageSource = imageSource,
             ReferencedAt = referencedAt,
@@ -475,12 +477,14 @@ public static partial class LogicalTiledMapImporter
             TiledCollisionFlags.ReadXmlTileFlags(root, file),
             ReadXmlTileAnimations(root, tileCount, file, name),
             tileKinds: TiledTileKinds.ReadXml(root, file, name, out var kindLocations),
-            tileNames: TiledTileNames.ReadXml(root, TiledTileNames.NameProperty),
-            collectedTiles: TiledTileNames.ReadXml(root, TiledTileNames.CollectedProperty),
+            tileNames: TiledTileNames.ReadXml(root, file, TiledTileNames.NameProperty, out var nameLocations),
+            collectedTiles: TiledTileNames.ReadXml(root, file, TiledTileNames.CollectedProperty, out var collectedLocations),
             rememberedTiles: TiledRememberedTiles.ReadXml(root, file, name))
         {
             Location = file.At(root),
             TileKindLocations = kindLocations,
+            NameLocations = nameLocations,
+            CollectedLocations = collectedLocations,
             ImageLocation = file.At((XObject?)XmlElement(root, "image") ?? root),
             ImageSource = imageSource,
             ReferencedAt = referencedAt,

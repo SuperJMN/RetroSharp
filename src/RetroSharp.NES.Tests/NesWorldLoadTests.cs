@@ -1175,6 +1175,11 @@ public sealed class NesWorldLoadTests : IDisposable
             source,
             directory,
             sdkLibraryImports: [Portable2DTestLibrary.Import]));
+        var diagnostic = Assert.Single(error.Diagnostics);
+        Assert.Equal(DiagnosticCodes.TargetConstructUnsupported, diagnostic.Code);
+        var at = diagnostic.Location;
+        Assert.Equal("Camera.SetPosition(0, y)", at.Document!.Text.Substring(at.Start, at.Length));
+        Assert.Contains(diagnostic.Notes, note => note.Location.Document?.Path == Path.Combine(directory, "level.tmj"));
         Assert.Contains("a camera on four-screen nametables that would stream rows", error.Message, StringComparison.Ordinal);
     }
 
