@@ -18,6 +18,7 @@ generic-catch src/RetroSharp.Cli/TargetBuildExecutor.cs TargetBuildExecutor.Exec
 generic-catch src/RetroSharp.Cli/WorldBudgetReportCommand.cs WorldBudgetReportCommand.Execute 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
 generic-catch src/RetroSharp.LanguageServer/RetroSharpLanguageServer.cs RetroSharpLanguageServer.CheckAsync 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
 generic-catch src/RetroSharp.LanguageServer/RetroSharpLanguageServer.cs RetroSharpLanguageServer.RunAsync 1 a command's or the server's top-level handler reports the failure and ends the command, request or check
+generic-catch src/RetroSharp.Sdk.Frontend/ProjectImmutableDataReader.cs ProjectImmutableDataReader.ValidateJson 1 System.Text.Json reports unpaired Unicode escapes as InvalidOperationException when decoding a known string or property name
 generic-throw src/RetroSharp.AI.Host/AIGameSession.cs AIGameSession.ShowBarkAsync:ArgumentException 1 validates a host dialogue request
 generic-throw src/RetroSharp.AI.Host/AIGameSession.cs AIGameSession.StageAnswers:ArgumentException 1 validates a host dialogue request
 generic-throw src/RetroSharp.AI.Host/AIHostRuntime.cs AIHostRuntime.LookAsync:ArgumentException 2 validates the host configuration and observation arguments

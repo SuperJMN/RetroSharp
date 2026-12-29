@@ -21,7 +21,7 @@ public static class ProjectImmutableDataReader
         {
             using var document = JsonDocument.Parse(utf8);
             var root = document.RootElement;
-            RejectDuplicateProperties(root, "$", Error);
+            ValidateJson(root, file, utf8, Error);
             if (!IsIdentifier(name)) throw Error(root, $"name '{name}' is not a valid RetroSharp identifier. Use letters, digits and underscores, starting with a letter or underscore");
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("tables", out var definitions))
                 throw Error(root, "must contain a 'tables' array");
@@ -163,21 +163,46 @@ public static class ProjectImmutableDataReader
         return value.ValueKind == JsonValueKind.Number && value.TryGetByte(out result);
     }
 
-    private static void RejectDuplicateProperties(JsonElement element, string location, Func<JsonElement, string, CompilerDiagnosticException> error)
+    private static void ValidateJson(JsonElement root, SourceFile file, byte[] utf8, Func<JsonElement, string, CompilerDiagnosticException> error)
     {
-        if (element.ValueKind == JsonValueKind.Object)
+        Visit(root, "$");
+
+        void Visit(JsonElement element, string location)
         {
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var property in element.EnumerateObject())
+            if (element.ValueKind == JsonValueKind.Object)
             {
-                if (!names.Add(property.Name)) throw error(property.Value, $"JSON property '{location}.{property.Name}' is declared more than once. Keep only one value");
-                RejectDuplicateProperties(property.Value, location + "." + property.Name, error);
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var property in element.EnumerateObject())
+                {
+                    var name = Decode(property.Value, property);
+                    if (!names.Add(name)) throw error(property.Value, $"JSON property '{location}.{name}' is declared more than once. Keep only one value");
+                    Visit(property.Value, location + "." + name);
+                }
+            }
+            else if (element.ValueKind == JsonValueKind.Array)
+            {
+                var index = 0;
+                foreach (var child in element.EnumerateArray()) Visit(child, $"{location}[{index++}]");
+            }
+            else if (element.ValueKind == JsonValueKind.String)
+            {
+                Decode(element);
             }
         }
-        else if (element.ValueKind == JsonValueKind.Array)
+
+        // JsonDocument defers checking Unicode escapes until the name or string is decoded.
+        string Decode(JsonElement value, JsonProperty? property = null)
         {
-            var index = 0;
-            foreach (var child in element.EnumerateArray()) RejectDuplicateProperties(child, $"{location}[{index++}]", error);
+            try
+            {
+                return property?.Name ?? value.GetString()!;
+            }
+            catch (InvalidOperationException)
+            {
+                var at = property is { } key ? JsonLocations.OfInvalidName(file, utf8, key) : JsonLocations.OfValue(file, utf8, value);
+                throw Diagnostics.Error(at, DiagnosticCodes.ProjectManifestInvalid,
+                    "Invalid Unicode escape in project immutable data. Write the character directly or supply both halves of the surrogate pair.");
+            }
         }
     }
 

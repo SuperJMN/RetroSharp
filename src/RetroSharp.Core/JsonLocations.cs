@@ -16,15 +16,21 @@ public static class JsonLocations
     /// A value parsed from the file's UTF-8 bytes with JsonDocument.Parse(ReadOnlyMemory&lt;byte&gt;).
     /// The element views the original bytes, so even repeated properties have their own unambiguous spans.
     /// </summary>
-    public static SourceSpan OfValue(SourceFile file, ReadOnlySpan<byte> utf8, JsonElement element)
+    public static SourceSpan OfValue(SourceFile file, ReadOnlySpan<byte> utf8, JsonElement element) =>
+        OfToken(file, utf8, JsonMarshal.GetRawUtf8Value(element), 0);
+
+    /// <summary>A malformed property name, including the quotes that JsonMarshal leaves off the raw name.</summary>
+    public static SourceSpan OfInvalidName(SourceFile file, ReadOnlySpan<byte> utf8, JsonProperty property) =>
+        OfToken(file, utf8, JsonMarshal.GetRawUtf8PropertyName(property), 1);
+
+    private static SourceSpan OfToken(SourceFile file, ReadOnlySpan<byte> utf8, ReadOnlySpan<byte> token, int quotes)
     {
-        var value = JsonMarshal.GetRawUtf8Value(element);
-        if (!utf8.Overlaps(value, out var start))
+        if (!utf8.Overlaps(token, out var start))
         {
-            throw new InternalCompilerError("The JSON element belongs to another document.");
+            throw new InternalCompilerError("The JSON token belongs to another document.");
         }
 
-        return new SourceSpan(file, Encoding.UTF8.GetCharCount(utf8[..start]), Encoding.UTF8.GetCharCount(value));
+        return new SourceSpan(file, Encoding.UTF8.GetCharCount(utf8[..start]) - quotes, Encoding.UTF8.GetCharCount(token) + 2 * quotes);
     }
 
     /// <summary>

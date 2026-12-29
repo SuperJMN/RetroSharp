@@ -896,6 +896,18 @@ public abstract class LanguageCoreTests
                        """;
     }
 
+    [Fact]
+    public void An_uncalled_function_does_not_need_storage_for_its_struct_array()
+    {
+        const string source = """
+            struct S { u8 vals[2]; }
+            void Ignore() { S a[2]; }
+            void Main() { while (true) { } }
+            """;
+
+        Assert.NotEmpty(Target.Compile(source));
+    }
+
     public static TheoryData<string, string> RejectedElements => new()
     {
         {

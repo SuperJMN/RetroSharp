@@ -99,6 +99,29 @@ public sealed class ProjectImmutableDataReaderTests
             DiagnosticCodes.ProjectFieldInvalid, source, located);
     }
 
+    [Theory]
+    [InlineData("""{"tables":[{"name":"\uD800","values":[1]}]}""", "\"\\uD800\"")]
+    [InlineData("""{"note":"π","tables":[{"\uDC00":"bad","name":"v","values":[1]}]}""", "\"\\uDC00\"")]
+    [InlineData("""{"alphabet":"X","records":[{"id":"a","rows":["X\uD800"]}],"tables":[]}""", "\"X\\uD800\"")]
+    public void An_unpaired_Unicode_escape_marks_the_string_or_property_name(string source, string located)
+    {
+        var error = DiagnosticAssert.Throws(() => ProjectImmutableDataReader.Read("data", "assets/bytes.json", source),
+            DiagnosticCodes.ProjectManifestInvalid, source, located);
+        Assert.Contains("Unicode", error.Message);
+    }
+
+    [Fact]
+    public void Valid_Unicode_pairs_in_property_names_and_record_ids_preserve_the_projection()
+    {
+        const string source = """
+            {"\uD83C\uDFAE":true,"alphabet":"X","records":[{"id":"\uD83C\uDFAE","rows":["X"]}],
+             "tables":[{"name":"v","select":{"operation":"count","symbols":"X"}}]}
+            """;
+
+        var table = Assert.Single(ProjectImmutableDataReader.Read("data", "assets/bytes.json", source));
+        Assert.Equal([1], table.Data);
+    }
+
     private static void AssertError(string source, string detail, string code = DiagnosticCodes.ProjectFieldInvalid)
     {
         var error = DiagnosticAssert.ThrowsCode(() => ProjectImmutableDataReader.Read("data", "assets/bytes.json", source), code);
