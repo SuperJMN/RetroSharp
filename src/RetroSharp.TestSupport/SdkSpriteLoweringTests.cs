@@ -1167,6 +1167,38 @@ public abstract class SdkSpriteLoweringTests
         run.AssertVideoSafe();
     }
 
+    // Black is a color, and the darkest one a target has: the second frame's cells do not start below its black first row,
+    // though the rest of its drawing is the first one's a pixel lower.
+    [Fact]
+    public void A_drawing_that_moves_down_under_a_black_row_shows_that_row()
+    {
+        string[] still = [.. Enumerable.Range(1, 8).Select(MovingRow), .. Enumerable.Repeat(new string('0', 16), 8)];
+        string[] moved = [new string('3', 16), .. still[..15]];
+        var run = Target.Run(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16, 1, 16, 16, 0, 0);
+            void Main() {
+                Video.Init();
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Hero, 40, 40, 0);
+                    Sprite.Draw(Hero, 80, 40, 1);
+                }
+            }
+            """,
+            WritePng("hero.png", 16, 16, [still, moved]));
+        run.RunFrames(10);
+
+        var expected = ShownPicture(still, 40, 40, 0, flipX: false, flipY: false);
+        foreach (var (at, color) in ShownPicture(moved, 80, 40, 0, flipX: false, flipY: false))
+        {
+            expected[at] = color;
+        }
+
+        AssertPicture(Target.Id, expected, Picture(run));
+    }
+
     // A sprite paged into video memory loads each frame's tiles as it shows it, and a frame cut from the row its drawing
     // moved to shows its own picture too, in each orientation.
     [Theory]
@@ -1226,15 +1258,16 @@ public abstract class SdkSpriteLoweringTests
         Assert.Equal(4, Assert.Single(build.ReportSections.Sprites().Assets).Tiles);
     }
 
-    private static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];
+    protected static string[] Lowered(string[] rows) => [new string('0', rows[0].Length), .. rows[..^1]];
 
-    // A 16x16 drawing over 15 rows none of whose 8x8 tiles is one of another number's, nor of its own other cells.
-    private static string[] NumberedDrawing(int number) =>
+    // A 16x16 drawing over 15 rows, for a number below 512, none of whose 8x8 tiles is one of another number's, nor of its own other cells.
+    protected static string[] NumberedDrawing(int number) =>
         [.. Enumerable.Range(0, 16).Select(y => new string([.. Enumerable.Range(0, 16).Select(x => (x % 8, y % 8) switch
         {
             _ when y == 15 => '0',
             (0, _) or (_, 0) => '3',
             (var bit, 2) => (number >> (bit - 1) & 1) != 0 ? '1' : '2',
+            (var bit and < 3, 6) => (number >> (bit + 6) & 1) != 0 ? '1' : '2',
             (var cell, 4) => cell == 1 + (x / 8) + (y / 8 * 2) ? '1' : '2',
             var (column, row) => (column + (row * 2)) % 3 == 0 ? '1' : '2',
         })]))];
@@ -1332,7 +1365,7 @@ public abstract class SdkSpriteLoweringTests
     }
 
     // A new directory holding one PNG of frames side by side, each row a string of colors from '0', which is clear.
-    private static string WritePng(string fileName, int frameWidth, int frameHeight, params string[][] frames)
+    protected static string WritePng(string fileName, int frameWidth, int frameHeight, params string[][] frames)
     {
         var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sdk-sprite-lowering", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);

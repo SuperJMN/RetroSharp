@@ -43,6 +43,10 @@ internal sealed class GameBoyCompiledSpriteAsset
     // Non-null when promoted to DoubleBufferedSlot paging (#4586): BufferFirstTile is FirstTile, Buffer 1 starts at FirstTile + PagedSlotTiles.
     public int? PagedSlotTiles { get; init; }
 
+    // The same sheet with every frame cut from its first row, for one that lists the pieces of each frame only because some
+    // frame is cut from a lower one (#348).
+    public Func<GameBoyCompiledSpriteAsset>? CutFromFirstRow { get; init; }
+
     // Where each tile of TileData lies in the pattern table, once SpriteTilePlan placed the asset: in buffer 0 for a paged one.
     private IReadOnlyList<PlacedSpriteTile> PlacedTiles { get; init; } = [];
 
@@ -116,6 +120,7 @@ internal sealed class GameBoyCompiledSpriteAsset
             Frames = Frames,
             HasFrameLocalComposition = HasFrameLocalComposition,
             Tones = Tones,
+            CutFromFirstRow = CutFromFirstRow,
             PagedSlotTiles = pagedSlotTiles,
             PlacedTiles = placed.Tiles,
         };
@@ -139,7 +144,8 @@ internal static class GameBoySpriteAssetCompiler
         Portable2DGameBoySpritePatterns.SpriteTarget.HardwareSprites);
 
     /// <param name="keepsCells">
-    /// Whether the program numbers the sheet's tiles as background (ADR 0012), so every frame is cut from its first row.
+    /// Whether every frame is cut from its first row: the program numbers the sheet's tiles as background (ADR 0012), or
+    /// the sheet is paged.
     /// </param>
     public static GameBoyCompiledSpriteAsset CompileFromFile(
         string name,
@@ -214,7 +220,20 @@ internal static class GameBoySpriteAssetCompiler
         var startRows = StartRows(frames, width, height, keepsCells);
         if (startRows.Any(row => row != 0))
         {
-            return FrameLocalAsset(name, path, firstTile, width, height, legacyLogicalWidth, legacyLogicalHeight, 0, 0, frames, startRows, tones);
+            return FrameLocalAsset(
+                name,
+                path,
+                firstTile,
+                width,
+                height,
+                legacyLogicalWidth,
+                legacyLogicalHeight,
+                0,
+                0,
+                frames,
+                startRows,
+                tones,
+                () => CompileFromFile(name, path, firstTile, frameWidth, frameHeight, maxPaletteSlots, keepsCells: true));
         }
 
         var pieces = BuildPieces(width, height);
@@ -317,7 +336,8 @@ internal static class GameBoySpriteAssetCompiler
         int logicalOriginY,
         IReadOnlyList<IReadOnlyList<string>> frames,
         IReadOnlyList<int> startRows,
-        GameBoyObjectTones tones)
+        GameBoyObjectTones tones,
+        Func<GameBoyCompiledSpriteAsset>? cutFromFirstRow = null)
     {
         var compiledFrames = new List<GameBoyCompiledSpriteFrame>(frames.Count);
         var tiles = new List<byte>();
@@ -368,6 +388,7 @@ internal static class GameBoySpriteAssetCompiler
             Frames = compiledFrames,
             HasFrameLocalComposition = true,
             Tones = tones,
+            CutFromFirstRow = cutFromFirstRow,
         };
     }
 

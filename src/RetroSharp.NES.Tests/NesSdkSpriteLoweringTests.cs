@@ -17,6 +17,49 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
 
     protected override bool CutsSheetFramesFromTheirOwnRows => false;
 
+    // The tiles of a frame's two palettes hold the same tones, so what one stores serves the other. The second frame's first
+    // two pieces are the first frame's a pixel lower, but its cut keeps the first row: the first frame's other palette
+    // already stores them there, and from the next row the third piece would be one more tile. The third frame only makes the
+    // first palette's colors the most used ones, which the sheet's first palette takes.
+    [Fact]
+    public void A_two_palette_drawing_keeps_its_cells_where_its_palettes_already_share_their_tiles()
+    {
+        string[] p = ["1231231", "1121223", "1112333", "1211213", "1321111", "1113222", "1222231"];
+        string[] q = ["1112223", "1323231", "1112112", "1233333", "1212221", "1111132", "1331122"];
+        string[] s = ["1313122", "1221113", "1222333", "1123121", "1111222", "1332131", "1213113"];
+        const string blank = "00000000";
+        string[] Piece(string[] rows, bool lower) => [.. lower ? [blank] : Array.Empty<string>(), .. rows.Select(row => row + "0"), .. lower ? [] : new[] { blank }];
+        string[] OtherPalette(string[] rows) => [.. rows.Select(row => row.Replace('1', '4').Replace('2', '5').Replace('3', '6'))];
+        string[] Beside(params string[][] pieces) => [.. Enumerable.Range(0, 8).Select(y => string.Concat(pieces.Select(piece => piece[y])))];
+        string[] empty = [.. Enumerable.Repeat(blank, 8)];
+        var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests-").FullName;
+        TestPng.WriteFrames(
+            Path.Combine(directory, "hero.png"),
+            40,
+            8,
+            [(0, 0, 0, 0), (252, 252, 252, 255), (124, 124, 124, 255), (0, 0, 0, 255), (248, 184, 0, 255), (228, 0, 88, 255), (68, 40, 188, 255)],
+            Beside(Piece(p, false), Piece(q, false), OtherPalette(Piece(p, true)), OtherPalette(Piece(q, true)), OtherPalette(Piece(s, true))),
+            Beside(Piece(p, true), Piece(q, true), OtherPalette(Piece(s, true)), empty, empty),
+            Beside(Piece(p, false), Piece(q, false), Piece(p, false), Piece(q, false), Piece(p, false)));
+
+        var build = Target.Build(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.png", 40, 8, 2, 40, 8, 0, 0);
+            void Main() {
+                Video.Init();
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Hero, 40, 40, 0);
+                    Sprite.Draw(Hero, 40, 80, 1);
+                }
+            }
+            """,
+            directory);
+
+        Assert.Equal(5, Assert.Single(build.ReportSections.Sprites().Assets).Tiles);
+    }
+
     // Five colors take two palettes, whose pieces overlap: both layers of a frame start at the row its drawing moved to.
     [Fact]
     public void A_two_palette_drawing_that_moves_down_a_pixel_shares_the_tiles_of_both_its_layers()

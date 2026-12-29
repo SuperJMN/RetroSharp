@@ -425,7 +425,7 @@ internal static class NesSpriteAssetCompiler
                 sourceFrameWidth,
                 sourceFrameHeight,
                 [.. Enumerable.Range(0, frameCount).Select(frame => new SpriteFramePixels(
-                    [.. layers.Select((layer, index) => (Func<int, int, int>)((x, y) => layer.Frames[frame][y][x] is not '0' and var tone ? (index * 4) + tone - '0' : 0))]))],
+                    [.. layers.Select(layer => (Func<int, int, int>)((x, y) => layer.Frames[frame][y][x] - '0'))]))],
                 sharesFlippedTiles: true);
         var frames = new List<NesCompiledSpriteFrame>(frameCount);
         var tileData = new List<byte>();

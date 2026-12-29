@@ -130,6 +130,34 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
 
     public void Place(GameBoyObjectPatternWindow window)
     {
+        // A paged sheet stores the tiles of every frame whole, so frames cut from rows of their own share none there, and
+        // each would only need its own list of pieces: cut such a sheet from its first row, and plan again.
+        var plan = Plan(window);
+        while (CutPagedSheetsFromFirstRow(plan))
+        {
+            plan = Plan(window);
+        }
+
+        Apply(plan);
+    }
+
+    private bool CutPagedSheetsFromFirstRow(SpriteTilePlan plan)
+    {
+        var cut = false;
+        for (var i = 0; i < entriesInLoadOrder.Count; i++)
+        {
+            if (entriesInLoadOrder[i] is { Asset.CutFromFirstRow: { } cutFromFirstRow } entry && plan.TryGetPagedAsset(entry.Symbol, out _))
+            {
+                Replace(i, cutFromFirstRow());
+                cut = true;
+            }
+        }
+
+        return cut;
+    }
+
+    private SpriteTilePlan Plan(GameBoyObjectPatternWindow window)
+    {
         var residency = Residency;
         var inputs = entriesInLoadOrder
             .Select(entry =>
@@ -162,17 +190,16 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
                 residency.DeclaredScenes,
                 sceneDisplayNames) is { } splitPlan)
         {
-            Apply(splitPlan);
-            return;
+            return splitPlan;
         }
 
-        Apply(SpriteTilePlan.Create(
+        return SpriteTilePlan.Create(
             TileTarget(window.FirstTile),
             inputs,
             window.TakenNote,
             hasMultipleScenes,
             residency.DeclaredScenes,
-            sceneDisplayNames));
+            sceneDisplayNames);
     }
 
     // Sprites follow the background's tiles in the one table they share while together they fit its 256 tiles. Past
@@ -369,16 +396,20 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
         for (var i = 0; i < entriesInLoadOrder.Count; i++)
         {
             var entry = entriesInLoadOrder[i];
-            var priorAsset = entry.Asset;
             int? pagedSlotTiles = plan.TryGetPagedAsset(entry.Symbol, out var paged) ? paged.SlotTiles : null;
-            var asset = priorAsset.WithTilePlan(plan.Asset(entry.Symbol), pagedSlotTiles);
-            entriesInLoadOrder[i] = entry with { Asset = asset };
-            assets[entry.Symbol] = asset;
-            if (assetsByDisplayName.TryGetValue(asset.Name, out var displayedAsset)
-                && ReferenceEquals(displayedAsset, priorAsset))
-            {
-                assetsByDisplayName[asset.Name] = asset;
-            }
+            Replace(i, entry.Asset.WithTilePlan(plan.Asset(entry.Symbol), pagedSlotTiles));
+        }
+    }
+
+    private void Replace(int index, GameBoyCompiledSpriteAsset asset)
+    {
+        var entry = entriesInLoadOrder[index];
+        entriesInLoadOrder[index] = entry with { Asset = asset };
+        assets[entry.Symbol] = asset;
+        if (assetsByDisplayName.TryGetValue(asset.Name, out var displayedAsset)
+            && ReferenceEquals(displayedAsset, entry.Asset))
+        {
+            assetsByDisplayName[asset.Name] = asset;
         }
     }
 

@@ -2,7 +2,7 @@ namespace RetroSharp.Sdk.Portable2D;
 
 /// <summary>
 /// The pixels of one sprite frame, one reader per layer drawn with pieces of its own (the NES's palette overlay is a
-/// second one): the color a target shows at a column and a row, 0 where transparent, and never one color of two layers.
+/// second one): the color its tiles hold at a column and a row, 0 where transparent.
 /// </summary>
 public sealed record SpriteFramePixels(IReadOnlyList<Func<int, int, int>> Layers);
 
@@ -17,9 +17,9 @@ public sealed record SpriteFramePixels(IReadOnlyList<Func<int, int, int>> Layers
 /// </remarks>
 public static class SpriteFrameCuts
 {
-    // A piece's offset takes a byte, signed once a flipped draw puts a piece above the origin, which a lower cut can do:
-    // a frame larger than this keeps its offsets as they are.
-    private const int LargestMovedFrame = 128;
+    // A flipped draw places a piece up to a cell and the rows its cut starts lower above the logical origin, however short
+    // the logical box, and that offset takes a signed byte: 1 - 16 - (112 - 1) fits it for the tallest cell, 16 rows.
+    private const int LargestMovedFrame = 112;
 
     private sealed record Cut(int StartRow, int Pieces, int BusiestLine, string[] Tiles);
 
@@ -40,7 +40,7 @@ public static class SpriteFrameCuts
         bool sharesFlippedTiles = false)
     {
         var fromTop = new int[frames.Count];
-        if (Math.Max(frameWidth, frameHeight) > LargestMovedFrame)
+        if (frameHeight > LargestMovedFrame)
         {
             return fromTop;
         }

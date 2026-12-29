@@ -649,6 +649,33 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         return directory;
     }
 
+    // A paged sheet stores every frame's tiles whole, so a pose that lies a pixel lower shares none: the sheet keeps its two
+    // lists of pieces for each orientation, where one for each of its 200 frames would not fit the fixed bank.
+    [Fact]
+    public void A_paged_sheet_with_a_pose_a_pixel_lower_fits_as_many_frames_as_one_without()
+    {
+        string[][] poses = [.. Enumerable.Range(0, 199).Select(NumberedDrawing)];
+
+        var build = Target.Build(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+            void Main() {
+                Video.Init();
+                u8 f = 0;
+                bool flipX = false;
+                bool flipY = false;
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.DrawTransformed(Hero, 40, 48, f, flipX, flipY);
+                }
+            }
+            """,
+            WritePng("hero.png", 16, 16, [.. poses, Lowered(poses[0])]));
+
+        Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
+    }
+
     private static string WriteVariableCompositionSpritePng()
     {
         var normal = new string('0', 8) + new string('1', 8) + new string('0', 16);

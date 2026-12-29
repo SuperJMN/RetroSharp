@@ -1624,7 +1624,6 @@ starts left of the screen is hidden whole on the NES and the Master System, so
 cutting it elsewhere would change what shows there. Game Boy, Master System and
 Game Gear share them in both forms of `Sprite.Asset`, the NES in the explicit
 layout form, and Mega Drive stores every frame.
-[`samples/bobbing-sprite`](../samples/bobbing-sprite/README.md) shows one.
 
 Mega Drive draws screen sprites in rectangles up to
 32×32. Its 256×224 viewport clips all four edges. The first wait can span

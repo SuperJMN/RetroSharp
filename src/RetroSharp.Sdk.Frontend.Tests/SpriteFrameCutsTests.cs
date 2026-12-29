@@ -70,6 +70,16 @@ public sealed class SpriteFrameCutsTests
         Assert.Equal([0, 0], StartRows(Cells8, 16, 16, [rows, Lower(rows, 1)]));
     }
 
+    // From row 4 the drawing, whose lower half mirrors its upper one, would take one sprite instead of two, of the one tile
+    // both cuts store.
+    [Fact]
+    public void A_frame_keeps_its_cells_where_another_row_only_saves_hardware_sprites()
+    {
+        string[] half = [.. Drawing.Take(4)];
+
+        Assert.Equal([0], StartRows(Cells8, 8, 16, [Lower([.. half, .. half.Reverse()], 4)], sharesFlippedTiles: true));
+    }
+
     // Six rows, so that either frame takes one tile from any row: only where the target flips tiles does one of them move.
     [Theory]
     [InlineData(true, 1)]
@@ -83,8 +93,8 @@ public sealed class SpriteFrameCutsTests
     }
 
     [Theory]
-    [InlineData(128, new[] { 0, 1 })]
-    [InlineData(136, new[] { 0, 0 })] // Its flipped pieces' offsets would not fit a signed byte.
+    [InlineData(112, new[] { 0, 1 })]
+    [InlineData(120, new[] { 0, 0 })] // Its flipped pieces' offsets would not fit a signed byte.
     public void A_frame_larger_than_a_signed_offset_reaches_keeps_its_cells(int height, int[] expected)
     {
         Assert.Equal(expected, StartRows(Cells8, 8, height, [Drawing, Lower(Drawing, 1)]));
@@ -96,6 +106,18 @@ public sealed class SpriteFrameCutsTests
         SpriteFramePixels Layered(int top) => new([Reader(Lower(["1000", "0100"], top)), Reader(Lower(["0002", "0000", "2000"], top))]);
 
         Assert.Equal([0, 6], SpriteFrameCuts.StartRows(Cells8, 8, 16, [Layered(0), Layered(6)]));
+    }
+
+    // From row 1 the second frame's first layer would match the first frame's, and its second layer would take one more
+    // hardware sprite.
+    [Fact]
+    public void No_layer_moves_where_the_frame_would_take_more_hardware_sprites()
+    {
+        string[] first = [.. Drawing.Take(7)];
+        SpriteFramePixels still = new([Reader(first), Reader([])]);
+        SpriteFramePixels moved = new([Reader(Lower(first, 1)), Reader(Lower(["10000000", "20000000"], 8))]);
+
+        Assert.Equal([0, 0], SpriteFrameCuts.StartRows(Cells8, 8, 24, [still, moved]));
     }
 
     private static IReadOnlyList<int> StartRows(SpriteCellGrid grid, int width, int height, string[][] frames, bool sharesFlippedTiles = false) =>
