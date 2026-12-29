@@ -289,6 +289,9 @@ internal sealed record MasterSystemSpritePlanResult(
 {
     /// <summary>Where the sprites drawn with Flash or Glow show them (#4637).</summary>
     public MasterSystemSpriteEffectColors SpriteEffects { get; init; } = MasterSystemSpriteEffectColors.None;
+
+    /// <summary>The colors the sprites lose, for all scenes or for each, when they use more than the palette has room for.</summary>
+    public IReadOnlyList<Diagnostic> Warnings { get; init; } = [];
 }
 
 /// <summary>
@@ -404,6 +407,7 @@ internal static class MasterSystemSpritePalette
         var residentPaletteSources = bgSources.Count > 0
             ? residentSources.Concat(bgSources).DistinctBy(source => source.Symbol, StringComparer.Ordinal).ToArray()
             : residentSources;
+        var warnings = new List<Diagnostic>();
         var residentCram = initialSpriteCram is not null ? initialSpriteCram.ToArray() : new ushort[profile.ColorsPerPalette];
         var residentTaken = new HashSet<int>();
         var residentEntryMaps = new Dictionary<string, Func<PaletteRgb, int>>(StringComparer.Ordinal);
@@ -415,7 +419,11 @@ internal static class MasterSystemSpritePalette
             var residentPlan = PalettePlan.Create(
                 profile with { ColorsPerPalette = freeEntries.Length },
                 residentPaletteSources.Select(source => new PaletteColorSet(source.Symbol, PaletteKind.Sprite, source.ColorCounts)).ToArray());
-            ThrowIfPalettePlanOverflow(machine, residentPlan, residentPaletteSources, freeEntries.Length, profile.ColorsPerPalette, sceneName: null);
+            if (QuantizationWarning(machine, residentPlan, residentPaletteSources, sceneName: null) is { } warning)
+            {
+                warnings.Add(warning);
+            }
+
             foreach (var source in residentPaletteSources)
             {
                 var assignment = residentPlan.AssignmentFor(source.Symbol);
@@ -468,6 +476,16 @@ internal static class MasterSystemSpritePalette
                 }
             }
 
+            // The colors every scene keeps join its plan, so a scene color without an entry of its own shows as the nearest
+            // of them or of the scene's.
+            var spritePalette = profile.PaletteIndexes(PaletteKind.Sprite).Single();
+            var fixedColors = new PaletteColorSet(
+                "fixed",
+                PaletteKind.Sprite,
+                fixedColorIndexByIdentity.Values.ToDictionary(entry => machine.CramRgb(residentCram[entry]), _ => 1))
+            {
+                Palette = spritePalette,
+            };
             var sceneFreeEntries = Enumerable.Range(0, profile.ColorsPerPalette)
                 .Where(entry => entry == profile.TransparentIndex || !sharedFixedEntries.Contains(entry))
                 .ToArray();
@@ -497,29 +515,34 @@ internal static class MasterSystemSpritePalette
                 }
 
                 PalettePlan? scenePlan = null;
+                var sceneEntryOfPlanned = new Dictionary<int, int>();
                 if (unheldSets.Count != 0)
                 {
-                    if (sceneFreeEntries.Length <= 1)
+                    scenePlan = PalettePlan.Create(
+                        profile with { ColorsPerPalette = sceneFreeEntries.Length + fixedColors.Colors.Count },
+                        [fixedColors, .. unheldSets]);
+                    if (QuantizationWarning(machine, scenePlan, unheldSources, sceneDisplayName) is { } warning)
                     {
-                        ThrowPaletteOverflow(machine, unheldSources, sceneFreeEntries.Length, profile.ColorsPerPalette, sceneDisplayName);
+                        warnings.Add(warning);
                     }
 
-                    scenePlan = PalettePlan.Create(
-                        profile with { ColorsPerPalette = sceneFreeEntries.Length },
-                        unheldSets);
-                    ThrowIfPalettePlanOverflow(machine, scenePlan, unheldSources, sceneFreeEntries.Length, profile.ColorsPerPalette, sceneDisplayName);
-                    foreach (var source in unheldSources)
+                    var free = sceneFreeEntries.Skip(1).GetEnumerator();
+                    foreach (var (planned, color) in scenePlan.Palettes[spritePalette].HardwareColors.Index())
                     {
-                        var assignment = scenePlan.AssignmentFor(source.Symbol);
-                        var palette = assignment.Palettes.Single();
-                        foreach (var (entry, color) in scenePlan.Palettes[palette].HardwareColors!.Select((color, entry) => (entry, color)))
+                        if (color is not { } hw)
                         {
-                            if (color is { } hw)
-                            {
-                                sceneCram[sceneFreeEntries[entry]] = machine.CramFromIdentity(hw.Id);
-                                takenInScene.Add(sceneFreeEntries[entry]);
-                            }
+                            continue;
                         }
+
+                        if (!fixedColorIndexByIdentity.TryGetValue(hw.Id, out var entry))
+                        {
+                            free.MoveNext();
+                            entry = free.Current;
+                            sceneCram[entry] = machine.CramFromIdentity(hw.Id);
+                            takenInScene.Add(entry);
+                        }
+
+                        sceneEntryOfPlanned[planned] = entry;
                     }
                 }
 
@@ -532,7 +555,7 @@ internal static class MasterSystemSpritePalette
                     Func<PaletteRgb, int> entryOf = color =>
                         fixedColorIndexByIdentity.TryGetValue(hardwarePalette.Identity(color), out var fixedEntry)
                             ? fixedEntry
-                            : sceneFreeEntries[assignment!.EntryFor(color).Entry];
+                            : sceneEntryOfPlanned[assignment!.EntryFor(color).Entry];
                     perAssetEntryOf[source.Symbol] = entryOf;
                     var usedEntries = source.ColorCounts.Keys
                         .Select(entryOf)
@@ -806,6 +829,7 @@ internal static class MasterSystemSpritePalette
             sceneEntriesTaken,
             scenePaletteEntriesByAsset.ToDictionary(pair => pair.Key, pair => (IReadOnlyDictionary<string, IReadOnlyList<int>>)pair.Value, StringComparer.Ordinal))
         {
+            Warnings = warnings,
             SpriteEffects = effectCopies.Count != 0
                 ? new MasterSystemSpriteEffectColors(effectEntries, [.. effectColorIds.Select(machine.CramFromIdentity)], effectCopies, null)
                 : effectSources.Length == 0 ? MasterSystemSpriteEffectColors.None : MasterSystemSpriteEffectColors.None with { BlinksBecause = effectBlinks },
@@ -844,46 +868,33 @@ internal static class MasterSystemSpritePalette
             : $", counting the mirrored copies of {string.Join(", ", flipped)} that flipped draws need";
     }
 
-    private static void ThrowIfPalettePlanOverflow(
-        MasterSystemProfile machine,
-        PalettePlan plan,
-        IReadOnlyList<SpriteSheet> sources,
-        int freeEntryCount,
-        int colorsPerPalette,
-        string? sceneName)
+    // What a plan with more colors than entries shows otherwise: each hardware color that stands for others, the sprites
+    // that lose a color, and how to keep them.
+    private static Diagnostic? QuantizationWarning(MasterSystemProfile machine, PalettePlan plan, IReadOnlyList<SpriteSheet> sources, string? sceneName)
     {
         if (plan.Diagnostics.Count == 0)
         {
-            return;
+            return null;
         }
 
-        var named = plan.Diagnostics
-            .Select(diagnostic => diagnostic.SetId)
-            .OfType<string>()
-            .Distinct(StringComparer.Ordinal)
-            .Select(symbol => sources.Single(source => source.Symbol == symbol))
+        var changed = sources
+            .SelectMany(source => plan.AssignmentFor(source.Symbol).Colors.Select(pair => (
+                Source: source,
+                Color: pair.Key,
+                Shown: plan.Palettes[pair.Value.Palette].HardwareColors[pair.Value.Entry]!.Value)))
+            .Where(color => machine.ColorPalette.Identity(color.Color) != color.Shown.Id)
             .ToArray();
-        ThrowPaletteOverflow(machine, named.Length != 0 ? named : sources, freeEntryCount, colorsPerPalette, sceneName);
-    }
-
-    private static void ThrowPaletteOverflow(
-        MasterSystemProfile machine,
-        IReadOnlyList<SpriteSheet> culprits,
-        int freeEntryCount,
-        int colorsPerPalette,
-        string? sceneName)
-    {
-        var sceneClause = sceneName is null ? string.Empty : $" in scene '{sceneName}'";
-        var available = Math.Max(0, freeEntryCount - 1);
-        var fixedBy = sceneName is null
-            ? "palette declarations"
-            : "resident art, HUD glyphs, or palette declarations";
-        var room = freeEntryCount == colorsPerPalette
-            ? $"the {colorsPerPalette - 1} opaque entries of the sprite palette"
-            : $"the {available} opaque entries the sprite palette has free ({colorsPerPalette - freeEntryCount} are fixed by {fixedBy})";
-        throw ResourceFiles.Error(
-            culprits[0].SourcePath,
-            DiagnosticCodes.ResourceLimitExceeded,
-            $"Target '{machine.Id}' sprite assets {string.Join(", ", culprits.Select(source => $"'{source.Name}'"))}{sceneClause} use more colors than {room}.");
+        var merged = changed
+            .GroupBy(color => color.Shown.Color, color => color.Color)
+            .OrderBy(group => group.Key.Key)
+            .Select(group => $"{SdkGlyphTiles.Listed(group.Distinct().OrderBy(color => color.Key).ToArray())} as {group.Key}");
+        var where = sceneName is null ? string.Empty : $" in scene '{sceneName}'";
+        var losers = changed.Select(color => color.Source).Distinct().ToArray();
+        return Diagnostics.ResourceWarning(
+            losers[0].Name,
+            DiagnosticCodes.AssetLimitation,
+            $"The sprites{where} use more colors than the sprite palette of the {machine.DisplayName} has room for, so {Named(losers)} {(losers.Length == 1 ? "shows" : "show")} "
+                + $"{string.Join("; ", merged)}. "
+                + $"Draw them with fewer colors, or supply .{machine.Id}.png images, to choose the colors they keep.");
     }
 }

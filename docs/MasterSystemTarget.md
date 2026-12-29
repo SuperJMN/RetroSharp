@@ -477,8 +477,14 @@ the plan places them in the second palette (CRAM 16-31), whose entry 0 is
 transparent. The planned colors take only the opaque entries no sprite palette
 declaration fixes: the plan packs them into that many entries, which then
 spread over the free entries in order, so a declared tone keeps its color and
-no art pixel shows it by accident. Assets that need more colors than the free
-entries fail with a diagnostic instead of being quantized. An explicit
+no pixel of the art every scene shows takes it by accident. When the sprites need more colors than the
+free entries, the plan keeps the ones that cost the drawn pixels least and
+shows each of the others as the nearest color kept. A scene with sprites of its
+own plans them beside the colors every scene keeps, which stand in for its own
+too. The build warns, naming the scene, the sprites and the merged colors: draw
+them with fewer colors, or supply `.sms.png` or `.gg.png` images, to choose the
+ones they keep. Flash and Glow take entries the art leaves, so with art that
+fills the palette they blink, with a warning. An explicit
 `Palette.Set` on a CRAM entry wins over the planned color of the pixels that
 use it. Boot uploads the tiles and the palette with the
 display off.

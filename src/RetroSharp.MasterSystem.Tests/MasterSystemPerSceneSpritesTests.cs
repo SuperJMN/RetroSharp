@@ -12,6 +12,112 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
 {
     internal override ITargetUnderTest Target => MasterSystemUnderTest.MasterSystem;
 
+    // A hero every scene shows takes all the sprite palette, or all but one entry. A scene's foe that needs more colors
+    // shows each in the nearest color its scene has, the hero's included, and the other scene keeps its own.
+    [Theory]
+    [InlineData(15)]
+    [InlineData(14)]
+    public void A_scene_without_room_for_its_sprite_colors_shows_the_nearest_ones(int heroColors)
+    {
+        (byte, byte, byte)[] colors =
+        [
+            (255, 255, 255), (255, 0, 0), (0, 255, 0), (255, 255, 0), (255, 0, 255), (0, 255, 255), (170, 170, 170),
+            (85, 85, 85), (170, 85, 0), (0, 85, 170), (85, 170, 85), (170, 0, 85), (255, 170, 170), (0, 0, 0), (0, 0, 255),
+        ];
+        TwoRooms(
+            (x, y) => colors[(y * 16 + x) % heroColors],
+            directory => WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 1, seed: 100, new ThreeColors((255, 85, 0), (0, 0, 255), (255, 255, 255))),
+            (build, run) =>
+            {
+                run.RunUntil("game.phase", 1);
+                AssertSpriteColorsAt(run, 48, 48, new ThreeColors((255, 0, 0), (0, 0, 255), (255, 255, 255)));
+                run.RunUntil("game.phase", 2);
+                AssertSpriteColorsAt(run, 48, 48, new ThreeColors((255, 0, 0), (0, 0, 0), (255, 255, 255)));
+                Assert.Contains("in scene 'RoomA'", Assert.Single(build.Warnings, warning => warning.Contains("'FoeA' shows #FF5500 as #FF0000.", StringComparison.Ordinal)), StringComparison.Ordinal);
+                Assert.DoesNotContain(build.Warnings, warning => warning.Contains("RoomB", StringComparison.Ordinal));
+            });
+    }
+
+    // Close tones that fit in the entries the hero leaves keep apart what those entries can: the hero's colors are not
+    // room for them.
+    [Fact]
+    public void A_scene_keeps_its_close_tones_apart_in_the_entries_left()
+    {
+        (byte, byte, byte)[] hero =
+        [
+            (255, 255, 255), (255, 0, 0), (0, 255, 0), (255, 255, 0), (255, 0, 255), (0, 255, 255), (170, 170, 170), (85, 85, 85), (170, 85, 0), (0, 85, 170),
+        ];
+        (byte, byte, byte)[] foe = [(0x68, 0x01, 0x55), (0x59, 0x39, 0x8E), (0x70, 0x45, 0x6B), (0x5A, 0x19, 0x6A), (0x8D, 0x17, 0x4B), (0x33, 0x38, 0x99), (0x54, 0x00, 0x6D)];
+        TwoRooms(
+            (x, y) => hero[(y * 16 + x) % hero.Length],
+            directory => TestPng.Write(Path.Combine(directory, "foe_a.png"), 16, 16, (x, y) => foe[(y * 16 + x) % foe.Length]),
+            (build, run) =>
+            {
+                run.RunUntil("game.phase", 1);
+                var cell = Assert.Single(run.ShownSprites, sprite => sprite.X == 48 && sprite.Y == 48);
+                Assert.NotEqual(run.SpritePixelColor(cell, 0, 0), run.SpritePixelColor(cell, 2, 0));
+                Assert.NotEqual(run.SpritePixelColor(cell, 3, 0), run.SpritePixelColor(cell, 2, 0));
+                Assert.DoesNotContain(build.Warnings, warning => warning.Contains("RoomA", StringComparison.Ordinal));
+            });
+    }
+
+    // The hero in both rooms, with a foe of its own in each.
+    private void TwoRooms(Func<int, int, (byte R, byte G, byte B)?> hero, Action<string> writeFoeA, Action<TargetBuild, ProgramRun> check)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"retrosharp-sms-scene-colors-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)0, (byte)85, (byte)0));
+            TestPng.Write(Path.Combine(directory, "hero.png"), 16, 16, hero);
+            writeFoeA(directory);
+            WriteSpriteStrip(Path.Combine(directory, "foe_b.png"), frames: 1, seed: 200, new ThreeColors((255, 0, 0), (0, 0, 0), (255, 255, 255)));
+            File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
+            File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
+
+            const string source = """
+                import RetroSharp.Portable2D;
+
+                SceneAsset RoomA = Scene.Load("room_a.tmj");
+                SceneAsset RoomB = Scene.Load("room_b.tmj");
+                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
+                SpriteAsset FoeA = Sprite.Asset("foe_a.png", 16, 16);
+                SpriteAsset FoeB = Sprite.Asset("foe_b.png", 16, 16);
+
+                struct TwoRooms : IGame
+                {
+                    u8 ticks;
+                    u8 phase;
+
+                    void Start() { Scene.Activate(RoomA); }
+                    void Update()
+                    {
+                        ticks += 1;
+                        if (phase == 0 && Scene.IsActive(RoomA) && ticks >= 8) { phase = 1; Scene.Activate(RoomB); ticks = 0; }
+                        else if (phase == 1 && Scene.IsActive(RoomB) && ticks >= 8) { phase = 2; }
+                    }
+                    void Draw()
+                    {
+                        Sprite.Draw(HeroArt, 16, 16, 0);
+                        if (Scene.IsActive(RoomA)) { Sprite.Draw(FoeA, 48, 48, 0); }
+                        if (Scene.IsActive(RoomB)) { Sprite.Draw(FoeB, 48, 48, 0); }
+                    }
+                }
+
+                void Main() { TwoRooms game; Game.Run(ref game); }
+                """;
+
+            var build = Target.Build(source, directory);
+            var run = Target.Run(build);
+            check(build, run);
+            run.AssertVideoSafe();
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

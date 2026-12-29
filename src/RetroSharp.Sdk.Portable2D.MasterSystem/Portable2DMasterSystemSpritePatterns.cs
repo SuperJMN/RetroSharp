@@ -128,7 +128,7 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
 
     public IReadOnlyList<string> BackgroundArtWithLayout => planned?.BackgroundExplicitLayoutAssets ?? [];
 
-    public IReadOnlyList<Diagnostic> Warnings => EffectPalette.Warnings;
+    public IReadOnlyList<Diagnostic> Warnings => [.. planned?.Warnings ?? [], .. EffectPalette.Warnings];
 
     /// <summary>
     /// Reads the declared sprite assets and plans the drawn ones with cross-asset tile deduplication and the mirrored
