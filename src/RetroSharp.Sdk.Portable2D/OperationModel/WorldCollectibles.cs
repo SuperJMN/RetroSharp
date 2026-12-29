@@ -32,9 +32,6 @@ public sealed class WorldCollectibles
     /// <summary>The most collectibles one world holds: each index and the count past them fit a byte.</summary>
     public const int MaxCollectibles = 255;
 
-    internal static int[] Codes(IReadOnlyList<string> tileKinds, IReadOnlyList<string> collected) =>
-        collected.Select(kind => WorldTileKinds.CodeOf(tileKinds, kind)).ToArray();
-
     /// <summary>The bytes of RAM that remember the collectibles of any world: one bit each.</summary>
     public const int MaxStateBytes = (MaxCollectibles + 7) / 8;
 
@@ -281,48 +278,46 @@ public sealed class WorldCollectibles
     }
 
     /// <summary>
-    /// The collectibles of <paramref name="map"/> whose kinds the game collects (<paramref name="collectibleCodes"/>,
+    /// The collectibles of <paramref name="map"/> whose kinds the game collects (<paramref name="collectCalls"/>,
     /// codes in <paramref name="tileKinds"/>, the members of the game's <c>enum TileKind</c>), or null when it holds
     /// none. Each collectible tile names its replacement with a <c>collected</c> property: the <c>name</c> of another
     /// tile of its tileset, which must have the same collision flags and another kind. The cells must be a power of
     /// two of 8x8 cells each way, and the world holds at most <see cref="MaxCollectibles"/>.
     /// </summary>
-    public static WorldCollectibles? Create(LogicalTiledMap map, string displayName, IReadOnlyList<string> tileKinds, IReadOnlyCollection<int> collectibleCodes)
+    public static WorldCollectibles? Create(LogicalTiledMap map, string displayName, IReadOnlyList<string> tileKinds, IReadOnlyDictionary<int, SourceSpan> collectCalls)
     {
-        if (collectibleCodes.Count == 0)
+        if (collectCalls.Count == 0)
         {
             return null;
         }
 
         var geometry = map.Geometry;
-        var kinds = new SortedDictionary<int, WorldCollectibleKind>();
+        var kinds = new SortedDictionary<int, (WorldCollectibleKind Item, LogicalTileset Tileset, int LocalId)>();
         var cells = new List<(int Column, int Row, int Code)>();
         for (var column = 0; column < geometry.SourceWidth; column++)
         {
             for (var row = 0; row < geometry.WorldHeight; row++)
             {
-                var gid = LogicalTileset.CleanTiledGid(map.WorldGids[(geometry.WorldY + row) * geometry.SourceWidth + column]);
-                if (gid == 0 || Tile(map, gid) is not var (tileset, localId) || tileset.KindForTile(localId) is not { } kind)
+                var gid = map.WorldGids[(geometry.WorldY + row) * geometry.SourceWidth + column];
+                if (LogicalTiledMapImporter.KindFromTiledGid(map.Tilesets, gid) is not var (kind, tileset, localId))
                 {
                     continue;
                 }
 
                 var code = WorldTileKinds.CodeOf(tileKinds, kind);
-                if (!collectibleCodes.Contains(code))
+                if (!collectCalls.TryGetValue(code, out var use))
                 {
                     continue;
                 }
 
                 var where = $"Tiled map '{displayName}' tileset '{tileset.Name}' tile {localId}";
-                if (!kinds.TryGetValue(code, out var collectible))
+                var collectible = Kind(tileset, localId, code, kind, where, tileKinds, use);
+                if (!kinds.TryAdd(code, (collectible, tileset, localId)) && kinds[code].Item != collectible)
                 {
-                    collectible = Kind(tileset, localId, code, kind, where, tileKinds);
-                    kinds.Add(code, collectible);
-                }
-                else if (Kind(tileset, localId, code, kind, where, tileKinds) != collectible)
-                {
-                    throw new InvalidOperationException(
-                        $"{where} is a '{kind}' collectible that shows another tile once collected than the other '{kind}' tiles of the map; the game collects a kind with one replacement tile, so give every '{kind}' tile the same '{CollectedProperty}' name.");
+                    var first = kinds[code];
+                    throw tileset.CollectError(use, localId,
+                        $"{where} is a '{kind}' collectible that shows another tile once collected than the other '{kind}' tiles of the map; the game collects a kind with one replacement tile, so give every '{kind}' tile the same '{CollectedProperty}' name.")
+                        .WithNotes([first.Tileset.CollectNote(first.LocalId)]);
                 }
 
                 cells.Add((column, row, code));
@@ -334,27 +329,28 @@ public sealed class WorldCollectibles
             return null;
         }
 
+        var collectAt = collectCalls[cells[0].Code];
         if (!WorldTileChanges.IsChangeScale(geometry.TileScaleX) || !WorldTileChanges.IsChangeScale(geometry.TileScaleY))
         {
-            throw new InvalidOperationException(
-                $"Tiled map '{displayName}' has collectibles on {geometry.TileScaleX * 8}x{geometry.TileScaleY * 8} tiles; Scene.Collect takes tiles of 8, 16 or 32 pixels each way.");
+            throw map.Limit(collectAt,
+                $"Tiled map '{displayName}' has collectibles on {geometry.TileScaleX * 8}x{geometry.TileScaleY * 8} tiles; Scene.Collect takes tiles of 8, 16 or 32 pixels each way.", tileSize: true);
         }
 
         if (cells.Count > MaxCollectibles)
         {
-            throw new InvalidOperationException(
-                $"Tiled map '{displayName}' holds {cells.Count} collectibles; a scene holds at most {MaxCollectibles}, each remembered with one bit of RAM ({MaxStateBytes} bytes in all).");
+            throw map.Limit(collectCalls[cells[MaxCollectibles].Code],
+                $"Tiled map '{displayName}' holds {cells.Count} collectibles; place at most {MaxCollectibles} in a scene, each remembered with one bit of RAM ({MaxStateBytes} bytes in all).");
         }
 
         if (geometry.SourceWidth > 255 || geometry.WorldHeight > 255)
         {
-            throw new InvalidOperationException(
-                $"Tiled map '{displayName}' is {geometry.SourceWidth}x{geometry.WorldHeight} tiles; a scene with collectibles is at most 255 tiles each way.");
+            throw map.Limit(collectAt,
+                $"Tiled map '{displayName}' is {geometry.SourceWidth}x{geometry.WorldHeight} tiles; split the scene with collectibles into maps of at most 255 tiles each way.");
         }
 
         // A collected cell shows the replacement tile as the world shows it elsewhere, so its patterns are
         // in the world's tile set.
-        var kindList = kinds.Values.Select(kind => Placed(map, displayName, kind)).ToArray();
+        var kindList = kinds.Values.Select(kind => Placed(map, displayName, kind.Item, kind.Tileset, collectCalls[kind.Item.Code])).ToArray();
         var columnStarts = new byte[geometry.SourceWidth + 1];
         var next = 0;
         for (var column = 0; column <= geometry.SourceWidth; column++)
@@ -409,50 +405,53 @@ public sealed class WorldCollectibles
     /// collision flags and another kind; a placed collectible and a tile the game draws in a changed cell (#3710) alike. Its
     /// replacement column and row are not placed yet.
     /// </summary>
-    internal static WorldCollectibleKind Kind(LogicalTileset tileset, int localId, int code, string kind, string where, IReadOnlyList<string> tileKinds)
+    internal static WorldCollectibleKind Kind(LogicalTileset tileset, int localId, int code, string kind, string where, IReadOnlyList<string> tileKinds, SourceSpan use)
     {
         if (!tileset.CollectedTiles.TryGetValue(localId, out var name))
         {
-            throw new InvalidOperationException(
+            throw tileset.CollectError(use, localId,
                 $"{where} is a '{kind}' tile, which the game collects with Scene.Collect, but names no tile to show once collected; give it a string property '{CollectedProperty}' naming another tile of the tileset, which has that name in its own '{NameProperty}' property.");
         }
 
         var named = tileset.TileNames.Where(entry => string.Equals(entry.Value, name, StringComparison.Ordinal)).Select(entry => entry.Key).ToArray();
         if (named.Length == 0)
         {
-            throw new InvalidOperationException(
+            throw tileset.CollectError(use, localId,
                 $"{where} shows the tile named '{name}' once collected, but no tile of tileset '{tileset.Name}' has that name; give the replacement tile a string property '{NameProperty}' with the value '{name}'.");
         }
 
         if (named.Length > 1)
         {
-            throw new InvalidOperationException(
-                $"{where} shows the tile named '{name}' once collected, and tileset '{tileset.Name}' names tiles {string.Join(" and ", named)} so; give each tile a name of its own.");
+            throw tileset.CollectError(use, localId,
+                $"{where} shows the tile named '{name}' once collected, and tileset '{tileset.Name}' names tiles {string.Join(" and ", named)} so; give each tile a name of its own.")
+                .WithNotes([.. named.Select(tileset.NameNote)]);
         }
 
         var replacement = named[0];
         if (replacement == localId)
         {
-            throw new InvalidOperationException($"{where} names itself as the tile to show once collected; name another tile.");
+            throw tileset.CollectError(use, localId, $"{where} names itself as the tile to show once collected; name another tile.");
         }
 
         if (tileset.FlagsForTile(replacement) != tileset.FlagsForTile(localId))
         {
-            throw new InvalidOperationException(
-                $"{where} is collected into tile {replacement} ('{name}'), whose collision flags ({tileset.FlagsForTile(replacement)}) differ from its own ({tileset.FlagsForTile(localId)}); collecting changes what a cell shows and its kind, not its collision, so give both tiles the same 'retrosharpCollision'.");
+            throw tileset.CollectError(use, localId,
+                $"{where} is collected into tile {replacement} ('{name}'), whose collision flags ({tileset.FlagsForTile(replacement)}) differ from its own ({tileset.FlagsForTile(localId)}); collecting changes what a cell shows and its kind, not its collision, so give both tiles the same 'retrosharpCollision'.")
+                .WithNotes([tileset.NameNote(replacement)]);
         }
 
         var replacementCode = tileset.KindForTile(replacement) is { } replacementKind ? WorldTileKinds.CodeOf(tileKinds, replacementKind) : 0;
         if (replacementCode == code)
         {
-            throw new InvalidOperationException(
-                $"{where} is collected into tile {replacement} ('{name}'), which is a '{kind}' tile too; a collected cell must stop being '{kind}', so give the replacement another kind or none.");
+            throw tileset.CollectError(use, localId,
+                $"{where} is collected into tile {replacement} ('{name}'), which is a '{kind}' tile too; a collected cell must stop being '{kind}', so give the replacement another kind or none.")
+                .WithNotes([new DiagnosticNote(tileset.KindLocation(replacement), $"replacement tile {replacement} has kind '{kind}' here")]);
         }
 
         return new WorldCollectibleKind(code, kind, checked((uint)(tileset.FirstGid + replacement)), name, replacementCode, -1, -1);
     }
 
-    private static WorldCollectibleKind Placed(LogicalTiledMap map, string displayName, WorldCollectibleKind kind)
+    private static WorldCollectibleKind Placed(LogicalTiledMap map, string displayName, WorldCollectibleKind kind, LogicalTileset tileset, SourceSpan use)
     {
         var geometry = map.Geometry;
         for (var row = 0; row < geometry.WorldHeight; row++)
@@ -467,23 +466,9 @@ public sealed class WorldCollectibles
             }
         }
 
-        var (tileset, localId) = Tile(map, kind.ReplacementGid)!.Value;
-        throw new InvalidOperationException(
-            $"Tiled map '{displayName}' shows tile {localId} of tileset '{tileset.Name}' ('{tileset.TileNames[localId]}') where a collectible was collected, but none of its scene cells uses that tile; a collected cell shows the replacement tile as the scene shows it, so place it in the scene layer at least once.");
-    }
-
-    private static (LogicalTileset Tileset, int LocalId)? Tile(LogicalTiledMap map, uint gid)
-    {
-        for (var i = map.Tilesets.Count - 1; i >= 0; i--)
-        {
-            var tileset = map.Tilesets[i];
-            var localId = (long)gid - tileset.FirstGid;
-            if (localId >= 0 && localId < tileset.TileCount)
-            {
-                return (tileset, (int)localId);
-            }
-        }
-
-        return null;
+        var localId = checked((int)kind.ReplacementGid - tileset.FirstGid);
+        throw Diagnostics.Error(use, DiagnosticCodes.ResourceContentInvalid,
+            $"Tiled map '{displayName}' shows tile {localId} of tileset '{tileset.Name}' ('{tileset.TileNames[localId]}') where a collectible was collected, but none of its scene cells uses that tile; a collected cell shows the replacement tile as the scene shows it, so place it in the scene layer at least once.")
+            .WithNotes([tileset.NameNote(localId), new DiagnosticNote(map.WorldLayerAt, $"scene layer '{map.WorldLayerName}' defined here")]);
     }
 }

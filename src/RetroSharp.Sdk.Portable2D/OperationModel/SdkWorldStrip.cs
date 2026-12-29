@@ -1,6 +1,7 @@
 namespace RetroSharp.Sdk.Portable2D;
 
 using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D.Tiled;
 
 /// <summary>One world column of a strip: the image tile column it shows, and whether it is a border.</summary>
@@ -30,6 +31,20 @@ public static class SdkWorldStrip
     public const string Declaration = "Scene.Strip";
 
     private const int TilePixels = 8;
+
+    public static string ResolveImage(string path, string platform, SourceSpan at)
+    {
+        var imagePath = PlatformAssetPathResolver.ResolvePngVariant(path, platform);
+        if (!File.Exists(imagePath))
+        {
+            var image = Path.GetFileName(imagePath);
+            throw Diagnostics.Error(at, DiagnosticCodes.ResourceFileInvalid,
+                $"{Declaration} image '{image}' does not exist. Correct the path or add a PNG there.")
+                .WithNotes([new DiagnosticNote(ResourceFiles.Whole(imagePath), $"image '{image}' expected here")]);
+        }
+
+        return imagePath;
+    }
 
     /// <summary>
     /// The world columns of a strip, left to right, for a screen <paramref name="columns"/> wide

@@ -112,17 +112,27 @@ public sealed class SetTileDiagnosticTests
 
     [Theory]
     [MemberData(nameof(Worlds))]
-    public void A_world_whose_tiles_set_tile_cannot_change_stops_the_build(string what, object[] tiles, int size, int[]? data, string message) =>
-        AssertError(what, Program("Scene.SetTile(0, 0, \"sky\");\nScene.SetTile(0, 0, \"wall\");"), World(tiles, size, data), message);
+    public void A_world_whose_tiles_set_tile_cannot_change_stops_the_build(string what, object[] tiles, int size, int[]? data, string message)
+    {
+        var directory = World(tiles, size, data);
+        var error = AssertLocated(what, Program("Scene.SetTile(0, 0, \"wall\");\nScene.SetTile(0, 0, \"sky\");"),
+            directory, DiagnosticCodes.ResourceContentInvalid, "\"sky\"", message);
+        var notes = error.Diagnostics[0].Notes.Where(note => note.Location.Document?.Path == Path.Combine(directory, "settile.tmj")).ToArray();
+        Assert.Equal(2, notes.Length);
+        Assert.NotEqual(notes[0].Location, notes[1].Location);
+        Assert.All(notes, note => Assert.Equal("\"sky\"", note.Location.Document!.Text.Substring(note.Location.Start, note.Location.Length)));
+    }
 
     [Fact]
     public void A_tile_of_a_kind_the_game_collects_that_names_no_collected_tile_is_refused()
     {
         object[] tiles = [Tile(0, ("name", "sky")), Tile(1), Tile(2, ("kind", "Coin"), ("collected", "sky")), Tile(3, ("kind", "Coin"), ("name", "coin"))];
-        AssertError(
+        AssertLocated(
             "a coin Scene.SetTile draws that names no tile to show once collected",
             Program("enum TileKind { None, Coin }", "i16 taken = Scene.Collect(0, 0, 8, 8, TileKind.Coin);\nScene.SetTile(0, 0, \"coin\");"),
             World(tiles, data: [1, 3, 1, 2, 1, 1, 1, 1]),
+            DiagnosticCodes.ResourceContentInvalid,
+            "\"coin\"",
             "tileset 'tiles' tile 3 ('coin') is a 'Coin' tile, which the game collects with Scene.Collect, but names no tile to show once collected; give it a string property 'collected' naming another tile of the tileset, which has that name in its own 'name' property.");
     }
 
@@ -207,20 +217,13 @@ public sealed class SetTileDiagnosticTests
     }
 
     // Built as the build command builds a file, with the map of where the program comes from, so the error has a place in it.
-    private static void AssertLocated(string what, string source, string directory, string code, string located, string message)
+    private static CompilerDiagnosticException AssertLocated(string what, string source, string directory, string code, string located, string message)
     {
         var program = SdkProjectSources.Plain([new PhysicalNamespaceSourceFile(Path.Combine(directory, "main.rcs"), source)]);
         var error = Assert.Throws<CompilerDiagnosticException>(() => ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             program, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]));
         Assert.True(error.Message.Contains(message, StringComparison.Ordinal), $"{what}: {error.Message}");
-        DiagnosticAssert.Located(error, code, source, located);
-    }
-
-    private static void AssertError(string what, string source, string directory, string message)
-    {
-        var error = Assert.ThrowsAny<Exception>(() =>
-            ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]));
-        Assert.True(error.Message.Contains(message, StringComparison.Ordinal), $"{what}: {error.Message}");
+        return DiagnosticAssert.Located(error, code, source, located);
     }
 
     private static string Program(string body) => Program("", body);

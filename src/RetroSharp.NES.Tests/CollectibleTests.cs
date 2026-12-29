@@ -937,6 +937,7 @@ public sealed class CollectibleTests
             () => Compile(source, directory),
             RetroSharp.Core.DiagnosticCodes.SdkOperationTarget,
             "Scene.Collect(runner.x, runner.y, 16, 16, TileKind.Coin)");
+        Assert.Contains(error.Diagnostics[0].Notes, note => note.Location.Document?.Path == Path.Combine(directory, "assets", "maps", "level.tmj"));
         Assert.Contains("Scene.Collect collects tiles of a scene the NES reads through its packed scene runtime without a camera", error.Message, StringComparison.Ordinal);
         Assert.Contains("only from a resident grid of at most 1024 cells of 8x8, and this scene is 64x18, 1152 cells.", error.Message, StringComparison.Ordinal);
     }

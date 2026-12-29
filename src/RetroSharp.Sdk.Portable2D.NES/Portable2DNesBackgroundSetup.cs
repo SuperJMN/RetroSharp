@@ -152,7 +152,7 @@ internal sealed class Portable2DNesBackgroundSetup
             ? packed.ForRunTime(Background.BandRow(packed.LoweredWorld)) with
             {
                 // The commit of the one scene's tile animation keeps its collected cells collected (#1444).
-                AnimatedCollectibles = Background.CollectibleCodes.Count != 0 ? packed.AnimatedCollectibles(packed.Animations) : null,
+                AnimatedCollectibles = Background.CollectCalls.Count != 0 ? packed.AnimatedCollectibles(packed.Animations) : null,
             }
             : null,
         ActivatedMaps = CompiledWorlds is { } scenes
@@ -165,7 +165,7 @@ internal sealed class Portable2DNesBackgroundSetup
             }
             : null,
         SetsTiles = Background.SetTileNames.Count != 0,
-        CollectedKinds = Background.CollectibleCodes,
+        CollectedKinds = StaticSetupPlan.CollectibleCodes,
         SpritePaletteSlots = Palettes.SpritePaletteSlots(),
         MapOpaqueSpriteEntries = Palettes.MapOpaqueSpriteEntries(),
     };
@@ -196,7 +196,7 @@ internal sealed class NesStaticSetupTarget(
         NesBackgroundSetup setup)
     {
         program.Background.TileKinds = plan.WorldTileKinds;
-        program.Background.CollectibleCodes = plan.CollectibleCodes;
+        program.Background.CollectCalls = plan.CollectCalls;
         program.Background.SetTileNames = plan.WorldSetTileNames;
         program.Background.PlacedTiles = plan.PlacedTiles;
         program.Background.SceneGlyphs = plan.SceneGlyphs;

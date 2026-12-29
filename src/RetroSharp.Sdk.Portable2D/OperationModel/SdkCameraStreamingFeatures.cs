@@ -97,6 +97,9 @@ public sealed record SdkCameraStreamingFeatures
     /// <summary>The program's first camera placement that scrolls the map; <c>default</c> where none does.</summary>
     public SourceSpan ScrollsAt { get; }
 
+    /// <summary>The first placement that moves the camera vertically, even if a horizontal scroll comes first.</summary>
+    public SourceSpan StreamsRowsAt { get; private init; }
+
     /// <summary>
     /// The axes on which the camera starts off 0 whatever the calls: left of a scene narrower than the screen, above one
     /// shorter than the playfield (<see cref="SdkSceneShape.StartRow"/>), which show centred.
@@ -187,7 +190,7 @@ public sealed record SdkCameraStreamingFeatures
         var larger = sizes.Select(scene => Larger(scene, playfield)).Distinct().ToArray();
         bool usesCamera = false, diagonal = false;
         ScrollAxes moving = ScrollAxes.None, overEveryScene = ScrollAxes.None, overLargerScenes = ScrollAxes.None;
-        SourceSpan scrollsAt = default;
+        SourceSpan scrollsAt = default, streamsRowsAt = default;
         foreach (var operation in cameraOperations)
         {
             if (operation is SdkCameraApplyCall)
@@ -210,6 +213,11 @@ public sealed record SdkCameraStreamingFeatures
             // What the call moves over each of the program's scenes, or over every scene when it has none.
             ScrollAxes[] overScenes = larger.Length == 0 ? [free] : larger.Select(axes => free | (within & axes)).ToArray();
             var moved = overScenes.Aggregate(ScrollAxes.None, (all, axes) => all | axes);
+            if (!moving.HasFlag(ScrollAxes.Vertical) && moved.HasFlag(ScrollAxes.Vertical))
+            {
+                streamsRowsAt = position.Span;
+            }
+
             moving |= moved;
             diagonal |= overScenes.Any(axes => axes == (ScrollAxes.Horizontal | ScrollAxes.Vertical));
             if (scrollsAt == default && moved != ScrollAxes.None)
@@ -219,7 +227,10 @@ public sealed record SdkCameraStreamingFeatures
         }
 
         return new SdkCameraStreamingFeatures(
-            usesCamera, diagonal, scrollsAt, startsOffOrigin, moving, overEveryScene, overLargerScenes, playfield, target.CentredStartCells, shapes, unnamedRepeatsHorizontally);
+            usesCamera, diagonal, scrollsAt, startsOffOrigin, moving, overEveryScene, overLargerScenes, playfield, target.CentredStartCells, shapes, unnamedRepeatsHorizontally)
+        {
+            StreamsRowsAt = streamsRowsAt,
+        };
     }
 
     // The axes on which a scene of `scene` cells is larger than a playfield of `playfield` cells.

@@ -12,8 +12,6 @@ generic-throw src/RetroSharp.Sdk.Portable2D.NES/NesBackgroundWorld.cs 1
 generic-throw src/RetroSharp.NES/NesVideoProgram.cs 1
 generic-throw src/RetroSharp.Parser/StructElementLayout.cs 1
 generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/SpriteDrawPlan.cs 1
-generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/WorldCollectibles.cs 11
-generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/WorldTileChanges.cs 3
 generic-throw src/RetroSharp.Sdk.Frontend/CompilerGeneratedRomTable.cs 3
 generic-throw src/RetroSharp.Sdk.Frontend/PhysicalNamespaceSourceComposer.cs 1
 generic-throw src/RetroSharp.Sdk.Frontend/SdkLibrary.cs 2

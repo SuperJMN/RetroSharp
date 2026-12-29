@@ -89,7 +89,7 @@ internal sealed record GameBoyTiledAnimationPlan(
 internal static class GameBoyTiledMapImporter
 {
     // tileKinds are the program's tile kinds (LogicalTiledMapImporter.Load), or null to leave kinds out of the flags;
-    // collectibleCodes are the codes of the kinds the program collects with Scene.Collect (#1444), and setTileNames
+    // collectCalls holds the first call by code of the kinds the program collects with Scene.Collect (#1444), and setTileNames
     // the names of the tiles it draws with SetTile (#1502); placedTiles are the tiles its tilemap_set and tilemap_fill
     // may place (#2368), which load after the map's own; noRoom is the error for a map whose tiles find no number left
     // after the glyphs before them (#3234); numbers turns the tiles' slots into the background's numbers (#4485),
@@ -100,7 +100,7 @@ internal static class GameBoyTiledMapImporter
         string path,
         int firstGeneratedTileId = GameBoyBackgroundImage.FirstTile,
         IReadOnlyList<string>? tileKinds = null,
-        IReadOnlyCollection<int>? collectibleCodes = null,
+        IReadOnlyDictionary<int, SourceSpan>? collectCalls = null,
         IReadOnlyList<WorldSetTileName>? setTileNames = null,
         TilemapPlacedTiles? placedTiles = null,
         Func<Exception>? noRoom = null,
@@ -143,12 +143,12 @@ internal static class GameBoyTiledMapImporter
             lowered,
             lowering.Animations)
         {
-            Collectibles = tileKinds is null || collectibleCodes is null
+            Collectibles = tileKinds is null || collectCalls is null
                 ? null
-                : WorldCollectibles.Create(logical, Path.GetFileName(path), tileKinds, collectibleCodes),
+                : WorldCollectibles.Create(logical, Path.GetFileName(path), tileKinds, collectCalls),
             TileChanges = setTileNames is null
                 ? null
-                : WorldTileChanges.Create(logical, Path.GetFileName(path), setTileNames, tileKinds, collectibleCodes),
+                : WorldTileChanges.Create(logical, Path.GetFileName(path), setTileNames, tileKinds, collectCalls),
         };
     }
 

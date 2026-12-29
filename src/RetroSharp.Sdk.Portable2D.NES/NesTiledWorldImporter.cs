@@ -209,7 +209,7 @@ internal sealed record NesTiledWorldPack(
 internal static class NesTiledWorldImporter
 {
     // tileKinds are the program's tile kinds (LogicalTiledMapImporter.Load), or null to leave kinds out of the flags;
-    // collectibleCodes are the codes of the kinds the program collects with Scene.Collect (#1444), and setTileNames
+    // collectCalls holds the first call by code of the kinds the program collects with Scene.Collect (#1444), and setTileNames
     // the names of the tiles it draws with SetTile (#1502); placedTiles are the tiles its tilemap_set and tilemap_fill
     // may place (#2368), which load after the map's own; noRoom is the error, given the room its tiles pass, for a map
     // whose tiles find no number left, where the tiles before the first are glyphs (#3292).
@@ -217,7 +217,7 @@ internal static class NesTiledWorldImporter
         string path,
         int firstGeneratedTile,
         IReadOnlyList<string>? tileKinds = null,
-        IReadOnlyCollection<int>? collectibleCodes = null,
+        IReadOnlyDictionary<int, SourceSpan>? collectCalls = null,
         IReadOnlyList<WorldSetTileName>? setTileNames = null,
         TilemapPlacedTiles? placedTiles = null,
         Func<string, Exception>? noRoom = null,
@@ -225,7 +225,7 @@ internal static class NesTiledWorldImporter
         bool repeatsHorizontally = false,
         int minimumPresentedWidth = NesHardwareGeometry.RingColumns / 2)
     {
-        var (image, changes, collectibles) = LogicalTiledMapImporter.Import(path, tileKinds, setTileNames, collectibleCodes,
+        var (image, changes, collectibles) = LogicalTiledMapImporter.Import(path, tileKinds, setTileNames, collectCalls,
             (logical, name) => CompileWorldPack(logical, name, firstGeneratedTile, placedTiles, noRoom, hudFonts, setTileNames, repeatsHorizontally, minimumPresentedWidth));
         return image with { TileChanges = changes, Collectibles = collectibles };
     }

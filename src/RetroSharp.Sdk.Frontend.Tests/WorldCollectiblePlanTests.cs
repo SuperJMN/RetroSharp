@@ -22,7 +22,7 @@ public sealed class WorldCollectiblePlanTests
     ];
 
     // Row 0: sky, Coin, sky, Gem; row 1: Coin, sky, sky, Coin; row 2: dust. Coin is collected into sky, Gem into dust.
-    private static WorldCollectibles Collectibles => WorldCollectibles.Create(Map(16, Gids), "level.tmj", Kinds, [1, 2])!;
+    private static WorldCollectibles Collectibles => WorldCollectibles.Create(Map(16, Gids), "level.tmj", Kinds, CoinsAndGems)!;
 
     // The world's 8x8 tile at a column and row, a number that tells them apart.
     private static int TileAt(int column, int row) => column * 16 + row;
@@ -146,8 +146,8 @@ public sealed class WorldCollectiblePlanTests
             tileNames: new Dictionary<int, string> { [1] = "gem" },
             collectedTiles: new Dictionary<int, string> { [2] = "gem" });
         var geometry = new LogicalTiledMapGeometry(4, 3, 2, 2, 0, 3, 0, 8, 6, 0, 8, 6, 0);
-        var other = WorldCollectibles.Create(new LogicalTiledMap([gem], null, Gids, new WorldTileFlags[48], geometry), "other.tmj", Kinds, [1])!;
-        var sky = WorldCollectibles.Create(Map(16, Gids), "level.tmj", Kinds, [1])!;
+        var other = WorldCollectibles.Create(new LogicalTiledMap([gem], null, Gids, new WorldTileFlags[48], geometry), "other.tmj", Kinds, Coins)!;
+        var sky = WorldCollectibles.Create(Map(16, Gids), "level.tmj", Kinds, Coins)!;
 
         Assert.Equal(2, Plan(Target, sky, sky).Worlds.Count);
         var error = Assert.Throws<CompilerDiagnosticException>(() => Plan(Target, sky, other));

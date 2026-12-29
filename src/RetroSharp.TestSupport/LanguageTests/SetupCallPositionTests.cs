@@ -101,6 +101,18 @@ public abstract class SetupCallPositionTests
         Assert.Equal(Target.Compile(OwnSetup(drawn)), Target.Compile(OwnSetup(written)));
     }
 
+    [Fact]
+    public void A_missing_strip_image_points_to_the_call_and_notes_the_missing_file()
+    {
+        const string call = """Scene.Strip("absent.png", 16, 8)""";
+        var directory = TestRepository.Path("samples");
+        var error = DiagnosticAssert.ThrowsAt(() => Target.Compile(OwnSetup(call + ";"), directory), DiagnosticCodes.ResourceFileInvalid, call);
+        Assert.Contains("add a PNG", error.Message);
+        var at = Assert.Single(error.Diagnostics[0].Notes).Location;
+        Assert.True(at.IsWholeFile);
+        Assert.Equal(Path.Combine(directory, "absent.png"), at.Document!.Path);
+    }
+
     // The scene sources of the setup, each a program's whole scene: a Scene.Map of declared columns, a statement-form
     // Scene.Load, a Scene.Strip, or the SceneAsset scenes the program declares.
     private const string Columns = "Scene.Column(0, 1, 2); Scene.Map(1, 0, 2);";

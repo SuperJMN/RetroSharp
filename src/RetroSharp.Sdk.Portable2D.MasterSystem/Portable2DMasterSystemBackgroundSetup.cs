@@ -1045,7 +1045,7 @@ internal sealed class MasterSystemStaticSetupTarget(
     {
         var capabilities = Profile.Capabilities;
         var path = setup.PathOf(step.ResolvedPath);
-        var imagePath = PlatformAssetPathResolver.ResolvePngVariant(path, Profile.Id);
+        var imagePath = SdkWorldStrip.ResolveImage(path, Profile.Id, step.Span);
         var source = PngImage.Read(imagePath);
         var logical = SdkWorldStrip.Compose(
             Profile.Id,
@@ -1095,11 +1095,11 @@ internal sealed class MasterSystemStaticSetupTarget(
 
     // Scene.Load lowers a Tiled map through the raw route.
     private void LoadWorld(string path, string? worldName, string symbol) =>
-        image.SetTiledWorld(MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, image.CollectibleCodes, image.SetTileNames, image.PlacedTiles, image.SceneRoom, worldName), worldName, symbol);
+        image.SetTiledWorld(MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, plan.CollectCalls, image.SetTileNames, image.PlacedTiles, image.SceneRoom, worldName), worldName, symbol);
 
     private void Activate(WorldAssetDeclaration world, string path, SdkWorldActivationProgram activation)
     {
-        var tiled = MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, image.CollectibleCodes, image.SetTileNames, image.PlacedTiles, image.SceneRoomFor(world.Handle.Symbol), world.Handle.Name);
+        var tiled = MasterSystemTiledWorldImporter.Import(Profile, path, plan.WorldTileKinds, plan.CollectCalls, image.SetTileNames, image.PlacedTiles, image.SceneRoomFor(world.Handle.Symbol), world.Handle.Name);
         if (plan.Camera.RepeatsHorizontally(world.Handle.Symbol))
         {
             tiled = tiled with { World = tiled.World with { RepeatsHorizontally = true } };

@@ -577,14 +577,20 @@ screen shows, and a column those of the rows it shows:
 On the Master System and the Game Gear, a camera step that streams a column
 and a row together writes both in one vertical blank.
 
+When a collectible conflicts with its map, the error points to the
+`Scene.Collect` call for that kind. For a tile the game draws by name, it
+points to the tile argument of `Scene.SetTile`. The notes identify the
+relevant map layer, tile size or tileset properties, including properties in
+an external tileset.
+
 | Limit | Diagnostic |
 | --- | --- |
 | The game declares `TileKind` and names a kind other than `None` with a constant, such as `TileKind.Coin` | `Scene.Collect collects the tiles of one of the game's tile kinds, and the game declares none`, `Scene.Collect names the kind it collects as a member of the game's enum TileKind`, `Scene.Collect collects tiles of kind None, the kind of a tile without one`, `Scene.Collect collects tiles of kind 5, which enum TileKind does not declare` |
 | The box is a constant of 1 to 32 pixels each way | `Scene.Collect takes the box's width and height as constants of 1 to 32 pixels`, `Scene.Collect takes a box of 1 to 32 pixels each way, and this one is 40x8.` |
 | Each collectible tile names its replacement, the one tile of its tileset with that `name`, with the same collision flags and another kind, placed in the scene at least once (the collected cell shows it as the scene shows it) | `... names no tile to show once collected`, `... no tile of tileset 't' has that name`, `... names tiles 0 and 1 so`, `... whose collision flags (Solid) differ from its own (Empty)`, `... which is a 'Coin' tile too`, `... none of its scene cells uses that tile` |
 | Every tile of a kind is collected into the same replacement | `... shows another tile once collected than the other 'Coin' tiles of the map` |
-| At most 255 collectibles in a scene, each one bit of RAM | `Tiled map 'level.tmj' holds 256 collectibles; a scene holds at most 255, each remembered with one bit of RAM (32 bytes in all).` |
-| Tiles of 8, 16 or 32 pixels, at most 255 authored tiles each way | `... Scene.Collect takes tiles of 8, 16 or 32 pixels each way.`, `Tiled map 'level.tmj' is 4x256 tiles; a scene with collectibles is at most 255 tiles each way.` |
+| At most 255 collectibles in a scene, each one bit of RAM | `Tiled map 'level.tmj' holds 256 collectibles; place at most 255 in a scene, each remembered with one bit of RAM (32 bytes in all).` |
+| Tiles of 8, 16 or 32 pixels, at most 255 authored tiles each way | `... Scene.Collect takes tiles of 8, 16 or 32 pixels each way.`, `Tiled map 'level.tmj' is 4x256 tiles; split the scene with collectibles into maps of at most 255 tiles each way.` |
 | Every scene with collectibles is at most 256 rows of 8x8 tall, on every target, with a camera or without, which binds scenes of larger tiles: 128 authored tiles of 16 pixels, 64 of 32 (one of 8 pixel tiles stays at 255). A collected cell's row is a byte, so the build stops instead of leaving the cells past the 256th row out of reach; a scene without collectibles has nothing to collect and may be taller | `Tiled map 'tower.tmj' is 300 tiles of 8x8 tall, and Scene.Collect finds a cell in the first 256 rows of a scene; make the scene at most 256 tiles of 8x8 tall.` |
 | The program shows a scene | `Scene.Collect changes the tiles of a scene, and the program shows none; load one from a Tiled map.` |
 | A scene that repeats vertically has no collectibles | `Scene.Collect collects tiles of a scene that repeats vertically ...` |
@@ -809,7 +815,7 @@ collectible's kind, has none of this.
 | Some scene holds the name, on one tile of its tilesets | `Scene.SetTile draws the tile named 'door', and no tile of the program's scenes has that name`, `... names tile 0 of tileset 't' and tile 1 of tileset 't' 'sky'` |
 | Each scene whose tilesets name the tile has room for it beside the tiles its map draws: the scene loads the tile whether its map places it or not, and the changed cell shows it as the tileset draws it | `Scene 'hall.tmj' has no room for tile 3 ('chest-open') of tileset 'rooms', which Scene.SetTile draws: with the tiles its map draws it passes the 255 background tiles of the Game Boy.`; on the Game Boy, which keeps every scene's tiles loaded, the error for scenes whose tiles together pass its room names the tiles `Scene.SetTile` draws, as does the NES's for a scene animated through CHR banks |
 | A tile of a kind the game collects names its `collected` tile as a placed collectible does | `... tile 3 ('heart') is a 'Heart' tile, which the game collects with Scene.Collect, but names no tile to show once collected; ...` |
-| The tile collides and is of a kind alike in every scene, and the scenes whose tiles change have one tile size of 8, 16 or 32 pixels each way, at most 255 authored tiles each way | `Scene.SetTile draws the tile named 'wall', which collides as Solid in scene 'First' and as Empty in scene 'Second'`, `Scene.SetTile changes the tiles of scenes of different tile sizes`, `... Scene.SetTile takes tiles of 8, 16 or 32 pixels each way.` |
+| The tile collides and is of a kind alike in every scene, and the scenes whose tiles change have one tile size of 8, 16 or 32 pixels each way, at most 255 authored tiles each way | `Scene.SetTile draws the tile named 'wall', which collides as Solid in scene 'First' and as Empty in scene 'Second'`, `Scene.SetTile changes the tiles of scenes of different tile sizes`, `... for Scene.SetTile, use tiles of 8, 16 or 32 pixels each way.` |
 | A scene whose tiles change is at most 256 rows of 8x8 tall, on every target, with a camera or without, which binds scenes of larger tiles: 128 authored tiles of 16 pixels, 64 of 32 (one of 8 pixel tiles stays at 255). A changed cell's row is a byte, so the build stops instead of refusing every change past the 256th row | `Tiled map 'tower.tmj' is 260 tiles of 8x8 tall, and Scene.SetTile finds a cell in the first 256 rows of a scene; make the scene at most 256 tiles of 8x8 tall.` |
 | One cell's tiles fit one vertical blank's queue: 8 tiles of 8x8 on the Game Boy, the Master System and the Game Gear (16x32 or 32x16), 4 on the NES (16x16) | `Scene.SetTile draws tiles of 16x32 pixels, 8 NES tiles to redraw in one vertical blank; it redraws at most 4` |
 | The scene does not repeat vertically; on the Game Boy a scene taller than the 32-row tilemap under a camera that streams rows is wider than 32 tiles | `Scene.SetTile changes tiles of a scene that repeats vertically ...`, `Scene.SetTile changes tiles of a scene 40 tiles tall; the Game Boy camera redraws changed tiles in a scene at most 32 tiles tall or wider than 32 tiles, ...` |
@@ -1069,14 +1075,15 @@ floor composes like this:
 | Limit | Diagnostic |
 | --- | --- |
 | `border`, `fill` and `end` are multiples of 8 pixels, `fill` at least 8 | `Scene.Strip border of 'x.png' must be a multiple of 8 pixels, not 12.` |
+| The PNG or a compatible variant exists | `Scene.Strip image 'x.png' does not exist. Correct the path or add a PNG there.` |
 | The image is a multiple of 8 pixels wide and tall, at most 255 rows | `Scene.Strip image 'x.png' must be a multiple of 8 pixels wide, ...` |
 | The slices fit the image | `Scene.Strip slices of 'x.png' take 224 pixels, but the image is 208 pixels wide.` |
 | Both borders and one fill fit the screen | `Target 'gb' shows 20 columns, too few for the Scene.Strip borders of 'x.png' and one fill (21 columns).` |
 | One scene, no activation, and each target's repeat limits (NES: the image height divides 480 pixels) | as for `Scene.RepeatVertically()` |
 
-The slice, image-dimension and screen-fit errors above sit at the `Scene.Strip`
-call, name the target's variant file (such as `'x.gb.png'`) when one is read,
-and note the PNG file when the image's dimensions conflict.
+The slice, image and screen-fit errors point to the `Scene.Strip` call.
+They name the target's variant file (such as `'x.gb.png'`) when one is read.
+A note points to the PNG when the file is missing or its dimensions conflict.
 
 ### Palettes and camera
 

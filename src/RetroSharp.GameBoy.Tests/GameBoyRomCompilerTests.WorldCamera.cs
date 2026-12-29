@@ -278,12 +278,15 @@ public partial class GameBoyRomCompilerTests
                          Scene.Map(1, 0, 257);
                          Camera.Init(1, 0, 257);
                          i16 cameraY = 8;
+                         Camera.SetPosition(cameraY, 0);
                          Camera.SetPosition(0, cameraY);
                          Camera.Apply();
                      }
                      """;
 
-        var exception = DiagnosticAssert.ThrowsCode(() => GameBoyRomCompiler.CompileSource(source), DiagnosticCodes.TargetCapacityExceeded);
+        var exception = DiagnosticAssert.ThrowsAt(() => GameBoyRomCompiler.CompileSource(source), DiagnosticCodes.TargetCapacityExceeded, "Camera.SetPosition(0, cameraY)");
+        var at = Assert.Single(exception.Diagnostics[0].Notes).Location;
+        Assert.Equal("Scene.Map(1, 0, 257)", at.Document!.Text.Substring(at.Start, at.Length));
 
         Assert.Equal(
             "Target 'gb' scrolls a scene vertically up to 256 rows tall; this scene is 257 rows tall. " +

@@ -120,19 +120,66 @@ public sealed class CollectibleDiagnosticTests
             null,
             "tile 2 is a 'Coin' tile, which the game collects with Scene.Collect, but names no tile to show once collected; give it a string property 'collected'"
         },
-        {
-            "more collectibles than a scene holds",
-            GoodTiles,
-            8,
-            Enumerable.Range(0, 32 * 9).Select(cell => cell < 256 ? 3 : 1).ToArray(),
-            "holds 256 collectibles; a scene holds at most 255, each remembered with one bit of RAM (32 bytes in all)."
-        },
     };
 
     [Theory]
     [MemberData(nameof(Worlds))]
     public void A_collectible_world_that_cannot_work_stops_the_build(string what, object[] tiles, int size, int[]? data, string message) =>
-        AssertError(what, Program(Kinds, Collect("Scene.Collect(0, 0, 8, 8, TileKind.Coin)")), World(tiles, size, data), message);
+        AssertCollectibleError(what, World(tiles, size, data), message);
+
+    private static CompilerDiagnosticException AssertCollectibleError(string what, string directory, string message)
+    {
+        const string coin = "Scene.Collect(0, 0, 8, 8, TileKind.Coin)";
+        var source = Program(Kinds, "i16 gems = Scene.Collect(0, 0, 8, 8, TileKind.Gem);\n" + Collect(coin));
+        var program = SdkProjectSources.Plain([new PhysicalNamespaceSourceFile(Path.Combine(directory, "main.rcs"), source)]);
+        var error = Assert.Throws<CompilerDiagnosticException>(() => ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
+            program, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]));
+        Assert.True(error.Message.Contains(message, StringComparison.Ordinal), $"{what}: {error.Message}");
+        DiagnosticAssert.Located(error, DiagnosticCodes.ResourceContentInvalid, source, coin);
+        return error;
+    }
+
+    [Fact]
+    public void Too_many_collectibles_points_to_the_collect_call_and_the_full_layer()
+    {
+        // Only the two kinds the calls fold to count. The last Gem is collectible 256, and Dust is never collected.
+        int[] cells = [.. Enumerable.Repeat(3, 128), .. Enumerable.Repeat(4, 128), .. Enumerable.Repeat(5, 31), 1];
+        var directory = CollectiblePrograms.Worlds("tile-pieces", 8, 32, 9, ("collect.tmj", cells, null));
+        const string call = "Scene.Collect(8, 16, 8, 8, (TileKind.Gem))";
+        var source = Program("enum TileKind { None, Coin, Gem, Dust }", Collect($"Scene.Collect(8, 16, 8, 8, TileKind.Coin) + {call}"));
+        var program = SdkProjectSources.Plain([new PhysicalNamespaceSourceFile(Path.Combine(directory, "main.rcs"), source)]);
+        var error = DiagnosticAssert.Throws(() => ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
+            program, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]), DiagnosticCodes.ResourceLimitExceeded, source, call);
+        Assert.Contains("holds 256 collectibles", error.Message);
+        Assert.Contains("at most 255", error.Message);
+        var note = Assert.Single(error.Diagnostics[0].Notes, note => note.Location.Document?.Path == Path.Combine(directory, "collect.tmj"));
+        Assert.Contains("tilelayer", note.Location.Document!.Text.Substring(note.Location.Start, note.Location.Length));
+    }
+
+    [Fact]
+    public void A_bad_replacement_in_an_external_tileset_points_to_its_collected_property()
+    {
+        var directory = World(GoodTiles);
+        var path = Path.Combine(directory, "collect.tmj");
+        var map = JsonNode.Parse(File.ReadAllText(path))!;
+        var art = TestRepository.File("samples/shared/tile-pieces/tiles.png");
+        const string property = """<property name="collected" value="air"/>""";
+        var tiles = Path.Combine(directory, "tiles.tsx");
+        File.WriteAllText(tiles, $$"""
+            <tileset name="tiles" tilewidth="8" tileheight="8" tilecount="7" columns="7">
+            <image source="{{art}}" width="56" height="8"/>
+            <tile id="2"><properties><property name="kind" value="Coin"/>
+            {{property}}
+            </properties></tile>
+            </tileset>
+            """);
+        map["tilesets"] = new JsonArray(new JsonObject { ["firstgid"] = 1, ["source"] = "tiles.tsx" });
+        File.WriteAllText(path, map.ToJsonString());
+
+        var error = AssertCollectibleError("unresolved replacement", directory, "no tile of tileset 'tiles' has that name");
+        var at = Assert.Single(error.Diagnostics[0].Notes, note => note.Location.Document?.Path == tiles).Location;
+        Assert.Equal(property, at.Document!.Text.Substring(at.Start, at.Length));
+    }
 
     // A camera that follows the runner both ways over a world taller than the screen streams rows and columns of 19 and
     // 21 tiles (#1503). Each redraws its collected tiles beside its own writes in one vertical blank, from the line the

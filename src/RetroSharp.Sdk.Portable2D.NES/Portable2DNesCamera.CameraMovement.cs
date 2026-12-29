@@ -165,7 +165,7 @@ internal sealed partial class Portable2DNesCamera
         // takes the fixed columns, which hold the rows it shows from the top.
         if (Streaming.StreamsRows)
         {
-            config.RequireNoRowStreaming(init.Span);
+            config.RequireNoRowStreaming(Background.StaticSetupPlan);
         }
 
         if (!usePackedColumns && config.CanStreamColumns)

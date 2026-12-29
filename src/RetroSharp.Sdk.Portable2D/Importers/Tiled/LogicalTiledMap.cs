@@ -119,6 +119,13 @@ public sealed class LogicalTiledMap
     // property or its tile size.
     public SourceSpan MapAt { get; init; }
 
+    internal CompilerDiagnosticException Limit(SourceSpan use, string message, bool tileSize = false)
+    {
+        var at = tileSize ? MapAt : WorldLayerAt;
+        var error = Diagnostics.Error(use, DiagnosticCodes.ResourceLimitExceeded, message);
+        return at.Document is null ? error : error.WithNotes([new DiagnosticNote(at, tileSize ? "tile size defined here" : $"scene layer '{WorldLayerName}' defined here")]);
+    }
+
     // The authored cells of the world slice whose tile its tileset marks 'remembered' (#3329), each as its source-tile
     // column and its row counted from the slice's first, row by row from the top, each row from the left, and, for a
     // collectible's tile, one with a 'kind' that names a 'collected' replacement, that kind (#3480) and the name of the

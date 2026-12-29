@@ -90,7 +90,7 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
     internal IReadOnlyList<string> TileKinds { get; set; } = [];
 
     /// <summary>The codes of the kinds the program collects with Scene.Collect.</summary>
-    internal IReadOnlyCollection<int> CollectibleCodes { get; set; } = [];
+    internal IReadOnlyDictionary<int, SourceSpan> CollectCalls { get; set; } = new Dictionary<int, SourceSpan>();
 
     // The names of the tiles the program draws with SetTile (#1502), in the numbering its calls carry.
     internal IReadOnlyList<WorldSetTileName> SetTileNames { get; set; } = [];
@@ -118,7 +118,7 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
                 path,
                 FirstSceneTile,
                 TileKinds,
-                CollectibleCodes,
+                CollectCalls,
                 SetTileNames,
                 PlacedTiles,
                 NoRoomBesideGlyphs(name ?? SdkSceneGlyphs.SceneName(relativePath)),
@@ -145,7 +145,7 @@ internal sealed class NesBackgroundWorld(Func<string, string> pathOf, bool useFo
     internal void ApplyWorldStrip(string relativePath, int border, int fill, int end, SourceSpan at)
     {
         var path = pathOf(relativePath);
-        var imagePath = PlatformAssetPathResolver.ResolvePngVariant(path, "nes");
+        var imagePath = SdkWorldStrip.ResolveImage(path, "nes", at);
         var image = PngImage.Read(imagePath);
         var logical = SdkWorldStrip.Compose(
             "nes",

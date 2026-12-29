@@ -52,7 +52,7 @@ internal sealed class MegaDriveRoom
         this.scene = scene;
         var plane = target.BackgroundBufferTiles;
         names = setup.WorldSetTileNames;
-        (map, Edits, Items) = LogicalTiledMapImporter.Import(path, setup.WorldTileKinds, names, setup.CollectibleCodes, (logical, _) => logical);
+        (map, Edits, Items) = LogicalTiledMapImporter.Import(path, setup.WorldTileKinds, names, setup.CollectCalls, (logical, _) => logical);
         Id = id;
         var g = map.Geometry;
         var name = Path.GetFileName(path);

@@ -83,7 +83,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         SpriteSheet? background = null;
         if (strip != null)
         {
-            var path = PlatformAssetPathResolver.ResolvePngVariant(strip.ResolvedPath, Capabilities.Name);
+            var path = SdkWorldStrip.ResolveImage(strip.ResolvedPath, Capabilities.Name, strip.Span);
             background = SpriteSheet.Read(Target.Name, "$strip", SdkWorldStrip.Declaration, path, null, null);
             sets.Add(new(background.Symbol, PaletteKind.Background, background.ColorCounts));
         }
