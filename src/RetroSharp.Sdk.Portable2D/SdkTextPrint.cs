@@ -287,7 +287,7 @@ public sealed class SdkTextPrintEmission(
                 print = SdkTextPrint.Read(emitting.Text, call, functions, resources) with { Begin = emitting.Begin! };
                 break;
             case Portable2DIds.TextBeginResourceId:
-                emitting.Begin = SdkRuntimeTilemapSets.PlanOperands(call, functions);
+                emitting.Begin = call;
                 break;
             case Portable2DIds.TextDigitResourceId:
                 digit = (emitting.Begin!, emitting.Offset!.Value, emitting.Width, emitting.IsAscii);

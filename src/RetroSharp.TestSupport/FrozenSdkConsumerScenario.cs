@@ -85,7 +85,7 @@ internal sealed class FrozenSdkConsumerScenario(IFrozenConsumerTarget target)
         AssertRejected(fixture, absent, "raw-palette-no-product");
 
         var malformed = fixture.CompileRawPaletteFixture(TargetName, Extension, "raw-palette-arity", omitColor: true);
-        AssertRejected(fixture, malformed, "raw-palette-arity", "expects 2 arguments, got 1");
+        AssertRejected(fixture, malformed, "raw-palette-arity", "RS1205: Expected argument 2 for 'Palette.Set'");
         fixture.AssertFrozen();
     }
 
