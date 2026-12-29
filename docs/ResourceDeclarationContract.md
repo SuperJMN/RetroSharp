@@ -524,6 +524,9 @@ The implementation uses these message shapes:
 | Tag the sprite's file does not have | `Animation clip 'Run': 'player.aseprite' has no tag 'rnu'; its tags are 'run', 'rest'.` |
 | Tag form without a sprite or a tag | `Animation clip 'Run' takes a SpriteAsset declared at top level and the name of a tag of its file: Animation.Clip(Hero, "walk").` |
 | Tag too long for a clip | `Animation clip 'Run': tag 'run' of 'player.aseprite' lasts 300 ticks of 60 Hz (5000 ms), and a clip lasts 255 at most; shorten its frames, or split it into two tags.` |
+| Pose a clip does not have | `'Animation.Pose' argument 2 asks for drawing 4 of animation clip 'BatteryLevel', which has 4 drawings. Choose one from 0 to 3.` |
+| Pose of a tag whose files differ in drawings | `'Animation.Pose' argument 1 needs a tag with as many drawings in every file of the character, and tag 'level' has 4 in 'battery.aseprite' and 8 in 'battery.md.aseprite'. Give them the same number.` |
+| Run-time pose of a file with more than 255 frames | `'Animation.Pose' argument 2 is computed at run time, and 'battery.aseprite' has 300 frames: with more than 255, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.` |
 | Animation clip without durations | `Animation.Clip for 'Run' requires at least one frame duration.` |
 | Invalid animation frame range | `Animation clip 'Run' frame indices must fit in one byte.` |
 | Invalid animation duration | `Animation clip 'Run' frame durations must be compile-time integer constants from 1 to 255.` |
@@ -588,11 +591,13 @@ The consumer contract is also typed honestly:
 ```text
 u8 Animation.Frame(AnimationClip clip, i16 tick)
 u8 Animation.Advance(AnimationClip clip, i16 tick)
+u8 Animation.Pose(AnimationClip clip, i16 index)
 ```
 
-`clip` is a compile-time `AssetRef`; `tick` and the returned frame or next tick
-are runtime values. `Advance` returns `tick + 1`, then 0 at the end of a
-looping clip or the same tick at the end of a one-pass clip.
+`clip` is a compile-time `AssetRef`; `tick`, `index` and the returned frame or
+next tick are runtime values. `Advance` returns `tick + 1`, then 0 at the end of
+a looping clip or the same tick at the end of a one-pass clip. `Pose` returns the
+frame of the clip's drawing at `index`, and 255 past the last.
 
 `params` describes the public contract instead of claiming a fixed arity. It
 does not allocate an array because a `[resource]` factory is valid only as a

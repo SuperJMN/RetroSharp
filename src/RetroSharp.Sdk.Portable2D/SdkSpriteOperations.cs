@@ -12,9 +12,20 @@ public interface ISdkSpriteEmitter
 
     void EmitWidth(string assetSymbol);
 
-    void EmitAnimationFrame(string clipSymbol, ExpressionSyntax tick);
+    /// <summary>A frame, a pose or a next tick, over the clip <see cref="SpriteAnimationClip.For"/> gives for <paramref name="call"/>.</summary>
+    void EmitAnimation(SdkSpriteValue call);
+}
 
-    void EmitAnimationAdvance(string clipSymbol, ExpressionSyntax tick);
+/// <summary>
+/// A sprite width or animation call, with the symbol of the asset or clip it names: resolved as its author wrote it, which
+/// the checks read, and as the target emits it, where an argument the program computes may have become a constant.
+/// </summary>
+public sealed record SdkSpriteValue(SdkSpriteOperations.Kind Kind, string Asset, ResolvedTargetIntrinsicCall Written, FunctionCall Emitted)
+{
+    public bool Advances => Kind == SdkSpriteOperations.Kind.AnimationAdvance;
+
+    /// <summary>The tick of an animation call, or the position of a pose.</summary>
+    public ExpressionSyntax Tick => Emitted.Parameters.ElementAt(1);
 }
 
 /// <summary>
@@ -29,6 +40,7 @@ public static class SdkSpriteOperations
         Width,
         AnimationFrame,
         AnimationAdvance,
+        AnimationPose,
     }
 
     /// <summary>
@@ -55,7 +67,7 @@ public static class SdkSpriteOperations
 
     /// <summary>
     /// Emits <paramref name="call"/>, a call of the extern <paramref name="function"/>, with <paramref name="sprites"/>
-    /// when it is a sprite width or an animation frame or advance; false when it is none.
+    /// when it is a sprite width or an animation frame, pose or advance; false when it is none.
     /// </summary>
     public static bool TryEmitValueCall(
         FunctionSyntax function,
@@ -70,37 +82,27 @@ public static class SdkSpriteOperations
             return false;
         }
 
-        // The asset or clip the call names, and the tick after it.
-        var (kind, asset) = value;
         var emitter = sprites();
-        switch (kind)
-        {
-            case Kind.Width:
-                emitter.EmitWidth(asset);
-                return true;
-            case Kind.AnimationFrame:
-                emitter.EmitAnimationFrame(asset, call.Parameters.ElementAt(1));
-                return true;
-            case Kind.AnimationAdvance:
-                emitter.EmitAnimationAdvance(asset, call.Parameters.ElementAt(1));
-                return true;
-            default:
-                throw new InternalCompilerError($"Portable2D's sprites have no value lowering for {kind}.");
-        }
+        if (value.Kind == Kind.Width) emitter.EmitWidth(value.Asset);
+        else emitter.EmitAnimation(value);
+        return true;
     }
 
     public static bool IsDraw(TargetIntrinsicDescriptor descriptor) =>
         TryClassify(descriptor, out var kind) && kind == Kind.Draw;
 
-    public static (Kind Kind, string Asset)? Value(FunctionSyntax function, TargetIntrinsicDescriptor descriptor, FunctionCall call,
-        TargetIntrinsicCatalog targetIntrinsics, SdkResourceDeclarationRegistry resourceDeclarations) =>
-        TryClassify(descriptor, out var kind) && kind != Kind.Draw
-            ? (kind, Asset(function, descriptor, call, targetIntrinsics, resourceDeclarations)) : null;
+    public static SdkSpriteValue? Value(FunctionSyntax function, TargetIntrinsicDescriptor descriptor, FunctionCall call,
+        TargetIntrinsicCatalog targetIntrinsics, SdkResourceDeclarationRegistry resourceDeclarations)
+    {
+        if (!TryClassify(descriptor, out var kind) || kind == Kind.Draw)
+        {
+            return null;
+        }
 
-    private static string Asset(FunctionSyntax function, TargetIntrinsicDescriptor descriptor, FunctionCall call,
-        TargetIntrinsicCatalog targetIntrinsics, SdkResourceDeclarationRegistry resourceDeclarations) =>
-        TargetIntrinsicResolver.ResolveCall(function, call, targetIntrinsics, resourceDeclarations).CompileTimeOperands.Single().Identifier
-        ?? throw new InternalCompilerError($"SDK operation '{descriptor.PluginOperation.OperationId}' reached its emitter without its compile-time operand.");
+        var written = TargetIntrinsicResolver.ResolveCall(function, call is EvaluatedCall evaluated ? evaluated.Bound : call, targetIntrinsics, resourceDeclarations);
+        return new(kind, written.CompileTimeOperands.Single().Identifier
+            ?? throw new InternalCompilerError($"SDK operation '{descriptor.PluginOperation!.OperationId}' reached its emitter without its compile-time operand."), written, call);
+    }
 
     private static bool TryClassify(TargetIntrinsicDescriptor descriptor, out Kind kind)
     {
@@ -125,6 +127,9 @@ public static class SdkSpriteOperations
                 return true;
             case Portable2DIds.AnimationAdvanceOperationId:
                 kind = Kind.AnimationAdvance;
+                return true;
+            case Portable2DIds.AnimationPoseOperationId:
+                kind = Kind.AnimationPose;
                 return true;
             default:
                 kind = default;

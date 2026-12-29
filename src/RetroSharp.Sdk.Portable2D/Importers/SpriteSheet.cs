@@ -104,10 +104,13 @@ public sealed record SpriteSheet(
 public readonly record struct SpriteSheetBox(int Width, int Height, int OriginX, int OriginY);
 
 /// <summary>
-/// An animation a sprite's file names: the drawings it plays in order, each by its frame of the sheet and the
-/// milliseconds it shows, the way back of a ping-pong one included.
+/// An animation a sprite's file names: the frames of the sheet it holds, in the direction it plays, and the drawings it
+/// plays in order, each by its frame and the milliseconds it shows, the way back of a ping-pong one included.
 /// </summary>
-public sealed record SpriteTag(string Name, SdkPluginAnimationRepeat Repeat, IReadOnlyList<(int Frame, int Milliseconds)> Drawings)
+public sealed record SpriteTag(string Name, SdkPluginAnimationRepeat Repeat, IReadOnlyList<int> Poses, IReadOnlyList<(int Frame, int Milliseconds)> Drawings)
 {
+    /// <summary>Each file of the character and how many frames this tag holds there.</summary>
+    public IReadOnlyList<(string File, int Poses)> Files { get; init; } = [];
+
     public long Milliseconds => Drawings.Sum(drawing => (long)drawing.Milliseconds);
 }

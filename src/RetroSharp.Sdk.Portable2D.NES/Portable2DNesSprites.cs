@@ -9,7 +9,7 @@ using RetroSharp.Sdk.Portable2D;
 
 /// <summary>
 /// Portable2D's NES sprites: <c>Sprite.Draw</c> and its variants into the OAM shadow, <c>Sprite.Width</c>, and
-/// <c>Animation.Frame</c> / <c>Animation.Advance</c>, with the subroutines repeated draws of one shape share and the
+/// <c>Animation.Frame</c> / <c>Animation.Pose</c> / <c>Animation.Advance</c>, with the subroutines repeated draws of one shape share and the
 /// tile and flip tables runtime frames read. The target plans where each draw's pieces go
 /// (<see cref="NesSpriteDrawBridge.Placement"/>) and publishes the shadow at the frame boundary.
 /// </summary>
@@ -99,14 +99,10 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     // is always 0 (NesCameraConfig.InsetsBottomOverscan), so OAM Y >= PlayfieldOamYLimit starts in the HUD's rows.
     private int PlayfieldOamYLimit => (sprites.PlayfieldRows * NesTarget.Capabilities.TileSize.Height) - 1;
 
-    public void EmitAnimationFrame(string clipSymbol, ExpressionSyntax tick) => EmitAnimation(clipSymbol, tick, false);
-    public void EmitAnimationAdvance(string clipSymbol, ExpressionSyntax tick) => EmitAnimation(clipSymbol, tick, true);
-
-    private void EmitAnimation(string symbol, ExpressionSyntax tick, bool advance)
+    public void EmitAnimation(SdkSpriteValue call)
     {
-        var clip = SpriteAnimationClip.Find(patterns.AnimationClips, symbol);
-        clip.Emit(advance, context.Expressions.TrySourceConstant(tick, out var value) ? value : null,
-            () => context.Expressions.EmitExpressionToA(tick),
+        SpriteAnimationClip.For(patterns.AnimationClips, call).Emit(call.Advances, context.Expressions.TrySourceConstant(call.Tick, out var value) ? value : null,
+            () => context.Expressions.EmitExpressionToA(call.Tick),
             new(builder.CreateLabel, builder.Label, builder.JumpAbsolute, builder.LoadAImmediate, builder.CompareImmediate,
                 label => builder.BranchRelative(0x90, label), () => builder.AddImmediate(1), // BCC leaves carry clear
                 duration => { builder.SetCarry(); builder.SubtractImmediate(duration); },
