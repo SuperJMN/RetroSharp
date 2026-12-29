@@ -60,11 +60,11 @@ public sealed class GameBoySpritePaletteTests
     // A sheet drawn in the Game Boy's four grays shows every pixel in its own (#371), wherever the grays fall, in the
     // palettes of either slot, whichever way it flips and however its tiles are kept.
     [Theory]
-    [InlineData(1, "resident", "24, 20", 0, false)]
-    [InlineData(1, "resident", "24, 20", 1, true)]
-    [InlineData(1, "resident", "24, 20, 2, 24, 20, 0, 0", 1, true)]
-    [InlineData(48, "paged", "24, 20", 0, true)]
-    [InlineData(48, "paged", "24, 20, 2, 24, 20, 0, 0", 1, false)]
+    [InlineData(1, "resident", "24, 24", 0, false)]
+    [InlineData(1, "resident", "24, 24", 1, true)]
+    [InlineData(1, "resident", "24, 24, 2, 24, 24, 0, 0", 1, true)]
+    [InlineData(48, "paged", "24, 24", 0, true)]
+    [InlineData(48, "paged", "24, 24, 2, 24, 24, 0, 0", 1, false)]
     public void A_sprite_drawn_in_four_grays_shows_each_in_its_own(int frames, string residency, string asset, int slot, bool flipX)
     {
         var frame = frames - 1;
@@ -85,7 +85,7 @@ public sealed class GameBoySpritePaletteTests
     [Fact]
     public void A_sheet_of_one_palette_slot_keeps_to_one_palette()
     {
-        var build = GameBoyUnderTest.Instance.Build(Game("Sprite.Draw(Hero, 40, 40, 0);", "", "24, 20, maxPaletteSlots: 1"), FourGrays(1));
+        var build = GameBoyUnderTest.Instance.Build(Game("Sprite.Draw(Hero, 40, 40, 0);", "", "24, 24, maxPaletteSlots: 1"), FourGrays(1));
         var run = GameBoyUnderTest.Instance.Run(build);
         run.RunFrames(12);
 
@@ -94,31 +94,91 @@ public sealed class GameBoySpritePaletteTests
         Assert.Equal(3, Picture((x, y) => Shown(run, 40 + x, 40 + y)).Where(char.IsDigit).Distinct().Count());
     }
 
-    // The second palette holds dark gray, so no palette is free for a Flash, which blinks as the build says.
-    [Fact]
-    public void A_flash_beside_a_sprite_of_four_grays_blinks()
+    // One sheet drawn in both slots, beside a sheet of three grays in either, keeps its four and the other its own.
+    [Theory]
+    [InlineData("Sprite.Draw(Hero, 40, 40, 0); Sprite.Draw(Hero, 80, 40, 0, paletteSlot: 1);")]
+    [InlineData("Sprite.Draw(Hero, 40, 40, 0); Sprite.Draw(Hero, 80, 40, 0); Sprite.Draw(Foe, 120, 40, 0);")]
+    [InlineData("Sprite.Draw(Hero, 40, 40, 0); Sprite.Draw(Hero, 80, 40, 0); Sprite.Draw(Foe, 120, 40, 0, paletteSlot: 1);")]
+    public void Every_draw_of_a_program_keeps_the_grays_of_its_sheet(string draws)
     {
-        var build = GameBoyUnderTest.Instance.Build(
-            Game("Sprite.Draw(Hero, 40, 40, 0); Sprite.Draw(Hero, 80, 40, 0, effect: Effect.Flash);", "", "24, 20"),
-            FourGrays(1));
+        var run = Run(draws, "24, 24");
 
-        Assert.Contains(build.Warnings, warning => warning.Contains("draws as Effect.Blink", StringComparison.Ordinal));
+        Assert.Equal(Picture(FourGray), Picture((x, y) => Shown(run, 40 + x, 40 + y)));
+        Assert.Equal(Picture(FourGray), Picture((x, y) => Shown(run, 80 + x, 40 + y)));
+        Assert.Equal(draws.Contains("Foe", StringComparison.Ordinal) ? "0113" : "-1-1-1-1", string.Concat(Enumerable.Range(0, 4).Select(x => Shown(run, 120 + (x * 2), 40))));
     }
 
-    // Every gray and transparent scattered over the sheet, so no two tiles match and a sheet of many frames is paged.
-    private static int FourGray(int x, int y) => (int)((((uint)x * 73856093) ^ ((uint)y * 19349663)) >> 7) % 5 - 1;
+    // Where the other palette is taken, the sheet shows as if it had one slot, no other sprite changes, and the build says why.
+    [Theory]
+    [InlineData("Sprite.Draw(Hero, 40, 40, 0); Sprite.Draw(Foe, 100, 40, 0); Sprite.Draw(Foe, 120, 40, 0, paletteSlot: 1);", "", "other sprites are drawn")]
+    [InlineData("Sprite.Draw(Hero, 40, 40, 0, paletteSlot: 1); Sprite.Draw(Foe, 120, 40, 0, effect: Effect.Flash);", "", "Effect.Flash and Effect.Glow take")]
+    [InlineData("Sprite.Draw(Hero, 40, 40, 0, effect: Effect.Flash);", "", "Effect.Flash and Effect.Glow take")]
+    [InlineData("Sprite.Draw(Hero, 40, 40, 0);", "SpritePalette Sprites = Palette.Sprite(0, 0, 1, 2, 3);", "declares a sprite palette")]
+    public void A_sheet_of_four_grays_leaves_a_taken_palette_alone(string draws, string declarations, string reason)
+    {
+        var four = GameBoyUnderTest.Instance.Build(Game(draws, declarations, "24, 24"), FourGrays(1));
+        var one = GameBoyUnderTest.Instance.Build(Game(draws, declarations, "24, 24, maxPaletteSlots: 1"), FourGrays(1));
 
-    private static string FourGrays(int frames)
+        Assert.Equal(one.Rom, four.Rom);
+        Assert.Contains(four.Warnings, warning => warning.Contains(reason, StringComparison.Ordinal));
+    }
+
+    // The second layer holds whichever gray the sheet's own palette leaves out, the rarer one.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void The_rarer_gray_is_the_one_shown_apart(int rare)
+    {
+        int Pixel(int x, int y) => (x, y) is (3, 3) ? rare : (x + y) % 4 is var shade && shade == rare ? 3 - rare : (x + y) % 4;
+        var directory = FourGrays(1);
+        TestPng.Write(Path.Combine(directory, "assets", "hero.png"), 24, 24, (x, y) => Gray(Pixel(x, y)));
+        var run = GameBoyUnderTest.Instance.Run(GameBoyUnderTest.Instance.Build(Game("Sprite.Draw(Hero, 40, 40, 0);", "", "24, 24"), directory));
+        run.RunFrames(12);
+
+        Assert.Equal(Picture(Pixel), Picture((x, y) => Shown(run, 40 + x, 40 + y)));
+        Assert.Equal(7, run.ShownSprites.Select(cell => cell.Slot).Distinct().Count());
+    }
+
+    // Ten pieces fill a line; the ten more of the separate gray do not count on it.
+    [Fact]
+    public void The_pieces_of_the_fourth_gray_are_optional_on_a_line()
+    {
+        var build = GameBoyUnderTest.Instance.Build(Game("Sprite.Draw(Hero, 40, 40, 0);", "", "80, 16"), FourGrays(1, 80, 16));
+
+        Assert.Contains(build.Warnings, warning => warning.Contains("up to 10 more hardware sprites", StringComparison.Ordinal));
+    }
+
+    private static ProgramRun Run(string draws, string asset)
+    {
+        var run = GameBoyUnderTest.Instance.Run(GameBoyUnderTest.Instance.Build(Game(draws, "", asset), FourGrays(1)));
+        run.RunFrames(12);
+        return run;
+    }
+
+    // Every gray and transparent scattered over the sheet, so that no two tiles of a frame match and a sheet of many frames
+    // is paged. Each odd frame is the one before it four rows lower, so the two match when cut from rows of their own.
+    private static int FourGray(int x, int y)
+    {
+        var row = x / 24 % 2 == 0 ? y : y - 4;
+        var column = (uint)((x / 48 * 24) + (x % 24));
+        return row is < 0 or >= 20 ? -1 : (int)(((column * 73856093) ^ ((uint)row * 19349663)) >> 7) % 5 - 1;
+    }
+
+    private static string FourGrays(int frames, int width = 24, int height = 24)
     {
         var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(directory, "assets"));
-        TestPng.Write(Path.Combine(directory, "assets", "hero.png"), 24 * frames, 20, (x, y) =>
-            FourGray(x, y) is >= 0 and var shade ? ((byte)(255 - (85 * shade)), (byte)(255 - (85 * shade)), (byte)(255 - (85 * shade))) : null);
+        TestPng.Write(Path.Combine(directory, "assets", "hero.png"), width * frames, height, (x, y) => Gray(FourGray(x, y)));
+        // White, light gray and black.
+        TestPng.WriteFrames(Path.Combine(directory, "assets", "foe.png"), 8, 16, Highlighted, [.. Enumerable.Repeat("11222233", 16)]);
         return directory;
     }
 
+    private static (byte R, byte G, byte B)? Gray(int shade) =>
+        shade < 0 ? null : ((byte)(255 - (85 * shade)), (byte)(255 - (85 * shade)), (byte)(255 - (85 * shade)));
+
     private static string Picture(Func<int, int, int> shade) =>
-        string.Join('\n', Enumerable.Range(0, 20).Select(y => string.Concat(Enumerable.Range(0, 24).Select(x => shade(x, y) is >= 0 and var shown ? $"{shown}" : "."))));
+        string.Join('\n', Enumerable.Range(0, 24).Select(y => string.Concat(Enumerable.Range(0, 24).Select(x => shade(x, y) is >= 0 and var shown ? $"{shown}" : "."))));
 
     // The shade the sprites show at a screen pixel, -1 for none: of those opaque there, the leftmost, then the first in OAM.
     private static int Shown(ProgramRun run, int x, int y) =>
@@ -150,6 +210,7 @@ public sealed class GameBoySpritePaletteTests
             import RetroSharp.Portable2D;
 
             SpriteAsset Hero = Sprite.Asset("assets/hero.png", {{asset}});
+            {{(draw.Contains("Foe", StringComparison.Ordinal) ? "SpriteAsset Foe = Sprite.Asset(\"assets/foe.png\", 8, 16);" : "")}}
             {{declarations}}
 
             struct HeroGame : IGame

@@ -557,7 +557,7 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   scanline the most sprites one of those frames puts on it; an actor in a pool
   takes the widest frame of the asset, and its busiest line is checked the
   same way. Optional pieces, those a sprite draws in a second palette on
-  the NES (its overlay) and the Game Boy (its dark gray), take hardware sprites in the frame like
+  the NES (its overlay) and the Game Boy (its fourth gray), take hardware sprites in the frame like
   any other, since each fills an OAM entry, but do not count on a scanline:
   the hardware may drop one on a busy line while the base layer shows. The
   Master System has no optional pieces. The library's

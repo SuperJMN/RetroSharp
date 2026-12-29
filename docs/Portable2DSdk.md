@@ -1195,7 +1195,7 @@ generic PNG when present. Game Boy maps opaque RGB deterministically to monochro
 its default BGP register uses the identity mapping `(0,1,2,3)`, and each object
 palette the draws use takes the shades its sprites ask for, white included,
 each color on the shade nearest its lightness. A Game Boy sprite drawn in exactly the
-four grays shows its dark gray in the second object palette, on extra hardware sprites
+four grays shows them all while an object palette is free, on extra hardware sprites
 the build warns about, unless the asset declares `maxPaletteSlots: 1`. NES maps
 opaque RGB to hardware colors and assigns compatible sprite palettes to shared
 physical slots across the drawn assets, regardless of draw order. NES sprites

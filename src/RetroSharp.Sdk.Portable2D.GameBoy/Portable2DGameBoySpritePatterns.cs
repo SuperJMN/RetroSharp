@@ -38,6 +38,13 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     private SpriteTilePlan tilePlan;
     private SpritePlacementPlan? placement;
 
+    // The sheets drawn in the four grays, by symbol, and why each shows only three (#371): null when it shows them all.
+    private readonly Dictionary<string, SpriteSheet> fourGraySheets = new(StringComparer.Ordinal);
+    private string? threeGraysBecause;
+
+    // The object palette the first layer of those sheets shows in; the gray it leaves out shows in the other one.
+    private int fourGrayPalette;
+
     /// <param name="plans">The final plans of this program.</param>
     /// <param name="setup">What the Game Boy offers the tenant of its object patterns.</param>
     /// <param name="operations">The program's operations, which the library's extension collected for this run.</param>
@@ -48,6 +55,10 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
         TilemapSets = plans.CellWrites(setup.MainBlock, setup.Functions, setup.ResourceDeclarations);
         KeptCells = plans.KeptCells(GameBoyTarget.Capabilities.ScreenTiles);
         Operations = operations.EachOnce();
+        EffectPalette = plans.Setup.SpriteEffectPalette(
+            operations.InCallOrder(),
+            GameBoyTarget.Capabilities,
+            setup.TargetIntrinsics.TargetName);
         drawnSpriteIds = Operations.Select(draw => draw.SpriteId).ToHashSet(StringComparer.Ordinal);
         tilePlan = SpriteTilePlan.Empty(TileTarget(setup.FirstTile));
         foreach (var declaration in plans.Setup.TypedResources)
@@ -63,11 +74,10 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             }
         }
 
-        EffectPalette = plans.Setup.SpriteEffectPalette(
-            operations.InCallOrder(),
-            GameBoyTarget.Capabilities,
-            setup.TargetIntrinsics.TargetName,
-            (sprite, slot) => [.. assets[sprite].LayerTones.Select((_, layer) => LayerPalette(slot, layer))]);
+        if (fourGraySheets.Count > 0)
+        {
+            threeGraysBecause = ShowFourGrays();
+        }
     }
 
     /// <summary>The library's tenant among the Game Boy's answers, which only a program compiled with the library has.</summary>
@@ -131,13 +141,13 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     public IReadOnlyList<Diagnostic> Warnings =>
     [
         .. EffectPalette.Warnings,
-        .. entriesInLoadOrder
-            .Select(entry => (entry.Asset.Name, Extra: entry.Asset.Frames.Max(frame => frame.Pieces.Count(piece => piece.Layer > 0))))
-            .Where(asset => asset.Extra > 0)
-            .Select(asset => Diagnostics.ResourceWarning(
-                asset.Name,
-                DiagnosticCodes.AssetLimitation,
-                $"Game Boy sprite asset '{asset.Name}' is drawn in four grays and an object palette shows three: each draw takes up to {asset.Extra} more hardware {(asset.Extra == 1 ? "sprite" : "sprites")} for its dark gray (40 in total, 10 on a line). Draw it in three grays, or declare maxPaletteSlots: 1, to save them.")),
+        .. fourGraySheets.Keys.Select(sprite => Diagnostics.ResourceWarning(
+            assets[sprite].Name,
+            DiagnosticCodes.AssetLimitation,
+            $"Game Boy sprite asset '{assets[sprite].Name}' is drawn in four grays and an object palette shows three: "
+            + (threeGraysBecause is null
+                ? $"each draw takes up to {assets[sprite].Frames.Max(frame => frame.Pieces.Count(piece => piece.Layer > 0))} more hardware sprites for the fourth (40 in total, 10 on a line). Draw it in three grays, or declare maxPaletteSlots: 1, to save them."
+                : $"its light and dark gray show as one because {threeGraysBecause}."))),
     ];
 
     public void Place(GameBoyObjectPatternWindow window)
@@ -253,27 +263,85 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     // In multi-scene programs (#4570) each scene shows the resident sprites and its own.
     public IReadOnlyList<string> PaletteMaps => Residency.DeclaredScenes.Count > 1 ? Residency.DeclaredScenes : [];
 
-    // A draw selects the palette of its slot's low bit, in which the first layer of its sprite shows; the second shows in the other.
-    private static int LayerPalette(int paletteSlot, int layer) => (paletteSlot + layer) & 1;
+    // Gives the sheets drawn in the four grays a second layer in the object palette no other sprite uses, for the gray the
+    // first palette leaves out (#371). The first keeps the shades it has without the layers, so no other sprite changes.
+    // Answers why they show three grays instead, or null.
+    private string? ShowFourGrays()
+    {
+        if (plans.Setup.TypedResources.OfType<SdkPluginPaletteResourceDeclaration>().Any(palette => palette.Descriptor.Kind == PaletteKind.Sprite))
+        {
+            return "the program declares a sprite palette";
+        }
 
-    public IReadOnlyList<GameBoyObjectTones> Tones(int palette, string? map)
+        if (plans.Setup.SpriteEffectSprites(Operations).Count > 0)
+        {
+            return "Effect.Flash and Effect.Glow take the other object palette";
+        }
+
+        var others = Operations.Where(draw => !fourGraySheets.ContainsKey(draw.SpriteId)).Select(draw => draw.PaletteSlot & 1).ToHashSet();
+        if (others.Count == 2)
+        {
+            return "other sprites are drawn in the other object palette";
+        }
+
+        fourGrayPalette = others.SingleOrDefault(0);
+        var draws = Operations.Where(draw => fourGraySheets.ContainsKey(draw.SpriteId) || (draw.PaletteSlot & 1) == fourGrayPalette).ToArray();
+        var separate = new HashSet<int?>();
+        foreach (var map in PaletteMaps.Append(null))
+        {
+            var sprites = DrawnIn(draws, map).Select(draw => draw.SpriteId).ToHashSet(StringComparer.Ordinal);
+            if (sprites.Count == 0)
+            {
+                continue;
+            }
+
+            byte Shades(IEnumerable<string> shown) => GameBoyPalettePlan.ObjectPalette([.. shown.SelectMany(sprite => assets[sprite].LayerTones)]);
+            var together = Shades(sprites);
+            var before = DrawnIn(draws, map).Where(draw => (draw.PaletteSlot & 1) == fourGrayPalette).Select(draw => draw.SpriteId).Distinct(StringComparer.Ordinal).ToArray();
+            separate.Add(before.All(fourGraySheets.ContainsKey) || Shades(before) == together ? GameBoyPalettePlan.GrayLeftOut(together) : null);
+        }
+
+        if (separate.Count != 1 || separate.Single() is not { } gray)
+        {
+            return "the other sprites of its object palette ask for other shades";
+        }
+
+        for (var i = 0; i < entriesInLoadOrder.Count; i++)
+        {
+            if (fourGraySheets.TryGetValue(entriesInLoadOrder[i].Symbol, out var sheet))
+            {
+                Replace(i, GameBoySpriteAssetCompiler.Compile(sheet, separateGray: gray));
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The object palette a layer of a sprite shows in: the one of the draw's slot's low bit, or, for a sheet of two layers,
+    /// the same whatever slot the draw names.
+    /// </summary>
+    internal int LayerPalette(string sprite, int paletteSlot, int layer) =>
+        assets[sprite].LayerTones.Count > 1 ? (fourGrayPalette + layer) & 1 : paletteSlot & 1;
+
+    // In multi-scene programs each scene shows the resident sprites and its own; no map, only the resident ones.
+    private IEnumerable<SpriteDraw> DrawnIn(IEnumerable<SpriteDraw> draws, string? map)
     {
         var residency = Residency;
-        IEnumerable<SpriteDraw> draws = Operations;
-        if (residency.DeclaredScenes.Count > 1)
-        {
-            draws = draws.Where(draw =>
+        return residency.DeclaredScenes.Count <= 1
+            ? draws
+            : draws.Where(draw =>
                 residency.ResidencyOf(draw.SpriteId) != SpriteResidency.Scene
                 || (map is not null
                     && residency.Assets.TryGetValue(draw.SpriteId, out var info)
                     && info.Scenes.Contains(map, StringComparer.Ordinal)));
-        }
+    }
 
-        return draws
-            .SelectMany(draw => assets[draw.SpriteId].LayerTones.Where((_, layer) => LayerPalette(draw.PaletteSlot, layer) == palette))
+    public IReadOnlyList<GameBoyObjectTones> Tones(int palette, string? map) =>
+        DrawnIn(Operations, map)
+            .SelectMany(draw => assets[draw.SpriteId].LayerTones.Where((_, layer) => LayerPalette(draw.SpriteId, draw.PaletteSlot, layer) == palette))
             .Distinct()
             .ToArray();
-    }
 
     // Every draw uses 8x16 objects.
     private static readonly SdkSpriteBudgetTarget BudgetTarget = new(
@@ -326,7 +394,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
                             {
                                 if (asset.LayerTones[layer].UsesEntry(entry))
                                 {
-                                    used.Add((LayerPalette(slot, layer), entry));
+                                    used.Add((LayerPalette(symbol, slot, layer), entry));
                                 }
                             }
                         }
@@ -365,7 +433,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             return;
         }
 
-        var asset = GameBoySpriteAssetCompiler.Compile(sheet, keepsCells: NumbersTilesAsBackground, usesBothPalettes: sprite.MaxPaletteSlots > 1 && !NumbersTilesAsBackground);
+        var asset = GameBoySpriteAssetCompiler.Compile(sheet, keepsCells: NumbersTilesAsBackground);
         SdkResourcePresentation.AddCanonicalResourceWithDisplayProjection(
             symbol,
             sprite.DisplayName,
@@ -374,6 +442,10 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             assetsByDisplayName,
             ambiguousAssetNames);
         entriesInLoadOrder.Add(new MaterializedAsset(symbol, asset));
+        if (sprite.MaxPaletteSlots > 1 && !NumbersTilesAsBackground && GameBoySpriteAssetCompiler.UsesFourGrays(sheet))
+        {
+            fourGraySheets.Add(symbol, sheet);
+        }
     }
 
     private void ApplyAnimationClip(string symbol, SpriteAnimationClip clip)

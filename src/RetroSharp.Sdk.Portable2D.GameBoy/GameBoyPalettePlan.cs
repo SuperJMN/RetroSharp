@@ -37,4 +37,12 @@ internal static class GameBoyPalettePlan
         var shades = ObjectShades.MinBy(shades => sprites.Sum(sprite => Enumerable.Range(1, 3).Sum(entry => sprite.Loss(entry, shades[entry - 1]))))!;
         return (byte)((shades[0] << 2) | (shades[1] << 4) | (shades[2] << 6));
     }
+
+    /// <summary>The one gray, 1 or 2, a palette that shows white and black leaves out; null for any other palette.</summary>
+    internal static int? GrayLeftOut(byte palette) => palette switch
+    {
+        0xD0 => 2, // 0-1-3
+        0xE0 => 1, // 0-2-3
+        _ => null,
+    };
 }

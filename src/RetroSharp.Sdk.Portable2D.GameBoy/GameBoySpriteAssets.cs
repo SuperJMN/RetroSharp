@@ -36,7 +36,7 @@ internal sealed class GameBoyCompiledSpriteAsset
     public required bool HasFrameLocalComposition { get; init; }
 
     // What the pixels of each layer lose in each shade, which chooses the shades of the object palette the layer shows in
-    // (#4118): the one a draw selects for the first, the other one for the second.
+    // (#4118). A second one holds the gray the first leaves out (#371).
     public required IReadOnlyList<GameBoyObjectTones> LayerTones { get; init; }
 
     // Non-null when promoted to DoubleBufferedSlot paging (#4586): BufferFirstTile is FirstTile, Buffer 1 starts at FirstTile + PagedSlotTiles.
@@ -125,7 +125,7 @@ internal sealed class GameBoyCompiledSpriteAsset
     }
 }
 
-/// <param name="Layer">0 shows in the object palette the draw selects, 1 in the other one.</param>
+/// <param name="Layer">The place in <see cref="GameBoyCompiledSpriteAsset.LayerTones"/> of the layer whose pixels it holds.</param>
 public readonly record struct GameBoyMetaspritePiece(int XOffset, int YOffset, int TileOffset, int Layer = 0);
 
 internal sealed record GameBoyCompiledSpriteFrame(IReadOnlyList<GameBoyMetaspritePiece> Pieces);
@@ -146,10 +146,10 @@ internal static class GameBoySpriteAssetCompiler
     /// Whether every frame is cut from its first row: the program numbers the sheet's tiles as background (ADR 0012), or
     /// the sheet is paged.
     /// </param>
-    /// <param name="usesBothPalettes">Whether a sheet drawn in the four grays may take a second layer of pieces (<see cref="Shades"/>).</param>
-    public static GameBoyCompiledSpriteAsset Compile(SpriteSheet sheet, bool keepsCells = false, bool usesBothPalettes = false)
+    /// <param name="separateGray">The gray a sheet drawn in the four grays shows in a second layer of pieces (<see cref="Shades"/>).</param>
+    public static GameBoyCompiledSpriteAsset Compile(SpriteSheet sheet, bool keepsCells = false, int? separateGray = null)
     {
-        var layers = Shades(sheet, usesBothPalettes);
+        var layers = Shades(sheet, separateGray);
         if (sheet.HasExplicitLayout)
         {
             var rows = StartRows(layers, sheet.FrameWidth, sheet.FrameHeight, keepsCells);
@@ -164,7 +164,7 @@ internal static class GameBoySpriteAssetCompiler
         if (layers.Count > 1 || startRows.Any(row => row != 0))
         {
             return FrameLocalAsset(sheet, width, height, layers, startRows,
-                startRows.Any(row => row != 0) ? () => Compile(sheet, keepsCells: true, usesBothPalettes) : null);
+                startRows.Any(row => row != 0) ? () => Compile(sheet, keepsCells: true, separateGray) : null);
         }
 
         var pieces = BuildPieces(width, height);
@@ -209,19 +209,18 @@ internal static class GameBoySpriteAssetCompiler
     /// <summary>
     /// The sheet's frames in the entries its colors take, planned over the whole sheet so a color keeps its entry in every
     /// frame, and what its pixels lose in each shade an object palette may show them in. An object palette shows three
-    /// shades, so a sheet drawn in exactly the Game Boy's four grays may take two layers: dark gray alone in the second,
-    /// whose pieces show in the other object palette over the holes it leaves in the first (#371).
+    /// shades, so a sheet drawn in the four grays (<see cref="UsesFourGrays"/>) may take two layers: <paramref name="separateGray"/>,
+    /// shade 1 or 2, alone in the second, whose pieces show in the other object palette over the holes it leaves in the
+    /// first (#371).
     /// </summary>
-    internal static IReadOnlyList<GameBoySpriteLayer> Shades(SpriteSheet sheet, bool usesBothPalettes = false)
+    internal static IReadOnlyList<GameBoySpriteLayer> Shades(SpriteSheet sheet, int? separateGray = null)
     {
-        // Lightest first.
-        var grays = TargetColorPalette.Grayscale4.Colors.OrderBy(gray => gray.Id).Select(gray => gray.Color).ToArray();
-        if (usesBothPalettes && sheet.ColorCounts.Count == grays.Length && grays.All(sheet.ColorCounts.ContainsKey))
+        if (separateGray is { } separate)
         {
             return
             [
-                Layer(sheet, new Dictionary<PaletteRgb, int> { [grays[0]] = 1, [grays[1]] = 2, [grays[3]] = 3 }),
-                Layer(sheet, new Dictionary<PaletteRgb, int> { [grays[2]] = 2 }),
+                Layer(sheet, new Dictionary<PaletteRgb, int> { [Gray(0)] = 1, [Gray(3 - separate)] = 2, [Gray(3)] = 3 }),
+                Layer(sheet, new Dictionary<PaletteRgb, int> { [Gray(separate)] = 2 }),
             ];
         }
 
@@ -230,6 +229,12 @@ internal static class GameBoySpriteAssetCompiler
             .Colors;
         return [Layer(sheet, colors.ToDictionary(color => color.Key, color => color.Value.Entry))];
     }
+
+    /// <summary>Whether the sheet's opaque pixels are exactly the Game Boy's four grays, all of them.</summary>
+    internal static bool UsesFourGrays(SpriteSheet sheet) =>
+        sheet.ColorCounts.Count == 4 && Enumerable.Range(0, 4).All(shade => sheet.ColorCounts.ContainsKey(Gray(shade)));
+
+    private static PaletteRgb Gray(int shade) => TargetColorPalette.Grayscale4.Colors.Single(gray => gray.Id == shade).Color;
 
     // The sheet's pixels of these colors in their entries, the others transparent.
     private static GameBoySpriteLayer Layer(SpriteSheet sheet, IReadOnlyDictionary<PaletteRgb, int> entries)

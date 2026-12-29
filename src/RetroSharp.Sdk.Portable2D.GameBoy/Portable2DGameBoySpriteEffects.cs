@@ -16,7 +16,9 @@ internal sealed class Portable2DGameBoySpriteEffects(GameBoyLoweringContext cont
     // The OAM attribute bit of the second object palette.
     internal const byte PaletteAttribute = 0x10;
 
-    private SdkSpriteEffectPalette Palette => Portable2DGameBoySpritePatterns.Of(context.Video.Sprites.Patterns).EffectPalette;
+    private Portable2DGameBoySpritePatterns Patterns => Portable2DGameBoySpritePatterns.Of(context.Video.Sprites.Patterns);
+
+    private SdkSpriteEffectPalette Palette => Patterns.EffectPalette;
 
     private IZ80FamilyCodeBuilder Builder => context.Builder;
 
@@ -69,7 +71,9 @@ internal sealed class Portable2DGameBoySpriteEffects(GameBoyLoweringContext cont
         }
     }
 
-    private static byte OwnPalette(SpriteDraw draw) => (draw.PaletteSlot & 1) != 0 ? PaletteAttribute : (byte)0;
+    // None for a sprite of two layers, whose pieces carry the palette of theirs.
+    private byte OwnPalette(SpriteDraw draw) =>
+        Patterns.Assets[draw.SpriteId].LayerTones.Count == 1 && (draw.PaletteSlot & 1) != 0 ? PaletteAttribute : (byte)0;
 
     /// <summary>
     /// The SpriteEffectShowLevel operation: what the palette asks of the next frame wait becomes whether this level is
