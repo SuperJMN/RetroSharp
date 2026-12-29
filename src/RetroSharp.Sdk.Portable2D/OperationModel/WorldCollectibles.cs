@@ -11,7 +11,8 @@ using RetroSharp.Sdk.Portable2D.Tiled;
 /// its global id in the world's map, and by that name), the kind code that tile carries, 0 for none, and the authored cell
 /// where the world first shows that tile, whose picture each target copies for a collected cell.
 /// </summary>
-public sealed record WorldCollectibleKind(int Code, string Kind, uint ReplacementGid, string ReplacementName, int ReplacementCode, int ReplacementColumn, int ReplacementRow);
+public sealed record WorldCollectibleKind(int Code, string Kind, uint ReplacementGid, string ReplacementName, int ReplacementCode, int ReplacementColumn, int ReplacementRow,
+    SourceSpan CollectAt, DiagnosticNote ReplacementNote);
 
 /// <summary>
 /// The collectibles of one world (#1444), the target-neutral tables every target reads them from. A
@@ -62,10 +63,12 @@ public sealed class WorldCollectibles
         byte[] kindIndexes,
         IReadOnlyList<WorldCollectibleKind> kinds,
         string map,
-        SourceSpan sceneLayerAt)
+        DiagnosticNote layerNote,
+        DiagnosticNote sizeNote)
     {
         Map = map;
-        SceneLayerAt = sceneLayerAt;
+        LayerNote = layerNote;
+        SizeNote = sizeNote;
         CellWidth = cellWidth;
         CellHeight = cellHeight;
         Columns = columns;
@@ -84,7 +87,9 @@ public sealed class WorldCollectibles
     public string Map { get; }
 
     /// <summary>Where the map's scene layer lies, for an error about the collectibles it places (#3712).</summary>
-    public SourceSpan SceneLayerAt { get; }
+    internal DiagnosticNote LayerNote { get; }
+
+    internal DiagnosticNote SizeNote { get; }
 
     /// <summary>8x8 world cells across one authored cell, a power of two.</summary>
     public int CellWidth { get; }
@@ -350,7 +355,7 @@ public sealed class WorldCollectibles
 
         // A collected cell shows the replacement tile as the world shows it elsewhere, so its patterns are
         // in the world's tile set.
-        var kindList = kinds.Values.Select(kind => Placed(map, displayName, kind.Item, kind.Tileset, collectCalls[kind.Item.Code])).ToArray();
+        var kindList = kinds.Values.Select(kind => Placed(map, displayName, kind.Item, kind.Tileset)).ToArray();
         var columnStarts = new byte[geometry.SourceWidth + 1];
         var next = 0;
         for (var column = 0; column <= geometry.SourceWidth; column++)
@@ -369,32 +374,23 @@ public sealed class WorldCollectibles
             cells.Select(cell => (byte)Array.FindIndex(kindList, kind => kind.Code == cell.Code)).ToArray(),
             kindList,
             displayName,
-            map.WorldLayerAt);
+            map.LayerNote,
+            map.SizeNote);
     }
 
-    /// <summary>
-    /// The refusal of collectibles of tile kind <paramref name="kind"/> whose replacement a target cannot redraw, with
-    /// the target's hardware <paramref name="reason"/>, a clause that goes on from the collectible, placed
-    /// <paramref name="at"/> the author's Scene.Collect call.
-    /// </summary>
-    public static CompilerDiagnosticException UndrawnReplacement(string kind, string reason, SourceSpan at) =>
-        Diagnostics.Error(at, DiagnosticCodes.SdkOperationTarget, $"A collectible of tile kind {kind} {reason}.");
-
-    /// <summary>
-    /// Rejects, <paramref name="at"/> the author's Scene.Collect call, worlds that collect one kind into replacement
-    /// tiles of different kinds: a collected cell reads as its replacement's kind, which each target answers from one
-    /// table whatever world is active.
-    /// </summary>
-    public static void RequireOneReplacementKind(IEnumerable<WorldCollectibles> worlds, SourceSpan at)
+    // A collected cell reads as its replacement's kind, which every scene answers from the same table.
+    internal static void RequireOneReplacementKind(IEnumerable<WorldCollectibles> worlds)
     {
         foreach (var group in worlds.SelectMany(world => world.Kinds).GroupBy(kind => kind.Code))
         {
-            if (group.Select(kind => kind.ReplacementCode).Distinct().Count() > 1)
+            var first = group.First();
+            if (group.FirstOrDefault(kind => kind.ReplacementCode != first.ReplacementCode) is { } other)
             {
                 throw Diagnostics.Error(
-                    at,
+                    first.CollectAt,
                     DiagnosticCodes.SdkOperationTarget,
-                    $"The scenes collect tile kind {group.First().Kind} into replacement tiles of different kinds; give the replacement tiles one kind, or none, in every scene.");
+                    $"The scenes collect tile kind {first.Kind} into replacement tiles of different kinds; give the replacement tiles one kind, or none, in every scene.")
+                    .WithNotes([first.ReplacementNote, other.ReplacementNote]);
             }
         }
     }
@@ -440,7 +436,8 @@ public sealed class WorldCollectibles
                 .WithNotes([tileset.NameNote(replacement)]);
         }
 
-        var replacementCode = tileset.KindForTile(replacement) is { } replacementKind ? WorldTileKinds.CodeOf(tileKinds, replacementKind) : 0;
+        var replacementKind = tileset.KindForTile(replacement);
+        var replacementCode = replacementKind is null ? 0 : WorldTileKinds.CodeOf(tileKinds, replacementKind);
         if (replacementCode == code)
         {
             throw tileset.CollectError(use, localId,
@@ -448,10 +445,13 @@ public sealed class WorldCollectibles
                 .WithNotes([new DiagnosticNote(tileset.KindLocation(replacement), $"replacement tile {replacement} has kind '{kind}' here")]);
         }
 
-        return new WorldCollectibleKind(code, kind, checked((uint)(tileset.FirstGid + replacement)), name, replacementCode, -1, -1);
+        var note = replacementKind is null
+            ? new DiagnosticNote(tileset.NameNote(replacement).Location, $"replacement tile '{name}' has no kind")
+            : new DiagnosticNote(tileset.KindLocation(replacement), $"replacement tile '{name}' has kind '{replacementKind}'");
+        return new WorldCollectibleKind(code, kind, checked((uint)(tileset.FirstGid + replacement)), name, replacementCode, -1, -1, use, note);
     }
 
-    private static WorldCollectibleKind Placed(LogicalTiledMap map, string displayName, WorldCollectibleKind kind, LogicalTileset tileset, SourceSpan use)
+    private static WorldCollectibleKind Placed(LogicalTiledMap map, string displayName, WorldCollectibleKind kind, LogicalTileset tileset)
     {
         var geometry = map.Geometry;
         for (var row = 0; row < geometry.WorldHeight; row++)
@@ -467,8 +467,8 @@ public sealed class WorldCollectibles
         }
 
         var localId = checked((int)kind.ReplacementGid - tileset.FirstGid);
-        throw Diagnostics.Error(use, DiagnosticCodes.ResourceContentInvalid,
+        throw Diagnostics.Error(kind.CollectAt, DiagnosticCodes.ResourceContentInvalid,
             $"Tiled map '{displayName}' shows tile {localId} of tileset '{tileset.Name}' ('{tileset.TileNames[localId]}') where a collectible was collected, but none of its scene cells uses that tile; a collected cell shows the replacement tile as the scene shows it, so place it in the scene layer at least once.")
-            .WithNotes([tileset.NameNote(localId), new DiagnosticNote(map.WorldLayerAt, $"scene layer '{map.WorldLayerName}' defined here")]);
+            .WithNotes([tileset.NameNote(localId), map.LayerNote]);
     }
 }

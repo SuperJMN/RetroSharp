@@ -134,7 +134,6 @@ internal sealed partial class Portable2DNesTileChanges
     private WorldCollectiblePlan BuildCollectPlan()
     {
         var sources = new List<WorldCollectibleSource>();
-        var tileChangeOps = operations.TileChangeProgram.EachOnce();
         if (setup.CollectsTiles)
         {
             foreach (var map in scenes.ChangedMaps)
@@ -144,7 +143,7 @@ internal sealed partial class Portable2DNesTileChanges
                     continue;
                 }
 
-                map.RequireRedrawnItems(collectibles, CollectStreamY, tileChangeOps);
+                map.RequireRedrawnItems(collectibles, CollectStreamY);
                 sources.Add(new WorldCollectibleSource(map.Index, collectibles, map.TileAt)
                 {
                     PaletteAt = map.CollectsCellPalettes ? map.PaletteAt : null,
@@ -152,7 +151,7 @@ internal sealed partial class Portable2DNesTileChanges
             }
         }
 
-        return WorldCollectiblePlan.Create(sources, RedrawTarget, tileChangeOps);
+        return WorldCollectiblePlan.Create(sources, RedrawTarget);
     }
 
     internal int CollectRows => camera.CollectRows;

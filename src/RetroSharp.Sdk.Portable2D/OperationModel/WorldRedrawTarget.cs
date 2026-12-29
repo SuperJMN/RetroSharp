@@ -52,12 +52,16 @@ public sealed record WorldRedrawTarget(string Name, int QueueCapacity, int? Colu
         FirstCollect(operations) ?? default;
 
     /// <summary>
-    /// The author's first SetTile call in <paramref name="operations"/>, falling back to the first bound tile name in
-    /// <paramref name="names"/> when no compiled operation stands (for instance, one in a constant-false branch).
+    /// The first SetTile call that can draw in <paramref name="scene"/> (any scene if omitted), falling back
+    /// to a bound tile name when the compiler folded the call away.
     /// </summary>
-    public static SourceSpan SetTileCall(IEnumerable<SdkTileChangeOperation> operations, IReadOnlyList<WorldSetTileName> names) =>
-        operations.OfType<SdkSetWorldTileCall>().FirstOrDefault()?.Span
-        ?? (names.Count > 0 ? names[0].Use : default);
+    public static SourceSpan SetTileCall(IEnumerable<SdkTileChangeOperation> operations, IReadOnlyList<WorldSetTileName> names, WorldTileChanges? scene = null)
+    {
+        bool Present(int index) => scene is null || scene.Tiles[index] is not null;
+        return operations.OfType<SdkSetWorldTileCall>().FirstOrDefault(call => call.RuntimeTile is not null || Present(call.TileIndex))?.Span
+            ?? names.Where((_, index) => Present(index)).FirstOrDefault()?.Use
+            ?? default;
+    }
 
     /// <summary>
     /// The author's first redraw call (collect or SetTile) in <paramref name="operations"/>, falling back to

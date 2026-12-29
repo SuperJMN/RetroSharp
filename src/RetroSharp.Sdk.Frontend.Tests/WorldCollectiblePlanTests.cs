@@ -13,13 +13,8 @@ using static WorldCollectiblesTests;
 /// </summary>
 public sealed class WorldCollectiblePlanTests
 {
-    private static readonly SourceFile Source = new("test.rcs", "Scene.Collect(0, 0, 16, 16, TileKind.Coin); Scene.TileKindAt(0, 0);");
-    private static readonly SourceSpan CollectSpan = new(Source, 0, "Scene.Collect(0, 0, 16, 16, TileKind.Coin)".Length);
-    private static readonly SourceSpan TileKindSpan = new(Source, Source.Text.IndexOf("Scene.TileKindAt", StringComparison.Ordinal), "Scene.TileKindAt(0, 0)".Length);
-    private static readonly SdkTileChangeOperation[] CollectOperations =
-    [
-        new SdkCollectWorldTilesCall("default", new SdkWordExpression.Constant(0), 0, new SdkWordExpression.Constant(0), 0, 16, 16, 1) { Span = CollectSpan },
-    ];
+    private static readonly SourceFile Source = new("test.rcs", "Scene.TileKindAt(0, 0);");
+    private static readonly SourceSpan TileKindSpan = new(Source, 0, "Scene.TileKindAt(0, 0)".Length);
 
     // Row 0: sky, Coin, sky, Gem; row 1: Coin, sky, sky, Coin; row 2: dust. Coin is collected into sky, Gem into dust.
     private static WorldCollectibles Collectibles => WorldCollectibles.Create(Map(16, Gids), "level.tmj", Kinds, CoinsAndGems)!;
@@ -30,7 +25,7 @@ public sealed class WorldCollectiblePlanTests
     private static WorldRedrawTarget Target => new("Test", QueueCapacity: 8, ColumnCollectedTiles: 4);
 
     private static WorldCollectiblePlan Plan(WorldRedrawTarget target, params WorldCollectibles[] worlds) =>
-        WorldCollectiblePlan.Create(worlds.Select((collectibles, id) => new WorldCollectibleSource(id, collectibles, TileAt)), target, CollectOperations);
+        WorldCollectiblePlan.Create(worlds.Select((collectibles, id) => new WorldCollectibleSource(id, collectibles, TileAt)), target);
 
     [Fact]
     public void A_world_draws_each_kinds_replacement_as_it_first_places_it()
@@ -70,7 +65,7 @@ public sealed class WorldCollectiblePlanTests
     {
         var error = Assert.Throws<CompilerDiagnosticException>(() => Plan(Target with { RepeatsVertically = true, ColumnCollectedTiles = 0 }, Collectibles));
 
-        AssertLocated(error, DiagnosticCodes.SdkOperationTarget, CollectSpan);
+        AssertLocated(error, DiagnosticCodes.SdkOperationTarget, OperationSpan.At);
         Assert.Equal(
             "Scene.Collect collects tiles of a scene that repeats vertically (Scene.RepeatVertically), where each collectible would show in every repeat; collect in a scene that does not repeat.",
             error.Message);
@@ -94,7 +89,7 @@ public sealed class WorldCollectiblePlanTests
     {
         var error = Assert.Throws<CompilerDiagnosticException>(() => Plan(Target with { TallestWorld = 5, TallestWorldUpToWidth = width }, Collectibles));
 
-        AssertLocated(error, DiagnosticCodes.SdkOperationTarget, CollectSpan);
+        AssertLocated(error, DiagnosticCodes.SdkOperationTarget, OperationSpan.At);
         Assert.Equal(
             $"Scene.Collect collects tiles of a scene 6 tiles tall; the Test camera redraws collected tiles in a scene at most 5 tiles tall{wider}, so make the scene at most 5 tiles tall{wider}.",
             error.Message);
@@ -107,7 +102,7 @@ public sealed class WorldCollectiblePlanTests
     {
         var error = Assert.Throws<CompilerDiagnosticException>(() => Plan(Target with { QueueCapacity = 3 }, Collectibles));
 
-        AssertLocated(error, DiagnosticCodes.SdkOperationTarget, CollectSpan);
+        AssertLocated(error, DiagnosticCodes.SdkOperationTarget, OperationSpan.At);
         Assert.Equal(
             "Scene.Collect collects tiles of 16x16 pixels, 4 Test tiles to redraw in one vertical blank; it redraws at most 3, so draw the scene with tiles of at most 8x16 or 16x8 pixels.",
             error.Message);
@@ -151,7 +146,7 @@ public sealed class WorldCollectiblePlanTests
 
         Assert.Equal(2, Plan(Target, sky, sky).Worlds.Count);
         var error = Assert.Throws<CompilerDiagnosticException>(() => Plan(Target, sky, other));
-        AssertLocated(error, DiagnosticCodes.SdkOperationTarget, CollectSpan);
+        AssertLocated(error, DiagnosticCodes.SdkOperationTarget, OperationSpan.At);
         Assert.Equal("The scenes collect tile kind Coin into replacement tiles of different kinds; give the replacement tiles one kind, or none, in every scene.", error.Message);
     }
 

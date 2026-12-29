@@ -119,11 +119,14 @@ public sealed class LogicalTiledMap
     // property or its tile size.
     public SourceSpan MapAt { get; init; }
 
+    internal DiagnosticNote LayerNote => new(WorldLayerAt, $"scene layer '{WorldLayerName}' defined here");
+    internal DiagnosticNote SizeNote => new(MapAt, "tile size defined here");
+
     internal CompilerDiagnosticException Limit(SourceSpan use, string message, bool tileSize = false)
     {
-        var at = tileSize ? MapAt : WorldLayerAt;
+        var note = tileSize ? SizeNote : LayerNote;
         var error = Diagnostics.Error(use, DiagnosticCodes.ResourceLimitExceeded, message);
-        return at.Document is null ? error : error.WithNotes([new DiagnosticNote(at, tileSize ? "tile size defined here" : $"scene layer '{WorldLayerName}' defined here")]);
+        return note.Location.Document is null ? error : error.WithNotes([note]);
     }
 
     // The authored cells of the world slice whose tile its tileset marks 'remembered' (#3329), each as its source-tile

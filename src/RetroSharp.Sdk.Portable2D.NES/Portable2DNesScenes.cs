@@ -27,7 +27,7 @@ internal sealed record Portable2DNesScenes(
     /// </summary>
     internal IReadOnlyList<NesCompiledChangeMapData> ChangedMaps { get; } =
         Activated is { } scenes
-            ? [.. scenes.Select(scene => ChangeMap(scene.Index, $"scene {scene.Index}", scene.Map.Width, scene.Map.Height, scene.Packed))]
+            ? [.. scenes.Select(scene => ChangeMap(scene.Index, scene.Name, scene.Map.Width, scene.Map.Height, scene.Packed))]
             : PackedMap is { } packed
                 ? [ChangeMap(-1, "scene", packed.LoweredWorld.Width, Map?.Height ?? packed.LoweredWorld.Height, packed)]
                 : [];
@@ -104,4 +104,4 @@ internal sealed record NesCompiledChangeMapData(
     bool ChangesCellPalettes,
     bool CollectsCellPalettes,
     Action<string, IReadOnlyList<WorldSetTileName>, int> RequireRedrawnTileChanges,
-    Action<WorldCollectibles, int, IEnumerable<SdkTileChangeOperation>> RequireRedrawnItems);
+    Action<WorldCollectibles, int> RequireRedrawnItems);

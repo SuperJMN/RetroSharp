@@ -10,7 +10,7 @@ using RetroSharp.Sdk.Portable2D.Tiled;
 /// the world's map, whose picture each target loads among the world's tiles (<see cref="WorldTileChanges.Pictures"/>),
 /// and its flags byte (its collision flags, with its kind in the high bits when the game declares kinds).
 /// </summary>
-public sealed record WorldSetTile(string Name, uint Gid, WorldTileFlags Flags)
+public sealed record WorldSetTile(string Name, uint Gid, WorldTileFlags Flags, string? Kind, DiagnosticNote Definition)
 {
     /// <summary>
     /// For a tile of a kind the game collects (#3710), the number of the tile a changed cell that shows it shows once
@@ -168,11 +168,12 @@ public sealed class WorldTileChanges
         };
     }
 
-    private WorldTileChanges(int cellWidth, int cellHeight, int columns, int rows, IReadOnlyList<WorldSetTile?> tiles, string map, IReadOnlyList<(int Column, int Row)> remembered, SourceSpan sceneLayerAt)
+    private WorldTileChanges(int cellWidth, int cellHeight, int columns, int rows, IReadOnlyList<WorldSetTile?> tiles, string map, IReadOnlyList<(int Column, int Row)> remembered, DiagnosticNote layerNote, DiagnosticNote sizeNote)
     {
         Map = map;
         Remembered = remembered;
-        SceneLayerAt = sceneLayerAt;
+        LayerNote = layerNote;
+        SizeNote = sizeNote;
         CellWidth = cellWidth;
         CellHeight = cellHeight;
         Columns = columns;
@@ -211,7 +212,9 @@ public sealed class WorldTileChanges
     public IReadOnlyList<(int Column, int Row)> Remembered { get; }
 
     /// <summary>Where the map's scene layer lies, for an error about the remembered cells it places or about its size.</summary>
-    public SourceSpan SceneLayerAt { get; }
+    internal DiagnosticNote LayerNote { get; }
+
+    public DiagnosticNote SizeNote { get; }
 
     /// <summary>The world's tile of each name the program uses, by its number, or null when it has none.</summary>
     public IReadOnlyList<WorldSetTile?> Tiles { get; }
@@ -255,7 +258,8 @@ public sealed class WorldTileChanges
             var where = $"Tiled map '{displayName}' tileset '{tileset.Name}' tile {localId} ('{name}')";
             var flags = tileset.FlagsForTile(localId);
             int? collected = null;
-            if (tileset.KindForTile(localId) is { } kind && tileKinds is { Count: > 0 })
+            var kind = tileset.KindForTile(localId);
+            if (kind is not null && tileKinds is { Count: > 0 })
             {
                 var code = WorldTileKinds.CodeOf(tileKinds, kind);
                 if (collectCalls?.ContainsKey(code) == true)
@@ -270,7 +274,10 @@ public sealed class WorldTileChanges
                 flags = WorldTileKinds.With(flags, code);
             }
 
-            tiles[index] = new WorldSetTile(name, checked((uint)(tileset.FirstGid + localId)), flags) { Collected = collected };
+            var definition = kind is null
+                ? tileset.NameNote(localId)
+                : new DiagnosticNote(tileset.KindLocation(localId), $"tile '{name}' has kind '{kind}'");
+            tiles[index] = new WorldSetTile(name, checked((uint)(tileset.FirstGid + localId)), flags, kind, definition) { Collected = collected };
         }
 
         if (firstUse is not { } use)
@@ -298,7 +305,7 @@ public sealed class WorldTileChanges
                 $"{Call} puts a scene's remembered cells back into its change list, which holds {Capacity} changes; Tiled map '{displayName}' marks {remembered.Length}; mark at most {Capacity} remembered cells in a scene.");
         }
 
-        return new WorldTileChanges(geometry.TileScaleX, geometry.TileScaleY, geometry.SourceWidth, geometry.WorldHeight, tiles, displayName, remembered, map.WorldLayerAt);
+        return new WorldTileChanges(geometry.TileScaleX, geometry.TileScaleY, geometry.SourceWidth, geometry.WorldHeight, tiles, displayName, remembered, map.LayerNote, map.SizeNote);
     }
 
     /// <summary>
@@ -322,6 +329,7 @@ public sealed class WorldTileChanges
         }
 
         var all = names.ToList();
+        DiagnosticNote? excess = null;
         var scenes = maps.ToArray();
         // A replacement may itself be of a kind the game collects, so the names appended are walked too.
         for (var index = 0; index < all.Count; index++)
@@ -333,21 +341,22 @@ public sealed class WorldTileChanges
                     .Where(entry => string.Equals(entry.Value, name.Name, StringComparison.Ordinal)
                         && tileset.KindForTile(entry.Key) is { } kind
                         && collectCalls.ContainsKey(WorldTileKinds.CodeOf(tileKinds, kind)))
-                    .Select(entry => tileset.CollectedTiles.GetValueOrDefault(entry.Key)))
-                .OfType<string>();
-            foreach (var replacement in replacements)
+                    .Select(entry => (Tile: tileset.CollectedTiles.GetValueOrDefault(entry.Key), Tileset: tileset, Id: entry.Key)));
+            foreach (var (replacement, tileset, localId) in replacements)
             {
-                if (all.All(each => !string.Equals(each.Name, replacement, StringComparison.Ordinal)))
+                if (replacement is not null && all.All(each => !string.Equals(each.Name, replacement, StringComparison.Ordinal)))
                 {
+                    if (all.Count == MaxTiles) excess = tileset.CollectNote(localId);
                     all.Add(new WorldSetTileName(replacement, name.Use));
                 }
             }
         }
 
-        if (all.Count > MaxTiles)
+        if (excess is not null)
         {
             throw Diagnostics.Error(all[MaxTiles].Use, DiagnosticCodes.SdkArgumentOutOfRange,
-                $"{Call} draws {names.Count} different tiles, and Scene.Collect turns those of a kind it collects into {DiagnosticText.Count(all.Count - names.Count, "tile")} more; a program names at most {MaxTiles}.");
+                $"{Call} draws {names.Count} different tiles, and Scene.Collect turns those of a kind it collects into {DiagnosticText.Count(all.Count - names.Count, "tile")} more; a program names at most {MaxTiles}. Draw fewer tiles or reuse a replacement.")
+                .WithNotes([excess]);
         }
 
         return all;
@@ -385,29 +394,30 @@ public sealed class WorldTileChanges
                 throw Diagnostics.Error(
                     names[index].Use,
                     DiagnosticCodes.SdkOperationTarget,
-                    $"{Call} draws the tile named '{names[index].Name}', which collides as {Describe(first.Tile.Flags)} in scene '{first.World}' and as {Describe(other.Tile.Flags)} in scene '{other.World}'; give the tile one collision and one kind in every scene.");
+                    $"{Call} draws the tile named '{names[index].Name}', which collides as {Describe(first.Tile)} in scene '{first.World}' and as {Describe(other.Tile)} in scene '{other.World}'; give the tile one collision and one kind in every scene.")
+                    .WithNotes([first.Tile.Definition, other.Tile.Definition]);
             }
 
             flags[index] = first.Tile.Flags;
         }
 
-        var sizes = list.Where(world => world.Changes is not null).Select(world => (world.World, world.Changes!.CellWidth, world.Changes.CellHeight)).Distinct().ToArray();
+        var sizes = list.Where(world => world.Changes is not null).Select(world => (world.World, world.Changes!.CellWidth, world.Changes.CellHeight, world.Changes.SizeNote)).Distinct().ToArray();
         if (sizes.Select(size => (size.CellWidth, size.CellHeight)).Distinct().Count() > 1)
         {
             throw Diagnostics.Error(
                 WorldRedrawTarget.SetTileCall(operations, names),
                 DiagnosticCodes.SdkOperationTarget,
-                $"{Call} changes the tiles of scenes of different tile sizes ({string.Join(", ", sizes.Select(size => $"'{size.World}' {size.CellWidth * 8}x{size.CellHeight * 8}"))}); give the scenes whose tiles it draws one tile size.");
+                $"{Call} changes the tiles of scenes of different tile sizes ({string.Join(", ", sizes.Select(size => $"'{size.World}' {size.CellWidth * 8}x{size.CellHeight * 8}"))}); give the scenes whose tiles it draws one tile size.")
+                .WithNotes([.. sizes.Select(size => size.SizeNote)]);
         }
 
         return flags;
     }
 
-    private static string Describe(WorldTileFlags flags)
+    private static string Describe(WorldSetTile tile)
     {
-        var collision = (WorldTileFlags)((int)flags & ~WorldTileKinds.Mask);
-        var kind = WorldTileKinds.CodeOf(flags);
-        return kind == 0 ? $"{collision}" : $"{collision} with kind {kind}";
+        var collision = (WorldTileFlags)((int)tile.Flags & ~WorldTileKinds.Mask);
+        return tile.Kind is null ? $"{collision}" : $"{collision} with kind '{tile.Kind}'";
     }
 
     /// <summary>

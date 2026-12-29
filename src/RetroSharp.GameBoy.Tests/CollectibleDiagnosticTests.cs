@@ -247,7 +247,8 @@ public sealed class CollectibleDiagnosticTests
             data: [1, 3, 2, 1, 1, 1, 1, 1],
             directory: directory,
             fileName: "second.tmj");
-        var source = TwoWorlds(Kinds, Collect("Scene.Collect(0, 0, 8, 8, TileKind.Coin)"));
+        var source = TwoWorlds("enum TileKind { None, Coin, Gem, Dust }",
+            "i16 dust = Scene.Collect(0, 0, 8, 8, TileKind.Dust);\n" + Collect("Scene.Collect(0, 0, 8, 8, TileKind.Coin)"));
         var program = SdkProjectSources.Plain([new PhysicalNamespaceSourceFile(Path.Combine(directory, "main.rcs"), source)]);
         var error = Assert.Throws<CompilerDiagnosticException>(() => ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
             program, directory, sdkLibraryImports: [Portable2DTestLibrary.Import]));
@@ -256,6 +257,8 @@ public sealed class CollectibleDiagnosticTests
             error.Message,
             StringComparison.Ordinal);
         DiagnosticAssert.Located(error, DiagnosticCodes.SdkOperationTarget, source, "Scene.Collect(0, 0, 8, 8, TileKind.Coin)");
+        Assert.Contains(error.Diagnostics[0].Notes, note => note.Location.Document?.Path == Path.Combine(directory, "collect.tmj") && note.Message.Contains("'sky'"));
+        Assert.Contains(error.Diagnostics[0].Notes, note => note.Location.Document?.Path == Path.Combine(directory, "second.tmj") && note.Message.Contains("'Gem'"));
     }
 
     // A game that never collects may use the 'name' and 'collected' properties for data of its own: values that

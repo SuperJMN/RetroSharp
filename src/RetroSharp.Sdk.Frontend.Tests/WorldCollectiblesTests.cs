@@ -55,8 +55,8 @@ public sealed class WorldCollectiblesTests
         Assert.Equal([1, 0, 0, 1], collectibles.Rows);
         Assert.Equal([0, 0, 1, 0], collectibles.KindIndexes);
         Assert.Equal(
-            [new WorldCollectibleKind(1, "Coin", 1, "sky", 0, 0, 0), new WorldCollectibleKind(2, "Gem", 2, "dust", 0, 0, 2)],
-            collectibles.Kinds);
+            [(1, "Coin", 1u, "sky", 0, 0, 0), (2, "Gem", 2u, "dust", 0, 0, 2)],
+            collectibles.Kinds.Select(kind => (kind.Code, kind.Kind, kind.ReplacementGid, kind.ReplacementName, kind.ReplacementCode, kind.ReplacementColumn, kind.ReplacementRow)));
         Assert.Equal((4, 1, 2, 3), (collectibles.Count, collectibles.StateBytes, collectibles.MaxPerColumn, collectibles.ColumnOf(3)));
     }
 
@@ -97,36 +97,5 @@ public sealed class WorldCollectiblesTests
 
         Assert.Equal($"Tiled map 'level.tmj' has collectibles on {size}x{size} tiles; Scene.Collect takes tiles of 8, 16 or 32 pixels each way.", error.Message);
         Assert.NotNull(WorldCollectibles.Create(Map(32, Gids), "level.tmj", Kinds, Coins));
-    }
-
-    // A collected cell reads as its replacement's kind whatever world is active, so every world collects a kind
-    // into a replacement of one kind.
-    [Fact]
-    public void Worlds_collect_a_kind_into_replacements_of_one_kind()
-    {
-        var sky = WorldCollectibles.Create(Map(16, Gids), "level.tmj", Kinds, Coins)!;
-        var gem = new LogicalTileset(
-            firstGid: 1,
-            name: "t",
-            tileWidth: 16,
-            tileHeight: 16,
-            tileCount: 4,
-            columns: 4,
-            imagePath: null,
-            tileFlags: new Dictionary<int, WorldTileFlags>(),
-            tileKinds: new Dictionary<int, string> { [1] = "Gem", [2] = "Coin" },
-            tileNames: new Dictionary<int, string> { [1] = "gem" },
-            collectedTiles: new Dictionary<int, string> { [2] = "gem" });
-        var geometry = new LogicalTiledMapGeometry(4, 3, 2, 2, 0, 3, 0, 8, 6, 0, 8, 6, 0);
-        var other = WorldCollectibles.Create(new LogicalTiledMap([gem], null, Gids, new WorldTileFlags[48], geometry), "other.tmj", Kinds, Coins)!;
-
-        var source = new SourceFile("test.rcs", "Scene.Collect(0, 0, 16, 16, TileKind.Coin);");
-        var at = new SourceSpan(source, 0, "Scene.Collect(0, 0, 16, 16, TileKind.Coin)".Length);
-        WorldCollectibles.RequireOneReplacementKind([sky, sky], at);
-        var error = Assert.Throws<CompilerDiagnosticException>(() => WorldCollectibles.RequireOneReplacementKind([sky, other], at));
-        var diagnostic = Assert.Single(error.Diagnostics);
-        Assert.Equal(DiagnosticCodes.SdkOperationTarget, diagnostic.Code);
-        Assert.Equal(at, diagnostic.Location);
-        Assert.Equal("The scenes collect tile kind Coin into replacement tiles of different kinds; give the replacement tiles one kind, or none, in every scene.", error.Message);
     }
 }

@@ -380,7 +380,9 @@ public sealed class CollectibleTests
                 while (true) { }
             }
             """;
-        var error = Assert.ThrowsAny<Exception>(() => Compile(source, directory));
+        var error = DiagnosticAssert.ThrowsAt(() => Compile(source, directory), RetroSharp.Core.DiagnosticCodes.ResourceContentInvalid,
+            "Scene.Collect(8, 16, 8, 8, TileKind.Coin)");
+        Assert.Contains(error.Diagnostics[0].Notes, note => Path.GetFileName(note.Location.Document?.Path) == CollectiblePrograms.MapFileName);
         Assert.Contains("Scene.Collect collects tile kind Coin into a tile that Tiled animates; a NES cell is drawn with the replacement's first frame once collected, so give the replacement tile no animation.", error.Message, StringComparison.Ordinal);
     }
 

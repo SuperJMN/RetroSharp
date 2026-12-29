@@ -84,13 +84,12 @@ internal sealed partial class Portable2DMasterSystemTileChanges
             background.Maps
                 .Where(map => map.Items is not null)
                 .Select(map => new WorldCollectibleSource(map.Id, map.Items!, map.Map.TileAt)),
-            redrawTarget,
-            tileChangeOps);
+            redrawTarget);
         if (SetsTiles)
         {
             setTileFlags = WorldTileChanges.ProgramFlags(
                 setTileNames,
-                background.Maps.Select(map => (map.Symbol ?? "scene", map.TileChanges)),
+                background.Maps.Select(map => (map.Name ?? "scene", map.TileChanges)),
                 tileChangeOps);
             changePlan = WorldTileChangePlan.Create(
                 background.Maps

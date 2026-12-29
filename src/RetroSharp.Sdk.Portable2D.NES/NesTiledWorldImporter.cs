@@ -105,7 +105,7 @@ internal sealed record NesTiledWorldPack(
             throw WorldTileChanges.Undrawn(
                 name,
                 "whose background tile animation the NES runs by rewriting the animated cells, which would draw over a changed cell; change tiles in a scene without tile animation, or with an animation the NES runs by switching CHR banks",
-                firstUse);
+                firstUse).WithNotes([new DiagnosticNote(WorldLayerAt, "animated scene layer defined here")]);
         }
 
         var slots = TileChangePalettes;
@@ -123,15 +123,16 @@ internal sealed record NesTiledWorldPack(
         throw Diagnostics.Error(
             names[firstTileIndex].Use,
             DiagnosticCodes.SdkOperationTarget,
-            $"{WorldTileChanges.Call} draws '{changes.Tiles[firstTileIndex]!.Name}' in Tiled map '{changes.Map}', which is drawn with background palettes {string.Join(" and ", slots)}; {reason}.");
+            $"{WorldTileChanges.Call} draws '{changes.Tiles[firstTileIndex]!.Name}' in Tiled map '{changes.Map}', which is drawn with background palettes {string.Join(" and ", slots)}; {reason}.")
+            .WithNotes([changes.SizeNote]);
     }
 
     /// <summary>
-    /// Rejects collectibles, at the first Scene.Collect call in <paramref name="operations"/>, whose cell would not show
+    /// Rejects collectibles, at the Scene.Collect call for their kind, whose cell would not show
     /// its replacement's palette (#4002): a replacement drawn with another palette than its collectible where the cell is
     /// off the attribute grid, whose rows start at name-table row <paramref name="bandRow"/>.
     /// </summary>
-    public void RequireRedrawnCollectibles(WorldCollectibles collectibles, int bandRow, IEnumerable<SdkTileChangeOperation> operations)
+    public void RequireRedrawnCollectibles(WorldCollectibles collectibles, int bandRow)
     {
         if (Recolored is not { } recolored
             || UnshownCellPalette(collectibles.CellWidth, collectibles.CellHeight, bandRow, "draw the replacement with the collectible's colors") is not { } reason)
@@ -139,10 +140,9 @@ internal sealed record NesTiledWorldPack(
             return;
         }
 
-        throw WorldCollectibles.UndrawnReplacement(
-            recolored.Kind,
-            $"is drawn with background palette {string.Join(" and ", recolored.Collectibles)}, and its replacement tile with palette {recolored.Replacement}; {reason}",
-            WorldRedrawTarget.CollectCall(operations));
+        throw Diagnostics.Error(recolored.Kind.CollectAt, DiagnosticCodes.SdkOperationTarget,
+            $"A collectible of tile kind {recolored.Kind.Kind} is drawn with background palette {string.Join(" and ", recolored.Collectibles)}, and its replacement tile with palette {recolored.Replacement}; {reason}.")
+            .WithNotes([recolored.Kind.ReplacementNote]);
     }
 
     /// <summary>What the run time reads of this world, whose first row shows at name-table row <paramref name="bandRow"/>.</summary>
@@ -177,9 +177,10 @@ internal sealed record NesTiledWorldPack(
             if (AnimationPlacements.Any(placement => placement.SourceX == kind.ReplacementColumn && placement.SourceY == kind.ReplacementRow))
             {
                 throw Diagnostics.Error(
-                    collectibles.SceneLayerAt,
+                    kind.CollectAt,
                     DiagnosticCodes.ResourceContentInvalid,
-                    $"Scene.Collect collects tile kind {kind.Kind} into a tile that Tiled animates; a NES cell is drawn with the replacement's first frame once collected, so give the replacement tile no animation.");
+                    $"Scene.Collect collects tile kind {kind.Kind} into a tile that Tiled animates; a NES cell is drawn with the replacement's first frame once collected, so give the replacement tile no animation.")
+                    .WithNotes([kind.ReplacementNote]);
             }
         }
 

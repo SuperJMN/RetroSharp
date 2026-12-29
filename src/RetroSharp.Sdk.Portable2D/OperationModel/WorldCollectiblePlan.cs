@@ -55,7 +55,7 @@ public sealed record WorldCollectibleReplacements(int[] Tiles)
             {
                 if (collected.Any(slot => slot != palette))
                 {
-                    return new WorldCollectibleRecolor(replacement.Kind, collected, palette);
+                    return new WorldCollectibleRecolor(replacement, collected, palette);
                 }
             }
         }
@@ -88,7 +88,7 @@ public sealed record WorldCollectibleReplacements(int[] Tiles)
 /// A kind whose replacement tile is drawn with another palette than its collectibles (#4002): the palettes its
 /// collectibles are drawn with, and the replacement's that differs.
 /// </summary>
-public sealed record WorldCollectibleRecolor(string Kind, IReadOnlyList<int> Collectibles, int Replacement);
+public sealed record WorldCollectibleRecolor(WorldCollectibleKind Kind, IReadOnlyList<int> Collectibles, int Replacement);
 
 /// <summary>
 /// A world with collectibles, as a target hands it to <see cref="WorldCollectiblePlan"/>: its id, its collectibles and
@@ -197,10 +197,10 @@ public sealed class WorldCollectiblePlan
     /// (<see cref="WorldRedrawStaleness"/>) and on what the target does not redraw: a world that repeats vertically,
     /// a world of more rows than a cell's row counts (<see cref="CellRows"/>), a world taller than the camera redraws,
     /// a column or a row with more collected tiles than a streamed column or row redraws, a collectible with more tiles than the queue redraws in one vertical blank, and one kind collected into
-    /// replacements of different kinds (<see cref="WorldCollectibles.RequireOneReplacementKind"/>). Refusals about the
-    /// program's calls are placed at the first Scene.Collect operation in <paramref name="operations"/>.
+    /// replacements of different kinds (<see cref="WorldCollectibles.RequireOneReplacementKind"/>). Each refusal points to a
+    /// Scene.Collect call for the kind the map actually holds.
     /// </summary>
-    public static WorldCollectiblePlan Create(IEnumerable<WorldCollectibleSource> worlds, WorldRedrawTarget target, IEnumerable<SdkTileChangeOperation> operations)
+    public static WorldCollectiblePlan Create(IEnumerable<WorldCollectibleSource> worlds, WorldRedrawTarget target)
     {
         var plan = new WorldCollectiblePlan(
             worlds.Select(world => new World(world.Id, world.Collectibles, WorldCollectibleReplacements.Of(world.Collectibles, world.TileAt))
@@ -213,45 +213,49 @@ public sealed class WorldCollectiblePlan
             return plan;
         }
 
-        var at = WorldRedrawTarget.CollectCall(operations);
-
         if (target.RepeatsVertically)
         {
             throw Diagnostics.Error(
-                at,
+                plan.Worlds[0].Collectibles.Kinds[0].CollectAt,
                 DiagnosticCodes.SdkOperationTarget,
                 "Scene.Collect collects tiles of a scene that repeats vertically (Scene.RepeatVertically), where each collectible would show in every repeat; collect in a scene that does not repeat.");
         }
 
         foreach (var collectibles in plan.Worlds.Select(world => world.Collectibles))
         {
-            RequireCellRows("Scene.Collect", collectibles.Map, collectibles.Height, collectibles.SceneLayerAt);
+            var at = collectibles.Kinds[0].CollectAt;
+            RequireCellRows("Scene.Collect", collectibles.Map, collectibles.Height, at, collectibles.LayerNote);
             if (target.TallestWorld is { } tallest && collectibles.Height > tallest)
             {
                 var wider = target.TallestWorldUpToWidth is { } width ? $" or wider than {width} tiles" : "";
                 throw Diagnostics.Error(
                     at,
                     DiagnosticCodes.SdkOperationTarget,
-                    $"Scene.Collect collects tiles of a scene {collectibles.Height} tiles tall; the {target.Name} camera redraws collected tiles in a scene at most {tallest} tiles tall{wider}, so make the scene at most {tallest} tiles tall{wider}.");
+                    $"Scene.Collect collects tiles of a scene {collectibles.Height} tiles tall; the {target.Name} camera redraws collected tiles in a scene at most {tallest} tiles tall{wider}, so make the scene at most {tallest} tiles tall{wider}.")
+                    .WithNotes([collectibles.LayerNote]);
             }
 
             if (target.ColumnCollectedTiles is { } most && collectibles.MaxColumnTiles > most)
             {
                 var (column, count) = collectibles.FullestColumn;
-                throw Diagnostics.Error(collectibles.SceneLayerAt, DiagnosticCodes.ResourceLimitExceeded,
-                    $"Tiled map '{collectibles.Map}' holds {DiagnosticText.Count(count, "collectible")} of {DiagnosticText.Count(collectibles.CellHeight, "tile")} in column {column}, {collectibles.MaxColumnTiles} tiles a streamed column may redraw; a streamed {target.Name} column redraws at most {most} beside it in one vertical blank, so spread the collectibles over more columns.");
+                var excess = collectibles.ColumnStarts[column] + most / collectibles.CellHeight;
+                var kind = collectibles.Kinds[collectibles.KindIndexes[excess]];
+                throw Diagnostics.Error(kind.CollectAt, DiagnosticCodes.ResourceLimitExceeded,
+                    $"Tiled map '{collectibles.Map}' holds {DiagnosticText.Count(count, "collectible")} of {DiagnosticText.Count(collectibles.CellHeight, "tile")} in column {column}, {collectibles.MaxColumnTiles} tiles a streamed column may redraw; a streamed {target.Name} column redraws at most {most} beside it in one vertical blank, so spread the collectibles over more columns.")
+                    .WithNotes([collectibles.LayerNote]);
             }
 
             // A collect queues the redraws of its whole cell at once, or waits for a later call.
             if (target.Overruns(collectibles.CellWidth * collectibles.CellHeight))
             {
                 throw WorldTileChangePlan.CellsOverQueue(
-                    "Scene.Collect collects", collectibles.CellWidth, collectibles.CellHeight, target, at);
+                    "Scene.Collect collects", collectibles.CellWidth, collectibles.CellHeight, target, at)
+                    .WithNotes([collectibles.SizeNote]);
             }
         }
 
         // A collected cell reads as its replacement's kind, which Scene.TileKindAt answers whatever the world.
-        WorldCollectibles.RequireOneReplacementKind(plan.Worlds.Select(world => world.Collectibles), at);
+        WorldCollectibles.RequireOneReplacementKind(plan.Worlds.Select(world => world.Collectibles));
         return plan;
     }
 
@@ -262,18 +266,19 @@ public sealed class WorldCollectiblePlan
     public static SdkAabbWorldTiles CellRows { get; } = new(256);
 
     /// <summary>
-    /// Stops the build, at the scene layer of Tiled map <paramref name="map"/> (<paramref name="at"/>), on a world
-    /// <paramref name="height"/> tiles of 8x8 tall whose cells <paramref name="call"/>, Scene.Collect or
+    /// Stops the build at the call that redraws the scene layer of Tiled map <paramref name="map"/> when it is
+    /// <paramref name="height"/> tiles of 8x8 tall and <paramref name="call"/>, Scene.Collect or
     /// <see cref="WorldTileChanges.Call"/>, finds by a row it does not count (<see cref="CellRows"/>, #1691): the check of the rows of both calls, which
     /// <see cref="Create"/> and <see cref="WorldTileChangePlan.Create"/> run over the worlds they redraw.
     /// </summary>
-    public static void RequireCellRows(string call, string map, int height, SourceSpan at)
+    internal static void RequireCellRows(string call, string map, int height, SourceSpan at, DiagnosticNote layer)
     {
         if (!CellRows.Reaches(height))
         {
             var rows = CellRows.Limit;
             throw Diagnostics.Error(at, DiagnosticCodes.ResourceLimitExceeded,
-                $"Tiled map '{map}' is {height} tiles of 8x8 tall, and {call} finds a cell in the first {rows} rows of a scene; make the scene at most {rows} tiles of 8x8 tall.");
+                $"Tiled map '{map}' is {height} tiles of 8x8 tall, and {call} finds a cell in the first {rows} rows of a scene; make the scene at most {rows} tiles of 8x8 tall.")
+                .WithNotes([layer]);
         }
     }
 

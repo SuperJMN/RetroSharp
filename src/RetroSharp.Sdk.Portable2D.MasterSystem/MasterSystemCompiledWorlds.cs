@@ -61,11 +61,10 @@ internal sealed record MasterSystemWorldSizesSummary(
     MasterSystemWorld Largest,
     IReadOnlyList<MasterSystemWorld> Worlds);
 
-/// <summary>A map of the program as the library reads it: its runtime id, its name and symbol (null for the one map), its world, tile changes and items.</summary>
+/// <summary>A map of the program as the library reads it: its runtime id, its name (null for the one map), its world, tile changes and items.</summary>
 internal sealed record MasterSystemCompiledMapData(
     int Id,
     string? Name,
-    string? Symbol,
     MasterSystemWorld Map,
     WorldTileChanges? TileChanges,
     WorldCollectibles? Items);

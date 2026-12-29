@@ -331,19 +331,18 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
     internal MasterSystemWorldSizesSummary? WorldSizes { get; private set; }
 
     /// <summary>
-    /// The compiled maps with their runtime ids, names, symbols, tile-change tables and collectibles:
-    /// every activated map, or the single map with id 0 and null name/symbol.
+    /// The compiled maps with their runtime ids, names, tile-change tables and collectibles:
+    /// every activated map, or the single map with id 0 and null name.
     /// </summary>
     internal IReadOnlyList<MasterSystemCompiledMapData> CompiledMaps => ActivatesWorlds
         ? ActivatedWorlds.Select(activated => new MasterSystemCompiledMapData(
             activated.Id,
             activated.Name,
-            activated.Symbol,
             activated.Tiled.World,
             activated.Tiled.TileChanges,
             activated.Tiled.Collectibles)).ToArray()
         : World is { } single
-            ? [new MasterSystemCompiledMapData(0, null, null, single, WorldTileChanges, WorldCollectibles)]
+            ? [new MasterSystemCompiledMapData(0, null, single, WorldTileChanges, WorldCollectibles)]
             : [];
 
     /// <summary>
@@ -886,7 +885,7 @@ internal sealed class Portable2DMasterSystemBackgroundSetup
 
     /// <summary>The flags of every map of <see cref="Maps"/>, as a box query reads them, with the tiles SetTile may draw into it.</summary>
     internal IReadOnlyList<SdkCollisionWorld> FlagMaps => flagMaps ??= [.. Maps.Select(map => SdkCollisionWorld.Of(
-        map.Symbol,
+        map.Name,
         map.Map.Width,
         map.Map.Height,
         SdkCollisionWorld.FlagsOf(map.Map.ColumnMajorFlags.Select(tile => (WorldTileFlags)tile)),

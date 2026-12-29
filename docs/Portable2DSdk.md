@@ -578,10 +578,11 @@ On the Master System and the Game Gear, a camera step that streams a column
 and a row together writes both in one vertical blank.
 
 When a collectible conflicts with its map, the error points to the
-`Scene.Collect` call for that kind. For a tile the game draws by name, it
-points to the tile argument of `Scene.SetTile`. The notes identify the
-relevant map layer, tile size or tileset properties, including properties in
-an external tileset.
+`Scene.Collect` call for that kind. A conflict over a named tile points to
+the tile argument of `Scene.SetTile`. A limit on the rows it can reach
+points to the call. Notes identify the relevant map layer, tile size or
+tileset properties, including properties in an external tileset. When two
+scenes disagree about a tile, the notes show both definitions.
 
 | Limit | Diagnostic |
 | --- | --- |
