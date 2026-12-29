@@ -603,7 +603,10 @@ internal static class TargetFrontendPreparation
 
         var locations = new ProgramLocations(
             programIndex.Main?.Span ?? default,
-            boundResources.DeclarationSpans.Where(declaration => declaration.Value.Document is not null)
+            boundResources.DeclarationSpans
+                .Concat(staticSetupPlan.LegacySteps.OfType<SdkStaticSetupStep.WorldLoad>()
+                    .Select(load => KeyValuePair.Create(load.Scene.Handle.Name, load.Scene.Span)))
+                .Where(declaration => declaration.Value.Document is not null)
                 .ToDictionary(declaration => declaration.Key, declaration => declaration.Value),
             DeclaredFiles(boundResources, options.BaseDirectory));
 

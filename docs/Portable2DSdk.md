@@ -320,6 +320,12 @@ A program shows one scene: the one a `Scene.Map`, a statement-form
 declares, which it activates. A second scene source fails the build at its
 call, on every target.
 
+When a scene has more animated tiles than the target can refresh during its
+shortest animation frame, that frame may never appear. Warning `RS2004` points
+to the scene's `SceneAsset` declaration or its `Scene.Load` statement. It counts
+each scene's animated tiles separately. Lengthen the shortest frames to the
+number of ticks the warning recommends, or animate fewer or smaller tiles.
+
 Scene flags are `0` empty, `1` solid, `2` hazard, and `4` platform, and may be
 combined. The SDK declares them as `enum CollisionFlag` (`None`, `Solid`,
 `Hazard`, `Platform`, and `Landable` for `Solid | Platform`), which a game passes
