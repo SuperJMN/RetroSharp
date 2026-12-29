@@ -241,7 +241,7 @@ public partial class GameBoyRomCompilerTests
             DiagnosticCodes.SdkArgumentNotConstant,
             "rows");
 
-        Assert.Equal("Camera.Init argument 3 is not a compile-time constant integer.", error.Message);
+        Assert.Equal("Camera.Init argument 3 is not a compile-time constant integer. Write the value directly as a literal or a constant expression.", error.Message);
     }
 
     [Theory]

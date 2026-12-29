@@ -49,9 +49,11 @@ public readonly record struct SdkInvocation(FunctionCall Call, TargetIntrinsicCa
 /// <summary>The diagnostic context of one argument, kept with it as a reader enters a cast or index.</summary>
 public readonly record struct SdkOperand(SdkInvocation Invocation, int Slot)
 {
-    public SourceSpan Span => Invocation.Call.Parameters.ElementAtOrDefault(Slot) is { } argument
-        ? CastSyntax.AsWritten(argument).Span
-        : Invocation.Call.Span;
+    public ExpressionSyntax Expression => Invocation.Call.Parameters.ElementAtOrDefault(Slot) is { } argument
+        ? CastSyntax.AsWritten(argument)
+        : Invocation.Call;
+
+    public SourceSpan Span => Expression.Span;
 
     public string Description => Describe(Invocation.Name);
 
@@ -63,7 +65,7 @@ public readonly record struct SdkOperand(SdkInvocation Invocation, int Slot)
         SdkArgumentRange.Checked(value, min, max, this, span, Invocation.Target.TargetName);
 
     public int ConstRange(ExpressionSyntax expression, int min, int max) =>
-        Checked(SdkCallReader.IntegerValue(expression) ?? throw SdkCallReader.NotConstant(expression.Span, Description, "integer"), min, max, expression.Span);
+        Checked(SdkCallReader.IntegerValue(expression) ?? throw SdkCallReader.NotConstant(expression, Description, "integer"), min, max, expression.Span);
 
     internal CompilerDiagnosticException AssetRequired(SdkResourceDeclarationRegistry resources, string? resourceId, SourceSpan at,
         string? local = null, string code = DiagnosticCodes.ResourceSymbolUse)
@@ -272,7 +274,7 @@ public static class TargetIntrinsicResolver
 
             if (compileTimeValues.FirstOrDefault(value => value.Role == TargetIntrinsicOperandRole.FoldedConstant && value.Constant is null) is { } unfolded)
             {
-                throw SdkCallReader.NotConstant(args[unfolded.Slot].Span, invocation.Argument(unfolded.Slot).Description, "integer");
+                throw SdkCallReader.NotConstant(args[unfolded.Slot], invocation.Argument(unfolded.Slot).Description, "integer");
             }
         }
 
@@ -320,7 +322,7 @@ public static class TargetIntrinsicResolver
                     return new TargetIntrinsicCompileTimeValue(operand.Slot, operand.Role, dataName, null);
                 }
 
-                throw SdkCallReader.NotConstant(expression.Span, context.Description, "string");
+                throw SdkCallReader.NotConstant(expression, context.Description, "string");
             case TargetIntrinsicOperandRole.ConstPaletteSlot:
             case TargetIntrinsicOperandRole.EnumFlags:
                 return new TargetIntrinsicCompileTimeValue(

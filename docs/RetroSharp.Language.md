@@ -2369,8 +2369,8 @@ literal, a named constant or a struct's, an enum member, `sizeof`, `countof`, a
 constant array's element, or arithmetic and casts over them, so
 `Sprite.Asset(Art, Size.W, Size.W)` builds as its literals do. An operand with
 no constant value stops the build at it with one wording, such as
-`Sprite asset 'Hero' frameWidth is not a compile-time constant integer.` or
-`Scene.SetTile argument 3 is not a compile-time constant string.`
+`Sprite asset 'Hero' frameWidth is not a compile-time constant integer. Write the value directly as a literal or a constant expression.` or
+`Scene.SetTile argument 3 is not a compile-time constant string. Write the value directly as a literal or a constant expression.`
 
 These declaration types are package-owned compile-time designators, not general
 runtime types. The compiler erases each declaration, initializer, path, and

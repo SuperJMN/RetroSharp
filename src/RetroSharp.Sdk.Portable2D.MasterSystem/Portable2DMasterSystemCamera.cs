@@ -114,7 +114,7 @@ public sealed class Portable2DMasterSystemCamera
 
     // The height the camera's setup names, over a world that repeats vertically the world's: Camera.VerticalScrollMax
     // answers within it, or, in a program that never moves the camera, within the camera over the world (#1717).
-    internal int? CameraHeight => setup is null ? null : World.RepeatsVertically ? SdkVerticalRepeat.Camera(Rules(), setup).Height : setup.Height;
+    internal int? CameraHeight => setup is null ? null : World.RepeatsVertically ? Rules().WorldHeight : setup.Height;
 
     // The screen's tile rows: 24 on the Master System, 18 in the Game Gear's window.
     private int VisibleRows => profile.Capabilities.ScreenTiles.Height;

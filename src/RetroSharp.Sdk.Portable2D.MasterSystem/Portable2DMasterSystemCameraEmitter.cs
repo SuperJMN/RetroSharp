@@ -34,7 +34,7 @@ internal static class Portable2DMasterSystemCameraEmitter
         var rules = camera.Rules();
         if (camera.ShapeRepeatsVertically)
         {
-            init = SdkVerticalRepeat.Camera(rules, init);
+            init = SdkVerticalRepeat.Camera(rules, init, camera.VerticalRepeatAt);
             SdkVerticalRepeat.RequireScene(camera.TargetId, camera.VerticalRepeatAt, init.StreamY, camera.ShapeHeight);
         }
 

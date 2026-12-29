@@ -8,8 +8,6 @@ public abstract record SdkCameraOperation
 {
     public SourceSpan Span { get; init; }
 
-    internal SdkInvocation? Invocation { get; init; }
-
     public Sdk2DCallSite Site { get; init; } = Sdk2DCallSite.None;
 
     public virtual bool Equals(SdkCameraOperation? other) => other is not null && EqualityContract == other.EqualityContract;
@@ -21,7 +19,24 @@ public abstract record SdkCameraOperation
 /// A camera initialization call: the columns the camera covers, the background row its stream area starts at, and
 /// the rows it names, constants every target reads before emitting the program (<see cref="SdkCameraInit.Setup"/>).
 /// </summary>
-public sealed record SdkCameraInitCall(int Width, int StreamY, int Height) : SdkCameraOperation;
+public sealed record SdkCameraInitCall(int Width, int StreamY, int Height) : SdkCameraOperation
+{
+    internal SdkInvocation? Invocation { get; init; }
+
+    // A repeating scene supplies both row values but keeps the call's width. Activated scenes supply all three.
+    internal SourceSpan? SceneRowsAt { get; init; }
+
+    internal SourceSpan? SceneWidthAt { get; init; }
+
+    /// <summary>Locate the dimensions of a computed band at the scenes that supplied them, keeping any written operands.</summary>
+    public SdkCameraInitCall WithSceneSources(SourceSpan widthAt, SourceSpan rowsAt) =>
+        Invocation is null ? this with { SceneWidthAt = widthAt, SceneRowsAt = SceneRowsAt ?? rowsAt } : this;
+
+    public bool Equals(SdkCameraInitCall? other) =>
+        other is not null && Width == other.Width && StreamY == other.StreamY && Height == other.Height;
+
+    public override int GetHashCode() => HashCode.Combine(Width, StreamY, Height);
+}
 
 /// <summary>
 /// A call that places the camera at world position <paramref name="X"/>, <paramref name="Y"/> on the axes it

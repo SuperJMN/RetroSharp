@@ -360,7 +360,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         int height = map.Geometry.Height;
         var rules = new SdkCameraInitRules(Capabilities.Name, screen.Width, height) { CoversWorldWidth = true };
         if (SdkCameraInit.Setup(camera, SdkCollisionProgram.Empty, () => rules) is { } init)
-            SdkCameraInit.Require(rules, SdkVerticalRepeat.Camera(rules, init));
+            SdkCameraInit.Require(rules, SdkVerticalRepeat.Camera(rules, init, strip.Span));
         var stream = SdkCameraStreamPlan.Create(screen.Width, height, Math.Min(height, buffer.Height),
             new(screen.Width, kept.HudTop), buffer, bufferStreamsRows: true, repeatsVertically: true);
         var step = SdkCameraStepPlan.Create(stream, 0, plans.Setup.Camera,

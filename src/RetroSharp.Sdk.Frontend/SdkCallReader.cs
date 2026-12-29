@@ -23,7 +23,7 @@ public static class SdkCallReader
     /// names when <paramref name="binding"/> is given, else in a program the fold has lowered.
     /// </summary>
     public static int ConstValue(ExpressionSyntax expression, string context, NameBinding? binding = null) =>
-        IntegerValue(expression, binding) ?? throw NotConstant(expression.Span, context, "integer");
+        IntegerValue(expression, binding) ?? throw NotConstant(expression, context, "integer");
 
     /// <summary>The value of an expression that is a compile-time constant integer, as <see cref="ConstValue"/> reads one; null for any other.</summary>
     public static int? IntegerValue(ExpressionSyntax expression, NameBinding? binding = null) =>
@@ -39,7 +39,7 @@ public static class SdkCallReader
 
     /// <summary>The value of an argument, named by <paramref name="context"/>, that must be a compile-time constant string, as <see cref="ConstValue"/> reads one.</summary>
     public static string StringValue(ExpressionSyntax expression, string context, NameBinding? binding = null) =>
-        LanguageFrontend.ConstantValue(expression, binding) as string ?? throw NotConstant(expression.Span, context, "string");
+        LanguageFrontend.ConstantValue(expression, binding) as string ?? throw NotConstant(expression, context, "string");
 
     /// <summary>The string argument <paramref name="index"/> of a call, as <see cref="StringValue"/> reads one.</summary>
     public static string StringArg(FunctionCall call, int index) =>
@@ -49,8 +49,10 @@ public static class SdkCallReader
     /// The one refusal of an argument, named by <paramref name="context"/>, that is not a compile-time constant of the
     /// <paramref name="kind"/> it must be (an integer or a string), at that argument.
     /// </summary>
-    public static CompilerDiagnosticException NotConstant(SourceSpan argument, string context, string kind) =>
-        Diagnostics.Error(argument, DiagnosticCodes.SdkArgumentNotConstant, $"{context} is not a compile-time constant {kind}.");
+    public static CompilerDiagnosticException NotConstant(ExpressionSyntax argument, string context, string kind) =>
+        Diagnostics.Error(argument.Span, DiagnosticCodes.SdkArgumentNotConstant, argument is NamedArgumentSyntax
+            ? $"{context} requires a compile-time constant {kind}. Pass a literal or a constant expression in this position without a parameter name."
+            : $"{context} is not a compile-time constant {kind}. Write the value directly as a literal or a constant expression.");
 
     public static int ConstRange(ExpressionSyntax expression, int min, int max, string context) =>
         SdkArgumentRange.Checked(ConstValue(expression, context), min, max, context, expression.Span);

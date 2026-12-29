@@ -48,13 +48,13 @@ public sealed class CollectibleDiagnosticTests
             "a kind known only at run time",
             Kinds,
             "i16 kind = 1;\n" + Collect("Scene.Collect(0, 0, 8, 8, kind)"),
-            "Scene.Collect argument 5 is not a compile-time constant integer."
+            "Scene.Collect argument 5 is not a compile-time constant integer. Write the value directly as a literal or a constant expression."
         },
         {
             "a box of runtime size",
             Kinds,
             "i16 width = 8;\n" + Collect("Scene.Collect(0, 0, width, 8, TileKind.Coin)"),
-            "Scene.Collect argument 3 is not a compile-time constant integer."
+            "Scene.Collect argument 3 is not a compile-time constant integer. Write the value directly as a literal or a constant expression."
         },
         {
             "a box larger than 32 pixels",

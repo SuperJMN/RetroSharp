@@ -501,7 +501,7 @@ The implementation uses these message shapes:
 | Invalid casing | `Resource symbol 'player_run' must use PascalCase and contain no underscores.` |
 | Duplicate | `Resource symbol 'PlayerRun' is declared more than once.` |
 | Invalid arity | `Sprite.Asset for 'PlayerRun' expects 1, 3, or 4 arguments; got 2.` |
-| Non-constant path | `Sprite asset 'PlayerRun' path is not a compile-time constant string.` |
+| Non-constant path | `Sprite asset 'PlayerRun' path is not a compile-time constant string. Write the value directly as a literal or a constant expression.` |
 | Empty path | `Sprite asset 'PlayerRun' path must not be empty.` |
 | Missing dimension partner | `Sprite asset 'PlayerRun' must specify frameWidth and frameHeight together.` |
 | Non-constant or non-positive dimension | `Sprite asset 'PlayerRun' frameWidth must be a positive compile-time integer constant.` |
@@ -512,7 +512,7 @@ The implementation uses these message shapes:
 | Invalid animation frame range | `Animation clip 'Run' frame indices must fit in one byte.` |
 | Invalid animation duration | `Animation clip 'Run' frame durations must be compile-time integer constants from 1 to 255.` |
 | Invalid animation total | `Animation clip 'Run' total duration must be 255 ticks or less.` |
-| Non-constant operand | `Animation clip 'Run' first frame is not a compile-time constant integer.` |
+| Non-constant operand | `Animation clip 'Run' first frame is not a compile-time constant integer. Write the value directly as a literal or a constant expression.` |
 | Invalid ping-pong total | `Animation clip 'Run' total duration must be 255 ticks or less, the way back included.` |
 
 Target-specific limits keep target-specific diagnostics after the shared checks;

@@ -200,7 +200,7 @@ internal sealed partial class Portable2DGameBoyCamera
             throw new InternalCompilerError("The camera reached emission without scene data.");
         }
 
-        return new SdkCameraInitRules("gb", setup.MapDataStride, setup.MapColumnHeight)
+        return new SdkCameraInitRules(background.TargetName, setup.MapDataStride, setup.MapColumnHeight)
         {
             WorldRow = setup.MapRowPadding,
             StreamRows = 32,
@@ -215,24 +215,22 @@ internal sealed partial class Portable2DGameBoyCamera
         var rules = CameraRules();
         if (setup.RepeatsWorldVertically)
         {
-            init = SdkVerticalRepeat.Camera(rules, init);
+            init = SdkVerticalRepeat.Camera(rules, init, background.StaticSetup.VerticalRepeatAt);
         }
 
-        var (requestedMapWidth, requestedY, sourceRequestedHeight) = (init.Width, init.StreamY, init.Height);
-        var mapWidth = setup.MultiMap?.CompositeWidth ?? requestedMapWidth;
-        var y = setup.MultiMap is null ? requestedY : 0;
-        var requestedHeight = setup.MultiMap?.CompositeHeight ?? sourceRequestedHeight;
-        // Activated worlds stream from row 0 the composite world's whole height, whatever the call names, so that is
-        // the stream area that must fit.
-        if (setup.MultiMap is null)
+        // Check the written band first. Activated worlds actually stream the whole composite from row zero:
+        // the last scene sets the right edge and the tallest scene sets the row count.
+        if (setup.MultiMap is { } composite)
         {
-            SdkCameraInit.Require(rules, init);
+            var maps = background.CompositeWorld!.Maps;
+            var widthAt = maps[^1].Declaration.Span;
+            var rowsAt = maps.MaxBy(map => map.Height)!.Declaration.Span;
+            SdkCameraInit.Require(rules with { ClipsHeight = true }, init.WithSceneSources(widthAt, rowsAt));
+            init = new SdkCameraInitCall(composite.CompositeWidth, 0, composite.CompositeHeight).WithSceneSources(widthAt, rowsAt);
         }
-        else
-        {
-            SdkCameraInit.Require(rules with { ClipsHeight = true }, init);
-            SdkCameraInit.Require(rules, init with { Width = mapWidth, StreamY = y, Height = requestedHeight });
-        }
+
+        SdkCameraInit.Require(rules, init);
+        var (mapWidth, y, requestedHeight) = init;
 
         if (setup.RepeatsWorldVertically)
         {

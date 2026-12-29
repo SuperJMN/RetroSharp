@@ -943,7 +943,7 @@ public abstract class SaveTests
 
         var error = DiagnosticAssert.ThrowsCode(() => Target.Compile(source), RetroSharp.Core.DiagnosticCodes.SdkArgumentNotConstant);
 
-        Assert.Equal("The place in the cartridge's RAM that intrinsic 'battery_ram_out' copies at is not a compile-time constant integer.", error.Message);
+        Assert.Equal("The place in the cartridge's RAM that intrinsic 'battery_ram_out' copies at is not a compile-time constant integer. Write the value directly as a literal or a constant expression.", error.Message);
     }
 
     [Fact]

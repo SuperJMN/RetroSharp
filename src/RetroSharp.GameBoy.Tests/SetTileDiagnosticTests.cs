@@ -25,7 +25,7 @@ public sealed class SetTileDiagnosticTests
         Tile(3, ("kind", "Coin"), ("collected", "sky")),
     ];
 
-    private const string NotAName = "Scene.SetTile argument 3 is not a compile-time constant string.";
+    private const string NotAName = "Scene.SetTile argument 3 is not a compile-time constant string. Write the value directly as a literal or a constant expression.";
     private const string NoTileNamedDoor = "Scene.SetTile draws the tile named 'door', and no tile of the program's scenes has that name; give the tile a string property 'name' with the value 'door' in Tiled.";
 
     // Each error is placed on the argument that names the tile; a name used twice, at its first call.

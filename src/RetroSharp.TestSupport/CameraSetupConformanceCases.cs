@@ -265,7 +265,7 @@ internal static class CameraSetupConformanceCases
         new(
             "A Camera.Init argument known only at run time is refused",
             Program(18, "u8 rows = 18; rows += 1; Camera.Init(1, 0, rows);"),
-            ConformanceOutcome.Rejects("Camera.Init argument 3 is not a compile-time constant integer.")),
+            ConformanceOutcome.Rejects("Camera.Init argument 3 is not a compile-time constant integer. Write the value directly as a literal or a constant expression.")),
         // A move before Camera.Init moves the camera, and Camera.Init puts it back at its start (#1859).
         new(
             "A camera move before Camera.Init moves the camera, and Camera.Init puts it at its start",

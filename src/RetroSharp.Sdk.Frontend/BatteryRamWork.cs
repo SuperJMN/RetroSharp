@@ -62,7 +62,7 @@ public sealed class BatteryRamWork(BatteryRamCartridge cartridge, bool isUsed)
         var resolved = TargetIntrinsicResolver.ResolveCall(function, call, intrinsics, resourceDeclarations);
         var place = resolved.CompileTimeOperands.Single(operand => operand.Role == TargetIntrinsicOperandRole.FoldedConstant);
         var at = place.Constant
-                 ?? throw SdkCallReader.NotConstant(place.Span, $"The place in the cartridge's RAM that intrinsic '{resolved.Descriptor.IntrinsicId}' copies at", "integer");
+                 ?? throw SdkCallReader.NotConstant(resolved.Argument(place.Slot).Expression, $"The place in the cartridge's RAM that intrinsic '{resolved.Descriptor.IntrinsicId}' copies at", "integer");
         var operand = resolved.CompileTimeOperands.Single(operand => operand.Role == TargetIntrinsicOperandRole.Storage);
         var storage = operand.Storage!;
         var runs = storageRuns(storage, function.Parameters[operand.Slot].Type);

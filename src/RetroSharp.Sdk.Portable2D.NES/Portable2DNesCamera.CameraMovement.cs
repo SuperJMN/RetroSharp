@@ -1,6 +1,7 @@
 namespace RetroSharp.Sdk.Portable2D.NES;
 
 using RetroSharp.Core;
+using RetroSharp.NES;
 using RetroSharp.NES.Lowering;
 using RetroSharp.Parser;
 using RetroSharp.Sdk.CompilerModel;
@@ -105,7 +106,7 @@ internal sealed partial class Portable2DNesCamera
         var (worldWidth, worldHeight) = setup.PacksWorlds
             ? (setup.PackedWidth!.Value, setup.PackedHeight!.Value)
             : (singleWidth, singleHeight);
-        var world = new SdkCameraInitRules("nes", worldWidth, worldHeight)
+        var world = new SdkCameraInitRules(NesTarget.Intrinsics.TargetName, worldWidth, worldHeight)
         {
             WorldRow = setup.WorldStreamY,
             StartsAtWorldRow = true,
@@ -125,7 +126,7 @@ internal sealed partial class Portable2DNesCamera
         // Over a repeating world the camera shows the world's rows, whatever rows the call names.
         if (setup.RepeatsWorldVertically)
         {
-            init = SdkVerticalRepeat.Camera(rules, init);
+            init = SdkVerticalRepeat.Camera(rules, init, Background.StaticSetupPlan.VerticalRepeatAt);
         }
 
         var (mapWidth, streamY, height) = (init.Width, init.StreamY, init.Height);

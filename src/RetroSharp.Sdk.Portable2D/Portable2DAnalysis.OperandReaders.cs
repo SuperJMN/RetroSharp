@@ -138,7 +138,7 @@ public static partial class Portable2DAnalysis
         }
 
         TargetIntrinsicCompileTimeValue Operand(int slot) => resolved.CompileTimeOperands.Single(operand => operand.Slot == slot);
-        int Constant(int slot) => Operand(slot).Constant ?? throw SdkCallReader.NotConstant(Operand(slot).Span, resolved.Argument(slot).Description, "integer");
+        int Constant(int slot) => Operand(slot).Constant ?? throw SdkCallReader.NotConstant(resolved.Argument(slot).Expression, resolved.Argument(slot).Description, "integer");
         int Extent(int slot) => resolved.Argument(slot).Checked(Constant(slot), 1, SdkCollectWorldTilesCall.MaxExtent, Operand(slot).Span);
         var width = Extent(2);
         var height = Extent(3);

@@ -307,6 +307,72 @@ public sealed class CheckCommandTests : IDisposable
             """, "gb", "sms", "gg", "md");
 
     [Fact]
+    public void A_rejected_constant_operand_suggests_a_value_in_the_written_position() =>
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            [intrinsic("RetroSharp.Portable2D.CameraInit")] extern void StartView(i16 width, i16 row, i16 height);
+            void Main()
+            {
+                Video.Init();
+                Scene.Column(0, 0, 4);
+                Scene.Map(1, 11, 2);
+                StartView(1, row: 11, height: 1);
+            }
+            """, "row: 11", "RS1601", "StartView argument 2 requires a compile-time constant integer. Pass a literal or a constant expression in this position without a parameter name.", "gb");
+
+    [Theory]
+    [InlineData("gb", "", "Scene.RepeatVertically()", "Scene height (42 rows) must be between 1 and 32 on Game Boy.")]
+    [InlineData("gb", "Camera.Init(1, 0, 1);", "Scene.RepeatVertically()", "Scene height (42 rows) must be between 1 and 32 on Game Boy.")]
+    [InlineData("nes", "", "Scene.RepeatVertically()", "Scene height (42 rows) must be between 1 and 30 on NES.")]
+    [InlineData("nes", "Camera.Init(1, 0, 1);", "Scene.RepeatVertically()", "Scene height (42 rows) must be between 1 and 30 on NES.")]
+    [InlineData("gb", "Camera.Init(2, 0, 1);", "2", "'Camera.Init' argument 1 must be 1 on Game Boy.")]
+    public void A_repeating_scene_supplies_the_camera_rows_but_keeps_the_written_width(
+        string target, string setup, string location, string message)
+    {
+        var rows = string.Join(", ", Enumerable.Repeat(0, 42));
+        ReportErrorAt($$"""
+            import RetroSharp.Portable2D;
+            void Main()
+            {
+                Video.Init();
+                Scene.Column(0, {{rows}});
+                Scene.Map(1, 0, 42);
+                Scene.RepeatVertically();
+                {{setup}}
+                Camera.SetX(1);
+                Video.WaitVBlank();
+            }
+            """, location, "RS1602", message, target);
+    }
+
+    [Theory]
+    [InlineData("", null, "Scene height (60 rows) must be between 1 and 32 on Game Boy.")]
+    [InlineData("Camera.Init(1, 0, 1);", null, "Scene height (60 rows) must be between 1 and 32 on Game Boy.")]
+    [InlineData("Camera.Init(1, 32, 1);", "32", "'Camera.Init' argument 2 must be between 0 and 31 on Game Boy.")]
+    public void The_tallest_activated_scene_supplies_the_camera_height_after_checking_the_written_band(
+        string setup, string? operand, string message)
+    {
+        var maps = TestRepository.Directory("samples/top-down-rooms/assets/maps").Replace('\\', '/');
+        var tower = $"Scene.Load(\"{maps}/tower.tmj\")";
+        ReportErrorAt($$"""
+            import RetroSharp.Portable2D;
+            enum TileKind { None, Chest, Bush, Heart, Gem }
+            SceneAsset Tower = {{tower}};
+            SceneAsset Hall = Scene.Load("{{maps}}/hall.tmj");
+            void Main()
+            {
+                Video.Init();
+                Scene.BeginActivate(Hall);
+                while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                {{setup}}
+                Camera.SetX(1);
+                Camera.Apply();
+                Video.WaitVBlank();
+            }
+            """, operand ?? tower, "RS1602", message, "gb");
+    }
+
+    [Fact]
     public void A_query_in_a_tile_write_uses_the_declared_scene()
     {
         var path = TestRepository.File("samples/shared/tiled-triggers/room-a.tmj").Replace('\\', '/');

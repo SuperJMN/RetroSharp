@@ -216,7 +216,17 @@ public static class SdkCameraInit
     private static void Check(SdkCameraInitCall init, int slot, int value, int min, int max, string? target, string? meaning = null)
     {
         if (meaning is null && min == max) meaning = $"{min}";
-        if (init.Invocation?.Argument(slot) is { } operand)
+        if ((slot == 0 ? init.SceneWidthAt : init.SceneRowsAt) is { } scene)
+        {
+            var dimension = slot switch
+            {
+                0 => $"Combined scene width ({value} columns)",
+                1 => $"Scene stream row ({value})",
+                _ => $"Scene height ({value} rows)",
+            };
+            SdkArgumentRange.Checked(value, min, max, dimension, scene, target, meaning);
+        }
+        else if (init.Invocation?.Argument(slot) is { } operand)
             SdkArgumentRange.Checked(value, min, max, operand, operand.Span, operand.Invocation.Target.TargetName, meaning);
         else
             SdkArgumentRange.Checked(value, min, max, $"'{InitCall}' argument {slot + 1}", init.Span, target, meaning);
