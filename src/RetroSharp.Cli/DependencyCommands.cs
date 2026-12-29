@@ -1,7 +1,7 @@
 namespace RetroSharp.Cli;
 
 using System.Text.Json;
-using System.Text.Json.Nodes;
+using RetroSharp.Core;
 
 /// <summary>Small, project-scoped authoring surface around the existing host-owned restore.</summary>
 internal static class DependencyCommands
@@ -18,7 +18,8 @@ internal static class DependencyCommands
                 throw new ArgumentException("Use retrosharp deps add|update|remove|restore|inspect <retrosharp.json> [package id] [exact version] [--sdk] [--offline] [--locked-mode].");
             var action = words[0];
             projectPath = Path.GetFullPath(words[1]);
-            if (!File.Exists(projectPath)) throw new FileNotFoundException($"Project '{projectPath}' was not found.");
+            if (!File.Exists(projectPath)) throw ResourceFiles.Error(projectPath, DiagnosticCodes.ProjectFileNotFound,
+                $"Project '{projectPath}' was not found. Supply the path to retrosharp.json.");
             RecoverPending(projectPath);
             var offline = args.Contains("--offline", StringComparer.Ordinal);
             var locked = args.Contains("--locked-mode", StringComparer.Ordinal);
@@ -34,8 +35,7 @@ internal static class DependencyCommands
             else if (action is "restore" or "inspect")
             {
                 var manifest = ProjectManifestReader.ReadManifest(projectPath);
-                if (locked && manifest.LocalOverrides is { Count: > 0 } && !manifest.AllowLocalOverridesInLockedMode)
-                    throw new InvalidOperationException($"Project '{projectPath}' has localOverrides. --locked-mode rejects them unless this project explicitly sets allowLocalOverridesInLockedMode to true.");
+                LocalSdkOverrides.CheckLockedMode(manifest, locked);
                 var options = new CliOptions(projectPath, null, null, null, null, [], [],
                     LockedMode: locked, NoRestore: offline, Offline: offline, Restore: action == "restore");
                 var targets = Targets(manifest);
@@ -43,8 +43,8 @@ internal static class DependencyCommands
                 if (action == "restore") stdout.WriteLine($"Restored dependencies for '{projectPath}'.");
                 else
                 {
-                    var local = LocalSdkOverrides.Resolve(Path.GetDirectoryName(projectPath)!, projectPath, manifest);
-                    _ = SdkPackageComposition.Compose(projectPath, restored, local.LibraryPaths,
+                    var local = LocalSdkOverrides.Resolve(Path.GetDirectoryName(projectPath)!, manifest);
+                    _ = SdkPackageComposition.Compose(restored, local.LibraryPaths,
                         local.PluginPaths, noDefaultLibraries: true);
                     NuGetSourceLibraryRestore.WriteInventory(projectPath, manifest, restored, stdout);
                 }
@@ -66,6 +66,8 @@ internal static class DependencyCommands
     {
         if (string.IsNullOrWhiteSpace(id))
             throw new ArgumentException("Package id must be nonempty.");
+        if (version is not null && !NuGet.Versioning.NuGetVersion.TryParse(version, out _))
+            throw new ArgumentException($"deps {action} requires an exact version such as '1.2.3'.");
         var projectDirectory = Path.GetDirectoryName(projectPath)!;
         using var mutex = new Mutex(false, NuGetSourceLibraryRestore.ProjectMutexName(projectDirectory));
         var acquired = false;
@@ -73,7 +75,7 @@ internal static class DependencyCommands
         {
             try { acquired = mutex.WaitOne(TimeSpan.FromMinutes(2)); }
             catch (AbandonedMutexException) { acquired = true; }
-            if (!acquired) throw new InvalidOperationException($"Timed out waiting to edit dependencies in '{projectPath}'.");
+            if (!acquired) throw new TimeoutException($"Timed out waiting to edit dependencies in '{projectPath}'.");
             RecoverPendingLocked(projectPath);
             EditAndRestoreLocked(projectPath, action, id, version, sdk, stdout);
         }
@@ -88,29 +90,31 @@ internal static class DependencyCommands
         var originalProject = RetroSharp.Core.InputFiles.ReadAllBytes(projectPath);
         var lockPath = Path.Combine(Path.GetDirectoryName(projectPath)!, "retrosharp.lock.json");
         var originalLock = File.Exists(lockPath) ? RetroSharp.Core.InputFiles.ReadAllBytes(lockPath) : null;
-        var root = JsonNode.Parse(originalProject) as JsonObject
-            ?? throw new InvalidOperationException($"Project '{projectPath}' must be a JSON object.");
+        var manifest = ProjectManifestReader.ReadManifest(projectPath);
+        var (all, sdks) = NuGetSourceLibraryRestore.DeclaredDependencies(manifest);
         var field = sdk ? "sdkDependencies" : "packageDependencies";
         var opposite = sdk ? "packageDependencies" : "sdkDependencies";
-        if (root[opposite] is JsonObject other && other.ContainsKey(id))
-            throw new InvalidOperationException($"'{id}' is already declared in {opposite}; remove it before changing product kind.");
-        var dependencies = root[field] as JsonObject;
-        if (dependencies is null)
+        id = id.Trim();
+        if (all.TryGetValue(id, out var existing))
         {
-            dependencies = new JsonObject();
-            root[field] = dependencies;
+            if (sdks.ContainsKey(id) != sdk)
+                throw Diagnostics.Error(existing.Location, DiagnosticCodes.ProjectDependencyRejected,
+                    $"'{id}' is already declared in {opposite}. Remove it before changing product kind.");
+            if (action == "add")
+                throw Diagnostics.Error(existing.Location, DiagnosticCodes.ProjectDeclaredTwice,
+                    $"'{id}' already exists in {field}. Use deps update.");
         }
-        var exists = dependencies.ContainsKey(id);
-        if (action == "add" && exists) throw new InvalidOperationException($"'{id}' already exists in {field}; use deps update.");
-        if (action != "add" && !exists) throw new InvalidOperationException($"'{id}' is not declared in {field}.");
-        if (action == "remove") dependencies.Remove(id);
-        else dependencies[id] = version;
-        var updated = JsonSerializer.SerializeToUtf8Bytes(root, new JsonSerializerOptions { WriteIndented = true });
-        var updatedManifest = JsonSerializer.Deserialize<RetroSharpProjectManifest>(updated,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })! with
-        {
-            File = new RetroSharp.Core.SourceFile(projectPath, System.Text.Encoding.UTF8.GetString(updated)),
-        };
+        else if (action != "add")
+            throw ProjectManifestReader.Error(manifest.File, DiagnosticCodes.ProjectDependencyRejected,
+                $"'{id}' is not declared in {field}. Check the package id or use deps add.", field);
+
+        var edited = (sdk ? manifest.SdkDependencies : manifest.PackageDependencies) ?? [];
+        var key = existing?.Key ?? id;
+        if (action == "remove") edited.Remove(key);
+        else edited[key] = version!;
+        var updated = EditProject(manifest.File, field, edited);
+        // Only the dependencies change. Restore errors about the project belong in the original file on disk.
+        var updatedManifest = sdk ? manifest with { SdkDependencies = edited } : manifest with { PackageDependencies = edited };
         var journalPath = JournalPath(projectPath);
         var stagedLock = lockPath + ".retrosharp-edit-" + Guid.NewGuid().ToString("N");
         try
@@ -139,6 +143,25 @@ internal static class DependencyCommands
         }
     }
 
+    private static byte[] EditProject(SourceFile file, string field, Dictionary<string, string> edited)
+    {
+        // The manifest is valid. Disallow comments here because serializing the edited project would erase them.
+        Dictionary<string, JsonElement> root;
+        try
+        {
+            root = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(file.Text,
+                new JsonSerializerOptions { AllowTrailingCommas = true })!;
+        }
+        catch (JsonException exception)
+        {
+            throw Diagnostics.Error(JsonLocations.Of(file, exception), DiagnosticCodes.ProjectDependencyRejected,
+                "Editing dependencies would remove project comments. Edit the manifest directly, then run retrosharp deps restore.");
+        }
+        var name = root.Keys.LastOrDefault(key => string.Equals(key, field, StringComparison.OrdinalIgnoreCase)) ?? field;
+        root[name] = JsonSerializer.SerializeToElement(edited);
+        return JsonSerializer.SerializeToUtf8Bytes(root, new JsonSerializerOptions { WriteIndented = true });
+    }
+
     internal static void RecoverPending(string projectPath)
     {
         if (!File.Exists(JournalPath(projectPath))) return;
@@ -149,7 +172,7 @@ internal static class DependencyCommands
         {
             try { acquired = mutex.WaitOne(TimeSpan.FromMinutes(2)); }
             catch (AbandonedMutexException) { acquired = true; }
-            if (!acquired) throw new InvalidOperationException($"Timed out waiting to recover dependency edit in '{projectPath}'.");
+            if (!acquired) throw new TimeoutException($"Timed out waiting to recover dependency edit in '{projectPath}'.");
             RecoverPendingLocked(projectPath);
         }
         finally
@@ -162,8 +185,21 @@ internal static class DependencyCommands
     {
         var journalPath = JournalPath(projectPath);
         if (!File.Exists(journalPath)) return;
-        var journal = JsonSerializer.Deserialize<EditJournal>(RetroSharp.Core.InputFiles.ReadAllBytes(journalPath))
-            ?? throw new InvalidOperationException($"Dependency edit journal '{journalPath}' is invalid. Preserve it and restore the project/lock backup manually.");
+        var file = new SourceFile(journalPath, InputFiles.ReadAllText(journalPath));
+        const string repair = "Preserve it and restore the project/lock backup manually.";
+        EditJournal? journal;
+        try
+        {
+            journal = JsonSerializer.Deserialize<EditJournal>(file.Text);
+        }
+        catch (JsonException exception)
+        {
+            throw Diagnostics.Error(JsonLocations.Of(file, exception), DiagnosticCodes.ProjectManifestInvalid,
+                $"Dependency edit journal '{journalPath}' is invalid. {repair}");
+        }
+        if (journal?.Project is null)
+            throw Diagnostics.Error(JsonLocations.Of(file, "Project"), DiagnosticCodes.ProjectManifestInvalid,
+                $"Dependency edit journal '{journalPath}' lacks the original project. {repair}");
         AtomicWrite(projectPath, journal.Project);
         var lockPath = Path.Combine(Path.GetDirectoryName(projectPath)!, "retrosharp.lock.json");
         if (journal.Lock is null)
@@ -193,6 +229,5 @@ internal static class DependencyCommands
     private sealed record EditJournal(byte[] Project, byte[]? Lock);
 
     private static string[] Targets(RetroSharpProjectManifest manifest) =>
-        manifest.Targets is { Length: > 0 } ? manifest.Targets :
-        !string.IsNullOrWhiteSpace(manifest.Target) ? [manifest.Target] : ["gb", "nes"];
+        ProjectBuildInputResolver.ProjectTargets(manifest, defaults: ["gb", "nes"]);
 }

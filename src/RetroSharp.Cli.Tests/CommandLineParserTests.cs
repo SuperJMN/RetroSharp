@@ -82,7 +82,7 @@ public sealed class CommandLineParserTests
         var options = CommandLineParser.Parse(["--target", "Z80"]);
 
         // The parser only normalizes casing; deciding whether "z80" is a supported target is the
-        // build executor's job, not the option parser's.
+        // input resolver's job.
         Assert.Equal("z80", options.Target);
     }
 

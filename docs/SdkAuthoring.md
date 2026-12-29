@@ -142,25 +142,36 @@ the prior bytes if the process stops between the two file moves; the next
 build or dependency command restores that prior pair before reading it. An
 ordinary error also rolls back. Filesystem and hardware durability still depend
 on the host's storage guarantees. Edit commands reject `--offline` and
-`--locked-mode` because they intentionally change the graph. `deps restore` intentionally
-refreshes the lock. Build with `--locked-mode` to reject graph drift and
+`--locked-mode` because they intentionally change the graph. To keep project
+comments intact, add, update and remove refuse to rewrite a commented manifest
+(`RS3004`). Edit the dependencies in the manifest and run
+`retrosharp deps restore game.retrosharp.json` to refresh the lock.
+Build with `--locked-mode` to reject graph drift and
 `--offline` to require material already present in the project-local
 `.retrosharp/packages` cache. `deps inspect` reports package origin, resolved
 version, manifest path, activation, targets, ABI/contract for active plugins,
 capabilities and a dependency chain. Inspecting an active plugin executes its
 trusted descriptor in the current process; use a new process after edits.
 
-NuGet errors identify an unreachable feed separately from conflicting package
-versions (`RS3408`). A restore the build cannot use is an error where it lies,
-with one code per repair: a lock that is malformed or no longer matches the
-project or its packages, on its value in `retrosharp.lock.json` (`RS3405`); a
-package missing from the project's cache or differing from its lock, archive
-or source (`RS3406`), on the project's dependencies or the cached file; a
-package holding unsafe paths, build content or native DLLs (`RS3407`); and a
-package descriptor or library manifest, on its value as for an override. A
-malformed source file reports the library path and original source
-line before merged compilation. Plugin preflight reports the package/assembly,
-required ABI and contract, and the compatible version to rebuild against.
+A build, `check` or a dependency command points to the file and JSON value
+that needs repair. For a bad `target` or `targets` entry (`RS3001`), choose
+a name from `retrosharp targets`. For a missing importer (`RS3001`), check
+the resource’s `importer` and add its SDK to `sdkDependencies`. An importer’s
+error about the contents of the asset points to the asset itself.
+
+| Code | Where to look and what to do |
+| --- | --- |
+| `RS3401` | Restore the missing SDK file or correct its declared path. |
+| `RS3403` | Correct the highlighted field in `retrosharp-package.json` or rebuild against the indicated host contract. |
+| `RS3404` | Select one version of the product supplying the import or plugin. Check both origins in the message. |
+| `RS3405` | Check the entry in `retrosharp.lock.json`. Run `retrosharp --restore` to refresh a stale lock. |
+| `RS3406` | Check the indicated package in the project cache, clear stale material and restore. |
+| `RS3407` | Repack the product without unsafe paths, build content or native DLLs. Match each managed DLL to its declared entry. |
+| `RS3408` | Check the project’s exact versions, package sources and dependency chains. |
+
+An unreachable feed or timeout can have no file to point to. The CLI reports
+the problem as text. Use `--sdk-plugin-diagnostics` with a build for runtime
+details of a plugin loading failure.
 
 ## Select a local product for a game
 

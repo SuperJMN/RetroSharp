@@ -361,6 +361,12 @@ public sealed class ProjectBuildInputResolverTests
     [Theory]
     [InlineData("""{ "target": "gb", "sources": ["main.rcs"], "localOverrides": { "Acme.Local": "local" } }""", null, Library,
         DiagnosticCodes.ProjectDependencyRejected, "\"local\"", "must name a direct packageDependencies or sdkDependencies product")]
+    [InlineData("""{ "target": "gb", "sources": ["main.rcs"], "libraries": ["Acme.Local", null] }""", null, Library,
+        DiagnosticCodes.ProjectFieldInvalid, "null", "empty library import")]
+    [InlineData("""{ "target": "gb", "sources": ["main.rcs"], "resources": [{ "name": "a", "importer": "b" }, null] }""", null, Library,
+        DiagnosticCodes.ProjectFieldInvalid, "null", "Resource declaration must be an object")]
+    [InlineData("""{ "target": "gb", "sources": ["main.rcs"], "packageDependencies": { "A": "1.0.0" }, "LocalOverrides": { "A": "missing", "a": "another" } }""", null, Library,
+        DiagnosticCodes.ProjectFileNotFound, "\"missing\"", "needs retrosharp-package.json")]
     [InlineData(Override, null, Library,
         DiagnosticCodes.ProjectFileNotFound, "\"local\"", "needs retrosharp-package.json")]
     [InlineData(Override, Source + """ "schemaVersion": "1", "version": "1.0.0" }""", Library,

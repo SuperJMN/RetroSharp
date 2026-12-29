@@ -80,7 +80,7 @@ internal static partial class GuideCommand
     private static string Resource(string name)
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)
-            ?? throw new InvalidOperationException($"The guide resource '{name}' is not embedded in this build.");
+            ?? throw new RetroSharp.Core.InternalCompilerError($"The guide resource '{name}' is not embedded in this build.");
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();
     }
