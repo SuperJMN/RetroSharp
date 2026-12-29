@@ -116,15 +116,11 @@ public sealed class SdkAabbQueryPlanTests
     }
 
     [Fact]
-    public void A_query_needs_the_default_world_and_a_world_to_read()
+    public void A_query_reads_the_default_world()
     {
         Assert.Equal(
             "Target 'gb' Scene.Aabb reads the default scene only, not scene 'Other'.",
             Refused(() => SdkAabbQueryPlan.Create(WorldBox(8, 8, WorldTileFlags.Solid, "Other"), Limited, [SolidWorld])).Message);
-        Assert.Contains(
-            "needs a scene with collision flags",
-            Refused(() => SdkAabbQueryPlan.Create(WorldBox(8, 8, WorldTileFlags.Solid), Limited, [])).Message,
-            StringComparison.Ordinal);
     }
 
     // A query that may hit fits the target's probes: a box no larger than its largest. One that always misses reads

@@ -37,7 +37,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     // Whether the draw being emitted stores its pieces indexed by Y, the offset of its pass's band.
     private bool bandIndexedByY;
     // The sprites the program draws, each in every orientation its draws may show (SpriteDrawPlan.DrawnOrientations).
-    private IReadOnlyDictionary<string, IReadOnlyList<SpriteTransform>>? drawnOrientations;
+    private IReadOnlyDictionary<string, SpriteOrientations>? drawnOrientations;
     // Deduplicated fixed-PRG lookup tables for runtime-frame sprite tiles and piece flip masks (#4568).
     private readonly List<(string Label, byte[] Bytes)> spriteByteTables = [];
     private readonly Portable2DNesSpritePatterns patterns;
@@ -119,15 +119,15 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         // Every piece offset, flipped as any draw of the sprite may show it, fits the byte it is added as
         // (EmitAddSignedImmediate).
         drawnOrientations ??= SpriteDrawPlan.DrawnOrientations(draws);
-        _ = SpriteDrawPlan.PieceOffsetsAreSigned(
+        _ = drawnOrientations[operation.SpriteId].PieceOffsetsAreSigned(
             asset.Name,
-            drawnOrientations[operation.SpriteId].SelectMany(flip => asset.Pieces
+            flip => asset.Pieces
                 .Concat(asset.Frames.SelectMany(frame => frame.Pieces))
                 .SelectMany(piece => new[]
                 {
                     SpriteDrawPlan.Offset(flip, SpriteTransform.FlipX, asset.LogicalWidth, 8, piece.XOffset),
                     SpriteDrawPlan.Offset(flip, SpriteTransform.FlipY, asset.LogicalHeight, 8, piece.YOffset),
-                })));
+                }));
         // NesPalettes placed every draw's palette slots and refused an overlay past the last (#1687).
         var physicalPaletteSlot = sprites.PaletteSlots(operation.SpriteId, operation.PaletteSlot)[0];
 

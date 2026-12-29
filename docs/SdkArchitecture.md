@@ -139,6 +139,18 @@ literal, arity, string, and path errors are positional deferred
 diagnostic steps, so typed physical failures and earlier physical legacy steps
 retain their prior precedence.
 
+Setup checks tile changes when binding their names and kinds. The walk of
+the operations a target emits checks camera movement and tile queries.
+Both use `SdkStaticSetupPlan.ShowsScene` and report a missing scene at the
+resolved call. For a vertical repeat, targets use
+`VerticalRepeatAt` to report an unsupported layout at the repeat declaration
+or the strip. A request for the bottom of a repeating scene is an error at
+the query itself.
+
+The frame walk supplies the activation planner with the writes whose
+arguments run. This includes queries inside `Tilemap.Set` without reserving
+activation storage for a discarded write.
+
 On every target, the frontend delivers the final
 static setup, frame regions, residency and activation plans directly to the
 library through `PreparedTargetProgram.PrepareExtensions` and
@@ -668,9 +680,10 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   only the occupied ones with their offsets from the logical origin for the
   explicit layout form, with the target's sprite limit as a diagnostic; the
   draw plan checks the pieces' offsets for both forms
-  (`SpriteDrawPlan.PieceOffsetsAreSigned`), over the sprites the program draws
-  in every orientation any of their draws shows
-  (`SpriteDrawPlan.DrawnOrientations`). `SpriteSheetFrames` splits a PNG sheet into
+  (`SpriteOrientations.PieceOffsetsAreSigned`).
+  `SpriteDrawPlan.DrawnOrientations` keeps the first draw that needs each
+  orientation so an offset that first falls outside the signed range after
+  a flip points to the draw that introduces that flip. `SpriteSheetFrames` splits a PNG sheet into
   frames. A target keeps how a cell's pixels become tile bytes.
 - `WorldPackRuntimeGeometry` and `WorldPackDirectoryLayout` give the chunk
   extents, section slices, and directory field offsets of a WorldPack reader.

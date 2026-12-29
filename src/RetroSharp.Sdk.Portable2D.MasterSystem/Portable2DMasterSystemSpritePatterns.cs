@@ -66,8 +66,8 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
     internal IReadOnlyList<MasterSystemSpriteAsset> Assets => planned?.Assets ?? [];
 
     /// <summary>The orientations each sprite asset the program draws is drawn in (<see cref="SpriteDrawPlan.DrawnOrientations"/>).</summary>
-    internal IReadOnlyDictionary<string, IReadOnlyList<SpriteTransform>> DrawnOrientations { get; private set; } =
-        new Dictionary<string, IReadOnlyList<SpriteTransform>>();
+    internal IReadOnlyDictionary<string, SpriteOrientations> DrawnOrientations { get; private set; } =
+        new Dictionary<string, SpriteOrientations>();
 
     /// <summary>The logical width of every declared sprite asset (drawn or pruned), for <c>Sprite.Width</c>.</summary>
     internal IReadOnlyDictionary<string, int> LogicalWidths => logicalWidths;
@@ -173,7 +173,7 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
         var drawnResidency = drawnOrientations.Keys.ToDictionary(symbol => symbol, residency.ResidencyOf, StringComparer.Ordinal);
         var flips = drawnOrientations.ToDictionary(
             drawn => drawn.Key,
-            drawn => (IReadOnlyList<SpriteTransform>)drawn.Value.Where(flip => flip != SpriteTransform.None).ToArray(),
+            drawn => (IReadOnlyList<SpriteTransform>)drawn.Value.Flips.Where(flip => flip != SpriteTransform.None).ToArray(),
             StringComparer.Ordinal);
         var drawnSources = sources.Where(source => drawnOrientations.ContainsKey(source.Symbol)).ToArray();
         IReadOnlyList<SpriteSheet> backgroundSources = usesSpriteTilesAsBackground ? sources : [];

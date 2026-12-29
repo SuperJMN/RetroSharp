@@ -202,7 +202,7 @@ internal static class CameraSetupConformanceCases
             }
             """,
             ConformanceOutcome.Rejects(
-                "The camera moves over a scene, and the program declares none; declare one with Scene.Column and Scene.Map, or load one with Scene.Load.")),
+                "The camera needs a scene. Load one with Scene.Load or Scene.Strip.")),
         // A move with no Camera.Init moves the camera the boot set up over the scene (#1717).
         new(
             "A camera move with no Camera.Init moves the camera over the scene",
@@ -223,7 +223,7 @@ internal static class CameraSetupConformanceCases
             Program(40, "Camera.Init(1, 10, 40); Camera.SetPosition(0, 1);", streamY: 10),
             ConformanceOutcome.Rejects("Camera.VerticalScrollMax() would be 256px, which exceeds its 8-bit result; use a Camera.Init height of at most 39 rows, as its band starts at row 10."),
             ConformanceOutcome.Leaves("observed=160"),
-            ConformanceOutcome.Rejects("Target 'sms' scrolls a scene vertically only when it starts at the top row; Scene.Map starts it at row 10.")),
+            ConformanceOutcome.Rejects("Target 'sms' scrolls a scene vertically only when it starts at the top row; it starts at row 10. Start the scene at row 0.")),
         // 40 rows: 176 pixels below the Game Boy's 18 visible rows, 80 below the NES's 30 and 128 below the Master
         // System's 24, answered from a Camera.Init below the query (#1859).
         new(
@@ -240,7 +240,7 @@ internal static class CameraSetupConformanceCases
             Program(40, "Camera.Init(1, 4, 40); Camera.SetPosition(0, 1);", streamY: 4),
             ConformanceOutcome.Leaves("observed=208"),
             ConformanceOutcome.Leaves("observed=112"),
-            ConformanceOutcome.Rejects("Target 'sms' scrolls a scene vertically only when it starts at the top row; Scene.Map starts it at row 4.")),
+            ConformanceOutcome.Rejects("Target 'sms' scrolls a scene vertically only when it starts at the top row; it starts at row 4. Start the scene at row 0.")),
         new(
             "Camera.Init in a program with no scene is refused",
             """
@@ -253,7 +253,7 @@ internal static class CameraSetupConformanceCases
             }
             """,
             ConformanceOutcome.Rejects(
-                "The camera moves over a scene, and the program declares none; declare one with Scene.Column and Scene.Map, or load one with Scene.Load.")),
+                "The camera needs a scene. Load one with Scene.Load or Scene.Strip.")),
         // 49 rows, which a camera that moves only across never streams: on the Game Boy and the NES they must fit the
         // background at once. The Master System's Camera.Init names rows within the world only, and answers for them.
         new(

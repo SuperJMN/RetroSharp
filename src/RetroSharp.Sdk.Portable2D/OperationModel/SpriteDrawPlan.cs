@@ -98,44 +98,17 @@ public sealed record SpriteDrawPlan(
             + ". Draw fewer or smaller sprites, or draw a constant frame of a sprite whose frames differ in size.");
 
     /// <summary>
-    /// Whether the sprite <paramref name="spriteName"/>, whose pieces lie <paramref name="offsets"/> pixels from its
-    /// origin on either axis in every orientation it is drawn in, keeps them as signed bytes: a frame keeps each
-    /// offset in a byte, 0 to 255, or -128 to 127 once a piece lies above or left of the origin. Refuses an offset
-    /// outside that range, the same on every target: it names the offset nearest the range, so the order a target
-    /// lists its pieces in does not change the diagnostic.
-    /// </summary>
-    public static bool PieceOffsetsAreSigned(string spriteName, IEnumerable<int> offsets)
-    {
-        var all = offsets.ToArray();
-        var signed = all.Any(offset => offset < 0);
-        int lowest = signed ? sbyte.MinValue : 0;
-        int highest = signed ? sbyte.MaxValue : byte.MaxValue;
-        foreach (var offset in all
-            .Where(offset => offset < lowest || offset > highest)
-            .OrderBy(offset => offset > highest ? offset - highest : lowest - offset)
-            .ThenByDescending(offset => offset)
-            .Take(1))
-        {
-            throw new InvalidOperationException(
-                $"Sprite asset '{spriteName}' places a piece {offset} pixels from its origin, outside {lowest}..{highest}: a frame keeps each piece's offset "
-                + "in a byte, signed once a piece lies above or left of the origin, as a flipped draw can put it. Make the art smaller or split it into several sprites.");
-        }
-
-        return signed;
-    }
-
-    /// <summary>
     /// The sprites <paramref name="operations"/> draw, each with every orientation a draw of it may show,
     /// <see cref="SpriteTransform.None"/> first among them: the same set on every target, which each one lays out the
-    /// frames of and checks the range of the pieces' offsets over (<see cref="PieceOffsetsAreSigned"/>), so a sprite the
+    /// frames of and checks the range of the pieces' offsets over (<see cref="SpriteOrientations.PieceOffsetsAreSigned"/>), so a sprite the
     /// program never draws is never refused, and a sprite is refused alike on every target whichever draw flips it.
     /// </summary>
-    public static IReadOnlyDictionary<string, IReadOnlyList<SpriteTransform>> DrawnOrientations(IEnumerable<SpriteDraw> operations) =>
+    public static IReadOnlyDictionary<string, SpriteOrientations> DrawnOrientations(IEnumerable<SpriteDraw> operations) =>
         operations
             .GroupBy(draw => draw.SpriteId, StringComparer.Ordinal)
             .ToDictionary(
                 draws => draws.Key,
-                draws => (IReadOnlyList<SpriteTransform>)draws.SelectMany(Flips).Prepend(SpriteTransform.None).Distinct().Order().ToArray(),
+                draws => new SpriteOrientations(draws),
                 StringComparer.Ordinal);
 
     /// <summary>
@@ -209,5 +182,55 @@ public sealed record SpriteDrawPlan(
         {
             yield return (flipY, SpriteTransform.FlipY);
         }
+    }
+}
+
+/// <summary>Each orientation of a sprite and the first call that needs it. Targets emit frames in flip order.</summary>
+public sealed class SpriteOrientations
+{
+    private readonly (SpriteTransform Flip, SourceSpan Span)[] uses;
+
+    /// <summary>A sheet packed as background art alone has no draw. Its declaration supplies the unflipped pieces.</summary>
+    public SpriteOrientations(SourceSpan declaration)
+    {
+        uses = [(SpriteTransform.None, declaration)];
+        Flips = [SpriteTransform.None];
+    }
+
+    internal SpriteOrientations(IEnumerable<SpriteDraw> draws)
+    {
+        uses = draws.SelectMany(draw => SpriteDrawPlan.Flips(draw).Prepend(SpriteTransform.None).Select(flip => (Flip: flip, draw.Span)))
+            .DistinctBy(use => use.Flip).ToArray();
+        Flips = uses.Select(use => use.Flip).Order().ToArray();
+    }
+
+    public IReadOnlyList<SpriteTransform> Flips { get; }
+
+    /// <summary>
+    /// A frame keeps each piece's offset in a byte, signed once a piece lies above or left of the origin.
+    /// Report the offset nearest the range so the order a target lists its pieces in cannot change the diagnostic.
+    /// </summary>
+    public bool PieceOffsetsAreSigned(string spriteName, Func<SpriteTransform, IEnumerable<int>> offsets)
+    {
+        var all = uses.SelectMany(use => offsets(use.Flip).Select(offset => (Offset: offset, use.Span))).ToArray();
+        var negative = Array.FindIndex(all, piece => piece.Offset < 0);
+        var signed = negative >= 0;
+        int lowest = signed ? sbyte.MinValue : 0;
+        int highest = signed ? sbyte.MaxValue : byte.MaxValue;
+        foreach (var index in Enumerable.Range(0, all.Length)
+            .Where(i => all[i].Offset < lowest || all[i].Offset > highest)
+            .OrderBy(i => all[i].Offset > highest ? all[i].Offset - highest : lowest - all[i].Offset)
+            .ThenByDescending(i => all[i].Offset)
+            .Take(1))
+        {
+            var offset = all[index].Offset;
+            // A later flipped draw can be what first rules out an earlier offset in 128..255.
+            var at = offset is > sbyte.MaxValue and <= byte.MaxValue ? Math.Max(index, negative) : index;
+            throw Diagnostics.Error(all[at].Span, DiagnosticCodes.SdkOperationTarget,
+                $"Sprite asset '{spriteName}' places a piece {offset} pixels from its origin, outside {lowest}..{highest}: a frame keeps each piece's offset "
+                + "in a byte, signed once a piece lies above or left of the origin, as a flipped draw can put it. Make the art smaller or split it into several sprites.");
+        }
+
+        return signed;
     }
 }

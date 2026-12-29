@@ -98,7 +98,7 @@ internal sealed class Portable2DNesAudioAssets
             name,
             warnings,
             (file, stream) => NesSoundEffectAssetCompiler.CompileStream(name, file, stream),
-            (file, stream) => NesSoundEffectAssetCompiler.TryCompileStream(name, file, stream));
+            (file, stream) => NesSoundEffectAssetCompiler.TryCompileStream(name, file, stream)) with { Span = soundEffect.Span };
         soundEffectAssets.Add(symbol, asset);
         soundEffectAssetsInLoadOrder.Add(asset);
     }

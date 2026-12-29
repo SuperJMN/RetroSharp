@@ -210,9 +210,7 @@ internal sealed partial class Portable2DNesCollision
     private void EmitCellRowsRoutine(NesLoweringContext context, NesCellRowsEntries entries)
     {
         var builder = context.Builder;
-        var world = flagMaps.Count == 0
-            ? throw WorldTileChanges.Worldless("Scene.TouchTiles", WorldRedrawTarget.TileKindCall(collisionProgram.EachOnce()))
-            : SdkAabbActiveWorld.Of(queryTarget, flagMaps);
+        var world = SdkAabbActiveWorld.Of(queryTarget, flagMaps);
         var packed = setup.UsePackedCollision;
         var wideColumn = packed || world.Width > 256;
         var scenes = packed || !context.Video.HasCompiledWorlds ? null : context.Video.Scenes;

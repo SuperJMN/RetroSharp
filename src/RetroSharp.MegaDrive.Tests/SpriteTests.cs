@@ -2173,6 +2173,25 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
+    public void A_strip_cannot_answer_a_collision_query()
+    {
+        TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));
+        var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
+            void Main()
+            {
+                Scene.Strip("strip.png", border: 8, fill: 8);
+                bool hit = Camera.AabbOverlaps(0, 0, 8, 8, 1);
+            }
+            """));
+
+        var diagnostic = Assert.Single(error.Diagnostics);
+        Assert.Equal(DiagnosticCodes.SdkOperationTarget, diagnostic.Code);
+        Assert.Contains("Scene.Load", diagnostic.Message);
+        var at = diagnostic.Location;
+        Assert.Equal("Camera.AabbOverlaps(0, 0, 8, 8, 1)", at.Document!.Text.Substring(at.Start, at.Length));
+    }
+
+    [Fact]
     public void A_strip_rejects_room_camera_reads_at_the_call()
     {
         TestPng.Write(PathOf("strip.png"), 16, 80, (x, y) => Stripe(x, y));

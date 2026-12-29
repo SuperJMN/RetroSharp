@@ -396,7 +396,8 @@ internal sealed partial class Portable2DGameBoyCamera
         {
             if (repeats)
             {
-                throw SdkVerticalRepeat.Unsupported("gb", "its map data lives in a ROM bank and its camera also scrolls horizontally");
+                throw SdkVerticalRepeat.Unsupported("gb", background.StaticSetup.VerticalRepeatAt,
+                    "its map data lives in a ROM bank and its camera also scrolls horizontally; keep the camera fixed horizontally");
             }
 
             builder.JumpAbsolute(0xCD, hardware.BankedMapColumnCopyLabel); // CALL nn

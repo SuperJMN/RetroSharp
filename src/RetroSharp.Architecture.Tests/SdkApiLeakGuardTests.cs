@@ -32,7 +32,6 @@ public sealed class SdkApiLeakGuardTests
         // The camera calls a program that never sets the camera up names, the same on every target (#1859).
         ("src/RetroSharp.Sdk.Portable2D/OperationModel/SdkCameraInit.cs", "public const string SetPositionCall = \"Camera.SetPosition\";", ["Camera.SetPosition"]),
         ("src/RetroSharp.Sdk.Portable2D/OperationModel/SdkCameraInit.cs", "public const string ApplyCall = \"Camera.Apply\";", ["Camera.Apply"]),
-        ("src/RetroSharp.Sdk.Portable2D/OperationModel/SdkCameraInit.cs", "private const string NoWorldText =", ["Scene.Load"]),
         ("src/RetroSharp.Sdk.Portable2D/OperationModel/SdkVerticalRepeat.cs", "Camera.VerticalScrollMax()", ["Camera.VerticalScrollMax"]),
         // The names Scene.SetTile's diagnostics give, in the constants every target's messages read (#1502).
         ("src/RetroSharp.Sdk.Portable2D/OperationModel/WorldTileChanges.cs", "public const string Call = \"Scene.SetTile\";", ["Scene.SetTile"]),

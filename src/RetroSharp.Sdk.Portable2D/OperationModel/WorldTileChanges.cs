@@ -50,19 +50,6 @@ public sealed class WorldTileChanges
     public static CompilerDiagnosticException Undrawn(string world, string reason, SourceSpan at) =>
         Diagnostics.Error(at, DiagnosticCodes.SdkOperationTarget, $"{Call} changes tiles of {world}, {reason}.");
 
-    /// <summary>
-    /// The refusal of <paramref name="call"/> in a program that shows no world whose tiles it could read and change: a
-    /// target's, for the calls that change tiles, placed <paramref name="at"/> the author's call, and the message of
-    /// the one refusal of a Scene.Collect without a scene (<see cref="WorldlessRefusal"/>,
-    /// <see cref="WorldRedrawTarget.RequireScene"/>).
-    /// </summary>
-    public static CompilerDiagnosticException Worldless(string call, SourceSpan at) =>
-        Diagnostics.Error(at, DiagnosticCodes.SdkOperationTarget, WorldlessRefusal(call));
-
-    /// <summary>The message of <see cref="Worldless"/>.</summary>
-    public static string WorldlessRefusal(string call) =>
-        $"{call} changes the tiles of a scene, and the program shows none; load one from a Tiled map.";
-
     /// <summary>The changes a program keeps at once: the length of its change list.</summary>
     public static int Capacity => ChangeList.Capacity;
 

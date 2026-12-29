@@ -129,9 +129,9 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         context.Builder.Emit(0x07); // RLCA
     }
 
-    internal static void EmitIsActivating(GameBoyLoweringContext context, Portable2DGameBoyRam ram)
+    internal static void EmitIsActivating(GameBoyLoweringContext context, Portable2DGameBoyRam ram, SourceSpan at)
     {
-        var activation = ram.WorldActivation.Required();
+        var activation = ram.WorldActivation ?? throw SdkWorldActivationOperations.NoActivation("gb", at);
         var builder = context.Builder;
         builder.LoadA(activation.PendingWorld);
         builder.CompareImmediate(0);
@@ -691,10 +691,8 @@ internal static class Portable2DGameBoyWorldActivationEmitter
         var label = transfer.SourceLabel;
         if (transfer.Length is < 0 or > ushort.MaxValue)
         {
-            throw Diagnostics.Error(
-                SourceSpan.Program,
-                DiagnosticCodes.TargetCapacityExceeded,
-                $"Game Boy activation data '{label}' is too large to copy in one bounded quantum.");
+            // A transfer is one run of tiles or the 32x32 tilemap, each smaller than video RAM.
+            throw new InternalCompilerError($"Invalid Game Boy activation transfer length {transfer.Length} for '{label}'.");
         }
 
         builder.Emit((byte)transfer.Length, (byte)(transfer.Length >> 8));
@@ -780,10 +778,7 @@ internal static class Portable2DGameBoyWorldActivationEmitter
 
     private static GameBoyMultiMapDescriptor RequireMultiMap(GameBoyVideoServices video) =>
         video.MultiMap
-        ?? throw Diagnostics.Error(
-            SourceSpan.Program,
-            DiagnosticCodes.TargetCapacityExceeded,
-            "Game Boy scene activation requires at least one declared SceneAsset.");
+        ?? throw new InternalCompilerError("Scene activation reached emission without a declared SceneAsset.");
 
     internal static Portable2DGameBoyMapImage ResolveMap(GameBoyMultiMapDescriptor mapSet, string symbol)
     {

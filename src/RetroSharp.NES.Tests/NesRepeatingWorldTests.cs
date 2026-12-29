@@ -1,6 +1,8 @@
 namespace RetroSharp.NES.Tests;
 
+using RetroSharp.Core;
 using RetroSharp.TestFixtures;
+using RetroSharp.TestSupport;
 using Xunit;
 
 /// <summary>
@@ -78,7 +80,6 @@ public sealed class NesRepeatingWorldTests
     [Theory]
     [InlineData("const i16 Height = 10;", "const i16 Height = 7;", "do not divide the 60 rows of the four-screen nametables")]
     [InlineData("const i16 Width = 8;", "const i16 Width = 70;", "use at most 64 columns")]
-    [InlineData("        cameraY -= 1;", "        cameraY -= 1;\n        i16 bottom = Camera.VerticalScrollMax();", "no Camera.VerticalScrollMax()")]
     public void Repeating_world_reports_what_it_cannot_do(string authored, string replacement, string diagnostic)
     {
         Assert.Contains(diagnostic, CompileSampleFailure((authored, replacement)), StringComparison.Ordinal);
@@ -123,7 +124,8 @@ public sealed class NesRepeatingWorldTests
             source = source.Replace(authored, replacement, StringComparison.Ordinal);
         }
 
-        return Assert.Throws<InvalidOperationException>(() => ExplicitPortable2DTestHost.Nes.CompileSource(source, Path.GetDirectoryName(samplePath)!)).Message;
+        return DiagnosticAssert.ThrowsAt(() => ExplicitPortable2DTestHost.Nes.CompileSource(source, Path.GetDirectoryName(samplePath)!),
+            DiagnosticCodes.SdkOperationTarget, "Scene.RepeatVertically()").Message;
     }
 
     // The scroll the PPU shows: the bottom nametable bit of PPUCTRL selects the lower 240 lines.

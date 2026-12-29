@@ -41,7 +41,7 @@ public sealed partial class Portable2DNesExtension
                 WritesSpriteEntries = setup.WritesSpriteEntries,
                 SetsVBlankScroll = setup.SetsVBlankScroll,
                 WritesPalette = setup.WritesPalette,
-                UsesCamera = Background.Image.StreamsMap,
+                UsesCamera = Background.Image.StreamsMap && HasCamera,
                 WritesTilemapAtRunTime = Background.TilemapSets.Queue.IsUsed,
                 DrainsTileChanges = runtime.CollectsTiles || runtime.SetsTiles,
                 AnimatesTiles = cycles > 0,

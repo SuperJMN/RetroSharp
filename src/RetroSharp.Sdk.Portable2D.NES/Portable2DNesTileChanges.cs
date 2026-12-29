@@ -230,24 +230,22 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
 
     internal IReadOnlyList<SdkCollisionWorld> FlagMaps => scenes.FlagMaps;
 
-    private SdkAabbActiveWorld ChangedWorld(string call, SourceSpan at) =>
-        FlagMaps.Count == 0
-            ? throw WorldTileChanges.Worldless(call, at)
-            : SdkAabbActiveWorld.Of(
-                new SdkAabbQueryTarget("nes", setup.ScreenWidth, Portable2DNesSpritePatterns.Of(setup.ObjectPatterns).LogicalWidth, WorldTileLimit: 256)
-                {
-                    RepeatsVertically = setup.RepeatsVertically,
-                    CameraRowCycle = setup.RowCycle,
-                    StartsWithoutWorld = setup.StartsWithoutActive,
-                },
-                FlagMaps);
+    private SdkAabbActiveWorld ChangedWorld =>
+        SdkAabbActiveWorld.Of(
+            new SdkAabbQueryTarget("nes", setup.ScreenWidth, Portable2DNesSpritePatterns.Of(setup.ObjectPatterns).LogicalWidth, WorldTileLimit: 256)
+            {
+                RepeatsVertically = setup.RepeatsVertically,
+                CameraRowCycle = setup.RowCycle,
+                StartsWithoutWorld = setup.StartsWithoutActive,
+            },
+            FlagMaps);
 
     // Column, ColumnHigh and Row = a cell of the shared shape: jumps to outside when it lies past the active world's own
     // edges, in the padding of a world smaller than the others (#3328), which SetTile does not change. Worlds of one
     // size have no padding.
     private void EmitJumpUnlessCellInActiveWorld(string outside)
     {
-        if (!ChangedWorld(WorldTileChanges.Call, WorldRedrawTarget.SetTileCall(operations.TileChangeProgram.EachOnce(), SetTileNames)).SizeVaries)
+        if (!ChangedWorld.SizeVaries)
         {
             return;
         }
@@ -484,7 +482,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
     private void EmitSetTileCellRoutine()
     {
         var outside = builder.CreateLabel("nes_settile_cell_outside");
-        var world = ChangedWorld(WorldTileChanges.Call, WorldRedrawTarget.SetTileCall(operations.TileChangeProgram.EachOnce(), SetTileNames));
+        var world = ChangedWorld;
         builder.Label(SetTileCellLabel);
         builder.StoreYAbsolute(Col.Scratch);
         builder.TransferXToA();
@@ -593,7 +591,7 @@ internal sealed partial class Portable2DNesTileChanges : IWorldTileChangePort
 
         // Column, ColumnHigh, Row = a local cell inside the world: A = its flags byte as the world holds it.
         builder.Label(SetTileReadWorldLabel);
-        EmitCollectFlagsAtColumnAndRow(ChangedWorld(WorldTileChanges.Call, WorldRedrawTarget.SetTileCall(operations.TileChangeProgram.EachOnce(), SetTileNames)).Width);
+        EmitCollectFlagsAtColumnAndRow(ChangedWorld.Width);
         builder.Return();
     }
 

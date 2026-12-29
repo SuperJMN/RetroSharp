@@ -68,13 +68,11 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             if (useArt || drawn.ContainsKey(sprite.Handle.Symbol)) sheets.Add(SpriteSheet.Read(Target.Name, sprite, path, metadata));
         }
 
-        var operations = Portable2DAnalysis.CollectProgram(index.Main!.Block, index.Functions, Capabilities, bodies, options, plans.Program.FrameRegions, plans.Setup.Camera);
+        var operations = Portable2DAnalysis.CollectProgram(index.Main!.Block, index.Functions, Capabilities, bodies, options, plans.Program.FrameRegions, plans.Setup, plans.Setup.Camera);
         setup = new(path => SdkCallReader.ResolveHostPath(path, program.BaseDirectory));
         plans.Setup.ApplyTo(setup);
         kept = plans.KeptCells(Capabilities.ScreenTiles, setup.TextCells);
         var strip = setup.Strip;
-        if (setup.Scenes.Count == 0 && strip is null && SdkCameraInit.HasCamera(operations.CameraProgram, operations.CollisionProgram))
-            throw Diagnostics.Error(index.Main!.Span, DiagnosticCodes.SdkOperationTarget, "Mega Drive camera movement needs Scene.Load or Scene.Strip.");
         scrollsBoard = TargetIntrinsicResolver.EmitsStatement(index.Main!.Block, index.Functions, bodies,
             program.ResourceDeclarations, program.TargetIntrinsics, TargetIntrinsicOperation.SetScroll);
         if (!plans.Setup.ScreenEffects && !Board && setup.Palettes.Count == 0 && !scrollsBoard && setup.Scenes.Count == 0 && sheets.Count == 0 && strip is null && kept.Cells.Count == 0 && !Covers) return new([], [], 0);
@@ -145,7 +143,9 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         if (Board) PackBoard(palette.AssignmentFor("$board"), tiles);
         foreach (var sheet in sheets)
         {
-            var pattern = Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn.GetValueOrDefault(sheet.Symbol, [SpriteTransform.None]));
+            var pattern = Pack(sheet, palette.AssignmentFor(sheet.Symbol), tiles, drawn.GetValueOrDefault(sheet.Symbol)
+                ?? new SpriteOrientations(plans.Setup.TypedResources.OfType<SdkPluginSpriteAssetResourceDeclaration>()
+                    .Single(sprite => sprite.Handle.Symbol == sheet.Symbol).Span));
             patterns.Add(sheet.Symbol, pattern);
             if (useArt) AddCells(pattern.Pieces[0].Tile, pattern.Frames * pattern.Tiles);
         }
@@ -402,7 +402,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     // One contiguous run per frame, in VDP order (columns first within each
     // rectangle). A hardware flip mirrors the padding along with the pixels.
     private static Pattern Pack(SpriteSheet sheet, PaletteSetAssignment assignment, List<byte> tiles,
-        IReadOnlyList<SpriteTransform> orientations)
+        SpriteOrientations orientations)
     {
         var pieces = new List<VdpPiece>();
         var box = sheet.Layout;
@@ -419,11 +419,11 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             count += w * h;
         }
 
-        SpriteDrawPlan.PieceOffsetsAreSigned(sheet.Name, orientations.SelectMany(flip => pieces.SelectMany(p => new[]
+        orientations.PieceOffsetsAreSigned(sheet.Name, flip => pieces.SelectMany(p => new[]
         {
             flip.HasFlag(SpriteTransform.FlipX) ? p.MirroredX : p.X,
             flip.HasFlag(SpriteTransform.FlipY) ? p.MirroredY : p.Y,
-        })));
+        }));
 
         foreach (var pixels in sheet.Frames)
         foreach (var piece in pieces)

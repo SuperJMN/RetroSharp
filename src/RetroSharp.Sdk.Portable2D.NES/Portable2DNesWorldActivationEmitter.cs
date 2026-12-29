@@ -321,14 +321,6 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
     internal void EmitBeginCall(NesLoweringContext context, Portable2DNesCamera? camera, Portable2DNesTileChanges? tileChanges, Portable2DNesTilemapWrites? tilemapWrites, FunctionSyntax function, FunctionCall call)
     {
         var video = context.Video;
-        if (!video.HasCompiledWorlds)
-        {
-            throw Diagnostics.Error(
-                call.Span,
-                DiagnosticCodes.TargetConstructUnsupported,
-                "NES Scene.BeginActivate(...) requires a multiple-scene activation plan.");
-        }
-
         var worldSymbol = SdkWorldActivationOperations.SceneSymbol(function, call, context.Intrinsics, context.ResourceDeclarations);
         var scene = ResolveScene(video, worldSymbol);
 
@@ -490,14 +482,6 @@ internal sealed class Portable2DNesWorldActivationEmitter(Portable2DNesRam ram)
     internal void EmitIsActiveCall(NesLoweringContext context, FunctionSyntax function, FunctionCall call)
     {
         var video = context.Video;
-        if (!video.HasCompiledWorlds)
-        {
-            throw Diagnostics.Error(
-                call.Span,
-                DiagnosticCodes.TargetConstructUnsupported,
-                "NES world_is_active(...) requires an explicit scene activation plan.");
-        }
-
         var worldSymbol = SdkWorldActivationOperations.SceneSymbol(function, call, context.Intrinsics, context.ResourceDeclarations);
         var scene = ResolveScene(video, worldSymbol);
 

@@ -114,7 +114,7 @@ internal static class SdkOperationFamilyLedger
                     ]),
             ],
             Hooks(Portable2DPlugin.WorldCollectOperationId)),
-        Migrated("Sprites", [typeof(SpriteDrawPlan), typeof(SpriteHidePlan), typeof(SpriteDrawTarget), typeof(SpritePlacementPlan), typeof(SpriteTilePlan), typeof(SpriteResidencyPlan), typeof(BuildReportSprites), typeof(SpriteScanlineBudget), typeof(SdkSpriteBudget)],
+        Migrated("Sprites", [typeof(SpriteDrawPlan), typeof(SpriteOrientations), typeof(SpriteHidePlan), typeof(SpriteDrawTarget), typeof(SpritePlacementPlan), typeof(SpriteTilePlan), typeof(SpriteResidencyPlan), typeof(BuildReportSprites), typeof(SpriteScanlineBudget), typeof(SdkSpriteBudget)],
             [
                 Roots(typeof(Portable2DGameBoySprites), "EmitDraw", "EmitWidth", "EmitAnimationFrame", "EmitAnimationAdvance"),
                 Roots(typeof(Portable2DMasterSystemSprites), "EmitDraw", "EmitWidth", "EmitAnimationFrame", "EmitAnimationAdvance"),

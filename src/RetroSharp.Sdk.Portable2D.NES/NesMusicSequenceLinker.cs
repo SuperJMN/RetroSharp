@@ -75,6 +75,13 @@ internal static class NesMusicSequenceLinker
 
         foreach (var sfx in soundEffectAssets)
         {
+            // Music bodies hold at most 255 register writes, but an effect plays from one contiguous bank.
+            if (sfx.Data.Length > BankSize)
+            {
+                throw Diagnostics.Error(sfx.Span, DiagnosticCodes.ResourceLimitExceeded,
+                    $"NES sound effect '{sfx.Name}' needs {sfx.Data.Length} bytes and must fit in one {BankSize}-byte bank. Shorten the effect or split it into smaller effects.");
+            }
+
             var start = cursor.Place(sfx.Name, relativeOffset: 0, sfx.Data, isSoundEffect: true);
             linkedSoundEffects.Add(new NesLinkedSoundEffectAsset(sfx.Name, start));
         }
@@ -95,12 +102,6 @@ internal static class NesMusicSequenceLinker
         {
             throw new InternalCompilerError(
                 $"NES music asset '{asset.Name}' contains a body at offset {bodyOffset} that crosses its order stream.");
-        }
-
-        if (length > BankSize)
-        {
-            throw new InternalCompilerError(
-                $"NES music asset '{asset.Name}' contains an indivisible {length}-byte APU body, larger than one {BankSize}-byte R7 bank.");
         }
 
         return length;
@@ -131,14 +132,6 @@ internal static class NesMusicSequenceLinker
             ReadOnlySpan<byte> bytes,
             bool isSoundEffect = false)
         {
-            if (bytes.Length > BankSize)
-            {
-                throw Diagnostics.Error(
-                    SourceSpan.Program,
-                    DiagnosticCodes.TargetCapacityExceeded,
-                    $"NES {(isSoundEffect ? "SFX" : "music")} asset '{assetName}' contains an indivisible {bytes.Length}-byte sequence atom, larger than one {BankSize}-byte R7 bank.");
-            }
-
             if (bankOffset + bytes.Length > BankSize)
             {
                 bank++;

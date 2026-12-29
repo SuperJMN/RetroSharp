@@ -80,23 +80,6 @@ public sealed class MasterSystemRepeatingWorldTests
         Assert.Equal(0, machine.ResetCount);
     }
 
-    [Theory]
-    [InlineData("        cameraY -= 1;", "        cameraY -= 1;\n        i16 bottom = Camera.VerticalScrollMax();", "no Camera.VerticalScrollMax()")]
-    public void Repeating_world_reports_what_it_cannot_do(string authored, string replacement, string diagnostic)
-    {
-        var samplePath = TestRepository.Path("samples/repeat-vscroll/repeat.rcs");
-        var source = File.ReadAllText(samplePath);
-        Assert.Contains(authored, source, StringComparison.Ordinal);
-        source = source.Replace(authored, replacement, StringComparison.Ordinal);
-
-        var error = Assert.ThrowsAny<Exception>(() => MasterSystemRomCompiler.CompileSource(
-            source,
-            Path.GetDirectoryName(samplePath),
-            sdkLibraryRegistry: Portable2DTestLibrary.Registry,
-            sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create())));
-        Assert.Contains(diagnostic, error.Message, StringComparison.Ordinal);
-    }
-
     // Over a repeating scene the camera shows the scene's rows from its top, so a Camera.Init that names another stream
     // row and height sets up the camera one that names the scene's own does.
     [Fact]

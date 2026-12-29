@@ -104,15 +104,6 @@ public sealed class GameBoyRepeatingWorldTests
         Assert.Equal(Rom("Camera.Init(Strip.Width, Strip.StreamY, Strip.Height)"), named);
     }
 
-    [Fact]
-    public void A_repeating_world_has_no_vertical_scroll_limit()
-    {
-        var (source, directory) = Sample("        cameraY -= 1;", "        cameraY -= 1;\n        i16 bottom = Camera.VerticalScrollMax();");
-
-        var error = Assert.Throws<InvalidOperationException>(() => GameBoyRomCompiler.CompileSource(source, directory));
-        Assert.Contains("no Camera.VerticalScrollMax()", error.Message, StringComparison.Ordinal);
-    }
-
     // The repeat-vscroll sample's ROM with the camera initialization init after the repeat's declaration.
     private static byte[] Rom(string init)
     {

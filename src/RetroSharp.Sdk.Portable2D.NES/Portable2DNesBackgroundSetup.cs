@@ -117,7 +117,7 @@ internal sealed class Portable2DNesBackgroundSetup
             WindowKeys = runtime.ActivatedMaps?.Worlds.Select(map => map.Handle.Symbol).ToArray() ?? [],
             BootHoldsRendering = ObjectPatterns.WorldActivation.HoldsBootDisplay || runtime.ActivatedMaps is not null,
             HoldsBootDisplay = ObjectPatterns.WorldActivation.HoldsBootDisplay,
-            StreamsMap = CameraStreaming.UsesCamera,
+            StreamsMap = StaticSetupPlan.StreamsScene,
             StreamsColumns = CameraStreaming.StreamsColumns,
             PlayfieldRows = KeptCells.HudTop,
             Split = SplitTopRow is { } top ? (top, StaticSetupPlan.Hud.Rows, StaticSetupPlan.Hud.At) : null,
@@ -237,6 +237,14 @@ internal sealed class NesStaticSetupTarget(
             return;
         }
 
+        if (worlds.Count > byte.MaxValue)
+        {
+            throw Diagnostics.Error(
+                worlds[byte.MaxValue].Span,
+                DiagnosticCodes.ResourceLimitExceeded,
+                "NES scene activation supports at most 255 declared scenes. Combine smaller scenes or remove unused declarations.");
+        }
+
         var paletteSeed = program.Palettes.BackgroundSnapshot();
         // Worlds that stream upload images that hold the whole ring of each, so the seed is chosen before they load.
         var shapes = worlds.Select(world => program.Background.ReadWorldShape(world.DeclaredPath)).ToArray();
@@ -281,7 +289,7 @@ internal sealed class NesStaticSetupTarget(
                         ?? throw new InternalCompilerError(
                             "NES SceneAsset materialization did not produce tile data.");
             var start = program.Background.StartOver(packed.LoweredWorld.Width, packed.LoweredWorld.Height, packed.LoweredWorld.StreamY);
-            scenes.Add(new Portable2DNesActivatedScene(checked((byte)index), worlds[index].Handle.Name, packed, map, tiles, start));
+            scenes.Add(new Portable2DNesActivatedScene(checked((byte)index), worlds[index].Handle.Name, worlds[index].Span, packed, map, tiles, start));
             descriptors.Add(new NesActivatedMap(
                 checked((byte)index),
                 worlds[index].Handle,

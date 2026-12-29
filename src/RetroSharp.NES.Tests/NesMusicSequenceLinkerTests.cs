@@ -2,7 +2,9 @@ namespace RetroSharp.NES.Tests;
 
 using System.IO.Compression;
 using System.Text.Json;
+using RetroSharp.Core;
 using RetroSharp.NES;
+using RetroSharp.TestSupport;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.NES;
 using Xunit;
@@ -418,6 +420,31 @@ public sealed class NesMusicSequenceLinkerTests
         Assert.Equal(new[] { 2, 1 }, cpu.R7BankWrites);
         Assert.Equal(0, cpu.Ram(build.RamAddress("audio.MusicOrderPointerHigh")));
         Assert.Equal(1, cpu.ResetCount);
+    }
+
+    [Fact]
+    public void A_sound_effect_larger_than_one_bank_points_to_its_declaration()
+    {
+        var directory = CreateTempDirectory();
+        WriteFourBankVgm(Path.Combine(directory, "banked.nes.vgz"), FrameCount);
+        WriteFourBankVgm(Path.Combine(directory, "ping.nes.vgz"), FrameCount);
+        const string source = """
+            import RetroSharp.Portable2D;
+            MusicAsset Theme = Music.Asset("banked.vgz");
+            SfxAsset Ping = Sfx.Asset("ping.vgz");
+            void Main() {
+                Video.Init();
+                Audio.Init();
+                Music.Play(Theme);
+                Sfx.Play(Ping);
+                while (true) { Audio.Update(); Video.WaitVBlank(); }
+            }
+            """;
+
+        var error = DiagnosticAssert.ThrowsAt(() => ExplicitPortable2DTestHost.Nes.CompileSource(source, directory),
+            DiagnosticCodes.ResourceLimitExceeded, "Sfx.Asset(\"ping.vgz\")");
+        Assert.Contains("Ping", error.Message);
+        Assert.Contains("Shorten", error.Message);
     }
 
     // With banked music stopped, R7 still holds the entry bank when Audio.Update reaches the SFX path, so only

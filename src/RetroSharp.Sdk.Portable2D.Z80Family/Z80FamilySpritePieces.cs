@@ -17,6 +17,7 @@ public sealed record Z80FamilySpriteFrame(IReadOnlyList<Z80FamilySpritePiece> Pi
 public sealed record Z80FamilySprite(
     string Symbol,
     string Name,
+    SpriteOrientations Orientations,
     IReadOnlyDictionary<SpriteTransform, IReadOnlyList<Z80FamilySpriteFrame>> Frames,
     bool EmitFrameTable = true)
 {
@@ -27,9 +28,9 @@ public sealed record Z80FamilySprite(
     public Z80FamilySprite? Recolored { get; init; }
 
     /// <summary>Whether a piece lies above or left of the origin, so the draw adds its offsets as signed bytes.</summary>
-    public bool SignedOffsets { get; } = SpriteDrawPlan.PieceOffsetsAreSigned(
+    public bool SignedOffsets { get; } = Orientations.PieceOffsetsAreSigned(
         Name,
-        Frames.Values.SelectMany(list => list).SelectMany(frame => frame.Pieces).SelectMany(piece => new[] { piece.X, piece.Y }));
+        flip => Frames[flip].SelectMany(frame => frame.Pieces).SelectMany(piece => new[] { piece.X, piece.Y }));
 }
 
 /// <summary>

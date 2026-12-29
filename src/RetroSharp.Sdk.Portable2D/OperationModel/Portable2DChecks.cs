@@ -2,6 +2,7 @@ namespace RetroSharp.Sdk.Portable2D;
 
 using RetroSharp.Core;
 using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Portable2D.Tiled;
 
 /// <summary>
 /// The hardware sprites a target takes on every frame before the program's draws, and what takes them, as the frame
@@ -18,6 +19,38 @@ public sealed record Sdk2DReservedSprites(int Count, string Holder)
 
 public static class Portable2DChecks
 {
+    // A program with no scene can still read the camera coordinates and the (empty) change list.
+    // Check calls as the walk reaches them, before splitting them into separate operation streams.
+    internal static void RequireScene(ResolvedTargetIntrinsicCall call)
+    {
+        if (SdkCameraOperations.TryClassify(call.Descriptor, out var camera)
+            && camera is not (SdkCameraOperationKind.ReadX or SdkCameraOperationKind.ReadY))
+        {
+            var sources = camera is SdkCameraOperationKind.VerticalScrollMax or SdkCameraOperationKind.FollowVerticalLimit
+                ? SdkTileAnimationPlan.LoadedWorld
+                : $"{SdkTileAnimationPlan.LoadedWorld} or {SdkWorldStrip.Declaration}";
+            throw Target(call.Location, $"The camera needs a scene. Load one with {sources}.");
+        }
+
+        if (SdkCollisionOperations.TryClassify(call.Descriptor, out _))
+        {
+            throw Target(call.Location, $"This query reads tiles of a scene, and the program shows none. Load a Tiled map with {SdkTileAnimationPlan.LoadedWorld}.");
+        }
+    }
+
+    // Tile changes bind their tile names and kinds during setup, even past a return.
+    // Check them there, before the target tries to look up a name in a missing map.
+    internal static void RequireScene(SdkTileChangeProgram changes, bool showsScene)
+    {
+        if (showsScene) return;
+        foreach (var operation in changes.InCallOrder())
+        {
+            if (operation is not (SdkCollectWorldTilesCall or SdkSetWorldTileCall)) continue;
+            var name = operation is SdkCollectWorldTilesCall ? "Scene.Collect" : WorldTileChanges.Call;
+            throw Target(operation.Span, $"{name} changes the tiles of a scene, and the program shows none; load one from a Tiled map.");
+        }
+    }
+
     /// <summary>
     /// Checks every operation of a collected program against the target's capabilities: the main stream's and each
     /// shared body's, and the camera, collision and tile-change programs' calls, each once.
@@ -233,7 +266,7 @@ public static class Portable2DChecks
         if (draw.PaletteSlot < 0 || draw.PaletteSlot >= capabilities.SpritePaletteSlots)
         {
             throw Target(span,
-                $"Target '{capabilities.Name}' supports sprite palette slots 0..{capabilities.SpritePaletteSlots - 1}, but slot {draw.PaletteSlot} was requested.");
+                $"Target '{capabilities.Name}' supports sprite palette slots 0..{capabilities.SpritePaletteSlots - 1}, but slot {draw.PaletteSlot} was requested. Choose a supported slot or omit the palette argument.");
         }
 
         TargetCapabilityChecks.RequireSpriteTransform(span, capabilities, draw.StaticTransform);

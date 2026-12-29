@@ -21,6 +21,12 @@ public sealed record Sdk2DCollectionOptions(
 
     internal bool BeforeFolding { get; init; }
 
+    // Only the emission walk knows both the setup and the arms an expanded or shared body keeps.
+    internal bool WithoutScene { get; init; }
+
+    // Runtime writes the frame walk reaches, with their helper arguments substituted.
+    internal ICollection<FunctionCall>? RuntimeWrites { get; init; }
+
     /// <summary>
     /// The locals the program names apart (<see cref="LanguageFrontend.AuthoredLocals"/>), so that a message spells them
     /// as written. The first walk of a program, which resolves every intrinsic call, sets it.

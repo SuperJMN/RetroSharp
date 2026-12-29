@@ -49,7 +49,7 @@ public sealed record SdkCameraInitRules(string Target, int WorldWidth, int World
 /// target reads the arguments as constants, supplies its world and background with
 /// <see cref="SdkCameraInitRules"/>, and keeps the rules of its own buffers and of a repeating world
 /// (<see cref="SdkVerticalRepeat"/>). A program that names no initialization has the camera over its world
-/// (<see cref="World"/>, #1717). The camera needs a world (<see cref="NoWorld"/>), and the camera's vertical scroll limit
+/// (<see cref="World"/>, #1717). The camera needs a scene, and its vertical scroll limit
 /// is answered here too (<see cref="VerticalScrollMax"/>), from the rows each target's camera names.
 /// </summary>
 public static class SdkCameraInit
@@ -66,8 +66,6 @@ public static class SdkCameraInit
 
     /// <summary>The public call that moves the camera, as refusals name it.</summary>
     public const string SetPositionCall = "Camera.SetPosition";
-
-    private const string NoWorldText = "The camera moves over a scene, and the program declares none; declare one with Scene.Column and Scene.Map, or load one with Scene.Load.";
 
     /// <summary>
     /// Refuses an initialization whose width, stream row or height the target's world and background cannot hold, at
@@ -145,8 +143,7 @@ public static class SdkCameraInit
     /// <summary>
     /// The camera <paramref name="camera"/> and <paramref name="callOrder"/>, a program's operations in the order it
     /// reaches them, set up: its first initialization, or, in a program that moves, applies or queries the camera and
-    /// names none, the camera over its world (<see cref="World"/> of <paramref name="rules"/>, which throws
-    /// <see cref="NoWorld"/> for a target with no world); <see langword="null"/> when it never uses one. Every target
+    /// names none, the camera over its world (<see cref="World"/> of <paramref name="rules"/>); <see langword="null"/> when it never uses one. Every target
     /// reads it before it emits the program, so that where a camera call is compiled never decides whether it works
     /// (#1859): every camera call compiles for its camera, and the boot sets the camera up at its start, as the
     /// initialization does, so a call that runs before any initialization finds the camera at (0, 0). The camera over
@@ -213,9 +210,6 @@ public static class SdkCameraInit
     /// <summary>A short scene keeps the follow at its centred start. Other scenes use the scroll limit.</summary>
     public static int? FixedFollowY(int? startRow) =>
         startRow < 0 ? startRow * SdkCameraStreamPlan.TilePixels : null;
-
-    /// <summary>The refusal of a camera, its initialization or any step of it, in a program with no world to move over.</summary>
-    public static InvalidOperationException NoWorld() => new(NoWorldText);
 
     /// <summary>
     /// The largest camera Y, in pixels, whose screen of <paramref name="visibleRows"/> rows stays within the

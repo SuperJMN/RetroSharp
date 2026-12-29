@@ -71,12 +71,13 @@ public static partial class Portable2DAnalysis
         SharedBodyPlan sharedBodies,
         Sdk2DCollectionOptions options,
         Sdk2DFrameRegionSummary frameRegions,
+        SdkStaticSetupPlan setup,
         SdkCameraStreamingFeatures? camera = null)
     {
         var collector = new StreamCollector(
             functions,
             capabilities,
-            options with { SkipUnreachableStatements = true },
+            options with { SkipUnreachableStatements = true, WithoutScene = !setup.ShowsScene },
             sharedBodies,
             frameRegions,
             followsEmission: true);
