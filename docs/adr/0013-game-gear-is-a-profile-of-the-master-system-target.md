@@ -81,7 +81,7 @@ places (#1169, split from #1038).
   cell offsets and NES backdrop keep per-target variants.
 - RGB444 tells more art colors apart than RGB222. Sprite art that just fits
   the 15 opaque sprite entries on the Master System may need more on the Game
-  Gear, and its build then fails with the same diagnostic.
+  Gear, and its build then shows the nearest colors kept, with a warning.
 - Messages that name the target still say `sms` in places that both profiles
   share.
 

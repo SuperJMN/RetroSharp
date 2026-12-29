@@ -73,15 +73,30 @@ public sealed class MasterSystemSpriteAssetTests
         Assert.True(machine.DisplayEnabled);
     }
 
-    [Fact]
-    public void Sprite_assets_that_need_more_than_fifteen_colors_fail_with_a_diagnostic()
+    // Sixteen colors that both palettes tell apart, one more than the sprite palette holds: the rarest shows as the
+    // nearest one kept, and the others keep theirs.
+    [Theory]
+    [InlineData(false, "The sprites use more colors than the sprite palette of the Master System has room for, so 'Hero' shows #55AA00 as #55AA55.", ".sms.png")]
+    [InlineData(true, "The sprites use more colors than the sprite palette of the Game Gear has room for, so 'Hero' shows #55AA00 as #55AA55.", ".gg.png")]
+    public void Sprite_assets_that_need_more_than_fifteen_colors_show_the_nearest_ones_kept(bool gameGear, string loss, string variant)
     {
-        // Sixteen colors that stay distinct in RGB222, one more than the sprite palette holds.
-        var directory = WritePng("busy.png", 16, 8, (x, y) => y == 0 ? ((byte)(x % 4 * 85), (byte)(x / 4 * 85), 0) : null);
+        (byte, byte, byte)[] colors =
+        [
+            (0, 0, 0), (255, 255, 255), (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (255, 0, 255), (0, 255, 255),
+            (170, 170, 170), (85, 85, 85), (170, 85, 0), (0, 85, 170), (85, 170, 85), (170, 0, 85), (255, 170, 170), (85, 170, 0),
+        ];
+        var directory = WritePng("hero.png", 16, 8, (x, y) => x == 15 && y > 0 ? null : colors[x]);
+        var target = gameGear ? MasterSystemUnderTest.GameGear : MasterSystemUnderTest.MasterSystem;
 
-        var exception = DiagnosticAssert.ThrowsInFile(() => Compile(SpriteProgram("busy.png"), directory), DiagnosticCodes.ResourceLimitExceeded, Path.Combine(directory, "busy.png"));
-        Assert.Contains("more colors than the 15 opaque entries of the sprite palette", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("declared here", Assert.Single(exception.Diagnostics[0].Notes).Message, StringComparison.Ordinal);
+        var build = target.Build(SpriteProgram("hero.png"), directory);
+        var run = target.Run(build);
+        run.RunFrames(BootFrames);
+
+        var shown = colors[..15].Append(colors[12]).Select(color => target.ExpectedSpriteColor(color.Item1, color.Item2, color.Item3));
+        var cells = run.ShownSprites.OrderBy(cell => cell.X).ToArray();
+        Assert.Equal(shown, Enumerable.Range(0, 16).Select(x => run.SpritePixelColor(cells[x / 8], x % 8, 0)));
+        var warning = Assert.Single(build.Warnings, warning => warning.Contains(loss, StringComparison.Ordinal));
+        Assert.Contains(variant, warning, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -217,14 +232,17 @@ public sealed class MasterSystemSpriteAssetTests
     }
 
     [Fact]
-    public void Art_colors_that_do_not_fit_beside_declared_entries_fail_with_a_diagnostic()
+    public void Art_colors_that_do_not_fit_beside_declared_entries_leave_them_their_tones()
     {
         // Thirteen colors, one more than the twelve entries the declaration leaves free.
         var directory = WritePng("busy.png", 13, 8, (x, y) => y == 0 ? ((byte)(x % 4 * 85), (byte)(x / 4 * 85), 0) : null);
         var source = SpriteProgram("busy.png").Replace("import RetroSharp.Portable2D;", "import RetroSharp.Portable2D;\nSpritePalette Front = Palette.Sprite(0, 0, 0, 1, 3);", StringComparison.Ordinal);
+        var machine = new MasterSystemTestMachine(Compile(source, directory));
+        machine.RunFrames(BootFrames);
 
-        var exception = DiagnosticAssert.ThrowsInFile(() => Compile(source, directory), DiagnosticCodes.ResourceLimitExceeded, Path.Combine(directory, "busy.png"));
-        Assert.Contains("the 12 opaque entries the sprite palette has free (3 are fixed by palette declarations)", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(new byte[] { 0x3F, 0x2A, 0x00 }, machine.Cram(16, 16)[1..4]);
+        var tiles = machine.Vram(SpritePatterns, 64);
+        Assert.All(Enumerable.Range(0, 13), x => Assert.InRange(PixelEntry(tiles[(x / 8 * 32)..], x % 8, 0), 4, 15));
     }
 
     [Fact]
