@@ -131,7 +131,7 @@ internal sealed class SdkStaticSetupWalk : ISdkStaticSetupStepVisitor
                 target.ApplyWorldAsset(world);
                 break;
             case SdkPluginPaletteResourceDeclaration palette when !palettesApplied:
-                ApplyPluginPalette(palette.Descriptor, palette.Span);
+                ApplyPalette(palette.Descriptor, palette.Span);
                 break;
             case SdkPluginPaletteResourceDeclaration:
                 break;
@@ -167,7 +167,7 @@ internal sealed class SdkStaticSetupWalk : ISdkStaticSetupStepVisitor
     {
         foreach (var palette in plan.TypedResources.OfType<SdkPluginPaletteResourceDeclaration>())
         {
-            ApplyPluginPalette(palette.Descriptor, palette.Span);
+            ApplyPalette(palette.Descriptor, palette.Span);
         }
 
         var palettes = new PaletteSteps(this);
@@ -181,14 +181,17 @@ internal sealed class SdkStaticSetupWalk : ISdkStaticSetupStepVisitor
 
     private void SetRawPaletteColor(SdkStaticSetupStep.PluginRawPalette step) => target.SetRawPaletteColor(step);
 
-    private void ApplyLogicalPalette(SdkStaticSetupStep.LogicalPalette step)
+    private void ApplyLogicalPalette(SdkStaticSetupStep.LogicalPalette step) =>
+        ApplyPalette(step.Kind, step.Slot, step.Colors, step.InvocationName, step.Span);
+
+    private void ApplyPalette(SdkPluginPaletteDescriptor descriptor, SourceSpan at) =>
+        ApplyPalette(descriptor.Kind, descriptor.Slot, descriptor.Tones, descriptor.InvocationName, at);
+
+    private void ApplyPalette(PaletteKind kind, int slot, IReadOnlyList<int> colors, string invocationName, SourceSpan at)
     {
-        var slot = Checked(step.Slot, 0, 255, $"{step.InvocationName} argument 1", step.Span);
-        SdkPaletteValidator.Validate(target.Capabilities, step.Kind, slot, step.Colors.Length, step.Span);
-        var tones = step.Colors
-            .Select((tone, index) => Checked(tone, 0, 3, $"{step.InvocationName} argument {index + 2}", step.Span))
-            .ToArray();
-        target.ApplyLogicalPalette(slot, tones, step.Kind);
+        SdkPaletteValidator.Validate(target.Capabilities, kind, slot, colors.Count, at, target.TargetName, invocationName);
+        var tones = colors.Select((tone, index) => Checked(tone, 0, 3, $"{invocationName} argument {index + 2}", at)).ToArray();
+        target.ApplyLogicalPalette(slot, tones, kind);
     }
 
     public void Visit(SdkStaticSetupStep.SetTile step) => SetTile(step.InvocationName, step.X, step.Y, step.Tile, step.Span);
@@ -253,17 +256,6 @@ internal sealed class SdkStaticSetupWalk : ISdkStaticSetupStepVisitor
         public void Visit(SdkStaticSetupStep.WorldLoad step) { }
 
         public void Visit(SdkStaticSetupStep.WorldStrip step) { }
-    }
-
-    private void ApplyPluginPalette(SdkPluginPaletteDescriptor descriptor, SourceSpan at)
-    {
-        var kind = descriptor.Kind;
-        var slot = Checked(descriptor.Slot, 0, 255, $"{descriptor.DisplayName} palette slot", at);
-        SdkPaletteValidator.Validate(target.Capabilities, kind, slot, descriptor.Tones.Count, at);
-        var tones = descriptor.Tones
-            .Select((tone, index) => Checked(tone, 0, 3, $"{descriptor.DisplayName} palette tone {index}", at))
-            .ToArray();
-        target.ApplyLogicalPalette(slot, tones, kind);
     }
 
     // x and y count the tiles of the setup scene's tileset: a tile of 16x16 or 32x32 pixels fills the 2x2 or 4x4 cells

@@ -358,7 +358,7 @@ internal static class Portable2DResources
 
         return new SdkPluginPaletteResourceDeclaration(
             declaration.Handle,
-            new SdkPluginPaletteDescriptor(declaration.Handle.Symbol, declaration.Name, kind, slot, tones),
+            new SdkPluginPaletteDescriptor($"'{factory}'", kind, slot, tones),
             declaration.Span);
     }
 

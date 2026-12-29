@@ -369,8 +369,8 @@ public sealed class NesSdkCameraStreamingLoweringTests
     // must be one row. The camera at the world's row builds.
     [Theory]
     [InlineData(10, null)]
-    [InlineData(12, "Camera.Init(40, 12, 4) must start its stream area at the scene's stream row, 10")]
-    [InlineData(0, "Camera.Init(40, 0, 4) must start its stream area at the scene's stream row, 10")]
+    [InlineData(12, "'Camera.Init' argument 2 must be 10 to match the scene's stream row on NES.")]
+    [InlineData(0, "'Camera.Init' argument 2 must be 10 to match the scene's stream row on NES.")]
     public void A_world_map_camera_starts_its_stream_area_at_the_world_maps_row(int streamY, string? message)
     {
         var source = $$"""
@@ -395,7 +395,7 @@ public sealed class NesSdkCameraStreamingLoweringTests
         var exception = DiagnosticAssert.ThrowsAt(
             () => ExplicitPortable2DTestHost.Nes.CompileSource(source),
             DiagnosticCodes.SdkArgumentOutOfRange,
-            $"Camera.Init(40, {streamY}, 4)");
+            $"{streamY}");
         Assert.Contains(message, exception.Message, StringComparison.Ordinal);
     }
 
@@ -417,9 +417,9 @@ public sealed class NesSdkCameraStreamingLoweringTests
         var exception = DiagnosticAssert.ThrowsAt(
             () => ExplicitPortable2DTestHost.Nes.CompileSource(source),
             DiagnosticCodes.SdkArgumentOutOfRange,
-            "Camera.Init(1, 60, 1)");
+            "60");
 
-        Assert.Contains("NES four-screen free scroll stream area must fit within the 60-row four-screen height", exception.Message);
+        Assert.Contains("'Camera.Init' argument 2 must be between 0 and 59 on NES.", exception.Message);
     }
 
 }

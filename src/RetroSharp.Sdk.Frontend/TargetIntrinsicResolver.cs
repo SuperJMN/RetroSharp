@@ -42,8 +42,8 @@ public readonly record struct SdkInvocation(FunctionCall Call, TargetIntrinsicCa
 
     public SdkOperand Argument(int slot) => new(this, slot);
 
-    internal int Position(int slot) =>
-        Call.ExpansionName is null ? slot + 1 : Call.Parameters.ElementAtOrDefault(slot)?.ArgumentPosition ?? slot + 1;
+    internal int? Position(int slot) =>
+        Call.ExpansionName is null ? slot + 1 : Call.Parameters.ElementAtOrDefault(slot)?.ArgumentPosition;
 }
 
 /// <summary>The diagnostic context of one argument, kept with it as a reader enters a cast or index.</summary>
@@ -53,7 +53,11 @@ public readonly record struct SdkOperand(SdkInvocation Invocation, int Slot)
         ? CastSyntax.AsWritten(argument).Span
         : Invocation.Call.Span;
 
-    public string Description => $"{Invocation.Name} argument {Invocation.Position(Slot)}";
+    public string Description => Describe(Invocation.Name);
+
+    private string Describe(string name) => Invocation.Position(Slot) is { } position
+        ? $"{name} argument {position}"
+        : $"A value supplied by '{Invocation.Name}'";
 
     public int Checked(int value, int min, int max, SourceSpan span) =>
         SdkArgumentRange.Checked(value, min, max, this, span, Invocation.Target.TargetName);
@@ -71,7 +75,7 @@ public readonly record struct SdkOperand(SdkInvocation Invocation, int Slot)
         return Diagnostics.Error(at, code, $"{Description} {reason}. Pass the name of a declared {asset}.");
     }
 
-    public override string ToString() => $"'{Invocation.Name}' argument {Invocation.Position(Slot)}";
+    public override string ToString() => Describe($"'{Invocation.Name}'");
 }
 
 /// <summary>Reading the remaining room uses the hardware queue even when no write routine is needed.</summary>

@@ -240,11 +240,11 @@ public sealed class NesFourScreenPackedCameraTests(ITestOutputHelper output)
                 directory,
                 sdkLibraryImports: [Portable2DTestLibrary.Import]),
             DiagnosticCodes.SdkArgumentOutOfRange,
-            $"Camera.Init({columns}, {streamY}, {height})");
+            $"{streamY}");
 
         output.WriteLine(error.Message);
         Assert.Contains(
-            $"Camera.Init({columns}, {streamY}, {height}) must start its stream area at the scene's stream row, {worldStreamY}",
+            $"'Camera.Init' argument 2 must be {worldStreamY} to match the scene's stream row on NES.",
             error.Message,
             StringComparison.Ordinal);
     }
@@ -339,11 +339,11 @@ public sealed class NesFourScreenPackedCameraTests(ITestOutputHelper output)
         var error = DiagnosticAssert.ThrowsAt(
             () => BuildPackedCamera(Source(columns, streamY, height, Moves.BothAxes), directory, pack, rows),
             DiagnosticCodes.SdkArgumentOutOfRange,
-            $"Camera.Init({columns}, {streamY}, {height})");
+            $"{streamY}");
 
         output.WriteLine(error.Message);
         Assert.Contains(
-            $"Camera.Init({columns}, {streamY}, {height}) must start its stream area at the scene's stream row, {worldStreamY}",
+            $"'Camera.Init' argument 2 must be {worldStreamY} to match the scene's stream row on NES.",
             error.Message,
             StringComparison.Ordinal);
     }

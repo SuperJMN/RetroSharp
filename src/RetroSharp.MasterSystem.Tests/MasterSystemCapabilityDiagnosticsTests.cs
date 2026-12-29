@@ -49,14 +49,13 @@ public sealed class MasterSystemCapabilityDiagnosticsTests
     [InlineData(PaletteKind.Sprite)]
     public void Palette_slots_beyond_the_four_logical_slots_are_rejected(PaletteKind kind)
     {
-        SdkPaletteValidator.Validate(Capabilities, kind, 3, 4, SourceSpan.Program);
+        SdkPaletteValidator.Validate(Capabilities, kind, 3, 4, SourceSpan.Program, "Master System", "'Ink'");
 
         var exception = Assert.Throws<CompilerDiagnosticException>(() =>
-            SdkPaletteValidator.Validate(Capabilities, kind, 4, 4, SourceSpan.Program));
+            SdkPaletteValidator.Validate(Capabilities, kind, 4, 4, SourceSpan.Program, "Master System", "'Ink'"));
 
         Assert.Equal(DiagnosticCodes.SdkArgumentOutOfRange, exception.Diagnostics[0].Code);
-        Assert.Contains("Target 'sms' supports", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("slots 0..3", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("'Ink' argument 1 must be between 0 and 3 on Master System.", exception.Message);
     }
 
     [Fact]

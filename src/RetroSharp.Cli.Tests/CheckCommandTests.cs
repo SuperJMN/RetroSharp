@@ -112,7 +112,7 @@ public sealed class CheckCommandTests : IDisposable
     [InlineData("void Main()\n{\n    let speed = 2;\n    speed = 3;\n}\n", "RS3102", "speed")]
     [InlineData("void Main()\n{\n    u8 done = 0;\n    {\n        u8 gone = 1;\n    }\n    done = gone;\n}\n", "RS3101", "gone")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    i16 selectedWorld = 0;\n    Scene.BeginActivate(selectedWorld);\n}\n", "RS1402", "selectedWorld")]
-    [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset b = Sprite.Asset(\"marker.png\");\n    Sprite.Draw(b, 8, 16, 3);\n}\n", "RS1602", "Sprite.Draw(b, 8, 16, 3)")]
+    [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset b = Sprite.Asset(\"marker.png\");\n    Sprite.Draw(b, 8, 16, 3);\n}\n", "RS1602", "3")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset s = Sprite.Asset(\"missing.png\");\n}\n", "RS1900", "Sprite.Asset(\"missing.png\")")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset s = Sprite.Asset(\"marker.png\", 0, 8);\n}\n", "RS1900", "Sprite.Asset(\"marker.png\", 0, 8)")]
     [InlineData("[intrinsic(\"no_such_intrinsic\")] extern u8 gb_missing(u8 x);\n\nvoid Main()\n{\n    u8 v = gb_missing(1);\n}\n", "RS3103", "[intrinsic(\"no_such_intrinsic\")] extern u8 gb_missing(u8 x);")]
@@ -188,16 +188,46 @@ public sealed class CheckCommandTests : IDisposable
         ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main() {{ Video.Init(); {setup} {call}; }}\n",
             call, "RS1600", message, "gg");
 
-    [Fact]
-    public void A_sprite_frame_out_of_range_points_to_the_frame_in_the_draw()
+    [Theory]
+    [InlineData("Sprite.Draw(Marker, 8, 5, 256)", "256", "'Sprite.Draw' argument 4 must be between 0 and 255 on Game Gear.")]
+    [InlineData("Sprite.DrawWorld(Marker, 8, 5, 2)", "2", "'Sprite.DrawWorld' argument 4 asks for frame 2 of sprite 'Marker', which has 1 frame on Game Gear. Use frame 0.")]
+    public void A_sprite_frame_out_of_range_points_to_the_frame_in_the_draw(string call, string located, string message)
     {
         File.Copy(TestRepository.File("samples/cross-target-camera/assets/sprites/marker.png"), Path.Combine(workspace.FullName, "marker.png"));
-        ReportErrorAt("""
+        ReportErrorAt($$"""
             import RetroSharp.Portable2D;
             SpriteAsset Marker = Sprite.Asset("marker.png");
-            void Main() { Video.Init(); Sprite.Draw(Marker, 8, 5, 256); }
-            """, "256", "RS1602", "'Sprite.Draw' argument 4 must be between 0 and 255 on Game Gear.", "gg");
+            void Main() { Video.Init(); {{call}}; }
+            """, located, "RS1602", message, "gg");
     }
+
+    [Theory]
+    [InlineData("StartView(0, 11, 2)", "0", "'StartView' argument 1 must be 1 on Game Boy.")]
+    [InlineData("StartView(1, 32, 2)", "32", "'StartView' argument 2 must be between 0 and 31 on Game Boy.")]
+    [InlineData("StartView(1, 11, 5)", "5", "'StartView' argument 3 must be between 1 and 2 on Game Boy.")]
+    public void A_camera_band_names_the_authors_extern(string call, string located, string message) =>
+        ReportErrorAt($$"""
+            import RetroSharp.Portable2D;
+            [intrinsic("RetroSharp.Portable2D.CameraInit")] extern void StartView(i16 width, i16 row, i16 height);
+            void Main() { Video.Init(); Scene.Column(0, 0, 4); Scene.Map(1, 11, 2); {{call}}; }
+            """, located, "RS1602", message, "gb");
+
+    [Fact]
+    public void A_palette_limit_names_the_authors_declaration() =>
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            [resource("palette_sprite")] void Ink(i16 slot, i16 a, i16 b, i16 c, i16 d) {}
+            void Main() { Video.Init(); Ink(7, 0, 1, 2, 3); }
+            """, "Ink(7, 0, 1, 2, 3)", "RS1602", "'Ink' argument 1 must be between 0 and 3 on Game Gear.", "gg");
+
+    [Fact]
+    public void A_tile_kind_names_the_authors_extern() =>
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            enum TileKind { None, Coin }
+            [intrinsic("RetroSharp.Portable2D.WorldCollect")] extern u8 Pick(i16 x, i16 y, i16 width, i16 height, i16 kind);
+            void Main() { Video.Init(); Pick(0, 0, 8, 8, 3); }
+            """, "3", "RS1602", "'Pick' argument 5 on Game Gear cannot use kind 3. Use TileKind.Coin (1).", "gg");
 
     [Theory]
     [InlineData("v", "RS1402", "cannot use runtime local 'v'")]

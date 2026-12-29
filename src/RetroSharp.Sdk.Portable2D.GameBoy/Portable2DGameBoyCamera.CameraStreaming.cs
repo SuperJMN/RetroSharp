@@ -204,7 +204,6 @@ internal sealed partial class Portable2DGameBoyCamera
         {
             WorldRow = setup.MapRowPadding,
             StreamRows = 32,
-            StreamRowsName = "background tilemap height",
             ClipsHeight = ProgramQueuesRowStreaming(),
         };
     }

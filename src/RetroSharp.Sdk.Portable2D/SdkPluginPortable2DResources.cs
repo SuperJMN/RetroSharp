@@ -19,8 +19,7 @@ public sealed record SdkPluginRawPaletteDescriptor(
 /// palette-RAM/register writes, scheduling, ABI, and physical safety.
 /// </summary>
 public sealed record SdkPluginPaletteDescriptor(
-    string HandleSymbol,
-    string DisplayName,
+    string InvocationName,
     PaletteKind Kind,
     int Slot,
     IReadOnlyList<int> Tones)

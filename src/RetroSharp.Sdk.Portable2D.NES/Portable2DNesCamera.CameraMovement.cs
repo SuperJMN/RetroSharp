@@ -114,11 +114,9 @@ internal sealed partial class Portable2DNesCamera
             ? world with
             {
                 StreamRows = 60,
-                StreamRowsName = "four-screen height",
-                StreamAreaName = "NES four-screen free scroll stream area",
                 ClipsHeight = true,
             }
-            : world with { StreamRows = 30, StreamRowsName = "visible nametable height" };
+            : world with { StreamRows = 30 };
     }
 
     private NesCameraConfig ConfigureCamera(SdkCameraInitCall init)

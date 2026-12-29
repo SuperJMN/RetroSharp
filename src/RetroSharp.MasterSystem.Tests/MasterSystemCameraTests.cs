@@ -984,8 +984,8 @@ public sealed class MasterSystemCameraTests
                               }
                               """;
 
-        var exception = DiagnosticAssert.ThrowsAt(() => Compile(source), DiagnosticCodes.SdkArgumentOutOfRange, "Camera.Init(32, 10, 4)");
-        Assert.Contains("Camera.Init(40, 10, height) must match its width and stream row", exception.Message, StringComparison.Ordinal);
+        var exception = DiagnosticAssert.ThrowsAt(() => Compile(source), DiagnosticCodes.SdkArgumentOutOfRange, "32");
+        Assert.Contains("'Camera.Init' argument 1 must be 40 to match the scene's width on Master System.", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

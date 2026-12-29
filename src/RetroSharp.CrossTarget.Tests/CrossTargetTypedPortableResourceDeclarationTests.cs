@@ -265,7 +265,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
                                      """;
         var exception = DiagnosticAssert.ThrowsCode(() => GbCompiler.CompileSource(paletteSource), DiagnosticCodes.SdkArgumentOutOfRange);
         // Its place, the factory call, is asserted through the CLI (CheckCommandTests).
-        Assert.Contains("Target 'gb' supports background palette slots 0..0, but palette slot 1 was requested.", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("'Palette.Background' argument 1 must be 0 on Game Boy.", exception.Message, StringComparison.Ordinal);
         Assert.NotEmpty(ExplicitPortable2DTestHost.Nes.CompileSource(paletteSource));
     }
 

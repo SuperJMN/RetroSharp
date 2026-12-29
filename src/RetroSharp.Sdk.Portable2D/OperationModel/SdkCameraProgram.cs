@@ -8,6 +8,8 @@ public abstract record SdkCameraOperation
 {
     public SourceSpan Span { get; init; }
 
+    internal SdkInvocation? Invocation { get; init; }
+
     public Sdk2DCallSite Site { get; init; } = Sdk2DCallSite.None;
 
     public virtual bool Equals(SdkCameraOperation? other) => other is not null && EqualityContract == other.EqualityContract;

@@ -32,19 +32,22 @@ internal static class SdkTileKindBinder
         var kinds = Kinds(index);
         foreach (var collect in written)
         {
-            if (kinds.Count == 0)
+            if (collect.KindCode > 0 && collect.KindCode < kinds.Count)
+                continue;
+
+            var argument = collect.KindArgument;
+            var context = $"{argument} on {argument.Invocation.Target.TargetName}";
+            if (kinds.Count <= 1)
             {
-                throw Diagnostics.Error(collect.KindSpan, DiagnosticCodes.SdkArgumentOutOfRange,
-                    $"Scene.Collect collects the tiles of one of the game's tile kinds, and the game declares none; declare them as 'enum {EnumName} {{ {NoKind}, Coin }}' and give each coin tile its kind with a 'kind' property in Tiled.");
+                throw Diagnostics.Error(argument.Span, DiagnosticCodes.SdkArgumentOutOfRange,
+                    $"{context} needs a tile kind. Declare one as 'enum {EnumName} {{ {NoKind}, Coin }}' and give each coin tile a 'kind' property in Tiled.");
             }
 
-            if (collect.KindCode <= 0 || collect.KindCode >= kinds.Count)
-            {
-                var kind = collect.KindCode == 0 ? $"{NoKind}, the kind of a tile without one" : $"{collect.KindCode}, which enum {EnumName} does not declare";
-                var declared = kinds.Count == 1 ? $"it declares none besides {NoKind}" : $"its kinds are {string.Join(", ", kinds.Skip(1))}";
-                throw Diagnostics.Error(collect.KindSpan, DiagnosticCodes.SdkArgumentOutOfRange,
-                    $"Scene.Collect collects tiles of kind {kind}; {declared}.");
-            }
+            var kind = collect.KindCode == 0 ? NoKind : collect.KindCode.ToString();
+            var suggestion = kinds.Count == 2 ? $"Use {EnumName}.{kinds[1]} (1)."
+                : $"Choose a {EnumName} from 1 to {kinds.Count - 1} ({string.Join(", ", kinds.Skip(1))}).";
+            throw Diagnostics.Error(argument.Span, DiagnosticCodes.SdkArgumentOutOfRange,
+                $"{context} cannot use kind {kind}. {suggestion}");
         }
 
         // Preserve enum order for the runtime and the first call of each kind for import diagnostics.

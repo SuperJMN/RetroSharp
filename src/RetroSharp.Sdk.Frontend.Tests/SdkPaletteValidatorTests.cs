@@ -12,15 +12,15 @@ public sealed class SdkPaletteValidatorTests
     {
         var capabilities = Capabilities();
 
-        SdkPaletteValidator.Validate(capabilities, PaletteKind.Background, slot: 0, colorCount: 4, At);
-        SdkPaletteValidator.Validate(capabilities, PaletteKind.Sprite, slot: 1, colorCount: 4, At);
+        SdkPaletteValidator.Validate(capabilities, PaletteKind.Background, slot: 0, colorCount: 4, At, "Game Boy", "'Palette.Background'");
+        SdkPaletteValidator.Validate(capabilities, PaletteKind.Sprite, slot: 1, colorCount: 4, At, "Game Boy", "'Palette.Sprite'");
     }
 
     [Fact]
     public void Rejects_palette_declarations_that_do_not_have_four_colors()
     {
         var exception = Assert.Throws<CompilerDiagnosticException>(() =>
-            SdkPaletteValidator.Validate(Capabilities(), PaletteKind.Sprite, slot: 0, colorCount: 3, At));
+            SdkPaletteValidator.Validate(Capabilities(), PaletteKind.Sprite, slot: 0, colorCount: 3, At, "Game Boy", "'Palette.Sprite'"));
 
         Assert.Equal("palette declarations must contain exactly 4 colors, got 3.", exception.Message);
         AssertAt(exception, DiagnosticCodes.SdkArgumentForm);
@@ -43,10 +43,10 @@ public sealed class SdkPaletteValidatorTests
             spritePaletteSlots: 4,
             backgroundPaletteSlots: 4);
 
-        SdkPaletteValidator.Validate(capabilities, PaletteKind.Background, slot: 3, colorCount: SdkLogicalPalette.ToneCount, At);
-        SdkPaletteValidator.Validate(capabilities, PaletteKind.Sprite, slot: 3, colorCount: SdkLogicalPalette.ToneCount, At);
+        SdkPaletteValidator.Validate(capabilities, PaletteKind.Background, slot: 3, colorCount: SdkLogicalPalette.ToneCount, At, "Game Boy", "'Palette.Background'");
+        SdkPaletteValidator.Validate(capabilities, PaletteKind.Sprite, slot: 3, colorCount: SdkLogicalPalette.ToneCount, At, "Game Boy", "'Palette.Sprite'");
         var exception = Assert.Throws<CompilerDiagnosticException>(() =>
-            SdkPaletteValidator.Validate(capabilities, PaletteKind.Sprite, slot: 0, colorCount: 16, At));
+            SdkPaletteValidator.Validate(capabilities, PaletteKind.Sprite, slot: 0, colorCount: 16, At, "Game Boy", "'Palette.Sprite'"));
         Assert.Equal("palette declarations must contain exactly 4 colors, got 16.", exception.Message);
         AssertAt(exception, DiagnosticCodes.SdkArgumentForm);
     }
@@ -66,10 +66,10 @@ public sealed class SdkPaletteValidatorTests
             BackgroundPalettesShareFirstColor: false));
 
         var exception = Assert.Throws<CompilerDiagnosticException>(() =>
-            SdkPaletteValidator.Validate(capabilities, PaletteKind.Background, slot: 0, colorCount: 4, At));
+            SdkPaletteValidator.Validate(capabilities, PaletteKind.Background, slot: 0, colorCount: 4, At, "Game Boy", "'Palette.Background'"));
 
         Assert.Equal(
-            "Target 'gb' palettes hold 2 colors, fewer than the 4 logical tones of a palette declaration.",
+            "Game Boy palettes hold 2 colors, fewer than the 4 logical tones of a palette declaration.",
             exception.Message);
         AssertAt(exception, DiagnosticCodes.SdkOperationTarget);
     }
@@ -78,9 +78,9 @@ public sealed class SdkPaletteValidatorTests
     public void Rejects_sprite_palette_slot_outside_target_capabilities()
     {
         var exception = Assert.Throws<CompilerDiagnosticException>(() =>
-            SdkPaletteValidator.Validate(Capabilities(), PaletteKind.Sprite, slot: 2, colorCount: 4, At));
+            SdkPaletteValidator.Validate(Capabilities(), PaletteKind.Sprite, slot: 2, colorCount: 4, At, "Game Boy", "'Palette.Sprite'"));
 
-        Assert.Equal("Target 'gb' supports sprite palette slots 0..1, but palette slot 2 was requested. Choose a supported slot or remove the palette override.", exception.Message);
+        Assert.Equal("'Palette.Sprite' argument 1 must be between 0 and 1 on Game Boy.", exception.Message);
         AssertAt(exception, DiagnosticCodes.SdkArgumentOutOfRange);
     }
 
@@ -88,9 +88,9 @@ public sealed class SdkPaletteValidatorTests
     public void Rejects_background_palette_slot_outside_target_capabilities()
     {
         var exception = Assert.Throws<CompilerDiagnosticException>(() =>
-            SdkPaletteValidator.Validate(Capabilities(), PaletteKind.Background, slot: 1, colorCount: 4, At));
+            SdkPaletteValidator.Validate(Capabilities(), PaletteKind.Background, slot: 1, colorCount: 4, At, "Game Boy", "'Palette.Background'"));
 
-        Assert.Equal("Target 'gb' supports background palette slots 0..0, but palette slot 1 was requested. Choose a supported slot or remove the palette override.", exception.Message);
+        Assert.Equal("'Palette.Background' argument 1 must be 0 on Game Boy.", exception.Message);
         AssertAt(exception, DiagnosticCodes.SdkArgumentOutOfRange);
     }
 

@@ -139,7 +139,7 @@ public sealed class MasterSystemRomCompilerTests
                               """;
 
         var exception = DiagnosticAssert.ThrowsCode(() => Compile(source), RetroSharp.Core.DiagnosticCodes.SdkArgumentOutOfRange);
-        Assert.Contains("Target 'sms' supports background palette slots 0..3", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("'Palette.Background' argument 1 must be between 0 and 3 on Master System.", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

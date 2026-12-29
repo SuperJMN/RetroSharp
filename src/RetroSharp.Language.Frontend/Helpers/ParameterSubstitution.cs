@@ -752,7 +752,9 @@ internal static class ParameterSubstitution
         {
             var placed = !Relocates ? base.Place(rewritten, original)
                 : original is IdentifierSyntax use && Substitutions.ContainsKey(use.Identifier) || rewritten is not Syntax node ? rewritten
-                : node.WithoutSpan();
+                : original is CastSyntax && node is CastSyntax { Expression.ArgumentPosition: not null } cast
+                    ? cast.WithoutSpan().From(cast.Expression)
+                    : node.WithoutSpan();
             subtreeHasEffects |= FunctionEffects.IsCallOrWrite(placed);
             RecordOrigin(origins, original, placed);
             return placed;

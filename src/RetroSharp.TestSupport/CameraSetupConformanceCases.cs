@@ -259,8 +259,8 @@ internal static class CameraSetupConformanceCases
         new(
             "A camera that never moves down names no more rows than the background holds",
             Program(49, "Camera.Init(1, 0, 49); Camera.SetPosition(1, 0);"),
-            ConformanceOutcome.Rejects("Target 'gb' Camera.Init(1, 0, 49): the camera stream area must fit within the 32-row background tilemap height."),
-            ConformanceOutcome.Rejects("Target 'nes' Camera.Init(1, 0, 49): the camera stream area must fit within the 30-row visible nametable height."),
+            ConformanceOutcome.Rejects("'Camera.Init' argument 3 must be between 1 and 32 on Game Boy."),
+            ConformanceOutcome.Rejects("'Camera.Init' argument 3 must be between 1 and 30 on NES."),
             ConformanceOutcome.Leaves("observed=200")),
         new(
             "A Camera.Init argument known only at run time is refused",
@@ -276,7 +276,7 @@ internal static class CameraSetupConformanceCases
         new(
             "A later Camera.Init that names another band is refused",
             OverStrip($"Camera.Init(32, 0, 4); MoveTo(8); Camera.Init(32, 0, 3); i16 started = {AtEight};"),
-            ConformanceOutcome.Rejects("Camera.Init(32, 0, 3) names another band than the program's first Camera.Init(32, 0, 4)")),
+            ConformanceOutcome.Rejects("'Camera.Init' argument 3 must be 4 to match the first camera band")),
         // A title screen that sets the camera up when play starts, the play branch first in the source.
         new(
             "A loop that sets the camera up when play starts, below the play branch, moves it",

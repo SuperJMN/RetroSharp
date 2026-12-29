@@ -74,9 +74,10 @@ public sealed record SpriteDrawPlan(
         if (draw.Frame is SdkByteExpression.Constant { Value: var frame } && (frame < 0 || frame >= frameCount))
         {
             throw Diagnostics.Error(
-                draw.Span,
+                draw.FrameArgument.Span,
                 DiagnosticCodes.SdkArgumentOutOfRange,
-                $"{Call} asks for frame {frame} of sprite '{spriteName}', which has {DiagnosticText.Count(frameCount, "frame")}; ask for a frame from 0 to {frameCount - 1}.");
+                $"{draw.FrameArgument} asks for frame {frame} of sprite '{spriteName}', which has {DiagnosticText.Count(frameCount, "frame")} on {draw.FrameArgument.Invocation.Target.TargetName}. "
+                + (frameCount == 1 ? "Use frame 0." : $"Choose a frame from 0 to {frameCount - 1}."));
         }
 
         var frames = SdkSpriteBudget.SelectableFrames(Enumerable.Range(0, frameCount).ToArray(), draw.Frame);

@@ -19,7 +19,12 @@ public static partial class Portable2DAnalysis
             return operand.Constant ?? throw new InternalCompilerError($"{resolved.Descriptor.Name} argument {slot + 1} was not folded by the intrinsic resolver.");
         }
 
-        return new SdkCameraInitCall(Constant(0), Constant(1), Constant(2)) { Span = span == default ? resolved.Location : span, Site = site ?? Sdk2DCallSite.None };
+        return new SdkCameraInitCall(Constant(0), Constant(1), Constant(2))
+        {
+            Span = span == default ? resolved.Location : span,
+            Site = site ?? Sdk2DCallSite.None,
+            Invocation = resolved.Invocation,
+        };
     }
 
     // Shared reader so Portable2D machine extensions lowering a camera position drive emission from the same
@@ -80,6 +85,7 @@ public static partial class Portable2DAnalysis
             fullWordCoordinates,
             Effect: effect)
         {
+            FrameArgument = resolved.Argument(frameArg.Slot),
             PaletteArgument = palette is null ? null : resolved.Argument(palette.Slot),
         };
     }
@@ -140,7 +146,7 @@ public static partial class Portable2DAnalysis
         var worldId = SdkAabbQuery.DefaultWorldId;
         var (worldX, worldXOffset) = ReadWorldAabbCoordinate(worldXArg.Expression, resolved.Argument(0));
         var (worldY, worldYOffset) = ReadWorldAabbCoordinate(worldYArg.Expression, resolved.Argument(1));
-        return new SdkCollectWorldTilesCall(worldId, worldX, worldXOffset, worldY, worldYOffset, width, height, Constant(4)) { KindSpan = Operand(4).Span };
+        return new SdkCollectWorldTilesCall(worldId, worldX, worldXOffset, worldY, worldYOffset, width, height, Constant(4)) { KindArgument = resolved.Argument(4) };
     }
 
     // SetTile: a world pixel as Scene.Collect takes it, then the tile's number, a constant the SDK source

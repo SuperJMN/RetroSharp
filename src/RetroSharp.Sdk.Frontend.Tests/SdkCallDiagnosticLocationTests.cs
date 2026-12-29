@@ -41,16 +41,25 @@ public sealed class SdkCallDiagnosticLocationTests
             "void Forward(i16 value) { Move(y: value, axes: value); }")).Value;
         var forwarded = Expand(library, "Move", Expand(helper, "Forward", call));
 
-        static FunctionCall Expand(ProgramSyntax program, string name, FunctionCall call)
-        {
-            var function = program.Functions.Single(f => f.Name == name);
-            var body = LanguageFrontend.ExpandStatementHelper(function, call, LanguageFrontend.FunctionsByName(program));
-            return Assert.IsType<FunctionCall>(Assert.IsType<ExpressionStatementSyntax>(Assert.Single(body.Statements)).Expression);
-        }
-
         var error = DiagnosticAssert.Throws(() => Portable2DAnalysis.ReadSetCameraPosition(forwarded, new("gg", "Game Gear", [])),
             DiagnosticCodes.SdkArgumentOutOfRange, text, "7");
         Assert.Equal("'Move' argument 2 must be between 1 and 3 on Game Gear.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("(i16)axes", "7", "'Move' argument 1 must be between 1 and 3 on Game Gear.")]
+    [InlineData("4", "Move(7)", "A value supplied by 'Move' must be between 1 and 3 on Game Gear.")]
+    public void A_library_cast_forwards_an_argument_and_a_library_literal_belongs_to_the_call(string operand, string located, string message)
+    {
+        var (text, call) = Parse("Move(7);");
+        var library = new RetroSharpParser().Parse(new SourceFile("library.rcs", $$"""
+            extern void place(i16 x, i16 y, i16 axes, i16 within);
+            void Move(i16 axes) { place(0, 0, {{operand}}, 0); }
+            """) { IsLibrary = true }).Value;
+        var forwarded = Expand(library, "Move", call);
+        var error = DiagnosticAssert.Throws(() => Portable2DAnalysis.ReadSetCameraPosition(forwarded, new("gg", "Game Gear", [])),
+            DiagnosticCodes.SdkArgumentOutOfRange, text, located);
+        Assert.Equal(message, error.Message);
     }
 
     [Fact]
@@ -63,6 +72,13 @@ public sealed class SdkCallDiagnosticLocationTests
             DiagnosticCodes.SdkArgumentNotConstant,
             text,
             "x");
+    }
+
+    private static FunctionCall Expand(ProgramSyntax program, string name, FunctionCall call)
+    {
+        var function = program.Functions.Single(f => f.Name == name);
+        var body = LanguageFrontend.ExpandStatementHelper(function, call, LanguageFrontend.FunctionsByName(program));
+        return Assert.IsType<FunctionCall>(Assert.IsType<ExpressionStatementSyntax>(Assert.Single(body.Statements)).Expression);
     }
 
     private static (string Text, FunctionCall Call) Parse(string statement)

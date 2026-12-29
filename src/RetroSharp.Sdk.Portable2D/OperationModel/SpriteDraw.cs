@@ -40,6 +40,7 @@ public sealed record SpriteDraw(
     }
 
     public SourceSpan Span { get; init; }
+    internal SdkOperand FrameArgument { get; init; }
     internal SdkOperand? PaletteArgument { get; init; }
     public Sdk2DCallSite Site { get; init; } = Sdk2DCallSite.None;
 
