@@ -45,6 +45,16 @@ public sealed class CrossTargetAssetSelectorTests
     }
 
     [Fact]
+    public void A_static_selector_is_never_one_of_the_handles_it_can_hold()
+    {
+        const string source = "static class Data { static SceneAsset Level = Scene.Load(\"level.tmj\"); } void Main() { }";
+
+        var error = DiagnosticAssert.ThrowsCode(() => Lower(source), DiagnosticCodes.ResourceSymbolUse);
+
+        Assert.Equal("The SceneAsset static field 'Data.Level' takes one of the program's top-level SceneAsset declarations, but the program declares none.", error.Message);
+    }
+
+    [Fact]
     public void A_selector_stores_an_index_and_a_call_on_it_names_each_handle_as_a_constant()
     {
         var lowered = Lower($$"""

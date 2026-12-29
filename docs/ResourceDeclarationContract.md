@@ -436,14 +436,16 @@ call so the wrapper and direct intrinsic retain the same resource identity.
 These rules never reclassify mutable locals, fields, arrays, actor pools, or
 other gameplay RAM as resources.
 
-After interface specialization and before type inference, `SdkResourceBinder`
+Before selector lowering and type inference, `SdkResourceBinder`
 checks that a factory for a named resource is the whole initializer of an
 explicitly typed declaration. A factory in a statement, arithmetic expression,
 `let` initializer or call argument gets RS1402 at the call, with the declaration
 to write. For example, replace `Music.Play(Music.Asset("theme.vgm"));` with
 `MusicAsset Theme = Music.Asset("theme.vgm");` at top level and
 `Music.Play(Theme);` in the function. Factories that also support setup
-statements, such as `Scene.Load`, keep that form.
+statements, such as `Scene.Load`, keep that form. A static field holds a
+selector and never declares a handle. The binder also checks the concrete
+implementations of calls through interfaces once specialization chooses them.
 
 The binder removes every accepted resource declaration from `RuntimeProgram`.
 The stable requirement-effect contract checks every declared consumer against

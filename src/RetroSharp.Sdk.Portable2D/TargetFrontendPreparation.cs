@@ -453,6 +453,7 @@ internal static class TargetFrontendPreparation
 
         // Before the authored-program phase, so every later pass sees asset selectors as u8 storage and
         // constant handles.
+        SdkResourceBinder.ValidateFactoryUses(targetProgram, resourceDeclarations, binding, targetIntrinsics.TargetId);
         targetProgram = SdkResourceSelectorLowering.Lower(targetProgram, resourceDeclarations, binding);
         var trackedStorageRoots = analyses.TrackedStorages
             .Concat(publications.Select(publication => publication.Storage))
@@ -461,9 +462,7 @@ internal static class TargetFrontendPreparation
         var languageFrontend = LanguageFrontend.WithCompileTimeParameters(
             function => Portable2DAnalysis.CompileTimeOperandNames(function, targetIntrinsics),
             trackedStorageRoots);
-        var authoredProgram = languageFrontend.PrepareAuthoredProgram(
-            targetProgram, binding, specializedPoints,
-            program => SdkResourceBinder.ValidateFactoryUses(program, resourceDeclarations, binding));
+        var authoredProgram = languageFrontend.PrepareAuthoredProgram(targetProgram, binding, specializedPoints);
         targetProgram = authoredProgram.Program;
         // From here on the program holds the specializations of the externs with type parameters, which a message about
         // an intrinsic names as their author declared them, and every struct, class and union in targetProgram.Structs.

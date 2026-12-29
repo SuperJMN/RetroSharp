@@ -62,7 +62,9 @@ public static class SdkResourceSelectorLowering
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var declaration in program.TopLevelDeclarations)
         {
-            if (factoryOf(declaration) is not { } contract
+            // A static field is selector storage. Selecting the field itself would expand the same selection again.
+            if (program.IsStaticField(declaration.Name)
+                || factoryOf(declaration) is not { } contract
                 || !string.Equals(declaration.Type, contract.DeclarationType, StringComparison.Ordinal)
                 || handles.ContainsKey(declaration.Name))
             {
@@ -253,8 +255,7 @@ public static class SdkResourceSelectorLowering
         // or out of it, as the constant it starts at is.
         private DeclarationSyntax LowerStaticField(DeclarationSyntax field)
         {
-            // As for a local, leave a factory initializer to the resource binder, which reports its placement.
-            if (!program.IsStaticField(field.Name) || SdkResourceBinder.ResolveFactory(field, program, registry) is not null)
+            if (!program.IsStaticField(field.Name))
             {
                 return field;
             }
