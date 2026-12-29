@@ -76,6 +76,7 @@ public static class DiagnosticCodes
     // A value that is no statement, and storage of a static class type (#3810, #3277).
     public const string ValueStatement = "RS1150";
     public const string StaticClassStorage = "RS1151";
+    public const string StructElementLayout = "RS1152";
 
     // Constant folding, fixed unions and static classes (#2479).
     public const string ConstantWrite = "RS1200";

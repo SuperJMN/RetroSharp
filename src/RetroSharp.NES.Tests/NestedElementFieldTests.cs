@@ -16,16 +16,6 @@ public sealed class NestedElementFieldTests
     public void A_nested_field_of_an_element_works_on_the_element_its_index_selects(string source, string expected) =>
         NesCodegenRun.Run(source).AssertValues(expected);
 
-    public static TheoryData<string, string> Rejected => NestedElementCases.Rejected;
-
-    [Theory]
-    [MemberData(nameof(Rejected))]
-    public void An_element_layout_that_cannot_be_flattened_is_refused_naming_its_field(string source, string message)
-    {
-        var error = Assert.Throws<InvalidOperationException>(() => ExplicitPortable2DTestHost.Nes.CompileSource(source));
-        Assert.Contains(message, error.Message, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void Nested_fields_cost_what_the_same_fields_written_into_the_element_cost()
     {

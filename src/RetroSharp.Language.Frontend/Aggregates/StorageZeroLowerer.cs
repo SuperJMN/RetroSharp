@@ -147,13 +147,13 @@ internal sealed class StorageZeroLowerer : SyntaxRewriter
         var storage = arguments[0];
         var root = Root(storage);
         RequireStableIndices(storage, root, text);
-        if (!TryResolve(storage, out var type, out var arrayLength))
+        if (Resolve(storage) is not { } variable)
         {
             throw Diagnostics.Error(call.Span, DiagnosticCodes.ZeroFormMisuse, $"'{text}' names storage whose type cannot be found.");
         }
 
         var stores = new List<StatementSyntax>();
-        Zero(storage, type, arrayLength, null, stores, call.Span);
+        Zero(storage, variable.Type, variable.ArrayLength, variable.Field, stores, call.Span);
         return stores;
     }
 
@@ -164,17 +164,18 @@ internal sealed class StorageZeroLowerer : SyntaxRewriter
         ExpressionSyntax storage,
         string type,
         ExpressionSyntax? arrayLength,
-        (StructSyntax Owner, string Name)? field,
+        (StructSyntax Owner, StructFieldSyntax Member)? field,
         List<StatementSyntax> stores,
         SourceSpan at)
     {
-        var subject = field is { } named ? $"Field '{named.Name}' of '{named.Owner.Name}'" : $"'{Quote(storage)}'";
+        var subject = field is { } named ? $"Field '{named.Member.Name}' of '{named.Owner.Name}'" : $"'{Quote(storage)}'";
         if (arrayLength is not null)
         {
-            // The same message the targets give for an array field of an array element.
             if (!NamePath.Is(storage))
             {
-                throw Diagnostics.Error(at, DiagnosticCodes.StorageCannotBeCleared, $"{subject} is an array, which an array element cannot hold yet.");
+                throw field is { } array
+                    ? new CompilerDiagnosticException(StructElementLayout.ArrayFieldError(array.Member))
+                    : new InternalCompilerError("An array inside an array element has no declaring field.");
             }
 
             var length = Length(arrayLength) ?? throw Diagnostics.Error(
@@ -197,7 +198,7 @@ internal sealed class StorageZeroLowerer : SyntaxRewriter
         {
             foreach (var member in structure.Fields.Where(member => !IsUnionCaseView(member)))
             {
-                Zero(MemberAccessSyntax.Along(storage, member), member.Type, member.ArrayLength.GetValueOrDefault(), (structure, member.Name), stores, at);
+                Zero(MemberAccessSyntax.Along(storage, member), member.Type, member.ArrayLength.GetValueOrDefault(), (structure, member), stores, at);
             }
         }
         else
@@ -221,30 +222,18 @@ internal sealed class StorageZeroLowerer : SyntaxRewriter
             value));
 
     // The type of a local, parameter, global, field or element, and its length when it is a whole array.
-    private bool TryResolve(ExpressionSyntax storage, out string type, out ExpressionSyntax? arrayLength)
+    private Variable? Resolve(ExpressionSyntax storage) => storage switch
     {
-        arrayLength = null;
-        switch (storage)
-        {
-            case IdentifierSyntax identifier when scope.TryGet(identifier.Identifier, out var variable):
-                type = variable.Type;
-                arrayLength = variable.ArrayLength;
-                return true;
-            case IndexExpressionSyntax index:
-                return TryResolve(index.Base, out type, out var indexedLength) && indexedLength is not null;
-            case MemberAccessSyntax member
-                when TryResolve(member.Target, out var ownerType, out var ownerLength)
-                     && ownerLength is null
-                     && structures.TryGetValue(ownerType, out var owner)
-                     && owner.Fields.FirstOrDefault(field => field.Name == member.Member) is { } field:
-                type = field.Type;
-                arrayLength = field.ArrayLength.GetValueOrDefault();
-                return true;
-            default:
-                type = string.Empty;
-                return false;
-        }
-    }
+        IdentifierSyntax identifier when scope.TryGet(identifier.Identifier, out var variable) => variable,
+        IndexExpressionSyntax index when Resolve(index.Base) is { ArrayLength: not null } array =>
+            new Variable(array.Type, null),
+        MemberAccessSyntax member
+            when Resolve(member.Target) is { ArrayLength: null } target
+                 && structures.TryGetValue(target.Type, out var owner)
+                 && owner.Fields.FirstOrDefault(field => field.Name == member.Member) is { } field =>
+            new Variable(field.Type, field.ArrayLength.GetValueOrDefault(), (owner, field)),
+        _ => null,
+    };
 
     // The value of an array length, as the bind's symbols give it, or null.
     private int? Length(ExpressionSyntax length) => binding.ConstantOf(length)?.Integer;
@@ -285,7 +274,7 @@ internal sealed class StorageZeroLowerer : SyntaxRewriter
     // A case field of a union's layout shares the payload bytes, which other fields already clear.
     private static bool IsUnionCaseView(StructFieldSyntax field) => field.Union is { IsCaseField: true };
 
-    private sealed record Variable(string Type, ExpressionSyntax? ArrayLength);
+    private sealed record Variable(string Type, ExpressionSyntax? ArrayLength, (StructSyntax Owner, StructFieldSyntax Member)? Field = null);
 
     private sealed class Scope(Scope? parent)
     {

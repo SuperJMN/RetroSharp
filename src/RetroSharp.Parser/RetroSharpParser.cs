@@ -813,7 +813,7 @@ public partial class RetroSharpParser
         .SelectMany(list => list.attribute())
         .Select(attribute => new AttributeSyntax(
             attribute.IDENTIFIER().GetText(),
-            ParseArguments(attribute.arguments()).ToList()))
+            ParseArguments(attribute.arguments()).ToList()) { Span = SpanOf(attribute) })
         .ToList();
 
     private IEnumerable<ParameterSyntax> ParseParameters(ParametersContext parameters)

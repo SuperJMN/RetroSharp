@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
@@ -10,6 +11,21 @@ namespace RetroSharp.Core;
 public static class JsonLocations
 {
     private static readonly JsonReaderOptions Options = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+
+    /// <summary>
+    /// A value parsed from the file's UTF-8 bytes with JsonDocument.Parse(ReadOnlyMemory&lt;byte&gt;).
+    /// The element views the original bytes, so even repeated properties have their own unambiguous spans.
+    /// </summary>
+    public static SourceSpan OfValue(SourceFile file, ReadOnlySpan<byte> utf8, JsonElement element)
+    {
+        var value = JsonMarshal.GetRawUtf8Value(element);
+        if (!utf8.Overlaps(value, out var start))
+        {
+            throw new InternalCompilerError("The JSON element belongs to another document.");
+        }
+
+        return new SourceSpan(file, Encoding.UTF8.GetCharCount(utf8[..start]), Encoding.UTF8.GetCharCount(value));
+    }
 
     /// <summary>
     /// The value at <paramref name="path"/>, a property name (matched ignoring case) for an object and an index for an array.

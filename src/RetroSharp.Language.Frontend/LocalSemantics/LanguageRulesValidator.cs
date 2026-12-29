@@ -197,10 +197,14 @@ internal static class LanguageRulesValidator
 
             if (arrayLength.HasValue)
             {
-                // An element the shared layout refuses fails where it is laid out, naming the field to change first. The
-                // array's bytes are those the back ends reach its elements by: the stride of the lowered element.
-                if (StructElementLayout.Refusal(structure, structs) is null
-                    && SourceConstants.TryReadLiteral(arrayLength.Value, out var length)
+                if (StructElementLayout.Refusal(structure, structs) is { } refusal)
+                {
+                    Errors.Add(refusal);
+                    return;
+                }
+
+                // The array's bytes are those the back ends reach its elements by: the stride of the lowered element.
+                if (SourceConstants.TryReadLiteral(arrayLength.Value, out var length)
                     && length * StructElementLayout.Of(structure, structs, Scalar).Stride is var bytes and > MaxStructArrayBytes)
                 {
                     var place = function is null ? "" : $" in function '{function}'";

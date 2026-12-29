@@ -283,7 +283,9 @@ Literals:
   declaration of any kind in the project's source whose name begins with
   `__rs_` (a function, type, field, member, constant, parameter or local) is an
   error (RS1014) at its name, which says to rename it, so a name the compiler
-  makes never meets one of the author's.
+  makes never meets one of the author's. On NES, remove any function attribute
+  whose name starts with `__rs_nes_`. The compiler reserves these names and
+  reports RS1014 on the attribute.
 - The members of a struct share one name space, as in C#: a field,
   constant, const array, static field, method or static method named like a
   member written before it in the same type is an error (RS1011) at the later
@@ -394,9 +396,9 @@ Literals:
   those fields written into it by hand, and `shots[i].flight.x` is a field like
   any other (#1311). Every target shares this one layout. An element cannot yet
   hold an array field, directly or in a nested aggregate, nor a nested aggregate
-  that holds a union field; both are reported naming the field. Runtime field
-  access computes `fieldBase + index * targetStructStride`. An assignment to a
-  runtime-indexed element or field takes the same right sides as a field, such
+  that holds a union field. RS1152 points to the field to move into a separate
+  array. Runtime field access computes `fieldBase + index * targetStructStride`.
+  An assignment to a runtime-indexed element or field takes the same right sides as a field, such
   as `walkers[i].y = walkers[i].x + 3;`, `walkers[i].x += speed;` or
   `walkers[i].y = walkers[i].z + (Input.IsDown(Button.A) ? 1 : 0);`, and 16-bit
   elements and fields take `=`, `+=`, `-=`, `&=`, `|=` and `^=`; so a receiver

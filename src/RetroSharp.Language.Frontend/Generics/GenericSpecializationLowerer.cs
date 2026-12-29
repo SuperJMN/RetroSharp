@@ -456,11 +456,9 @@ internal static class GenericSpecializationLowerer
             IReadOnlyDictionary<string, ClosedTypeReference> substitutions) =>
             new StructSyntax(
                 structure.Name,
-                structure.Fields.Select(field => new StructFieldSyntax(
+                structure.Fields.Select(field => field.With(
                     CloseType(field, field.Type, substitutions, $"field '{structure.Name}.{field.Name}'", true),
-                    field.Name,
-                    field.StorageOffset,
-                    field.ArrayLength.Map(length => RewriteExpression(length, binding, substitutions))).From(field)).ToList(),
+                    field.ArrayLength.Map(length => RewriteExpression(length, binding, substitutions)))).ToList(),
                 structure.Conformances.ToList(),
                 structure.DeclarationKind,
                 explicitSize: structure.ExplicitSize).From(structure);
@@ -521,9 +519,10 @@ internal static class GenericSpecializationLowerer
                 source.IsInline,
                 source.IsPure,
                 source.IsExtern,
-                source.Attributes.Select(attribute => new AttributeSyntax(
-                    attribute.Name,
-                    attribute.Arguments.Select(value => RewriteExpression(value, under, substitutions)).ToList())).ToList(),
+                source.Attributes.Select(attribute => attribute with
+                {
+                    Arguments = attribute.Arguments.Select(value => RewriteExpression(value, under, substitutions)).ToList(),
+                }).ToList(),
                 source.IsCompilerGenerated,
                 returnsRef: source.ReturnsRef).From(source).Rebuilt(source);
         }
@@ -1262,11 +1261,9 @@ internal static class GenericSpecializationLowerer
                 template.Declaration.Name,
                 template.Declaration.TypeParameters.Select(parameter => substitutions[parameter.Name])));
             closingAggregates.Enter(template.Ordinal, source);
-            var fields = template.Declaration.Fields.Select(field => new StructFieldSyntax(
+            var fields = template.Declaration.Fields.Select(field => field.With(
                 CloseType(field, field.Type, substitutions, $"field '{spellings.TypeName(template.Declaration.Name)}.{field.Name}'", true),
-                field.Name,
-                field.StorageOffset,
-                field.ArrayLength.Map(length => RewriteExpression(length, binding, substitutions))).From(field)).ToList();
+                field.ArrayLength.Map(length => RewriteExpression(length, binding, substitutions)))).ToList();
             specialization.Declaration = new StructSyntax(
                 name,
                 fields,

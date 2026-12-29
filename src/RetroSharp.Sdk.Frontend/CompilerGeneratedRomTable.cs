@@ -138,7 +138,7 @@ public sealed record CompilerGeneratedRomTable
         {
             if (functionName != table.FunctionName)
             {
-                throw new InvalidOperationException(
+                throw new InternalCompilerError(
                     $"Compiler-generated ROM table key '{functionName}' does not match function '{table.FunctionName}'.");
             }
 
@@ -158,13 +158,13 @@ public sealed record CompilerGeneratedRomTable
                 || function is not { Parameters: [{ Type: "u8", IsReceiver: false }] }
                 || (function.Type is not ("u8" or "i8" or "bool") && !enums.ContainsKey(function.Type)))
             {
-                throw new InvalidOperationException(
+                throw new InternalCompilerError(
                     $"Compiler-generated ROM lookup function '{functionName}' must return a byte (u8, i8, bool or an enum) and accept one u8 index.");
             }
 
             if (table.Data.Length is 0 or > MaxBytes)
             {
-                throw new InvalidOperationException(
+                throw new InternalCompilerError(
                     $"Compiler-generated ROM lookup function '{functionName}' must contain 1..{MaxBytes} byte values, got {table.Data.Length}.");
             }
 

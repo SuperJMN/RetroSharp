@@ -26,7 +26,7 @@ public sealed class MechanismRatchetTests
 
     private static readonly Rule[] Rules =
     [
-        Text("generic-throw", Regex.Escape("throw new InvalidOperationException("),
+        new("generic-throw", GenericThrowSites,
             "throw a Diagnostics.Error with a code and the author's place when author code is involved, or an InternalCompilerError when none is"),
         Text("regex", @"\b(Generated)?Regex\b",
             "read the datum from the syntax tree or carry it as data; text the author wrote is read by the parser"),
@@ -63,15 +63,22 @@ public sealed class MechanismRatchetTests
     [InlineData("generated-prefix", "bool M(string s) => s.StartsWith(\"__rs_\");")]
     [InlineData("generated-prefix", "bool M(string s) => s.Contains(\"$p\");")]
     [InlineData("generated-prefix", "bool M(string s, string p) => s.StartsWith(p) && s.AsSpan(p.Length).IsEmpty;")]
+    [InlineData("generic-throw", "void M() { throw new ArgumentException(); }", "C.M:ArgumentException")]
+    [InlineData("generic-throw", "Exception M() => new System.IO.InvalidDataException();", "C.M:InvalidDataException")]
+    [InlineData("generic-throw", "FormatException M() => new();", "C.M:FormatException")]
+    [InlineData("generic-throw", "System.NotSupportedException M() { return new(); }", "C.M:NotSupportedException")]
+    [InlineData("generic-throw", "void M() { InvalidOperationException Error() => new(); throw Error(); }", "C.M:InvalidOperationException")]
     [InlineData("generic-catch", "void M() { try { } catch { } }")]
     [InlineData("generic-catch", "void M() { try { } catch (System.Exception) { } }")]
     [InlineData("generic-catch", "void M() { try { } catch (InvalidOperationException e) when (e.HResult == 0) { } }")]
     [InlineData("generic-catch", "void M() { try { } catch (Exception e) when (e is not ArgumentException) { } }")]
     [InlineData("generic-catch", "void M() { try { } catch (Exception e) when (e is IOException or InvalidOperationException) { } }")]
-    public void A_rule_counts_each_site_it_forbids(string rule, string member) =>
-        Assert.Equal([new Site(rule, "C.cs", "C.M")], Sites([("C.cs", Class(member))]));
+    public void A_rule_counts_each_site_it_forbids(string rule, string member, string owner = "C.M") =>
+        Assert.Equal([new Site(rule, "C.cs", owner)], Sites([("C.cs", Class(member))]));
 
     [Theory]
+    [InlineData("string M() => \"throw new InvalidOperationException(\";")]
+    [InlineData("InternalCompilerError M() => new();")]
     [InlineData("bool M(string prefix) => prefix.StartsWith(prefix);")]
     [InlineData("bool M(string s) => s.StartsWith(Number);")]
     [InlineData("string M(string s, string p) => s[p.Length..];")]
@@ -88,7 +95,7 @@ public sealed class MechanismRatchetTests
         class C { const string Prefix = "$p_"; const int Number = 1; {{member}} }
         """;
 
-    // The baseline's lines are "rule file count", per file; the kept list's "rule file Type.Member count reason".
+    // The baseline's lines are "rule file count", per file; the kept list's "rule file Type.Member[:Exception] count reason".
     private static string[] Drift(string[] baseline, string[] keptLines, IReadOnlyList<(string File, string Text)> files)
     {
         var expected = baseline.Select(line => line.Split(' '))
@@ -120,7 +127,7 @@ public sealed class MechanismRatchetTests
             .ToHashSet(StringComparer.Ordinal);
         return files.Zip(roots, (file, root) => (file.File, Source: new Source(file.Text, root, constants)))
             .SelectMany(file => Rules.SelectMany(rule => rule.Sites(file.Source)
-                .Select(position => new Site(rule.Name, file.File, Member(file.Source.Root, position)))))
+                .Select(position => new Site(rule.Name, file.File, Member(file.Source.Root, position, rule.Name)))))
             .ToList();
     }
 
@@ -135,11 +142,15 @@ public sealed class MechanismRatchetTests
             .ToList();
 
     /// <summary>The method a site is in, as its type's name and its own (<c>CliRunner.Run</c>), or its type's name alone.</summary>
-    private static string Member(SyntaxNode root, int position)
+    private static string Member(SyntaxNode root, int position, string rule)
     {
         var ancestors = root.FindToken(position).Parent?.AncestorsAndSelf().ToArray() ?? [];
         var type = ancestors.OfType<BaseTypeDeclarationSyntax>().FirstOrDefault()?.Identifier.Text ?? "";
-        return ancestors.OfType<MethodDeclarationSyntax>().FirstOrDefault() is { } method ? $"{type}.{method.Identifier.Text}" : type;
+        var member = ancestors.OfType<MethodDeclarationSyntax>().FirstOrDefault() is { } method ? $"{type}.{method.Identifier.Text}" : type;
+        // Keeping an argument guard must never keep another exception in the same method.
+        return rule == "generic-throw" && ancestors.FirstOrDefault() is BaseObjectCreationExpressionSyntax creation
+            ? $"{member}:{TypeName(CreationType(creation)!)}"
+            : member;
     }
 
     // A name tested or cut by a prefix: a literal one, as the compiler's ("__rs_", "$"), or a named string constant.
@@ -176,6 +187,31 @@ public sealed class MechanismRatchetTests
             || prefix.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault()?.DescendantNodes().OfType<InvocationExpressionSyntax>()
                 .Any(call => call is { Expression: MemberAccessExpressionSyntax { Name.Identifier.Text: "StartsWith" }, ArgumentList.Arguments: [var first, ..] }
                     && first.Expression.IsEquivalentTo(prefix)) == true);
+
+    // Count the construction, including a factory returning the exception and a target-typed new in one.
+    private static IEnumerable<int> GenericThrowSites(Source source) =>
+        source.Root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>()
+            .Where(node => CreationType(node) is { } type && TypeName(type) is
+                "InvalidOperationException" or "ArgumentException" or "FormatException" or "InvalidDataException" or "NotSupportedException")
+            .Select(node => node.SpanStart);
+
+    private static TypeSyntax? CreationType(BaseObjectCreationExpressionSyntax node) => node switch
+    {
+        ObjectCreationExpressionSyntax creation => creation.Type,
+        { Parent: EqualsValueClauseSyntax { Parent.Parent: VariableDeclarationSyntax variable } } => variable.Type,
+        { Parent: ArrowExpressionClauseSyntax arrow } => ReturnType(arrow.Parent),
+        { Parent: ReturnStatementSyntax statement } => ReturnType(statement.Ancestors().FirstOrDefault(declaration =>
+            declaration is MethodDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax)),
+        _ => null,
+    };
+
+    private static TypeSyntax? ReturnType(SyntaxNode? declaration) => declaration switch
+    {
+        MethodDeclarationSyntax method => method.ReturnType,
+        LocalFunctionStatementSyntax local => local.ReturnType,
+        PropertyDeclarationSyntax property => property.Type,
+        _ => null,
+    };
 
     private static readonly string[] GenericExceptions = ["Exception", "InvalidOperationException"];
 
