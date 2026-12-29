@@ -448,7 +448,8 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
             sprite.LogicalWidth,
             sprite.LogicalHeight,
             sprite.LogicalOriginX,
-            sprite.LogicalOriginY);
+            sprite.LogicalOriginY,
+            keepsCells: needsBackgroundCopy);
         if (asset.LogicalWidth != metadata.LogicalWidth || asset.LogicalHeight != metadata.LogicalHeight || asset.FrameCount != metadata.FrameCount)
         {
             throw new InternalCompilerError($"NES sprite asset '{sprite.DisplayName}' decoded geometry disagrees with the Portable2D interpretation.");

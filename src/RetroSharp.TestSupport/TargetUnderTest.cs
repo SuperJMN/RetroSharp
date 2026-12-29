@@ -42,6 +42,9 @@ internal sealed record TargetBuild(byte[] Rom, IReadOnlyList<CodegenVariable> Va
     /// <summary>The warnings the build printed.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 
+    /// <summary>The sections the library adds to the build report, such as <c>sprites</c>.</summary>
+    public IReadOnlyList<BuildReportSection> ReportSections { get; init; } = [];
+
     /// <summary>The debugger symbol file <c>--symbols-out</c> writes for this build.</summary>
     public string Symbols { get; init; } = "";
 

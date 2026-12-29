@@ -635,24 +635,29 @@ public sealed class Z80FamilySpritePieces
             }
         }
 
-        for (var frame = 0; frame < frames.Count; frame++)
+        // Frames that show the same tiles at the same places, such as a held pose, share one list.
+        foreach (var same in Enumerable.Range(0, frames.Count).GroupBy(frame => Convert.ToHexString(PieceList(frames[frame].Pieces))))
         {
-            Builder.Label(FrameLabel(sprite, flip, frame));
-            var pieces = frames[frame].Pieces;
-            Builder.Emit((byte)pieces.Count);
-            if (pieces.Count != 0)
+            foreach (var frame in same)
             {
-                Builder.Emit(Bounds(pieces.Select(piece => piece.X).ToArray(), target.X));
-                Builder.Emit(Bounds(pieces.Select(piece => piece.Y).ToArray(), target.Y));
+                Builder.Label(FrameLabel(sprite, flip, frame));
             }
 
-            foreach (var piece in pieces)
-            {
-                Builder.Emit((byte)piece.X, (byte)piece.Y);
-                Builder.Emit(piece.Payload.ToArray());
-            }
+            Builder.Emit(PieceList(frames[same.First()].Pieces));
         }
     }
+
+    // A frame's count of pieces, the positions that show them all, and each piece's offsets and payload.
+    private byte[] PieceList(IReadOnlyList<Z80FamilySpritePiece> pieces) =>
+        pieces.Count == 0
+            ? [0]
+            :
+            [
+                (byte)pieces.Count,
+                .. Bounds(pieces.Select(piece => piece.X).ToArray(), target.X),
+                .. Bounds(pieces.Select(piece => piece.Y).ToArray(), target.Y),
+                .. pieces.SelectMany(piece => (byte[])[(byte)piece.X, (byte)piece.Y, .. piece.Payload]),
+            ];
 
     // The positions of a draw, from 0 to 255, that put every piece of a frame on the screen on one axis: from the
     // first, A, the next R, at most 255; an R of 0 never fits, and any other position takes the clipped draw. Moved

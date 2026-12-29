@@ -210,6 +210,20 @@ frame-local `Sprite.Asset` layout form stores only occupied cells while keeping
 logical size/origin stable across frames and transforms; unused reserved OAM
 pieces are hidden when a smaller composition is selected.
 
+Each frame is cut into 8x16 pieces from its first row, or from a lower one, up to
+its first opaque row, where the asset then stores fewer tiles
+(`SpriteFrameCuts`, #348): a drawing that bobs a pixel between frames is cut into
+the same pieces in both. `SpriteTilePlan` stores each distinct piece, a pair of
+tiles, once across the frames, the assets and the scenes that load together. A
+sheet with a frame cut from a lower row lists the pieces of each frame, as the
+explicit layout does; one drawn flipped on Y can then have a piece above its
+origin, which takes the signed draw. Frames that show the same pieces at the same
+places, such as a held pose, share one list. A paged sprite keeps each frame's
+tiles together, repeated ones included, so a paged sheet is cut from its first
+row. A program that places sprite tiles as background (ADR 0012) keeps every
+frame cut from its first row and every tile, which it numbers in the sheet's
+order.
+
 `Sprite.Draw` and `Sprite.DrawTransformed` place and clip their pieces through
 the Z80 family's routine (`Z80FamilySpritePieces`, ADR 0016 D3.2), as the
 Master System and the Game Gear do. Portable2D's Game Boy lowering
@@ -376,11 +390,11 @@ even-aligned VRAM tile slots (`2 × maxFrameTiles` tiles) and stores its frame
 pixels in whole-frame ROM chunks (`<= 16 KiB` each, placed in MBC1 banks or
 inline in ROM-only cartridges). Regular-strip paged assets emit only 2 OAM
 piece frames per orientation (buffer 0 and buffer 1), while frame-local paged
-assets emit `2 × FrameCount` frames. At draw time, `paged_sprite_select` swaps
-immediately with zero VRAM writes when the requested frame is already in the
-other buffer (ping-pong), hides the sprite if the frame index is out of range,
-and otherwise keeps showing the previous coherent frame while arming the back
-buffer to stream across VBlanks. Portable2D's Game Boy lowering
+assets have `2 × FrameCount` table entries, equal frames sharing one list. At
+draw time, `paged_sprite_select` swaps immediately with zero VRAM writes when
+the requested frame is already in the other buffer (ping-pong), hides the
+sprite if the frame index is out of range, and otherwise keeps showing the
+previous coherent frame while arming the back buffer to stream across VBlanks. Portable2D's Game Boy lowering
 (`Portable2DGameBoyPagedSprites`, #4906) emits the draw's frame select, the
 fixed-bank "paged sprite routines" group, the VBlank job (through the
 extension's trailing VBlank jobs) and the frame chunks (as extension ROM data,

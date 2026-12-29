@@ -68,6 +68,7 @@ internal sealed class GameBoyUnderTest : ITargetUnderTest
             build.Report.Segments.Sum(segment => segment.Length))
         {
             Warnings = [.. build.Report.Warnings.Select(warning => warning.Message)],
+            ReportSections = build.Report.ExtensionSections,
             Symbols = targetGameBoy::RetroSharp.GameBoy.GameBoySymbolFileProjection.Serialize(build),
         }.WithSidecars(
             "gb",

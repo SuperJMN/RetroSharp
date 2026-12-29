@@ -269,10 +269,10 @@ public sealed class GameBoyReadOnlyDataPlanTests
         var romOnly = ExecuteActivationSequence(builds.RomOnly, expectMbc1: false);
         var mbc1 = ExecuteActivationSequence(builds.Mbc1, expectMbc1: true);
 
-        // The boot loads the sprites' 158 tiles, tile 0 with room for the largest scene's 117, and a tilemap; a change
+        // The boot loads the sprites' 142 tiles, tile 0 with room for the largest scene's 117, and a tilemap; a change
         // of scene loads the scene's own tiles (StageA's 117, Home's 10) and its tilemap, 1,024 bytes. The trace up to
         // Home also holds the one animated tile StageA wrote while it was the active scene.
-        const int startup = (158 * 16) + (118 * 16) + 1_024;
+        const int startup = (142 * 16) + (118 * 16) + 1_024;
         const int stageA = (117 * 16) + 1_024;
         const int home = (10 * 16) + 1_024 + 16;
         foreach (var execution in new[] { romOnly, mbc1 })
@@ -283,7 +283,7 @@ public sealed class GameBoyReadOnlyDataPlanTests
     }
 
     // The frozen tracer of three scenes with a second sprite sheet of 140 tiles: with the 117 tiles of its largest
-    // scene and its marker's 18 they pass the 256 tiles sprites and background share, so the regions split.
+    // scene and its marker's 2 they pass the 256 tiles sprites and background share, so the regions split.
     private static (string Source, string Directory) SplitTracer()
     {
         var fixture = TestRepository.Directory("validation/fixtures/requirement-lifetimes-gb-physical-v1");

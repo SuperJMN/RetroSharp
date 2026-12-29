@@ -6,7 +6,7 @@ namespace RetroSharp.Sdk.Portable2D;
 public readonly record struct SpriteCell(int X, int Y);
 
 /// <summary>
-/// A cell of an explicit-layout frame that holds a pixel: where it sits in the source frame, and its
+/// A cell of a frame that holds a pixel: where it sits in the source frame, and its
 /// offset from the sprite's logical origin, which a draw adds to its position.
 /// </summary>
 public readonly record struct SpriteFrameCell(int SourceX, int SourceY, int XOffset, int YOffset);
@@ -22,11 +22,14 @@ public sealed record SpriteCellGrid(string TargetName, int CellHeight, int Hardw
 {
     public const int CellWidth = 8;
 
-    /// <summary>The cells that cover a frame of this size, row by row, the last ones cut by its edges.</summary>
-    public IReadOnlyList<SpriteCell> Cells(int frameWidth, int frameHeight)
+    /// <summary>
+    /// The cells that cover a frame of this size from <paramref name="startRow"/> down (<see cref="SpriteFrameCuts"/>), row
+    /// by row, the last ones cut by its edges.
+    /// </summary>
+    public IReadOnlyList<SpriteCell> Cells(int frameWidth, int frameHeight, int startRow = 0)
     {
         var cells = new List<SpriteCell>();
-        for (var y = 0; y < frameHeight; y += CellHeight)
+        for (var y = startRow; y < frameHeight; y += CellHeight)
         {
             for (var x = 0; x < frameWidth; x += CellWidth)
             {
@@ -88,7 +91,7 @@ public sealed record SpriteCellGrid(string TargetName, int CellHeight, int Hardw
             (x, y) => frame[y][x] != '0'));
 
     /// <summary>
-    /// The cells of one explicit-layout frame that hold a pixel, row by row, with their offsets from
+    /// The cells of one frame cut from <paramref name="startRow"/> that hold a pixel, row by row, with their offsets from
     /// the logical origin at <paramref name="originX"/>, <paramref name="originY"/> in the frame. The draw plan checks
     /// those offsets as it checks every sprite's (<see cref="SpriteDrawPlan.PieceOffsetsAreSigned"/>).
     /// </summary>
@@ -97,10 +100,11 @@ public sealed record SpriteCellGrid(string TargetName, int CellHeight, int Hardw
         int frameHeight,
         int originX,
         int originY,
-        Func<int, int, bool> holdsPixel)
+        Func<int, int, bool> holdsPixel,
+        int startRow = 0)
     {
         var cells = new List<SpriteFrameCell>();
-        foreach (var cell in Cells(frameWidth, frameHeight))
+        foreach (var cell in Cells(frameWidth, frameHeight, startRow))
         {
             if (!HoldsPixel(cell, frameWidth, frameHeight, holdsPixel))
             {

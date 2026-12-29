@@ -19,14 +19,14 @@ public sealed class ActorContactLifecycleFunctionalAcceptanceTests
         var build = GameBoyRomBuilder.BuildWithReport(program);
         var variables = build.Report.UserVariables.ToDictionary(variable => variable.Name, StringComparer.Ordinal);
         var asset = Portable2DGameBoySpritePatterns.Of(program.ObjectPatterns).AssetsByDisplayName.Single(pair => pair.Key.EndsWith("CrawlerArt", StringComparison.Ordinal)).Value;
-        var expectedDefeatedTile = asset.FirstTile + asset.TilesPerFrame + asset.Pieces[0].TileOffset;
+        var expectedDefeatedTile = asset.PlacedTile(asset.Frames[1].Pieces[0]);
         var cpu = new GameBoyTestCpu(build.Rom)
         {
             CycleAccurateLy = true,
             EnforceVblankVramWrites = true,
         };
         var initialResetCount = cpu.ResetCount;
-        var walkingTile = asset.FirstTile + asset.Pieces[0].TileOffset;
+        var walkingTile = asset.PlacedTile(asset.Pieces[0]);
         var piecesPerCrawler = asset.Pieces.Count;
 
         cpu.RunFrames(60);

@@ -89,7 +89,7 @@ internal static class MasterSystemSpriteAssetCompiler
     }
 
     /// <summary>
-    /// Cuts every frame into 8x8 pieces and drops the empty ones; <see cref="SpriteTilePlan"/>
+    /// Cuts every frame into 8x8 pieces from its start row (<see cref="StartRows"/>) and drops the empty ones; <see cref="SpriteTilePlan"/>
     /// (<see cref="SpriteTileDeduplication.Exact"/>) then deduplicates and places every distinct 4bpp
     /// planar tile across frames, mirrored copies, and assets. Each requested flip cuts the frames
     /// mirrored inside the logical box so a flipped sprite keeps its bounds.
@@ -98,40 +98,58 @@ internal static class MasterSystemSpriteAssetCompiler
         SpriteSheet source,
         Func<PaletteRgb, int> entryOf,
         IReadOnlyList<SpriteTransform> flips,
+        IReadOnlyList<int> startRows,
         IReadOnlyDictionary<(string SpriteId, SpriteTransform Flip), IReadOnlySet<int>?>? flippedFrames = null)
     {
         var tiles = new List<byte[]>();
         var layout = source.Layout;
-        var frames = source.Frames.Select(pixels => Cut(pixels, source, layout.OriginX, layout.OriginY, entryOf, tiles)).ToArray();
 
         // A mirrored frame keeps the logical box: a pixel at logical x shows at width - 1 - x, which in
         // the mirrored source frame puts the origin at FrameWidth - width - OriginX.
-        var mirrored = flips.ToDictionary(
-            flip => flip,
-            flip =>
-            {
-                var allowed = flippedFrames is not null && flippedFrames.TryGetValue((source.Symbol, flip), out var set)
-                    ? set
-                    : null;
-                return (IReadOnlyList<MasterSystemSpriteFrame>)source.Frames
-                    .Select((pixels, frameIndex) => allowed is not null && !allowed.Contains(frameIndex)
-                        ? new MasterSystemSpriteFrame([])
-                        : Cut(
-                            Mirror(pixels, flip),
-                            source,
-                            SpriteDrawPlan.Offset(flip, SpriteTransform.FlipX, source.FrameWidth, layout.Width, layout.OriginX),
-                            SpriteDrawPlan.Offset(flip, SpriteTransform.FlipY, source.FrameHeight, layout.Height, layout.OriginY),
-                            entryOf,
-                            tiles))
-                    .ToArray();
-            });
+        var cut = ShownFrames(source, flips, flippedFrames).Zip(startRows, (shown, startRow) => (shown.Flip, Frame: Cut(
+            shown.Pixels,
+            source,
+            SpriteDrawPlan.Offset(shown.Flip, SpriteTransform.FlipX, source.FrameWidth, layout.Width, layout.OriginX),
+            SpriteDrawPlan.Offset(shown.Flip, SpriteTransform.FlipY, source.FrameHeight, layout.Height, layout.OriginY),
+            startRow,
+            entryOf,
+            tiles))).ToLookup(shown => shown.Flip, shown => shown.Frame);
 
         return new RawCompiledSprite(
             source,
             tiles.SelectMany(tile => tile).ToArray(),
-            frames,
-            mirrored);
+            [.. cut[SpriteTransform.None]],
+            flips.ToDictionary(flip => flip, flip => (IReadOnlyList<MasterSystemSpriteFrame>)[.. cut[flip]]));
     }
+
+    /// <summary>
+    /// The row each frame is cut from, the frames as drawn first and then as each flip mirrors them, by the hardware colors
+    /// its pixels show: the same in every palette a scene may give the sprite.
+    /// </summary>
+    internal static IReadOnlyList<int> StartRows(
+        SpriteSheet source,
+        Func<PaletteRgb, int> hardwareColor,
+        IReadOnlyList<SpriteTransform> flips,
+        IReadOnlyDictionary<(string SpriteId, SpriteTransform Flip), IReadOnlySet<int>?>? flippedFrames = null) =>
+        SpriteFrameCuts.StartRows(
+            CellGrid,
+            source.FrameWidth,
+            source.FrameHeight,
+            [.. ShownFrames(source, flips, flippedFrames).Select(shown => new SpriteFramePixels(
+                [(x, y) => shown.Pixels[y, x] is { } color ? 1 + hardwareColor(color) : 0]))]);
+
+    // The frames as drawn, then as each flip mirrors them, empty where no draw shows a frame flipped.
+    private static IEnumerable<(SpriteTransform Flip, PaletteRgb?[,] Pixels)> ShownFrames(
+        SpriteSheet source,
+        IReadOnlyList<SpriteTransform> flips,
+        IReadOnlyDictionary<(string SpriteId, SpriteTransform Flip), IReadOnlySet<int>?>? flippedFrames) =>
+        source.Frames.Select(pixels => (SpriteTransform.None, pixels)).Concat(flips.SelectMany(flip =>
+        {
+            var shown = flippedFrames?.GetValueOrDefault((source.Symbol, flip));
+            return source.Frames.Select((pixels, frame) => (flip, shown is null || shown.Contains(frame)
+                ? Mirror(pixels, flip)
+                : new PaletteRgb?[source.FrameHeight, source.FrameWidth]));
+        }));
 
     internal static MasterSystemSpriteAsset Materialize(
         RawCompiledSprite raw,
@@ -181,11 +199,12 @@ internal static class MasterSystemSpriteAssetCompiler
         SpriteSheet source,
         int originX,
         int originY,
+        int startRow,
         Func<PaletteRgb, int> entryOf,
         List<byte[]> tiles)
     {
         var pieces = new List<MasterSystemSpritePiece>();
-        foreach (var cell in CellGrid.Cells(source.FrameWidth, source.FrameHeight))
+        foreach (var cell in CellGrid.Cells(source.FrameWidth, source.FrameHeight, startRow))
         {
             var tile = Tile(pixels, cell.X, cell.Y, source, entryOf);
             if (tile is null)
@@ -557,12 +576,18 @@ internal static class MasterSystemSpritePalette
             : null;
         var effectEntryOf = effectColorIds.Zip(effectEntries).ToDictionary(pair => pair.First, pair => pair.Second);
 
-        // Step 4: cut raw tiles (resident once; scene assets per active scene using that scene's CRAM indices).
+        // Step 4: cut raw tiles (resident once; scene assets per active scene using that scene's CRAM indices), from the same rows
+        // for every scene and for the effects' copy.
+        var startRows = drawnSources.ToDictionary(
+            source => source.Symbol,
+            source => MasterSystemSpriteAssetCompiler.StartRows(source, machine.ColorPalette.Identity, flips.GetValueOrDefault(source.Symbol, []), flippedFrames),
+            StringComparer.Ordinal);
+        MasterSystemSpriteAssetCompiler.RawCompiledSprite CutRaw(SpriteSheet source, Func<PaletteRgb, int> entryOf) =>
+            MasterSystemSpriteAssetCompiler.CutRaw(source, entryOf, flips.GetValueOrDefault(source.Symbol, []), startRows[source.Symbol], flippedFrames);
         var rawCompiled = new List<MasterSystemSpriteAssetCompiler.RawCompiledSprite>(drawnSources.Count);
         var tileDataBySceneBySymbol = new Dictionary<string, IReadOnlyDictionary<string, byte[]>>(StringComparer.Ordinal);
         foreach (var source in drawnSources)
         {
-            var sourceFlips = flips.GetValueOrDefault(source.Symbol, []);
             MasterSystemSpriteAssetCompiler.RawCompiledSprite primaryRaw;
             if (useSceneSets && IsSceneAsset(residency, source.Symbol))
             {
@@ -571,7 +596,7 @@ internal static class MasterSystemSpritePalette
                 primaryRaw = null!;
                 foreach (var sceneSymbol in activeScenes)
                 {
-                    var cut = MasterSystemSpriteAssetCompiler.CutRaw(source, sceneEntryMaps[sceneSymbol][source.Symbol], sourceFlips, flippedFrames);
+                    var cut = CutRaw(source, sceneEntryMaps[sceneSymbol][source.Symbol]);
                     primaryRaw ??= cut;
                     byScene[sceneSymbol] = cut.TileData;
                 }
@@ -580,7 +605,7 @@ internal static class MasterSystemSpritePalette
             }
             else
             {
-                primaryRaw = MasterSystemSpriteAssetCompiler.CutRaw(source, residentEntryMaps[source.Symbol], sourceFlips, flippedFrames);
+                primaryRaw = CutRaw(source, residentEntryMaps[source.Symbol]);
             }
 
             ValidateHardwareSpritesPerFrame(machine, primaryRaw);
@@ -663,8 +688,7 @@ internal static class MasterSystemSpritePalette
             var copies = effectSources
                 .Select(source =>
                 {
-                    var cut = MasterSystemSpriteAssetCompiler.CutRaw(
-                        source, color => effectEntryOf[machine.ColorPalette.Identity(color)], flips.GetValueOrDefault(source.Symbol, []), flippedFrames);
+                    var cut = CutRaw(source, color => effectEntryOf[machine.ColorPalette.Identity(color)]);
                     var copy = cut with { Source = source with { Symbol = MasterSystemSpriteEffectColors.CopyOf(source.Symbol), Name = $"{source.Name} (Flash and Glow)" } };
                     var original = inputs.Single(input => input.Symbol == source.Symbol);
                     return (Raw: copy, Input: original with

@@ -263,10 +263,10 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         File.WriteAllBytes(path, TestPng.EncodeRgba(16, 16, rgba));
 
         var explicitFrames = GameBoyPngSpriteSheet.ReadFrameLocal(path, 8, 16).Frames;
-        var legacyFrames = GameBoyPngSpriteSheet.ReadSheet(path, 8, 16).Frames.Select(frame => frame.Rows).ToList();
+        var legacyFrames = GameBoyPngSpriteSheet.ReadSheet(path, 8, 16).Frames;
 
-        Assert.StartsWith("31", explicitFrames[0].Rows[0], StringComparison.Ordinal);
-        Assert.StartsWith("31", explicitFrames[1].Rows[0], StringComparison.Ordinal);
+        Assert.StartsWith("31", explicitFrames[0][0], StringComparison.Ordinal);
+        Assert.StartsWith("31", explicitFrames[1][0], StringComparison.Ordinal);
         Assert.StartsWith("32", legacyFrames[0][0], StringComparison.Ordinal);
         Assert.StartsWith("21", legacyFrames[1][0], StringComparison.Ordinal);
 
@@ -294,10 +294,9 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         File.WriteAllBytes(path, TestPng.EncodeRgba(8, 16, rgba));
 
         var explicitFrame = Assert.Single(GameBoyPngSpriteSheet.ReadFrameLocal(path, 8, 16).Frames);
-        var legacyFrame = Assert.Single(GameBoyPngSpriteSheet.ReadSheet(path, 8, 16).Frames.Select(frame => frame.Rows).ToList());
+        var legacyFrame = Assert.Single(GameBoyPngSpriteSheet.ReadSheet(path, 8, 16).Frames);
 
-        Assert.True(explicitFrame.IsOpaque(0, 0));
-        Assert.NotEqual('0', explicitFrame.Rows[0][0]);
+        Assert.NotEqual('0', explicitFrame[0][0]);
         Assert.Equal('0', legacyFrame[0][0]);
     }
 
@@ -322,8 +321,6 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal([2, 4, 6], asset.Frames[1].Pieces.Select(piece => piece.TileOffset));
         Assert.Equal(8, asset.TileCount);
         Assert.Equal(0, asset.TilesPerFrame);
-        Assert.Equal(new GameBoySpriteVisualExtent(0, 0, 8, 16), asset.Frames[0].VisualExtent);
-        Assert.Equal(new GameBoySpriteVisualExtent(-8, 0, 16, 16), asset.Frames[1].VisualExtent);
     }
 
     // A sheet asset's pieces in OAM, as the draw places them: Y + 16, X + 8, the tile and the
@@ -344,7 +341,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [InlineData(16, 16, 1, "Sprite.Draw(Player, 72, 64, frame)", new[] { 0, 0, 0, 0, 0, 0, 0, 0 })]
     public void Sprite_draw_places_each_piece_of_a_sheet_asset_in_oam(int width, int height, int frames, string draw, int[] expected)
     {
-        var baseDirectory = WriteSpritePngAsset("player.sprite.png", Enumerable.Repeat(Rows(width, height), frames).ToArray());
+        var baseDirectory = WriteSpritePngAsset("player.sprite.png", Enumerable.Range(0, frames).Select(frame => NumberedCells(width, height, frame)).ToArray());
         var source = $$"""
             SpriteAsset Player = Sprite.Asset("player.sprite.png", {{width}}, {{height}});
             void Main() {
@@ -650,6 +647,70 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
 
         File.WriteAllBytes(Path.Combine(directory, fileName), TestPng.EncodeRgba(width, frameHeight, rgba));
         return directory;
+    }
+
+    // A paged sheet stores every frame's tiles whole, so a pose that lies a pixel lower shares none: the sheet is cut from
+    // its first row, and takes the bytes of one whose poses are all different.
+    [Fact]
+    public void A_paged_sheet_with_a_pose_a_pixel_lower_takes_the_bytes_of_one_without()
+    {
+        string[][] poses = [.. Enumerable.Range(0, 200).Select(NumberedDrawing)];
+        TargetBuild Build(string[] last)
+        {
+            var build = Target.Build(
+                """
+                import RetroSharp.Portable2D;
+                SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+                void Main() {
+                    Video.Init();
+                    u8 f = 0;
+                    bool flipX = false;
+                    bool flipY = false;
+                    while (true) {
+                        Video.WaitVBlank();
+                        Sprite.DrawTransformed(Hero, 40, 48, f, flipX, flipY);
+                    }
+                }
+                """,
+                WritePng("hero.png", 16, 16, [.. poses[..199], last]));
+            Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
+            return build;
+        }
+
+        Assert.Equal(Build(poses[199]).CodeBytes, Build(Lowered(poses[0])).CodeBytes);
+    }
+
+    // Two sheets of two hundred frames hold two poses, whose tiles are resident, beside one that is paged, so the program
+    // spans banks: the frames of a pose share its list of pieces, where one for each frame and orientation would not fit
+    // the fixed bank.
+    [Fact]
+    public void Frames_that_hold_a_pose_share_its_list_of_pieces()
+    {
+        var directory = WritePng("hero.png", 16, 16, [.. Enumerable.Range(0, 200).Select(frame => NumberedDrawing(frame % 2))]);
+        File.Move(Path.Combine(WritePng("foe.png", 16, 16, [.. Enumerable.Range(2, 200).Select(NumberedDrawing)]), "foe.png"), Path.Combine(directory, "foe.png"));
+
+        var build = Target.Build(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+            SpriteAsset Twin = Sprite.Asset("hero.png", 16, 16);
+            SpriteAsset Foe = Sprite.Asset("foe.png", 16, 16);
+            void Main() {
+                Video.Init();
+                u8 f = 0;
+                bool flipX = false;
+                bool flipY = false;
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.DrawTransformed(Hero, 40, 48, f, flipX, flipY);
+                    Sprite.DrawTransformed(Twin, 80, 48, f, flipX, flipY);
+                    Sprite.Draw(Foe, 120, 48, f);
+                }
+            }
+            """,
+            directory);
+
+        Assert.Equal(["resident", "resident", "paged"], build.ReportSections.Sprites().Assets.Select(asset => asset.Residency));
     }
 
     private static string WriteVariableCompositionSpritePng()

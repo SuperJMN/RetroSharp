@@ -111,7 +111,9 @@ takes precedence. Each sheet uses one of four palettes, with transparent
 entry zero and 15 opaque colors from the machine's 512. `Sprite.Width`
 reports the logical width. `Sprite.Draw` and `Sprite.DrawTransformed` use
 hardware flips around the logical box. A 24×24 frame uses one sprite.
-Larger frames split into rectangles up to 32×32. The 64 table entries
+Larger frames split into rectangles up to 32×32. Every frame stores its own
+patterns, and all of a sheet's frames share their rectangles' positions, so a
+drawing that only moves between frames is stored again. The 64 table entries
 are shared across mutually exclusive draws. The compiler reports a
 known excess over 16 sprites on a scanline. The VDP drops excess sprites
 on each full line (Portable2D, "Sprites on a full line"). Use

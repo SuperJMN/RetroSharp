@@ -36,8 +36,9 @@ internal sealed class MasterSystemUnderTest(MasterSystemProfile profile) : ITarg
 
     public int ScreenHeight => profile.Capabilities.ScreenPixels.Height;
 
-    // The SAT keeps x as an unsigned byte, and the program never shifts sprites left (register 0 bit 3).
-    public int LeftmostSpriteX => 0;
+    // The SAT keeps x as an unsigned byte, and the program never shifts sprites left (register 0 bit 3); the Game Gear's
+    // window lies inside the picture, so a sprite shows past its left edge in part.
+    public int LeftmostSpriteX => Math.Max(-7, -profile.WindowX);
 
     public bool MirrorsSpritesInTable => false;
 
@@ -174,6 +175,7 @@ internal sealed class MasterSystemUnderTest(MasterSystemProfile profile) : ITarg
                 ?? throw new NotSupportedException($"The {Name} build placed no code, so the size of its banked ROM is unknown."))
         {
             Warnings = [.. compiled.Warnings.Select(warning => warning.Message)],
+            ReportSections = compiled.ExtensionSections,
             Symbols = MasterSystemSymbolFileProjection.Serialize(compiled),
         }.WithSidecars(
             profile.Id,
