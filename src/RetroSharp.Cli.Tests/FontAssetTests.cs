@@ -308,16 +308,19 @@ public sealed class FontAssetTests : IDisposable
             stderr);
     }
 
-    // With no HUD neither overload accepts 18 rows. The HUD leaves 17, which selects the global helper.
-    [Fact]
-    public void An_overload_over_the_viewport_is_judged_over_the_playfield()
+    // Neither overload accepts 18 rows. With a one-row HUD the receiver accepts 17, even when
+    // the other candidate would have needed another argument.
+    [Theory]
+    [InlineData("u8 rows[20]")]
+    [InlineData("u8 rows[20], u8 extra")]
+    public void An_overload_over_the_viewport_is_judged_over_the_playfield(string parameters)
     {
         WriteFont("font.png", columns: 3, rows: 1);
         var (exitCode, stderr) = Build("gb", $$"""
             {{Declaration}}
             struct Mark { u8 dummy; }
-            void Check(this Mark m, u8 rows[20]) { }
-            void Check(Mark m, u8 rows[17]) { }
+            void Check(this Mark m, u8 rows[17]) { }
+            void Check(Mark m, {{parameters}}) { }
             void Main()
             {
                 Video.Init();

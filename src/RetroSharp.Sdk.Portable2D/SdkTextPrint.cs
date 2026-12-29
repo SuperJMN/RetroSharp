@@ -115,11 +115,24 @@ public sealed record SdkTextPrint(
     internal static string? PartOf(
         FunctionCall call,
         ProgramFunctions functions,
-        SdkResourceDeclarationRegistry resources) =>
-        Portable2DResources.IdOf(call, functions, resources) is { } kind && kind is Portable2DIds.TextBeginResourceId or Portable2DIds.TextCellsResourceId
-            or Portable2DIds.TextNumberResourceId or Portable2DIds.TextDigitResourceId or Portable2DIds.TextIconResourceId
-            ? kind
-            : null;
+        SdkResourceDeclarationRegistry resources)
+    {
+        var kind = Portable2DResources.IdOf(call, functions, resources);
+        // A custom [resource] function can match its own declaration but supply the wrong layout for a text part.
+        var slots = kind switch
+        {
+            Portable2DIds.TextBeginResourceId or Portable2DIds.TextNumberResourceId => 3,
+            Portable2DIds.TextDigitResourceId => 2,
+            Portable2DIds.TextCellsResourceId or Portable2DIds.TextIconResourceId => 1,
+            _ => 0,
+        };
+        if (slots == 0) return null;
+        var declaration = functions[call.Name];
+        if (declaration.Parameters.Count != slots)
+            throw Diagnostics.Error(declaration.Span, DiagnosticCodes.ResourceDeclaration,
+                $"Declare '{functions.Spell(call.Name)}' with {slots} {(slots == 1 ? "parameter" : "parameters")} for this text part.");
+        return kind;
+    }
 
     /// <summary>The cells a part writes: a character of its text each, a number's width, or an icon's one.</summary>
     internal static int Cells(string kind, FunctionCall call) => kind switch

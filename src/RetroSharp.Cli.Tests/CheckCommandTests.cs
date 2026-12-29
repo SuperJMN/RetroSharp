@@ -195,6 +195,17 @@ public sealed class CheckCommandTests : IDisposable
             void Main() { Write(0, 1, 2); }
             """, "Write(0, 1, 2)", "RS1148", "'Write' has no text", "gb");
 
+    [Theory]
+    [InlineData("TextNumber", "Declare 'Write' with 3 parameters")]
+    [InlineData("TextCells", "Declare 'Write' with 1 parameter")]
+    [InlineData("TextIcon", "'Write' needs a parameter named 'icon'")]
+    public void A_malformed_text_part_names_its_own_function(string kind, string message) =>
+        ReportErrorAt($$"""
+            import RetroSharp.Portable2D;
+            void Main() { Write(); }
+            [resource("RetroSharp.Portable2D.{{kind}}")] void Write() {}
+            """, $"[resource(\"RetroSharp.Portable2D.{kind}\")] void Write() {{}}", "RS1400", message, "gb");
+
     [Fact]
     public void A_dynamic_print_width_points_to_the_argument() =>
         ReportErrorAt("""

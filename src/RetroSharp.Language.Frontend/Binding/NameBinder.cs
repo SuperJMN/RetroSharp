@@ -32,7 +32,6 @@ internal sealed partial class NameBinder : SyntaxWalker
     private ILookup<TypeIdentity, (string Name, FunctionSyntax Function)> receiverFunctions =
         Enumerable.Empty<(TypeIdentity Type, (string Name, FunctionSyntax Function) Written)>().ToLookup(entry => entry.Type, entry => entry.Written);
     private readonly List<Diagnostic> errors = [];
-    private bool invalidCallShape;
     private readonly HashSet<(SourceSpan, string)> reported = [];
     private readonly IReadOnlyDictionary<string, string> types;
     private readonly IReadOnlyDictionary<string, string> namespaces;
@@ -281,7 +280,6 @@ internal sealed partial class NameBinder : SyntaxWalker
         };
         binder.JudgeValueMembers(binding);
         binder.JudgeCalls(binding);
-        binding.HasInvalidCallShape = binder.invalidCallShape;
         binder.JudgeTypeArguments(binding);
         binder.JudgeReservedNames();
         binder.JudgeAliasCycles(program, binding);
@@ -1504,7 +1502,7 @@ internal sealed partial class NameBinder : SyntaxWalker
             }
             else if ((named ?? (receiverApart || binding.CandidatesOf(call) is { Count: > 0 } ? binding.MemberOf(call) : null)) is { } method)
             {
-                Judge(call, method, arguments, unclosed, receiverApart);
+                Judge(binding, call, method, arguments, unclosed, receiverApart);
             }
         }
     }
@@ -1523,7 +1521,7 @@ internal sealed partial class NameBinder : SyntaxWalker
     // its arguments, the implicit one or one written before it ('h.Add(1)'), passes none to a receiver function's 'this'
     // and names its member after the type that declares it; one written with its receiver first passes the receiver as
     // the first argument, to a struct's instance method too, which takes it first once aggregates are lowered.
-    private void Judge(Syntax call, NameSymbol method, IReadOnlyList<ExpressionSyntax> arguments, bool unclosed, bool receiverApart)
+    private void Judge(NameBinding binding, Syntax call, NameSymbol method, IReadOnlyList<ExpressionSyntax> arguments, bool unclosed, bool receiverApart)
     {
         var declarations = method.Declarations.Select(declaration => declaration.Node).OfType<FunctionSyntax>().Where(declaration => declaration.IsKeptFor(buildTarget)).ToList();
         if (unclosed
@@ -1537,6 +1535,8 @@ internal sealed partial class NameBinder : SyntaxWalker
 
         if (ShapeRejection(call, declarations[0], arguments, receiverApart) is { } rejection)
         {
+            // Every candidate takes the same parameters. A refusal of just one overload can change with types.
+            binding.HasInvalidCallShape = true;
             Report(rejection.Location, rejection.Code, rejection.Message);
         }
     }
@@ -1557,9 +1557,7 @@ internal sealed partial class NameBinder : SyntaxWalker
         IReadOnlyList<ParameterSyntax> parameters = receiverApart ? declaration.Parameters.Where(parameter => !parameter.IsReceiver).ToList()
             : self is not null ? [AggregateLowerer.Receiver(self), .. declaration.Parameters]
             : declaration.Parameters.ToList();
-        var rejection = ParameterSubstitution.ArgumentShapeRejection(parameters, arguments, function, call.Span);
-        invalidCallShape |= rejection is not null;
-        return rejection;
+        return ParameterSubstitution.ArgumentShapeRejection(parameters, arguments, function, call.Span);
     }
 
     // What the rule reads of a parameter list: each parameter's name, whether it has a default and whether it is ref.
