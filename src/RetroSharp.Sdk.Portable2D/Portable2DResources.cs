@@ -2,6 +2,7 @@ namespace RetroSharp.Sdk.Portable2D;
 
 using System.Text;
 using RetroSharp.Core;
+using RetroSharp.Core.Imaging;
 using RetroSharp.Parser;
 using RetroSharp.Sdk;
 using RetroSharp.Sdk.CompilerModel;
@@ -119,33 +120,37 @@ internal static class Portable2DResources
             declaration.Span);
     }
 
-    /// <summary>
-    /// The geometry of a sprite asset on the target <paramref name="targetName"/> names, read from the image at <paramref name="resolvedPath"/>,
-    /// the variant of its declared path the target loads; an error at its declaration when that is no PNG of whole frames.
-    /// </summary>
-    public static SdkPluginSpriteAssetMetadata InterpretSprite(SdkPluginSpriteAssetResourceDeclaration declaration, string targetName, string resolvedPath)
+    /// <summary>The sheet of a sprite asset on one target (<see cref="SdkPluginSpriteAssetResourceDeclaration.ReadSheet"/>).</summary>
+    public static SpriteSheet ReadSprite(SdkPluginSpriteAssetResourceDeclaration declaration, string targetName, string platform, string? baseDirectory)
     {
         var sprite = declaration.Descriptor;
-        if (!Path.GetExtension(resolvedPath).Equals(".png", StringComparison.OrdinalIgnoreCase))
+        var path = PlatformAssetPathResolver.ResolvePngVariant(SdkCallReader.ResolveHostPath(sprite.DeclaredPath, baseDirectory), platform);
+        if (!Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase))
         {
             throw Author(declaration.Span, $"{targetName} sprite asset '{sprite.DeclaredPath}' must be a .png file.");
         }
 
-        if (!File.Exists(resolvedPath))
+        if (!File.Exists(path))
         {
             throw Author(declaration.Span, $"{targetName} sprite asset file '{sprite.DeclaredPath}' does not exist.");
         }
 
-        var (imageWidth, imageHeight) = PngSize(resolvedPath)
-            ?? throw Author(declaration.Span, $"PNG sprite asset '{sprite.DeclaredPath}' is invalid.");
-        var width = sprite.SourceFrameWidth ?? imageWidth;
-        var height = sprite.SourceFrameHeight ?? imageHeight;
-        if (width <= 0 || height <= 0 || imageWidth < width || imageWidth % width != 0 || imageHeight != height)
+        var image = PngImage.Read(path);
+        var width = sprite.SourceFrameWidth ?? image.Width;
+        var height = sprite.SourceFrameHeight ?? image.Height;
+        if (width <= 0 || height <= 0 || image.Width < width || image.Width % width != 0 || image.Height != height)
         {
             throw Author(declaration.Span, $"PNG sprite asset '{sprite.DeclaredPath}' requires matching positive frame width and height; omit both for one full-image frame.");
         }
 
-        return new SdkPluginSpriteAssetMetadata(sprite.LogicalWidth ?? width, sprite.LogicalHeight ?? height, imageWidth / width);
+        var sheet = SpriteSheet.Cut(declaration.Handle.Symbol, declaration.Handle.Name, path, image, width, height);
+        return sprite.HasExplicitLayout
+            ? sheet with
+            {
+                Box = new SpriteSheetBox(sprite.LogicalWidth!.Value, sprite.LogicalHeight!.Value, sprite.LogicalOriginX!.Value, sprite.LogicalOriginY!.Value),
+                HasExplicitLayout = true,
+            }
+            : sheet;
     }
 
     private static SdkPluginAnimationClipResourceDeclaration BindAnimationClip(SdkResourceDeclaration declaration)

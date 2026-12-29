@@ -18,12 +18,12 @@ public sealed record SdkPluginSpriteAssetResourceDeclaration(
     SourceSpan Span) : ISdkObjectPatternResourceDeclaration
 {
     /// <summary>
-    /// The asset's geometry on the target <paramref name="targetName"/> names, read from the image at
-    /// <paramref name="resolvedPath"/>, the variant of its declared path the target loads; an error at the
-    /// declaration when that is no PNG of whole frames.
+    /// The asset's pixels and geometry on one target, the only way a target gets them: read from the variant of its
+    /// declared path that <paramref name="platform"/> loads. <paramref name="targetName"/> names the target in the error
+    /// at the declaration when that is no PNG of whole frames.
     /// </summary>
-    public SdkPluginSpriteAssetMetadata Interpret(string targetName, string resolvedPath) =>
-        Portable2DResources.InterpretSprite(this, targetName, resolvedPath);
+    public SpriteSheet ReadSheet(string targetName, string platform, string? baseDirectory) =>
+        Portable2DResources.ReadSprite(this, targetName, platform, baseDirectory);
 }
 
 /// <summary>A checked AnimationClip declaration.</summary>

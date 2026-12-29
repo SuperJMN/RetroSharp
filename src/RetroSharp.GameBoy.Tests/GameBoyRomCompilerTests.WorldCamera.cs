@@ -468,7 +468,7 @@ public partial class GameBoyRomCompilerTests
                 [0x28, 0x28, 0x28, 0x00, 0x00, 0x00, 0xF8, 0xF8, 0xF8, 0xA8, 0xA8, 0xA8, 0x66, 0x39, 0x31],
                 [0xFF, 0x00, 0xFF, 0xFF]));
 
-        var frames = GameBoyPngSpriteSheet.ReadSheet(Path.Combine(directory, "indexed.gb.png"), 8, 16).Frames;
+        var frames = GameBoySpriteAssetCompiler.Shades(SpriteSheet.Read("indexed", "indexed", Path.Combine(directory, "indexed.gb.png"), 8, 16)).Frames;
 
         Assert.Equal("32120000", frames[0][0]);
     }
@@ -490,7 +490,7 @@ public partial class GameBoyRomCompilerTests
                 [0x00, 0x00, 0x00, 0x66, 0x39, 0x31, 0x00, 0x00, 0x00],
                 [0xFF, 0xFF, 0x00]));
 
-        var frames = GameBoyPngSpriteSheet.ReadSheet(Path.Combine(directory, "outlined.gb.png"), 8, 16).Frames;
+        var frames = GameBoySpriteAssetCompiler.Shades(SpriteSheet.Read("outlined", "outlined", Path.Combine(directory, "outlined.gb.png"), 8, 16)).Frames;
 
         Assert.NotEqual(frames[0][0][0], frames[0][0][1]);
     }

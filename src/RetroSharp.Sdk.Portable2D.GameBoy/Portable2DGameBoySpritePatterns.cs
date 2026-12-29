@@ -339,11 +339,8 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     {
         var sprite = declaration.Descriptor;
         var symbol = declaration.Handle.Symbol;
-        var path = PlatformAssetPathResolver.ResolvePngVariant(
-            SdkCallReader.ResolveHostPath(sprite.DeclaredPath, setup.BaseDirectory),
-            "gb");
-        var metadata = declaration.Interpret(GameBoyTarget.Intrinsics.TargetName, path);
-        logicalWidths[symbol] = metadata.LogicalWidth;
+        var sheet = declaration.ReadSheet(GameBoyTarget.Intrinsics.TargetName, "gb", setup.BaseDirectory);
+        logicalWidths[symbol] = sheet.Box.Width;
 
         if (!drawnSpriteIds.Contains(symbol)
             && !NumbersTilesAsBackground)
@@ -353,23 +350,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             return;
         }
 
-        var asset = GameBoySpriteAssetCompiler.CompileFromFile(
-            declaration.Handle.Name,
-            path,
-            firstTile: 0,
-            sprite.SourceFrameWidth,
-            sprite.SourceFrameHeight,
-            sprite.MaxPaletteSlots,
-            sprite.LogicalWidth,
-            sprite.LogicalHeight,
-            sprite.LogicalOriginX,
-            sprite.LogicalOriginY,
-            keepsCells: NumbersTilesAsBackground);
-        if (asset.LogicalWidth != metadata.LogicalWidth || asset.LogicalHeight != metadata.LogicalHeight || asset.FrameCount != metadata.FrameCount)
-        {
-            throw new InternalCompilerError($"Game Boy sprite asset '{sprite.DisplayName}' decoded geometry disagrees with the Portable2D interpretation.");
-        }
-
+        var asset = GameBoySpriteAssetCompiler.Compile(sheet, keepsCells: NumbersTilesAsBackground);
         SdkResourcePresentation.AddCanonicalResourceWithDisplayProjection(
             symbol,
             sprite.DisplayName,

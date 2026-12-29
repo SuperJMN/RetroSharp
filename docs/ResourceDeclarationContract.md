@@ -264,10 +264,11 @@ The operand contract is:
 | `frameHeight` | Compile-time integer constant | Omitted together with `frameWidth`, or positive when present. Game Boy and NES retain their target limits. |
 | `maxPaletteSlots` | Compile-time integer constant | Defaults to `2`; accepted values are `1` and `2`. |
 
-The path-only form is for the existing self-describing JSON asset format. PNG
-sheets require explicit frame width and height. The package contract owns this
-portable rule; target adapters still own supported variants, image conversion,
-tile and palette materialization, and hardware budgets.
+The path-only form is one frame the size of the image; a sheet of several needs
+explicit frame width and height. The library picks the image's variant for the
+target, reads it and checks its frames once for every target
+(`SdkPluginSpriteAssetResourceDeclaration.ReadSheet`). Targets receive the
+frames' pixels and own tile and palette materialization and hardware budgets.
 
 The resource name is not a factory operand. It always comes from the left-hand
 side, so a declaration cannot introduce a second hidden symbol.

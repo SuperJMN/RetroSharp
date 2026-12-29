@@ -340,8 +340,8 @@ of HRAM. A program whose effects fall back to blinking leaves the request idle.
 
 The resolved PNG (`.gb.png` ahead of the generic file) maps opaque colors to
 tones 1..3 by perceptual lightness through the neutral palette plan (ADR 0005)
-with its relative-ramp layout: the lightest color of each frame uses tone 1,
-the darkest tone 3, and other colors tone 2; a one-color frame uses thresholds
+with its relative-ramp layout: the lightest color of the whole sheet uses tone 1,
+the darkest tone 3, and other colors tone 2; a one-color sheet uses thresholds
 192 and 96. Transparent pixels use tone 0. Each object palette that the draws
 select (a draw's `paletteSlot` low bit) and no `Palette.Sprite` declares shows
 on tones 1..3 the three shades, lightest first, that its sprites' pixels lose

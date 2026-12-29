@@ -61,18 +61,4 @@ public sealed class SpriteCellGridTests
 
         Assert.Equal("NES sprite asset 'hero.png' frame 1 needs 65 hardware sprites, but the hardware limit is 64.", error.Diagnostics[0].Message);
     }
-
-    [Theory]
-    [InlineData(30, 8, 8, 8, "width must be a multiple of the frame width")]
-    [InlineData(32, 16, 8, 8, "height must match the frame height")]
-    public void A_sheet_that_does_not_split_into_frames_is_rejected(int imageWidth, int imageHeight, int frameWidth, int frameHeight, string message)
-    {
-        var error = DiagnosticAssert.ThrowsInFile(
-            () => SpriteSheetFrames.Count("/art/sheet.png", imageWidth, imageHeight, frameWidth, frameHeight),
-            DiagnosticCodes.ResourceContentInvalid,
-            "/art/sheet.png");
-
-        Assert.Equal($"PNG sprite sheet 'sheet.png' {message}.", error.Diagnostics[0].Message);
-        Assert.Equal(4, SpriteSheetFrames.Count("/art/sheet.png", 32, 8, 8, 8));
-    }
 }

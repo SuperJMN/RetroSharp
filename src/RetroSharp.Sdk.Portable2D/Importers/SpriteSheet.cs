@@ -1,11 +1,11 @@
 namespace RetroSharp.Sdk.Portable2D;
 
-using RetroSharp.Core;
 using RetroSharp.Core.Imaging;
 
 /// <summary>
-/// A sprite sheet read from its PNG before palettes are planned: frames of opaque RGB pixels
-/// (null where transparent), with the pixel count of every color for the palette plan.
+/// The pixels of a sprite asset, as every target receives them before it plans palettes: frames of opaque RGB pixels
+/// (null where transparent), with the pixel count of every color for the palette plan. A target reads no sprite file:
+/// <see cref="SdkPluginSpriteAssetResourceDeclaration.ReadSheet"/> gives it the sheet of an asset.
 /// </summary>
 public sealed record SpriteSheet(
     string Symbol,
@@ -16,97 +16,76 @@ public sealed record SpriteSheet(
     IReadOnlyList<PaletteRgb?[,]> Frames,
     IReadOnlyDictionary<PaletteRgb, int> ColorCounts)
 {
+    // A pixel at least half opaque shows; hardware sprites have no partial transparency.
+    private const int OpaqueAlpha = 128;
+
     /// <summary>
     /// The box a draw places and flips: the frame itself, or, in the explicit layout form, a logical
-    /// box whose origin sits at <see cref="OriginX"/>, <see cref="OriginY"/> inside the source frame.
+    /// box whose origin sits at <see cref="SpriteSheetBox.OriginX"/>, <see cref="SpriteSheetBox.OriginY"/> inside the source frame.
     /// </summary>
-    public SpriteSheetLayout Layout { get; init; } = new(FrameWidth, FrameHeight, 0, 0);
+    public SpriteSheetBox Box { get; init; } = new(FrameWidth, FrameHeight, 0, 0);
 
-    public static PaletteRgb? Pixel(PngImage image, int x, int y, int alphaThreshold = 128)
+    /// <summary>
+    /// Whether the asset is declared in the explicit layout form, for which the Game Boy and the NES list the hardware
+    /// sprites of each frame instead of giving every frame the same ones.
+    /// </summary>
+    public bool HasExplicitLayout { get; init; }
+
+    /// <summary>
+    /// The sheet of the PNG at <paramref name="path"/>: whole frames of this size side by side, or one frame the size of
+    /// the image without one.
+    /// </summary>
+    public static SpriteSheet Read(string symbol, string name, string path, int? frameWidth = null, int? frameHeight = null)
     {
-        int i = image.PixelOffset(x, y);
-        var rgba = image.RgbaPixels;
-        return rgba[i + 3] < alphaThreshold ? null : new PaletteRgb(rgba[i], rgba[i + 1], rgba[i + 2]);
+        var image = PngImage.Read(path);
+        return Cut(symbol, name, path, image, frameWidth ?? image.Width, frameHeight ?? image.Height);
     }
 
-    public static SpriteSheet Read(string target, string symbol, string name, string path, int? frameWidth, int? frameHeight)
+    internal static SpriteSheet Cut(string symbol, string name, string path, PngImage image, int frameWidth, int frameHeight)
     {
-        if (!File.Exists(path))
-        {
-            throw ResourceFiles.Error(path, DiagnosticCodes.ResourceFileInvalid, $"{target} sprite asset file '{path}' does not exist.");
-        }
-
-        var image = PngImage.Read(path);
-        var width = frameWidth ?? image.Width;
-        var height = frameHeight ?? image.Height;
-        if (width <= 0 || height <= 0 || image.Width % width != 0 || image.Height % height != 0)
-        {
-            throw ResourceFiles.Error(
-                path,
-                DiagnosticCodes.ResourceContentInvalid,
-                $"{target} sprite asset '{name}' frames of {width}x{height} do not tile its {image.Width}x{image.Height} image.");
-        }
-
         var frames = new List<PaletteRgb?[,]>();
         var counts = new Dictionary<PaletteRgb, int>();
-        for (var top = 0; top < image.Height; top += height)
+        for (var left = 0; left < image.Width; left += frameWidth)
         {
-            for (var left = 0; left < image.Width; left += width)
+            var pixels = new PaletteRgb?[frameHeight, frameWidth];
+            for (var y = 0; y < frameHeight; y++)
             {
-                var pixels = new PaletteRgb?[height, width];
-                for (var y = 0; y < height; y++)
+                for (var x = 0; x < frameWidth; x++)
                 {
-                    for (var x = 0; x < width; x++)
-                    {
-                        if (Pixel(image, left + x, top + y) is not { } color) continue;
-                        pixels[y, x] = color;
-                        counts[color] = counts.GetValueOrDefault(color) + 1;
-                    }
+                    if (Pixel(image, left + x, y) is not { } color) continue;
+                    pixels[y, x] = color;
+                    counts[color] = counts.GetValueOrDefault(color) + 1;
                 }
-
-                frames.Add(pixels);
             }
+
+            frames.Add(pixels);
         }
 
-        return new SpriteSheet(symbol, name, path, width, height, frames, counts);
+        return new SpriteSheet(symbol, name, path, frameWidth, frameHeight, frames, counts);
     }
 
-    public static SpriteSheet Read(
-        string target,
-        SdkPluginSpriteAssetResourceDeclaration declaration,
-        string path,
-        SdkPluginSpriteAssetMetadata metadata)
-    {
-        var sprite = declaration.Descriptor;
-        var source = Read(target,
-            declaration.Handle.Symbol,
-            declaration.Handle.Name,
-            path,
-            sprite.SourceFrameWidth,
-            sprite.SourceFrameHeight);
-        if (sprite.HasExplicitLayout)
-        {
-            // The explicit layout form names the logical box and its origin inside each source frame; the SDK binds
-            // the four layout values together.
-            source = source with
+    /// <summary>
+    /// The frames as rows of color indexes, a digit for each pixel: the entry <paramref name="entryOf"/> gives its color,
+    /// or '0' where it is transparent.
+    /// </summary>
+    public List<List<string>> Indexed(Func<PaletteRgb, int> entryOf) =>
+        [.. Frames.Select(pixels => Enumerable.Range(0, FrameHeight)
+            .Select(y => string.Create(FrameWidth, 0, (row, _) =>
             {
-                Layout = new SpriteSheetLayout(
-                    sprite.LogicalWidth!.Value,
-                    sprite.LogicalHeight!.Value,
-                    sprite.LogicalOriginX!.Value,
-                    sprite.LogicalOriginY!.Value),
-            };
-        }
+                for (var x = 0; x < row.Length; x++)
+                {
+                    row[x] = (char)('0' + (pixels[y, x] is { } color ? entryOf(color) : 0));
+                }
+            }))
+            .ToList())];
 
-        if (source.Layout.Width != metadata.LogicalWidth || source.Layout.Height != metadata.LogicalHeight || source.Frames.Count != metadata.FrameCount)
-        {
-            throw new InternalCompilerError(
-                $"{target} sprite asset '{sprite.DisplayName}' decoded geometry disagrees with the Portable2D interpretation.");
-        }
-
-        return source;
+    private static PaletteRgb? Pixel(PngImage image, int x, int y)
+    {
+        var i = image.PixelOffset(x, y);
+        var rgba = image.RgbaPixels;
+        return rgba[i + 3] < OpaqueAlpha ? null : new PaletteRgb(rgba[i], rgba[i + 1], rgba[i + 2]);
     }
 }
 
 /// <summary>A sprite's logical box and where its origin sits in each source frame.</summary>
-public readonly record struct SpriteSheetLayout(int Width, int Height, int OriginX, int OriginY);
+public readonly record struct SpriteSheetBox(int Width, int Height, int OriginX, int OriginY);

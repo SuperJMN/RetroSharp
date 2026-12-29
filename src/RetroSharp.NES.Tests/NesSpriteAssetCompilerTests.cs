@@ -16,7 +16,7 @@ public sealed class NesSpriteAssetCompilerTests
         var directory = NesTestAssets.WriteSpritePng("hero.sprite.png", 1, 1, ["1"]);
         var path = Path.Combine(directory, "hero.sprite.png");
 
-        var asset = NesSpriteAssetCompiler.CompileFromFile("hero", path, firstTile: 0);
+        var asset = NesSpriteAssetCompiler.Compile(SpriteSheet.Read("hero", "hero", path));
 
         Assert.Equal(8, asset.Width);
         Assert.Equal(8, asset.Height);
@@ -24,19 +24,6 @@ public sealed class NesSpriteAssetCompilerTests
         Assert.Equal(16, asset.TileData.Length);
         Assert.Equal(0x80, asset.TileData[0]);
         Assert.All(asset.TileData.Skip(1), value => Assert.Equal(0, value));
-    }
-
-    [Fact]
-    public void Indexed_json_sprite_source_is_rejected()
-    {
-        var path = WriteJson("{}");
-
-        var exception = DiagnosticAssert.ThrowsInFile(
-            () => NesSpriteAssetCompiler.CompileFromFile("hero", path, firstTile: 0),
-            DiagnosticCodes.ResourceFileInvalid,
-            path);
-
-        Assert.Equal($"NES sprite asset '{path}' must be a .png file.", exception.Diagnostics[0].Message);
     }
 
     [Fact]
@@ -383,12 +370,5 @@ public sealed class NesSpriteAssetCompilerTests
 
             return null;
         });
-    }
-
-    private static string WriteJson(string json)
-    {
-        var path = Path.Combine(CreateTempDirectory(), "hero.sprite.json");
-        File.WriteAllText(path, json);
-        return path;
     }
 }

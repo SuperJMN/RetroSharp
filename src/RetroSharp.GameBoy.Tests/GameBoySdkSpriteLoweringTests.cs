@@ -250,71 +250,15 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     }
 
     [Fact]
-    public void Explicit_png_layout_resolves_palette_indexes_per_frame_without_changing_legacy_sheet_palette_indexing()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        var rgba = new byte[16 * 16 * 4];
-        SetGray(rgba, x: 0, value: 100);
-        SetGray(rgba, x: 1, value: 150);
-        SetGray(rgba, x: 8, value: 200);
-        SetGray(rgba, x: 9, value: 250);
-        var path = Path.Combine(directory, "two-frames.png");
-        File.WriteAllBytes(path, TestPng.EncodeRgba(16, 16, rgba));
-
-        var explicitFrames = GameBoyPngSpriteSheet.ReadFrameLocal(path, 8, 16).Frames;
-        var legacyFrames = GameBoyPngSpriteSheet.ReadSheet(path, 8, 16).Frames;
-
-        Assert.StartsWith("31", explicitFrames[0][0], StringComparison.Ordinal);
-        Assert.StartsWith("31", explicitFrames[1][0], StringComparison.Ordinal);
-        Assert.StartsWith("32", legacyFrames[0][0], StringComparison.Ordinal);
-        Assert.StartsWith("21", legacyFrames[1][0], StringComparison.Ordinal);
-
-        static void SetGray(byte[] pixels, int x, byte value)
-        {
-            var offset = x * 4;
-            pixels[offset] = value;
-            pixels[offset + 1] = value;
-            pixels[offset + 2] = value;
-            pixels[offset + 3] = 0xFF;
-        }
-    }
-
-    [Fact]
-    public void Explicit_png_layout_uses_nonzero_alpha_without_changing_the_legacy_alpha_threshold()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        var rgba = new byte[8 * 16 * 4];
-        rgba[0] = 0x20;
-        rgba[1] = 0x40;
-        rgba[2] = 0x60;
-        rgba[3] = 1;
-        var path = Path.Combine(directory, "alpha.png");
-        File.WriteAllBytes(path, TestPng.EncodeRgba(8, 16, rgba));
-
-        var explicitFrame = Assert.Single(GameBoyPngSpriteSheet.ReadFrameLocal(path, 8, 16).Frames);
-        var legacyFrame = Assert.Single(GameBoyPngSpriteSheet.ReadSheet(path, 8, 16).Frames);
-
-        Assert.NotEqual('0', explicitFrame[0][0]);
-        Assert.Equal('0', legacyFrame[0][0]);
-    }
-
-    [Fact]
     public void Explicit_png_layout_stores_only_frame_local_tiles_and_descriptors()
     {
         var directory = WriteVariableCompositionSpritePng();
-        var asset = GameBoySpriteAssetCompiler.CompileFromFile(
-            "Shot",
-            Path.Combine(directory, "shot.png"),
-            firstTile: 6,
-            frameWidth: 32,
-            frameHeight: 16,
-            maxPaletteSlots: 1,
-            logicalWidth: 16,
-            logicalHeight: 16,
-            logicalOriginX: 8,
-            logicalOriginY: 0);
+        var asset = GameBoySpriteAssetCompiler.Compile(
+            SpriteSheet.Read("shot", "Shot", Path.Combine(directory, "shot.png"), 32, 16) with
+            {
+                Box = new SpriteSheetBox(16, 16, 8, 0),
+                HasExplicitLayout = true,
+            });
 
         Assert.Equal([1, 3], asset.Frames.Select(frame => frame.Pieces.Count));
         Assert.Equal([0], asset.Frames[0].Pieces.Select(piece => piece.TileOffset));

@@ -176,33 +176,28 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
     }
 
     [Fact]
-    public void Explicit_png_layout_preserves_overlay_palette_order_and_nonzero_alpha_without_changing_legacy_threshold()
+    public void Explicit_png_layout_shows_an_overlay_piece_only_where_its_colors_are()
     {
         var palette = new[]
         {
             (R: (byte)0, G: (byte)0, B: (byte)0, A: (byte)0),
-            (R: (byte)255, G: (byte)255, B: (byte)255, A: (byte)1),
-            (R: (byte)190, G: (byte)190, B: (byte)190, A: (byte)1),
-            (R: (byte)120, G: (byte)120, B: (byte)120, A: (byte)1),
-            (R: (byte)60, G: (byte)60, B: (byte)60, A: (byte)1),
-            (R: (byte)20, G: (byte)20, B: (byte)20, A: (byte)1),
+            (R: (byte)255, G: (byte)255, B: (byte)255, A: (byte)255),
+            (R: (byte)190, G: (byte)190, B: (byte)190, A: (byte)255),
+            (R: (byte)120, G: (byte)120, B: (byte)120, A: (byte)255),
+            (R: (byte)60, G: (byte)60, B: (byte)60, A: (byte)255),
+            (R: (byte)20, G: (byte)20, B: (byte)20, A: (byte)255),
         };
         var row = "11111111" + "22222222" + "33333333" + "44445555";
-        var baseDirectory = WriteSpritePng("alpha.png", 32, 8, palette, Enumerable.Repeat(row, 8).ToArray());
-        const string explicitSource = """
-                                      import RetroSharp.Portable2D;
-                                      SpriteAsset Shot = Sprite.Asset("alpha.png", 32, 8, 2, 8, 8, 0, 0);
-                                      void Main() { Video.Init(); while (true) { Sprite.Draw(Shot, 24, 40, 0, false, 1); Video.WaitVBlank(); } }
-                                      """;
-        const string shortSource = """
-                                    SpriteAsset Shot = Sprite.Asset("alpha.png", 32, 8, 2); void Main() { Video.Init(); while (true) { Sprite.Draw(Shot, 24, 40, 0, false, 1); Video.WaitVBlank(); } }
-                                    """;
+        var baseDirectory = WriteSpritePng("overlay.png", 32, 8, palette, Enumerable.Repeat(row, 8).ToArray());
+        const string source = """
+                              import RetroSharp.Portable2D;
+                              SpriteAsset Shot = Sprite.Asset("overlay.png", 32, 8, 2, 8, 8, 0, 0);
+                              void Main() { Video.Init(); while (true) { Sprite.Draw(Shot, 24, 40, 0, false, 1); Video.WaitVBlank(); } }
+                              """;
 
-        var explicitPieces = PublishedPieces(ExplicitPortable2DTestHost.Nes.CompileSource(explicitSource, baseDirectory));
-        var shortPieces = PublishedPieces(ExplicitPortable2DTestHost.Nes.CompileSource(shortSource, baseDirectory));
+        var pieces = PublishedPieces(ExplicitPortable2DTestHost.Nes.CompileSource(source, baseDirectory));
 
-        Assert.Equal(new[] { (X: (byte)24, Palette: (byte)1), (X: (byte)32, Palette: (byte)1), (X: (byte)40, Palette: (byte)1), (X: (byte)48, Palette: (byte)2) }, explicitPieces);
-        Assert.Equal(new[] { (X: (byte)24, Palette: (byte)1), (X: (byte)32, Palette: (byte)1), (X: (byte)40, Palette: (byte)1), (X: (byte)48, Palette: (byte)1) }, shortPieces);
+        Assert.Equal(new[] { (X: (byte)24, Palette: (byte)1), (X: (byte)32, Palette: (byte)1), (X: (byte)40, Palette: (byte)1), (X: (byte)48, Palette: (byte)2) }, pieces);
     }
 
     [Fact]

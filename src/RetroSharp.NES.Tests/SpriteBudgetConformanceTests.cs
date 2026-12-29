@@ -1,6 +1,7 @@
 namespace RetroSharp.NES.Tests;
 
 using RetroSharp.NES;
+using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.NES;
 using RetroSharp.TestSupport;
 using Xunit;
@@ -28,10 +29,11 @@ public sealed class SpriteBudgetConformanceTests
     private static void RequireOverlayPiece()
     {
         var path = Path.Combine(SpriteBudgetConformanceCases.WriteArt(), SpriteBudgetConformanceCases.ArtFile);
+        var sheet = SpriteSheet.Read("art", "Art", path, 64, 8);
         var forms = new[]
         {
-            NesSpriteAssetCompiler.CompileFromFile("Art", path, firstTile: 0, frameWidth: 64, frameHeight: 8),
-            NesSpriteAssetCompiler.CompileFromFile("Art", path, firstTile: 0, 64, 8, 2, 8, 8, 0, 0),
+            NesSpriteAssetCompiler.Compile(sheet),
+            NesSpriteAssetCompiler.Compile(sheet with { Box = new SpriteSheetBox(8, 8, 0, 0), HasExplicitLayout = true }),
         };
         foreach (var asset in forms)
         {

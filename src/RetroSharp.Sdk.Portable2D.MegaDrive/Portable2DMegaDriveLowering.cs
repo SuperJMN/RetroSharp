@@ -61,11 +61,9 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         var sheets = new List<SpriteSheet>();
         foreach (var sprite in plans.Setup.TypedResources.OfType<SdkPluginSpriteAssetResourceDeclaration>())
         {
-            var path = PlatformAssetPathResolver.ResolvePngVariant(
-                SdkCallReader.ResolveHostPath(sprite.Descriptor.DeclaredPath, program.BaseDirectory), Capabilities.Name);
-            var metadata = sprite.Interpret(Target.Name, path);
-            widths.Add(sprite.Handle.Symbol, metadata.LogicalWidth);
-            if (useArt || drawn.ContainsKey(sprite.Handle.Symbol)) sheets.Add(SpriteSheet.Read(Target.Name, sprite, path, metadata));
+            var sheet = sprite.ReadSheet(Target.Name, Capabilities.Name, program.BaseDirectory);
+            widths.Add(sprite.Handle.Symbol, sheet.Box.Width);
+            if (useArt || drawn.ContainsKey(sprite.Handle.Symbol)) sheets.Add(sheet);
         }
 
         var operations = Portable2DAnalysis.CollectProgram(index.Main!.Block, index.Functions, Capabilities, bodies, options, plans.Program.FrameRegions, plans.Setup, plans.Setup.Camera);
@@ -82,7 +80,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         if (strip != null)
         {
             var path = SdkWorldStrip.ResolveImage(strip.ResolvedPath, Capabilities.Name, strip.Span);
-            background = SpriteSheet.Read(Target.Name, "$strip", SdkWorldStrip.Declaration, path, null, null);
+            background = SpriteSheet.Read("$strip", SdkWorldStrip.Declaration, path);
             sets.Add(new(background.Symbol, PaletteKind.Background, background.ColorCounts));
         }
         // Dark ink needs light paper. Keep opaque margins even where a sprite crosses a blank HUD cell.
@@ -405,7 +403,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         SpriteOrientations orientations)
     {
         var pieces = new List<VdpPiece>();
-        var box = sheet.Layout;
+        var box = sheet.Box;
         int bank = assignment.Palettes.SingleOrDefault();
         int count = 0;
         for (int y = 0; y < sheet.FrameHeight; y += 32)

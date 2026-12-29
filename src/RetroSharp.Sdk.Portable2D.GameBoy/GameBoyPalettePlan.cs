@@ -8,7 +8,7 @@ using RetroSharp.Sdk.Portable2D;
 // exchanges two BGP indexes, GameBoyPalettes.WithBackdropTone), so the plan only chooses each pixel's tone: background
 // colors take, per map, the grays that keep the colors that touch apart at the least distortion
 // (PalettePlanner.PlanIdentityTones). Sprite pixels spread over the three opaque entries by relative perceptual
-// lightness within each frame, and each object palette the draws use shows on those entries the three shades its
+// lightness within each sheet, and each object palette the draws use shows on those entries the three shades its
 // sprites' colors lose least in (#4118), white included.
 internal static class GameBoyPalettePlan
 {
