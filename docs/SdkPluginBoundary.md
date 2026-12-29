@@ -721,7 +721,12 @@ With no Portable2D plugin the machine extension set is empty.
   descriptors are registered in their command-line order. Missing, unreadable,
   non-managed, ambiguous, construction, and descriptor failures stop before
   source compilation and identify the supplied path without printing an
-  internal stack trace. Duplicate ids remain registry errors.
+  internal stack trace.
+- When two packages supply the same plugin id, RS3404 points to the second
+  manifest's `packageId`. When plugins conflict over an import, operation,
+  asset importer, storage group for a type or resource declaration, RS3404
+  names both plugins at the second manifest's `plugin.assembly`. Select one
+  provider. A plugin that repeats its own declaration breaks the plugin contract.
 - A path-loaded descriptor's `RequiredCompilerAbi` must equal
   `sdk-plugin-static-v2`; an incompatible descriptor fails with its plugin id,
   requested ABI, and the supported ABI before registry registration.

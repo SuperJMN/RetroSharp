@@ -2,6 +2,8 @@ namespace RetroSharp.Cli;
 
 using RetroSharp.Sdk.Bundle;
 using RetroSharp.Core;
+using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Plugin;
 
 /// <summary>
 /// Resolves the SDK plugin and library registries the compiler needs from the CLI/project
@@ -11,7 +13,7 @@ using RetroSharp.Core;
 /// </summary>
 internal static class SdkRegistryResolver
 {
-    internal static RetroSharp.Sdk.CompilerModel.SdkPluginRegistry ResolvePlugins(
+    internal static SdkPluginRegistry ResolvePlugins(
         IReadOnlyList<string> pluginPaths,
         bool includeHostPortable2D = false)
     {
@@ -25,30 +27,12 @@ internal static class SdkRegistryResolver
             return (Path: path, Package: package);
         }).ToArray();
 
-        var resolved = new List<RetroSharp.Sdk.Plugin.SdkPluginDescriptor>();
-        var imports = new Dictionary<string, string>(StringComparer.Ordinal);
-        var operations = new Dictionary<string, string>(StringComparer.Ordinal);
+        var resolved = new List<(SdkPluginDescriptor Plugin, SourceSpan Origin)>();
         if (includeHostPortable2D && !requestedIds.ContainsKey(BundledSdk.PluginId))
-            Register(SdkPluginAssemblyLoader.LoadBundledDescriptor(), HostPortable2DPluginPath(), null);
+            resolved.Add((SdkPluginAssemblyLoader.LoadBundledDescriptor(), ResourceFiles.Whole(HostPortable2DPluginPath())));
         foreach (var (path, package) in packages)
-            Register(SdkPluginAssemblyLoader.LoadDescriptor(path, package), path, package);
-        return new RetroSharp.Sdk.CompilerModel.SdkPluginRegistry(resolved);
-
-        void Register(RetroSharp.Sdk.Plugin.SdkPluginDescriptor plugin, string origin, SdkPluginPackage? package)
-        {
-            void Claim(Dictionary<string, string> owners, string kind, string key)
-            {
-                if (!owners.TryAdd(key, origin))
-                    throw Diagnostics.Error(package?.Metadata.At("plugin", "assembly") ?? ResourceFiles.Whole(origin),
-                        DiagnosticCodes.SdkCompositionConflict,
-                        $"{kind} '{key}' is supplied by both '{owners[key]}' and '{origin}'. Select one product.");
-            }
-
-            Claim(imports, "SDK plugin import", plugin.SourcePackage.ImportPath);
-            foreach (var operation in plugin.Operations)
-                Claim(operations, "SDK operation", operation.OperationId);
-            resolved.Add(plugin);
-        }
+            resolved.Add((SdkPluginAssemblyLoader.LoadDescriptor(path, package), package.Metadata.At("plugin", "assembly")));
+        return SdkPluginRegistry.FromPackages(resolved);
     }
 
     internal static RetroSharp.Sdk.SdkLibraryRegistry ResolveLibraries(

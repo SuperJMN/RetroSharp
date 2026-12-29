@@ -19,7 +19,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
     {
         var relativePath = Path.GetRelativePath(Environment.CurrentDirectory, FixturePath);
 
-        var descriptor = SdkPluginAssemblyLoader.LoadDescriptor(relativePath);
+        var descriptor = Assert.Single(SdkRegistryResolver.ResolvePlugins([relativePath]).Plugins);
 
         Assert.Equal(TestSdkPluginEntryPoint.PluginId, descriptor.Id);
     }
@@ -30,7 +30,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         var suppliedPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "missing.dll");
 
         var error = DiagnosticAssert.ThrowsInFile(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(suppliedPath), DiagnosticCodes.SdkFileNotFound, suppliedPath);
+            SdkRegistryResolver.ResolvePlugins([suppliedPath]), DiagnosticCodes.SdkFileNotFound, suppliedPath);
 
         Assert.Contains($"SDK plugin path '{suppliedPath}' does not exist.", error.Message);
     }
@@ -41,7 +41,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         var suppliedPath = "plugin\0.dll";
 
         var error = DiagnosticAssert.ThrowsProgram(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(suppliedPath), DiagnosticCodes.SdkFileNotFound);
+            SdkRegistryResolver.ResolvePlugins([suppliedPath]), DiagnosticCodes.SdkFileNotFound);
 
         Assert.Contains($"SDK plugin path '{suppliedPath}' is invalid.", error.Message);
     }
@@ -52,7 +52,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         using var workspace = TemporaryWorkspace();
 
         var error = DiagnosticAssert.ThrowsInFile(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(workspace.Path), DiagnosticCodes.SdkFileNotFound, workspace.Path);
+            SdkRegistryResolver.ResolvePlugins([workspace.Path]), DiagnosticCodes.SdkFileNotFound, workspace.Path);
 
         Assert.Contains(
             $"SDK plugin path '{workspace.Path}' is a directory; expected a managed assembly file.",
@@ -68,7 +68,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         using var locked = new FileStream(pluginPath, FileMode.Open, FileAccess.Read, FileShare.None);
 
         var error = DiagnosticAssert.ThrowsInFile(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath), DiagnosticCodes.SdkFileNotFound, pluginPath);
+            SdkRegistryResolver.ResolvePlugins([pluginPath]), DiagnosticCodes.SdkFileNotFound, pluginPath);
 
         Assert.Contains($"SDK plugin path '{pluginPath}' could not be read.", error.Message);
     }
@@ -82,7 +82,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         File.WriteAllText(pluginPath, "not a managed assembly");
 
         var error = DiagnosticAssert.ThrowsAt(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath), DiagnosticCodes.SdkPackageContentRejected, $"\"{Path.GetFileName(pluginPath)}\"");
+            SdkRegistryResolver.ResolvePlugins([pluginPath]), DiagnosticCodes.SdkPackageContentRejected, $"\"{Path.GetFileName(pluginPath)}\"");
 
         Assert.Contains("valid managed assembly", error.Message);
     }
@@ -93,7 +93,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         var pluginPath = typeof(RetroSharp.Cli.CliRunner).Assembly.Location;
 
         var error = DiagnosticAssert.ThrowsInFile(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath), DiagnosticCodes.SdkFileNotFound, pluginPath);
+            SdkRegistryResolver.ResolvePlugins([pluginPath]), DiagnosticCodes.SdkFileNotFound, pluginPath);
 
         Assert.Contains($"SDK plugin path '{pluginPath}' requires declarative metadata", error.Message);
     }
@@ -106,7 +106,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
             "Acme.Multiple", "1.0.0", typeof(FirstSdkPluginEntryPoint).FullName!);
 
         var error = DiagnosticAssert.ThrowsAt(() =>
-            SdkPluginAssemblyLoader.LoadDescriptor(pluginPath), DiagnosticCodes.SdkPackageMetadataInvalid, $"\"{typeof(FirstSdkPluginEntryPoint).FullName}\"");
+            SdkRegistryResolver.ResolvePlugins([pluginPath]), DiagnosticCodes.SdkPackageMetadataInvalid, $"\"{typeof(FirstSdkPluginEntryPoint).FullName}\"");
 
         Assert.Contains("requires exactly one", error.Message);
         Assert.Contains("found 2", error.Message);
@@ -118,7 +118,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         WithFixtureMode(TestSdkPluginMode.ConstructionFailure, () =>
         {
             var error = DiagnosticAssert.ThrowsAt(() =>
-                SdkPluginAssemblyLoader.LoadDescriptor(FixturePath), DiagnosticCodes.SdkPackageContentRejected, $"\"{typeof(TestSdkPluginEntryPoint).FullName}\"");
+                SdkRegistryResolver.ResolvePlugins([FixturePath]), DiagnosticCodes.SdkPackageContentRejected, $"\"{typeof(TestSdkPluginEntryPoint).FullName}\"");
 
             Assert.Contains($"from path '{FixturePath}' could not be constructed.", error.Message);
             Assert.DoesNotContain("Deliberate", error.Message, StringComparison.Ordinal);
@@ -131,7 +131,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         WithFixtureMode(TestSdkPluginMode.DescriptorFailure, () =>
         {
             var error = DiagnosticAssert.ThrowsAt(() =>
-                SdkPluginAssemblyLoader.LoadDescriptor(FixturePath), DiagnosticCodes.SdkPackageContentRejected, $"\"{typeof(TestSdkPluginEntryPoint).FullName}\"");
+                SdkRegistryResolver.ResolvePlugins([FixturePath]), DiagnosticCodes.SdkPackageContentRejected, $"\"{typeof(TestSdkPluginEntryPoint).FullName}\"");
 
             Assert.Contains($"from path '{FixturePath}' failed to create a descriptor.", error.Message);
             Assert.DoesNotContain("Deliberate", error.Message, StringComparison.Ordinal);
@@ -144,7 +144,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         WithFixtureMode(TestSdkPluginMode.DescriptorContractViolation, () =>
         {
             var error = Assert.Throws<InternalCompilerError>(() =>
-                SdkPluginAssemblyLoader.LoadDescriptor(FixturePath));
+                SdkRegistryResolver.ResolvePlugins([FixturePath]));
 
             Assert.Contains($"from path '{FixturePath}' broke", error.Message);
             Assert.Contains("broke the plugin API's contract: Deliberate contract violation.", error.Message);
@@ -157,7 +157,7 @@ public sealed class SdkPluginAssemblyLoaderTests : IDisposable
         WithFixtureMode(TestSdkPluginMode.IncompatibleCompilerAbi, () =>
         {
             var error = DiagnosticAssert.ThrowsAt(() =>
-                SdkPluginAssemblyLoader.LoadDescriptor(FixturePath), DiagnosticCodes.SdkPackageMetadataInvalid, $"\"{SdkPluginDescriptor.StaticCompilerAbi}\"");
+                SdkRegistryResolver.ResolvePlugins([FixturePath]), DiagnosticCodes.SdkPackageMetadataInvalid, $"\"{SdkPluginDescriptor.StaticCompilerAbi}\"");
 
             Assert.Contains("SDK plugin 'RetroSharp.TestPlugin'", error.Message);
             Assert.Contains("Descriptor/metadata mismatch", error.Message);
