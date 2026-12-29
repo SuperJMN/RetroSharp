@@ -393,6 +393,8 @@ public sealed class ProjectBuildInputResolverTests
         DiagnosticCodes.SdkFileNotFound, "\"plugin/net10.0/a.dll\"", "is missing plugin")]
     [InlineData("""{ "target": "gb", "sources": ["main.rcs", "ma\u0000in.rcs"] }""", null, Library,
         DiagnosticCodes.ProjectFieldInvalid, "\"ma\\u0000in.rcs\"", "The project's source path holds a NUL character")]
+    [InlineData("""{ "target": "gb", "sources": ["main.rcs"], "namespaceMode": "physical", "rootNamespace": ".." }""", null, Library,
+        DiagnosticCodes.ProjectFieldInvalid, "\"..\"", "rootNamespace")]
     public void Resolve_places_an_error_of_an_sdk_product_at_the_value_that_causes_it(
         string project, string? package, string? library, string code, string located, string message)
     {

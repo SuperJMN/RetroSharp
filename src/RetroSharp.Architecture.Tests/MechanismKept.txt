@@ -81,7 +81,6 @@ generic-throw src/RetroSharp.Sdk.CompilerModel/Sdk/SymbolFileProjection.cs Symbo
 generic-throw src/RetroSharp.Sdk.CompilerModel/Targeting/LibraryRamReservations.cs LibraryRamReservations.AlreadyReserved:ArgumentException 1 requires valid unique RAM names from machine extensions
 generic-throw src/RetroSharp.Sdk.CompilerModel/Targeting/LibraryRamReservations.cs LibraryRamReservations.RequireValidSymbols:ArgumentException 2 requires valid unique RAM names from machine extensions
 generic-throw src/RetroSharp.Sdk.CompilerModel/Targeting/MachineExtensionSet.cs MachineExtensionSet:ArgumentException 1 requires a unique id for each registered machine extension
-generic-throw src/RetroSharp.Sdk.Frontend/SdkLibrary.cs SdkLibrary:ArgumentException 1 requires a canonical import path from the library provider
 generic-throw src/RetroSharp.Sdk.Plugin.Abstractions/SdkPluginDescriptor.cs SdkPluginDescriptor.RequireText:ArgumentException 1 requires nonempty plugin descriptor fields
 generic-throw src/RetroSharp.Sdk.Plugin.Abstractions/SdkPluginProgramAnalysis.cs SdkPluginLinkedOutput:ArgumentException 2 requires a target id and ROM filename for the linked output
 generic-throw src/RetroSharp.Sdk.Plugin.Abstractions/SdkPluginProgramAnalysis.cs SdkPluginLinkedStorage.Scalar:ArgumentException 1 requires a valid storage type from the plugin API caller

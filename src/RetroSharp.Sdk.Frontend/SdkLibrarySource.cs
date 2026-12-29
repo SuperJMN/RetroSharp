@@ -54,15 +54,19 @@ public static class SdkLibrarySource
     {
         registry ??= SdkLibraryRegistry.Default;
         var read = project.Read();
+        var imports = read.Imports;
+        var assets = (generated ?? []).Select(file => file.Read()).ToArray();
         IReadOnlyList<PhysicalNamespaceSourceFile> consumers =
         [
-            .. read.Physical is null ? [ConcatenateSources(read.Files).Read()] : Array.Empty<PhysicalNamespaceSourceFile>(),
-            .. (generated ?? []).Select(file => file.Read()),
+            .. read.Physical is null ? [ConcatenateSources(read.Files, imports).Read()] : Array.Empty<PhysicalNamespaceSourceFile>(),
+            .. assets,
         ];
-        return Compose(read.Physical, consumers, ResolveLibrarySourceSets(
-            catalog,
-            registry,
-            read.Imports.Concat(consumers.SelectMany(file => file.Tree!.Imports)).Concat(libraryImportPaths ?? [])));
+        // Resolve imports from the original files, never the plain project's synthetic header.
+        var locations = read.ImportLocations(registry, libraryImportPaths ?? []);
+        var requests = imports.Concat(assets.SelectMany(file => file.Tree!.Imports))
+            .Select(import => (import.Path, import.Span))
+            .Concat((libraryImportPaths ?? []).Select(path => (path, locations.GetValueOrDefault(path))));
+        return Compose(read.Physical, consumers, ResolveLibrarySourceSets(catalog, registry, requests));
     }
 
     /// <summary>
@@ -127,62 +131,47 @@ public static class SdkLibrarySource
             .SelectMany(sourceSet => sourceSet.RequirementEffects)
             .OrderBy(effect => effect.IntrinsicId, StringComparer.Ordinal)
             .ToArray();
-        var duplicate = effects
-            .GroupBy(effect => effect.IntrinsicId, StringComparer.Ordinal)
-            .FirstOrDefault(group => group.Count() > 1);
-        if (duplicate is not null)
-        {
-            var packages = duplicate
-                .Select(effect => effect.PackageImportPath)
-                .Distinct(StringComparer.Ordinal)
-                .OrderBy(importPath => importPath, StringComparer.Ordinal);
-            throw new InvalidOperationException(
-                $"Requirement effect operation '{duplicate.Key}' is declared by more than one source package: {string.Join(", ", packages)}.");
-        }
-
+        SdkRequirementEffectContractValidator.RequireUniqueOperations(effects);
         return effects;
-    }
-
-    private static SdkLibrary ResolveLibrary(SdkLibraryRegistry registry, string importPath)
-    {
-        if (!registry.TryResolve(importPath, out var library))
-        {
-            throw new InvalidOperationException($"Unknown import '{importPath}'.");
-        }
-
-        return library!;
     }
 
     // The libraries the imports name and those they import in turn, each after the libraries it imports, its files read.
     private static IReadOnlyList<(string ImportPath, SdkLibrarySourceSet SourceSet)> ResolveLibrarySourceSets(
         TargetIntrinsicCatalog catalog,
         SdkLibraryRegistry registry,
-        IEnumerable<string> rootImportPaths)
+        IEnumerable<(string Path, SourceSpan Span)> imports)
     {
         var sourceSets = new List<(string ImportPath, SdkLibrarySourceSet SourceSet)>();
         var resolved = new HashSet<string>(StringComparer.Ordinal);
         var resolving = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var importPath in rootImportPaths.Distinct(StringComparer.Ordinal))
+        foreach (var (path, span) in imports)
         {
-            Visit(importPath);
+            Visit(path, span);
         }
 
         return sourceSets;
 
-        void Visit(string importPath)
+        void Visit(string importPath, SourceSpan span)
         {
             if (resolved.Contains(importPath)) return;
             if (!resolving.Add(importPath))
             {
-                throw new InvalidOperationException($"SDK library imports contain a cycle at '{importPath}'.");
+                throw Diagnostics.Error(span, DiagnosticCodes.SdkCompositionConflict,
+                    $"Importing '{importPath}' here creates a cycle. Remove this import or move shared declarations into another library.");
             }
 
-            var sourceSet = ResolveLibrary(registry, importPath).SourceSetForTarget(catalog);
+            if (!registry.TryResolve(importPath, out var library))
+            {
+                throw Diagnostics.Error(span.Document is null ? SourceSpan.Program : span, DiagnosticCodes.SdkUnknownImport,
+                    $"Unknown import '{importPath}'. Check the library name or add its package to the project.");
+            }
+
+            var sourceSet = library!.SourceSetForTarget(catalog, span);
             sourceSet = sourceSet with { Files = sourceSet.Files.Select(file => file.Read()).ToArray() };
             foreach (var dependency in sourceSet.Files.SelectMany(file => file.Tree!.Imports))
             {
-                Visit(dependency);
+                Visit(dependency.Path, dependency.Span);
             }
 
             resolving.Remove(importPath);
@@ -197,14 +186,13 @@ public static class SdkLibrarySource
     /// so no line of any file moves. Each part of the text is placed back in the file it comes from; the header, which no
     /// file holds, has no origin.
     /// </summary>
-    private static PhysicalNamespaceSourceFile ConcatenateSources(IReadOnlyList<PhysicalNamespaceSourceFile> sourceFiles)
+    private static PhysicalNamespaceSourceFile ConcatenateSources(
+        IReadOnlyList<PhysicalNamespaceSourceFile> sourceFiles, IReadOnlyList<ImportSyntax> imports)
     {
-        var imports = new List<string>();
         var usings = new List<string>();
         var bodies = sourceFiles.Select(file =>
         {
             var program = file.Tree!.Program;
-            imports.AddRange(file.Tree.Imports.Where(path => !imports.Contains(path)));
             usings.AddRange(program.usingDeclaration().Select(directive => directive.qualifiedIdentifier().GetText()).Where(path => !usings.Contains(path)));
             var blanked = file.Source.ToCharArray();
             foreach (var directive in program.importDeclaration().Concat<Antlr4.Runtime.ParserRuleContext>(program.usingDeclaration()))
@@ -218,7 +206,7 @@ public static class SdkLibrarySource
             return (Text: new string(blanked), file.Origin);
         }).ToArray();
 
-        var header = string.Concat(imports.Select(path => $"import {path};").Concat(usings.Select(path => $"using {path};")));
+        var header = string.Concat(imports.Select(import => $"import {import.Path};").Concat(usings.Select(path => $"using {path};")));
         var origins = new SourceOriginMap().Append(header.Length, (_, _) => default);
         var composed = new System.Text.StringBuilder(header);
         foreach (var (body, origin) in bodies)

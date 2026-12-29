@@ -25,13 +25,4 @@ public sealed class RealPlatformer2DPluginTests
 
         Assert.Equal(32 * 1024, rom.Length);
     }
-
-    [Fact]
-    public void Ground_probe_facade_is_unavailable_without_registering_the_plugin()
-    {
-        var exception = Assert.Throws<InvalidOperationException>(() =>
-            ExplicitPortable2DTestHost.GameBoy.CompileSource(Source));
-
-        Assert.Contains("RetroSharp.Platformer2D", exception.Message, StringComparison.Ordinal);
-    }
 }

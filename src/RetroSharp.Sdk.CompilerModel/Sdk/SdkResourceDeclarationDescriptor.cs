@@ -42,25 +42,29 @@ public sealed class SdkResourceDeclarationRegistry
             }
         }
 
-        var factoryIndex = new HashSet<(string PackageImportPath, string Factory)>();
-        var factoryList = new List<SdkResourceFactoryContract>();
-        foreach (var factory in factories ?? [])
-        {
-            if (!factoryIndex.Add((factory.PackageImportPath, factory.Factory)))
-            {
-                throw new InternalCompilerError(
-                    $"SDK resource factory '{factory.Factory}' is registered more than once for package '{factory.PackageImportPath}'.");
-            }
-
-            factoryList.Add(factory);
-        }
-        this.factories = factoryList.ToArray();
+        this.factories = factories?.ToArray() ?? [];
+        RequireUniqueFactories(this.factories);
 
         this.handleResolver = handleResolver;
         this.packageDocuments = packageDocuments ?? new Dictionary<string, IReadOnlyCollection<RetroSharp.Core.SourceFile>>();
         factoryPackageDocuments = this.factories
             .SelectMany(factory => this.packageDocuments.TryGetValue(factory.PackageImportPath, out var documents) ? documents : [])
             .ToHashSet();
+    }
+
+    /// <summary>A factory is unique in its package, both in the manifest alone and with the plugin's factories.</summary>
+    public static void RequireUniqueFactories(IEnumerable<SdkResourceFactoryContract> factories)
+    {
+        var seen = new HashSet<(string PackageImportPath, string Factory)>();
+        foreach (var factory in factories)
+        {
+            if (seen.Add((factory.PackageImportPath, factory.Factory))) continue;
+            var message = $"Package '{factory.PackageImportPath}' declares resource factory '{factory.Factory}' more than once. "
+                + "Keep one declaration and list its alternatives in forms.";
+            throw factory.Span.Document is null
+                ? new InternalCompilerError(message)
+                : Diagnostics.Error(factory.Span, DiagnosticCodes.SdkLibraryManifestInvalid, message);
+        }
     }
 
     public SdkResourceDeclarationRegistry Register(SdkPluginDescriptor plugin)

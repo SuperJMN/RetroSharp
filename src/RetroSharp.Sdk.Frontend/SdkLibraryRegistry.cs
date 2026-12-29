@@ -10,6 +10,15 @@ using RetroSharp.Sdk.CompilerModel;
 public sealed record SdkLibraryImportDeclaration(string Name, SourceSpan Location)
 {
     public string ManifestPath => Location.Document!.Path;
+
+    internal IReadOnlyList<string> Targets { get; init; } = [];
+
+    public void RequireTarget(string target, SourceSpan request)
+    {
+        if (Targets.Count != 0 && !Targets.Contains(target))
+            throw Diagnostics.Error(request.Document is null ? JsonLocations.Of(Location.Document!, "targets") : request, DiagnosticCodes.SdkTargetUnsupported,
+                $"Library '{Name}' does not support target '{target}'. Choose a supported target ({string.Join(", ", Targets)}) or use a different library.");
+    }
 }
 
 public sealed class SdkLibraryRegistry
@@ -45,24 +54,20 @@ public sealed class SdkLibraryRegistry
     }
 
     // A plugin's source package is a file of the library of its import path, the only file of a library of its own, marked
-    // as the package (PhysicalNamespaceSourceFile.IsPluginPackage). The files are read here, once, and the merge keeps them.
+    // as the package (PhysicalNamespaceSourceFile.IsPluginPackage). The merge keeps the library's original files.
     public SdkLibraryRegistry WithSdkPlugins(SdkPluginRegistry pluginRegistry)
     {
-        var composed = libraries.ToDictionary(pair => pair.Key, pair => new SdkLibrary(pair.Key, catalog =>
-        {
-            var source = pair.Value.SourceSetForTarget(catalog);
-            return source with { Files = source.Files.Select(file => file.Read()).ToArray() };
-        }), StringComparer.Ordinal);
+        var composed = new Dictionary<string, SdkLibrary>(libraries, StringComparer.Ordinal);
         foreach (var plugin in pluginRegistry.Plugins)
         {
             var package = plugin.SourcePackage;
             composed.TryGetValue(package.ImportPath, out var existing);
-            composed[package.ImportPath] = new SdkLibrary(package.ImportPath, catalog =>
+            composed[package.ImportPath] = new SdkLibrary(package.ImportPath, (catalog, request) =>
             {
-                var sourceSet = existing?.SourceSetForTarget(catalog) ?? new SdkLibrarySourceSet([], [], []);
+                var sourceSet = existing?.SourceSetForTarget(catalog, request) ?? new SdkLibrarySourceSet([], [], []);
                 var pluginFile = (PhysicalNamespaceSourceFile.OfSdk($"<sdk plugin {package.ImportPath}>", package.Source) with { IsPluginPackage = true }).Read();
                 return sourceSet with { Files = [.. sourceSet.Files, pluginFile] };
-            });
+            }) { DeclaredImports = existing?.DeclaredImports ?? [] };
         }
 
         return new SdkLibraryRegistry(composed.Values);
@@ -171,7 +176,8 @@ public sealed class SdkLibraryRegistry
         }
         catch (JsonException ex)
         {
-            throw Diagnostics.Error(JsonLocations.Of(file, ex), DiagnosticCodes.SdkLibraryManifestInvalid, $"Invalid RetroSharp library manifest: {ex.Message}");
+            throw Diagnostics.Error(JsonLocations.Of(file, ex), DiagnosticCodes.SdkLibraryManifestInvalid,
+                "Invalid RetroSharp library manifest. Check the JSON syntax and value types at the highlighted entry.", ex);
         }
     }
 
@@ -186,30 +192,23 @@ public sealed class SdkLibraryRegistry
     }
 
     /// <summary>
-    /// The name code imports the library at <paramref name="manifestPath"/> by (<see cref="ReadImport"/>), which must
-    /// support each of <paramref name="targetIds"/>, as a build for that target requires it. Only its import and its
-    /// targets are read.
+    /// The import and targets of a restored package. A build checks its targets once it knows what imports this package.
     /// </summary>
-    public static SdkLibraryImportDeclaration ReadImportFor(string manifestPath, IEnumerable<string> targetIds)
+    public static SdkLibraryImportDeclaration ReadImportWithTargets(string manifestPath)
     {
         var (file, declared) = Deserialize<SdkLibraryTargets>(manifestPath);
-        var importPath = ImportOf(file, declared);
-        var targets = TargetsOf(declared);
-        foreach (var targetId in targetIds)
-        {
-            ValidateTarget(file, importPath, targets, targetId);
-        }
-
-        return new(importPath, JsonLocations.Of(file, declared.ImportProperty));
+        return ImportWithTargets(file, declared, ImportOf(file, declared));
     }
 
     /// <summary>The targets declared by a library in the dependency inventory.</summary>
     public static IReadOnlyList<string> ReadTargets(string manifestPath) =>
         Deserialize<SdkLibraryTargets>(manifestPath).Value.Targets ?? [];
 
-    private static IReadOnlySet<string> TargetsOf(SdkLibraryTargets declared) => (declared.Targets ?? [])
-        .Where(target => !string.IsNullOrWhiteSpace(target))
-        .ToHashSet(StringComparer.Ordinal);
+    private static SdkLibraryImportDeclaration ImportWithTargets(SourceFile file, SdkLibraryTargets declared, string name) =>
+        new(name, JsonLocations.Of(file, declared.ImportProperty))
+        {
+            Targets = (declared.Targets ?? []).Where(target => !string.IsNullOrWhiteSpace(target)).Distinct(StringComparer.Ordinal).ToArray(),
+        };
 
     private static string ImportOf(SourceFile file, SdkLibraryImport declared)
     {
@@ -247,6 +246,8 @@ public sealed class SdkLibraryRegistry
         var rootNamespace = string.IsNullOrWhiteSpace(manifest.RootNamespace)
             ? importPath
             : manifest.RootNamespace;
+        PhysicalNamespaceSourceComposer.ValidateRootNamespace(rootNamespace, read.File,
+            string.IsNullOrWhiteSpace(manifest.RootNamespace) ? manifest.ImportProperty : "rootNamespace", DiagnosticCodes.SdkLibraryManifestInvalid);
         return new SdkLibraryLayout(importPath, resolved, (rootNamespace, sourceRoot));
     }
 
@@ -254,7 +255,7 @@ public sealed class SdkLibraryRegistry
     {
         var manifest = read.Value;
         var importPath = layout.ImportPath;
-        var targets = TargetsOf(manifest);
+        var import = ImportWithTargets(read.File, manifest, importPath);
         var resourceFactoryContracts = ReadResourceFactoryContracts(read, importPath);
         var requirementEffects = ReadRequirementEffects(read, importPath);
         var sourceFiles = layout.DeclaredSources.Select((source, index) => ReadPackageSourceFile(read, source.Declared, source.Path, index)).ToArray();
@@ -281,11 +282,14 @@ public sealed class SdkLibraryRegistry
 
         return new SdkLibrary(
             importPath,
-            catalog =>
+            (catalog, request) =>
             {
-                ValidateTarget(read.File, importPath, targets, catalog.TargetId);
+                import.RequireTarget(catalog.TargetId, request);
                 return sourceSet;
-            });
+            })
+        {
+            DeclaredImports = sourceFiles.SelectMany(file => file.Tree!.Imports).ToArray(),
+        };
     }
 
     private static void ValidateRequirementEffectSourceContracts(
@@ -369,7 +373,8 @@ public sealed class SdkLibraryRegistry
                 kind,
                 importPath,
                 bindings,
-                string.IsNullOrWhiteSpace(effect.Channel) ? null : effect.Channel.Trim()));
+                string.IsNullOrWhiteSpace(effect.Channel) ? null : effect.Channel.Trim(),
+                JsonLocations.Of(read.File, "requirementEffects", index, "intrinsicId")));
         }
 
         return effects.OrderBy(effect => effect.IntrinsicId, StringComparer.Ordinal).ToArray();
@@ -430,18 +435,12 @@ public sealed class SdkLibraryRegistry
                 factory.Factory,
                 factory.DeclarationType,
                 forms,
-                importPath));
+                importPath,
+                JsonLocations.Of(read.File, "resourceFactories", index, "factory")));
         }
 
+        SdkResourceDeclarationRegistry.RequireUniqueFactories(contracts);
         return contracts;
-    }
-
-    private static void ValidateTarget(SourceFile file, string importPath, IReadOnlySet<string> targets, string targetId)
-    {
-        if (targets.Count != 0 && !targets.Contains(targetId))
-        {
-            throw Diagnostics.Error(JsonLocations.Of(file, "targets"), DiagnosticCodes.SdkTargetUnsupported, $"Library '{importPath}' does not support target '{targetId}'.");
-        }
     }
 
     private static PhysicalNamespaceSourceFile ReadPackageSourceFile(LibraryManifest read, string sourcePath, string fullSourcePath, int index)

@@ -102,9 +102,9 @@ internal sealed class CliWorkspaceHost(string fileName, IReadOnlyList<string> pr
             : plugins.Where(plugin => plugin.ImportPath == of.ImportPath).Select(plugin => Written(plugin, of)).ToArray();
         var own = PackagesOf(library);
         var packages = libraries.Select(PackagesOf).ToArray();
-        var project = physical is { } projectLayout ? Namespaces(sources, own, projectLayout) : null;
+        var project = Namespaces(sources, own, physical);
         var libraryGroups = libraries
-            .Select((seen, index) => seen.Physical is { } layout ? Namespaces(seen.Sources.ToArray(), packages[index], layout) : null)
+            .Select((seen, index) => Namespaces(seen.Sources.ToArray(), packages[index], seen.Physical))
             .OfType<(IReadOnlyList<(string Path, IReadOnlyList<string> Namespace)> Files, string Root)>()
             .ToArray();
         var namespaces = new Dictionary<string, IReadOnlyList<string>>(PathComparer);
@@ -294,14 +294,12 @@ internal sealed class CliWorkspaceHost(string fileName, IReadOnlyList<string> pr
         }
     }
 
-    /// <summary>The namespace of each file of a physical group, its plugins' source packages in its root, and the group's root; null when its root namespace names none.</summary>
+    /// <summary>The namespace of each file of a physical group and of its plugins' packages, or null for a plain group.</summary>
     private static (IReadOnlyList<(string Path, IReadOnlyList<string> Namespace)> Files, string Root)? Namespaces(
-        IReadOnlyList<string> files, IReadOnlyList<string> packages, (string RootNamespace, string SourceRoot) physical)
+        IReadOnlyList<string> files, IReadOnlyList<string> packages, (string RootNamespace, string SourceRoot)? layout)
     {
-        if (PhysicalNamespaceSourceComposer.TryNormalizeRootNamespace(physical.RootNamespace) is not { } root)
-        {
-            return null;
-        }
+        if (layout is not { } physical) return null;
+        var root = PhysicalNamespaceSourceComposer.NormalizeRootNamespace(physical.RootNamespace);
 
         return ([.. files.Select(path => (path, PhysicalNamespaceSourceComposer.NamespaceOf(path, physical.RootNamespace, physical.SourceRoot))),
                 .. packages.Select(path => (path, root))],

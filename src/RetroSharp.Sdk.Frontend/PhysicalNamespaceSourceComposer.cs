@@ -66,10 +66,18 @@ public static class PhysicalNamespaceSourceComposer
 
     /// <summary>The root namespace, name by name: the namespace of a physical group's virtual files, such as a plugin's source package.</summary>
     public static IReadOnlyList<string> NormalizeRootNamespace(string rootNamespace) =>
-        TryNormalizeRootNamespace(rootNamespace) ?? throw new InvalidOperationException("Physical namespace mode requires a root namespace.");
+        TryNormalizeRootNamespace(rootNamespace) ?? throw new InternalCompilerError("Physical namespace mode requires a root namespace.");
+
+    /// <summary>Check the effective root while the manifest property that supplied it is known.</summary>
+    public static void ValidateRootNamespace(string rootNamespace, SourceFile file, string property, string code)
+    {
+        if (TryNormalizeRootNamespace(rootNamespace) is null)
+            throw Diagnostics.Error(JsonLocations.Of(file, property), code,
+                "A physical namespace needs at least one name. Set rootNamespace to a name such as 'Game'.");
+    }
 
     /// <summary>The root namespace, name by name, as <see cref="NormalizeRootNamespace"/> gives it; null when it names nothing.</summary>
-    public static IReadOnlyList<string>? TryNormalizeRootNamespace(string rootNamespace)
+    private static IReadOnlyList<string>? TryNormalizeRootNamespace(string rootNamespace)
     {
         var segments = rootNamespace.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return segments.Length == 0 ? null : segments.Select(NamespaceCoinage.NormalizeIdentifier).ToList();

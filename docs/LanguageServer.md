@@ -321,7 +321,9 @@ of the SDK libraries and packages it composes as codes `RS3400` to `RS3408`, at 
 `severity` (as serialized, a number: 1 is an error, 2 a warning), `message` and, when the
 place is a real file, its full `path` and 0-based `range`
 (`{"start":{"line":1,"column":0},"end":{"line":1,"column":4}}`); both are `null`
-when there is no such place. `notes` lists the secondary places that explain it, each with `path`,
+when there is no such place. Errors for unknown imports (RS3410), unsupported library
+targets (RS3402) and import cycles (RS3404) point to the requesting directive when one
+is present. `notes` lists the secondary places that explain it, each with `path`,
 `range` (`null` for a whole file) and `message`. A diagnostic about the whole program, such as
 `RS1010` (no `Main`), target capacity (`RS1801`) or target linking (`RS1802`), has the `path`
 of the compiled source or project manifest and a `null` `range`. An error in

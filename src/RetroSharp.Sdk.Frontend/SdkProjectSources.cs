@@ -1,6 +1,7 @@
 namespace RetroSharp.Sdk;
 
 using RetroSharp.Core;
+using RetroSharp.Parser;
 
 /// <summary>
 /// The author's project as the compilation reads it: its files in project order and, for a project whose folders are
@@ -10,10 +11,12 @@ using RetroSharp.Core;
 /// </summary>
 public sealed class SdkProjectSources
 {
-    private SdkProjectSources(IReadOnlyList<PhysicalNamespaceSourceFile> files, PhysicalNamespaceSourceGroup? physical)
+    private SdkProjectSources(IReadOnlyList<PhysicalNamespaceSourceFile> files, PhysicalNamespaceSourceGroup? physical,
+        IReadOnlyDictionary<string, SourceSpan>? declaredLibraries = null)
     {
         Files = files;
         Physical = physical;
+        DeclaredLibraries = declaredLibraries;
     }
 
     /// <summary>The author's files, in project order.</summary>
@@ -21,6 +24,12 @@ public sealed class SdkProjectSources
 
     /// <summary>The project as a physical group, when its folders are namespaces.</summary>
     public PhysicalNamespaceSourceGroup? Physical { get; }
+
+    /// <summary>Locations of explicit library imports in the project manifest, in declaration order.</summary>
+    private IReadOnlyDictionary<string, SourceSpan>? DeclaredLibraries { get; }
+
+    public SdkProjectSources WithDeclaredLibraries(IReadOnlyDictionary<string, SourceSpan> libraries) =>
+        new(Files, Physical, libraries);
 
     /// <summary>A project whose files share one scope.</summary>
     public static SdkProjectSources Plain(IReadOnlyList<PhysicalNamespaceSourceFile> files) => new(files, null);
@@ -46,11 +55,32 @@ public sealed class SdkProjectSources
             throw new CompilerDiagnosticException(syntaxErrors);
         }
 
-        return Physical is { } group ? InNamespaces(read, group.RootNamespace, group.SourceRoot) : Plain(read);
+        return new SdkProjectSources(read, Physical is { } group ? group with { Files = read } : null, DeclaredLibraries);
     }
 
-    /// <summary>The paths the files import, read from their syntax, distinct and in project order.</summary>
-    public IReadOnlyList<string> Imports => Read().Files.SelectMany(file => file.Tree!.Imports).Distinct(StringComparer.Ordinal).ToArray();
+    /// <summary>The imports of the files, once per path, in project order.</summary>
+    internal IReadOnlyList<ImportSyntax> Imports => Read().Files.SelectMany(file => file.Tree!.Imports).DistinctBy(import => import.Path).ToArray();
+
+    /// <summary>
+    /// The requests already present in source, before plugin execution. A build may load a dependency automatically
+    /// before the library that imports it. Preserve composition order and prefer the directive to the manifest entry.
+    /// </summary>
+    public IReadOnlyDictionary<string, SourceSpan> ImportLocations(SdkLibraryRegistry registry, IEnumerable<string> roots)
+    {
+        var locations = Imports.ToDictionary(import => import.Path, import => import.Span, StringComparer.Ordinal);
+        var pending = new Queue<string>(locations.Keys.Concat(roots));
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (pending.TryDequeue(out var name))
+        {
+            if (!visited.Add(name) || !registry.TryResolve(name, out var library)) continue;
+            foreach (var import in library!.DeclaredImports)
+                if (locations.TryAdd(import.Path, import.Span)) pending.Enqueue(import.Path);
+        }
+
+        if (DeclaredLibraries is not null)
+            foreach (var (name, location) in DeclaredLibraries) locations.TryAdd(name, location);
+        return locations;
+    }
 
     /// <summary>The files' documents, in project order: the order of the bind's errors and of the tile names.</summary>
     public IReadOnlyList<SourceFile> Documents => Read().Files.Select(file => file.Document).OfType<SourceFile>().ToArray();

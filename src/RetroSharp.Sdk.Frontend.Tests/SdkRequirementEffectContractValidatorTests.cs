@@ -42,7 +42,7 @@ public sealed class SdkRequirementEffectContractValidatorTests
             [new SdkResourceFactoryForm([new SdkResourceFactoryOperandContract("path", SdkResourceFactoryOperandRole.AssetPath)])],
             "Acme.Audio");
 
-        var error = Assert.Throws<InvalidOperationException>(() => SdkRequirementEffectContractValidator.Validate(program, [effect], [factory]));
+        var error = Assert.Throws<InternalCompilerError>(() => SdkRequirementEffectContractValidator.Validate(program, [effect], [factory]));
 
         Assert.Contains("binds unknown source parameter 'missing'", error.Message, StringComparison.Ordinal);
     }
