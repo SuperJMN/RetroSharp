@@ -47,7 +47,7 @@ public static class PlatformAssetPathResolver
 
         // The unsuffixed file is the art meant for every target, so it comes before another
         // platform's variant.
-        var unsuffixed = Candidate(path, string.Empty, extension);
+        var unsuffixed = Unsuffixed(path);
         if (File.Exists(unsuffixed))
         {
             return new(unsuffixed, IsPlatformVariant: false);
@@ -64,7 +64,8 @@ public static class PlatformAssetPathResolver
         return new(path, IsPlatformVariant: false);
     }
 
-    private static readonly string[] Platforms = ["gb", "nes", "sms", "gg", "md"];
+    /// <summary>The platforms that pick a file of their own.</summary>
+    public static IReadOnlyList<string> Platforms { get; } = ["gb", "nes", "sms", "gg", "md"];
 
     /// <summary>
     /// Every file any platform reads for <paramref name="path"/>: the path itself and the variant each platform picks,
@@ -114,9 +115,12 @@ public static class PlatformAssetPathResolver
     private static string? Variant(string path, string platform) =>
         TryResolveVariant(path, platform, out var variant) ? variant : null;
 
+    /// <summary>The file meant for every platform that <paramref name="path"/>, itself or a platform's variant of it, belongs to.</summary>
+    public static string Unsuffixed(string path) => Candidate(path, string.Empty, Path.GetExtension(path));
+
     /// <summary>The files of one image that exist: the unsuffixed one first, then the variants for every known platform.</summary>
     public static IReadOnlyList<string> ImageFiles(string path) =>
-        [.. new[] { Candidate(path, string.Empty, Path.GetExtension(path)) }.Where(File.Exists).Concat(Variants(path))];
+        [.. new[] { Unsuffixed(path) }.Where(File.Exists).Concat(Variants(path))];
 
     /// <summary>The variants of <paramref name="path"/> that exist, for every known platform.</summary>
     public static IReadOnlyList<string> Variants(string path) =>

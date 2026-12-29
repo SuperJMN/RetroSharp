@@ -3,8 +3,8 @@ using System.IO.Compression;
 
 namespace RetroSharp.Core.Imaging;
 
-// Target-neutral PNG decoder. Produces RGBA pixels for tileset and sprite-sheet
-// import. It carries no Game Boy or NES specifics; each target quantizes the RGBA
+// Target-neutral PNG decoder and encoder. Produces RGBA pixels for tileset and sprite-sheet
+// import, and writes them back for the tools that export pictures. It carries no Game Boy or NES specifics; each target quantizes the RGBA
 // pixels into its own tile format.
 public sealed class PngImage
 {
@@ -151,6 +151,53 @@ public sealed class PngImage
         }
 
         return new PngImage { Width = Width, Height = Height, RgbaPixels = pixels };
+    }
+
+    /// <summary>The image as a PNG file of 8-bit RGBA.</summary>
+    public byte[] Encode()
+    {
+        using var data = new MemoryStream();
+        using (var zlib = new ZLibStream(data, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            for (var y = 0; y < Height; y++)
+            {
+                zlib.WriteByte(0); // the row's filter: none
+                zlib.Write(RgbaPixels, PixelOffset(0, y), Width * 4);
+            }
+        }
+
+        var header = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(header, Width);
+        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), Height);
+        (header[8], header[9]) = (8, 6);
+        using var file = new MemoryStream();
+        file.Write(Signature);
+        WriteChunk(file, "IHDR"u8, header);
+        WriteChunk(file, "IDAT"u8, data.ToArray());
+        WriteChunk(file, "IEND"u8, []);
+        return file.ToArray();
+    }
+
+    // The length of the data, the type, the data and the CRC-32 of both.
+    private static void WriteChunk(MemoryStream file, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
+    {
+        Span<byte> word = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(word, data.Length);
+        file.Write(word);
+        byte[] body = [.. type, .. data];
+        file.Write(body);
+        var crc = 0xFFFFFFFFu;
+        foreach (var value in body)
+        {
+            crc ^= value;
+            for (var bit = 0; bit < 8; bit++)
+            {
+                crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1)));
+            }
+        }
+
+        BinaryPrimitives.WriteUInt32BigEndian(word, ~crc);
+        file.Write(word);
     }
 
     private static byte[] Inflate(byte[] compressed)

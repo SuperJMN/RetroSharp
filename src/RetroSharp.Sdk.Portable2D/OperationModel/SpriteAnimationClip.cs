@@ -15,11 +15,7 @@ public sealed record SpriteAnimationClip
     public static SpriteAnimationClip From(SdkPluginAnimationClipDescriptor descriptor) =>
         new(descriptor.DisplayName, descriptor.FirstFrame, descriptor.FrameDurations, descriptor.Repeat);
 
-    /// <summary>
-    /// The clip of the tag <paramref name="declaration"/> names in <paramref name="sheet"/>, its sprite's on one target. A
-    /// drawing starts at the 60 Hz tick nearest to its milliseconds, so rounding never adds up and a tag lasts the same
-    /// in every file of a character.
-    /// </summary>
+    /// <summary>The clip of the tag <paramref name="declaration"/> names in <paramref name="sheet"/>, its sprite's on one target.</summary>
     public static SpriteAnimationClip From(SdkPluginTagClipResourceDeclaration declaration, SpriteSheet sheet)
     {
         CompilerDiagnosticException Error(string what) =>
@@ -32,30 +28,52 @@ public sealed record SpriteAnimationClip
                 : $"'{file}' has no tag '{declaration.Tag}'; its tags are {string.Join(", ", sheet.Tags.Select(tag => $"'{tag.Name}'"))}.");
         }
 
+        var (clip, problems) = Of(declaration.Handle.Name, sheet, tag);
+        return clip ?? throw Error(problems[0].Message);
+    }
+
+    /// <summary>
+    /// The clip that plays <paramref name="tag"/> of <paramref name="sheet"/>, or what keeps a clip from playing it. A drawing
+    /// starts at the 60 Hz tick nearest to its milliseconds, so rounding never adds up and a tag lasts the same in every
+    /// file of a character.
+    /// </summary>
+    public static (SpriteAnimationClip? Clip, IReadOnlyList<SpriteArtProblem> Problems) Of(string name, SpriteSheet sheet, SpriteTag tag)
+    {
+        var problems = new List<SpriteArtProblem>();
+        var file = Path.GetFileName(sheet.SourcePath);
+        void Problem(string rule, string what, int? frame, params (string Name, object Value)[] values) =>
+            problems.Add(new SpriteArtProblem(rule, sheet.SourcePath, what, values) { Tag = tag.Name, Frame = frame });
+
         var timeline = new List<(int Frame, int Ticks)>();
         var milliseconds = 0L;
         foreach (var (frame, shown) in tag.Drawings)
         {
             var start = Ticks(milliseconds);
             milliseconds += shown;
-            if (Ticks(milliseconds) == start)
+            if (Ticks(milliseconds) == start && problems.All(problem => problem.Frame != frame + 1))
             {
-                throw Error($"frame {frame + 1} of '{file}', in tag '{tag.Name}', shows for {shown} ms, which gives it no tick of 60 Hz; make it last 17 ms or more, or take it out of the tag.");
-            }
-
-            if (frame > byte.MaxValue)
-            {
-                throw Error($"tag '{tag.Name}' of '{file}' reaches frame {frame + 1}, and a clip shows the first {byte.MaxValue + 1}; move the tag forward, or give the character a second file.");
+                Problem("frame-too-short", $"frame {frame + 1} of '{file}', in tag '{tag.Name}', shows for {shown} ms, which gives it no tick of 60 Hz; make it last 17 ms or more, or take it out of the tag.",
+                    frame + 1, ("milliseconds", shown));
             }
 
             timeline.Add((frame, (int)(Ticks(milliseconds) - start)));
         }
 
+        if (tag.Poses.Max() is > byte.MaxValue and var last)
+        {
+            Problem("frame-too-far", $"tag '{tag.Name}' of '{file}' reaches frame {last + 1}, and a clip shows the first {byte.MaxValue + 1}; move the tag forward, or give the character a second file.",
+                last + 1, ("frames", byte.MaxValue + 1));
+        }
+
         var played = SdkPluginAnimationTimeline.WithHold(timeline, tag.Repeat);
         var total = played.Sum(entry => (long)entry.Duration);
-        return total <= byte.MaxValue
-            ? new SpriteAnimationClip(declaration.Handle.Name, played, tag.Repeat, tag.Poses, (sheet, tag))
-            : throw Error($"tag '{tag.Name}' of '{file}' lasts {total} ticks of 60 Hz ({milliseconds} ms){SdkPluginAnimationTimeline.WayBack(tag.Repeat)}, and a clip lasts {byte.MaxValue} at most; shorten its frames, or split it into two tags.");
+        if (total > byte.MaxValue)
+        {
+            Problem("tag-too-long", $"tag '{tag.Name}' of '{file}' lasts {total} ticks of 60 Hz ({milliseconds} ms){SdkPluginAnimationTimeline.WayBack(tag.Repeat)}, and a clip lasts {byte.MaxValue} at most; shorten its frames, or split it into two tags.",
+                null, ("ticks", total), ("milliseconds", milliseconds), ("most", (int)byte.MaxValue));
+        }
+
+        return problems.Count == 0 ? (new SpriteAnimationClip(name, played, tag.Repeat, tag.Poses, (sheet, tag)), problems) : (null, problems);
     }
 
     private static long Ticks(long milliseconds) => ((milliseconds * 60) + 500) / 1000;

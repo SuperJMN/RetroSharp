@@ -274,7 +274,7 @@ library picks the file's variant for the target, reads it, checks its frames and
 makes the clips of its tags once for every target (`SpriteArt.Read`). Targets
 receive the frames' pixels and the clips' timelines, not the file's kind, and own
 tile and palette materialization and hardware budgets. `AsepriteReader` alone
-knows the Aseprite format.
+knows the Aseprite format, for a build and for `retrosharp-art` alike.
 
 The resource name is not a factory operand. It always comes from the left-hand
 side, so a declaration cannot introduce a second hidden symbol.

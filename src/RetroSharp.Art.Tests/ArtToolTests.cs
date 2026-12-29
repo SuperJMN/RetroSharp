@@ -1,0 +1,440 @@
+namespace RetroSharp.Art.Tests;
+
+using System.Text.Json.Nodes;
+using RetroSharp.Core.Imaging;
+using RetroSharp.TestSupport;
+using Xunit;
+using static RetroSharp.TestSupport.TestAseprite;
+
+/// <summary>What <c>retrosharp-art</c> answers about small art files, through its own entry point: output, exit code and pictures.</summary>
+public sealed class ArtToolTests : IDisposable
+{
+    private readonly string directory = Directory.CreateTempSubdirectory("retrosharp-art").FullName;
+
+    public void Dispose() => Directory.Delete(directory, recursive: true);
+
+    // info
+
+    [Fact]
+    public void Info_gives_the_canvas_and_the_box_of_its_slice_or_else_the_canvas()
+    {
+        var marked = Info(Still(8, 6).Slice("box", (0, 1, 2, 5, 3)));
+        Assert.Equal("""{"width":8,"height":6}""", Text(marked["canvas"]));
+        Assert.Equal("""{"x":1,"y":2,"width":5,"height":3,"from":"slice"}""", Text(marked["box"]));
+
+        Assert.Equal("""{"x":0,"y":0,"width":8,"height":6,"from":"canvas"}""", Text(Info(Still(8, 6))["box"]));
+    }
+
+    [Theory]
+    [InlineData(0, 0, "forward", "loop", "[1,2,3]", 125, 8, "1@0+3 2@3+3 3@6+2")]
+    [InlineData(1, 1, "reverse", "once", "[3,2,1]", 125, 8, "3@0+2 2@2+3 1@5+3")]
+    [InlineData(2, 0, "pingPong", "pingPong", "[1,2,3]", 175, 11, "1@0+3 2@3+3 3@6+2 2@8+3")]
+    [InlineData(3, 2, "pingPongReverse", "pingPongOnce", "[3,2,1]", 175, 12, "3@0+2 2@2+3 1@5+3 2@8+3")]
+    public void Info_gives_how_a_tag_plays_in_milliseconds_and_in_the_ticks_of_the_game(
+        int direction, int repeat, string written, string plays, string frames, int milliseconds, int ticks, string drawings)
+    {
+        var tag = Info(Frames(50, 50, 25).Tag("walk", 0, 2, direction, repeat))["tags"]![0]!;
+
+        Assert.Equal(("walk", written, repeat, plays), ((string)tag["name"]!, (string)tag["direction"]!, (int)tag["repeatCount"]!, (string)tag["plays"]!));
+        Assert.Equal((frames, milliseconds, ticks), (Text(tag["frames"]), (int)tag["milliseconds"]!, (int)tag["ticks"]!));
+        Assert.Equal(drawings, string.Join(' ', tag["drawings"]!.AsArray().Select(step => $"{step!["frame"]}@{step["fromTick"]}+{step["ticks"]}")));
+    }
+
+    [Fact]
+    public void Info_gives_the_tree_of_layers_and_why_one_does_not_show()
+    {
+        var info = Info(Parts());
+
+        Assert.Equal("body: visible, sword: visible, sword/short: visible, sword/long: hidden, sword/long/blade: hidden by its group, sketch: ignored: a reference layer",
+            string.Join(", ", Flat(info["layers"]!)));
+
+        static IEnumerable<string> Flat(JsonNode layers) => layers.AsArray().SelectMany(layer =>
+            new[] { $"{layer!["path"]}: {layer["state"]}" }.Concat(layer["layers"] is { } inside ? Flat(inside) : []));
+    }
+
+    [Fact]
+    public void Info_gives_the_drawing_of_each_cel_and_tells_one_that_moves_or_flips_from_another()
+    {
+        var info = Info(new TestAseprite(8, 8)
+            .Layer("body").Layer("hidden", layerFlags: 0)
+            .Slice("box", (0, 2, 1, 4, 4))
+            // The same corner, with an empty border, moved, flipped each way and changed.
+            .Frame(100, Cel.Of(0, 2, 1, "11", "10"), Cel.Of(1, 0, 0, "2"))
+            .Frame(100, Cel.Of(0, 3, 1, "000", "011", "010") with { Order = 1 })
+            .Frame(100, Cel.Of(0, 2, 1, "11", "01"))
+            .Frame(100, Cel.Of(0, 2, 1, "10", "11"))
+            .Frame(100, Cel.Of(0, 2, 1, "01", "11"))
+            .Frame(100, Cel.Of(0, 2, 1, "11", "20"))
+            .Frame(100, Cel.Of(0, 2, 1, "00", "00")));
+
+        Assert.Equal(
+            [
+                """{"layer":"body","drawing":1,"x":0,"y":0,"width":2,"height":2} {"layer":"hidden","drawing":2,"x":-2,"y":-1,"width":1,"height":1,"hidden":true}""",
+                """{"layer":"body","drawing":1,"x":2,"y":1,"width":2,"height":2,"order":1}""",
+                """{"layer":"body","drawing":1,"flip":"x","x":0,"y":0,"width":2,"height":2}""",
+                """{"layer":"body","drawing":1,"flip":"y","x":0,"y":0,"width":2,"height":2}""",
+                """{"layer":"body","drawing":1,"flip":"xy","x":0,"y":0,"width":2,"height":2}""",
+                """{"layer":"body","drawing":3,"x":0,"y":0,"width":2,"height":2}""",
+                "",
+            ],
+            info["frames"]!.AsArray().Select(frame => string.Join(' ', frame!["cels"]!.AsArray().Select(Text))));
+        Assert.Equal("""{"drawing":1,"width":2,"height":2,"uses":[{"layer":"body","frames":[1,2,3,4,5]}]}""", Text(info["drawings"]![0]));
+    }
+
+    [Theory]
+    [InlineData("", "#ffffff 5, #757575 3")]
+    [InlineData("--frame 2", "#ffffff 2")]
+    [InlineData("--tag blink", "#ffffff 2")]
+    [InlineData("--layer front", "#757575 3")]
+    public void Info_counts_the_colors_of_the_file_or_of_what_the_filters_choose(string filters, string colors)
+    {
+        Write("hero", new TestAseprite(4, 2).Layer("back").Layer("front")
+            .Frame(100, Cel.Of(0, 0, 0, "111", "111"), Cel.Of(1, 0, 0, "222"))
+            .Frame(100, Cel.Of(0, 0, 0, "11"))
+            .Tag("blink", 1, 1));
+
+        var info = Answer(0, $"info hero.aseprite {filters}");
+
+        Assert.Equal(colors, string.Join(", ", info["colors"]!.AsArray().Select(color => $"{color!["color"]} {color["pixels"]}")));
+    }
+
+    [Fact]
+    public void Info_gives_the_file_each_console_reads_and_what_each_file_holds()
+    {
+        Write("hero", Frames(100, 100).Tag("walk", 0, 1));
+        Write("hero.sms", Frames(50, 50, 50, 50).Tag("walk", 0, 3));
+
+        foreach (var named in new[] { "hero.aseprite", "hero.sms.aseprite" })
+        {
+            var files = Answer(0, $"info {named}")["files"]!.AsArray();
+            Assert.Equal(
+                ["""hero.aseprite ["gb","nes","md"] 2 [{"name":"walk","frames":2,"milliseconds":200}]""", """hero.sms.aseprite ["sms","gg"] 4 [{"name":"walk","frames":4,"milliseconds":200}]"""],
+                files.Select(file => $"{file!["file"]} {Text(file["consoles"])} {file["frames"]} {Text(file["tags"])}"));
+        }
+
+        var console = Answer(0, "info hero.aseprite --console gg");
+        Assert.Equal("hero.sms.aseprite", (string)console["file"]!);
+        Assert.Contains("retrodebug", (string)console["consoleColors"]!);
+    }
+
+    [Fact]
+    public void Info_keeps_only_what_the_filters_and_sections_ask_for()
+    {
+        Write("hero", Parts().Tag("walk", 0, 1).Tag("rest", 2, 2));
+
+        var info = Answer(0, "info hero.aseprite --tag walk --layer sword/long --only tags,layers,frames");
+
+        Assert.Equal(["file", "canvas", "box", "frameCount", "tags", "layers", "frames"], info.Select(property => property.Key));
+        Assert.Equal("walk", (string)Assert.Single(info["tags"]!.AsArray())!["name"]!);
+        Assert.Equal("""["sword/long"]""", Text(new JsonArray([.. info["layers"]![0]!["layers"]!.AsArray().Select(layer => (JsonNode)(string)layer!["path"]!)])));
+        Assert.Equal(["1 sword/long/blade", "2 "], info["frames"]!.AsArray().Select(frame => $"{frame!["frame"]} {string.Join(',', frame["cels"]!.AsArray().Select(cel => cel!["layer"]))}"));
+    }
+
+    // check
+
+    [Fact]
+    public void Check_lists_every_problem_of_every_file_with_its_place_and_values()
+    {
+        Write("hero", new TestAseprite(8, 8).Layer("arm", type: 1).Layer("glow", level: 1, blend: 3).Layer("only")
+            .Slice("box", (0, 4, 0, 5, 8))
+            .Frame(100, Cel.Of(2, 0, 0, "1")).Frame(5, Cel.Of(2, 0, 0, "1") with { Opacity = 90 })
+            .Tag("walk", 0, 1).Tag("spin", 0, 0, repeat: 3).Tag("run", 0, 0));
+        Write("hero.md", Frames(100, 6).Tag("walk", 0, 1).Tag("spin", 0, 0));
+        File.WriteAllBytes(Path.Combine(directory, "hero.nes.aseprite"), [1, 2, 3]);
+
+        var check = Answer(1, "check hero.aseprite");
+
+        Assert.False((bool)check["ok"]!);
+        Assert.Equal(
+            [
+                """{"rule":"broken-file","file":"hero.nes.aseprite"}""",
+                """{"rule":"blend","file":"hero.aseprite","layer":"arm/glow","values":{"blend":3}}""",
+                """{"rule":"opacity","file":"hero.aseprite","frame":2,"layer":"only","values":{"opacity":90}}""",
+                """{"rule":"box-outside","file":"hero.aseprite","values":{"x":4,"y":0,"width":5,"height":8}}""",
+                """{"rule":"tag-repeat","file":"hero.aseprite","tag":"spin","values":{"repeats":3}}""",
+                """{"rule":"frame-too-short","file":"hero.aseprite","tag":"walk","frame":2,"values":{"milliseconds":5}}""",
+                """{"rule":"frame-too-short","file":"hero.md.aseprite","tag":"walk","frame":2,"values":{"milliseconds":6}}""",
+                """{"rule":"tag-duration-differs","file":"hero.md.aseprite","tag":"walk","values":{"other":"hero.aseprite","milliseconds":106,"otherMilliseconds":105}}""",
+                """{"rule":"tag-missing","file":"hero.md.aseprite","tag":"run","values":{"other":"hero.aseprite"}}""",
+            ],
+            check["problems"]!.AsArray().Select(problem =>
+            {
+                Assert.Contains((string)problem!["file"]!, (string)problem["message"]!);
+                problem.AsObject().Remove("message");
+                return Text(problem);
+            }));
+    }
+
+    [Fact]
+    public void Check_passes_a_character_a_build_can_show_whatever_its_hints()
+    {
+        Write("hero", Frames(100, 100).Tag("walk", 0, 1));
+        Write("hero.md", Frames(50, 50, 100).Tag("walk", 0, 2));
+
+        var check = Answer(0, "check hero.md.aseprite");
+
+        Assert.Equal(("true", """["hero.aseprite","hero.md.aseprite"]""", 0), (Text(check["ok"]), Text(check["files"]), check["problems"]!.AsArray().Count));
+        Assert.Equal(["no-box", "no-box"], check["hints"]!.AsArray().Select(hint => (string)hint!["rule"]!));
+    }
+
+    // A tag of a drawing at each place, such as "0 0 5": its row, 'x' for another drawing or '-' for none.
+    [Theory]
+    [InlineData("0 0 - 0", 0, "drawing-missing 3")]
+    [InlineData("0 0 - -", 0, "")]
+    [InlineData("- 0 - -", 0, "drawing-alone 2")]
+    [InlineData("- 0 0 -", 0, "")]
+    // The first step follows the last one, but not in an animation that plays once.
+    [InlineData("- 0 0 0", 0, "drawing-missing 1")]
+    [InlineData("- 0 0 0", 1, "")]
+    [InlineData("0 3 3", 1, "jump 2")]
+    [InlineData("0 2 2", 1, "")]
+    [InlineData("0 x 3", 1, "")]
+    [InlineData("0 1 2", 0, "loop-step 1")]
+    [InlineData("0 1 0 1", 0, "")]
+    [InlineData("0 1 2", 1, "")]
+    public void Check_hints_at_what_changes_oddly_within_an_animation(string steps, int repeat, string hints)
+    {
+        var places = steps.Split(' ');
+        var art = places.Aggregate(new TestAseprite(8, 8).Layer("body").Slice("box", (0, 0, 0, 8, 8)), (file, place) => file.Frame(100, place switch
+        {
+            "-" => [],
+            "x" => [Cel.Of(0, 0, 0, "12")],
+            _ => [Cel.Of(0, 0, int.Parse(place), "11")],
+        }));
+        Write("hero", art.Tag("walk", 0, places.Length - 1, repeat: repeat));
+
+        var found = Answer(0, "check hero.aseprite")["hints"]!.AsArray();
+
+        Assert.Equal(hints, string.Join(", ", found.Select(hint => $"{hint!["rule"]} {hint["frame"]}")));
+        Assert.All(found, hint => Assert.Equal(("walk", "body"), ((string)hint!["tag"]!, (string)hint["layer"]!)));
+    }
+
+    [Theory]
+    [InlineData(2, 2, "")]
+    [InlineData(1, 5, """outside-box {"frames":[2],"left":1,"top":0,"right":0,"bottom":1}""")]
+    [InlineData(-1, 2, """outside-box {"frames":[2],"left":3,"top":0,"right":0,"bottom":0}, cut {"frames":[2],"left":1,"top":0,"right":0,"bottom":0}""")]
+    public void Check_hints_at_art_outside_the_box_or_cut_by_the_canvas(int x, int y, string hints)
+    {
+        Write("hero", new TestAseprite(8, 8).Layer("body").Slice("box", (0, 2, 2, 4, 4)).Frame(100, Cel.Of(0, 2, 2, "1111")).Frame(100, Cel.Of(0, x, y, "11", "11")));
+
+        Assert.Equal(hints, string.Join(", ", Answer(0, "check hero.aseprite")["hints"]!.AsArray().Select(hint => $"{hint!["rule"]} {Text(hint["values"])}")));
+    }
+
+    // compare
+
+    [Fact]
+    public void Compare_finds_no_difference_when_only_the_layers_or_the_canvas_around_the_box_change()
+    {
+        Write("hero", new TestAseprite(4, 2).Layer("all").Frame(100, Cel.Of(0, 0, 0, "1122", "1100")).Frame(100, Cel.Of(0, 1, 0, "3")));
+        Write("parts", new TestAseprite(8, 8).Layer("front").Layer("group", type: 1).Layer("back", level: 1).Slice("box", (0, 2, 3, 4, 2))
+            .Frame(100, Cel.Of(0, 4, 3, "22"), Cel.Of(2, 2, 3, "11", "11")).Frame(100, Cel.Of(2, 3, 3, "3")));
+
+        var same = Answer(0, "compare hero.aseprite parts.aseprite");
+
+        Assert.Equal(("true", 2, "[]"), (Text(same["same"]), (int)same["compared"]!, Text(same["frames"])));
+    }
+
+    [Fact]
+    public void Compare_says_which_frames_differ_and_where()
+    {
+        Write("hero", new TestAseprite(8, 4).Layer("all").Frame(100, Cel.Of(0, 0, 0, "1")).Frame(100, Cel.Of(0, 1, 1, "111", "111")).Tag("hit", 1, 1));
+        Write("other", new TestAseprite(8, 4).Layer("all").Frame(100, Cel.Of(0, 0, 0, "1")).Frame(100, Cel.Of(0, 1, 1, "121", "110")).Frame(100).Tag("hit", 0, 0));
+
+        var whole = Answer(1, "compare hero.aseprite other.aseprite");
+        Assert.Equal("""[{"frame":2,"pixels":2,"x":2,"y":1,"width":2,"height":2}]""", Text(whole["frames"]));
+        Assert.Equal(("[]", "[3]"), (Text(whole["onlyInFirst"]), Text(whole["onlyInSecond"])));
+
+        // The same tag, whichever frames it holds in each.
+        var hit = Answer(1, "compare hero.aseprite other.aseprite --tag hit");
+        Assert.Equal("""[{"frame":2,"otherFrame":1,"pixels":7,"x":0,"y":0,"width":4,"height":3}]""", Text(hit["frames"]));
+    }
+
+    // draw
+
+    [Fact]
+    public void A_sheet_shows_each_frame_of_a_tag_with_its_number_and_the_pixels_of_the_art()
+    {
+        Write("hero", new TestAseprite(4, 2).Layer("only")
+            .Frame(100).Frame(100, Cel.Of(0, 0, 0, "1203", "0010")).Frame(100, Cel.Of(0, 0, 0, "4444", "2222")).Tag("walk", 1, 2, direction: 1));
+
+        var drawn = Answer(0, "draw hero.aseprite --tag walk --scale 3 --background #010203 --out sheet.png");
+
+        var sheet = Png("sheet.png");
+        Assert.Equal((sheet.Width, sheet.Height), ((int)drawn["width"]!, (int)drawn["height"]!));
+        var cells = drawn["frames"]!.AsArray();
+        Assert.Equal([3, 2], cells.Select(cell => (int)cell!["frame"]!));
+        Assert.Equal(["4444/2222", "12.3/..1."], cells.Select(cell => Art(sheet, 4, 2, 3, (int)cell!["x"]!, (int)cell["y"]!)));
+        // The number over each cell, whose strokes are two pixels wide.
+        Assert.Equal(["###/..#/###/..#/###", "###/..#/###/#../###"], cells.Select(cell => Digit(sheet, (int)cell!["x"]!, (int)cell["y"]! - 14)));
+    }
+
+    [Theory]
+    [InlineData("", "12../....")]
+    [InlineData("--layer sword/long", ".3../....")]
+    [InlineData("--layer sword", ".2../....")]
+    [InlineData("--layer body --layer sword/long", "13../....")]
+    public void One_frame_alone_shows_the_layers_asked_for_even_when_they_are_hidden(string layers, string art)
+    {
+        Write("hero", Parts());
+
+        Answer(0, $"draw hero.aseprite --frame 1 {layers} --scale 2 --background none --out one.png");
+
+        var picture = Png("one.png");
+        Assert.Equal((8, 4, art), (picture.Width, picture.Height, Art(picture, 4, 2, 2, 0, 0)));
+    }
+
+    [Fact]
+    public void The_box_is_outlined_when_asked()
+    {
+        Write("hero", Still(4, 4).Slice("box", (0, 1, 1, 2, 3)));
+
+        Answer(0, "draw hero.aseprite --frame 1 --box --background none --out box.png");
+
+        var picture = Png("box.png");
+        var outlined = Enumerable.Range(0, 16 * 16).Where(at => picture.RgbaPixels.AsSpan(at * 4, 4).SequenceEqual<byte>([255, 0, 255, 255])).Select(at => (X: at % 16, Y: at / 16)).ToArray();
+        Assert.Equal(((4, 4), (11, 15), 36), (outlined[0], outlined[^1], outlined.Length));
+    }
+
+    [Theory]
+    [InlineData("", true, "1:50 2:30 4:50")]
+    [InlineData("--from-tick 4 --ticks 9", false, "2:20 4:50 1:50 2:30")]
+    public void An_animation_plays_as_in_the_game_at_its_pace_from_any_tick(string stretch, bool loops, string shown)
+    {
+        // 3 ticks, 2 and 3: in hundredths of a second, 5, 3 and 5 of 13.
+        Write("hero", new TestAseprite(3, 2).Layer("only")
+            .Frame(50, Cel.Of(0, 0, 0, "1")).Frame(33, Cel.Of(0, 0, 0, "222", "333")).Frame(50, Cel.Of(0, 0, 0, "4")).Tag("walk", 0, 2));
+
+        var drawn = Answer(0, $"draw hero.aseprite --tag walk --scale 2 --background none --out walk.gif {stretch}");
+
+        var (repeats, frames) = TestGif.Read(File.ReadAllBytes(Path.Combine(directory, "walk.gif")));
+        Assert.Equal((loops, loops), (repeats, (bool)drawn["loops"]!));
+        Assert.Equal(shown, string.Join(' ', frames.Select(frame => $"{Art(frame.Picture, 3, 2, 2, 0, 0) switch { "1../..." => "1", "222/333" => "2", "4../..." => "4", var other => other }}:{frame.Milliseconds}")));
+    }
+
+    // Noise fills the table of codes of the format, which then starts again.
+    [Fact]
+    public void An_animation_keeps_every_pixel_of_a_large_picture()
+    {
+        var random = new Random(1);
+        var pixels = Enumerable.Range(0, 100 * 90).Select(_ => (byte)random.Next(5)).ToArray();
+        Write("noise", new TestAseprite(100, 90).Layer("only").Frame(100, new Cel(0, 0, 0, 100, 90, pixels)).Tag("all", 0, 0));
+
+        Answer(0, "draw noise.aseprite --tag all --scale 1 --background none --out noise.gif");
+        Answer(0, "draw noise.aseprite --frame 1 --scale 1 --background none --out noise.png");
+
+        var frame = Assert.Single(TestGif.Read(File.ReadAllBytes(Path.Combine(directory, "noise.gif"))).Frames);
+        Assert.Equal(Art(Png("noise.png"), 100, 90, 1, 0, 0), Art(frame.Picture, 100, 90, 1, 0, 0));
+    }
+
+    // Exit codes
+
+    [Theory]
+    [InlineData("draw glow.aseprite --out x.png", "layer 'glow' has a blend mode other than Normal")]
+    [InlineData("compare glow.aseprite glow.aseprite", "layer 'glow' has a blend mode other than Normal")]
+    [InlineData("draw long.aseprite --tag walk --out x.gif", "lasts 300 ticks")]
+    [InlineData("draw long.aseprite --tag spin --out x.png", "repeats 3 times")]
+    [InlineData("info broken.aseprite", "is not a whole Aseprite file")]
+    public void A_command_stops_at_a_problem_that_makes_its_answer_wrong(string command, string message)
+    {
+        Write("glow", new TestAseprite(8, 8).Layer("glow", blend: 3).Frame(100));
+        Write("long", Frames(5000).Tag("walk", 0, 0).Tag("spin", 0, 0, repeat: 3));
+        File.WriteAllBytes(Path.Combine(directory, "broken.aseprite"), [1, 2, 3]);
+
+        Assert.Contains(message, Refusal(1, command));
+        Assert.Empty(Directory.GetFiles(directory, "x.*"));
+    }
+
+    [Theory]
+    [InlineData("paint hero.aseprite", "no command 'paint'")]
+    [InlineData("info", "takes 1 file")]
+    [InlineData("info gone.aseprite", "no file")]
+    [InlineData("info hero.png", "not an .aseprite file")]
+    [InlineData("info hero.aseprite --out x.png", "no option '--out'")]
+    [InlineData("info hero.aseprite --tag", "needs a value")]
+    [InlineData("info hero.aseprite --tag a --tag b", "given twice")]
+    [InlineData("info hero.aseprite --tag run", "its tags are 'walk'")]
+    [InlineData("info hero.aseprite --frame 3", "frame 3 is not in")]
+    [InlineData("info hero.aseprite --tag walk --frame 2", "frame 2 is not in tag 'walk'")]
+    [InlineData("info hero.aseprite --layer head", "its layers are 'only'")]
+    [InlineData("info hero.aseprite --console snes", "the consoles are gb, nes, sms, gg, md")]
+    [InlineData("info hero.gb.aseprite --console nes", "no file of 'hero.gb.aseprite' is for the console 'nes'", "hero.gb")]
+    [InlineData("info hero.aseprite --only sounds", "the sections are")]
+    [InlineData("draw hero.aseprite", "needs --out")]
+    [InlineData("draw hero.aseprite --out x.bmp", "neither a .png nor a .gif")]
+    [InlineData("draw hero.aseprite --out x.gif", "name it with --tag")]
+    [InlineData("draw hero.aseprite --out x.png --scale 0", "from 1 to 32")]
+    [InlineData("draw hero.aseprite --out x.png --background red", "#rrggbb, checker or none")]
+    [InlineData("draw hero.aseprite --out gone/x.png", "gone")]
+    public void A_command_that_cannot_run_says_what_it_takes(string command, string message, string file = "hero")
+    {
+        Write(file, Frames(100, 100).Tag("walk", 0, 0));
+
+        Assert.Contains(message, Refusal(2, command));
+    }
+
+    private static TestAseprite Still(int width, int height) => new TestAseprite(width, height).Layer("only").Frame(100, Cel.Of(0, 0, 0, "1"));
+
+    private static TestAseprite Frames(params int[] durations) =>
+        durations.Aggregate(new TestAseprite(8, 8).Layer("only"), (art, milliseconds) => art.Frame(milliseconds, Cel.Of(0, 0, 0, "1")));
+
+    // A body and a sword with two variants, the long one hidden, over three frames.
+    private static TestAseprite Parts() => new TestAseprite(4, 2)
+        .Layer("body").Layer("sword", type: 1).Layer("short", level: 1).Layer("long", layerFlags: 0, type: 1, level: 1).Layer("blade", level: 2).Layer("sketch", layerFlags: 65)
+        .Frame(100, Cel.Of(0, 0, 0, "1"), Cel.Of(2, 1, 0, "2"), Cel.Of(4, 1, 0, "3"), Cel.Of(5, 0, 0, "4444", "4444"))
+        .Frame(100, Cel.Of(0, 0, 0, "1")).Frame(100, Cel.Of(0, 0, 0, "1"));
+
+    private void Write(string name, TestAseprite art) => art.Write(directory, $"{name}.aseprite");
+
+    private JsonObject Info(TestAseprite art)
+    {
+        Write("hero", art);
+        return Answer(0, "info hero.aseprite");
+    }
+
+    private JsonObject Answer(int exitCode, string command)
+    {
+        var (code, output, error) = Run(command);
+        Assert.Equal((exitCode, ""), (code, error));
+        return JsonNode.Parse(output)!.AsObject();
+    }
+
+    private string Refusal(int exitCode, string command)
+    {
+        var (code, output, error) = Run(command);
+        Assert.Equal((exitCode, ""), (code, output));
+        return error;
+    }
+
+    // The words of a command, with its files in the test's directory.
+    private (int Code, string Output, string Error) Run(string command)
+    {
+        using StringWriter output = new(), error = new();
+        string[] files = [".aseprite", ".png", ".gif", ".bmp"];
+        var words = command.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word => files.Contains(Path.GetExtension(word)) ? Path.Combine(directory, word) : word);
+        var code = Program.Run([.. words], output, error);
+        return (code, output.ToString(), error.ToString());
+    }
+
+    private static string Text(JsonNode? node) => node!.ToJsonString();
+
+    private PngImage Png(string name) => PngImage.Read(Path.Combine(directory, name));
+
+    // The art a picture shows at a place, as rows of the test palette's indices, '.' for what is no color of it. Every
+    // pixel of a scaled one is the same.
+    private static string Art(PngImage picture, int width, int height, int scale, int left, int top) =>
+        string.Join('/', Enumerable.Range(0, height).Select(y => string.Concat(Enumerable.Range(0, width).Select(x =>
+        {
+            var colors = Enumerable.Range(0, scale * scale).Select(at => ColorAt(picture, left + (x * scale) + (at % scale), top + (y * scale) + (at / scale))).Distinct();
+            var index = Array.IndexOf([.. Palette.Select(color => ((byte, byte, byte)?)(color.R, color.G, color.B))], Assert.Single(colors));
+            return index < 0 ? "." : $"{index}";
+        }))));
+
+    private static string Digit(PngImage picture, int left, int top) =>
+        string.Join('/', Enumerable.Range(0, 5).Select(y => string.Concat(Enumerable.Range(0, 3).Select(x => ColorAt(picture, left + (x * 2), top + (y * 2)) == (0, 0, 0) ? '#' : '.'))));
+
+    private static (byte, byte, byte)? ColorAt(PngImage picture, int x, int y)
+    {
+        var pixel = picture.RgbaPixels.AsSpan(picture.PixelOffset(x, y), 4);
+        return pixel[3] == 0 ? null : (pixel[0], pixel[1], pixel[2]);
+    }
+}

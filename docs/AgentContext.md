@@ -34,6 +34,7 @@ genuinely crosses that boundary.
 | SDK plugin distribution and NuGet packaging | `docs/adr/0002-sdk-plugin-distribution-nuget.md` |
 | Standalone CLI installation, game templates, `retrosharp guide`, and SDK-free builds | `docs/StandaloneCli.md` |
 | Language server, `retrosharp check`, the VS Code extension, and the Claude Code plugin | `docs/LanguageServer.md` |
+| Inspecting, checking, comparing and drawing a character's Aseprite file without a game (`retrosharp-art`) | `docs/CharacterArtTool.md` |
 | Playing and debugging the running game with `retrodebug` (`retrosharp guide debug`) | `docs/RuntimeDebugging.md` |
 | Running and configuring the `RetroSharp.AI` stdio MCP server (`retrosharp-ai-mcp`) | `docs/AIMcpServer.md` |
 | Checking an interaction scenario frame by frame, with the AI host attached (`RetroSharp.Timeline`) | `docs/Timeline.md` |
