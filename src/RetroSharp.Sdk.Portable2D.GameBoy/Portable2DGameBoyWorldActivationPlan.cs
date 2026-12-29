@@ -62,8 +62,11 @@ internal static class Portable2DGameBoyWorldActivationPlan
                 context.MapTileSlot));
         }
 
-        var compositeHeight = inputs.Max(input => input.Height);
-        var compositeWidth = nextOrigin;
+        // The last scene sets the right edge and the tallest scene sets the row count.
+        var tallest = inputs.MaxBy(input => input.Height)!;
+        var size = new GameBoyCompositeSize(nextOrigin, inputs[^1].Span, tallest.Height, tallest.Span);
+        var compositeHeight = size.Height;
+        var compositeWidth = size.Width;
         var tileIds = new int[checked(compositeWidth * compositeHeight)];
         var flags = new WorldTileFlags[tileIds.Length];
         for (var index = 0; index < inputs.Count; index++)
@@ -90,7 +93,7 @@ internal static class Portable2DGameBoyWorldActivationPlan
         var startupId = context.ActivationProgram.Catalog.StartupWorld is { } startup
             ? placedMaps[FindInputIndex(inputs, startup.Handle.Symbol)].RuntimeId
             : (byte)0;
-        return new GameBoyMapLayout(firstSceneTile, startupId, placedMaps, serialized, compositeWidth, compositeHeight, tileIds, flags);
+        return new GameBoyMapLayout(firstSceneTile, startupId, placedMaps, serialized, size, tileIds, flags);
     }
 
     private static int FindInputIndex(IReadOnlyList<GameBoyDeclaredMapInput> inputs, string symbol)
@@ -236,13 +239,15 @@ internal sealed record GameBoyMapLayoutRequest(
     Func<int, int> MapTileSlot,
     IReadOnlyList<GameBoyDeclaredMapInput> Inputs);
 
+/// <summary>The composite's dimensions and the declarations that set them.</summary>
+internal sealed record GameBoyCompositeSize(int Width, SourceSpan WidthAt, int Height, SourceSpan HeightAt);
+
 /// <summary>The activated maps laid out side by side: their first tile, the startup map's id, each map, and the composite.</summary>
 internal sealed record GameBoyMapLayout(
     int FirstSceneTile,
     byte StartupId,
     IReadOnlyList<GameBoyPlacedMapResult> PlacedMaps,
     SerializedWorldPack CompositePack,
-    int CompositeWidth,
-    int CompositeHeight,
+    GameBoyCompositeSize Size,
     int[] CompositeTileIds,
     WorldTileFlags[] CompositeFlags);

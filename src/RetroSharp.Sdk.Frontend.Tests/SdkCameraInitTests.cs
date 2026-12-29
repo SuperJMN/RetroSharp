@@ -28,17 +28,6 @@ public sealed class SdkCameraInitTests
         OperationSpan.Located(DiagnosticCodes.SdkArgumentOutOfRange, () => SdkCameraInit.Require(rules, Init(width, streamY, height))).Diagnostics[0].Message;
 
     [Fact]
-    public void The_last_activated_scene_sets_the_right_edge_of_the_combined_band()
-    {
-        var rules = Clipped with { WorldWidth = 4097 };
-        var camera = SdkCameraInit.World(rules).WithSceneSources(OperationSpan.At, default);
-
-        var error = OperationSpan.Located(DiagnosticCodes.SdkArgumentOutOfRange, () => SdkCameraInit.Require(rules, camera));
-
-        Assert.Contains("Combined scene width (4097 columns) must be between 1 and 4096", error.Diagnostics[0].Message);
-    }
-
-    [Fact]
     public void The_repeating_scene_sets_the_stream_row()
     {
         var rules = Band with { WorldRow = 30 };

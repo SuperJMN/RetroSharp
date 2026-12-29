@@ -926,8 +926,10 @@ public abstract class SaveTests
             error.Message);
     }
 
-    [Fact]
-    public void A_place_that_is_no_constant_is_refused_for_a_storage()
+    [Theory]
+    [InlineData("ram_out", "")]
+    [InlineData("ram_in", "ref ")]
+    public void A_place_that_is_no_constant_is_refused_for_a_storage(string name, string modifier)
     {
         var source = $$"""
             {{RawWork}}
@@ -936,14 +938,14 @@ public abstract class SaveTests
             {
                 Pair pair;
                 u16 spot = 4;
-                ram_out(spot, pair);
+                {{name}}(spot, {{modifier}}pair);
                 while (true) { }
             }
             """;
 
-        var error = DiagnosticAssert.ThrowsCode(() => Target.Compile(source), RetroSharp.Core.DiagnosticCodes.SdkArgumentNotConstant);
+        var error = DiagnosticAssert.ThrowsAt(() => Target.Compile(source), RetroSharp.Core.DiagnosticCodes.SdkArgumentNotConstant, "spot");
 
-        Assert.Equal("The place in the cartridge's RAM that intrinsic 'battery_ram_out' copies at is not a compile-time constant integer. Write the value directly as a literal or a constant expression.", error.Message);
+        Assert.Equal($"{name} argument 1 is not a compile-time constant integer. Write the value directly as a literal or a constant expression.", error.Message);
     }
 
     [Fact]

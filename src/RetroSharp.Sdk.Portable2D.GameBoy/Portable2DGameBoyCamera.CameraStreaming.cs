@@ -218,15 +218,12 @@ internal sealed partial class Portable2DGameBoyCamera
             init = SdkVerticalRepeat.Camera(rules, init, background.StaticSetup.VerticalRepeatAt);
         }
 
-        // Check the written band first. Activated worlds actually stream the whole composite from row zero:
-        // the last scene sets the right edge and the tallest scene sets the row count.
-        if (setup.MultiMap is { } composite)
+        // Check the written band first. Activated worlds stream the whole composite from row zero.
+        if (setup.MultiMap is not null)
         {
-            var maps = background.CompositeWorld!.Maps;
-            var widthAt = maps[^1].Declaration.Span;
-            var rowsAt = maps.MaxBy(map => map.Height)!.Declaration.Span;
-            SdkCameraInit.Require(rules with { ClipsHeight = true }, init.WithSceneSources(widthAt, rowsAt));
-            init = new SdkCameraInitCall(composite.CompositeWidth, 0, composite.CompositeHeight).WithSceneSources(widthAt, rowsAt);
+            var size = background.CompositeWorld!.Size;
+            SdkCameraInit.Require(rules with { ClipsHeight = true }, init.WithSceneSources(size.WidthAt, size.HeightAt));
+            init = new SdkCameraInitCall(size.Width, 0, size.Height).WithSceneSources(size.WidthAt, size.HeightAt);
         }
 
         SdkCameraInit.Require(rules, init);

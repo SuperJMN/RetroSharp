@@ -408,13 +408,13 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
                     placed.RepeatsHorizontally);
             })
             .ToArray();
-        var compositeAnimations = new GameBoyTiledAnimationPlan(layout.CompositeWidth, layout.CompositeHeight, StreamY: 0, MetatileWidth: 1, MetatileHeight: 1, [], []);
+        var compositeAnimations = new GameBoyTiledAnimationPlan(layout.Size.Width, layout.Size.Height, StreamY: 0, MetatileWidth: 1, MetatileHeight: 1, [], []);
         var compositeLowered = new GameBoyTiledMap(
-            layout.CompositeWidth,
-            layout.CompositeHeight,
+            layout.Size.Width,
+            layout.Size.Height,
             StreamY: 0,
-            layout.CompositeWidth,
-            layout.CompositeHeight,
+            layout.Size.Width,
+            layout.Size.Height,
             BackgroundOffsetY: 0,
             BackgroundTileIds: null,
             layout.CompositeTileIds,
@@ -426,7 +426,7 @@ internal sealed class Portable2DGameBoyBackgroundSetup : ISdkStaticSetupTarget
             GeneratedTileData: [],
             compositeLowered,
             compositeAnimations);
-        CompositeWorld = new GameBoyCompositeWorld(compiledMaps, compositeWorld, layout.StartupId, layout.FirstSceneTile);
+        CompositeWorld = new GameBoyCompositeWorld(compiledMaps, compositeWorld, layout);
         ApplyCompositeWorld(CompositeWorld);
     }
 

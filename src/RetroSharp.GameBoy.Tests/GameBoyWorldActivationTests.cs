@@ -1267,6 +1267,42 @@ public sealed class GameBoyWorldActivationTests
         Assert.Contains("SceneAsset Level = Scene.Load(\"level.tmj\")", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("Camera.Init(1, 0, 1);")]
+    public void The_last_activated_scene_sets_the_right_edge_of_the_combined_band(string setup)
+    {
+        var directory = WriteTinyStaticWorlds(worldCount: 2, width: 2050);
+        try
+        {
+            var source = $$"""
+                import RetroSharp.Portable2D;
+                SceneAsset Stage1 = Scene.Load("stage1.tmj");
+                SceneAsset Stage2 = Scene.Load("stage2.tmj");
+                void Main()
+                {
+                    Video.Init();
+                    Scene.BeginActivate(Stage1);
+                    while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); }
+                    {{setup}}
+                    Camera.SetX(1);
+                    Camera.Apply();
+                    Video.WaitVBlank();
+                }
+                """;
+
+            var error = DiagnosticAssert.ThrowsAt(
+                () => ExplicitPortable2DTestHost.GameBoy.CompileSource(source, directory),
+                DiagnosticCodes.SdkArgumentOutOfRange, "Scene.Load(\"stage2.tmj\")");
+
+            Assert.Equal("Combined scene width (4130 columns) must be between 1 and 4096 on Game Boy.", error.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     // A scene wider than an i16 world coordinate reaches has no width to answer.
     [Fact]
     public void Scene_width_over_a_scene_past_i16_pixels_is_reported_at_the_scene()

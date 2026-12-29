@@ -307,6 +307,21 @@ public sealed class CheckCommandTests : IDisposable
             """, "gb", "sms", "gg", "md");
 
     [Fact]
+    public void A_storage_transfer_uses_the_written_generic_extern_name() =>
+        ReportErrorAt("""
+            struct Pair { u8 first; u8 second; }
+            [intrinsic("battery_ram_out")] extern void CopyToSave<T>(u16 at, T storage);
+            void Main() { Pair pair; u16 spot = 4; CopyToSave(spot, pair); }
+            """, "spot", "RS1601", "CopyToSave argument 1 is not a compile-time constant integer.", "md");
+
+    [Fact]
+    public void A_rom_read_uses_the_written_extern_name() =>
+        ReportErrorAt("""
+            [intrinsic("bank_read")] pure extern u8 ReadPayload(string table, u16 offset);
+            void Main() { u8 first = ReadPayload("missing", 0); }
+            """, "\"missing\"", "RS3104", "ReadPayload argument 1 names ROM data table 'missing'", "md");
+
+    [Fact]
     public void A_rejected_constant_operand_suggests_a_value_in_the_written_position() =>
         ReportErrorAt("""
             import RetroSharp.Portable2D;

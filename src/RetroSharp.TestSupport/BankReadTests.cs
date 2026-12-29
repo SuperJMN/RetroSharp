@@ -323,10 +323,9 @@ public abstract class BankReadTests
             }
             """;
 
-        var error = Assert.Throws<CompilerDiagnosticException>(() => Target.Build(source));
-        Assert.Contains(error.Diagnostics, diagnostic =>
-            diagnostic.Code == DiagnosticCodes.ExternIntrinsicCall
-            && diagnostic.Message.Contains("missing_table", StringComparison.Ordinal));
+        var error = DiagnosticAssert.ThrowsAt(() => Target.Build(source), DiagnosticCodes.ExternIntrinsicCall, "\"missing_table\"");
+
+        Assert.Equal("read_bank argument 1 names ROM data table 'missing_table', which is not declared in this build. Use the name of a declared table.", error.Message);
     }
 
     [Fact]
@@ -380,12 +379,13 @@ public abstract class BankReadTests
     {
         var plugins = PluginWith(analysis => analysis.DeclareImportedRomTable("one_tiles", Global(analysis, "One")));
 
-        var error = Assert.Throws<CompilerDiagnosticException>(() => Target.Build(ImportingOne("u8 b = read_bank(\"one_tiles\", 0);"), OneWorld(), plugins: plugins));
+        var error = DiagnosticAssert.ThrowsAt(
+            () => Target.Build(ImportingOne("u8 b = read_bank(\"one_tiles\", 0);"), OneWorld(), plugins: plugins),
+            DiagnosticCodes.ExternIntrinsicCall, "\"one_tiles\"");
 
-        Assert.Contains(error.Diagnostics, diagnostic =>
-            diagnostic.Code == DiagnosticCodes.ExternIntrinsicCall
-            && diagnostic.Message.Contains("'one_tiles'", StringComparison.Ordinal)
-            && diagnostic.Message.Contains("'One'", StringComparison.Ordinal));
+        Assert.Contains("read_bank argument 1 names ROM data table 'one_tiles'", error.Message);
+        Assert.Contains("'One'", error.Message);
+        Assert.Contains("No machine extension fills this table on", error.Message);
     }
 
     [Fact]
