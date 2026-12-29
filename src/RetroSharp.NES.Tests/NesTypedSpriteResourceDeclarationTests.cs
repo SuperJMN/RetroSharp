@@ -145,7 +145,7 @@ public sealed class NesTypedSpriteResourceDeclarationTests
             validateTargetIntrinsicCalls: true));
         Assert.Equal(DiagnosticCodes.ResourceSymbolUse, targetException.Diagnostics[0].Code);
         Assert.Equal(
-            "Post-bind resource guard requires intrinsic 'RetroSharp.Portable2D.MusicPlay' AssetRef operands to use a canonical resource symbol; found runtime identifier 'late'.",
+            "injected argument 1 cannot use runtime local 'late'. Pass the name of a declared MusicAsset.",
             targetException.Message);
         var targetSpan = targetException.Diagnostics[0].Location;
         Assert.Equal("late", targetIntrinsic.Substring(targetSpan.Start, targetSpan.Length));

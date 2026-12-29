@@ -60,7 +60,7 @@ public sealed class CollectibleDiagnosticTests
             "a box larger than 32 pixels",
             Kinds,
             Collect("Scene.Collect(0, 0, 40, 8, TileKind.Coin)"),
-            "Scene.Collect takes a box of 1 to 32 pixels each way, and this one is 40x8."
+            "'Scene.Collect' argument 3 must be between 1 and 32 on Game Boy."
         },
     };
 

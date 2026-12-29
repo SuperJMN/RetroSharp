@@ -26,7 +26,53 @@ public sealed record ResolvedTargetIntrinsicCall(
     TargetIntrinsicDescriptor Descriptor,
     IReadOnlyList<TargetIntrinsicRuntimeOperand> RuntimeOperands,
     IReadOnlyList<TargetIntrinsicCompileTimeValue> CompileTimeOperands,
-    SourceSpan Location);
+    SdkInvocation Invocation)
+{
+    public SourceSpan Location => Invocation.Call.Span;
+    public SdkOperand Argument(int slot) => Invocation.Argument(slot);
+}
+
+/// <summary>The written call of an SDK operation and the target that reads it.</summary>
+public readonly record struct SdkInvocation(FunctionCall Call, TargetIntrinsicCatalog Target, TargetIntrinsicDescriptor? Descriptor = null)
+{
+    // A plugin can name an operation in a library body with no originating source call.
+    public string Name => !Call.Span.IsAuthored && Descriptor?.PluginOperation?.DisplayName is { Length: > 0 } name
+        ? name
+        : Target.SpellFunction(Call.ExpansionName ?? Call.Name);
+
+    public SdkOperand Argument(int slot) => new(this, slot);
+
+    internal int Position(int slot) =>
+        Call.ExpansionName is null ? slot + 1 : Call.Parameters.ElementAtOrDefault(slot)?.ArgumentPosition ?? slot + 1;
+}
+
+/// <summary>The diagnostic context of one argument, kept with it as a reader enters a cast or index.</summary>
+public readonly record struct SdkOperand(SdkInvocation Invocation, int Slot)
+{
+    public SourceSpan Span => Invocation.Call.Parameters.ElementAtOrDefault(Slot) is { } argument
+        ? CastSyntax.AsWritten(argument).Span
+        : Invocation.Call.Span;
+
+    public string Description => $"{Invocation.Name} argument {Invocation.Position(Slot)}";
+
+    public int Checked(int value, int min, int max, SourceSpan span) =>
+        SdkArgumentRange.Checked(value, min, max, this, span, Invocation.Target.TargetName);
+
+    public int ConstRange(ExpressionSyntax expression, int min, int max) =>
+        Checked(SdkCallReader.IntegerValue(expression) ?? throw SdkCallReader.NotConstant(expression.Span, Description, "integer"), min, max, expression.Span);
+
+    internal CompilerDiagnosticException AssetRequired(SdkResourceDeclarationRegistry resources, string? resourceId, SourceSpan at,
+        string? local = null, string code = DiagnosticCodes.ResourceSymbolUse)
+    {
+        var asset = resourceId is not null && resources.TryResolveFactoryByResourceId(resourceId, Invocation.Call.Span, at, out var factory)
+            ? factory.DeclarationType
+            : "asset";
+        var reason = local is null ? "needs a compile-time asset" : $"cannot use runtime local '{local}'";
+        return Diagnostics.Error(at, code, $"{Description} {reason}. Pass the name of a declared {asset}.");
+    }
+
+    public override string ToString() => $"'{Invocation.Name}' argument {Invocation.Position(Slot)}";
+}
 
 /// <summary>Reading the remaining room uses the hardware queue even when no write routine is needed.</summary>
 public readonly record struct CellWriteUsage(bool IsUsed, bool WritesCells)
@@ -168,10 +214,11 @@ public static class TargetIntrinsicResolver
         // An extern reads each operand at its own parameter's type, so it reads an argument as its author wrote it, without
         // the implicit conversion to a parameter's type that an expanded helper's argument brings (#3418).
         var descriptor = Resolve(function, catalog);
+        var invocation = new SdkInvocation(call, catalog, descriptor);
         var args = call.Parameters.Select(CastSyntax.AsWritten).ToList();
         if (args.Count != descriptor.Arity)
         {
-            throw Diagnostics.Error(call.Span, DiagnosticCodes.ExternIntrinsicCall, $"{call.Name} expects {descriptor.Arity} arguments, got {args.Count}.");
+            throw Diagnostics.Error(call.Span, DiagnosticCodes.ExternIntrinsicCall, $"{invocation.Name} expects {descriptor.Arity} arguments, got {args.Count}.");
         }
 
         var compileSlots = descriptor.CompileTimeOperands.ToDictionary(operand => operand.Slot);
@@ -182,8 +229,7 @@ public static class TargetIntrinsicResolver
             if (compileSlots.TryGetValue(slot, out var compileTimeOperand))
             {
                 compileTimeValues.Add(ReadCompileTimeOperand(
-                    call,
-                    descriptor,
+                    invocation.Argument(slot),
                     args[slot],
                     compileTimeOperand,
                     runtimeLocals ?? new Dictionary<string, string>(),
@@ -193,7 +239,7 @@ public static class TargetIntrinsicResolver
             {
                 // Only a compile-time operand reads a string, which an extern takes as a parameter.
                 throw Diagnostics.Error(args[slot].Span, DiagnosticCodes.StringUse,
-                    $"Strings are compile-time only for now: intrinsic '{descriptor.IntrinsicId}' reads argument {slot + 1} of extern '{call.Name}' at run time, where no string exists.");
+                    $"{invocation.Argument(slot)} is read at run time. Strings exist only at compile time. Pass a number instead.");
             }
             else
             {
@@ -205,7 +251,7 @@ public static class TargetIntrinsicResolver
         {
             throw Diagnostics.Error(
                 call.Span, DiagnosticCodes.ExternIntrinsicCall,
-                $"Intrinsic '{descriptor.Name}' expects {descriptor.RuntimeArity} runtime operands, got {runtimeOperands.Count}.");
+                $"'{invocation.Name}' expects {descriptor.RuntimeArity} runtime operands, got {runtimeOperands.Count}.");
         }
 
         if (descriptor.IsPluginOperation)
@@ -222,34 +268,34 @@ public static class TargetIntrinsicResolver
 
             if (compileTimeValues.FirstOrDefault(value => value.Role == TargetIntrinsicOperandRole.FoldedConstant && value.Constant is null) is { } unfolded)
             {
-                throw SdkCallReader.NotConstant(args[unfolded.Slot].Span, OperandContext(descriptor, call, unfolded.Slot), "integer");
+                throw SdkCallReader.NotConstant(args[unfolded.Slot].Span, invocation.Argument(unfolded.Slot).Description, "integer");
             }
         }
 
-        return new ResolvedTargetIntrinsicCall(descriptor, runtimeOperands, compileTimeValues, call.Span);
+        return new ResolvedTargetIntrinsicCall(descriptor, runtimeOperands, compileTimeValues, invocation);
     }
 
     private static TargetIntrinsicCompileTimeValue ReadCompileTimeOperand(
-        FunctionCall call,
-        TargetIntrinsicDescriptor descriptor,
+        SdkOperand context,
         ExpressionSyntax expression,
         TargetIntrinsicCompileTimeOperand operand,
         IReadOnlyDictionary<string, string> runtimeLocals,
         SdkResourceDeclarationRegistry resourceDeclarations)
     {
-        var context = OperandContext(descriptor, call, operand.Slot);
         switch (operand.Role)
         {
             case TargetIntrinsicOperandRole.FoldedConstant:
                 return new TargetIntrinsicCompileTimeValue(operand.Slot, operand.Role, null,
                     SdkCallReader.IntegerValue(expression));
             case TargetIntrinsicOperandRole.AssetRef:
-                var identifier = SdkCallReader.IdentifierArg(expression, context);
+                if (expression is not IdentifierSyntax { Identifier: var identifier })
+                {
+                    throw context.AssetRequired(resourceDeclarations, operand.ExpectedResourceId, expression.Span, code: DiagnosticCodes.SdkArgumentForm);
+                }
+
                 if (runtimeLocals.TryGetValue(identifier, out var local))
                 {
-                    throw Diagnostics.Error(
-                        expression.Span, DiagnosticCodes.ResourceSymbolUse,
-                        $"{context} is compile-time {operand.Role} and cannot use runtime local '{local}'.");
+                    throw context.AssetRequired(resourceDeclarations, operand.ExpectedResourceId, expression.Span, local);
                 }
 
                 if (operand.ExpectedResourceId is not null)
@@ -270,24 +316,18 @@ public static class TargetIntrinsicResolver
                     return new TargetIntrinsicCompileTimeValue(operand.Slot, operand.Role, dataName, null);
                 }
 
-                throw SdkCallReader.NotConstant(expression.Span, context, "string");
+                throw SdkCallReader.NotConstant(expression.Span, context.Description, "string");
             case TargetIntrinsicOperandRole.ConstPaletteSlot:
             case TargetIntrinsicOperandRole.EnumFlags:
                 return new TargetIntrinsicCompileTimeValue(
                     operand.Slot,
                     operand.Role,
                     null,
-                    SdkCallReader.ConstValue(expression, $"{context} compile-time {operand.Role}"));
+                    SdkCallReader.ConstValue(expression, context.Description));
             default:
                 throw new InternalCompilerError($"Unsupported compile-time operand role '{operand.Role}'.");
         }
     }
-
-    // How an error names the compile-time operand of a call at a slot.
-    private static string OperandContext(TargetIntrinsicDescriptor descriptor, FunctionCall call, int slot) =>
-        descriptor.PluginOperation?.DisplayName is { Length: > 0 } displayName
-            ? $"{displayName} argument {slot + 1}"
-            : $"Intrinsic '{descriptor.IntrinsicId}' argument {slot + 1} on extern '{call.Name}'";
 
     private static string SourceReturnType(TargetIntrinsicReturnKind returnKind)
     {

@@ -157,11 +157,62 @@ public sealed class CheckCommandTests : IDisposable
             "Scene.Strip(\"absent.png\")", "RS1205", "for 'Scene.Strip'", "nes", "gb", "sms", "gg", "md");
 
     [Theory]
-    [InlineData("", "Camera.SetPosition(8, 0)", "Scene.Load")]
-    [InlineData("", "Camera.VerticalScrollMax()", "Load one with Scene.Load.")]
-    [InlineData("", "Camera.AabbOverlaps(0, 0, 8, 8, 1)", "Scene.Load")]
-    [InlineData("", "Scene.AabbTiles(0, 0, 8, 8, 1)", "Scene.Load")]
-    [InlineData("TileTouch touch = Scene.TouchTiles(0, 0, 16, 16);", "touch.Next()", "Scene.Load")]
+    [InlineData("gg", "Camera.AabbOverlaps(0, 0, 8, flags: 9, height: 8)", "9", "'Camera.AabbOverlaps' argument 5 must be between 0 and 7 on Game Gear.")]
+    [InlineData("md", "Camera.AabbTiles(0, 0, 8, 8, 9)", "9", "'Camera.AabbTiles' argument 5 must be between 0 and 7 on Mega Drive.")]
+    [InlineData("sms", "Scene.AabbTiles(0, 0, 8, 8, 9)", "9", "'Scene.AabbTiles' argument 5 must be between 0 and 7 on Master System.")]
+    [InlineData("nes", "Scene.AabbHitTop(0, 0, 8, 256, 1)", "256", "'Scene.AabbHitTop' argument 4 must be between 0 and 255 on NES.")]
+    [InlineData("gb", "Scene.TileFlagsAt(256, 0)", "256", "'Scene.TileFlagsAt' argument 1 must be between 0 and 255 on Game Boy.")]
+    [InlineData("gg", "Scene.Collect(0, 0, 8, 33, 1)", "33", "'Scene.Collect' argument 4 must be between 1 and 32 on Game Gear.")]
+    [InlineData("gg", "Tilemap.Set(3, 28, 1)", "Tilemap.Set(3, 28, 1)", "'Tilemap.Set' argument 2 must be between 0 and 27 on Game Gear.")]
+    [InlineData("gg", "Tilemap.Set(3, 28, tile)", "28", "'Tilemap.Set' argument 2 must be between 0 and 27 on Game Gear.")]
+    [InlineData("md", "Tilemap.Set(3, tile, 256)", "256", "'Tilemap.Set' argument 3 must be between 0 and 255 on Mega Drive.")]
+    public void Operand_ranges_name_the_written_call_and_target(string target, string call, string located, string message) =>
+        ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main() {{ Video.Init(); u8 tile = 1; {call}; Video.WaitVBlank(); }}\n",
+            located, "RS1602", message, target);
+
+    [Theory]
+    [InlineData("Paint(32, 0, 1)", "Paint(32, 0, 1)")]
+    [InlineData("Paint(32, 0, tile)", "32")]
+    public void A_tile_write_uses_its_declared_name_in_setup_and_at_runtime(string call, string located) =>
+        ReportErrorAt($$"""
+            import RetroSharp.Portable2D;
+            [resource("tilemap_set")] void Paint(i16 x, i16 y, i16 tile) {}
+            void Main() { Video.Init(); u8 tile = 1; {{call}}; Video.WaitVBlank(); }
+            """, located, "RS1602", "'Paint' argument 1 must be between 0 and 31 on Game Gear.", "gg");
+
+    [Theory]
+    [InlineData("Scene.Column(0, 1);", "Scene.Column(1, 1, 1)", "'Scene.Column' on Game Gear needs 1 tile per column")]
+    [InlineData("Scene.Flags(0, 1);", "Scene.Flags(1, 1, 1)", "'Scene.Flags' on Game Gear needs 1 flag per column")]
+    [InlineData("Scene.Column(0, 1, 1); Scene.Flags(0, 1);", "Scene.Map(1, 0, 2)", "'Scene.Map' argument 3 on Game Gear exceeds the 1 row of declared flags")]
+    public void Scene_dimensions_name_the_mismatched_declaration(string setup, string call, string message) =>
+        ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main() {{ Video.Init(); {setup} {call}; }}\n",
+            call, "RS1600", message, "gg");
+
+    [Fact]
+    public void A_sprite_frame_out_of_range_points_to_the_frame_in_the_draw()
+    {
+        File.Copy(TestRepository.File("samples/cross-target-camera/assets/sprites/marker.png"), Path.Combine(workspace.FullName, "marker.png"));
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            SpriteAsset Marker = Sprite.Asset("marker.png");
+            void Main() { Video.Init(); Sprite.Draw(Marker, 8, 5, 256); }
+            """, "256", "RS1602", "'Sprite.Draw' argument 4 must be between 0 and 255 on Game Gear.", "gg");
+    }
+
+    [Theory]
+    [InlineData("v", "RS1402", "cannot use runtime local 'v'")]
+    [InlineData("5", "RS1600", "needs a compile-time asset")]
+    public void A_music_call_points_to_the_argument_that_is_not_an_asset(string argument, string code, string reason) =>
+        ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main() {{ Video.Init(); u8 v = 1; Music.Play({argument}); }}\n",
+            argument, code, $"Music.Play argument 1 {reason}. Pass the name of a declared MusicAsset.", "gg");
+
+    [Theory]
+    [InlineData("", "Camera.SetPosition(8, 0)", "Camera.SetPosition needs a scene. Load one with Scene.Load")]
+    [InlineData("", "Camera.SetY(8)", "Camera.SetY needs a scene. Load one with Scene.Load")]
+    [InlineData("", "Camera.VerticalScrollMax()", "Camera.VerticalScrollMax needs a scene. Load one with Scene.Load.")]
+    [InlineData("", "Camera.AabbOverlaps(0, 0, 8, 8, 1)", "Camera.AabbOverlaps reads tiles of a scene")]
+    [InlineData("", "Scene.AabbTiles(0, 0, 8, 8, 1)", "Scene.AabbTiles reads tiles of a scene")]
+    [InlineData("TileTouch touch = Scene.TouchTiles(0, 0, 16, 16);", "touch.Next()", "TileTouch.Next reads tiles of a scene")]
     [InlineData("return; bool ok =", "Scene.SetTile(0, 0, \"sky\")", "Tiled map")]
     [InlineData("", "Scene.AdvanceActivation()", "SceneAsset")]
     public void Every_target_places_an_operation_error_on_the_call(string setup, string call, string advice) =>

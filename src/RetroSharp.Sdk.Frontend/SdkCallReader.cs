@@ -5,26 +5,16 @@ using RetroSharp.Parser;
 
 // Target-neutral readers for SDK call arguments shared by the portable operation
 // collector across targets. These contain no target-specific knowledge: only
-// arity, constants, identifiers, HUD modes, strings, ranges and host paths.
+// arity, constants, strings, ranges and host paths.
 public static class SdkCallReader
 {
-    public static void RequireArity(FunctionCall call, int expected)
+    public static void RequireArity(FunctionCall call, int expected, string? name = null)
     {
         var count = call.Parameters.Count();
         if (count != expected)
         {
-            throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkArgumentForm, $"{call.Name} expects {expected} arguments, got {count}.");
+            throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkArgumentForm, $"{name ?? call.Name} expects {expected} arguments, got {count}.");
         }
-    }
-
-    public static string IdentifierArg(ExpressionSyntax expression, string context)
-    {
-        if (expression is not IdentifierSyntax identifier)
-        {
-            throw Diagnostics.Error(expression.Span, DiagnosticCodes.SdkArgumentForm, $"{context} must be an identifier.");
-        }
-
-        return identifier.Identifier;
     }
 
     /// <summary>

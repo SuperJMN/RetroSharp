@@ -308,7 +308,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             {
                 case SdkCameraOperationKind.Init: ResetScroll(); return true;
                 case SdkCameraOperationKind.SetPosition:
-                    var axes = Portable2DAnalysis.ReadSetCameraPosition(call).Sets;
+                    var axes = Portable2DAnalysis.ReadSetCameraPosition(call, program.TargetIntrinsics).Sets;
                     if (axes.HasFlag(ScrollAxes.Horizontal) && room != null)
                     {
                         operands.Word(0, 0);

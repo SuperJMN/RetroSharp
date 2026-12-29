@@ -202,7 +202,7 @@ internal static class CameraSetupConformanceCases
             }
             """,
             ConformanceOutcome.Rejects(
-                "The camera needs a scene. Load one with Scene.Load or Scene.Strip.")),
+                "Camera.SetPosition needs a scene. Load one with Scene.Load or Scene.Strip.")),
         // A move with no Camera.Init moves the camera the boot set up over the scene (#1717).
         new(
             "A camera move with no Camera.Init moves the camera over the scene",
@@ -253,7 +253,7 @@ internal static class CameraSetupConformanceCases
             }
             """,
             ConformanceOutcome.Rejects(
-                "The camera needs a scene. Load one with Scene.Load or Scene.Strip.")),
+                "Camera.Init needs a scene. Load one with Scene.Load or Scene.Strip.")),
         // 49 rows, which a camera that moves only across never streams: on the Game Boy and the NES they must fit the
         // background at once. The Master System's Camera.Init names rows within the world only, and answers for them.
         new(

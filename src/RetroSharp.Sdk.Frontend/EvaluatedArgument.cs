@@ -43,7 +43,7 @@ public sealed class EvaluatedCall : FunctionCall
                 arguments[slot] = new EvaluatedArgument(source, storage, argument.Type).From(source);
             }
         }
-        return new EvaluatedCall(call, arguments).From(call);
+        return new EvaluatedCall(call, arguments).From(call).Rebuilt(call);
     }
 
     /// <summary>Source operands in parameter order, before constant propagation.</summary>

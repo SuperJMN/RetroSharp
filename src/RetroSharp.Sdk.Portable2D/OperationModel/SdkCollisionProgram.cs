@@ -45,6 +45,8 @@ public sealed record SdkCameraAabbCall(
     WorldTileFlags Flags,
     bool HitTop) : SdkCollisionOperation(WorldId)
 {
+    internal SdkInvocation? Invocation { get; init; }
+
     public SdkCameraAabbCall(
         string WorldId,
         int ScreenX,

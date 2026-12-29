@@ -81,8 +81,13 @@ public static class SyntaxSpanExtensions
     /// Locates a node a pass builds where the node it replaces is written, and returns it. A node that
     /// already has a span keeps it, so a node reused from elsewhere stays where its author wrote it.
     /// </summary>
-    public static T From<T>(this T node, ISyntax original) where T : Syntax =>
-        original is Syntax source ? node.Mark<T>(source.Span) : node;
+    public static T From<T>(this T node, ISyntax original) where T : Syntax
+    {
+        if (node is ExpressionSyntax expression && node.Span.Document is null && original is ExpressionSyntax written)
+            expression.ArgumentPosition = written.ArgumentPosition;
+
+        return original is Syntax source ? node.Mark<T>(source.Span) : node;
+    }
 
     /// <summary>
     /// Links a node a pass rebuilds to the node it rebuilds it from (<see cref="Syntax.RebuiltFrom"/>), and returns it.
@@ -92,6 +97,11 @@ public static class SyntaxSpanExtensions
         if (ReferenceEquals(node, original))
         {
             throw new InternalCompilerError($"A '{node.GetType().Name}' cannot be rebuilt from itself.");
+        }
+
+        if (node is FunctionCall call && original is FunctionCall source)
+        {
+            call.ExpansionName = source.ExpansionName;
         }
 
         node.RebuiltFrom = original;

@@ -1,4 +1,3 @@
-generic-throw src/RetroSharp.Sdk.Portable2D/SdkRuntimeTilemapSets.cs 1
 name-split src/RetroSharp.Cli/SdkPluginVersion.cs 1
 name-split src/RetroSharp.Language.Frontend/LocalSemantics/BoolConversionValidator.cs 1
 name-split src/RetroSharp.Sdk.Frontend/PhysicalNamespaceSourceComposer.cs 1

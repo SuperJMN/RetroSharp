@@ -46,7 +46,7 @@ internal static class Portable2DGameBoyCameraEmitter
 
     internal static void EmitSetCameraPosition(GameBoyLoweringContext context, Portable2DGameBoyRam ram, Portable2DGameBoyCamera camera, FunctionCall call, Sdk2DCallSite site)
     {
-        var operation = Portable2DAnalysis.ReadSetCameraPosition(call, call.Span, site);
+        var operation = Portable2DAnalysis.ReadSetCameraPosition(call, context.Intrinsics, site);
         var step = camera.CameraStepPlan();
         var primitives = new GameBoyCameraStepPrimitives(context, ram, camera);
         // A call stores what it sets, on the axes the program's camera moves on (#3609).

@@ -180,7 +180,7 @@ public sealed class Portable2DChecksTests
                     HitTop: false));
 
         Assert.Equal(
-            "camera AABB screen span must fit within target 'gb' visible width 160.",
+            "Camera box width must be between 0 and 10 on gb.",
             exception.Message);
     }
 

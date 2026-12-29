@@ -344,12 +344,12 @@ public static class SdkCanonicalResourceGuard
             foreach (var operand in descriptor.CompileTimeOperands.Where(candidate =>
                          candidate.Role == TargetIntrinsicOperandRole.AssetRef))
             {
+                var context = new SdkInvocation(call, targetIntrinsics, descriptor).Argument(operand.Slot);
                 if (operand.Slot >= arguments.Count
                     || !SdkRequirementBindingResolver.TryGetTransparentIdentifier(arguments[operand.Slot], out var identifier))
                 {
-                    throw ResourceSymbolError(
-                        operand.Slot < arguments.Count ? arguments[operand.Slot].Span : call.Span,
-                        $"Post-bind resource guard requires intrinsic '{descriptor.IntrinsicId}' AssetRef operands to use a canonical resource symbol.");
+                    throw context.AssetRequired(resourceDeclarations, operand.ExpectedResourceId,
+                        operand.Slot < arguments.Count ? arguments[operand.Slot].Span : call.Span);
                 }
 
                 if (RuntimeIdentifiers().Contains(identifier.Identifier))
@@ -359,18 +359,15 @@ public static class SdkCanonicalResourceGuard
                         continue;
                     }
 
-                    throw ResourceSymbolError(
-                        identifier.Span,
-                        $"Post-bind resource guard requires intrinsic '{descriptor.IntrinsicId}' AssetRef operands to use a canonical resource symbol; found runtime identifier '{identifier.Identifier}'.");
+                    throw context.AssetRequired(resourceDeclarations, operand.ExpectedResourceId, identifier.Span,
+                        LanguageFrontend.SpellLocal(program, identifier.Identifier));
                 }
 
                 if (operand.ExpectedResourceId is null)
                 {
                     if (!handleResolver.TryResolve(identifier.Identifier, out _))
                     {
-                        throw ResourceSymbolError(
-                            identifier.Span,
-                            $"Post-bind resource guard found unknown resource reference '{identifier.Identifier}'.");
+                        throw context.AssetRequired(resourceDeclarations, operand.ExpectedResourceId, identifier.Span);
                     }
                 }
                 else

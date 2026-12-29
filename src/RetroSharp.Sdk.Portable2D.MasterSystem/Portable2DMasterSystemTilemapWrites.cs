@@ -53,6 +53,7 @@ internal sealed class Portable2DMasterSystemTilemapWrites
     {
         sets = new Z80FamilyTilemapSetEmitter(
             context.Builder,
+            context.Intrinsics,
             setup.QueueLayout,
             context.Hardware.EmitCellWriteQueueCellRoutine,
             setup.IsUsed,

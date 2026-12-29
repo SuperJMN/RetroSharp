@@ -52,32 +52,35 @@ public static partial class Portable2DAnalysis
             throw new InternalCompilerError($"Intrinsic '{resolved.Descriptor.Name}' is not a valid Portable2D scene AABB query.");
 
         var worldId = SdkAabbQuery.DefaultWorldId;
-        var (x, xOffset) = ReadWorldAabbCoordinate(xArg.Expression, "scene AABB argument 1");
-        var (y, yOffset) = ReadWorldAabbCoordinate(yArg.Expression, "scene AABB argument 2");
+        var (x, xOffset) = ReadWorldAabbCoordinate(xArg.Expression, resolved.Argument(xArg.Slot));
+        var (y, yOffset) = ReadWorldAabbCoordinate(yArg.Expression, resolved.Argument(yArg.Slot));
         if (kind == SdkCollisionOperationKind.WorldRun)
         {
             // Reserve for the largest run. Its actual width and mask come from the SDK walk.
             return new SdkWorldAabbCall(worldId, x, xOffset, y, yOffset, new SdkAabbExtent.Constant(256), 1, (WorldTileFlags)255, false)
             {
-                Run = new SdkWorldRun(ReadByteExpression(widthArg.Expression, "last pixel offset"),
-                    ReadByteExpression(heightArg.Expression, "run flags")),
+                Run = new SdkWorldRun(ReadByteExpression(widthArg.Expression, resolved.Argument(widthArg.Slot)),
+                    ReadByteExpression(heightArg.Expression, resolved.Argument(heightArg.Slot))),
             };
         }
 
-        var width = ReadAabbExtent(resolved, widthArg, "scene AABB argument 3", scope);
-        var height = CompileTimeRange(resolved, heightArg, 0, 255, "scene AABB argument 4");
-        var flags = (WorldTileFlags)SdkArgumentRange.Checked(
-            CompileTimeConstant(resolved, TargetIntrinsicOperandRole.EnumFlags) ?? 0, 0, (int)AnyWorldTileFlag, "scene AABB argument 5", resolved.Location);
+        var width = ReadAabbExtent(resolved, widthArg, scope);
+        var height = CompileTimeRange(resolved, heightArg, 0, 255);
+        var flags = ReadFlags(resolved);
         return new SdkWorldAabbCall(worldId, x, xOffset, y, yOffset, width, height, flags, kind == SdkCollisionOperationKind.WorldAabbHitTop);
     }
 
+    private static WorldTileFlags ReadFlags(ResolvedTargetIntrinsicCall resolved)
+    {
+        var flags = resolved.CompileTimeOperands.Single();
+        return (WorldTileFlags)resolved.Argument(flags.Slot).Checked(flags.Constant!.Value, 0, (int)AnyWorldTileFlag, flags.Span);
+    }
+
     // A camera box: a signed screen X, a word as the parameter's i16 is, a world Y with a constant offset, then its
-    // size; its flags come in <paramref name="flagsRole"/>. <paramref name="name"/> names its arguments in messages.
+    // size and flags.
     private static SdkCameraAabbCall ReadCameraAabb(
         ResolvedTargetIntrinsicCall resolved,
         PluginOperandScope scope,
-        string name,
-        TargetIntrinsicOperandRole flagsRole,
         bool hitTop)
     {
         if (resolved.RuntimeOperands is not [var screenXArg, var worldYArg, var widthArg, var heightArg])
@@ -87,12 +90,11 @@ public static partial class Portable2DAnalysis
         }
 
         var worldId = SdkAabbQuery.DefaultWorldId;
-        var flags = (WorldTileFlags)SdkArgumentRange.Checked(
-            CompileTimeConstant(resolved, flagsRole) ?? 0, 0, (int)AnyWorldTileFlag, $"{name} argument 5", resolved.Location);
-        var screenX = ReadWordExpression(screenXArg.Expression, $"{name} argument 1");
-        var (worldY, worldYOffset) = ReadWordExpressionWithConstantOffset(worldYArg.Expression, $"{name} argument 2");
-        var width = ReadAabbExtent(resolved, widthArg, $"{name} argument 3", scope);
-        var height = CompileTimeRange(resolved, heightArg, 0, 255, $"{name} argument 4");
-        return new SdkCameraAabbCall(worldId, screenX, worldY, worldYOffset, width, height, flags, hitTop);
+        var flags = ReadFlags(resolved);
+        var screenX = ReadWordExpression(screenXArg.Expression, resolved.Argument(screenXArg.Slot));
+        var (worldY, worldYOffset) = ReadWordExpressionWithConstantOffset(worldYArg.Expression, resolved.Argument(worldYArg.Slot));
+        var width = ReadAabbExtent(resolved, widthArg, scope);
+        var height = CompileTimeRange(resolved, heightArg, 0, 255);
+        return new SdkCameraAabbCall(worldId, screenX, worldY, worldYOffset, width, height, flags, hitTop) { Invocation = resolved.Invocation };
     }
 }

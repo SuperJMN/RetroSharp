@@ -108,8 +108,8 @@ public partial class GameBoyRomCompilerTests
                                      }
                                      """;
 
-        var paletteException = DiagnosticAssert.ThrowsCode(() => GameBoyRomCompiler.CompileSource(paletteSource, baseDirectory), DiagnosticCodes.SdkOperationTarget);
-        Assert.Equal("Target 'gb' supports sprite palette slots 0..1, but slot 2 was requested. Choose a supported slot or omit the palette argument.", paletteException.Message);
+        var paletteException = DiagnosticAssert.ThrowsAt(() => GameBoyRomCompiler.CompileSource(paletteSource, baseDirectory), DiagnosticCodes.SdkOperationTarget, "2");
+        Assert.Equal("Game Boy supports sprite palette slots 0..1, but 'Sprite.Draw' argument 6 requests slot 2. Choose a supported slot or omit the palette argument.", paletteException.Message);
 
         var draws = string.Join(
             Environment.NewLine,
@@ -244,25 +244,25 @@ public partial class GameBoyRomCompilerTests
         Assert.Equal("Camera.Init argument 3 is not a compile-time constant integer.", error.Message);
     }
 
-    [Fact]
-    public void Collision_capability_checks_preserved()
+    [Theory]
+    [InlineData("Camera.AabbTiles(150, footY, 16, 8, 1)", "16", "'Camera.AabbTiles' argument 3 must be between 0 and 10 on Game Boy.")]
+    [InlineData("Camera.AabbOverlaps(0, footY, 161, 8, 1)", "161", "'Camera.AabbOverlaps' argument 3 must be between 0 and 160 on Game Boy.")]
+    [InlineData("Camera.AabbHitTop(0, -1, 16, 8, 1)", "-1", "'Camera.AabbHitTop' argument 2 must be between 0 and 32767 on Game Boy.")]
+    public void Collision_capability_checks_preserved(string call, string located, string message)
     {
-        const string source = """
+        var source = $$"""
                               void Main() {
                                   Scene.Column(0, 0, 4);
                                   Scene.Flags(0, 0, 1);
                                   Scene.Map(1, 11, 2);
                                   Camera.Init(1, 11, 2);
                                   i16 footY = 16;
-                                  i16 hit = Camera.AabbTiles(150, footY, 16, 8, 1);
+                                  {{call}};
                               }
                               """;
 
-        var exception = DiagnosticAssert.ThrowsCode(() => GameBoyRomCompiler.CompileSource(source), DiagnosticCodes.SdkArgumentOutOfRange);
-        var span = exception.Diagnostics[0].Location;
-        Assert.Equal("Camera.AabbTiles(150, footY, 16, 8, 1)", span.Document!.Text.Substring(span.Start, span.Length));
-
-        Assert.Equal("camera AABB screen span must fit within target 'gb' visible width 160.", exception.Message);
+        var exception = DiagnosticAssert.ThrowsAt(() => GameBoyRomCompiler.CompileSource(source), DiagnosticCodes.SdkArgumentOutOfRange, located);
+        Assert.Equal(message, exception.Message);
     }
 
     // The camera's row cursors wrap in up to 256 rows: a camera that scrolls a taller world vertically is refused,

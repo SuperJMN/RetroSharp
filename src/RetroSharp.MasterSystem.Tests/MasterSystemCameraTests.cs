@@ -934,7 +934,7 @@ public sealed class MasterSystemCameraTests
 
         var exception = DiagnosticAssert.ThrowsAt(() => Compile(source), DiagnosticCodes.SdkOperationTarget, "Camera.SetPosition(x, 0)");
         Assert.Equal(
-            "The camera needs a scene. Load one with Scene.Load or Scene.Strip.",
+            "Camera.SetPosition needs a scene. Load one with Scene.Load or Scene.Strip.",
             exception.Message);
     }
 

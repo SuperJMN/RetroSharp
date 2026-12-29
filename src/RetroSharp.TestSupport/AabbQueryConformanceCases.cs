@@ -1030,7 +1030,7 @@ internal static class AabbQueryConformanceCases
                 while (true) { }
             }
             """,
-            fitsTheGameBoy ? leaves : ConformanceOutcome.Rejects("camera AABB screen X must be below 160"),
+            fitsTheGameBoy ? leaves : ConformanceOutcome.Rejects("'Camera.AabbTiles' argument 1 must be between -32768 and 159 on Game Boy."),
             leaves,
             leaves)
         {

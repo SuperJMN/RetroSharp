@@ -1,8 +1,10 @@
 namespace RetroSharp.Sdk.Frontend.Tests;
 
 using RetroSharp.Core;
+using RetroSharp.Language.Frontend;
 using RetroSharp.Parser;
 using RetroSharp.Sdk;
+using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Portable2D;
 using RetroSharp.TestSupport;
 using Xunit;
@@ -21,7 +23,34 @@ public sealed class SdkCallDiagnosticLocationTests
     {
         var (text, call) = Parse(statement);
 
-        DiagnosticAssert.Throws(() => Portable2DAnalysis.ReadSetCameraPosition(call), code, text, located);
+        var target = new TargetIntrinsicCatalog("gg", "Game Gear", []).WithFunctionSpelling(_ => "Camera.Place");
+        var error = DiagnosticAssert.Throws(() => Portable2DAnalysis.ReadSetCameraPosition(call, target), code, text, located);
+        Assert.Contains("Camera.Place", error.Message);
+    }
+
+    [Fact]
+    public void A_library_forwarding_a_named_argument_to_another_slot_reports_the_written_parameter()
+    {
+        // The helper forwards the same argument twice. Both values have the same location.
+        var (text, call) = Parse("Forward(7);");
+        var library = new RetroSharpParser().Parse(new SourceFile("library.rcs", """
+            extern void place(i16 x, i16 y, i16 axes, i16 within);
+            void Move(i16 y, i16 axes) { place(0, y, axes, 0); }
+            """) { IsLibrary = true }).Value;
+        var helper = new RetroSharpParser().Parse(new SourceFile("helper.rcs",
+            "void Forward(i16 value) { Move(y: value, axes: value); }")).Value;
+        var forwarded = Expand(library, "Move", Expand(helper, "Forward", call));
+
+        static FunctionCall Expand(ProgramSyntax program, string name, FunctionCall call)
+        {
+            var function = program.Functions.Single(f => f.Name == name);
+            var body = LanguageFrontend.ExpandStatementHelper(function, call, LanguageFrontend.FunctionsByName(program));
+            return Assert.IsType<FunctionCall>(Assert.IsType<ExpressionStatementSyntax>(Assert.Single(body.Statements)).Expression);
+        }
+
+        var error = DiagnosticAssert.Throws(() => Portable2DAnalysis.ReadSetCameraPosition(forwarded, new("gg", "Game Gear", [])),
+            DiagnosticCodes.SdkArgumentOutOfRange, text, "7");
+        Assert.Equal("'Move' argument 2 must be between 1 and 3 on Game Gear.", error.Message);
     }
 
     [Fact]

@@ -2043,7 +2043,7 @@ public sealed class SetTileTests
     // In a scene of 16x16 tiles the grid has 16 columns (#2373): a constant x of 16 is past it, though the screen has 32.
     [Theory]
     [InlineData(15, null)]
-    [InlineData(16, "NES runtime Tilemap.Set x must be between 0 and 15, got 16.")]
+    [InlineData(16, "'Tilemap.Set' argument 1 must be between 0 and 15 on NES.")]
     public void A_constant_column_past_the_grid_of_larger_tiles_fails_the_build(int column, string? message)
     {
         var directory = CollectiblePrograms.Worlds("collectibles", 16, 16, 15, (CollectiblePrograms.MapFileName, Enumerable.Repeat(1, 16 * 15).ToArray(), null));
@@ -2066,8 +2066,8 @@ public sealed class SetTileTests
             return;
         }
 
-        var error = Assert.ThrowsAny<Exception>(() => Compile(source, directory));
-        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        var error = DiagnosticAssert.ThrowsAt(() => Compile(source, directory), DiagnosticCodes.SdkArgumentOutOfRange, "16");
+        Assert.Equal(message, error.Message);
     }
 
     // A column a camera streams is prepared in RAM and takes its changed cells from the change list (#4714, #4717), so

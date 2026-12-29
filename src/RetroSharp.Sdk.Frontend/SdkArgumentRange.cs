@@ -10,7 +10,7 @@ public static class SdkArgumentRange
     /// <paramref name="target"/> and, when given, says what the value is there (<paramref name="meaning"/>), as
     /// <c>must be a shade from 0 to 3 on Game Boy</c>.
     /// </summary>
-    public static int Checked(int value, int min, int max, string context, SourceSpan at, string? target = null, string? meaning = null)
+    public static int Checked<T>(int value, int min, int max, T context, SourceSpan at, string? target = null, string? meaning = null)
     {
         if (value < min || value > max)
         {
