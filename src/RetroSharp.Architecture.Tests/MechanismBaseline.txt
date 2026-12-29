@@ -5,14 +5,12 @@ generic-throw src/RetroSharp.Cli/GuideCommand.cs 1
 generic-throw src/RetroSharp.Cli/ProductVersion.cs 1
 generic-throw src/RetroSharp.Cli/ProjectBuildInputResolver.cs 3
 generic-throw src/RetroSharp.Cli/SdkPluginAssemblyLoader.cs 14
+generic-throw src/RetroSharp.Cli/SdkPluginPackage.cs 1
 generic-throw src/RetroSharp.Cli/SdkRegistryResolver.cs 6
-generic-throw src/RetroSharp.NES/NesVideoProgram.cs 1
-generic-throw src/RetroSharp.Parser/StructElementLayout.cs 1
-generic-throw src/RetroSharp.Sdk.Frontend/CompilerGeneratedRomTable.cs 3
 generic-throw src/RetroSharp.Sdk.Frontend/PhysicalNamespaceSourceComposer.cs 1
 generic-throw src/RetroSharp.Sdk.Frontend/SdkLibrary.cs 2
 generic-throw src/RetroSharp.Sdk.Frontend/SdkLibrarySource.cs 3
-generic-throw src/RetroSharp.Sdk.Frontend/SdkPluginAssetImportPreparation.cs 2
+generic-throw src/RetroSharp.Sdk.Frontend/SdkPluginAssetImportPreparation.cs 3
 generic-throw src/RetroSharp.Sdk.Frontend/SdkRequirementEffectContracts.cs 8
 generic-throw src/RetroSharp.Sdk.Portable2D/SdkRuntimeTilemapSets.cs 1
 generic-throw src/RetroSharp.Sdk.Portable2D/TargetFrontendPreparation.cs 1
