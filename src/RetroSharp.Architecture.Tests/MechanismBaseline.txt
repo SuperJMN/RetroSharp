@@ -26,7 +26,6 @@ generic-throw src/RetroSharp.Sdk.Portable2D/TargetFrontendPreparation.cs 1
 name-split src/RetroSharp.Cli/SdkPluginVersion.cs 1
 name-split src/RetroSharp.Language.Frontend/LocalSemantics/BoolConversionValidator.cs 1
 name-split src/RetroSharp.Sdk.Frontend/PhysicalNamespaceSourceComposer.cs 1
-name-split src/RetroSharp.Sdk.Frontend/SdkResourceBinder.cs 1
 regex src/RetroSharp.Cli/BuildDiagnostics.cs 2
 regex src/RetroSharp.Cli/GuideCommand.cs 2
 regex src/RetroSharp.Cli/SdkPluginVersion.cs 1

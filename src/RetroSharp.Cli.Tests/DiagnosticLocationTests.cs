@@ -49,25 +49,83 @@ public sealed class DiagnosticLocationTests : IDisposable
         AssertErrorIsInFile(Compile(input), file);
     }
 
-    // The post-bind resource guard reports an author's misuse of a resource symbol at the identifier or call that
-    // causes it, in the author's file (#2526).
     [Theory]
-    [InlineData("i16 x = Sprite.Asset(\"marker.png\") + 1;", "Sprite.Asset(\"marker.png\")", "Post-bind resource guard requires 'RetroSharp_Portable2D_Sprite::Asset' to declare its resource with a canonical symbol.")]
-    public void A_resource_symbol_misuse_found_by_the_post_bind_guard_is_placed_at_the_authors_code(string body, string located, string message)
+    [InlineData("void Main() { i16 x = «Sprite.Asset(\"marker.png\")» + 1; }", "Sprite.Asset", "SpriteAsset")]
+    [InlineData("void Main() { «Sprite.Asset(\"marker.png\")»; }", "Sprite.Asset", "SpriteAsset")]
+    [InlineData("void Main() { «Sfx.Asset(\"tone.vgm\")»; }", "Sfx.Asset", "SfxAsset")]
+    [InlineData("void Main() { Music.Play(«Music.Asset(\"theme.vgm\")»); }", "Music.Asset", "MusicAsset")]
+    [InlineData("void Main() { u8 run = 0; «Animation.Clip(run, 0, 4)»; }", "Animation.Clip", "AnimationClip")]
+    [InlineData("void Main() { let x = «RetroSharp.Portable2D.Sprite.Asset(\"marker.png\")»; }", "RetroSharp.Portable2D.Sprite.Asset", "SpriteAsset")]
+    [InlineData("static class Data { static MusicAsset Tune = «Music.Asset(\"theme.vgm\")»; } void Main() { Music.Play(Data.Tune); }", "Music.Asset", "MusicAsset")]
+    [InlineData("static class Data { static SceneAsset Level = «Scene.Load(\"level.tmj\")»; } void Main() { }", "Scene.Load", "SceneAsset")]
+    [InlineData("MusicAsset Theme = Music.Asset(\"theme.vgm\"); void Main() { MusicAsset song = Theme; song = «Music.Asset(\"new.vgm\")»; }", "Music.Asset", "MusicAsset")]
+    [InlineData("MusicAsset Theme = Music.Asset(\"theme.vgm\"); void Main() { Music.Play(true ? Theme : «Music.Asset(\"new.vgm\")»); }", "Music.Asset", "MusicAsset")]
+    public void A_misplaced_resource_factory_points_to_the_call_and_suggests_a_declaration(string body, string factory, string type)
     {
-        var file = Path.Combine(workspace.FullName, "loose.rcs");
-        File.Copy(TestRepository.File("samples/cross-target-camera/assets/sprites/marker.png"), Path.Combine(workspace.FullName, "marker.png"));
-        var source = $"import RetroSharp.Portable2D;\nvoid Main() {{\n    Video.Init();\n    {body}\n}}\n";
-        File.WriteAllText(file, source);
-        var input = Assert.Single(ProjectBuildInputResolver.Resolve(new CliOptions(InputPath: file, OutputPath: null, RuntimeAbiOutputPath: null, SymbolsOutputPath: null, Target: "gb", LibraryPaths: [], PluginPaths: [])));
+        var file = Path.Combine(workspace.FullName, "game.rcs");
+        var marked = $"import RetroSharp.Portable2D;\n{body}\n";
+        File.WriteAllText(file, marked.Replace("«", "").Replace("»", ""));
+        var plugins = SdkRegistryResolver.ResolvePlugins([], includeHostPortable2D: true);
 
-        var error = Compile(input).Diagnostics[0];
+        foreach (var target in new[] { "gb", "nes", "sms", "gg" })
+        {
+            var input = Assert.Single(ProjectBuildInputResolver.Resolve(new CliOptions(file, null, null, null, target, [], [])));
+            var result = TargetBuildExecutor.Execute(input, plugins, TextWriter.Null);
+
+            var error = Assert.Single(result.Diagnostics);
+            Assert.Equal(DiagnosticCodes.ResourceSymbolUse, error.Code);
+            Assert.Equal(file, error.Location.Document!.Path);
+            Assert.Equal(marked.IndexOf('«'), error.Location.Start);
+            Assert.Equal(marked.IndexOf('»') - marked.IndexOf('«') - 1, error.Location.Length);
+            Assert.Equal($"'{factory}' must initialize a resource declaration. Write '{type} Name = {factory}(...);' at top level and use 'Name' to refer to it.", error.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("void Run(Package obj) { obj.Read(); }", "void", "{}")]
+    [InlineData("void Run(I obj) { obj.Read(); }", "void", "{}")]
+    [InlineData("void Run<T>(T obj) where T : I { obj.Read(); }", "void", "{}")]
+    [InlineData("void Run(I obj) { let x = obj.Read(); }", "i16", "=> 5;")]
+    [InlineData("void Run<T>(T obj) where T : I { let x = obj.Read(); }", "i16", "=> 5;")]
+    [InlineData("union Data(Package) : I; void Run(Package p) { Data obj = p; obj.Read(); }", "void", "{}")]
+    public void A_factory_chosen_for_a_receiver_call_suggests_the_top_level_factory(string body, string type, string implementation)
+    {
+        var file = Path.Combine(workspace.FullName, "game.rcs");
+        var source = $$"""
+            import RetroSharp.Portable2D;
+            interface I { {{type}} Read(); }
+            struct Package : I { u8 dummy; [resource("music_asset")] {{type}} Read() {{implementation}} }
+            {{body}}
+            void Main() { Package obj; Run(obj); }
+            """;
+        File.WriteAllText(file, source);
+        var input = Assert.Single(ProjectBuildInputResolver.Resolve(new CliOptions(file, null, null, null, "gb", [], [])));
+
+        var error = Assert.Single(Compile(input).Diagnostics);
 
         Assert.Equal(DiagnosticCodes.ResourceSymbolUse, error.Code);
-        Assert.Equal(message, error.Message);
-        Assert.Equal(Path.GetFullPath(file), error.Location.Document!.Path);
-        Assert.Equal(source.LastIndexOf(located, StringComparison.Ordinal), error.Location.Start);
-        Assert.Equal(located, source.Substring(error.Location.Start, error.Location.Length));
+        Assert.Equal(file, error.Location.Document!.Path);
+        Assert.Equal("obj.Read()", source.Substring(error.Location.Start, error.Location.Length));
+        Assert.Equal("'obj.Read' must initialize a resource declaration. Write 'MusicAsset Name = Music.Asset(...);' at top level and use 'Name' to refer to it.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("[resource(\"music_asset\")] void Load(string s) {} void Load<T>(T i) where T : I {}", "Load(i);")]
+    [InlineData("[target(\"gb\")] void Load(Item i) {} [resource(\"music_asset\")] void Load<T>(T i) where T : I {}", "Load(i);")]
+    [InlineData("[resource(\"music_asset\")] void Load<T>(T i) where T : I {} void Load(Item i) {} void Run<T>(T item) where T : I { Load(item); }", "Run(i);")]
+    public void An_ordinary_call_can_share_a_name_with_a_factory(string functions, string call)
+    {
+        var file = Path.Combine(workspace.FullName, "game.rcs");
+        File.WriteAllText(file, $$"""
+            import RetroSharp.Portable2D;
+            interface I {}
+            struct Item : I { u8 dummy; }
+            {{functions}}
+            void Main() { Item i; {{call}} }
+            """);
+        var input = Assert.Single(ProjectBuildInputResolver.Resolve(new CliOptions(file, null, null, null, "gb", [], [])));
+
+        Prepare(input, SdkRegistryResolver.ResolvePlugins([], includeHostPortable2D: true));
     }
 
     // An author's resource declaration with an unknown id is placed at the id in the attribute, in the author's file (#2567).

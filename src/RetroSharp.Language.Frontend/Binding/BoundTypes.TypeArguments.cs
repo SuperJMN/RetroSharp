@@ -36,29 +36,30 @@ internal sealed partial class BoundTypes
     // with: the one it names there, or on a value of a union whose lookup reaches its interfaces' method, each case
     // type's function, chosen for that target as the call's with its receiver of that case's type, a case of a closed
     // generic union being the type its argument gives; one function for two cases is two where their type arguments differ.
-    public IReadOnlyList<(NameSymbol Function, IReadOnlyList<ResolvedType>? TypeArguments)> ImplementationsOf(Syntax call, string target)
+    public IReadOnlyList<(NameSymbol Function, Syntax Declaration, IReadOnlyList<ResolvedType>? TypeArguments)> ImplementationsOf(Syntax call, string target, bool closedOnly = false)
     {
-        if (FunctionOf(call, target) is not { } chosen || binding.SymbolOf(chosen) is not { } found)
+        if (ChoiceOf(call) is not { } choice || ChosenFor(choice, target) is not { } chosen
+            || binding.SymbolOf(chosen) is not { } found || closedOnly && !Judged(choice.Site))
         {
             return [];
         }
 
         if (chosen is not InterfaceMethodSyntax
-            || ChoiceOf(call)?.Site.Through is not { } type
+            || choice.Site.Through is not { } type
             || Declarations(type.Symbol).OfType<UnionSyntax>().FirstOrDefault() is not { } union)
         {
-            return [(found, TypeArgumentsOf(call, chosen))];
+            return [(found, chosen, TypeArgumentsOf(call, chosen))];
         }
 
-        var implementations = new List<(NameSymbol Function, IReadOnlyList<ResolvedType>? TypeArguments)>();
+        var implementations = new List<(NameSymbol Function, Syntax Declaration, IReadOnlyList<ResolvedType>? TypeArguments)>();
         foreach (var caseType in CaseTypesOf(union, type))
         {
-            if (Choose(call, caseType) is { } choice && ChosenFor(choice, target) is { } implementation && binding.SymbolOf(implementation) is { } symbol)
+            if (Choose(call, caseType) is { } projected && ChosenFor(projected, target) is { } implementation && binding.SymbolOf(implementation) is { } symbol)
             {
-                var typeArguments = Take(choice.Site, implementation)?.TypeArguments;
-                if (!implementations.Any(known => known.Function == symbol && Same(known.TypeArguments, typeArguments)))
+                var typeArguments = Take(projected.Site, implementation)?.TypeArguments;
+                if (!implementations.Any(known => known.Declaration == implementation && Same(known.TypeArguments, typeArguments)))
                 {
-                    implementations.Add((symbol, typeArguments));
+                    implementations.Add((symbol, implementation, typeArguments));
                 }
             }
         }

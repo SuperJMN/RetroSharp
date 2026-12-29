@@ -120,6 +120,14 @@ public sealed class NesTypedSpriteResourceDeclarationTests
             "Post-bind resource guard found reintroduced resource factory call 'Music.Asset'.",
             qualifiedFactoryException.Message);
 
+        var reintroducedCall = ParseProgram(
+            "[resource(\"music_asset\")] void Load(string path) { } void Main() { Load(\"theme.vgm\"); }");
+        Assert.Throws<InternalCompilerError>(() => SdkCanonicalResourceGuard.Validate(
+            reintroducedCall,
+            SdkResourceDeclarationRegistry.Default.Register(Portable2DPlugin.Create()),
+            intrinsics,
+            validateTargetIntrinsicCalls: false));
+
         const string targetIntrinsic = """
                                        [intrinsic("RetroSharp.Portable2D.MusicPlay")]
                                        extern void injected(i16 music);

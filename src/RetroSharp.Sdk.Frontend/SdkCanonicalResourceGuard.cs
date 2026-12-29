@@ -206,22 +206,12 @@ public static class SdkCanonicalResourceGuard
 
         protected override void VisitFunctionCall(FunctionCall node)
         {
-            SdkResourceDeclarationDescriptor? declaredResource = null;
             if (functions.TryGetValue(node.Name, out var function)
                 && SdkResourceDeclarationResolver.TryResolve(function, out var resource, resourceDeclarations)
                 && resource.DeclaresNamedResource)
             {
-                declaredResource = resource;
-                var first = node.Parameters.FirstOrDefault();
-                if (first is null
-                    || !SdkRequirementBindingResolver.TryGetTransparentIdentifier(first, out var identifier))
-                {
-                    throw ResourceSymbolError(
-                        node.Span,
-                        $"Post-bind resource guard requires '{node.Name}' to declare its resource with a canonical symbol.");
-                }
-
-                resourceDeclarations.ResolveHandle(identifier.Identifier, resource.ResourceId, identifier.Span);
+                throw new InternalCompilerError(
+                    $"Post-bind resource guard found reintroduced resource factory call '{resource.Declaration.Factory}'.");
             }
 
             TargetIntrinsicDescriptor? targetDescriptor = null;
@@ -248,7 +238,7 @@ public static class SdkCanonicalResourceGuard
 
                 VisitArgument(
                     argument,
-                    declaredResource is not null && index == 0 || targetOperand is not null,
+                    targetOperand is not null,
                     expectedResourceId,
                     expectedPackageImportPath);
             }
