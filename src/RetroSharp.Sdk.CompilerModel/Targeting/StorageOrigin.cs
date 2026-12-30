@@ -45,10 +45,17 @@ public abstract record StorageOrigin
     public sealed record PoolField(Pool Owner, string Field) : StorageOrigin;
 
     /// <summary>
-    /// The variable or field <paramref name="Path"/> whose type a library declares in <paramref name="Group"/>, a group with
-    /// no slots, or a member of it.
+    /// A variable or field in a group without slots, or a member of it. A library's static field defaults to SDK
+    /// state until a type in its layout declares a more specific group.
     /// </summary>
-    public sealed record State(UserStorageGroup Group, string Path) : StorageOrigin;
+    public sealed record State(UserStorageGroup Group, string Path) : StorageOrigin
+    {
+        private static readonly UserStorageGroup SdkState = new("SDK state", null);
+
+        public State(string path) : this(SdkState, path) => IsDefault = true;
+
+        internal bool IsDefault { get; }
+    }
 
     /// <summary>The origin of the field <paramref name="field"/> of the aggregate this is the origin of.</summary>
     public StorageOrigin OfField(string field, bool isArray) => this switch
@@ -64,12 +71,11 @@ public abstract record StorageOrigin
 
     /// <summary>
     /// The origin of an aggregate at <paramref name="path"/> whose type a library declares in <paramref name="group"/>, or
-    /// in none (null): a pool when the group has slots, a state otherwise. An aggregate inside a pool or a state stays in
-    /// the outer one.
+    /// in none (null): a pool when the group has slots, a state otherwise. The outermost declared group wins.
     /// </summary>
     public StorageOrigin OfAggregate(string path, UserStorageGroup? group) => this switch
     {
-        Pool or PoolSlots or PoolSlot or PoolField or State => this,
+        Pool or PoolSlots or PoolSlot or PoolField or State { IsDefault: false } => this,
         _ => group switch
         {
             { SlotsField: not null } => new Pool(group, path),

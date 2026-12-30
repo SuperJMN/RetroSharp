@@ -325,15 +325,24 @@ public abstract class CapacityReportTests
     }
 
     [Fact]
-    public void A_text_sinks_one_instance_is_held_for_the_whole_program_and_no_temporary()
+    public void The_sdk_text_sinks_one_instance_is_sdk_state_for_the_whole_program()
     {
         var directory = Path.Combine(TestRepository.Root(), "samples", "text-print");
 
         var reading = Capacity(File.ReadAllText(Path.Combine(directory, "text.rcs")), directory);
 
-        // The program declares no variable of its own: what the report counts as one is the sink's instance.
-        Assert.True(reading.TotalVariableBytes > 0, "The sink's instance is a variable of the program.");
+        // The program declares no variable of its own. The SDK supplies the text sink.
+        Assert.Contains(reading.PoolRegion.Breakdown.States, state => state.Group == "SDK state");
+        Assert.Equal(0, reading.TotalVariableBytes);
         Assert.Equal(0, reading.TotalTemporaryBytes);
+    }
+
+    [Fact]
+    public void A_games_own_static_field_is_a_named_variable()
+    {
+        var reading = Capacity("static class Score { static u8 total; } void Main() { Score.total = 1; }");
+
+        Assert.Equal(1, reading.TotalVariableBytes);
     }
 
     [Fact]
