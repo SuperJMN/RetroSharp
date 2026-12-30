@@ -108,6 +108,7 @@ public sealed partial class Portable2DNesExtension : NesMachineExtension, IPorta
         }
 
         Operations = selected.Operations;
+        patterns.Select(Operations);
         stepsAnimatedTiles = Tiled.SdkAnimationTimers.HasTimers(program);
         Background.TilemapSets = selected.Writes;
         objectsToHide = patterns.PlanObjects(program.Main!.Block, functions, sharedBodies);

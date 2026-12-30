@@ -86,6 +86,11 @@ public static partial class Portable2DAnalysis
         {
         }
 
+        // An Animation.Pose call, which its clip's art accepts or refuses once the target has read it.
+        protected virtual void AnimationPose(ResolvedTargetIntrinsicCall pose)
+        {
+        }
+
         // A continue statement, which starts the next pass of the innermost loop.
         protected virtual void ContinuePass()
         {
@@ -413,6 +418,10 @@ public static partial class Portable2DAnalysis
                 else if (TileChangeOperationOf(resolved, call, scope.Site) is { } tileChangeOperation)
                 {
                     TileChangeOperation(tileChangeOperation);
+                }
+                else if (SdkSpriteOperations.IsPose(resolved.Descriptor))
+                {
+                    AnimationPose(resolved);
                 }
             }
 

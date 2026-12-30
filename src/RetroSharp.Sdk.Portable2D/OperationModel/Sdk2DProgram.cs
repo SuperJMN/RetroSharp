@@ -24,6 +24,9 @@ public sealed record Sdk2DProgram(
     SdkCollisionProgram? Collision = null,
     SdkTileChangeProgram? TileChanges = null)
 {
+    /// <summary>The Animation.Pose calls of the program, each where the walk meets it, which <see cref="SpriteArt.ClipsOf"/> checks against the art.</summary>
+    public IReadOnlyList<ResolvedTargetIntrinsicCall> Poses { get; init; } = [];
+
     public SdkCameraProgram CameraProgram => Camera ?? SdkCameraProgram.Empty;
 
     public SdkCollisionProgram CollisionProgram => Collision ?? SdkCollisionProgram.Empty;

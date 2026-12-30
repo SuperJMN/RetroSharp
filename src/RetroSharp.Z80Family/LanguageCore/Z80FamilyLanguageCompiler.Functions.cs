@@ -51,7 +51,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     internal void EmitSdkByteExpressionToA(SdkByteExpression expression)
     {
-        switch (expression)
+        switch (KnownArgument.Read(expression))
         {
             case SdkByteExpression.Constant constant:
                 builder.LoadAImmediate(constant.Value);
@@ -71,7 +71,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     /// </summary>
     internal void EmitSdkWordExpressionToDe(SdkWordExpression expression, int offset = 0)
     {
-        switch (expression)
+        switch (KnownArgument.Read(expression))
         {
             case SdkWordExpression.Constant constant:
                 builder.LoadDe(unchecked((ushort)(constant.Value + offset)));
@@ -90,7 +90,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
     /// </summary>
     internal void EmitSdkWordExpressionToHl(SdkWordExpression expression, int offset = 0, bool keepDe = false)
     {
-        switch (expression)
+        switch (KnownArgument.Read(expression))
         {
             case SdkWordExpression.Constant constant:
                 builder.LoadHl(unchecked((ushort)(constant.Value + offset)));
@@ -286,7 +286,7 @@ internal sealed partial class Z80FamilyLanguageCompiler
 
     internal void EmitSdkWordExpressionToA(SdkWordExpression expression, bool highByte)
     {
-        switch (expression)
+        switch (KnownArgument.Read(expression))
         {
             case SdkWordExpression.Constant constant:
                 builder.LoadAImmediate(highByte ? (constant.Value >> 8) & 0xFF : constant.Value & 0xFF);

@@ -54,7 +54,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
         drawnSpriteIds = Operations.Select(draw => draw.SpriteId).ToHashSet(StringComparer.Ordinal);
         tilePlan = SpriteTilePlan.Empty(TileTarget(setup.FirstTile));
         var art = SpriteArt.Read(plans.Setup, GameBoyTarget.Intrinsics.TargetName, "gb", setup.BaseDirectory);
-        AnimationClips = art.Clips;
+        AnimationClips = art.ClipsOf(operations);
         foreach (var (sprite, sheet) in art.Sprites)
         {
             ApplySpriteAsset(sprite, sheet);

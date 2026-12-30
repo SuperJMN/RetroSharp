@@ -8,10 +8,29 @@ using RetroSharp.Sdk.CompilerModel;
 /// The sprite assets and animation clips of a program on one target, the only way a target gets them: the sheet of each
 /// asset, read from the file its console loads, and the timeline of each clip by its handle's symbol.
 /// </summary>
-public sealed record SpriteArt(
-    IReadOnlyList<(SdkPluginSpriteAssetResourceDeclaration Declaration, SpriteSheet Sheet)> Sprites,
-    IReadOnlyDictionary<string, SpriteAnimationClip> Clips)
+public sealed class SpriteArt
 {
+    private readonly IReadOnlyDictionary<string, SpriteAnimationClip> clips;
+
+    private SpriteArt(IReadOnlyList<(SdkPluginSpriteAssetResourceDeclaration Declaration, SpriteSheet Sheet)> sprites, IReadOnlyDictionary<string, SpriteAnimationClip> clips) =>
+        (Sprites, this.clips) = (sprites, clips);
+
+    public IReadOnlyList<(SdkPluginSpriteAssetResourceDeclaration Declaration, SpriteSheet Sheet)> Sprites { get; }
+
+    /// <summary>
+    /// The clips, by their handle's symbol, for the target that emits <paramref name="plan"/>, once each Animation.Pose
+    /// of the plan is one this art can answer (<see cref="SpriteAnimationClip.CheckPose"/>).
+    /// </summary>
+    public IReadOnlyDictionary<string, SpriteAnimationClip> ClipsOf(Sdk2DProgram plan)
+    {
+        foreach (var pose in plan.Poses)
+        {
+            SpriteAnimationClip.CheckPose(clips, pose);
+        }
+
+        return clips;
+    }
+
     /// <summary>
     /// Reads the art the resources of <paramref name="setup"/> declare, in their order, from the files that
     /// <paramref name="platform"/> loads, with the frames of the animations the program plays over another.

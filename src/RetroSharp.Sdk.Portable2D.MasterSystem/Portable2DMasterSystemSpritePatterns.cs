@@ -144,7 +144,7 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
         var usesSpriteTilesAsBackground = staticSetup.UsesSpriteTilesAsBackground(window.FirstBackgroundTile);
         var sources = new List<SpriteSheet>();
         var art = SpriteArt.Read(staticSetup, profile.DisplayName, profile.Id, setup.BaseDirectory);
-        animationClips = art.Clips;
+        animationClips = art.ClipsOf(program);
         foreach (var (_, sheet) in art.Sprites)
         {
             logicalWidths[sheet.Symbol] = sheet.Box.Width;

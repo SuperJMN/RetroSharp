@@ -107,6 +107,30 @@ public abstract class SaveTests
         second.AssertVideoSafe();
     }
 
+    // The place and the byte are sums over parameters their helper writes, so the store's plan reads them as run-time
+    // values, and each helper is called once, so the compiler works them out afterwards (#412).
+    [Fact]
+    public void A_place_and_a_byte_the_compiler_works_out_are_stored_as_the_helper_computes_them()
+    {
+        var build = Target.Build("""
+            import RetroSharp.Portable2D;
+
+            void Keep(u16 at, u8 value) { at = at + 200; value = value + 1; portable2d_battery_ram_write(at + 100, value + 1); }
+
+            void Wrap(u16 at, u8 value) { at = at + 200; value = value + 1; portable2d_battery_ram_write(at + 100, value + 1); }
+
+            void Main()
+            {
+                Keep(5, 8);
+                Wrap(700, 254);
+                u8 done = 1;
+                while (true) { }
+            }
+            """);
+
+        Assert.Equal([(305, 10), (1000, 0)], Target.RunToDone(build).BatteryWrites.Select(write => (write.Place, write.Value)));
+    }
+
     [Fact]
     public void A_stored_value_loads_after_the_console_is_switched_off_and_on()
     {
