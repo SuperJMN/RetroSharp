@@ -55,8 +55,8 @@ source for every target. Portable2D.GameBoy's
 responsible for supported asset variants, file conversion, palettes, tile/world
 addressing, capacity limits, physical placement, and target-specific
 diagnostics. The argument counts of `Scene.Load`, `Scene.Column` and
-`Scene.Flags` statements are judged as written, before the analyzers and every
-other check that needs the program's scene. The planner reports any other
+`Scene.Flags` calls the program reaches are judged before the analyzers and
+every other check that needs the program's scene. The planner reports any other
 malformed setup call itself, on every target alike, before the targets run.
 Any other plugin resource
 call, one that is neither a typed declaration nor one of the setup calls above,

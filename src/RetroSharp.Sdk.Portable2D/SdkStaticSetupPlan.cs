@@ -1011,47 +1011,24 @@ internal static class SdkStaticSetupPlanner
         };
     }
 
-    // The scene calls whose argument lists the bind leaves to the SDK. They are judged as written, before the analyzers,
-    // so no check of the program's scene takes an incomplete call for a missing one.
-    internal sealed class SceneCallArguments(ProgramSyntax program, NameBinding binding, string targetId) : SyntaxWalker
+    // Scene.Load, Scene.Column and Scene.Flags take argument lists the bind leaves to the SDK. They are judged before the
+    // analyzers, so no check of the program's scene takes an incomplete call for a missing one.
+    internal static void RequireSceneArguments(SdkPluginProgramViewBuilder program)
     {
-        internal void Require() => Visit(program);
-
-        protected override void VisitFunction(FunctionSyntax node)
+        foreach (var (at, function, resource, count) in program.ResourceCalls())
         {
-            if (node.IsKeptFor(targetId)) base.VisitFunction(node);
-        }
-
-        // The resource binder judges the call that initializes a declaration.
-        protected override void VisitDeclaration(DeclarationSyntax node) { }
-
-        protected override void VisitQualifiedCall(QualifiedCallSyntax node)
-        {
-            Judge(node, node.Parameters.Count());
-            base.VisitQualifiedCall(node);
-        }
-
-        protected override void VisitFunctionCall(FunctionCall node)
-        {
-            Judge(node, node.Parameters.Count());
-            base.VisitFunctionCall(node);
-        }
-
-        private void Judge(Syntax call, int count)
-        {
-            if (binding.FunctionOf(call, targetId) is not FunctionSyntax function) return;
-            var expected = TargetAttributeReader.StringArgument(function, "resource") switch
+            var expected = resource switch
             {
                 Portable2DIds.WorldAssetResourceId when count != 1 => $"1 arguments, got {count}",
                 Portable2DIds.WorldColumnResourceId when count < 2 => "an index and at least one tile",
                 Portable2DIds.WorldFlagsResourceId when count < 2 => "an index and at least one flag value",
                 _ => null,
             };
-            if (expected is null) return;
-            var name = call is QualifiedCallSyntax qualified
-                ? $"{LanguageFrontend.TypeSpelling(program.Functions, program.Structs, program.Declarations)(qualified.Qualifier)}.{qualified.Method}"
-                : LanguageFrontend.FunctionSpelling(program.Functions, program.Structs, program.Declarations)(function.Name);
-            throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkArgumentForm, $"'{name}' expects {expected}.");
+            if (expected is not null)
+            {
+                var name = function.Container is { } type ? $"{type.Name}.{function.Name}" : function.Name;
+                throw Diagnostics.Error(at, DiagnosticCodes.SdkArgumentForm, $"'{name}' expects {expected}.");
+            }
         }
     }
 

@@ -390,6 +390,17 @@ public sealed class CheckCommandTests : IDisposable
             """, "nes");
 
     [Theory]
+    [InlineData("if (1 == 2) { Scene.Column(); }")]
+    [InlineData("Zero.Tint(5);")]
+    public void A_scene_call_left_out_or_given_its_index_as_a_receiver_is_complete(string statement) =>
+        CheckProgram($$"""
+            import RetroSharp.Portable2D;
+            const i16 Zero = 0;
+            [resource("world_column")] void Tint(this i16 index, i16 tile) { }
+            void Main() { Video.Init(); {{statement}} }
+            """, "nes");
+
+    [Theory]
     [InlineData("Tilemap.Set(0, 0, Scene.TileKindAt(0, 0))", "Scene.TileKindAt(0, 0)", "Scene.Load")]
     [InlineData("Tilemap.SetScroll(Scene.TileKindAt(0, 0), 0)", "Scene.TileKindAt(0, 0)", "Scene.Load")]
     [InlineData("Tilemap.Set(0, 0, Camera.VerticalScrollMax())", "Camera.VerticalScrollMax()", "Load one with Scene.Load.")]

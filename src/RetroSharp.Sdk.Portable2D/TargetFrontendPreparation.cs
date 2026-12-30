@@ -352,7 +352,7 @@ internal static class TargetFrontendPreparation
         {
             try
             {
-                new SdkStaticSetupPlanner.SceneCallArguments(mergedSource.Program, binding, options.BaseTargetIntrinsics.TargetId).Require();
+                SdkStaticSetupPlanner.RequireSceneArguments(programView);
                 return SdkPluginProgramAnalyses.Run(
                     pluginRegistry,
                     programView,
