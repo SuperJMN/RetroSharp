@@ -894,6 +894,7 @@ internal static class SdkStaticSetupPlanner
             call = SdkRuntimeTilemapSets.PlanOperands(call, functions);
         }
         call = new FunctionCall($"'{spelling}'", call.Parameters).From(lowered);
+        RequireSceneArguments(descriptor.ResourceId, call.Name, call.Parameters.Count(), call.Span);
         // A palette is the one resource of its id, which says what it plans (#4950).
         switch (descriptor.ResourceId)
         {
@@ -1011,24 +1012,29 @@ internal static class SdkStaticSetupPlanner
         };
     }
 
-    // Scene.Load, Scene.Column and Scene.Flags take argument lists the bind leaves to the SDK. They are judged before the
-    // analyzers, so no check of the program's scene takes an incomplete call for a missing one.
+    // The scene's load, column and flags calls take argument lists the bind leaves to the SDK. Those the program view gives
+    // are judged before the analyzers, so no check of the program's scene takes an incomplete call for a missing one; the
+    // plan judges every one it reads, which a text sink's calls reach first there.
     internal static void RequireSceneArguments(SdkPluginProgramViewBuilder program)
     {
         foreach (var (at, function, resource, count) in program.ResourceCalls())
         {
-            var expected = resource switch
-            {
-                Portable2DIds.WorldAssetResourceId when count != 1 => $"1 arguments, got {count}",
-                Portable2DIds.WorldColumnResourceId when count < 2 => "an index and at least one tile",
-                Portable2DIds.WorldFlagsResourceId when count < 2 => "an index and at least one flag value",
-                _ => null,
-            };
-            if (expected is not null)
-            {
-                var name = function.Container is { } type ? $"{type.Name}.{function.Name}" : function.Name;
-                throw Diagnostics.Error(at, DiagnosticCodes.SdkArgumentForm, $"'{name}' expects {expected}.");
-            }
+            RequireSceneArguments(resource, function.Container is { } type ? $"'{type.Name}.{function.Name}'" : $"'{function.Name}'", count, at);
+        }
+    }
+
+    private static void RequireSceneArguments(string resource, string name, int count, SourceSpan at)
+    {
+        var expected = resource switch
+        {
+            Portable2DIds.WorldAssetResourceId when count != 1 => $"1 arguments, got {count}",
+            Portable2DIds.WorldColumnResourceId when count < 2 => "an index and at least one tile",
+            Portable2DIds.WorldFlagsResourceId when count < 2 => "an index and at least one flag value",
+            _ => null,
+        };
+        if (expected is not null)
+        {
+            throw Diagnostics.Error(at, DiagnosticCodes.SdkArgumentForm, $"{name} expects {expected}.");
         }
     }
 

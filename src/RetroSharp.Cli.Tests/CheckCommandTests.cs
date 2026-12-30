@@ -365,6 +365,15 @@ public sealed class CheckCommandTests : IDisposable
         ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Go() {body}\nvoid Main() {{ Video.Init(); Go(); }}\n",
             call, "RS1600", advice, "gb", "nes", "sms", "gg");
 
+    [Fact]
+    public void An_incomplete_scene_call_of_a_text_sink_is_reported_at_the_call() =>
+        ReportErrorAt("""
+            import RetroSharp.Portable2D;
+            [text_sink] struct Sink { u8 a; void Begin() { Scene.Column(); } void Text(string s) { } }
+            void Show(Sink s) { }
+            void Main() { Video.Init(); Show($"hello"); }
+            """, "Scene.Column()", "RS1600", "at least one tile", "gb", "nes", "sms", "gg");
+
     // Only gb's function is a scene column, whichever the program writes first.
     [Theory]
     [InlineData(Column, Plain)]
