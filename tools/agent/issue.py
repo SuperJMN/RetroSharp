@@ -101,6 +101,7 @@ Treats exit 3 (nothing to check) as ok; exits 1 on build/probe failure, 2 on unc
 """,
     "gate": """\
 Run the merge gate on committed HEAD merged with origin/master in a detached checkout, as a version's gate-<v> job (stops any earlier gate run).
+Shows outstanding issue feedback since the claim when the gate ends.
 Records gate-passed.json, by which publish skips or narrows its gate, or gate-failed.json; exits 4 on merge conflicts, 2 on uncommitted changes.
 """,
     "mutate": """\
@@ -112,6 +113,7 @@ With --only NAME..., runs a trial on the current working tree into mutate-try.tx
 Merge origin/master if needed (exit 4 on conflict), run the merge gate (`suite.py focus --gate`), push, open/reuse PR, and squash-merge.
 Skips or narrows the gate using gate-passed.json, written by the version's gate-<v> or an earlier publish (`--since <tree>`); records failures in gate-failed.json without pushing.
 Refuses commits since the last submit, changed mutations.json, or unfinished/failed checks, gate or mutate jobs; retries GitHub merge for ~15 min.
+Exits 5 before pushing for unread issue feedback. After addressing it, repeat with --ack-feedback.
 With --meets ISSUE NOTE, closes blocked issues whose acceptance the tests satisfy and posts the note after merge.
 """,
     "lines": """\
@@ -312,6 +314,7 @@ def main(argv: list[str]) -> int:
     publish_parser = command("publish", help="gate, push, open and squash-merge the current branch")
     publish_parser.add_argument("--title", required=True, help="pull request title, in English")
     publish_parser.add_argument("--body-file", required=True, type=Path, help="pull request body")
+    publish_parser.add_argument("--ack-feedback", action="store_true", help="acknowledge the feedback the previous publish showed")
     publish_parser.add_argument("--meets", nargs=2, action="append", default=[], metavar=("ISSUE", "NOTE"),
                                 help="also close this open issue the branch's issue blocks, whose acceptance the change's tests "
                                      "hold, and leave on it the file NOTE, which says which tests; repeatable")
@@ -380,7 +383,8 @@ def main(argv: list[str]) -> int:
         "checks": lambda: checks(working_directory()),
         "gate": lambda: gate(working_directory()),
         "mutate": lambda: mutate(working_directory(), args.spec, args.only),
-        "publish": lambda: publish(working_directory(), args.title, args.body_file, [(int(number), Path(note)) for number, note in args.meets]),
+        "publish": lambda: publish(working_directory(), args.title, args.body_file, [(int(number), Path(note)) for number, note in args.meets],
+                                   ack_feedback=args.ack_feedback),
         "lines": lambda: print(production_lines(worktree_root(working_directory()))) or 0,
         "roadmap-add": lambda: roadmap_add(working_directory(), args.roadmap, args.issue, args.after),
         "roadmap-state": lambda: roadmap_state(working_directory(), args.roadmap, args.body_file),
@@ -590,12 +594,12 @@ def session_processes() -> dict[int, Path]:
 # publish
 
 
-def publish(worktree: Path, title: str, body_file: Path, meets: Sequence[tuple[int, Path]] = ()) -> int:
+def publish(worktree: Path, title: str, body_file: Path, meets: Sequence[tuple[int, Path]] = (), *, ack_feedback: bool = False) -> int:
     with locked(PUBLISH_LOCK, "Another publish runs on this machine; waiting for it to end."):
-        return publish_locked(worktree, title, body_file, meets)
+        return publish_locked(worktree, title, body_file, meets, ack_feedback=ack_feedback)
 
 
-def publish_locked(worktree: Path, title: str, body_file: Path, meets: Sequence[tuple[int, Path]] = ()) -> int:
+def publish_locked(worktree: Path, title: str, body_file: Path, meets: Sequence[tuple[int, Path]] = (), *, ack_feedback: bool = False) -> int:
     root, branch = committed_branch(worktree, "Publish")
     if refusal := unsettled_version(root, branch):
         raise Refused(refusal)
@@ -611,6 +615,7 @@ def publish_locked(worktree: Path, title: str, body_file: Path, meets: Sequence[
     for closed in (*reversed(notes), issue):
         body = with_closing_reference(body, closed)
     tested = gate_until_current(root, branch)
+    check_feedback(root, branch, publishing=tested is not None, acknowledge=ack_feedback)
     if tested is None:
         return 1
     with_retries(lambda: git(root, "push", "--quiet", "-u", "origin", "HEAD"))
@@ -693,7 +698,9 @@ def gate(worktree: Path) -> int:
     directory.mkdir(parents=True, exist_ok=True)
     with interruptible(), sole(directory, GATE_LOCK, "merge gate"):
         tested, master = commit_to_test(root, git(root, "rev-parse", "HEAD"), "submit")
-        return run_gate(root, branch, tested, master)
+        result = run_gate(root, branch, tested, master)
+        check_feedback(root, branch)
+        return result
 
 
 def mutate(worktree: Path, spec: Path, only: list[str]) -> int:
@@ -1994,6 +2001,40 @@ def comment_text(comment: dict, label: str = "") -> str:
 
 def comment_header(comment: dict, label: str = "") -> str:
     return f"--- {label}{comment['user']['login']}, updated {comment['updated_at']}: {comment['html_url']}"
+
+
+def check_feedback(root: Path, branch: str, *, publishing: bool = False, acknowledge: bool = False) -> None:
+    """Preview feedback after the gate. Only publish, under its lock, can acknowledge what it previously showed."""
+    issue = issue_of(branch)
+    if issue is None:
+        return
+    comments = listed(root, f"repos/{{owner}}/{{repo}}/issues/{issue}/comments")
+    # GitHub orders the thread oldest first, even when a claim and a reply share a timestamp.
+    claim = next((i for i in reversed(range(len(comments))) if is_marked(comments[i]["body"], CLAIM_MARKER)), None)
+    if claim is None:
+        return
+    path = issue_directory(branch) / "feedback.json"
+    previous = recorded(path) or {}
+    accepted = previous.get("accepted", {})
+    if publishing and acknowledge:
+        accepted.update(previous.get("shown", {}))
+    shown = {}
+    for comment in comments[claim + 1:]:
+        # The owner and other sessions can post under the same account as the claimant.
+        if is_marked(comment["body"], STATE_MARKER) or (
+                is_marked(comment["body"], DESIGN_MARKER) and comment["user"]["login"] == comments[claim]["user"]["login"]):
+            continue
+        key = str(comment["id"])
+        version = [comment["updated_at"], comment["body"]]
+        if accepted.get(key) != version:
+            print(comment_text(comment), flush=True)
+            shown[key] = version
+    if publishing and (shown or acknowledge):
+        record(path, {"accepted": accepted, "shown": shown})
+    if shown:
+        print(f"#{issue}: {len(shown)} unacknowledged comment(s) since the claim. See the full thread with issue.py read {issue}.", flush=True)
+        if publishing:
+            raise Refused("Nothing was pushed. Address the feedback and repeat publish with --ack-feedback.", 5)
 
 
 # read
