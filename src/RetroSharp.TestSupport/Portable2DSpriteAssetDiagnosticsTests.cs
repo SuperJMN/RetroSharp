@@ -291,16 +291,19 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     public void A_picture_drawn_with_a_frame_computed_at_run_time_warns_that_it_has_only_one()
     {
         var directory = DirectoryWith("strip.png", TestPng.EncodeRgba(32, 8, new byte[32 * 8 * 4]));
-        TestSprite.Write(Path.Combine(directory, "still.aseprite"), 8, 8, 1, (_, _) => (255, 255, 255));
-        IEnumerable<string> Warnings(string file, string frame) =>
-            Target.Build($"import RetroSharp.Portable2D; SpriteAsset Hero = Sprite.Asset(\"{file}\"); void Main() {{ Video.Init(); u8 at = 0; while (true) {{ at = (at + 1) & 3; Sprite.Draw(Hero, 0, 0, {frame}); Video.WaitVBlank(); }} }}", directory)
+        TestSprite.Write(Path.Combine(directory, "hero.aseprite"), 8, 8, 1, (_, _) => (255, 255, 255));
+        IEnumerable<string> Warnings(string draw) =>
+            Target.Build($"import RetroSharp.Portable2D; SpriteAsset Strip = Sprite.Asset(\"strip.png\"); SpriteAsset Hero = Sprite.Asset(\"hero.aseprite\"); void Actor(SpriteAsset art, u8 frame) {{ Sprite.Draw(art, 0, 0, frame); }} void Main() {{ Video.Init(); u8 at = 0; while (true) {{ at = (at + 1) & 1; {draw} Video.WaitVBlank(); }} }}", directory)
                 .Warnings.Where(warning => warning.Contains("Sprite.Draw", StringComparison.Ordinal)).Select(warning => warning[warning.IndexOf("'Sprite.Draw'", StringComparison.Ordinal)..]);
 
         Assert.Equal(
-            ["'Sprite.Draw' argument 4 is a frame computed at run time of sprite 'Hero', of which only frame 0 shows. Use frame 0, or draw the others in an Aseprite file: 'strip.png' is one still picture."],
-            Warnings("strip.png", "at"));
-        Assert.Empty(Warnings("strip.png", "0"));
-        Assert.Empty(Warnings("still.aseprite", "at"));
+            ["'Sprite.Draw' argument 4 is a frame computed at run time of sprite 'Strip', of which only frame 0 shows. Use frame 0, or draw the others in an Aseprite file: 'strip.png' is one still picture."],
+            Warnings("Sprite.Draw(Strip, 0, 0, at);"));
+        Assert.Empty(Warnings("Sprite.Draw(Strip, 0, 0, 0);"));
+        Assert.Empty(Warnings("Sprite.Draw(Hero, 0, 0, at);"));
+        // One call that draws either: the frame is the other sprite's.
+        Assert.Empty(Warnings("Actor(Strip, 0); Actor(Hero, at);"));
+        Assert.Empty(Warnings("Sprite.Draw(at == 0 ? Strip : Hero, 0, 0, at);"));
     }
 
     // The shared file of Pip and a picture without tags.

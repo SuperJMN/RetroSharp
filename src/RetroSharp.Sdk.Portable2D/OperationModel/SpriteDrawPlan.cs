@@ -85,12 +85,16 @@ public sealed record SpriteDrawPlan(
 
     /// <summary>
     /// The warning for each of <paramref name="draws"/> that computes the frame of a PNG, one still picture, at run time,
-    /// as a strip of frames in one would be drawn: a constant frame past it is an error.
+    /// as a strip of frames in one would be drawn: a constant frame past it is an error. A call that chooses its sprite at
+    /// run time is a draw of each, and when one of them has frames the frame is for it.
     /// </summary>
     internal static IEnumerable<Diagnostic> StillPictureWarnings(
         IEnumerable<SpriteDraw> draws, IReadOnlyDictionary<string, SdkPluginSpriteAssetDescriptor> sprites) =>
         draws
-            .Where(draw => draw.Frame is not SdkByteExpression.Constant && IsStillPicture(sprites[draw.SpriteId].DeclaredPath))
+            .Where(draw => draw.Frame is not SdkByteExpression.Constant)
+            .GroupBy(draw => draw.FrameArgument.Span)
+            .Where(call => call.All(draw => IsStillPicture(sprites[draw.SpriteId].DeclaredPath)))
+            .SelectMany(call => call)
             .Select(draw => Diagnostics.Warning(
                 draw.FrameArgument.Span,
                 DiagnosticCodes.AssetLimitation,
