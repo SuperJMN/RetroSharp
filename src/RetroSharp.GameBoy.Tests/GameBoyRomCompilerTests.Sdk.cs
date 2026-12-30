@@ -44,7 +44,7 @@ public partial class GameBoyRomCompilerTests
         var animationFrame = Assert.Single(plugin.Operations, operation => operation.OperationId == Portable2DPlugin.AnimationFrameOperationId);
         Assert.Equal(SdkPluginRequirementEffectKind.ImmutableAffinity, animationFrame.Effect.RequirementEffect!.Kind);
         Assert.Equal(new SdkPluginRequirementBinding("name", Portable2DPlugin.AnimationClipResourceId), Assert.Single(animationFrame.Effect.RequirementEffect.Bindings));
-        Assert.Equal([1, 2, 3, 4, 8], factory.Forms.Select(form => form.Operands.Count));
+        Assert.Equal([1, 2], factory.Forms.Select(form => form.Operands.Count));
         Assert.Equal(
             [
                 (Portable2DPlugin.MusicPlayOperationId, SdkRequirementEffectKind.PersistentStart, "music"),

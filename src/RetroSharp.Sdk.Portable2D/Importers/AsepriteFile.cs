@@ -32,7 +32,7 @@ public sealed record AsepriteFile(
             var pixel = pictures[frame][(y * Width) + x];
             return (new PaletteRgb(pixel.R, pixel.G, pixel.B), pixel.A);
         }) with { Tags = [.. Tags.Select(tag => tag.Animation)] };
-        return Box is { } marked ? sheet with { Box = marked, HasExplicitLayout = true } : sheet;
+        return Box is { } marked ? sheet with { Box = marked } : sheet;
     }
 
     /// <summary>

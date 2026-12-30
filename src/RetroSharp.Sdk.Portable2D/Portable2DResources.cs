@@ -64,125 +64,28 @@ internal static class Portable2DResources
         var operands = declaration.Operands(arguments, form);
         var path = FilePath(declaration);
         var name = declaration.Name;
-        int? Integer(string operand) => operands.TryGetValue(operand, out var expression)
-            ? declaration.Constant(expression, $"Sprite asset '{name}' {operand}")
-            : null;
-        void RequirePositive(string operand, int? value)
-        {
-            if (value is <= 0)
-            {
-                throw Author(declaration.Span, $"Sprite asset '{name}' {operand} must be a positive compile-time integer constant.");
-            }
-        }
-
-        void RequireNonNegative(string operand, int? value)
-        {
-            if (value is < 0)
-            {
-                throw Author(declaration.Span, $"Sprite asset '{name}' {operand} must be a non-negative compile-time integer constant.");
-            }
-        }
-
-        // Each form names the frame's width and height together, as frameWidth and frameHeight or sourceFrameWidth and sourceFrameHeight.
-        var sourceWidth = Integer("sourceFrameWidth") ?? Integer("frameWidth");
-        var sourceHeight = Integer("sourceFrameHeight") ?? Integer("frameHeight");
-        RequirePositive("frameWidth", sourceWidth);
-        RequirePositive("frameHeight", sourceHeight);
         // The upper bound is the target's MaxPaletteSlotsPerSprite, checked once the target is known.
-        var palettes = Integer("maxPaletteSlots") ?? 2;
+        var palettes = operands.TryGetValue("maxPaletteSlots", out var slots) ? declaration.Constant(slots, $"Sprite asset '{name}' maxPaletteSlots") : 2;
         if (palettes < 1)
         {
             throw Author(declaration.Span, $"Sprite asset '{name}' maxPaletteSlots must be at least 1; got {palettes}.");
         }
 
-        var logicalWidth = Integer("logicalWidth");
-        var logicalHeight = Integer("logicalHeight");
-        var logicalOriginX = Integer("logicalOriginX");
-        var logicalOriginY = Integer("logicalOriginY");
-        if (logicalWidth.HasValue)
-        {
-            RequirePositive("logicalWidth", logicalWidth);
-            RequirePositive("logicalHeight", logicalHeight);
-            RequireNonNegative("logicalOriginX", logicalOriginX);
-            RequireNonNegative("logicalOriginY", logicalOriginY);
-            if (logicalHeight is not int height || logicalOriginX is not int originX || logicalOriginY is not int originY
-                || sourceWidth is not int width || sourceHeight is not int sourceFrameHeight
-                || (long)originX + logicalWidth.Value > width
-                || (long)originY + height > sourceFrameHeight)
-            {
-                throw Author(declaration.Span, $"Sprite asset '{name}' logical rectangle at ({logicalOriginX}, {logicalOriginY}) with size {logicalWidth}x{logicalHeight} must fit inside source frame {sourceWidth}x{sourceHeight}.");
-            }
-        }
-
         return new SdkPluginSpriteAssetResourceDeclaration(
             declaration.Handle,
-            new SdkPluginSpriteAssetDescriptor(declaration.Handle.Symbol, name, path, sourceWidth, sourceHeight, palettes, logicalWidth, logicalHeight, logicalOriginX, logicalOriginY),
+            new SdkPluginSpriteAssetDescriptor(declaration.Handle.Symbol, name, path, palettes),
             declaration.Span);
     }
 
-    private static ISdkObjectPatternResourceDeclaration BindAnimationClip(SdkResourceDeclaration declaration)
+    private static SdkPluginAnimationClipResourceDeclaration BindAnimationClip(SdkResourceDeclaration declaration)
     {
-        var name = declaration.Name;
-        var arguments = declaration.Arguments;
-        if (arguments.Any(argument => declaration.IsText(argument) || declaration.Resource(argument) is not null))
-        {
-            return BindTagClip(declaration);
-        }
-
-        // A leading value of AnimationRepeat is the clip's repeat mode; any other leading argument is its first frame.
-        var repeat = SdkPluginAnimationRepeat.Loop;
-        if (arguments.Count > 0 && arguments[0] is not NamedArgumentSyntax && RepeatMode(arguments[0], declaration) is { } leading)
-        {
-            repeat = leading;
-            arguments = arguments.Skip(1).ToList();
-        }
-
-        var form = declaration.Form(arguments.Count);
-        if (form.Operands.Count != 2 || !form.Operands[1].IsVariadic || arguments.Any(argument => argument is NamedArgumentSyntax))
-        {
-            throw Diagnostics.Error(declaration.Span, DiagnosticCodes.ResourceFactoryArguments,
-                $"{declaration.Contract.Factory} for '{name}' does not accept named arguments for its variadic duration list.");
-        }
-
-        var firstFrame = declaration.Constant(arguments[0], $"Animation clip '{name}' first frame");
-        var durations = arguments.Skip(1).Select(argument => declaration.Constant(argument, $"Animation clip '{name}' frame duration")).ToList();
-
-        if (firstFrame is < 0 or > 255)
-        {
-            throw Author(declaration.Span, $"Animation clip '{name}' frame indices must fit in one byte.");
-        }
-
-        if (durations.Any(duration => duration is < 1 or > 255))
-        {
-            throw Author(declaration.Span, $"Animation clip '{name}' frame durations must be compile-time integer constants from 1 to 255.");
-        }
-
-        if (firstFrame + durations.Count - 1 > 255)
-        {
-            throw Author(declaration.Span, $"Animation clip '{name}' frame indices must fit in one byte.");
-        }
-
-        if (SdkPluginAnimationTimeline.Expand(durations, repeat).Sum(entry => entry.Duration) > 255)
-        {
-            throw Author(declaration.Span, $"Animation clip '{name}' total duration must be 255 ticks or less{SdkPluginAnimationTimeline.WayBack(repeat)}.");
-        }
-
-        return new SdkPluginAnimationClipResourceDeclaration(
-            declaration.Handle,
-            new SdkPluginAnimationClipDescriptor(declaration.Handle.Symbol, name, firstFrame, durations, repeat));
-    }
-
-    // A clip of a tag of a sprite asset's file, which a resource or a text among its arguments tells from one that lists
-    // its frames' durations.
-    private static SdkPluginTagClipResourceDeclaration BindTagClip(SdkResourceDeclaration declaration)
-    {
-        var form = declaration.Contract.Forms.Single(form => form.Operands.Any(operand => operand.Role == SdkResourceFactoryOperandRole.Resource));
+        var form = declaration.Contract.Forms.Single();
         if (declaration.Arguments.Count == form.Operands.Count)
         {
             var operands = declaration.Operands(declaration.Arguments, form);
             if (declaration.Resource(operands["sprite"]) is { ResourceId: Portable2DIds.SpriteAssetResourceId } sprite)
             {
-                return new SdkPluginTagClipResourceDeclaration(
+                return new SdkPluginAnimationClipResourceDeclaration(
                     declaration.Handle, sprite, declaration.Text(operands["tag"], $"Animation clip '{declaration.Name}' tag"), declaration.Span);
             }
         }
@@ -190,14 +93,6 @@ internal static class Portable2DResources
         throw Diagnostics.Error(declaration.Span, DiagnosticCodes.ResourceFactoryArguments,
             $"Animation clip '{declaration.Name}' takes a SpriteAsset declared at top level and the name of a tag of its file: Animation.Clip(Hero, \"walk\").");
     }
-
-    // The repeat mode an Animation.Clip leads with, a value of the library's AnimationRepeat, whose members the library
-    // declares in the order of SdkPluginAnimationRepeat's (no cast to an enum is a constant, so the value is a member's);
-    // null for an expression of any other type.
-    private static SdkPluginAnimationRepeat? RepeatMode(ExpressionSyntax expression, SdkResourceDeclaration declaration) =>
-        declaration.IsOf(expression, Portable2DIds.AnimationRepeatType)
-            ? (SdkPluginAnimationRepeat)declaration.Constant(expression, $"Animation clip '{declaration.Name}' repeat mode")
-            : null;
 
     private static SdkPluginMusicAssetResourceDeclaration BindMusic(SdkResourceDeclaration declaration)
     {

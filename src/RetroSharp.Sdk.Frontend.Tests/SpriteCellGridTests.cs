@@ -23,26 +23,6 @@ public sealed class SpriteCellGridTests
     }
 
     [Fact]
-    public void Padding_fills_frames_with_transparent_pixels_to_whole_cells()
-    {
-        List<List<string>> frames = [["1", "2"]];
-
-        Assert.Equal(["10000000", "20000000", .. Enumerable.Repeat(new string('0', 8), 14)], Tall.PadFrames(frames, "/art/hero.png")[0]);
-        Assert.Equal(["10000000", "20000000", .. Enumerable.Repeat(new string('0', 8), 6)], Square.PadFrames(frames, "/art/hero.png")[0]);
-    }
-
-    [Fact]
-    public void Padding_rejects_a_frame_that_needs_more_cells_than_the_target_has_sprites()
-    {
-        // Six cells across, seven 16-pixel rows down once padded: 42 sprites.
-        List<List<string>> frames = [[new string('1', 48), .. Enumerable.Repeat(new string('0', 48), 99)]];
-
-        var error = DiagnosticAssert.ThrowsInFile(() => Tall.PadFrames(frames, "/art/hero.png"), DiagnosticCodes.ResourceLimitExceeded, "/art/hero.png");
-
-        Assert.Equal("Game Boy sprite asset needs 42 hardware sprites, but the hardware limit is 40.", error.Diagnostics[0].Message);
-    }
-
-    [Fact]
     public void Occupied_cells_skip_empty_ones_and_take_offsets_from_the_logical_origin()
     {
         string[] frame = ["00000000" + "00000000", "00000000" + "00000001", .. Enumerable.Repeat(new string('0', 16), 6), "10000000" + "00000000"];

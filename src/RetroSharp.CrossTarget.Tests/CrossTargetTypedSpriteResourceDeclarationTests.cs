@@ -23,20 +23,12 @@ using Xunit;
 public sealed class CrossTargetTypedSpriteResourceDeclarationTests
 {
     [Fact]
-    public void Typed_sprite_resource_declaration_binds_explicit_layout_named_arguments()
+    public void Typed_sprite_resource_declaration_binds_named_arguments()
     {
         const string source = """
                               import RetroSharp.Portable2D;
 
-                              SpriteAsset PlayerRun = Sprite.Asset(
-                                  path: "player.png",
-                                  sourceFrameWidth: 32,
-                                  sourceFrameHeight: 16,
-                                  maxPaletteSlots: 1,
-                                  logicalWidth: 16,
-                                  logicalHeight: 16,
-                                  logicalOriginX: 8,
-                                  logicalOriginY: 0);
+                              SpriteAsset PlayerRun = Sprite.Asset(maxPaletteSlots: 1, path: "player.png");
 
                               void Main() { }
                               """;
@@ -48,35 +40,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             RetroSharp.GameBoy.GameBoyTarget.Capabilities);
         var asset = Assert.Single(prepared.TypedResources.OfType<SdkPluginSpriteAssetResourceDeclaration>()).Descriptor;
 
-        Assert.Equal("player.png", asset.DeclaredPath);
-        Assert.Equal((32, 16), (asset.SourceFrameWidth, asset.SourceFrameHeight));
-        Assert.Equal(1, asset.MaxPaletteSlots);
-        Assert.Equal((16, 16), (asset.LogicalWidth, asset.LogicalHeight));
-        Assert.Equal((8, 0), (asset.LogicalOriginX, asset.LogicalOriginY));
-        Assert.True(asset.HasExplicitLayout);
-    }
-
-    [Theory]
-    [InlineData(
-        "SpriteAsset PlayerRun = Sprite.Asset(\"player.png\", 32, 16, 1, 0, 16, 8, 0); void Main() { }",
-        "Sprite asset 'PlayerRun' logicalWidth must be a positive compile-time integer constant.")]
-    [InlineData(
-        "SpriteAsset PlayerRun = Sprite.Asset(\"player.png\", 32, 16, 1, 16, 16, -1, 0); void Main() { }",
-        "Sprite asset 'PlayerRun' logicalOriginX must be a non-negative compile-time integer constant.")]
-    [InlineData(
-        "SpriteAsset PlayerRun = Sprite.Asset(\"player.png\", 32, 16, 1, 16, 16, 24, 0); void Main() { }",
-        "Sprite asset 'PlayerRun' logical rectangle at (24, 0) with size 16x16 must fit inside source frame 32x16.")]
-    public void Typed_sprite_resource_declaration_rejects_invalid_explicit_layout(string body, string expected)
-    {
-        var source = "import RetroSharp.Portable2D; " + body;
-
-        var exception = DiagnosticAssert.ThrowsCode(() => Prepare(
-            source,
-            null,
-            RetroSharp.GameBoy.GameBoyTarget.Intrinsics,
-            RetroSharp.GameBoy.GameBoyTarget.Capabilities), DiagnosticCodes.PluginSourceError);
-
-        Assert.Equal(expected, exception.Message);
+        Assert.Equal(("player.png", 1), (asset.DeclaredPath, asset.MaxPaletteSlots));
     }
 
     [Fact]
@@ -413,36 +377,16 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "Resource declaration 'PlayerRun' must use type 'SpriteAsset' for factory 'Sprite.Asset'."
         },
         {
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 8, 2, 8); void Main() { }",
-            "Sprite.Asset for 'PlayerRun' expects 1, 2, 3, 4, or 8 arguments; got 5."
+            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 8); void Main() { }",
+            "Sprite.Asset for 'PlayerRun' expects 1 or 2 arguments; got 3."
         },
         {
-            "u8 Width() => 8; SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", Width(), 8); void Main() { }",
-            "Sprite asset 'PlayerRun' frameWidth is not a compile-time constant integer. Write the value directly as a literal or a constant expression."
+            "u8 Slots() => 1; SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", Slots()); void Main() { }",
+            "Sprite asset 'PlayerRun' maxPaletteSlots is not a compile-time constant integer. Write the value directly as a literal or a constant expression."
         },
         {
             "SpriteAsset PlayerRun = Sprite.Asset(\"\"); void Main() { }",
             "Sprite asset 'PlayerRun' path must not be empty."
-        },
-        {
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 0, 8); void Main() { }",
-            "Sprite asset 'PlayerRun' frameWidth must be a positive compile-time integer constant."
-        },
-        {
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 0); void Main() { }",
-            "Sprite asset 'PlayerRun' frameHeight must be a positive compile-time integer constant."
-        },
-        {
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 8, 2, 8, 0, 0, 0); void Main() { }",
-            "Sprite asset 'PlayerRun' logicalHeight must be a positive compile-time integer constant."
-        },
-        {
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 8, 2, 8, 8, 0, -1); void Main() { }",
-            "Sprite asset 'PlayerRun' logicalOriginY must be a non-negative compile-time integer constant."
-        },
-        {
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 8, 2, 8, 8, 0, 1); void Main() { }",
-            "Sprite asset 'PlayerRun' logical rectangle at (0, 1) with size 8x8 must fit inside source frame 8x8."
         },
         {
             "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 3); void Main() { }",
@@ -1611,12 +1555,6 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
     private static object SpriteShape(SdkPluginSpriteAssetResourceDeclaration declaration) => new
     {
         declaration.Descriptor.DeclaredPath,
-        declaration.Descriptor.SourceFrameWidth,
-        declaration.Descriptor.SourceFrameHeight,
         declaration.Descriptor.MaxPaletteSlots,
-        declaration.Descriptor.LogicalWidth,
-        declaration.Descriptor.LogicalHeight,
-        declaration.Descriptor.LogicalOriginX,
-        declaration.Descriptor.LogicalOriginY,
     };
 }

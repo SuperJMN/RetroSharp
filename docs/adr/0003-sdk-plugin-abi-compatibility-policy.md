@@ -278,7 +278,7 @@ The command writes the full regenerated binary-surface inventory to standard out
      (#3424).
    - Resource Metadata Types: `SdkPluginResourceOperandDescriptor`,
      `SdkPluginResourceOperandRole` (`AssetPath`, `CompileTimeConstant`,
-     `PositiveConstant`, `PaletteLimit`, `Text`), `SdkPluginResourceFormDescriptor`.
+     `PaletteLimit`, `Text`, `Resource`), `SdkPluginResourceFormDescriptor`.
 
 3. **Operations, Effects, and Validators**:
    - `SdkPluginOperationDescriptor`: Operation contract record (`OperationId`,
@@ -688,6 +688,11 @@ and `0.5.0.0`; the nominal ABI stays `sdk-plugin-static-v2`.
 *Update (2026-12-30, #346):* `SdkPluginSymbol` gains `Arguments`, those a top-level variable's
 declaration passes its factory. No release was tagged since #2623, so this shares `0.5.0-preview.1`
 and `0.5.0.0`; the nominal ABI stays `sdk-plugin-static-v2`.
+
+*Update (2026-12-30, #416):* `SdkPluginResourceOperandDescriptor.IsVariadic` and the
+`PositiveConstant` role are removed with the forms that used them: the sizes of a sprite and the
+durations of an animation, which now come from its Aseprite file. No release was tagged since #2623,
+so this shares `0.5.0-preview.1` and `0.5.0.0`; the nominal ABI stays `sdk-plugin-static-v2`.
 
 Production implementation in #946 fixed `ContractVersion=0.1.0-preview.1`
 independently of the CLI version and used `AssemblyVersion=0.1.0.0` (since #1438,

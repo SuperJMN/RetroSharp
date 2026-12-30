@@ -114,7 +114,7 @@ public sealed class CheckCommandTests : IDisposable
     [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    i16 selectedWorld = 0;\n    Scene.BeginActivate(selectedWorld);\n}\n", "RS1402", "selectedWorld")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset b = Sprite.Asset(\"marker.png\");\n    Sprite.Draw(b, 8, 16, 3);\n}\n", "RS1602", "3")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset s = Sprite.Asset(\"missing.png\");\n}\n", "RS1900", "Sprite.Asset(\"missing.png\")")]
-    [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset s = Sprite.Asset(\"marker.png\", 0, 8);\n}\n", "RS1900", "Sprite.Asset(\"marker.png\", 0, 8)")]
+    [InlineData("import RetroSharp.Portable2D;\nvoid Main()\n{\n    Video.Init();\n    SpriteAsset s = Sprite.Asset(\"marker.png\", 0);\n}\n", "RS1900", "Sprite.Asset(\"marker.png\", 0)")]
     [InlineData("[intrinsic(\"no_such_intrinsic\")] extern u8 gb_missing(u8 x);\n\nvoid Main()\n{\n    u8 v = gb_missing(1);\n}\n", "RS3103", "[intrinsic(\"no_such_intrinsic\")] extern u8 gb_missing(u8 x);")]
     public void The_json_report_places_an_error_at_the_node_that_causes_it(string source, string code, string located)
     {
@@ -257,7 +257,7 @@ public sealed class CheckCommandTests : IDisposable
 
     [Theory]
     [InlineData("Sprite.Draw(Marker, 8, 5, 256)", "256", "'Sprite.Draw' argument 4 must be between 0 and 255 on Game Gear.")]
-    [InlineData("Sprite.DrawWorld(Marker, 8, 5, 2)", "2", "'Sprite.DrawWorld' argument 4 asks for frame 2 of sprite 'Marker', which has 1 frame on Game Gear. Use frame 0.")]
+    [InlineData("Sprite.DrawWorld(Marker, 8, 5, 2)", "2", "'Sprite.DrawWorld' argument 4 asks for frame 2 of sprite 'Marker', which has 1 frame on Game Gear. Use frame 0, or draw the others in an Aseprite file: 'marker.png' is one still picture.")]
     public void A_sprite_frame_out_of_range_points_to_the_frame_in_the_draw(string call, string located, string message)
     {
         File.Copy(TestRepository.File("samples/cross-target-camera/assets/sprites/marker.png"), Path.Combine(workspace.FullName, "marker.png"));

@@ -209,7 +209,7 @@ public sealed class SiblingLogicDuplicationArchitectureTests
         var shared = gameBoyShape.Intersect(nesShape, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
         Assert.Equal(
-            new[] { "WriteTile/4", "WriteTile/5" },
+            new[] { "WriteTile/4" },
             shared);
     }
 

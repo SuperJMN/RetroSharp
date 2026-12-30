@@ -89,13 +89,13 @@
     "authoredSilence": []
   },
   "budgetEvidence": {
-    "hardwareTimingRationale": "A 70224-cycle DMG frame permits one complete fixed-pool update plus a VBlank OAM projection; accepted logical spawns must reach retained OAM by the following frame.",
+    "hardwareTimingRationale": "A 70224-cycle DMG frame permits one complete fixed-pool update plus a VBlank OAM projection; accepted logical spawns must reach retained OAM by the following frame. The source draws right after the frame wait and polls the buttons then, about ten scanlines into the blank, a scanline before or after the frame boundary the adapter observes at, so a button that changes at the boundary is read in that frame or the next: input reaches the screen within two frames.",
     "productionTraceRationale": "The exact runner-projectile ROM accepts the first B/A presses, drops presses while both fireball slots fly, hides each four-frame muzzle flash once it expires, and later reuses the fireball slots, refilling both freed slots back to back."
   },
   "budgets": {
     "minimumGameplayTickRatio": 0.95,
     "maximumConsecutiveMissedGameplayTicks": 1,
-    "maximumInputToStateFrames": 1,
+    "maximumInputToStateFrames": 2,
     "maximumSpawnToVisibleFrames": 1
   }
 }

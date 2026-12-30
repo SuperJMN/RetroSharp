@@ -94,8 +94,6 @@ public static class Portable2DIds
     public const string TextIconResourceId = "RetroSharp.Portable2D.TextIcon";
 
     // The enum of animation.rcs whose member an Animation.Clip may lead with.
-    public const string AnimationRepeatType = "RetroSharp.Portable2D.AnimationRepeat";
-
     // The SDK's ActorSlots<T, N> pool type (actor-slots.rcs).
     public const string ActorSlotsType = "RetroSharp.Portable2D.ActorSlots";
 

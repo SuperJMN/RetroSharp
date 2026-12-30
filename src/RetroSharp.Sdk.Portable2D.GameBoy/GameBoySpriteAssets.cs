@@ -15,25 +15,18 @@ internal sealed class GameBoyCompiledSpriteAsset
 
     public required int FirstTile { get; init; }
 
-    public required int Width { get; init; }
-
-    public required int Height { get; init; }
-
     public required int LogicalWidth { get; init; }
 
     public required int LogicalHeight { get; init; }
 
-    public required int FrameCount { get; init; }
-
-    public required int TilesPerFrame { get; init; }
+    public int FrameCount => Frames.Count;
 
     public required byte[] TileData { get; init; }
 
-    public required IReadOnlyList<GameBoyMetaspritePiece> Pieces { get; init; }
-
     public required IReadOnlyList<GameBoyCompiledSpriteFrame> Frames { get; init; }
 
-    public required bool HasFrameLocalComposition { get; init; }
+    // Whether every frame shows its pieces at the same places, so that a paged asset lists them once.
+    public bool SharesPlaces => Frames.All(frame => frame.Pieces.Select(Place).SequenceEqual(Frames[0].Pieces.Select(Place)));
 
     // What its pixels lose in each shade, which chooses the shades of the object palette it is drawn in (#4118).
     public required GameBoyObjectTones Tones { get; init; }
@@ -41,8 +34,7 @@ internal sealed class GameBoyCompiledSpriteAsset
     // Non-null when promoted to DoubleBufferedSlot paging (#4586): BufferFirstTile is FirstTile, Buffer 1 starts at FirstTile + PagedSlotTiles.
     public int? PagedSlotTiles { get; init; }
 
-    // The same sheet with every frame cut from its first row, for one that lists the pieces of each frame only because some
-    // frame is cut from a lower one (#348).
+    // The same sheet with every frame cut from its first row, for one with a frame cut from a lower one (#348).
     public Func<GameBoyCompiledSpriteAsset>? CutFromFirstRow { get; init; }
 
     // Where each tile of TileData lies in the pattern table, once SpriteTilePlan placed the asset: in buffer 0 for a paged one.
@@ -51,9 +43,7 @@ internal sealed class GameBoyCompiledSpriteAsset
     /// <summary>The pattern-table tile a piece shows, in buffer 0 for a paged asset.</summary>
     public int PlacedTile(GameBoyMetaspritePiece piece) => PlacedTiles[piece.TileOffset].TileIndex;
 
-    public int MaxPieceCount => HasFrameLocalComposition
-        ? Frames.Max(frame => frame.Pieces.Count)
-        : Pieces.Count;
+    private static (int X, int Y) Place(GameBoyMetaspritePiece piece) => (piece.XOffset, piece.YOffset);
 
     public int TileCount => TileData.Length / 16;
 
@@ -64,16 +54,6 @@ internal sealed class GameBoyCompiledSpriteAsset
     public IReadOnlyList<SpriteTileFrameSlice> FrameTileSlices()
     {
         var slices = new SpriteTileFrameSlice[FrameCount];
-        if (!HasFrameLocalComposition)
-        {
-            for (var f = 0; f < FrameCount; f++)
-            {
-                slices[f] = new SpriteTileFrameSlice(f * TilesPerFrame, TilesPerFrame);
-            }
-
-            return slices;
-        }
-
         for (var f = 0; f < FrameCount; f++)
         {
             var pieces = Frames[f].Pieces;
@@ -106,16 +86,10 @@ internal sealed class GameBoyCompiledSpriteAsset
             Name = Name,
             SourcePath = SourcePath,
             FirstTile = placed.FirstTile,
-            Width = Width,
-            Height = Height,
             LogicalWidth = LogicalWidth,
             LogicalHeight = LogicalHeight,
-            FrameCount = FrameCount,
-            TilesPerFrame = TilesPerFrame,
             TileData = TileData,
-            Pieces = Pieces,
             Frames = Frames,
-            HasFrameLocalComposition = HasFrameLocalComposition,
             Tones = Tones,
             CutFromFirstRow = CutFromFirstRow,
             PagedSlotTiles = pagedSlotTiles,
@@ -137,43 +111,27 @@ internal static class GameBoySpriteAssetCompiler
         Portable2DGameBoySpritePatterns.SpriteTarget.HardwareSprites);
 
     /// <summary>The asset of a sheet, its tiles still to be placed (<see cref="GameBoyCompiledSpriteAsset.WithTilePlan"/>).</summary>
-    /// <param name="keepsCells">
-    /// Whether every frame is cut from its first row: the program numbers the sheet's tiles as background (ADR 0012), or
-    /// the sheet is paged.
-    /// </param>
-    public static GameBoyCompiledSpriteAsset Compile(SpriteSheet sheet, bool keepsCells = false)
+    public static GameBoyCompiledSpriteAsset Compile(SpriteSheet sheet, SpriteFrameCutting cutting = SpriteFrameCutting.Free)
     {
         var (frames, tones) = Shades(sheet);
-        if (sheet.HasExplicitLayout)
+        var layout = SpriteFrameCells.Of(
+            CellGrid,
+            sheet,
+            [.. frames.Select(frame => new SpriteFramePixels([(x, y) => frame[y][x] - '0']))],
+            cutting);
+        var compiledFrames = new List<GameBoyCompiledSpriteFrame>(frames.Count);
+        var tiles = new List<byte>();
+        foreach (var (frame, laidOut) in frames.Zip(layout))
         {
-            var rows = StartRows(frames, sheet.FrameWidth, sheet.FrameHeight, keepsCells);
-            return FrameLocalAsset(sheet, sheet.FrameWidth, sheet.FrameHeight, frames, rows, tones);
-        }
-
-        frames = CellGrid.PadFrames(frames, sheet.SourcePath);
-        var width = frames[0][0].Length;
-        var height = frames[0].Count;
-        var startRows = StartRows(frames, width, height, keepsCells);
-        if (startRows.Any(row => row != 0))
-        {
-            return FrameLocalAsset(sheet, width, height, frames, startRows, tones, () => Compile(sheet, keepsCells: true));
-        }
-
-        var pieces = BuildPieces(width, height);
-        var tilesPerFrame = pieces.Count * 2;
-        var tileCount = frames.Count * tilesPerFrame;
-
-        var tileData = new byte[tileCount * 16];
-        for (var frameIndex = 0; frameIndex < frames.Count; frameIndex++)
-        {
-            var frame = frames[frameIndex];
-            for (var pieceIndex = 0; pieceIndex < pieces.Count; pieceIndex++)
+            var pieces = new List<GameBoyMetaspritePiece>();
+            foreach (var (_, cell) in laidOut.Cells)
             {
-                var piece = pieces[pieceIndex];
-                var tile = frameIndex * tilesPerFrame + pieceIndex * 2;
-                WriteTile(frame, piece.XOffset, piece.YOffset, tileData, tile);
-                WriteTile(frame, piece.XOffset, piece.YOffset + 8, tileData, tile + 1);
+                pieces.Add(new GameBoyMetaspritePiece(cell.XOffset, cell.YOffset, tiles.Count / 16));
+                WriteTile(frame, cell.SourceX, cell.SourceY, tiles);
+                WriteTile(frame, cell.SourceX, cell.SourceY + 8, tiles);
             }
+
+            compiledFrames.Add(new GameBoyCompiledSpriteFrame(pieces));
         }
 
         return new GameBoyCompiledSpriteAsset
@@ -181,20 +139,12 @@ internal static class GameBoySpriteAssetCompiler
             Name = sheet.Name,
             SourcePath = sheet.SourcePath,
             FirstTile = 0,
-            Width = width,
-            Height = height,
             LogicalWidth = sheet.Box.Width,
             LogicalHeight = sheet.Box.Height,
-            FrameCount = frames.Count,
-            TilesPerFrame = tilesPerFrame,
-            TileData = tileData,
-            Pieces = pieces,
-            Frames = Enumerable.Range(0, frames.Count)
-                .Select(frameIndex => new GameBoyCompiledSpriteFrame(
-                    pieces.Select(piece => piece with { TileOffset = frameIndex * tilesPerFrame + piece.TileOffset }).ToArray()))
-                .ToArray(),
-            HasFrameLocalComposition = false,
+            TileData = tiles.ToArray(),
+            Frames = compiledFrames,
             Tones = tones,
+            CutFromFirstRow = layout.Any(frame => frame.StartRow != 0) ? () => Compile(sheet, SpriteFrameCutting.FromFirstRow) : null,
         };
     }
 
@@ -212,95 +162,6 @@ internal static class GameBoySpriteAssetCompiler
         }
 
         return (sheet.Indexed(color => colors[color].Entry), tones);
-    }
-
-    // The row each frame is cut from, by the shades its pixels show.
-    private static IReadOnlyList<int> StartRows(IReadOnlyList<IReadOnlyList<string>> frames, int width, int height, bool keepsCells) =>
-        keepsCells
-            ? new int[frames.Count]
-            : SpriteFrameCuts.StartRows(
-                CellGrid,
-                width,
-                height,
-                [.. frames.Select(frame => new SpriteFramePixels([(x, y) => frame[y][x] - '0']))]);
-
-    // An asset each of whose frames lists the pieces that hold its pixels.
-    private static GameBoyCompiledSpriteAsset FrameLocalAsset(
-        SpriteSheet sheet,
-        int frameWidth,
-        int frameHeight,
-        IReadOnlyList<IReadOnlyList<string>> frames,
-        IReadOnlyList<int> startRows,
-        GameBoyObjectTones tones,
-        Func<GameBoyCompiledSpriteAsset>? cutFromFirstRow = null)
-    {
-        var compiledFrames = new List<GameBoyCompiledSpriteFrame>(frames.Count);
-        var tiles = new List<byte>();
-        foreach (var (frame, frameIndex) in frames.Select((frame, index) => (frame, index)))
-        {
-            var pieces = new List<GameBoyMetaspritePiece>();
-            var cells = CellGrid.OccupiedCells(frameWidth, frameHeight, sheet.Box.OriginX, sheet.Box.OriginY, (x, y) => frame[y][x] != '0', startRows[frameIndex]);
-            foreach (var cell in cells)
-            {
-                var tileOffset = tiles.Count / 16;
-                WriteTile(frame, cell.SourceX, cell.SourceY, tiles);
-                WriteTile(frame, cell.SourceX, cell.SourceY + 8, tiles);
-                pieces.Add(new GameBoyMetaspritePiece(cell.XOffset, cell.YOffset, tileOffset));
-            }
-
-            CellGrid.RequireFrameFits(sheet.SourcePath, frameIndex, pieces.Count);
-            compiledFrames.Add(new GameBoyCompiledSpriteFrame(pieces));
-        }
-
-        var widestFrame = compiledFrames
-            .OrderByDescending(frame => frame.Pieces.Count)
-            .First();
-        return new GameBoyCompiledSpriteAsset
-        {
-            Name = sheet.Name,
-            SourcePath = sheet.SourcePath,
-            FirstTile = 0,
-            Width = frameWidth,
-            Height = frameHeight,
-            LogicalWidth = sheet.Box.Width,
-            LogicalHeight = sheet.Box.Height,
-            FrameCount = compiledFrames.Count,
-            TilesPerFrame = 0,
-            TileData = tiles.ToArray(),
-            Pieces = widestFrame.Pieces,
-            Frames = compiledFrames,
-            HasFrameLocalComposition = true,
-            Tones = tones,
-            CutFromFirstRow = cutFromFirstRow,
-        };
-    }
-
-    private static IReadOnlyList<GameBoyMetaspritePiece> BuildPieces(int width, int height)
-    {
-        // Each 8x16 piece takes two tiles.
-        return CellGrid.Cells(width, height)
-            .Select((cell, index) => new GameBoyMetaspritePiece(cell.X, cell.Y, index * 2))
-            .ToArray();
-    }
-
-    private static void WriteTile(IReadOnlyList<string> frame, int sourceX, int sourceY, byte[] tileData, int tile)
-    {
-        for (var row = 0; row < 8; row++)
-        {
-            var plane0 = 0;
-            var plane1 = 0;
-            for (var col = 0; col < 8; col++)
-            {
-                var color = frame[sourceY + row][sourceX + col] - '0';
-                var bit = 7 - col;
-                if ((color & 1) != 0) plane0 |= 1 << bit;
-                if ((color & 2) != 0) plane1 |= 1 << bit;
-            }
-
-            var offset = tile * 16 + row * 2;
-            tileData[offset] = (byte)plane0;
-            tileData[offset + 1] = (byte)plane1;
-        }
     }
 
     private static void WriteTile(IReadOnlyList<string> frame, int sourceX, int sourceY, List<byte> tileData)

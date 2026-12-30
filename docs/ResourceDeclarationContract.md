@@ -14,7 +14,7 @@ right-hand side is a compile-time factory owned by the imported source package:
 
 ```csharp
 SpriteAsset PlayerRun =
-    Sprite.Asset("assets/player.png", 18, 32);
+    Sprite.Asset("assets/player.aseprite");
 
 void Main()
 {
@@ -237,44 +237,28 @@ The one accepted declaration type and factory for the tracer are:
 SpriteAsset <PascalCaseSymbol> = Sprite.Asset(<compile-time operands>);
 ```
 
-The factory has these forms (and the one with a logical box, in
-`docs/Portable2DSdk.md`):
+The factory has these forms:
 
 ```text
 SpriteAsset Sprite.Asset(AssetPath path)
 SpriteAsset Sprite.Asset(AssetPath path,
                          PaletteLimit maxPaletteSlots)
-SpriteAsset Sprite.Asset(AssetPath path,
-                         PositiveConstant frameWidth,
-                         PositiveConstant frameHeight)
-SpriteAsset Sprite.Asset(AssetPath path,
-                         PositiveConstant frameWidth,
-                         PositiveConstant frameHeight,
-                         PaletteLimit maxPaletteSlots)
 ```
 
-The accepted right-hand-side arities are `1`, `2`, `3`, `4` and `8`. Frame width
-and height are one logical option and must be present together, so a second
-argument alone is the palette limit. An Aseprite file gives its own sizes, so
-only the first two forms take one.
+An Aseprite file gives its frames, its box and its animations, and a PNG is one
+still picture, so a declaration states no size.
 
-Positional arguments follow the forms above. Named arguments may reorder roles,
-but they do not create extra forms: `frameWidth` and `frameHeight` must still be
-present together. For example, `Sprite.Asset(path: "player.png", frameWidth: 8)`
-is invalid.
+Positional arguments follow the forms above, and named arguments may reorder
+their roles.
 
 The operand contract is:
 
 | Operand | Role | Default and validation |
 | --- | --- | --- |
 | `path` | Non-empty compile-time constant string, resolved relative to the project base directory | Required. Any constant expression of the language, such as a literal or a named `const string`; a variable or a runtime string expression is not accepted. |
-| `frameWidth` | Compile-time integer constant | Omitted together with `frameHeight`, or positive when present. Game Boy and NES retain their target limits. |
-| `frameHeight` | Compile-time integer constant | Omitted together with `frameWidth`, or positive when present. Game Boy and NES retain their target limits. |
 | `maxPaletteSlots` | Compile-time integer constant | Defaults to `2`; accepted values are `1` and `2`. |
 
-Without sizes, a PNG is one frame the size of the image, and a sheet of several
-needs explicit frame width and height; an Aseprite file gives its frames. The
-library picks the file's variant for the target, reads it, checks its frames and
+The library picks the file's variant for the target, reads it, checks its frames and
 makes the clips of its tags once for every target (`SpriteArt.Read`). Targets
 receive the frames' pixels and the clips' timelines, not the file's kind, and own
 tile and palette materialization and hardware budgets. `AsepriteReader` alone
@@ -299,9 +283,6 @@ SdkResourceFactoryContract
   Forms:
     - Path(path)
     - Path(path), PaletteLimit(maxPaletteSlots, default: 2, range: 1..2)
-    - Path(path), PositiveConstant(frameWidth), PositiveConstant(frameHeight)
-    - Path(path), PositiveConstant(frameWidth), PositiveConstant(frameHeight),
-      PaletteLimit(maxPaletteSlots, default: 2, range: 1..2)
 ```
 
 This metadata is the source of truth for binding, tooling, arity, defaults, and
@@ -337,9 +318,9 @@ package's full `importPath`, while an unknown resource kind is rejected during
 manifest loading rather than failing later in target materialization.
 
 The annotated factory functions declare what a declaration writes, such as
-`void Asset(string path, i16 frameWidth = 0, ...)`, so the language types a
+`void Asset(string path, i16 maxPaletteSlots = 2)`, so the language types a
 declaration's arguments as it types any call's (#2978). The effective interface is
-the three forms above, which the binder reads by `SdkResourceFactoryContract`, the
+the two forms above, which the binder reads by `SdkResourceFactoryContract`, the
 canonical interface for tooling. The physical metadata encoding may reuse the
 existing resource descriptor registry, but it must remain package-owned and be
 available before either target adapter runs.
@@ -401,8 +382,6 @@ SdkResourceHandle
 SpriteAssetDeclaration
   Handle
   DeclaredPath
-  FrameWidth?
-  FrameHeight?
   MaxPaletteSlots
 ```
 
@@ -512,21 +491,20 @@ The implementation uses these message shapes:
 | Factory/type mismatch | `Resource declaration 'PlayerRun' must use type 'SpriteAsset' for factory 'Sprite.Asset'.` |
 | Invalid casing | `Resource symbol 'player_run' must use PascalCase and contain no underscores.` |
 | Duplicate | `Resource symbol 'PlayerRun' is declared more than once.` |
-| Invalid arity | `Sprite.Asset for 'PlayerRun' expects 1, 2, 3, 4, or 8 arguments; got 5.` |
+| Invalid arity | `Sprite.Asset for 'PlayerRun' expects 1 or 2 arguments; got 3.` |
 | Non-constant path | `Sprite asset 'PlayerRun' path is not a compile-time constant string. Write the value directly as a literal or a constant expression.` |
 | Empty path | `Sprite asset 'PlayerRun' path must not be empty.` |
-| Missing dimension partner | `Sprite asset 'PlayerRun' must specify frameWidth and frameHeight together.` |
-| Non-constant or non-positive dimension | `Sprite asset 'PlayerRun' frameWidth must be a positive compile-time integer constant.` |
 | Invalid palette limit | `Sprite asset 'PlayerRun' maxPaletteSlots must be 1 or 2; got 3.` |
-| Sizes for an Aseprite file | `Sprite asset 'PlayerRun' takes its sizes from 'player.aseprite': leave them out here. The canvas is the box; mark a smaller one in Aseprite with a slice named 'box'.` |
-| Another kind of file | `Game Boy sprite asset 'player.gif' must be an .aseprite or a .png file.` |
+| Another kind of file | `Game Boy sprite asset 'player.gif' must be an .aseprite file, or a .png file for one still picture.` |
+| Another frame of a PNG (at the draw) | `… Use frame 0, or draw the others in an Aseprite file: 'player.png' is one still picture.` |
+| Clip of a PNG | `Animation clip 'Run': 'player.png' has no tags; name the animation 'run' with a tag of an Aseprite file.` |
 | Broken Aseprite file (in the file) | `'player.aseprite' is not a whole Aseprite file: save it again from Aseprite.` |
 | Unsupported Aseprite feature (in the file) | `'player.aseprite': layer 'glow' has a blend mode other than Normal; set it to Normal, or merge the layer down.` |
 | Files of one character that disagree (in the console's file) | `'player.md.aseprite' and 'player.aseprite' are files of one character, and tag 'walk' lasts 480 ms in the first and 400 ms in the second: change the durations of its frames until both last the same.` |
 | Unknown reference | `Unknown SpriteAsset resource 'PlayerRun'.` |
 | Runtime use of a handle | `Resource symbol 'PlayerRun' is a SpriteAsset: pass it where a call takes a SpriteAsset, store it in a SpriteAsset field, local or parameter, or compare it with one.` |
 | Tag the sprite's file does not have | `Animation clip 'Run': 'player.aseprite' has no tag 'rnu'; its tags are 'run', 'rest'.` |
-| Tag form without a sprite or a tag | `Animation clip 'Run' takes a SpriteAsset declared at top level and the name of a tag of its file: Animation.Clip(Hero, "walk").` |
+| Clip without a sprite or a tag | `Animation clip 'Run' takes a SpriteAsset declared at top level and the name of a tag of its file: Animation.Clip(Hero, "walk").` |
 | Tag too long for a clip | `Animation clip 'Run': tag 'run' of 'player.aseprite' lasts 300 ticks of 60 Hz (5000 ms), and a clip lasts 255 at most; shorten its frames, or split it into two tags.` |
 | Pose a clip does not have | `'Animation.Pose' argument 2 asks for drawing 4 of animation clip 'BatteryLevel', which has 4 drawings. Choose one from 0 to 3.` |
 | Pose of a tag whose files differ in drawings | `'Animation.Pose' argument 1 needs a tag with as many drawings in every file of the character, and tag 'level' has 4 in 'battery.aseprite' and 8 in 'battery.md.aseprite'. Give them the same number.` |
@@ -535,17 +513,11 @@ The implementation uses these message shapes:
 | Point read by the game that a frame lacks (at the call) | `Sprite.Point: 'player.aseprite': point 'hand' is missing in frame 3; draw its pixel there in layer 'points/hand'.` |
 | Animation played over one of another sprite (at the call) | `Animation.Over: HeroBlink is an animation of Hero and CatWalk of Cat; an animation plays over another of its own sprite.` |
 | Animations whose combinations do not fit (at the call) | `Animation.Over: Hero would have 363 frames, and a sprite has at most 256: 123 of 'hero.aseprite' and 60 of 'blink' over 'walk', 180 of 'blink' over 'creep'. Give the animations fewer drawings.` |
-| Animation clip without durations | `Animation.Clip for 'Run' requires at least one frame duration.` |
-| Invalid animation frame range | `Animation clip 'Run' frame indices must fit in one byte.` |
-| Invalid animation duration | `Animation clip 'Run' frame durations must be compile-time integer constants from 1 to 255.` |
-| Invalid animation total | `Animation clip 'Run' total duration must be 255 ticks or less.` |
-| Non-constant operand | `Animation clip 'Run' first frame is not a compile-time constant integer. Write the value directly as a literal or a constant expression.` |
-| Invalid ping-pong total | `Animation clip 'Run' total duration must be 255 ticks or less, the way back included.` |
 
 Target-specific limits keep target-specific diagnostics after the shared checks;
 for example, Game Boy and NES may report different maximum frame dimensions.
 
-## Animation forms
+## Animation form
 
 An animation is the tag of a sprite asset's Aseprite file:
 
@@ -557,42 +529,11 @@ AnimationClip Run = Animation.Clip(Player, "run");
 AnimationClip Animation.Clip(Resource sprite, Text tag)
 ```
 
-The binder tells this form by an argument that is a resource or a string, and the
-declaration holds the sprite's handle and the tag's name
-(`SdkPluginTagClipResourceDeclaration`). `SpriteArt.Read` finds the tag in the
-file the target loads and makes the same `SpriteAnimationClip` a list of
-durations makes. `docs/Portable2DSdk.md`, "Sprites from Aseprite files", says how
-its milliseconds become ticks. The order of the two declarations does not matter.
-
-The form for a strip of frames lists their durations:
-
-```csharp
-AnimationClip Run = Animation.Clip(1, 48, 48, 48);
-```
-
-Its package contract is variadic and honest:
-
-```text
-AnimationClip Animation.Clip(
-    CompileTimeConstant firstFrame,
-    params DurationTicks[] frameDurations)
-```
-
-Its accepted right-hand-side arity is `2+`: one `firstFrame` followed by at
-least one duration. The package metadata marks `frameDurations` as a variadic
-compile-time constant tail. Each duration is `1..255`, and `firstFrame` is
-`0..255`. The portable invariants are
-`firstFrame + frameDurations.Count - 1 <= 255` and a total of at most 255 ticks
-over the expanded timeline (the ping-pong way back and the `PingPongOnce` hold
-tick included); they are validated once in shared binding before either target
-adapter runs, with one message for all targets.
-
-A leading `AnimationRepeat` member (`Loop`, `PingPong`, `Once` or
-`PingPongOnce`) may precede `firstFrame`;
-the binder knows it by its type and expands it into the clip's timeline, and
-any other first argument is the first frame. The limits above apply to the expanded
-timeline, the way back of a ping-pong clip included. Without a mode the clip
-loops.
+The declaration holds the sprite's handle and the tag's name
+(`SdkPluginAnimationClipResourceDeclaration`). `SpriteArt.Read` finds the tag in the
+file the target loads and makes its `SpriteAnimationClip`: the frames in the order
+the tag plays them, each for its ticks. `docs/Portable2DSdk.md`, "Sprites from
+Aseprite files", says how its milliseconds become ticks. The order of the two declarations does not matter.
 
 The consumer contract is also typed honestly:
 
@@ -610,14 +551,9 @@ frame of the clip's drawing at `index`, and 255 past the last. `Over` returns th
 frame of two clips of one sprite played together; its clips may also be chosen at
 run time.
 
-`params` describes the public contract instead of claiming a fixed arity. It
-does not allocate an array because a `[resource]` factory is valid only as a
-top-level resource initializer and is erased by `SdkResourceBinder`. General
-runtime `params` calls and managed arrays are outside this decision.
-
 ## Expand, migrate, contract
 
-The statement form `Sprite.Asset(PlayerRun, "assets/player.png", 18, 32);`, and
+The statement form `Sprite.Asset(PlayerRun, "assets/player.png");`, and
 likewise `Music.Asset`, `Sfx.Asset` and `Animation.Clip` with a name as the first
 argument, was the form before the typed declaration. The contract step (#2194)
 retired it, and no source in the repository uses it: `Sprite.Asset`, `Music.Asset`
@@ -626,7 +562,7 @@ and `Sfx.Asset` take no name, so a name passed first is an argument error, and
 is
 
 ```csharp
-SpriteAsset PlayerRun = Sprite.Asset("assets/player.png", 18, 32);
+SpriteAsset PlayerRun = Sprite.Asset("assets/player.png");
 ```
 
 and `Sprite.Asset` remains the right-hand-side compile-time factory.
@@ -688,5 +624,3 @@ the rejected statement form, and invalid handle use.
 - Put declarations in `static class Assets`: it adds ceremony and requires
   initialized static-field support before the first tracer. It can be considered
   later without changing the neutral descriptor.
-- Encode animation durations as an undeclared extra-argument convention: it
-  repeats the mismatch this issue is intended to remove.

@@ -426,8 +426,7 @@ public sealed class SdkLibraryRegistry
                         role,
                         operand.DefaultValue,
                         operand.Minimum,
-                        operand.Maximum,
-                        operand.Variadic);
+                        operand.Maximum);
                 }).ToArray());
             }).ToArray();
             contracts.Add(new SdkResourceFactoryContract(
@@ -562,8 +561,6 @@ public sealed class SdkLibraryRegistry
 
         [JsonPropertyName("max")]
         public int? Maximum { get; init; }
-
-        public bool Variadic { get; init; }
     }
 }
 

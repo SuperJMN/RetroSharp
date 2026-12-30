@@ -87,38 +87,6 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
         Assert.NotEmpty(ExplicitPortable2DTestHost.Nes.CompileSource(source, baseDirectory));
     }
 
-    [Fact]
-    public void An_animation_clip_at_every_byte_limit_builds_on_both_targets()
-    {
-        // The last frame, a duration and the clip's total each reach 255.
-        const string source = "import RetroSharp.Portable2D; AnimationClip Run = Animation.Clip(255, 255); void Main() { }";
-
-        Assert.NotEmpty(GbCompiler.CompileSource(source));
-        Assert.NotEmpty(ExplicitPortable2DTestHost.Nes.CompileSource(source));
-    }
-
-    [Fact]
-    public void An_animation_duration_that_is_no_constant_is_reported_at_it()
-    {
-        const string source = "import RetroSharp.Portable2D; u8 Ticks() => 8; AnimationClip Run = Animation.Clip(0, Ticks()); void Main() { }";
-
-        var error = DiagnosticAssert.ThrowsCode(() => GbCompiler.CompileSource(source), DiagnosticCodes.SdkArgumentNotConstant).Diagnostics[0];
-
-        Assert.Equal("Ticks()", error.Location.Document!.Text.Substring(error.Location.Start, error.Location.Length));
-        Assert.Equal("Animation clip 'Run' frame duration is not a compile-time constant integer. Write the value directly as a literal or a constant expression.", error.Message);
-    }
-
-    // The binder reads a repeat mode by its member's number, so the library declares AnimationRepeat's members in the
-    // order of the modes it binds them to.
-    [Fact]
-    public void The_library_declares_the_repeat_modes_in_the_order_the_binder_reads_them()
-    {
-        var path = Path.Combine(TestRepository.Directory("sdk/RetroSharp.Portable2D/src"), "animation.rcs");
-        var library = new RetroSharp.Parser.RetroSharpParser().Parse(new SourceFile(path, File.ReadAllText(path))).Value;
-
-        Assert.Equal(Enum.GetNames<SdkPluginAnimationRepeat>(), library.Enums.Single(declared => declared.Name == "AnimationRepeat").Members.Select(member => member.Name));
-    }
-
     public static TheoryData<string, string> SharedDiagnostics => new()
     {
         {
@@ -134,64 +102,24 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
             "Resource declaration 'Theme' must use type 'SfxAsset' for factory 'Sfx.Asset'."
         },
         {
-            "AnimationClip Run = Animation.Clip(0); void Main() { }",
-            "Animation.Clip for 'Run' expects 2+ arguments; got 1."
-        },
-        {
             "AnimationClip Run = Animation.Clip(); void Main() { }",
-            "Animation.Clip for 'Run' expects 2+ arguments; got 0."
+            "Animation clip 'Run' takes a SpriteAsset declared at top level and the name of a tag of its file: Animation.Clip(Hero, \"walk\")."
         },
         {
-            "AnimationClip Run = Animation.Clip(-1, 1); void Main() { }",
-            "Animation clip 'Run' frame indices must fit in one byte."
+            "AnimationClip Run = Animation.Clip(0, 6, 6); void Main() { }",
+            "Animation clip 'Run' takes a SpriteAsset declared at top level and the name of a tag of its file: Animation.Clip(Hero, \"walk\")."
         },
         {
-            "AnimationClip Run = Animation.Clip(255, 1, 1); void Main() { }",
-            "Animation clip 'Run' frame indices must fit in one byte."
-        },
-        {
-            "AnimationClip Run = Animation.Clip(0, 0); void Main() { }",
-            "Animation clip 'Run' frame durations must be compile-time integer constants from 1 to 255."
-        },
-        {
-            "AnimationClip Run = Animation.Clip(255, 0, 1); void Main() { }",
-            "Animation clip 'Run' frame durations must be compile-time integer constants from 1 to 255."
-        },
-        {
-            "AnimationClip Run = Animation.Clip(0, 128, 128); void Main() { }",
-            "Animation clip 'Run' total duration must be 255 ticks or less."
-        },
-        {
-            "AnimationClip Run = Animation.Clip(firstFrame: 3, 2, 1); void Main() { }",
-            "Animation.Clip for 'Run' does not accept named arguments for its variadic duration list."
-        },
-        {
-            "AnimationClip Run = Animation.Clip(AnimationRepeat.PingPong, 0, 50, 100, 50); void Main() { }",
-            "Animation clip 'Run' total duration must be 255 ticks or less, the way back included."
-        },
-        {
-            "AnimationClip Run = Animation.Clip(AnimationRepeat.PingPongOnce, 0, 128, 127); void Main() { }",
-            "Animation clip 'Run' total duration must be 255 ticks or less, the way back included."
-        },
-        {
-            "AnimationRepeat Mode() => AnimationRepeat.Loop; AnimationClip Run = Animation.Clip(Mode(), 0, 1); void Main() { }",
-            "Animation clip 'Run' repeat mode is not a compile-time constant integer. Write the value directly as a literal or a constant expression."
-        },
-        {
-            "enum Frames { Zero, One } AnimationClip Run = Animation.Clip(Frames, 1); void Main() { }",
+            "enum Frames { Zero, One } AnimationClip Run = Animation.Clip(Frames, \"run\"); void Main() { }",
             "'Frames' in the declaration of 'Run' names a type, not a variable: write a member of it, such as 'Frames.Name', or a variable."
         },
         {
-            "AnimationClip Run = Animation.Clip(Frame(), 1); void Main() { }",
+            "AnimationClip Run = Animation.Clip(Frame(), \"run\"); void Main() { }",
             "Function 'Frame' called in the declaration of 'Run' is not declared; call 'Animation.Frame', or declare 'Frame'."
         },
         {
-            "enum Frames { Zero, One } AnimationClip Run = Animation.Clip(Frames.One, 0); void Main() { }",
-            "Animation clip 'Run' frame durations must be compile-time integer constants from 1 to 255."
-        },
-        {
-            "AnimationClip Run = Animation.Clip(AnimationRepeat.Bounce, 0, 1); void Main() { }",
-            "Use of undeclared name 'AnimationRepeat.Bounce' in the declaration of 'Run': 'AnimationRepeat' is a type, and it declares no constant, const array, static field or enum member 'Bounce'."
+            "SpriteAsset Player = Sprite.Asset(\"player.png\"); bool Pick() => true; AnimationClip Run = Animation.Clip(Player, Pick() ? \"run\" : \"walk\"); void Main() { }",
+            "Animation clip 'Run' tag is not a compile-time constant string. Write the value directly as a literal or a constant expression."
         },
         {
             "SpriteAsset Player = Sprite.Asset(\"player.png\"); void Main() { AnimationClip localClip = Animation.Clip(Player, \"run\"); }",
@@ -559,12 +487,12 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
 
     private static string ResourceSummary(SdkTypedResourceDeclaration declaration) => declaration switch
     {
-        SdkPluginTagClipResourceDeclaration animation => $"{animation.Handle.ResourceId}:{animation.Handle.Name}:{animation.Sprite.Name}:{animation.Tag}",
+        SdkPluginAnimationClipResourceDeclaration animation => $"{animation.Handle.ResourceId}:{animation.Handle.Name}:{animation.Sprite.Name}:{animation.Tag}",
         SdkPluginMusicAssetResourceDeclaration music => $"{music.Handle.ResourceId}:{music.Handle.Name}:{music.Interpretation.SourceForm}",
         SoundEffectAssetDeclaration soundEffect => $"{soundEffect.Handle.ResourceId}:{soundEffect.Handle.Name}:{soundEffect.DeclaredPath}",
         WorldAssetDeclaration world => $"{world.Handle.ResourceId}:{world.Handle.Name}:{world.DeclaredPath}",
         SdkPluginPaletteResourceDeclaration palette => $"{palette.Handle.ResourceId}:{palette.Handle.Name}:{palette.Descriptor.Slot}:{string.Join(',', palette.Descriptor.Tones)}",
-        SdkPluginSpriteAssetResourceDeclaration sprite => $"{sprite.Handle.ResourceId}:{sprite.Handle.Name}:{sprite.Descriptor.DeclaredPath}:{sprite.Descriptor.SourceFrameWidth}:{sprite.Descriptor.SourceFrameHeight}:{sprite.Descriptor.MaxPaletteSlots}",
+        SdkPluginSpriteAssetResourceDeclaration sprite => $"{sprite.Handle.ResourceId}:{sprite.Handle.Name}:{sprite.Descriptor.DeclaredPath}:{sprite.Descriptor.MaxPaletteSlots}",
         _ => throw new InvalidOperationException($"Unknown typed resource descriptor '{declaration.GetType().Name}'."),
     };
 }

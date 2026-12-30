@@ -10,8 +10,7 @@ internal static class TestSprite
 {
     /// <summary>
     /// The frames <paramref name="pixel"/> draws side by side, as one picture: its column runs on from a
-    /// frame to the next. <paramref name="box"/> marks the sprite's box in an Aseprite file, for which the Game Boy and the
-    /// NES list the hardware sprites of each frame.
+    /// frame to the next. <paramref name="box"/> marks the sprite's box in an Aseprite file.
     /// </summary>
     public static void Write(
         string path,

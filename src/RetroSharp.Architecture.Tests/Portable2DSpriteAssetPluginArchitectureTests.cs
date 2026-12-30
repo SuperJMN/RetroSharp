@@ -13,7 +13,7 @@ public sealed class Portable2DSpriteAssetPluginArchitectureTests
 
         Assert.Equal(Portable2DPlugin.SpriteAssetResourceId, resource.ResourceId);
         Assert.Equal(("Sprite.Asset", "SpriteAsset"), (resource.Factory, resource.DeclarationType));
-        Assert.Equal([1, 2, 3, 4, 8], resource.Forms.Select(form => form.Operands.Count));
+        Assert.Equal([1, 2], resource.Forms.Select(form => form.Operands.Count));
         Assert.True(resource.BlockLocal);
 
         var root = TestRepository.Root();

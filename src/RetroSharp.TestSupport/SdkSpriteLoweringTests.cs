@@ -111,7 +111,7 @@ public abstract class SdkSpriteLoweringTests
     // Each frame shows only its own pieces, mirrored within the 16x16 logical box whose origin is 8 pixels in, and
     // a frame past the last one shows nothing.
     [Fact]
-    public void Explicit_layout_selects_frame_local_pieces_mirrors_logical_geometry_and_cleans_its_reservation()
+    public void Each_frame_shows_its_own_pieces_mirrored_inside_its_box_and_hides_the_ones_it_leaves()
     {
         const string source = $$"""
                               import RetroSharp.Portable2D;
@@ -940,10 +940,10 @@ public abstract class SdkSpriteLoweringTests
     }
 
     [Fact]
-    public void Explicit_layout_uses_target_geometry_instead_of_the_legacy_canvas_limit()
+    public void A_canvas_wider_than_the_screen_builds_when_its_drawing_fits()
     {
         var width = Target.ScreenWidth + 8;
-        var baseDirectory = WriteSprite("wide.aseprite", (0, 0, 8, 16), [.. Enumerable.Repeat(new string('1', 8) + new string('0', width - 8), 16)]);
+        var baseDirectory = WriteSprite("wide.aseprite", [.. Enumerable.Repeat(new string('1', 8) + new string('0', width - 8), 16)]);
         var source = $$"""
             import RetroSharp.Portable2D;
             SpriteAsset Wide = Sprite.Asset("wide.aseprite", 1);
@@ -961,13 +961,11 @@ public abstract class SdkSpriteLoweringTests
         Assert.NotEmpty(Target.Compile(source, baseDirectory));
     }
 
-    // The slot is checked before the art's palette is derived for it, also for a sprite whose layout its box makes explicit.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_draw_in_a_palette_slot_the_target_lacks_is_rejected(bool boxed)
+    // The slot is checked before the art's palette is derived for it.
+    [Fact]
+    public void A_draw_in_a_palette_slot_the_target_lacks_is_rejected()
     {
-        var baseDirectory = WriteSprite("hero.aseprite", boxed ? (0, 0, 8, 16) : null, [.. Enumerable.Repeat("11223333", 16)]);
+        var baseDirectory = WriteSprite("hero.aseprite", [.. Enumerable.Repeat("11223333", 16)]);
         var slot = Target.SpritePaletteSlots;
         var source = $$"""
             SpriteAsset Hero = Sprite.Asset("hero.aseprite");
@@ -1038,10 +1036,6 @@ public abstract class SdkSpriteLoweringTests
         Assert.All(run.ShownSprites, cell => Assert.Equal(16, cell.X));
     }
 
-    // Whether the frames of a sheet without an explicit layout are cut each from its own row: not on the NES, whose draw
-    // places the pieces of every such frame alike (docs/NesTarget.md).
-    protected virtual bool CutsSheetFramesFromTheirOwnRows => true;
-
     // A drawing that lies one pixel lower in its second frame keeps the first one's tiles (#348), and every frame still
     // shows its own picture: in each orientation, over each edge of the screen, and however the draw is lowered: alone,
     // twice through a shared body, in a counted loop's bands, or with a constant frame.
@@ -1051,14 +1045,14 @@ public abstract class SdkSpriteLoweringTests
     [InlineData("band")]
     [InlineData("constant")]
     [InlineData("upright")]
-    [InlineData("explicit")]
+    [InlineData("boxed")]
     public void A_drawing_that_moves_down_a_pixel_shares_its_tiles_and_keeps_its_picture(string shape)
     {
         string[] still = [.. Enumerable.Range(0, 15).Select(MovingRow), new string('0', 16)];
         string[] moved = [new string('0', 16), .. still[..15]];
         string[][] frames = [still, moved];
-        var directory = WriteSprite("hero.aseprite", shape == "explicit" ? (0, 8, 16, 8) : null, frames);
-        var top = shape == "explicit" ? 8 : 0;
+        var directory = WriteSprite("hero.aseprite", shape == "boxed" ? (0, 8, 16, 8) : null, frames);
+        var top = shape == "boxed" ? 8 : 0;
         var draw = shape switch
         {
             "twice" => "Sprite.DrawTransformed(Hero, x, y, f, flipX, false); Sprite.DrawTransformed(Hero, x2, y, f, flipX, false);",
@@ -1100,7 +1094,6 @@ public abstract class SdkSpriteLoweringTests
             (-5, 40),
         ];
         var pairs = shape is "twice" or "band";
-        var shares = CutsSheetFramesFromTheirOwnRows || shape == "explicit";
         foreach (var (x, y) in places)
         {
             for (var flips = 0; flips < (shape switch { "upright" => 1, "twice" => 2, _ => 4 }); flips++)
@@ -1132,12 +1125,52 @@ public abstract class SdkSpriteLoweringTests
 
                 if ((x, y) == (40, 40))
                 {
-                    Assert.True(tiles[0].SequenceEqual(tiles[1]) == shares, $"{Target.Id} {shape}: frames show tiles {string.Join(",", tiles[0])} and {string.Join(",", tiles[1])}");
+                    Assert.True(tiles[0].SequenceEqual(tiles[1]), $"{Target.Id} {shape}: frames show tiles {string.Join(",", tiles[0])} and {string.Join(",", tiles[1])}");
                 }
             }
         }
 
         Assert.Equal(0, run.Resets);
+        run.AssertVideoSafe();
+    }
+
+    // The widest frame fills every cell, so a target may draw all frames with one list, though a constant frame keeps only
+    // the hardware sprites it shows (SpriteBudgetConformanceCases): each still shows its picture, in a draw of its own, in two
+    // alike and in the passes of a loop, and none writes over the sprites of another.
+    [Fact]
+    public void Constant_and_run_time_frames_of_different_widths_show_their_pictures_side_by_side()
+    {
+        string[][] frames =
+        [
+            [.. Enumerable.Repeat("1111111122222222", 16)],
+            [.. Enumerable.Repeat("2222222200000000", 16)],
+            [.. Enumerable.Repeat("0000000011111111", 16)],
+        ];
+        var run = Target.Run(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            void Main() {
+                Video.Init();
+                u8 f = 2;
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Hero, 40, 16, 0);
+                    Sprite.Draw(Hero, 80, 16, f);
+                    Sprite.Draw(Hero, 40, 40, 1);
+                    Sprite.Draw(Hero, 40, 64, 2);
+                    Sprite.Draw(Hero, 80, 64, 2);
+                    for (u8 i in 0..2) { Sprite.Draw(Hero, 40 + i * 40, 88, 1); }
+                }
+            }
+            """,
+            WriteSprite("hero.aseprite", frames));
+        run.RunFrames(10);
+
+        var expected = new[] { (40, 16, 0), (80, 16, 2), (40, 40, 1), (40, 64, 2), (80, 64, 2), (40, 88, 1), (80, 88, 1) }
+            .SelectMany(draw => ShownPicture(frames[draw.Item3], draw.Item1, draw.Item2, 0, flipX: false, flipY: false))
+            .ToDictionary();
+        AssertPicture(Target.Id, expected, Picture(run));
         run.AssertVideoSafe();
     }
 
@@ -1161,7 +1194,7 @@ public abstract class SdkSpriteLoweringTests
                 }
             }
             """,
-            WriteSprite("hero.aseprite", (0, 0, 16, 16), still, moved));
+            WriteSprite("hero.aseprite", still, moved));
         run.RunFrames(10);
 
         var expected = ShownPicture(still, 40, 40, 0, flipX: false, flipY: false);
@@ -1173,12 +1206,10 @@ public abstract class SdkSpriteLoweringTests
         AssertPicture(Target.Id, expected, Picture(run));
     }
 
-    // A file is read alike with a box and without one: a pixel shows from half opaque on, and a color looks the same in every
-    // frame, also beside colors that make it the lightest of one frame and the darkest of another.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_sheet_shows_the_same_pixels_and_colors_with_a_box_and_without_one(bool boxed)
+    // A pixel shows from half opaque on, and a color looks the same in every frame, also beside colors that make it the
+    // lightest of one frame and the darkest of another.
+    [Fact]
+    public void A_sheet_shows_its_half_opaque_pixels_and_each_color_alike_in_every_frame()
     {
         var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sdk-sprite-lowering", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -1188,7 +1219,7 @@ public abstract class SdkSpriteLoweringTests
             2 or 3 when x < 8 => ((byte)60, (byte)60, (byte)60, (byte)255),
             2 or 3 => ((byte)250, (byte)250, (byte)250, (byte)255),
             _ => ((byte)255, (byte)255, (byte)255, (byte)127),
-        }, boxed ? (0, 0, 8, 16) : null);
+        });
         var run = Target.Run(
             $$"""
               import RetroSharp.Portable2D;
@@ -1213,10 +1244,8 @@ public abstract class SdkSpriteLoweringTests
 
     // A sprite paged into video memory loads each frame's tiles as it shows it, and a frame cut from the row its drawing
     // moved to shows its own picture too, in each orientation.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_paged_sprite_whose_drawing_moves_down_a_pixel_keeps_its_pictures(bool boxed)
+    [Fact]
+    public void A_paged_sprite_whose_drawing_moves_down_a_pixel_keeps_its_pictures()
     {
         string[][] drawings = [.. Enumerable.Range(0, 67).Select(NumberedDrawing)];
         string[][] frames = [drawings[0], Lowered(drawings[0]), .. drawings[1..], Lowered(drawings[66])];
@@ -1235,7 +1264,7 @@ public abstract class SdkSpriteLoweringTests
                   }
               }
               """,
-            WriteSprite("hero.aseprite", boxed ? (0, 0, 16, 16) : null, frames));
+            WriteSprite("hero.aseprite", frames));
         Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
         var run = Target.Run(build);
         var shownFrames = 10;

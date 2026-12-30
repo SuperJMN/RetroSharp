@@ -133,7 +133,7 @@ public static class SdkResourceBinder
                     $"Resource declaration '{declaration.Name}' must use type '{contract.DeclarationType}' for factory '{contract.Factory}'.");
             }
 
-            var resource = BindResource(declaration, contract, SdkResourceSymbol.TopLevelOwnerPath, registry, binders, program.Declarations, binding, baseDirectory, targetId);
+            var resource = BindResource(declaration, contract, SdkResourceSymbol.TopLevelOwnerPath, registry, binders, binding, baseDirectory, targetId);
             handles.Add(resource.Handle);
             resources.Add(resource);
             spans[declaration.Name] = declaration.Span;
@@ -415,7 +415,7 @@ public static class SdkResourceBinder
                     $"Resource declaration '{declaration.Name}' must use type '{contract.DeclarationType}' for factory '{contract.Factory}'.");
             }
 
-            var resource = BindResource(declaration, contract, lexicalOwnerPath, registry, binders, program.Declarations, binding, baseDirectory, targetId);
+            var resource = BindResource(declaration, contract, lexicalOwnerPath, registry, binders, binding, baseDirectory, targetId);
             handles.Add(resource.Handle);
             resources.Add(resource);
             spans.TryAdd(declaration.Name, declaration.Span);
@@ -714,7 +714,6 @@ public static class SdkResourceBinder
         string lexicalOwnerPath,
         SdkResourceDeclarationRegistry registry,
         IReadOnlyDictionary<string, SdkResourceDeclarationBinder> binders,
-        IReadOnlyList<DeclarationSymbol> declarations,
         NameBinding binding,
         string? baseDirectory,
         string targetId)
@@ -726,7 +725,7 @@ public static class SdkResourceBinder
         }
 
         var handle = HandleOf(declaration, contract, lexicalOwnerPath);
-        return bind(new SdkResourceDeclaration(declaration, contract, handle, registry, declarations, binding, baseDirectory, targetId));
+        return bind(new SdkResourceDeclaration(declaration, contract, handle, registry, binding, baseDirectory, targetId));
     }
 
     internal static SdkResourceHandle TopLevelHandleOf(DeclarationSyntax declaration, SdkResourceFactoryContract contract) =>
@@ -769,7 +768,7 @@ public static class SdkResourceBinder
     private static ExpressionSyntax? AssetPathArgument(ExpressionSyntax call, SdkResourceFactoryContract contract)
     {
         var arguments = CallArguments(call);
-        return contract.Forms.FirstOrDefault(candidate => AcceptsArity(candidate, arguments.Count)) is { } form
+        return contract.Forms.FirstOrDefault(candidate => candidate.Operands.Count == arguments.Count) is { } form
             && form.Operands.FirstOrDefault(operand => operand.Role == SdkResourceFactoryOperandRole.AssetPath) is { } path
                 ? MapFactoryOperands(arguments, form, contract.Factory, contract).GetValueOrDefault(path.Name)
                 : null;
@@ -841,7 +840,7 @@ public static class SdkResourceBinder
         DeclarationSyntax declaration,
         SdkResourceFactoryContract contract)
     {
-        var form = contract.Forms.FirstOrDefault(candidate => AcceptsArity(candidate, argumentCount));
+        var form = contract.Forms.FirstOrDefault(candidate => candidate.Operands.Count == argumentCount);
         if (form is null)
         {
             throw Diagnostics.Error(FactorySpan(declaration), DiagnosticCodes.ResourceFactoryArguments,
@@ -849,13 +848,6 @@ public static class SdkResourceBinder
         }
 
         return form;
-    }
-
-    private static bool AcceptsArity(SdkResourceFactoryForm form, int argumentCount)
-    {
-        return form.Operands.LastOrDefault()?.IsVariadic == true
-            ? argumentCount >= form.Operands.Count
-            : argumentCount == form.Operands.Count;
     }
 
     internal static Dictionary<string, ExpressionSyntax> MapFactoryOperands(
@@ -899,18 +891,12 @@ public static class SdkResourceBinder
 
     private static string FormatArities(IReadOnlyList<SdkResourceFactoryForm> forms)
     {
-        var fixedArities = forms
-            .Where(form => form.Operands.LastOrDefault()?.IsVariadic != true
-                && !forms.Any(other => other.Operands.LastOrDefault()?.IsVariadic == true && AcceptsArity(other, form.Operands.Count)))
+        var arities = forms
             .Select(form => form.Operands.Count)
             .Distinct()
             .Order()
-            .Select(arity => arity.ToString(CultureInfo.InvariantCulture));
-        var variadicArities = forms
-            .Where(form => form.Operands.LastOrDefault()?.IsVariadic == true)
-            .Select(form => $"{form.Operands.Count}+")
-            .Distinct();
-        var arities = fixedArities.Concat(variadicArities).ToArray();
+            .Select(arity => arity.ToString(CultureInfo.InvariantCulture))
+            .ToArray();
         return arities.Length switch
         {
             0 => "no",

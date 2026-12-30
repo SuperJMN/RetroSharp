@@ -25,22 +25,14 @@ public sealed class SpriteBudgetConformanceTests
             (source, directory) => ExplicitPortable2DTestHost.Nes.CompileSource(source, directory));
     }
 
-    // Both forms of the art take eight base pieces and one optional overlay piece on the same rows.
+    // The art takes eight base pieces and one optional overlay piece on the same rows.
     private static void RequireOverlayPiece()
     {
         var path = Path.Combine(SpriteBudgetConformanceCases.WriteArt(), SpriteBudgetConformanceCases.ArtFile);
         var sheet = SpriteSheet.Read("art", "Art", path);
-        var forms = new[]
-        {
-            NesSpriteAssetCompiler.Compile(sheet),
-            NesSpriteAssetCompiler.Compile(sheet with { Box = new SpriteSheetBox(8, 8, 0, 0), HasExplicitLayout = true }),
-        };
-        foreach (var asset in forms)
-        {
-            var pieces = asset.Frames.Single().Pieces;
-            Assert.True(
-                pieces.Count(piece => !piece.Optional) == 8 && pieces.Count(piece => piece.Optional) == 1 && pieces.All(piece => piece.YOffset == 0),
-                "The art no longer gives the NES eight base pieces and one optional overlay piece on one line, so these cases no longer exercise optional pieces.");
-        }
+        var pieces = NesSpriteAssetCompiler.Compile(sheet).Frames.Single().Pieces;
+        Assert.True(
+            pieces.Count(piece => !piece.Optional) == 8 && pieces.Count(piece => piece.Optional) == 1 && pieces.All(piece => piece.YOffset == 0),
+            "The art no longer gives the NES eight base pieces and one optional overlay piece on one line, so these cases no longer exercise optional pieces.");
     }
 }

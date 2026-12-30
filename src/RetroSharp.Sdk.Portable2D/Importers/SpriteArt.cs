@@ -20,27 +20,14 @@ public sealed record SpriteArt(
     public static SpriteArt Read(SdkStaticSetupPlan setup, string targetName, string platform, string? baseDirectory)
     {
         var resources = setup.TypedResources;
-        var tags = resources.OfType<SdkPluginTagClipResourceDeclaration>().ToDictionary(clip => clip.Handle.Symbol, StringComparer.Ordinal);
+        var tags = resources.OfType<SdkPluginAnimationClipResourceDeclaration>().ToDictionary(clip => clip.Handle.Symbol, StringComparer.Ordinal);
         var sprites = resources.OfType<SdkPluginSpriteAssetResourceDeclaration>()
             .Select(sprite => (Declaration: sprite, Sheet: ReadSheet(sprite,
                 [.. setup.AnimationOvers.Where(pair => tags[pair.Over].Sprite.Symbol == sprite.Handle.Symbol).Select(pair => new SpriteOver(tags[pair.Over].Tag, tags[pair.Under].Tag, pair.First))],
                 targetName, platform, baseDirectory)))
             .ToArray();
         var sheets = sprites.ToDictionary(sprite => sprite.Sheet.Symbol, sprite => sprite.Sheet, StringComparer.Ordinal);
-        var clips = new Dictionary<string, SpriteAnimationClip>(StringComparer.Ordinal);
-        foreach (var resource in resources)
-        {
-            switch (resource)
-            {
-                case SdkPluginAnimationClipResourceDeclaration clip:
-                    clips.Add(clip.Handle.Symbol, SpriteAnimationClip.From(clip.Descriptor));
-                    break;
-                case SdkPluginTagClipResourceDeclaration clip:
-                    clips.Add(clip.Handle.Symbol, SpriteAnimationClip.From(clip, sheets[clip.Sprite.Symbol]));
-                    break;
-            }
-        }
-
+        var clips = tags.ToDictionary(clip => clip.Key, clip => SpriteAnimationClip.From(clip.Value, sheets[clip.Value.Sprite.Symbol]), StringComparer.Ordinal);
         return new SpriteArt(sprites, clips);
     }
 
@@ -52,7 +39,7 @@ public sealed record SpriteArt(
         var isAseprite = extension.Equals(PlatformAssetPathResolver.AsepriteExtension, StringComparison.OrdinalIgnoreCase);
         if (!isAseprite && !extension.Equals(".png", StringComparison.OrdinalIgnoreCase))
         {
-            throw Author(declaration.Span, $"{targetName} sprite asset '{sprite.DeclaredPath}' must be an .aseprite or a .png file.");
+            throw Author(declaration.Span, $"{targetName} sprite asset '{sprite.DeclaredPath}' must be an .aseprite file, or a .png file for one still picture.");
         }
 
         var path = PlatformAssetPathResolver.ResolveImageVariant(declared, platform);
@@ -61,41 +48,13 @@ public sealed record SpriteArt(
             throw Author(declaration.Span, $"{targetName} sprite asset file '{sprite.DeclaredPath}' does not exist.");
         }
 
-        return isAseprite ? ReadAseprite(declaration, overs, path) : ReadPng(declaration, path);
-    }
-
-    private static SpriteSheet ReadPng(SdkPluginSpriteAssetResourceDeclaration declaration, string path)
-    {
-        var sprite = declaration.Descriptor;
-        var image = PngImage.Read(path);
-        var width = sprite.SourceFrameWidth ?? image.Width;
-        var height = sprite.SourceFrameHeight ?? image.Height;
-        if (width <= 0 || height <= 0 || image.Width < width || image.Width % width != 0 || image.Height != height)
-        {
-            throw Author(declaration.Span, $"PNG sprite asset '{sprite.DeclaredPath}' requires matching positive frame width and height; omit both for one full-image frame.");
-        }
-
-        var sheet = SpriteSheet.Cut(declaration.Handle.Symbol, declaration.Handle.Name, path, image, width, height);
-        return sprite.HasExplicitLayout
-            ? sheet with
-            {
-                Box = new SpriteSheetBox(sprite.LogicalWidth!.Value, sprite.LogicalHeight!.Value, sprite.LogicalOriginX!.Value, sprite.LogicalOriginY!.Value),
-                HasExplicitLayout = true,
-            }
-            : sheet;
+        return isAseprite ? ReadAseprite(declaration, overs, path) : SpriteSheet.Read(declaration.Handle.Symbol, declaration.Handle.Name, path);
     }
 
     // Every file of the character is read, whichever this target loads, so what is wrong between them, or in one, is
     // reported on any target's build.
     private static SpriteSheet ReadAseprite(SdkPluginSpriteAssetResourceDeclaration declaration, IReadOnlyList<SpriteOver> overs, string path)
     {
-        var sprite = declaration.Descriptor;
-        if (sprite.SourceFrameWidth.HasValue)
-        {
-            throw Author(declaration.Span,
-                $"Sprite asset '{declaration.Handle.Name}' takes its sizes from '{sprite.DeclaredPath}': leave them out here. The canvas is the box; mark a smaller one in Aseprite with a slice named 'box'.");
-        }
-
         var files = ReadCharacter(path);
         var loaded = files.Single(file => file.SourcePath == path).With(overs).Sheet(declaration.Handle.Symbol, declaration.Handle.Name);
         return loaded with

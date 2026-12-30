@@ -280,7 +280,6 @@ internal sealed record MasterSystemSpritePlanResult(
     SpriteTilePlan TilePlan,
     IReadOnlyList<MasterSystemPagedSpriteData> PagedSprites,
     byte[] BackgroundTileData,
-    IReadOnlyList<string> BackgroundExplicitLayoutAssets,
     IReadOnlySet<int> ResidentTaken,
     IReadOnlyDictionary<string, IReadOnlyList<int>> PaletteEntriesByAsset,
     IReadOnlyDictionary<string, ushort[]> SceneSpritePalettes,
@@ -386,7 +385,6 @@ internal static class MasterSystemSpritePalette
                 new ushort[profile.ColorsPerPalette],
                 [],
                 SpriteTilePlan.Empty(CreateTileTarget(machine)),
-                [],
                 [],
                 [],
                 new HashSet<int>(),
@@ -809,12 +807,6 @@ internal static class MasterSystemSpritePalette
         var backgroundTiles = bgSources.Count > 0
             ? bgSources.SelectMany(source => MasterSystemSpriteAssetCompiler.BackgroundTiles(source, residentEntryMaps[source.Symbol])).ToArray()
             : [];
-        var backgroundExplicit = bgSources.Count > 0
-            ? bgSources
-                .Where(source => source.Box != new SpriteSheetBox(source.FrameWidth, source.FrameHeight, 0, 0))
-                .Select(source => source.Name)
-                .ToArray()
-            : [];
 
         return new MasterSystemSpritePlanResult(
             residentCram,
@@ -822,7 +814,6 @@ internal static class MasterSystemSpritePalette
             tilePlan,
             pagedSprites,
             backgroundTiles,
-            backgroundExplicit,
             residentTaken,
             residentPaletteEntriesByAsset,
             sceneSpritePalettes,

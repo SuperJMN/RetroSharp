@@ -754,14 +754,6 @@ internal sealed class MasterSystemVideoImage(MasterSystemProfile profile, SdkSta
             return false;
         }
 
-        foreach (var assetName in objectPatterns.BackgroundArtWithLayout)
-        {
-            Warnings.Add(Diagnostics.ResourceWarning(
-                assetName,
-                DiagnosticCodes.AssetLimitation,
-                $"Target 'sms' numbers the background tiles of sprite asset '{assetName}' by the cells of its source frame; NES numbers an explicit layout frame by its own cells, so a tile number written for NES may show another tile."));
-        }
-
         return true;
     }
 }

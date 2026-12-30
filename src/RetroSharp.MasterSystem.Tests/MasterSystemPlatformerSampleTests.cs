@@ -48,7 +48,7 @@ public sealed class MasterSystemPlatformerSampleTests(ITestOutputHelper output)
         var report = RunScenario(
             "platformer-landing",
             PlatformerLandingMap,
-            scenario => new PlatformerLandingReferenceTimeline(scenario, CameraY, inputDelayFrames: 1));
+            scenario => new PlatformerLandingReferenceTimeline(scenario, CameraY));
 
         Assert.Equal(0, report.Summary.SpriteMismatches);
     }

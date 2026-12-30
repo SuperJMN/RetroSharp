@@ -258,7 +258,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         var sharedShape = SharedDrawLogicalSpriteShapeFor(operation);
 
         if (allowShared
-            && !asset.HasFrameLocalComposition
+            && !asset.DrawsOwnPieces(operation.Frame)
             && operation.FlipY is null
             && sharedDrawLogicalSpriteSubroutines.TryGetValue(sharedShape, out var sharedSubroutine))
         {
@@ -284,7 +284,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         fullWordSpriteY = fullWordY;
         try
         {
-            if (asset.HasFrameLocalComposition)
+            if (asset.DrawsOwnPieces(operation.Frame))
             {
                 EmitFrameLocalSpriteDraw(
                     operation,
@@ -296,8 +296,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
             }
 
             // A runtime frame past the last writes the draw's sprites hidden, as a frame-local draw and the
-            // Z80-family draw do (#2005); a constant one was refused by its plan. The sprite's tiles follow the
-            // reserved ones (NesVideoProgram.FirstSpriteTile), so it has fewer than 256 frames.
+            // Z80-family draw do (#2005); a constant one was refused by its plan.
             string? pastLastLabel = null;
             if (runtimeFrame)
             {
@@ -544,7 +543,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         }
 
         var endLabel = builder.CreateLabel("sprite_frame_end");
-        for (var frameIndex = 0; frameIndex < asset.Frames.Count; frameIndex++)
+        for (var frameIndex = 0; frameIndex < Math.Min(asset.Frames.Count, byte.MaxValue + 1); frameIndex++)
         {
             var drawFrameLabel = builder.CreateLabel("sprite_frame_draw");
             var nextFrameLabel = builder.CreateLabel("sprite_frame_next");
@@ -578,7 +577,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         int reservationPieceCount,
         bool yStaged = false)
     {
-        var (pieces, startRow) = asset.Frames[frameIndex];
+        var (pieces, startRow) = (asset.Frames[frameIndex].OwnPieces, asset.Frames[frameIndex].StartRow);
         if (patterns.BankPages(operation.SpriteId) is { } pagedChrPages)
         {
             builder.LoadAImmediate(pagedChrPages[frameIndex]);
@@ -1053,9 +1052,15 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         return null;
     }
 
-    // A = the frame: jumps to the label it returns when the frame is past the sprite's last, and keeps A otherwise.
-    private string EmitJumpIfFramePastLast(NesCompiledSpriteAsset asset)
+    // A = the frame: jumps to the label it returns when the frame is past the sprite's last, and keeps A otherwise. A sprite
+    // with a frame for each byte has none past it, and no label.
+    private string? EmitJumpIfFramePastLast(NesCompiledSpriteAsset asset)
     {
+        if (asset.FrameCount > byte.MaxValue)
+        {
+            return null;
+        }
+
         var inRangeLabel = builder.CreateLabel("sprite_frame_in_range");
         var pastLastLabel = builder.CreateLabel("sprite_frame_past_last");
         builder.CompareImmediate(asset.FrameCount);
@@ -1772,16 +1777,15 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     private IReadOnlyDictionary<SharedDrawLogicalSpriteShape, string> CreateSharedDrawLogicalSpriteSubroutines()
     {
         var shapes = draws
-            .Where(operation => operation.FlipY is null)
+            .Where(operation => operation.FlipY is null
+                && patterns.Assets.TryGetValue(operation.SpriteId, out var asset)
+                && !asset.DrawsOwnPieces(operation.Frame)
+                && asset.Pieces.Count > 1)
             .Select(SharedDrawLogicalSpriteShapeFor)
             .ToArray();
         var repeated = shapes
             .GroupBy(shape => shape)
-            .Where(group =>
-                group.Count() > 1 &&
-                patterns.Assets.TryGetValue(group.Key.SpriteId, out var spriteAsset) &&
-                !spriteAsset.HasFrameLocalComposition &&
-                spriteAsset.Pieces.Count > 1)
+            .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet();
         var result = new Dictionary<SharedDrawLogicalSpriteShape, string>();

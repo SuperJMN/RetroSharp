@@ -27,7 +27,7 @@ public sealed record SdkPluginPaletteDescriptor(
     public IReadOnlyList<int> Tones { get; } = Array.AsReadOnly(Tones.ToArray());
 }
 
-/// <summary>How an AnimationClip repeats; the order is that of the AnimationRepeat enum of the SDK.</summary>
+/// <summary>How an AnimationClip goes on once its frames have all been shown, as its tag says.</summary>
 public enum SdkPluginAnimationRepeat
 {
     Loop,
@@ -47,14 +47,10 @@ public static class SdkPluginAnimationTimeline
         repeat is SdkPluginAnimationRepeat.PingPong or SdkPluginAnimationRepeat.PingPongOnce ? ", the way back included" : "";
 
     /// <summary>
-    /// The (frame offset from the first frame, ticks) entries <paramref name="repeat"/> plays for a clip with
-    /// <paramref name="frameDurations"/>: the frames forward, then for a ping-pong clip the way back without repeating
-    /// the endpoints, then for PingPongOnce a one-tick hold of the first frame.
+    /// The (frame offset from the first frame, duration) entries <paramref name="repeat"/> plays for a clip with
+    /// <paramref name="frameDurations"/>, in any unit of time: the frames forward, then for a ping-pong clip the way back
+    /// without repeating the endpoints.
     /// </summary>
-    public static IReadOnlyList<(int Frame, int Duration)> Expand(IReadOnlyList<int> frameDurations, SdkPluginAnimationRepeat repeat) =>
-        WithHold(Walk(frameDurations, repeat), repeat);
-
-    /// <summary>The entries of <see cref="Expand"/> without the hold, in any unit of time.</summary>
     public static IReadOnlyList<(int Frame, int Duration)> Walk(IReadOnlyList<int> frameDurations, SdkPluginAnimationRepeat repeat)
     {
         var count = frameDurations.Count;
@@ -70,17 +66,6 @@ public static class SdkPluginAnimationTimeline
     /// <summary><paramref name="walk"/>, in ticks, and the tick a PingPongOnce clip holds its first frame for.</summary>
     public static IReadOnlyList<(int Frame, int Duration)> WithHold(IReadOnlyList<(int Frame, int Duration)> walk, SdkPluginAnimationRepeat repeat) =>
         repeat == SdkPluginAnimationRepeat.PingPongOnce ? [.. walk, (walk[0].Frame, 1)] : walk;
-}
-
-/// <summary>A checked AnimationClip declaration.</summary>
-public sealed record SdkPluginAnimationClipDescriptor(
-    string HandleSymbol,
-    string DisplayName,
-    int FirstFrame,
-    IReadOnlyList<int> FrameDurations,
-    SdkPluginAnimationRepeat Repeat = SdkPluginAnimationRepeat.Loop)
-{
-    public IReadOnlyList<int> FrameDurations { get; } = Array.AsReadOnly(FrameDurations.ToArray());
 }
 
 /// <summary>A checked icon: an image of one 8x8 picture.</summary>
@@ -101,18 +86,9 @@ public sealed record SdkPluginMusicAssetInterpretation(
     string DisplayName,
     SdkPluginMusicSourceForm SourceForm);
 
-/// <summary>Authored SpriteAsset facts. Without source dimensions, the image is one frame.</summary>
+/// <summary>Authored SpriteAsset facts. Its file gives its frames and its box.</summary>
 public sealed record SdkPluginSpriteAssetDescriptor(
     string HandleSymbol,
     string DisplayName,
     string DeclaredPath,
-    int? SourceFrameWidth,
-    int? SourceFrameHeight,
-    int MaxPaletteSlots,
-    int? LogicalWidth = null,
-    int? LogicalHeight = null,
-    int? LogicalOriginX = null,
-    int? LogicalOriginY = null)
-{
-    public bool HasExplicitLayout => LogicalWidth.HasValue;
-}
+    int MaxPaletteSlots);

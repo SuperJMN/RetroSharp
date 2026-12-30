@@ -723,15 +723,13 @@ PPU draws each OAM entry on scanline `Y + 1` and cannot render sprites on
 scanline 0, a draw whose piece would land on physical scanline 0 shifts down by
 one line so its pieces stay visible without overlapping (#2364).
 
-Sprite assets are Aseprite or PNG files. Without frame dimensions, an entire
-PNG is one frame; horizontal animation sheets specify frame width and height. The explicit
-eight-operand PNG layout compiles each frame and
-base/overlay layer to its own compact row-major 8x8 composition. Piece offsets
-are relative to the declared logical origin, transforms mirror around the
-logical dimensions (each piece lies in the portable range from the logical
-origin, as the plain form's do from the frame's: at most 255 pixels, or -128 to
-127 once a piece of an orientation any draw of the sprite shows lies above or
-left of it, checked for the sprites the program draws), and runtime frame draws reserve the largest selectable
+Sprite assets are Aseprite files, or PNG files of one still picture. Each frame
+and base/overlay layer is a row-major composition of the 8x8 cells its art fills
+(see "A frame is cut into 8x8 pieces" below). Piece offsets are relative to the
+corner of the sprite's box, and transforms mirror around the box (each piece lies
+in the portable range from that corner: at most 255 pixels, or -128 to 127 once a
+piece of an orientation any draw of the sprite shows lies above or left of it,
+checked for the sprites the program draws). Runtime frame draws reserve the largest selectable
 composition while hiding unused OAM entries. A runtime frame past the sprite's
 last writes every entry of the draw hidden, as on the Z80-family targets. Constant
 frame draws reserve only that frame. A draw in a counted loop (Portable2D "Logical sprites and
@@ -874,21 +872,24 @@ mainline frame boundary latches `R0` (`$8000`/`$8001`, 14 CPU cycles) right
 after OAM DMA and before the shadow-hide loop — adding 0 cycles to the
 `video-safe` VBlank budget, keeping NMI 100% MMC3-bank-neutral, and showing
 frame changes on the same displayed frame (0-frame latency). Undrawn `SpriteAsset` declarations consume 0 sprite tiles
-(their declaration header and explicit-layout 256-frame limit are validated at
-declaration time, while tile/palette art compilation runs only for drawn assets
-or ADR 0012 background copies).
+(their declaration is validated, while tile/palette art compilation runs only for
+drawn assets or ADR 0012 background copies).
 
-A frame of the explicit layout form is cut into 8x8 pieces from its first row, or
-from a lower one, up to its first opaque row, where the asset then stores fewer
-tiles, flipped matches included (`SpriteFrameCuts`, #348): a drawing that bobs a
-pixel between frames is cut into the same tiles in both. The two layers of a
-two-palette frame start at the same row. A piece that starts above the screen is
-hidden whole, so such a frame can lose up to 7 more of the 8 lines the overscan
-crops at the top. A program that places sprite tiles as background (ADR 0012)
-keeps every frame cut from its first row, and so does a sheet without a layout,
-whose draw places the pieces of all its frames alike: mark the box of the
-Aseprite file with a `box` slice, as `samples/bobbing-sprite` does over the whole
-16x16 frame, to share such a drawing, at the cost of drawing code for each frame.
+A frame is cut into 8x8 pieces from its first row, or from a lower one, up to its
+first opaque row, where the asset then stores fewer tiles, flipped matches
+included (`SpriteFrameCuts`, #348): a drawing that bobs a pixel between frames is
+cut into the same tiles in both. The two layers of a two-palette frame start at
+the same row. A piece that starts above the screen is hidden whole, so such a
+frame can lose up to 7 more of the 8 lines the overscan crops at the top. A
+program that places sprite tiles as background (ADR 0012) keeps every frame cut
+from its first row, with every cell of its base layer, empty ones included.
+
+The pieces a frame lists are code of a draw whose frame is chosen at run time, so
+the art decides whether each frame lists its own (`ListsEachFrame`): when that
+takes fewer hardware sprites in the frame that needs most, or when a frame is cut
+from a lower row. Otherwise all the frames share one list, the cells that hold a
+pixel in any of them. A draw of a constant frame writes the pieces of that frame
+alone in both cases.
 
 Each metasprite piece carries its placed CHR tile index and piece-level flip
 bits, which sprite draws XOR with any draw-level `flipX`/`flipY` into OAM

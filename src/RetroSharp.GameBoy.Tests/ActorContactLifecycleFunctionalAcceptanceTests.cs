@@ -26,8 +26,8 @@ public sealed class ActorContactLifecycleFunctionalAcceptanceTests
             EnforceVblankVramWrites = true,
         };
         var initialResetCount = cpu.ResetCount;
-        var walkingTile = asset.PlacedTile(asset.Pieces[0]);
-        var piecesPerCrawler = asset.Pieces.Count;
+        var walkingTile = asset.PlacedTile(asset.Frames[0].Pieces[0]);
+        var piecesPerCrawler = asset.Frames[0].Pieces.Count;
 
         cpu.RunFrames(60);
 

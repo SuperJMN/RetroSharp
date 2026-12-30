@@ -417,6 +417,16 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             .SelectMany(piece => piece[0] is > 0 and < 160 && piece[1] is > 0 and < 168 ? piece : [0, 0, 0, 0])
             .ToArray();
 
+    // The hardware sprites a draw of a run-time frame keeps: those of the frame that needs most.
+    private static int ReservedPieces(GameBoyCompiledSpriteAsset asset) => asset.Frames.Max(frame => frame.Pieces.Count);
+
+    // What a draw of a run-time frame leaves in OAM: the pieces the frame shows, and the rest it keeps hidden.
+    private static int[] DrawnOam(GameBoyCompiledSpriteAsset asset, IEnumerable<int> pieces)
+    {
+        var shown = ShownOam(pieces);
+        return [.. shown, .. new int[ReservedPieces(asset) * 4 - shown.Length]];
+    }
+
     private sealed class PackedGameBoyMachineFactory(
         GameBoyVideoProgram? platformerProgram,
         GameBoyRomBuildResult romBuild,
@@ -678,7 +688,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             }
 
             var spriteCount = isAudioMixedLoad ? 2 : 1;
-            var playerOamBytes = playerAsset.Pieces.Count * 4;
+            var playerOamBytes = ReservedPieces(playerAsset) * 4;
             var usedOamBytes = playerOamBytes * spriteCount;
             var actualPlayer = ShownOam(Enumerable.Range(0, playerOamBytes)
                 .Select(offset => (int)cpu.Oam((ushort)(0xFE00 + offset))));
@@ -693,9 +703,9 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             };
             if (isAudioMixedLoad)
             {
-                result.Add(new("patrol", OamVisible(actualPatrol), actualPatrol, playerAsset.Pieces.Count));
+                result.Add(new("patrol", OamVisible(actualPatrol), actualPatrol, ReservedPieces(playerAsset)));
             }
-            result.Add(new("unused-oam", OamVisible(actualUnused), actualUnused, playerAsset.Pieces.Count * spriteCount));
+            result.Add(new("unused-oam", OamVisible(actualUnused), actualUnused, ReservedPieces(playerAsset) * spriteCount));
             return result;
         }
 
@@ -757,8 +767,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             ? null
             : new PlatformerLandingReferenceTimeline(
                 scenario,
-                cameraY: 176,
-                inputDelayFrames: 1);
+                cameraY: 176);
 
         public FunctionalFrameExpectation ExpectedFrame(int frame)
         {
@@ -801,7 +810,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             var screenX = state.PlayerX - state.CameraX;
             var screenY = state.PlayerY - state.CameraY;
             var spriteFrame = state.Grounded ? 0 : 4;
-            var expectedPlayer = ShownOam(playerAsset.Frames[spriteFrame].Pieces.SelectMany(piece =>
+            var expectedPlayer = DrawnOam(playerAsset, playerAsset.Frames[spriteFrame].Pieces.SelectMany(piece =>
             {
                 var pieceX = state.FlipX
                     ? playerAsset.LogicalWidth - 8 - piece.XOffset
@@ -821,7 +830,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
                     "unused-oam",
                     false,
                     Enumerable.Repeat(0, 160 - expectedPlayer.Length).ToArray(),
-                    playerAsset.Pieces.Count),
+                    ReservedPieces(playerAsset)),
             ];
         }
 
@@ -833,17 +842,17 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             return
             [
                 new("player", OamVisible(player), player, 0),
-                new("patrol", OamVisible(patrol), patrol, playerAsset!.Pieces.Count),
+                new("patrol", OamVisible(patrol), patrol, ReservedPieces(playerAsset!)),
                 new(
                     "unused-oam",
                     false,
                     Enumerable.Repeat(0, 160 - player.Length - patrol.Length).ToArray(),
-                    playerAsset.Pieces.Count * 2),
+                    ReservedPieces(playerAsset!) * 2),
             ];
         }
 
         private int[] SpriteOam(int screenX, int screenY, int spriteFrame, bool flipX) =>
-            ShownOam(playerAsset!.Frames[spriteFrame].Pieces.SelectMany(piece =>
+            DrawnOam(playerAsset!, playerAsset!.Frames[spriteFrame].Pieces.SelectMany(piece =>
             {
                 var pieceX = flipX
                     ? playerAsset.LogicalWidth - 8 - piece.XOffset

@@ -20,7 +20,6 @@ public sealed class SdkResourceDeclaration(
     SdkResourceFactoryContract contract,
     SdkResourceHandle handle,
     SdkResourceDeclarationRegistry registry,
-    IReadOnlyList<DeclarationSymbol> declarations,
     NameBinding binding,
     string? baseDirectory,
     string targetId)
@@ -32,26 +31,12 @@ public sealed class SdkResourceDeclaration(
     /// <summary>The name the declaration declares.</summary>
     public string Name => syntax.Name;
 
-    /// <summary>
-    /// The name the program gives the type a library writes as <paramref name="writtenType"/> (its namespace and name),
-    /// which an operand naming a member of that type is written with; null when the program has no such type.
-    /// </summary>
-    public string? LoweredType(string writtenType) => SdkProgramIndex.LoweredType(declarations, writtenType);
-
-    /// <summary>Whether the bind gives <paramref name="expression"/> the type a library writes as <paramref name="writtenType"/>.</summary>
-    public bool IsOf(ExpressionSyntax expression, string writtenType) =>
-        LoweredType(writtenType) is { } type && binding.TypeOf(expression)?.Name == type;
-
     /// <summary>The handle of the top-level resource <paramref name="expression"/> names, or null when it names none.</summary>
     public SdkResourceHandle? Resource(ExpressionSyntax expression) =>
         binding.SymbolOf(expression is NamedArgumentSyntax argument ? argument.Expression : expression) is { Declarations: [{ Node: DeclarationSyntax named }, ..] }
         && SdkResourceBinder.BoundFactory(named, binding, registry) is { } factory
             ? SdkResourceBinder.TopLevelHandleOf(named, factory.Contract)
             : null;
-
-    /// <summary>Whether <paramref name="expression"/> is a string.</summary>
-    public bool IsText(ExpressionSyntax expression) =>
-        binding.TypeOf(expression is NamedArgumentSyntax argument ? argument.Expression : expression)?.Name == "string";
 
     /// <summary>The target the program is built for.</summary>
     public string TargetId => targetId;

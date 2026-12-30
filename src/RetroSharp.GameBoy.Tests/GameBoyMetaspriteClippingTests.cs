@@ -55,7 +55,7 @@ public sealed class GameBoyMetaspriteClippingTests
                 [[.. Enumerable.Repeat(new string('1', 8) + new string('0', 8), 16), .. Enumerable.Repeat(new string('0', 8) + new string('1', 8), 16)]],
                 box: (8, 16, 8, 16)),
             "wide" => GameBoySdkSpriteLoweringTests.WriteFrameLocalSprite(
-                "art.aseprite", [[.. Enumerable.Repeat(new string('1', 8) + new string('0', 88) + new string('1', 8), 16)]], box: (0, 0, 104, 16)),
+                "art.aseprite", [[.. Enumerable.Repeat(new string('1', 8) + new string('0', 88) + new string('1', 8), 16)]]),
             _ => GameBoySdkSpriteLoweringTests.WriteFrameLocalSprite(
                 "art.aseprite", [[.. Enumerable.Repeat(new string('1', 8) + new string('0', 40) + new string('1', 8), 16)]], box: (48, 0, 8, 16)),
         };
@@ -345,7 +345,7 @@ public sealed class GameBoyMetaspriteClippingTests
         var baseDirectory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(baseDirectory);
         TestSprite.Write(
-            Path.Combine(baseDirectory, "wide.aseprite"), Shades, [[.. Enumerable.Repeat("11111111222222223333333311111111", 8)]], box: (0, 0, 32, 8));
+            Path.Combine(baseDirectory, "wide.aseprite"), Shades, [[.. Enumerable.Repeat("11111111222222223333333311111111", 8)]]);
 
         const string source = """
                               import RetroSharp.Portable2D;

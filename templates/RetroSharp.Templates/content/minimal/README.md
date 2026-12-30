@@ -20,8 +20,8 @@ A 16×16 hero on a one-screen scene. The d-pad moves it in four directions
   and does not scroll, so the Game Boy shows its top-left 10×9 tiles: the scene
   keeps its floor and platforms there, and the NES shows more floor below.
 - A sprite frame has three opaque colors plus transparency in `hero.png`; a
-  replacement may use at most three opaque colors and must fit the 16×16
-  declared frame. Put `hero.gb.png` or `hero.nes.png` beside `hero.png` for a
+  replacement may use at most three opaque colors, and `MyGame` keeps a
+  sprite of 16×16 on the screen. Put `hero.gb.png` or `hero.nes.png` beside `hero.png` for a
   variant of one target.
 - Background colors are fixed by the machine too: four shades on Game Boy, and
   four colors per background palette on NES. The compiler maps tileset art to

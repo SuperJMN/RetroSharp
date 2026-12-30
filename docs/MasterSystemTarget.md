@@ -429,22 +429,20 @@ through `bank_read_paged` (`bank = firstBank + (offset >> 14)`,
 
 `SpriteAsset Name = Sprite.Asset("file.png")` reads the PNG or Aseprite file (a `.sms.png` variant wins;
 without one or the unsuffixed file, the `.nes.png` and then the `.gb.png`
-variant is read, ADR 0010), cuts it into frames of its declared size, and each
-frame into 8x8 pieces; empty cells are dropped and identical tiles are stored
+variant is read, ADR 0010) and cuts each of its
+frames into 8x8 pieces; empty cells are dropped and identical tiles are stored
 once per asset. A frame is cut from its first row, or from a lower one, up to its
 first opaque row, where the asset, mirrored copies included, then stores fewer
 tiles (`SpriteFrameCuts`, #348): a drawing that bobs a pixel between frames is cut
 into the same tiles in both, and each frame's pieces carry their own offsets
-anyway, so drawing it costs nothing more. The explicit layout form (`Sprite.Asset(path, sourceWidth,
-sourceHeight, slots, width, height, originX, originY)`) cuts each source frame
-the same way but places its pieces from the logical origin, and mirrors them
-inside the logical box, as Game Boy and NES do. Pieces above or left of the
-origin draw there: such an asset's pieces take signed byte offsets and a draw of
-their own that adds them as such, while other assets keep the unsigned draw, so
-the form costs nothing elsewhere. A piece lies at most 255 pixels from the
-origin on each axis, -128 to 127 once a piece lies above or left of it, the
-mirrored copies included, whose pieces can lie there when the authored ones do
-not; a piece out of that range fails with a diagnostic naming the asset. Pieces are always 8x8: the VDP's 8x16 mode applies to every sprite
+anyway, so drawing it costs nothing more. Pieces are placed from the corner of the
+sprite's box and mirrored inside it, as on Game Boy and NES. Pieces above or left
+of that corner draw there: such an asset's pieces take signed byte offsets and a
+draw of their own that adds them as such, while other assets keep the unsigned
+draw. A piece lies at most 255 pixels from the corner on each axis, -128 to 127
+once a piece lies above or left of it, the mirrored copies included, whose pieces
+can lie there when the authored ones do not; a piece out of that range fails with
+a diagnostic naming the asset. Pieces are always 8x8: the VDP's 8x16 mode applies to every sprite
 at once, so the target keeps the size that wastes no tile. Tiles are 4bpp in
 the sprite pattern table at `$2000`, which holds 192 tiles before the name
 table, placed by `SpriteTilePlan` (#4568, #4570) with exact cross-asset 8x8
@@ -708,9 +706,8 @@ draws three faces and answers its functional scenario like Game Boy and NES.
 
 ## Actors and Animation Clips
 
-A clip, of a tag or of a list of durations, is compile-time data: its frames,
-each for its duration in ticks. Its frame
-indices and total length must fit in a byte. `Animation.Frame(clip, tick)` is a
+A clip is compile-time data: the frames of its tag, each for its duration in
+ticks. Its frame indices and total length must fit in a byte. `Animation.Frame(clip, tick)` is a
 constant for a constant tick; otherwise the shared Z80-family lookup
 (`Z80FamilySpriteAnimation`, ADR 0004) wraps the tick in A by subtracting the
 clip's length until it is shorter, then compares it against each frame's start,

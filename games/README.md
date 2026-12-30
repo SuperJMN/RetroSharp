@@ -22,7 +22,7 @@ grouped by resource kind (only the directories a project uses are present):
 
 | Directory | Contents |
 | --- | --- |
-| `assets/sprites/` | `Sprite.Asset` sheets (`.png`, target variants, and authoring `.aseprite` files) |
+| `assets/sprites/` | `Sprite.Asset` art: `.aseprite` files, `.png` files of one still picture, and their target variants |
 | `assets/fonts/` | `Font.Asset` glyph sheets |
 | `assets/icons/` | `Icon.Asset` HUD icons |
 | `assets/maps/` | `Scene.Load` Tiled maps (`.tmx` / `.tmj`) and Tiled project files (`.tiled-project`) |

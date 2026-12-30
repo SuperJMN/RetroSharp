@@ -250,7 +250,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     }
 
     [Fact]
-    public void A_file_with_a_box_stores_only_frame_local_tiles_and_descriptors()
+    public void A_sprite_stores_only_the_tiles_and_pieces_each_frame_shows()
     {
         var directory = WriteVariableCompositionSprite();
         var asset = GameBoySpriteAssetCompiler.Compile(AsepriteFile.Read(Path.Combine(directory, "shot.aseprite")).Sheet("shot", "Shot"));
@@ -259,7 +259,6 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal([0], asset.Frames[0].Pieces.Select(piece => piece.TileOffset));
         Assert.Equal([2, 4, 6], asset.Frames[1].Pieces.Select(piece => piece.TileOffset));
         Assert.Equal(8, asset.TileCount);
-        Assert.Equal(0, asset.TilesPerFrame);
     }
 
     // A sheet asset's pieces in OAM, as the draw places them: Y + 16, X + 8, the tile and the
@@ -524,7 +523,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     {
         var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
-            SpriteFrames(Rows(16, 32)));
+            SpriteFrames(Rows(16, 32, "1111111111111111")));
         const string source = """
                               struct Pose {
                                   u8 x;

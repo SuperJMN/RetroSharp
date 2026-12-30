@@ -18,19 +18,14 @@ public sealed record SdkPluginSpriteAssetResourceDeclaration(
     SourceSpan Span) : ISdkObjectPatternResourceDeclaration;
 
 /// <summary>
-/// An AnimationClip declaration that names a tag of a sprite asset's file, with the span of its factory call. Its
+/// An AnimationClip declaration, which names a tag of a sprite asset's file, with the span of its factory call. Its
 /// drawings are those of the file each console loads, so <see cref="SpriteArt"/> finds the tag.
 /// </summary>
-public sealed record SdkPluginTagClipResourceDeclaration(
+public sealed record SdkPluginAnimationClipResourceDeclaration(
     SdkResourceHandle Handle,
     SdkResourceHandle Sprite,
     string Tag,
     SourceSpan Span) : ISdkObjectPatternResourceDeclaration;
-
-/// <summary>A checked AnimationClip declaration that lists its frames' durations.</summary>
-public sealed record SdkPluginAnimationClipResourceDeclaration(
-    SdkResourceHandle Handle,
-    SdkPluginAnimationClipDescriptor Descriptor) : ISdkObjectPatternResourceDeclaration;
 
 /// <summary>A checked MusicAsset declaration, with the path of its file as declared and resolved, and the span of its factory call.</summary>
 public sealed record SdkPluginMusicAssetResourceDeclaration(

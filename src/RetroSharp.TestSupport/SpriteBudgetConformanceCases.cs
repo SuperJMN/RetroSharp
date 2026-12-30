@@ -50,8 +50,8 @@ internal sealed record SpriteBudgetConformanceCase(
 /// sprites each draw keeps, and the refusals of a frame past the last and of draws that keep more sprites than the
 /// target has, are one plan's too (<c>SpriteDrawPlan</c>, #1646), whose second art, <see cref="FramesArt"/>, has a
 /// small frame and a wide one: a draw of a constant frame keeps that frame's sprites, one of a run-time frame the
-/// widest frame's, in the frame and on its line. So is the range of a piece's offset from the sprite's origin, in
-/// either form of <c>Sprite.Asset</c> (#1775): two tall one-color columns, <see cref="ColumnArtFile"/> and
+/// widest frame's, in the frame and on its line. So is the range of a piece's offset from the sprite's origin
+/// (#1775): two tall one-color columns, <see cref="ColumnArtFile"/> and
 /// <see cref="TowerArtFile"/>, whose pieces lie at the same offsets on every target, 8x8 or 8x16, and
 /// <see cref="TallArtFile"/>, whose flips the program's draws share. That range holds over the sprites the program
 /// draws, in every orientation any of its draws shows.
@@ -60,8 +60,6 @@ internal static class SpriteBudgetConformanceCases
 {
     public const string ArtFile = "overlay.png";
 
-    private const string BoxedArtFile = "overlay.aseprite";
-
     public const string FramesArtFile = "frames.aseprite";
 
     /// <summary>An 8x160 column: its last piece lies 152 pixels below the top on the NES and the Master System, 144 on the Game Boy.</summary>
@@ -69,8 +67,6 @@ internal static class SpriteBudgetConformanceCases
 
     /// <summary>An 8x272 column: a piece lies 256 pixels below the top on every target.</summary>
     public const string TowerArtFile = "tower.png";
-
-    private const string BoxedTowerArtFile = "tower.aseprite";
 
     /// <summary>A 16x200 frame whose pixels fill only its top 16 rows: a flip on Y takes them 184 pixels down.</summary>
     public const string TallArtFile = "tall.aseprite";
@@ -83,6 +79,12 @@ internal static class SpriteBudgetConformanceCases
 
     /// <summary>Two 88x8 frames in one color: the first one 8-pixel cell, the second eleven.</summary>
     public const string WideFramesArtFile = "wide-frames.aseprite";
+
+    /// <summary>A 128x8 frame whose pixels fill only its first eight cells.</summary>
+    private const string PaddedArtFile = "padded.png";
+
+    /// <summary>Two 128x8 frames in one color: the first fills the first eight cells, the second the other eight.</summary>
+    private const string MovingArtFile = "moving.aseprite";
 
     /// <summary>The art: 64x8 pixels, the last cell holding the colors the NES draws as an overlay.</summary>
     public static IReadOnlyList<string> Art { get; } = Enumerable
@@ -106,30 +108,26 @@ internal static class SpriteBudgetConformanceCases
 
     private const string PlainForm = """Sprite.Asset("overlay.png")""";
 
-    // The explicit layout, which a box gives: an 8x8 one at the frame's top-left corner.
-    private const string LayoutForm = """Sprite.Asset("overlay.aseprite")""";
+    // The second art, whose frames take different numbers of cells.
+    private const string FramesForm = """Sprite.Asset("frames.aseprite")""";
 
-    // The second art in the layout form, which composes each frame of its own cells on every target.
-    private const string FramesLayoutForm = """Sprite.Asset("frames.aseprite")""";
+    // The column with an 8x16 box at its top: a flip on Y mirrors its pieces around that box, up to 144 pixels above the
+    // origin.
+    private const string ColumnForm = """Sprite.Asset("column.aseprite", 1)""";
 
-    // The column in the layout form with an 8x16 box at its top: a flip on Y mirrors its pieces around that
-    // box, up to 144 pixels above the origin.
-    private const string ColumnLayoutForm = """Sprite.Asset("column.aseprite", 1)""";
-
-    // The tower in the layout form.
-    private const string TowerLayoutForm = """Sprite.Asset("tower.aseprite", 1)""";
+    private const string TowerForm = """Sprite.Asset("tower.png")""";
 
     // The second art as Art, which the program draws, and the tower as Tower, which it never draws.
-    private const string FramesAndUndrawnTower = FramesLayoutForm + ";\nSpriteAsset Tower = " + TowerLayoutForm;
+    private const string FramesAndUndrawnTower = FramesForm + ";\nSpriteAsset Tower = " + TowerForm;
 
-    // The tall art in the layout form with a box 12 pixels wide: a flip on X puts a piece left of the origin.
-    private const string TallLayoutForm = """Sprite.Asset("tall.aseprite", 1)""";
+    // The tall art with a box 12 pixels wide: a flip on X puts a piece left of the origin.
+    private const string TallForm = """Sprite.Asset("tall.aseprite", 1)""";
 
     private const string WidePlainForm = """Sprite.Asset("wide.png")""";
 
     private const string TooWidePlainForm = """Sprite.Asset("too-wide.png")""";
 
-    private const string WideFramesLayoutForm = """Sprite.Asset("wide-frames.aseprite")""";
+    private const string WideFramesForm = """Sprite.Asset("wide-frames.aseprite")""";
 
     private static string SingleDrawTooWide(string target, int limit, string sprite, int count, string? actor = null) =>
         $"Target '{target}' supports {limit} hardware sprites per scanline, but "
@@ -139,7 +137,7 @@ internal static class SpriteBudgetConformanceCases
     private static string UnionActorPool() => $$"""
         import RetroSharp.Portable2D;
 
-        SpriteAsset Small = {{FramesLayoutForm}};
+        SpriteAsset Small = {{FramesForm}};
         SpriteAsset Wide = {{TooWidePlainForm}};
 
         void DrawWide(i16 sx, i16 sy) { Sprite.Draw(Wide, sx, sy, 0); }
@@ -269,7 +267,7 @@ internal static class SpriteBudgetConformanceCases
     private static string EightDrawsOnTheirOwnRows(string asset) =>
         Drawing(asset, string.Join("\n", Enumerable.Range(0, 8).Select(index => $"Sprite.Draw(Art, 24, {index * 20}, 0);")));
 
-    // A constant frame just past the last, the same refusal on every target whatever the asset's form.
+    // A constant frame just past the last, the same refusal on every target.
     private const string FrameOneOfOne = "'Sprite.Draw' argument 4 asks for frame 1 of sprite 'Art', which has 1 frame";
 
     // Ten draws of the art over five frames, two in each: no frame passes its limits, but each draw keeps its own
@@ -287,10 +285,6 @@ internal static class SpriteBudgetConformanceCases
         new(
             "a draw of a full line leaves the overlay off the line's sprites",
             Drawing(PlainForm, "Sprite.Draw(Art, 24, 40, 0);"),
-            SpriteBudgetOutcome.Builds),
-        new(
-            "a draw of a full line in the layout form leaves the overlay off the line's sprites",
-            Drawing(LayoutForm, "Sprite.Draw(Art, 24, 40, 0);"),
             SpriteBudgetOutcome.Builds),
         new(
             "two draws on one line take more sprites than a line has",
@@ -321,18 +315,8 @@ internal static class SpriteBudgetConformanceCases
             Nes: SpriteBudgetOutcome.Rejects("supports 64 hardware sprites per frame, but 72 are required"),
             MasterSystem: SpriteBudgetOutcome.Builds),
         new(
-            "the overlay takes sprites of its own in the frame in the layout form",
-            EightDrawsOnTheirOwnRows(LayoutForm),
-            GameBoy: SpriteBudgetOutcome.Rejects("supports 40 hardware sprites per frame, but 64 are required"),
-            Nes: SpriteBudgetOutcome.Rejects("supports 64 hardware sprites per frame, but 72 are required"),
-            MasterSystem: SpriteBudgetOutcome.Builds),
-        new(
             "a constant frame past the last one is rejected",
             Drawing(PlainForm, "Sprite.Draw(Art, 24, 40, 1);"),
-            SpriteBudgetOutcome.Rejects(FrameOneOfOne)),
-        new(
-            "a constant frame past the last one in the layout form is rejected",
-            Drawing(LayoutForm, "Sprite.Draw(Art, 24, 40, 1);"),
             SpriteBudgetOutcome.Rejects(FrameOneOfOne)),
         new(
             "draws that keep more hardware sprites than the target has are rejected",
@@ -343,31 +327,35 @@ internal static class SpriteBudgetConformanceCases
             GameGear: SpriteBudgetOutcome.Rejects(TooManyHardwareSprites(72, "Game Gear", 64))),
         new(
             "a draw of a constant frame keeps only that frame's hardware sprites",
-            Drawing(FramesLayoutForm, string.Join("\n", Enumerable.Range(0, 9).Select(index => $"Sprite.Draw(Art, 24, {index * 16}, 0);"))),
+            Drawing(FramesForm, string.Join("\n", Enumerable.Range(0, 9).Select(index => $"Sprite.Draw(Art, 24, {index * 16}, 0);"))),
             SpriteBudgetOutcome.Builds),
         new(
             "a draw of a run-time frame takes the sprites of the widest frame in the frame",
-            Drawing(FramesLayoutForm, "u8 frame = 0;\n" + string.Join("\n", Enumerable.Range(0, 9).Select(index => $"Sprite.Draw(Art, 24, {index * 16}, frame);"))),
+            Drawing(FramesForm, "u8 frame = 0;\n" + string.Join("\n", Enumerable.Range(0, 9).Select(index => $"Sprite.Draw(Art, 24, {index * 16}, frame);"))),
             GameBoy: SpriteBudgetOutcome.Rejects("supports 40 hardware sprites per frame, but 72 are required"),
             Nes: SpriteBudgetOutcome.Rejects("supports 64 hardware sprites per frame, but 72 are required"),
             MasterSystem: SpriteBudgetOutcome.Rejects("supports 64 hardware sprites per frame, but 72 are required")),
         new(
             "a draw of a run-time frame takes the sprites of the widest frame on its line",
-            Drawing(FramesLayoutForm, "u8 frame = 0; Sprite.Draw(Art, 0, 40, frame); Sprite.Draw(Art, 80, 40, frame);"),
+            Drawing(FramesForm, "u8 frame = 0; Sprite.Draw(Art, 0, 40, frame); Sprite.Draw(Art, 80, 40, frame);"),
             GameBoy: SpriteBudgetOutcome.Rejects("supports 10 hardware sprites per scanline, but 16 are required on scanline 40"),
             Nes: SpriteBudgetOutcome.Rejects("supports 8 hardware sprites per scanline, but 16 are required on scanline 40"),
             MasterSystem: SpriteBudgetOutcome.Rejects("supports 8 hardware sprites per scanline, but 16 are required on scanline 40")),
         new(
-            "pieces more than 127 pixels below the origin build in the layout form",
-            Drawing(ColumnLayoutForm, "Sprite.Draw(Art, 24, 8, 0);"),
+            "a cell that holds no pixel takes no hardware sprite",
+            Drawing("""Sprite.Asset("padded.png")""", "Sprite.Draw(Art, 0, 40, 0);"),
+            SpriteBudgetOutcome.Builds),
+        new(
+            "a draw of a run-time frame takes no sprites for the cells of the other frames",
+            Drawing("""Sprite.Asset("moving.aseprite")""", "u8 frame = 0; Sprite.Draw(Art, 0, 40, frame);"),
+            SpriteBudgetOutcome.Builds),
+        new(
+            "pieces more than 127 pixels below the origin build",
+            Drawing(ColumnForm, "Sprite.Draw(Art, 24, 8, 0);"),
             SpriteBudgetOutcome.Builds),
         new(
             "a piece 256 pixels below the origin is rejected",
-            Drawing("""Sprite.Asset("tower.png")""", "Sprite.Draw(Art, 24, 8, 0);"),
-            SpriteBudgetOutcome.Rejects(PieceTooFarFromTheOrigin(256, "0..255"))),
-        new(
-            "a piece 256 pixels below the origin is rejected in the layout form",
-            Drawing(TowerLayoutForm, "Sprite.Draw(Art, 24, 8, 0);"),
+            Drawing(TowerForm, "Sprite.Draw(Art, 24, 8, 0);"),
             SpriteBudgetOutcome.Rejects(PieceTooFarFromTheOrigin(256, "0..255"))),
         new(
             "an asset the program never draws builds, a piece 256 pixels below its origin included",
@@ -375,11 +363,11 @@ internal static class SpriteBudgetConformanceCases
             SpriteBudgetOutcome.Builds),
         new(
             "a draw's flip limits the offsets another draw of the sprite shows to a signed byte",
-            Drawing(TallLayoutForm, "bool flip = true; Sprite.DrawTransformed(Art, 24, 8, 0, flip, false); Sprite.DrawTransformed(Art, 64, 8, 0, false, true);"),
+            Drawing(TallForm, "bool flip = true; Sprite.DrawTransformed(Art, 24, 8, 0, flip, false); Sprite.DrawTransformed(Art, 64, 8, 0, false, true);"),
             SpriteBudgetOutcome.Rejects(PieceTooFarFromTheOrigin(184, "-128..127"))),
         new(
-            "a flip that puts pieces above the origin limits every offset to a signed byte in the layout form",
-            Drawing(ColumnLayoutForm, "bool flip = true; Sprite.DrawTransformed(Art, 24, 8, 0, false, flip);"),
+            "a flip that puts pieces above the origin limits every offset to a signed byte",
+            Drawing(ColumnForm, "bool flip = true; Sprite.DrawTransformed(Art, 24, 8, 0, false, flip);"),
             SpriteBudgetOutcome.Rejects(PieceTooFarFromTheOrigin(128, "-128..127"))),
         new(
             "a draw in a single counted loop shows every pass",
@@ -484,7 +472,7 @@ internal static class SpriteBudgetConformanceCases
             GameGear: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("gg", 8, "Wide", 11, "Giant"))),
         new(
             "a wider single draw at a run-time Y that exceeds the scanline limit is rejected after a narrower draw",
-            Drawing(TooWidePlainForm + ";\nSpriteAsset Small = " + FramesLayoutForm, "Sprite.Draw(Small, 0, 16, 0); u8 y = 40; Sprite.Draw(Art, 0, y, 0);"),
+            Drawing(TooWidePlainForm + ";\nSpriteAsset Small = " + FramesForm, "Sprite.Draw(Small, 0, 16, 0); u8 y = 40; Sprite.Draw(Art, 0, y, 0);"),
             GameBoy: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("gb", 10, "Art", 11)),
             Nes: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("nes", 8, "Art", 11)),
             MasterSystem: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("sms", 8, "Art", 11)),
@@ -495,11 +483,11 @@ internal static class SpriteBudgetConformanceCases
             SpriteBudgetOutcome.Builds),
         new(
             "an actor drawing a constant narrow frame of a wider multi-frame sprite builds",
-            ActorPool(WideFramesLayoutForm, 1, OneDraw, "pool.Draw(0, 0);"),
+            ActorPool(WideFramesForm, 1, OneDraw, "pool.Draw(0, 0);"),
             SpriteBudgetOutcome.Builds),
         new(
             "an actor drawing a run-time frame of a multi-frame sprite checks its widest frame",
-            ActorPool(WideFramesLayoutForm, 1, "u8 frame = 0; Sprite.Draw(Art, sx, sy, frame);", "pool.Draw(0, 0);"),
+            ActorPool(WideFramesForm, 1, "u8 frame = 0; Sprite.Draw(Art, sx, sy, frame);", "pool.Draw(0, 0);"),
             GameBoy: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("gb", 10, "Art", 11, "Blob")),
             Nes: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("nes", 8, "Art", 11, "Blob")),
             MasterSystem: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("sms", 8, "Art", 11, "Blob")),
@@ -545,15 +533,15 @@ internal static class SpriteBudgetConformanceCases
         var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.SpriteBudgetConformance", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         TestSprite.Write(Path.Combine(directory, ArtFile), 64, 8, 1, (x, y) => Palette[Art[y][x] - '0']);
-        TestSprite.Write(Path.Combine(directory, BoxedArtFile), 64, 8, 1, (x, y) => Palette[Art[y][x] - '0'], box: (0, 0, 8, 8));
-        TestSprite.Write(Path.Combine(directory, FramesArtFile), 64, 8, 2, (x, y) => Palette[FramesArt[y][x] - '0'], box: (0, 0, 64, 8));
+        TestSprite.Write(Path.Combine(directory, FramesArtFile), 64, 8, 2, (x, y) => Palette[FramesArt[y][x] - '0']);
         TestSprite.Write(Path.Combine(directory, ColumnArtFile), 8, 160, 1, (_, _) => Palette[1], box: (0, 0, 8, 16));
         TestSprite.Write(Path.Combine(directory, TowerArtFile), 8, 272, 1, (_, _) => Palette[1]);
-        TestSprite.Write(Path.Combine(directory, BoxedTowerArtFile), 8, 272, 1, (_, _) => Palette[1], box: (0, 0, 8, 272));
         TestSprite.Write(Path.Combine(directory, TallArtFile), 16, 200, 1, (_, y) => y < 16 ? Palette[1] : Palette[0], box: (0, 0, 12, 200));
+        TestSprite.Write(Path.Combine(directory, PaddedArtFile), 128, 8, 1, (x, _) => x < 64 ? Palette[1] : Palette[0]);
+        TestSprite.Write(Path.Combine(directory, MovingArtFile), 128, 8, 2, (x, _) => x is < 64 or >= 192 ? Palette[1] : Palette[0]);
         TestSprite.Write(Path.Combine(directory, WideArtFile), 72, 8, 1, (_, _) => Palette[1]);
         TestSprite.Write(Path.Combine(directory, TooWideArtFile), 88, 8, 1, (_, _) => Palette[1]);
-        TestSprite.Write(Path.Combine(directory, WideFramesArtFile), 88, 8, 2, (x, _) => x == 0 || x >= 88 ? Palette[1] : Palette[0], box: (0, 0, 88, 8));
+        TestSprite.Write(Path.Combine(directory, WideFramesArtFile), 88, 8, 2, (x, _) => x == 0 || x >= 88 ? Palette[1] : Palette[0]);
         return directory;
     }
 }

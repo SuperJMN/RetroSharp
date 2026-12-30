@@ -67,21 +67,28 @@ public sealed record SpriteDrawPlan(
     /// </summary>
     internal static int ValidateAndMeasurePieces(
         SpriteDraw draw,
-        string spriteName,
-        Func<SpriteTransform, IReadOnlyList<int>> framePieces)
+        SpriteDrawArt art)
     {
-        var frameCount = framePieces(SpriteTransform.None).Count;
+        var frameCount = art.FramePieces(SpriteTransform.None).Count;
         if (draw.Frame is SdkByteExpression.Constant { Value: var frame } && (frame < 0 || frame >= frameCount))
         {
             throw Diagnostics.Error(
                 draw.FrameArgument.Span,
                 DiagnosticCodes.SdkArgumentOutOfRange,
-                $"{draw.FrameArgument} asks for frame {frame} of sprite '{spriteName}', which has {DiagnosticText.Count(frameCount, "frame")} on {draw.FrameArgument.Invocation.Target.TargetName}. "
-                + (frameCount == 1 ? "Use frame 0." : $"Choose a frame from 0 to {frameCount - 1}."));
+                $"{draw.FrameArgument} asks for frame {frame} of sprite '{art.Name}', which has {DiagnosticText.Count(frameCount, "frame")} on {draw.FrameArgument.Invocation.Target.TargetName}. "
+                + (frameCount == 1 ? $"Use frame 0, or draw the others in {MoreFrames(art.SourcePath)}." : $"Choose a frame from 0 to {frameCount - 1}."));
         }
 
         var frames = SdkSpriteBudget.SelectableFrames(Enumerable.Range(0, frameCount).ToArray(), draw.Frame);
-        return Flips(draw).Max(flip => frames.Max(index => framePieces(flip)[index]));
+        return Flips(draw).Max(flip => frames.Max(index => art.FramePieces(flip)[index]));
+    }
+
+    private static string MoreFrames(string path)
+    {
+        var file = $"'{Path.GetFileName(path)}'";
+        return Path.GetExtension(path).Equals(PlatformAssetPathResolver.AsepriteExtension, StringComparison.OrdinalIgnoreCase)
+            ? file
+            : $"an Aseprite file: {file} is one still picture";
     }
 
     internal static CompilerDiagnosticException OverflowError(
@@ -235,3 +242,6 @@ public sealed class SpriteOrientations
         return signed;
     }
 }
+
+/// <summary>The art of a sprite the program draws: its declared name, its file, and the hardware sprites each of its frames takes in an orientation.</summary>
+public sealed record SpriteDrawArt(string Name, string SourcePath, Func<SpriteTransform, IReadOnlyList<int>> FramePieces);

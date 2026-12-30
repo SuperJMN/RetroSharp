@@ -16,7 +16,7 @@ public static partial class Portable2DAnalysis
         SharedBodyPlan sharedBodies,
         Sdk2DCollectionOptions options,
         SpriteDrawTarget target,
-        Func<string, (string Name, Func<SpriteTransform, IReadOnlyList<int>> FramePieces)> spriteAsset,
+        Func<string, SpriteDrawArt> spriteAsset,
         bool namesPassesByFirstSprite,
         Sdk2DFrameRegionSummary frameRegions)
     {
@@ -80,7 +80,7 @@ public static partial class Portable2DAnalysis
         SharedBodyPlan sharedBodies,
         Sdk2DFrameRegionSummary frameRegions,
         Sdk2DCollectionOptions options,
-        Func<string, (string Name, Func<SpriteTransform, IReadOnlyList<int>> FramePieces)> spriteAsset)
+        Func<string, SpriteDrawArt> spriteAsset)
         : Traversal(functions, capabilities, options, followsEmission: true)
     {
         private readonly DrawLoops loops = new(functions.Effects);
@@ -114,13 +114,13 @@ public static partial class Portable2DAnalysis
 
             var placed = loops.Place(draw with { Site = Sites.ForDraw(draw.Span) });
             var settled = placed.Band is { } band ? placed with { Band = loopFacts[band.Loop].Settle(band) } : placed;
-            var (spriteName, framePieces) = spriteAsset(settled.SpriteId);
-            var pieces = SpriteDrawPlan.ValidateAndMeasurePieces(settled, spriteName, framePieces);
+            var art = spriteAsset(settled.SpriteId);
+            var pieces = SpriteDrawPlan.ValidateAndMeasurePieces(settled, art);
             var bands = settled.Band?.Count ?? 1;
             var node = new DrawNode(
                 settled.Site,
                 settled.Span,
-                spriteName,
+                art.Name,
                 pieces,
                 settled.Band is { Count: > 1 } multi ? multi.Loop : null,
                 bands,

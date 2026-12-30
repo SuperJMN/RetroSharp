@@ -7,7 +7,6 @@ public enum SdkResourceFactoryOperandRole
 {
     AssetPath,
     CompileTimeConstant,
-    PositiveConstant,
     PaletteLimit,
 
     /// <summary>A compile-time constant string, such as a font's characters.</summary>
@@ -22,8 +21,7 @@ public sealed record SdkResourceFactoryOperandContract(
     SdkResourceFactoryOperandRole Role,
     int? DefaultValue = null,
     int? Minimum = null,
-    int? Maximum = null,
-    bool IsVariadic = false);
+    int? Maximum = null);
 
 public sealed record SdkResourceFactoryForm(IReadOnlyList<SdkResourceFactoryOperandContract> Operands);
 

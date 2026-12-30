@@ -58,20 +58,25 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     [InlineData("marker.txt", "{")]
     public void Plugin_sprite_asset_interpretation_rejects_json_and_other_extensions(string file, string content) =>
         Assert.Equal(
-            $"{Target.Name} sprite asset '{file}' must be an .aseprite or a .png file.",
+            $"{Target.Name} sprite asset '{file}' must be an .aseprite file, or a .png file for one still picture.",
             Rejection(Draw(file), DirectoryWith(file, content), DiagnosticCodes.PluginSourceError));
 
+    // A PNG is one picture, so a strip of frames in one is told where its frames go, on every target.
     [Theory]
-    [InlineData(0, 8, "")]
-    [InlineData(8, 0, "")]
-    [InlineData(0, 8, ", 8, 8")]
-    [InlineData(12, 8, ", 8, 8")]
-    [InlineData(8, 8, ", 8, 4")]
-    [InlineData(8, 8, ", 16, 8")]
-    public void Plugin_sprite_asset_frames_must_tile_the_image(int width, int height, string frames) =>
-        Assert.Equal(
-            "PNG sprite asset 'marker.png' requires matching positive frame width and height; omit both for one full-image frame.",
-            Rejection(Draw("marker.png", frames), DirectoryWith("marker.png", TestPng.EncodeRgba(width, height, new byte[width * height * 4])), DiagnosticCodes.PluginSourceError));
+    [InlineData("still.png", "Use frame 0, or draw the others in an Aseprite file: 'still.png' is one still picture.")]
+    [InlineData("still.aseprite", "Use frame 0, or draw the others in 'still.aseprite'.")]
+    public void A_draw_of_another_frame_of_one_picture_says_where_to_draw_it(string file, string advice)
+    {
+        var directory = DirectoryWith("still.png", TestPng.EncodeRgba(32, 8, new byte[32 * 8 * 4]));
+        TestSprite.Write(Path.Combine(directory, "still.aseprite"), 8, 8, 1, (_, _) => (255, 255, 255));
+
+        var error = DiagnosticAssert.ThrowsAt(
+            () => Target.Compile($"import RetroSharp.Portable2D; SpriteAsset Hero = Sprite.Asset(\"{file}\"); void Main() {{ Video.Init(); Sprite.Draw(Hero, 0, 0, 3); }}", directory),
+            DiagnosticCodes.SdkArgumentOutOfRange,
+            "3");
+
+        Assert.Equal($"'Sprite.Draw' argument 4 asks for frame 3 of sprite 'Hero', which has 1 frame on {Target.Name}. {advice}", error.Message);
+    }
 
     // The game is wrong, so the error is at the declaration, on every target.
     [Theory]
@@ -81,7 +86,8 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     [InlineData("Animation.Clip(\"walk\")", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
     [InlineData("Animation.Clip(\"walk\", Pip)", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
     [InlineData("Animation.Clip(Pip, \"walk\", 6)", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
-    [InlineData("Animation.Clip(Strip, \"walk\")", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
+    [InlineData("Animation.Clip(Rest, \"walk\")", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
+    [InlineData("Animation.Clip(0, 6, 6)", DiagnosticCodes.ResourceFactoryArguments, TagForm)]
     public void An_animation_that_names_no_tag_of_a_sprites_file_is_reported_at_its_declaration(string clip, string code, string message)
     {
         var directory = PipDirectory();
@@ -93,7 +99,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
                  AnimationClip Walk = {{clip}};
                  SpriteAsset Pip = Sprite.Asset("pip.aseprite");
                  SpriteAsset Other = Sprite.Asset("other.png");
-                 AnimationClip Strip = Animation.Clip(0, 6, 6);
+                 AnimationClip Rest = Animation.Clip(Pip, "rest");
                  void Main() { Video.Init(); Sprite.Draw(Pip, 0, 0, Animation.Frame(Walk, 0)); }
                  """,
                 directory),
@@ -214,7 +220,6 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     // Hero walks in 30 drawings and creeps in 90; blink and high draw only the head, and the head of high, as tall as the
     // canvas, does not fit where the walk has it, a pixel lower.
     [Theory]
-    [InlineData("Animation.Over(Blink, 0, Listed, 0)", "Listed", "Listed lists the durations of its frames, which says nothing of the parts it moves; name a tag of an Aseprite file, as in Animation.Clip(Hero, \"walk\").")]
     [InlineData("Animation.Over(Blink, 0, Cat, 0)", "Cat", "Blink is an animation of Hero and Cat of Other; an animation plays over another of its own sprite.")]
     [InlineData("Play(Cat)", "Cat", "Blink is an animation of Hero and Cat of Other; an animation plays over another of its own sprite.")]
     [InlineData("Animation.Over(High, 0, Walk, 0)", "High", "'hero.aseprite': tag 'high' over 'walk' puts part 'head' past the canvas, frame 123 over frame 1; make the canvas larger.")]
@@ -226,19 +231,18 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
         Assert.Equal("Animation.Over: " + message, DiagnosticAssert.ThrowsAt(() => Target.Compile(Over(over), Bodies()), DiagnosticCodes.PluginSourceError, at).Message);
 
     [Fact]
-    public void An_animation_chosen_at_run_time_among_none_that_names_a_tag_cannot_play_over_another() =>
+    public void An_animation_chosen_at_run_time_among_none_cannot_play_over_another() =>
         Assert.Equal(
-            "Animation.Over: no animation declared at top level names a tag of an Aseprite file, which says the parts it moves, as in Animation.Clip(Hero, \"walk\").",
+            "Animation.Over: no animation is declared at top level, as in AnimationClip Walk = Animation.Clip(Hero, \"walk\").",
             DiagnosticAssert.ThrowsAt(
                 () => Target.Compile(
                     """
                     import RetroSharp.Portable2D;
-                    AnimationClip Slow = Animation.Clip(0, 9, 9);
-                    AnimationClip Fast = Animation.Clip(0, 5, 5);
-                    void Main() { u8 at = 0; while (true) { at = Animation.Over(at == 0 ? Slow : Fast, at, Slow, 0); Video.WaitVBlank(); } }
+                    u8 Play(AnimationClip over, AnimationClip under) { return Animation.Over(over, 0, under, 0); }
+                    void Main() { AnimationClip none; u8 at = 0; while (true) { at = Play(none, none); Video.WaitVBlank(); } }
                     """,
                     Bodies()),
-                DiagnosticCodes.PluginSourceError, "at == 0 ? Slow : Fast").Message);
+                DiagnosticCodes.PluginSourceError, "none").Message);
 
     [Fact]
     public void An_animation_that_draws_every_part_of_the_one_below_warns_that_nothing_of_it_shows()
@@ -259,7 +263,6 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
           AnimationClip Blink = Animation.Clip(Hero, "blink");
           AnimationClip High = Animation.Clip(Hero, "high");
           AnimationClip Cat = Animation.Clip(Other, "walk");
-          AnimationClip Listed = Animation.Clip(0, 5, 5);
           u8 Play(AnimationClip below) { return Animation.Over(Blink, 0, below, 0); }
           void Main() { Video.Init(); u8 at = 0; while (true) { at = {{over}}; Sprite.Draw(Hero, 40, 40, at); Video.WaitVBlank(); } }
           """;
@@ -277,17 +280,11 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
         return directory;
     }
 
-    [Fact]
-    public void An_aseprite_sprite_with_sizes_is_told_to_leave_them_out() =>
-        Assert.Equal(
-            "Sprite asset 'Marker' takes its sizes from 'pip.aseprite': leave them out here. The canvas is the box; mark a smaller one in Aseprite with a slice named 'box'.",
-            Rejection(Draw("pip.aseprite", ", 16, 16"), TestRepository.Path("samples/named-animations/assets/sprites"), DiagnosticCodes.PluginSourceError));
-
     private const string TagForm =
         "Animation clip 'Walk' takes a SpriteAsset declared at top level and the name of a tag of its file: Animation.Clip(Hero, \"walk\").";
 
-    private static string Draw(string file, string frames = "") =>
-        $"import RetroSharp.Portable2D; SpriteAsset Marker = Sprite.Asset(\"{file}\"{frames}); void Main() {{ Video.Init(); Sprite.Draw(Marker, 0, 0, 0); }}";
+    private static string Draw(string file) =>
+        $"import RetroSharp.Portable2D; SpriteAsset Marker = Sprite.Asset(\"{file}\"); void Main() {{ Video.Init(); Sprite.Draw(Marker, 0, 0, 0); }}";
 
     // The shared file of Pip and a picture without tags.
     private static string PipDirectory()

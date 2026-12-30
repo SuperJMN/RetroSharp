@@ -54,7 +54,7 @@ public sealed class SpritePlacementPlan
         SharedBodyPlan sharedBodies,
         Sdk2DCollectionOptions options,
         SpriteDrawTarget target,
-        Func<string, (string Name, Func<SpriteTransform, IReadOnlyList<int>> FramePieces)> spriteAsset,
+        Func<string, SpriteDrawArt> spriteAsset,
         Sdk2DFrameRegionSummary frameRegions,
         bool namesPassesByFirstSprite = false) =>
         Portable2DAnalysis.PlanSprites(

@@ -15,9 +15,7 @@ public sealed class GameBoySpriteAssetCompilerTests
 
         var asset = GameBoySpriteAssetCompiler.Compile(SpriteSheet.Read("hero", "hero", path));
 
-        Assert.Equal(8, asset.Width);
-        Assert.Equal(16, asset.Height);
-        Assert.Equal(2, asset.TilesPerFrame);
+        Assert.Single(Assert.Single(asset.Frames).Pieces);
         Assert.Equal(32, asset.TileData.Length);
         Assert.Equal(0x80, asset.TileData[0]);
         Assert.All(asset.TileData.Skip(1), value => Assert.Equal(0, value));

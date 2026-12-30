@@ -476,12 +476,12 @@ public sealed class SpriteArtTests : IDisposable
     {
         var hero = new SdkResourceHandle("Hero", Portable2DIds.SpriteAssetResourceId, "SpriteAsset");
         var walk = new SdkResourceHandle("HeroWalk", Portable2DIds.AnimationClipResourceId, "AnimationClip");
-        SdkPluginTagClipResourceDeclaration Clip(string name) =>
+        SdkPluginAnimationClipResourceDeclaration Clip(string name) =>
             new(new SdkResourceHandle(name, Portable2DIds.AnimationClipResourceId, "AnimationClip"), hero, name, default);
         SdkTypedResourceDeclaration[] declarations =
         [
-            new SdkPluginTagClipResourceDeclaration(walk, hero, "walk", default),
-            new SdkPluginSpriteAssetResourceDeclaration(hero, new SdkPluginSpriteAssetDescriptor(hero.Symbol, "Hero", file, null, null, 2), default),
+            new SdkPluginAnimationClipResourceDeclaration(walk, hero, "walk", default),
+            new SdkPluginSpriteAssetResourceDeclaration(hero, new SdkPluginSpriteAssetDescriptor(hero.Symbol, "Hero", file, 2), default),
         ];
         var setup = new SdkStaticSetupPlan([.. over is var (top, below, _) ? [Clip(top), Clip(below), declarations[1]] : clip ? declarations : declarations[1..]], [])
         {

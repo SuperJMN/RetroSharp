@@ -1108,7 +1108,7 @@ public sealed class BuildErrorOutputTests : IDisposable
         var (_, _, stderr) = Run("check", "--target", "nes", source);
 
         var warning = Assert.Single(stderr.Split(Environment.NewLine), line => line.Contains("warning:", StringComparison.Ordinal));
-        Assert.StartsWith($"{source}:5:5: warning: NES sprite asset 'hero' uses a PNG color overlay", warning, StringComparison.Ordinal);
+        Assert.StartsWith($"{source}:5:5: warning: NES sprite asset 'hero' uses a color overlay", warning, StringComparison.Ordinal);
     }
 
     // A setup fill that a run-time Tilemap.Set may overwrite is written at run time; its warning sits on the fill the author wrote.

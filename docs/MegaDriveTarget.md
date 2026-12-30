@@ -106,7 +106,7 @@ The playfield is 256 pixels wide and 224 high before the HUD. Signed coordinates
 clip at each edge, including the part of a sprite that starts above or
 left of the screen.
 
-`Sprite.Asset` accepts an Aseprite file, a PNG or a horizontal strip. A sibling
+`Sprite.Asset` accepts an Aseprite file, or a PNG for one still picture. A sibling
 `.md.aseprite` or `.md.png` takes precedence. Each sheet uses one of four palettes, with transparent
 entry zero and 15 opaque colors from the machine's 512. `Sprite.Width`
 reports the logical width. `Sprite.Draw` and `Sprite.DrawTransformed` use

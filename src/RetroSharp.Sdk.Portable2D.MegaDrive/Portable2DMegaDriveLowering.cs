@@ -12,7 +12,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
     public override string Id => Portable2DLibrary.PluginId;
     private static readonly Target2DCapabilities Capabilities = MegaDriveRomCompiler.Capabilities;
     private static readonly SpriteDrawTarget Target = new("Mega Drive", Capabilities.SpriteCount);
-    private sealed record Pattern(string Name, int Frames, int Tiles, List<VdpPiece> Pieces)
+    private sealed record Pattern(string Name, string SourcePath, int Frames, int Tiles, List<VdpPiece> Pieces)
     {
         // Every frame has the same rectangles, including transparent padding.
         public IReadOnlyList<SdkSpriteBudgetFrame> Budget(SpriteTransform flip)
@@ -178,7 +178,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
             symbol =>
             {
                 var asset = Target.Asset(patterns, symbol);
-                return (asset.Name, _ => Enumerable.Repeat(asset.Pieces.Count, asset.Frames).ToArray());
+                return new SpriteDrawArt(asset.Name, asset.SourcePath, _ => Enumerable.Repeat(asset.Pieces.Count, asset.Frames).ToArray());
             }, plans.Program.FrameRegions);
         var budget = new SdkSpriteBudgetTarget(SpriteSizeMode.None, Capabilities.ScreenPixels.Height);
         Portable2DAnalysis.ValidateFrameBudgets(Capabilities, draw =>
@@ -430,7 +430,7 @@ public sealed partial class Portable2DMegaDriveLowering : MegaDriveMachineExtens
         for (int col = 0; col < piece.Columns; col++)
         for (int row = 0; row < piece.Rows; row++)
             Tile(sheet, pixels, assignment, piece.X + box.OriginX + col * 8, piece.Y + box.OriginY + row * 8, tiles);
-        return new(sheet.Name, sheet.Frames.Count, count, pieces);
+        return new(sheet.Name, sheet.SourcePath, sheet.Frames.Count, count, pieces);
     }
 
     private readonly Dictionary<(string Clip, SdkSpriteOperations.Kind Kind), CompilerGeneratedRomTable> tables = [];

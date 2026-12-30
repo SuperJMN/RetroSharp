@@ -316,6 +316,10 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             + string.Join(Environment.NewLine, state);
     }
 
+    // What OAM shows of each piece: one below the screen is hidden, whatever its other bytes hold.
+    private static int[] ShownOam(IEnumerable<int> oam) =>
+        oam.Chunk(4).SelectMany(piece => piece[0] < 239 ? piece : [255, 255, 255, 255]).ToArray();
+
     private sealed class AudioMixedLoadNesMachineFactory(
         NesVideoProgram program,
         NesRomBuildReport buildReport) : IFunctionalRomMachineFactory
@@ -500,8 +504,8 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
         {
             var metaspriteBytes = playerAsset.Pieces.Count * 4;
             var usedBytes = metaspriteBytes * 2;
-            var player = Enumerable.Range(0, metaspriteBytes).Select(offset => (int)cpu.Oam((byte)offset)).ToArray();
-            var patrol = Enumerable.Range(metaspriteBytes, metaspriteBytes).Select(offset => (int)cpu.Oam((byte)offset)).ToArray();
+            var player = ShownOam(Enumerable.Range(0, metaspriteBytes).Select(offset => (int)cpu.Oam((byte)offset)));
+            var patrol = ShownOam(Enumerable.Range(metaspriteBytes, metaspriteBytes).Select(offset => (int)cpu.Oam((byte)offset)));
             var unused = Enumerable.Range(usedBytes, 256 - usedBytes).Select(offset => (int)cpu.Oam((byte)offset)).ToArray();
             return
             [
@@ -842,9 +846,8 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             }
 
             var playerOamBytes = playerAsset.Pieces.Count * 4;
-            var actualPlayer = Enumerable.Range(0, playerOamBytes)
-                .Select(offset => (int)cpu.Oam((byte)offset))
-                .ToArray();
+            var actualPlayer = ShownOam(Enumerable.Range(0, playerOamBytes)
+                .Select(offset => (int)cpu.Oam((byte)offset)));
             var actualUnused = Enumerable.Range(playerOamBytes, 256 - playerOamBytes)
                 .Select(offset => (int)cpu.Oam((byte)offset))
                 .ToArray();
@@ -1040,7 +1043,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
             var spriteFrame = state.Grounded ? 0 : 4;
             // The sample draws through 16-bit screen coordinates, so a piece outside the screen
             // is hidden (Y 255) instead of wrapping to the other edge (#1185).
-            var expectedPlayer = playerAsset.Frames[spriteFrame].Pieces.SelectMany(piece =>
+            var expectedPlayer = Reserved(playerAsset.Frames[spriteFrame].Pieces.SelectMany(piece =>
             {
                 var pieceX = state.FlipX
                     ? playerAsset.LogicalWidth - 8 - piece.XOffset
@@ -1057,7 +1060,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
                     piece.PaletteSlotOffset | (tileFlip ^ (state.FlipX ? 0x40 : 0)),
                     oamX & 0xFF,
                 };
-            }).ToArray();
+            }));
             return
             [
                 new FunctionalSpriteExpectation("player", OamVisible(expectedPlayer), expectedPlayer, 0),
@@ -1070,7 +1073,7 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
         }
 
         private int[] SpriteOam(int screenX, int screenY, int spriteFrame, bool flipX) =>
-            playerAsset!.Frames[spriteFrame].Pieces.SelectMany(piece =>
+            Reserved(playerAsset!.Frames[spriteFrame].Pieces.SelectMany(piece =>
             {
                 var pieceX = flipX
                     ? playerAsset.LogicalWidth - 8 - piece.XOffset
@@ -1084,7 +1087,14 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
                     piece.PaletteSlotOffset | (tileFlip ^ (flipX ? 0x40 : 0)),
                     (screenX + pieceX) & 0xFF,
                 };
-            }).ToArray();
+            }));
+
+        // What a draw of a run-time frame leaves in the sprites it keeps, those of the frame that needs most: its pieces and the rest hidden.
+        private int[] Reserved(IEnumerable<int> pieces)
+        {
+            var drawn = ShownOam(pieces);
+            return [.. drawn, .. Enumerable.Repeat(255, playerAsset!.Pieces.Count * 4 - drawn.Length)];
+        }
 
         private static bool OamVisible(IReadOnlyList<int> oam) =>
             oam.Chunk(4).Any(piece => piece[0] < 239);
