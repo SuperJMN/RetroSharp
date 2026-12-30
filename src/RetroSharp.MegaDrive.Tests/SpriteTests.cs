@@ -1475,6 +1475,18 @@ public sealed class SpriteTests : IDisposable
         DiagnosticAssert.ThrowsAt(() => Build(source[(source.IndexOf(';') + 1)..].Replace("1 + 1", "1 + 2")), DiagnosticCodes.SdkArgumentOutOfRange, "1 + 2");
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("md")]
+    public void A_point_of_the_art_is_where_the_frame_and_the_flips_of_a_draw_put_it(string? ownFile)
+    {
+        SpritePointsScenario.WriteArt(folder.FullName, ownFile);
+        var source = SpritePointsScenario.Source;
+        var picture = new Screen(Build(source[(source.IndexOf(';') + 1)..])).FirstPicture();
+
+        SpritePointsScenario.AssertShown(ownFile is not null, (x, y) => !Pixel(picture, x, y).SequenceEqual(Pixel(picture, 0, 0)));
+    }
+
     private MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
 
     private IFrontendProgram Prepare(string source, string? directory = null) => Portable2DFrontend.Instance.Prepare(

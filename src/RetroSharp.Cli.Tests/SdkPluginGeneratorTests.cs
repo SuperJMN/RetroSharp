@@ -473,7 +473,7 @@ public sealed class SdkPluginGeneratorTests : IDisposable
         { "read-function", "no top-level variable" },
         { "read-constant", "no top-level variable" },
         { "read-pathless", "Resource 'Shades' names no file" },
-        { "read-unread", "Portable2D reads the file of a scene or font, not of a 'RetroSharp.Portable2D.SpriteAsset' resource" },
+        { "read-unread", "Portable2D reads the file of a scene, font or sprite, not of a 'music_asset' resource" },
         { "table-name", "must be an identifier that is not a keyword" },
         { "table-keyword", "ROM table name 'union' must be an identifier that is not a keyword" },
         { "table-size", "must hold 1..256 bytes, got 0" },
@@ -497,7 +497,7 @@ public sealed class SdkPluginGeneratorTests : IDisposable
                 case "read-function": analysis.ReadResource(analysis.View.Declarations.Single(symbol => symbol.Name == "Faster")); break;
                 case "read-constant": analysis.ReadResource(analysis.View.Declarations.Single(symbol => symbol.Name == "Limit")); break;
                 case "read-pathless": analysis.ReadResource(analysis.View.Declarations.Single(symbol => symbol.Name == "Shades")); break;
-                case "read-unread": analysis.ReadResource(analysis.View.Declarations.Single(symbol => symbol.Name == "Hero")); break;
+                case "read-unread": analysis.ReadResource(analysis.View.Declarations.Single(symbol => symbol.Name == "Theme")); break;
                 case "table-name": analysis.DeclareRomTable("if", [1]); break;
                 case "table-keyword": analysis.DeclareRomTable("union", [1]); break;
                 case "constant-unknown": analysis.DeclareConstant("", "__rs_nothing", 1, analysis.View.Declarations.Single(symbol => symbol.Name == "Limit").Span!); break;
@@ -524,7 +524,7 @@ public sealed class SdkPluginGeneratorTests : IDisposable
             import RetroSharp.Portable2D;
             import Tests.Gen;
             BackgroundPalette Shades = Palette.Background(0, 0, 1, 2, 3);
-            SpriteAsset Hero = Sprite.Asset("actor.png");
+            MusicAsset Theme = Music.Asset("theme.vgm");
             void Main() { Store(); }
             """, portable2D: true));
 

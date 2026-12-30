@@ -412,8 +412,9 @@ author's source, on an instance method, a receiver function or an extern, or on 
   reads a scene's Tiled map (by the importer that loads the world) and a font's path and character
   set (`{ Path, Characters, PrintableCharacters }` for `FontAsset`, where `PrintableCharacters` is
   the authored characters plus a space when the font lacks one, because a space prints as the blank
-  cell), and the file of no other
-  resource, a contract error; its plugin reads the map as `Portable2DTiledMap`:
+  cell), and the points of a sprite's file for the console being built (`SpriteArt.ReadPoints`: its
+  box and each point's place in every frame, or what keeps it from being read; null for a file the
+  build refuses), and the file of no other resource, a contract error; its plugin reads the map as `Portable2DTiledMap`:
   the path the resource names it by, its scene size in tiles, its stream row, its object layers by
   layer name, each with its objects in authored order (id, kind, rounded position and size, 0 by 0
   for a point, whether it is a tile object, whose y is its bottom edge, its rotation, every other

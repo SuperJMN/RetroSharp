@@ -1,0 +1,50 @@
+import RetroSharp.Portable2D;
+
+// Lumi walks and stands with a lamp in one hand. The hand is a point of Lumi's art, a layer with one pixel in each frame, so
+// the lamp follows it through both animations and on both sides, and moving the pixel in Aseprite moves the lamp.
+SpriteAsset Lumi = Sprite.Asset("assets/sprites/lumi.aseprite");
+SpriteAsset Lamp = Sprite.Asset("assets/sprites/lamp.aseprite");
+AnimationClip LumiWalk = Animation.Clip(Lumi, "walk");
+AnimationClip LumiRest = Animation.Clip(Lumi, "rest");
+
+void Main()
+{
+    Video.Init();
+    Video.Present();
+    i16 x = 72;
+    i16 y = 64;
+    u8 tick = 0;
+    bool walking = false;
+    bool facingLeft = false;
+    while (true)
+    {
+        Video.WaitVBlank();
+        Input.Poll();
+        bool left = Input.IsDown(Button.Left);
+        bool walks = left || Input.IsDown(Button.Right);
+        if (walks != walking)
+        {
+            walking = walks;
+            tick = 0;
+        }
+
+        u8 frame = 0;
+        if (walking)
+        {
+            facingLeft = left;
+            if (left && x > 8) { x -= 1; }
+            if (!left && x < 136) { x += 1; }
+            frame = Animation.Frame(LumiWalk, tick);
+            tick = Animation.Advance(LumiWalk, tick);
+        }
+        else
+        {
+            frame = Animation.Frame(LumiRest, tick);
+            tick = Animation.Advance(LumiRest, tick);
+        }
+
+        SpritePoint hand = Sprite.Point(Lumi, "hand", frame, facingLeft);
+        Sprite.Draw(Lamp, x + hand.x, y + hand.y, 0, facingLeft);
+        Sprite.Draw(Lumi, x, y, frame, facingLeft);
+    }
+}

@@ -118,6 +118,25 @@ public sealed class ArtToolTests : IDisposable
     }
 
     [Fact]
+    public void Info_gives_the_place_of_each_point_from_the_box_and_counts_none_as_a_drawing()
+    {
+        Write("hero", Points().Slice("box", (0, 2, 1, 4, 4)).Tag("walk", 1, 2));
+
+        var info = Answer(0, "info hero.aseprite");
+
+        Assert.Equal(
+            [
+                """{"name":"hand","frames":[{"frame":1,"x":3,"y":1},{"frame":2,"x":-2,"y":-1},{"frame":3,"x":0,"y":0}]}""",
+                """{"name":"feet/left","frames":[{"frame":1,"x":0,"y":5},{"frame":2,"x":1,"y":5},{"frame":3,"x":1,"y":5}]}""",
+            ],
+            info["points"]!.AsArray().Select(Text));
+        Assert.Equal("body: visible, points: never drawn: it marks points", string.Join(", ", info["layers"]!.AsArray().Select(layer => $"{layer!["path"]}: {layer["state"]}")));
+        Assert.Equal(["body"], info["drawings"]!.AsArray().SelectMany(drawing => drawing!["uses"]!.AsArray()).Select(use => (string)use!["layer"]!).Distinct());
+        Assert.Equal("""[{"name":"hand","frames":[{"frame":2,"x":-2,"y":-1},{"frame":3,"x":0,"y":0}]}]""",
+            Text(Answer(0, "info hero.aseprite --tag walk --layer points/hand --only points")["points"]));
+    }
+
+    [Fact]
     public void Info_keeps_only_what_the_filters_and_sections_ask_for()
     {
         Write("hero", Parts().Tag("walk", 0, 1).Tag("rest", 2, 2));
@@ -173,6 +192,30 @@ public sealed class ArtToolTests : IDisposable
                 problem.AsObject().Remove("message");
                 return Text(problem);
             }));
+    }
+
+    [Fact]
+    public void Check_finds_each_frame_and_each_file_that_does_not_give_one_place_of_a_point()
+    {
+        Write("hero", new TestAseprite(8, 8).Layer("body").Layer("points", type: 1).Layer("hand", level: 1).Layer("foot", level: 1).Layer("foot", level: 1)
+            .Frame(100, Cel.Of(2, 1, 1, "1"), Cel.Of(3, 1, 1, "1")).Frame(100, Cel.Of(2, 1, 1, "11"), Cel.Of(3, 1, 1, "1")).Frame(100, Cel.Of(2, 1, 1, "00"), Cel.Of(3, 1, 1, "1")));
+        Write("hero.md", new TestAseprite(8, 8).Layer("points", type: 1).Layer("foot", level: 1).Frame(100, Cel.Of(1, 1, 1, "1")));
+
+        Assert.Equal(
+            [
+                """{"rule":"point-size","file":"hero.aseprite","frame":2,"layer":"points/hand","values":{"pixels":2}} 'hero.aseprite': point 'hand' has 2 pixels in frame 2; leave only the one at its place in layer 'points/hand'.""",
+                """{"rule":"point-missing","file":"hero.aseprite","frame":3,"layer":"points/hand"} 'hero.aseprite': point 'hand' is missing in frame 3; draw its pixel there in layer 'points/hand'.""",
+                """{"rule":"point-only-in-other","file":"hero.md.aseprite","values":{"other":"hero.aseprite","point":"hand"}} 'hero.md.aseprite' and 'hero.aseprite' are files of one character, and point 'hand' is only in 'hero.aseprite': add layer 'points/hand' to 'hero.md.aseprite'.""",
+                """{"rule":"point-repeated","file":"hero.aseprite","layer":"points/foot","values":{"count":2}} 'hero.aseprite': 2 layers are 'points/foot'; give each point a name of its own.""",
+            ],
+            Answer(1, "check hero.aseprite")["problems"]!.AsArray().Select(problem =>
+            {
+                var message = (string)problem!["message"]!;
+                problem.AsObject().Remove("message");
+                return $"{Text(problem)} {message}";
+            }));
+        // The point still has its place where the file gives one.
+        Assert.Equal("""[{"frame":1,"x":1,"y":1},{"frame":2},{"frame":3}]""", Text(Answer(0, "info hero.aseprite --only points")["points"]![0]!["frames"]));
     }
 
     [Fact]
@@ -327,6 +370,23 @@ public sealed class ArtToolTests : IDisposable
         Assert.Equal(((4, 4), (11, 15), 36), (outlined[0], outlined[^1], outlined.Length));
     }
 
+    [Fact]
+    public void The_points_are_marked_when_asked_each_in_the_color_the_answer_gives()
+    {
+        Write("hero", Points().Slice("box", (0, 2, 1, 4, 4)));
+
+        var plain = Answer(0, "draw hero.aseprite --frame 1 --scale 2 --background none --out plain.png");
+        var drawn = Answer(0, "draw hero.aseprite --points --frame 1 --scale 2 --background none --out points.png");
+
+        Assert.Null(plain["points"]);
+        Assert.Equal("""[{"name":"hand","color":"#00ffff"},{"name":"feet/left","color":"#ff8000"}]""", Text(drawn["points"]));
+        var (before, after) = (Png("plain.png"), Png("points.png"));
+        Assert.Equal(
+            [(4, 12, (255, 128, 0)), (5, 12, (255, 128, 0)), (4, 13, (255, 128, 0)), (5, 13, (255, 128, 0)), (10, 4, (0, 255, 255)), (11, 4, (0, 255, 255)), (10, 5, (0, 255, 255)), (11, 5, (0, 255, 255))],
+            (from y in Enumerable.Range(0, 16) from x in Enumerable.Range(0, 16) where ColorAt(before, x, y) != ColorAt(after, x, y) select (x, y, ((byte, byte, byte)?)ColorAt(after, x, y)))
+                .OrderBy(pixel => pixel.x / 2).ThenBy(pixel => pixel.y).ThenBy(pixel => pixel.x).Select(pixel => (pixel.x, pixel.y, ((int, int, int))pixel.Item3!.Value)));
+    }
+
     [Theory]
     [InlineData("", true, "1:50 2:30 4:50")]
     [InlineData("--from-tick 4 --ticks 9", false, "2:20 4:50 1:50 2:30")]
@@ -423,6 +483,13 @@ public sealed class ArtToolTests : IDisposable
 
     private static TestAseprite Frames(params int[] durations) =>
         durations.Aggregate(new TestAseprite(8, 8).Layer("only"), (art, milliseconds) => art.Frame(milliseconds, Cel.Of(0, 0, 0, "1")));
+
+    // A body with a point that moves over three frames, past the box in one, and another inside a group of its own.
+    private static TestAseprite Points() => new TestAseprite(8, 8)
+        .Layer("body").Layer("points", type: 1).Layer("hand", level: 1).Layer("feet", layerFlags: 0, type: 1, level: 1).Layer("left", level: 2)
+        .Frame(100, Cel.Of(0, 2, 1, "11"), Cel.Of(2, 5, 2, "1"), Cel.Of(4, 2, 6, "2"))
+        .Frame(100, Cel.Of(0, 2, 1, "11"), Cel.Of(2, 0, 0, "1"), Cel.Of(4, 3, 6, "2"))
+        .Frame(100, Cel.Of(0, 2, 1, "11"), Cel.Of(2, 0, 0, "000", "001"), Cel.Of(4, 3, 6, "2"));
 
     // A body and a sword with two variants, the long one hidden, over three frames.
     private static TestAseprite Parts() => new TestAseprite(4, 2)

@@ -44,6 +44,8 @@ internal static class Json
         ? new { X = box.OriginX, Y = box.OriginY, box.Width, box.Height, From = "slice" }
         : new { X = 0, Y = 0, file.Width, file.Height, From = "canvas" };
 
+    public static string Color(PaletteRgb color) => $"#{color.R:x2}{color.G:x2}{color.B:x2}";
+
     /// <summary>What a command that shows colors says of a console's.</summary>
     public static string? ConsoleColors(Selection selection) => selection.Console is null
         ? null

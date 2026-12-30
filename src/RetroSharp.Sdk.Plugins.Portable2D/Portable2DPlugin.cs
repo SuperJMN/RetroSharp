@@ -252,6 +252,16 @@ public static partial class Portable2DPlugin
                     i16 y;
                 }
 
+                // A place of a sprite's art, in pixels from the corner that Sprite.Draw places (Sprite.Point).
+                struct SpritePoint
+                {
+                    i16 x;
+                    i16 y;
+                }
+
+                // Reads the points the game asks for from the tables of the document that the game analyzer adds.
+                [extension] void __rs_sprite_Point(ref SpritePoint point, SpriteAsset sprite, string name, u8 frame, bool flipX, bool flipY) { }
+
                 [intrinsic("RetroSharp.Portable2D.SpriteWidth")]
                 pure extern u8 portable2d_sprite_width(i16 spriteId);
                 [intrinsic("RetroSharp.Portable2D.SpriteDraw")]
@@ -276,6 +286,16 @@ public static partial class Portable2DPlugin
                     static [resource("RetroSharp.Portable2D.SpriteAsset")] void Asset(string path, i16 frameWidth = 0, i16 frameHeight = 0, i16 maxPaletteSlots = 2, i16 logicalWidth = 0, i16 logicalHeight = 0, i16 logicalOriginX = 0, i16 logicalOriginY = 0) { }
                     // The sprite's logical width in pixels, a compile-time constant.
                     static u8 Width(i16 spriteId) { return portable2d_sprite_width(spriteId); }
+                    // The place of a point the sprite's Aseprite file names, in the frame a draw shows and with its flips:
+                    // SpritePoint hand = Sprite.Point(Hero, "hand", frame, facingLeft), and what is drawn at x + hand.x,
+                    // y + hand.y follows the hand. A layer hand of the file's top-level group points marks it with one
+                    // pixel in each frame. The name is a constant; only the points a game reads take ROM.
+                    static SpritePoint Point(SpriteAsset sprite, string name, u8 frame, bool flipX = false, bool flipY = false)
+                    {
+                        SpritePoint point;
+                        __rs_sprite_Point(ref point, sprite, name, frame, flipX, flipY);
+                        return point;
+                    }
                     // Draws one frame of the sprite at screen position x, y for the next frame boundary. flipX mirrors it
                     // horizontally; paletteSlot selects a logical sprite palette; effect, last and None by default, is one
                     // of the sprite effects (docs/Portable2DSdk.md, "Sprite effects"). A 16-bit coordinate (i16, u16),

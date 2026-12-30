@@ -16,6 +16,9 @@ internal static class DrawCommand
     private static readonly PaletteRgb Outline = new(255, 0, 255);
     private static readonly PaletteRgb White = new(255, 255, 255);
 
+    // The marks of the points, in the order of the file, again from the first when there are more.
+    private static readonly PaletteRgb[] Marks = [new(0, 255, 255), new(255, 128, 0), new(0, 255, 0), new(255, 255, 0), new(0, 0, 255)];
+
     // Digits of 3x5 pixels, a row in each three bits, drawn twice their size.
     private static readonly int[] Digits = [0b111_101_101_101_111, 0b010_110_010_010_111, 0b111_001_111_100_111, 0b111_001_111_001_111, 0b101_101_111_001_001, 0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_001_001_001, 0b111_101_111_101_111, 0b111_101_111_001_111];
     private const int DigitWidth = 8;
@@ -44,6 +47,7 @@ internal static class DrawCommand
             ? Play(selection, arguments.Number("--from-tick", 0, MostTicks) ?? 0, arguments.Number("--ticks", 1, MostTicks))
             : [.. selection.Frames.Select(frame => new Step(frame, null, null))];
         var box = arguments.Has("--box") ? selection.Sheet.Box : (SpriteSheetBox?)null;
+        var points = arguments.Has("--points") ? selection.File.Points : [];
         var (width, height) = (selection.Sheet.FrameWidth * scale, selection.Sheet.FrameHeight * scale);
         var alone = arguments.Has("--frame");
         var cellWidth = Math.Max(width, DigitWidth * steps.Max(step => step.Frame + 1).ToString(CultureInfo.InvariantCulture).Length);
@@ -57,7 +61,7 @@ internal static class DrawCommand
         Picture Frame(int frame)
         {
             var picture = new Picture(width, height);
-            Draw(picture, 0, 0, selection.Sheet, frame, scale, background, box);
+            Draw(picture, 0, 0, selection.Sheet, frame, scale, background, box, points);
             return picture;
         }
 
@@ -83,7 +87,7 @@ internal static class DrawCommand
                 var (x, y) = (Gap + (index % columns * (cellWidth + Gap)), Gap + (index / columns * (cellHeight + Gap)));
                 Number(still, x, y, step.Frame + 1);
                 y += DigitHeight + Gap;
-                Draw(still, x, y, selection.Sheet, step.Frame, scale, background, box);
+                Draw(still, x, y, selection.Sheet, step.Frame, scale, background, box, points);
                 places.Add((x, y));
             }
         }
@@ -97,6 +101,7 @@ internal static class DrawCommand
             Width = still?.Image.Width ?? width,
             Height = still?.Image.Height ?? height,
             Scale = scale,
+            Points = points.Count == 0 ? null : points.Select((point, index) => new { point.Name, Color = Json.Color(Marks[index % Marks.Length]) }),
             Loops = animated ? Loops() : (bool?)null,
             Frames = steps.Select((step, index) => new
             {
@@ -153,13 +158,24 @@ internal static class DrawCommand
         throw new RefusedException($"option --background takes #rrggbb, checker or none, not '{name}'");
     }
 
-    private static void Draw(Picture picture, int left, int top, SpriteSheet sheet, int frame, int scale, Func<int, int, PaletteRgb?> background, SpriteSheetBox? box)
+    private static void Draw(Picture picture, int left, int top, SpriteSheet sheet, int frame, int scale, Func<int, int, PaletteRgb?> background, SpriteSheetBox? box, IReadOnlyList<AsepritePoint> points)
     {
         for (var y = 0; y < sheet.FrameHeight * scale; y++)
         {
             for (var x = 0; x < sheet.FrameWidth * scale; x++)
             {
                 picture.Set(left + x, top + y, sheet.Frames[frame][y / scale, x / scale] ?? background(x, y));
+            }
+        }
+
+        // A place is given from the corner of the box.
+        foreach (var (index, point) in points.Index())
+        {
+            if (point.Places[frame] is not var (x, y)) continue;
+            var (column, row) = (sheet.Box.OriginX + x, sheet.Box.OriginY + y);
+            if (column >= 0 && column < sheet.FrameWidth && row >= 0 && row < sheet.FrameHeight)
+            {
+                picture.Fill(left + (column * scale), top + (row * scale), scale, scale, Marks[index % Marks.Length]);
             }
         }
 

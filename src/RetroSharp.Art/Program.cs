@@ -16,8 +16,8 @@ public static class Program
         retrosharp-art: inspect, check, compare and draw a character's Aseprite file. Answers are JSON.
 
           retrosharp-art info <file> [filters] [--only <section>,...]
-              Canvas, box, tags, layers, frames, drawings, colors, and the file of each console.
-              Sections: files, tags, layers, frames, drawings, colors.
+              Canvas, box, tags, layers, frames, drawings, colors, points, and the file of each console.
+              Sections: files, tags, layers, frames, drawings, colors, points.
           retrosharp-art check <file>
               Problems a build stops at, and hints of what deserves a look, in every file of the character.
           retrosharp-art compare <file> <other> [filters]
@@ -27,6 +27,7 @@ public static class Program
               --scale <n>             pixels for each pixel of the art, 1 to 32 (4)
               --background <color>    #rrggbb, checker or none (checker)
               --box                   outline the box
+              --points                mark each point, in a color the answer gives
               --from-tick <n>         play the tag from this tick of 60 Hz, up to 36000 (0)
               --ticks <n>             play the tag for this many ticks, up to 36000 (one time through)
 
@@ -57,7 +58,7 @@ public static class Program
                 case ["compare", .. var rest]:
                     return CompareCommand.Run(Arguments.Parse(rest, 2, Selection.Filters), output);
                 case ["draw", .. var rest]:
-                    return DrawCommand.Run(Arguments.Parse(rest, 1, [.. Selection.Filters, "--out", "--scale", "--background", "--box", "--from-tick", "--ticks"]), output);
+                    return DrawCommand.Run(Arguments.Parse(rest, 1, [.. Selection.Filters, "--out", "--scale", "--background", "--box", "--points", "--from-tick", "--ticks"]), output);
                 default:
                     throw new RefusedException($"there is no command '{args[0]}'; the commands are info, check, compare and draw");
             }

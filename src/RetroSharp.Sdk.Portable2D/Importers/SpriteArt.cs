@@ -91,12 +91,7 @@ public sealed record SpriteArt(
                 $"Sprite asset '{declaration.Handle.Name}' takes its sizes from '{sprite.DeclaredPath}': leave them out here. The canvas is the box; mark a smaller one in Aseprite with a slice named 'box'.");
         }
 
-        var files = CharacterFiles(path).Select(AsepriteFile.Read).ToArray();
-        if (files.SelectMany(file => file.Problems).Concat(Disagreements(files)).FirstOrDefault() is { } problem)
-        {
-            throw problem.Error();
-        }
-
+        var files = ReadCharacter(path);
         var loaded = files.Single(file => file.SourcePath == path).Sheet(declaration.Handle.Symbol, declaration.Handle.Name);
         return loaded with
         {
@@ -105,6 +100,32 @@ public sealed record SpriteArt(
                 Files = [.. files.Select(file => (Path.GetFileName(file.SourcePath), file.Tags.Single(same => same.Animation.Name == tag.Name).Animation.Poses.Count))],
             })],
         };
+    }
+
+    private static AsepriteFile[] ReadCharacter(string path)
+    {
+        var files = CharacterFiles(path).Select(AsepriteFile.Read).ToArray();
+        return files.SelectMany(file => file.Problems).Concat(Disagreements(files)).FirstOrDefault() is { } problem ? throw problem.Error() : files;
+    }
+
+    /// <summary>
+    /// What a game may read of the points of the sprite at <paramref name="declared"/>, from the file <paramref name="platform"/>
+    /// loads; null for a path whose declaration the build refuses. A PNG has none.
+    /// </summary>
+    public static SpritePoints? ReadPoints(string declared, string platform)
+    {
+        var path = PlatformAssetPathResolver.ResolveImageVariant(declared, platform);
+        if (!File.Exists(path)) return null;
+        var name = Path.GetFileName(path);
+        if (!Path.GetExtension(path).Equals(PlatformAssetPathResolver.AsepriteExtension, StringComparison.OrdinalIgnoreCase)) return new SpritePoints(name, 0, 0, 0, []);
+        var files = ReadCharacter(path);
+        var loaded = files.Single(file => file.SourcePath == path);
+        var places = loaded.Points.ToDictionary(point => point.Name, point => point.Places, StringComparer.Ordinal);
+        return new SpritePoints(
+            name, loaded.Box?.Width ?? loaded.Width, loaded.Box?.Height ?? loaded.Height, loaded.Frames.Count,
+            [.. Points(files).Select(point => point.Problems.Count > 0
+                ? new SpritePoint(point.Name, [], [], point.Problems[0].Message)
+                : new SpritePoint(point.Name, [.. places[point.Name].Select(place => place!.Value.X)], [.. places[point.Name].Select(place => place!.Value.Y)], null))]);
     }
 
     /// <summary>
@@ -155,6 +176,36 @@ public sealed record SpriteArt(
         }
     }
 
+    /// <summary>
+    /// The points of a character's <paramref name="files"/>, each with what keeps a game from reading it on some console: a
+    /// file without it, or a frame of one.
+    /// </summary>
+    public static IEnumerable<(string Name, IReadOnlyList<SpriteArtProblem> Problems)> Points(IReadOnlyList<AsepriteFile> files)
+    {
+        var points = files.Select(file => (File: file, Points: file.Points)).ToArray();
+        return points.SelectMany(file => file.Points).Select(point => point.Name).Distinct().Select(name =>
+        {
+            var having = points.First(file => file.Points.Any(point => point.Name == name)).File;
+            return (name, (IReadOnlyList<SpriteArtProblem>)[.. points.SelectMany(file =>
+                file.Points.FirstOrDefault(point => point.Name == name)?.Problems ?? [Lacks(file.File, having, name)])]);
+        });
+
+        static SpriteArtProblem Lacks(AsepriteFile file, AsepriteFile having, string name)
+        {
+            var (lacking, other) = (Path.GetFileName(file.SourcePath), Path.GetFileName(having.SourcePath));
+            return new SpriteArtProblem(
+                "point-only-in-other", file.SourcePath,
+                $"'{lacking}' and '{other}' are files of one character, and point '{name}' is only in '{other}': add layer 'points/{name}' to '{lacking}'.",
+                ("other", other), ("point", name));
+        }
+    }
+
     private static CompilerDiagnosticException Author(SourceSpan at, string message) =>
         Diagnostics.Error(at, DiagnosticCodes.PluginSourceError, message);
 }
+
+/// <summary>The points of the file a sprite loads, with its name, the size of its box and how many frames it has.</summary>
+public sealed record SpritePoints(string File, int Width, int Height, int Frames, IReadOnlyList<SpritePoint> Points);
+
+/// <summary>A point's place in each frame, from the corner of the box, or what keeps a game from reading it.</summary>
+public sealed record SpritePoint(string Name, IReadOnlyList<int> X, IReadOnlyList<int> Y, string? Problem);
