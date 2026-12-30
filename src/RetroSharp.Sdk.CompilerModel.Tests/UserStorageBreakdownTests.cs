@@ -136,6 +136,11 @@ public sealed class UserStorageBreakdownTests
         Assert.Equal(Slot(0), Slot(0).OfAggregate("game.pool.slots[0].inner", ActorSlots));
         Assert.Equal(SpawnOrigin, SpawnOrigin.OfField("origin", isArray: true).OfElement(3));
         Assert.Equal(SpawnOrigin, StorageOrigin.Variable.OfAggregate(SpawnState, Spawns));
+        var libraryField = new StorageOrigin.State("owner");
+        Assert.Equal(libraryField, libraryField.OfAggregate("owner.contents", null));
+        Assert.Equal(PoolOrigin, libraryField.OfAggregate(Pool, ActorSlots));
+        Assert.Equal(SpawnOrigin, libraryField.OfAggregate(SpawnState, Spawns));
+        Assert.Equal(SpawnOrigin, SpawnOrigin.OfAggregate(Pool, ActorSlots));
         Assert.Equal(
             new StorageOrigin.Pool(ActorSlots, "pool"),
             new StorageOrigin.InlinedLocal("Walk").OfAggregate("pool", ActorSlots));

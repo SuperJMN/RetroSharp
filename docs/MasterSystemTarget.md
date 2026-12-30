@@ -290,7 +290,7 @@ Game Gear build names Game Gear.
 `retrosharp.sms-capacity/v1` JSON for both machines (see `README.md`): both
 user RAM regions — `locals` (`user-locals`, 256 bytes) and `userStorage`
 (`user-storage`, the pool the libraries' blocks leave), each with its breakdown
-by `ActorSlots` pool, Tiled spawn state, variables and temporaries — the
+by `ActorSlots` pool, Tiled spawn state, other SDK state, variables and temporaries — the
 `user-locals` and `user-storage` resources, and `libraryRam`, the blocks the
 libraries reserved. ROM banks are not
 in it yet.

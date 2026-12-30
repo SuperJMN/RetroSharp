@@ -39,7 +39,9 @@ public abstract class ProgramCapacityReportTests : CapacityReportTests
         var poolCost = general.PoolRegion.UsedBytes - compact.PoolRegion.UsedBytes;
         Assert.True(runtimeCost > 1, "the general follow runtime must cost more than one user RAM byte");
         Assert.True(poolCost > 1, "the general follow runtime must cost more than one pool-region RAM byte");
-        Assert.True(general.PoolRegion.NamedVariableBytes > compact.PoolRegion.NamedVariableBytes);
+        static int SdkBytes(CapacityReading reading) =>
+            reading.PoolRegion.Breakdown.States.Where(state => state.Group == "SDK state").Sum(state => state.Bytes);
+        Assert.True(SdkBytes(general) > SdkBytes(compact), "The general follow policy costs more SDK state.");
         Assert.Equal(compact.PoolRegion.HeadroomBytes - poolCost, general.PoolRegion.HeadroomBytes);
 
         // Calibrate the padding from those builds so the compact variant leaves less user-locals headroom
@@ -70,6 +72,7 @@ public abstract class ProgramCapacityReportTests : CapacityReportTests
         Assert.True(exception.Requested > exception.Capacity);
         Assert.Contains($"{TargetName} user-locals", exception.Message, StringComparison.Ordinal);
         Assert.Contains($"capacity is {nearReport.Locals.CapacityBytes} bytes", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("SDK state ", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("cpu", exception.Message, StringComparison.OrdinalIgnoreCase);
 
         // The near-limit ROM still behaves: the follow program finishes and the last padding local holds.
@@ -110,7 +113,7 @@ public abstract class ProgramCapacityReportTests : CapacityReportTests
             var activating = Program(ActorSlotsEmptyingCases.Source(), directory);
             var still = Program(ActorSlotsEmptyingCases.Source(activates: false), directory);
             sites.Add(AllCode(activating) - AllCode(still));
-            states.Add(Assert.Single(activating.Capacity.PoolRegion.Breakdown.States).Bytes);
+            states.Add(Assert.Single(activating.Capacity.PoolRegion.Breakdown.States, item => item.Group == "Tiled spawn state").Bytes);
         }
 
         ActorSlotsEmptyingCases.AssertSpawnStateResetChangesAtTheThreshold(sites, states, TargetName);

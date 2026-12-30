@@ -70,7 +70,7 @@ public readonly record struct UserStorageSlice(int Start, int UsedBytes, int Cap
 /// </summary>
 /// <param name="Pools">Each pool of a group a library declares with slots.</param>
 /// <param name="States">
-/// Each variable of a group a library declares without slots, named as the storage plan names it.
+/// Library static fields and variables of groups declared without slots, named as the storage plan names them.
 /// </param>
 /// <param name="VariableBytes">
 /// The program's own named variables: the game's fields, globals and Main's locals.
