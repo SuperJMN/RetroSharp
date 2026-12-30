@@ -54,9 +54,11 @@ source for every target. Portable2D.GameBoy's
 `Portable2DNesBackgroundSetup` and Portable2D.MasterSystem's `Portable2DMasterSystemBackgroundSetup` remain
 responsible for supported asset variants, file conversion, palettes, tile/world
 addressing, capacity limits, physical placement, and target-specific
-diagnostics. The planner reports a malformed setup call itself, on every target
-alike, before any check that needs the program's scene and before any physical
-failure. Any other plugin resource
+diagnostics. The argument counts of `Scene.Load`, `Scene.Column` and
+`Scene.Flags` statements are judged as written, before the analyzers and every
+other check that needs the program's scene. The planner reports any other
+malformed setup call itself, on every target alike, before the targets run.
+Any other plugin resource
 call, one that is neither a typed declaration nor one of the setup calls above,
 is rejected before any target runs; the plan does not add a plugin
 materialization interface.

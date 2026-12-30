@@ -323,12 +323,49 @@ public sealed class CheckCommandTests : IDisposable
     [InlineData("Scene.Load(\"a.tmj\", 1)", "Camera.Init(0, 0, 0)", "got 2", "gb", "nes", "sms", "gg", "md")]
     [InlineData("Scene.Load()", "Scene.TileFlagsAt(0, 0)", "got 0", "gb", "nes", "sms", "gg", "md")]
     [InlineData("Scene.Load()", "Scene.SetTile(0, 0, \"sky\")", "got 0", "gb", "nes", "sms", "gg", "md")]
+    [InlineData("Scene.Load()", "u16 width = Scene.Width()", "got 0", "gb", "nes", "sms", "gg", "md")]
     [InlineData("Scene.Column()", "Camera.Init(0, 0, 0)", "at least one tile", "gb", "nes", "sms", "gg")]
     [InlineData("Scene.Flags()", "Camera.Init(0, 0, 0)", "at least one flag value", "gb", "nes", "sms", "gg")]
     public void An_incomplete_scene_call_is_reported_before_a_call_that_needs_the_scene(
         string call, string needsScene, string advice, params string[] targets) =>
         ReportErrorAt($"import RetroSharp.Portable2D;\nvoid Main()\n{{\n    Video.Init();\n    {call};\n    {needsScene};\n}}\n",
             call, "RS1600", advice, targets);
+
+    [Theory]
+    [InlineData("Scene.Load()", "'Scene.Load' expects 1 arguments, got 0.", "gb", "nes", "sms", "gg", "md")]
+    [InlineData("Scene.Column()", "'Scene.Column' expects an index and at least one tile.", "gb", "nes", "sms", "gg")]
+    public void An_incomplete_scene_call_is_reported_before_a_follow_that_needs_the_scene(string call, string message, params string[] targets) =>
+        ReportErrorAt($$"""
+            import RetroSharp.Portable2D;
+            struct Runner : ICameraTarget {
+                i16 x;
+                pure i16 X() => x;
+                pure i16 Y() => 0;
+                pure i16 Width() => 16;
+                pure i16 Height() => 16;
+            }
+            struct Demo : IGame {
+                Runner runner;
+                void Start() { {{call}}; Camera.Follow(runner); }
+                void Update() {}
+                void Draw() {}
+            }
+            void Main() { Demo game; Game.Run(ref game); }
+            """, call, "RS1600", message, targets);
+
+    [Fact]
+    public void A_column_with_a_run_time_tile_is_reported_before_a_camera_that_needs_the_scene() =>
+        ReportErrorAt("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); u8 tile = 1; Scene.Column(0, tile); Camera.Init(0, 0, 0); }\n",
+            "tile", "RS1601", "'Scene.Column' argument 2", "gb", "nes", "sms", "gg");
+
+    [Fact]
+    public void An_incomplete_scene_call_of_another_target_is_not_this_builds_error() =>
+        CheckProgram("""
+            import RetroSharp.Portable2D;
+            [target("gb")] void Load() { Scene.Load(); }
+            [target("nes")] void Load() { }
+            void Main() { Video.Init(); Load(); }
+            """, "nes");
 
     [Theory]
     [InlineData("Tilemap.Set(0, 0, Scene.TileKindAt(0, 0))", "Scene.TileKindAt(0, 0)", "Scene.Load")]

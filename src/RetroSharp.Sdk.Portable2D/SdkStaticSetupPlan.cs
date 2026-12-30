@@ -1011,6 +1011,41 @@ internal static class SdkStaticSetupPlanner
         };
     }
 
+    // The scene calls whose argument lists the bind leaves to the SDK. They are judged as written, before the analyzers,
+    // so no check of the program's scene takes an incomplete call for a missing one.
+    internal sealed class SceneCallArguments(ProgramSyntax program, NameBinding binding, string targetId) : SyntaxWalker
+    {
+        internal void Require() => Visit(program);
+
+        protected override void VisitFunction(FunctionSyntax node)
+        {
+            if (node.IsKeptFor(targetId)) base.VisitFunction(node);
+        }
+
+        protected override void VisitExpressionStatement(ExpressionStatementSyntax node)
+        {
+            if (binding.SymbolOf(node.Expression) is not { Declarations: [{ Node: FunctionSyntax function }, ..] }) return;
+            var count = node.Expression switch
+            {
+                QualifiedCallSyntax call => call.Parameters.Count(),
+                FunctionCall call => call.Parameters.Count(),
+                _ => 0,
+            };
+            var expected = TargetAttributeReader.StringArgument(function, "resource") switch
+            {
+                Portable2DIds.WorldAssetResourceId when count != 1 => $"1 arguments, got {count}",
+                Portable2DIds.WorldColumnResourceId when count < 2 => "an index and at least one tile",
+                Portable2DIds.WorldFlagsResourceId when count < 2 => "an index and at least one flag value",
+                _ => null,
+            };
+            if (expected is null) return;
+            var name = node.Expression is QualifiedCallSyntax qualified
+                ? $"{LanguageFrontend.TypeSpelling(program.Functions, program.Structs, program.Declarations)(qualified.Qualifier)}.{qualified.Method}"
+                : LanguageFrontend.FunctionSpelling(program.Functions, program.Structs, program.Declarations)(function.Name);
+            throw Diagnostics.Error(node.Expression.Span, DiagnosticCodes.SdkArgumentForm, $"'{name}' expects {expected}.");
+        }
+    }
+
     private static SdkStaticSetupStep ParseRawPalette(FunctionCall call)
     {
         SdkCallReader.RequireArity(call, 2);
@@ -1034,11 +1069,6 @@ internal static class SdkStaticSetupPlanner
     private static SdkStaticSetupStep ParseWorldColumn(FunctionCall call, SdkResourceDeclarationDescriptor descriptor)
     {
         var args = call.Parameters.ToList();
-        if (args.Count < 2)
-        {
-            throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkArgumentForm, $"{call.Name} expects an index and at least one tile.");
-        }
-
         return new SdkStaticSetupStep.WorldColumn(
             descriptor,
             call.Name,
@@ -1051,11 +1081,6 @@ internal static class SdkStaticSetupPlanner
     private static SdkStaticSetupStep ParseWorldFlags(FunctionCall call, SdkResourceDeclarationDescriptor descriptor)
     {
         var args = call.Parameters.ToList();
-        if (args.Count < 2)
-        {
-            throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkArgumentForm, $"{call.Name} expects an index and at least one flag value.");
-        }
-
         return new SdkStaticSetupStep.WorldFlags(
             descriptor,
             call.Name,
@@ -1140,7 +1165,6 @@ internal static class SdkStaticSetupPlanner
         SdkResourceDeclarationRegistry resourceDeclarations,
         string? baseDirectory)
     {
-        SdkCallReader.RequireArity(call, 1);
         var path = SdkCallReader.StringArg(call, 0);
         if (!resourceDeclarations.TryResolveFactoryByResourceId(descriptor.ResourceId, factory.Span, call.Span, out var contract))
         {
