@@ -307,12 +307,6 @@ public abstract record SdkStaticSetupStep
     /// <summary>Calls the visitor's method for this step.</summary>
     internal abstract void Accept(ISdkStaticSetupStepVisitor visitor);
 
-    /// <summary>An author's error found while planning, thrown unchanged where the walk reaches the step.</summary>
-    internal sealed record DeferredDiagnostic(CompilerDiagnosticException Error) : SdkStaticSetupStep
-    {
-        internal override void Accept(ISdkStaticSetupStepVisitor visitor) => visitor.Visit(this);
-    }
-
     public sealed record PluginRawPalette(SdkPluginRawPaletteDescriptor Descriptor) : SdkStaticSetupStep
     {
         internal override void Accept(ISdkStaticSetupStepVisitor visitor) => visitor.Visit(this);
@@ -488,67 +482,61 @@ internal static class SdkStaticSetupPlanner
         var steps = ImmutableArray.CreateBuilder<SdkStaticSetupStep>();
         string spell(string name) => $"'{index.Functions.Spell(name)}'";
         var runtimeSets = SdkRuntimeTilemapSets.Find(index.Main.Block, index.Functions, resourceDeclarations, hud);
-        try
-        {
-            RequireSetupPosition(runtimeSets, index, resourceDeclarations, sdkServices, spell);
+        RequireSetupPosition(runtimeSets, index, resourceDeclarations, sdkServices, spell);
 
-            foreach (var (call, descriptor, print, site) in SdkDirectCallTraversal.Enumerate(
-                         index.Main.Block,
-                         index.Functions,
-                         resourceDeclarations))
+        foreach (var (call, descriptor, print, site) in SdkDirectCallTraversal.Enumerate(
+                     index.Main.Block,
+                     index.Functions,
+                     resourceDeclarations))
+        {
+            void add(SdkStaticSetupStep step) => steps.Add(step with { Span = call.Span });
+
+            // A print, met where its call stands with the text it prints (#3404), drawn with the setup unless it
+            // runs at run time (#3235); its start and its parts are that print's.
+            if (SdkTextPrint.IsPrintCall(call, index.Functions, resourceDeclarations))
             {
-                void add(SdkStaticSetupStep step) => steps.Add(step with { Span = call.Span });
-
-                // A print, met where its call stands with the text it prints (#3404), drawn with the setup unless it
-                // runs at run time (#3235); its start and its parts are that print's.
-                if (SdkTextPrint.IsPrintCall(call, index.Functions, resourceDeclarations))
+                if (print is not null && !runtimeSets.IsRuntimePrint(print, site, inSetupPosition: true))
                 {
-                    if (print is not null && !runtimeSets.IsRuntimePrint(print, site, inSetupPosition: true))
-                    {
-                        add(ParsePrint(print, spell(call.Name), typed));
-                    }
-
-                    continue;
+                    add(ParsePrint(print, spell(call.Name), typed));
                 }
 
-                // A set that is no setup cell, whose argument is not a constant or which follows a run-time write, is
-                // written at run time by the backends, as they do outside setup position.
-                if (runtimeSets.IsRuntimeSet(call, site, index.Functions, resourceDeclarations, inSetupPosition: true))
-                {
-                    continue;
-                }
-
-                if (descriptor is not null)
-                {
-                    add(ParseResource(
-                        call,
-                        descriptor,
-                        index.Functions,
-                        resourceDeclarations,
-                        baseDirectory,
-                        index.Functions.Spell(call.Name),
-                        typed));
-                }
+                continue;
             }
-        }
-        catch (CompilerDiagnosticException error)
-        {
-            steps.Add(new SdkStaticSetupStep.DeferredDiagnostic(error));
+
+            // A set that is no setup cell, whose argument is not a constant or which follows a run-time write, is
+            // written at run time by the backends, as they do outside setup position.
+            if (runtimeSets.IsRuntimeSet(call, site, index.Functions, resourceDeclarations, inSetupPosition: true))
+            {
+                continue;
+            }
+
+            if (descriptor is not null)
+            {
+                add(ParseResource(
+                    call,
+                    descriptor,
+                    index.Functions,
+                    resourceDeclarations,
+                    baseDirectory,
+                    index.Functions.Spell(call.Name),
+                    typed));
+            }
         }
 
         RefuseCellsBeforeScenes(typed, steps);
         RefuseSecondScenes(typed, steps, target);
-        RefusePrintsOverScenes(steps);
         RefuseDuplicatePalettes(typed, steps);
         SdkStaticSetupStep.PrintText[] runtimePrints =
             [.. runtimeSets.RuntimePrints.Select(print => ParseRuntimePrint(print, spell(print.Print.Name), typed))];
-        if (runtimePrints.Length != 0 && steps.Any(step => step is SdkStaticSetupStep.WorldMap))
+        var prints = steps.OfType<SdkStaticSetupStep.PrintText>().Concat(runtimePrints).ToArray();
+        // A scene built from world columns and a world map takes the tile numbers its source gives, which leave the glyphs
+        // no place; a scene that numbers its own tiles gives them the first (SceneGlyphs, #3234).
+        if (prints.Length != 0 && steps.Any(step => step is SdkStaticSetupStep.WorldMap))
         {
-            throw PrintOverMap(runtimePrints[0]);
+            throw PrintOverMap(prints[0]);
         }
 
         var scenes = SceneNames(typed, steps);
-        var prints = steps.OfType<SdkStaticSetupStep.PrintText>().Concat(runtimePrints).ToArray();
         SdkLoadedFont[] fonts =
         [
             .. typed.OfType<SdkPluginFontAssetResourceDeclaration>()
@@ -769,9 +757,9 @@ internal static class SdkStaticSetupPlanner
             return;
         }
 
-        for (var index = 0; index < steps.Count; index++)
+        foreach (var step in steps)
         {
-            (string Call, int Tile)? cell = steps[index] switch
+            (string Call, int Tile)? cell = step switch
             {
                 SdkStaticSetupStep.SetTile set => (set.InvocationName, set.Tile),
                 SdkStaticSetupStep.FillTiles fill => (fill.InvocationName, fill.Tile),
@@ -779,12 +767,12 @@ internal static class SdkStaticSetupPlanner
             };
             if (cell is { } refused)
             {
-                steps[index] = new SdkStaticSetupStep.DeferredDiagnostic(Diagnostics.Error(
-                    steps[index].Span,
+                throw Diagnostics.Error(
+                    step.Span,
                     DiagnosticCodes.SdkArgumentForm,
                     $"{refused.Call} with constant arguments is setup: it draws its cells when the program starts, at the top level of Main or Start, before any of its {scenes} scenes is active, "
                     + $"so no scene's tileset numbers tile {refused.Tile}. Write the cell with {WorldTileChanges.Call}(x, y, \"name\") and the name Tiled gives the tile, "
-                    + "or declare a single scene, whose tileset numbers the setup's tiles."));
+                    + "or declare a single scene, whose tileset numbers the setup's tiles.");
             }
         }
     }
@@ -796,9 +784,9 @@ internal static class SdkStaticSetupPlanner
     {
         const string load = SdkTileAnimationPlan.LoadedWorld;
         var first = typed.OfType<WorldAssetDeclaration>().FirstOrDefault() is { } scene ? $"SceneAsset {scene.Handle.Name}" : null;
-        for (var index = 0; index < steps.Count; index++)
+        foreach (var step in steps)
         {
-            var source = steps[index] switch
+            var source = step switch
             {
                 SdkStaticSetupStep.WorldMap map => map.InvocationName,
                 SdkStaticSetupStep.WorldLoad => $"'{load}'",
@@ -816,30 +804,12 @@ internal static class SdkStaticSetupPlanner
                 continue;
             }
 
-            steps[index] = new SdkStaticSetupStep.DeferredDiagnostic(Diagnostics.Error(
-                steps[index].Span,
+            throw Diagnostics.Error(
+                step.Span,
                 DiagnosticCodes.SdkArgumentForm,
                 $"Target '{target}': {source} is a second scene beside {first}. A program shows one scene, the one a Scene.Map, {load} or {SdkWorldStrip.Declaration} statement gives it, "
                 + "or the SceneAsset scenes it declares, which it activates. Keep one scene statement, or declare each scene as a SceneAsset, "
-                + $"such as SceneAsset Level = {load}(\"level.tmj\"), and activate it."));
-        }
-    }
-
-    // A scene built from world columns and a world map takes the tile numbers its source gives, which leave the glyphs no
-    // place; a scene that numbers its own tiles gives them the first (SceneGlyphs, #3234).
-    private static void RefusePrintsOverScenes(ImmutableArray<SdkStaticSetupStep>.Builder steps)
-    {
-        if (!steps.Any(step => step is SdkStaticSetupStep.WorldMap))
-        {
-            return;
-        }
-
-        for (var index = 0; index < steps.Count; index++)
-        {
-            if (steps[index] is SdkStaticSetupStep.PrintText print)
-            {
-                steps[index] = new SdkStaticSetupStep.DeferredDiagnostic(PrintOverMap(print));
-            }
+                + $"such as SceneAsset Level = {load}(\"level.tmj\"), and activate it.");
         }
     }
 
@@ -924,6 +894,7 @@ internal static class SdkStaticSetupPlanner
             call = SdkRuntimeTilemapSets.PlanOperands(call, functions);
         }
         call = new FunctionCall($"'{spelling}'", call.Parameters).From(lowered);
+        RequireSceneArguments(descriptor.ResourceId, call.Name, call.Parameters.Count(), call.Span);
         // A palette is the one resource of its id, which says what it plans (#4950).
         switch (descriptor.ResourceId)
         {
@@ -1041,6 +1012,32 @@ internal static class SdkStaticSetupPlanner
         };
     }
 
+    // The scene's load, column and flags calls take argument lists the bind leaves to the SDK. Those the program view gives
+    // are judged before the analyzers, so no check of the program's scene takes an incomplete call for a missing one; the
+    // plan judges every one it reads, a text sink's included, which the view does not give.
+    internal static void RequireSceneArguments(SdkPluginProgramViewBuilder program)
+    {
+        foreach (var (at, function, resource, count) in program.ResourceCalls())
+        {
+            RequireSceneArguments(resource, function.Container is { } type ? $"'{type.Name}.{function.Name}'" : $"'{function.Name}'", count, at);
+        }
+    }
+
+    private static void RequireSceneArguments(string resource, string name, int count, SourceSpan at)
+    {
+        var expected = resource switch
+        {
+            Portable2DIds.WorldAssetResourceId when count != 1 => $"1 arguments, got {count}",
+            Portable2DIds.WorldColumnResourceId when count < 2 => "an index and at least one tile",
+            Portable2DIds.WorldFlagsResourceId when count < 2 => "an index and at least one flag value",
+            _ => null,
+        };
+        if (expected is not null)
+        {
+            throw Diagnostics.Error(at, DiagnosticCodes.SdkArgumentForm, $"{name} expects {expected}.");
+        }
+    }
+
     private static SdkStaticSetupStep ParseRawPalette(FunctionCall call)
     {
         SdkCallReader.RequireArity(call, 2);
@@ -1064,11 +1061,6 @@ internal static class SdkStaticSetupPlanner
     private static SdkStaticSetupStep ParseWorldColumn(FunctionCall call, SdkResourceDeclarationDescriptor descriptor)
     {
         var args = call.Parameters.ToList();
-        if (args.Count < 2)
-        {
-            throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkArgumentForm, $"{call.Name} expects an index and at least one tile.");
-        }
-
         return new SdkStaticSetupStep.WorldColumn(
             descriptor,
             call.Name,
@@ -1081,11 +1073,6 @@ internal static class SdkStaticSetupPlanner
     private static SdkStaticSetupStep ParseWorldFlags(FunctionCall call, SdkResourceDeclarationDescriptor descriptor)
     {
         var args = call.Parameters.ToList();
-        if (args.Count < 2)
-        {
-            throw Diagnostics.Error(call.Span, DiagnosticCodes.SdkArgumentForm, $"{call.Name} expects an index and at least one flag value.");
-        }
-
         return new SdkStaticSetupStep.WorldFlags(
             descriptor,
             call.Name,
@@ -1170,7 +1157,6 @@ internal static class SdkStaticSetupPlanner
         SdkResourceDeclarationRegistry resourceDeclarations,
         string? baseDirectory)
     {
-        SdkCallReader.RequireArity(call, 1);
         var path = SdkCallReader.StringArg(call, 0);
         if (!resourceDeclarations.TryResolveFactoryByResourceId(descriptor.ResourceId, factory.Span, call.Span, out var contract))
         {

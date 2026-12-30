@@ -54,8 +54,11 @@ source for every target. Portable2D.GameBoy's
 `Portable2DNesBackgroundSetup` and Portable2D.MasterSystem's `Portable2DMasterSystemBackgroundSetup` remain
 responsible for supported asset variants, file conversion, palettes, tile/world
 addressing, capacity limits, physical placement, and target-specific
-diagnostics. A malformed setup call becomes a positional deferred diagnostic
-step, so a typed physical failure wins over it. Any other plugin resource
+diagnostics. The argument counts of `Scene.Load`, `Scene.Column` and
+`Scene.Flags` calls the program reaches are judged before the analyzers and
+every other check that needs the program's scene. The planner reports any other
+malformed setup call itself, on every target alike, before the targets run.
+Any other plugin resource
 call, one that is neither a typed declaration nor one of the setup calls above,
 is rejected before any target runs; the plan does not add a plugin
 materialization interface.
@@ -177,8 +180,7 @@ In static setup planning and target materialization:
   appear before block-local `SpriteAsset` declarations. Precedence strictly
   follows binder order rather than declaration order independence: typed
   resources materialize in binder sequence before any legacy static setup steps
-  (`LegacySteps`) are evaluated, ensuring earlier typed physical failures take
-  precedence over subsequent legacy deferred diagnostics.
+  (`LegacySteps`) are evaluated.
 - Target lowering performs incremental rebasing rather than delaying all
   rebasing to the end of materialization. On Game Boy and NES the sprite
   assets and the animation clips are not the target's: the Portable2D library

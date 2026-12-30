@@ -352,6 +352,7 @@ internal static class TargetFrontendPreparation
         {
             try
             {
+                SdkStaticSetupPlanner.RequireSceneArguments(programView);
                 return SdkPluginProgramAnalyses.Run(
                     pluginRegistry,
                     programView,

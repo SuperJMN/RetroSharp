@@ -294,6 +294,29 @@ public sealed class SdkPluginProgramViewBuilder
         }
     }
 
+    /// <summary>
+    /// The calls of resource functions the program's entry reaches, each with the function the target calls, its resource
+    /// and how many arguments it passes, a value it is called through among them.
+    /// </summary>
+    public IEnumerable<(SourceSpan Span, SdkPluginSymbol Function, string Resource, int Arguments)> ResourceCalls()
+    {
+        foreach (var flow in LiveCalls())
+        {
+            if (flow.Call is { Target: { } function } call
+                && binding.FunctionOf(calls[flow], targetId) is FunctionSyntax chosen
+                && TargetAttributeReader.StringArgument(chosen, "resource") is { } resource)
+            {
+                yield return (calls[flow].Span, function, resource, call.Arguments.Count);
+            }
+        }
+    }
+
+    // The calls the run from the program's entry reaches, where the constant conditions let it run.
+    private IEnumerable<SdkPluginFlow> LiveCalls() =>
+        Main() is not { } main ? [] : SdkPluginCallWalk.Walk([main], live: true).Entered
+            .SelectMany(run => run.Body is { } body ? Flows(body) : [])
+            .Where(flow => flow.IsReachable && calls.ContainsKey(flow));
+
     private SdkPluginSymbol? View(NameSymbol symbol)
     {
         // A parameter or a local of the language (a type pattern's designation is a copy of its case: no place a store
@@ -401,16 +424,12 @@ public sealed class SdkPluginProgramViewBuilder
             walker.Visit(function.Block);
         }
 
-        if (walker.Found.Count == 0 || Main() is not { } main)
+        if (walker.Found.Count == 0)
         {
             return [];
         }
 
-        var reached = SdkPluginCallWalk.Walk([main], live: true).Entered
-            .SelectMany(run => run.Body is { } body ? Flows(body) : [])
-            .Where(flow => flow.IsReachable && calls.ContainsKey(flow))
-            .Select(flow => calls[flow])
-            .ToHashSet(ReferenceEqualityComparer.Instance);
+        var reached = LiveCalls().Select(flow => calls[flow]).ToHashSet(ReferenceEqualityComparer.Instance);
         var declared = program.TopLevelDeclarations
             .Select(declaration => SdkResourceBinder.BoundFactory(declaration, binding, resources)?.Contract.DeclarationType)
             .OfType<string>()
