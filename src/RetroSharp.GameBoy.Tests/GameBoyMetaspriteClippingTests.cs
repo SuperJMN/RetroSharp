@@ -15,6 +15,8 @@ public sealed class GameBoyMetaspriteClippingTests
     // The wide sprite's pieces are 96 px apart, too far for one window to cover both.
     private static readonly int[] WideXPositions = [-32768, -1000, -300, -201, -200, -192, -104, -103, -100, -97, -7, 0, 152, 153, 159, 160, 249, 300, 32767];
 
+    private static readonly (byte R, byte G, byte B, byte A)[] Shades = [(0, 0, 0, 0), (0xB8, 0xB8, 0xB8, 0xFF), (0x68, 0x68, 0x68, 0xFF), (0, 0, 0, 0xFF)];
+
     // #1189: a 16-bit (or signed byte) screen position is signed on Game Boy too. A draw shows
     // exactly the pieces whose OAM X (x + 8) lies in 1..167 and OAM Y (y + 16) in 1..159 at any
     // distance, where the low byte of the position alone would bring far pieces back onto the
@@ -48,21 +50,14 @@ public sealed class GameBoyMetaspriteClippingTests
     {
         var baseDirectory = art switch
         {
-            "pair" => GameBoySdkSpriteLoweringTests.WriteFrameLocalSpritePng(
-                "art.png",
-                16,
-                32,
-                Enumerable.Repeat(new string('1', 8) + new string('0', 8), 16).Concat(Enumerable.Repeat(new string('0', 8) + new string('1', 8), 16)).ToArray()),
-            "wide" => GameBoySdkSpriteLoweringTests.WriteFrameLocalSpritePng(
-                "art.png", 104, 16, Enumerable.Repeat(new string('1', 8) + new string('0', 88) + new string('1', 8), 16).ToArray()),
-            _ => GameBoySdkSpriteLoweringTests.WriteFrameLocalSpritePng(
-                "art.png", 56, 16, Enumerable.Repeat(new string('1', 8) + new string('0', 40) + new string('1', 8), 16).ToArray()),
-        };
-        var asset = art switch
-        {
-            "pair" => "Sprite.Asset(\"art.png\", 16, 32, 1, 8, 16, 8, 16)",
-            "wide" => "Sprite.Asset(\"art.png\", 104, 16, 1, 104, 16, 0, 0)",
-            _ => "Sprite.Asset(\"art.png\", 56, 16, 1, 8, 16, 48, 0)",
+            "pair" => GameBoySdkSpriteLoweringTests.WriteFrameLocalSprite(
+                "art.aseprite",
+                [[.. Enumerable.Repeat(new string('1', 8) + new string('0', 8), 16), .. Enumerable.Repeat(new string('0', 8) + new string('1', 8), 16)]],
+                box: (8, 16, 8, 16)),
+            "wide" => GameBoySdkSpriteLoweringTests.WriteFrameLocalSprite(
+                "art.aseprite", [[.. Enumerable.Repeat(new string('1', 8) + new string('0', 88) + new string('1', 8), 16)]], box: (0, 0, 104, 16)),
+            _ => GameBoySdkSpriteLoweringTests.WriteFrameLocalSprite(
+                "art.aseprite", [[.. Enumerable.Repeat(new string('1', 8) + new string('0', 40) + new string('1', 8), 16)]], box: (48, 0, 8, 16)),
         };
         var swept = (art, operands, axis) switch
         {
@@ -97,7 +92,7 @@ public sealed class GameBoyMetaspriteClippingTests
                 $"Sprite.Draw(Art, {Coordinate(index, 'x', p.X)}, {Coordinate(index, 'y', p.Y)}, 0, flip);\n"));
         var source = $$"""
                        import RetroSharp.Portable2D;
-                       SpriteAsset Art = {{asset}};
+                       SpriteAsset Art = Sprite.Asset("art.aseprite");
                        struct P { i16 x; i16 y; }
                        void Main() {
                            Video.Init();
@@ -153,8 +148,7 @@ public sealed class GameBoyMetaspriteClippingTests
     [InlineData("band", 456, "")]
     public void A_draw_that_runs_again_outside_its_window_before_the_frame_ends_hides_its_first_run(string shape, int second, string expected)
     {
-        var baseDirectory = GameBoySdkSpriteLoweringTests.WriteFrameLocalSpritePng(
-            "box.png", 16, 16, Enumerable.Repeat(new string('1', 16), 16).ToArray());
+        var baseDirectory = GameBoySdkSpriteLoweringTests.WriteFrameLocalSprite("box.png", [[.. Enumerable.Repeat(new string('1', 16), 16)]]);
         var draw = shape switch
         {
             "site" => "Sprite.Draw(Box, x, 64, 0);",
@@ -162,7 +156,7 @@ public sealed class GameBoyMetaspriteClippingTests
         };
         var source = $$"""
                        import RetroSharp.Portable2D;
-                       SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+                       SpriteAsset Box = Sprite.Asset("box.png");
                        struct P { i16 x; i16 y; }
                        void Main() {
                            Video.Init();
@@ -205,11 +199,10 @@ public sealed class GameBoyMetaspriteClippingTests
     [Fact]
     public void A_variable_position_pays_one_short_test_per_axis()
     {
-        var baseDirectory = GameBoySdkSpriteLoweringTests.WriteFrameLocalSpritePng(
-            "box.png", 16, 32, Enumerable.Repeat(new string('1', 16), 32).ToArray());
+        var baseDirectory = GameBoySdkSpriteLoweringTests.WriteFrameLocalSprite("box.png", [[.. Enumerable.Repeat(new string('1', 16), 32)]]);
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Box = Sprite.Asset("box.png", 16, 32);
+                              SpriteAsset Box = Sprite.Asset("box.png");
                               void Main() {
                                   Video.Init();
                                   u8 mark = 0;
@@ -252,11 +245,10 @@ public sealed class GameBoyMetaspriteClippingTests
     [Fact]
     public void An_i8_variable_or_a_negative_constant_is_a_signed_coordinate()
     {
-        var baseDirectory = GameBoySdkSpriteLoweringTests.WriteFrameLocalSpritePng(
-            "face.png", 16, 16, Enumerable.Repeat(new string('1', 16), 16).ToArray());
+        var baseDirectory = GameBoySdkSpriteLoweringTests.WriteFrameLocalSprite("face.png", [[.. Enumerable.Repeat(new string('1', 16), 16)]]);
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Face = Sprite.Asset("face.png", 16, 16);
+                              SpriteAsset Face = Sprite.Asset("face.png");
                               struct P { i8 x; i8 y; }
                               void Main() {
                                   Video.Init();
@@ -320,11 +312,12 @@ public sealed class GameBoyMetaspriteClippingTests
     {
         var baseDirectory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(baseDirectory);
-        GameBoyTestSupport.WriteTiledTilesheetPng(baseDirectory, "offset.png", 32, 48, 1, 2, 3, 1);
+        TestSprite.Write(
+            Path.Combine(baseDirectory, "offset.aseprite"), Shades, [.. "1231".Select(shade => Enumerable.Repeat(new string(shade, 32), 48).ToArray())], box: (16, 24, 16, 16));
 
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Offset = Sprite.Asset("offset.png", 32, 48, 1, 16, 16, 16, 24);
+                              SpriteAsset Offset = Sprite.Asset("offset.aseprite");
                               void Main() {
                                   Video.Init();
                                   i16 x = 100;
@@ -351,11 +344,12 @@ public sealed class GameBoyMetaspriteClippingTests
     {
         var baseDirectory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(baseDirectory);
-        GameBoyTestSupport.WriteTiledTilesheetPng(baseDirectory, "wide.png", 8, 8, 1, 2, 3, 1);
+        TestSprite.Write(
+            Path.Combine(baseDirectory, "wide.aseprite"), Shades, [[.. Enumerable.Repeat("11111111222222223333333311111111", 8)]], box: (0, 0, 32, 8));
 
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Wide = Sprite.Asset("wide.png", 32, 8, 1, 32, 8, 0, 0);
+                              SpriteAsset Wide = Sprite.Asset("wide.aseprite");
                               void Main() {
                                   Video.Init();
                                   i16 leftX = -10;

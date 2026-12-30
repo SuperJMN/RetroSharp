@@ -248,7 +248,7 @@ public sealed class MasterSystemCameraApplyTimingTests
     private static string TwiceAppliedLoop(string x, string y, string world) => $$"""
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
         BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 

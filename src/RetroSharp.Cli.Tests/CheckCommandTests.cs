@@ -581,7 +581,7 @@ public sealed class CheckCommandTests : IDisposable
         TestPng.Write(Path.Combine(workspace.FullName, "tower.png"), 8, 272, (_, _) => ((byte)40, (byte)120, (byte)60, (byte)255));
         const string source = """
             import RetroSharp.Portable2D;
-            SpriteAsset Tower = Sprite.Asset("tower.png", 8, 272);
+            SpriteAsset Tower = Sprite.Asset("tower.png");
             void Main()
             {
                 Video.Init();

@@ -35,6 +35,40 @@ internal sealed class TestAseprite(int width, int height, int depth = 8, uint fl
 
     public static (byte R, byte G, byte B)[] Palette { get; } = [(9, 9, 9), (255, 255, 255), (117, 117, 117), (0, 0, 0), (255, 0, 0)];
 
+    /// <summary>
+    /// A file of one layer whose frames <paramref name="pixel"/> draws side by side, as one picture: its column runs on from a
+    /// frame to the next.
+    /// </summary>
+    public static TestAseprite Of(int frameWidth, int frameHeight, int frameCount, Func<int, int, (byte R, byte G, byte B, byte A)> pixel) =>
+        Enumerable.Range(0, frameCount).Aggregate(new TestAseprite(frameWidth, frameHeight, depth: 32).Layer("only"), (file, frame) =>
+            file.Frame(100, new Cel(0, 0, 0, frameWidth, frameHeight,
+            [
+                .. from y in Enumerable.Range(0, frameHeight)
+                   from x in Enumerable.Range(frame * frameWidth, frameWidth)
+                   let color = pixel(x, y)
+                   from component in new[] { color.R, color.G, color.B, color.A }
+                   select component,
+            ])));
+
+    // Opaque pixels; null is fully transparent.
+    public static TestAseprite Of(int frameWidth, int frameHeight, int frameCount, Func<int, int, (byte R, byte G, byte B)?> pixel) =>
+        Of(frameWidth, frameHeight, frameCount, (x, y) => pixel(x, y) is { } rgb ? (rgb.R, rgb.G, rgb.B, (byte)0xFF) : ((byte)0, (byte)0, (byte)0, (byte)0));
+
+    /// <summary>A file of 8x8 drawings, each shown for so many ticks of 60 Hz in the tag that holds it.</summary>
+    public static TestAseprite OfTicks(params int[] ticks)
+    {
+        var (file, start) = (new TestAseprite(8, 8).Layer("only"), 0);
+        foreach (var length in ticks)
+        {
+            file.Frame(Milliseconds(start + length) - Milliseconds(start), Cel.Of(0, 0, 0, "1"));
+            start += length;
+        }
+
+        return file;
+
+        static int Milliseconds(int tick) => (int)Math.Round(tick * 1000 / 60.0);
+    }
+
     /// <summary>A layer: its flags (1 visible, 8 background, 64 reference), type (0 image, 1 group, 2 tilemap), depth in groups, blend mode and opacity.</summary>
     public TestAseprite Layer(string name, int layerFlags = 1, int type = 0, int level = 0, int blend = 0, byte opacity = 255)
     {
@@ -76,9 +110,18 @@ internal sealed class TestAseprite(int width, int height, int depth = 8, uint fl
         return this;
     }
 
-    public string Write(string directory, string fileName)
+    /// <summary>Writes the file alone in a new directory, which it returns.</summary>
+    public string WriteAlone(string fileName)
     {
-        var path = Path.Combine(directory, fileName);
+        var directory = Directory.CreateTempSubdirectory("RetroSharp.TestAseprite-").FullName;
+        Write(directory, fileName);
+        return directory;
+    }
+
+    public string Write(string directory, string fileName) => Write(Path.Combine(directory, fileName));
+
+    public string Write(string path)
+    {
         File.WriteAllBytes(path, Encode());
         return path;
     }

@@ -42,14 +42,14 @@ public abstract class PerSceneSpritesTests
             var foeD1Colors = new ThreeColors((255, 170, 170), (85, 85, 0), (0, 0, 85));
 
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 4, seed: 1, heroColors);
-            WriteSpriteStrip(Path.Combine(directory, "foe_a1.png"), frames: 10, seed: 100, foeA1Colors);
-            WriteSpriteStrip(Path.Combine(directory, "foe_a2.png"), frames: 10, seed: 200, foeA2Colors);
-            WriteSpriteStrip(Path.Combine(directory, "foe_b1.png"), frames: 10, seed: 300, foeB1Colors);
-            WriteSpriteStrip(Path.Combine(directory, "foe_b2.png"), frames: 10, seed: 400, foeB2Colors);
-            WriteSpriteStrip(Path.Combine(directory, "foe_c1.png"), frames: 10, seed: 500, foeC1Colors);
-            WriteSpriteStrip(Path.Combine(directory, "foe_c2.png"), frames: 10, seed: 600, foeC2Colors);
-            WriteSpriteStrip(Path.Combine(directory, "foe_d1.png"), frames: 10, seed: 700, foeD1Colors);
+            WriteSpriteFrames(Path.Combine(directory, "hero.aseprite"), frames: 4, seed: 1, heroColors);
+            WriteSpriteFrames(Path.Combine(directory, "foe_a1.aseprite"), frames: 10, seed: 100, foeA1Colors);
+            WriteSpriteFrames(Path.Combine(directory, "foe_a2.aseprite"), frames: 10, seed: 200, foeA2Colors);
+            WriteSpriteFrames(Path.Combine(directory, "foe_b1.aseprite"), frames: 10, seed: 300, foeB1Colors);
+            WriteSpriteFrames(Path.Combine(directory, "foe_b2.aseprite"), frames: 10, seed: 400, foeB2Colors);
+            WriteSpriteFrames(Path.Combine(directory, "foe_c1.aseprite"), frames: 10, seed: 500, foeC1Colors);
+            WriteSpriteFrames(Path.Combine(directory, "foe_c2.aseprite"), frames: 10, seed: 600, foeC2Colors);
+            WriteSpriteFrames(Path.Combine(directory, "foe_d1.aseprite"), frames: 10, seed: 700, foeD1Colors);
 
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 20, 18, ("FoeA1", 48, 48), ("FoeA2", 80, 48)));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 20, 18, ("FoeB1", 48, 48), ("FoeB2", 80, 48)));
@@ -124,11 +124,11 @@ public abstract class PerSceneSpritesTests
         return pattern;
     }
 
-    protected static void WriteSpriteStrip(string path, int frames, int seed, ThreeColors colors)
+    protected static void WriteSpriteFrames(string path, int frames, int seed, ThreeColors colors)
     {
         // Encodes each 8x8 tile's unique id into asymmetric pixel bits so no two tiles match under exact or flip-aware dedup,
         // while keeping pixels (0,0)=C1, (1,0)=C2, (0,1)=C3 on every tile so tests verify exact rendered colors.
-        TestPng.Write(path, frames * 16, 16, (x, y) =>
+        TestSprite.Write(path, 16, 16, frames, (x, y) =>
         {
             var id = seed + ((x / 8) * 2) + (y / 8);
             var lx = x % 8;
@@ -217,14 +217,14 @@ public abstract class PerSceneSpritesTests
         SceneAsset RoomC = Scene.Load("room_c.tmj");
         SceneAsset RoomD = Scene.Load("room_d.tmj");
 
-        SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-        SpriteAsset FoeA1Art = Sprite.Asset("foe_a1.png", 16, 16);
-        SpriteAsset FoeA2Art = Sprite.Asset("foe_a2.png", 16, 16);
-        SpriteAsset FoeB1Art = Sprite.Asset("foe_b1.png", 16, 16);
-        SpriteAsset FoeB2Art = Sprite.Asset("foe_b2.png", 16, 16);
-        SpriteAsset FoeC1Art = Sprite.Asset("foe_c1.png", 16, 16);
-        SpriteAsset FoeC2Art = Sprite.Asset("foe_c2.png", 16, 16);
-        SpriteAsset FoeD1Art = Sprite.Asset("foe_d1.png", 16, 16);
+        SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+        SpriteAsset FoeA1Art = Sprite.Asset("foe_a1.aseprite");
+        SpriteAsset FoeA2Art = Sprite.Asset("foe_a2.aseprite");
+        SpriteAsset FoeB1Art = Sprite.Asset("foe_b1.aseprite");
+        SpriteAsset FoeB2Art = Sprite.Asset("foe_b2.aseprite");
+        SpriteAsset FoeC1Art = Sprite.Asset("foe_c1.aseprite");
+        SpriteAsset FoeC2Art = Sprite.Asset("foe_c2.aseprite");
+        SpriteAsset FoeD1Art = Sprite.Asset("foe_d1.aseprite");
 
         struct FoeA1 : IActor
         {

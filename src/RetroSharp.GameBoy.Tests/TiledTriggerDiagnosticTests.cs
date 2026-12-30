@@ -667,7 +667,7 @@ public sealed class TiledTriggerDiagnosticTests
                 }
             }
             """, $$"""
-            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
 
             struct DoorsGame : IGame
             {

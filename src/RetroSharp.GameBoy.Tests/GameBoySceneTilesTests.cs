@@ -88,7 +88,7 @@ public sealed class GameBoySceneTilesTests
             SceneAsset Scene1 = Scene.Load("scene1.tmj");
             SceneAsset Scene2 = Scene.Load("scene2.tmj");
             SceneAsset Scene3 = Scene.Load("scene3.tmj");
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             void Main()
             {
                 Video.Init();
@@ -153,7 +153,7 @@ public sealed class GameBoySceneTilesTests
             FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJ");
             SceneAsset Scene1 = Scene.Load("scene1.tmj");
             SceneAsset Scene2 = Scene.Load("scene2.tmj");
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             void Main()
             {
                 Video.Init();
@@ -231,7 +231,7 @@ public sealed class GameBoySceneTilesTests
         var source = $$"""
             import RetroSharp.Portable2D;
             FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJ");
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             {{loading}}
                 u8 phase = 0;
                 Text.Print(Ui, 0, 17, "ABCDEFGHIJ");
@@ -272,7 +272,7 @@ public sealed class GameBoySceneTilesTests
             SceneAsset Scene1 = Scene.Load("scene1.tmj");
             SceneAsset Scene2 = Scene.Load("scene2.tmj");
             SceneAsset Scene3 = Scene.Load("{{last}}.tmj");
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             void Main()
             {
                 Video.Init();
@@ -324,7 +324,7 @@ public sealed class GameBoySceneTilesTests
             FontAsset Ui = Font.Asset("font.png", "{{characters}}");
             FontAsset Hud = Font.Asset("font.png", "{{characters}}");
             {{(activates ? "SceneAsset Animated = Scene.Load(\"animated.tmj\");" : string.Empty)}}
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             void Main()
             {
                 Video.Init();
@@ -375,7 +375,7 @@ public sealed class GameBoySceneTilesTests
             import RetroSharp.Portable2D;
             {{string.Join("\n", fonts.Select(font => $"FontAsset {font} = Font.Asset(\"font.png\", \"{characters}\");"))}}
             SceneAsset Scene1 = Scene.Load("scene1.tmj");
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             void Main()
             {
                 Video.Init();
@@ -570,7 +570,7 @@ public sealed class GameBoySceneTilesTests
             SceneAsset StageA = Scene.Load("assets/stage-a.tmj");
             {{(besideGlyphsAndSprites ? """
                 FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRST");
-                SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+                SpriteAsset Hero = Sprite.Asset("hero.aseprite");
                 """ : string.Empty)}}
             void Main()
             {

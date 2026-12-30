@@ -96,8 +96,8 @@ public sealed class SpriteResidencyTests
         using var workspace = TemporaryWorkspace();
         WriteBaseMaps(workspace.Path);
         // 33 frames of 16x16 = 132 distinct 8x8 tiles each; 2 resident sheets = 264 > 250 NES sprite tiles.
-        WriteDistinctStripPng(Path.Combine(workspace.Path, "giant_a.png"), frameCount: 33, seed: 1);
-        WriteDistinctStripPng(Path.Combine(workspace.Path, "giant_b.png"), frameCount: 33, seed: 500);
+        WriteDistinctFrames(Path.Combine(workspace.Path, "giant_a.aseprite"), frameCount: 33, seed: 1);
+        WriteDistinctFrames(Path.Combine(workspace.Path, "giant_b.aseprite"), frameCount: 33, seed: 500);
 
         var sourcePath = Path.Combine(workspace.Path, "main.rcs");
         File.WriteAllText(sourcePath, """
@@ -105,8 +105,8 @@ public sealed class SpriteResidencyTests
 
             SceneAsset RoomA = Scene.Load("world.tmj");
             SceneAsset RoomB = Scene.Load("lair.tmj");
-            SpriteAsset GiantA = Sprite.Asset("giant_a.png", 16, 16);
-            SpriteAsset GiantB = Sprite.Asset("giant_b.png", 16, 16);
+            SpriteAsset GiantA = Sprite.Asset("giant_a.aseprite");
+            SpriteAsset GiantB = Sprite.Asset("giant_b.aseprite");
 
             struct OverflowGame : IGame
             {
@@ -159,8 +159,8 @@ public sealed class SpriteResidencyTests
 
             SceneAsset World = Scene.Load("world.tmj");
             SceneAsset Lair = Scene.Load("lair.tmj");
-            SpriteAsset HeroArt = Sprite.Asset("hero.png", 8, 8);
-            SpriteAsset NpcArt = Sprite.Asset("npc.png", 8, 8);
+            SpriteAsset HeroArt = Sprite.Asset("hero.png");
+            SpriteAsset NpcArt = Sprite.Asset("npc.png");
 
             static class Rooms
             {
@@ -216,23 +216,23 @@ public sealed class SpriteResidencyTests
         SceneAsset Dungeon = Scene.Load("dungeon.tmj");
         SceneAsset Lair = Scene.Load("lair.tmj");
 
-        SpriteAsset HeroArt = Sprite.Asset("hero.png", 8, 8);
-        SpriteAsset ShotArt = Sprite.Asset("shot.png", 8, 8);
-        SpriteAsset HeartArt = Sprite.Asset("heart.png", 8, 8);
-        SpriteAsset UserGuardArt = Sprite.Asset("user_guard.png", 8, 8);
-        SpriteAsset NegatedArt = Sprite.Asset("negated.png", 8, 8);
-        SpriteAsset FlagOrArt = Sprite.Asset("flag_or.png", 8, 8);
-        SpriteAsset SamePoolTypeArt = Sprite.Asset("same_pool.png", 8, 8);
-        SpriteAsset SlimeArt = Sprite.Asset("slime.png", 8, 8);
-        SpriteAsset BatArt = Sprite.Asset("bat.png", 8, 8);
-        SpriteAsset BossArt = Sprite.Asset("boss.png", 8, 8);
-        SpriteAsset NpcArt = Sprite.Asset("npc.png", 8, 8);
-        SpriteAsset BannerArt = Sprite.Asset("banner.png", 8, 8);
-        SpriteAsset RelicArt = Sprite.Asset("relic.png", 8, 8);
-        SpriteAsset CrownArt = Sprite.Asset("crown.png", 8, 8);
-        SpriteAsset WispArt = Sprite.Asset("wisp.png", 8, 8);
-        SpriteAsset AllScenesArt = Sprite.Asset("all_scenes.png", 8, 8);
-        SpriteAsset UnreachableArt = Sprite.Asset("unreachable.png", 8, 8);
+        SpriteAsset HeroArt = Sprite.Asset("hero.png");
+        SpriteAsset ShotArt = Sprite.Asset("shot.png");
+        SpriteAsset HeartArt = Sprite.Asset("heart.png");
+        SpriteAsset UserGuardArt = Sprite.Asset("user_guard.png");
+        SpriteAsset NegatedArt = Sprite.Asset("negated.png");
+        SpriteAsset FlagOrArt = Sprite.Asset("flag_or.png");
+        SpriteAsset SamePoolTypeArt = Sprite.Asset("same_pool.png");
+        SpriteAsset SlimeArt = Sprite.Asset("slime.png");
+        SpriteAsset BatArt = Sprite.Asset("bat.png");
+        SpriteAsset BossArt = Sprite.Asset("boss.png");
+        SpriteAsset NpcArt = Sprite.Asset("npc.png");
+        SpriteAsset BannerArt = Sprite.Asset("banner.png");
+        SpriteAsset RelicArt = Sprite.Asset("relic.png");
+        SpriteAsset CrownArt = Sprite.Asset("crown.png");
+        SpriteAsset WispArt = Sprite.Asset("wisp.png");
+        SpriteAsset AllScenesArt = Sprite.Asset("all_scenes.png");
+        SpriteAsset UnreachableArt = Sprite.Asset("unreachable.png");
 
         struct Slime : IActor
         {
@@ -424,9 +424,9 @@ public sealed class SpriteResidencyTests
     private static void WriteSolidSprite(string path, (byte R, byte G, byte B) color, int patternSeed) =>
         TestPng.Write(path, 8, 8, (x, y) => ((x + (y * 8)) % 17 == patternSeed % 17 || (x == 0 && y == 0)) ? color : null);
 
-    private static void WriteDistinctStripPng(string path, int frameCount, int seed)
+    private static void WriteDistinctFrames(string path, int frameCount, int seed)
     {
-        TestPng.Write(path, frameCount * 16, 16, (x, y) =>
+        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {
             var tileX = x / 8;
             var tileY = y / 8;

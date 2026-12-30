@@ -72,7 +72,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void Sprite_draw_via_library_helper_is_byte_identical_gb()
     {
-        var baseDirectory = WriteSpritePngAsset(
+        var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
             SpriteFrames(Rows(8, 16, "01230123", "32103210")));
 
@@ -96,7 +96,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void Sprite_draw_library_preserves_capability_and_budget_checks_gb()
     {
-        var baseDirectory = WriteSpritePngAsset(
+        var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
             SpriteFrames(Rows(16, 32)));
 
@@ -140,7 +140,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void Sprite_draw_source_package_helper_compiles_gb()
     {
-        var baseDirectory = WriteSpritePngAsset(
+        var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
             SpriteFrames(Rows(8, 16, "01230123", "32103210")));
 
@@ -297,7 +297,7 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void Inline_helper_wrapping_sprite_draw_and_camera_apply_is_byte_identical()
     {
-        var baseDirectory = WriteSpritePngAsset(
+        var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
             SpriteFrames(
                 Rows(
@@ -340,12 +340,10 @@ public partial class GameBoyRomCompilerTests
     }
 
     [Fact]
-    public void Compiles_png_sprite_sheet_to_a_game_boy_metasprite()
+    public void Compiles_aseprite_sprite_frames_to_a_game_boy_metasprite()
     {
-        var baseDirectory = WriteSpritePng(
-            "player-run.gb.png",
-            16,
-            16,
+        var baseDirectory = WriteSprite(
+            "player-run.gb.aseprite",
             Rows(
                 16,
                 16,
@@ -358,7 +356,7 @@ public partial class GameBoyRomCompilerTests
                 "0123012300000000"));
 
         const string source = """
-                              SpriteAsset PlayerRun = Sprite.Asset("player-run.gb.png", 16, 16, 1);
+                              SpriteAsset PlayerRun = Sprite.Asset("player-run.gb.aseprite");
                               void Main() {
                                   Video.Init();
                                   i16 frame = 1;
@@ -371,7 +369,7 @@ public partial class GameBoyRomCompilerTests
 
         var rom = GameBoyRomCompiler.CompileSource(source, baseDirectory);
 
-        Assert.True(ContainsSequence(rom, [0x30, 0x60, 0xAA, 0xCC]), "ROM should contain tile data decoded from the PNG sprite sheet with stable palette indexes.");
+        Assert.True(ContainsSequence(rom, [0x30, 0x60, 0xAA, 0xCC]), "ROM should contain tile data decoded from the Aseprite file with stable palette indexes.");
         // Frame 1 shows the third 8x16 tile pair, and the blank second one it shares with frame 0.
         Assert.Equal(new[] { 96, 80, 10, 0, 96, 88, 8, 0 }, PublishedOamEntries(rom, 2));
     }
@@ -379,14 +377,12 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void Compiles_png_sprite_sheet_using_game_boy_platform_variant()
     {
-        var baseDirectory = WriteSpritePng(
+        var baseDirectory = WriteSprite(
             "player-run.gb.png",
-            8,
-            16,
             Rows(8, 16, "11111111"));
 
         const string source = """
-                              SpriteAsset PlayerRun = Sprite.Asset("player-run.png", 8, 16);
+                              SpriteAsset PlayerRun = Sprite.Asset("player-run.png");
                               void Main() {
                                   Video.Init();
                                   Sprite.Draw(PlayerRun, 72, 80, 0);
@@ -402,14 +398,12 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void Compiles_png_sprite_sheet_with_non_hardware_height_by_padding()
     {
-        var baseDirectory = WriteSpritePng(
+        var baseDirectory = WriteSprite(
             "pilot-run.gb.png",
-            16,
-            27,
             Rows(16, 27, "0231000000000000"));
 
         const string source = """
-                              SpriteAsset PilotRun = Sprite.Asset("pilot-run.gb.png", 16, 27);
+                              SpriteAsset PilotRun = Sprite.Asset("pilot-run.gb.png");
                               void Main() {
                                   Video.Init();
                                   while (true) {
@@ -430,14 +424,12 @@ public partial class GameBoyRomCompilerTests
     [Fact]
     public void Compiles_grayscale_png_sprite_sheet_with_stable_light_to_dark_mapping()
     {
-        var baseDirectory = WriteGrayscaleSpritePng(
+        var baseDirectory = WriteGrayscaleSprite(
             "pilot-run.gb.png",
-            16,
-            27,
             Rows(16, 27, "3210000000000000"));
 
         const string source = """
-                              SpriteAsset PilotRun = Sprite.Asset("pilot-run.gb.png", 16, 27);
+                              SpriteAsset PilotRun = Sprite.Asset("pilot-run.gb.png");
                               void Main() {
                                   Video.Init();
                                   Sprite.Draw(PilotRun, 72, 77, 0);
@@ -468,7 +460,7 @@ public partial class GameBoyRomCompilerTests
                 [0x28, 0x28, 0x28, 0x00, 0x00, 0x00, 0xF8, 0xF8, 0xF8, 0xA8, 0xA8, 0xA8, 0x66, 0x39, 0x31],
                 [0xFF, 0x00, 0xFF, 0xFF]));
 
-        var frames = GameBoySpriteAssetCompiler.Shades(SpriteSheet.Read("indexed", "indexed", Path.Combine(directory, "indexed.gb.png"), 8, 16)).Frames;
+        var frames = GameBoySpriteAssetCompiler.Shades(SpriteSheet.Read("indexed", "indexed", Path.Combine(directory, "indexed.gb.png"))).Frames;
 
         Assert.Equal("32120000", frames[0][0]);
     }
@@ -490,7 +482,7 @@ public partial class GameBoyRomCompilerTests
                 [0x00, 0x00, 0x00, 0x66, 0x39, 0x31, 0x00, 0x00, 0x00],
                 [0xFF, 0xFF, 0x00]));
 
-        var frames = GameBoySpriteAssetCompiler.Shades(SpriteSheet.Read("outlined", "outlined", Path.Combine(directory, "outlined.gb.png"), 8, 16)).Frames;
+        var frames = GameBoySpriteAssetCompiler.Shades(SpriteSheet.Read("outlined", "outlined", Path.Combine(directory, "outlined.gb.png"))).Frames;
 
         Assert.NotEqual(frames[0][0][0], frames[0][0][1]);
     }
@@ -1194,7 +1186,7 @@ public partial class GameBoyRomCompilerTests
     [InlineData(7, 8)]
     public void World_load_reserves_generated_background_tiles_before_sprite_assets(int patterns, int expectedFirstSpriteTile)
     {
-        var directory = WriteSpritePngAsset(
+        var directory = WriteSpriteAsset(
             "player.sprite.png",
             SpriteFrames(Rows(8, 16, "01230123")));
         WriteDistinctTilesheetPng(directory, "tiles.png", patterns);

@@ -254,7 +254,7 @@ public sealed class GameBoyBankingRoadmapTests
             }
 
             SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.aseprite");
-            AnimationClip Walk = Animation.Clip(1, 4, 4);
+            AnimationClip Walk = Animation.Clip(Player, "run");
             void Main() {
                 Video.Init();
                 while (true) {

@@ -26,7 +26,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
         ];
         TwoRooms(
             (x, y) => colors[(y * 16 + x) % heroColors],
-            directory => WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 1, seed: 100, new ThreeColors((255, 85, 0), (0, 0, 255), (255, 255, 255))),
+            directory => WriteSpriteFrames(Path.Combine(directory, "foe_a.png"), frames: 1, seed: 100, new ThreeColors((255, 85, 0), (0, 0, 255), (255, 255, 255))),
             (build, run) =>
             {
                 run.RunUntil("game.phase", 1);
@@ -71,7 +71,7 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)0, (byte)85, (byte)0));
             TestPng.Write(Path.Combine(directory, "hero.png"), 16, 16, hero);
             writeFoeA(directory);
-            WriteSpriteStrip(Path.Combine(directory, "foe_b.png"), frames: 1, seed: 200, new ThreeColors((255, 0, 0), (0, 0, 0), (255, 255, 255)));
+            WriteSpriteFrames(Path.Combine(directory, "foe_b.png"), frames: 1, seed: 200, new ThreeColors((255, 0, 0), (0, 0, 0), (255, 255, 255)));
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
 
@@ -80,9 +80,9 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset FoeA = Sprite.Asset("foe_a.png", 16, 16);
-                SpriteAsset FoeB = Sprite.Asset("foe_b.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.png");
+                SpriteAsset FoeA = Sprite.Asset("foe_a.png");
+                SpriteAsset FoeB = Sprite.Asset("foe_b.png");
 
                 struct TwoRooms : IGame
                 {
@@ -134,12 +134,12 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
             var f5Colors = new ThreeColors((255, 0, 255), (0, 255, 255), (170, 0, 170));
 
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)0, (byte)85, (byte)0));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 4, seed: 1, heroColors);
-            WriteSpriteStrip(Path.Combine(directory, "f1.png"), frames: 30, seed: 100, f1Colors);
-            WriteSpriteStrip(Path.Combine(directory, "f2.png"), frames: 30, seed: 300, new ThreeColors((0, 255, 0), (170, 255, 170), (0, 170, 0)));
-            WriteSpriteStrip(Path.Combine(directory, "f3.png"), frames: 30, seed: 500, new ThreeColors((0, 0, 255), (170, 170, 255), (0, 85, 170)));
-            WriteSpriteStrip(Path.Combine(directory, "f4.png"), frames: 30, seed: 700, new ThreeColors((255, 255, 0), (255, 170, 0), (170, 85, 0)));
-            WriteSpriteStrip(Path.Combine(directory, "f5.png"), frames: 30, seed: 900, f5Colors);
+            WriteSpriteFrames(Path.Combine(directory, "hero.aseprite"), frames: 4, seed: 1, heroColors);
+            WriteSpriteFrames(Path.Combine(directory, "f1.aseprite"), frames: 30, seed: 100, f1Colors);
+            WriteSpriteFrames(Path.Combine(directory, "f2.aseprite"), frames: 30, seed: 300, new ThreeColors((0, 255, 0), (170, 255, 170), (0, 170, 0)));
+            WriteSpriteFrames(Path.Combine(directory, "f3.aseprite"), frames: 30, seed: 500, new ThreeColors((0, 0, 255), (170, 170, 255), (0, 85, 170)));
+            WriteSpriteFrames(Path.Combine(directory, "f4.aseprite"), frames: 30, seed: 700, new ThreeColors((255, 255, 0), (255, 170, 0), (170, 85, 0)));
+            WriteSpriteFrames(Path.Combine(directory, "f5.aseprite"), frames: 30, seed: 900, f5Colors);
             for (var i = 1; i <= 5; i++)
             {
                 File.WriteAllText(Path.Combine(directory, $"r{i}.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24, ($"F{i}", 48, 48)));
@@ -153,12 +153,12 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
                 SceneAsset R3 = Scene.Load("r3.tmj");
                 SceneAsset R4 = Scene.Load("r4.tmj");
                 SceneAsset R5 = Scene.Load("r5.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset F1Art = Sprite.Asset("f1.png", 16, 16);
-                SpriteAsset F2Art = Sprite.Asset("f2.png", 16, 16);
-                SpriteAsset F3Art = Sprite.Asset("f3.png", 16, 16);
-                SpriteAsset F4Art = Sprite.Asset("f4.png", 16, 16);
-                SpriteAsset F5Art = Sprite.Asset("f5.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset F1Art = Sprite.Asset("f1.aseprite");
+                SpriteAsset F2Art = Sprite.Asset("f2.aseprite");
+                SpriteAsset F3Art = Sprite.Asset("f3.aseprite");
+                SpriteAsset F4Art = Sprite.Asset("f4.aseprite");
+                SpriteAsset F5Art = Sprite.Asset("f5.aseprite");
 
                 struct F1 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F1Art, sx, sy, f); } }
                 struct F2 : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(F2Art, sx, sy, f); } }
@@ -229,11 +229,11 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
             // 3 asymmetric frames of 16x16 = 12 authored tiles; mirroring only frame 0 adds 4 tiles (= 16),
             // whereas mirroring all 3 frames would cost 24 tiles.
             var colors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
-            WriteSpriteStrip(Path.Combine(directory, "sword.png"), frames: 3, seed: 1, colors);
+            WriteSpriteFrames(Path.Combine(directory, "sword.aseprite"), frames: 3, seed: 1, colors);
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset Sword = Sprite.Asset("sword.png", 16, 16);
+                SpriteAsset Sword = Sprite.Asset("sword.aseprite");
 
                 struct FlippedFrameGame : IGame
                 {
@@ -284,11 +284,11 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
         {
             // 3 asymmetric frames of 16x16 = 12 authored tiles; a runtime-frame flipped draw must mirror all 3 frames (= 24 tiles).
             var colors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
-            WriteSpriteStrip(Path.Combine(directory, "sword.png"), frames: 3, seed: 1, colors);
+            WriteSpriteFrames(Path.Combine(directory, "sword.aseprite"), frames: 3, seed: 1, colors);
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset Sword = Sprite.Asset("sword.png", 16, 16);
+                SpriteAsset Sword = Sprite.Asset("sword.aseprite");
 
                 struct RuntimeFlipGame : IGame
                 {
@@ -340,9 +340,9 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
             var blueColors = new ThreeColors((0, 0, 255), (170, 170, 255), (0, 85, 170));
 
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)0, (byte)85, (byte)0));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, heroColors);
-            WriteSpriteStrip(Path.Combine(directory, "red.png"), frames: 1, seed: 10, redColors);
-            WriteSpriteStrip(Path.Combine(directory, "blue.png"), frames: 1, seed: 20, blueColors);
+            WriteSpriteFrames(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, heroColors);
+            WriteSpriteFrames(Path.Combine(directory, "red.png"), frames: 1, seed: 10, redColors);
+            WriteSpriteFrames(Path.Combine(directory, "blue.png"), frames: 1, seed: 20, blueColors);
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
 
@@ -351,9 +351,9 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset RedArt = Sprite.Asset("red.png", 16, 16);
-                SpriteAsset BlueArt = Sprite.Asset("blue.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.png");
+                SpriteAsset RedArt = Sprite.Asset("red.png");
+                SpriteAsset BlueArt = Sprite.Asset("blue.png");
 
                 struct EffectGame : IGame
                 {
@@ -409,9 +409,9 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
             var foeColors = new ThreeColors((255, 0, 0), (255, 170, 170), (170, 0, 0));
 
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)0, (byte)85, (byte)0));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 30, seed: 1, heroColors);  // 120 tiles -> promoted to paged (8-tile buffer)
-            WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 20, seed: 200, foeColors); // 80 tiles -> RoomA static scene set
-            WriteSpriteStrip(Path.Combine(directory, "foe_b.png"), frames: 4, seed: 400, foeColors);  // 16 tiles -> RoomB static scene set
+            WriteSpriteFrames(Path.Combine(directory, "hero.aseprite"), frames: 30, seed: 1, heroColors);  // 120 tiles -> promoted to paged (8-tile buffer)
+            WriteSpriteFrames(Path.Combine(directory, "foe_a.aseprite"), frames: 20, seed: 200, foeColors); // 80 tiles -> RoomA static scene set
+            WriteSpriteFrames(Path.Combine(directory, "foe_b.aseprite"), frames: 4, seed: 400, foeColors);  // 16 tiles -> RoomB static scene set
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 24));
 
@@ -420,9 +420,9 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
-                SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset FoeAArt = Sprite.Asset("foe_a.aseprite");
+                SpriteAsset FoeBArt = Sprite.Asset("foe_b.aseprite");
 
                 struct PagedSceneGame : IGame
                 {
@@ -461,9 +461,9 @@ public sealed class MasterSystemPerSceneSpritesTests : PerSceneSpritesTests
 
             // When an unpageable resident asset overflows 192 tiles (drawn in an uncounted loop), the #4569
             // multi-scene residency hint and the unbounded-loop paging refusal hint are both preserved.
-            WriteSpriteStrip(Path.Combine(directory, "huge.png"), frames: 50, seed: 600, heroColors); // 200 resident tiles > 192
+            WriteSpriteFrames(Path.Combine(directory, "huge.aseprite"), frames: 50, seed: 600, heroColors); // 200 resident tiles > 192
             var overflowSource = pagedSource
-                .Replace("\"hero.png\"", "\"huge.png\"", StringComparison.Ordinal)
+                .Replace("\"hero.aseprite\"", "\"huge.aseprite\"", StringComparison.Ordinal)
                 .Replace("Sprite.Draw(HeroArt, 16, 16, f);", "u8 n = 0; while (n < 1) { Sprite.Draw(HeroArt, 16, 16, f); n += 1; }", StringComparison.Ordinal);
             var ex = Assert.Throws<CompilerDiagnosticException>(() => MasterSystemUnderTest.MasterSystem.Build(overflowSource, directory));
             Assert.Contains("if (Scene.IsActive(...))", ex.Message, StringComparison.Ordinal);

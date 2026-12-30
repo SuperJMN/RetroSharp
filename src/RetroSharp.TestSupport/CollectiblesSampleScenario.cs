@@ -441,7 +441,7 @@ internal static class CollectiblesSampleScenario
 
             // samples/collectibles with a runner that flies (#1503, #1521): it flies with the d-pad, takes the
             // coins its box covers and changes the cell it covers to ground with B; A starts the level again.
-            SpriteAsset Hero = Sprite.Asset("{{hero}}", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("{{hero}}");
 
             {{firstWorld}}
             SceneAsset Level = Scene.Load("assets/maps/level.tmj");

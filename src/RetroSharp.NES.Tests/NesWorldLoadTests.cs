@@ -831,7 +831,7 @@ public sealed class NesWorldLoadTests : IDisposable
         """);
 
         var program = BuildProgram("""
-            SpriteAsset Dot = Sprite.Asset("dot.png", 8, 8);
+            SpriteAsset Dot = Sprite.Asset("dot.png");
             void Main() {
                 Video.Init();
                 Scene.Load("level.tmj");

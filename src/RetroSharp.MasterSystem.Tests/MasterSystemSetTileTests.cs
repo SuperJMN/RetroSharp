@@ -453,7 +453,7 @@ public sealed class MasterSystemSetTileTests
         var source = $$"""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("{{hero}}", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("{{hero}}");
             SceneAsset Level = Scene.Load("settile.tmj");
 
             enum TileKind { None, Coin }
@@ -650,7 +650,7 @@ public sealed class MasterSystemSetTileTests
         var source = $$"""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("{{hero}}", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("{{hero}}");
             SceneAsset Level = Scene.Load("settile.tmj");
 
             enum TileKind { None, Coin }

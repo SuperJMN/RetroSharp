@@ -18,13 +18,14 @@ internal static class MasterSystemCodegenRun
 {
     private const int HeaderOffset = 0x7FF0;
 
-    public static CodegenRun<MasterSystemTestMachine> Run(string source, int maxFrames = 12) =>
-        Run(Compile(source), maxFrames);
+    public static CodegenRun<MasterSystemTestMachine> Run(string source, int maxFrames = 12, string? directory = null) =>
+        Run(Compile(source, directory: directory), maxFrames);
 
     /// <summary>Builds a program for the Master System, or for the machine of <paramref name="profile"/>.</summary>
-    public static MasterSystemCompileResult Compile(string source, MasterSystemProfile? profile = null) =>
+    public static MasterSystemCompileResult Compile(string source, MasterSystemProfile? profile = null, string? directory = null) =>
         MasterSystemRomCompiler.CompileSourceWithReport(
             source,
+            directory,
             sdkLibraryRegistry: Portable2DTestLibrary.Registry,
             sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()),
             profile: profile);

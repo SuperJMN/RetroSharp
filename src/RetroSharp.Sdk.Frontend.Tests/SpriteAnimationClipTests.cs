@@ -1,14 +1,27 @@
 namespace RetroSharp.Sdk.Frontend.Tests;
 
 using RetroSharp.Sdk.Portable2D;
+using RetroSharp.TestSupport;
 using Xunit;
 
 public sealed class SpriteAnimationClipTests
 {
+    private const int PingPong = 2;
+
+    // The clip of a tag whose drawings, from frame first on, each show for so many ticks (see TestAseprite.Tag).
+    private static SpriteAnimationClip Clip(int first, int[] ticks, int direction = 0, int repeat = 0)
+    {
+        var directory = TestAseprite.OfTicks([.. Enumerable.Repeat(1, first), .. ticks])
+            .Tag("clip", first, first + ticks.Length - 1, direction, repeat)
+            .WriteAlone("hero.aseprite");
+        var sheet = AsepriteFile.Read(Path.Combine(directory, "hero.aseprite")).Sheet("hero", "Hero");
+        return SpriteAnimationClip.Of("Clip", sheet, sheet.Tags.Single()).Clip!;
+    }
+
     [Fact]
     public void Clip_data_maps_ticks_to_frames_at_duration_boundaries()
     {
-        var clip = new SpriteAnimationClip("run", firstFrame: 1, frameDurations: [6, 6, 6]);
+        var clip = Clip(first: 1, ticks: [6, 6, 6]);
 
         Assert.Equal([1, 2, 3], clip.FrameIndices);
         Assert.Equal([6, 6, 6], clip.FrameDurations);
@@ -29,7 +42,7 @@ public sealed class SpriteAnimationClipTests
     [Fact]
     public void Ping_pong_walks_back_without_repeating_its_endpoints_and_wraps()
     {
-        var clip = new SpriteAnimationClip("walk", 0, [2, 2, 2], SdkPluginAnimationRepeat.PingPong);
+        var clip = Clip(0, [2, 2, 2], PingPong);
 
         Assert.Equal([0, 1, 2, 1], clip.FrameIndices);
         Assert.Equal(8, clip.DurationTicks);
@@ -41,7 +54,7 @@ public sealed class SpriteAnimationClipTests
     [Fact]
     public void Once_holds_its_last_frame_for_any_tick_from_its_end()
     {
-        var clip = new SpriteAnimationClip("pop", 3, [2, 1], SdkPluginAnimationRepeat.Once);
+        var clip = Clip(3, [2, 1], repeat: 1);
 
         Assert.Equal(new[] { 3, 3, 4, 4, 4, 4 }, Timeline(clip, 6));
         Assert.Equal(4, clip.FrameAtTick(255));
@@ -52,7 +65,7 @@ public sealed class SpriteAnimationClipTests
     [Fact]
     public void Ping_pong_once_goes_back_and_holds_the_first_frame_from_the_tick_after_the_way_back()
     {
-        var clip = new SpriteAnimationClip("jump", 4, [10, 5, 5, 5], SdkPluginAnimationRepeat.PingPongOnce);
+        var clip = Clip(4, [10, 5, 5, 5], PingPong, repeat: 2);
 
         Assert.Equal(36, clip.DurationTicks);
         Assert.Equal(
@@ -67,9 +80,9 @@ public sealed class SpriteAnimationClipTests
     [Fact]
     public void A_single_frame_clip_of_any_mode_shows_that_frame()
     {
-        foreach (var repeat in Enum.GetValues<SdkPluginAnimationRepeat>())
+        foreach (var (direction, repeat) in new[] { (0, 0), (PingPong, 0), (0, 1), (PingPong, 2) })
         {
-            var clip = new SpriteAnimationClip("one", 2, [3], repeat);
+            var clip = Clip(2, [3], direction, repeat);
 
             Assert.All(Timeline(clip, 5), frame => Assert.Equal(2, frame));
         }

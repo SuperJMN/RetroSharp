@@ -85,7 +85,7 @@ public sealed class GameBoyFramePlanTests
 
     private static readonly Lazy<GameBoyRomBuildResult> Pan = new(() =>
     {
-        var directory = GameBoyTestSupport.WriteSpritePngAsset(
+        var directory = GameBoyTestSupport.WriteSpriteAsset(
             VBlankScrollTests.HeroFile,
             Enumerable.Repeat(new string('3', VBlankScrollTests.HeroSize), VBlankScrollTests.HeroSize).ToArray());
         return ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(VBlankScrollTests.PanSource, directory);

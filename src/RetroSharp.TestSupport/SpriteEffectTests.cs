@@ -193,11 +193,12 @@ public abstract class SpriteEffectTests
     [Fact]
     public void Forty_conditional_draws_in_a_row_compile_about_as_fast_as_four()
     {
-        var fixture = ManagedGameFixture.DirectoryPath("transitions");
+        var directory = Directory.CreateTempSubdirectory("RetroSharp.SpriteEffect-").FullName;
+        TestSprite.Write(Path.Combine(directory, "tiny.png"), 8, 8, 1, (_, _) => (145, 190, 132));
         var four = ConditionalDraws(4);
         var forty = ConditionalDraws(40);
 
-        BuildTime.StaysInProportion(() => Target.Compile(four, fixture), () => Target.Compile(forty, fixture), "Forty conditional draws in a row");
+        BuildTime.StaysInProportion(() => Target.Compile(four, directory), () => Target.Compile(forty, directory), "Forty conditional draws in a row");
     }
 
     private static string ConditionalDraws(int count) => TinyDrawsSource(string.Concat(Enumerable.Range(0, count).Select(i => i % 2 == 0
@@ -208,7 +209,7 @@ public abstract class SpriteEffectTests
     private static string TinyDrawsSource(string draws) => $$"""
         import RetroSharp.Portable2D;
 
-        SpriteAsset Tiny = Sprite.Asset("assets/tiles.png", 8, 8);
+        SpriteAsset Tiny = Sprite.Asset("tiny.png");
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 
         struct ManyDraws : IGame
@@ -280,7 +281,7 @@ public abstract class SpriteEffectTests
     protected static string Source(string? effect, string form = Named, string storedValue = "Effect.Blink", int palettes = 1, string members = "", string start = "") => $$"""
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/hero.png");
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
         {{string.Concat(Enumerable.Range(1, palettes - 1).Select(slot => $"SpritePalette Sprites{slot} = Palette.Sprite({slot}, 0, 1, 2, 3);\n"))}}
 

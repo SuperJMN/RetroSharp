@@ -35,6 +35,9 @@ internal sealed record CodegenCase
 
     public string? DisplayOffSource { get; init; }
 
+    /// <summary>The directory of the files the program names, when it names any.</summary>
+    public string? Directory { get; init; }
+
     public string Expected { get; }
 
     public IReadOnlyList<CodegenSpanBudget> Budgets { get; }
@@ -601,13 +604,17 @@ internal static class CodegenResultCases
         new(
             "a ping-pong and a one-pass animation clip answer their frames and next ticks at run time",
             Fragment(
-                "import RetroSharp.Portable2D; AnimationClip Walk = Animation.Clip(AnimationRepeat.PingPong, 0, 2, 2, 2); AnimationClip Pop = Animation.Clip(AnimationRepeat.Once, 3, 2, 1); AnimationClip High = Animation.Clip(200, 4, 4);",
+                "import RetroSharp.Portable2D; SpriteAsset Hero = Sprite.Asset(\"hero.aseprite\"); AnimationClip Walk = Animation.Clip(Hero, \"walk\"); AnimationClip Pop = Animation.Clip(Hero, \"pop\"); AnimationClip High = Animation.Clip(Hero, \"high\");",
                 "",
                 AnimationSteps),
             // Walk is 0 0 1 1 2 2 1 1 and starts over; Pop is 3 3 4 and holds the 4; High shows 200, then 201 from tick 4.
             "w0=0 w1=0 w2=1 w3=1 w4=2 w5=2 w6=1 w7=1 w8=0 w9=0 w10=1 w11=1 wt=4 "
             + "p0=3 p1=3 p2=4 p3=4 p4=4 p5=4 pt=2 a=0 b=4 c=2 d=1 e=4 farFrame=4 farTick=2 before=255 beforeFrame=4 wide=201",
-            []),
+            [])
+        {
+            Directory = TestAseprite.OfTicks([2, 2, 2, 2, 1, .. Enumerable.Repeat(1, 195), 4, 4])
+                .Tag("walk", 0, 2, direction: 2).Tag("pop", 3, 4, repeat: 1).Tag("high", 200, 201).WriteAlone("hero.aseprite"),
+        },
         new(
             "a cast keeps its type in a comparison, folded or not, as a constant or written out",
             Fragment(

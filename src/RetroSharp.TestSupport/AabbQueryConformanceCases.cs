@@ -878,7 +878,7 @@ internal static class AabbQueryConformanceCases
             "repeating camera boxes keep the carry past the signed pixel limit",
             """
             SceneAsset Level = Scene.Load("level.tmj");
-            SpriteAsset Wide = Sprite.Asset("wide.png", 256, 8, 1, 255, 8, 0, 0);
+            SpriteAsset Wide = Sprite.Asset("wide.aseprite", 1);
             void Main()
             {
                 Video.Init();
@@ -906,7 +906,7 @@ internal static class AabbQueryConformanceCases
             Worlds = new(() =>
             {
                 var directory = RepeatingChangedWorld.Value;
-                TestPng.Write(Path.Combine(directory, "wide.png"), 256, 8, (_, _) => ((byte)255, (byte)255, (byte)255));
+                TestSprite.Write(Path.Combine(directory, "wide.aseprite"), 256, 8, 1, (_, _) => (255, 255, 255), box: (0, 0, 255, 8));
                 return directory;
             }),
         },

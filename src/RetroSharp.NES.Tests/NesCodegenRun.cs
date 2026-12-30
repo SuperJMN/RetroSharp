@@ -10,8 +10,8 @@ using RetroSharp.TestSupport;
 /// </summary>
 internal static class NesCodegenRun
 {
-    public static CodegenRun<NesTestCpu> Run(string source, int maxInstructions = 2_000_000) =>
-        Run(ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source), maxInstructions);
+    public static CodegenRun<NesTestCpu> Run(string source, int maxInstructions = 2_000_000, string? directory = null) =>
+        Run(ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, directory), maxInstructions);
 
     /// <summary>
     /// Runs a build until it sets <c>done</c>; with <paramref name="powerOnRam"/>, on a CPU whose RAM starts filled with

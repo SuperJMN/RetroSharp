@@ -31,7 +31,7 @@ public sealed class GameBoyTiledAnimationTests
         new byte[] { 254, 250, 1, 2, 1, 2, 1, 2 }.CopyTo(table, 40);
         var plugins = BankReadTests.PluginWith(analysis => analysis.DeclareBankedData("rows", table));
         const string source = """
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             SceneAsset Stage = Scene.Load("map.tmj");
             [intrinsic("vblank_tile_upload")] extern void upload(string table, u16 offset);
             [intrinsic("vblank_tile_upload_hold")] extern void hold(bool paused);
@@ -475,7 +475,7 @@ public sealed class GameBoyTiledAnimationTests
             Assert.Equal(tiles, compiled.Animations.Definitions.Sum(definition => definition.StableTileIds.Count));
             var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(
                 """
-                SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+                SpriteAsset Hero = Sprite.Asset("hero.png");
                 void Main()
                 {
                     Video.Init();

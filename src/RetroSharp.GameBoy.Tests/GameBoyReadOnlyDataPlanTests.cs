@@ -298,7 +298,7 @@ public sealed class GameBoyReadOnlyDataPlanTests
         var source = File.ReadAllText(Path.Combine(fixture, "src", "scope-free.rcs"))
             .Replace(
                 "void DrawMarker()\n{\n    Sprite.Draw(Marker, 8, 16, 0);\n}",
-                "SpriteAsset Bulk = Sprite.Asset(\"assets/bulk.png\", 8, 16);\n\nvoid DrawMarker()\n{\n    Sprite.Draw(Marker, 8, 16, 0);\n    Sprite.Draw(Bulk, 40, 16, 0);\n}",
+                "SpriteAsset Bulk = Sprite.Asset(\"assets/bulk.aseprite\");\n\nvoid DrawMarker()\n{\n    Sprite.Draw(Marker, 8, 16, 0);\n    Sprite.Draw(Bulk, 40, 16, 0);\n}",
                 StringComparison.Ordinal);
         return (source, directory);
     }

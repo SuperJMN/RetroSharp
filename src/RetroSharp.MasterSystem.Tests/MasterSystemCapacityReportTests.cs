@@ -262,7 +262,7 @@ public abstract class MasterSystemFamilyCapacityReportTests : CapacityReportTest
         string Drawing(string effect) => $$"""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/hero.png");
 
             void Main()
             {

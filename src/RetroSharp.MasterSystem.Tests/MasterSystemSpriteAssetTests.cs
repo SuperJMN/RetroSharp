@@ -264,13 +264,15 @@ public sealed class MasterSystemSpriteAssetTests
     public void Animation_frame_answers_the_clip_frame_for_constant_and_runtime_ticks()
     {
         // Frames 2, 3 and 4 last 3, 5 and 4 ticks, so the clip repeats every 12.
-        var clip = new SpriteAnimationClip("run", firstFrame: 2, frameDurations: [3, 5, 4]);
-        int[] ticks = [0, 2, 3, 7, 8, 11, 12, 200, 255];
-        var declarations = string.Join("\n", ticks.Select((tick, index) => $"    u8 tick{index} = {tick};\n    u8 frame{index} = (u8)Animation.Frame(Run, tick{index});"));
+        var directory = Directory.CreateTempSubdirectory("RetroSharp.MasterSystem.Tests-").FullName;
+        TestAseprite.OfTicks(6, 6, 3, 5, 4).Tag("run", 2, 4).Write(directory, "hero.aseprite");
+        (int Tick, int Frame)[] shown = [(0, 2), (2, 2), (3, 3), (7, 3), (8, 4), (11, 4), (12, 2), (200, 4), (255, 3)];
+        var declarations = string.Join("\n", shown.Select((at, index) => $"    u8 tick{index} = {at.Tick};\n    u8 frame{index} = (u8)Animation.Frame(Run, tick{index});"));
         var source = $$"""
                        import RetroSharp.Portable2D;
 
-                       AnimationClip Run = Animation.Clip(2, 3, 5, 4);
+                       SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+                       AnimationClip Run = Animation.Clip(Hero, "run");
 
                        void Main()
                        {
@@ -286,6 +288,7 @@ public sealed class MasterSystemSpriteAssetTests
                        """;
         var compiled = MasterSystemRomCompiler.CompileSourceWithReport(
             source,
+            directory,
             sdkLibraryRegistry: Portable2DTestLibrary.Registry,
             sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()));
         var variables = compiled.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
@@ -293,10 +296,8 @@ public sealed class MasterSystemSpriteAssetTests
         machine.RunFrames(BootFrames);
 
         Assert.Equal(1, machine.Peek(variables["done"]));
-        Assert.All(ticks.Select((tick, index) => (tick, index)), entry => Assert.Equal(
-            clip.FrameAtTick(entry.tick % clip.DurationTicks),
-            machine.Peek(variables[$"frame{entry.index}"])));
-        Assert.Equal(clip.FrameAtTick(11), machine.Peek(variables["constant"]));
+        Assert.Equal(shown, shown.Select((at, index) => (at.Tick, (int)machine.Peek(variables[$"frame{index}"]))));
+        Assert.Equal(4, machine.Peek(variables["constant"]));
     }
 
     [Fact]
@@ -391,37 +392,6 @@ public sealed class MasterSystemSpriteAssetTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Legacy_animation_clip_statement_answers_the_same_frames()
-    {
-        const string source = """
-                              import RetroSharp.Portable2D;
-
-                              AnimationClip Run = Animation.Clip(2, 3, 5, 4);
-                              void Main()
-                              {
-                                  Video.Init();
-                                  u8 tick = 8;
-                                  u8 frame = (u8)Animation.Frame(Run, tick);
-                                  u8 done = 1;
-                                  while (true)
-                                  {
-                                      Video.WaitVBlank();
-                                  }
-                              }
-                              """;
-        var compiled = MasterSystemRomCompiler.CompileSourceWithReport(
-            source,
-            sdkLibraryRegistry: Portable2DTestLibrary.Registry,
-            sdkPluginRegistry: SdkPluginRegistry.Empty.Register(Portable2DPlugin.Create()));
-        var variables = compiled.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
-        var machine = new MasterSystemTestMachine(compiled.Rom);
-        machine.RunFrames(BootFrames);
-
-        Assert.Equal(1, machine.Peek(variables["done"]));
-        Assert.Equal(4, machine.Peek(variables["frame"]));
-    }
-
     // A screen coordinate is a byte: (u8)-6 is 250 on every target, written as a constant or passed
     // through a helper.
     [Theory]
@@ -471,7 +441,7 @@ public sealed class MasterSystemSpriteAssetTests
             ( >= 8, >= 8) => GreenRgb,
             _ => null,
         });
-        var source = SpriteSheet.Read("hero", "hero", path, 16, 16) with
+        var source = SpriteSheet.Read("hero", "hero", path) with
         {
             Box = new SpriteSheetBox(8, 8, 0, 8),
         };
@@ -496,16 +466,16 @@ public sealed class MasterSystemSpriteAssetTests
     [Fact]
     public void Explicit_layout_draws_pieces_above_and_left_of_the_origin()
     {
-        var directory = WritePng("hero.png", 16, 16, (x, y) => (x, y) switch
+        var directory = WriteSprite("hero.aseprite", 16, 16, 1, (x, y) => (x, y) switch
         {
             ( < 8, < 8) => RedRgb,
             ( >= 8, >= 8) => GreenRgb,
             _ => null,
-        });
+        }, box: (0, 8, 8, 8));
         const string source = """
                               import RetroSharp.Portable2D;
 
-                              SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16, 1, 8, 8, 0, 8);
+                              SpriteAsset Hero = Sprite.Asset("hero.aseprite", 1);
 
                               void Main()
                               {
@@ -603,7 +573,7 @@ public sealed class MasterSystemSpriteAssetTests
     {
         // 100 distinct 16x16 frames of one 8x8 piece whose horizontal mirrors are all new: each sets
         // its top-left pixel, which no mirror does, and one other pixel off the top-right corner.
-        var directory = WritePng("sheet.png", 1600, 16, (x, y) =>
+        var directory = WriteSprite("sheet.aseprite", 16, 16, 100, (x, y) =>
         {
             var frame = x / 16;
             var marked = 1 + (frame % 50);
@@ -614,7 +584,7 @@ public sealed class MasterSystemSpriteAssetTests
         });
         string Program(string flip) => $$"""
             import RetroSharp.Portable2D;
-            SpriteAsset Sheet = Sprite.Asset("sheet.png", 16, 16);
+            SpriteAsset Sheet = Sprite.Asset("sheet.aseprite");
             void Main()
             {
                 Video.Init();
@@ -655,8 +625,8 @@ public sealed class MasterSystemSpriteAssetTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 8);
-            SpriteAsset Twin = Sprite.Asset("twin.png", 16, 8);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
+            SpriteAsset Twin = Sprite.Asset("twin.png");
 
             void Main()
             {
@@ -730,11 +700,21 @@ public sealed class MasterSystemSpriteAssetTests
     private static string WritePngFile(int width, int height, Func<int, int, (byte R, byte G, byte B)?> pixel) =>
         Path.Combine(WritePng("sheet.png", width, height, pixel), "sheet.png");
 
-    internal static string WritePng(string fileName, int width, int height, Func<int, int, (byte R, byte G, byte B)?> pixel)
+    internal static string WritePng(string fileName, int width, int height, Func<int, int, (byte R, byte G, byte B)?> pixel) =>
+        WriteSprite(fileName, width, height, 1, pixel);
+
+    // A new directory with a sprite of so many frames, which the pixels draw side by side.
+    internal static string WriteSprite(
+        string fileName,
+        int frameWidth,
+        int frameHeight,
+        int frames,
+        Func<int, int, (byte R, byte G, byte B)?> pixel,
+        (int X, int Y, int Width, int Height)? box = null)
     {
         var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.MasterSystem.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        TestPng.Write(Path.Combine(directory, fileName), width, height, pixel);
+        TestSprite.Write(Path.Combine(directory, fileName), frameWidth, frameHeight, frames, pixel, box);
         return directory;
     }
 }

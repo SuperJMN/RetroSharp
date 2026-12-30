@@ -32,6 +32,8 @@
     <Compile Include="..\RetroSharp.NES.Tests\NesSampleCatalog.cs" Link="NesSampleCatalog.cs" />
     <Compile Include="..\RetroSharp.NES.Tests\NesTestAssets.cs" Link="NesTestAssets.cs" />
     <Compile Include="..\RetroSharp.TestSupport\TestPng.cs" Link="TestPng.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TestAseprite.cs" Link="TestAseprite.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TestSprite.cs" Link="TestSprite.cs" />
     <Compile Include="..\RetroSharp.TestSupport\TileAnimationScenario.cs" Link="TileAnimationScenario.cs" />
     <Compile Include="..\RetroSharp.TestSupport\GameBoyTileVramAssert.cs" Link="GameBoyTileVramAssert.cs" />
     <Compile Include="..\RetroSharp.TestSupport\GameBoySafetyLoopRom.cs" Link="GameBoySafetyLoopRom.cs" />

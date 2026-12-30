@@ -29,7 +29,7 @@ public sealed class SpriteBudgetConformanceTests
     private static void RequireOverlayPiece()
     {
         var path = Path.Combine(SpriteBudgetConformanceCases.WriteArt(), SpriteBudgetConformanceCases.ArtFile);
-        var sheet = SpriteSheet.Read("art", "Art", path, 64, 8);
+        var sheet = SpriteSheet.Read("art", "Art", path);
         var forms = new[]
         {
             NesSpriteAssetCompiler.Compile(sheet),

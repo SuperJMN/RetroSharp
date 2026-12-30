@@ -182,8 +182,8 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
             Sprite.Draw(Ship, 160, 140, 0, false, 2);
             """;
 
-        var added = VideoSafeUpper(Game(Draws("updates > 30 ? Effect.Glow : Effect.None"), assets: Ship("")), directory)
-                    - VideoSafeUpper(Game(Draws("updates > 30 ? Effect.Blink : Effect.None"), assets: Ship("")), directory);
+        var added = VideoSafeUpper(Game(Draws("updates > 30 ? Effect.Glow : Effect.None"), assets: Ship("ship.png")), directory)
+                    - VideoSafeUpper(Game(Draws("updates > 30 ? Effect.Blink : Effect.None"), assets: Ship("ship.png")), directory);
 
         Assert.Equal(0L, added);
     }
@@ -208,15 +208,15 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
     // of a sprite composed frame by frame. The patch shares the ship's base palette only: the free palette is not the
     // overlay's, which a piece that stays shows in.
     [Theory]
-    [InlineData("Sprite.Draw(Ship, 24, 64, 0, effect: EFFECT);\nSprite.Draw(Hero, 120, 64, 0);", "")]
-    [InlineData("Sprite.Draw(Ship, 24, 64, 0, effect: EFFECT);\nSprite.Draw(Patch, 120, 64, 0);", "")]
-    [InlineData("Sprite.Draw(Ship, 24, 64, 0, effect: EFFECT);\nSprite.Draw(Ship, 120, 64, 0);", "")]
-    [InlineData("for (u8 i in 0..2) { Sprite.Draw(Ship, 24, 64 + (i * 16), 0, effect: EFFECT); }\nSprite.Draw(Hero, 120, 64, 0);", "")]
-    [InlineData("Sprite.Draw(Ship, 24, 64, 0, effect: EFFECT);\nSprite.Draw(Hero, 120, 64, 0);", ", 2, 8, 8, 0, 0")]
-    public void A_glowing_two_palette_sprite_lightens_its_base_layer_and_its_overlay_keeps_its_colors(string draws, string layout)
+    [InlineData("Sprite.Draw(Ship, 24, 64, 0, effect: EFFECT);\nSprite.Draw(Hero, 120, 64, 0);", "ship.png")]
+    [InlineData("Sprite.Draw(Ship, 24, 64, 0, effect: EFFECT);\nSprite.Draw(Patch, 120, 64, 0);", "ship.png")]
+    [InlineData("Sprite.Draw(Ship, 24, 64, 0, effect: EFFECT);\nSprite.Draw(Ship, 120, 64, 0);", "ship.png")]
+    [InlineData("for (u8 i in 0..2) { Sprite.Draw(Ship, 24, 64 + (i * 16), 0, effect: EFFECT); }\nSprite.Draw(Hero, 120, 64, 0);", "ship.png")]
+    [InlineData("Sprite.Draw(Ship, 24, 64, 0, effect: EFFECT);\nSprite.Draw(Hero, 120, 64, 0);", "ship.aseprite")]
+    public void A_glowing_two_palette_sprite_lightens_its_base_layer_and_its_overlay_keeps_its_colors(string draws, string ship)
     {
         var directory = ShipDirectory();
-        string Ships(string effect) => Game(draws.Replace("EFFECT", effect), assets: Ship(layout) + Patch, palettes: "");
+        string Ships(string effect) => Game(draws.Replace("EFFECT", effect), assets: Ship(ship) + Patch, palettes: "");
         var reference = ObservePieces(Ships("Effect.None"), 1, directory).Frames[0].ToDictionary(Key);
         var shipPalettes = reference.Values.Where(piece => piece.X < 80).Select(piece => piece.Palette).Distinct().Order().ToArray();
         Assert.True(shipPalettes.Length == 2, "The ship no longer shows in two palettes: the test no longer has an overlay.");
@@ -236,7 +236,7 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
     public void A_flashing_two_palette_sprite_is_white_in_every_piece()
     {
         var directory = ShipDirectory();
-        string Ships(string effect) => Game($"Sprite.Draw(Ship, 24, 64, 0, effect: {effect});\nSprite.Draw(Hero, 120, 64, 0);", assets: Ship(""), palettes: "");
+        string Ships(string effect) => Game($"Sprite.Draw(Ship, 24, 64, 0, effect: {effect});\nSprite.Draw(Hero, 120, 64, 0);", assets: Ship("ship.png"), palettes: "");
         var reference = ObservePieces(Ships("Effect.None"), 1, directory).Frames[0].ToDictionary(Key);
 
         var frames = ObservePieces(Ships("Effect.Flash"), 24, directory).Frames;
@@ -307,7 +307,7 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
             Sprite.Draw(Hero, 120, 100, 0, false, 1);
             Sprite.Draw(Ship, 160, 140, 0, false, 2);
             """;
-        var source = Game(draws, assets: Ship(""));
+        var source = Game(draws, assets: Ship("ship.png"));
 
         var build = Target.Build(source, directory);
         var frames = Observe(source, 24, directory).Frames;
@@ -364,19 +364,16 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
 
     private static (int X, int Y, int Tile) Key(Shown piece) => (piece.X, piece.Y, piece.Tile);
 
-    // A copy of the managed game's hero beside an 8x8 ship whose four colors need two palettes.
+    // A copy of the managed game's hero beside an 8x8 ship whose four colors need two palettes, without and with a box.
     private static string ShipDirectory()
     {
         var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests.").FullName;
         Directory.CreateDirectory(Path.Combine(directory, "assets"));
         File.Copy(Path.Combine(ManagedGameFixture.DirectoryPath("transitions"), "assets", "hero.png"), Path.Combine(directory, "assets", "hero.png"));
-        NesTestAssets.WriteSpritePngFile(
-            directory,
-            Path.Combine("assets", "ship.png"),
-            8,
-            8,
-            [(0x00, 0x00, 0x00, 0x00), (0xFC, 0xBC, 0xB0, 0xFF), (0xD8, 0x28, 0x00, 0xFF), (0x00, 0x00, 0x00, 0xFF), (0xFF, 0xFF, 0xFF, 0xFF)],
-            NesTestAssets.Rows(8, 8, "11111111", "22222222", "33333333", "11114411"));
+        (byte, byte, byte, byte)[] shipColors = [(0x00, 0x00, 0x00, 0x00), (0xFC, 0xBC, 0xB0, 0xFF), (0xD8, 0x28, 0x00, 0xFF), (0x00, 0x00, 0x00, 0xFF), (0xFF, 0xFF, 0xFF, 0xFF)];
+        string[][] ship = [NesTestAssets.Rows(8, 8, "11111111", "22222222", "33333333", "11114411")];
+        TestSprite.Write(Path.Combine(directory, "assets", "ship.png"), shipColors, ship);
+        TestSprite.Write(Path.Combine(directory, "assets", "ship.aseprite"), shipColors, ship, box: (0, 0, 8, 8));
         NesTestAssets.WriteSpritePngFile(
             directory,
             Path.Combine("assets", "patch.png"),
@@ -387,11 +384,10 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
         return directory;
     }
 
-    // The ship's declaration: its explicit layout's arguments follow the frame size.
-    private static string Ship(string layout) => $"SpriteAsset Ship = Sprite.Asset(\"assets/ship.png\", 8, 8{layout});";
+    private static string Ship(string fileName) => $"SpriteAsset Ship = Sprite.Asset(\"assets/{fileName}\");";
 
     // An 8x8 patch in the colors of the ship's base layer, one piece in one palette.
-    private const string Patch = "\nSpriteAsset Patch = Sprite.Asset(\"assets/patch.png\", 8, 8);";
+    private const string Patch = "\nSpriteAsset Patch = Sprite.Asset(\"assets/patch.png\");";
 
     private static IEnumerable<int> RunLengths(int[] values)
     {
@@ -422,7 +418,7 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
     private static string Game(string draws, string update = "", string start = "", string assets = "", string palettes = DeclaredPalettes) => $$"""
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/hero.png");
         {{assets}}
         {{palettes}}
 

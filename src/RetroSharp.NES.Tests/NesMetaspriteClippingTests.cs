@@ -8,10 +8,8 @@ public sealed class NesMetaspriteClippingTests
     [Fact]
     public void Metasprite_safely_clips_pieces_on_both_left_and_right_edges_without_overflow()
     {
-        var baseDirectory = NesTestAssets.WriteSpritePng(
-            "wide.png",
-            32,
-            8,
+        var baseDirectory = NesTestAssets.WriteSprite(
+            "wide.aseprite",
             new[]
             {
                 (R: (byte)0, G: (byte)0, B: (byte)0, A: (byte)0),
@@ -19,11 +17,12 @@ public sealed class NesMetaspriteClippingTests
                 (R: (byte)128, G: (byte)128, B: (byte)128, A: (byte)255),
                 (R: (byte)64, G: (byte)64, B: (byte)64, A: (byte)255)
             },
-            Enumerable.Repeat("11111111222222223333333311111111", 8).ToArray());
+            [Enumerable.Repeat("11111111222222223333333311111111", 8).ToArray()],
+            box: (0, 0, 32, 8));
 
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Wide = Sprite.Asset("wide.png", 32, 8, 1, 32, 8, 0, 0);
+                              SpriteAsset Wide = Sprite.Asset("wide.aseprite", 1);
                               void Main() {
                                   Video.Init();
                                   i16 leftX = -10;
@@ -119,7 +118,7 @@ public sealed class NesMetaspriteClippingTests
             Enumerable.Repeat("1111111122222222", 16).ToArray());
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Face = Sprite.Asset("face.png", 16, 16);
+                              SpriteAsset Face = Sprite.Asset("face.png");
                               struct P { i8 x; i8 y; }
                               void Main() {
                                   Video.Init();
@@ -181,17 +180,17 @@ public sealed class NesMetaspriteClippingTests
     [Fact]
     public void Byte_y_with_zero_oam_offset_hides_pieces_at_or_below_the_hud_boundary()
     {
-        var baseDirectory = NesTestAssets.WriteSpritePng(
-            "offset.png",
-            8,
-            16,
-            Enumerable.Repeat("00000000", 8).Concat(Enumerable.Repeat("11111111", 8)).ToArray());
+        var baseDirectory = NesTestAssets.WriteSprite(
+            "offset.aseprite",
+            NesTestAssets.Tones,
+            [Enumerable.Repeat("00000000", 8).Concat(Enumerable.Repeat("11111111", 8)).ToArray()],
+            box: (0, 7, 8, 8));
         TestPng.Write(Path.Combine(baseDirectory, "font.png"), 8, 8, (_, _) => (255, 255, 255, 255));
         const string source = """
                               import RetroSharp.Portable2D;
                               FontAsset Ui = Font.Asset("font.png", "A");
-                              // Lower 8x8 piece sits at pixel y=8 with logicalOriginY=7 -> YOffset = +1 -> OAM totalOffset = 0.
-                              SpriteAsset Offset = Sprite.Asset("offset.png", 8, 16, 1, 8, 8, 0, 7);
+                              // Lower 8x8 piece sits at pixel y=8 of a box that starts at y=7 -> YOffset = +1 -> OAM totalOffset = 0.
+                              SpriteAsset Offset = Sprite.Asset("offset.aseprite", 1);
                               void Main() {
                                   Video.Init();
                                   Hud.Print(Ui, 0, 0, "A");
@@ -238,8 +237,8 @@ public sealed class NesMetaspriteClippingTests
 
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
-                              SpriteAsset Pillar = Sprite.Asset("pillar.png", 8, 16);
+                              SpriteAsset Hero = Sprite.Asset("hero.png");
+                              SpriteAsset Pillar = Sprite.Asset("pillar.png");
                               void Main() {
                                   Video.Init();
                                   u8 byteZero = 0;
@@ -317,22 +316,24 @@ public sealed class NesMetaspriteClippingTests
         // Asymmetric 8x24 sprite with two frames:
         // Frame 0: occupied rows at y=0 and y=8 (empty y=16) -> normal offsets {0, 8}, FlipY offsets {16, 8}.
         // Frame 1: occupied row at y=8 only (empty y=0, 16) -> normal offset {8}, FlipY offset {8}.
-        var baseDirectory = NesTestAssets.WriteSpritePng(
-            "asym.png",
-            8,
-            24,
-            Enumerable.Repeat("11111111", 16).Concat(Enumerable.Repeat("00000000", 8)).ToArray(),
-            Enumerable.Repeat("00000000", 8).Concat(Enumerable.Repeat("11111111", 8)).Concat(Enumerable.Repeat("00000000", 8)).ToArray());
-        // Explicit-origin sprite with lower piece at y=8, logicalOriginY=7 -> YOffset = +1 -> triggerY = -1 (0xFFFF).
-        TestPng.Write(Path.Combine(baseDirectory, "plus_one.png"), 8, 16, (_, y) => y >= 8 ? ((byte)255, (byte)255, (byte)255, (byte)255) : ((byte)0, (byte)0, (byte)0, (byte)0));
-        // Explicit-origin 8x16 sprite with logicalOriginY=8 -> YOffsets = {-8, 0} -> u8 triggers at y = 8 and y = 0.
-        TestPng.Write(Path.Combine(baseDirectory, "centered.png"), 8, 16, (_, _) => (255, 255, 255, 255));
+        var baseDirectory = NesTestAssets.WriteSprite(
+            "asym.aseprite",
+            NesTestAssets.Tones,
+            [
+                Enumerable.Repeat("11111111", 16).Concat(Enumerable.Repeat("00000000", 8)).ToArray(),
+                Enumerable.Repeat("00000000", 8).Concat(Enumerable.Repeat("11111111", 8)).Concat(Enumerable.Repeat("00000000", 8)).ToArray(),
+            ],
+            box: (0, 0, 8, 24));
+        // Lower piece at y=8 of a box that starts at y=7 -> YOffset = +1 -> triggerY = -1 (0xFFFF).
+        TestSprite.Write(Path.Combine(baseDirectory, "plus_one.aseprite"), 8, 16, 1, (_, y) => y >= 8 ? (255, 255, 255) : null, box: (0, 7, 8, 8));
+        // An 8x16 drawing whose box starts at y=8 -> YOffsets = {-8, 0} -> u8 triggers at y = 8 and y = 0.
+        TestSprite.Write(Path.Combine(baseDirectory, "centered.aseprite"), 8, 16, 1, (_, _) => (255, 255, 255), box: (0, 8, 8, 8));
 
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Asym = Sprite.Asset("asym.png", 8, 24, 2, 8, 24, 0, 0);
-                              SpriteAsset PlusOne = Sprite.Asset("plus_one.png", 8, 16, 1, 8, 8, 0, 7);
-                              SpriteAsset Centered = Sprite.Asset("centered.png", 8, 16, 1, 8, 8, 0, 8);
+                              SpriteAsset Asym = Sprite.Asset("asym.aseprite");
+                              SpriteAsset PlusOne = Sprite.Asset("plus_one.aseprite", 1);
+                              SpriteAsset Centered = Sprite.Asset("centered.aseprite", 1);
                               void Main() {
                                   Video.Init();
                                   u8 frame0 = 0;
@@ -406,7 +407,7 @@ public sealed class NesMetaspriteClippingTests
         var minimalDir = TestRepository.Path("templates/RetroSharp.Templates/content/minimal");
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+                              SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png");
                               SceneAsset Level = Scene.Load("assets/maps/scene.tmx");
                               void Main() {
                                   Video.Init();

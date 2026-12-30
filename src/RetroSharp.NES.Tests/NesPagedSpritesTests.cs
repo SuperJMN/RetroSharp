@@ -25,10 +25,10 @@ public sealed class NesPagedSpritesTests
         try
         {
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 64);
-            WriteDistinctStrip(Path.Combine(directory, "coin.png"), frameCount: 5, seed: 500, Color2);   // 20 resident tiles
-            WriteDistinctStrip(Path.Combine(directory, "foe_a.png"), frameCount: 10, seed: 700, Color3); // 40 scene tiles in RoomA
-            WriteDistinctStrip(Path.Combine(directory, "foe_b.png"), frameCount: 10, seed: 900, Color1); // 40 scene tiles in RoomB
+            WriteSignedHero(Path.Combine(directory, "hero.aseprite"), frameCount: 64);
+            WriteDistinctFrames(Path.Combine(directory, "coin.aseprite"), frameCount: 5, seed: 500, Color2);   // 20 resident tiles
+            WriteDistinctFrames(Path.Combine(directory, "foe_a.aseprite"), frameCount: 10, seed: 700, Color3); // 40 scene tiles in RoomA
+            WriteDistinctFrames(Path.Combine(directory, "foe_b.aseprite"), frameCount: 10, seed: 900, Color1); // 40 scene tiles in RoomB
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", ("FoeA", 112, 48)));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", ("FoeB", 112, 48)));
 
@@ -38,10 +38,10 @@ public sealed class NesPagedSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
-                SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
-                SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset CoinArt = Sprite.Asset("coin.aseprite");
+                SpriteAsset FoeAArt = Sprite.Asset("foe_a.aseprite");
+                SpriteAsset FoeBArt = Sprite.Asset("foe_b.aseprite");
 
                 struct FoeA : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeAArt, sx, sy, f); } }
                 struct FoeB : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeBArt, sx, sy, f); } }
@@ -213,15 +213,15 @@ public sealed class NesPagedSpritesTests
         var directory = CreateTempDirectory();
         try
         {
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 40);
+            WriteSignedHero(Path.Combine(directory, "hero.aseprite"), frameCount: 40);
             // 30 frames of 16x16 = 120 distinct resident tiles -> 118 fit in R0 (6..123), 2 spill into R1 (128..129).
-            WriteDistinctStrip(Path.Combine(directory, "heavy.png"), frameCount: 30, seed: 2000, Color2);
+            WriteDistinctFrames(Path.Combine(directory, "heavy.aseprite"), frameCount: 30, seed: 2000, Color2);
 
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset HeavyArt = Sprite.Asset("heavy.png", 16, 16);
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
+                SpriteAsset HeavyArt = Sprite.Asset("heavy.aseprite");
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
 
                 void Main()
                 {
@@ -321,15 +321,16 @@ public sealed class NesPagedSpritesTests
         var directory = CreateTempDirectory();
         try
         {
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 64);
-            WriteDistinctStrip(Path.Combine(directory, "common.png"), frameCount: 10, seed: 3000, Color2);
+            WriteSignedHero(Path.Combine(directory, "hero.aseprite"), frameCount: 64);
+            WriteSignedHero(Path.Combine(directory, "boxed.aseprite"), frameCount: 64, box: (0, 0, 16, 16));
+            WriteDistinctFrames(Path.Combine(directory, "common.aseprite"), frameCount: 10, seed: 3000, Color2);
 
             // 1) Shared subroutine path: two mutually exclusive arms calling Sprite.Draw on the same paged HeroArt.
             const string sharedSource = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset CommonArt = Sprite.Asset("common.png", 16, 16);
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
+                SpriteAsset CommonArt = Sprite.Asset("common.aseprite");
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
 
                 void Main()
                 {
@@ -386,12 +387,12 @@ public sealed class NesPagedSpritesTests
             Assert.Equal(new[] { 0, 35, 63 }, seenShared.Order().ToArray());
             sharedRun.AssertVideoSafe();
 
-            // 2) Explicit-layout (frame-local PNG) paged asset switching across R0 banks.
+            // 2) Explicit-layout (frame-local) paged asset switching across R0 banks.
             const string explicitSource = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset CommonArt = Sprite.Asset("common.png", 16, 16);
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16, 1, 16, 16, 0, 0);
+                SpriteAsset CommonArt = Sprite.Asset("common.aseprite");
+                SpriteAsset HeroArt = Sprite.Asset("boxed.aseprite", 1);
 
                 void Main()
                 {
@@ -447,12 +448,12 @@ public sealed class NesPagedSpritesTests
         var directory = CreateTempDirectory();
         try
         {
-            WriteSignedHeroStrip(Path.Combine(directory, "enemy.png"), frameCount: 64);
+            WriteSignedHero(Path.Combine(directory, "enemy.aseprite"), frameCount: 64);
 
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset EnemyArt = Sprite.Asset("enemy.png", 16, 16);
+                SpriteAsset EnemyArt = Sprite.Asset("enemy.aseprite");
 
                 void Main()
                 {
@@ -484,9 +485,9 @@ public sealed class NesPagedSpritesTests
     // Writes a 16x16 strip where each frame f encodes its 6-bit frame id across row 0 of its top-left 8x8 tile
     // (pixels 1..6 = Color2 for bit=1, Color1 for bit=0; pixel 0 = Color3 anchor; pixel 7 = Color1), plus distinct
     // patterns in all 4 quadrants so no two tiles deduplicate across frames or flips.
-    private static void WriteSignedHeroStrip(string path, int frameCount)
+    private static void WriteSignedHero(string path, int frameCount, (int X, int Y, int Width, int Height)? box = null)
     {
-        TestPng.Write(path, frameCount * 16, 16, (x, y) =>
+        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {
             var f = x / 16;
             var lx = x % 16;
@@ -529,7 +530,7 @@ public sealed class NesPagedSpritesTests
             }
 
             return (qx + qy + q) % 3 == 0 ? Color1 : null;
-        });
+        }, box);
     }
 
     private static void AssertSignedHeroFramePixels(
@@ -570,9 +571,9 @@ public sealed class NesPagedSpritesTests
         Assert.Equal(expectedFrame, decoded);
     }
 
-    private static void WriteDistinctStrip(string path, int frameCount, int seed, (byte R, byte G, byte B) accent)
+    private static void WriteDistinctFrames(string path, int frameCount, int seed, (byte R, byte G, byte B) accent)
     {
-        TestPng.Write(path, frameCount * 16, 16, (x, y) =>
+        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {
             var f = x / 16;
             var lx = x % 16;

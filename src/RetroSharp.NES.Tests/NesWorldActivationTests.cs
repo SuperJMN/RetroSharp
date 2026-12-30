@@ -322,7 +322,7 @@ public sealed class NesWorldActivationTests
         var source = """
                      import RetroSharp.Portable2D;
 
-                     SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+                     SpriteAsset Hero = Sprite.Asset("assets/hero.png");
                      BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
                      SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
                      SceneAsset RoomA = Scene.Load("assets/room-a.tmx");

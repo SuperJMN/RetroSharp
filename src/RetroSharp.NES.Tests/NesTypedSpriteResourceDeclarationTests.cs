@@ -203,7 +203,7 @@ public sealed class NesTypedSpriteResourceDeclarationTests
     public void Typed_sprite_resource_declaration_binding_uses_metadata_forms_roles_and_ranges()
     {
         var source = new RetroSharpParser().Parse(
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 8, 2); void Main() { }");
+            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 2); void Main() { }");
         Assert.True(source.IsSuccess, source.IsFailure ? source.Error.Message : string.Empty);
         var bound = SdkResourceBinder.Bind(
             source.Value,
@@ -234,7 +234,7 @@ public sealed class NesTypedSpriteResourceDeclarationTests
     public static TheoryData<string> ResourceNamespaceCollisions => new()
     {
         "SpriteAsset Shared = Sprite.Asset(\"marker.png\"); MusicAsset Shared = Music.Asset(\"theme.vgm\"); void Main() { }",
-        "SpriteAsset Shared = Sprite.Asset(\"marker.png\"); AnimationClip Shared = Animation.Clip(0, 1); void Main() { }",
+        "SpriteAsset Shared = Sprite.Asset(\"marker.png\"); AnimationClip Shared = Animation.Clip(Shared, \"run\"); void Main() { }",
         "const Shared = 1; SpriteAsset Shared = Sprite.Asset(\"marker.png\"); void Main() { }",
     };
 
@@ -277,7 +277,7 @@ public sealed class NesTypedSpriteResourceDeclarationTests
     [Fact]
     public void A_factory_in_a_block_names_no_block_local_type_when_no_resource_has_one()
     {
-        var program = new RetroSharpParser().Parse("void Main() { AnimationClip run = Animation.Clip(0, 1); }").Value;
+        var program = new RetroSharpParser().Parse("void Main() { AnimationClip run = Animation.Clip(Hero, \"run\"); }").Value;
         var product = Portable2DPlugin.Create();
         var withoutBlockLocal = new SdkPluginDescriptor(product.Id, product.Version, product.RequiredCompilerAbi, product.SourcePackage,
             product.ResourceDeclarations.Select(resource => new SdkPluginResourceDeclarationDescriptor(resource.ResourceId, resource.Factory,
@@ -322,11 +322,11 @@ public sealed class NesTypedSpriteResourceDeclarationTests
         var capabilities = NesTarget.Capabilities with { Color = NesTarget.Capabilities.Color with { MaxPaletteSlotsPerSprite = 1 } };
 
         var error = DiagnosticAssert.ThrowsCode(
-            () => Prepare("import RetroSharp.Portable2D; SpriteAsset Hero = Sprite.Asset(\"marker.png\", 8, 8, 2); void Main() { }", baseDirectory, NesTarget.Intrinsics, capabilities),
+            () => Prepare("import RetroSharp.Portable2D; SpriteAsset Hero = Sprite.Asset(\"marker.png\", 2); void Main() { }", baseDirectory, NesTarget.Intrinsics, capabilities),
             DiagnosticCodes.ResourceFactoryArguments);
 
         var span = error.Diagnostics[0].Location;
-        Assert.Equal("Sprite.Asset(\"marker.png\", 8, 8, 2)", span.Document!.Text.Substring(span.Start, span.Length));
+        Assert.Equal("Sprite.Asset(\"marker.png\", 2)", span.Document!.Text.Substring(span.Start, span.Length));
     }
 
     private static PreparedTargetProgram Prepare(

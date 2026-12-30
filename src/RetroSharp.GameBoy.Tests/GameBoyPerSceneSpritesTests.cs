@@ -26,10 +26,10 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
             var foeCColors = new ThreeColors((255, 255, 85), (255, 170, 0), (170, 0, 170));
 
             WriteDistinctBackgroundTileset(Path.Combine(directory, "bg.png"), tileCount: 200);
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 8, seed: 1, heroColors);    // 32 tiles
-            WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 18, seed: 100, foeAColors); // 72 tiles
-            WriteSpriteStrip(Path.Combine(directory, "foe_b.png"), frames: 18, seed: 200, foeBColors); // 72 tiles
-            WriteSpriteStrip(Path.Combine(directory, "foe_c.png"), frames: 18, seed: 300, foeCColors); // 72 tiles
+            WriteSpriteFrames(Path.Combine(directory, "hero.aseprite"), frames: 8, seed: 1, heroColors);    // 32 tiles
+            WriteSpriteFrames(Path.Combine(directory, "foe_a.aseprite"), frames: 18, seed: 100, foeAColors); // 72 tiles
+            WriteSpriteFrames(Path.Combine(directory, "foe_b.aseprite"), frames: 18, seed: 200, foeBColors); // 72 tiles
+            WriteSpriteFrames(Path.Combine(directory, "foe_c.aseprite"), frames: 18, seed: 300, foeCColors); // 72 tiles
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("bg.png", 200, 20, 18, ("FoeA", 48, 48)));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("bg.png", 200, 20, 18, ("FoeB", 48, 48)));
             File.WriteAllText(Path.Combine(directory, "room_c.tmj"), SingleLayerMapJson("bg.png", 200, 20, 18, ("FoeC", 48, 48)));
@@ -40,10 +40,10 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
                 SceneAsset RoomC = Scene.Load("room_c.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
-                SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
-                SpriteAsset FoeCArt = Sprite.Asset("foe_c.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset FoeAArt = Sprite.Asset("foe_a.aseprite");
+                SpriteAsset FoeBArt = Sprite.Asset("foe_b.aseprite");
+                SpriteAsset FoeCArt = Sprite.Asset("foe_c.aseprite");
 
                 struct FoeA : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeAArt, sx, sy, f, paletteSlot: 1); } }
                 struct FoeB : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeBArt, sx, sy, f, paletteSlot: 1); } }
@@ -105,9 +105,9 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
             var darkColors = new ThreeColors((170, 170, 170), (85, 85, 85), (0, 0, 0));
 
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, brightColors);
-            WriteSpriteStrip(Path.Combine(directory, "bright.png"), frames: 1, seed: 10, brightColors);
-            WriteSpriteStrip(Path.Combine(directory, "dark.png"), frames: 1, seed: 20, darkColors);
+            WriteSpriteFrames(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, brightColors);
+            WriteSpriteFrames(Path.Combine(directory, "bright.png"), frames: 1, seed: 10, brightColors);
+            WriteSpriteFrames(Path.Combine(directory, "dark.png"), frames: 1, seed: 20, darkColors);
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("bg.png", 1, 20, 18));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("bg.png", 1, 20, 18));
 
@@ -116,9 +116,9 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset BrightArt = Sprite.Asset("bright.png", 16, 16);
-                SpriteAsset DarkArt = Sprite.Asset("dark.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.png");
+                SpriteAsset BrightArt = Sprite.Asset("bright.png");
+                SpriteAsset DarkArt = Sprite.Asset("dark.png");
 
                 struct EffectGame : IGame
                 {
@@ -209,8 +209,8 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
             var darkColors = new ThreeColors((170, 170, 170), (85, 85, 85), (0, 0, 0));
 
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
-            WriteSpriteStrip(Path.Combine(directory, "bright.png"), frames: 1, seed: 10, brightColors);
-            WriteSpriteStrip(Path.Combine(directory, "dark.png"), frames: 1, seed: 20, darkColors);
+            WriteSpriteFrames(Path.Combine(directory, "bright.png"), frames: 1, seed: 10, brightColors);
+            WriteSpriteFrames(Path.Combine(directory, "dark.png"), frames: 1, seed: 20, darkColors);
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("bg.png", 1, 20, 18));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("bg.png", 1, 20, 18));
 
@@ -219,8 +219,8 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset BrightArt = Sprite.Asset("bright.png", 16, 16);
-                SpriteAsset DarkArt = Sprite.Asset("dark.png", 16, 16);
+                SpriteAsset BrightArt = Sprite.Asset("bright.png");
+                SpriteAsset DarkArt = Sprite.Asset("dark.png");
 
                 struct GlowGame : IGame
                 {
@@ -287,9 +287,9 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
         {
             var colors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 50, seed: 1, colors);   // 200 tiles resident
-            WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 20, seed: 300, colors); // 80 tiles -> 280 > 256
-            WriteSpriteStrip(Path.Combine(directory, "foe_b.png"), frames: 2, seed: 600, colors);  // 8 tiles
+            WriteSpriteFrames(Path.Combine(directory, "hero.aseprite"), frames: 50, seed: 1, colors);   // 200 tiles resident
+            WriteSpriteFrames(Path.Combine(directory, "foe_a.aseprite"), frames: 20, seed: 300, colors); // 80 tiles -> 280 > 256
+            WriteSpriteFrames(Path.Combine(directory, "foe_b.aseprite"), frames: 2, seed: 600, colors);  // 8 tiles
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("bg.png", 1, 20, 18));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("bg.png", 1, 20, 18));
 
@@ -298,9 +298,9 @@ public sealed class GameBoyPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
-                SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset FoeAArt = Sprite.Asset("foe_a.aseprite");
+                SpriteAsset FoeBArt = Sprite.Asset("foe_b.aseprite");
 
                 struct OverflowGame : IGame
                 {

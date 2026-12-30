@@ -30,15 +30,6 @@ internal static class TestPng
     public static void Write(string path, int width, int height, Func<int, int, (byte R, byte G, byte B)?> pixel) =>
         Write(path, width, height, (x, y) => pixel(x, y) is { } rgb ? (rgb.R, rgb.G, rgb.B, (byte)0xFF) : ((byte)0, (byte)0, (byte)0, (byte)0));
 
-    // Sprite frames side by side, each row a string of palette indices from '0'.
-    public static void WriteFrames(
-        string path,
-        int frameWidth,
-        int frameHeight,
-        IReadOnlyList<(byte R, byte G, byte B, byte A)> palette,
-        params string[][] frames) =>
-        Write(path, frameWidth * frames.Length, frameHeight, (x, y) => palette[frames[x / frameWidth][y][x % frameWidth] - '0']);
-
     public static byte[] EncodeRgba(int width, int height, byte[] rgba) =>
         Encode(width, height, colorType: 6, rgba, width * 4, []);
 

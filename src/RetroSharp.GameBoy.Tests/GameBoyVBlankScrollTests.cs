@@ -74,7 +74,7 @@ public sealed class GameBoyVBlankScrollTests : VBlankScrollTests
     [Fact]
     public void A_sprite_drawn_at_a_world_place_stays_on_it_while_tilemap_set_scroll_pans()
     {
-        var directory = GameBoyTestSupport.WriteSpritePngAsset(
+        var directory = GameBoyTestSupport.WriteSpriteAsset(
             HeroFile,
             Enumerable.Repeat(new string('3', HeroSize), HeroSize).ToArray());
         var rom = GameBoyRomCompiler.CompileSource(PanSource, directory);

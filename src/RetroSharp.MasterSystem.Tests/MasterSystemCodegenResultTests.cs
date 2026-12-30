@@ -37,7 +37,7 @@ public sealed class MasterSystemCodegenResultTests
     public void A_fragment_leaves_its_values_within_its_budget(string name)
     {
         var codegenCase = CodegenResultCases.Named(name);
-        var run = MasterSystemCodegenRun.Run(codegenCase.Source);
+        var run = MasterSystemCodegenRun.Run(codegenCase.Source, directory: codegenCase.Directory);
         CodegenResultCases.Assert(codegenCase, run);
     }
 

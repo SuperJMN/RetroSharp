@@ -239,8 +239,8 @@ public sealed class MasterSystemCollectibleTests
         // Streamed, 200 frames after an empty one, too many to keep in the video memory: each a dot, then its number in
         // the bits of the next eight pixels.
         var asset = streamed
-            ? $"SpriteAsset Hero = Sprite.Asset(\"{Path.Combine(MasterSystemSpriteAssetTests.WritePng("dots.png", 201 * 8, 8, Dot), "dots.png")}\", 8, 8, 1);"
-            : $"SpriteAsset Hero = Sprite.Asset(\"{Path.Combine(TestRepository.Path("samples/shared/managed-world"), "hero.png")}\", 16, 16);";
+            ? $"SpriteAsset Hero = Sprite.Asset(\"{Path.Combine(MasterSystemSpriteAssetTests.WriteSprite("dots.aseprite", 8, 8, 201, Dot), "dots.aseprite")}\", 1);"
+            : $"SpriteAsset Hero = Sprite.Asset(\"{Path.Combine(TestRepository.Path("samples/shared/managed-world"), "hero.png")}\");";
         var draws = streamed
             ? string.Concat(Enumerable.Range(0, 64).Select(draw =>
                 $"            Sprite.DrawWorld(Hero, cameraX + {16 + draw % 8 * 24}, {32 + draw / 8 * 16}, (u8)(1 + (spin + {draw * 3}) % 200));\n"))

@@ -36,12 +36,12 @@ public sealed class NesSpriteAssetCompilerTests
         // Frame 1 pieces: [(tB, 0x40), (tA, 0x40), (tB, 0xC0), (tA, 0x80)]
         // Every piece differs in BOTH tile index and flip between frames 0 and 1, exercising both tile
         // and flip lookup tables across inline, shared subroutine, and banded loop paths.
-        WriteTwoTileSymmetricTwoFrame16x16(Path.Combine(directory, "gem.png"));
+        WriteTwoTileSymmetricTwoFrame16x16(Path.Combine(directory, "gem.aseprite"));
 
         const string source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Gem = Sprite.Asset("gem.png", 16, 16);
+            SpriteAsset Gem = Sprite.Asset("gem.aseprite");
 
             void Main()
             {
@@ -138,19 +138,19 @@ public sealed class NesSpriteAssetCompilerTests
             (0, 2) => (0x88, 0x00, 0x00),
             _ => null,
         });
-        TestPng.Write(Path.Combine(directory, "right.png"), 8, 8, (x, y) => (7 - x, y) switch
+        TestSprite.Write(Path.Combine(directory, "right.aseprite"), 8, 8, 1, (x, y) => (7 - x, y) switch
         {
             (0, 0) => (0x00, 0x44, 0xFF),
             (1, 0) => (0x00, 0xAA, 0xFF),
             (0, 2) => (0x00, 0x00, 0x88),
             _ => null,
-        });
+        }, box: (0, 0, 8, 8));
 
         const string source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Left = Sprite.Asset("left.png", 8, 8, 1);
-            SpriteAsset Right = Sprite.Asset("right.png", 8, 8, 1, 8, 8, 0, 0);
+            SpriteAsset Left = Sprite.Asset("left.png", 1);
+            SpriteAsset Right = Sprite.Asset("right.aseprite", 1);
 
             void Main()
             {
@@ -186,7 +186,7 @@ public sealed class NesSpriteAssetCompilerTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Marker = Sprite.Asset("assets/sprites/marker.png", 8, 8);
+            SpriteAsset Marker = Sprite.Asset("assets/sprites/marker.png");
 
             void Main()
             {
@@ -217,15 +217,15 @@ public sealed class NesSpriteAssetCompilerTests
     public void Overflowing_nes_sprite_tiles_reports_compiler_diagnostic_instead_of_invalid_operation_exception()
     {
         var directory = CreateTempDirectory();
-        WriteDistinctSpriteSheet(Path.Combine(directory, "hero.png"), tileCount: 140, seed: 0);
-        var bossPath = Path.Combine(directory, "boss.png");
-        WriteDistinctSpriteSheet(bossPath, tileCount: 120, seed: 200);
+        WriteDistinctFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 140, seed: 0);
+        var bossPath = Path.Combine(directory, "boss.aseprite");
+        WriteDistinctFrames(bossPath, frameCount: 120, seed: 200);
 
         const string source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8);
-            SpriteAsset Boss = Sprite.Asset("boss.png", 8, 8);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            SpriteAsset Boss = Sprite.Asset("boss.aseprite");
 
             void Main()
             {
@@ -262,8 +262,8 @@ public sealed class NesSpriteAssetCompilerTests
         var directory = CreateTempDirectory();
         // 80 identical 16x16 frames = 320 raw tiles (4 unique after flip-aware deduplication),
         // which fits the sprite pattern table but exceeds the 250-tile ADR 0012 sequential background copy from tile 6.
-        var sheetPath = Path.Combine(directory, "same.png");
-        TestPng.Write(sheetPath, 80 * 16, 16, (x, y) =>
+        var artPath = Path.Combine(directory, "same.aseprite");
+        TestSprite.Write(artPath, 16, 16, 80, (x, y) =>
         {
             var lx = x % 16;
             return (lx < 8 && y < 8) ? ((byte)0xFF, (byte)0xFF, (byte)0xFF) : null;
@@ -272,7 +272,7 @@ public sealed class NesSpriteAssetCompilerTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Same = Sprite.Asset("same.png", 16, 16);
+            SpriteAsset Same = Sprite.Asset("same.aseprite");
 
             void Main()
             {
@@ -289,7 +289,7 @@ public sealed class NesSpriteAssetCompilerTests
         var exception = DiagnosticAssert.ThrowsInFile(
             () => ExplicitPortable2DTestHost.Nes.CompileSource(source, directory),
             DiagnosticCodes.ResourceLimitExceeded,
-            sheetPath);
+            artPath);
 
         Assert.Contains("NES", exception.Message, StringComparison.Ordinal);
         Assert.Contains("320", exception.Message, StringComparison.Ordinal);
@@ -324,7 +324,7 @@ public sealed class NesSpriteAssetCompilerTests
             _ => null,
         };
 
-        TestPng.Write(path, 32, 16, (x, y) =>
+        TestSprite.Write(path, 16, 16, 2, (x, y) =>
         {
             var frame = x / 16;
             var fx = x % 16;
@@ -351,9 +351,9 @@ public sealed class NesSpriteAssetCompilerTests
         });
     }
 
-    private static void WriteDistinctSpriteSheet(string path, int tileCount, int seed)
+    private static void WriteDistinctFrames(string path, int frameCount, int seed)
     {
-        TestPng.Write(path, tileCount * 8, 8, (x, y) =>
+        TestSprite.Write(path, 8, 8, frameCount, (x, y) =>
         {
             var tile = x / 8;
             var lx = x % 8;

@@ -165,7 +165,7 @@ public sealed class MasterSystemSceneGlyphTests : IDisposable
         TestPng.Write(Path.Combine(directory, "hero.png"), 16, 16, (_, _) => ((byte R, byte G, byte B)?)(255, 0, 255));
         var compiled = Compile(
             """
-            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
             FontAsset Ui = Font.Asset("font.png", "AB");
             SceneAsset One = Scene.Load("one.tmj");
             SceneAsset Two = Scene.Load("two.tmj");

@@ -30,7 +30,7 @@ public sealed class GameBoySpriteTableTests : SpriteTableTests
         var source = $$"""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+            SpriteAsset Box = Sprite.Asset("box.png");
             SceneAsset One = Scene.Load("one.tmj");
             SceneAsset Two = Scene.Load("two.tmj");
 

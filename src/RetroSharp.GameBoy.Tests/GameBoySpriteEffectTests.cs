@@ -29,7 +29,7 @@ public sealed class GameBoySpriteEffectTests : SpriteEffectTests
         using var fixture = new CameraFollowFixture();
         TestPng.Write(Path.Combine(fixture.DirectoryPath, "dot.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
         var source = CameraFollowFixture.ManagedFollowRegression("", "")
-            .Replace("struct Target", """SpriteAsset Dot = Sprite.Asset("dot.png", 8, 8); struct Target""", StringComparison.Ordinal)
+            .Replace("struct Target", """SpriteAsset Dot = Sprite.Asset("dot.png"); struct Target""", StringComparison.Ordinal)
             .Replace("void Draw() { }", "void Draw() { Sprite.Draw(Dot, 24, 24, 0, effect: Effect.Blink); }", StringComparison.Ordinal);
         var build = Target.Build(source, fixture.DirectoryPath);
         var clock = Assert.Single(SymbolFileProjection.ParseSymbols(build.Symbols), symbol => symbol.Key.EndsWith("__rs_clock::ticks", StringComparison.Ordinal)).Value.Address;
@@ -256,7 +256,7 @@ public sealed class GameBoySpriteEffectTests : SpriteEffectTests
     private static string Game(string draws, string update = "", string start = "") => $$"""
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/hero.png");
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
         SpritePalette Others = Palette.Sprite(1, 0, 3, 3, 3);
 

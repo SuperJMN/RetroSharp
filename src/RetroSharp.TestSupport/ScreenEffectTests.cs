@@ -341,7 +341,7 @@ public abstract class ScreenEffectTests
     private const string EdgeSource = """
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/hero.png");
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
@@ -377,7 +377,7 @@ public abstract class ScreenEffectTests
     private const string StoppedCameraSource = """
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/hero.png");
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
@@ -429,7 +429,7 @@ public abstract class ScreenEffectTests
     private const string SceneLessSource = """
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/hero.png");
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 
         struct SceneLessGame : IGame
@@ -458,7 +458,7 @@ public abstract class ScreenEffectTests
     private const string DefaultSource = """
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/hero.png");
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");
@@ -495,7 +495,7 @@ public abstract class ScreenEffectTests
     internal const string Source = """
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/hero.png");
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");

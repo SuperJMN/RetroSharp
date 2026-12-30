@@ -34,7 +34,7 @@ public sealed class GameBoySdkOperationBoundaryTests
     {
         var directory = Path.Combine(Path.GetTempPath(), "retrosharp-gb-sdk-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        GameBoyTestSupport.WriteSpritePngFile(
+        GameBoyTestSupport.WriteSpriteFile(
             Path.Combine(directory, "player.sprite.png"),
             Enumerable.Repeat("01230123", 16).ToArray());
         return directory;

@@ -60,16 +60,20 @@ internal static class SpriteBudgetConformanceCases
 {
     public const string ArtFile = "overlay.png";
 
-    public const string FramesArtFile = "frames.png";
+    private const string BoxedArtFile = "overlay.aseprite";
+
+    public const string FramesArtFile = "frames.aseprite";
 
     /// <summary>An 8x160 column: its last piece lies 152 pixels below the top on the NES and the Master System, 144 on the Game Boy.</summary>
-    public const string ColumnArtFile = "column.png";
+    public const string ColumnArtFile = "column.aseprite";
 
     /// <summary>An 8x272 column: a piece lies 256 pixels below the top on every target.</summary>
     public const string TowerArtFile = "tower.png";
 
+    private const string BoxedTowerArtFile = "tower.aseprite";
+
     /// <summary>A 16x200 frame whose pixels fill only its top 16 rows: a flip on Y takes them 184 pixels down.</summary>
-    public const string TallArtFile = "tall.png";
+    public const string TallArtFile = "tall.aseprite";
 
     /// <summary>A 72x8 frame of nine 8-pixel cells: fits Game Boy's 10-sprite line, exceeds NES/SMS/GG's 8.</summary>
     public const string WideArtFile = "wide.png";
@@ -78,7 +82,7 @@ internal static class SpriteBudgetConformanceCases
     public const string TooWideArtFile = "too-wide.png";
 
     /// <summary>Two 88x8 frames in one color: the first one 8-pixel cell, the second eleven.</summary>
-    public const string WideFramesArtFile = "wide-frames.png";
+    public const string WideFramesArtFile = "wide-frames.aseprite";
 
     /// <summary>The art: 64x8 pixels, the last cell holding the colors the NES draws as an overlay.</summary>
     public static IReadOnlyList<string> Art { get; } = Enumerable
@@ -100,32 +104,32 @@ internal static class SpriteBudgetConformanceCases
         (20, 20, 20, 255),
     ];
 
-    private const string SheetForm = """Sprite.Asset("overlay.png", 64, 8)""";
+    private const string PlainForm = """Sprite.Asset("overlay.png")""";
 
-    // The explicit layout form: an 8x8 logical box at the frame's top-left corner.
-    private const string LayoutForm = """Sprite.Asset("overlay.png", 64, 8, 2, 8, 8, 0, 0)""";
+    // The explicit layout, which a box gives: an 8x8 one at the frame's top-left corner.
+    private const string LayoutForm = """Sprite.Asset("overlay.aseprite")""";
 
     // The second art in the layout form, which composes each frame of its own cells on every target.
-    private const string FramesLayoutForm = """Sprite.Asset("frames.png", 64, 8, 2, 64, 8, 0, 0)""";
+    private const string FramesLayoutForm = """Sprite.Asset("frames.aseprite")""";
 
-    // The column in the layout form with an 8x16 logical box at its top: a flip on Y mirrors its pieces around that
+    // The column in the layout form with an 8x16 box at its top: a flip on Y mirrors its pieces around that
     // box, up to 144 pixels above the origin.
-    private const string ColumnLayoutForm = """Sprite.Asset("column.png", 8, 160, 1, 8, 16, 0, 0)""";
+    private const string ColumnLayoutForm = """Sprite.Asset("column.aseprite", 1)""";
 
     // The tower in the layout form.
-    private const string TowerLayoutForm = """Sprite.Asset("tower.png", 8, 272, 1, 8, 272, 0, 0)""";
+    private const string TowerLayoutForm = """Sprite.Asset("tower.aseprite", 1)""";
 
     // The second art as Art, which the program draws, and the tower as Tower, which it never draws.
     private const string FramesAndUndrawnTower = FramesLayoutForm + ";\nSpriteAsset Tower = " + TowerLayoutForm;
 
-    // The tall art in the layout form with a logical box 12 pixels wide: a flip on X puts a piece left of the origin.
-    private const string TallLayoutForm = """Sprite.Asset("tall.png", 16, 200, 1, 12, 200, 0, 0)""";
+    // The tall art in the layout form with a box 12 pixels wide: a flip on X puts a piece left of the origin.
+    private const string TallLayoutForm = """Sprite.Asset("tall.aseprite", 1)""";
 
-    private const string WideSheetForm = """Sprite.Asset("wide.png", 72, 8)""";
+    private const string WidePlainForm = """Sprite.Asset("wide.png")""";
 
-    private const string TooWideSheetForm = """Sprite.Asset("too-wide.png", 88, 8)""";
+    private const string TooWidePlainForm = """Sprite.Asset("too-wide.png")""";
 
-    private const string WideFramesLayoutForm = """Sprite.Asset("wide-frames.png", 88, 8, 2, 88, 8, 0, 0)""";
+    private const string WideFramesLayoutForm = """Sprite.Asset("wide-frames.aseprite")""";
 
     private static string SingleDrawTooWide(string target, int limit, string sprite, int count, string? actor = null) =>
         $"Target '{target}' supports {limit} hardware sprites per scanline, but "
@@ -136,7 +140,7 @@ internal static class SpriteBudgetConformanceCases
         import RetroSharp.Portable2D;
 
         SpriteAsset Small = {{FramesLayoutForm}};
-        SpriteAsset Wide = {{TooWideSheetForm}};
+        SpriteAsset Wide = {{TooWidePlainForm}};
 
         void DrawWide(i16 sx, i16 sy) { Sprite.Draw(Wide, sx, sy, 0); }
 
@@ -229,7 +233,7 @@ internal static class SpriteBudgetConformanceCases
     private static string RowsPausedByAHelperThatReturnsEarly(bool calledAgain) => $$"""
         import RetroSharp.Portable2D;
 
-        SpriteAsset Art = {{SheetForm}};
+        SpriteAsset Art = {{PlainForm}};
 
         void Pause(u8 t)
         {
@@ -270,7 +274,7 @@ internal static class SpriteBudgetConformanceCases
 
     // Ten draws of the art over five frames, two in each: no frame passes its limits, but each draw keeps its own
     // hardware sprites, 80 of them, 90 with the NES overlay.
-    private static string TenDrawsOverFiveFrames { get; } = Drawing(SheetForm, string.Join("\n", Enumerable.Range(0, 5).Select(_ =>
+    private static string TenDrawsOverFiveFrames { get; } = Drawing(PlainForm, string.Join("\n", Enumerable.Range(0, 5).Select(_ =>
         "Sprite.Draw(Art, 24, 20, 0); Sprite.Draw(Art, 24, 60, 0); Video.WaitVBlank();")));
 
     private static string TooManyHardwareSprites(int total, string target, int limit) =>
@@ -282,7 +286,7 @@ internal static class SpriteBudgetConformanceCases
     [
         new(
             "a draw of a full line leaves the overlay off the line's sprites",
-            Drawing(SheetForm, "Sprite.Draw(Art, 24, 40, 0);"),
+            Drawing(PlainForm, "Sprite.Draw(Art, 24, 40, 0);"),
             SpriteBudgetOutcome.Builds),
         new(
             "a draw of a full line in the layout form leaves the overlay off the line's sprites",
@@ -290,29 +294,29 @@ internal static class SpriteBudgetConformanceCases
             SpriteBudgetOutcome.Builds),
         new(
             "two draws on one line take more sprites than a line has",
-            Drawing(SheetForm, "Sprite.Draw(Art, 0, 40, 0); Sprite.Draw(Art, 80, 40, 0);"),
+            Drawing(PlainForm, "Sprite.Draw(Art, 0, 40, 0); Sprite.Draw(Art, 80, 40, 0);"),
             GameBoy: SpriteBudgetOutcome.Rejects("supports 10 hardware sprites per scanline, but 16 are required on scanline 40"),
             Nes: SpriteBudgetOutcome.Rejects("supports 8 hardware sprites per scanline, but 16 are required on scanline 40"),
             MasterSystem: SpriteBudgetOutcome.Rejects("supports 8 hardware sprites per scanline, but 16 are required on scanline 40")),
         new(
             "the arms of an if take the larger arm's sprites on a line, not their sum",
-            Drawing(SheetForm, "u8 c = 0; c += 1; if (c > 1) { Sprite.Draw(Art, 0, 40, 0); } else { Sprite.Draw(Art, 80, 40, 0); }"),
+            Drawing(PlainForm, "u8 c = 0; c += 1; if (c > 1) { Sprite.Draw(Art, 0, 40, 0); } else { Sprite.Draw(Art, 80, 40, 0); }"),
             SpriteBudgetOutcome.Builds),
         new(
             "each arm of an if counts its own sprites on a line",
-            Drawing(SheetForm, "u8 c = 0; c += 1; if (c > 1) { Sprite.Draw(Art, 0, 40, 0); Sprite.Draw(Art, 80, 40, 0); } else { Sprite.Draw(Art, 80, 40, 0); }"),
+            Drawing(PlainForm, "u8 c = 0; c += 1; if (c > 1) { Sprite.Draw(Art, 0, 40, 0); Sprite.Draw(Art, 80, 40, 0); } else { Sprite.Draw(Art, 80, 40, 0); }"),
             GameBoy: SpriteBudgetOutcome.Rejects("supports 10 hardware sprites per scanline, but 16 are required on scanline 40"),
             Nes: SpriteBudgetOutcome.Rejects("supports 8 hardware sprites per scanline, but 16 are required on scanline 40"),
             MasterSystem: SpriteBudgetOutcome.Rejects("supports 8 hardware sprites per scanline, but 16 are required on scanline 40")),
         new(
             "each arm of an if counts its own sprites on a line, the else arm too",
-            Drawing(SheetForm, "u8 c = 0; c += 1; if (c > 1) { Sprite.Draw(Art, 80, 40, 0); } else { Sprite.Draw(Art, 0, 40, 0); Sprite.Draw(Art, 80, 40, 0); }"),
+            Drawing(PlainForm, "u8 c = 0; c += 1; if (c > 1) { Sprite.Draw(Art, 80, 40, 0); } else { Sprite.Draw(Art, 0, 40, 0); Sprite.Draw(Art, 80, 40, 0); }"),
             GameBoy: SpriteBudgetOutcome.Rejects("supports 10 hardware sprites per scanline, but 16 are required on scanline 40"),
             Nes: SpriteBudgetOutcome.Rejects("supports 8 hardware sprites per scanline, but 16 are required on scanline 40"),
             MasterSystem: SpriteBudgetOutcome.Rejects("supports 8 hardware sprites per scanline, but 16 are required on scanline 40")),
         new(
             "the overlay takes sprites of its own in the frame",
-            EightDrawsOnTheirOwnRows(SheetForm),
+            EightDrawsOnTheirOwnRows(PlainForm),
             GameBoy: SpriteBudgetOutcome.Rejects("supports 40 hardware sprites per frame, but 64 are required"),
             Nes: SpriteBudgetOutcome.Rejects("supports 64 hardware sprites per frame, but 72 are required"),
             MasterSystem: SpriteBudgetOutcome.Builds),
@@ -324,7 +328,7 @@ internal static class SpriteBudgetConformanceCases
             MasterSystem: SpriteBudgetOutcome.Builds),
         new(
             "a constant frame past the last one is rejected",
-            Drawing(SheetForm, "Sprite.Draw(Art, 24, 40, 1);"),
+            Drawing(PlainForm, "Sprite.Draw(Art, 24, 40, 1);"),
             SpriteBudgetOutcome.Rejects(FrameOneOfOne)),
         new(
             "a constant frame past the last one in the layout form is rejected",
@@ -359,7 +363,7 @@ internal static class SpriteBudgetConformanceCases
             SpriteBudgetOutcome.Builds),
         new(
             "a piece 256 pixels below the origin is rejected",
-            Drawing("""Sprite.Asset("tower.png", 8, 272)""", "Sprite.Draw(Art, 24, 8, 0);"),
+            Drawing("""Sprite.Asset("tower.png")""", "Sprite.Draw(Art, 24, 8, 0);"),
             SpriteBudgetOutcome.Rejects(PieceTooFarFromTheOrigin(256, "0..255"))),
         new(
             "a piece 256 pixels below the origin is rejected in the layout form",
@@ -379,45 +383,45 @@ internal static class SpriteBudgetConformanceCases
             SpriteBudgetOutcome.Rejects(PieceTooFarFromTheOrigin(128, "-128..127"))),
         new(
             "a draw in a single counted loop shows every pass",
-            Drawing(SheetForm, "for (u8 p in 0..4) { Sprite.Draw(Art, 24, p * 20, 0); }"),
+            Drawing(PlainForm, "for (u8 p in 0..4) { Sprite.Draw(Art, 24, p * 20, 0); }"),
             SpriteBudgetOutcome.Builds),
         new(
             "a draw in a counted loop takes the sprites of every pass in the frame",
-            Drawing(SheetForm, "for (u8 p in 0..9) { Sprite.Draw(Art, 24, p * 16, 0); }"),
+            Drawing(PlainForm, "for (u8 p in 0..9) { Sprite.Draw(Art, 24, p * 16, 0); }"),
             GameBoy: SpriteBudgetOutcome.Rejects("supports 40 hardware sprites per frame, but 72 are required"),
             Nes: SpriteBudgetOutcome.Rejects("supports 64 hardware sprites per frame, but 81 are required"),
             MasterSystem: SpriteBudgetOutcome.Rejects("supports 64 hardware sprites per frame, but 72 are required")),
         new(
             "a draw in a counted loop that skips passes with an if shows every pass it runs",
-            Drawing(SheetForm, "u8 count = 2; for (u8 p in 0..4) { if (p < count) { Sprite.Draw(Art, 24, p * 20, 0); } }"),
+            Drawing(PlainForm, "u8 count = 2; for (u8 p in 0..4) { if (p < count) { Sprite.Draw(Art, 24, p * 20, 0); } }"),
             SpriteBudgetOutcome.Builds),
         new(
             "a draw in nested counted loops would show only its last pass",
-            Drawing(SheetForm, "for (u8 r in 0..2) { for (u8 c in 0..2) { Sprite.Draw(Art, 24, r * 40 + c * 20, 0); } }"),
+            Drawing(PlainForm, "for (u8 r in 0..2) { for (u8 c in 0..2) { Sprite.Draw(Art, 24, r * 40 + c * 20, 0); } }"),
             SpriteBudgetOutcome.Rejects(OnlyTheLastPassOfNestedLoopsShows)),
         new(
             "an actor pool drawn from a loop would show only its last pass",
-            ActorPool(SheetForm, 2, OneDraw, PoolDrawnFromALoop),
+            ActorPool(PlainForm, 2, OneDraw, PoolDrawnFromALoop),
             SpriteBudgetOutcome.Rejects(NestingThroughACall)),
         new(
             "a loop inside an actor's Draw would show only its last pass",
-            ActorPool(SheetForm, 2, "for (u8 s in 0..2) { Sprite.Draw(Art, sx, sy + s * 20, 0); }", "pool.Draw(0, 0);"),
+            ActorPool(PlainForm, 2, "for (u8 s in 0..2) { Sprite.Draw(Art, sx, sy + s * 20, 0); }", "pool.Draw(0, 0);"),
             SpriteBudgetOutcome.Rejects(NestingThroughACall)),
         new(
             "a pool of one actor drawn from a loop takes the loop's bands",
-            ActorPool(SheetForm, 1, OneDraw, PoolDrawnFromALoop),
+            ActorPool(PlainForm, 1, OneDraw, PoolDrawnFromALoop),
             SpriteBudgetOutcome.Builds),
         new(
             "a loop of one pass inside a counted loop leaves the draw to the outer loop's bands",
-            Drawing(SheetForm, "for (u8 r in 0..2) { for (u8 k in 0..1) { Sprite.Draw(Art, 24, r * 40 + k * 20, 0); } }"),
+            Drawing(PlainForm, "for (u8 r in 0..2) { for (u8 k in 0..1) { Sprite.Draw(Art, 24, r * 40 + k * 20, 0); } }"),
             SpriteBudgetOutcome.Builds),
         new(
             "a draw in a loop that never runs inside a counted loop is never drawn",
-            Drawing(SheetForm, "for (u8 r in 0..2) { for (u8 k in 0..0) { Sprite.Draw(Art, 24, r * 40, 0); } Sprite.Draw(Art, 24, r * 40 + 20, 0); }"),
+            Drawing(PlainForm, "for (u8 r in 0..2) { for (u8 k in 0..0) { Sprite.Draw(Art, 24, r * 40, 0); } Sprite.Draw(Art, 24, r * 40 + 20, 0); }"),
             SpriteBudgetOutcome.Builds),
         new(
             "a counted loop inside a loop that waits for a frame only on some passes would show only its last pass",
-            Drawing(SheetForm, "for (u8 t in 0..2) { for (u8 c in 0..2) { Sprite.Draw(Art, 24, t * 40 + c * 20, 0); } if (t == 1) { Video.WaitVBlank(); } }"),
+            Drawing(PlainForm, "for (u8 t in 0..2) { for (u8 c in 0..2) { Sprite.Draw(Art, 24, t * 40 + c * 20, 0); } if (t == 1) { Video.WaitVBlank(); } }"),
             SpriteBudgetOutcome.Rejects(OnlyTheLastPassOfNestedLoopsShows)),
         new(
             "a counted loop inside a loop whose helper can return before its wait would show only its last pass",
@@ -429,47 +433,47 @@ internal static class SpriteBudgetConformanceCases
             SpriteBudgetOutcome.Rejects(OnlyTheLastPassOfNestedLoopsShows)),
         new(
             "a counted loop inside a loop whose passes can continue before the wait would show only its last pass",
-            Drawing(SheetForm, "for (u8 t in 0..2) { for (u8 c in 0..2) { Sprite.Draw(Art, 24, t * 40 + c * 20, 0); } if (t == 0) { continue; } Video.WaitVBlank(); }"),
+            Drawing(PlainForm, "for (u8 t in 0..2) { for (u8 c in 0..2) { Sprite.Draw(Art, 24, t * 40 + c * 20, 0); } if (t == 0) { continue; } Video.WaitVBlank(); }"),
             SpriteBudgetOutcome.Rejects(OnlyTheLastPassOfNestedLoopsShows)),
         new(
             "a pass that continues before the wait shows its draws beside the next pass's",
-            Program(SheetForm, "u8 again = 0; while (true) { if (again == 0) { Sprite.Draw(Art, 0, 40, 0); again = 1; continue; } Sprite.Draw(Art, 80, 40, 0); again = 0; Video.WaitVBlank(); }"),
+            Program(PlainForm, "u8 again = 0; while (true) { if (again == 0) { Sprite.Draw(Art, 0, 40, 0); again = 1; continue; } Sprite.Draw(Art, 80, 40, 0); again = 0; Video.WaitVBlank(); }"),
             GameBoy: SpriteBudgetOutcome.Rejects("supports 10 hardware sprites per scanline, but 16 are required on scanline 40"),
             Nes: SpriteBudgetOutcome.Rejects("supports 8 hardware sprites per scanline, but 16 are required on scanline 40"),
             MasterSystem: SpriteBudgetOutcome.Rejects("supports 8 hardware sprites per scanline, but 16 are required on scanline 40")),
         new(
             "a draw in a loop with a run-time bound would show only its last pass",
-            Drawing(SheetForm, "u8 count = 2; for (u8 p = 0; p < count; p++) { Sprite.Draw(Art, 24, p * 20, 0); }"),
+            Drawing(PlainForm, "u8 count = 2; for (u8 p = 0; p < count; p++) { Sprite.Draw(Art, 24, p * 20, 0); }"),
             SpriteBudgetOutcome.Rejects(OnlyTheLastPassOfARunTimeLoopShows)),
         new(
             "a draw in a counted loop inside a loop that waits for a frame takes the inner loop's bands",
-            Drawing(SheetForm, "for (u8 t in 0..60) { for (u8 c in 0..2) { Sprite.Draw(Art, 24, t + c * 20, 0); } Video.WaitVBlank(); }"),
+            Drawing(PlainForm, "for (u8 t in 0..60) { for (u8 c in 0..2) { Sprite.Draw(Art, 24, t + c * 20, 0); } Video.WaitVBlank(); }"),
             SpriteBudgetOutcome.Builds),
         new(
             "a draw in a loop with a run-time bound inside a loop that waits for a frame would show only its last pass",
-            Drawing(SheetForm, "u8 count = 2; for (u8 t in 0..60) { for (u8 c = 0; c < count; c++) { Sprite.Draw(Art, 24, t + c * 20, 0); } Video.WaitVBlank(); }"),
+            Drawing(PlainForm, "u8 count = 2; for (u8 t in 0..60) { for (u8 c = 0; c < count; c++) { Sprite.Draw(Art, 24, t + c * 20, 0); } Video.WaitVBlank(); }"),
             SpriteBudgetOutcome.Rejects(OnlyTheLastPassOfARunTimeLoopShows)),
         new(
             "a draw in nested loops that wait for a frame on every pass shows each pass in its own frame",
-            Drawing(SheetForm, "for (u8 r in 0..2) { for (u8 c in 0..2) { Sprite.Draw(Art, 24, r * 40 + c * 20, 0); Video.WaitVBlank(); } }"),
+            Drawing(PlainForm, "for (u8 r in 0..2) { for (u8 c in 0..2) { Sprite.Draw(Art, 24, r * 40 + c * 20, 0); Video.WaitVBlank(); } }"),
             SpriteBudgetOutcome.Builds),
         new(
             "an actor drawing a sprite wider than 8 hardware sprites on a line is rejected on 8-sprite targets",
-            ActorPool(WideSheetForm, 1, OneDraw, "pool.Draw(0, 0);"),
+            ActorPool(WidePlainForm, 1, OneDraw, "pool.Draw(0, 0);"),
             GameBoy: SpriteBudgetOutcome.Builds,
             Nes: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("nes", 8, "Art", 9, "Blob")),
             MasterSystem: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("sms", 8, "Art", 9, "Blob")),
             GameGear: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("gg", 8, "Art", 9, "Blob"))),
         new(
             "an actor drawing a sprite wider than every target's scanline limit is rejected",
-            ActorPool(TooWideSheetForm, 1, OneDraw, "pool.Draw(0, 0);"),
+            ActorPool(TooWidePlainForm, 1, OneDraw, "pool.Draw(0, 0);"),
             GameBoy: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("gb", 10, "Art", 11, "Blob")),
             Nes: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("nes", 8, "Art", 11, "Blob")),
             MasterSystem: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("sms", 8, "Art", 11, "Blob")),
             GameGear: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("gg", 8, "Art", 11, "Blob"))),
         new(
             "an actor's busiest line leaves the NES overlay off and multiple instances fit",
-            ActorPool(SheetForm, 3, OneDraw, "pool.Draw(0, 0);"),
+            ActorPool(PlainForm, 3, OneDraw, "pool.Draw(0, 0);"),
             SpriteBudgetOutcome.Builds),
         new(
             "a union actor's Draw names the concrete case actor that exceeds the scanline limit",
@@ -480,14 +484,14 @@ internal static class SpriteBudgetConformanceCases
             GameGear: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("gg", 8, "Wide", 11, "Giant"))),
         new(
             "a wider single draw at a run-time Y that exceeds the scanline limit is rejected after a narrower draw",
-            Drawing(TooWideSheetForm + ";\nSpriteAsset Small = " + FramesLayoutForm, "Sprite.Draw(Small, 0, 16, 0); u8 y = 40; Sprite.Draw(Art, 0, y, 0);"),
+            Drawing(TooWidePlainForm + ";\nSpriteAsset Small = " + FramesLayoutForm, "Sprite.Draw(Small, 0, 16, 0); u8 y = 40; Sprite.Draw(Art, 0, y, 0);"),
             GameBoy: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("gb", 10, "Art", 11)),
             Nes: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("nes", 8, "Art", 11)),
             MasterSystem: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("sms", 8, "Art", 11)),
             GameGear: SpriteBudgetOutcome.Rejects(SingleDrawTooWide("gg", 8, "Art", 11))),
         new(
             "a too-wide sprite drawn at a constant Y below the screen builds",
-            Drawing(TooWideSheetForm, "Sprite.Draw(Art, 0, 240, 0);"),
+            Drawing(TooWidePlainForm, "Sprite.Draw(Art, 0, 240, 0);"),
             SpriteBudgetOutcome.Builds),
         new(
             "an actor drawing a constant narrow frame of a wider multi-frame sprite builds",
@@ -540,14 +544,16 @@ internal static class SpriteBudgetConformanceCases
     {
         var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.SpriteBudgetConformance", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        TestPng.Write(Path.Combine(directory, ArtFile), Art[0].Length, Art.Count, (x, y) => Palette[Art[y][x] - '0']);
-        TestPng.Write(Path.Combine(directory, FramesArtFile), FramesArt[0].Length, FramesArt.Count, (x, y) => Palette[FramesArt[y][x] - '0']);
-        TestPng.Write(Path.Combine(directory, ColumnArtFile), 8, 160, (_, _) => Palette[1]);
-        TestPng.Write(Path.Combine(directory, TowerArtFile), 8, 272, (_, _) => Palette[1]);
-        TestPng.Write(Path.Combine(directory, TallArtFile), 16, 200, (_, y) => y < 16 ? Palette[1] : Palette[0]);
-        TestPng.Write(Path.Combine(directory, WideArtFile), 72, 8, (_, _) => Palette[1]);
-        TestPng.Write(Path.Combine(directory, TooWideArtFile), 88, 8, (_, _) => Palette[1]);
-        TestPng.Write(Path.Combine(directory, WideFramesArtFile), 176, 8, (x, _) => x == 0 || x >= 88 ? Palette[1] : Palette[0]);
+        TestSprite.Write(Path.Combine(directory, ArtFile), 64, 8, 1, (x, y) => Palette[Art[y][x] - '0']);
+        TestSprite.Write(Path.Combine(directory, BoxedArtFile), 64, 8, 1, (x, y) => Palette[Art[y][x] - '0'], box: (0, 0, 8, 8));
+        TestSprite.Write(Path.Combine(directory, FramesArtFile), 64, 8, 2, (x, y) => Palette[FramesArt[y][x] - '0'], box: (0, 0, 64, 8));
+        TestSprite.Write(Path.Combine(directory, ColumnArtFile), 8, 160, 1, (_, _) => Palette[1], box: (0, 0, 8, 16));
+        TestSprite.Write(Path.Combine(directory, TowerArtFile), 8, 272, 1, (_, _) => Palette[1]);
+        TestSprite.Write(Path.Combine(directory, BoxedTowerArtFile), 8, 272, 1, (_, _) => Palette[1], box: (0, 0, 8, 272));
+        TestSprite.Write(Path.Combine(directory, TallArtFile), 16, 200, 1, (_, y) => y < 16 ? Palette[1] : Palette[0], box: (0, 0, 12, 200));
+        TestSprite.Write(Path.Combine(directory, WideArtFile), 72, 8, 1, (_, _) => Palette[1]);
+        TestSprite.Write(Path.Combine(directory, TooWideArtFile), 88, 8, 1, (_, _) => Palette[1]);
+        TestSprite.Write(Path.Combine(directory, WideFramesArtFile), 88, 8, 2, (x, _) => x == 0 || x >= 88 ? Palette[1] : Palette[0], box: (0, 0, 88, 8));
         return directory;
     }
 }

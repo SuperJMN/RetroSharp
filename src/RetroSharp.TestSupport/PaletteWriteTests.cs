@@ -105,7 +105,7 @@ public abstract class PaletteWriteTests
         [intrinsic("vblank_palette_write")]
         extern void palette_write(u8 entry, u8 color);
 
-        SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/hero.png");
         SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 
         SceneAsset RoomA = Scene.Load("assets/room-a.tmx");

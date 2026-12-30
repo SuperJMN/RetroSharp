@@ -115,13 +115,15 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     {
         var directory = PipDirectory();
         File.Copy(TestRepository.Path("samples/named-animations/assets/sprites/pip.md.aseprite"), Path.Combine(directory, "pip.md.aseprite"));
+        TestAseprite.OfTicks(6, 6).Tag("rest", 0, 1).Tag("still", 0, 0).Write(directory, "lamp.aseprite");
         string Source(string frame) =>
             $$"""
               import RetroSharp.Portable2D;
               SpriteAsset Pip = Sprite.Asset("pip.aseprite");
               AnimationClip Walk = Animation.Clip(Pip, "walk");
-              AnimationClip Rest = Animation.Clip(0, 6, 6);
-              AnimationClip Still = Animation.Clip(0, 6);
+              SpriteAsset Lamp = Sprite.Asset("lamp.aseprite");
+              AnimationClip Rest = Animation.Clip(Lamp, "rest");
+              AnimationClip Still = Animation.Clip(Lamp, "still");
               u8 Pick(u8 number) { return Animation.Pose(Walk, number); }
               u8 PickRest(u8 number) { return Animation.Pose(Rest, number); }
               void Main() { Video.Init(); u8 tick = 0; while (true) { tick += 1; Sprite.Draw(Pip, 40, 40, {{frame}}); Video.WaitVBlank(); } }

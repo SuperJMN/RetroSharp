@@ -22,7 +22,7 @@ public sealed class CartridgeTests
             PluginRegistry = Portable2DTestLibrary.WithPortable2D(plugins),
         });
 
-    private static MegaDriveImage Build(string source) => MegaDriveRomCompiler.Compile(Prepare(source), new Portable2DMegaDriveLowering());
+    private static MegaDriveImage Build(string source, string? directory = null) => MegaDriveRomCompiler.Compile(Prepare(source, directory: directory), new Portable2DMegaDriveLowering());
 
     [Fact]
     public void The_save_sample_keeps_two_copies_on_the_odd_lane_across_power_cycles()
@@ -306,7 +306,7 @@ public sealed class CartridgeTests
     public void The_cartridge_leaves_the_shared_results(string name)
     {
         var test = CodegenResultCases.Named(name);
-        AssertResults(test.DisplayOffSource ?? test.Source, test.Expected);
+        AssertResults(test.DisplayOffSource ?? test.Source, test.Expected, test.Directory);
     }
 
     public static TheoryData<string, string, int> Arithmetic => RuntimeArithmeticCases.All;
@@ -361,16 +361,16 @@ public sealed class CartridgeTests
     public void Runtime_arithmetic_returns_the_language_result(string type, string expression, int expected) =>
         AssertResults(RuntimeArithmeticCases.Source(type, expression), $"result={expected}");
 
-    private static CodegenRun<MegaDriveMachine> AssertResults(string source, string expected)
+    private static CodegenRun<MegaDriveMachine> AssertResults(string source, string expected, string? directory = null)
     {
-        var run = RunToDone(source);
+        var run = RunToDone(source, directory);
         run.AssertValues(expected);
         return run;
     }
 
-    private static CodegenRun<MegaDriveMachine> RunToDone(string source)
+    private static CodegenRun<MegaDriveMachine> RunToDone(string source, string? directory = null)
     {
-        var image = Build(source);
+        var image = Build(source, directory);
         var session = new MegaDriveDebugSession();
         session.LoadRomBytes(image.Rom, standard: "ntsc");
         var machine = session.CurrentMachine!;

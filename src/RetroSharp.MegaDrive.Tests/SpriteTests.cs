@@ -1203,10 +1203,10 @@ public sealed class SpriteTests : IDisposable
     {
         Room(16, 1, 16, Enumerable.Range(1, 16).ToArray());
         TestPng.Write(PathOf("blocks.png"), 128, 8, (x, y) => (x % 8 + y * 8 == x / 8 ? (byte)255 : (byte)0, 0, 0));
-        TestPng.Write(PathOf("actor.png"), 95 * 32, 32, Ink);
+        TestSprite.Write(PathOf("actor.aseprite"), 32, 32, 95, Ink);
         var error = Assert.Throws<CompilerDiagnosticException>(() => Build("""
             SceneAsset Stage = Scene.Load("room.tmx");
-            SpriteAsset Actor = Sprite.Asset("actor.png", 32, 32);
+            SpriteAsset Actor = Sprite.Asset("actor.aseprite");
             void Main() { Sprite.Draw(Actor, 0, 0, 94); Video.WaitVBlank(); }
             """));
         RoomLimit(error, "1535");
@@ -1327,7 +1327,7 @@ public sealed class SpriteTests : IDisposable
         var screen = new Screen(Build("""
             FontAsset Ui = Font.Asset("font.png", "0123456789AB-");
             BackgroundPalette Paper = Palette.Background(0, 3, 0, 1, 2);
-            SpriteAsset Cells = Sprite.Asset("cells.png", 16, 16);
+            SpriteAsset Cells = Sprite.Asset("cells.png");
             void Main()
             {
                 Tilemap.Fill(0, 0, 3, 2, 1);
@@ -2379,9 +2379,9 @@ public sealed class SpriteTests : IDisposable
     [Fact]
     public void A_sheet_larger_than_blank_appears_whole_then_changes_frame_or_hides_without_stale_pieces()
     {
-        TestPng.Write(PathOf("art.png"), 16 * 41, 19, (x, y) => Ink(x % 41, y));
+        TestSprite.Write(PathOf("art.aseprite"), 41, 19, 16, (x, y) => Ink(x % 41, y));
         var screen = new Screen(Build("""
-            SpriteAsset Art = Sprite.Asset("art.png", 41, 19);
+            SpriteAsset Art = Sprite.Asset("art.aseprite");
             void Main()
             {
                 Video.Init();
@@ -2404,9 +2404,9 @@ public sealed class SpriteTests : IDisposable
     [Fact]
     public void Byte_coordinates_and_frame_select_the_right_pixels()
     {
-        TestPng.Write(PathOf("art.png"), 48, 24, (x, y) => Ink(x < 24 ? 23 - x : x - 24, y));
+        TestSprite.Write(PathOf("art.aseprite"), 24, 24, 2, (x, y) => Ink(x < 24 ? 23 - x : x - 24, y));
         var screen = new Screen(Build("""
-            SpriteAsset Art = Sprite.Asset("art.png", 24, 24);
+            SpriteAsset Art = Sprite.Asset("art.aseprite");
             void Main()
             {
                 Video.Init();
@@ -2652,11 +2652,11 @@ public sealed class SpriteTests : IDisposable
         // 767 base patterns and 767 copies leave only one slot for the two map tiles.
         Room(2, 1, 2, [1, 2]);
         TestPng.Write(PathOf("blocks.png"), 16, 8, Ink);
-        TestPng.Write(PathOf("hero.png"), 59 * 104, 8, Ink);
+        TestSprite.Write(PathOf("hero.aseprite"), 104, 8, 59, Ink);
         var lowering = new Portable2DMegaDriveLowering();
         MegaDriveRomCompiler.Compile(Prepare("""
             SceneAsset Stage = Scene.Load("room.tmx");
-            SpriteAsset Hero = Sprite.Asset("hero.png", 104, 8);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             void Main()
             {
                 Sprite.Draw(Hero, 0, 0, 0, effect: Effect.Glow);
