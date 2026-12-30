@@ -40,22 +40,23 @@ public partial class GameBoyRomCompilerTests
         return directory;
     }
 
-    private static string WriteSpritePng(string fileName, int frameWidth, int frameHeight, params string[][] frames) =>
-        WriteSpritePng(fileName, frameWidth, frameHeight, [(0x00, 0x00, 0x00, 0x00), (0xE0, 0xF8, 0xD0, 0xFF), (0x88, 0xC0, 0x70, 0xFF), (0x34, 0x68, 0x56, 0xFF)], frames);
+    private static string WriteSprite(string fileName, params string[][] frames) => WriteSprite(fileName, frames, box: null);
 
-    private static string WriteGrayscaleSpritePng(string fileName, int frameWidth, int frameHeight, params string[][] frames) =>
-        WriteSpritePng(fileName, frameWidth, frameHeight, [(0x00, 0x00, 0x00, 0x00), (0xF8, 0xF8, 0xF8, 0xFF), (0xA8, 0xA8, 0xA8, 0xFF), (0x28, 0x28, 0x28, 0xFF)], frames);
+    private static string WriteSprite(string fileName, string[][] frames, (int X, int Y, int Width, int Height)? box) =>
+        WriteSprite(fileName, [(0x00, 0x00, 0x00, 0x00), (0xE0, 0xF8, 0xD0, 0xFF), (0x88, 0xC0, 0x70, 0xFF), (0x34, 0x68, 0x56, 0xFF)], frames, box);
 
-    private static string WriteSpritePng(
+    private static string WriteGrayscaleSprite(string fileName, params string[][] frames) =>
+        WriteSprite(fileName, [(0x00, 0x00, 0x00, 0x00), (0xF8, 0xF8, 0xF8, 0xFF), (0xA8, 0xA8, 0xA8, 0xFF), (0x28, 0x28, 0x28, 0xFF)], frames);
+
+    private static string WriteSprite(
         string fileName,
-        int frameWidth,
-        int frameHeight,
         (byte R, byte G, byte B, byte A)[] palette,
-        string[][] frames)
+        string[][] frames,
+        (int X, int Y, int Width, int Height)? box = null)
     {
         var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        TestPng.WriteFrames(Path.Combine(directory, fileName), frameWidth, frameHeight, palette, frames);
+        TestSprite.Write(Path.Combine(directory, fileName), palette, frames, box);
         return directory;
     }
 

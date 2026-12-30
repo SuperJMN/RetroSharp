@@ -93,7 +93,7 @@ public sealed class NesCpuWorkReportTests
                                                 """;
 
     private const string SpriteFrameDelimitedSource = """
-                                                      SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8);
+                                                      SpriteAsset Hero = Sprite.Asset("hero.png");
                                                       void Main() {
                                                           Video.Init();
                                                           while (true) {

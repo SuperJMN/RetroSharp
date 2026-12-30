@@ -30,10 +30,10 @@ public sealed class GameBoyPagedSpritesTests
             // 200 distinct background tiles (forcing split VRAM with MaxSplitPeakTiles = 183),
             // 64-frame 16x16 Hero (256 tiles), 20 resident Coin tiles, 40 scene tiles per room.
             WriteDistinctBackgroundTileset(Path.Combine(directory, "bg.png"), tileCount: 200);
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 64);
-            WriteDistinctStrip(Path.Combine(directory, "coin.png"), frameCount: 5, seed: 500);
-            WriteDistinctStrip(Path.Combine(directory, "foe_a.png"), frameCount: 10, seed: 700);
-            WriteDistinctStrip(Path.Combine(directory, "foe_b.png"), frameCount: 10, seed: 900);
+            WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 64);
+            WriteDistinctFrames(Path.Combine(directory, "coin.aseprite"), frameCount: 5, seed: 500);
+            WriteDistinctFrames(Path.Combine(directory, "foe_a.aseprite"), frameCount: 10, seed: 700);
+            WriteDistinctFrames(Path.Combine(directory, "foe_b.aseprite"), frameCount: 10, seed: 900);
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("bg.png", 200, 20, 18, ("FoeA", 112, 48)));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("bg.png", 200, 20, 18, ("FoeB", 112, 48)));
 
@@ -44,10 +44,10 @@ public sealed class GameBoyPagedSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
-                SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
-                SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset CoinArt = Sprite.Asset("coin.aseprite");
+                SpriteAsset FoeAArt = Sprite.Asset("foe_a.aseprite");
+                SpriteAsset FoeBArt = Sprite.Asset("foe_b.aseprite");
 
                 struct FoeA : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeAArt, sx, sy, f, paletteSlot: 1); } }
                 struct FoeB : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeBArt, sx, sy, f, paletteSlot: 1); } }
@@ -264,14 +264,14 @@ public sealed class GameBoyPagedSpritesTests
         try
         {
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
-            WriteDistinctStrip(Path.Combine(directory, "swarm.png"), frameCount: 65, seed: 1); // 260 tiles > 256
+            WriteDistinctFrames(Path.Combine(directory, "swarm.aseprite"), frameCount: 65, seed: 1); // 260 tiles > 256
             File.WriteAllText(Path.Combine(directory, "room.tmj"), SingleLayerMapJson("bg.png", 1, 20, 18));
 
             const string source = """
                 import RetroSharp.Portable2D;
 
                 SceneAsset Room = Scene.Load("room.tmj");
-                SpriteAsset Swarm = Sprite.Asset("swarm.png", 16, 16);
+                SpriteAsset Swarm = Sprite.Asset("swarm.aseprite");
 
                 struct SwarmGame : IGame
                 {
@@ -314,15 +314,15 @@ public sealed class GameBoyPagedSpritesTests
             // Wide + tall 48x40 map forces the packed camera runtime (exceeds 32-row byte-map limit) so diagonal
             // (4, 4) scrolling alternates C and R VBlanks exactly as in ADR 0017.
             WriteDistinctBackgroundTileset(Path.Combine(directory, "bg.png"), tileCount: 40);
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 64); // 256 tiles -> paged
-            WriteDistinctStrip(Path.Combine(directory, "coin.png"), frameCount: 4, seed: 500); // 16 tiles resident (>256 total)
+            WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 64); // 256 tiles -> paged
+            WriteDistinctFrames(Path.Combine(directory, "coin.aseprite"), frameCount: 4, seed: 500); // 16 tiles resident (>256 total)
             File.WriteAllText(Path.Combine(directory, "world.tmj"), SingleLayerMapJson("bg.png", 40, 48, 40));
 
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset CoinArt = Sprite.Asset("coin.aseprite");
 
                 void Main()
                 {
@@ -434,16 +434,16 @@ public sealed class GameBoyPagedSpritesTests
         {
             // Small single-scene program fits in 32 KiB ROM-only (inline paged sprite data, no MBC1 bank switch).
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 64); // 256 tiles (4 KiB)
-            WriteDistinctStrip(Path.Combine(directory, "coin.png"), frameCount: 4, seed: 500); // 16 tiles (>256 total)
+            WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 64); // 256 tiles (4 KiB)
+            WriteDistinctFrames(Path.Combine(directory, "coin.aseprite"), frameCount: 4, seed: 500); // 16 tiles (>256 total)
             File.WriteAllText(Path.Combine(directory, "room.tmj"), SingleLayerMapJson("bg.png", 1, 20, 18));
 
             const string source = """
                 import RetroSharp.Portable2D;
 
                 SceneAsset Room = Scene.Load("room.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset CoinArt = Sprite.Asset("coin.aseprite");
 
                 struct InlineGame : IGame
                 {
@@ -516,22 +516,22 @@ public sealed class GameBoyPagedSpritesTests
         try
         {
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 64, assetTag: 0); // 256 tiles -> paged #0
+            WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 64, assetTag: 0); // 256 tiles -> paged #0
             // Frame-local boss sheet (assetTag: 1, 65 frames -> 254 tiles -> paged #1): frame 0 has 1 occupied 8x16 column,
             // frame 1 has 0 opaque pixels (empty frame!), frames 2..64 have both 8x16 columns.
-            WriteFrameLocalBossSheet(Path.Combine(directory, "boss.png"), frameCount: 65, assetTag: 1);
+            WriteFrameLocalBossSheet(Path.Combine(directory, "boss.aseprite"), frameCount: 65, assetTag: 1);
             // Third paged asset (assetTag: 2, 62 frames -> 248 tiles -> paged #2) sits after Boss in promotion order,
             // proving multi-asset cursor handoff skips past Boss's 0-tile immediate commit (CursorRemain == 0) to arm Ally.
-            WriteSignedHeroStrip(Path.Combine(directory, "ally.png"), frameCount: 62, assetTag: 2); // 248 tiles -> paged #2
+            WriteSignedHeroFrames(Path.Combine(directory, "ally.aseprite"), frameCount: 62, assetTag: 2); // 248 tiles -> paged #2
             File.WriteAllText(Path.Combine(directory, "room.tmj"), SingleLayerMapJson("bg.png", 1, 20, 18));
 
             const string source = """
                 import RetroSharp.Portable2D;
 
                 SceneAsset Room = Scene.Load("room.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset BossArt = Sprite.Asset("boss.png", 16, 16, 1, 16, 16, 0, 0);
-                SpriteAsset AllyArt = Sprite.Asset("ally.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset BossArt = Sprite.Asset("boss.aseprite");
+                SpriteAsset AllyArt = Sprite.Asset("ally.aseprite");
 
                 struct MultiPagedGame : IGame
                 {
@@ -656,15 +656,15 @@ public sealed class GameBoyPagedSpritesTests
             // after LoadFonts (0 fonts). After paging Hero to 8 buffer tiles (24 sprite tiles total), 171 + 24 <= 256
             // so UsesSplitVideoTileRegions becomes false and BuildTileData takes the non-split path.
             WriteDistinctBackgroundTileset(Path.Combine(directory, "bg.png"), tileCount: 170);
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 50);
-            WriteDistinctStrip(Path.Combine(directory, "coin.png"), frameCount: 4, seed: 500);
+            WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 50);
+            WriteDistinctFrames(Path.Combine(directory, "coin.aseprite"), frameCount: 4, seed: 500);
             File.WriteAllText(Path.Combine(directory, "stage.tmj"), SingleLayerMapJson("bg.png", 170, 20, 18));
 
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset CoinArt = Sprite.Asset("coin.aseprite");
 
                 void Main()
                 {
@@ -727,15 +727,15 @@ public sealed class GameBoyPagedSpritesTests
         {
             // 1) Stationary: heroFrame advances EVERY tick from boot (0, 1, 2, ..., 31).
             WriteDistinctBackgroundTileset(Path.Combine(directory, "bg.png"), tileCount: 40);
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 64);
-            WriteDistinctStrip(Path.Combine(directory, "coin.png"), frameCount: 4, seed: 500);
+            WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 64);
+            WriteDistinctFrames(Path.Combine(directory, "coin.aseprite"), frameCount: 4, seed: 500);
             File.WriteAllText(Path.Combine(directory, "world.tmj"), SingleLayerMapJson("bg.png", 40, 48, 40));
 
             const string everyTickSource = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset CoinArt = Sprite.Asset("coin.aseprite");
 
                 void Main()
                 {
@@ -789,8 +789,8 @@ public sealed class GameBoyPagedSpritesTests
             const string diagonalRapidSource = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset CoinArt = Sprite.Asset("coin.aseprite");
 
                 void Main()
                 {
@@ -863,16 +863,16 @@ public sealed class GameBoyPagedSpritesTests
         try
         {
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 64);
-            WriteDistinctStrip(Path.Combine(directory, "coin.png"), frameCount: 4, seed: 500);
+            WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 64);
+            WriteDistinctFrames(Path.Combine(directory, "coin.aseprite"), frameCount: 4, seed: 500);
             File.WriteAllText(Path.Combine(directory, "room.tmj"), SingleLayerMapJson("bg.png", 1, 20, 18));
 
             const string source = """
                 import RetroSharp.Portable2D;
 
                 SceneAsset Room = Scene.Load("room.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset CoinArt = Sprite.Asset("coin.aseprite");
 
                 void Main()
                 {
@@ -940,14 +940,14 @@ public sealed class GameBoyPagedSpritesTests
         {
             // ADR 0012: a program with no tileset scene that writes tilemap cells >= 6 reads sprite tiles directly
             // from fixed VRAM positions. Paging must stay off so those tile numbers are never moved.
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 64); // 256 tiles
-            WriteDistinctStrip(Path.Combine(directory, "coin.png"), frameCount: 4, seed: 500); // 16 tiles -> 272 > 256
+            WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 64); // 256 tiles
+            WriteDistinctFrames(Path.Combine(directory, "coin.aseprite"), frameCount: 4, seed: 500); // 16 tiles -> 272 > 256
 
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset CoinArt = Sprite.Asset("coin.aseprite");
 
                 void Main()
                 {
@@ -981,15 +981,15 @@ public sealed class GameBoyPagedSpritesTests
             // without publishing OAM. Drawing a rapid every-tick paged hero BEFORE Camera.Apply tests that
             // CursorArmMark prevents Camera.Apply in the arming period from overwriting the buffer hardware OAM still shows.
             WriteDistinctBackgroundTileset(Path.Combine(directory, "bg.png"), tileCount: 20);
-            WriteSignedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 64);
-            WriteDistinctStrip(Path.Combine(directory, "coin.png"), frameCount: 4, seed: 500);
+            WriteSignedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 64);
+            WriteDistinctFrames(Path.Combine(directory, "coin.aseprite"), frameCount: 4, seed: 500);
             File.WriteAllText(Path.Combine(directory, "strip.tmj"), SingleLayerMapJson("bg.png", 20, 32, 18));
 
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset CoinArt = Sprite.Asset("coin.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset CoinArt = Sprite.Asset("coin.aseprite");
 
                 void Main()
                 {
@@ -1045,7 +1045,7 @@ public sealed class GameBoyPagedSpritesTests
 
     private static void WriteFrameLocalBossSheet(string path, int frameCount, int assetTag)
     {
-        TestPng.Write(path, frameCount * 16, 16, (x, y) =>
+        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {
             var f = x / 16;
             var lx = x % 16;
@@ -1075,15 +1075,15 @@ public sealed class GameBoyPagedSpritesTests
 
             var alt = ((tx + ty + f + (lx / 8)) & 1) != 0 ? ShadeLight : ShadeMid;
             return (alt.R, alt.G, alt.B, (byte)255);
-        });
+        }, box: (0, 0, 16, 16));
     }
 
     // Encodes each frame index f (0..63) in bits 0..5 and a 2-bit assetTag (0..3) in bits 6..7 of row 0 across
     // every 8x8 quadrant of the 16x16 frame so any tearing or buffer overlap fails signature decoding. The two columns'
     // checks differ, so no frame shares a tile pair with itself or another.
-    private static void WriteSignedHeroStrip(string path, int frameCount, int assetTag = 0)
+    private static void WriteSignedHeroFrames(string path, int frameCount, int assetTag = 0)
     {
-        TestPng.Write(path, frameCount * 16, 16, (x, y) =>
+        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {
             var f = x / 16;
             var lx = x % 16;
@@ -1160,9 +1160,9 @@ public sealed class GameBoyPagedSpritesTests
         return tl == tr && tl == br ? tl : -1;
     }
 
-    private static void WriteDistinctStrip(string path, int frameCount, int seed)
+    private static void WriteDistinctFrames(string path, int frameCount, int seed)
     {
-        TestPng.Write(path, frameCount * 16, 16, (x, y) =>
+        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {
             var f = x / 16;
             var lx = x % 16;

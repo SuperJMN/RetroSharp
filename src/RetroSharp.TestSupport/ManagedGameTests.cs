@@ -375,7 +375,7 @@ public abstract class ManagedGameTests
         try
         {
             File.WriteAllText(Path.Combine(directory, "retrosharp-library.json"), """{"import":"Test.Tools","sources":["api.rcs"]}""");
-            File.WriteAllText(Path.Combine(directory, "api.rcs"), "import RetroSharp.Portable2D;\nSpriteAsset Extra = Sprite.Asset(\"assets/hero-too-many-colors.png\", 16, 16);");
+            File.WriteAllText(Path.Combine(directory, "api.rcs"), "import RetroSharp.Portable2D;\nSpriteAsset Extra = Sprite.Asset(\"assets/hero-too-many-colors.png\");");
             var fixture = ManagedGameFixture.DirectoryPath("screen");
             var registry = SdkLibraryRegistry.FromDirectories([Portable2DLibrary(), directory]);
             foreach (var file in new[] { "main.rcs", "manual.rcs" })
@@ -684,7 +684,7 @@ public abstract class ManagedGameTests
     {
         var run = Target.Run("""
             import RetroSharp.Portable2D;
-            SpriteAsset DummySprite = Sprite.Asset("hero.png", 16, 16);
+            SpriteAsset DummySprite = Sprite.Asset("hero.png");
 
             struct Player
             {

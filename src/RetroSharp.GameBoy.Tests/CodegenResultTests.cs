@@ -65,7 +65,7 @@ public sealed class CodegenResultTests
     public void A_fragment_leaves_its_values_within_its_budget(string name)
     {
         var codegenCase = CodegenResultCases.Named(name);
-        var run = GameBoyCodegenRun.Run(codegenCase.Source);
+        var run = GameBoyCodegenRun.Run(codegenCase.Source, directory: codegenCase.Directory);
         CodegenResultCases.Assert(codegenCase, run);
     }
 

@@ -244,7 +244,7 @@ public sealed partial class ChangedCellQueryCostTests(ITestOutputHelper output)
         import RetroSharp.Portable2D;
 
         SceneAsset World = Scene.Load("assets/maps/world.tmj");
-        SpriteAsset Marker = Sprite.Asset("assets/sprites/heart.png", 8, 8);
+        SpriteAsset Marker = Sprite.Asset("assets/sprites/heart.png");
 
         enum TileKind { None, Chest, Bush, Heart, Gem, Key, Lock }
 

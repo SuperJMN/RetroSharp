@@ -700,7 +700,7 @@ public sealed class SetTileTests
 
             SceneAsset One = Scene.Load("one.tmj");
             SceneAsset Two = Scene.Load("two.tmj");
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
 
             void Main()
             {
@@ -734,7 +734,7 @@ public sealed class SetTileTests
         var source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
 
             void Main()
             {
@@ -768,7 +768,7 @@ public sealed class SetTileTests
         var constantSource = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
 
             void Main()
             {
@@ -809,7 +809,7 @@ public sealed class SetTileTests
 
             SceneAsset One = Scene.Load("one.tmj");
             SceneAsset Two = Scene.Load("two.tmj");
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
 
             void Main()
             {

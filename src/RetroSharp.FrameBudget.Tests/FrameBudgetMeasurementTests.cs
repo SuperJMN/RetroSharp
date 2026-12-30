@@ -213,8 +213,8 @@ public sealed class FrameBudgetMeasurementTests
         void Main() { TwoGame game; Game.Run(ref game); }
         """;
 
-    private const string HeroAsset = """SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);""";
-    private const string FoeAsset = """SpriteAsset Foe = Sprite.Asset("assets/sprites/foe.png", 16, 16);""";
+    private const string HeroAsset = """SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png");""";
+    private const string FoeAsset = """SpriteAsset Foe = Sprite.Asset("assets/sprites/foe.png");""";
 
     private static readonly InputScript TwoCharactersScript = InputScript.Parse(
         """{ "warmupSteps": 10, "measuredSteps": 15, "hold": [{ "buttons": ["a"], "from": 15, "to": 15 }] }""", "two characters script");

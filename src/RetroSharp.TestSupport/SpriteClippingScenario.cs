@@ -17,7 +17,7 @@ internal static class SpriteClippingScenario
     public static string Source => """
         import RetroSharp.Portable2D;
 
-        SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+        SpriteAsset Box = Sprite.Asset("box.png");
 
         void Main() {
             Video.Init();
@@ -98,8 +98,8 @@ internal static class SpriteClippingScenario
         import RetroSharp.Portable2D;
 
         FontAsset Ui = Font.Asset("font.png", "AB");
-        SpriteAsset Dot = Sprite.Asset("dot.png", 8, 8);
-        SpriteAsset Tall = Sprite.Asset("tall.png", 16, 32);
+        SpriteAsset Dot = Sprite.Asset("dot.png");
+        SpriteAsset Tall = Sprite.Asset("tall.png");
 
         void Main() {
             Video.Init();

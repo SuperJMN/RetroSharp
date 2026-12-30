@@ -1150,7 +1150,7 @@ public sealed class GameBoyNarrowSceneTests
 
             enum TileKind { None, Chest, Bush, Heart, Gem }
 
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
             {{scenes}}
 
             void Main()
@@ -1671,7 +1671,7 @@ public sealed class GameBoyNarrowSceneTests
 
         enum TileKind { None, Chest, Bush, Heart, Gem }
 
-        SpriteAsset Hero = Sprite.Asset("hero.png", 8, 16);
+        SpriteAsset Hero = Sprite.Asset("hero.png");
         FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?");
         {{scenes}}
 

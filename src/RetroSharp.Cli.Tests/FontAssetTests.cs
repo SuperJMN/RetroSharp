@@ -1277,10 +1277,10 @@ public sealed class FontAssetTests : IDisposable
     {
         var characters = string.Concat(Enumerable.Range(0x21, 0x5E).Concat(Enumerable.Range(0xA1, 0x5F)).Select(code => (char)code).Where(character => character is not ('"' or '\\')));
         WriteFont("font.png", columns: characters.Length, rows: 1);
-        TestPng.Write(Path.Combine(workspace.FullName, "big.png"), 256, 16, (x, y) =>
+        TestSprite.Write(Path.Combine(workspace.FullName, "big.aseprite"), 16, 16, 16, (x, y) =>
             (x % 8) + (8 * (y % 8)) <= (x / 8) + (32 * (y / 8)) ? ((byte R, byte G, byte B)?)((byte)0, (byte)0, (byte)0) : null);
         string Program(string printed) =>
-            $"SpriteAsset Big = Sprite.Asset(\"big.png\", 16, 16);\nFontAsset Ui = Font.Asset(\"font.png\", \"{characters}\");\nvoid Main() {{ Video.Init(); Text.Print(Ui, 0, 0, \"{printed}\"); Tilemap.Set(0, 1, 6); }}";
+            $"SpriteAsset Big = Sprite.Asset(\"big.aseprite\");\nFontAsset Ui = Font.Asset(\"font.png\", \"{characters}\");\nvoid Main() {{ Video.Init(); Text.Print(Ui, 0, 0, \"{printed}\"); Tilemap.Set(0, 1, 6); }}";
 
         var (fills, _, filled) = Run("check", WriteProject(Program(characters[1..]), target));
         var (passes, _, passed) = Run("check", WriteProject(Program(characters), target));
@@ -1299,10 +1299,10 @@ public sealed class FontAssetTests : IDisposable
     {
         var characters = string.Concat(Enumerable.Range(0x21, 0x5E).Concat(Enumerable.Range(0xA1, 0x5F)).Select(code => (char)code).Where(character => character is not ('"' or '\\')));
         WriteFont("font.png", columns: characters.Length, rows: 1);
-        TestPng.Write(Path.Combine(workspace.FullName, "big.png"), 256, 16, (x, y) =>
+        TestSprite.Write(Path.Combine(workspace.FullName, "big.aseprite"), 16, 16, 16, (x, y) =>
             (x % 8) + (8 * (y % 8)) <= (x / 8) + (32 * (y / 8)) ? ((byte R, byte G, byte B)?)((byte)0, (byte)0, (byte)0) : null);
         var accented = string.Concat(characters.Where(character => character > '\x7F'));
-        var program = $"SpriteAsset Big = Sprite.Asset(\"big.png\", 16, 16);\nFontAsset Ui = Font.Asset(\"font.png\", \"{characters}\");\n"
+        var program = $"SpriteAsset Big = Sprite.Asset(\"big.aseprite\");\nFontAsset Ui = Font.Asset(\"font.png\", \"{characters}\");\n"
             + $"void Main() {{ Video.Init(); u8 buffer[4]; buffer[0] = 65; Text.Print(Ui, 0, 0, $\"{{buffer}}\"); Text.Print(Ui, 0, 1, \"{accented}\"); Tilemap.Set(0, 2, 6); }}";
 
         var (passes, _, passed) = Run("check", WriteProject(program, "gb"));

@@ -175,9 +175,9 @@ public sealed class GameBoyVBlankPriceTests
         {
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)240, (byte)240, (byte)240));
             // 64-frame 16x16 Hero (256 tiles, each column's number across its top row) + 4-frame Coin forces paging.
-            TestPng.Write(Path.Combine(directory, "hero.png"), 64 * 16, 16, (x, y) =>
+            TestSprite.Write(Path.Combine(directory, "hero.aseprite"), 16, 16, 64, (x, y) =>
                 (y == 0 ? (x / 8) >> (x % 8) & 1 : (x + y) & 1) != 0 ? ((byte)0, (byte)0, (byte)0) : ((byte)255, (byte)255, (byte)255));
-            TestPng.Write(Path.Combine(directory, "coin.png"), 4 * 16, 16, (x, y) =>
+            TestSprite.Write(Path.Combine(directory, "coin.aseprite"), 16, 16, 4, (x, y) =>
                 ((x + y) & 1) != 0 ? ((byte)0, (byte)0, (byte)0) : ((byte)170, (byte)170, (byte)170));
             var mapJson = """
                 {
@@ -196,8 +196,8 @@ public sealed class GameBoyVBlankPriceTests
                   import RetroSharp.Portable2D;
                   SceneAsset RoomA = Scene.Load("room_a.tmj");
                   SceneAsset RoomB = Scene.Load("room_b.tmj");
-                  SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
-                  SpriteAsset Coin = Sprite.Asset("coin.png", 16, 16);
+                  SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+                  SpriteAsset Coin = Sprite.Asset("coin.aseprite");
                   void Main()
                   {
                       Video.Init();
@@ -218,8 +218,8 @@ public sealed class GameBoyVBlankPriceTests
                 : """
                   import RetroSharp.Portable2D;
                   SceneAsset RoomA = Scene.Load("room_a.tmj");
-                  SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
-                  SpriteAsset Coin = Sprite.Asset("coin.png", 16, 16);
+                  SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+                  SpriteAsset Coin = Sprite.Asset("coin.aseprite");
                   void Main()
                   {
                       Video.Init();

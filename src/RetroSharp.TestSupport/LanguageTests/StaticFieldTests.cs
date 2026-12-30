@@ -214,7 +214,7 @@ public abstract class StaticFieldTests
         var directory = SpriteClippingScenario.AssetDirectory();
         var build = Target.Build("""
             import RetroSharp.Portable2D;
-            SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+            SpriteAsset Box = Sprite.Asset("box.png");
             struct Vec { u8 x; u8 y; }
             static class Tuning { const bool Debug = false; }
             struct Log

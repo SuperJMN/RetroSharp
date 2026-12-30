@@ -34,7 +34,7 @@ public sealed class BuildInputsRecordTests : IDisposable
         var far = Path.Combine(elsewhere.FullName, "far.png");
         TestPng.Write(far, 8, 8, (x, _) => x < 4 ? ((byte)0, (byte)0, (byte)0) : ((byte)255, (byte)255, (byte)255));
         File.WriteAllText(source, File.ReadAllText(source)
-            .Replace("SfxAsset Coin", $"SpriteAsset Far = Sprite.Asset(\"{far}\", 8, 8);\nSfxAsset Coin", StringComparison.Ordinal)
+            .Replace("SfxAsset Coin", $"SpriteAsset Far = Sprite.Asset(\"{far}\");\nSfxAsset Coin", StringComparison.Ordinal)
             .Replace("Sprite.Draw(Hero, 0, 0, 0);", "Sprite.Draw(Hero, 0, 0, 0);\n        Sprite.Draw(Far, 16, 0, 0);", StringComparison.Ordinal));
         var record = Path.Combine(workspace.FullName, "out", "game.gb.inputs.json");
 
@@ -139,7 +139,7 @@ public sealed class BuildInputsRecordTests : IDisposable
             import RetroSharp.Portable2D;
 
             SceneAsset Stage = Scene.Load("../shared/map.tmj");
-            SpriteAsset Hero = Sprite.Asset("../shared/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("../shared/hero.png");
             FontAsset Ui = Font.Asset("../shared/font.png", "AB");
             SfxAsset Coin = Sfx.Asset("../shared/coin.vgm");
 

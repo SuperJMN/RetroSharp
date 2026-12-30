@@ -441,7 +441,7 @@ public abstract class SpriteTableTests
             [target("sms")] u8 RawTile() { return 0; }
             [target("gg")] u8 RawTile() { return 0; }
 
-            SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+            SpriteAsset Box = Sprite.Asset("box.png");
 
             void Main()
             {

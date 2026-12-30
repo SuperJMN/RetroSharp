@@ -81,7 +81,7 @@ public sealed class MasterSystemSpriteHudTests
     {
         var machine = Run(
             $$"""
-            SpriteAsset Box = Sprite.Asset("{{BoxFile()}}", 8, 8);
+            SpriteAsset Box = Sprite.Asset("{{BoxFile()}}");
 
             struct Crate : IActor
             {
@@ -133,7 +133,7 @@ public sealed class MasterSystemSpriteHudTests
             import RetroSharp.Portable2D;
 
             FontAsset Ui = Font.Asset("{{SolidFontFile("A")}}", "A");
-            SpriteAsset Big = Sprite.Asset("{{art}}", 64, 32);
+            SpriteAsset Big = Sprite.Asset("{{art}}");
 
             void Main()
             {
@@ -213,7 +213,7 @@ public sealed class MasterSystemSpriteHudTests
     [Fact]
     public void The_hud_glyphs_take_the_sprite_tiles_after_the_art()
     {
-        var staticFit = Compile(Program($"SpriteAsset Many = Sprite.Asset(\"{ArtFile(189)}\", 8, 8);", "ABC", string.Empty, "Sprite.Draw(Many, 40, 40, 128);"), gameGear: false);
+        var staticFit = Compile(Program($"SpriteAsset Many = Sprite.Asset(\"{ArtFile(189)}\");", "ABC", string.Empty, "Sprite.Draw(Many, 40, 40, 128);"), gameGear: false);
         Assert.Equal("resident", staticFit.ExtensionSections.Sprites().Assets.Single(asset => asset.Name == "Many").Residency);
         Assert.Contains("sprite tiles 189 to 191", staticFit.ExtensionSections.Hud().Why, StringComparison.Ordinal);
 
@@ -261,7 +261,7 @@ public sealed class MasterSystemSpriteHudTests
             import RetroSharp.Portable2D;
 
             FontAsset Ui = Font.Asset("{{SolidFontFile("ABCDEFGH")}}", "ABCDEFGH");
-            SpriteAsset Many = Sprite.Asset("{{ArtFile(190)}}", 8, 8);
+            SpriteAsset Many = Sprite.Asset("{{ArtFile(190)}}");
 
             void Main()
             {
@@ -350,7 +350,7 @@ public sealed class MasterSystemSpriteHudTests
             FontAsset Ui = Font.Asset("{{font}}", "ABCDE");
             IconAsset Ring = Icon.Asset("{{ring}}");
             IconAsset Star = Icon.Asset("{{star}}");
-            SpriteAsset Many = Sprite.Asset("{{ArtFile(190)}}", 8, 8);
+            SpriteAsset Many = Sprite.Asset("{{ArtFile(190)}}");
 
             void Main()
             {
@@ -409,7 +409,7 @@ public sealed class MasterSystemSpriteHudTests
     [Fact]
     public void The_hud_glyphs_keep_the_sprite_palette_entries_the_art_and_the_program_take()
     {
-        var machine = Run($"SpriteAsset Box = Sprite.Asset(\"{BoxFile()}\", 8, 8);", "ABC", "Palette.Set(18, 0x0C);", "Sprite.Draw(Box, 40, 40, 0);", gameGear: false);
+        var machine = Run($"SpriteAsset Box = Sprite.Asset(\"{BoxFile()}\");", "ABC", "Palette.Set(18, 0x0C);", "Sprite.Draw(Box, 40, 40, 0);", gameGear: false);
         AssertSafe(Step(machine, QuietLine), "frame 0");
 
         var mismatch = GlyphMismatch(machine, SolidFont("ABC"), 1, Rows(false) - 1, "ABC", gameGear: false);
@@ -428,7 +428,7 @@ public sealed class MasterSystemSpriteHudTests
         var art = Path.Combine(Directory.CreateTempSubdirectory("retrosharp-sprite-hud-colors-").FullName, "colors.png");
         TestPng.Write(art, 8, 8, (x, y) => ((byte R, byte G, byte B)?)colors[((y * 8) + x) % 15]);
 
-        var compiled = Compile(Program($"SpriteAsset Colors = Sprite.Asset(\"{art}\", 8, 8);", "ABC", string.Empty, "Sprite.Draw(Colors, 40, 40, 0);"), gameGear: false);
+        var compiled = Compile(Program($"SpriteAsset Colors = Sprite.Asset(\"{art}\");", "ABC", string.Empty, "Sprite.Draw(Colors, 40, 40, 0);"), gameGear: false);
 
         Assert.Contains(compiled.Warnings, warning => warning.Message.StartsWith("Font 'Ui' has 1 color the Master System sprite palette has no room for", StringComparison.Ordinal));
     }
@@ -972,7 +972,7 @@ public sealed class MasterSystemSpriteHudTests
     public void The_hud_shows_in_a_program_whose_sprite_tiles_page()
     {
         var machine = Run(
-            $"SpriteAsset Many = Sprite.Asset(\"{ArtFile(200)}\", 8, 8);",
+            $"SpriteAsset Many = Sprite.Asset(\"{ArtFile(200)}\");",
             "ABC",
             "u8 shownFrame = 0;",
             "shownFrame += 1; if (shownFrame == 200) { shownFrame = 0; } Sprite.Draw(Many, 40, 40, shownFrame);",
@@ -998,7 +998,7 @@ public sealed class MasterSystemSpriteHudTests
         const string row1 = "IJKLMNOP";
         const string allGlyphs = row0 + row1;
         var source = Program(
-            $"SpriteAsset Many = Sprite.Asset(\"{ArtFile(181)}\", 8, 8);",
+            $"SpriteAsset Many = Sprite.Asset(\"{ArtFile(181)}\");",
             allGlyphs,
             string.Empty,
             "Sprite.Draw(Many, 40, 40, 180);",
@@ -1018,7 +1018,7 @@ public sealed class MasterSystemSpriteHudTests
             Enumerable.Range(0, (alphabet71.Length + 6) / 7)
                 .Select(i => $"Hud.Print(Ui, 1, 0, \"{alphabet71.Substring(i * 7, Math.Min(7, alphabet71.Length - (i * 7)))}\");"));
         var overlapSource = Program(
-            $"SpriteAsset Fixed = Sprite.Asset(\"{ArtFile(120)}\", 8, 8); SpriteAsset Hero = Sprite.Asset(\"{ArtFile(100, firstPattern: 121)}\", 8, 8);",
+            $"SpriteAsset Fixed = Sprite.Asset(\"{ArtFile(120)}\"); SpriteAsset Hero = Sprite.Asset(\"{ArtFile(100, firstPattern: 121)}\");",
             alphabet71,
             "u8 n = 0; u8 f = 0;",
             "u8 k = 0; while (k < n) { Sprite.Draw(Fixed, 16, 16, k); k += 1; } f += 1; if (f == 100) { f = 0; } Sprite.Draw(Hero, 40, 40, f);",
@@ -1090,7 +1090,7 @@ public sealed class MasterSystemSpriteHudTests
             ? "u8 n = 0; while (n < 1) { Sprite.Draw(Many, 40, 40, 0); n += 1; }"
             : "Sprite.Draw(Many, 40, 40, 0);";
         return Program(
-            $"SpriteAsset Many = Sprite.Asset(\"{ArtFile(spriteTiles)}\", 8, 8);",
+            $"SpriteAsset Many = Sprite.Asset(\"{ArtFile(spriteTiles)}\");",
             glyphs,
             extraSetup,
             $"{draw} {extraStep}",
@@ -1153,7 +1153,7 @@ public sealed class MasterSystemSpriteHudTests
     // A pool of actors, each a blue 8x8 box at the top left of the screen.
     private static string Crates =>
         $$"""
-        SpriteAsset Box = Sprite.Asset("{{BoxFile()}}", 8, 8);
+        SpriteAsset Box = Sprite.Asset("{{BoxFile()}}");
 
         struct Crate : IActor
         {
@@ -1176,8 +1176,8 @@ public sealed class MasterSystemSpriteHudTests
     // and its first pixel always is, so no frame is another one moved.
     private static string ArtFile(int frames, int firstPattern = 1)
     {
-        var path = Path.Combine(Directory.CreateTempSubdirectory("retrosharp-sprite-hud-art-").FullName, "many.png");
-        TestPng.Write(path, 8 * frames, 8, (x, y) => (x % 8, y) == (0, 0) || (((x / 8) + firstPattern) >> y & 1) == 1 ? ((byte R, byte G, byte B)?)(0, 0, 255) : null);
+        var path = Path.Combine(Directory.CreateTempSubdirectory("retrosharp-sprite-hud-art-").FullName, "many.aseprite");
+        TestSprite.Write(path, 8, 8, frames, (x, y) => (x % 8, y) == (0, 0) || (((x / 8) + firstPattern) >> y & 1) == 1 ? ((byte R, byte G, byte B)?)(0, 0, 255) : null);
         return path;
     }
 

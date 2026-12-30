@@ -144,7 +144,7 @@ public sealed class GameBoySceneGlyphTests : IDisposable
         var cpu = Run("""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Big = Sprite.Asset("big.png", 16, 16);
+            SpriteAsset Big = Sprite.Asset("big.aseprite");
             FontAsset Ui = Font.Asset("font.png", "A");
 
             void Main()
@@ -176,11 +176,11 @@ public sealed class GameBoySceneGlyphTests : IDisposable
         250, 0, 8,
         "'Text.Print' loads 8 glyphs from 'Ui', which take background tiles 1 to 8 in every scene, and scenes 'One', 'Two' and 'Three' have no room beside them for their own tiles: together they pass the 256 background tiles the Game Boy numbers; print fewer different characters, or draw the scenes with fewer tiles.")]
     [InlineData(
-        "SpriteAsset Big = Sprite.Asset(\"big.png\", 16, 16);\nvoid Main() { Video.Init(); Scene.Load(\"one.tmj\"); Text.Print(Ui, 0, 0, \"ABCDEFGH\"); while (true) { Video.WaitVBlank(); Sprite.Draw(Big, 0, 0, 0); Sprite.Draw(Big, 24, 0, 0); } }",
+        "SpriteAsset Big = Sprite.Asset(\"big.aseprite\");\nvoid Main() { Video.Init(); Scene.Load(\"one.tmj\"); Text.Print(Ui, 0, 0, \"ABCDEFGH\"); while (true) { Video.WaitVBlank(); Sprite.Draw(Big, 0, 0, 0); Sprite.Draw(Big, 24, 0, 0); } }",
         140, 60, 8,
         "'Text.Print' loads 8 glyphs from 'Ui', which take background tiles 1 to 8 in every scene, and scene 'one.tmj' has no room beside them for its own tiles: together they pass the 144 background tiles the Game Boy numbers beside 240 sprite tiles; print fewer different characters, or draw the scene with fewer tiles.")]
     [InlineData(
-        "SpriteAsset Big = Sprite.Asset(\"big.png\", 16, 16);\nSceneAsset One = Scene.Load(\"one.tmj\");\nSceneAsset Two = Scene.Load(\"two.tmj\");\nvoid Main() { Video.Init(); Text.Print(Ui, 0, 0, \"ABCDEFGHIJ\"); Scene.BeginActivate(One); while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); } while (true) { Video.WaitVBlank(); Sprite.Draw(Big, 0, 0, 0); Sprite.Draw(Big, 24, 0, 0); } }",
+        "SpriteAsset Big = Sprite.Asset(\"big.aseprite\");\nSceneAsset One = Scene.Load(\"one.tmj\");\nSceneAsset Two = Scene.Load(\"two.tmj\");\nvoid Main() { Video.Init(); Text.Print(Ui, 0, 0, \"ABCDEFGHIJ\"); Scene.BeginActivate(One); while (!Scene.AdvanceActivation()) { Video.WaitVBlank(); } while (true) { Video.WaitVBlank(); Sprite.Draw(Big, 0, 0, 0); Sprite.Draw(Big, 24, 0, 0); } }",
         140, 60, 10,
         "'Text.Print' loads 10 glyphs from 'Ui', which take background tiles 1 to 10 in every scene, and scenes 'One' and 'Two' have no room beside them for their own tiles: together they pass the 144 background tiles the Game Boy numbers beside 240 sprite tiles; print fewer different characters, or draw the scenes with fewer tiles.")]
     public void A_scene_with_no_room_beside_the_glyphs_fails_naming_the_font_and_the_scene(string main, int sceneTiles, int spriteFrames, int glyphs, string error)
@@ -379,7 +379,7 @@ public sealed class GameBoySceneGlyphTests : IDisposable
 
     // A sprite of that many 16x16 frames side by side, each of its four 8x8 tiles the bits of its own number.
     private void WriteSprite(int frames) =>
-        TestPng.Write(Path.Combine(directory, "big.png"), frames * 16, 16, (x, y) =>
+        TestSprite.Write(Path.Combine(directory, "big.aseprite"), 16, 16, frames, (x, y) =>
             Bit(1 + (x / 8) + (2 * frames * (y / 8)), x % 8, y % 8) ? ((byte R, byte G, byte B)?)(0, 0, 0) : null);
 
     // Pixel x, y of the pattern of number n: its top row the low bits of n, its second row the high ones.

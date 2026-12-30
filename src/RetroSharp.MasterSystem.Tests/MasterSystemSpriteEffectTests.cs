@@ -98,7 +98,7 @@ public abstract class MasterSystemFamilySpriteEffectTests : SpriteEffectTests
     private static string Written(string effect, params int[] entries) => $$"""
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/hero.png");
 
         void Main()
         {

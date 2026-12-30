@@ -10,8 +10,8 @@ using RetroSharp.TestSupport;
 /// </summary>
 internal static class GameBoyCodegenRun
 {
-    public static CodegenRun<GameBoyTestCpu> Run(string source, long maxInstructions = 5_000_000) =>
-        Run(ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source), maxInstructions);
+    public static CodegenRun<GameBoyTestCpu> Run(string source, long maxInstructions = 5_000_000, string? directory = null) =>
+        Run(ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, directory), maxInstructions);
 
     /// <summary>
     /// Runs a build until it sets <c>done</c>; with <paramref name="displayTimed"/>, on a CPU whose LY follows the

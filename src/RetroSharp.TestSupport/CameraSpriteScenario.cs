@@ -106,7 +106,7 @@ internal static class CameraSpriteScenario
     private const string Header = $"""
                                   import RetroSharp.Portable2D;
 
-                                  SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+                                  SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
                                   BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
                                   SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
                                   {RoomDeclaration}
@@ -349,7 +349,7 @@ internal static class CameraSpriteWorldChangeScenario
     private const string Source = """
                                   import RetroSharp.Portable2D;
 
-                                  SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+                                  SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
                                   BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
                                   SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
                                   SceneAsset Room = Scene.Load("../shared/tiled-triggers/room-a.tmj");
@@ -894,7 +894,7 @@ internal static class SpriteHideScenario
     private const string Source = """
                                   import RetroSharp.Portable2D;
 
-                                  SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+                                  SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
                                   BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
                                   SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
                                   SceneAsset Room = Scene.Load("../shared/managed-world/room.tmx");

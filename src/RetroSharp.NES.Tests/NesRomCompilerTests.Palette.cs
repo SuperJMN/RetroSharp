@@ -67,7 +67,7 @@ public partial class NesRomCompilerTests
                 "33333333"));
 
         const string source = """
-                              SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8, 1);
+                              SpriteAsset Hero = Sprite.Asset("hero.png", 1);
                               void Main() {
                                   Video.Init();
                                   Palette.Background(0, 0, 1, 2, 3);
@@ -139,8 +139,8 @@ public partial class NesRomCompilerTests
                 "33333333"));
 
         const string source = """
-                              SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8);
-                              SpriteAsset Enemy = Sprite.Asset("enemy.png", 8, 8);
+                              SpriteAsset Hero = Sprite.Asset("hero.png");
+                              SpriteAsset Enemy = Sprite.Asset("enemy.png");
                               void Main() {
                                   Video.Init();
                                   while (true) {
@@ -170,8 +170,8 @@ public partial class NesRomCompilerTests
             [(0, 0, 0, 0), (0, 0x73, 0xEF, 0xFF)], Rows(8, 8, "11111111"));
 
         static string Source(string draws) => $$"""
-            SpriteAsset Red = Sprite.Asset("red.png", 8, 8);
-            SpriteAsset Blue = Sprite.Asset("blue.png", 8, 8);
+            SpriteAsset Red = Sprite.Asset("red.png");
+            SpriteAsset Blue = Sprite.Asset("blue.png");
             void Main() {
                 Video.Init();
                 while (true) {
@@ -203,8 +203,8 @@ public partial class NesRomCompilerTests
         WriteSpritePngFile(directory, "dark.nes.png", 8, 8,
             [(0, 0, 0, 0), (0, 0, 0, 0xFF)], Rows(8, 8, "11111111"));
         const string source = """
-            SpriteAsset Light = Sprite.Asset("light.png", 8, 8);
-            SpriteAsset Dark = Sprite.Asset("dark.png", 8, 8);
+            SpriteAsset Light = Sprite.Asset("light.png");
+            SpriteAsset Dark = Sprite.Asset("dark.png");
             void Main() {
                 Video.Init();
                 while (true) {
@@ -246,8 +246,8 @@ public partial class NesRomCompilerTests
         (byte R, byte G, byte B) heroDark = (32, 24, 48), heroLight = (248, 208, 160);
         var directory = WriteFourFullSheets(("bolt.png", [heroDark, heroLight]));
         const string source = """
-            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
-            SpriteAsset BoltArt = Sprite.Asset("bolt.png", 8, 8);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
+            SpriteAsset BoltArt = Sprite.Asset("bolt.png");
             void Main() {
                 Video.Init();
                 while (true) {
@@ -273,8 +273,8 @@ public partial class NesRomCompilerTests
         (byte R, byte G, byte B) heroDark = (32, 24, 48), heroLight = (248, 208, 160);
         var directory = WriteFourFullSheets(("bolt.png", [heroDark, heroLight]));
         const string source = """
-            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
-            SpriteAsset BoltArt = Sprite.Asset("bolt.png", 8, 8);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
+            SpriteAsset BoltArt = Sprite.Asset("bolt.png");
             void Main() {
                 Video.Init();
                 Palette.Sprite(3, 0, 1, 2, 3);
@@ -372,13 +372,13 @@ public partial class NesRomCompilerTests
     private static string FourFullSheetsAnd(params string[] smallSheets)
     {
         var declarations = string.Concat(smallSheets.Select(name =>
-            $"SpriteAsset {name} = Sprite.Asset(\"{name[..^3].ToLowerInvariant()}.png\", 8, 8);\n"));
+            $"SpriteAsset {name} = Sprite.Asset(\"{name[..^3].ToLowerInvariant()}.png\");\n"));
         var draws = string.Concat(smallSheets.Select((name, index) => $"Sprite.Draw({name}, {16 + index * 40}, 88, 0);\n"));
         return $$"""
-            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
-            SpriteAsset SlimeArt = Sprite.Asset("slime.png", 16, 16);
-            SpriteAsset BatArt = Sprite.Asset("bat.png", 16, 16);
-            SpriteAsset TurretArt = Sprite.Asset("turret.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
+            SpriteAsset SlimeArt = Sprite.Asset("slime.png");
+            SpriteAsset BatArt = Sprite.Asset("bat.png");
+            SpriteAsset TurretArt = Sprite.Asset("turret.png");
             {{declarations}}
             void Main() {
                 Video.Init();
@@ -405,7 +405,7 @@ public partial class NesRomCompilerTests
             ],
             Rows(8, 8, "12345671"));
         const string source = """
-            SpriteAsset Many = Sprite.Asset("many.png", 8, 8);
+            SpriteAsset Many = Sprite.Asset("many.png");
             void Main() {
                 Video.Init();
                 while (true) { Video.WaitVBlank(); Sprite.Draw(Many, 24, 32, 0); }

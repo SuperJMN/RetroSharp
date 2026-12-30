@@ -413,10 +413,6 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "Resource declaration 'PlayerRun' must use type 'SpriteAsset' for factory 'Sprite.Asset'."
         },
         {
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8); void Main() { }",
-            "Sprite asset 'PlayerRun' maxPaletteSlots must be 1 or 2; got 8."
-        },
-        {
             "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 8, 2, 8); void Main() { }",
             "Sprite.Asset for 'PlayerRun' expects 1, 2, 3, 4, or 8 arguments; got 5."
         },
@@ -449,11 +445,11 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "Sprite asset 'PlayerRun' logical rectangle at (0, 1) with size 8x8 must fit inside source frame 8x8."
         },
         {
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 8, 3); void Main() { }",
+            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 3); void Main() { }",
             "Sprite asset 'PlayerRun' maxPaletteSlots must be 1 or 2; got 3."
         },
         {
-            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 8, 8, 0); void Main() { }",
+            "SpriteAsset PlayerRun = Sprite.Asset(\"marker.png\", 0); void Main() { }",
             "Sprite asset 'PlayerRun' maxPaletteSlots must be at least 1; got 0."
         },
         {
@@ -600,18 +596,18 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset HeroSingle = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset HeroExclusive = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset HeroSequential = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset HeroSeparatedLoops = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset HeroWrapAround = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset HeroBreak = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset HeroContinue = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset HeroEarlyReturn = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset HeroLocation = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset EnemyFor = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset EnemyWaitedFor = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset EnemyUnbounded = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset HeroSingle = Sprite.Asset("marker.png");
+            SpriteAsset HeroExclusive = Sprite.Asset("marker.png");
+            SpriteAsset HeroSequential = Sprite.Asset("marker.png");
+            SpriteAsset HeroSeparatedLoops = Sprite.Asset("marker.png");
+            SpriteAsset HeroWrapAround = Sprite.Asset("marker.png");
+            SpriteAsset HeroBreak = Sprite.Asset("marker.png");
+            SpriteAsset HeroContinue = Sprite.Asset("marker.png");
+            SpriteAsset HeroEarlyReturn = Sprite.Asset("marker.png");
+            SpriteAsset HeroLocation = Sprite.Asset("marker.png");
+            SpriteAsset EnemyFor = Sprite.Asset("marker.png");
+            SpriteAsset EnemyWaitedFor = Sprite.Asset("marker.png");
+            SpriteAsset EnemyUnbounded = Sprite.Asset("marker.png");
 
             void StepEarlyReturn(u8 f)
             {
@@ -753,7 +749,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "break-exit",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Hero = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -779,7 +775,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "early-return",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Hero = Sprite.Asset("marker.png");
             void Step(u8 f)
             {
                 Sprite.Draw(Hero, 8, 8, 0);
@@ -805,7 +801,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "one-arm-wait",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Hero = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -830,7 +826,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "skip-continue",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Hero = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -860,8 +856,8 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "unwaited-pass-distinct-sites",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset PassA = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset PassB = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset PassA = Sprite.Asset("marker.png");
+            SpriteAsset PassB = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -896,7 +892,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "unwaited-pass-shared-site",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Hero = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -924,8 +920,8 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "conditional-wait-counted-for",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset BeforeWait = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset AfterWait = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset BeforeWait = Sprite.Asset("marker.png");
+            SpriteAsset AfterWait = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -950,8 +946,8 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "banded-pair",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Enemy = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset Snowball = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Enemy = Sprite.Asset("marker.png");
+            SpriteAsset Snowball = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -985,9 +981,9 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "unwaited-pass-then-exclusive-arms",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Pre = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset ArmA = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset ArmB = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Pre = Sprite.Asset("marker.png");
+            SpriteAsset ArmA = Sprite.Asset("marker.png");
+            SpriteAsset ArmB = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -1025,9 +1021,9 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "unwaited-pass-with-inner-uncounted-loop",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Outer = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset Inner = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset Tail = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Outer = Sprite.Asset("marker.png");
+            SpriteAsset Inner = Sprite.Asset("marker.png");
+            SpriteAsset Tail = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -1062,8 +1058,8 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "unwaited-counted-band-plus-extra-tail-sites",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Banded = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset Extra = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Banded = Sprite.Asset("marker.png");
+            SpriteAsset Extra = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -1094,8 +1090,8 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "two-separate-unwaited-continues",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset StepA = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset StepB = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset StepA = Sprite.Asset("marker.png");
+            SpriteAsset StepB = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -1135,8 +1131,8 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "if-else-inside-unwaited-continue",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset ArmA = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset ArmB = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset ArmA = Sprite.Asset("marker.png");
+            SpriteAsset ArmB = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -1177,9 +1173,9 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "unwaited-pass-overlapping-exclusive-arms",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset ArmA = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset ArmA2 = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset ArmB = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset ArmA = Sprite.Asset("marker.png");
+            SpriteAsset ArmA2 = Sprite.Asset("marker.png");
+            SpriteAsset ArmB = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -1216,9 +1212,9 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "unwaited-pass-overlapping-inner-uncounted-loop",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset InnerA = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset InnerC = Sprite.Asset("marker.png", 8, 8);
-            SpriteAsset OuterExtra = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset InnerA = Sprite.Asset("marker.png");
+            SpriteAsset InnerC = Sprite.Asset("marker.png");
+            SpriteAsset OuterExtra = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -1256,7 +1252,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "step-1-max-valid-u8-bound",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Enemy = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Enemy = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -1312,7 +1308,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "unwaited-break-nested-for",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Enemy = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Enemy = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -1338,7 +1334,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "runtime-bound-for-unconditional-break",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Enemy = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Enemy = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();
@@ -1361,7 +1357,7 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
             "step-1-wrapping-u8-bound",
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Enemy = Sprite.Asset("marker.png", 8, 8);
+            SpriteAsset Enemy = Sprite.Asset("marker.png");
             void Main()
             {
                 Video.Init();

@@ -71,11 +71,11 @@ public abstract class SpriteResidencyGuardTests
         SceneAsset RoomB = Scene.Load("room_b.tmj");
         SceneAsset RoomC = Scene.Load("room_c.tmj");
 
-        SpriteAsset HeroArt = Sprite.Asset("hero.png", 8, 8);
-        SpriteAsset SlimeArt = Sprite.Asset("slime.png", 8, 8);
-        SpriteAsset BatArt = Sprite.Asset("bat.png", 8, 8);
-        SpriteAsset WispArt = Sprite.Asset("wisp.png", 8, 8);
-        SpriteAsset VillagerArt = Sprite.Asset("villager.png", 8, 8);
+        SpriteAsset HeroArt = Sprite.Asset("hero.png");
+        SpriteAsset SlimeArt = Sprite.Asset("slime.png");
+        SpriteAsset BatArt = Sprite.Asset("bat.png");
+        SpriteAsset WispArt = Sprite.Asset("wisp.png");
+        SpriteAsset VillagerArt = Sprite.Asset("villager.png");
 
         struct Slime : IActor
         {

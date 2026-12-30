@@ -20,7 +20,8 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
         const string source = """
                               import RetroSharp.Portable2D;
 
-                              AnimationClip PlayerRun = Animation.Clip(1, 48, 48, 48);
+                              SpriteAsset Player = Sprite.Asset("player.aseprite");
+                              AnimationClip PlayerRun = Animation.Clip(Player, "run");
                               MusicAsset RunnerTheme = Music.Asset("theme.vgz");
                               SfxAsset JumpSfx = Sfx.Asset("jump.vgm");
                               SceneAsset Stage1 = Scene.Load("stage1.tmj");
@@ -43,7 +44,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
         var nes = Prepare(source, NesTarget.Intrinsics, NesTarget.Capabilities);
 
         Assert.Equal(
-            ["PlayerRun", "RunnerTheme", "JumpSfx", "Stage1", "RunnerBackgroundPalette", "RunnerSpritePalette"],
+            ["Player", "PlayerRun", "RunnerTheme", "JumpSfx", "Stage1", "RunnerBackgroundPalette", "RunnerSpritePalette"],
             gameBoy.TypedResources.Select(resource => resource.Handle.Name));
         Assert.Equal(
             gameBoy.TypedResources.Select(ResourceSummary),
@@ -55,6 +56,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
         Assert.DoesNotContain("theme.vgz", runtimeSource, StringComparison.Ordinal);
         Assert.DoesNotContain("jump.vgm", runtimeSource, StringComparison.Ordinal);
         Assert.DoesNotContain("stage1.tmj", runtimeSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("SpriteAsset Player", runtimeSource, StringComparison.Ordinal);
         Assert.DoesNotContain("AnimationClip PlayerRun", runtimeSource, StringComparison.Ordinal);
         Assert.DoesNotContain("MusicAsset RunnerTheme", runtimeSource, StringComparison.Ordinal);
         Assert.DoesNotContain("SfxAsset JumpSfx", runtimeSource, StringComparison.Ordinal);
@@ -71,7 +73,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
                               import RetroSharp.Portable2D;
 
                               SpriteAsset ActorSprite = Sprite.Asset("assets/sprites/actor.aseprite");
-                              AnimationClip ActorWalk = Animation.Clip(0, 16);
+                              AnimationClip ActorWalk = Animation.Clip(ActorSprite, "walk");
 
                               void Main()
                               {
@@ -120,7 +122,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
     public static TheoryData<string, string> SharedDiagnostics => new()
     {
         {
-            "AnimationClip player_run = Animation.Clip(0, 1); void Main() { }",
+            "SpriteAsset Player = Sprite.Asset(\"player.png\"); AnimationClip player_run = Animation.Clip(Player, \"run\"); void Main() { }",
             "Resource symbol 'player_run' must use PascalCase and contain no underscores."
         },
         {
@@ -192,7 +194,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
             "Use of undeclared name 'AnimationRepeat.Bounce' in the declaration of 'Run': 'AnimationRepeat' is a type, and it declares no constant, const array, static field or enum member 'Bounce'."
         },
         {
-            "void Main() { AnimationClip localClip = Animation.Clip(0, 1); }",
+            "SpriteAsset Player = Sprite.Asset(\"player.png\"); void Main() { AnimationClip localClip = Animation.Clip(Player, \"run\"); }",
             "Animation.Clip may only initialize a top-level AnimationClip resource declaration or a straight-line block-local SpriteAsset in Main."
         },
         {
@@ -515,7 +517,8 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
 
                               BackgroundPalette RunnerBackgroundPalette = Palette.Background(0, 0, 1, 2, 3);
                               SpritePalette RunnerSpritePalette = Palette.Sprite(0, 0, 0, 1, 3);
-                              AnimationClip PlayerRun = Animation.Clip(1, 48, 48, 48);
+                              SpriteAsset Player = Sprite.Asset("../shared/platformer-assets/sprites/pilot-player.aseprite");
+                              AnimationClip PlayerRun = Animation.Clip(Player, "run");
                               MusicAsset RunnerTheme = Music.Asset("../shared/platformer-assets/music/runner.vgz");
                               SfxAsset JumpSfx = Sfx.Asset("../shared/platformer-assets/sfx/jump.vgm");
                               SceneAsset Stage1 = Scene.Load("../tiled-hscroll/assets/maps/stage1-short.tmj");
@@ -556,7 +559,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
 
     private static string ResourceSummary(SdkTypedResourceDeclaration declaration) => declaration switch
     {
-        SdkPluginAnimationClipResourceDeclaration animation => $"{animation.Handle.ResourceId}:{animation.Handle.Name}:{animation.Descriptor.FirstFrame}:{string.Join(',', animation.Descriptor.FrameDurations)}",
+        SdkPluginTagClipResourceDeclaration animation => $"{animation.Handle.ResourceId}:{animation.Handle.Name}:{animation.Sprite.Name}:{animation.Tag}",
         SdkPluginMusicAssetResourceDeclaration music => $"{music.Handle.ResourceId}:{music.Handle.Name}:{music.Interpretation.SourceForm}",
         SoundEffectAssetDeclaration soundEffect => $"{soundEffect.Handle.ResourceId}:{soundEffect.Handle.Name}:{soundEffect.DeclaredPath}",
         WorldAssetDeclaration world => $"{world.Handle.ResourceId}:{world.Handle.Name}:{world.DeclaredPath}",

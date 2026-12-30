@@ -26,9 +26,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
             var foeBColors = new ThreeColors((85, 85, 255), (170, 170, 255), (0, 0, 170));
 
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, heroColors);
-            WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 4, seed: 100, foeAColors);
-            WriteSpriteStrip(Path.Combine(directory, "foe_b.png"), frames: 4, seed: 300, foeBColors);
+            WriteSpriteFrames(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, heroColors);
+            WriteSpriteFrames(Path.Combine(directory, "foe_a.aseprite"), frames: 4, seed: 100, foeAColors);
+            WriteSpriteFrames(Path.Combine(directory, "foe_b.aseprite"), frames: 4, seed: 300, foeBColors);
             foreach (var name in new[] { "s1", "s2", "s3", "s4", "s5" })
             {
                 File.WriteAllText(Path.Combine(directory, $"{name}.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30, ("FoeA", 48, 48)));
@@ -45,9 +45,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
                 SceneAsset S4 = Scene.Load("s4.tmj");
                 SceneAsset S5 = Scene.Load("s5.tmj");
                 SceneAsset S6 = Scene.Load("s6.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
-                SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.png");
+                SpriteAsset FoeAArt = Sprite.Asset("foe_a.aseprite");
+                SpriteAsset FoeBArt = Sprite.Asset("foe_b.aseprite");
 
                 struct FoeA : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeAArt, sx, sy, f); } }
                 struct FoeB : IActor { i16 x; i16 y; bool live; u8 f; pure bool IsActive() => live; pure i16 X() => x; pure i16 Y() => y; void Spawn(i16 sx, i16 sy) { x = sx; y = sy; live = true; } void Draw(i16 sx, i16 sy) { Sprite.Draw(FoeBArt, sx, sy, f); } }
@@ -113,9 +113,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
             var blueColors = new ThreeColors((0, 0, 255), (170, 170, 255), (0, 85, 170));
 
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, heroColors);
-            WriteSpriteStrip(Path.Combine(directory, "red.png"), frames: 1, seed: 10, redColors);
-            WriteSpriteStrip(Path.Combine(directory, "blue.png"), frames: 1, seed: 20, blueColors);
+            WriteSpriteFrames(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, heroColors);
+            WriteSpriteFrames(Path.Combine(directory, "red.png"), frames: 1, seed: 10, redColors);
+            WriteSpriteFrames(Path.Combine(directory, "blue.png"), frames: 1, seed: 20, blueColors);
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
 
@@ -124,9 +124,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset RedArt = Sprite.Asset("red.png", 16, 16);
-                SpriteAsset BlueArt = Sprite.Asset("blue.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.png");
+                SpriteAsset RedArt = Sprite.Asset("red.png");
+                SpriteAsset BlueArt = Sprite.Asset("blue.png");
 
                 struct EffectGame : IGame
                 {
@@ -186,9 +186,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
             var blueColors = new ThreeColors((0, 0, 255), (0, 0, 170), (85, 85, 255));
 
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, heroColors);
-            WriteSpriteStrip(Path.Combine(directory, "red.png"), frames: 1, seed: 10, redColors);
-            WriteSpriteStrip(Path.Combine(directory, "blue.png"), frames: 1, seed: 20, blueColors);
+            WriteSpriteFrames(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, heroColors);
+            WriteSpriteFrames(Path.Combine(directory, "red.png"), frames: 1, seed: 10, redColors);
+            WriteSpriteFrames(Path.Combine(directory, "blue.png"), frames: 1, seed: 20, blueColors);
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
             File.WriteAllText(Path.Combine(directory, "room_c.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
@@ -200,9 +200,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
                 SceneAsset RoomC = Scene.Load("room_c.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset RedArt = Sprite.Asset("red.png", 16, 16);
-                SpriteAsset BlueArt = Sprite.Asset("blue.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.png");
+                SpriteAsset RedArt = Sprite.Asset("red.png");
+                SpriteAsset BlueArt = Sprite.Asset("blue.png");
 
                 struct GlowSceneGame : IGame
                 {
@@ -303,9 +303,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
             var foeBColors = new ThreeColors((0, 0, 255), (170, 170, 255), (0, 85, 170));
 
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 33, seed: 1, heroColors);   // 132 unique tiles
-            WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 4, seed: 500, foeAColors); // 16 tiles
-            WriteSpriteStrip(Path.Combine(directory, "foe_b.png"), frames: 4, seed: 700, foeBColors); // 16 tiles
+            WriteSpriteFrames(Path.Combine(directory, "hero.aseprite"), frames: 33, seed: 1, heroColors);   // 132 unique tiles
+            WriteSpriteFrames(Path.Combine(directory, "foe_a.aseprite"), frames: 4, seed: 500, foeAColors); // 16 tiles
+            WriteSpriteFrames(Path.Combine(directory, "foe_b.aseprite"), frames: 4, seed: 700, foeBColors); // 16 tiles
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
 
@@ -314,9 +314,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
-                SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset FoeAArt = Sprite.Asset("foe_a.aseprite");
+                SpriteAsset FoeBArt = Sprite.Asset("foe_b.aseprite");
 
                 struct SpillGame : IGame
                 {
@@ -376,9 +376,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
         {
             var colors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 4, seed: 1, colors);
-            WriteSpriteStrip(Path.Combine(directory, "foe_a.png"), frames: 33, seed: 100, colors); // 132 tiles > 128 R1
-            WriteSpriteStrip(Path.Combine(directory, "foe_b.png"), frames: 2, seed: 500, colors);
+            WriteSpriteFrames(Path.Combine(directory, "hero.aseprite"), frames: 4, seed: 1, colors);
+            WriteSpriteFrames(Path.Combine(directory, "foe_a.aseprite"), frames: 33, seed: 100, colors); // 132 tiles > 128 R1
+            WriteSpriteFrames(Path.Combine(directory, "foe_b.aseprite"), frames: 2, seed: 500, colors);
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
 
@@ -387,9 +387,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset FoeAArt = Sprite.Asset("foe_a.png", 16, 16);
-                SpriteAsset FoeBArt = Sprite.Asset("foe_b.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.aseprite");
+                SpriteAsset FoeAArt = Sprite.Asset("foe_a.aseprite");
+                SpriteAsset FoeBArt = Sprite.Asset("foe_b.aseprite");
 
                 struct OverflowGame : IGame
                 {
@@ -430,7 +430,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
         {
             var colors = new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85));
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, colors);
+            WriteSpriteFrames(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, colors);
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
 
@@ -439,7 +439,7 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.png");
 
                 void Unreached()
                 {
@@ -479,9 +479,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
         try
         {
             TestPng.Write(Path.Combine(directory, "tiles.png"), 8, 8, (_, _) => ((byte)40, (byte)120, (byte)60));
-            WriteSpriteStrip(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85)));
-            WriteSpriteStrip(Path.Combine(directory, "red.png"), frames: 1, seed: 10, new ThreeColors((255, 0, 0), (255, 170, 170), (170, 0, 0)));
-            WriteSpriteStrip(Path.Combine(directory, "blue.png"), frames: 1, seed: 20, new ThreeColors((0, 0, 255), (170, 170, 255), (0, 85, 170)));
+            WriteSpriteFrames(Path.Combine(directory, "hero.png"), frames: 1, seed: 1, new ThreeColors((255, 255, 255), (170, 170, 170), (85, 85, 85)));
+            WriteSpriteFrames(Path.Combine(directory, "red.png"), frames: 1, seed: 10, new ThreeColors((255, 0, 0), (255, 170, 170), (170, 0, 0)));
+            WriteSpriteFrames(Path.Combine(directory, "blue.png"), frames: 1, seed: 20, new ThreeColors((0, 0, 255), (170, 170, 255), (0, 85, 170)));
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("tiles.png", 1, 32, 30));
 
@@ -490,9 +490,9 @@ public sealed class NesPerSceneSpritesTests : PerSceneSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset HeroArt = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset RedArt = Sprite.Asset("red.png", 16, 16);
-                SpriteAsset BlueArt = Sprite.Asset("blue.png", 16, 16);
+                SpriteAsset HeroArt = Sprite.Asset("hero.png");
+                SpriteAsset RedArt = Sprite.Asset("red.png");
+                SpriteAsset BlueArt = Sprite.Asset("blue.png");
 
                 struct RoomsGame : IGame
                 {

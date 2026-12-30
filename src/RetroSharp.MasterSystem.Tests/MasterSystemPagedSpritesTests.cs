@@ -54,10 +54,10 @@ public sealed class MasterSystemPagedSpritesTests
         {
             const int heroFrames = 68; // 68 * 2 orientations * 4 tiles = 544 tiles > 512 single-bank cap
             TestPng.Write(Path.Combine(directory, "bg.png"), 8, 8, (_, _) => ((byte)0, (byte)85, (byte)0));
-            WriteCodedHeroStrip(Path.Combine(directory, "hero.png"), heroFrames);
-            WriteTwoColorStrip(Path.Combine(directory, "coin.png"), CoinBlue, CoinCyan);
-            WriteSolidStrip(Path.Combine(directory, "foe_a.png"), frames: 4, FoeRed);
-            WriteSolidStrip(Path.Combine(directory, "foe_b.png"), frames: 4, FoeGreen);
+            WriteCodedHeroFrames(Path.Combine(directory, "hero.aseprite"), heroFrames);
+            WriteTwoColorFrames(Path.Combine(directory, "coin.aseprite"), CoinBlue, CoinCyan);
+            WriteSolidFrames(Path.Combine(directory, "foe_a.aseprite"), frames: 4, FoeRed);
+            WriteSolidFrames(Path.Combine(directory, "foe_b.aseprite"), frames: 4, FoeGreen);
             File.WriteAllText(Path.Combine(directory, "room_a.tmj"), SingleLayerMapJson("bg.png", 1, 48, 36));
             File.WriteAllText(Path.Combine(directory, "room_b.tmj"), SingleLayerMapJson("bg.png", 1, 48, 36));
 
@@ -76,10 +76,10 @@ public sealed class MasterSystemPagedSpritesTests
 
                 SceneAsset RoomA = Scene.Load("room_a.tmj");
                 SceneAsset RoomB = Scene.Load("room_b.tmj");
-                SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
-                SpriteAsset Coin = Sprite.Asset("coin.png", 16, 16);
-                SpriteAsset FoeA = Sprite.Asset("foe_a.png", 16, 16);
-                SpriteAsset FoeB = Sprite.Asset("foe_b.png", 16, 16);
+                SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+                SpriteAsset Coin = Sprite.Asset("coin.aseprite");
+                SpriteAsset FoeA = Sprite.Asset("foe_a.aseprite");
+                SpriteAsset FoeB = Sprite.Asset("foe_b.aseprite");
 
                 struct PagedHeroGame : IGame
                 {
@@ -602,12 +602,12 @@ public sealed class MasterSystemPagedSpritesTests
         try
         {
             // 52-frame 16x16 sheet = 208 tiles > 192 -> promoted to 2-instance paged asset (16 buffer tiles).
-            WriteCodedHeroStrip(Path.Combine(directory, "foe.png"), frameCount: 52);
+            WriteCodedHeroFrames(Path.Combine(directory, "foe.aseprite"), frameCount: 52);
 
             const string actorSlotsSource = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset Foe = Sprite.Asset("foe.png", 16, 16);
+                SpriteAsset Foe = Sprite.Asset("foe.aseprite");
 
                 struct FoeActor : IActor
                 {
@@ -673,7 +673,7 @@ public sealed class MasterSystemPagedSpritesTests
             const string collidingOwnerSource = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset Foe = Sprite.Asset("foe.png", 16, 16);
+                SpriteAsset Foe = Sprite.Asset("foe.aseprite");
 
                 struct FoeItem
                 {
@@ -739,12 +739,12 @@ public sealed class MasterSystemPagedSpritesTests
         try
         {
             // Frame 0 is completely transparent (0 pieces); frames 1..51 are distinct 16x16 coded frames (204 tiles > 192).
-            WriteCodedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 52, emptyFrameZero: true);
+            WriteCodedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 52, emptyFrameZero: true);
 
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+                SpriteAsset Hero = Sprite.Asset("hero.aseprite");
 
                 void Main()
                 {
@@ -819,11 +819,11 @@ public sealed class MasterSystemPagedSpritesTests
         var directory = CreateTempDirectory();
         try
         {
-            WriteCodedHeroStrip(Path.Combine(directory, "hero.png"), frameCount: 52);
+            WriteCodedHeroFrames(Path.Combine(directory, "hero.aseprite"), frameCount: 52);
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+                SpriteAsset Hero = Sprite.Asset("hero.aseprite");
 
                 void Main()
                 {
@@ -875,11 +875,11 @@ public sealed class MasterSystemPagedSpritesTests
         var directory = CreateTempDirectory();
         try
         {
-            WriteCodedHeroStrip(Path.Combine(directory, "swarm.png"), frameCount: 52);
+            WriteCodedHeroFrames(Path.Combine(directory, "swarm.aseprite"), frameCount: 52);
             const string source = """
                 import RetroSharp.Portable2D;
 
-                SpriteAsset Swarm = Sprite.Asset("swarm.png", 16, 16);
+                SpriteAsset Swarm = Sprite.Asset("swarm.aseprite");
 
                 void Main()
                 {
@@ -935,9 +935,9 @@ public sealed class MasterSystemPagedSpritesTests
     // - asymmetric orientation anchor at (0, 0) = HeroLight (moves to (15, 0) when flipped horizontally!);
     // - 7-bit binary frame code in pixels (2 + b, 2) for b = 0..6 (HeroLight = 1, HeroMid = 0), and unique per-tile
     //   pixels in the other 3 quadrants so no two tiles deduplicate across frames or orientations.
-    private static void WriteCodedHeroStrip(string path, int frameCount, bool emptyFrameZero = false)
+    private static void WriteCodedHeroFrames(string path, int frameCount, bool emptyFrameZero = false)
     {
-        TestPng.Write(path, frameCount * 16, 16, (x, y) =>
+        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
         {
             var frame = x / 16;
             if (emptyFrameZero && frame == 0)
@@ -980,11 +980,11 @@ public sealed class MasterSystemPagedSpritesTests
         });
     }
 
-    private static void WriteSolidStrip(string path, int frames, (byte R, byte G, byte B) color) =>
-        TestPng.Write(path, frames * 16, 16, (_, _) => color);
+    private static void WriteSolidFrames(string path, int frames, (byte R, byte G, byte B) color) =>
+        TestSprite.Write(path, 16, 16, frames, (_, _) => color);
 
-    private static void WriteTwoColorStrip(string path, (byte R, byte G, byte B) evenColor, (byte R, byte G, byte B) oddColor) =>
-        TestPng.Write(path, 32, 16, (x, _) => x < 16 ? evenColor : oddColor);
+    private static void WriteTwoColorFrames(string path, (byte R, byte G, byte B) evenColor, (byte R, byte G, byte B) oddColor) =>
+        TestSprite.Write(path, 16, 16, 2, (x, _) => x < 16 ? evenColor : oddColor);
 
     private static bool HeroCodeMatches(MasterSystemTestMachine machine, MasterSystemProfile profile, int sx, int sy, int expectedFrame, bool flipX)
     {

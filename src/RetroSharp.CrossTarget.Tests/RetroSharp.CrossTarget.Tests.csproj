@@ -53,6 +53,8 @@
     <Compile Include="..\RetroSharp.NES.Tests\NesTestAssets.cs" Link="NesTestAssets.cs" />
     <Compile Include="..\RetroSharp.NES.Tests\ExplicitLibraryTestCompilerProxy.cs" Link="ExplicitNesLibraryTestCompilerProxy.cs" />
     <Compile Include="..\RetroSharp.TestSupport\TestPng.cs" Link="TestPng.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TestAseprite.cs" Link="TestAseprite.cs" />
+    <Compile Include="..\RetroSharp.TestSupport\TestSprite.cs" Link="TestSprite.cs" />
     <Compile Include="..\RetroSharp.TestSupport\PlatformerTemplateScenario.cs" Link="PlatformerTemplateScenario.cs" />
   </ItemGroup>
 </Project>

@@ -348,7 +348,7 @@ public sealed class CliWorkspaceHostTests : IDisposable
     [Fact]
     public async Task The_language_server_navigates_to_a_class_of_the_bundled_plugins_source_package()
     {
-        var main = Write("main.rcs", "import RetroSharp.Portable2D;\nSpriteAsset Hero = Sprite.Asset(\"hero.png\", 16, 16);\nvoid Main() { Sprite.Draw(Hero, 0, 0, 0); }\n");
+        var main = Write("main.rcs", "import RetroSharp.Portable2D;\nSpriteAsset Hero = Sprite.Asset(\"hero.png\");\nvoid Main() { Sprite.Draw(Hero, 0, 0, 0); }\n");
         Write("game.retrosharp.json", """{ "target": "gb", "sources": ["main.rcs"] }""");
         await using var server = await LanguageServerSession.StartAsync(host);
         await server.OpenAsync(main);

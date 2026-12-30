@@ -199,7 +199,7 @@ public sealed class MasterSystemTileAnimationTests
             """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("../shared/managed-audio/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("../shared/managed-audio/hero.png");
             SceneAsset Stage = Scene.Load("assets/maps/animated.tmj");
 
             void Main()
@@ -612,7 +612,7 @@ public sealed class MasterSystemTileAnimationTests
         var source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
 
             void Main()
             {

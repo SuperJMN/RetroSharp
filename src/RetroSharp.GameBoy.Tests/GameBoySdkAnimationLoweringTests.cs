@@ -1,15 +1,19 @@
 namespace RetroSharp.GameBoy.Tests;
 
+using RetroSharp.TestSupport;
 using Xunit;
 using static RetroSharp.GameBoy.Tests.GameBoySdkOperationBoundaryTests;
 
 public sealed class GameBoySdkAnimationLoweringTests
 {
+    private static string HeroDirectory() => TestAseprite.OfTicks(6, 6, 6, 6).Tag("run", 1, 3).WriteAlone("hero.aseprite");
+
     [Fact]
     public void Animation_frame_maps_constant_ticks_through_looping_clip_data()
     {
         const string source = """
-                              AnimationClip Run = Animation.Clip(1, 6, 6, 6);
+                              SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+                              AnimationClip Run = Animation.Clip(Hero, "run");
                               void Main() {
                                   Video.Init();
                                   i16 f0 = Animation.Frame(Run, 0);
@@ -21,7 +25,7 @@ public sealed class GameBoySdkAnimationLoweringTests
                               }
                               """;
 
-        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source);
+        var build = ExplicitPortable2DTestHost.GameBoy.CompileSourceWithReport(source, HeroDirectory());
         var cpu = new GameBoyTestCpu(build.Rom);
         cpu.RunFrames(2);
         var addresses = build.Report.UserVariables.ToDictionary(variable => variable.Name, variable => variable.Address, StringComparer.Ordinal);
@@ -34,7 +38,8 @@ public sealed class GameBoySdkAnimationLoweringTests
     public void Animation_frame_lowers_dynamic_ticks_with_predictable_modulo_and_boundary_checks()
     {
         const string source = """
-                              AnimationClip Run = Animation.Clip(1, 6, 6, 6);
+                              SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+                              AnimationClip Run = Animation.Clip(Hero, "run");
                               void Main() {
                                   Video.Init();
                                   i16 tick = 18;
@@ -42,7 +47,7 @@ public sealed class GameBoySdkAnimationLoweringTests
                               }
                               """;
 
-        var rom = GameBoyRomCompiler.CompileSource(source);
+        var rom = GameBoyRomCompiler.CompileSource(source, HeroDirectory());
 
         Assert.True(ContainsSequence(rom, [0xD6, 0x12]), "animation_frame should subtract total clip duration while the tick is outside the clip.");
         Assert.True(ContainsSequence(rom, [0x3E, 0x01]), "animation_frame should be able to return frame 1.");

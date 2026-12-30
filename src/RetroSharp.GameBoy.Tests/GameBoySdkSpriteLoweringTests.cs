@@ -20,10 +20,10 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void Sprite_draw_skipped_in_a_frame_does_not_republish_its_previous_slots()
     {
-        var baseDirectory = WriteVariableCompositionSpritePng();
+        var baseDirectory = WriteVariableCompositionSprite();
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Shot = Sprite.Asset("shot.png", 32, 16, 1, 16, 16, 8, 0);
+                              SpriteAsset Shot = Sprite.Asset("shot.aseprite");
                               void Main() {
                                   Video.Init();
                                   u8 tick = 0;
@@ -65,10 +65,10 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         // byte of its position, so the box of slot 1, 300 px right, and of slot 2, 300 px down, would
         // show at x 44 and y 44 if they were drawn. Slot 3 crosses the left edge: its right piece shows
         // and its left one, wholly off the screen, is hidden.
-        var baseDirectory = WriteFrameLocalSpritePng("box.png", 16, 16, NumberedCells(16, 16, 0));
+        var baseDirectory = WriteFrameLocalSprite("box.png", [NumberedCells(16, 16, 0)]);
         const string source = """
             import RetroSharp.Portable2D;
-            SpriteAsset BoxArt = Sprite.Asset("box.png", 16, 16);
+            SpriteAsset BoxArt = Sprite.Asset("box.png");
             struct Box : IActor
             {
                 bool on; i16 x; i16 y;
@@ -119,10 +119,10 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         // 16x32 frames (four pieces each) is drawn in runtime frames 1, 2 and 5: past the left edge,
         // past the right edge (X 168 and beyond) mirrored, and with its lower row below the bottom.
         var frames = Enumerable.Range(0, 6).Select(frame => NumberedCells(16, 32, frame)).ToArray();
-        var baseDirectory = WriteFrameLocalSpritePng("sheet.png", 16, 32, frames);
+        var baseDirectory = WriteFrameLocalSprite("sheet.aseprite", frames);
         static string Program(string draws) => $$"""
             import RetroSharp.Portable2D;
-            SpriteAsset Sheet = Sprite.Asset("sheet.png", 16, 32);
+            SpriteAsset Sheet = Sprite.Asset("sheet.aseprite");
             struct Thing { i16 x; i16 y; u8 frame; bool flipX; }
             void Main() {
                 Video.Init();
@@ -167,13 +167,13 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void A_banded_loop_shares_sprites_with_an_arm_outside_it()
     {
-        var baseDirectory = WriteVariableCompositionSpritePng();
+        var baseDirectory = WriteVariableCompositionSprite();
         // The arms of the outer if never run in the same frame, so the loop's bands may reuse the
         // sprites of the then arm's thirteen draws; reserving both would pass the 40-sprite limit.
         var unrolled = string.Concat(Enumerable.Range(0, 13).Select(row => $"Sprite.Draw(Shot, 8, {8 + row * 8}, 1);\n"));
         var source = $$"""
                        import RetroSharp.Portable2D;
-                       SpriteAsset Shot = Sprite.Asset("shot.png", 32, 16, 1, 16, 16, 8, 0);
+                       SpriteAsset Shot = Sprite.Asset("shot.aseprite");
                        void Main() {
                            Video.Init();
                            u8 mode = 0;
@@ -204,14 +204,14 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void Skipped_draws_hide_every_slot_of_if_else_arms_that_split_a_shared_reservation()
     {
-        var baseDirectory = WriteVariableCompositionSpritePng();
+        var baseDirectory = WriteVariableCompositionSprite();
         // Both arms start at sprite 0: the then-arm reserves three as one runtime-frame draw, and the
         // else-arm's first one-piece draw, which starts there too, takes that stride and hides its spare
         // (#4516), so its second takes the entry after them. Tick 0 runs the then-arm, tick 1 the
         // else-arm, which shows entries 0 and 3 and hides 1 and 2, and later ticks draw nothing.
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Shot = Sprite.Asset("shot.png", 32, 16, 1, 16, 16, 8, 0);
+                              SpriteAsset Shot = Sprite.Asset("shot.aseprite");
                               void Main() {
                                   Video.Init();
                                   u8 tick = 0;
@@ -250,15 +250,10 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     }
 
     [Fact]
-    public void Explicit_png_layout_stores_only_frame_local_tiles_and_descriptors()
+    public void A_file_with_a_box_stores_only_frame_local_tiles_and_descriptors()
     {
-        var directory = WriteVariableCompositionSpritePng();
-        var asset = GameBoySpriteAssetCompiler.Compile(
-            SpriteSheet.Read("shot", "Shot", Path.Combine(directory, "shot.png"), 32, 16) with
-            {
-                Box = new SpriteSheetBox(16, 16, 8, 0),
-                HasExplicitLayout = true,
-            });
+        var directory = WriteVariableCompositionSprite();
+        var asset = GameBoySpriteAssetCompiler.Compile(AsepriteFile.Read(Path.Combine(directory, "shot.aseprite")).Sheet("shot", "Shot"));
 
         Assert.Equal([1, 3], asset.Frames.Select(frame => frame.Pieces.Count));
         Assert.Equal([0], asset.Frames[0].Pieces.Select(piece => piece.TileOffset));
@@ -285,9 +280,9 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [InlineData(16, 16, 1, "Sprite.Draw(Player, 72, 64, frame)", new[] { 0, 0, 0, 0, 0, 0, 0, 0 })]
     public void Sprite_draw_places_each_piece_of_a_sheet_asset_in_oam(int width, int height, int frames, string draw, int[] expected)
     {
-        var baseDirectory = WriteSpritePngAsset("player.sprite.png", Enumerable.Range(0, frames).Select(frame => NumberedCells(width, height, frame)).ToArray());
+        var baseDirectory = WriteSpriteAsset("player.sprite.aseprite", Enumerable.Range(0, frames).Select(frame => NumberedCells(width, height, frame)).ToArray());
         var source = $$"""
-            SpriteAsset Player = Sprite.Asset("player.sprite.png", {{width}}, {{height}});
+            SpriteAsset Player = Sprite.Asset("player.sprite.aseprite");
             void Main() {
                 Video.Init();
                 bool flipX = true;
@@ -305,7 +300,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void Sprite_draw_rejects_raw_oam_attribute_constants_in_portable_flip_argument()
     {
-        var baseDirectory = WriteSpritePngAsset("player.sprite.png", SpriteFrames(Rows(16, 32)));
+        var baseDirectory = WriteSpriteAsset("player.sprite.png", SpriteFrames(Rows(16, 32)));
         const string source = """
                               SpriteAsset Player = Sprite.Asset("player.sprite.png");
                               void Main() {
@@ -374,7 +369,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void Sprite_draw_at_a_runtime_struct_index_keeps_its_values_and_stays_within_budget()
     {
-        var baseDirectory = WriteSpritePngAsset(
+        var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
             SpriteFrames(Rows(8, 16, "01230123")));
 
@@ -434,7 +429,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void Sprite_draw_does_not_reuse_runtime_struct_offsets_for_different_indices()
     {
-        var baseDirectory = WriteSpritePngAsset(
+        var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
             SpriteFrames(Rows(8, 16, "01230123")));
         const string source = """
@@ -479,7 +474,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void Sprite_draw_runtime_struct_offset_reuse_ends_with_each_operation()
     {
-        var baseDirectory = WriteSpritePngAsset(
+        var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
             SpriteFrames(Rows(8, 16, "01230123")));
         const string source = """
@@ -527,7 +522,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void Sprite_draw_initializes_runtime_struct_offset_before_internal_flip_branches()
     {
-        var baseDirectory = WriteSpritePngAsset(
+        var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
             SpriteFrames(Rows(16, 32)));
         const string source = """
@@ -559,37 +554,12 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal(40, cpu.Oam(0xFE01));
     }
 
-    internal static string WriteFrameLocalSpritePng(
-        string fileName,
-        int frameWidth,
-        int frameHeight,
-        params string[][] frames)
+    // A new directory with a sprite of one color.
+    internal static string WriteFrameLocalSprite(string fileName, string[][] frames, (int X, int Y, int Width, int Height)? box = null)
     {
         var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        var width = frameWidth * frames.Length;
-        var rgba = new byte[width * frameHeight * 4];
-        for (var frameIndex = 0; frameIndex < frames.Length; frameIndex++)
-        {
-            for (var y = 0; y < frameHeight; y++)
-            {
-                for (var x = 0; x < frameWidth; x++)
-                {
-                    if (frames[frameIndex][y][x] == '0')
-                    {
-                        continue;
-                    }
-
-                    var offset = (y * width + frameIndex * frameWidth + x) * 4;
-                    rgba[offset] = 0x20;
-                    rgba[offset + 1] = 0x40;
-                    rgba[offset + 2] = 0x60;
-                    rgba[offset + 3] = 0xFF;
-                }
-            }
-        }
-
-        File.WriteAllBytes(Path.Combine(directory, fileName), TestPng.EncodeRgba(width, frameHeight, rgba));
+        TestSprite.Write(Path.Combine(directory, fileName), [(0, 0, 0, 0), (0x20, 0x40, 0x60, 0xFF)], frames, box);
         return directory;
     }
 
@@ -604,7 +574,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
             var build = Target.Build(
                 """
                 import RetroSharp.Portable2D;
-                SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+                SpriteAsset Hero = Sprite.Asset("hero.aseprite");
                 void Main() {
                     Video.Init();
                     u8 f = 0;
@@ -616,7 +586,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
                     }
                 }
                 """,
-                WritePng("hero.png", 16, 16, [.. poses[..199], last]));
+                WriteSprite("hero.aseprite", [.. poses[..199], last]));
             Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
             return build;
         }
@@ -630,15 +600,15 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void Frames_that_hold_a_pose_share_its_list_of_pieces()
     {
-        var directory = WritePng("hero.png", 16, 16, [.. Enumerable.Range(0, 200).Select(frame => NumberedDrawing(frame % 2))]);
-        File.Move(Path.Combine(WritePng("foe.png", 16, 16, [.. Enumerable.Range(2, 200).Select(NumberedDrawing)]), "foe.png"), Path.Combine(directory, "foe.png"));
+        var directory = WriteSprite("hero.aseprite", [.. Enumerable.Range(0, 200).Select(frame => NumberedDrawing(frame % 2))]);
+        AddSprite(directory, "foe.aseprite", [.. Enumerable.Range(2, 200).Select(NumberedDrawing)]);
 
         var build = Target.Build(
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
-            SpriteAsset Twin = Sprite.Asset("hero.png", 16, 16);
-            SpriteAsset Foe = Sprite.Asset("foe.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            SpriteAsset Twin = Sprite.Asset("hero.aseprite");
+            SpriteAsset Foe = Sprite.Asset("foe.aseprite");
             void Main() {
                 Video.Init();
                 u8 f = 0;
@@ -657,15 +627,10 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal(["resident", "resident", "paged"], build.ReportSections.Sprites().Assets.Select(asset => asset.Residency));
     }
 
-    private static string WriteVariableCompositionSpritePng()
+    private static string WriteVariableCompositionSprite()
     {
         var normal = new string('0', 8) + new string('1', 8) + new string('0', 16);
         var wide = new string('1', 24) + new string('0', 8);
-        return WriteFrameLocalSpritePng(
-            "shot.png",
-            32,
-            16,
-            Enumerable.Repeat(normal, 16).ToArray(),
-            Enumerable.Repeat(wide, 16).ToArray());
+        return WriteFrameLocalSprite("shot.aseprite", [[.. Enumerable.Repeat(normal, 16)], [.. Enumerable.Repeat(wide, 16)]], box: (8, 0, 16, 16));
     }
 }

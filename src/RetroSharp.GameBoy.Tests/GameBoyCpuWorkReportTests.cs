@@ -10,7 +10,7 @@ public sealed class GameBoyCpuWorkReportTests
     [Fact]
     public void Build_report_exposes_initial_game_boy_cpu_work_projection()
     {
-        var baseDirectory = WriteSpritePngAsset(
+        var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
             SpriteFrames(Rows(8, 16, "01230123", "32103210")));
         var build = CompileWithReport(SpriteFrameDelimitedSource, baseDirectory);

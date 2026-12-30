@@ -230,7 +230,7 @@ public partial class NesRomCompilerTests
             Rows(8, 8, Enumerable.Repeat("33333333", 8).ToArray()));
 
         const string source = """
-                              SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8);
+                              SpriteAsset Hero = Sprite.Asset("hero.png");
                               void Main() {
                                   Video.Init();
                                   while (true) {
@@ -274,7 +274,7 @@ public partial class NesRomCompilerTests
                 "11114411"));
 
         var asset = NesSpriteAssetCompiler.Compile(
-            SpriteSheet.Read("hero", "hero", Path.Combine(baseDirectory, "hero.nes.png"), 8, 8));
+            SpriteSheet.Read("hero", "hero", Path.Combine(baseDirectory, "hero.nes.png")));
 
         Assert.Equal(2, asset.Pieces.Count);
         Assert.False(asset.Pieces[0].Optional);
@@ -318,7 +318,7 @@ public partial class NesRomCompilerTests
                 "11114411"));
 
         var asset = NesSpriteAssetCompiler.Compile(
-            SpriteSheet.Read("hero", "hero", Path.Combine(baseDirectory, "hero.nes.png"), 8, 8), maxPaletteSlots: 1);
+            SpriteSheet.Read("hero", "hero", Path.Combine(baseDirectory, "hero.nes.png")), maxPaletteSlots: 1);
 
         Assert.Single(asset.Pieces);
         Assert.False(asset.Pieces[0].Optional);
@@ -359,7 +359,7 @@ public partial class NesRomCompilerTests
                 "03344330"));
 
         var asset = NesSpriteAssetCompiler.Compile(
-            SpriteSheet.Read("outlined", "outlined", Path.Combine(baseDirectory, "outlined.nes.png"), 8, 8), maxPaletteSlots: 1);
+            SpriteSheet.Read("outlined", "outlined", Path.Combine(baseDirectory, "outlined.nes.png")), maxPaletteSlots: 1);
         var outlinedTile = asset.TileData.Take(16).ToArray();
 
         Assert.NotEqual(TileColor(outlinedTile, 0, 0), TileColor(outlinedTile, 1, 1));

@@ -10,7 +10,7 @@ public sealed class GameBoySpriteAssetCompilerTests
     [Fact]
     public void Png_single_frame_preserves_hardware_cell_layout()
     {
-        var directory = GameBoyTestSupport.WriteSpritePngAsset("hero.sprite.png", ["1"]);
+        var directory = GameBoyTestSupport.WriteSpriteAsset("hero.sprite.png", ["1"]);
         var path = Path.Combine(directory, "hero.sprite.png");
 
         var asset = GameBoySpriteAssetCompiler.Compile(SpriteSheet.Read("hero", "hero", path));

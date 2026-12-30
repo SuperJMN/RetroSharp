@@ -791,7 +791,7 @@ public sealed class MasterSystemSpriteDrawTests
         try
         {
             // Frame 0: 4 distinct 8x8 pieces. Frame 1: only TL (0, 0) and BR (8, 8) pieces -> 2 spare sprites.
-            TestPng.Write(Path.Combine(directory, "shape.png"), 32, 16, (x, y) =>
+            TestSprite.Write(Path.Combine(directory, "shape.aseprite"), 16, 16, 2, (x, y) =>
             {
                 if (x < 16)
                 {
@@ -825,7 +825,7 @@ public sealed class MasterSystemSpriteDrawTests
             var bottomClippedY = profile.Capabilities.ScreenPixels.Height - 8;
             var source = $$"""
                 import RetroSharp.Portable2D;
-                SpriteAsset Shape = Sprite.Asset("shape.png", 16, 16);
+                SpriteAsset Shape = Sprite.Asset("shape.aseprite");
 
                 void Main()
                 {
@@ -961,7 +961,7 @@ public sealed class MasterSystemSpriteDrawTests
         try
         {
             const int pagedFrames = 65; // 65 * 4 = 260 distinct tiles (> 256) -> promoted to paged
-            TestPng.Write(Path.Combine(directory, "paged.png"), pagedFrames * 16, 16, (x, y) =>
+            TestSprite.Write(Path.Combine(directory, "paged.aseprite"), 16, 16, pagedFrames, (x, y) =>
             {
                 var frame = x / 16;
                 var fx = x % 16;
@@ -1002,8 +1002,8 @@ public sealed class MasterSystemSpriteDrawTests
             var topClippedY = -12 - profile.WindowY;
             var source = $$"""
                 import RetroSharp.Portable2D;
-                SpriteAsset PagedHero = Sprite.Asset("paged.png", 16, 16);
-                SpriteAsset StaticBox = Sprite.Asset("static_box.png", 16, 16);
+                SpriteAsset PagedHero = Sprite.Asset("paged.aseprite");
+                SpriteAsset StaticBox = Sprite.Asset("static_box.png");
 
                 void Main()
                 {

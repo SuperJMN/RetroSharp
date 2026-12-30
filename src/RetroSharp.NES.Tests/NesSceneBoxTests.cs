@@ -184,7 +184,7 @@ public sealed class NesSceneBoxTests
             if (frame == 190) { inBox = false; Scene.Uncover(); }
             """;
         var source = Zone(steps, walkerY)
-            .Replace("FontAsset Ui", "SpriteAsset Marker = Sprite.Asset(\"../shared/emberwick/assets/sprites/heart.png\", 8, 8);\nFontAsset Ui", StringComparison.Ordinal)
+            .Replace("FontAsset Ui", "SpriteAsset Marker = Sprite.Asset(\"../shared/emberwick/assets/sprites/heart.png\");\nFontAsset Ui", StringComparison.Ordinal)
             .Replace("u8 top;", "u8 top;\n    bool inBox;", StringComparison.Ordinal)
             .Replace("walker.x = 290;", $"walker.x = {walkerX};", StringComparison.Ordinal)
             .Replace("void Draw() { }", "void Draw() { if (Scene.IsCovered() && !inBox) { Sprite.Draw(Marker, 16, 40, 0); } else { Sprite.Draw(Marker, 120, 80, 0); } }", StringComparison.Ordinal);

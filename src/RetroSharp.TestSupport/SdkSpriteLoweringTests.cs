@@ -7,7 +7,7 @@ using Xunit;
 /// <summary>
 /// How sprite draws lower on one target, the same on every target: where a draw's pieces show, how a
 /// counted loop, an actor pool or a shared helper keeps each draw's pieces in sprites of its own, and
-/// which program an expression argument builds. Each draw is of the shot asset (<see cref="WriteShotPng"/>)
+/// which program an expression argument builds. Each draw is of the shot asset (<see cref="WriteShot"/>)
 /// and is read as the 8x8 cells the screen shows (<see cref="ProgramRun.ShownSprites"/>). Each target
 /// project derives a sealed class that names its <see cref="ITargetUnderTest"/>; its machine's own
 /// sprite rules, such as its sprite limits, stay in that class.
@@ -15,7 +15,7 @@ using Xunit;
 [LongRunning]
 public abstract class SdkSpriteLoweringTests
 {
-    protected const string Shot = "SpriteAsset Shot = Sprite.Asset(\"shot.png\", 32, 16, 1, 16, 16, 8, 0);";
+    protected const string Shot = "SpriteAsset Shot = Sprite.Asset(\"shot.aseprite\", 1);";
 
     internal abstract ITargetUnderTest Target { get; }
 
@@ -59,7 +59,7 @@ public abstract class SdkSpriteLoweringTests
             }
             """;
 
-        var run = Target.Run(source, WriteShotPng());
+        var run = Target.Run(source, WriteShot());
         run.RunFrames(10);
 
         Assert.Equal(new[] { (16, 40), (24, 40), (32, 40) }, run.ShownSprites.Select(cell => (cell.X, cell.Y)));
@@ -79,7 +79,7 @@ public abstract class SdkSpriteLoweringTests
     [InlineData("DrawShot((i8)(f - 8), 64, f, false); DrawShot(f + 40, 64, f, false);", "40,64 40,72")]
     public void Expression_draw_arguments_show_where_a_local_of_their_type_would(string draw, string expected)
     {
-        var run = Target.Run(ExpressionDrawSource(draw), WriteShotPng());
+        var run = Target.Run(ExpressionDrawSource(draw), WriteShot());
         run.RunFrames(10);
 
         var cells = run.ShownSprites;
@@ -95,7 +95,7 @@ public abstract class SdkSpriteLoweringTests
     [InlineData("i16 x = px + 180; i16 y = py + 4; DrawShot(x, y, 0, false);", "DrawShot(px + 180, py + 4, 0, false);")]
     public void An_expression_draw_argument_matches_the_output_and_cost_of_its_handwritten_local(string handwritten, string expression)
     {
-        var baseDirectory = WriteShotPng();
+        var baseDirectory = WriteShot();
 
         var manual = Target.Build(ExpressionDrawSource(handwritten), baseDirectory);
         var inlined = Target.Build(ExpressionDrawSource(expression), baseDirectory);
@@ -111,20 +111,12 @@ public abstract class SdkSpriteLoweringTests
     // Each frame shows only its own pieces, mirrored within the 16x16 logical box whose origin is 8 pixels in, and
     // a frame past the last one shows nothing.
     [Fact]
-    public void Explicit_png_layout_selects_frame_local_pieces_mirrors_logical_geometry_and_cleans_its_reservation()
+    public void Explicit_layout_selects_frame_local_pieces_mirrors_logical_geometry_and_cleans_its_reservation()
     {
-        const string source = """
+        const string source = $$"""
                               import RetroSharp.Portable2D;
 
-                              SpriteAsset Shot = Sprite.Asset(
-                                  path: "shot.png",
-                                  sourceFrameWidth: 32,
-                                  sourceFrameHeight: 16,
-                                  maxPaletteSlots: 1,
-                                  logicalWidth: 16,
-                                  logicalHeight: 16,
-                                  logicalOriginX: 8,
-                                  logicalOriginY: 0);
+                              {{Shot}}
 
                               void Main()
                               {
@@ -150,7 +142,7 @@ public abstract class SdkSpriteLoweringTests
                               }
                               """;
 
-        var run = Target.Run(source, WriteShotPng());
+        var run = Target.Run(source, WriteShot());
         run.RunFrames(18);
 
         var states = run.PublishedSprites
@@ -208,7 +200,7 @@ public abstract class SdkSpriteLoweringTests
                        }
                        """;
 
-        var run = Target.Run(source, WriteShotPng());
+        var run = Target.Run(source, WriteShot());
         run.RunFrames(12);
 
         Assert.Equal(expectedX, run.ShownSprites.Select(cell => cell.X));
@@ -223,18 +215,13 @@ public abstract class SdkSpriteLoweringTests
         // On GB (8x16 sprites, 40 max), a 16x16 sprite takes 2 pieces and 20 passes fill all 40 sprites.
         // On NES/SMS/GG (8x8 sprites, 64 max), a 16x16 sprite takes 4 pieces and 16 passes fill all 64 sprites.
         var passes = Target.Id == "gb" ? 20 : 16;
-        var directory = WritePng("small.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
-        TestPng.WriteFrames(
-            Path.Combine(directory, "big.png"),
-            16,
-            16,
-            [(0, 0, 0, 0), (0xFF, 0xFF, 0xFF, 0xFF)],
-            [[.. Enumerable.Repeat(new string('1', 16), 16)]]);
+        var directory = WriteSprite("small.png", [.. Enumerable.Repeat("11111111", 8)]);
+        AddSprite(directory, "big.png", [.. Enumerable.Repeat(new string('1', 16), 16)]);
 
         var source = $$"""
             import RetroSharp.Portable2D;
-            SpriteAsset Small = Sprite.Asset("small.png", 8, 8);
-            SpriteAsset Big = Sprite.Asset("big.png", 16, 16);
+            SpriteAsset Small = Sprite.Asset("small.png");
+            SpriteAsset Big = Sprite.Asset("big.png");
 
             void Main()
             {
@@ -278,18 +265,13 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void Counted_loop_if_else_arms_share_bands_by_size_when_draw_order_differs()
     {
-        var directory = WritePng("small.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
-        TestPng.WriteFrames(
-            Path.Combine(directory, "big.png"),
-            16,
-            16,
-            [(0, 0, 0, 0), (0xFF, 0xFF, 0xFF, 0xFF)],
-            [[.. Enumerable.Repeat(new string('1', 16), 16)]]);
+        var directory = WriteSprite("small.png", [.. Enumerable.Repeat("11111111", 8)]);
+        AddSprite(directory, "big.png", [.. Enumerable.Repeat(new string('1', 16), 16)]);
 
         const string source = """
             import RetroSharp.Portable2D;
-            SpriteAsset Small = Sprite.Asset("small.png", 8, 8);
-            SpriteAsset Big = Sprite.Asset("big.png", 16, 16);
+            SpriteAsset Small = Sprite.Asset("small.png");
+            SpriteAsset Big = Sprite.Asset("big.png");
 
             void Main()
             {
@@ -331,10 +313,10 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void Union_default_interface_method_draws_show_for_every_case()
     {
-        var directory = WritePng("small.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
+        var directory = WriteSprite("small.png", [.. Enumerable.Repeat("11111111", 8)]);
         const string source = """
             import RetroSharp.Portable2D;
-            SpriteAsset Small = Sprite.Asset("small.png", 8, 8);
+            SpriteAsset Small = Sprite.Asset("small.png");
 
             interface IShown
             {
@@ -376,10 +358,10 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void A_sprite_draw_with_blink_effect_builds_and_blinks_on_every_target()
     {
-        var directory = WritePng("small.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
+        var directory = WriteSprite("small.png", [.. Enumerable.Repeat("11111111", 8)]);
         const string source = """
             import RetroSharp.Portable2D;
-            SpriteAsset Small = Sprite.Asset("small.png", 8, 8);
+            SpriteAsset Small = Sprite.Asset("small.png");
 
             void Main()
             {
@@ -428,7 +410,7 @@ public abstract class SdkSpriteLoweringTests
                        }
                        """;
 
-        var run = Target.Run(source, WriteShotPng());
+        var run = Target.Run(source, WriteShot());
         run.RunFrames(12);
 
         Assert.Empty(run.ShownSprites);
@@ -455,7 +437,7 @@ public abstract class SdkSpriteLoweringTests
                        }
                        """;
 
-        var run = Target.Run(source, WriteShotPng());
+        var run = Target.Run(source, WriteShot());
         run.RunFrames(12);
 
         Assert.Equal(expectedX, run.ShownSprites.Select(cell => cell.X));
@@ -506,7 +488,7 @@ public abstract class SdkSpriteLoweringTests
                                 }
                                 """;
 
-        var run = Target.Run(source, WriteShotPng());
+        var run = Target.Run(source, WriteShot());
         run.RunFrames(12);
 
         var cells = run.ShownSprites;
@@ -559,7 +541,7 @@ public abstract class SdkSpriteLoweringTests
                                 }
                                 """;
 
-        var run = Target.Run(source, WriteShotPng());
+        var run = Target.Run(source, WriteShot());
         run.RunFrames(10);
 
         Assert.Equal(
@@ -590,8 +572,8 @@ public abstract class SdkSpriteLoweringTests
         };
         var source = $$"""
                        import RetroSharp.Portable2D;
-                       SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
-                       SpriteAsset Ball = Sprite.Asset("ball.png", 16, 16);
+                       SpriteAsset Box = Sprite.Asset("box.aseprite");
+                       SpriteAsset Ball = Sprite.Asset("ball.aseprite");
                        void Main() {
                            Video.Init();
                            u8 xs[2];
@@ -613,13 +595,11 @@ public abstract class SdkSpriteLoweringTests
                        }
                        """;
 
-        var directory = WritePng(
-            "box.png",
-            16,
-            16,
+        var directory = WriteSprite(
+            "box.aseprite",
             [.. Enumerable.Repeat(new string('1', 16), 16)],
             [.. Enumerable.Repeat(new string('1', 8) + new string('0', 8), 8), .. Enumerable.Repeat(new string('0', 16), 8)]);
-        File.Copy(Path.Combine(directory, "box.png"), Path.Combine(directory, "ball.png"));
+        File.Copy(Path.Combine(directory, "box.aseprite"), Path.Combine(directory, "ball.aseprite"));
         var run = Target.Run(source, directory);
         run.RunFrames(10);
 
@@ -637,7 +617,7 @@ public abstract class SdkSpriteLoweringTests
     {
         const string Source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+                              SpriteAsset Box = Sprite.Asset("box.png");
                               void Main() {
                                   Video.Init();
                                   u8 frames = 0;
@@ -656,7 +636,7 @@ public abstract class SdkSpriteLoweringTests
                                   }
                               }
                               """;
-        var run = Target.Run(Source, WritePng("box.png", 16, 16, [.. Enumerable.Repeat(new string('1', 16), 16)]));
+        var run = Target.Run(Source, WriteSprite("box.png", [.. Enumerable.Repeat(new string('1', 16), 16)]));
         var column = new[] { 8, 32, 56, 80, 104 }.SelectMany(y => Cells(16, y)).Order().ToArray();
         var alone = Cells(80, 56).Order().ToArray();
 
@@ -683,7 +663,7 @@ public abstract class SdkSpriteLoweringTests
     {
         const string Source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+                              SpriteAsset Box = Sprite.Asset("box.png");
                               void Main() {
                                   Video.Init();
                                   u16 steps = 0;
@@ -695,7 +675,7 @@ public abstract class SdkSpriteLoweringTests
                                   }
                               }
                               """;
-        var run = Target.Run(Source, WritePng("box.png", 16, 16, [.. Enumerable.Repeat(new string('1', 16), 16)]));
+        var run = Target.Run(Source, WriteSprite("box.png", [.. Enumerable.Repeat(new string('1', 16), 16)]));
         var pictures = Enumerable.Range(128, 256)
             .Select(frame =>
             {
@@ -718,8 +698,8 @@ public abstract class SdkSpriteLoweringTests
     {
         const string Source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
-                              SpriteAsset Dot = Sprite.Asset("dot.png", 8, 8);
+                              SpriteAsset Box = Sprite.Asset("box.png");
+                              SpriteAsset Dot = Sprite.Asset("dot.png");
                               void Main() {
                                   Video.Init();
                                   u8 run = 0;
@@ -740,8 +720,8 @@ public abstract class SdkSpriteLoweringTests
                                   }
                               }
                               """;
-        var directory = WritePng("box.png", 16, 16, [.. Enumerable.Repeat(new string('1', 16), 16)]);
-        File.Copy(Path.Combine(WritePng("dot.png", 8, 8, [.. Enumerable.Repeat(new string('1', 8), 8)]), "dot.png"), Path.Combine(directory, "dot.png"));
+        var directory = WriteSprite("box.png", [.. Enumerable.Repeat(new string('1', 16), 16)]);
+        AddSprite(directory, "dot.png", [.. Enumerable.Repeat(new string('1', 8), 8)]);
         var run = Target.Run(Source, directory);
 
         run.RunFrames(30);
@@ -783,11 +763,11 @@ public abstract class SdkSpriteLoweringTests
     [InlineData(32)]
     public void A_draw_in_a_counted_loop_writes_more_pieces_than_the_old_staging_held_into_every_band(int width)
     {
-        var baseDirectory = WritePng("big.png", width, 64, NumberedCells(width, 64, 0), NumberedCells(width, 64, 1));
+        var baseDirectory = WriteSprite("big.aseprite", NumberedCells(width, 64, 0), NumberedCells(width, 64, 1));
         var bottom = Target.ScreenHeight - 32;
         string Program(string draws) => $$"""
             import RetroSharp.Portable2D;
-            SpriteAsset Big = Sprite.Asset("big.png", {{width}}, 64);
+            SpriteAsset Big = Sprite.Asset("big.aseprite");
             struct Thing { i16 x; i16 y; u8 frame; bool flipX; bool flipY; }
             void Main() {
                 Video.Init();
@@ -860,18 +840,13 @@ public abstract class SdkSpriteLoweringTests
         HashSet<(int X, int Y)> firstExpected,
         HashSet<(int X, int Y)> secondExpected)
     {
-        var directory = WritePng("boss.png", 32, 80, [.. Enumerable.Repeat(new string('1', 32), 80)]);
-        TestPng.WriteFrames(
-            Path.Combine(directory, "foe.png"),
-            16,
-            16,
-            [(0, 0, 0, 0), (0xFF, 0xFF, 0xFF, 0xFF)],
-            [[.. Enumerable.Repeat(new string('1', 16), 16)]]);
+        var directory = WriteSprite("boss.png", [.. Enumerable.Repeat(new string('1', 32), 80)]);
+        AddSprite(directory, "foe.png", [.. Enumerable.Repeat(new string('1', 16), 16)]);
 
         var source = $$"""
             import RetroSharp.Portable2D;
-            SpriteAsset BossArt = Sprite.Asset("boss.png", 32, 80);
-            SpriteAsset FoeArt = Sprite.Asset("foe.png", 16, 16);
+            SpriteAsset BossArt = Sprite.Asset("boss.png");
+            SpriteAsset FoeArt = Sprite.Asset("foe.png");
 
             struct Boss : IActor
             {
@@ -965,13 +940,13 @@ public abstract class SdkSpriteLoweringTests
     }
 
     [Fact]
-    public void Explicit_png_layout_uses_target_geometry_instead_of_the_legacy_canvas_limit()
+    public void Explicit_layout_uses_target_geometry_instead_of_the_legacy_canvas_limit()
     {
         var width = Target.ScreenWidth + 8;
-        var baseDirectory = WritePng("wide.png", width, 16, [.. Enumerable.Repeat(new string('1', 8) + new string('0', width - 8), 16)]);
+        var baseDirectory = WriteSprite("wide.aseprite", (0, 0, 8, 16), [.. Enumerable.Repeat(new string('1', 8) + new string('0', width - 8), 16)]);
         var source = $$"""
             import RetroSharp.Portable2D;
-            SpriteAsset Wide = Sprite.Asset("wide.png", {{width}}, 16, 1, 8, 16, 0, 0);
+            SpriteAsset Wide = Sprite.Asset("wide.aseprite", 1);
             void Main()
             {
                 Video.Init();
@@ -986,16 +961,16 @@ public abstract class SdkSpriteLoweringTests
         Assert.NotEmpty(Target.Compile(source, baseDirectory));
     }
 
-    // The slot is checked before the art's palette is derived for it, in the whole-image form and in the sheet form.
+    // The slot is checked before the art's palette is derived for it, also for a sprite whose layout its box makes explicit.
     [Theory]
-    [InlineData("Sprite.Asset(\"hero.png\")")]
-    [InlineData("Sprite.Asset(\"hero.png\", 8, 16)")]
-    public void A_draw_in_a_palette_slot_the_target_lacks_is_rejected(string asset)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_draw_in_a_palette_slot_the_target_lacks_is_rejected(bool boxed)
     {
-        var baseDirectory = WritePng("hero.png", 8, 16, [.. Enumerable.Repeat("11223333", 16)]);
+        var baseDirectory = WriteSprite("hero.aseprite", boxed ? (0, 0, 8, 16) : null, [.. Enumerable.Repeat("11223333", 16)]);
         var slot = Target.SpritePaletteSlots;
         var source = $$"""
-            SpriteAsset Hero = {{asset}};
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             void Main() {
                 Video.Init();
                 while (true) {
@@ -1019,8 +994,8 @@ public abstract class SdkSpriteLoweringTests
     [Fact]
     public void Undrawn_sprite_asset_consumes_zero_sprite_tiles_and_still_answers_sprite_width()
     {
-        var directory = WritePng("hero.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
-        TestPng.Write(Path.Combine(directory, "unused.png"), 560 * 8, 8, (x, y) =>
+        var directory = WriteSprite("hero.png", [.. Enumerable.Repeat("11111111", 8)]);
+        TestSprite.Write(Path.Combine(directory, "unused.aseprite"), 16, 8, 280, (x, y) =>
         {
             var tile = x / 8;
             var lx = x % 8;
@@ -1040,8 +1015,8 @@ public abstract class SdkSpriteLoweringTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8);
-            SpriteAsset Unused = Sprite.Asset("unused.png", 16, 8);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
+            SpriteAsset Unused = Sprite.Asset("unused.aseprite");
 
             void Main()
             {
@@ -1082,8 +1057,7 @@ public abstract class SdkSpriteLoweringTests
         string[] still = [.. Enumerable.Range(0, 15).Select(MovingRow), new string('0', 16)];
         string[] moved = [new string('0', 16), .. still[..15]];
         string[][] frames = [still, moved];
-        var directory = WritePng("hero.png", 16, 16, frames);
-        var asset = shape == "explicit" ? "\"hero.png\", 16, 16, 1, 16, 8, 0, 8" : "\"hero.png\", 16, 16";
+        var directory = WriteSprite("hero.aseprite", shape == "explicit" ? (0, 8, 16, 8) : null, frames);
         var top = shape == "explicit" ? 8 : 0;
         var draw = shape switch
         {
@@ -1095,7 +1069,7 @@ public abstract class SdkSpriteLoweringTests
         };
         var source = $$"""
                        import RetroSharp.Portable2D;
-                       SpriteAsset Hero = Sprite.Asset({{asset}});
+                       SpriteAsset Hero = Sprite.Asset("hero.aseprite");
                        void Main() {
                            Video.Init();
                            i16 x = 40;
@@ -1177,7 +1151,7 @@ public abstract class SdkSpriteLoweringTests
         var run = Target.Run(
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16, 1, 16, 16, 0, 0);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite", 1);
             void Main() {
                 Video.Init();
                 while (true) {
@@ -1187,7 +1161,7 @@ public abstract class SdkSpriteLoweringTests
                 }
             }
             """,
-            WritePng("hero.png", 16, 16, [still, moved]));
+            WriteSprite("hero.aseprite", (0, 0, 16, 16), still, moved));
         run.RunFrames(10);
 
         var expected = ShownPicture(still, 40, 40, 0, flipX: false, flipY: false);
@@ -1199,26 +1173,26 @@ public abstract class SdkSpriteLoweringTests
         AssertPicture(Target.Id, expected, Picture(run));
     }
 
-    // Every form of Sprite.Asset reads a file alike: a pixel shows from half opaque on, and a color looks the same in every
+    // A file is read alike with a box and without one: a pixel shows from half opaque on, and a color looks the same in every
     // frame, also beside colors that make it the lightest of one frame and the darkest of another.
     [Theory]
-    [InlineData("\"hero.png\", 8, 16, 1")]
-    [InlineData("\"hero.png\", 8, 16, 1, 8, 16, 0, 0")]
-    public void A_sheet_shows_the_same_pixels_and_colors_in_every_form(string asset)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_sheet_shows_the_same_pixels_and_colors_with_a_box_and_without_one(bool boxed)
     {
         var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sdk-sprite-lowering", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        TestPng.Write(Path.Combine(directory, "hero.png"), 16, 16, (x, _) => (x % 8) switch
+        TestSprite.Write(Path.Combine(directory, "hero.aseprite"), 8, 16, 2, (x, _) => (x % 8) switch
         {
             0 or 1 => ((byte)150, (byte)150, (byte)150, (byte)128),
             2 or 3 when x < 8 => ((byte)60, (byte)60, (byte)60, (byte)255),
             2 or 3 => ((byte)250, (byte)250, (byte)250, (byte)255),
             _ => ((byte)255, (byte)255, (byte)255, (byte)127),
-        });
+        }, boxed ? (0, 0, 8, 16) : null);
         var run = Target.Run(
             $$"""
               import RetroSharp.Portable2D;
-              SpriteAsset Hero = Sprite.Asset({{asset}});
+              SpriteAsset Hero = Sprite.Asset("hero.aseprite", 1);
               void Main() {
                   Video.Init();
                   while (true) {
@@ -1240,16 +1214,16 @@ public abstract class SdkSpriteLoweringTests
     // A sprite paged into video memory loads each frame's tiles as it shows it, and a frame cut from the row its drawing
     // moved to shows its own picture too, in each orientation.
     [Theory]
-    [InlineData("\"hero.png\", 16, 16")]
-    [InlineData("\"hero.png\", 16, 16, 1, 16, 16, 0, 0")]
-    public void A_paged_sprite_whose_drawing_moves_down_a_pixel_keeps_its_pictures(string asset)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_paged_sprite_whose_drawing_moves_down_a_pixel_keeps_its_pictures(bool boxed)
     {
         string[][] drawings = [.. Enumerable.Range(0, 67).Select(NumberedDrawing)];
         string[][] frames = [drawings[0], Lowered(drawings[0]), .. drawings[1..], Lowered(drawings[66])];
         var build = Target.Build(
             $$"""
               import RetroSharp.Portable2D;
-              SpriteAsset Hero = Sprite.Asset({{asset}});
+              SpriteAsset Hero = Sprite.Asset("hero.aseprite", 1);
               void Main() {
                   Video.Init();
                   u8 f = 0;
@@ -1261,7 +1235,7 @@ public abstract class SdkSpriteLoweringTests
                   }
               }
               """,
-            WritePng("hero.png", 16, 16, frames));
+            WriteSprite("hero.aseprite", boxed ? (0, 0, 16, 16) : null, frames));
         Assert.Equal("paged", Assert.Single(build.ReportSections.Sprites().Assets).Residency);
         var run = Target.Run(build);
         var shownFrames = 10;
@@ -1494,29 +1468,30 @@ public abstract class SdkSpriteLoweringTests
 
     // Two 32x16 frames: frame 0 is an 8x16 column at x 8, frame 1 a 24x8 row at the top whose lower
     // half is blank, so it needs fewer pieces than the 16x16 logical box would.
-    protected static string WriteShotPng()
+    protected static string WriteShot()
     {
         var column = new string('0', 8) + new string('1', 8) + new string('0', 16);
         var row = new string('1', 24) + new string('0', 8);
-        return WritePng(
-            "shot.png",
-            32,
-            16,
+        return WriteSprite(
+            "shot.aseprite",
+            (8, 0, 16, 16),
             [.. Enumerable.Repeat(column, 16)],
             [.. Enumerable.Repeat(row, 8), .. Enumerable.Repeat(new string('0', 32), 8)]);
     }
 
-    // A new directory holding one PNG of frames side by side, each row a string of colors from '0', which is clear.
-    protected static string WritePng(string fileName, int frameWidth, int frameHeight, params string[][] frames)
+    // A new directory holding one sprite, each row of its frames a string of colors from '0', which is clear.
+    protected static string WriteSprite(string fileName, params string[][] frames) => WriteSprite(fileName, box: null, frames);
+
+    protected static string WriteSprite(string fileName, (int X, int Y, int Width, int Height)? box, params string[][] frames)
     {
         var directory = Path.Combine(Path.GetTempPath(), "retrosharp-sdk-sprite-lowering", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        TestPng.WriteFrames(
-            Path.Combine(directory, fileName),
-            frameWidth,
-            frameHeight,
-            [(0, 0, 0, 0), (0xFF, 0xFF, 0xFF, 0xFF), (0x75, 0x75, 0x75, 0xFF), (0, 0, 0, 0xFF)],
-            frames);
+        TestSprite.Write(Path.Combine(directory, fileName), Tones, frames, box);
         return directory;
     }
+
+    protected static void AddSprite(string directory, string fileName, params string[][] frames) =>
+        TestSprite.Write(Path.Combine(directory, fileName), Tones, frames);
+
+    private static readonly (byte R, byte G, byte B, byte A)[] Tones = [(0, 0, 0, 0), (0xFF, 0xFF, 0xFF, 0xFF), (0x75, 0x75, 0x75, 0xFF), (0, 0, 0, 0xFF)];
 }

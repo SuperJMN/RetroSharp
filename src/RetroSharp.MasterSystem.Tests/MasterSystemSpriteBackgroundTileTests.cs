@@ -64,8 +64,8 @@ public sealed class MasterSystemSpriteBackgroundTileTests
             """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hole = Sprite.Asset("hole.png", 16, 16, 1);
-            SpriteAsset Solid = Sprite.Asset("solid.png", 8, 8, 1);
+            SpriteAsset Hole = Sprite.Asset("hole.png", 1);
+            SpriteAsset Solid = Sprite.Asset("solid.png", 1);
 
             void Main()
             {
@@ -191,7 +191,7 @@ public sealed class MasterSystemSpriteBackgroundTileTests
             """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Sheet = Sprite.Asset("sheet.png", 8, 8);
+            SpriteAsset Sheet = Sprite.Asset("sheet.aseprite");
 
             void Main()
             {
@@ -208,7 +208,7 @@ public sealed class MasterSystemSpriteBackgroundTileTests
                 }
             }
             """,
-            MasterSystemSpriteAssetTests.WritePng("sheet.png", tiles * 8, 8, (_, _) => ((byte)255, (byte)0, (byte)0)));
+            MasterSystemSpriteAssetTests.WriteSprite("sheet.aseprite", 8, 8, tiles, (_, _) => ((byte)255, (byte)0, (byte)0)));
 
     private static MasterSystemCompileResult Compile(string source, string directory) =>
         MasterSystemRomCompiler.CompileSourceWithReport(

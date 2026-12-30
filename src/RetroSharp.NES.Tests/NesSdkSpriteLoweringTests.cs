@@ -32,20 +32,20 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
         string[] OtherPalette(string[] rows) => [.. rows.Select(row => row.Replace('1', '4').Replace('2', '5').Replace('3', '6'))];
         string[] Beside(params string[][] pieces) => [.. Enumerable.Range(0, 8).Select(y => string.Concat(pieces.Select(piece => piece[y])))];
         string[] empty = [.. Enumerable.Repeat(blank, 8)];
-        var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests-").FullName;
-        TestPng.WriteFrames(
-            Path.Combine(directory, "hero.png"),
-            40,
-            8,
+        var directory = NesTestAssets.WriteSprite(
+            "hero.aseprite",
             [(0, 0, 0, 0), (252, 252, 252, 255), (124, 124, 124, 255), (0, 0, 0, 255), (248, 184, 0, 255), (228, 0, 88, 255), (68, 40, 188, 255)],
-            Beside(Piece(p, false), Piece(q, false), OtherPalette(Piece(p, true)), OtherPalette(Piece(q, true)), OtherPalette(Piece(s, true))),
-            Beside(Piece(p, true), Piece(q, true), OtherPalette(Piece(s, true)), empty, empty),
-            Beside(Piece(p, false), Piece(q, false), Piece(p, false), Piece(q, false), Piece(p, false)));
+            [
+                Beside(Piece(p, false), Piece(q, false), OtherPalette(Piece(p, true)), OtherPalette(Piece(q, true)), OtherPalette(Piece(s, true))),
+                Beside(Piece(p, true), Piece(q, true), OtherPalette(Piece(s, true)), empty, empty),
+                Beside(Piece(p, false), Piece(q, false), Piece(p, false), Piece(q, false), Piece(p, false)),
+            ],
+            box: (0, 0, 40, 8));
 
         var build = Target.Build(
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("hero.png", 40, 8, 2, 40, 8, 0, 0);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             void Main() {
                 Video.Init();
                 while (true) {
@@ -65,18 +65,15 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
     public void A_two_palette_drawing_that_moves_down_a_pixel_shares_the_tiles_of_both_its_layers()
     {
         string[] still = ["11111110", "12222210", "12333210", "12343210", "12353210", "12222410", "11111510", "00000000"];
-        var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests-").FullName;
-        TestPng.WriteFrames(
-            Path.Combine(directory, "hero.png"),
-            8,
-            8,
+        var directory = NesTestAssets.WriteSprite(
+            "hero.aseprite",
             [(0, 0, 0, 0), (255, 255, 255, 255), (117, 117, 117, 255), (0, 0, 0, 255), (248, 56, 0, 255), (0, 120, 248, 255)],
-            still,
-            ["00000000", .. still[..7]]);
+            [still, ["00000000", .. still[..7]]],
+            box: (0, 0, 8, 8));
         var run = Target.Run(
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8, 2, 8, 8, 0, 0);
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
             void Main() {
                 Video.Init();
                 while (true) {
@@ -95,23 +92,23 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
     }
 
     [Fact]
-    public void Explicit_png_layout_accepts_256_frames_and_rejects_257_before_lowering()
+    public void Explicit_layout_accepts_256_frames_and_rejects_257_before_lowering()
     {
         var frames = Enumerable.Range(0, 257).Select(_ => Rows(8, 8)).ToArray();
-        var baseDirectory = WriteSpritePng("many.png", 8, 8, frames);
+        var baseDirectory = NesTestAssets.WriteSprite("many.aseprite", Tones, frames, box: (0, 0, 8, 8));
         const string accepted = """
                                 import RetroSharp.Portable2D;
-                                SpriteAsset Shot = Sprite.Asset("many.png", 8, 8, 1, 8, 8, 0, 0);
+                                SpriteAsset Shot = Sprite.Asset("many.aseprite", 1);
                                 void Main() { }
                                 """;
 
-        var acceptedDirectory = WriteSpritePng("many.png", 8, 8, frames.Take(256).ToArray());
+        var acceptedDirectory = NesTestAssets.WriteSprite("many.aseprite", Tones, frames[..256], box: (0, 0, 8, 8));
         Assert.NotEmpty(ExplicitPortable2DTestHost.Nes.CompileSource(accepted, acceptedDirectory));
 
         var exception = DiagnosticAssert.ThrowsInFile(
             () => ExplicitPortable2DTestHost.Nes.CompileSource(accepted, baseDirectory),
             DiagnosticCodes.ResourceLimitExceeded,
-            Path.Combine(baseDirectory, "many.png"));
+            Path.Combine(baseDirectory, "many.aseprite"));
         Assert.Equal(
             "NES sprite asset 'Shot' has 257 frames, but explicit layouts support at most 256.",
             exception.Diagnostics[0].Message);
@@ -121,10 +118,10 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void Runtime_draw_checks_overlay_palette_requirements_in_every_frame()
     {
-        var baseDirectory = WriteLateOverlaySpritePng();
+        var baseDirectory = WriteLateOverlaySprite();
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Shot = Sprite.Asset("late-overlay.png", 64, 8, 2, 8, 8, 0, 0);
+                              SpriteAsset Shot = Sprite.Asset("late-overlay.aseprite");
                               void Main()
                               {
                                   u8 frame = 0;
@@ -144,7 +141,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
     [Fact]
     public void Repeated_explicit_draws_keep_frame_local_compositions_when_sdk_draw_sharing_is_enabled()
     {
-        var baseDirectory = WriteShotPng();
+        var baseDirectory = WriteShot();
         const string source = $$"""
                               import RetroSharp.Portable2D;
                               {{Shot}}
@@ -188,10 +185,10 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
             (R: (byte)20, G: (byte)20, B: (byte)20, A: (byte)255),
         };
         var row = "11111111" + "22222222" + "33333333" + "44445555";
-        var baseDirectory = WriteSpritePng("overlay.png", 32, 8, palette, Enumerable.Repeat(row, 8).ToArray());
+        var baseDirectory = NesTestAssets.WriteSprite("overlay.aseprite", palette, [Enumerable.Repeat(row, 8).ToArray()], box: (0, 0, 8, 8));
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Shot = Sprite.Asset("overlay.png", 32, 8, 2, 8, 8, 0, 0);
+                              SpriteAsset Shot = Sprite.Asset("overlay.aseprite");
                               void Main() { Video.Init(); while (true) { Sprite.Draw(Shot, 24, 40, 0, false, 1); Video.WaitVBlank(); } }
                               """;
 
@@ -319,13 +316,9 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
             return rows;
         }
 
-        var frame0 = string.Join(",", DistinctFrame(0).Select(row => $"\"{row}\""));
-        var frame1 = string.Join(",", DistinctFrame(1).Select(row => $"\"{row}\""));
-        var baseDirectory = WriteSpriteAsset(
-            "hero.nes.png",
-            "{\"platforms\":{\"nes\":{\"frames\":[[" + frame0 + "],[" + frame1 + "]]}}}");
+        var baseDirectory = NesTestAssets.WriteSprite("hero.nes.aseprite", [(0, 0, 0, 0), (255, 255, 255, 255), (117, 117, 117, 255)], [DistinctFrame(0), DistinctFrame(1)]);
         const string source = """
-                              SpriteAsset Hero = Sprite.Asset("hero.nes.png", 16, 16);
+                              SpriteAsset Hero = Sprite.Asset("hero.nes.aseprite");
                               void Main() {
                                   Video.Init();
                                   u8 frame = 0;
@@ -390,7 +383,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
                 "11114411"));
 
         const string source = """
-                              SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8);
+                              SpriteAsset Hero = Sprite.Asset("hero.png");
                               void Main() {
                                   Video.Init();
                                   while (true) {
@@ -442,17 +435,12 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
     public void Counted_loop_draws_of_different_sizes_keep_call_site_order_in_nes_oam()
     {
         var directory = WriteSpritePng("small.png", 8, 8, [.. Enumerable.Repeat("11111111", 8)]);
-        TestPng.WriteFrames(
-            Path.Combine(directory, "big.png"),
-            16,
-            16,
-            [(0, 0, 0, 0), (0xFF, 0xFF, 0xFF, 0xFF)],
-            [[.. Enumerable.Repeat(new string('1', 16), 16)]]);
+        TestPng.Write(Path.Combine(directory, "big.png"), 16, 16, (_, _) => (0xFF, 0xFF, 0xFF));
 
         const string source = """
             import RetroSharp.Portable2D;
-            SpriteAsset Small = Sprite.Asset("small.png", 8, 8);
-            SpriteAsset Big = Sprite.Asset("big.png", 16, 16);
+            SpriteAsset Small = Sprite.Asset("small.png");
+            SpriteAsset Big = Sprite.Asset("big.png");
 
             void Main()
             {
@@ -480,18 +468,16 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.All(shownX[3..], x => Assert.True(x is 40 or 48));
     }
 
-    private static string WriteLateOverlaySpritePng()
+    private static string WriteLateOverlaySprite()
     {
         var palette = OverlayPalette();
         var widestBaseRow = new string('1', 48) + "22222222" + "33333333";
         var lateOverlayRow = "12344555" + new string('0', 56);
-        return WriteSpritePng(
-            "late-overlay.png",
-            64,
-            8,
+        return NesTestAssets.WriteSprite(
+            "late-overlay.aseprite",
             palette,
-            Enumerable.Repeat(widestBaseRow, 8).ToArray(),
-            Enumerable.Repeat(lateOverlayRow, 8).ToArray());
+            [Enumerable.Repeat(widestBaseRow, 8).ToArray(), Enumerable.Repeat(lateOverlayRow, 8).ToArray()],
+            box: (0, 0, 8, 8));
     }
 
     private static (byte R, byte G, byte B, byte A)[] OverlayPalette() =>

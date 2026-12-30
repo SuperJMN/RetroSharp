@@ -195,7 +195,7 @@ public sealed class MasterSystemTiledWorldTests
         var build = MasterSystemRomCompiler.CompileSourceWithReport(
             $$"""
             import RetroSharp.Portable2D;
-            SpriteAsset Box = Sprite.Asset("box.png", 8, 8);
+            SpriteAsset Box = Sprite.Asset("box.png");
             {{(declared ? "SceneAsset Room = Scene.Load(\"map.tmj\");" : "")}}
             void Main()
             {

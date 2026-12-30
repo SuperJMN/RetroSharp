@@ -608,7 +608,7 @@ public sealed class NesNarrowSceneTests
 
             enum TileKind { None, Chest, Bush, Heart, Gem }
 
-            SpriteAsset Hero = Sprite.Asset("hero.png", 8, 8);
+            SpriteAsset Hero = Sprite.Asset("hero.png");
             FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ!?");
             {{scenes}}
 

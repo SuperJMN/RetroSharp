@@ -18,9 +18,10 @@ public abstract class BoolValueTests
 
     internal static void CheckRunnerAnimationSwitch(ITargetUnderTest target)
     {
-        var run = target.RunToDone("""
+        var run = target.RunToDone(target.Build("""
             import RetroSharp.Portable2D;
-            AnimationClip PlayerRun = Animation.Clip(1, 48, 48, 48);
+            SpriteAsset PlayerArt = Sprite.Asset("player.aseprite");
+            AnimationClip PlayerRun = Animation.Clip(PlayerArt, "run");
             struct Player {
                 bool grounded;
                 u8 animTick;
@@ -52,7 +53,7 @@ public abstract class BoolValueTests
                 u8 done = 1;
                 while (true) { }
             }
-            """);
+            """, TestAseprite.OfTicks(48, 48, 48, 48).Tag("run", 1, 3).WriteAlone("player.aseprite")));
 
         run.AssertValues("x=0 falling=4 jumping=4 idle=0 running=2");
     }

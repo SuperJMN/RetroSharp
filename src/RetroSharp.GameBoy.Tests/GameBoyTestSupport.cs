@@ -8,16 +8,16 @@ internal static class GameBoyTestSupport
 {
     internal static SdkLibraryRegistry Portable2DRegistry => Portable2DTestLibrary.Registry;
 
-    internal static string WriteSpritePngAsset(string fileName, params string[][] frames)
+    internal static string WriteSpriteAsset(string fileName, params string[][] frames)
     {
         var directory = Path.Combine(Path.GetTempPath(), "RetroSharp.GameBoy.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        WriteSpritePngFile(Path.Combine(directory, fileName), frames);
+        WriteSpriteFile(Path.Combine(directory, fileName), frames);
         return directory;
     }
 
-    internal static void WriteSpritePngFile(string path, params string[][] frames) =>
-        TestPng.WriteFrames(path, frames[0][0].Length, frames[0].Length, [(0, 0, 0, 0), (255, 255, 255, 255), (117, 117, 117, 255), (0, 0, 0, 255)], frames);
+    internal static void WriteSpriteFile(string path, params string[][] frames) =>
+        TestSprite.Write(path, [(0, 0, 0, 0), (255, 255, 255, 255), (117, 117, 117, 255), (0, 0, 0, 255)], frames);
 
     internal static void WriteTiledTilesheetPng(string directory, string fileName, int tileWidth, int tileHeight, params byte[] tileColors)
     {

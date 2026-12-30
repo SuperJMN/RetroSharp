@@ -26,7 +26,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
                             void Main()
                             {
                                 Video.Init();
-                                SpriteAsset hero = Sprite.Asset("{{spriteName}}", 8, 16);
+                                SpriteAsset hero = Sprite.Asset("{{spriteName}}");
                                 Sprite.Draw(hero, 0, 0, 0);
                             }
                             """;
@@ -46,7 +46,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
         var globalSource = $$"""
                              import RetroSharp.Portable2D;
 
-                             SpriteAsset Hero = Sprite.Asset("{{spriteName}}", 8, 16);
+                             SpriteAsset Hero = Sprite.Asset("{{spriteName}}");
                              SceneAsset Stage = Scene.Load("{{mapName}}");
 
                              void Main()
@@ -88,7 +88,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
                                               void Main()
                                               {
                                                   Video.Init();
-                                                  SpriteAsset hero = Sprite.Asset("{{spriteName}}", 8, 16);
+                                                  SpriteAsset hero = Sprite.Asset("{{spriteName}}");
                                                   Sprite.Draw(hero, 0, 0, 0);
                                                   Sprite.Draw(hero, 16, 0, 0);
                                               }
@@ -112,7 +112,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
         var globalBackgroundOverflowSource = $$"""
                                                import RetroSharp.Portable2D;
 
-                                               SpriteAsset Hero = Sprite.Asset("{{spriteName}}", 8, 16);
+                                               SpriteAsset Hero = Sprite.Asset("{{spriteName}}");
                                                SceneAsset Stage = Scene.Load("{{overflowMap}}");
 
                                                void Main()
@@ -147,7 +147,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
                                         void Main()
                                         {
                                             Video.Init();
-                                            SpriteAsset hero = Sprite.Asset("{{giantSprite}}", 8, 16);
+                                            SpriteAsset hero = Sprite.Asset("{{giantSprite}}");
                                             Sprite.Draw(hero, 0, 0, 0);
                                             Sprite.Draw(hero, 16, 0, 0);
                                         }
@@ -168,7 +168,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
         var globalVramOverflowSource = $$"""
                                          import RetroSharp.Portable2D;
 
-                                         SpriteAsset GiantHero = Sprite.Asset("{{giantSprite}}", 8, 16);
+                                         SpriteAsset GiantHero = Sprite.Asset("{{giantSprite}}");
                                          SceneAsset Stage = Scene.Load("{{smallMap}}");
 
                                          void Main()
@@ -207,7 +207,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
 
                        SceneAsset Stage1 = Scene.Load("{{stage1}}");
                        SceneAsset Stage2 = Scene.Load("{{stage2}}");
-                       SpriteAsset Player = Sprite.Asset("{{sprite}}", 8, 16);
+                       SpriteAsset Player = Sprite.Asset("{{sprite}}");
 
                        void Main()
                        {
@@ -245,7 +245,7 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
                        SceneAsset Home = Scene.Load("{{home}}");
                        SceneAsset StageA = Scene.Load("{{stageA}}");
                        SceneAsset StageB = Scene.Load("{{stageB}}");
-                       SpriteAsset Player = Sprite.Asset("{{sprite}}", 8, 16);
+                       SpriteAsset Player = Sprite.Asset("{{sprite}}");
 
                        void Main()
                        {
@@ -407,8 +407,8 @@ public sealed class GameBoyTypedSpriteResourceDeclarationTests
             .Select(frame => Enumerable.Range(0, 16).Select(row => row switch { 1 => $"1{frame % 128:B7}", 2 => $"1{frame / 128:B7}", _ => "10000000" }).ToArray())
             .ToArray();
 
-        var fileName = $"{name}.png";
-        GameBoyTestSupport.WriteSpritePngFile(Path.Combine(directory, fileName), frames);
+        var fileName = $"{name}.aseprite";
+        GameBoyTestSupport.WriteSpriteFile(Path.Combine(directory, fileName), frames);
         return fileName;
     }
 }

@@ -188,7 +188,7 @@ public sealed class GameBoyPalettePlanTests
         Directory.CreateDirectory(directory);
         try
         {
-            TestPng.WriteFrames(Path.Combine(directory, "tiles.png"), 8, 8, palette, pictures);
+            TestPng.Write(Path.Combine(directory, "tiles.png"), pictures.Length * 8, 8, (x, y) => palette[pictures[x / 8][y][x % 8] - '0']);
             File.WriteAllText(
                 Path.Combine(directory, "tiles.tsj"),
                 $$"""

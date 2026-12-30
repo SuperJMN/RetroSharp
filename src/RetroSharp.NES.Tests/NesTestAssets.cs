@@ -24,17 +24,25 @@ internal static class NesTestAssets
         WriteSpritePngFile(directory, fileName, width, height, palette, frames);
     }
 
+    // No color, white, light gray and black.
+    internal static (byte R, byte G, byte B, byte A)[] Tones { get; } =
+        [(0x00, 0x00, 0x00, 0x00), (0xFF, 0xFF, 0xFF, 0xFF), (0xB8, 0xB8, 0xB8, 0xFF), (0x00, 0x00, 0x00, 0xFF)];
+
+    /// <summary>A directory with a sprite's art (see <see cref="TestSprite"/>).</summary>
+    internal static string WriteSprite(
+        string fileName,
+        IReadOnlyList<(byte R, byte G, byte B, byte A)> palette,
+        string[][] frames,
+        (int X, int Y, int Width, int Height)? box = null)
+    {
+        var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests-").FullName;
+        TestSprite.Write(Path.Combine(directory, fileName), palette, frames, box);
+        return directory;
+    }
+
     internal static string WriteSpritePng(string fileName, int frameWidth, int frameHeight, params string[][] frames)
     {
-        var palette = new[]
-        {
-            (R: (byte)0x00, G: (byte)0x00, B: (byte)0x00, A: (byte)0x00),
-            (R: (byte)0xFF, G: (byte)0xFF, B: (byte)0xFF, A: (byte)0xFF),
-            (R: (byte)0xB8, G: (byte)0xB8, B: (byte)0xB8, A: (byte)0xFF),
-            (R: (byte)0x00, G: (byte)0x00, B: (byte)0x00, A: (byte)0xFF),
-        };
-
-        return WriteSpritePng(fileName, frameWidth, frameHeight, palette, frames);
+        return WriteSpritePng(fileName, frameWidth, frameHeight, Tones, frames);
     }
 
     internal static string WriteSpritePng(
@@ -50,6 +58,7 @@ internal static class NesTestAssets
         return directory;
     }
 
+    /// <summary>A PNG of a sprite's one picture, or of a tileset's tiles side by side.</summary>
     internal static void WriteSpritePngFile(
         string directory,
         string fileName,
@@ -57,7 +66,11 @@ internal static class NesTestAssets
         int frameHeight,
         IReadOnlyList<(byte R, byte G, byte B, byte A)> palette,
         params string[][] frames) =>
-        TestPng.WriteFrames(Path.Combine(directory, fileName), frameWidth, frameHeight, palette, frames);
+        TestPng.Write(
+            Path.Combine(directory, fileName),
+            frameWidth * frames.Length,
+            frameHeight,
+            (x, y) => palette[frames[x / frameWidth][y][x % frameWidth] - '0']);
 
     internal static string[] Rows(int width, int height, params string[] overrides)
     {

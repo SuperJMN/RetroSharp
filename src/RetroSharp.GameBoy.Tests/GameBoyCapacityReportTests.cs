@@ -170,7 +170,7 @@ public sealed class GameBoyCapacityReportTests : ProgramCapacityReportTests
             """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Box = Sprite.Asset("box.png", 16, 16);
+            SpriteAsset Box = Sprite.Asset("box.png");
 
             void Main()
             {

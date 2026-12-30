@@ -116,16 +116,16 @@ public partial class GameBoyRomCompilerTests
     // Each frame keeps a tile for every cell, cut from its first row, where the program numbers them: the second frame,
     // the first one a pixel lower, shares none, and neither does the third, the first one again (#348).
     [Theory]
-    [InlineData("\"hero.png\", 8, 16")]
-    [InlineData("\"hero.png\", 8, 16, 1, 8, 16, 0, 0")]
-    public void Sprite_art_shown_as_background_keeps_a_tile_for_each_cell_of_each_frame(string asset)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Sprite_art_shown_as_background_keeps_a_tile_for_each_cell_of_each_frame(bool boxed)
     {
         string[] still = [.. Enumerable.Range(1, 15).Select(row => $"1{row:B7}"), "00000000"];
         string[] moved = ["00000000", .. still[..15]];
-        var directory = WriteSpritePng("hero.png", 8, 16, still, moved, still);
+        var directory = WriteSprite("hero.aseprite", [still, moved, still], boxed ? (0, 0, 8, 16) : null);
         var source = $$"""
                        import RetroSharp.Portable2D;
-                       SpriteAsset Hero = Sprite.Asset({{asset}});
+                       SpriteAsset Hero = Sprite.Asset("hero.aseprite");
                        void Main() {
                            Video.Init();
                            Tilemap.Set(2, 3, 11);
