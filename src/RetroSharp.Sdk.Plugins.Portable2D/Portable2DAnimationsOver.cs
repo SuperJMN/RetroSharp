@@ -78,15 +78,12 @@ internal static class Portable2DAnimationsOver
         // The clip an argument names, or each one it may hold.
         Clip[] Named(SdkPluginArgument argument)
         {
-            static bool NamesTag(SdkPluginSymbol clip) => clip.Arguments.Any(each => each.Constant is string);
             if (argument.Symbol is not { Kind: SdkPluginSymbolKind.Global } symbol)
             {
-                return sprites.Declared("AnimationClip").Any(NamesTag) ? clips
-                    : throw new Portable2DError(argument.Span, "no animation declared at top level names a tag of an Aseprite file, which says the parts it moves, as in Animation.Clip(Hero, \"walk\").");
+                return sprites.Declared("AnimationClip").Any() ? clips
+                    : throw new Portable2DError(argument.Span, "no animation is declared at top level, as in AnimationClip Walk = Animation.Clip(Hero, \"walk\").");
             }
 
-            if (!NamesTag(symbol))
-                throw new Portable2DError(argument.Span, $"{symbol.Name} lists the durations of its frames, which says nothing of the parts it moves; name a tag of an Aseprite file, as in Animation.Clip(Hero, \"walk\").");
             return [.. clips.Where(clip => clip.Symbol == symbol)];
         }
 

@@ -342,7 +342,7 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
             return;
         }
 
-        var asset = GameBoySpriteAssetCompiler.Compile(sheet, keepsCells: NumbersTilesAsBackground);
+        var asset = GameBoySpriteAssetCompiler.Compile(sheet, NumbersTilesAsBackground ? SpriteFrameCutting.EveryCell : SpriteFrameCutting.Free);
         SdkResourcePresentation.AddCanonicalResourceWithDisplayProjection(
             symbol,
             sprite.DisplayName,
@@ -379,11 +379,11 @@ internal sealed class Portable2DGameBoySpritePatterns : IGameBoyObjectPatterns
     // The whole-program hardware sprite placement plan (#4563).
     private SpritePlacementPlan PlanPlacement()
     {
-        (string Name, Func<SpriteTransform, IReadOnlyList<int>> FramePieces) Asset(string spriteId)
+        SpriteDrawArt Asset(string spriteId)
         {
             var asset = SpriteTarget.Asset(assets, spriteId);
             var counts = asset.Frames.Select(frame => frame.Pieces.Count).ToArray();
-            return (asset.Name, _ => counts);
+            return new SpriteDrawArt(asset.Name, asset.SourcePath, _ => counts);
         }
 
         return SpritePlacementPlan.Create(

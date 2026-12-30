@@ -680,14 +680,14 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
 - `SpriteFrameCuts` chooses the row each frame of a sprite is cut from (#348), so
   that frames whose drawing lies lower share their tiles: the first row unless
   others store fewer tiles, and never more hardware sprites in a frame or on a
-  line. The Game Boy, the Master System and the NES's explicit layout form take it;
+  line. The Game Boy, the Master System and the NES take it;
   a program that numbers sprite tiles as background keeps the first row.
-- `SpriteCellGrid` cuts sprite frames into hardware sprites for every target:
-  cells 8 pixels wide and as tall as the target's sprites (16 on the Game Boy,
-  8 on the NES and the Master System), padded to whole cells for a sheet,
-  only the occupied ones with their offsets from the logical origin for the
-  explicit layout form, with the target's sprite limit as a diagnostic; the
-  draw plan checks the pieces' offsets for both forms
+- `SpriteCellGrid` cuts sprite frames into hardware sprites: cells 8 pixels wide
+  and as tall as the target's sprites (16 on the Game Boy, 8 on the NES and the
+  Master System), only those that hold a pixel, with their offsets from the
+  corner of the sprite's box and the target's sprite limit as a diagnostic.
+  `SpriteFrameCells` applies it and `SpriteFrameCuts` to each frame of a sheet for
+  the Game Boy and the NES; the draw plan checks the pieces' offsets
   (`SpriteOrientations.PieceOffsetsAreSigned`).
   `SpriteDrawPlan.DrawnOrientations` keeps the first draw that needs each
   orientation so an offset that first falls outside the signed range after
@@ -696,7 +696,7 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
 - `SpriteSheet` is what a target receives of a sprite asset: its frames of opaque
   pixels, the pixel count of each color, its logical box and its file's tags.
   `SpriteArt.Read` picks the file for the target, reads it, PNG or Aseprite, checks
-  its frames and gives them with the program's clips, by strip or by tag; no
+  its frames and gives them with the program's clips; no
   target reads a sprite file or knows its format (#110). A target keeps how those
   colors take its palette entries. An Aseprite file is first an `AsepriteFile`, its
   layers, drawings and tags as data, which `Sheet` flattens. What its art breaks is a
@@ -743,8 +743,7 @@ are layer 1 of ADR 0016, with the static setup's (`SdkStaticSetupPlan`).
   factories of its manifest or of its plugin (Portable2D's plugin declares
   `Scene.Load` for its package, so its requirement effects bind `world_load` as
   any library's do), and its plugin
-  descriptor's resources (`PaletteKind`, `AnimationRepeatType`: the enum, by
-  namespace and name, an `Animation.Clip` may lead with) and storage groups.
+  descriptor's resources and storage groups.
   Its sources spell neither the name nor a name coined from it: a build's
   imports come from what loads the libraries: the program's `import` lines, the
   project and the CLI's composition, or a test host.

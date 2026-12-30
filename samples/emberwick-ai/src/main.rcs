@@ -39,7 +39,7 @@ SpriteAsset KeyArt = Sprite.Asset("../shared/emberwick/assets/sprites/key.png");
 // the scenes' tiles and the font's, so she has no standing frames and her front and back walk on one frame each.
 SpriteAsset VillagerArt = Sprite.Asset("assets/sprites/villager.aseprite");
 // The beach's monkey, crouching (16x16) and throwing (16x16 body with an 8x8 raised hand above its right shoulder,
-// trimmed per frame via explicit layout), and its 16x16 coconut.
+// which only that frame draws), and its 16x16 coconut.
 SpriteAsset MonkeyArt = Sprite.Asset("assets/sprites/monkey.aseprite", 1);
 SpriteAsset CoconutArt = Sprite.Asset("assets/sprites/coconut.png");
 

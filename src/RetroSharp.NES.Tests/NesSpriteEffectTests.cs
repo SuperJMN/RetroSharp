@@ -364,7 +364,8 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
 
     private static (int X, int Y, int Tile) Key(Shown piece) => (piece.X, piece.Y, piece.Tile);
 
-    // A copy of the managed game's hero beside an 8x8 ship whose four colors need two palettes, without and with a box.
+    // A copy of the managed game's hero beside an 8x8 ship whose four colors need two palettes,
+    // and the ship again in two frames that lie at different cells, so each lists its own pieces.
     private static string ShipDirectory()
     {
         var directory = Directory.CreateTempSubdirectory("RetroSharp.NES.Tests.").FullName;
@@ -373,7 +374,8 @@ public sealed class NesSpriteEffectTests : SpriteEffectTests
         (byte, byte, byte, byte)[] shipColors = [(0x00, 0x00, 0x00, 0x00), (0xFC, 0xBC, 0xB0, 0xFF), (0xD8, 0x28, 0x00, 0xFF), (0x00, 0x00, 0x00, 0xFF), (0xFF, 0xFF, 0xFF, 0xFF)];
         string[][] ship = [NesTestAssets.Rows(8, 8, "11111111", "22222222", "33333333", "11114411")];
         TestSprite.Write(Path.Combine(directory, "assets", "ship.png"), shipColors, ship);
-        TestSprite.Write(Path.Combine(directory, "assets", "ship.aseprite"), shipColors, ship, box: (0, 0, 8, 8));
+        string[][] moving = [[.. ship[0].Select(row => row + "00000000")], [.. ship[0].Select(row => "00000000" + row)]];
+        TestSprite.Write(Path.Combine(directory, "assets", "ship.aseprite"), shipColors, moving);
         NesTestAssets.WriteSpritePngFile(
             directory,
             Path.Combine("assets", "patch.png"),

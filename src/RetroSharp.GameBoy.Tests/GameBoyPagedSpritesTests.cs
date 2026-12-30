@@ -1075,7 +1075,7 @@ public sealed class GameBoyPagedSpritesTests
 
             var alt = ((tx + ty + f + (lx / 8)) & 1) != 0 ? ShadeLight : ShadeMid;
             return (alt.R, alt.G, alt.B, (byte)255);
-        }, box: (0, 0, 16, 16));
+        });
     }
 
     // Encodes each frame index f (0..63) in bits 0..5 and a 2-bit assetTag (0..3) in bits 6..7 of row 0 across

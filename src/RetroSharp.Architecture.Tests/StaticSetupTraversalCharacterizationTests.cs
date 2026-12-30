@@ -298,7 +298,7 @@ public sealed class StaticSetupTraversalCharacterizationTests
             resource => resource.ResourceId == Portable2DPlugin.SpriteAssetResourceId);
         return new SdkPluginSpriteAssetResourceDeclaration(
             new SdkResourceHandle(name, contract.ResourceId, contract.DeclarationType, Portable2DPlugin.PluginId),
-            new RetroSharp.Sdk.Portable2D.SdkPluginSpriteAssetDescriptor(name, name, path, null, null, 2),
+            new RetroSharp.Sdk.Portable2D.SdkPluginSpriteAssetDescriptor(name, name, path, 2),
             default);
     }
 

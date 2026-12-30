@@ -30,7 +30,6 @@ public sealed class PlatformerLandingReferenceTimeline
     public PlatformerLandingReferenceTimeline(
         FunctionalScenario scenario,
         int cameraY,
-        int inputDelayFrames = 0,
         IReadOnlySet<int>? missedGameplayFrames = null,
         IReadOnlySet<int>? doubleGameplayFrames = null)
     {
@@ -51,9 +50,9 @@ public sealed class PlatformerLandingReferenceTimeline
             // The source draws immediately after WaitVBlank and simulates afterward, so retained
             // OAM for this physical frame projects the state completed by the preceding frame.
             result[frame] = state.Snapshot();
-            // The reviewed input budget is part of the authored target projection. NES samples
-            // the current physical frame; GB exposes the held state to this source loop one frame later.
-            var inputFrame = frame - inputDelayFrames;
+            // The source loop polls in the blank, before the frame boundary the buttons change at, so it reads the
+            // held state one frame later.
+            var inputFrame = frame - 1;
             var heldButtons = scenario.Inputs
                 .Where(input => inputFrame >= input.StartFrame && inputFrame < input.StartFrame + input.DurationFrames)
                 .SelectMany(input => input.Buttons)

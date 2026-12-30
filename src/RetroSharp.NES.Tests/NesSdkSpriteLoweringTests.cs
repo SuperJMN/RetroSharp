@@ -15,8 +15,6 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
 {
     internal override ITargetUnderTest Target => NesUnderTest.Instance;
 
-    protected override bool CutsSheetFramesFromTheirOwnRows => false;
-
     // The tiles of a frame's two palettes hold the same tones, so what one stores serves the other. The second frame's first
     // two pieces are the first frame's a pixel lower, but its cut keeps the first row: the first frame's other palette
     // already stores them there, and from the next row the third piece would be one more tile. The third frame only makes the
@@ -39,8 +37,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
                 Beside(Piece(p, false), Piece(q, false), OtherPalette(Piece(p, true)), OtherPalette(Piece(q, true)), OtherPalette(Piece(s, true))),
                 Beside(Piece(p, true), Piece(q, true), OtherPalette(Piece(s, true)), empty, empty),
                 Beside(Piece(p, false), Piece(q, false), Piece(p, false), Piece(q, false), Piece(p, false)),
-            ],
-            box: (0, 0, 40, 8));
+            ]);
 
         var build = Target.Build(
             """
@@ -68,8 +65,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
         var directory = NesTestAssets.WriteSprite(
             "hero.aseprite",
             [(0, 0, 0, 0), (255, 255, 255, 255), (117, 117, 117, 255), (0, 0, 0, 255), (248, 56, 0, 255), (0, 120, 248, 255)],
-            [still, ["00000000", .. still[..7]]],
-            box: (0, 0, 8, 8));
+            [still, ["00000000", .. still[..7]]]);
         var run = Target.Run(
             """
             import RetroSharp.Portable2D;
@@ -91,28 +87,105 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
         Assert.Equal(cells[..2].Select(cell => cell with { X = 80, Y = cell.Y + 1 }), cells[2..]);
     }
 
+    // Every frame of the art starts at its fourth row, so all show one list cut from there. Near the top of the screen each
+    // form of draw places the narrow frame alike, a line lower only where cells cut from its first row would start on the
+    // line that the PPU draws no sprite on.
     [Fact]
-    public void Explicit_layout_accepts_256_frames_and_rejects_257_before_lowering()
+    public void Every_form_of_draw_places_a_frame_cut_from_a_lower_row_alike_at_the_top_of_the_screen()
     {
-        var frames = Enumerable.Range(0, 257).Select(_ => Rows(8, 8)).ToArray();
-        var baseDirectory = NesTestAssets.WriteSprite("many.aseprite", Tones, frames, box: (0, 0, 8, 8));
-        const string accepted = """
-                                import RetroSharp.Portable2D;
-                                SpriteAsset Shot = Sprite.Asset("many.aseprite", 1);
-                                void Main() { }
-                                """;
+        string[] Lower(string row) => [.. Enumerable.Range(0, 16).Select(y => y is >= 3 and < 11 ? row : new string('0', 16))];
+        var run = Target.Run(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            void Main() {
+                Video.Init();
+                i16 y = -3;
+                u8 narrow = 1;
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Hero, 40, y, narrow);
+                    Sprite.Draw(Hero, 80, y, narrow);
+                    Sprite.DrawTransformed(Hero, 120, y, narrow, false, false);
+                    Sprite.Draw(Hero, 160, y, 1);
+                    y = y == 2 ? -2 : y + 1;
+                }
+            }
+            """,
+            NesTestAssets.WriteSprite("hero.aseprite", Tones, [Lower("1111111111111111"), Lower("1111111100000000")]));
+        run.RunFrames(10);
 
-        var acceptedDirectory = NesTestAssets.WriteSprite("many.aseprite", Tones, frames[..256], box: (0, 0, 8, 8));
-        Assert.NotEmpty(ExplicitPortable2DTestHost.Nes.CompileSource(accepted, acceptedDirectory));
+        var shown = Enumerable.Range(11, 5).Select(frame =>
+        {
+            run.RunFrames(frame);
+            return run.ShownSprites.Where(cell => cell.X % 40 == 0).Select(cell => (cell.X, cell.Y)).ToArray();
+        }).ToArray();
+        Assert.All(shown, cells => Assert.Equal([40, 80, 120, 160], cells.Where(cell => cell.Y == cells[0].Y).Select(cell => cell.X)));
+        Assert.Equal([1, 2, 4, 4, 5], shown.Select(cells => cells[0].Y).Order());
+    }
 
-        var exception = DiagnosticAssert.ThrowsInFile(
-            () => ExplicitPortable2DTestHost.Nes.CompileSource(accepted, baseDirectory),
-            DiagnosticCodes.ResourceLimitExceeded,
-            Path.Combine(baseDirectory, "many.aseprite"));
-        Assert.Equal(
-            "NES sprite asset 'Shot' has 257 frames, but explicit layouts support at most 256.",
-            exception.Diagnostics[0].Message);
-        Assert.Equal("resource 'Shot' declared here", Assert.Single(exception.Diagnostics[0].Notes).Message);
+    // Frames that fill different cells list their own pieces, which a draw of a run-time frame repeats as code.
+    [Theory]
+    [InlineData(4, 0)]
+    [InlineData(24, 1)]
+    public void A_sprite_whose_frames_take_much_code_to_draw_warns_and_says_what_costs_less(int frameCount, int warnings)
+    {
+        string[] WithoutCell(int cell) => [.. Enumerable.Range(0, 32).Select(y =>
+            string.Concat(Enumerable.Range(0, 32).Select(x => (y / 8 * 4) + (x / 8) == cell % 16 ? '0' : '1')))];
+        var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+            void Main() {
+                Video.Init();
+                i16 x = 40;
+                u8 frame = 0;
+                bool left = false;
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Hero, x, 40, frame, left);
+                    frame = (frame + 1) & 3;
+                    left = !left;
+                }
+            }
+            """,
+            NesTestAssets.WriteSprite("hero.aseprite", Tones, [.. Enumerable.Range(0, frameCount).Select(WithoutCell)]));
+
+        var costs = build.Report.AssetWarnings.Where(warning => warning.Code == DiagnosticCodes.CostlyConstruct).Select(warning => warning.Message).ToArray();
+        Assert.Equal(warnings, costs.Length);
+        Assert.All(costs, warning =>
+        {
+            Assert.Contains("NES sprite asset 'Hero' takes ", warning, StringComparison.Ordinal);
+            Assert.Contains("its 24 frames, which differ. Draw it from one place", warning, StringComparison.Ordinal);
+        });
+    }
+
+    // A draw names a frame with a byte, so it shows the 256th and never those past it, whether all frames show the same
+    // pieces or each lists its own.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_sprite_may_have_more_frames_than_a_draw_can_name(bool listed)
+    {
+        var frames = Enumerable.Range(0, 257).Select(frame => Rows(16, 8, listed && frame % 2 != 0 ? "0000000011111111" : "1111111100000000")).ToArray();
+        var run = Target.Run(
+            """
+            import RetroSharp.Portable2D;
+            SpriteAsset Shot = Sprite.Asset("many.aseprite", 1);
+            void Main() {
+                Video.Init();
+                u8 frame = 255;
+                while (true) {
+                    Video.WaitVBlank();
+                    Sprite.Draw(Shot, 40, 48, frame);
+                    Sprite.Draw(Shot, 40, 80, 255);
+                }
+            }
+            """,
+            NesTestAssets.WriteSprite("many.aseprite", Tones, frames));
+        run.RunFrames(10);
+
+        Assert.Equal([(listed ? 48 : 40, 48), (listed ? 48 : 40, 80)], run.ShownSprites.Select(cell => (cell.X, cell.Y)));
     }
 
     [Fact]
@@ -139,7 +212,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
     }
 
     [Fact]
-    public void Repeated_explicit_draws_keep_frame_local_compositions_when_sdk_draw_sharing_is_enabled()
+    public void Repeated_draws_of_a_sprite_that_lists_each_frame_keep_its_pieces()
     {
         var baseDirectory = WriteShot();
         const string source = $$"""
@@ -173,7 +246,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
     }
 
     [Fact]
-    public void Explicit_png_layout_shows_an_overlay_piece_only_where_its_colors_are()
+    public void A_sprite_shows_an_overlay_piece_only_where_its_colors_are()
     {
         var palette = new[]
         {
@@ -185,7 +258,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
             (R: (byte)20, G: (byte)20, B: (byte)20, A: (byte)255),
         };
         var row = "11111111" + "22222222" + "33333333" + "44445555";
-        var baseDirectory = NesTestAssets.WriteSprite("overlay.aseprite", palette, [Enumerable.Repeat(row, 8).ToArray()], box: (0, 0, 8, 8));
+        var baseDirectory = NesTestAssets.WriteSprite("overlay.aseprite", palette, [Enumerable.Repeat(row, 8).ToArray()]);
         const string source = """
                               import RetroSharp.Portable2D;
                               SpriteAsset Shot = Sprite.Asset("overlay.aseprite");
@@ -426,7 +499,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
             DiagnosticCodes.ResourceLimitExceeded,
             Path.Combine(baseDirectory, "wide.nes.png"));
 
-        Assert.Contains("NES sprite asset needs 65 hardware sprites, but the hardware limit is 64.", exception.Message);
+        Assert.Contains("NES sprite asset 'wide.nes.png' frame 0 needs 65 hardware sprites, but the hardware limit is 64.", exception.Message);
     }
 
     // On NES, OAM keeps hardware sprites in call-site order (docs/Portable2DSdk.md, docs/NesTarget.md): inside a
@@ -476,8 +549,7 @@ public sealed class NesSdkSpriteLoweringTests : SdkSpriteLoweringTests
         return NesTestAssets.WriteSprite(
             "late-overlay.aseprite",
             palette,
-            [Enumerable.Repeat(widestBaseRow, 8).ToArray(), Enumerable.Repeat(lateOverlayRow, 8).ToArray()],
-            box: (0, 0, 8, 8));
+            [Enumerable.Repeat(widestBaseRow, 8).ToArray(), Enumerable.Repeat(lateOverlayRow, 8).ToArray()]);
     }
 
     private static (byte R, byte G, byte B, byte A)[] OverlayPalette() =>

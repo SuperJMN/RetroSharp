@@ -77,7 +77,7 @@ public sealed class SpritePlacementPlanTests
             SharedBodyPlan.None,
             options,
             target,
-            id => (bySymbol[id], _ => spriteFrames[bySymbol[id]]),
+            id => new SpriteDrawArt(bySymbol[id], "", _ => spriteFrames[bySymbol[id]]),
             frameRegions,
             namesPassesByFirstSprite);
     }

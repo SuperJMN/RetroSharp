@@ -86,7 +86,6 @@ public sealed class SdkResourceDeclarationRegistry
                             operand.Role switch
                             {
                                 SdkPluginResourceOperandRole.AssetPath => SdkResourceFactoryOperandRole.AssetPath,
-                                SdkPluginResourceOperandRole.PositiveConstant => SdkResourceFactoryOperandRole.PositiveConstant,
                                 SdkPluginResourceOperandRole.PaletteLimit => SdkResourceFactoryOperandRole.PaletteLimit,
                                 SdkPluginResourceOperandRole.Text => SdkResourceFactoryOperandRole.Text,
                                 SdkPluginResourceOperandRole.Resource => SdkResourceFactoryOperandRole.Resource,
@@ -94,8 +93,7 @@ public sealed class SdkResourceDeclarationRegistry
                             },
                             operand.DefaultValue,
                             operand.Minimum,
-                            operand.Maximum,
-                            operand.IsVariadic)).ToArray())).ToArray(),
+                            operand.Maximum)).ToArray())).ToArray(),
                     plugin.SourcePackage.ImportPath))),
             handleResolver,
             packageDocuments);

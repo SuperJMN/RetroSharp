@@ -20,37 +20,25 @@ public sealed record SpriteSheet(
     private const int OpaqueAlpha = 128;
 
     /// <summary>
-    /// The box a draw places and flips: the frame itself, or, in the explicit layout form, a logical
-    /// box whose origin sits at <see cref="SpriteSheetBox.OriginX"/>, <see cref="SpriteSheetBox.OriginY"/> inside the source frame.
+    /// The box a draw places and flips: the frame itself, or the smaller one its Aseprite file marks, whose origin sits at
+    /// <see cref="SpriteSheetBox.OriginX"/>, <see cref="SpriteSheetBox.OriginY"/> inside the frame.
     /// </summary>
     public SpriteSheetBox Box { get; init; } = new(FrameWidth, FrameHeight, 0, 0);
-
-    /// <summary>
-    /// Whether the asset is declared in the explicit layout form, or marks its box in its Aseprite file, for which the
-    /// Game Boy and the NES list the hardware sprites of each frame instead of giving every frame the same ones.
-    /// </summary>
-    public bool HasExplicitLayout { get; init; }
 
     /// <summary>The animations the file names, in its order; none in a PNG.</summary>
     public IReadOnlyList<SpriteTag> Tags { get; init; } = [];
 
-    /// <summary>
-    /// The sheet of the PNG at <paramref name="path"/>: whole frames of this size side by side, or one frame the size of
-    /// the image without one.
-    /// </summary>
-    public static SpriteSheet Read(string symbol, string name, string path, int? frameWidth = null, int? frameHeight = null)
+    /// <summary>The sheet of the PNG at <paramref name="path"/>: one frame the size of the image.</summary>
+    public static SpriteSheet Read(string symbol, string name, string path)
     {
         var image = PngImage.Read(path);
-        return Cut(symbol, name, path, image, frameWidth ?? image.Width, frameHeight ?? image.Height);
-    }
-
-    internal static SpriteSheet Cut(string symbol, string name, string path, PngImage image, int frameWidth, int frameHeight) =>
-        Of(symbol, name, path, frameWidth, frameHeight, image.Width / frameWidth, (frame, x, y) =>
+        return Of(symbol, name, path, image.Width, image.Height, 1, (_, x, y) =>
         {
-            var i = image.PixelOffset((frame * frameWidth) + x, y);
+            var i = image.PixelOffset(x, y);
             var rgba = image.RgbaPixels;
             return (new PaletteRgb(rgba[i], rgba[i + 1], rgba[i + 2]), rgba[i + 3]);
         });
+    }
 
     /// <summary>The sheet of a file's frames, whose pixels <paramref name="pixel"/> gives by frame, column and row, with their alpha.</summary>
     internal static SpriteSheet Of(

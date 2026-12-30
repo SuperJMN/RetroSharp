@@ -17,8 +17,7 @@ public sealed class NesMetaspriteClippingTests
                 (R: (byte)128, G: (byte)128, B: (byte)128, A: (byte)255),
                 (R: (byte)64, G: (byte)64, B: (byte)64, A: (byte)255)
             },
-            [Enumerable.Repeat("11111111222222223333333311111111", 8).ToArray()],
-            box: (0, 0, 32, 8));
+            [Enumerable.Repeat("11111111222222223333333311111111", 8).ToArray()]);
 
         const string source = """
                               import RetroSharp.Portable2D;
@@ -311,7 +310,7 @@ public sealed class NesMetaspriteClippingTests
     // (including triggerY = -1 carrying from 0xFFFF to 0x0000 and negative YOffset triggering on u8 > 0), and
     // BottomOverscanInset all shift a draw off physical scanline 0 without altering other orientations or positions.
     [Fact]
-    public void Frame_local_flipped_and_offset_origin_sprites_shift_off_scanline_zero_correctly()
+    public void Flipped_and_offset_origin_sprites_that_list_each_frame_shift_off_scanline_zero_correctly()
     {
         // Asymmetric 8x24 sprite with two frames:
         // Frame 0: occupied rows at y=0 and y=8 (empty y=16) -> normal offsets {0, 8}, FlipY offsets {16, 8}.
@@ -322,8 +321,7 @@ public sealed class NesMetaspriteClippingTests
             [
                 Enumerable.Repeat("11111111", 16).Concat(Enumerable.Repeat("00000000", 8)).ToArray(),
                 Enumerable.Repeat("00000000", 8).Concat(Enumerable.Repeat("11111111", 8)).Concat(Enumerable.Repeat("00000000", 8)).ToArray(),
-            ],
-            box: (0, 0, 8, 24));
+            ]);
         // Lower piece at y=8 of a box that starts at y=7 -> YOffset = +1 -> triggerY = -1 (0xFFFF).
         TestSprite.Write(Path.Combine(baseDirectory, "plus_one.aseprite"), 8, 16, 1, (_, y) => y >= 8 ? (255, 255, 255) : null, box: (0, 7, 8, 8));
         // An 8x16 drawing whose box starts at y=8 -> YOffsets = {-8, 0} -> u8 triggers at y = 8 and y = 0.

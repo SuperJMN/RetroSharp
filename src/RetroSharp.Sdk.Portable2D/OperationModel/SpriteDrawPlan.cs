@@ -67,21 +67,47 @@ public sealed record SpriteDrawPlan(
     /// </summary>
     internal static int ValidateAndMeasurePieces(
         SpriteDraw draw,
-        string spriteName,
-        Func<SpriteTransform, IReadOnlyList<int>> framePieces)
+        SpriteDrawArt art)
     {
-        var frameCount = framePieces(SpriteTransform.None).Count;
+        var frameCount = art.FramePieces(SpriteTransform.None).Count;
         if (draw.Frame is SdkByteExpression.Constant { Value: var frame } && (frame < 0 || frame >= frameCount))
         {
             throw Diagnostics.Error(
                 draw.FrameArgument.Span,
                 DiagnosticCodes.SdkArgumentOutOfRange,
-                $"{draw.FrameArgument} asks for frame {frame} of sprite '{spriteName}', which has {DiagnosticText.Count(frameCount, "frame")} on {draw.FrameArgument.Invocation.Target.TargetName}. "
-                + (frameCount == 1 ? "Use frame 0." : $"Choose a frame from 0 to {frameCount - 1}."));
+                $"{draw.FrameArgument} asks for frame {frame} of sprite '{art.Name}', which has {DiagnosticText.Count(frameCount, "frame")} on {draw.FrameArgument.Invocation.Target.TargetName}. "
+                + (frameCount == 1 ? $"Use frame 0, or draw the others in {MoreFrames(art.SourcePath)}." : $"Choose a frame from 0 to {frameCount - 1}."));
         }
 
         var frames = SdkSpriteBudget.SelectableFrames(Enumerable.Range(0, frameCount).ToArray(), draw.Frame);
-        return Flips(draw).Max(flip => frames.Max(index => framePieces(flip)[index]));
+        return Flips(draw).Max(flip => frames.Max(index => art.FramePieces(flip)[index]));
+    }
+
+    /// <summary>
+    /// The warning for each of <paramref name="draws"/> that computes the frame of a PNG, one still picture, at run time,
+    /// as a strip of frames in one would be drawn: a constant frame past it is an error. A call that chooses its sprite at
+    /// run time is a draw of each, and when one of them has frames the frame is for it.
+    /// </summary>
+    internal static IEnumerable<Diagnostic> StillPictureWarnings(
+        IEnumerable<SpriteDraw> draws, IReadOnlyDictionary<string, SdkPluginSpriteAssetDescriptor> sprites) =>
+        draws
+            .Where(draw => draw.Frame is not SdkByteExpression.Constant)
+            .GroupBy(draw => draw.FrameArgument.Span)
+            .Where(call => call.All(draw => IsStillPicture(sprites[draw.SpriteId].DeclaredPath)))
+            .SelectMany(call => call)
+            .Select(draw => Diagnostics.Warning(
+                draw.FrameArgument.Span,
+                DiagnosticCodes.AssetLimitation,
+                $"{draw.FrameArgument} is a frame computed at run time of sprite '{sprites[draw.SpriteId].DisplayName}', of which only frame 0 shows. Use frame 0, or draw the others in {MoreFrames(sprites[draw.SpriteId].DeclaredPath)}."))
+            .Distinct();
+
+    private static bool IsStillPicture(string path) =>
+        !Path.GetExtension(path).Equals(PlatformAssetPathResolver.AsepriteExtension, StringComparison.OrdinalIgnoreCase);
+
+    private static string MoreFrames(string path)
+    {
+        var file = $"'{Path.GetFileName(path)}'";
+        return IsStillPicture(path) ? $"an Aseprite file: {file} is one still picture" : file;
     }
 
     internal static CompilerDiagnosticException OverflowError(
@@ -235,3 +261,6 @@ public sealed class SpriteOrientations
         return signed;
     }
 }
+
+/// <summary>The art of a sprite the program draws: its declared name, its file, and the hardware sprites each of its frames takes in an orientation.</summary>
+public sealed record SpriteDrawArt(string Name, string SourcePath, Func<SpriteTransform, IReadOnlyList<int>> FramePieces);

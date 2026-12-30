@@ -14,25 +14,35 @@ internal sealed class NesCompiledSpriteAsset
 
     public required int FirstTile { get; init; }
 
-    public required int Width { get; init; }
-
-    public required int Height { get; init; }
-
     public required int LogicalWidth { get; init; }
 
     public required int LogicalHeight { get; init; }
 
-    public required int FrameCount { get; init; }
+    public int FrameCount => Frames.Count;
 
-    public required int TilesPerFrame { get; init; }
+    /// <summary>How many tiles a frame takes when all of them show the same pieces.</summary>
+    public int TilesPerFrame => Pieces.Count;
 
     public required byte[] TileData { get; init; }
 
+    /// <summary>The pieces of the frame with most: those of every frame, their tiles counted from its first, unless each lists its own.</summary>
     public required IReadOnlyList<NesMetaspritePiece> Pieces { get; init; }
 
     public required IReadOnlyList<NesCompiledSpriteFrame> Frames { get; init; }
 
-    public required bool HasFrameLocalComposition { get; init; }
+    /// <summary>
+    /// Whether each frame lists pieces of its own, instead of all showing <see cref="Pieces"/>. The code of a run-time draw
+    /// has each list, so they have to save hardware sprites in the frame with most, as they do when frames start at
+    /// different rows (<see cref="SpriteFrameCuts"/>), whose cells are never the same.
+    /// </summary>
+    public required bool ListsEachFrame { get; init; }
+
+    /// <summary>The row <see cref="Pieces"/> are cut from, the same for every frame that shows some of them when all share the list.</summary>
+    public int StartRow => Frames.MaxBy(frame => frame.OwnPieces.Count)!.StartRow;
+
+    /// <summary>Whether a draw of <paramref name="frame"/> writes that frame's own pieces: always when each lists its own, and for a constant frame with blank ones.</summary>
+    public bool DrawsOwnPieces(SdkByteExpression frame) =>
+        ListsEachFrame || (frame is SdkByteExpression.Constant { Value: var index } && Frames[index].Pieces.Any(piece => piece.Blank));
 
     public required IReadOnlyList<byte[]?> SuggestedPalettes { get; init; }
 
@@ -47,10 +57,6 @@ internal sealed class NesCompiledSpriteAsset
     public byte[]? SuggestedPalette => SuggestedPalettes.Count > 0 ? SuggestedPalettes[0] : null;
 
     public int TileCount => TileData.Length / 16;
-
-    public int MaxPieceCount => HasFrameLocalComposition
-        ? Frames.Max(frame => frame.Pieces.Count)
-        : Pieces.Count;
 
     public IReadOnlyList<SpriteTileFrameSlice> FrameTileSlices()
     {
@@ -109,23 +115,19 @@ internal sealed class NesCompiledSpriteAsset
             .ToArray();
 
         var contiguous = placed.Residency != SpriteResidency.Paged
-            && !HasFrameLocalComposition
+            && !ListsEachFrame
             && IsContiguousUnflipped(remappedFrames, placed.FirstTile, TilesPerFrame);
         return new NesCompiledSpriteAsset
         {
             Name = Name,
             SourcePath = SourcePath,
             FirstTile = placed.FirstTile,
-            Width = Width,
-            Height = Height,
             LogicalWidth = LogicalWidth,
             LogicalHeight = LogicalHeight,
-            FrameCount = FrameCount,
-            TilesPerFrame = TilesPerFrame,
             TileData = TileData,
             Pieces = Pieces,
             Frames = remappedFrames,
-            HasFrameLocalComposition = HasFrameLocalComposition,
+            ListsEachFrame = ListsEachFrame,
             UsesContiguousArithmeticTiles = contiguous,
             SuggestedPalettes = SuggestedPalettes,
             UsedPaletteToneMasks = UsedPaletteToneMasks,
@@ -212,7 +214,8 @@ internal sealed class NesCompiledSpriteAsset
 
 /// <summary>
 /// One 8x8 hardware sprite of a compiled sprite: its offset in the logical sprite, its tile from the frame's first, the
-/// palette slot it adds to the draw's, whether it may be left out, its layer and the flip its tile is drawn with.
+/// palette slot it adds to the draw's, whether it may be left out, its layer, the flip its tile is drawn with, and whether
+/// it is there only because another frame of the sheet shows a pixel in it.
 /// </summary>
 internal readonly record struct NesMetaspritePiece(
     int XOffset,
@@ -221,10 +224,15 @@ internal readonly record struct NesMetaspritePiece(
     int PaletteSlotOffset = 0,
     bool Optional = false,
     int LayerIndex = 0,
-    SpriteTransform TileFlip = SpriteTransform.None);
+    SpriteTransform TileFlip = SpriteTransform.None,
+    bool Blank = false);
 
 /// <summary>The pieces of one frame of a compiled sprite, cut from its row <paramref name="StartRow"/> (<see cref="SpriteFrameCuts"/>).</summary>
-internal sealed record NesCompiledSpriteFrame(IReadOnlyList<NesMetaspritePiece> Pieces, int StartRow = 0);
+internal sealed record NesCompiledSpriteFrame(IReadOnlyList<NesMetaspritePiece> Pieces, int StartRow = 0)
+{
+    /// <summary>The pieces that show something.</summary>
+    public IReadOnlyList<NesMetaspritePiece> OwnPieces => [.. Pieces.Where(piece => !piece.Blank)];
+}
 
 internal static class NesSpriteAssetCompiler
 {
@@ -232,10 +240,7 @@ internal static class NesSpriteAssetCompiler
     private static readonly SpriteCellGrid CellGrid = new("NES", CellHeight: 8, NesTarget.Capabilities.SpriteCount);
 
     /// <summary>The asset of a sheet, its tiles still to be placed (<see cref="NesCompiledSpriteAsset.WithTilePlan"/>).</summary>
-    /// <param name="keepsCells">
-    /// Whether the program numbers the sheet's tiles as background (ADR 0012), so every frame is cut from its first row.
-    /// </param>
-    public static NesCompiledSpriteAsset Compile(SpriteSheet sheet, int maxPaletteSlots = 2, bool keepsCells = false)
+    public static NesCompiledSpriteAsset Compile(SpriteSheet sheet, int maxPaletteSlots = 2, SpriteFrameCutting cutting = SpriteFrameCutting.Free)
     {
         if (maxPaletteSlots is < 1 or > 2)
         {
@@ -243,126 +248,48 @@ internal static class NesSpriteAssetCompiler
         }
 
         var layers = Layers(sheet, maxPaletteSlots);
-        return sheet.HasExplicitLayout
-            ? FrameLocalAsset(sheet, layers, keepsCells)
-            : RectangularAsset(sheet, layers.Select(layer => layer with { Frames = CellGrid.PadFrames(layer.Frames, sheet.SourcePath) }).ToList());
-    }
-
-    // An asset whose frames all show the same cells: every one for the base layer, those some frame uses for the overlay.
-    private static NesCompiledSpriteAsset RectangularAsset(SpriteSheet sheet, IReadOnlyList<SpriteLayerSource> layers)
-    {
-        var frames = layers[0].Frames;
-        var frameCount = frames.Count;
-        var width = frames[0][0].Length;
-        var height = frames[0].Count;
-
-        var pieces = BuildPieces(layers, width, height);
-        var tilesPerFrame = pieces.Count;
-        var tileCount = frameCount * tilesPerFrame;
-
-        var tileData = new byte[tileCount * 16];
-        for (var frameIndex = 0; frameIndex < frameCount; frameIndex++)
-        {
-            for (var pieceIndex = 0; pieceIndex < pieces.Count; pieceIndex++)
-            {
-                var piece = pieces[pieceIndex];
-                var frame = layers[piece.LayerIndex].Frames[frameIndex];
-                var tile = frameIndex * tilesPerFrame + pieceIndex;
-                WriteTile(frame, piece.XOffset, piece.YOffset, tileData, tile);
-            }
-        }
-
-        return new NesCompiledSpriteAsset
-        {
-            Name = sheet.Name,
-            SourcePath = sheet.SourcePath,
-            FirstTile = 0,
-            Width = width,
-            Height = height,
-            LogicalWidth = sheet.Box.Width,
-            LogicalHeight = sheet.Box.Height,
-            FrameCount = frameCount,
-            TilesPerFrame = tilesPerFrame,
-            TileData = tileData,
-            Pieces = pieces,
-            Frames = Enumerable.Range(0, frameCount)
-                .Select(frameIndex => new NesCompiledSpriteFrame(
-                    pieces.Select(piece => piece with
-                    {
-                        TileOffset = frameIndex * tilesPerFrame + piece.TileOffset,
-                    }).ToArray()))
-                .ToArray(),
-            HasFrameLocalComposition = false,
-            SuggestedPalettes = layers.Select(layer => layer.SuggestedPalette).ToArray(),
-            UsedPaletteToneMasks = layers.Select(layer => UsedToneMask(layer.Frames)).ToArray(),
-        };
-    }
-
-    // An asset each of whose frames lists the pieces that hold its pixels.
-    private static NesCompiledSpriteAsset FrameLocalAsset(SpriteSheet sheet, IReadOnlyList<SpriteLayerSource> layers, bool keepsCells)
-    {
-        var frameCount = sheet.Frames.Count;
-
-        // Each frame's draw places its own pieces, so its cells may start at a row of its own.
-        IReadOnlyList<int> startRows = keepsCells
-            ? new int[frameCount]
-            : SpriteFrameCuts.StartRows(
-                CellGrid,
-                sheet.FrameWidth,
-                sheet.FrameHeight,
-                [.. Enumerable.Range(0, frameCount).Select(frame => new SpriteFramePixels(
-                    [.. layers.Select(layer => (Func<int, int, int>)((x, y) => layer.Frames[frame][y][x] - '0'))]))],
-                sharesFlippedTiles: true);
-        var frames = new List<NesCompiledSpriteFrame>(frameCount);
+        var layout = SpriteFrameCells.Of(
+            CellGrid,
+            sheet,
+            [.. Enumerable.Range(0, sheet.Frames.Count).Select(frame => new SpriteFramePixels(
+                [.. layers.Select(layer => (Func<int, int, int>)((x, y) => layer.Frames[frame][y][x] - '0'))]))],
+            cutting,
+            sharesFlippedTiles: true);
+        var shared = layout.SelectMany(frame => frame.Cells).Distinct().OrderBy(cell => (cell.Layer, cell.Cell.SourceY, cell.Cell.SourceX)).ToArray();
+        var listsEachFrame = layout.Max(frame => frame.Cells.Count) < shared.Length;
+        var frames = new List<NesCompiledSpriteFrame>(layout.Count);
         var tileData = new List<byte>();
-        for (var frameIndex = 0; frameIndex < frameCount; frameIndex++)
+        foreach (var (laidOut, frameIndex) in layout.Select((frame, index) => (frame, index)))
         {
             var pieces = new List<NesMetaspritePiece>();
-            for (var layerIndex = 0; layerIndex < layers.Count; layerIndex++)
+            foreach (var (layerIndex, cell) in listsEachFrame ? laidOut.Cells : shared)
             {
                 var layer = layers[layerIndex];
-                var frame = layer.Frames[frameIndex];
-                var cells = CellGrid.OccupiedCells(
-                    sheet.FrameWidth,
-                    sheet.FrameHeight,
-                    sheet.Box.OriginX,
-                    sheet.Box.OriginY,
-                    (x, y) => frame[y][x] != '0',
-                    startRows[frameIndex]);
-                foreach (var cell in cells)
-                {
-                    var tileOffset = tileData.Count / 16;
-                    WriteTile(frame, cell.SourceX, cell.SourceY, tileData);
-                    pieces.Add(new NesMetaspritePiece(
-                        cell.XOffset,
-                        cell.YOffset,
-                        tileOffset,
-                        layer.PaletteSlotOffset,
-                        layer.Optional,
-                        layerIndex));
-                }
+                pieces.Add(new NesMetaspritePiece(
+                    cell.XOffset,
+                    cell.YOffset,
+                    tileData.Count / 16,
+                    layer.PaletteSlotOffset,
+                    layer.Optional,
+                    layerIndex,
+                    Blank: !laidOut.Cells.Contains((layerIndex, cell))));
+                WriteTile(layer.Frames[frameIndex], cell.SourceX, cell.SourceY, tileData);
             }
 
-            CellGrid.RequireFrameFits(sheet.SourcePath, frameIndex, pieces.Count);
-            frames.Add(new NesCompiledSpriteFrame(pieces, startRows[frameIndex]));
+            frames.Add(new NesCompiledSpriteFrame(pieces, laidOut.StartRow));
         }
 
-        var widestFrame = frames.OrderByDescending(frame => frame.Pieces.Count).First();
         return new NesCompiledSpriteAsset
         {
             Name = sheet.Name,
             SourcePath = sheet.SourcePath,
             FirstTile = 0,
-            Width = sheet.FrameWidth,
-            Height = sheet.FrameHeight,
             LogicalWidth = sheet.Box.Width,
             LogicalHeight = sheet.Box.Height,
-            FrameCount = frameCount,
-            TilesPerFrame = 0,
             TileData = tileData.ToArray(),
-            Pieces = widestFrame.Pieces,
+            Pieces = frames.MaxBy(frame => frame.Pieces.Count)!.Pieces,
             Frames = frames,
-            HasFrameLocalComposition = true,
+            ListsEachFrame = listsEachFrame,
             SuggestedPalettes = layers.Select(layer => layer.SuggestedPalette).ToArray(),
             UsedPaletteToneMasks = layers.Select(layer => UsedToneMask(layer.Frames)).ToArray(),
         };
@@ -409,7 +336,7 @@ internal static class NesSpriteAssetCompiler
             throw ResourceFiles.Error(
                 sheet.SourcePath,
                 DiagnosticCodes.ResourceLimitExceeded,
-                $"NES sprite asset '{sheet.SourcePath}' has {sheet.ColorCounts.Count} opaque PNG colors, exceeding six colors across two physical object palette slots. Reduce colors or supply a .nes.png variant.");
+                $"NES sprite asset '{sheet.SourcePath}' has {sheet.ColorCounts.Count} opaque colors, exceeding six colors across two physical object palette slots. Reduce colors or supply a .nes.png variant.");
         }
 
         var assignment = plan.AssignmentFor(sheet.Symbol);
@@ -434,56 +361,6 @@ internal static class NesSpriteAssetCompiler
         }
 
         return suggestedPalette;
-    }
-
-    private static IReadOnlyList<NesMetaspritePiece> BuildPieces(
-        IReadOnlyList<SpriteLayerSource> layers,
-        int width,
-        int height)
-    {
-        var pieces = new List<NesMetaspritePiece>();
-        for (var layerIndex = 0; layerIndex < layers.Count; layerIndex++)
-        {
-            var layer = layers[layerIndex];
-            foreach (var cell in CellGrid.Cells(width, height))
-            {
-                if (layer.Optional && !CellGrid.AnyFrameHoldsPixel(layer.Frames, cell))
-                {
-                    continue;
-                }
-
-                pieces.Add(
-                    new NesMetaspritePiece(
-                        cell.X,
-                        cell.Y,
-                        pieces.Count,
-                        layer.PaletteSlotOffset,
-                        layer.Optional,
-                        layerIndex));
-            }
-        }
-
-        return pieces;
-    }
-
-    private static void WriteTile(IReadOnlyList<string> frame, int sourceX, int sourceY, byte[] tileData, int tile)
-    {
-        for (var row = 0; row < 8; row++)
-        {
-            var plane0 = 0;
-            var plane1 = 0;
-            for (var col = 0; col < 8; col++)
-            {
-                var color = frame[sourceY + row][sourceX + col] - '0';
-                var bit = 7 - col;
-                if ((color & 1) != 0) plane0 |= 1 << bit;
-                if ((color & 2) != 0) plane1 |= 1 << bit;
-            }
-
-            var offset = tile * 16;
-            tileData[offset + row] = (byte)plane0;
-            tileData[offset + 8 + row] = (byte)plane1;
-        }
     }
 
     private static void WriteTile(IReadOnlyList<string> frame, int sourceX, int sourceY, List<byte> tileData)

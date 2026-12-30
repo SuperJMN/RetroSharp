@@ -205,24 +205,22 @@ publishes the shadow via the same VBlank OAM DMA; in 8x16 mode (`LCDC = $97`),
 `tile` selects the pair `tile & 0xFE` / `tile | 1`. Without logical sprite
 draws, `sprite_period_end` is omitted so raw entries persist across frames
 until overwritten or hidden (`y = 0`); `Scene.Activate` zeroes both hardware
-OAM and the `$C200` shadow. PNG frames are padded to Game Boy hardware cells. The explicit
-frame-local `Sprite.Asset` layout form stores only occupied cells while keeping
-logical size/origin stable across frames and transforms; unused reserved OAM
-pieces are hidden when a smaller composition is selected.
+OAM and the `$C200` shadow. Each frame lists the 8x16 cells that hold a pixel
+of it, placed from the corner of the sprite's box (`SpriteFrameCells`); unused
+reserved OAM pieces are hidden when a frame with fewer is selected.
 
 Each frame is cut into 8x16 pieces from its first row, or from a lower one, up to
 its first opaque row, where the asset then stores fewer tiles
 (`SpriteFrameCuts`, #348): a drawing that bobs a pixel between frames is cut into
 the same pieces in both. `SpriteTilePlan` stores each distinct piece, a pair of
 tiles, once across the frames, the assets and the scenes that load together. A
-sheet with a frame cut from a lower row lists the pieces of each frame, as the
-explicit layout does; one drawn flipped on Y can then have a piece above its
-origin, which takes the signed draw. Frames that show the same pieces at the same
+frame cut from a lower row and drawn flipped on Y can have a piece above the
+corner of its box, which takes the signed draw. Frames that show the same pieces at the same
 places, such as a held pose, share one list. A paged sprite keeps each frame's
 tiles together, repeated ones included, so a paged sheet is cut from its first
 row. A program that places sprite tiles as background (ADR 0012) keeps every
-frame cut from its first row and every tile, which it numbers in the sheet's
-order.
+frame cut from its first row and every cell, empty ones included, which it numbers
+in the sheet's order.
 
 `Sprite.Draw` and `Sprite.DrawTransformed` place and clip their pieces through
 the Z80 family's routine (`Z80FamilySpritePieces`, ADR 0016 D3.2), as the
@@ -251,8 +249,8 @@ read as its word, and a byte one (`u8`, a `(u8)` cast) as a word whose high
 byte is 0, so a piece its offset carries past 255 is hidden as any other past
 the right or bottom edge. A piece of a frame lies at most 255 pixels from the
 sprite's origin on each axis (-128 to 127 once a piece lies above or left of
-it); a draw of larger art is refused with the sprite's name. The explicit
-layout form keeps the same range from its logical origin. Only the sprites the
+it); a draw of larger art is refused with the sprite's name. The origin is the
+corner of its box. Only the sprites the
 program draws are checked, each in every orientation any of its draws shows, as
 on every target: a flipped frame mirrors its pieces inside the logical box,
 which puts one left of or above the origin when the box is not a whole number
@@ -388,9 +386,10 @@ at most 255 frames, up to 6 paged assets) to double-buffered VBlank paging
 (`SpritePagingMode.DoubleBufferedSlot`, #4586). Each paged asset reserves two
 even-aligned VRAM tile slots (`2 × maxFrameTiles` tiles) and stores its frame
 pixels in whole-frame ROM chunks (`<= 16 KiB` each, placed in MBC1 banks or
-inline in ROM-only cartridges). Regular-strip paged assets emit only 2 OAM
-piece frames per orientation (buffer 0 and buffer 1), while frame-local paged
-assets have `2 × FrameCount` table entries, equal frames sharing one list. At
+inline in ROM-only cartridges). A paged asset whose
+frames all hold their pixels in the same places emits only 2 OAM piece frames per
+orientation (buffer 0 and buffer 1); any other has `2 × FrameCount` table entries,
+equal frames sharing one list. At
 draw time, `paged_sprite_select` swaps immediately with zero VRAM writes when
 the requested frame is already in the other buffer (ping-pong), hides the
 sprite if the frame index is out of range, and otherwise keeps showing the

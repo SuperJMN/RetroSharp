@@ -9,14 +9,12 @@ public sealed record SdkPluginResourceOperandDescriptor(
     SdkPluginResourceOperandRole Role,
     int? DefaultValue = null,
     int? Minimum = null,
-    int? Maximum = null,
-    bool IsVariadic = false);
+    int? Maximum = null);
 
 public enum SdkPluginResourceOperandRole
 {
     AssetPath,
     CompileTimeConstant,
-    PositiveConstant,
     PaletteLimit,
 
     /// <summary>A compile-time constant string, such as a font's characters.</summary>

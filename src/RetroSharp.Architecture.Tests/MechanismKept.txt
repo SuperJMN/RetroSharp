@@ -91,7 +91,6 @@ generic-throw src/RetroSharp.Sdk.Portable2D/Importers/Tiled/LogicalTiledMap.cs L
 generic-throw src/RetroSharp.Sdk.Portable2D/Importers/Tiled/LogicalTileset.cs LogicalTileAnimation:ArgumentException 1 requires the frames already checked by the importer
 generic-throw src/RetroSharp.Sdk.Portable2D/Importers/WorldPackSerializer.cs WorldPackSerializer.Build:ArgumentException 1 requires expansion bytes matching the supplied dimensions and stride
 generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/PaletteSlotSharing.cs PaletteSlotSharing.Validate:ArgumentException 2 requires compatible palette layers from the target planner
-generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/SpriteAnimationClip.cs SpriteAnimationClip.Timeline:ArgumentException 3 requires a named clip with positive durations from the animation descriptor
 generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/SpriteTilePlan.cs SpriteTilePlan.CreateCore:ArgumentException 1 requires a tile transform for a flip-aware target policy
 generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/WorldMap2D.cs WorldMap2D:ArgumentException 1 requires one flag value per cell from the importer
 generic-throw src/RetroSharp.Sdk.Portable2D/OperationModel/WorldTileGrid.cs WorldTileGrid:ArgumentException 1 requires one tile id per cell from the importer

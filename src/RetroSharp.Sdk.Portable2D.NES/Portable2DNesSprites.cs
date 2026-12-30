@@ -40,6 +40,8 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     private IReadOnlyDictionary<string, SpriteOrientations>? drawnOrientations;
     // Deduplicated fixed-PRG lookup tables for runtime-frame sprite tiles and piece flip masks (#4568).
     private readonly List<(string Label, byte[] Bytes)> spriteByteTables = [];
+    // The code of the run-time draws of each sprite whose frames list their own pieces, in this emission of the program.
+    private readonly Dictionary<string, int> frameListBytes = new(StringComparer.Ordinal);
     private readonly Portable2DNesSpritePatterns patterns;
 
     private readonly Sdk2DCallReader calls;
@@ -258,7 +260,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         var sharedShape = SharedDrawLogicalSpriteShapeFor(operation);
 
         if (allowShared
-            && !asset.HasFrameLocalComposition
+            && !asset.DrawsOwnPieces(operation.Frame)
             && operation.FlipY is null
             && sharedDrawLogicalSpriteSubroutines.TryGetValue(sharedShape, out var sharedSubroutine))
         {
@@ -284,7 +286,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         fullWordSpriteY = fullWordY;
         try
         {
-            if (asset.HasFrameLocalComposition)
+            if (asset.DrawsOwnPieces(operation.Frame))
             {
                 EmitFrameLocalSpriteDraw(
                     operation,
@@ -296,8 +298,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
             }
 
             // A runtime frame past the last writes the draw's sprites hidden, as a frame-local draw and the
-            // Z80-family draw do (#2005); a constant one was refused by its plan. The sprite's tiles follow the
-            // reserved ones (NesVideoProgram.FirstSpriteTile), so it has fewer than 256 frames.
+            // Z80-family draw do (#2005); a constant one was refused by its plan.
             string? pastLastLabel = null;
             if (runtimeFrame)
             {
@@ -328,7 +329,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                     stagedFlipMask = true;
                 }
 
-                var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, asset.Pieces);
+                var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, asset.Pieces, asset.StartRow);
 
                 if (staticFrameIndex is { } frameIndex)
                 {
@@ -476,7 +477,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                     EmitSpriteTileBaseFromA(asset);
                 }
 
-                var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, asset.Pieces);
+                var constantY = EmitPrepareSpriteY(operation.Y, operation.FlipY, asset, asset.Pieces, asset.StartRow);
 
                 for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
                 {
@@ -543,8 +544,9 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
             EmitStageSpriteY(operation.Y);
         }
 
+        var start = builder.CurrentAddress;
         var endLabel = builder.CreateLabel("sprite_frame_end");
-        for (var frameIndex = 0; frameIndex < asset.Frames.Count; frameIndex++)
+        for (var frameIndex = 0; frameIndex < Math.Min(asset.Frames.Count, byte.MaxValue + 1); frameIndex++)
         {
             var drawFrameLabel = builder.CreateLabel("sprite_frame_draw");
             var nextFrameLabel = builder.CreateLabel("sprite_frame_next");
@@ -567,6 +569,8 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
 
         EmitHiddenSpriteSlots(firstHardwareSprite, reservationPieceCount);
         builder.Label(endLabel);
+        frameListBytes[operation.SpriteId] = frameListBytes.GetValueOrDefault(operation.SpriteId) + builder.CurrentAddress - start;
+        patterns.FrameListBytes[operation.SpriteId] = frameListBytes[operation.SpriteId];
     }
 
     private void EmitFrameLocalSpriteFrame(
@@ -578,7 +582,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         int reservationPieceCount,
         bool yStaged = false)
     {
-        var (pieces, startRow) = asset.Frames[frameIndex];
+        var (pieces, startRow) = (asset.Frames[frameIndex].OwnPieces, asset.Frames[frameIndex].StartRow);
         if (patterns.BankPages(operation.SpriteId) is { } pagedChrPages)
         {
             builder.LoadAImmediate(pagedChrPages[frameIndex]);
@@ -735,7 +739,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                     builder.StoreAAbsolute(NesLoweringMemory.Banking.Mmc3R0Shadow);
                 }
 
-                EmitBumpSpriteYOffScanlineZero(DistinctYOffsets(asset.Pieces), wordY);
+                EmitBumpSpriteYOffScanlineZero(ScanlineZeroOffsets(asset.Pieces, asset.StartRow), wordY);
 
                 for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
                 {
@@ -802,7 +806,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
                 EmitSharedSpriteTileBaseFromA(asset);
             }
 
-            EmitBumpSpriteYOffScanlineZero(DistinctYOffsets(asset.Pieces), wordY);
+            EmitBumpSpriteYOffScanlineZero(ScanlineZeroOffsets(asset.Pieces, asset.StartRow), wordY);
 
             for (var pieceIndex = 0; pieceIndex < asset.Pieces.Count; pieceIndex++)
             {
@@ -868,8 +872,9 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         builder.Label(endLabel);
     }
 
-    private static int[] DistinctYOffsets(IReadOnlyList<NesMetaspritePiece> pieces) =>
-        pieces.Select(piece => piece.YOffset).Distinct().Order().ToArray();
+    // The offsets of the pieces as if they were cut from the frame's first row (EmitBumpSpriteYOffScanlineZero).
+    private static int[] ScanlineZeroOffsets(IReadOnlyList<NesMetaspritePiece> pieces, int startRow) =>
+        pieces.Select(piece => piece.YOffset - startRow).Distinct().Order().ToArray();
 
     private static int[] DistinctFlippedYOffsets(NesCompiledSpriteAsset asset, IReadOnlyList<NesMetaspritePiece> pieces) =>
         pieces.Select(piece => SpriteDrawPlan.Mirror(asset.LogicalHeight, 8, piece.YOffset)).Distinct().Order().ToArray();
@@ -993,7 +998,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         SdkByteExpression? flipYExpression,
         NesCompiledSpriteAsset asset,
         IReadOnlyList<NesMetaspritePiece> pieces,
-        int startRow = 0,
+        int startRow,
         bool yStaged = false)
     {
         if (pieces.Count == 0)
@@ -1002,7 +1007,7 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         }
 
         var flipY = StaticFlip(flipYExpression);
-        var normalOffsets = DistinctYOffsets(pieces).Select(offset => offset - startRow).ToArray();
+        var normalOffsets = ScanlineZeroOffsets(pieces, startRow);
         var flippedOffsets = flipY == false ? normalOffsets : DistinctFlippedYOffsets(asset, pieces).Select(offset => offset + startRow).ToArray();
 
         if (yExpression is SdkWordExpression.Constant constant)
@@ -1053,9 +1058,15 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
         return null;
     }
 
-    // A = the frame: jumps to the label it returns when the frame is past the sprite's last, and keeps A otherwise.
-    private string EmitJumpIfFramePastLast(NesCompiledSpriteAsset asset)
+    // A = the frame: jumps to the label it returns when the frame is past the sprite's last, and keeps A otherwise. A sprite
+    // with a frame for each byte has none past it, and no label.
+    private string? EmitJumpIfFramePastLast(NesCompiledSpriteAsset asset)
     {
+        if (asset.FrameCount > byte.MaxValue)
+        {
+            return null;
+        }
+
         var inRangeLabel = builder.CreateLabel("sprite_frame_in_range");
         var pastLastLabel = builder.CreateLabel("sprite_frame_past_last");
         builder.CompareImmediate(asset.FrameCount);
@@ -1772,16 +1783,15 @@ internal sealed class Portable2DNesSprites : ISdkSpriteEmitter
     private IReadOnlyDictionary<SharedDrawLogicalSpriteShape, string> CreateSharedDrawLogicalSpriteSubroutines()
     {
         var shapes = draws
-            .Where(operation => operation.FlipY is null)
+            .Where(operation => operation.FlipY is null
+                && patterns.Assets.TryGetValue(operation.SpriteId, out var asset)
+                && !asset.DrawsOwnPieces(operation.Frame)
+                && asset.Pieces.Count > 1)
             .Select(SharedDrawLogicalSpriteShapeFor)
             .ToArray();
         var repeated = shapes
             .GroupBy(shape => shape)
-            .Where(group =>
-                group.Count() > 1 &&
-                patterns.Assets.TryGetValue(group.Key.SpriteId, out var spriteAsset) &&
-                !spriteAsset.HasFrameLocalComposition &&
-                spriteAsset.Pieces.Count > 1)
+            .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet();
         var result = new Dictionary<SharedDrawLogicalSpriteShape, string>();

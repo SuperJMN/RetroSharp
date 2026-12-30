@@ -56,8 +56,6 @@ public static partial class Portable2DPlugin
     public const string SpriteDrawWorldOperationId = "RetroSharp.Portable2D.SpriteDrawWorld";
     public const string SpriteDrawTransformedOperationId = "RetroSharp.Portable2D.SpriteDrawTransformed";
     public const string AnimationClipResourceId = "RetroSharp.Portable2D.AnimationClip";
-    // The enum of animation.rcs whose member an Animation.Clip may lead with.
-    public const string AnimationRepeatType = "RetroSharp.Portable2D.AnimationRepeat";
     public const string AnimationFrameOperationId = "RetroSharp.Portable2D.AnimationFrame";
     public const string AnimationFrameCapabilityId = AnimationFrameOperationId;
     public const string AnimationAdvanceOperationId = "RetroSharp.Portable2D.AnimationAdvance";
@@ -283,13 +281,10 @@ public static partial class Portable2DPlugin
                 {
                     // Declares a sprite at compile time: SpriteAsset Hero = Sprite.Asset("hero.aseprite"). An Aseprite
                     // file gives its frames, whose canvas is the logical box unless a slice named box marks a smaller
-                    // one, and the tags Animation.Clip names. A PNG gives one frame, or a horizontal strip of frames of
-                    // frameWidth and frameHeight: Sprite.Asset("hero.png", 16, 16); logicalWidth, logicalHeight,
-                    // logicalOriginX and logicalOriginY give it a logical box, with its origin, that stays the same while
-                    // frames of different shapes are composed inside the source frame. maxPaletteSlots, 2 by default,
+                    // one, and the tags Animation.Clip names. A PNG gives one still picture. maxPaletteSlots, 2 by default,
                     // caps the palette slots the sprite may use, up to the target's limit per sprite. A target variant
                     // beside the file, such as hero.gb.png or hero.nes.aseprite, replaces it on that target.
-                    static [resource("RetroSharp.Portable2D.SpriteAsset")] void Asset(string path, i16 frameWidth = 0, i16 frameHeight = 0, i16 maxPaletteSlots = 2, i16 logicalWidth = 0, i16 logicalHeight = 0, i16 logicalOriginX = 0, i16 logicalOriginY = 0) { }
+                    static [resource("RetroSharp.Portable2D.SpriteAsset")] void Asset(string path, i16 maxPaletteSlots = 2) { }
                     // The sprite's logical width in pixels, a compile-time constant.
                     static u8 Width(i16 spriteId) { return portable2d_sprite_width(spriteId); }
                     // The place of a point the sprite's Aseprite file names, in the frame a draw shows and with its flips:
@@ -895,18 +890,10 @@ public static partial class Portable2DPlugin
     [
         new([new("path", SdkPluginResourceOperandRole.AssetPath)]),
         new([new("path", SdkPluginResourceOperandRole.AssetPath), new("maxPaletteSlots", SdkPluginResourceOperandRole.PaletteLimit, DefaultValue: 2, Minimum: 1)]),
-        new([new("path", SdkPluginResourceOperandRole.AssetPath), new("frameWidth", SdkPluginResourceOperandRole.PositiveConstant, Minimum: 1), new("frameHeight", SdkPluginResourceOperandRole.PositiveConstant, Minimum: 1)]),
-        new([new("path", SdkPluginResourceOperandRole.AssetPath), new("frameWidth", SdkPluginResourceOperandRole.PositiveConstant, Minimum: 1), new("frameHeight", SdkPluginResourceOperandRole.PositiveConstant, Minimum: 1), new("maxPaletteSlots", SdkPluginResourceOperandRole.PaletteLimit, DefaultValue: 2, Minimum: 1)]),
-        new([new("path", SdkPluginResourceOperandRole.AssetPath), new("sourceFrameWidth", SdkPluginResourceOperandRole.PositiveConstant, Minimum: 1), new("sourceFrameHeight", SdkPluginResourceOperandRole.PositiveConstant, Minimum: 1), new("maxPaletteSlots", SdkPluginResourceOperandRole.PaletteLimit, Minimum: 1), new("logicalWidth", SdkPluginResourceOperandRole.PositiveConstant, Minimum: 1), new("logicalHeight", SdkPluginResourceOperandRole.PositiveConstant, Minimum: 1), new("logicalOriginX", SdkPluginResourceOperandRole.CompileTimeConstant), new("logicalOriginY", SdkPluginResourceOperandRole.CompileTimeConstant)]),
     ];
 
     private static readonly IReadOnlyList<SdkPluginResourceFormDescriptor> AnimationClipForms =
     [
-        new(
-        [
-            new("firstFrame", SdkPluginResourceOperandRole.CompileTimeConstant, Minimum: 0, Maximum: 255),
-            new("frameDurations", SdkPluginResourceOperandRole.CompileTimeConstant, Minimum: 1, Maximum: 255, IsVariadic: true),
-        ]),
         new([new("sprite", SdkPluginResourceOperandRole.Resource), new("tag", SdkPluginResourceOperandRole.Text)]),
     ];
 

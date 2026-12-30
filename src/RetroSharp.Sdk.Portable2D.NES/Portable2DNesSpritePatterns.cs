@@ -246,11 +246,11 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
         ProgramFunctions functions,
         SharedBodyPlan sharedBodies)
     {
-        (string Name, Func<SpriteTransform, IReadOnlyList<int>> FramePieces) Asset(string spriteId)
+        SpriteDrawArt Asset(string spriteId)
         {
             var asset = SpriteTarget.Asset(assets, spriteId);
-            var counts = asset.Frames.Select(frame => frame.Pieces.Count).ToArray();
-            return (asset.Name, _ => counts);
+            var counts = asset.Frames.Select(frame => frame.OwnPieces.Count).ToArray();
+            return new SpriteDrawArt(asset.Name, asset.SourcePath, _ => counts);
         }
 
         // A frame over budget has its own diagnostic before we assign slots across frames.
@@ -293,19 +293,35 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
     // The overlay layer's pieces are optional: they take sprites in the frame but not on a line.
     private IReadOnlyList<SdkSpriteBudgetFrame> BudgetFrames(string art) =>
         SpriteTarget.Asset(assets, art).Frames
-            .Select(frame => new SdkSpriteBudgetFrame(frame.Pieces
+            .Select(frame => new SdkSpriteBudgetFrame(frame.OwnPieces
                 .Select(piece => new SdkSpriteBudgetPiece(piece.YOffset, piece.Optional))
                 .ToArray()))
             .ToArray();
 
-    public IReadOnlyList<Diagnostic> Warnings => entriesInLoadOrder
-        .Select(entry => (entry.Asset.Name, ExtraPieces: entry.Asset.Frames.Max(frame => frame.Pieces.Count(piece => piece.PaletteSlotOffset > 0))))
+    /// <summary>The bytes of code that the run-time draws of each sprite whose frames list their own pieces take, as last emitted.</summary>
+    internal Dictionary<string, int> FrameListBytes { get; } = new(StringComparer.Ordinal);
+
+    // What the program of a cartridge without banks takes at most is 32 KiB: half of it in the draws of one sprite.
+    private const int WarnedFrameListBytes = 16 * 1024;
+
+    public IReadOnlyList<Diagnostic> Warnings => [.. OverlayWarnings, .. FrameListWarnings];
+
+    private IEnumerable<Diagnostic> FrameListWarnings => entriesInLoadOrder
+        .Select(entry => (entry.Asset, Bytes: FrameListBytes.GetValueOrDefault(entry.Symbol)))
+        .Where(entry => entry.Bytes >= WarnedFrameListBytes)
+        .Select(entry => Diagnostics.ResourceWarning(
+            entry.Asset.Name,
+            DiagnosticCodes.CostlyConstruct,
+            $"NES sprite asset '{entry.Asset.Name}' takes {entry.Bytes} bytes of code in its draws of a frame computed at run time: each draw has the hardware sprites of its {entry.Asset.FrameCount} frames, which differ. "
+            + "Draw it from one place, or from a function that is not inline; draw a constant frame; or give it fewer frames, such as the parts that change in a sprite of their own."));
+
+    private IEnumerable<Diagnostic> OverlayWarnings => entriesInLoadOrder
+        .Select(entry => (entry.Asset.Name, ExtraPieces: entry.Asset.Frames.Max(frame => frame.OwnPieces.Count(piece => piece.PaletteSlotOffset > 0))))
         .Where(asset => asset.ExtraPieces > 0)
         .Select(asset => Diagnostics.ResourceWarning(
             asset.Name,
             DiagnosticCodes.AssetLimitation,
-            $"NES sprite asset '{asset.Name}' uses a PNG color overlay: each draw can reserve {asset.ExtraPieces} extra OAM {(asset.ExtraPieces == 1 ? "sprite" : "sprites")} (64 total, 8 per scanline)."))
-        .ToArray();
+            $"NES sprite asset '{asset.Name}' uses a color overlay: each draw can reserve {asset.ExtraPieces} extra OAM {(asset.ExtraPieces == 1 ? "sprite" : "sprites")} (64 total, 8 per scanline)."));
 
     public BuildReportSprites? Report(Func<string, int, IReadOnlyList<int>> paletteSlots, Func<string, int?> mapEntries)
     {
@@ -410,14 +426,6 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
         var sprite = declaration.Descriptor;
         var symbol = declaration.Handle.Symbol;
         logicalWidths[symbol] = sheet.Box.Width;
-        if (sheet.HasExplicitLayout && sheet.Frames.Count > 256)
-        {
-            throw ResourceFiles.Error(
-                sheet.SourcePath,
-                DiagnosticCodes.ResourceLimitExceeded,
-                $"NES sprite asset '{sheet.Name}' has {sheet.Frames.Count} frames, but explicit layouts support at most 256.");
-        }
-
         // Programs that write tiles >= 6 with no tileset scene draw the declared sprite art as background (ADR 0012),
         // from the same first tile in the background table; every other undrawn sprite asset is pruned and takes no tile.
         var isDrawn = drawnSpriteIds.Contains(symbol);
@@ -427,7 +435,7 @@ internal sealed class Portable2DNesSpritePatterns : INesObjectPatterns
             return;
         }
 
-        var asset = NesSpriteAssetCompiler.Compile(sheet, sprite.MaxPaletteSlots, keepsCells: needsBackgroundCopy);
+        var asset = NesSpriteAssetCompiler.Compile(sheet, sprite.MaxPaletteSlots, needsBackgroundCopy ? SpriteFrameCutting.EveryCell : SpriteFrameCutting.Free);
         if (needsBackgroundCopy)
         {
             backgroundAssets.Add(asset);

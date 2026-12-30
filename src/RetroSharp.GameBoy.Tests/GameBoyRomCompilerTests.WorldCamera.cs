@@ -98,7 +98,7 @@ public partial class GameBoyRomCompilerTests
     {
         var baseDirectory = WriteSpriteAsset(
             "player.sprite.png",
-            SpriteFrames(Rows(16, 32)));
+            SpriteFrames([.. Enumerable.Repeat(new string('1', 16), 32)]));
 
         const string paletteSource = """
                                      SpriteAsset Player = Sprite.Asset("player.sprite.png");
@@ -370,8 +370,8 @@ public partial class GameBoyRomCompilerTests
         var rom = GameBoyRomCompiler.CompileSource(source, baseDirectory);
 
         Assert.True(ContainsSequence(rom, [0x30, 0x60, 0xAA, 0xCC]), "ROM should contain tile data decoded from the Aseprite file with stable palette indexes.");
-        // Frame 1 shows the third 8x16 tile pair, and the blank second one it shares with frame 0.
-        Assert.Equal(new[] { 96, 80, 10, 0, 96, 88, 8, 0 }, PublishedOamEntries(rom, 2));
+        // Frame 1 shows the second 8x16 tile pair, and no frame takes a sprite for its blank cell.
+        Assert.Equal(new[] { 96, 80, 8, 0, 0, 0, 0, 0 }, PublishedOamEntries(rom, 2));
     }
 
     [Fact]
@@ -396,11 +396,11 @@ public partial class GameBoyRomCompilerTests
     }
 
     [Fact]
-    public void Compiles_png_sprite_sheet_with_non_hardware_height_by_padding()
+    public void A_picture_whose_height_is_no_whole_number_of_cells_shows_its_last_rows()
     {
         var baseDirectory = WriteSprite(
             "pilot-run.gb.png",
-            Rows(16, 27, "0231000000000000"));
+            [.. Rows(16, 26, "0231000000000000"), "0000000000000231"]);
 
         const string source = """
                               SpriteAsset PilotRun = Sprite.Asset("pilot-run.gb.png");
@@ -415,9 +415,9 @@ public partial class GameBoyRomCompilerTests
 
         var rom = GameBoyRomCompiler.CompileSource(source, baseDirectory);
 
-        // 27 px pad to 32: a bottom row of 8x16 pieces, blank ones on the second tile pair.
+        // The bottom row of 8x16 pieces holds the last 11 rows; the blank cells take no sprite.
         Assert.Equal(
-            new[] { 93, 80, 6, 0, 93, 88, 8, 0, 109, 80, 8, 0, 109, 88, 8, 0 },
+            new[] { 93, 80, 6, 0, 109, 88, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
             PublishedOamEntries(rom, 4));
     }
 

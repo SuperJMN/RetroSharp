@@ -25,6 +25,10 @@
 > undrawn sprite art at tile 6+ under the same condition; Master System reads
 > the same decision plus its 250-tile background-table fit check.
 
+> Note (2026-12-30, #416): a frame of such a program keeps every cell on every
+> target, whether or not its Aseprite file marks a `box`, so the explicit layout
+> that numbered frames apart on NES, and the warning about it, are gone.
+
 ## Context
 
 On Game Boy and NES, sprite and background tiles share one tile memory. Tiles 0-5
@@ -67,7 +71,7 @@ When it applies:
   patterns from tile 6. Assets come in declaration order. Within an asset, frame
   after frame, each frame contributes every 8x8 cell of its source frame, padded
   to 8 pixels, row by row, empty cells included. That is how NES numbers
-  single-palette art in the simple form, which the `[target("sms")]` variants
+  single-palette art, which the `[target("sms")]` variants
   of `push-box` assume (cell offsets 1 and 2).
 - **Palette.** A cell showing one of these tiles takes the sprite palette (name
   table attribute bit 3), so the art keeps its colours. Its transparent pixels
@@ -79,9 +83,6 @@ When it applies:
 - **Limit.** More than 250 tiles (6-255) is a diagnostic when the setup draws
   one of them. When only runtime writes might, the build warns and leaves the
   copy out.
-- **Explicit layout.** An explicit-layout asset is numbered by its source
-  frame's cells, while NES numbers each such frame by its own cells. The build
-  warns about such assets.
 
 ## Consequences
 
@@ -95,8 +96,6 @@ When it applies:
   recolours these background cells, since they share CRAM 16-31.
 - **Where numbering still diverges from NES:**
   - NES art split across two palettes adds overlay tiles to each frame.
-  - An explicit layout numbers each frame by its own cells.
   - An `sms`-specific art variant may differ in size.
-  These cases differ from NES; the build warns about explicit layouts.
 - A program with a scene keeps its scene's tiles from 6 and cannot mix sprite
   tiles into the background by number.

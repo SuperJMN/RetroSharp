@@ -316,13 +316,13 @@ public sealed class NesPagedSpritesTests
     }
 
     [Fact]
-    public void Paged_shared_subroutine_and_frame_local_explicit_layout_draws_switch_r0_same_frame()
+    public void Paged_draws_through_a_shared_subroutine_and_of_a_sprite_that_lists_each_frame_switch_r0_same_frame()
     {
         var directory = CreateTempDirectory();
         try
         {
             WriteSignedHero(Path.Combine(directory, "hero.aseprite"), frameCount: 64);
-            WriteSignedHero(Path.Combine(directory, "boxed.aseprite"), frameCount: 64, box: (0, 0, 16, 16));
+            WriteSignedHero(Path.Combine(directory, "shifting.aseprite"), frameCount: 64, oddFrameShift: 8);
             WriteDistinctFrames(Path.Combine(directory, "common.aseprite"), frameCount: 10, seed: 3000, Color2);
 
             // 1) Shared subroutine path: two mutually exclusive arms calling Sprite.Draw on the same paged HeroArt.
@@ -387,12 +387,12 @@ public sealed class NesPagedSpritesTests
             Assert.Equal(new[] { 0, 35, 63 }, seenShared.Order().ToArray());
             sharedRun.AssertVideoSafe();
 
-            // 2) Explicit-layout (frame-local) paged asset switching across R0 banks.
-            const string explicitSource = """
+            // 2) A paged asset that lists each frame, as its odd frames lie a cell to the right, switching across R0 banks.
+            const string listedSource = """
                 import RetroSharp.Portable2D;
 
                 SpriteAsset CommonArt = Sprite.Asset("common.aseprite");
-                SpriteAsset HeroArt = Sprite.Asset("boxed.aseprite", 1);
+                SpriteAsset HeroArt = Sprite.Asset("shifting.aseprite", 1);
 
                 void Main()
                 {
@@ -408,33 +408,33 @@ public sealed class NesPagedSpritesTests
                 }
                 """;
 
-            var explicitProgram = ExplicitPortable2DTestHost.Nes.PrepareVideoProgram(explicitSource, directory, null, null, null);
+            var listedProgram = ExplicitPortable2DTestHost.Nes.PrepareVideoProgram(listedSource, directory, null, null, null);
             Assert.True(
-                Portable2DNesSpritePatterns.Of(explicitProgram.VideoProgram.ObjectPatterns).AssetsByDisplayName["HeroArt"].HasFrameLocalComposition,
-                "Setup precondition: HeroArt must compile with frame-local explicit composition.");
-            var explicitBuild = NesUnderTest.Instance.Build(explicitSource, directory);
-            var explicitRun = NesUnderTest.Instance.Run(explicitBuild);
-            var explicitCpu = NesUnderTest.Cpu(explicitRun);
-            var seenExplicit = new HashSet<int>();
+                Portable2DNesSpritePatterns.Of(listedProgram.VideoProgram.ObjectPatterns).AssetsByDisplayName["HeroArt"].ListsEachFrame,
+                "Setup precondition: HeroArt must list each frame.");
+            var listedBuild = NesUnderTest.Instance.Build(listedSource, directory);
+            var listedRun = NesUnderTest.Instance.Run(listedBuild);
+            var listedCpu = NesUnderTest.Cpu(listedRun);
+            var seenListed = new HashSet<int>();
             for (var i = 0; i < 12; i++)
             {
-                explicitRun.RunFrames(explicitCpu.PhysicalFrames + 1);
-                if (explicitCpu.OamDmaTransfers.Count == 0)
+                listedRun.RunFrames(listedCpu.PhysicalFrames + 1);
+                if (listedCpu.OamDmaTransfers.Count == 0)
                 {
                     continue;
                 }
 
-                var cells = explicitRun.ShownSprites;
-                if (cells.Any(c => c.X == 48 && c.Y == 48))
+                var cells = listedRun.ShownSprites;
+                if (cells.Any(c => c.X is 48 or 56 && c.Y == 48))
                 {
-                    var renderedF = explicitRun.Byte("f") == 45 ? 0 : 45;
-                    AssertSignedHeroFramePixels(explicitRun, cells, 48, 48, renderedF);
-                    seenExplicit.Add(renderedF);
+                    var renderedF = listedRun.Byte("f") == 45 ? 0 : 45;
+                    AssertSignedHeroFramePixels(listedRun, cells, renderedF == 0 ? 48 : 56, 48, renderedF);
+                    seenListed.Add(renderedF);
                 }
             }
 
-            Assert.Equal(new[] { 0, 45 }, seenExplicit.Order().ToArray());
-            explicitRun.AssertVideoSafe();
+            Assert.Equal(new[] { 0, 45 }, seenListed.Order().ToArray());
+            listedRun.AssertVideoSafe();
         }
         finally
         {
@@ -484,13 +484,20 @@ public sealed class NesPagedSpritesTests
 
     // Writes a 16x16 strip where each frame f encodes its 6-bit frame id across row 0 of its top-left 8x8 tile
     // (pixels 1..6 = Color2 for bit=1, Color1 for bit=0; pixel 0 = Color3 anchor; pixel 7 = Color1), plus distinct
-    // patterns in all 4 quadrants so no two tiles deduplicate across frames or flips.
-    private static void WriteSignedHero(string path, int frameCount, (int X, int Y, int Width, int Height)? box = null)
+    // patterns in all 4 quadrants so no two tiles deduplicate across frames or flips. Odd frames lie oddFrameShift pixels to
+    // the right.
+    private static void WriteSignedHero(string path, int frameCount, int oddFrameShift = 0)
     {
-        TestSprite.Write(path, 16, 16, frameCount, (x, y) =>
+        var width = 16 + oddFrameShift;
+        TestSprite.Write(path, width, 16, frameCount, (x, y) =>
         {
-            var f = x / 16;
-            var lx = x % 16;
+            var f = x / width;
+            var lx = (x % width) - (f % 2 * oddFrameShift);
+            if (lx is < 0 or > 15)
+            {
+                return null;
+            }
+
             var ly = y;
             var qx = lx % 8;
             var qy = ly % 8;
@@ -530,7 +537,7 @@ public sealed class NesPagedSpritesTests
             }
 
             return (qx + qy + q) % 3 == 0 ? Color1 : null;
-        }, box);
+        });
     }
 
     private static void AssertSignedHeroFramePixels(

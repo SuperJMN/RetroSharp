@@ -18,12 +18,25 @@ public sealed class NesSpriteAssetCompilerTests
 
         var asset = NesSpriteAssetCompiler.Compile(SpriteSheet.Read("hero", "hero", path));
 
-        Assert.Equal(8, asset.Width);
-        Assert.Equal(8, asset.Height);
         Assert.Equal(1, asset.TilesPerFrame);
         Assert.Equal(16, asset.TileData.Length);
         Assert.Equal(0x80, asset.TileData[0]);
         Assert.All(asset.TileData.Skip(1), value => Assert.Equal(0, value));
+    }
+
+    // On the NES the list of each frame is code, so every frame shows the same pieces unless a list for each takes fewer
+    // hardware sprites in the frame with most.
+    [Theory]
+    [InlineData("11111111" + "11111111", "11111111" + "00000000", 2, false)]
+    [InlineData("11111111" + "00000000", "00000000" + "11111111", 1, true)]
+    public void Each_frame_lists_its_own_pieces_only_when_that_saves_hardware_sprites(string first, string second, int pieces, bool listed)
+    {
+        var directory = NesTestAssets.WriteSprite(
+            "hero.aseprite", NesTestAssets.Tones, [[.. Enumerable.Repeat(first, 8)], [.. Enumerable.Repeat(second, 8)]]);
+
+        var asset = NesSpriteAssetCompiler.Compile(AsepriteFile.Read(Path.Combine(directory, "hero.aseprite")).Sheet("hero", "Hero"));
+
+        Assert.Equal((pieces, listed), (asset.Pieces.Count, asset.ListsEachFrame));
     }
 
     [Fact]
@@ -126,10 +139,10 @@ public sealed class NesSpriteAssetCompilerTests
     }
 
     [Fact]
-    public void Cross_asset_and_explicit_layout_flip_aware_dedup_shares_chr_tile_across_palettes()
+    public void Flip_aware_dedup_of_two_assets_shares_chr_tile_across_palettes()
     {
         var directory = CreateTempDirectory();
-        // Asset A (warm red) and Asset B (cool blue, horizontally mirrored, explicit layout) share the same
+        // Asset A (warm red) and Asset B (cool blue, horizontally mirrored) share the same
         // 2bpp silhouette after palette mapping and must collapse to 1 CHR tile while keeping distinct palettes.
         TestPng.Write(Path.Combine(directory, "left.png"), 8, 8, (x, y) => (x, y) switch
         {
@@ -144,7 +157,7 @@ public sealed class NesSpriteAssetCompilerTests
             (1, 0) => (0x00, 0xAA, 0xFF),
             (0, 2) => (0x00, 0x00, 0x88),
             _ => null,
-        }, box: (0, 0, 8, 8));
+        });
 
         const string source = """
             import RetroSharp.Portable2D;

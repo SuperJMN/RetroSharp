@@ -14,9 +14,7 @@ public sealed class Portable2DAnimationClipPluginArchitectureTests
         var resource = Assert.Single(plugin.ResourceDeclarations, resource => resource.ResourceId == Portable2DPlugin.AnimationClipResourceId);
 
         Assert.Equal(("Animation.Clip", "AnimationClip"), (resource.Factory, resource.DeclarationType));
-        Assert.Equal(
-            [["firstFrame", "frameDurations..."], ["sprite", "tag"]],
-            resource.Forms.Select(form => form.Operands.Select(operand => operand.Name + (operand.IsVariadic ? "..." : ""))));
+        Assert.Equal(["sprite", "tag"], Assert.Single(resource.Forms).Operands.Select(operand => operand.Name));
 
         var root = TestRepository.Root();
         foreach (var path in new[]

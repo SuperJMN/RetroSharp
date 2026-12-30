@@ -104,13 +104,14 @@ public sealed class MasterSystemSpriteAssetTests
     {
         // Two 16x16 frames; frame 0 has red in its top-left cell and green in its bottom-right one,
         // frame 1 repeats the red cell at its top-right. Empty cells make no pieces.
-        var source = SpriteSheet.Read("hero", "hero", WritePngFile(32, 16, (x, y) => (x, y) switch
+        var directory = WriteSprite("hero.aseprite", 16, 16, 2, (x, y) => (x, y) switch
         {
             (< 8, < 8) => RedRgb,
             (>= 8 and < 16, >= 8) => GreenRgb,
             (>= 24, < 8) => RedRgb,
             _ => null,
-        }), 16, 16);
+        });
+        var source = AsepriteFile.Read(Path.Combine(directory, "hero.aseprite")).Sheet("hero", "hero");
 
         var planned = MasterSystemSpritePalette.PlanProgram(
             MasterSystemProfile.MasterSystem,
@@ -429,11 +430,10 @@ public sealed class MasterSystemSpriteAssetTests
         Assert.Equal(250, machine.Vram(0x3F80, 1)[0]);
     }
 
-    // The explicit layout form: a 16x16 source frame whose 8x8 logical box has its origin at (0, 8).
-    // Pieces sit from that origin, and a mirrored frame mirrors inside the logical box, as Game Boy
-    // places them (mirrored X = width - 8 - X).
+    // A 16x16 frame whose 8x8 box has its origin at (0, 8). Pieces sit from that origin, and a mirrored frame mirrors
+    // inside the box, as Game Boy places them (mirrored X = width - 8 - X).
     [Fact]
-    public void Explicit_layout_places_pieces_from_the_logical_origin_and_mirrors_inside_the_logical_box()
+    public void A_box_places_pieces_from_its_origin_and_mirrors_them_inside_it()
     {
         var path = WritePngFile(16, 16, (x, y) => (x, y) switch
         {
@@ -459,12 +459,12 @@ public sealed class MasterSystemSpriteAssetTests
         Assert.Equal([(0, 8), (8, 0)], asset.Mirrored[SpriteTransform.FlipY][0].Pieces.Select(piece => (piece.XOffset, piece.YOffset)).Order());
     }
 
-    // The same layout drawn: pieces above or left of the origin take negative offsets, which the
+    // The same box drawn: pieces above or left of the origin take negative offsets, which the
     // draw adds as signed bytes, so the head shows above the origin and the mirror stays in the box.
     // At x 4 the mirror's piece left of the origin lies past the left edge: it is hidden, never
     // brought back at x 252.
     [Fact]
-    public void Explicit_layout_draws_pieces_above_and_left_of_the_origin()
+    public void Pieces_above_and_left_of_the_box_are_drawn_there()
     {
         var directory = WriteSprite("hero.aseprite", 16, 16, 1, (x, y) => (x, y) switch
         {
@@ -532,7 +532,7 @@ public sealed class MasterSystemSpriteAssetTests
             (>= 8, < 8) when y > 2 => BlueRgb,
             (< 8, >= 8) => RedRgb,
             _ => null,
-        }), 12, 16);
+        }));
         SpriteTransform[] flips = [SpriteTransform.FlipX, SpriteTransform.FlipY, SpriteTransform.FlipX | SpriteTransform.FlipY];
 
         var planned = MasterSystemSpritePalette.PlanProgram(

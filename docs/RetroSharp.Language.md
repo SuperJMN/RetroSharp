@@ -2236,8 +2236,8 @@ Portable2D resources use top-level compile-time resource declarations as their
 permanent general form:
 
 ```c
-SpriteAsset PlayerRun = Sprite.Asset("assets/player.png", 18, 32);
-AnimationClip PlayerRunAnimation = Animation.Clip(1, 48, 48, 48);
+SpriteAsset Player = Sprite.Asset("assets/player.aseprite");
+AnimationClip PlayerRun = Animation.Clip(Player, "run");
 MusicAsset Theme = Music.Asset("assets/theme.vgz");
 SfxAsset JumpSfx = Sfx.Asset("assets/jump.vgm");
 SceneAsset Stage1 = Scene.Load("assets/stage1.tmx");
@@ -2245,12 +2245,9 @@ BackgroundPalette LevelPalette = Palette.Background(0, 0, 1, 2, 3);
 SpritePalette PlayerPalette = Palette.Sprite(0, 0, 0, 1, 3);
 ```
 
-This is the canonical `SpriteAsset Name = Sprite.Asset(path[, frameWidth,
-frameHeight[, maxPaletteSlots]])` shape. Its accepted initializer arities are
-exactly `1`, `3`, and `4`: `path` is a non-empty compile-time constant string;
-when supplied, `frameWidth` and `frameHeight` are positive compile-time integer
-constants and must appear together; `maxPaletteSlots` is a compile-time integer
-constant with the value `1` or `2`. Global resource handles such as `PlayerRun`
+This is the canonical `SpriteAsset Name = Sprite.Asset(path[, maxPaletteSlots])`
+shape: `path` is a non-empty compile-time constant string, and `maxPaletteSlots`
+a compile-time integer constant with the value `1` or `2`. Global resource handles such as `PlayerRun`
 use PascalCase, while local and runtime values continue to use camelCase.
 
 `SpriteAsset` also has one deliberately narrow block-local form in the
@@ -2259,7 +2256,7 @@ straight-line body of `Main` or an ordinary nested block:
 ```c
 void Main()
 {
-    SpriteAsset player = Sprite.Asset("assets/player.png", 18, 32);
+    SpriteAsset player = Sprite.Asset("assets/player.png");
     Sprite.Draw(player, 8, 16, 0);
 }
 ```
@@ -2359,10 +2356,7 @@ void Enter(ref Door door)
   returns and arrays of selectors remain invalid.
 
 `Animation.Clip(Hero, "walk")` takes a sprite asset declared at top level and a
-constant string, the name of a tag of its Aseprite file. Its other form
-accepts an optional leading `AnimationRepeat` member, then `firstFrame` plus one or more duration constants. Frames
-and individual durations fit in `0..255` and `1..255` respectively, the last
-frame index fits in one byte, and the total duration is at most 255 ticks.
+constant string, the name of a tag of its Aseprite file.
 Music, SFX, and scene paths are non-empty compile-time constant strings. Palette
 slots and their four logical tones are compile-time integer constants; tone
 values are `0..3`, while the selected target validates its available slots.
@@ -2371,9 +2365,9 @@ Every compile-time operand, of a resource declaration or of an SDK call, takes
 any constant expression of the language, the value the fold gives it: a
 literal, a named constant or a struct's, an enum member, `sizeof`, `countof`, a
 constant array's element, or arithmetic and casts over them, so
-`Sprite.Asset(Art, Size.W, Size.W)` builds as its literals do. An operand with
+`Sprite.Asset(Art, Palettes.Hero)` builds as its literals do. An operand with
 no constant value stops the build at it with one wording, such as
-`Sprite asset 'Hero' frameWidth is not a compile-time constant integer. Write the value directly as a literal or a constant expression.` or
+`Sprite asset 'Hero' maxPaletteSlots is not a compile-time constant integer. Write the value directly as a literal or a constant expression.` or
 `Scene.SetTile argument 3 is not a compile-time constant string. Write the value directly as a literal or a constant expression.`
 
 These declaration types are package-owned compile-time designators, not general

@@ -126,7 +126,8 @@ public partial class NesRomCompilerTests
     }
 
     // Each frame keeps a tile for every cell, cut from its first row, where the program numbers them: the second frame,
-    // the first one a pixel lower, shares none, and neither does the third, the first one again (#348).
+    // the first one a pixel lower, shares none, and neither does the last, the first one again (#348); the third keeps its
+    // blank ones, and a box says nothing of them.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -134,7 +135,8 @@ public partial class NesRomCompilerTests
     {
         string[] still = [.. Enumerable.Range(1, 15).Select(row => $"1{row:B7}"), "00000000"];
         string[] moved = ["00000000", .. still[..15]];
-        var directory = WriteSprite("hero.aseprite", Tones, [still, moved, still], boxed ? (0, 0, 8, 16) : null);
+        string[] blank = [.. Enumerable.Repeat("00000000", 16)];
+        var directory = WriteSprite("hero.aseprite", Tones, [still, moved, blank, still], boxed ? (0, 8, 8, 8) : null);
         var source = $$"""
                        import RetroSharp.Portable2D;
                        SpriteAsset Hero = Sprite.Asset("hero.aseprite", 1);
@@ -150,12 +152,12 @@ public partial class NesRomCompilerTests
         var cpu = new NesTestCpu(ExplicitPortable2DTestHost.Nes.CompileSource(source, directory));
         cpu.RunFrames(20);
 
-        var shown = Enumerable.Range(6, 6).SelectMany(tile =>
+        var shown = Enumerable.Range(6, 8).SelectMany(tile =>
         {
             var pattern = TilePattern(cpu, ((cpu.PpuControl & 0x10) != 0 ? 0x1000 : 0) + (tile * 16));
             return Enumerable.Range(0, 8).Select(row => $"{pattern[row] | pattern[row + 8]:B8}");
         });
-        Assert.Equal([.. still, .. moved, .. still], shown);
+        Assert.Equal([.. still, .. moved, .. blank, .. still], shown);
     }
 
     private static byte[] TilePattern(NesTestCpu cpu, int address) =>

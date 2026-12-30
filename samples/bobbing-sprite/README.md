@@ -9,11 +9,6 @@ frames show the same tiles and the drawing is stored once. The art is an ordinar
 Aseprite file of two 16x16 frames; nothing in it, or in the draw, says that it
 bobs. Move the ghost with the directional pad.
 
-A `box` slice in the file marks the ghost's box, here the whole frame. Game Boy,
-Master System and Game Gear also store the drawing once without it. The NES needs
-the box: without one, its draw places the pieces of every frame alike, so there it
-stores both frames.
-
 Build it with a build report, whose `sprites` section gives the tiles of each
 asset:
 

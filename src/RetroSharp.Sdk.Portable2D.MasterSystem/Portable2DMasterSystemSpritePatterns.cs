@@ -104,7 +104,7 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
         spriteId =>
         {
             var asset = SpriteTarget.Asset(assetsBySymbol, spriteId);
-            return (asset.Name, flip => asset.FramesFor(flip).Select(frame => frame.Pieces.Count).ToArray());
+            return new SpriteDrawArt(asset.Name, asset.SourcePath, flip => asset.FramesFor(flip).Select(frame => frame.Pieces.Count).ToArray());
         },
         FrameRegions,
         namesPassesByFirstSprite: true);
@@ -125,8 +125,6 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
         TilePlan.PagedAssets.Select(asset => asset.BufferFirstTile).Append(TilePlan.SceneWindowFirstTile).Min());
 
     public byte[] BackgroundPatterns => planned?.BackgroundTileData ?? [];
-
-    public IReadOnlyList<string> BackgroundArtWithLayout => planned?.BackgroundExplicitLayoutAssets ?? [];
 
     public IReadOnlyList<Diagnostic> Warnings => [.. planned?.Warnings ?? [], .. EffectPalette.Warnings];
 

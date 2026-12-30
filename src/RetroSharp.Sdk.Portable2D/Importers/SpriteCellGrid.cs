@@ -41,56 +41,6 @@ public sealed record SpriteCellGrid(string TargetName, int CellHeight, int Hardw
     }
 
     /// <summary>
-    /// Frames of color indexes ('0' transparent) padded with transparent pixels to whole cells, so
-    /// every cell of the grid holds a whole tile. A frame that needs more cells than the target has
-    /// hardware sprites is an error in the image file at <paramref name="path"/>.
-    /// </summary>
-    public List<List<string>> PadFrames(List<List<string>> frames, string path)
-    {
-        var width = frames[0][0].Length;
-        var height = frames[0].Count;
-        var paddedWidth = RoundUp(width, CellWidth);
-        var paddedHeight = RoundUp(height, CellHeight);
-        var pieceCount = paddedWidth / CellWidth * (paddedHeight / CellHeight);
-        if (pieceCount > HardwareSpriteLimit)
-        {
-            throw ResourceFiles.Error(
-                path,
-                DiagnosticCodes.ResourceLimitExceeded,
-                $"{TargetName} sprite asset needs {pieceCount} hardware sprites, but the hardware limit is {HardwareSpriteLimit}.");
-        }
-
-        if (paddedWidth == width && paddedHeight == height)
-        {
-            return frames;
-        }
-
-        return frames
-            .Select(frame =>
-            {
-                var padded = frame
-                    .Select(row => row.PadRight(paddedWidth, '0'))
-                    .ToList();
-
-                while (padded.Count < paddedHeight)
-                {
-                    padded.Add(new string('0', paddedWidth));
-                }
-
-                return padded;
-            })
-            .ToList();
-    }
-
-    /// <summary>Whether any of these frames of color indexes has a non-transparent pixel in the cell.</summary>
-    public bool AnyFrameHoldsPixel(IEnumerable<IReadOnlyList<string>> frames, SpriteCell cell) =>
-        frames.Any(frame => HoldsPixel(
-            cell,
-            frame[0].Length,
-            frame.Count,
-            (x, y) => frame[y][x] != '0'));
-
-    /// <summary>
     /// The cells of one frame cut from <paramref name="startRow"/> that hold a pixel, row by row, with their offsets from
     /// the logical origin at <paramref name="originX"/>, <paramref name="originY"/> in the frame. The draw plan checks
     /// those offsets as it checks every sprite's (<see cref="SpriteDrawPlan.PieceOffsetsAreSigned"/>).
@@ -117,7 +67,7 @@ public sealed record SpriteCellGrid(string TargetName, int CellHeight, int Hardw
         return cells;
     }
 
-    /// <summary>Rejects an explicit-layout frame whose pieces need more hardware sprites than the target has.</summary>
+    /// <summary>Rejects a frame whose pieces need more hardware sprites than the target has.</summary>
     public void RequireFrameFits(string path, int frameIndex, int pieces)
     {
         if (pieces > HardwareSpriteLimit)
@@ -128,8 +78,6 @@ public sealed record SpriteCellGrid(string TargetName, int CellHeight, int Hardw
                 $"{TargetName} sprite asset '{Path.GetFileName(path)}' frame {frameIndex} needs {pieces} hardware sprites, but the hardware limit is {HardwareSpriteLimit}.");
         }
     }
-
-    private static int RoundUp(int value, int unit) => (value + unit - 1) / unit * unit;
 
     private bool HoldsPixel(SpriteCell cell, int frameWidth, int frameHeight, Func<int, int, bool> holdsPixel)
     {

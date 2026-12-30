@@ -116,7 +116,7 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.JumpAbsolute(0xDA, empty);                      // JP C, empty
 
         var flips = SpriteDrawPlan.FlipExpressions(draw).ToArray();
-        if (!compiled.HasFrameLocalComposition)
+        if (compiled.SharesPlaces)
         {
             builder.LoadAFromC(); // A = ShownBufferBit (0 or 1)
         }
@@ -136,7 +136,7 @@ internal sealed class Portable2DGameBoyPagedSprites(GameBoyLoweringContext conte
         builder.LoadHImmediate(0);
         builder.Emit(0x29); // ADD HL, HL
         builder.AddHlDe();
-        if (compiled.HasFrameLocalComposition)
+        if (!compiled.SharesPlaces)
         {
             var buf0 = builder.CreateLabel("paged_sprite_fl_buf0");
             builder.LoadA(State.SlotAddress(assetIndex, Portable2DGameBoyRam.PagedSpritesBlock.ShownBufferBitOffset));

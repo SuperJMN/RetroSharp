@@ -10,20 +10,6 @@ extern u8 portable2d_animation_advance(i16 name, i16 tick);
 [intrinsic("RetroSharp.Portable2D.AnimationPose")]
 extern u8 portable2d_animation_pose(i16 name, i16 index);
 
-// How an Animation.Clip goes on once its frames have all been shown.
-enum AnimationRepeat
-{
-    // Starts over from the first frame.
-    Loop,
-    // Walks back to the first frame without showing either end twice (0, 1, 2, 1, 0, 1, 2, ...), each frame
-    // for its own duration both ways, and goes on.
-    PingPong,
-    // Stops on the last frame and holds it.
-    Once,
-    // Walks back as PingPong does, then holds the first frame.
-    PingPongOnce,
-}
-
 // The animations of a sprite, resolved from a tick counter the game keeps.
 static class Animation
 {
@@ -31,14 +17,6 @@ static class Animation
     // "walk" names in the Aseprite file of the sprite asset Hero: its drawings, how long each shows and how it repeats. A
     // console may have a file of its own beside it, such as hero.gb.aseprite, with other drawings and the same length.
     // The clip lasts 255 ticks at most, a tick being one 60 Hz frame.
-    //
-    // For a sprite of PNG art, AnimationClip Run = Animation.Clip(firstFrame, d0, d1, ...)
-    // shows frame firstFrame for d0 ticks, the next frame for d1 ticks, and so on, then starts over.
-    // Each duration is 1..255 ticks and they add up to at most 255; the frames are 0..255.
-    // A leading AnimationRepeat member, as in Animation.Clip(AnimationRepeat.PingPong, firstFrame, d0, d1, ...),
-    // says how the clip goes on after its last frame instead. The
-    // limits then apply to the whole sequence: a ping-pong clip counts the way back too, and PingPongOnce
-    // one more tick for the first frame it holds.
     static [resource("RetroSharp.Portable2D.AnimationClip")] void Clip()
     {
     }

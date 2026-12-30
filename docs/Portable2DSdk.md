@@ -1205,8 +1205,7 @@ its intentional color compaction. Transparent pixels keep tone 0.
 PNG-backed Tiled scenes use the same target variant resolution. NES derives
 background palettes from their selected tileset PNGs; Game Boy quantizes them
 to DMG shades. A sprite asset is an Aseprite file, whose frames and animations
-the game names, or a PNG: without frame dimensions, the full image is one
-frame, while horizontal sheets declare frame width and height.
+the game names, or a PNG of one still picture.
 Explicit logical
 palette declarations and raw target writes remain available as overrides;
 they take precedence over inferred sprite colors in the affected slots. Two
@@ -1592,12 +1591,8 @@ stays black through the change, including the first frame of the new scene.
 
 | Signature | Semantics |
 | --- | --- |
-| `SpriteAsset Name = Sprite.Asset("hero.aseprite"[, maxPaletteSlots])` | Declare a sprite of an Aseprite file, which gives its frames, box and animations ([Sprites from Aseprite files](#sprites-from-aseprite-files)). `maxPaletteSlots` and the range of a piece are as in the next row. |
-| `SpriteAsset Name = Sprite.Asset(path[, frameWidth, frameHeight[, maxPaletteSlots]])` | Declare a PNG sprite. Omit dimensions for one full-image frame; provide both for a horizontal frame sheet. `maxPaletteSlots` defaults to 2 and may not exceed the target's palette slots per sprite. Each piece of a frame, the mirrored copies any draw of the asset shows included, lies at most 255 pixels from the frame's origin on each axis, or -128 to 127 once a piece lies above or left of it, as a flipped draw of a frame that is not a whole number of pieces wide or tall puts one; a larger frame of an asset the program draws is rejected when the program is built, with a diagnostic naming the asset. |
-| `SpriteAsset Name = Sprite.Asset(path, sourceFrameWidth, sourceFrameHeight, maxPaletteSlots, logicalWidth, logicalHeight, logicalOriginX, logicalOriginY)` | Separate uniform source canvas from stable logical geometry. Every target supports this form with target-owned frame-local hardware compositions. Pieces lie in the plain form's range, measured from the logical origin: at most 255 pixels on each axis, or -128 to 127 once a piece of an orientation some draw of the asset shows lies above or left of the origin; a larger frame of an asset the program draws is rejected when the program is built, with the same diagnostic naming the asset on every target. One exception, in either form: the Game Boy's 8x16 pieces put the last piece of a box whose height is 8 more than a multiple of 16 above the origin when it is flipped on Y, so such art 136 pixels tall or more drawn flipped on Y is rejected on the Game Boy alone (#1799). |
+| `SpriteAsset Name = Sprite.Asset(path[, maxPaletteSlots])` | Declare a sprite. An Aseprite file, `"hero.aseprite"`, gives its frames, box and animations ([Sprites from Aseprite files](#sprites-from-aseprite-files)); a PNG, `"gem.png"`, is one still picture. `maxPaletteSlots` defaults to 2 and may not exceed the target's palette slots per sprite. Each hardware sprite of a frame, the mirrored copies any draw of the asset shows included, lies at most 255 pixels from the corner of the box on each axis, or -128 to 127 once one lies above or left of it, as a drawing that reaches past its box puts one, or a flipped draw of a box that is not a whole number of hardware sprites wide or tall; a larger frame of an asset the program draws is rejected when the program is built, with the same diagnostic naming the asset on every target. One exception: the Game Boy's 8x16 pieces put the last piece of a box whose height is 8 more than a multiple of 16 above the corner when it is flipped on Y, so such art 136 pixels tall or more drawn flipped on Y is rejected on the Game Boy alone (#1799). |
 | `AnimationClip Name = Animation.Clip(Hero, "walk")` | Declare the animation a tag of the sprite's Aseprite file names, with its drawings, durations and way of repeating. `Hero` is a `SpriteAsset` declared at top level. |
-| `AnimationClip Name = Animation.Clip(firstFrame, duration, duration...)` | Declare a looping compile-time frame table. |
-| `AnimationClip Name = Animation.Clip(AnimationRepeat.Mode, firstFrame, duration, duration...)` | The same table with a leading `AnimationRepeat` member saying how the clip goes on after its last frame: `Loop` (the default) starts over; `PingPong` walks back to the first frame without showing either end twice (0, 1, 2, 1, 0, ...), each frame for its own duration, and goes on; `Once` holds the last frame; `PingPongOnce` walks back as `PingPong` does and then holds the first frame. The limits below apply to the whole sequence, the way back included, and `PingPongOnce` adds one tick for the first frame it holds. Any other first argument is the first frame. |
 | `Sprite.Width(asset)` | Return logical width, a `u8`, at compile time. |
 | `Sprite.Draw(asset, x, y, frame[, flipX[, paletteSlot[, effect]]])` | Draw one logical frame at a screen position with horizontal transform and logical palette slot. A 16-bit (`i16`, `u16`, `Pixel`) coordinate, an `i8` variable, field or element, a constant from -32768 to 32767 or an explicit `(i8)` cast is a signed screen position: each hardware piece past a screen edge, or whose top starts at or below the playfield's bottom (`Viewport.Height`, the [HUD](#hud)'s rows), is hidden, never wrapped to the other side; a piece that starts above `Viewport.Height` and straddles the playfield's last line may show its lower lines over the HUD's first lines. A constant outside that range is rejected. Any other byte coordinate, such as a `u8`, an explicit `(u8)` cast or a byte expression stored in a `u8` local, is 0-255, and a piece that its offset carries past 255, or whose top starts at or below `Viewport.Height`, is hidden on every target, on both axes, never shown at the opposite edge. A frame computed at run time past the sprite's last shows nothing on every target; a constant one is rejected. |
 | `Sprite.DrawWorld(asset, worldX, worldY, frame[, flipX[, paletteSlot[, effect]]])` | Project a full-word world position against the published camera before drawing, both in the active scene's pixels in any activated scene; offscreen pieces are clipped without coordinate wrap, as `Sprite.Draw` clips a 16-bit screen position. |
@@ -1620,15 +1615,21 @@ path string, or identity. The statement forms `Sprite.Asset(name, path, ...)`,
 `Music.Asset`, `Sfx.Asset` and `Animation.Clip(name, ...)` are rejected with the
 declaration to write.
 
-The explicit sprite layout keeps logical size and origin stable while frame
-composition varies. Transforms mirror around that logical rectangle, and target
-budgets use the largest selectable frame. The selected backend owns hardware
-tiles, palettes, OAM pieces, and hiding unused reserved pieces. A generic path
-may resolve a target variant beside it, such as `.gb.png`, `.nes.png`, `.sms.aseprite` or `.md.aseprite`.
+A sprite's box stays the same in every frame, whatever each one draws, and
+transforms mirror around it. The selected backend owns hardware tiles, palettes
+and OAM pieces, and hides those a frame leaves unused. A generic path may resolve
+a target variant beside it, such as `.gb.png`, `.nes.png`, `.sms.aseprite` or `.md.aseprite`.
 
-Every target reads a sprite's file alike, in every form of `Sprite.Asset`. A
-pixel shows when its alpha is 128 or more and is transparent otherwise, and a
-color looks the same in every frame of the sheet.
+Every target reads a sprite's file alike. A pixel shows when its alpha is 128 or
+more and is transparent otherwise, and a color looks the same in every frame.
+
+An empty part of a frame takes no hardware sprite: the build looks at the pixels,
+whether the art is a PNG or an Aseprite file. A draw whose frame is chosen at run
+time reserves those of the frame that needs most, which is what the target's
+budgets count. On the NES those draws have code for each frame when the frames
+fill different parts, so drawing a sprite of many frames from one place keeps the
+program small. Mega Drive instead covers the whole canvas with rectangles of up to
+32x32, the same ones in every frame.
 
 A drawing that only moves down or up between frames, such as an idle bob or a
 flame that jumps a pixel, stores its tiles once (#348): each frame is cut into
@@ -1637,9 +1638,7 @@ hardware sprites than cut from its first row, in the frame or on a line. It show
 in the build report, whose `sprites` section gives each asset's tiles. A drawing
 that moves sideways is stored again, unless it moves by whole tiles: a piece that
 starts left of the screen is hidden whole on the NES and the Master System, so
-cutting it elsewhere would change what shows there. Game Boy, Master System and
-Game Gear share them in both forms of `Sprite.Asset`, the NES in the explicit
-layout form, and Mega Drive stores every frame.
+cutting it elsewhere would change what shows there. Mega Drive stores every frame.
 
 #### Sprites from Aseprite files
 
@@ -1798,8 +1797,8 @@ Prefer a few short animations over others: when they do not fit, the error says
 how many frames each pair takes. At run time a call costs the two animations, a
 lookup and an addition. Name both clips in the call: one chosen while the game
 runs may be any animation of the sprite, so the build draws them all. It must
-name a tag of the same sprite as the other: with a clip that lists durations, or
-one of another sprite, the call gives frame 0. A game that
+name a tag of the same sprite as the other: with one of another sprite, the call
+gives frame 0. A game that
 does not call `Animation.Over` pays nothing for its parts.
 
 What cannot be combined is an error at the call that says what to change: a part
@@ -3335,9 +3334,8 @@ Beside it, what exists is tiles and sprites:
   it, which need not appear in the map. `Set` writes the background plane and
   leaves the scene's own tiles as they are: a scrolling background carries the
   cells with it.
-- `Sprite.Draw(asset, x, y, frame)` draws a frame chosen at run time, so a
-  horizontal sheet of ten 8x8 digit frames, declared with
-  `Sprite.Asset("assets/digits.png", 8, 8)`, shows one digit per draw. Sprites
+- `Sprite.Draw(asset, x, y, frame)` draws a frame chosen at run time, so an
+  Aseprite file of ten 8x8 frames, one digit each, shows one digit per draw. Sprites
   stay put while the camera moves, and are the way to place a score over a
   scrolling scene. Draw it every tick (see
   [Logical sprites and animation](#logical-sprites-and-animation)).
@@ -3716,7 +3714,7 @@ branch ran together.
 | --- | --- | --- |
 | Frame/input/audio | Supported. | Supported. |
 | Word camera X/Y and streamed Tiled scenes | Supported. | Supported through two- or four-screen buffering and automatic mapper selection, within the limits of the NES (no scene taller than 60 rows under a camera that moves vertically or a packed one that moves horizontally, and a band that is not static only in a scene at most 30 rows tall or one the camera never moves horizontally over). |
-| Typed logical sprites | Supported, including explicit frame-local PNG layout. | Supported, including explicit frame-local PNG layout with NES palette overlays. |
+| Typed logical sprites | Supported. | Supported, with NES palette overlays. |
 | Logical palette slots | Background `0`; sprite `0..1`. | Background and sprite `0..3`. |
 | Native Tiled animation | Supported. | Supported. |
 | `ActorSlots`, Tiled spawns and contact queries | Supported. | Supported. |
@@ -3758,7 +3756,7 @@ scene's tiles.
 ## Minimal Game Boy/NES Example
 
 ```csharp
-SpriteAsset Marker = Sprite.Asset("marker.png", 8, 8);
+SpriteAsset Marker = Sprite.Asset("marker.png");
 
 void Main()
 {
