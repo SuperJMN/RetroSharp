@@ -15,7 +15,7 @@ public sealed class LoopedElementFieldCostTests(ITestOutputHelper output)
 {
     private const int Shots = 4;
 
-    private const string Hero = "samples/sprite-draw/assets/sprites/hero.png";
+    private const string Hero = "samples/sprite-draw/assets/sprites/hero.aseprite";
 
     private static readonly Dictionary<string, int> MaxExtraPerShot = new()
     {
@@ -71,7 +71,7 @@ public sealed class LoopedElementFieldCostTests(ITestOutputHelper output)
         return $$"""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Dot = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Dot = Sprite.Asset("assets/sprites/hero.aseprite");
 
             struct Shot
             {

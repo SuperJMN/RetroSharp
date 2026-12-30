@@ -20,7 +20,7 @@ public sealed class GameBoyActorProjectileFunctionalAcceptanceTests(ITestOutputH
     {
         const string source = """
                               import RetroSharp.Portable2D;
-                              SpriteAsset Marker = Sprite.Asset("assets/sprites/actor.png");
+                              SpriteAsset Marker = Sprite.Asset("assets/sprites/actor.aseprite");
                               void Main() {
                                   Video.Init();
                                   u8 x = 12;

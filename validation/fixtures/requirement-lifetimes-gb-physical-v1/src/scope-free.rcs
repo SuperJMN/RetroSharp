@@ -3,7 +3,7 @@ import RetroSharp.Portable2D;
 SceneAsset Home = Scene.Load("assets/home.tmj");
 SceneAsset StageA = Scene.Load("assets/stage-a.tmj");
 SceneAsset StageB = Scene.Load("assets/stage-b.tmj");
-SpriteAsset Marker = Sprite.Asset("assets/marker.png", 24, 48);
+SpriteAsset Marker = Sprite.Asset("assets/marker.png");
 
 void DrawMarker()
 {

@@ -96,7 +96,7 @@ internal static class GeneratedCodePerformanceFixtureMaterializer
         var sourceTemplatePath = RequiredFile(fixtureRoot, "src", "main.rcs");
         var projectTemplatePath = RequiredFile(fixtureRoot, "fixture.retrosharp.json");
         var mapTemplatePath = RequiredFile(fixtureRoot, "assets", "actors.tmj");
-        var spriteTemplatePath = RequiredFile(fixtureRoot, "assets", "actor.png");
+        var spriteTemplatePath = RequiredFile(fixtureRoot, "assets", "actor.aseprite");
         var directory = Path.Combine(
             Path.GetTempPath(),
             $"retrosharp-generated-performance-{fixture.Id}-{Guid.NewGuid():N}");
@@ -142,7 +142,7 @@ internal static class GeneratedCodePerformanceFixtureMaterializer
             File.WriteAllText(mapPath, map.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine);
 
             var projectPath = Path.Combine(directory, "fixture.retrosharp.json");
-            var spriteAssetPath = Path.Combine(assetDirectory, "actor.png");
+            var spriteAssetPath = Path.Combine(assetDirectory, "actor.aseprite");
             File.Copy(projectTemplatePath, projectPath);
             File.Copy(spriteTemplatePath, spriteAssetPath);
 

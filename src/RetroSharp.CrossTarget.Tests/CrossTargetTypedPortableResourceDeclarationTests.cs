@@ -70,7 +70,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
         const string source = """
                               import RetroSharp.Portable2D;
 
-                              SpriteAsset ActorSprite = Sprite.Asset("assets/sprites/actor.png");
+                              SpriteAsset ActorSprite = Sprite.Asset("assets/sprites/actor.aseprite");
                               AnimationClip ActorWalk = Animation.Clip(0, 16);
 
                               void Main()

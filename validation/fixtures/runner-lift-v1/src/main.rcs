@@ -4,13 +4,13 @@ using RunnerLift.Level;
 using RunnerLift.Motion;
 using RunnerLift.Player;
 
-SpriteAsset PilotPlayer = Sprite.Asset("assets/Pilot.png", 16, 32);
-SpriteAsset CrawlerSprite = Sprite.Asset("assets/sprites/crawler.png", 16, 16);
+SpriteAsset PilotPlayer = Sprite.Asset("assets/Pilot.aseprite");
+SpriteAsset CrawlerSprite = Sprite.Asset("assets/sprites/crawler.aseprite");
 BackgroundPalette RunnerBackgroundPalette = Palette.Background(0, 0, 1, 2, 3);
 SpritePalette RunnerSpritePalette = Palette.Sprite(0, 0, 0, 1, 3);
-AnimationClip PlayerRun = Animation.Clip(0, 48, 48);
-AnimationClip PlayerCarry = Animation.Clip(2, 48, 48);
-AnimationClip CrawlerWalk = Animation.Clip(0, 16, 16);
+AnimationClip PlayerRun = Animation.Clip(PilotPlayer, "run");
+AnimationClip PlayerCarry = Animation.Clip(PilotPlayer, "carry");
+AnimationClip CrawlerWalk = Animation.Clip(CrawlerSprite, "walk");
 MusicAsset RunnerTheme = Music.Asset("assets/music/runner.vgz");
 SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
 SfxAsset PullSfx = Sfx.Asset("assets/sfx/pull.vgm");

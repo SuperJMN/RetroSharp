@@ -15,11 +15,11 @@ public abstract class CompileTimeOperandTests
 
     public static TheoryData<string, string, string, string, string> Readers => new()
     {
-        // The resource binder's integers and strings: a sprite's path and frame, a palette's slot and tones, a scene's path.
+        // The resource binder's integers and strings: a sprite's path, a palette's slot and tones, a scene's path.
         {
             "samples/managed-world", "src/main.rcs",
             """
-            SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
             BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
             SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 
@@ -27,21 +27,20 @@ public abstract class CompileTimeOperandTests
             """,
             """
             const string HeroArt = "../shared/managed-world/hero.png";
-            const u8 Frame = 16;
-            static class Tones { const u8 Light = 1; const string Room = "../shared/managed-world/room.tmx"; }
-            SpriteAsset Hero = Sprite.Asset(HeroArt, Frame, 8 + 8);
-            BackgroundPalette Background = Palette.Background(Frame - 16, 0, Tones.Light, 2, 3);
+            static class Tones { const u8 Slot = 0; const u8 Light = 1; const string Room = "../shared/managed-world/room.tmx"; }
+            SpriteAsset Hero = Sprite.Asset(HeroArt);
+            BackgroundPalette Background = Palette.Background(Tones.Slot, 0, Tones.Light, 2, 3);
             SpritePalette Sprites = Palette.Sprite(0, 0, 0, Tones.Light, 1 + 2);
 
             SceneAsset Room = Scene.Load(Tones.Room);
             """,
             ""
         },
-        // An animation clip's frame and duration.
+        // The tag an animation clip names.
         {
             "samples/actor-framework", "actors.rcs",
-            "AnimationClip ActorWalk = Animation.Clip(0, 16);",
-            "static class Walk { const u8 First = 0; const u8 Ticks = 8; } AnimationClip ActorWalk = Animation.Clip(Walk.First, Walk.Ticks * 2);",
+            "AnimationClip ActorWalk = Animation.Clip(ActorMarker, \"walk\");",
+            "static class Tags { const string Walk = \"walk\"; } AnimationClip ActorWalk = Animation.Clip(ActorMarker, Tags.Walk);",
             ""
         },
         // The tile name of Scene.SetTile.

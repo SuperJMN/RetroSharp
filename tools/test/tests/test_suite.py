@@ -304,8 +304,8 @@ class PythonSelectionTests(unittest.TestCase):
     def test_changes_to_shipped_media_select_the_asset_generators(self) -> None:
         assets = ["tools.assets.tests.test_check", "tools.assets.tests.test_graphics"]
         modules = [*self.MODULES, *assets]
-        self.assertEqual(assets, suite.select_python_tests(["samples/shared/sprite-streaming/hero.png"], modules))
-        self.assertEqual(assets, suite.select_python_tests(["validation/generated-code-performance/assets/actor.png"], modules))
+        self.assertEqual(assets, suite.select_python_tests(["samples/shared/sprite-streaming/hero.aseprite"], modules))
+        self.assertEqual(assets, suite.select_python_tests(["validation/generated-code-performance/assets/actor.aseprite"], modules))
         self.assertEqual(["tools.perf.tests.test_frame_budget", *assets],
                          suite.select_python_tests(["benchmarks/runner/assets/sfx/jump.vgm"], modules))
 

@@ -253,7 +253,7 @@ public sealed class GameBoyBankingRoadmapTests
                 Sprite.Draw(Player, 16, 16, value, false, 0);
             }
 
-            SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.png", 18, 32);
+            SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.aseprite");
             AnimationClip Walk = Animation.Clip(1, 4, 4);
             void Main() {
                 Video.Init();
@@ -608,7 +608,7 @@ public sealed class GameBoyBankingRoadmapTests
     {
         var directory = CreateTempDirectory();
         WriteTriggerLog(Path.Combine(directory, "large.vgm"), frameCount: 12000);
-        CopyPlatformerSprite(directory, "player.gb.png");
+        CopyPlatformerSprite(directory, "player.gb.aseprite");
         var source = ProgramWithStartupSpriteDataAndBankedMusic();
         var rom = GameBoyBankCrossing.Compile(source, GameBoyBankCrossing.DataBanks, directory).Rom;
 
@@ -628,7 +628,7 @@ public sealed class GameBoyBankingRoadmapTests
     {
         var directory = CreateTempDirectory();
         WriteTriggerLog(Path.Combine(directory, "large.vgm"), frameCount: 12000);
-        CopyPlatformerSprite(directory, "player.gb.png");
+        CopyPlatformerSprite(directory, "player.gb.aseprite");
         var source = ProgramWithBankedAggregateMapReadAndMusic();
         var build = GameBoyBankCrossing.Compile(source, GameBoyBankCrossing.DataBanks, directory);
         GameBoyBankCrossing.AssertDataBankedApartFromProgram(build, "read-only:map_flags_data");
@@ -877,10 +877,10 @@ public sealed class GameBoyBankingRoadmapTests
     private static string ProgramWithStartupSpriteDataAndBankedMusic()
     {
         return """
-            SpriteAsset Player0 = Sprite.Asset("player.png", 18, 32);
-            SpriteAsset Player1 = Sprite.Asset("player.png", 18, 32);
-            SpriteAsset Player2 = Sprite.Asset("player.png", 18, 32);
-            SpriteAsset Player3 = Sprite.Asset("player.png", 18, 32);
+            SpriteAsset Player0 = Sprite.Asset("player.aseprite");
+            SpriteAsset Player1 = Sprite.Asset("player.aseprite");
+            SpriteAsset Player2 = Sprite.Asset("player.aseprite");
+            SpriteAsset Player3 = Sprite.Asset("player.aseprite");
             MusicAsset Theme = Music.Asset("large.vgm");
             void Main() {
                 Video.Init();
@@ -901,10 +901,10 @@ public sealed class GameBoyBankingRoadmapTests
     private static string ProgramWithBankedAggregateMapReadAndMusic()
     {
         return """
-            SpriteAsset Player0 = Sprite.Asset("player.png", 18, 32);
-            SpriteAsset Player1 = Sprite.Asset("player.png", 18, 32);
-            SpriteAsset Player2 = Sprite.Asset("player.png", 18, 32);
-            SpriteAsset Player3 = Sprite.Asset("player.png", 18, 32);
+            SpriteAsset Player0 = Sprite.Asset("player.aseprite");
+            SpriteAsset Player1 = Sprite.Asset("player.aseprite");
+            SpriteAsset Player2 = Sprite.Asset("player.aseprite");
+            SpriteAsset Player3 = Sprite.Asset("player.aseprite");
             MusicAsset Theme = Music.Asset("large.vgm");
             void Main() {
                 Video.Init();
@@ -1064,7 +1064,7 @@ public sealed class GameBoyBankingRoadmapTests
 
     private static void CopyPlatformerSprite(string directory, string fileName)
     {
-        File.Copy(TestRepository.File("samples/shared/platformer-assets/sprites/pilot-player.gb.png"), Path.Combine(directory, fileName));
+        File.Copy(TestRepository.File("samples/shared/platformer-assets/sprites/pilot-player.gb.aseprite"), Path.Combine(directory, fileName));
     }
 }
 

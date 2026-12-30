@@ -14,51 +14,51 @@ SceneAsset Hall = Scene.Load("assets/maps/hall.tmj");
 SceneAsset Chasm = Scene.Load("assets/maps/chasm.tmj");
 SceneAsset Lair = Scene.Load("assets/maps/lair.tmj");
 
-SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
-SpriteAsset Sword = Sprite.Asset("assets/sprites/sword.png", 16, 16);
-SpriteAsset PotArt = Sprite.Asset("assets/sprites/pot.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
+SpriteAsset Sword = Sprite.Asset("assets/sprites/sword.aseprite");
+SpriteAsset PotArt = Sprite.Asset("assets/sprites/pot.aseprite");
 // World (4)
-SpriteAsset SlimeArt = Sprite.Asset("assets/sprites/slime.png", 16, 16);
-SpriteAsset BatArt = Sprite.Asset("assets/sprites/bat.png", 16, 16);
-SpriteAsset SpitterArt = Sprite.Asset("assets/sprites/spitter.png", 16, 16);
-SpriteAsset LancerArt = Sprite.Asset("assets/sprites/lancer.png", 16, 16);
+SpriteAsset SlimeArt = Sprite.Asset("assets/sprites/slime.aseprite");
+SpriteAsset BatArt = Sprite.Asset("assets/sprites/bat.aseprite");
+SpriteAsset SpitterArt = Sprite.Asset("assets/sprites/spitter.aseprite");
+SpriteAsset LancerArt = Sprite.Asset("assets/sprites/lancer.aseprite");
 // Grove (4)
-SpriteAsset CrowArt = Sprite.Asset("assets/sprites/crow.png", 16, 16);
-SpriteAsset SkipperArt = Sprite.Asset("assets/sprites/skipper.png", 16, 16);
-SpriteAsset ChargerArt = Sprite.Asset("assets/sprites/charger.png", 16, 16);
-SpriteAsset BurrowerArt = Sprite.Asset("assets/sprites/burrower.png", 16, 16);
+SpriteAsset CrowArt = Sprite.Asset("assets/sprites/crow.aseprite");
+SpriteAsset SkipperArt = Sprite.Asset("assets/sprites/skipper.aseprite");
+SpriteAsset ChargerArt = Sprite.Asset("assets/sprites/charger.aseprite");
+SpriteAsset BurrowerArt = Sprite.Asset("assets/sprites/burrower.aseprite");
 // Entry (3)
-SpriteAsset GelArt = Sprite.Asset("assets/sprites/gel.png", 16, 16);
-SpriteAsset KnightArt = Sprite.Asset("assets/sprites/knight.png", 16, 16);
-SpriteAsset FlareFireArt = Sprite.Asset("assets/sprites/flare_fire.png", 16, 16);
+SpriteAsset GelArt = Sprite.Asset("assets/sprites/gel.aseprite");
+SpriteAsset KnightArt = Sprite.Asset("assets/sprites/knight.aseprite");
+SpriteAsset FlareFireArt = Sprite.Asset("assets/sprites/flare_fire.aseprite");
 // WestHall (4)
-SpriteAsset TurretArt = Sprite.Asset("assets/sprites/turret.png", 16, 16);
-SpriteAsset SkeletonArt = Sprite.Asset("assets/sprites/skeleton.png", 16, 16);
-SpriteAsset RopeArt = Sprite.Asset("assets/sprites/rope.png", 16, 16);
-SpriteAsset SparkArt = Sprite.Asset("assets/sprites/spark.png", 16, 16);
+SpriteAsset TurretArt = Sprite.Asset("assets/sprites/turret.png");
+SpriteAsset SkeletonArt = Sprite.Asset("assets/sprites/skeleton.aseprite");
+SpriteAsset RopeArt = Sprite.Asset("assets/sprites/rope.aseprite");
+SpriteAsset SparkArt = Sprite.Asset("assets/sprites/spark.aseprite");
 // Vault (2)
-SpriteAsset MimicArt = Sprite.Asset("assets/sprites/mimic.png", 16, 16);
-SpriteAsset RollerArt = Sprite.Asset("assets/sprites/roller.png", 16, 16);
+SpriteAsset MimicArt = Sprite.Asset("assets/sprites/mimic.aseprite");
+SpriteAsset RollerArt = Sprite.Asset("assets/sprites/roller.aseprite");
 // Crypt (3)
-SpriteAsset WraithArt = Sprite.Asset("assets/sprites/wraith.png", 16, 16);
-SpriteAsset ZombieArt = Sprite.Asset("assets/sprites/zombie.png", 16, 16);
-SpriteAsset MageArt = Sprite.Asset("assets/sprites/mage.png", 16, 16);
+SpriteAsset WraithArt = Sprite.Asset("assets/sprites/wraith.aseprite");
+SpriteAsset ZombieArt = Sprite.Asset("assets/sprites/zombie.aseprite");
+SpriteAsset MageArt = Sprite.Asset("assets/sprites/mage.aseprite");
 // Hall (4 — busiest room: all 4 types active simultaneously alongside 3+ shots)
-SpriteAsset SentinelArt = Sprite.Asset("assets/sprites/sentinel.png", 16, 16);
-SpriteAsset SoldierArt = Sprite.Asset("assets/sprites/soldier.png", 16, 16);
-SpriteAsset ImpArt = Sprite.Asset("assets/sprites/imp.png", 16, 16);
-SpriteAsset ThornArt = Sprite.Asset("assets/sprites/thorn.png", 16, 16);
+SpriteAsset SentinelArt = Sprite.Asset("assets/sprites/sentinel.aseprite");
+SpriteAsset SoldierArt = Sprite.Asset("assets/sprites/soldier.aseprite");
+SpriteAsset ImpArt = Sprite.Asset("assets/sprites/imp.aseprite");
+SpriteAsset ThornArt = Sprite.Asset("assets/sprites/thorn.aseprite");
 // Chasm (2)
-SpriteAsset SlingerArt = Sprite.Asset("assets/sprites/slinger.png", 16, 16);
-SpriteAsset VanguardArt = Sprite.Asset("assets/sprites/vanguard.png", 16, 16);
+SpriteAsset SlingerArt = Sprite.Asset("assets/sprites/slinger.aseprite");
+SpriteAsset VanguardArt = Sprite.Asset("assets/sprites/vanguard.aseprite");
 // Lair (Boss)
-SpriteAsset BossArt = Sprite.Asset("assets/sprites/boss.png", 32, 32);
-SpriteAsset ShotArt = Sprite.Asset("assets/sprites/shot.png", 8, 8);
-SpriteAsset BoltArt = Sprite.Asset("assets/sprites/bolt.png", 8, 8);
-SpriteAsset HeartArt = Sprite.Asset("assets/sprites/heart.png", 8, 8);
-SpriteAsset GemArt = Sprite.Asset("assets/sprites/gem.png", 8, 16);
-SpriteAsset KeyArt = Sprite.Asset("assets/sprites/key.png", 8, 16);
-SpriteAsset VillagerArt = Sprite.Asset("assets/sprites/villager.png", 16, 16);
+SpriteAsset BossArt = Sprite.Asset("assets/sprites/boss.aseprite");
+SpriteAsset ShotArt = Sprite.Asset("assets/sprites/shot.png");
+SpriteAsset BoltArt = Sprite.Asset("assets/sprites/bolt.png");
+SpriteAsset HeartArt = Sprite.Asset("assets/sprites/heart.png");
+SpriteAsset GemArt = Sprite.Asset("assets/sprites/gem.png");
+SpriteAsset KeyArt = Sprite.Asset("assets/sprites/key.png");
+SpriteAsset VillagerArt = Sprite.Asset("assets/sprites/villager.png");
 
 FontAsset Ui = Font.Asset("assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 IconAsset HeartIcon = Icon.Asset("assets/icons/heart-icon.png");

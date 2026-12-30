@@ -1,7 +1,7 @@
 namespace RetroSharp.TestSupport;
 
 using System.Text.Json;
-using RetroSharp.Core.Imaging;
+using RetroSharp.Sdk.Portable2D;
 using Xunit;
 
 /// <summary>
@@ -485,8 +485,7 @@ internal sealed class PlatformerTemplateScenario(
     // with the same shapes.
     private static bool[][,] LoadPoses()
     {
-        var image = PngImage.Read(Path.Combine(TemplateDirectory(), "assets", "sprites", "walker.nes.png"));
-        return Enumerable.Range(0, image.Width / WalkerSize)
+        return AsepriteFile.Read(Path.Combine(TemplateDirectory(), "assets", "sprites", "walker.nes.aseprite")).Sheet("walker", "Walker").Frames
             .Select(pose =>
             {
                 var opaque = new bool[WalkerSize, WalkerSize];
@@ -494,7 +493,7 @@ internal sealed class PlatformerTemplateScenario(
                 {
                     for (var x = 0; x < WalkerSize; x++)
                     {
-                        opaque[y, x] = image.RgbaPixels[image.PixelOffset((pose * WalkerSize) + x, y) + 3] >= 128;
+                        opaque[y, x] = pose[y, x] is not null;
                     }
                 }
 

@@ -79,7 +79,7 @@ public partial class GameBoyRomCompilerTests
         const string source = """
                               import RetroSharp.Portable2D;
 
-                              SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+                              SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
                               void Main() {
                                   Video.Init();

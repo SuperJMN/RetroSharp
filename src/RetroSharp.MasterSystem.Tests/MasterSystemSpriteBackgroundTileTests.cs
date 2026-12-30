@@ -1,9 +1,9 @@
 namespace RetroSharp.MasterSystem.Tests;
 
-using RetroSharp.Core.Imaging;
 using RetroSharp.MasterSystem.Testing;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Plugins.Portable2D;
+using RetroSharp.Sdk.Portable2D;
 using Xunit;
 using static RetroSharp.MasterSystem.Tests.MasterSystemSampleObservation;
 
@@ -27,7 +27,7 @@ public sealed class MasterSystemSpriteBackgroundTileTests
             """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
             void Main()
             {
@@ -48,7 +48,7 @@ public sealed class MasterSystemSpriteBackgroundTileTests
             TestRepository.Path("samples/sprite-draw")).Rom);
         machine.RunFrames(20);
 
-        AssertSpriteCells(machine, BackgroundTiles([("samples/sprite-draw/assets/sprites/hero.png", 16, 16)]), minimumCells: 16);
+        AssertSpriteCells(machine, BackgroundTiles("samples/sprite-draw/assets/sprites/hero.aseprite"), minimumCells: 16);
     }
 
     /// <summary>
@@ -100,7 +100,7 @@ public sealed class MasterSystemSpriteBackgroundTileTests
             """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
             void Main()
             {
@@ -134,7 +134,7 @@ public sealed class MasterSystemSpriteBackgroundTileTests
             """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
             void Main()
             {
@@ -152,7 +152,7 @@ public sealed class MasterSystemSpriteBackgroundTileTests
             TestRepository.Path("samples/sprite-draw")).Rom);
         machine.RunFrames(20);
 
-        AssertSpriteCells(machine, BackgroundTiles([("samples/sprite-draw/assets/sprites/hero.png", 16, 16)]), minimumCells: 4);
+        AssertSpriteCells(machine, BackgroundTiles("samples/sprite-draw/assets/sprites/hero.aseprite"), minimumCells: 4);
     }
 
     /// <summary>
@@ -244,41 +244,18 @@ public sealed class MasterSystemSpriteBackgroundTileTests
     private static int[] Mask(byte[] pattern) =>
         Enumerable.Range(0, 8).Select(row => pattern[row * 4] | pattern[(row * 4) + 1] | pattern[(row * 4) + 2] | pattern[(row * 4) + 3]).ToArray();
 
-    // The sprite assets' tiles in NES's background numbering: asset by asset, frame by frame, every
+    // The tiles of a sprite whose size is a whole number of cells in NES's background numbering: frame by frame, every
     // 8x8 cell of the frame row by row, as opaque pixel masks.
-    private static List<int[]> BackgroundTiles(IReadOnlyList<(string Path, int Width, int Height)> assets)
+    private static List<int[]> BackgroundTiles(string path)
     {
-        var tiles = new List<int[]>();
-        foreach (var (path, width, height) in assets)
-        {
-            var image = PngImage.Read(TestRepository.Path(path));
-            var frames = new List<(int Left, int Top)>();
-            for (var top = 0; top < image.Height; top += height)
-            {
-                for (var left = 0; left < image.Width; left += width)
-                {
-                    frames.Add((left, top));
-                }
-            }
-
-            int[] Cell((int Left, int Top) frame, int x, int y) =>
-                Enumerable.Range(0, 8).Select(row => Enumerable.Range(0, 8).Sum(column =>
-                    x + column < width && y + row < height && image.RgbaPixels[image.PixelOffset(frame.Left + x + column, frame.Top + y + row) + 3] >= 128
-                        ? 0x80 >> column
-                        : 0)).ToArray();
-
-            var cells = new List<(int X, int Y)>();
-            for (var y = 0; y < height; y += 8)
-            {
-                for (var x = 0; x < width; x += 8)
-                {
-                    cells.Add((x, y));
-                }
-            }
-
-            tiles.AddRange(frames.SelectMany(frame => cells.Select(cell => Cell(frame, cell.X, cell.Y))));
-        }
-
-        return tiles;
+        var sheet = AsepriteFile.Read(TestRepository.Path(path)).Sheet("art", "art");
+        return
+        [
+            .. from frame in sheet.Frames
+               from y in Enumerable.Range(0, sheet.FrameHeight / 8)
+               from x in Enumerable.Range(0, sheet.FrameWidth / 8)
+               select Enumerable.Range(0, 8).Select(row => Enumerable.Range(0, 8).Sum(column =>
+                   frame[(y * 8) + row, (x * 8) + column] is null ? 0 : 0x80 >> column)).ToArray(),
+        ];
     }
 }

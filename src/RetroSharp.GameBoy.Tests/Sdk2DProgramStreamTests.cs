@@ -225,7 +225,7 @@ public sealed class Sdk2DProgramStreamTests
         PrepareExpecting(
             """
             import RetroSharp.Portable2D;
-            SpriteAsset Art = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.png", 18, 32);
+            SpriteAsset Art = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.aseprite");
             void Main()
             {
                 Video.Init();

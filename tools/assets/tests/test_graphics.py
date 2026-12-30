@@ -13,8 +13,10 @@ ASSETS = Path("tools/assets")
 
 
 def image(path):
-    # The generator writes one IDAT chunk. Compression can vary between zlib versions.
     data = path.read_bytes()
+    if path.suffix == ".aseprite":
+        return data
+    # The generator writes one IDAT chunk. Compression can vary between zlib versions.
     return data[:33], zlib.decompress(data[41:-16])
 
 
@@ -23,7 +25,7 @@ class GraphicsGenerationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory)
             (output / ASSETS).mkdir(parents=True)
-            for name in ("graphics.py", "graphics.json"):
+            for name in ("graphics.py", "graphics.json", "characters.json"):
                 shutil.copyfile(ROOT / ASSETS / name, output / ASSETS / name)
 
             subprocess.run([sys.executable, ASSETS / "graphics.py"], cwd=output, check=True)
@@ -31,7 +33,8 @@ class GraphicsGenerationTests(unittest.TestCase):
             profiles = json.loads((ROOT / ASSETS / "graphics.json").read_text())
             paths = [path for sheet in profiles for path in sheet["paths"]]
             self.assertEqual(len(paths), len(set(paths)))
-            self.assertCountEqual(paths, [p.relative_to(output).as_posix() for p in output.rglob("*.png")])
+            self.assertCountEqual(paths, [p.relative_to(output).as_posix() for kind in ("*.png", "*.aseprite")
+                                          for p in output.rglob(kind)])
             for relative in paths:
                 with self.subTest(path=relative):
                     self.assertTrue(image(output / relative) == image(ROOT / relative),

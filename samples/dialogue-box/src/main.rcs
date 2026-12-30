@@ -5,8 +5,8 @@ import RetroSharp.Portable2D;
 // under a HUD row that counts the talks.
 SceneAsset Zone = Scene.Load("../pause-screen/assets/maps/zone.tmj");
 // The hero's sheet: walk down (0, 1), walk up (2, 3), walk right (4, 5). Facing left is the right-facing frame flipped.
-SpriteAsset Hero = Sprite.Asset("../top-down-rooms/assets/sprites/hero.png", 16, 16);
-SpriteAsset SlimeArt = Sprite.Asset("../shared/emberwick/assets/sprites/slime.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("../top-down-rooms/assets/sprites/hero.aseprite");
+SpriteAsset SlimeArt = Sprite.Asset("../shared/emberwick/assets/sprites/slime.aseprite");
 FontAsset Ui = Font.Asset("../shared/emberwick/assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 
 enum Facing { Down, Up, Right, Left }

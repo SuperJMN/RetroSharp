@@ -27,7 +27,7 @@ fall speed, game over, and restart. A four-block preview to the right of the
 board always shows the next piece in its spawn orientation. The compact 10x16
 board and bottom border fit the complete Game Boy viewport. The meter at the
 far right grows with cleared lines; NES and Mega Drive draw it with built-in tile 3, and
-the Game Boy, which has no built-in tiles, with frame 1 of `assets/sprites/block.png`
+the Game Boy, which has no built-in tiles, with frame 1 of `assets/sprites/block.aseprite`
 (tile 8). NES carries that Game Boy-only frame in its CHR too until a portable
 background-tile resource exists (#1423). Every orientation is normalized to its
 visible left edge, so even the vertical I piece can occupy the board's leftmost

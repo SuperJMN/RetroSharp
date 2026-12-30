@@ -95,7 +95,7 @@ public sealed class MasterSystemSpriteDrawTests
             Environment.NewLine,
             Enumerable.Range(0, draws).Select(draw => $"            Sprite.Draw(Hero, {draw % 4 * 20}, {40 + (draw / 4 * 40)}, 0);"));
         var machine = new MasterSystemTestMachine(Compile($$"""
-                                                            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+                                                            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
                                                             void Main()
                                                             {
@@ -159,7 +159,7 @@ public sealed class MasterSystemSpriteDrawTests
         int[] SpriteTableWrites(string idleSite)
         {
             var machine = new MasterSystemTestMachine(Compile($$"""
-                SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+                SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
                 void Main()
                 {
@@ -185,7 +185,7 @@ public sealed class MasterSystemSpriteDrawTests
     public void Pieces_past_the_screen_edges_stay_hidden()
     {
         var machine = new MasterSystemTestMachine(Compile("""
-                                                          SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+                                                          SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
                                                           void Main()
                                                           {
@@ -218,7 +218,7 @@ public sealed class MasterSystemSpriteDrawTests
     public void A_face_at_the_screen_edges_shows_the_pieces_on_screen(int x, int y, int[] satY, int[] satX)
     {
         var machine = new MasterSystemTestMachine(Compile($$"""
-                                                            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+                                                            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
                                                             void Main()
                                                             {
@@ -242,7 +242,7 @@ public sealed class MasterSystemSpriteDrawTests
     {
         var draws = string.Join("\n", Enumerable.Range(0, 5).Select(index => $"        Sprite.Draw(Hero, {index * 20}, 40, 0);"));
         var exception = DiagnosticAssert.ThrowsCode(() => Compile($$"""
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
             void Main()
             {
@@ -264,7 +264,7 @@ public sealed class MasterSystemSpriteDrawTests
         // Seventeen faces in separate rows: 68 hardware sprites, at most 8 on any line.
         var draws = string.Join("\n", Enumerable.Range(0, 17).Select(index => $"        Sprite.Draw(Hero, 0, {index * 11}, 0);"));
         var exception = DiagnosticAssert.ThrowsCode(() => Compile($$"""
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
             void Main()
             {
@@ -286,7 +286,7 @@ public sealed class MasterSystemSpriteDrawTests
         // The same runtime frame drawn plain, flipped in X, in Y and in both through runtime flags,
         // then a constant flip and runtime flags that are false.
         var machine = new MasterSystemTestMachine(Compile("""
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
             void Main()
             {
@@ -367,7 +367,7 @@ public sealed class MasterSystemSpriteDrawTests
         ITargetUnderTest targetUnderTest = target == "gg" ? MasterSystemUnderTest.GameGear : MasterSystemUnderTest.MasterSystem;
         var run = targetUnderTest.Run($$"""
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
             struct P { i16 x; i16 y; }
 
             void Main()
@@ -412,8 +412,8 @@ public sealed class MasterSystemSpriteDrawTests
         var faces = Enumerable.Range(0, 16).Select(face => (X: face % 4 * 20, Y: face / 4 * 32)).ToArray();
         var run = Target(gameGear).Run($$"""
             import RetroSharp.Portable2D;
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
-            SpriteAsset Sheet = Sprite.Asset("assets/sprites/hero.png");
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
+            SpriteAsset Sheet = Sprite.Asset("{{SheetArt()}}");
 
             void Main()
             {
@@ -448,6 +448,10 @@ public sealed class MasterSystemSpriteDrawTests
             run.ShownSprites.Select(cell => (cell.X, cell.Y)).Order());
     }
 
+    // A picture of eight sprites.
+    private static string SheetArt() =>
+        Path.Combine(MasterSystemSpriteAssetTests.WritePng("sheet.png", 32, 16, (_, _) => ((byte)255, (byte)0, (byte)0)), "sheet.png");
+
     private static ITargetUnderTest Target(bool gameGear) => gameGear ? MasterSystemUnderTest.GameGear : MasterSystemUnderTest.MasterSystem;
 
     private static (int X, int Y)[] FaceCells(int x, int y) => [(x, y), (x, y + 8), (x + 8, y), (x + 8, y + 8)];
@@ -464,8 +468,8 @@ public sealed class MasterSystemSpriteDrawTests
         var exception = DiagnosticAssert.ThrowsCode(
             () => Compile($$"""
                 import RetroSharp.Portable2D;
-                SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
-                SpriteAsset Sheet = Sprite.Asset("assets/sprites/hero.png");
+                SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
+                SpriteAsset Sheet = Sprite.Asset("{{SheetArt()}}");
 
                 void Main()
                 {
@@ -497,7 +501,7 @@ public sealed class MasterSystemSpriteDrawTests
     public void A_counted_loop_that_waits_for_frames_keeps_one_reservation()
     {
         var machine = new MasterSystemTestMachine(Compile("""
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
             void Main()
             {
@@ -524,7 +528,7 @@ public sealed class MasterSystemSpriteDrawTests
     public void Pieces_slide_off_the_top_edge_and_vanish_past_the_left_one()
     {
         var machine = new MasterSystemTestMachine(Compile("""
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
             void Main()
             {
@@ -564,7 +568,7 @@ public sealed class MasterSystemSpriteDrawTests
     {
         var rom = Compile(
             """
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
             struct P { i8 x; i8 y; }
 
             void Main()
@@ -677,7 +681,7 @@ public sealed class MasterSystemSpriteDrawTests
     public void A_transformed_draw_without_flips_draws_like_a_plain_one()
     {
         var machine = new MasterSystemTestMachine(Compile("""
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
             void Main()
             {
@@ -698,7 +702,7 @@ public sealed class MasterSystemSpriteDrawTests
     public void A_flipped_draw_in_an_arm_a_constant_condition_removes_needs_no_copies()
     {
         var machine = new MasterSystemTestMachine(Compile("""
-            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
             void Main()
             {

@@ -2,12 +2,12 @@ namespace RetroSharp.MasterSystem.Tests;
 
 using System.Collections.Concurrent;
 using System.Text.Json;
-using RetroSharp.Core.Imaging;
 using RetroSharp.FunctionalAcceptance;
 using RetroSharp.MasterSystem.Testing;
 using RetroSharp.Sdk;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Plugins.Portable2D;
+using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.MasterSystem;
 using RetroSharp.TestSupport;
 using Xunit;
@@ -26,10 +26,9 @@ internal static class MasterSystemSampleObservation
     internal const int ScreenHeight = 192;
     private const byte EndOfList = 0xD0;
 
-    // The shared platformer player: Sprite.Asset(..., ".../pilot-player.png", 18, 32), frame 0 on the
+    // The shared platformer player: ".../pilot-player.aseprite", 18x32, frame 0 on the
     // ground and frame 4 in the air. With no Master System art, the target takes the NES art.
-    internal const string PilotArt = "samples/shared/platformer-assets/sprites/pilot-player.nes.png";
-    internal const int PilotWidth = 18;
+    internal const string PilotArt = "samples/shared/platformer-assets/sprites/pilot-player.nes.aseprite";
     internal const int PilotHeight = 32;
 
     /// <summary>
@@ -265,40 +264,35 @@ internal sealed record LineRun(
     int Resets);
 
 /// <summary>
-/// A sprite sheet's frames as opaque pixels, and the 8x8 pieces the Master System shows of one:
+/// A sprite's frames as opaque pixels, and the 8x8 pieces the Master System shows of one:
 /// the frame cut from its origin, flipped inside its own box, without the empty pieces; a piece
 /// shows while its left edge is on the screen and its top is at most 7 lines above it.
 /// </summary>
 internal sealed class SpriteArt(int width, int height, IReadOnlyList<bool[,]> frames)
 {
-    public static SpriteArt Load(string path, int width, int height)
+    /// <summary>The art of a sprite of the repository: an Aseprite file, or a PNG of one picture.</summary>
+    public static SpriteArt Load(string path)
     {
-        var image = PngImage.Read(path);
-        var frames = new List<bool[,]>();
-        for (var top = 0; top < image.Height; top += height)
-        {
-            for (var left = 0; left < image.Width; left += width)
-            {
-                var opaque = new bool[height, width];
-                for (var y = 0; y < height; y++)
-                {
-                    for (var x = 0; x < width; x++)
-                    {
-                        opaque[y, x] = image.RgbaPixels[image.PixelOffset(left + x, top + y) + 3] >= 128;
-                    }
-                }
+        var file = TestRepository.Path(path);
+        var sheet = Path.GetExtension(file) == ".png" ? SpriteSheet.Read("art", "art", file) : AsepriteFile.Read(file).Sheet("art", "art");
+        return new SpriteArt(sheet.FrameWidth, sheet.FrameHeight, [.. sheet.Frames.Select(Opaque)]);
+    }
 
-                frames.Add(opaque);
+    private static bool[,] Opaque(PaletteRgb?[,] frame)
+    {
+        var opaque = new bool[frame.GetLength(0), frame.GetLength(1)];
+        for (var y = 0; y < opaque.GetLength(0); y++)
+        {
+            for (var x = 0; x < opaque.GetLength(1); x++)
+            {
+                opaque[y, x] = frame[y, x] is not null;
             }
         }
 
-        return new SpriteArt(width, height, frames);
+        return opaque;
     }
 
-    public static SpriteArt Pilot() => Load(
-        TestRepository.Path(MasterSystemSampleObservation.PilotArt),
-        MasterSystemSampleObservation.PilotWidth,
-        MasterSystemSampleObservation.PilotHeight);
+    public static SpriteArt Pilot() => Load(MasterSystemSampleObservation.PilotArt);
 
     public int FrameCount => frames.Count;
 

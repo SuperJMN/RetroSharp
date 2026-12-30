@@ -1,10 +1,10 @@
 namespace RetroSharp.TestSupport;
 
-using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using RetroSharp.FrameBudget;
 using RetroSharp.Sdk;
+using RetroSharp.Sdk.Portable2D;
 using Xunit;
 
 /// <summary>A rectangle in pixels: a sprite piece or an actor's box, on the screen or in the world.</summary>
@@ -171,14 +171,16 @@ internal sealed record PerceptionGame(
     {
         var directory = TestRepository.Path($"benchmarks/{id}");
         var main = File.ReadAllText(Path.Combine(directory, "src/main.rcs"));
-        return new PerceptionGame(id, directory, Size(main, player), Size(main, enemy), enemies, read, together);
+        return new PerceptionGame(id, directory, Size(directory, main, player), Size(directory, main, enemy), enemies, read, together);
     }
 
-    private static PixelBox Size(string main, string asset)
+    // The NES art's size, which the Game Boy's shares.
+    private static PixelBox Size(string directory, string main, string asset)
     {
-        var match = Regex.Match(main, $@"\b{asset} = Sprite\.Asset\(""[^""]*"", (\d+), (\d+)\);");
-        Assert.True(match.Success, $"main.rcs of the frozen copy no longer declares {asset} as a Sprite.Asset with its size.");
-        return new PixelBox(0, 0, int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture));
+        var match = Regex.Match(main, $@"\b{asset} = Sprite\.Asset\(""([^""]*)\.aseprite""\);");
+        Assert.True(match.Success, $"main.rcs of the frozen copy no longer declares {asset} as the Sprite.Asset of an Aseprite file.");
+        var sheet = AsepriteFile.Read(Path.Combine(directory, $"{match.Groups[1].Value}.nes.aseprite")).Sheet(asset, asset);
+        return new PixelBox(0, 0, sheet.FrameWidth, sheet.FrameHeight);
     }
 }
 

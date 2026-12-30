@@ -1,0 +1,21 @@
+{
+  "benchmarks/frost-arena/assets/hero": {"box": [0, 16, 16, 16]},
+  "benchmarks/frost-arena/assets/snowball": {"tags": {"appearance": [0, 33, 34, 33, 33, 34, 16, 17]}},
+  "benchmarks/runner-hud/assets/crawler": {"tags": {"walk": [0, 267, 266]}},
+  "benchmarks/runner-hud/assets/pilot-player": {"tags": {"run": [1, 800, 800, 800]}},
+  "benchmarks/runner-lift/assets/Pilot": {"tags": {"run": [0, 800, 800], "carry": [2, 800, 800]}},
+  "benchmarks/runner-lift/assets/shared/sprites/crawler": {"tags": {"walk": [0, 267, 266]}},
+  "benchmarks/runner/assets/crawler": {"tags": {"walk": [0, 267, 266]}},
+  "benchmarks/runner/assets/pilot-player": {"tags": {"run": [1, 800, 800, 800]}},
+  "samples/emberwick-ai/assets/sprites/monkey": {"box": [0, 16, 16, 16]},
+  "samples/shared/platformer-assets/sprites/crawler": {"tags": {"walk": [0, 267, 266]}},
+  "samples/shared/platformer-assets/sprites/pilot-player": {"tags": {"run": [1, 800, 800, 800]}},
+  "validation/fixtures/diagonal-scroll-v1/assets/crawler": {"tags": {"walk": [0, 267, 266]}},
+  "validation/fixtures/diagonal-scroll-v1/assets/pilot-player": {"tags": {"run": [1, 800, 800, 800]}},
+  "validation/fixtures/portable2d-animation-clip-v1/assets/pulse": {"tags": {"loop": [1, 33, 50, 67]}},
+  "validation/fixtures/portable2d-animation-frame-v1/assets/pulse": {"tags": {"loop": [1, 33, 50, 67]}},
+  "validation/fixtures/portable2d-camera-follow-v1/assets/sprites/player": {"tags": {"walk": [1, 100, 100, 100]}},
+  "validation/fixtures/portable2d-camera-follow-v1/assets/sprites/walker": {"tags": {"walk": [0, 267, 266]}},
+  "validation/fixtures/runner-lift-v1/assets/Pilot": {"tags": {"run": [0, 800, 800], "carry": [2, 800, 800]}},
+  "validation/fixtures/runner-lift-v1/assets/sprites/crawler": {"tags": {"walk": [0, 267, 266]}}
+}

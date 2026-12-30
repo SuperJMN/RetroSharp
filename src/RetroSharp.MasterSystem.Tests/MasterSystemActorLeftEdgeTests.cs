@@ -15,7 +15,7 @@ using static RetroSharp.MasterSystem.Tests.MasterSystemSampleObservation;
 public sealed class MasterSystemActorLeftEdgeTests
 {
     private const string ArtDirectory = "samples/shared/platformer-assets/sprites";
-    private const string Art = "crawler.nes.png";
+    private const string Art = "crawler.nes.aseprite";
     private const int Size = 16;
     private const int Y = 40;
 
@@ -69,7 +69,7 @@ public sealed class MasterSystemActorLeftEdgeTests
             $$"""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Crawler = Sprite.Asset("{{Art}}", {{Size}}, {{Size}});
+            SpriteAsset Crawler = Sprite.Asset("{{Art}}");
 
             {{Walker}}
 
@@ -93,7 +93,7 @@ public sealed class MasterSystemActorLeftEdgeTests
             MasterSystemManagedGame.AssertSafe(MasterSystemManagedGame.Step(machine, MasterSystemManagedGame.QuietLine), $"frame {frame}");
         }
 
-        var expected = SpriteArt.Load(TestRepository.Path($"{ArtDirectory}/{Art}"), Size, Size).Pieces(0, facingLeft, x, Y);
+        var expected = SpriteArt.Load($"{ArtDirectory}/{Art}").Pieces(0, facingLeft, x, Y);
         Assert.NotEmpty(expected);
         Assert.Equal(Flatten(expected), Flatten(ShownPieces(machine)));
     }
@@ -113,7 +113,7 @@ public sealed class MasterSystemActorLeftEdgeTests
             $$"""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Crawler = Sprite.Asset("{{Art}}", {{Size}}, {{Size}});
+            SpriteAsset Crawler = Sprite.Asset("{{Art}}");
 
             {{Walker}}
 
@@ -146,7 +146,7 @@ public sealed class MasterSystemActorLeftEdgeTests
             }
             """,
             gameGear);
-        var art = SpriteArt.Load(TestRepository.Path($"{ArtDirectory}/{Art}"), Size, Size);
+        var art = SpriteArt.Load($"{ArtDirectory}/{Art}");
         Sweep(compiled, gameGear, art, x => [(x, false)], xVariable: "enemies.slots[0].x", cameraX: cameraX);
     }
 
@@ -165,7 +165,7 @@ public sealed class MasterSystemActorLeftEdgeTests
             $$"""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Crawler = Sprite.Asset("{{Art}}", {{Size}}, {{Size}});
+            SpriteAsset Crawler = Sprite.Asset("{{Art}}");
 
             struct Walker : IActor
             {
@@ -205,7 +205,7 @@ public sealed class MasterSystemActorLeftEdgeTests
             }
             """,
             gameGear);
-        var art = SpriteArt.Load(TestRepository.Path($"{ArtDirectory}/{Art}"), Size, Size);
+        var art = SpriteArt.Load($"{ArtDirectory}/{Art}");
         Sweep(compiled, gameGear, art, x => [(x, true), (OtherX, true)], xVariable: "game.enemies.slots[0].x");
     }
 

@@ -1,6 +1,7 @@
 import RetroSharp.Portable2D;
 
-AnimationClip Loop = Animation.Clip(1, 2, 3, 4);
+SpriteAsset Pulse = Sprite.Asset("assets/pulse.aseprite");
+AnimationClip Loop = Animation.Clip(Pulse, "loop");
 
 void Main()
 {

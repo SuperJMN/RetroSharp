@@ -6,7 +6,7 @@ import RetroSharp.Kinematics;
 // handlers call the RetroSharp.Kinematics tile pieces, and a door on a ledge only the spring reaches leads
 // to the cave, with its own music. The cave's door leads back, and the meadow's coins are there again.
 
-SpriteAsset HeroSprite = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+SpriteAsset HeroSprite = Sprite.Asset("../shared/managed-world/hero.png");
 
 SceneAsset Meadow = Scene.Load("assets/maps/meadow.tmj");
 SceneAsset Cave = Scene.Load("assets/maps/cave.tmj");

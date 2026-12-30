@@ -55,13 +55,13 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/bat.png",
-      "samples/shared/emberwick/assets/sprites/bat.png",
-      "validation/fixtures/emberwick-v1/assets/sprites/bat.png"
+      "benchmarks/emberwick-regions/assets/sprites/bat.aseprite",
+      "samples/shared/emberwick/assets/sprites/bat.aseprite",
+      "validation/fixtures/emberwick-v1/assets/sprites/bat.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -74,11 +74,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/charger.png"
+      "benchmarks/emberwick-regions/assets/sprites/charger.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -111,11 +111,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/slinger.png"
+      "benchmarks/emberwick-regions/assets/sprites/slinger.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -129,13 +129,13 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/boss.png",
-      "samples/shared/emberwick/assets/sprites/boss.png",
-      "validation/fixtures/emberwick-v1/assets/sprites/boss.png"
+      "benchmarks/emberwick-regions/assets/sprites/boss.aseprite",
+      "samples/shared/emberwick/assets/sprites/boss.aseprite",
+      "validation/fixtures/emberwick-v1/assets/sprites/boss.aseprite"
     ],
     "width": 64,
     "height": 32,
-    "frame": 64,
+    "frame": 32,
     "colors": [
       "00000000",
       "000000ff",
@@ -151,11 +151,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/crow.png"
+      "benchmarks/emberwick-regions/assets/sprites/crow.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -169,11 +169,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/knight.png"
+      "benchmarks/emberwick-regions/assets/sprites/knight.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -187,11 +187,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/gel.png"
+      "benchmarks/emberwick-regions/assets/sprites/gel.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -205,11 +205,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/wraith.png"
+      "benchmarks/emberwick-regions/assets/sprites/wraith.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -223,11 +223,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/roller.png"
+      "benchmarks/emberwick-regions/assets/sprites/roller.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -260,11 +260,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/hero.png"
+      "benchmarks/emberwick-regions/assets/sprites/hero.aseprite"
     ],
     "width": 1216,
     "height": 16,
-    "frame": 1216,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -278,11 +278,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/vanguard.png"
+      "benchmarks/emberwick-regions/assets/sprites/vanguard.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -296,11 +296,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/flare_fire.png"
+      "benchmarks/emberwick-regions/assets/sprites/flare_fire.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "ffb531ff",
@@ -334,11 +334,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/burrower.png"
+      "benchmarks/emberwick-regions/assets/sprites/burrower.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -352,11 +352,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/mimic.png"
+      "benchmarks/emberwick-regions/assets/sprites/mimic.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -370,11 +370,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/lancer.png"
+      "benchmarks/emberwick-regions/assets/sprites/lancer.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "000000ff",
       "00000000",
@@ -388,11 +388,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/spitter.png"
+      "benchmarks/emberwick-regions/assets/sprites/spitter.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -406,13 +406,13 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/pot.png",
-      "samples/shared/emberwick/assets/sprites/pot.png",
-      "validation/fixtures/emberwick-v1/assets/sprites/pot.png"
+      "benchmarks/emberwick-regions/assets/sprites/pot.aseprite",
+      "samples/shared/emberwick/assets/sprites/pot.aseprite",
+      "validation/fixtures/emberwick-v1/assets/sprites/pot.aseprite"
     ],
     "width": 48,
     "height": 16,
-    "frame": 48,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -426,11 +426,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/rope.png"
+      "benchmarks/emberwick-regions/assets/sprites/rope.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -464,11 +464,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/sentinel.png"
+      "benchmarks/emberwick-regions/assets/sprites/sentinel.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "ffb531ff",
@@ -501,13 +501,13 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/slime.png",
-      "samples/shared/emberwick/assets/sprites/slime.png",
-      "validation/fixtures/emberwick-v1/assets/sprites/slime.png"
+      "benchmarks/emberwick-regions/assets/sprites/slime.aseprite",
+      "samples/shared/emberwick/assets/sprites/slime.aseprite",
+      "validation/fixtures/emberwick-v1/assets/sprites/slime.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -521,11 +521,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/soldier.png"
+      "benchmarks/emberwick-regions/assets/sprites/soldier.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -539,11 +539,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/spark.png"
+      "benchmarks/emberwick-regions/assets/sprites/spark.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "ffd68cff",
@@ -557,11 +557,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/thorn.png"
+      "benchmarks/emberwick-regions/assets/sprites/thorn.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -575,11 +575,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/skeleton.png"
+      "benchmarks/emberwick-regions/assets/sprites/skeleton.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -593,14 +593,14 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/sword.png",
-      "benchmarks/emberwick/sword.png",
-      "samples/shared/emberwick/assets/sprites/sword.png",
-      "validation/fixtures/emberwick-v1/assets/sprites/sword.png"
+      "benchmarks/emberwick-regions/assets/sprites/sword.aseprite",
+      "benchmarks/emberwick/sword.aseprite",
+      "samples/shared/emberwick/assets/sprites/sword.aseprite",
+      "validation/fixtures/emberwick-v1/assets/sprites/sword.aseprite"
     ],
     "width": 48,
     "height": 16,
-    "frame": 48,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -614,11 +614,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/skipper.png"
+      "benchmarks/emberwick-regions/assets/sprites/skipper.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -692,11 +692,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/imp.png"
+      "benchmarks/emberwick-regions/assets/sprites/imp.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -710,11 +710,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/mage.png"
+      "benchmarks/emberwick-regions/assets/sprites/mage.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -728,11 +728,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick-regions/assets/sprites/zombie.png"
+      "benchmarks/emberwick-regions/assets/sprites/zombie.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "000000ff",
       "00000000",
@@ -876,11 +876,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick/bat.png"
+      "benchmarks/emberwick/bat.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "8848a8ff",
@@ -911,11 +911,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick/boss.png"
+      "benchmarks/emberwick/boss.aseprite"
     ],
     "width": 64,
     "height": 32,
-    "frame": 64,
+    "frame": 32,
     "colors": [
       "00000000",
       "101018ff",
@@ -1014,11 +1014,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick/hero.png"
+      "benchmarks/emberwick/hero.aseprite"
     ],
     "width": 144,
     "height": 16,
-    "frame": 144,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -1048,11 +1048,11 @@
   },
   {
     "paths": [
-      "benchmarks/emberwick/slime.png"
+      "benchmarks/emberwick/slime.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "101018ff",
@@ -1126,13 +1126,13 @@
   },
   {
     "paths": [
-      "benchmarks/runner-hud/assets/crawler.gb.png",
-      "benchmarks/runner/assets/crawler.gb.png",
-      "validation/fixtures/diagonal-scroll-v1/assets/crawler.gb.png"
+      "benchmarks/runner-hud/assets/crawler.gb.aseprite",
+      "benchmarks/runner/assets/crawler.gb.aseprite",
+      "validation/fixtures/diagonal-scroll-v1/assets/crawler.gb.aseprite"
     ],
     "width": 48,
     "height": 16,
-    "frame": 48,
+    "frame": 16,
     "colors": [
       "00000000",
       "282828ff",
@@ -1146,13 +1146,13 @@
   },
   {
     "paths": [
-      "benchmarks/runner-hud/assets/crawler.nes.png",
-      "benchmarks/runner/assets/crawler.nes.png",
-      "validation/fixtures/diagonal-scroll-v1/assets/crawler.nes.png"
+      "benchmarks/runner-hud/assets/crawler.nes.aseprite",
+      "benchmarks/runner/assets/crawler.nes.aseprite",
+      "validation/fixtures/diagonal-scroll-v1/assets/crawler.nes.aseprite"
     ],
     "width": 48,
     "height": 16,
-    "frame": 48,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -1213,11 +1213,11 @@
   },
   {
     "paths": [
-      "benchmarks/runner-hud/assets/pilot-player.gb.png",
-      "benchmarks/runner/assets/pilot-player.gb.png",
-      "samples/shared/platformer-assets/sprites/pilot-player.gb.png",
-      "validation/fixtures/diagonal-scroll-v1/assets/pilot-player.gb.png",
-      "validation/fixtures/portable2d-camera-follow-v1/assets/sprites/player.gb.png"
+      "benchmarks/runner-hud/assets/pilot-player.gb.aseprite",
+      "benchmarks/runner/assets/pilot-player.gb.aseprite",
+      "samples/shared/platformer-assets/sprites/pilot-player.gb.aseprite",
+      "validation/fixtures/diagonal-scroll-v1/assets/pilot-player.gb.aseprite",
+      "validation/fixtures/portable2d-camera-follow-v1/assets/sprites/player.gb.aseprite"
     ],
     "width": 90,
     "height": 32,
@@ -1237,11 +1237,11 @@
   },
   {
     "paths": [
-      "benchmarks/runner-hud/assets/pilot-player.nes.png",
-      "benchmarks/runner/assets/pilot-player.nes.png",
-      "samples/shared/platformer-assets/sprites/pilot-player.nes.png",
-      "validation/fixtures/diagonal-scroll-v1/assets/pilot-player.nes.png",
-      "validation/fixtures/portable2d-camera-follow-v1/assets/sprites/player.nes.png"
+      "benchmarks/runner-hud/assets/pilot-player.nes.aseprite",
+      "benchmarks/runner/assets/pilot-player.nes.aseprite",
+      "samples/shared/platformer-assets/sprites/pilot-player.nes.aseprite",
+      "validation/fixtures/diagonal-scroll-v1/assets/pilot-player.nes.aseprite",
+      "validation/fixtures/portable2d-camera-follow-v1/assets/sprites/player.nes.aseprite"
     ],
     "width": 90,
     "height": 32,
@@ -1263,11 +1263,11 @@
   },
   {
     "paths": [
-      "benchmarks/runner-lift/assets/Pilot.gb.png"
+      "benchmarks/runner-lift/assets/Pilot.gb.aseprite"
     ],
     "width": 96,
     "height": 32,
-    "frame": 96,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -1283,12 +1283,12 @@
   },
   {
     "paths": [
-      "benchmarks/runner-lift/assets/Pilot.nes.png",
-      "validation/fixtures/runner-lift-v1/assets/Pilot.png"
+      "benchmarks/runner-lift/assets/Pilot.nes.aseprite",
+      "validation/fixtures/runner-lift-v1/assets/Pilot.aseprite"
     ],
     "width": 96,
     "height": 32,
-    "frame": 96,
+    "frame": 16,
     "colors": [
       "00000000",
       "002a88ff",
@@ -1352,13 +1352,13 @@
   },
   {
     "paths": [
-      "benchmarks/runner-lift/assets/shared/sprites/crawler.gb.png",
-      "samples/shared/platformer-assets/sprites/crawler.gb.png",
-      "validation/fixtures/portable2d-camera-follow-v1/assets/sprites/walker.gb.png"
+      "benchmarks/runner-lift/assets/shared/sprites/crawler.gb.aseprite",
+      "samples/shared/platformer-assets/sprites/crawler.gb.aseprite",
+      "validation/fixtures/portable2d-camera-follow-v1/assets/sprites/walker.gb.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "282828ff",
@@ -1372,15 +1372,15 @@
   },
   {
     "paths": [
-      "benchmarks/runner-lift/assets/shared/sprites/crawler.nes.png",
-      "samples/shared/platformer-assets/sprites/crawler.nes.png",
-      "validation/fixtures/portable2d-camera-follow-v1/assets/sprites/walker.nes.png",
-      "validation/fixtures/requirement-lifetimes-nes-capability-v1/assets/platformer-assets/sprites/crawler.nes.png",
-      "validation/fixtures/runner-lift-v1/assets/sprites/crawler.nes.png"
+      "benchmarks/runner-lift/assets/shared/sprites/crawler.nes.aseprite",
+      "samples/shared/platformer-assets/sprites/crawler.nes.aseprite",
+      "validation/fixtures/portable2d-camera-follow-v1/assets/sprites/walker.nes.aseprite",
+      "validation/fixtures/requirement-lifetimes-nes-capability-v1/assets/platformer-assets/sprites/crawler.nes.aseprite",
+      "validation/fixtures/runner-lift-v1/assets/sprites/crawler.nes.aseprite"
     ],
     "width": 32,
     "height": 16,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -1394,12 +1394,12 @@
   },
   {
     "paths": [
-      "benchmarks/frost-arena/assets/demon.png",
-      "samples/shared/sprite-streaming/enemy.png"
+      "benchmarks/frost-arena/assets/demon.aseprite",
+      "samples/shared/sprite-streaming/enemy.aseprite"
     ],
     "width": 144,
     "height": 32,
-    "frame": 144,
+    "frame": 24,
     "colors": [
       "00000000",
       "000000ff",
@@ -1446,12 +1446,12 @@
   },
   {
     "paths": [
-      "benchmarks/frost-arena/assets/hero.png",
-      "samples/shared/sprite-streaming/hero.png"
+      "benchmarks/frost-arena/assets/hero.aseprite",
+      "samples/shared/sprite-streaming/hero.aseprite"
     ],
     "width": 240,
     "height": 32,
-    "frame": 240,
+    "frame": 24,
     "colors": [
       "00000000",
       "000000ff",
@@ -1484,11 +1484,11 @@
   },
   {
     "paths": [
-      "benchmarks/frost-arena/assets/snowball.png"
+      "benchmarks/frost-arena/assets/snowball.aseprite"
     ],
     "width": 168,
     "height": 24,
-    "frame": 168,
+    "frame": 24,
     "colors": [
       "00000000",
       "000000ff",
@@ -1503,11 +1503,11 @@
   },
   {
     "paths": [
-      "benchmarks/frost-arena/assets/status.png"
+      "benchmarks/frost-arena/assets/status.aseprite"
     ],
     "width": 24,
     "height": 8,
-    "frame": 24,
+    "frame": 8,
     "colors": [
       "00000000",
       "ffffffff",
@@ -1556,11 +1556,11 @@
   },
   {
     "paths": [
-      "samples/emberwick-ai/assets/sprites/monkey.png"
+      "samples/emberwick-ai/assets/sprites/monkey.aseprite"
     ],
     "width": 32,
     "height": 32,
-    "frame": 32,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -1576,11 +1576,11 @@
   },
   {
     "paths": [
-      "samples/emberwick-ai/assets/sprites/villager.gb.png"
+      "samples/emberwick-ai/assets/sprites/villager.gb.aseprite"
     ],
     "width": 64,
     "height": 16,
-    "frame": 64,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -1594,11 +1594,11 @@
   },
   {
     "paths": [
-      "samples/emberwick-ai/assets/sprites/villager.gg.png"
+      "samples/emberwick-ai/assets/sprites/villager.gg.aseprite"
     ],
     "width": 64,
     "height": 16,
-    "frame": 64,
+    "frame": 16,
     "colors": [
       "00000000",
       "712525ff",
@@ -1617,11 +1617,11 @@
   },
   {
     "paths": [
-      "samples/emberwick-ai/assets/sprites/villager.nes.png"
+      "samples/emberwick-ai/assets/sprites/villager.nes.aseprite"
     ],
     "width": 64,
     "height": 16,
-    "frame": 64,
+    "frame": 16,
     "colors": [
       "00000000",
       "ff0829ff",
@@ -1636,11 +1636,11 @@
   },
   {
     "paths": [
-      "samples/emberwick-ai/assets/sprites/villager.png"
+      "samples/emberwick-ai/assets/sprites/villager.aseprite"
     ],
     "width": 64,
     "height": 16,
-    "frame": 64,
+    "frame": 16,
     "colors": [
       "00000000",
       "712525ff",
@@ -1806,12 +1806,12 @@
   },
   {
     "paths": [
-      "samples/shared/emberwick/assets/sprites/hero.png",
-      "validation/fixtures/emberwick-v1/assets/sprites/hero.png"
+      "samples/shared/emberwick/assets/sprites/hero.aseprite",
+      "validation/fixtures/emberwick-v1/assets/sprites/hero.aseprite"
     ],
     "width": 224,
     "height": 16,
-    "frame": 224,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -1969,11 +1969,11 @@
   },
   {
     "paths": [
-      "samples/top-down-rooms/assets/sprites/hero.png"
+      "samples/top-down-rooms/assets/sprites/hero.aseprite"
     ],
     "width": 144,
     "height": 16,
-    "frame": 144,
+    "frame": 16,
     "colors": [
       "00000000",
       "201830ff",
@@ -1987,11 +1987,11 @@
   },
   {
     "paths": [
-      "samples/top-down-rooms/assets/sprites/sword.png"
+      "samples/top-down-rooms/assets/sprites/sword.aseprite"
     ],
     "width": 48,
     "height": 16,
-    "frame": 48,
+    "frame": 16,
     "colors": [
       "00000000",
       "201830ff",
@@ -2023,11 +2023,11 @@
   },
   {
     "paths": [
-      "validation/fixtures/emberwick-v1/assets/sprites/hero.sms.png"
+      "validation/fixtures/emberwick-v1/assets/sprites/hero.sms.aseprite"
     ],
     "width": 224,
     "height": 16,
-    "frame": 224,
+    "frame": 16,
     "colors": [
       "00000000",
       "000000ff",
@@ -2212,5 +2212,22 @@
       "aaaaaaff"
     ],
     "glyphs": "0123456789COINS"
+  },
+  {
+    "paths": [
+      "validation/fixtures/portable2d-animation-clip-v1/assets/pulse.aseprite",
+      "validation/fixtures/portable2d-animation-frame-v1/assets/pulse.aseprite"
+    ],
+    "width": 32,
+    "height": 8,
+    "frame": 8,
+    "colors": [
+      "00000000",
+      "101018ff",
+      "ef0819ff"
+    ],
+    "rows": [
+      "0:52,1:12 0:44,1:12,2:8 0:28,1:20,2:16 0:12,1:28,2:24"
+    ]
   }
 ]

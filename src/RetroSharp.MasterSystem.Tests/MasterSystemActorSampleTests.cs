@@ -26,7 +26,7 @@ public sealed class MasterSystemActorSampleTests(ITestOutputHelper output)
 
     // What each source fixes: its art and actor pool, how a slot of the pool shows (whether it is
     // live, where, in which frame and facing; a defeated Bat and a defeated lifecycle Crawler show frame
-    // 1, and actor.png has only frame 0, so a frame past the last draws nothing on the Master System),
+    // 1, and actor.aseprite has only frame 0, so a frame past the last draws nothing on the Master System),
     // the world on screen, its camera, and how many frames after a loop leaves its state the screen
     // shows it: a loop that draws at its end is uploaded by the next frame wait; one that draws first
     // shows the state the loop before left, a frame later.
@@ -34,9 +34,7 @@ public sealed class MasterSystemActorSampleTests(ITestOutputHelper output)
     {
         ["actor-framework"] = new(
             "samples/actor-framework/actors.rcs",
-            "samples/actor-framework/assets/sprites/actor.png",
-            8,
-            8,
+            "samples/actor-framework/assets/sprites/actor.aseprite",
             Capacity: 2,
             ActorFrameworkSlot,
             ActorFrameworkWorld(),
@@ -46,8 +44,6 @@ public sealed class MasterSystemActorSampleTests(ITestOutputHelper output)
         ["four-slot-fixed-collection"] = new(
             "samples/four-slot-fixed-collection/four-slot.rcs",
             "samples/shared/four-slot-fixed-collection/slot.png",
-            8,
-            8,
             Capacity: 4,
             (read, slot) => new(
                 read.Byte($"{Pool}.slots[{slot}].live") != 0,
@@ -61,9 +57,7 @@ public sealed class MasterSystemActorSampleTests(ITestOutputHelper output)
             ["completedComparisons", "completedContactTotal", "completedStateTotal", "completedTickTotal"]),
         ["actor-contact-lifecycle"] = new(
             "samples/actor-contact-lifecycle/lifecycle.rcs",
-            "samples/shared/platformer-assets/sprites/crawler.nes.png",
-            16,
-            16,
+            "samples/shared/platformer-assets/sprites/crawler.nes.aseprite",
             Capacity: 2,
             (read, slot) => new(
                 read.Byte($"{Pool}.slots[{slot}].live") != 0,
@@ -131,7 +125,7 @@ public sealed class MasterSystemActorSampleTests(ITestOutputHelper output)
         var variables = Variables(compiled);
         var machine = new MasterSystemTestMachine(compiled.Rom);
         int Byte(string name) => machine.Peek(variables[name]);
-        var art = SpriteArt.Load(TestRepository.Path(sample.Art), sample.ArtWidth, sample.ArtHeight);
+        var art = SpriteArt.Load(sample.Art);
         var initialized = 0;
         for (var frame = 1; frame <= 60 && initialized == 0; frame++)
         {
@@ -177,7 +171,7 @@ public sealed class MasterSystemActorSampleTests(ITestOutputHelper output)
         var variables = Variables(compiled);
         var machine = new MasterSystemTestMachine(compiled.Rom);
         int Byte(string name) => machine.Peek(variables[name]);
-        var art = SpriteArt.Load(TestRepository.Path(sample.Art), sample.ArtWidth, sample.ArtHeight);
+        var art = SpriteArt.Load(sample.Art);
         var walking = art.Pieces(0, flipX: false, 40, 40);
         var defeated = art.Pieces(1, flipX: false, 40, 40);
         var bothWalking = Sorted(walking.Concat(walking));
@@ -229,8 +223,6 @@ public sealed class MasterSystemActorSampleTests(ITestOutputHelper output)
     private sealed record ActorSample(
         string Source,
         string Art,
-        int ArtWidth,
-        int ArtHeight,
         int Capacity,
         Func<SlotReader, int, ActorState> ReadSlot,
         Func<int, int, int> World,
@@ -330,7 +322,7 @@ public sealed class MasterSystemActorSampleTests(ITestOutputHelper output)
             this.sample = sample;
             this.variables = variables;
             this.owner = owner;
-            art = SpriteArt.Load(TestRepository.Path(sample.Art), sample.ArtWidth, sample.ArtHeight);
+            art = SpriteArt.Load(sample.Art);
             piecesPerActor = art.MaximumPieces;
         }
 
@@ -452,7 +444,7 @@ public sealed class MasterSystemActorSampleTests(ITestOutputHelper output)
     // it, whichever band of the pool shows it. No slot past the pool's bands shows a sprite.
     private sealed class ActorOracle(ActorSample sample, ActorMachineFactory factory) : IFunctionalFrameOracle
     {
-        private readonly SpriteArt art = SpriteArt.Load(TestRepository.Path(sample.Art), sample.ArtWidth, sample.ArtHeight);
+        private readonly SpriteArt art = SpriteArt.Load(sample.Art);
 
         public FunctionalFrameExpectation ExpectedFrame(int frame)
         {

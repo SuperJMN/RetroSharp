@@ -6,7 +6,7 @@ import RetroSharp.Kinematics;
 // the spring launches with SpringPiece and the spikes hurt through SpikesPiece. What a hurt does, here a
 // lost heart, a bounce and a blink, and a return to the start after the last heart, is the game's.
 
-SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
 
 SceneAsset Level = Scene.Load("assets/maps/level.tmj");
 

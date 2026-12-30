@@ -49,10 +49,10 @@ The heart is marked too, so it stays taken when the player leaves the hall and
 comes back (#3480); the gems are not, and are back.
 
 The art is the sample's own: `tiles.png` holds the floor, the wall, the closed
-and open chest, the door, the bush, the heart and the gem; `hero.png` holds nine 16x16 frames of the hero
+and open chest, the door, the bush, the heart and the gem; `hero.aseprite` holds nine 16x16 frames of the hero
 (walking down, up and right in two frames each, and a strike in each of those
-directions; facing left flips the right-facing frames), and `sword.png` three
-frames of the sword. Each sprite sheet has three colours and transparency, one sprite
+directions; facing left flips the right-facing frames), and `sword.aseprite` three
+frames of the sword. Each file has three colours and transparency, one sprite
 palette on every target.
 
 ## What changes next

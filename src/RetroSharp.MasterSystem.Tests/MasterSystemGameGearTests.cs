@@ -1,10 +1,10 @@
 namespace RetroSharp.MasterSystem.Tests;
 
-using RetroSharp.Core.Imaging;
 using RetroSharp.FunctionalAcceptance;
 using RetroSharp.MasterSystem.Testing;
 using RetroSharp.Sdk.CompilerModel;
 using RetroSharp.Sdk.Plugins.Portable2D;
+using RetroSharp.Sdk.Portable2D;
 using RetroSharp.Sdk.Portable2D.MasterSystem;
 using RetroSharp.TestSupport;
 using Xunit;
@@ -46,15 +46,12 @@ public sealed class MasterSystemGameGearTests
 
         // The still face at (120, 40) shows frame 0 of the art in 12-bit color; the one at x 160 is
         // past the window, so nothing else shows on its lines.
-        var art = PngImage.Read(TestRepository.Path("samples/sprite-draw/assets/sprites/hero.png"));
+        var art = AsepriteFile.Read(TestRepository.Path("samples/sprite-draw/assets/sprites/hero.aseprite")).Sheet("hero", "Hero").Frames[0];
         for (var y = 0; y < 16; y++)
         {
             for (var x = 0; x < 16; x++)
             {
-                var offset = art.PixelOffset(x, y);
-                var expected = art.RgbaPixels[offset + 3] == 0
-                    ? backdrop
-                    : Rgb444(art.RgbaPixels[offset], art.RgbaPixels[offset + 1], art.RgbaPixels[offset + 2]);
+                var expected = art[y, x] is { } color ? Rgb444(color.R, color.G, color.B) : backdrop;
                 Assert.Equal(expected, pixels[((40 + y) * 160) + 120 + x]);
             }
         }
@@ -115,7 +112,7 @@ public sealed class MasterSystemGameGearTests
         var machine = new MasterSystemTestMachine(Compile($$"""
                                                             import RetroSharp.Portable2D;
 
-                                                            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+                                                            SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
                                                             void Main()
                                                             {
@@ -133,17 +130,16 @@ public sealed class MasterSystemGameGearTests
 
         var pixels = machine.ScreenPixels();
         var backdrop = pixels.GroupBy(pixel => pixel).MaxBy(pixels => pixels.Count())!.Key;
-        var art = PngImage.Read(TestRepository.Path("samples/sprite-draw/assets/sprites/hero.png"));
+        var art = AsepriteFile.Read(TestRepository.Path("samples/sprite-draw/assets/sprites/hero.aseprite")).Sheet("hero", "Hero").Frames[0];
         for (var screenY = 0; screenY < 144; screenY++)
         {
             for (var screenX = 0; screenX < 160; screenX++)
             {
                 var (artX, artY) = (screenX - x, screenY - y);
                 var expected = backdrop;
-                if (artX is >= 0 and < 16 && artY is >= 0 and < 16 && art.RgbaPixels[art.PixelOffset(artX, artY) + 3] != 0)
+                if (artX is >= 0 and < 16 && artY is >= 0 and < 16 && art[artY, artX] is { } color)
                 {
-                    var offset = art.PixelOffset(artX, artY);
-                    expected = Rgb444(art.RgbaPixels[offset], art.RgbaPixels[offset + 1], art.RgbaPixels[offset + 2]);
+                    expected = Rgb444(color.R, color.G, color.B);
                 }
 
                 Assert.True(expected == pixels[(screenY * 160) + screenX], $"pixel ({screenX}, {screenY})");

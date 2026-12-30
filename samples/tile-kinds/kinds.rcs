@@ -5,7 +5,7 @@ import RetroSharp.Portable2D;
 // and an invisible gust of wind above the ground speeds it up. Scene.TouchTiles walks the tiles with a
 // kind the runner's box touches, every frame, and the game calls its own code for each kind.
 
-SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
 BackgroundPalette Background = Palette.Background(0, 0, 1, 2, 3);
 SpritePalette Sprites = Palette.Sprite(0, 0, 0, 1, 3);
 

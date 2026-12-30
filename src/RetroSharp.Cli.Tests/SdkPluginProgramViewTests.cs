@@ -361,7 +361,7 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             File.ReadAllText(TestRepository.File("samples/actor-framework/assets/maps/actors.tmj"))
                 .Replace("../tilesets/ground.png", "ground.png", StringComparison.Ordinal));
         File.Copy(TestRepository.File("samples/actor-framework/assets/tilesets/ground.png"), Path.Combine(workspace.FullName, "ground.png"));
-        File.Copy(TestRepository.File("samples/actor-framework/assets/sprites/actor.png"), Path.Combine(workspace.FullName, "actor.png"));
+        File.Copy(TestRepository.File("samples/actor-framework/assets/sprites/actor.aseprite"), Path.Combine(workspace.FullName, "actor.aseprite"));
 
         var view = Capture(("main.rcs", main));
 

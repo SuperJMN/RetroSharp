@@ -14,7 +14,7 @@ public sealed class MasterSystemBuildReportLabelTests
     private const string Source = """
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("hero.aseprite");
 
         struct Walker : IGame
         {
@@ -40,7 +40,7 @@ public sealed class MasterSystemBuildReportLabelTests
         MasterSystemCompileResult build;
         try
         {
-            File.Copy(Path.Combine(TestRepository.Root(), "samples", "sprite-draw", "assets", "sprites", "hero.png"), Path.Combine(directory, "hero.png"));
+            File.Copy(Path.Combine(TestRepository.Root(), "samples", "sprite-draw", "assets", "sprites", "hero.aseprite"), Path.Combine(directory, "hero.aseprite"));
             build = MasterSystemBankCrossing.Compile(Source, directory);
         }
         finally

@@ -1,10 +1,10 @@
 namespace RetroSharp.FrameBudget.Tests;
 
 using System.Text.Json;
-using RetroSharp.Core.Imaging;
 using RetroSharp.GameBoy.Testing;
 using RetroSharp.NES.Testing;
 using RetroSharp.Sdk.CompilerModel;
+using RetroSharp.Sdk.Portable2D;
 using RetroSharp.TestFixtures;
 using Xunit;
 using Zafiro.MasterSystem.Debug.Emulator;
@@ -665,9 +665,8 @@ public sealed class EmberwickRegionsLatencyTests
 
         public static HeroSheet Load()
         {
-            var image = PngImage.Read(TestRepository.File($"{ProjectDirectory}/assets/sprites/hero.png"));
-            Assert.Equal(HeroFrameCount * SpriteSize, image.Width);
-            Assert.Equal(SpriteSize, image.Height);
+            var sheet = AsepriteFile.Read(TestRepository.File($"{ProjectDirectory}/assets/sprites/hero.aseprite")).Sheet("hero", "Hero");
+            Assert.Equal((HeroFrameCount, SpriteSize, SpriteSize), (sheet.Frames.Count, sheet.FrameWidth, sheet.FrameHeight));
 
             var templates = new byte[HeroFrameCount][,];
             var raw = new int[SpritePixels];
@@ -681,12 +680,7 @@ public sealed class EmberwickRegionsLatencyTests
                     {
                         for (var x = 0; x < SpriteSize; x++)
                         {
-                            var sx = (frame * SpriteSize) + (flipped ? SpriteSize - 1 - x : x);
-                            var offset = ((y * image.Width) + sx) * 4;
-                            var a = image.RgbaPixels[offset + 3];
-                            raw[(y * SpriteSize) + x] = a == 0
-                                ? -1
-                                : (image.RgbaPixels[offset] << 16) | (image.RgbaPixels[offset + 1] << 8) | image.RgbaPixels[offset + 2];
+                            raw[(y * SpriteSize) + x] = sheet.Frames[frame][y, flipped ? SpriteSize - 1 - x : x]?.Key ?? -1;
                         }
                     }
 
