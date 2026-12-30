@@ -2055,11 +2055,11 @@ public sealed class NameBinding
     public ExpressionSyntax? ImplicitReceiverOf(Syntax call) => Types(bound => bound.ImplicitReceiverOf(call));
 
     /// <summary>
-    /// The overloads a call may name: the group its name finds or, through a value, the members its receiver's
-    /// type offers on any target, including while its arguments are incomplete.
+    /// The overloads a call may name on any target, including members found through the first argument.
+    /// Where lookup finds none, as while typing a receiver, offer the group its name finds.
     /// </summary>
     public IReadOnlyList<NameSymbol> CandidatesOf(Syntax call) =>
-        candidates.GetValueOrDefault(call) ?? Types(bound => bound.CandidatesOf(call));
+        Types(bound => bound.CandidatesOf(call)) is { Count: > 0 } found ? found : LookupGroupOf(call);
 
     internal IReadOnlyList<NameSymbol> LookupGroupOf(Syntax call) => candidates.GetValueOrDefault(call) ?? [];
 

@@ -32,10 +32,11 @@ internal sealed partial class NameBinder
         }
 
         // Even a lone method on the implicit receiver can leave another target an interface body.
-        // Calls through a value always take the symbols of the receiver lookup.
+        // A lone receiver function also leaves lookup through the first argument to do: its type can
+        // offer another member, such as the requirement of an interface.
         foreach (var call in calls.Where(call => !call.ReceiverApart))
         {
-            if (call.Group?.Symbols is [var one])
+            if (call.Group?.Symbols is [var one] && !one.Declarations.Any(declaration => binding.TakesReceiver(declaration.Node)))
             {
                 symbols[call.Call] = one;
             }

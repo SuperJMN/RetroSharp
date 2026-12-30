@@ -4,10 +4,11 @@ namespace RetroSharp.Language.Frontend;
 /// <summary>
 /// The function a call names among the declarations it may name, as Roslyn's overload resolution over the candidates its
 /// member lookup gives, by the one applicability rule (<see cref="ArgumentTypes{T}"/>). Each declaration is a candidate
-/// of its own: those of the symbol the walk names; else, on the implicit receiver, those of the group the walk found;
+/// of its own: those of the symbol the walk names; else, on the implicit receiver, those of its first lookup tier;
 /// else those of the group that take no receiver, with the members of the first lookup tier that names the call through
-/// the value it passes first (<see cref="Tiers"/>); of any of those, none written for another instance of the value's
-/// generic type. A build keeps the declarations naming no target and those of its own
+/// the value it passes first (<see cref="Tiers"/>), or a lone receiver function if that lookup finds none.
+/// Lookup excludes declarations written for another instance of the value's generic type.
+/// A build keeps the declarations naming no target and those of its own
 /// target, and chooses among those, so the bind chooses once for each target a candidate is written for and once for
 /// every other target. One candidate is the choice, also one that does not take the arguments, as Roslyn keeps an
 /// invalid call's one candidate. Of several, those that apply; of those, the ones that take every argument as it is
@@ -268,11 +269,20 @@ internal sealed partial class BoundTypes
             return Callable(named).Where(keeps);
         }
 
-        var group = binding.LookupGroupOf(site.Node).SelectMany(Callable).Where(keeps).ToList();
+        var symbols = binding.LookupGroupOf(site.Node);
+        var group = symbols.SelectMany(Callable).Where(keeps);
+        var members = site.Through is { } type ? FirstTier(TypeIdentity.Of(type), called, keeps) : [];
+        // A lone receiver function can take a conversion, such as a value of a union case to the union,
+        // or explain why the call fails. Keep it when the first argument offers no member of its own.
+        if (members.Count == 0 && symbols.Count == 1)
+        {
+            return group;
+        }
+
         // A namespace-qualified call also passes a receiver function's 'this' in its ordinary argument list.
         var inArguments = site.Node is QualifiedCallSyntax || site.Node is FunctionCall bare && bare.Parameters.FirstOrDefault() is NamedArgumentSyntax;
         return group.Where(declaration => !TakesReceiver(declaration) || inArguments && declaration is FunctionSyntax function && function.Parameters.FirstOrDefault() is { IsReceiver: true })
-            .Concat(site.Through is { } type ? FirstTier(TypeIdentity.Of(type), called, keeps) : []).Distinct();
+            .Concat(members).Distinct();
     }
 
     // A receiver function that is not generic whose receiver is of the value's generic type, with other arguments.

@@ -110,6 +110,26 @@ public sealed class SignatureHelpTests
     }
 
     [Theory]
+    [InlineData("Cue(cue, x$)", "")]
+    [InlineData("Cue(cue, x$)", "struct Quiet : ICue { u8 hp; void Cue(i16 step) { } }")]
+    [InlineData("cue.Cue(x$)", "")]
+    [InlineData("Cue(cue, $", "")]
+    public async Task A_call_through_an_interface_offers_its_member_in_either_form(string typed, string other)
+    {
+        var help = await AskAsync("textDocument/signatureHelp", $$"""
+            interface ICue { void Cue(i16 amount); }
+            struct Fader : ICue { u8 v; }
+            void Cue(this Fader f, i16 delta) { }
+            {{other}}
+            inline void Bell(ICue cue, i16 x) { {{typed}}; }
+            """);
+
+        var signature = Read(Assert.Single(help!["signatures"]!.AsArray())!.AsObject());
+        Assert.Equal(["i16 amount"], signature.Parameters);
+        Assert.Equal(0, signature.ActiveParameter);
+    }
+
+    [Theory]
     [InlineData("u8 a = 1 + $")]
     [InlineData("Draw(1); $")]
     [InlineData("if (p.x == $")]

@@ -1138,33 +1138,36 @@ public sealed class NameBindingTests
     // A call whose first value is of an interface or a type parameter is looked up through that value, however written,
     // as the language specializes it: under the value's type it runs that type's member, not a lone receiver function of
     // another type the call's name finds (#2961).
-    [Fact]
-    public void A_call_through_an_interface_value_is_looked_up_through_it()
+    [Theory]
+    [InlineData("", "Fader", "Cue(this Fader")]
+    [InlineData("struct Quiet : ICue { u8 hp; void Cue() { } }", "Quiet", "Cue() { }")]
+    public void A_call_through_an_interface_value_is_looked_up_through_it(string other, string receiver, string implementation)
     {
-        var file = new SourceFile("game.rcs", """
+        var file = new SourceFile("game.rcs", $$"""
                                               interface ICue { void Cue(); }
                                               struct Fader : ICue { u8 v; }
                                               void Cue(this Fader f) { }
-                                              struct Quiet : ICue { u8 hp; void Cue() { } }
+                                              {{other}}
                                               inline void Bell(ICue cue) { Cue(cue); cue.Cue(); }
                                               void Ring<T>(ref T x) where T : ICue { Cue(x); }
                                               """);
         var bound = Bound.Of(file);
         var bell = bound.Program.Functions.Single(function => function.Name == "Bell");
-        var quiet = bound.Binding.TypeDeclaredBy(bound.Program.Aggregates.Single(declared => declared.Name == "Quiet"));
-        var underQuiet = bound with
+        var type = bound.Binding.TypeDeclaredBy(bound.Program.Aggregates.Single(declared => declared.Name == receiver));
+        var specialized = bound with
         {
-            Binding = bound.Binding.Under(new Dictionary<NameSymbol, ResolvedType> { [bound.Binding.SymbolOf(bell.Parameters[0])!] = quiet }),
+            Binding = bound.Binding.Under(new Dictionary<NameSymbol, ResolvedType> { [bound.Binding.SymbolOf(bell.Parameters[0])!] = type }),
         };
         var requirement = Bound.Span(file, "Cue(); }\nstruct");
 
         foreach (var marker in new[] { "Cue(cue)", "Cue(); }\nvoid Ring" })
         {
             bound.FunctionAt(file, marker).Should().Equal(requirement);
-            underQuiet.FunctionAt(file, marker).Should().Equal(Bound.Span(file, "Cue() { }"));
+            specialized.FunctionAt(file, marker).Should().Equal(Bound.Span(file, implementation));
         }
 
         bound.FunctionAt(file, "Cue(x)").Should().Equal(requirement);
+        bound.ReferencesOf(bound.SymbolAt(file, "Cue(this Fader")).Should().BeEmpty();
     }
 
     // A document being written is looked up too: a call the text leaves unclosed names its member.
