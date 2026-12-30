@@ -353,6 +353,10 @@ public sealed class SpriteArtTests : IDisposable
         // A part the one below does not draw comes in where the file orders it.
         Assert.Equal([".42./.4../....", ".4../.4../...."], Combined(Walker(), "raise", "blink"));
         Assert.Equal(["24../44../....", ".4../.4../...."], Combined(Walker(), "blink", "raise"));
+        // Two parts the one below does not draw keep the order of the one on top, with its shield behind the head.
+        Assert.Equal(["12../...."], Combined(new TestAseprite(4, 2).Layer("legs").Layer("head").Layer("shield")
+            .Frame(100, Cel.Of(0, 0, 0, "1")).Frame(100, Cel.Of(1, 1, 0, "2"), Cel.Of(2, 1, 0, "4") with { Order = -1 })
+            .Tag("walk", 0, 0).Tag("raise", 1, 1), "raise", "walk"));
         // The walk moves every part there is, so nothing of the one below shows.
         Assert.Empty(Combined(Walker(), "walk", "raise"));
     }
@@ -423,8 +427,9 @@ public sealed class SpriteArtTests : IDisposable
     private IReadOnlyList<string> Combined(TestAseprite art, string over, string under)
     {
         art.Write(directory, "hero.aseprite");
-        var pictures = Pictures(Read("gb", over: (over, under)).Sprites.Single().Sheet);
-        return [.. pictures.Skip(5)];
+        var first = AsepriteFile.Read(Path.Combine(directory, "hero.aseprite")).Frames.Count;
+        var pictures = Pictures(Read("gb", over: (over, under, first)).Sprites.Single().Sheet);
+        return [.. pictures.Skip(first)];
     }
 
     private static TestAseprite Still(int width, int height) => new TestAseprite(width, height).Layer("only").Frame(100, Cel.Of(0, 0, 0, "1"));
@@ -467,7 +472,7 @@ public sealed class SpriteArtTests : IDisposable
         DiagnosticAssert.ThrowsInFile(() => Read("gb", clip: false), code, Path.Combine(directory, "hero.aseprite"));
 
     // The asset Hero, and the clip HeroWalk of its tag walk.
-    private SpriteArt Read(string platform, bool clip = true, string file = "hero.aseprite", (string Over, string Under)? over = null)
+    private SpriteArt Read(string platform, bool clip = true, string file = "hero.aseprite", (string Over, string Under, int First)? over = null)
     {
         var hero = new SdkResourceHandle("Hero", Portable2DIds.SpriteAssetResourceId, "SpriteAsset");
         var walk = new SdkResourceHandle("HeroWalk", Portable2DIds.AnimationClipResourceId, "AnimationClip");
@@ -478,9 +483,9 @@ public sealed class SpriteArtTests : IDisposable
             new SdkPluginTagClipResourceDeclaration(walk, hero, "walk", default),
             new SdkPluginSpriteAssetResourceDeclaration(hero, new SdkPluginSpriteAssetDescriptor(hero.Symbol, "Hero", file, null, null, 2), default),
         ];
-        var setup = new SdkStaticSetupPlan([.. over is var (top, below) ? [Clip(top), Clip(below), declarations[1]] : clip ? declarations : declarations[1..]], [])
+        var setup = new SdkStaticSetupPlan([.. over is var (top, below, _) ? [Clip(top), Clip(below), declarations[1]] : clip ? declarations : declarations[1..]], [])
         {
-            AnimationOvers = over is var (played, under) ? [new(Clip(played).Handle.Symbol, Clip(under).Handle.Symbol, 5)] : [],
+            AnimationOvers = over is var (played, under, first) ? [new(Clip(played).Handle.Symbol, Clip(under).Handle.Symbol, first)] : [],
         };
         return SpriteArt.Read(setup, "Target", platform, directory);
     }

@@ -4,7 +4,7 @@ namespace RetroSharp.Sdk.Portable2D;
 /// An animation of a character played over another (Animation.Over). The parts of a character are its top-level layers and
 /// groups: the one on top moves those that any of its frames draws, hiding them in a frame that does not, and the one below
 /// keeps the rest. A part is drawn where its point, the one with its name, is in the frame below, or as the one on top draws
-/// it without one, and in the order the frame below gives it.
+/// it without one, and in the order the frame below gives it, or the one on top for the parts that frame does not draw.
 /// </summary>
 /// <param name="Parts">The parts the animation on top moves, from the back.</param>
 /// <param name="Frames">Each frame on top with each of those below, both in the file's order; none when the one on top moves every part there is.</param>
@@ -48,17 +48,17 @@ public sealed record AsepriteOver(IReadOnlyList<string> Parts, IReadOnlyList<Ase
             var (above, kept) = (file.Frames[top].Cels, file.Frames[below].Cels);
             // The frame below keeps even places, so that a part it does not draw comes in between two of them.
             var cels = kept.Index().Where(cel => !parts.Contains(cel.Item.Layer.Part)).Select(cel => (Place: 2 * cel.Index, Cel: cel.Item)).ToList();
-            foreach (var part in parts)
+            var moves = parts.ToDictionary(part => part, part => (Shift: Shift(part), Place: Place(part)));
+            // In the order of the frame on top, which two parts that come in at one place keep.
+            foreach (var cel in above.Where(cel => cel.Layer.Part is { } part && moves.ContainsKey(part)))
             {
-                var (x, y) = Shift(part);
-                foreach (var cel in above.Where(cel => cel.Layer.Part == part))
+                var part = cel.Layer.Part!;
+                var ((x, y), place) = moves[part];
+                var moved = cel with { X = cel.X + x, Y = cel.Y + y };
+                cels.Add((place, moved));
+                if ((x, y) != (0, 0) && cel.Layer.Shown && Outside(moved) > Outside(cel))
                 {
-                    var moved = cel with { X = cel.X + x, Y = cel.Y + y };
-                    cels.Add((Place(part), moved));
-                    if (cel.Layer.Shown && Outside(moved) > Outside(cel))
-                    {
-                        Problem("part-cut", part, over, top, $"tag '{over.Name}' over '{under.Name}' puts part '{part}' past the canvas, frame {top + 1} over frame {below + 1}; make the canvas larger");
-                    }
+                    Problem("part-cut", part, over, top, $"tag '{over.Name}' over '{under.Name}' puts part '{part}' past the canvas, frame {top + 1} over frame {below + 1}; make the canvas larger");
                 }
             }
 

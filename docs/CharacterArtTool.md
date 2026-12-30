@@ -69,8 +69,8 @@ the layers chosen, break a rule that `check` lists. The sections of `--only` are
 - `tags`: `direction` and `repeatCount` as in Aseprite (0 is no count), `plays`
   as the game does (`loop`, `pingPong`, `once`, `pingPongOnce`), the `parts` it
   draws, which are those it moves over another animation ([Animations by
-  parts](Portable2DSdk.md#animations-by-parts)), and its drawings in order, the way back included, in `milliseconds` and in `ticks` of
-  60 Hz. A tag that no clip can play has `problems` instead of ticks.
+  parts](Portable2DSdk.md#animations-by-parts)), and its drawings in order, the
+  way back included, in `milliseconds` and in `ticks` of 60 Hz. A tag that no clip can play has `problems` instead of ticks.
 - `layers`: the tree, with the path of each layer and whether it is `visible`,
   `hidden`, `hidden by its group` or an ignored reference layer.
 - `frames`: the drawing of each layer, from back to front: its number, place,

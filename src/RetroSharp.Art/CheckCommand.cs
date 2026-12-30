@@ -56,9 +56,9 @@ internal static class CheckCommand
 
         static IEnumerable<SpriteArtProblem> Unplaced(AsepriteFile file, string part, string over, string under)
         {
-            var places = file.Tags.Single(tag => tag.Animation.Name == under).Animation.Poses
-                .Select(frame => file.Frames[frame].Cels.FirstOrDefault(cel => cel.Layer.Shown && cel.Layer.Part == part)).OfType<AsepriteCel>().Select(cel => (cel.X, cel.Y));
-            if (file.Points.Any(point => point.Name == part) || places.Distinct().Count() < 2) yield break;
+            var places = file.Tags.Single(tag => tag.Animation.Name == under).Animation.Poses.SelectMany(frame => file.Frames[frame].Cels)
+                .Where(cel => cel.Layer.Shown && cel.Layer.Part == part).Select(cel => (cel.Layer, cel.X, cel.Y)).Distinct();
+            if (file.Points.Any(point => point.Name == part) || !places.CountBy(cel => cel.Layer).Any(layer => layer.Value > 1)) yield break;
             yield return new SpriteArtProblem(
                 "part-unplaced", file.SourcePath,
                 $"'{Path.GetFileName(file.SourcePath)}': '{under}' moves part '{part}', which stays still when '{over}' plays over it; to keep it in place, mark it in each frame with a pixel in layer 'points/{part}'.") { Tag = over, Layer = part };

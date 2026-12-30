@@ -1781,7 +1781,7 @@ In Aseprite:
   draws it, which is enough for one that the other animation does not move.
 - **The order of the parts is the one of the animation below**, frame by frame:
   a shield that passes behind the body stays behind. A part that it does not
-  draw takes its place in the order of the layers.
+  draw comes in where the frame on top has it.
 
 Mind the direction: a blink drawn from the front goes over the walk from the
 front, and the one from the side over the walk from the side. A tag that draws
@@ -1797,7 +1797,9 @@ where they differ, and a sprite has 256 frames at most, combinations included.
 Prefer a few short animations over others: when they do not fit, the error says
 how many frames each pair takes. At run time a call costs the two animations, a
 lookup and an addition. Name both clips in the call: one chosen while the game
-runs may be any animation of the sprite, so the build draws them all. A game that
+runs may be any animation of the sprite, so the build draws them all. It must
+name a tag of the same sprite as the other: with a clip that lists durations, or
+one of another sprite, the call gives frame 0. A game that
 does not call `Animation.Over` pays nothing for its parts.
 
 What cannot be combined is an error at the call that says what to change: a part

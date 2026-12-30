@@ -219,8 +219,8 @@ internal static class AnimationsOverScenario
         import RetroSharp.Portable2D;
         SpriteAsset Hero = Sprite.Asset("hero.aseprite");
         SpriteAsset Whole = Sprite.Asset("whole.aseprite");
-        AnimationClip Walk = Animation.Clip(Hero, "walk");
         AnimationClip Rest = Animation.Clip(Hero, "rest");
+        AnimationClip Walk = Animation.Clip(Hero, "walk");
         AnimationClip Blink = Animation.Clip(Hero, "blink");
         void Show(u8 frame, u8 whole, u8 side) {
             bool left = side != 0;
@@ -240,7 +240,8 @@ internal static class AnimationsOverScenario
             while (true) {
                 for (u8 at in 0..8) {
                     u8 whole = at >> 1;
-                    AnimationClip below = whole > 3 ? Rest : Walk;
+                    // Chosen at run time, and not the first of the sprite.
+                    AnimationClip below = whole == 3 ? Walk : Rest;
                     u8 frame = Animation.Over(Blink, blinks[whole >> 1], Walk, walks[whole & 1]);
                     if (whole == 3) { frame = Animation.Over(Blink, blinks[1], below, walks[1]); }
                     Show(frame, whole, at & 1);
@@ -250,7 +251,6 @@ internal static class AnimationsOverScenario
         }
         """;
 
-    // The clip below is named in the call for the first three, and chosen at run time for the last.
     // Where the head is in each drawing of the walk, and in the one of the rest: the hand is as far below it as it is to its right.
     private static readonly (int X, int Y)[] Shared = [(4, 2), (5, 4), (3, 3)];
     private static readonly (int X, int Y)[] Own = [(3, 1), (3, 2), (4, 4), (6, 5), (4, 3)];

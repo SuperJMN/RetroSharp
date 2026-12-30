@@ -271,16 +271,16 @@ public sealed class ArtToolTests : IDisposable
     [Fact]
     public void An_animation_that_plays_over_another_names_its_parts_and_hints_at_what_would_go_wrong()
     {
-        // The walk lowers the head and the arm by two pixels. The blink draws the head and the wave the arm, which has no
-        // point; the head, with one, would leave the canvas in the second drawing.
-        Write("hero", new TestAseprite(4, 4).Layer("body").Layer("head").Layer("arm").Layer("points", type: 1).Layer("head", level: 1)
-            .Frame(100, Cel.Of(0, 0, 3, "1"), Cel.Of(1, 0, 0, "1"), Cel.Of(2, 3, 0, "1"), Cel.Of(4, 0, 0, "1"))
-            .Frame(100, Cel.Of(0, 0, 3, "1"), Cel.Of(1, 0, 2, "1"), Cel.Of(2, 3, 2, "1"), Cel.Of(4, 0, 2, "1"))
-            .Frame(100, Cel.Of(1, 0, 0, "1", "1", "1"), Cel.Of(4, 0, 0, "1"))
-            .Frame(100, Cel.Of(2, 3, 0, "1"), Cel.Of(4, 0, 0, "1"))
+        // The walk lowers the head and the arm by two pixels and leaves the belt still. The blink draws the head and the wave
+        // the arm and the belt, which have no point; the head, with one, would leave the canvas in the second drawing.
+        Write("hero", new TestAseprite(4, 4).Layer("body").Layer("head").Layer("arm").Layer("belt").Layer("points", type: 1).Layer("head", level: 1)
+            .Frame(100, Cel.Of(0, 0, 3, "1"), Cel.Of(1, 0, 0, "1"), Cel.Of(2, 3, 0, "1"), Cel.Of(3, 1, 3, "1"), Cel.Of(5, 0, 0, "1"))
+            .Frame(100, Cel.Of(0, 0, 3, "1"), Cel.Of(1, 0, 2, "1"), Cel.Of(2, 3, 2, "1"), Cel.Of(3, 1, 3, "1"), Cel.Of(5, 0, 2, "1"))
+            .Frame(100, Cel.Of(1, 0, 0, "1", "1", "1"), Cel.Of(5, 0, 0, "1"))
+            .Frame(100, Cel.Of(2, 3, 0, "1"), Cel.Of(3, 1, 3, "1"), Cel.Of(5, 0, 0, "1"))
             .Tag("walk", 0, 1).Tag("blink", 2, 2).Tag("wave", 3, 3));
 
-        Assert.Equal("""walk ["body","head","arm"], blink ["head"], wave ["arm"]""",
+        Assert.Equal("""walk ["body","head","arm","belt"], blink ["head"], wave ["arm","belt"]""",
             string.Join(", ", Answer(0, "info hero.aseprite --only tags")["tags"]!.AsArray().Select(tag => $"{tag!["name"]} {Text(tag["parts"])}")));
         Assert.Equal(
             [
