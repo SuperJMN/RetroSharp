@@ -169,17 +169,17 @@ internal static class CodegenResultCases
     }
 
     // Twelve steps along Walk (8 ticks, so it wraps) and six along Pop (3 ticks, so it holds), each reading the
-    // frame, a u8, and then advancing a tick the program keeps; then the next ticks of constant ones and the frame a
+    // frame's number and then advancing a tick the program keeps; then the next ticks of constant ones and the frame a
     // one-pass clip holds long past its end (201 would wrap to its first); and frame 201 of High, read at run time into
     // an i16, which a u8 widens with a zero high byte (sign extension would give -55), whatever an indexed tick left in
     // the registers.
     private static string AnimationSteps { get; } =
         "u8 wt = 0; u8 pt = 0; "
-        + string.Concat(Enumerable.Range(0, 12).Select(step => $"u8 w{step} = Animation.Frame(Walk, wt); wt = Animation.Advance(Walk, wt); "))
-        + string.Concat(Enumerable.Range(0, 6).Select(step => $"u8 p{step} = Animation.Frame(Pop, pt); pt = Animation.Advance(Pop, pt); "))
-        + "u8 a = Animation.Advance(Walk, 7); u8 b = Animation.Advance(Walk, 3); u8 c = Animation.Advance(Pop, 2); u8 d = Animation.Advance(Pop, 0); u8 late = 201; u8 e = Animation.Frame(Pop, late); "
-        + "u8 farFrame = Animation.Frame(Pop, 256); u8 farTick = Animation.Advance(Pop, 256); u8 before = Animation.Advance(Pop, -2); u8 beforeFrame = Animation.Frame(Pop, -2); "
-        + "u8 ticks[2]; ticks[1] = wt; u8 k = 1; i16 wide = Animation.Frame(High, ticks[k]);";
+        + string.Concat(Enumerable.Range(0, 12).Select(step => $"u8 w{step} = (u8)Animation.Frame(Walk, wt); wt = Animation.Advance(Walk, wt); "))
+        + string.Concat(Enumerable.Range(0, 6).Select(step => $"u8 p{step} = (u8)Animation.Frame(Pop, pt); pt = Animation.Advance(Pop, pt); "))
+        + "u8 a = Animation.Advance(Walk, 7); u8 b = Animation.Advance(Walk, 3); u8 c = Animation.Advance(Pop, 2); u8 d = Animation.Advance(Pop, 0); u8 late = 201; u8 e = (u8)Animation.Frame(Pop, late); "
+        + "u8 farFrame = (u8)Animation.Frame(Pop, 256); u8 farTick = Animation.Advance(Pop, 256); u8 before = Animation.Advance(Pop, -2); u8 beforeFrame = (u8)Animation.Frame(Pop, -2); "
+        + "u8 ticks[2]; ticks[1] = wt; u8 k = 1; i16 wide = (i16)Animation.Frame(High, ticks[k]);";
 
     public const string CopyBytes = "byte loop copies to a constant and a variable bound";
     public const string BoundBytes = "byte loop stops at a nonzero constant and skips an empty range";

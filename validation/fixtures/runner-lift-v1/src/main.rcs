@@ -28,10 +28,10 @@ inline void PresentEnemy(EnemyState enemy, Pixel relX, Pixel relY)
         relX >= -16 && relX <= Viewport.Width &&
         relY >= -16 && relY <= Viewport.Height)
     {
-        u8 frame = 0;
+        SpriteFrame frame = 0;
         if (enemy.mode == EnemyMode.Walking)
         {
-            frame = (u8)Animation.Frame(CrawlerWalk, enemy.animTick);
+            frame = Animation.Frame(CrawlerWalk, enemy.animTick);
         }
         DrawEnemy((u8)relX, (u8)relY, frame, enemy.facingLeft, enemy.flipY);
     }
@@ -42,7 +42,7 @@ inline void PresentEnemy(EnemyState enemy, Pixel relX, Pixel relY)
 }
 
 // Scalar draw arguments allow both enemies to share one native drawing body.
-void DrawEnemy(u8 screenX, u8 screenY, u8 frame, bool flipX, bool flipY)
+void DrawEnemy(u8 screenX, u8 screenY, SpriteFrame frame, bool flipX, bool flipY)
 {
     Sprite.DrawTransformed(CrawlerSprite, screenX, screenY, frame, flipX, flipY, 0);
 }

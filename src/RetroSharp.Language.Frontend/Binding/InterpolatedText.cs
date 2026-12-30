@@ -43,6 +43,11 @@ internal sealed class InterpolatedText : SyntaxWalker
             judge.JudgeAggregate(type);
         }
 
+        foreach (var type in binding.Program.Enums)
+        {
+            judge.JudgeAttributes(type, type.Name, type.Attributes, EnumSyntax.OpaqueAttribute);
+        }
+
         foreach (var function in binding.Program.Functions.Concat(binding.Program.Aggregates.SelectMany(type => type.InstanceMethods.Concat(type.StaticMethods))))
         {
             judge.JudgeSignature(function);
@@ -373,15 +378,20 @@ internal sealed class InterpolatedText : SyntaxWalker
         }
     }
 
-    // A type takes the one attribute [text_sink], which makes a struct whose one instance the program writes text through.
-    private void JudgeAggregate(AggregateSyntax type)
+    // A struct takes the one attribute [text_sink], and an enum the one attribute [opaque].
+    private void JudgeAttributes(Syntax type, string name, IReadOnlyList<AttributeSyntax> attributes, string supported)
     {
-        foreach (var attribute in type.Attributes.Where(attribute => attribute.Name != AggregateSyntax.TextSinkAttribute))
+        foreach (var attribute in attributes.Where(attribute => attribute.Name != supported))
         {
             errors.Add(Diagnostics.At(type.NameSpan, DiagnosticCodes.TextSinkDeclaration,
-                $"Type '{type.Name}' has the attribute [{attribute.Name}]. The only supported attribute is [{AggregateSyntax.TextSinkAttribute}]."));
+                $"Type '{name}' has the attribute [{attribute.Name}]. The only supported attribute is [{supported}]."));
         }
+    }
 
+    // [text_sink] makes a struct whose one instance the program writes text through.
+    private void JudgeAggregate(AggregateSyntax type)
+    {
+        JudgeAttributes(type, type.Name, type.Attributes, AggregateSyntax.TextSinkAttribute);
         if (type.IsTextSink && (type.IsStatic || type.TypeParameters.Count != 0))
         {
             errors.Add(Diagnostics.At(type.NameSpan, DiagnosticCodes.TextSinkDeclaration,

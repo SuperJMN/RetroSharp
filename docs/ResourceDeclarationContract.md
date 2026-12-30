@@ -539,10 +539,10 @@ Aseprite files", says how its milliseconds become ticks. The order of the two de
 The consumer contract is also typed honestly:
 
 ```text
-u8 Animation.Frame(AnimationClip clip, i16 tick)
+SpriteFrame Animation.Frame(AnimationClip clip, i16 tick)
 u8 Animation.Advance(AnimationClip clip, i16 tick)
-u8 Animation.Pose(AnimationClip clip, i16 index)
-u8 Animation.Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick)
+SpriteFrame Animation.Pose(AnimationClip clip, i16 index)
+SpriteFrame Animation.Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick)
 ```
 
 `clip` is a compile-time `AssetRef`; `tick`, `index` and the returned frame or

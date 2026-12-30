@@ -249,7 +249,7 @@ public sealed class GameBoyBankingRoadmapTests
         // A subroutine taking a value parameter must observe the caller's argument
         // (passed via a fixed WRAM slot) at runtime.
         const string source = """
-            void store_frame(i16 value) {
+            void store_frame(SpriteFrame value) {
                 Sprite.Draw(Player, 16, 16, value, false, 0);
             }
 

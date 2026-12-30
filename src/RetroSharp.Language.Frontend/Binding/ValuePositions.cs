@@ -10,7 +10,8 @@ namespace RetroSharp.Language.Frontend;
 /// value is against it, and reports at the value: an array's name, which is no value (C11 6.3.2.1p3, with no
 /// conversion to a pointer, #2850); a value of a type parameter without a constraint, which is only stored, passed and
 /// passed by reference, as C#'s (#2966); and a value of a struct, a union or a constrained type parameter,
-/// which is no number and no bool (#3774). The datum is the bind's: the declarations of the symbol of the value's type
+/// which is no number and no bool (#3774), nor is one of an <c>[opaque]</c> enum, which is only compared and cast
+/// (#429). The datum is the bind's: the declarations of the symbol of the value's type
 /// (<see cref="NameBinding.TypeOf(ExpressionSyntax)"/>) and the array a name names (<see cref="NameBinding.ArrayOf"/>),
 /// whatever names the value or writes its type. A generic's body is judged once, as written, under its constraints, as
 /// Roslyn judges a type parameter's value, and again under each instantiation, where a field of a type parameter's
@@ -104,8 +105,8 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
     /// <summary>What a position takes of the value written in it.</summary>
     private abstract record Takes;
 
-    /// <summary>A number or a bool: 'Cannot <c>Verb</c> <c>value</c>, a value of type T<c>Role</c>: ...'; one error for the operands of <c>Operator</c>.</summary>
-    private sealed record Scalar(string Verb, string Role = "", string Advice = UseFields, Syntax? Operator = null, string? Authored = null) : Takes;
+    /// <summary>A number or a bool: 'Cannot <c>Verb</c> <c>value</c>, a value of type T<c>Role</c>: ...'; one error for the operands of <c>Operator</c>. With <c>TakesOpaque</c>, also a value of an opaque enum.</summary>
+    private sealed record Scalar(string Verb, string Role = "", string Advice = UseFields, Syntax? Operator = null, string? Authored = null, bool TakesOpaque = false) : Takes;
 
     /// <summary>A value of a selection: values of an aggregate or type parameter must all have that one type.</summary>
     private sealed record Selected(ExpressionSyntax Selection) : Takes;
@@ -232,7 +233,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
             case CastSyntax node:
                 {
                     var cast = node.WrittenType is { } written ? binding.TypeOf(written) : null;
-                    return [(node.Expression, BoundTypes.IsInterface(cast?.Symbol) ? new Stored(cast) : new Scalar("cast"))];
+                    return [(node.Expression, BoundTypes.IsInterface(cast?.Symbol) ? new Stored(cast) : new Scalar("cast", TakesOpaque: true))];
                 }
 
             case UnaryExpressionSyntax node:
@@ -243,7 +244,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
             case BinaryExpressionSyntax node:
                 {
                     var symbol = node.Compound?.Symbol ?? node.Operator.Symbol;
-                    var operand = new Scalar($"apply '{symbol}' to", Advice: symbol is "==" or "!=" or "<" or "<=" or ">" or ">=" ? "Compare its fields instead." : UseFields, Operator: node);
+                    var operand = new Scalar($"apply '{symbol}' to", Advice: symbol is "==" or "!=" or "<" or "<=" or ">" or ">=" ? "Compare its fields instead." : UseFields, Operator: node, TakesOpaque: symbol is "==" or "!=");
                     return [(node.Left, operand with { Authored = node.Compound?.AuthoredTarget }), (node.Right, operand)];
                 }
 
@@ -297,7 +298,9 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
 
     private IEnumerable<(ExpressionSyntax, Takes)> Pattern(SwitchCasePatternSyntax pattern) => NamesType(pattern)
         ? [(pattern.Start, new TypeName())]
-        : [(pattern.Start, Use("as a case value")), .. Optional(pattern.End, Use("as a case value"))];
+        : [(pattern.Start, CaseValue), .. Optional(pattern.End, CaseValue)];
+
+    private static Scalar CaseValue => Use("as a case value") with { TakesOpaque = true };
 
     // The target of an assignment or a mutation: an expression the walk enters is judged as one; a name and an element
     // are judged here, by the type they are declared with.
@@ -410,7 +413,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         var spelled = binding.Spell(type!);
         switch (takes)
         {
-            case Scalar scalar when scalar.Operator is null || refusedOperators.Add(scalar.Operator):
+            case Scalar scalar when !(kind.IsOpaque && scalar.TakesOpaque) && (scalar.Operator is null || refusedOperators.Add(scalar.Operator)):
                 Report(at, DiagnosticCodes.AggregateOperand, $"Cannot {scalar.Verb} '{scalar.Authored ?? authored}', a value of type '{spelled}'{scalar.Role}: {kind.Value} is no number or bool. {kind.Advice ?? scalar.Advice}");
                 break;
             case Selected { Selection: var selection } when SelectionOther(selection, type!) is { } other && refusedOperators.Add(selection):
@@ -442,7 +445,8 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         {
             ReportUnconstrained(cast, Authored(cast), parameter, null);
         }
-        else if (!BoundTypes.IsInterface(type?.Symbol) && KindOf(type) is { } kind && !IsNoNumber(binding, binding.TypeOf(cast.Expression)))
+        else if (!BoundTypes.IsInterface(type?.Symbol) && KindOf(type) is { IsOpaque: false } kind
+                 && (binding.TypeOf(cast.Expression) is var from && KindOf(from) is { IsOpaque: true } || !IsNoNumber(binding, from)))
         {
             Report(cast, DiagnosticCodes.AggregateOperand, $"Cannot cast '{Authored(cast.Expression)}' to '{binding.Spell(type!)}': a cast makes a number, an enum or a bool, and '{binding.Spell(type!)}' is {kind.Type}.");
         }
@@ -516,7 +520,9 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
     // The type parameter without a constraint a type is, or null.
     // The first type among a selection's values that differs from type; null when every typed value matches.
     private ResolvedType? SelectionOther(ExpressionSyntax selection, ResolvedType type) =>
-        SelectionValues(selection).Select(binding.TypeOf).FirstOrDefault(other => other is not null && !Equals(other, type));
+        SelectionValues(selection).Select(binding.TypeOf).FirstOrDefault(other => other is not null && !Equals(other, type)
+            // A number and a value of another enum convert to the opaque enum the selection gives.
+            && !(KindOf(type) is { IsOpaque: true } && KindOf(other) is null));
 
     private static IEnumerable<ExpressionSyntax> SelectionValues(ExpressionSyntax selection) => selection switch
     {
@@ -536,8 +542,9 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         symbol is not null && binding.TypeParameterOf(symbol) is { IsConst: false, Constraints.Count: 0 } ? symbol : null;
 
     // What the declarations of a type's symbol make its values: a struct's have fields to use; a union's and
-    // a constrained type parameter's are reached through a case or a member. Null for any other type: a number, a bool,
-    // an enum, an interface, a type parameter without a constraint or a type the language does not declare.
+    // a constrained type parameter's are reached through a case or a member, and an opaque enum's is only compared and
+    // cast. Null for any other type: a number, a bool, a plain enum, an interface, a type parameter without a constraint
+    // or a type the language does not declare.
     private Kind? KindOf(ResolvedType? type)
     {
         if (type?.Symbol is not { } symbol)
@@ -557,6 +564,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         {
             StructSyntax or AggregateSyntax { IsStatic: false } => new Kind("a struct", "a struct", null),
             UnionSyntax => new Kind("a union", "a union", "Select one of its cases with a type pattern and use that case instead.") { IsUnion = true },
+            EnumSyntax { IsOpaque: true } => new Kind("an opaque enum", "an opaque enum", "Compare it with == or !=, or cast it, as in (u8)value, to use its number.") { IsOpaque = true },
             _ => null,
         };
     }
@@ -621,5 +629,7 @@ internal sealed class ValuePositions(NameBinding binding) : SyntaxWalker
         public bool IsUnion { get; init; }
 
         public bool IsParameter { get; init; }
+
+        public bool IsOpaque { get; init; }
     }
 }

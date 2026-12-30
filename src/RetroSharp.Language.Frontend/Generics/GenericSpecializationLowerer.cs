@@ -240,11 +240,10 @@ internal static class GenericSpecializationLowerer
                 constant.TypeAnnotation.Map(type => CloseType(constant, type, empty, $"constant '{constant.Name}'", false)),
                 constant.Name,
                 RewriteExpression(constant.Value, binding, empty)).From(constant)).ToList();
-            var enums = program.Enums.Select(enumeration => new EnumSyntax(
-                enumeration.Name,
+            var enums = program.Enums.Select(enumeration => enumeration.WithMembers(
                 enumeration.Members.Select(member => new EnumMemberSyntax(
                     member.Name,
-                    member.Value.Map(value => RewriteExpression(value, binding, empty))).From(member)).ToList()).From(enumeration)).ToList();
+                    member.Value.Map(value => RewriteExpression(value, binding, empty))).From(member)).ToList())).ToList();
             var declarations = program.TopLevelDeclarations.Select(declaration => RewriteDeclaration(declaration, binding, empty)).ToList();
 
             // Before any call is specialized, so each specialization an explicit one gives takes its body.

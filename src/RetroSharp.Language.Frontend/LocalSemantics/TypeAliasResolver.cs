@@ -17,12 +17,16 @@ internal static class TypeAliasResolver
     public static IEnumerable<string> BuiltInAliasNames => BuiltInAliases.Keys;
 
     /// <summary>
-    /// Replaces each built-in alias and each enum whose values fit no byte with the type that stores it, wherever a type
-    /// is named, so every later pass and target sees that type's width, in a program whose declared aliases are resolved
-    /// already (<see cref="ResolveAliases(ProgramSyntax, NameBinding)"/>).
+    /// Replaces each built-in alias, each enum whose values fit no byte and each opaque enum with the type that stores it,
+    /// wherever a type is named, so every later pass and target sees that type and its width, in a program whose declared
+    /// aliases are resolved already (<see cref="ResolveAliases(ProgramSyntax, NameBinding)"/>).
     /// </summary>
     public static ProgramSyntax Resolve(ProgramSyntax program, NameBinding binding) =>
-        Resolve(program, null, binding.WideEnums());
+        Resolve(program, null, binding.WideEnums()
+            .Concat(program.Enums
+                .Where(enumeration => enumeration.IsOpaque && binding.WideStorageOf(enumeration.Name) is null)
+                .Select(enumeration => KeyValuePair.Create(enumeration.Name, "u8")))
+            .ToDictionary(StringComparer.Ordinal));
 
     /// <summary>
     /// Replaces each built-in alias wherever a type is named, and keeps every enum's name: the passes up to the enum rule
@@ -173,7 +177,7 @@ internal static class TypeAliasResolver
     private sealed class AliasRewriter(
         ProgramSyntax program,
         Func<string, string> resolve,
-        IReadOnlyDictionary<string, string> wideEnums) : TypeReferenceRewriter
+        IReadOnlyDictionary<string, string> storedEnums) : TypeReferenceRewriter
     {
         protected override string Resolve(string type, TypeSyntax? written) => resolve(type);
 
@@ -207,7 +211,7 @@ internal static class TypeAliasResolver
         protected override DeclarationSyntax RewriteDeclaration(DeclarationSyntax node)
         {
             // Here, so the error names the enum rather than the u16 or i16 that would replace it.
-            if (node.IsConstArray && wideEnums.ContainsKey(node.Type))
+            if (node.IsConstArray && storedEnums.TryGetValue(node.Type, out var storage) && storage != "u8")
             {
                 throw ConstArrayLowerer.UnsupportedElementType(StaticMethodSpellings.Build(program).SpellVariable(node.Name) ?? node.Name, node.Type, node.Span);
             }

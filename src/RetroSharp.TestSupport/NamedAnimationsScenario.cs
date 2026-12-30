@@ -114,7 +114,7 @@ internal static class SpritePointsScenario
         SpriteAsset Dot = Sprite.Asset("dot.aseprite");
         AnimationClip Walk = Animation.Clip(Hero, "walk");
         AnimationClip Rest = Animation.Clip(Hero, "rest");
-        void Mark(SpriteAsset who, string name, u8 frame, i16 x, i16 y, bool flipX, bool flipY) {
+        void Mark(SpriteAsset who, string name, SpriteFrame frame, i16 x, i16 y, bool flipX, bool flipY) {
             SpritePoint point = Sprite.Point(who, name, frame, flipX, flipY);
             Sprite.Draw(Dot, x + point.x, y + point.y, 0, flipX);
         }
@@ -141,7 +141,7 @@ internal static class SpritePointsScenario
                     u8 row = pass / 3;
                     i16 x = 16 + side * 24;
                     i16 y = 16 + row * 24;
-                    u8 frame = 0;
+                    SpriteFrame frame = 0;
                     if (row < 3) { frame = Animation.Frame(Walk, ticks[row]); } else { frame = Animation.Frame(Rest, ticks[row - 3]); }
                     Mark(Hero, "hand", frame, x, y, side > 0, side > 1);
                     Sprite.DrawTransformed(Hero, x + 72, y, frame, side > 0, side > 1);
@@ -223,7 +223,7 @@ internal static class AnimationsOverScenario
         AnimationClip Walk = Animation.Clip(Hero, "walk");
         AnimationClip Stroll = Animation.Clip(Hero, "walk");
         AnimationClip Blink = Animation.Clip(Hero, "blink");
-        void Show(u8 frame, u8 whole, u8 side) {
+        void Show(SpriteFrame frame, u8 whole, u8 side) {
             bool left = side != 0;
             i16 x = 16 + side * 64;
             i16 y = 12 + whole * 24;
@@ -243,7 +243,7 @@ internal static class AnimationsOverScenario
                     u8 whole = at >> 1;
                     // Chosen at run time: no other call names the clip it plays, which is not the first of the sprite.
                     AnimationClip below = whole == 3 ? Stroll : Rest;
-                    u8 frame = Animation.Over(Blink, blinks[whole >> 1], Walk, walks[whole & 1]);
+                    SpriteFrame frame = Animation.Over(Blink, blinks[whole >> 1], Walk, walks[whole & 1]);
                     if (whole == 3) { frame = Animation.Over(Blink, blinks[1], below, walks[1]); }
                     Show(frame, whole, at & 1);
                 }

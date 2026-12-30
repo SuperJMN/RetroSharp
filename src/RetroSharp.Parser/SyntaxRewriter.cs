@@ -142,7 +142,7 @@ public abstract class SyntaxRewriter
     protected virtual EnumSyntax RewriteEnum(EnumSyntax node)
     {
         var members = RewriteList(node.Members, RewriteNode, out var changed);
-        return changed ? new EnumSyntax(node.Name, members) : node;
+        return changed ? node.WithMembers(members) : node;
     }
 
     protected virtual EnumMemberSyntax RewriteEnumMember(EnumMemberSyntax node)

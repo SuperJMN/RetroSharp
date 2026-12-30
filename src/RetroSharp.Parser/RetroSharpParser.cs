@@ -425,7 +425,7 @@ public partial class RetroSharpParser
     private EnumSyntax ParseEnum(EnumDeclarationContext enumContext)
     {
         var members = enumContext.enumMember().Select(ParseEnumMember).ToList();
-        return Mark(Named(new EnumSyntax(enumContext.IDENTIFIER().GetText(), members), enumContext.IDENTIFIER()), enumContext);
+        return Mark(Named(new EnumSyntax(enumContext.IDENTIFIER().GetText(), members) { Attributes = ParseAttributes(enumContext.attrs()) }, enumContext.IDENTIFIER()), enumContext);
     }
 
     private EnumMemberSyntax ParseEnumMember(EnumMemberContext enumMemberContext)

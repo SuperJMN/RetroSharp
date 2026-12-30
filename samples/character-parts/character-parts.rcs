@@ -62,7 +62,7 @@ void Main()
         u8 eyes = blink - BlinkEvery;
         if (blinks && Animation.Advance(BlinkDown, eyes) == eyes) { blink = 0; }
 
-        u8 frame = 0;
+        SpriteFrame frame = 0;
         switch (facing)
         {
             case Facing.Up { frame = Animation.Frame(WalkUp, step); }

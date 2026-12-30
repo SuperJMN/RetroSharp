@@ -3,7 +3,8 @@ namespace RetroSharp.Language.Frontend;
 /// <summary>
 /// How an argument of a known type applies to its parameter, the one rule every candidate of a call binds by: as it is
 /// when it has the parameter's type or implements the parameter's interface, by a
-/// conversion at the store when both are scalar or enum types (<see cref="LetTypeInference.IsScalarOrEnumType"/>) or when
+/// conversion at the store when both are scalar or enum types (<see cref="LetTypeInference.IsScalarOrEnumType"/>), unless
+/// the argument's is an opaque enum (<see cref="EnumSyntax.IsOpaque"/>), or when
 /// it is a case of the parameter's union, and not at all otherwise. The rule judges only types the language knows: a
 /// type it does not, such as the resource handle an SDK plugin binds after the language's stages, gets no verdict and
 /// applies as it is, as an argument whose type is unknown does. It asks its questions of the types through
@@ -23,6 +24,9 @@ internal abstract class ArgumentTypes<T>
 
     /// <summary>Whether a type is a built-in scalar or an enum, which a value converts between where it is stored.</summary>
     protected abstract bool IsScalarOrEnum(T type);
+
+    /// <summary>Whether a type is an opaque enum, whose values convert to no other type.</summary>
+    protected abstract bool IsOpaque(T type);
 
     /// <summary>Whether a type is an integer type whose range holds the values.</summary>
     protected abstract bool Holds(T type, long min, long max);
@@ -48,7 +52,7 @@ internal abstract class ArgumentTypes<T>
     public ArgumentMatch Match(T argument, T parameter) =>
         Same(argument, parameter) || Implements(argument, parameter)
             ? ArgumentMatch.Exact
-            : !Known(argument) || !Known(parameter) || IsScalarOrEnum(argument) && IsScalarOrEnum(parameter) || CasesOf(parameter).Any(@case => Same(@case, argument)) || TakesText(argument, parameter)
+            : !Known(argument) || !Known(parameter) || IsScalarOrEnum(argument) && IsScalarOrEnum(parameter) && !IsOpaque(argument) || CasesOf(parameter).Any(@case => Same(@case, argument)) || TakesText(argument, parameter)
                 ? ArgumentMatch.Conversion
                 : ArgumentMatch.None;
 
@@ -77,6 +81,7 @@ internal abstract class ArgumentTypes<T>
 /// </summary>
 internal sealed class ArgumentApplicability(
     IReadOnlySet<string> enumNames,
+    IReadOnlySet<string> opaqueEnums,
     IReadOnlyDictionary<string, (IReadOnlyList<string> TypeParameters, IReadOnlyList<string> CaseTypes)> unions,
     IReadOnlyDictionary<string, IReadOnlyList<string>> interfaces,
     IReadOnlyDictionary<string, IReadOnlyList<string>> conformances,
@@ -90,6 +95,11 @@ internal sealed class ArgumentApplicability(
         var norm = normalize ?? (type => type);
         var enums = list
             .SelectMany(program => program.Enums)
+            .Select(enumeration => enumeration.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var opaque = list
+            .SelectMany(program => program.Enums)
+            .Where(enumeration => enumeration.IsOpaque)
             .Select(enumeration => enumeration.Name)
             .ToHashSet(StringComparer.Ordinal);
         var unionMap = list
@@ -123,11 +133,12 @@ internal sealed class ArgumentApplicability(
                 .Concat(program.Enums.Select(enumeration => enumeration.Name))
                 .Concat(program.Interfaces.Select(contract => contract.Name)))
             .ToHashSet(StringComparer.Ordinal);
-        return new(enums, unionMap, interfaceMap, conformanceMap, declared);
+        return new(enums, opaque, unionMap, interfaceMap, conformanceMap, declared);
     }
 
     // The rule over names alone, which is all the cases a value converts to ask of its types.
     private static readonly ArgumentApplicability Names = new(
+        new HashSet<string>(),
         new HashSet<string>(),
         new Dictionary<string, (IReadOnlyList<string>, IReadOnlyList<string>)>(),
         new Dictionary<string, IReadOnlyList<string>>(),
@@ -176,6 +187,8 @@ internal sealed class ArgumentApplicability(
     }
 
     protected override bool IsScalarOrEnum(string type) => LetTypeInference.IsScalarOrEnumType(type, enumNames);
+
+    protected override bool IsOpaque(string type) => opaqueEnums.Contains(type);
 
     protected override bool Holds(string type, long min, long max) => IntegerRange.Holds(type, min, max);
 

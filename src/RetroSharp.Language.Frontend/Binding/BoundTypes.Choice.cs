@@ -508,9 +508,10 @@ internal sealed partial class BoundTypes
         && owner.IsTextSink
         && owner.InstanceMethods.Contains(function);
 
-    // An enum whose values fit no byte is stored as the integer type the bind chooses for it (WideStorageOf).
+    // An enum whose values fit no byte is stored as the integer type the bind chooses for it (WideStorageOf), which a value
+    // of an opaque one is not.
     private ResolvedType Stored(ResolvedType type) =>
-        !preLayout && Declarations(type.Symbol).OfType<EnumSyntax>().FirstOrDefault() is { } enumeration
+        !preLayout && Declarations(type.Symbol).OfType<EnumSyntax>().FirstOrDefault() is { IsOpaque: false } enumeration
         && WideStorageOf(enumeration) is { } storage
             ? new ResolvedType(storage, null)
             : type;
@@ -547,6 +548,8 @@ internal sealed partial class BoundTypes
 
         protected override bool IsScalarOrEnum(ResolvedType type) =>
             bound.Stored(type) is { Symbol: { } symbol } ? Declarations(symbol).Any(declaration => declaration is EnumSyntax) : LetTypeInference.IsScalarType(bound.Stored(type).Name);
+
+        protected override bool IsOpaque(ResolvedType type) => Declarations(type.Symbol).OfType<EnumSyntax>().Any(enumeration => enumeration.IsOpaque);
 
         protected override bool Holds(ResolvedType type, long min, long max) => bound.Stored(type) is { Symbol: null } stored && IntegerRange.Holds(stored.Name, min, max);
 

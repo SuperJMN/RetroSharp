@@ -38,12 +38,12 @@ internal static class Portable2DSpritePoints
 
             void Axis(string axis, int[] places, string flip, int size)
             {
-                var place = columns.Word($"__rs_point_{index}_{axis}", places[..Math.Min(places.Length, Portable2DSprites.MostFrames)], signed: true, "frame", $"{axis}0", $"{axis}1", declare: true);
+                var place = columns.Word($"__rs_point_{index}_{axis}", places[..Math.Min(places.Length, Portable2DSprites.MostFrames)], signed: true, "(u8)frame", $"{axis}0", $"{axis}1", declare: true);
                 body.AppendLine($"        {place.Statements}if ({flip}) {{ point.{axis} = {size - 1} - {place.Expression}; }} else {{ point.{axis} = {place.Expression}; }}");
             }
         }
 
-        analysis.AddSource("points", $"void __rs_sprite_Point(ref SpritePoint point, {Portable2DSprites.SpriteType} sprite, string name, u8 frame, bool flipX, bool flipY)\n{{\n{body}}}\n");
+        analysis.AddSource("points", $"void __rs_sprite_Point(ref SpritePoint point, {Portable2DSprites.SpriteType} sprite, string name, SpriteFrame frame, bool flipX, bool flipY)\n{{\n{body}}}\n");
 
         void Call(SdkPluginArgument sprite, SdkPluginArgument named, SdkPluginArgument frame)
         {

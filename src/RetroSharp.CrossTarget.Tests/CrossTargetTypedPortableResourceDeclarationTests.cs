@@ -33,7 +33,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
                                   Audio.Init();
                                   Music.Play(RunnerTheme);
                                   Sfx.Play(JumpSfx);
-                                  i16 frame = Animation.Frame(PlayerRun, 0);
+                                  SpriteFrame frame = Animation.Frame(PlayerRun, 0);
                               }
                               """;
 
@@ -78,7 +78,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
                               void Main()
                               {
                                   Video.Init();
-                                  i16 frame = Animation.Frame(ActorWalk, 0);
+                                  SpriteFrame frame = Animation.Frame(ActorWalk, 0);
                                   Sprite.Draw(ActorSprite, 8, 8, frame);
                               }
                               """;
@@ -457,7 +457,7 @@ public sealed class CrossTargetTypedPortableResourceDeclarationTests
                                   Audio.Init();
                                   Music.Play(RunnerTheme);
                                   Sfx.Play(JumpSfx);
-                                  i16 frame = Animation.Frame(PlayerRun, 0);
+                                  SpriteFrame frame = Animation.Frame(PlayerRun, 0);
                               }
                               """;
 

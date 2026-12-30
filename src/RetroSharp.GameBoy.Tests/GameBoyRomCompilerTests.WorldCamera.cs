@@ -359,7 +359,7 @@ public partial class GameBoyRomCompilerTests
                               SpriteAsset PlayerRun = Sprite.Asset("player-run.gb.aseprite");
                               void Main() {
                                   Video.Init();
-                                  i16 frame = 1;
+                                  SpriteFrame frame = 1;
                                   while (true) {
                                       Sprite.Draw(PlayerRun, 72, 80, frame);
                                       Video.WaitVBlank();

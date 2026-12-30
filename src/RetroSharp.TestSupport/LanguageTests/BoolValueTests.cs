@@ -25,7 +25,7 @@ public abstract class BoolValueTests
             struct Player {
                 bool grounded;
                 u8 animTick;
-                u8 displayFrame;
+                SpriteFrame displayFrame;
                 inline void SelectDisplayFrame(bool moving) {
                     bool run = grounded switch { true => moving, _ => false };
                     displayFrame = grounded switch {
@@ -42,14 +42,14 @@ public abstract class BoolValueTests
                 player.animTick = 48;
                 player.grounded = false;
                 player.SelectDisplayFrame(false);
-                u8 falling = player.displayFrame;
+                u8 falling = (u8)player.displayFrame;
                 player.SelectDisplayFrame(true);
-                u8 jumping = player.displayFrame;
+                u8 jumping = (u8)player.displayFrame;
                 player.grounded = true;
                 player.SelectDisplayFrame(false);
-                u8 idle = player.displayFrame;
+                u8 idle = (u8)player.displayFrame;
                 player.SelectDisplayFrame(true);
-                u8 running = player.displayFrame;
+                u8 running = (u8)player.displayFrame;
                 u8 done = 1;
                 while (true) { }
             }

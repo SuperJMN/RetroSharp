@@ -437,7 +437,7 @@ struct EnemyState : IPosition, IActor
             {
                 Pixel artX = screenX - SnowballAnimation.FrameOffsetX;
                 Pixel artY = screenY - SnowballAnimation.FrameOffsetY;
-                u8 frame = (u8)Animation.Frame(SnowballAppearance, pose);
+                SpriteFrame frame = Animation.Frame(SnowballAppearance, pose);
                 bool rollsLeft = !facingRight;
                 Sprite.Draw(
                     SnowballSprite,

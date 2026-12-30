@@ -21,7 +21,7 @@ struct PlayerState : ICameraTarget
             _ => moving switch
             {
                 false => 0,
-                _ => Animation.Frame(PlayerRun, animTick)
+                _ => (i16)Animation.Frame(PlayerRun, animTick)
             }
         };
     }

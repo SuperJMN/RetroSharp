@@ -70,7 +70,7 @@ struct Crawler : IActor
     // The walk, or the squashed frame 2 once stomped.
     void Draw(i16 screenX, i16 screenY)
     {
-        Sprite.Draw(CrawlerSprite, screenX, screenY, defeatedTicks == 0 ? (u8)Animation.Frame(CrawlerWalk, animationTick) : 2);
+        Sprite.Draw(CrawlerSprite, screenX, screenY, defeatedTicks == 0 ? Animation.Frame(CrawlerWalk, animationTick) : 2);
     }
 }
 

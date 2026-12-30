@@ -5,7 +5,7 @@ struct PlayerState : ICameraTarget
 {
     Pixel x;
     VerticalMotion vertical;
-    u8 displayFrame;
+    SpriteFrame displayFrame;
     bool displayFlipX;
     u8 animTick;
     bool animationAdvance;
@@ -61,11 +61,11 @@ struct PlayerState : ICameraTarget
         }
         else if (carrying)
         {
-            displayFrame = moving ? (u8)Animation.Frame(PlayerCarry, animTick) : PilotFrame.CarryStand;
+            displayFrame = moving ? Animation.Frame(PlayerCarry, animTick) : PilotFrame.CarryStand;
         }
         else
         {
-            displayFrame = moving ? (u8)Animation.Frame(PlayerRun, animTick) : PilotFrame.Stand;
+            displayFrame = moving ? Animation.Frame(PlayerRun, animTick) : PilotFrame.Stand;
         }
     }
 

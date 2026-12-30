@@ -285,7 +285,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
             void Main() {
                 Video.Init();
                 bool flipX = true;
-                i16 frame = 1;
+                SpriteFrame frame = 1;
                 while (true) {
                     {{draw}};
                     Video.WaitVBlank();
@@ -322,7 +322,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
                               SpriteAsset PlayerRun = Sprite.Asset("player.sprite.png");
                               void Main() {
                                   i16 y = 80;
-                                  i16 frame = 1;
+                                  SpriteFrame frame = 1;
                                   bool flipX = true;
                                   Sprite.Draw(PlayerRun, 72, y, frame, flipX, 1);
                               }
@@ -347,7 +347,7 @@ public sealed class GameBoySdkSpriteLoweringTests : SdkSpriteLoweringTests
                               SpriteAsset PlayerRun = Sprite.Asset("player.sprite.png");
                               void Main() {
                                   i16 y = 80;
-                                  i16 frame = 1;
+                                  SpriteFrame frame = 1;
                                   bool flipX = true;
                                   Sprite.Draw(PlayerRun, 72, y, frame, flipX, 1);
                               }

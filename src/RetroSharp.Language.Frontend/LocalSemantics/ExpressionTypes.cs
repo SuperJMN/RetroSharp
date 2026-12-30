@@ -29,6 +29,7 @@ internal sealed class ExpressionTypes
     private readonly IReadOnlyDictionary<string, List<FunctionSyntax>> functions;
     private readonly IReadOnlySet<string> aggregates;
     private readonly IReadOnlySet<string> unions;
+    private readonly TypeKinds kinds;
     private readonly Func<string, string> resolve;
     private readonly ProgramSyntax program;
 
@@ -73,6 +74,7 @@ internal sealed class ExpressionTypes
             .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
         unions = program.Unions.Select(union => union.Name).ToHashSet(StringComparer.Ordinal);
         aggregates = structs.Keys.Concat(unions).ToHashSet(StringComparer.Ordinal);
+        kinds = new TypeKinds(aggregates.Contains, program.Enums.Where(syntax => syntax.IsOpaque).Select(syntax => syntax.Name).ToHashSet(StringComparer.Ordinal).Contains);
     }
 
     private IReadOnlyDictionary<string, string> FieldTypes(IEnumerable<StructFieldSyntax> fields) => fields
@@ -106,6 +108,12 @@ internal sealed class ExpressionTypes
 
     /// <summary>The fields of a struct the program declares, by name, with their types; null for any other type.</summary>
     public IReadOnlyDictionary<string, string>? FieldsOf(string type) => structs.GetValueOrDefault(type);
+
+    // What the types a program declares make a selection of their values: an aggregate's, or an opaque enum's.
+    private sealed record TypeKinds(Func<string, bool> IsAggregate, Func<string, bool> IsOpaque);
+
+    /// <summary>Whether the type is an opaque enum the program declares (<see cref="EnumSyntax.IsOpaque"/>).</summary>
+    public bool IsOpaque(string? type) => type is not null && kinds.IsOpaque(type);
 
     /// <summary>Whether the type is an enum the program declares.</summary>
     public bool IsEnum(string? type) => type is not null && enumMemberType(type) is not null;
@@ -224,7 +232,7 @@ internal sealed class ExpressionTypes
                 return Of(bound.Expression, WithBindings(scope, bound.Bindings));
             default:
                 return OperatorType(expression, operand => Of(operand, scope), operand => ConstantEvaluator.KnownInteger(operand, scope),
-                           arm => Of(arm.Value, scope.CreateCase(arm.Patterns)), aggregates.Contains)
+                           arm => Of(arm.Value, scope.CreateCase(arm.Patterns)), kinds)
                        ?? TypeResult.Failure($"unsupported expression '{expression.GetType().Name}'");
         }
     }
@@ -351,13 +359,13 @@ internal sealed class ExpressionTypes
             each => operand(each).OperandType,
             each => operand(each) is { Wraps: ConstantWrap.None, Integer: { } value } ? value : null,
             _ => TypeResult.Failure("a switch arm"),
-            _ => false);
+            new TypeKinds(_ => false, _ => false));
 
     /// <summary>
     /// The type of a string or a suffixed literal, or of an operator or a selection (a <c>?:</c> or a <c>switch</c>
     /// expression) over operands whose types <paramref name="operandType"/> gives, a mask reading its constant operand's
     /// value through <paramref name="readConstant"/>; null for any other expression. An unsuffixed literal is a constant,
-    /// which <see cref="Of"/> types by its value. A value of a type <paramref name="isAggregate"/> names is no operand of
+    /// which <see cref="Of"/> types by its value. A value of a type <paramref name="kinds"/> calls an aggregate is no operand of
     /// arithmetic, and a selection keeps it only when every value has that one type.
     /// </summary>
     private static TypeResult? OperatorType(
@@ -365,7 +373,7 @@ internal sealed class ExpressionTypes
         Func<ExpressionSyntax, TypeResult> operandType,
         Func<ExpressionSyntax, int?> readConstant,
         Func<SwitchExpressionArmSyntax, TypeResult> armType,
-        Func<string, bool> isAggregate)
+        TypeKinds kinds)
     {
         switch (expression)
         {
@@ -386,7 +394,7 @@ internal sealed class ExpressionTypes
                     }
 
                     var operand = NumericResult(operandType(unary.Operand));
-                    if (operand.Type is { } type && isAggregate(type))
+                    if (operand.Type is { } type && kinds.IsAggregate(type))
                     {
                         return AggregateOperand(type);
                     }
@@ -401,13 +409,13 @@ internal sealed class ExpressionTypes
                     };
                 }
             case BinaryExpressionSyntax binary:
-                return BinaryType(binary, operandType, readConstant, isAggregate);
+                return BinaryType(binary, operandType, readConstant, kinds);
             case ConditionalExpressionSyntax conditional:
                 return CombineTypes(
                     [operandType(conditional.WhenTrue), operandType(conditional.WhenFalse)],
                     keepsType: true,
                     selection: true,
-                    isAggregate);
+                    kinds);
             case SwitchExpressionSyntax switchExpression:
                 {
                     var values = switchExpression.Arms.Select(arm => armType(arm)).ToList();
@@ -416,14 +424,14 @@ internal sealed class ExpressionTypes
                         values.Add(operandType(switchExpression.DefaultValue.Value));
                     }
 
-                    return CombineTypes(values, keepsType: true, selection: true, isAggregate);
+                    return CombineTypes(values, keepsType: true, selection: true, kinds);
                 }
             default:
                 return null;
         }
     }
 
-    private static TypeResult BinaryType(BinaryExpressionSyntax binary, Func<ExpressionSyntax, TypeResult> operandType, Func<ExpressionSyntax, int?> constant, Func<string, bool> isAggregate)
+    private static TypeResult BinaryType(BinaryExpressionSyntax binary, Func<ExpressionSyntax, TypeResult> operandType, Func<ExpressionSyntax, int?> constant, TypeKinds kinds)
     {
         if (ComparisonOperators.Contains(binary.Operator.Symbol))
         {
@@ -433,7 +441,7 @@ internal sealed class ExpressionTypes
         var left = operandType(binary.Left);
         var right = operandType(binary.Right);
 
-        if (new[] { left, right }.FirstOrDefault(operand => operand.Type is { } type && isAggregate(type)) is { Type: { } aggregate })
+        if (new[] { left, right }.FirstOrDefault(operand => operand.Type is { } type && kinds.IsAggregate(type)) is { Type: { } aggregate })
         {
             return AggregateOperand(aggregate);
         }
@@ -458,7 +466,7 @@ internal sealed class ExpressionTypes
             [left, right],
             keepsType: binary.Operator.Symbol is "&" or "|" or "^",
             selection: false,
-            isAggregate);
+            kinds);
         return combined.Type == "i8" && IsByteMask(binary, operand => (ReferenceEquals(operand, binary.Left) ? left : right).Type == ConstantValue.BoolType ? null : constant(operand))
             ? TypeResult.Success("u8")
             : combined;
@@ -499,7 +507,7 @@ internal sealed class ExpressionTypes
 
     // Arithmetic combines its operands' types; a selection (a ternary or a switch) its values' types. With keepsType, values
     // that all have one type that is no number (bools, or one enum) keep it.
-    private static TypeResult CombineTypes(IReadOnlyList<TypeResult> types, bool keepsType, bool selection, Func<string, bool> isAggregate)
+    private static TypeResult CombineTypes(IReadOnlyList<TypeResult> types, bool keepsType, bool selection, TypeKinds kinds)
     {
         var error = types.FirstOrDefault(type => type.Error is not null);
         if (error?.Error is not null)
@@ -508,12 +516,20 @@ internal sealed class ExpressionTypes
         }
 
         // A selection over values of one aggregate type is that type; over an aggregate and another type, none.
-        if (types.Any(type => isAggregate(type.Type!)))
+        if (types.Any(type => kinds.IsAggregate(type.Type!)))
         {
             var distinct = types.Select(type => type.Type!).Distinct(StringComparer.Ordinal).ToList();
             return distinct.Count == 1 && types.All(type => type.Bound is null || Equals(type.Bound, types[0].Bound))
                 ? types[0]
                 : TypeResult.Failure($"a selection of {string.Join(" and ", distinct.Select(type => $"'{type}'"))}");
+        }
+
+        // A number and a value of another enum convert to the opaque enum a selection gives; two such enums, to none.
+        if (selection && types.Where(type => kinds.IsOpaque(type.DeclaredType!)).ToList() is [var opaque, .. var others])
+        {
+            return others.FirstOrDefault(other => other.DeclaredType != opaque.DeclaredType) is { } other
+                ? TypeResult.Failure($"a selection of '{opaque.DeclaredType}' and '{other.DeclaredType}'")
+                : opaque;
         }
 
         // A selection of constants holds each of them, so it takes the smallest type that holds them all.

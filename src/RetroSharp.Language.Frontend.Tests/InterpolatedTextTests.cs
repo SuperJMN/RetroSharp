@@ -86,6 +86,7 @@ public sealed class InterpolatedTextTests
     [InlineData("[text_sink] struct Plain { void Begin(u8 x) { } } static class Out { static void Print(u8 x, [text_sink_args(\"x\")] Plain text) { } static void Pass(u8 x, [text_sink_args(\"y\")] Plain text) { Out.Print(x, text); } }", "\"y\"",
         "[text_sink_args] names \"y\", which is no parameter of 'Pass' before 'text': name, as strings, the parameters written before the text that Begin takes.")]
     [InlineData("[packed] struct Plain { u8 x; }", "Plain", "Type 'Plain' has the attribute [packed]. The only supported attribute is [text_sink].")]
+    [InlineData("[flags] enum Plain { A }", "Plain", "Type 'Plain' has the attribute [flags]. The only supported attribute is [opaque].")]
     [InlineData("[text_sink] static class Plain { }", "Plain",
         "Text sink 'Plain' is static, but the program writes all its text through one instance of it: declare it as a struct without type parameters.")]
     [InlineData("[text_sink] struct Plain<T> { }", "Plain",
