@@ -788,12 +788,6 @@ public sealed class SdkPluginProgramViewBuilder
     private SdkPluginTypeReference ImplicitArgument(
         ExpressionSyntax? value, bool onReceiver, ResolvedType otherwise, FunctionSyntax walked, NameBinding bind, IReadOnlyDictionary<NameSymbol, SdkPluginTypeReference> substitution)
     {
-        value = value switch
-        {
-            NamedArgumentSyntax named => named.Expression,
-            RefArgumentSyntax reference => reference.Target,
-            _ => value,
-        };
         var symbol = value is IdentifierSyntax ? binding.SymbolOf(value) : null;
         if (onReceiver && bodies.TryGetValue(walked, out var member)
             && binding.TypeParametersOf(member) is [var self] && owners.GetValueOrDefault(member) is { } contract)
@@ -928,7 +922,7 @@ public sealed class SdkPluginProgramViewBuilder
             var receiver = bind.ImplicitReceiverOf(node) is { } self
                 ? new Passed(new SdkPluginArgument(null, null, Root(view.ReceiverIn(function)), span), null, self)
                 : null;
-            var arguments = new[] { receiver }.OfType<Passed>().Concat(written.Select(argument => new Passed(Argument(argument), argument, argument))).ToList();
+            var arguments = new[] { receiver }.OfType<Passed>().Concat(written.Select(Argument)).ToList();
             var children = written.Select(argument => Project(argument)).ToList();
             var site = new CallSite(node, named, arguments, span);
             var (call, entered) = Projected(site);
@@ -1038,7 +1032,7 @@ public sealed class SdkPluginProgramViewBuilder
                 var value = parameter.DefaultValue.Value;
                 var walker = new FlowWalker(view, callee, under, substitution, new Dictionary<NameSymbol, SdkPluginArgument>(read), reachable);
                 flows.Add(walker.Project(value));
-                if (symbol is not null) read[symbol] = walker.Placed(new Passed(walker.Argument(value), value, value));
+                if (symbol is not null) read[symbol] = walker.Placed(walker.Argument(value));
                 view.defaulting.Remove(parameter);
             }
 
@@ -1052,26 +1046,21 @@ public sealed class SdkPluginProgramViewBuilder
         private SdkPluginArgument Placed(Passed argument) =>
             argument.Value is { } value ? argument.Facts with { Path = Path(value, bind) } : argument.Facts;
 
-        // What a call's argument gives as the walk's bind reads it: its values and the declaration it names; its place is
-        // added with its parameter (Placed). In a default value, a parameter before it is the argument the call binds to it.
-        private SdkPluginArgument Argument(ExpressionSyntax argument)
+        // Keep the written node for its parameter and span. The type, implicit type argument and place all read
+        // the expression inside both wrappers of a named ref argument. A default can read an earlier argument.
+        private Passed Argument(ExpressionSyntax argument)
         {
-            var value = argument switch
-            {
-                NamedArgumentSyntax named => named.Expression,
-                RefArgumentSyntax reference => reference.Target,
-                _ => argument,
-            };
-            if (value is IdentifierSyntax && view.binding.SymbolOf(value) is { } read && arguments.TryGetValue(read, out var bound))
-            {
-                return bound with { Path = null, Parameter = null, Span = view.SpanOf(argument) };
-            }
-
-            return new SdkPluginArgument(bind.ValueOf(value), ArgumentSymbol(value), null, view.SpanOf(argument))
-            {
-                Values = Values(value),
-                Type = bind.TypeOf(value) is { } type ? view.Reference(type) : null,
-            };
+            var expression = argument is NamedArgumentSyntax named ? named.Expression : argument;
+            var value = expression is RefArgumentSyntax reference ? reference.Target : expression;
+            var span = view.SpanOf(argument);
+            var facts = value is IdentifierSyntax && view.binding.SymbolOf(value) is { } read && arguments.TryGetValue(read, out var bound)
+                ? bound with { Path = null, Parameter = null, Span = span }
+                : new SdkPluginArgument(bind.ValueOf(value), ArgumentSymbol(value), null, span)
+                {
+                    Values = Values(value),
+                    Type = bind.TypeOf(value) is { } type ? view.Reference(type) : null,
+                };
+            return new Passed(facts, value, argument);
         }
 
         // The declaration an argument names directly (constant, enum member, global or static field), or the constant,
@@ -1253,7 +1242,6 @@ public sealed class SdkPluginProgramViewBuilder
         private SdkPluginFieldPath? Path(Syntax place, NameBinding bind) => place switch
         {
             RefArgumentSyntax reference => Path(reference.Target, bind),
-            NamedArgumentSyntax named => Path(named.Expression, bind),
             MemberAccessLValue member => Path(member.MemberAccess, bind),
             IdentifierSyntax or IdentifierLValue => bind.SymbolOf(place) is { } symbol ? Rooted(symbol, bind) : null,
             MemberAccessSyntax member when bind.SymbolOf(member) is { } symbol => Rooted(symbol, bind),

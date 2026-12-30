@@ -497,7 +497,8 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             struct Loud : ITick { u8 hp; u8 Tick() { return hp + 1; } }
             inline void Both(ITick a, ITick b) { a.Tick(); b.Tick(); }
             inline void Forward(ITick item) { Both(item, item); }
-            inline void Relay(ITick a, ITick b) { Forward(a); Forward(a); Forward(b); }
+            inline void ByRef(ref ITick value) { Forward(value); }
+            inline void Relay(ref ITick a, ref ITick b) { ByRef(ref a); ByRef(value: ref a); ByRef(value: ref b); }
             inline void Once(ITick a) { }
             interface IPair { u8 One(); u8 Twice() { return One() + One(); } }
             struct Calm : IPair { u8 One() { return 1; } }
@@ -546,10 +547,15 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         Assert.Equal(ticks.Select(call => call.Target), RunCalls(view.Run(both, forwarded.TypeArguments!)).Select(call => call.Target));
 
         var relay = view.Run(Assert.Single(view.Find("Relay")), []);
-        var relayed = RunCalls(relay).Select(call => Assert.Single(call.TypeArguments!)).ToArray();
+        var byRef = RunCalls(relay);
+        var relayed = byRef.Select(call => Assert.Single(call.TypeArguments!)).ToArray();
         Assert.Same(relayed[0], relayed[1]);
         Assert.NotSame(relayed[0], relayed[2]);
         Assert.NotSame(relayed[0], forward.Parameters[0].Type);
+        Assert.All(byRef, call => Assert.Same(forward.Parameters[0].Type, Assert.Single(call.Arguments).Type));
+        var named = Assert.Single(byRef[1].Arguments);
+        Assert.Equal("value: ref a", main.Substring(named.Span.Start, named.Span.Length));
+        Assert.Same(relay.Function.Parameters[0], named.Path!.Root);
         foreach (var argument in relayed)
         {
             var entered = view.Run(forward, [argument]);
