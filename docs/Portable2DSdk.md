@@ -2471,35 +2471,26 @@ hardware stack `$01C0-$01FF`). Each region's `breakdown` lists each pool in `poo
 fields, the `start` byte), the spawn state of each pool type Tiled fills in
 `states` (group `Tiled spawn state`), the scenes' memory of remembered cells
 and spawns in `states` too (group `scene memory`, a byte a cell and a bit a
-spawn), named variables (`variableBytes`),
-temporaries of inlined calls (`temporaryBytes`), unnamed scratch and
-`freeBytes`. These add up to `usedBytes`, the high-water mark of that region:
-locals whose lifetimes do not overlap share bytes, and a shared byte counts
-once, for a pool or spawn state first, then a variable, then a temporary. For
-the `actor-slots-spawn` sample on Game Boy:
+spawn), and other static fields owned by a library under `SDK state`.
+These include input, camera follow and the enter/exit flags of Tiled triggers.
+The game's own static fields count towards `variableBytes` with its other
+named variables. The remaining groups are temporaries of inlined calls
+(`temporaryBytes`) and unnamed scratch. The groups add up to `usedBytes`,
+the high-water mark of that region. Locals whose lifetimes do not overlap
+share bytes. Each byte counts once, for a pool or state first, then a
+variable, then a temporary. The remaining capacity is `freeBytes`.
 
-```json
-"locals": {
-  "breakdown": {
-    "pools": [],
-    "states": [],
-    "variableBytes": 8,
-    "temporaryBytes": 20,
-    "unnamedBytes": 0,
-    "freeBytes": 196
-  }
-},
-"userStorage": {
-  "breakdown": {
-    "pools": [ { "group": "ActorSlots pool", "name": "game.enemies", "slots": 4, "bytesPerSlot": 10, "bytes": 40, "fieldBytes": 1 } ],
-    "states": [ { "group": "Tiled spawn state", "name": "RetroSharp_Portable2D___rs_spawns_State::g0", "bytes": 16 } ],
-    "variableBytes": 20,
-    "temporaryBytes": 0,
-    "unnamedBytes": 0,
-    "freeBytes": 4576
-  }
-}
-```
+For the `actor-slots-spawn` sample on Game Boy, in bytes:
+
+| Region | Pool including its own fields | Tiled spawn state | SDK state | Named variables | Temporaries | Used | Free |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `locals` | 0 | 0 | 0 | 8 | 0 | 8 | 216 |
+| `userStorage` | 41 | 16 | 18 | 4 | 0 | 79 | 6690 |
+| `fastLocals` | 0 | 0 | 0 | 0 | 20 | 20 | 37 |
+
+The 18 bytes of `SDK state` cover input (10), camera follow (6) and the
+spawn window's Y coordinate (2). The pool's four slots take 10 bytes each
+and its start index takes one more.
 
 Each slot more takes `bytesPerSlot`, plus 1 of spawn state for a pool Tiled
 fills, from `userStorage.breakdown.freeBytes` (falling back to `locals.breakdown.freeBytes`
@@ -2507,12 +2498,12 @@ when a pool or state outgrows `user-storage`, as happens on NES past 185 bytes),
 struct-array cap per pool (`floor(255 / bytesPerSlot)` slots). The compiler finds a pool by its type, `ActorSlots<T, N>`, as a field
 or a local, so a game's own array that happens to be called `slots` is not one,
 and the spawn state by its type, the `ActorSpawns` the SDK declares in a static
-field. The report keeps the SDK's internal names in `states`; the build error
-below counts them as Tiled spawn state.
+field. The report keeps individual field names in `states`. A build error
+adds up the bytes of each group under its display name.
 
 The largest `N` that fits for one pool, each game as it is today:
 
-| Pool | Game Boy | NES (portable ceiling) | Master System | Game Gear |
+| Pool | Game Boy | NES (internal RAM only) | Master System | Game Gear |
 | --- | --- | --- | --- | --- |
 | Sample enemies, 10 bytes + 1 spawn byte | 25 | 17 | 25 | 25 |
 | Hopper enemies, 17 bytes + 1 spawn byte | 15 | 10 | 15 | 15 |
@@ -2521,11 +2512,11 @@ The largest `N` that fits for one pool, each game as it is today:
 
 These maximums are indicative: on Game Boy, Master System and Game Gear a single
 pool reaches the 255-byte struct-array cap long before `user-storage` fills, and
-several pools share the remaining kilobytes; on NES the two regions total up to 433
+several pools share the remaining kilobytes. On NES the two internal regions total up to 433
 bytes (up to 248 bytes of zero page plus 185 bytes in page 1, behind the build-time
 64-byte stack bound), so a single pool past 185 bytes spills into zero page while
-spawn state and smaller arrays stay in page 1, and NES remains the portable ceiling
-for a game targeting every machine. Another
+spawn state and smaller arrays stay in page 1. The build can move user storage
+to cartridge PRG-RAM when internal RAM runs out. Another
 budget can bind first: a fifth enemy of the snowball game needs more hardware
 sprites in one frame than any of these targets has, though RAM would hold it.
 
@@ -2536,17 +2527,16 @@ for temporaries or scalars), its whole need, its capacity, how many bytes to
 free, both regions' figures, the whole-program breakdown (largest pools and
 library states first), the first request past the limit and the remedy. Because
 the failure belongs to the whole program, it is reported as a coded diagnostic
-(`RS1801`) at the program's file path, with no line or column:
+(`RS1801`) at the program's file path, with no line or column. For example,
+a library with 31 static arrays of 255 bytes each yields this diagnostic on Game Boy.
 
 ```text
-main.rcs: error RS1801: NES user-storage is exhausted: the program needs 308 bytes, but its
-capacity is 185 bytes (123 bytes to free; user-locals holds 34 bytes of 222
-bytes, 188 bytes left; 342 bytes across both regions). In all, 342 bytes are
-needed: ActorSlots pool 'game.enemies' 25 slots × 10 bytes = 250 bytes plus 1
-byte of its own fields; Tiled spawn state 37 bytes; named variables 28 bytes;
-temporaries of inlined calls 26 bytes. The first request past the limit, 250
-bytes for the 25 slots of 10 bytes of the ActorSlots pool 'game.enemies', did
-not fit. ...
+oversize.retrosharp.json: error RS1801: Game Boy user-storage is exhausted:
+the program needs 7,905 bytes, but its capacity is 7,113 bytes (792 bytes to
+free; user-locals holds 0 bytes of 224 bytes, 224 bytes left; 7,905 bytes
+across both regions). In all, 7,905 bytes are needed: SDK state 7,905 bytes.
+The first request past the limit, 255 bytes for 255 elements of 1 byte of
+the SDK state, did not fit. ...
 ```
 
 On a two-region target with multiple pools past `user-storage`, every pool and
