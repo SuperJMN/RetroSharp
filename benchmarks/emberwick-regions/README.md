@@ -4,7 +4,7 @@ A frozen multi-region adventure, taken on 2026-12-10 (#4574,
 roadmap #4565): its manifest, `src/main.rcs`, 9 interconnected maps (`World`,
 `Grove`, `Entry`, `WestHall`, `Vault`, `Crypt`, `Hall`, `Chasm`, `Lair`),
 26 distinct per-scene 16×16 enemy sprite sheets, 32×32 boss, 76-frame single
-shared `hero.aseprite` across all four targets, tilesets and audio. It builds
+shared `hero.aseprite` across all the targets, tilesets and audio. It builds
 with the repository's `RetroSharp.Portable2D`, which is part of what it
 measures. It changes only by migration; see [../README.md](../README.md).
 
@@ -12,7 +12,7 @@ The earlier `benchmarks/emberwick` copy stays untouched to keep guarding the
 single-overworld diagonal-scroll baseline; `emberwick-regions` adds coverage
 for multi-region scale: per-scene sprite and palette loading at `Scene.Activate`
 across 9 scenes and 26 distinct regional enemy sprite assets, per-actor paged
-`Hero` residency across all four targets (NES MMC3 R0, Game Boy double-buffered
+`Hero` residency on Game Boy, NES, Master System and Game Gear (NES MMC3 R0, Game Boy double-buffered
 VBlank, Master System and Game Gear double-buffered VBlank), NES switchable R6
 shared user bodies, packed per-scene world tables, and 4 simultaneous enemy
 types plus 3+ active shots in `Hall`.
@@ -31,7 +31,7 @@ Carry and Throw, Dash Hop, Hurt Recoil, and Celebrate).
 
 Roadmap #4565 requires at least 57 steps in any 60 displayed frames on every
 target, 0 resets and 0 unsafe video writes, so `benchmarks/manifest.json` gives
-this copy `minimumStepsIn60Frames` of 57 on `gb`, `nes`, `sms`, and `gg`.
+this copy `minimumStepsIn60Frames` of 57 on `gb`, `nes`, `sms`, `gg` and `md`.
 
 | | Game Boy | NES | Master System | Game Gear |
 | --- | --- | --- | --- | --- |

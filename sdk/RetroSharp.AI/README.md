@@ -188,8 +188,8 @@ Game Gear.
   is drawn from, the map row the scene's rows count from (`firstRow`) and the
   global id of each `named` tile. A host that gets no picture from the
   console draws the scene from that layer, a window of the
-  screen's size around the hero. On the Game Boy, the Master System and the
-  Game Gear, `screen` says where the screen stands in the scene (the camera,
+  screen's size around the hero. On the Game Boy, the NES, the Master System
+  and the Game Gear, `screen` says where the screen stands in the scene (the camera,
   and when a dialogue box covers rows of it), as the target's build publishes
   it: what a host needs to rebuild the screen from video memory, or to place
   the frame the console gives.

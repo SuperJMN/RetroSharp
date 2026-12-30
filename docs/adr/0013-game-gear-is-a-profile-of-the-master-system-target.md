@@ -71,14 +71,14 @@ places (#1169, split from #1038).
 - One backend serves both machines. `sms` ROMs do not change, and neither do
   Game Boy and NES ROMs.
 - Programs without per-target functions build for `gg` as they are:
-  `sprite-draw`, `input-response` and `music-switch` have tracked `.gg` ROMs.
+  `sprite-draw`, `input-response` and `music-switch` do.
   `static-drawing` adds `[target("gg")]` functions with the Game Boy layout,
   which fits the window.
 - A program with `[target("sms")]` functions needs `[target("gg")]` variants
   before it builds for `gg`. `push-box` has them since #1172 (the Game Boy
   layout, moved with the raw `scroll_set`, which the Master System backend now
   lowers too). Its layout and scrolling now come from `Viewport`, and only its
-  cell offsets and NES backdrop keep per-target variants.
+  NES backdrop keeps per-target variants.
 - RGB444 tells more art colors apart than RGB222. Sprite art that just fits
   the 15 opaque sprite entries on the Master System may need more on the Game
   Gear, and its build then shows the nearest colors kept, with a warning.

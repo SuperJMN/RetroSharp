@@ -4,8 +4,11 @@
 [Language reference](LanguageReference.md) · [Examples](GuideExamples.md)
 
 This is the current public contract for game-facing concepts shared by the Game
-Boy, NES, Master System and Game Gear targets. Portability is capability-based: a call is accepted only
-when the selected target can support its mode, budget, and asset shape.
+Boy, NES, Master System, Game Gear and Mega Drive targets. Portability is
+capability-based: a call is accepted only when the selected target can support
+its mode, budget, and asset shape. Mega Drive is the newest target and lacks a
+few of the calls below: [What Mega Drive does not support](#what-mega-drive-does-not-support)
+lists them.
 
 A game keeps its enemies, shots and effects in `ActorSlots` pools of its own
 types ("Game-owned actors" below).
@@ -30,6 +33,11 @@ types ("Game-owned actors" below).
 | Saved progress | `Save.Load`, `Save.Store`, `Save.Erase`; see [Saved progress](#saved-progress) |
 
 ## First frame loop
+
+A game normally implements `IGame` and calls `Game.Run(ref game)` from `Main`,
+as the templates do: the SDK then owns the loop below
+([Getting started](GettingStarted.md#understand-the-managed-game-cycle)). Write
+the loop yourself only when the game needs its own order of work.
 
 Initialize systems once. In the loop, wait for the frame boundary, submit
 visible/audio work, poll input once, and then query that snapshot while updating
@@ -190,8 +198,8 @@ function `Main` never calls is not compiled and reports nothing.
 
 | Name | Semantics |
 | --- | --- |
-| `Viewport.Width` | Compile-time visible width: `160` on Game Boy and Game Gear, `256` on NES and Master System. |
-| `Viewport.Height` | Compile-time height of the playfield, the screen less the [HUD](#hud)'s rows: `144` on Game Boy and Game Gear, `240` on NES, `192` on Master System, 8 less for each HUD row, and on NES 8 less again under a HUD, for the row below it. |
+| `Viewport.Width` | Compile-time visible width: `160` on Game Boy and Game Gear, `256` on NES, Master System and Mega Drive. |
+| `Viewport.Height` | Compile-time height of the playfield, the screen less the [HUD](#hud)'s rows: `144` on Game Boy and Game Gear, `240` on NES, `224` on Mega Drive, `192` on Master System, 8 less for each HUD row, and on NES 8 less again under a HUD, for the row below it. |
 | `Viewport.Left` | Compile-time first visible pixel while the camera scrolls: `8` on Master System, which blanks its leftmost column to stream into it, `0` elsewhere. |
 | `Hud.UsesSprites` | Compile-time `bool`: whether the [HUD](#hud) is drawn with sprites, `true` on Master System and Game Gear under a camera that scrolls the map, `false` elsewhere. |
 | `Hud.Rows` | Compile-time `u8`: the [HUD](#hud)'s rows, the highest row a `Hud.Print` names plus one, `0` without a HUD. |
@@ -200,14 +208,13 @@ These names fold to literals and reserve no runtime storage. `Viewport` is the
 target's: a type of the program named `Viewport` is an error that asks to rename
 it.
 
-### Managed game cycle investigation
+### Managed game cycle
 
-The opt-in `Game.Run(ref game)` contract and its required `IGame` callbacks are
-described by
-[Getting started](GettingStarted.md#understand-the-managed-game-cycle);
-`retrosharp guide examples` prints explicit-loop programs. The stable screen
-and nested-scene canaries prove the composition before template migration. This
-cut adds scene drawing, activation orchestration and managed audio.
+`Game.Run(ref game)` runs a game that implements `IGame`: it calls `Start`
+once and then `Draw` and `Update` every frame, and owns video, input, audio
+and scene activation.
+[Getting started](GettingStarted.md#understand-the-managed-game-cycle)
+describes it.
 
 ### Setup calls
 
@@ -238,8 +245,9 @@ and at `Sprite.Draw(..., effect: Effect.Blink)` for one sprite ([Sprite effects]
 
 Buttons are qualified `Button` members: `A`, `B`, `Select`, `Start`, `Right`,
 `Left`, `Up`, and `Down`, as constants or values.
-`Input` is source in the library (`input.rcs`) over the target's `pad_read`. The Master System pad has no `Select`, which reads
-there as never held with a compile warning; it maps `Start` to its
+`Input` is source in the library (`input.rcs`) over the target's `pad_read`. The
+Master System, Game Gear and Mega Drive pads have no `Select`, which reads there
+as never held with a compile warning. The Master System maps `Start` to its
 Pause button and reports a Pause press as `Start` held for one poll.
 
 ### Static tile setup
@@ -318,7 +326,7 @@ channel left free resumes the current music or falls silent if music stopped.
 A program shows one scene: the one a `Scene.Map`, a statement-form
 `Scene.Load` or a `Scene.Strip` gives it, or the `SceneAsset` scenes it
 declares, which it activates. A second scene source fails the build at its
-call, on every target.
+call, on every target. Mega Drive builds the last two, not `Scene.Map`.
 
 When a scene has more animated tiles than the target can refresh during its
 shortest animation frame, that frame may never appear. Warning `RS2004` points
@@ -371,7 +379,8 @@ to load the scene with `Scene.Load("level.tmj")`.
 #### World limits per target
 
 The limits a scene meets on each target, in one place; the sections linked
-hold the details and the diagnostics.
+hold the details and the diagnostics. Mega Drive has other limits, listed in
+[Mega Drive limits](#mega-drive-limits).
 
 | Limit | Game Boy | NES | Master System | Game Gear |
 | --- | --- | --- | --- | --- |
@@ -934,8 +943,9 @@ a non-repeating scene, a free camera walks past either edge onto blank columns
 | One declaration per scene | `Scene.RepeatHorizontally(...) is already declared.` |
 | Each declaring scene is at least as wide as the target's screen (20 tiles on the Game Boy and the Game Gear, 32 on the NES and the Master System): a narrower scene shows once on every target and does not block other scenes from repeating | `Scene.RepeatHorizontally(...) repeats scenes at least as wide as the screen, ...` |
 
-Every target — the Game Boy, the NES, the Master System and the Game Gear —
-follows each scene's declaration (#3900, #3901, #3902, #4016).
+The Game Boy, the NES, the Master System and the Game Gear follow each scene's
+declaration (#3900, #3901, #3902, #4016). Mega Drive repeats only a
+`Scene.Strip`, vertically.
 
 A scene narrower than the screen does not
 repeat on any target: the screen shows it once, with the blank tile beside it (#3330, #3522,
@@ -1190,7 +1200,7 @@ projection. Palette declarations are four logical tones on every target, and
 each target declares its color capabilities. Raw palette and
 scroll-register helpers are target intrinsics, not portable API.
 PNG assets use the target's palette derivation in both `Game.Run(ref game)` and
-manual programs. The selected `.gb.png`, `.nes.png`, or `.sms.png` replaces the
+manual programs. The selected `.gb.png`, `.nes.png`, `.sms.png` or `.md.png` replaces the
 generic PNG when present. Game Boy maps opaque RGB deterministically to monochrome tones;
 its default BGP register uses the identity mapping `(0,1,2,3)`, and each object
 palette the draws use takes the shades its sprites ask for, white included,
@@ -1875,8 +1885,8 @@ draw otherwise, so an actor left active across a scene switch draws nothing
 instead of corrupting sprites with another scene's tiles. Resident draws and
 `Scene.IsActive`-dominated draws pay no guard overhead.
 
-`--build-report-out` includes a `sprites` section on every target with
-`windowTiles`, `residentTiles`, `pagedBufferTiles` (the largest paged slot on
+`--build-report-out` includes a `sprites` section on every target but Mega
+Drive, which keeps every drawn sprite in video memory, with `windowTiles`, `residentTiles`, `pagedBufferTiles` (the largest paged slot on
 banked-CHR targets such as NES; the sum of both double-buffer slots across all
 paged instances on VBlank-paged targets such as Game Boy, Master System, and
 Game Gear), `totalTiles`, per-asset
@@ -2415,8 +2425,9 @@ A sample keeps Sentries (`PatrolMotion` and
 
 #### RAM per slot and how many slots fit
 
-User RAM is split into up to two regions, governed by one placement rule across
-every target:
+User RAM is split into up to two regions on the Game Boy, the Master System, the
+Game Gear and the NES, governed by one placement rule. Mega Drive has 64 KiB of
+work RAM and writes no capacity report, so this section does not apply to it:
 
 | Target | `user-locals` (region 1) | `user-storage` (region 2) |
 | --- | --- | --- |
@@ -2462,7 +2473,7 @@ its enemies costs 17 bytes (a tag and the 16 of a Hopper, the larger case), a sl
 another game's Crawlers 11 (a `PatrolMotion`, four bytes and its spawn byte), and an enemy of a
 snowball game costs 15 and a shot 10.
 
-`--capacity-report` shows where every user RAM region goes on every target:
+`--capacity-report` shows where every user RAM region goes on those targets:
 `locals` covers `user-locals`, and `userStorage` covers `user-storage` (on NES,
 `stack` also reports the build-time static upper bound against the 64-byte
 hardware stack `$01C0-$01FF`). Each region's `breakdown` lists each pool in `pools` with its `group`
@@ -2755,8 +2766,7 @@ new scene before the game resumes.
 
 A trigger sample joins two rooms wider than the screen with doors that
 switch the scene and its music, with the camera following the player, and
-shows a sign's message while the player stands by it, on Game Boy, NES, Master
-System and Game Gear.
+shows a sign's message while the player stands by it, on the five targets.
 
 ### Covering the scene
 
@@ -3165,8 +3175,8 @@ The image is a grid of 8x8 cells, each cell one glyph, and `characters` names
 one character for each cell: `Font.Asset("assets/font.png", "0123456789ABC")`
 needs an image of 13 cells, such as 104x8 pixels. Each character appears once
 and is a Latin-1 character (U+0000 to U+00FF), one byte for each when text is
-printed. A target variant beside the file, such as `font.gb.png`, `font.nes.png` or
-`font.sms.png`, replaces it on that target, and the Master System and Game Gear
+printed. A target variant beside the file, such as `font.gb.png`, `font.nes.png`,
+`font.sms.png` or `font.md.png`, replaces it on that target, and the Master System and Game Gear
 fall back to other targets' art as for sprites. Each target checks the art it
 would load: a glyph count that differs from the number of characters, an image
 whose width or height is not a multiple of 8, a repeated character, a
@@ -3203,8 +3213,9 @@ program's run-time prints, from the first to the last cell each row's prints
 write, two bytes a cell and ten more (two more on the NES up to 256 cells,
 three past it), which the build
 report lists among the compiler's storage, and each frame boundary writes the
-cells changed since, as many as one vertical blank takes: 16 on the Game Boy,
-the Master System and the Game Gear, 8 on the NES. A print of up to that many
+cells changed since, as many as one vertical blank takes: 18 on the Game Boy,
+the Master System and the Game Gear, 8 on the NES and 64 on Mega Drive, or 48
+there when the program collects or changes tiles. A print of up to that many
 cells shows on the next frame, and a longer one over the frames after, while
 the game keeps its step on every frame; the build warns at a print of more
 cells than one frame writes, naming the frames it takes. A frame boundary
@@ -3245,7 +3256,8 @@ what the program wrote last.
 
 `x` and `y` count
 8x8 cells from the top-left corner of the screen: 20 by 18 on the Game Boy and
-the Game Gear, 32 by 30 on the NES and 32 by 24 on the Master System. Cells past an edge of the screen
+the Game Gear, 32 by 30 on the NES, 32 by 28 on Mega Drive and 32 by 24 on the
+Master System. Cells past an edge of the screen
 do not show, and the build warns, naming how many. A character the
 font lacks stops the build at the text, saying which; a space the font lacks
 draws the blank background. Only the glyphs the program's texts use load, and
@@ -3434,8 +3446,7 @@ a print at constant coordinates reserves only its exact cells in kept-cell RAM
 earlier prints. Encoding is ASCII: bytes of `0`, bytes outside the font's
 trimmed ASCII span `[min..max]`, and ASCII codes absent from the font clamp
 uniformly to the blank tile (tile `0`, or the font's `' '` glyph when declared)
-before indexing the font's compact ROM lookup table on Game Boy, NES, Master
-System and Game Gear.
+before indexing the font's compact ROM lookup table.
 
 Printing a `u8[N]` loads every declared ASCII glyph of the font into
 pattern memory, as the build report's `fonts` lists: those glyphs take tiles
@@ -3460,6 +3471,9 @@ while the game keeps stepping on every frame:
 | Game Boy | 18 cells | 3 VBlank frames (`18 -> 36 -> 54`, ~50 ms at 60 Hz) |
 | Master System, Game Gear | 18 cells | 3 VBlank frames (`18 -> 36 -> 54`, ~50 ms at 60 Hz) |
 | NES | 8 cells | 7 VBlank frames (`8 -> 16 -> 24 -> 32 -> 40 -> 48 -> 54`, ~117 ms at 60 Hz) |
+
+On Mega Drive the queue takes 64 cells, or 48 in a program that collects or
+changes tiles, so the same text needs one or two.
 
 #### Icons in text
 
@@ -3710,6 +3724,11 @@ branch ran together.
 
 ## Target Support
 
+The table gives the Game Boy and the NES. The
+Master System and the Game Gear support every area in it but
+`Scene.TileFlagsAt`, with four palette slots as the NES;
+[World limits per target](#world-limits-per-target) gives their figures.
+
 | Area | Game Boy | NES |
 | --- | --- | --- |
 | Frame/input/audio | Supported. | Supported. |
@@ -3732,6 +3751,34 @@ branch ran together.
 | Sprite effects (`effect:` of `Sprite.Draw`) | `Blink`, `Flash` and `Glow`, in the sprite palette no draw uses; without one, `Flash` and `Glow` draw as `Blink`. | `Blink`, `Flash` and `Glow`, in the sprite palette the placed draws leave unused; without one, `Flash` and `Glow` draw as `Blink`. |
 | `Random` | Supported. | Supported. |
 | Saved progress (`Save`) | Supported: an MBC1 cartridge with 8 KiB of battery-backed RAM. | Supported: the MMC3 with 8 KiB of battery-backed PRG-RAM and four-screen nametables, which emulators and flash cartridges run and no stock board is. |
+
+### What Mega Drive does not support
+
+The build stops at these calls:
+
+- `Scene.Column`, `Scene.Flags` and `Scene.Map`: load a Tiled map with
+  `Scene.Load`, or use `Scene.Strip`;
+- `Scene.RepeatVertically` and `Scene.RepeatHorizontally`;
+- `Scene.TileFlagsAt`, which only the Game Boy has;
+- `Palette.Set`: use `Palette.Background` or `Palette.Sprite`;
+- `Camera.SetLookahead`, `Camera.SetFollowWindowX`, `Camera.SetFollowWindowY`
+  and `Camera.SetFollowBottomLock`: use `Camera.SetFollowProfile` or
+  `Camera.SetFollowWindow`.
+
+Its build report has no `sprites`, `fonts` or `hud` section, and it writes no
+capacity report.
+
+### Mega Drive limits
+
+- Sprites, map and window share 1,535 patterns of 8x8 and four palettes of 15
+  colors plus the transparent one.
+- An animated tile is at most 4 cells of 8x8.
+- `Scene.Collect` and `Scene.SetTile` redraw up to 16 cells of 8x8 in a vertical
+  blank between them, such as four 16x16 coins. As on the other targets, what
+  finds no room stays for a later call, and a scene keeps at most 25 changes.
+- `Tilemap.Set`, `Tilemap.Fill` and `Tilemap.SetScroll` draw a board on a plane
+  of 256x256 pixels, in a program without a scene.
+- `Scene.Strip` scrolls vertically only and has no tile queries.
 
 ## Failure Modes
 

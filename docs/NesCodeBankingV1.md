@@ -16,10 +16,12 @@ does not affect the Game Boy target.
 Normal NES compilation attempts these layouts in order:
 
 1. Preserve the exact mapper-0 link when it fits.
-2. Retry the existing fixed-execution, resident-music MMC3/TVROM profile,
-   `nes-mmc3-tvrom-v1`, when mapper-0 reports a program-PRG constraint, or when
-   the existing packed-world path reports its PRG/DPCM capacity constraint. A
-   DPCM-only failure without a packed scene keeps the historical mapper-0 error.
+2. Retry the fixed-execution, resident-music MMC3/TVROM profile,
+   `nes-mmc3-tvrom-v1`, when the program, its bankable R7 data or its CHR does
+   not fit mapper 0, or when the program needs what mapper 0 lacks: R6 banking
+   for a packed camera, the scanline split of a HUD, battery-backed RAM for
+   `Save`, or PRG-RAM for variables that overflow internal RAM. A DPCM-only
+   failure without a packed scene keeps the mapper-0 error.
 3. Retry with linker-owned banked BGM when compact sequence residency is the
    owning failure. Retry as `nes-mmc3-tvrom-codebank-v1` when movable gameplay
    is the owning failure. If both are required, reserve music banks before
@@ -27,8 +29,9 @@ Normal NES compilation attempts these layouts in order:
 4. Retry the fixed/banked-program and resident/banked-music matrix on the next
    larger MMC3 board only when the shared switchable PRG pool is what ran out.
 
-A CHR, non-music pinned-R7, DPCM-payload, or fixed-resident-layout failure is
-not permission to select banking or a larger board. A mapper-0 DPCM layout
+Once on MMC3, a CHR, non-music pinned-R7, DPCM-payload, or
+fixed-resident-layout failure is not permission to select banking or a larger
+board. A mapper-0 DPCM layout
 failure promotes only when a large owning sequence is what consumed the fixed
 space; a DPCM-only failure keeps the historical mapper-0 diagnostic. A later
 combined pool-capacity failure also keeps its owning diagnostic. A successful
@@ -174,10 +177,11 @@ the pinned R7 bank is set. The mapper is the only IRQ source: reset disables
 it through `$E000`, the boot writes `$4017 = $40` and `$4010 = $00`, and the
 music and effect compilers keep bit 6 of every `$4017` write set and bit 7 of
 every `$4010` write clear (`NesMusicAssetCompiler`), so neither
-the frame counter nor the DMC raises one. The fixed-resident handler
-acknowledges the mapper's IRQ with `STA $E000`, which changes no register or
-flag and leaves the bank-select latch alone, and returns. Nothing writes
-`$E001` yet. Mapper 0 builds keep `I` set.
+the frame counter nor the DMC raises one. A program that splits the
+picture for its HUD (`NesTarget.md`, "HUD") arms the scanline counter through
+`$E001`, and the fixed-resident handler shows the HUD's rows there. In any other
+program the handler acknowledges the IRQ with `STA $E000` and returns. Neither
+touches the bank-select latch. Mapper 0 builds keep `I` set.
 
 Adding work to the NMI - a music tick, a streaming commit, an OAM DMA - is the
 realistic way to break this, because the code such work would reach already

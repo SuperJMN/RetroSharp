@@ -137,7 +137,7 @@ SDK work belongs here:
 A library's source reaches a target through `[intrinsic("id")] extern`
 declarations. The ids form one catalog, `TargetIntrinsicOperation`
 (`RetroSharp.Sdk.CompilerModel`, `TargetIntrinsicCatalog.cs`), plus the
-namespaced operations a plugin declares. The 17 built-in operations name hardware work (ADR 0019 D3, #3346).
+namespaced operations a plugin declares. The built-in operations name hardware work (ADR 0019 D3, #3346).
 A source library can use them without importing Portable2D.
 
 - `vblank_wait()` waits for a fresh vertical blank, publishes the sprite
@@ -218,7 +218,8 @@ A source library can use them without importing Portable2D.
   Master System/Game Gear wrap 256×224 (with the Game Gear LCD window offset),
   and NES wraps `y` modulo 240 (avoiding the attribute table `240..255`) over
   a 512 px-wide horizontal pair of nametables (`$2000` then `$2400` under
-  2-screen vertical mirroring). The shadow is shared with `Camera.Apply()`, so
+  2-screen vertical mirroring). Mega Drive wraps 256×256 and accepts it only on
+  a screen without a scene. The shadow is shared with `Camera.Apply()`, so
   the last write before a frame wait wins, and Portable2D's `Scene.Cover()`
   overrides the registers while the whole page shows without clobbering the
   shadow (band covers `Scene.Cover(rows)` keep the hardware Window fixed on
@@ -254,7 +255,8 @@ A source library can use them without importing Portable2D.
   helper parameters). Each target places referenced banked tables in its native
   ROM banking window (MBC1 `$4000..$7FFF` 16 KiB banks on Game Boy, Sega mapper
   slot 2 `$8000..$BFFF` 16 KiB banks on Master System / Game Gear, and MMC3 R6
-  `$8000..$9FFF` 8 KiB banks on NES), maps the target bank in a fixed-bank
+  `$8000..$9FFF` 8 KiB banks on NES; Mega Drive reads its tables straight from
+  the cartridge), maps the target bank in a fixed-bank
   helper when banked, and restores the caller's active code bank on return so
   callers in both fixed and switchable code banks resume safely. Tables that
   never exceed one bank pack inline or into single-bank data pools; tables
@@ -271,11 +273,11 @@ work above and limits the plugin contract to its integer result port.
 | --- | --- | --- |
 | `WorldMap2D` | Portable SDK resource | Dimensions plus per-tile collision `WorldTileFlags`, with each tile's game-defined kind in the same byte. Holds no target tile numbers. |
 | `SdkWorldCatalog` | Portable SDK resource catalog | Preserves every typed `WorldAssetDeclaration` in source order; exactly one scene is the compatible startup scene, while two or more select none by declaration order. |
-| `SdkWorldActivationProgram` | Portable SDK activation lifecycle | Separate neutral stream for `Scene.BeginActivate(SceneAsset)`, `Scene.AdvanceActivation()`, and the compiler-internal active-world query used to bind actor spawn passes. Game Boy, NES and Master System/Game Gear implement bounded runtime adapters. See [`SceneActivation.md`](SceneActivation.md). |
+| `SdkWorldActivationProgram` | Portable SDK activation lifecycle | Separate neutral stream for `Scene.BeginActivate(SceneAsset)`, `Scene.AdvanceActivation()`, and the compiler-internal active-world query used to bind actor spawn passes. Every target implements a bounded runtime adapter. See [`SceneActivation.md`](SceneActivation.md). |
 | `WorldTileGrid` | Target render data | Already-lowered per-target background tile numbers, produced and consumed per target. |
 | `WorldTileFlags` | Portable SDK resource | Defines `Empty`, `Solid`, `Hazard`, and `Platform` in bits 0..2; bits 3..7 of a cell's byte hold its game-defined tile kind (`WorldTileKinds`, see [`WorldCoordinateCollisionContract.md`](WorldCoordinateCollisionContract.md#tile-kinds-and-collected-cells)). |
 | `Scene.Flags(...)` | Portable SDK resource/setup | The `world_flags` declaration of one scene column's collision flags, beside `Scene.Column`. |
-| `Scene.Map(...)` | Portable SDK resource/setup | The `world_map` declaration: builds the scene from the declared columns and flags, on Game Boy, NES and Master System/Game Gear. |
+| `Scene.Map(...)` | Portable SDK resource/setup | The `world_map` declaration: builds the scene from the declared columns and flags, on every target but Mega Drive. |
 | Portable2D operation streams | Compiler architecture boundary | Each Portable2D machine extension collects its own operations. The test hosts read them from the extension before emission. |
 | `Video.WaitVBlank()` | Portable SDK | Source steps active effects and tile animation before `vblank_wait`, then advances the sprite clock if needed. |
 | `Input.Poll()` | Portable SDK | Current tick boundary: source over the `pad_read` hardware work, keeping the held, previous and hold-count state in static fields. |
@@ -285,10 +287,10 @@ work above and limits the plugin contract to its integer result port.
 | `Input.HoldTicks(...)` | Portable SDK | Available duration-count seam; the frozen runner's jump uses `Input.IsDown` plus a source-owned signed-velocity threshold and no jump cut. |
 | `Button.*` arguments | Portable SDK | Input helpers accept enum members; bare lowercase button names are no longer public source. |
 | `Sprite.Asset(...)` | Portable SDK resource | The plugin's `RetroSharp.Portable2D.SpriteAsset` resource declaration; each target lowers its art. |
-| `Sprite.Draw(...)` | Portable SDK | The plugin's `RetroSharp.Portable2D.SpriteDraw` operation, with compile-time operands, lowered by Game Boy, NES and Master System/Game Gear. |
+| `Sprite.Draw(...)` | Portable SDK | The plugin's `RetroSharp.Portable2D.SpriteDraw` operation, with compile-time operands, lowered by every target. |
 | `Sprite.Width(...)` | Portable SDK | The plugin's `RetroSharp.Portable2D.SpriteWidth` operation. |
-| `Tilemap.SetScroll(x, y)` | Portable SDK raw escape hatch | Source over the `vblank_scroll_set` hardware work (#4818): sets the background scroll for dynamic boards drawn with `Tilemap.Set` without a `Scene` on Game Boy, NES, Master System, and Game Gear. Scrolling scenes should use `Camera` instead. |
-| `Camera.Init(...)` | Portable SDK | The plugin's `RetroSharp.Portable2D.CameraInit` operation, lowered by Game Boy, NES and Master System/Game Gear. |
+| `Tilemap.SetScroll(x, y)` | Portable SDK raw escape hatch | Source over the `vblank_scroll_set` hardware work (#4818): sets the background scroll for dynamic boards drawn with `Tilemap.Set` without a `Scene`, on every target. Scrolling scenes should use `Camera` instead. |
+| `Camera.Init(...)` | Portable SDK | The plugin's `RetroSharp.Portable2D.CameraInit` operation, lowered by every target. |
 | `Camera.SetPosition(...)` | Portable SDK camera | Position-based camera API; Game Boy supports X and Y within the declared write budget, while NES supports four-screen X/Y movement with horizontal column streaming, vertical row streaming, and staggered diagonal edge updates. |
 | `Camera.Apply()` | Portable SDK | The plugin's `RetroSharp.Portable2D.CameraApply` operation: commits the requested camera position at the frame boundary. |
 | `Camera.AabbOverlaps(...)` | Portable SDK capability-gated query | Camera-relative AABB overlap as `bool`, for fixed-screen actors and projected world-space actors on long maps. `Camera.AabbTiles(...)` is its `u8` form. |
@@ -342,7 +344,8 @@ keeps separate typed streams for camera, collision and tile changes. A
 physical wait separates concurrent draws. The library checks those frame
 budgets before assigning hardware sprite slots. `TargetIntrinsicDescriptor`
 records intrinsic id, runtime arity, return kind, and compile-time operand roles:
-`AssetRef`, `ConstPaletteSlot`, `EnumFlags`, and `FoldedConstant`. Runtime operands
+`AssetRef`, `ConstPaletteSlot`, `EnumFlags`, `FoldedConstant`, `Storage` and
+`DataName`. Runtime operands
 remain constants or fixed storage descriptors rather than a general expression
 tree. SDK storage identity stays structured through target lowering:
 `SdkStorageLocation.Local`, `Field`, `IndexedElement` (constant index), and
@@ -362,7 +365,8 @@ layouts that the target still rejects.
    target a physical request, such as a pattern upload, banked payload or
    palette write. It places data, publishes addresses and checks costs.
 2. Keep shared rules in one library plan. Portable2D uses shared Z80-family
-   emitters on Game Boy and Sega, and a separate 6502 implementation for NES.
+   emitters on Game Boy, Master System and Game Gear, and separate 6502 and
+   68000 implementations for NES and Mega Drive.
 3. The operand IR (`SdkByteExpression`) stays at the level of "immediate value"
    or "storage location". Typed storage descriptors such as `Local`, `Field`,
    and `IndexedElement` are acceptable because they describe storage, not
@@ -393,11 +397,12 @@ Where each piece lives:
   `sdk/RetroSharp.Portable2D` and `RetroSharp.Sdk.Plugins.Portable2D`.
 - Portable2D lowering lives in `RetroSharp.Sdk.Portable2D.GameBoy`,
   `RetroSharp.Sdk.Portable2D.MasterSystem` (including Game Gear),
-  `RetroSharp.Sdk.Portable2D.NES` and `RetroSharp.Sdk.Portable2D.Z80Family`.
+  `RetroSharp.Sdk.Portable2D.NES`, `RetroSharp.Sdk.Portable2D.MegaDrive` and
+  `RetroSharp.Sdk.Portable2D.Z80Family`.
   The targets expose machine extensions and implement the named intrinsics.
-- Debugger symbol metadata: `GameBoySymbolFileProjection` /
-  `NesSymbolFileProjection` consume their target-owned runtime-memory layouts
-  and final build reports; the CLI only writes the requested sidecar.
+- Debugger symbol metadata: each target's projection (such as
+  `GameBoySymbolFileProjection`) consumes its runtime-memory layout and final
+  build report; the CLI only writes the requested sidecar.
 - Ownership validation: `RetroSharp.Architecture.Tests` resolves compiled symbols and IL dependency edges; use exact source paths only for an intentionally physical module contract.
 
 ## Where Validation Lives
@@ -414,9 +419,9 @@ that were previously live inside Parser. It must never introduce a second comple
 | Syntax | `RetroSharp.Parser`: `RetroSharpParser.Parse` over the generated `RetroSharp.g4` ANTLR grammar | Malformed syntax; explicitly disallowed managed-object forms | `RetroSharpParser` marks each node's `Span` and returns syntax errors as coded `Diagnostic`s; `ParseRecovering` also gives the `ProgramSyntax` of text with syntax errors, each unreadable statement, declaration or member a `SkippedSyntax` with its span, and a statement, declaration or member whose expression the text cuts short (`x.`, `x.M(a,`, `a +`, `players[1].`, `if (x.`, `u8 F() => x.;`) kept with what is missing marked (`MissingExpressionSyntax`, an empty name, an unclosed call, an empty block), while compilation still stops at those errors; `"virtual dispatch requires a runtime method table"` for `virtual`/`override`/`abstract`, while managed allocation, destructors, concrete inheritance, and RTTI retain their cost-naming diagnostics |
 | Local semantics | `RetroSharp.Language.Frontend`: `ConstantFolder` (over `ConstantEvaluator`, the one evaluator of constant values), `ConstantOperandValidator`, `TypeAliasResolver`, `LetTypeInference`, `BoolConversionValidator` (bool and integer-literal stores), `FunctionContractValidator`, `SwitchExpressionValidator`, `LanguageRulesValidator` | Constant/type-alias redeclaration, division by zero, constant zero divisors, negative constant shift counts and arithmetic or a comparison with a constant that fits no integer type, unknown symbols, ambiguous `let` word types, invalid declared-destination literal or literal-cast conversions, non-single-return `pure` helpers, malformed switch expressions, recursion (through parameter default values too), `break`/`continue` outside a loop of their function, arrays of structs over 255 bytes, initializer lists longer than their array or naming a field the struct lacks, repeats or cannot set | `"'a / Level.Nothing' divides by the constant zero in function 'Main'."`; `"Constant 300 does not fit u8 'p.X' (allowed -128..255). Use a value in that range, or store it in a wider type."`; `"pure helper '{name}' contains side-effecting statements..."`; `"switch expression requires a default arm"`; `"Function 'Bounce' calls itself through 'Main'; ... so write the repetition as a loop."` |
 | Imports | `RetroSharp.Sdk.Frontend.SdkLibrarySource.Merge`, which resolves each file's imports against the library registry | Unknown `import` paths | `"Unknown import '{path}'."` |
-| Target-selected language lowering | `RetroSharp.Language.Frontend`: `GenericSpecializationLowerer`, `StaticInterfaceCatalog`/`UnionInterfaceProjectionLowerer`/static-interface receiver erasure, then the `let` types and the bool and enum checks, then the recursion check of `LanguageRulesValidator` (on the program as written, so the union lowering's copies of helpers called on case views end), then `FixedUnionLowerer`, then `StorageZeroLowerer` (the compiler's internal zero form, which the SDK generates, to one store per field), then `StructAssignmentLowerer` (whole-struct assignments to field stores), hidden behind `ILanguageFrontend.PrepareAuthoredProgram` | Unknown/open/arity-invalid generics, invalid or unsatisfied constraints, inference conflicts/ambiguity, infinitely expanding specialization, illegal/recursive/ambiguous union layouts or conversions, non-exhaustive union patterns, invalid conformances or projected case requirements, runtime interface storage, ambiguous receiver identity, whole-struct copies between different struct types or of a struct with a nested struct or array field, zero-form storage with a field of a type that has no zero value | `"Type argument 'Hero' ... does not satisfy the full transitive constraint set..."`; `"Non-exhaustive fixed union switch over 'Mode'; missing case(s): Complete."`; `"Interface type 'IValue' may only appear as a helper parameter..."` |
+| Target-selected language lowering | `RetroSharp.Language.Frontend`: `GenericSpecializationLowerer`, `StaticInterfaceCatalog`/`UnionInterfaceProjectionLowerer`/static-interface receiver erasure, then the recursion check of `LanguageRulesValidator` (so the union lowering's copies of helpers called on case views end), then the function contracts, the `let` types and the bool and enum checks, then `FixedUnionLowerer`, then `StructAssignmentLowerer` (whole-struct assignments to field stores), then `StorageZeroLowerer` (the compiler's internal zero form, which the SDK generates, to one store per field), hidden behind `ILanguageFrontend.PrepareAuthoredProgram` | Unknown/open/arity-invalid generics, invalid or unsatisfied constraints, inference conflicts/ambiguity, infinitely expanding specialization, illegal/recursive/ambiguous union layouts or conversions, non-exhaustive union patterns, invalid conformances or projected case requirements, runtime interface storage, ambiguous receiver identity, whole-struct copies between different struct types or of a struct with a nested struct or array field, zero-form storage with a field of a type that has no zero value | `"Type argument 'Hero' ... does not satisfy the full transitive constraint set..."`; `"Non-exhaustive fixed union switch over 'Mode'; missing case(s): Complete."`; `"Interface type 'IValue' may only appear as a helper parameter..."` |
 | Portable SDK capability | `RetroSharp.Sdk.Portable2D`: `Portable2DChecks`, `SdkPaletteValidator`, checked against `Target2DCapabilities` | Portable calls a target's declared capabilities do not support: sprite size modes, scroll axes, palette slot ranges, per-frame/per-scanline hardware sprite budgets | `"Target '{name}' does not support horizontal fine scrolling."`; `"Target '{name}' supports {n} hardware sprites per scanline, but {m} are required on scanline {y} for drawing logical sprites in one frame."`; `"Target '{name}' supports {n} hardware sprites per scanline, but actor '{actor}' sprite '{sprite}' uses {m} hardware sprites on its busiest scanline."` |
-| Target lowering | `RetroSharp.GameBoy` / `RetroSharp.NES` / `RetroSharp.MasterSystem`: `GameBoyRomCompiler`/`NesRomCompiler`/`MasterSystemRomCompiler` and their runtime compilers | Missing `Main`, unsupported local/field types, and hardware/resource limits (256 VRAM tile indexes, 40-sprite OAM, CHR ROM size, ROM bank count, WorldPack bank offsets) | `"The program has no entry; declare 'void Main()', where it starts."`; `"Game Boy sprite asset '{name}' exceeds the 256 tile VRAM index range together with the tiles placed before it."` (RS3302 in the sprite file) |
+| Target lowering | `RetroSharp.GameBoy` / `RetroSharp.NES` / `RetroSharp.MasterSystem` / `RetroSharp.MegaDrive`: `GameBoyRomCompiler`/`NesRomCompiler`/`MasterSystemRomCompiler`/`MegaDriveRomCompiler` and their runtime compilers | Missing `Main`, unsupported local/field types, and hardware/resource limits (256 VRAM tile indexes, 40-sprite OAM, CHR ROM size, ROM bank count, WorldPack bank offsets) | `"The program has no entry; declare 'void Main()', where it starts."`; `"Game Boy sprite asset '{name}' exceeds the 256 tile VRAM index range together with the tiles placed before it."` (RS3302 in the sprite file) |
 | CLI | `RetroSharp.Cli`: `TargetBuildExecutor`, `ProjectBuildInputResolver`, `ProjectManifestReader` | Bad manifests/paths, and every exception the layers above raise | Caught exceptions print `ex.Message` to stderr and return exit code 1; a manifest error is a diagnostic placed in the manifest and printed `path:line:column: error RS1234: message` (a missing source is RS3002 on its `sources` entry); a `CompilerDiagnosticException` prints each diagnostic as `path:line:column: error RS1234: message` at the place it carries, and a compiler message that is plain text, with no code or place, as `error: message`, never at a position guessed from its text. Command-line errors (an unknown option, `--help` included, or a missing value) print one line on stderr that ends with the help pointer or the command's usage (`check --json` puts it in the JSON `error`), and return exit code 1; no stack trace. |
 
 `TargetFrontendPreparation.Prepare`, in Portable2D's compile-time assembly `RetroSharp.Sdk.Portable2D`, is the single cross-layer orchestration

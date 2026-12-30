@@ -123,9 +123,9 @@ Parser (ANTLR4) → AST
     ↓
 TargetFrontendPreparation
     ↓
-Game Boy, NES or Master System / Game Gear lowerer
+Game Boy, NES, Master System / Game Gear or Mega Drive lowerer
     ↓
-Cartridge ROM (.gb / .nes / .sms / .gg)
+Cartridge ROM (.gb / .nes / .sms / .gg / .gen)
 ```
 
 For detailed architecture information, see `docs/SdkArchitecture.md` and `docs/ArchitectureOverview.md`.

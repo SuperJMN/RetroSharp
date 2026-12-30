@@ -14,7 +14,11 @@ closures, virtual dispatch, or hidden object identity.
 ## Program shape
 
 A program contains optional imports or namespace `using` directives followed
-by declarations. Execution begins in `void Main()`.
+by declarations. Execution begins in `void Main()`, which takes no parameters
+and returns nothing, whether the program uses an SDK or not. `Main` below
+writes its own frame loop; a game normally calls the Portable2D SDK's
+`Game.Run` instead, which owns that loop
+([Getting started](GettingStarted.md#understand-the-managed-game-cycle)).
 
 ```csharp
 import RetroSharp.Portable2D;
@@ -59,7 +63,7 @@ normally declare their SDKs and libraries centrally; see
 The aliases `byte`, `sbyte`, `ushort`, and `short` normalize to `u8`, `i8`,
 `u16`, and `i16` wherever a type is written, and no type the program declares
 may take one of their names. Prefer the fixed-width names in shared game code. General
-`int`, `uint`, and `long` values are not supported on the 8-bit targets.
+`int`, `uint`, and `long` values are not supported.
 
 ### Common declarations
 
@@ -582,7 +586,7 @@ The syntax is C#-like; the machine has no heap, so what needs one is missing.
 | `new Player()`, a reference to an object | Declare a struct value with `Player p;` or `Point o = { x: 8, y: 16 };`. Storage is fixed and has no identity. To copy a struct, declare it with an initializer and assign it afterwards. |
 | `string`, `char` | No run-time text. A `string` is compile-time only: it selects code or names a resource (see [Strings](#strings)); show digits as tiles (see [text and numbers on screen](Portable2DSdk.md#text-and-numbers-on-screen)). |
 | `$"..."` | Passed to a call that takes text, it writes its parts in order with no string built (see [Interpolated text](#interpolated-text)); it cannot be stored. |
-| `int`, `long`, `uint`, `float`, `double` | `u8`, `i8`, `u16`, `i16`, `bool`. Wider or fractional values are not supported on the 8-bit targets. |
+| `int`, `long`, `uint`, `float`, `double` | `u8`, `i8`, `u16`, `i16`, `bool`. Wider or fractional values are not supported. |
 | `var` | `let` (immutable local) or an explicit type. |
 | `null`, `T?` | No null. Use a flag or a sentinel value. |
 | `List<T>`, `T[]` of runtime length, jagged arrays | A fixed array `u8 a[4]`, or a fixed collection such as `ActorSlots`. The length is a compile-time constant. |

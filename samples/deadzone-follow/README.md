@@ -18,7 +18,7 @@ Build the NES ROM:
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out deadzone.nes deadzone.rcs
 ```
 
-Build the Master System ROM (tracked as `deadzone.sms`, with its `.sms.json` functional scenario):
+Build the Master System ROM (its functional scenario is `validation/scenarios/deadzone-follow.sms.json`):
 
 ```bash
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out deadzone.sms deadzone.rcs

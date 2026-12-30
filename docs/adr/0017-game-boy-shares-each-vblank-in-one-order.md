@@ -1,6 +1,6 @@
 # ADR 0017: The Game Boy shares each vertical blank in one order
 
-- Status: Proposed
+- Status: Accepted; implemented
 - Date: 2026-10-17
 
 ## Context

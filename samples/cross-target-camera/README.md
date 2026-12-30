@@ -22,7 +22,7 @@ Build the NES ROM:
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target nes --out cross-camera.nes camera.rcs
 ```
 
-Build the Master System ROM (`camera.sms` is tracked, and `validation/scenarios/cross-target-camera.sms.json` is its functional scenario):
+Build the Master System ROM (its functional scenario is `validation/scenarios/cross-target-camera.sms.json`):
 
 ```bash
 dotnet run --project ../../src/RetroSharp.Cli/RetroSharp.Cli.csproj -- --target sms --out camera.sms camera.rcs

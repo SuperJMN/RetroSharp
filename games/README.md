@@ -41,9 +41,9 @@ game and sample for each target its manifest declares from the repository root:
 python3 tools/roms/build_all.py
 ```
 
-The ROMs land in `out/roms/games/<game>.<gb|nes|sms|gg>` (and
-`out/roms/samples/` for the samples), with runtime ABI, debugger symbol and
-build-report sidecars beside each Game Boy and NES ROM.
+The ROMs land in `out/roms/games/<game>.<gb|nes|sms|gg|gen>` (and
+`out/roms/samples/` for the samples), with debugger symbols and a build report
+beside each ROM, and a runtime ABI beside each Game Boy and NES ROM.
 
 ```bash
 # One game, every target

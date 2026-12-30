@@ -3,7 +3,7 @@
 This fixture is the stable behavioral canary for executable-code-banked NES
 frame presentation. It combines a scrolling Tiled `WorldPack`, retained player
 and Crawler sprites, Right+B input, music updates, collision work, and
-two-pixel camera motion without depending on the editable runner. Its Crawler
+two-pixel camera motion. Its Crawler
 is the game's own `ActorSlots<Crawler, 1>`, filled from the map's `actors`
 layer: on alternate frames it walks a patrol step, tests its box against the
 solid tiles and lands on the top of the tile under it. It moved from the V1
@@ -24,6 +24,5 @@ perceptually good control from a known-bad candidate. Resets and unsafe PPU/OAM
 writes remain hard gates; exact ROM bytes, cycle counts, framebuffer pixels,
 and sprite poses are diagnostics rather than fixture contracts.
 
-The editable runner remains the user-visible integration scenario. This
-fixture exists to keep the target-owned scheduling and banking interaction
-repeatable when runner content changes.
+This fixture exists to keep the target-owned scheduling and banking interaction
+repeatable.
