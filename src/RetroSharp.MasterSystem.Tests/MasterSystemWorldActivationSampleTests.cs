@@ -23,7 +23,6 @@ public sealed class MasterSystemWorldActivationSampleTests(ITestOutputHelper out
 
     // The crawler's art: with no Master System art, the target takes the NES art (ADR 0010).
     private const string CrawlerArt = "samples/shared/platformer-assets/sprites/crawler.nes.aseprite";
-    private const int CrawlerSize = 16;
 
     // Stage1's authored crawler, at (32, 96) in its "actors" layer.
     private const int AuthoredX = 32;

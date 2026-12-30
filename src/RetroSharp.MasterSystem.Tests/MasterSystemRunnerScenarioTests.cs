@@ -24,7 +24,7 @@ public sealed class MasterSystemRunnerScenarioTests(ITestOutputHelper output)
     private const string CrawlerArt = $"{Project}/assets/crawler.nes.aseprite";
 
     // These mirror the copy's src/main.rcs, for the sprite oracle: ActorSlots<Crawler, 2>,
-    // CrawlerWalk = Animation.Clip(0, 16, 16), and frame 2 while a stomped Crawler counts down.
+    // CrawlerWalk, two frames of 16 ticks, and frame 2 while a stomped Crawler counts down.
     private const int CrawlerSlots = 2;
     private const int CrawlerWalkTicks = 16;
     private const int CrawlerDefeatedFrame = 2;

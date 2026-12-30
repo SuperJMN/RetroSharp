@@ -25,7 +25,6 @@
     <InternalsVisibleTo Include="RetroSharp.Cli.Tests" />
     <InternalsVisibleTo Include="RetroSharp.CrossTarget.Tests" />
     <InternalsVisibleTo Include="RetroSharp.NES.Tests" />
-    <InternalsVisibleTo Include="RetroSharp.FrameBudget.Tests" />
     <InternalsVisibleTo Include="RetroSharp.MasterSystem.Tests" />
     <InternalsVisibleTo Include="RetroSharp.Sdk.Frontend.Tests" />
     <InternalsVisibleTo Include="RetroSharp.Z80Family.Tests" />
