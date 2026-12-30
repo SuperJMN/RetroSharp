@@ -264,8 +264,9 @@ internal sealed partial class BoundTypes
         }
 
         var group = binding.CandidatesOf(site.Node).SelectMany(Callable).Where(keeps).ToList();
-        var byName = site.Node is FunctionCall bare && bare.Parameters.FirstOrDefault() is NamedArgumentSyntax;
-        return group.Where(declaration => !TakesReceiver(declaration) || byName && declaration is FunctionSyntax function && function.Parameters.FirstOrDefault() is { IsReceiver: true })
+        // A namespace-qualified call also passes a receiver function's 'this' in its ordinary argument list.
+        var inArguments = site.Node is QualifiedCallSyntax || site.Node is FunctionCall bare && bare.Parameters.FirstOrDefault() is NamedArgumentSyntax;
+        return group.Where(declaration => !TakesReceiver(declaration) || inArguments && declaration is FunctionSyntax function && function.Parameters.FirstOrDefault() is { IsReceiver: true })
             .Concat(site.Through is { } type ? FirstTier(TypeIdentity.Of(type), called, keeps) : []).Distinct();
     }
 

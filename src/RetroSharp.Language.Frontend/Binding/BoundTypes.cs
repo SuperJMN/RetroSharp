@@ -131,7 +131,7 @@ internal sealed partial class BoundTypes : NameTypes
         IEnumerable<(string Name, NameSymbol? Symbol)> members = named switch
         {
             AggregateSymbol owner => owner.Statics.Select(member => (member.Key, (NameSymbol?)member.Value))
-                .Concat(owner.StaticMethods.Select(member => (member.Key, (NameSymbol?)member.Value))),
+                .Concat(owner.StaticMethods.SelectMany(member => member.Value.Symbols.Select(symbol => (member.Key, (NameSymbol?)symbol)))),
             TypeSymbol enumeration => Declarations(enumeration).OfType<EnumSyntax>().SelectMany(declaration => declaration.Members)
                 .Select(member => (member.Name, binding.SymbolOf(member))),
             _ => TypeOf(target) is { } valueType

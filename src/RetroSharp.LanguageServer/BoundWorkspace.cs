@@ -15,7 +15,7 @@ public sealed record CompletionCandidate(string Name, int Rank, Declaration? Dec
 /// <param name="ActiveParameter">The parameter the argument under the cursor fills, or -1 when the overload has none for it.</param>
 public sealed record CallSignature(Declaration Function, IReadOnlyList<Declaration> Parameters, int ActiveParameter);
 
-/// <summary>The overloads of the call around a position, and the one its arguments fit first.</summary>
+/// <summary>The overloads of the call around a position and the active one.</summary>
 public sealed record CallSignatures(IReadOnlyList<CallSignature> Signatures, int ActiveSignature);
 
 /// <summary>
@@ -164,19 +164,25 @@ internal sealed class BoundWorkspace
             return null;
         }
 
-        var named = binding.SymbolOf(call);
-        var member = named is null ? binding.MemberOf(call) : null;
-        var functions = (named ?? member) is { } symbol ? [symbol] : binding.CandidatesOf(call);
-        var overloads = functions.SelectMany(function => function.Declarations.Select(declaration => declaration.Node))
-            .Select(declaration => Signature(call, declaration, onValue: member is not null, bound: named is not null, cursor))
-            .OfType<(CallSignature Signature, bool Fits)>()
-            .ToArray();
+        var chosen = binding.SymbolOf(call) ?? binding.MemberOf(call);
+        var functions = binding.CandidatesOf(call) is { Count: > 0 } group ? group : chosen is null ? [] : [chosen];
+        var onValue = call is QualifiedCallSyntax qualified && binding.SymbolOf(qualified.Receiver)?.Kind is not (NameSymbolKind.Type or NameSymbolKind.Namespace);
+        var overloads = (from function in functions
+                         from declaration in function.Declarations
+                         let shown = Signature(call, declaration.Node, onValue, cursor)
+                         where shown.HasValue
+                         select (shown.Value.Signature, shown.Value.Fits, Chosen: function == chosen)).ToArray();
         if (overloads.Length == 0)
         {
             return null;
         }
 
-        var fitting = Array.FindIndex(overloads, overload => overload.Fits);
+        var fitting = Array.FindIndex(overloads, overload => overload.Chosen && overload.Fits);
+        if (fitting < 0)
+        {
+            fitting = Array.FindIndex(overloads, overload => overload.Fits);
+        }
+
         return new CallSignatures(overloads.Select(overload => overload.Signature).ToArray(), Math.Max(0, fitting));
     }
 
@@ -186,7 +192,7 @@ internal sealed class BoundWorkspace
     // function's first parameter, its 'this' one. A function form of an instance method ('Move(actor, 3)'),
     // which the bind names by its first argument or among the call's candidates, has its receiver as that argument,
     // which takes no parameter. A bare call the bind names on the receiver passes it as a value before the parentheses.
-    private (CallSignature Signature, bool Fits)? Signature(Syntax call, Syntax declaration, bool onValue, bool bound, int cursor)
+    private (CallSignature Signature, bool Fits)? Signature(Syntax call, Syntax declaration, bool onValue, int cursor)
     {
         var (function, parameters) = declaration switch
         {
@@ -203,15 +209,15 @@ internal sealed class BoundWorkspace
         var (arguments, valueBefore) = call switch
         {
             FunctionCall { HasExplicitReceiver: true } explicitCall => (explicitCall.Parameters.Skip(1).ToList(), true),
-            FunctionCall plain => (plain.Parameters.ToList(), !instanceMethod && binding.IsOnReceiver(plain)),
+            FunctionCall plain => (plain.Parameters.ToList(), binding.IsOnReceiver(plain)),
             QualifiedCallSyntax qualified => (qualified.Parameters.ToList(), onValue),
             _ => ([], false),
         };
-        if (valueBefore && !(instanceMethod && !bound))
+        if (valueBefore && !instanceMethod)
         {
             parameters = parameters.Skip(1).ToList();
         }
-        else if (call is FunctionCall && !valueBefore && instanceMethod && !bound)
+        else if (call is FunctionCall && !valueBefore && instanceMethod)
         {
             arguments = arguments.Skip(1).ToList();
         }

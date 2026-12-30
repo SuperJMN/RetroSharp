@@ -173,10 +173,15 @@ declarations. The server and the compiler compose the author's files and the
 physical libraries in one step, with the same scopes, so a name binds to the
 same declaration in both.
 
-Where the bind names no one declaration, such as a call of a name several
-functions share whose receiver has no known type, navigation answers nothing
-rather than every declaration of that name. Names introduced by SDK lowering
-have no declaration.
+Definition, references and hover follow the overload the arguments select.
+Matching `[target]` variants of that overload share one symbol, so definition
+reaches each of them. Matching uses the bound parameter types, receiver and
+`ref` modes, and generic parameters by position, kind and constraints. If a
+target declares that signature more than once, each declaration keeps its
+own symbol because the other targets' variants have no unique counterpart.
+When targets choose different overloads, or the bind
+cannot choose one, navigation has no single symbol to show. Names introduced
+by SDK lowering have no declaration.
 
 Document symbols and workspace symbol search list the declarations of the
 parsed files.
@@ -243,7 +248,8 @@ Signature help describes the innermost call whose parentheses hold the cursor,
 with every declaration of the function the bind names, or of each function a
 call may name when several share its name. It marks the parameter the current
 argument fills, or the one a named argument such as `y:` names, and activates
-the first overload that has that parameter. A value written before the
+the overload chosen by the bind. When the call is incomplete or ambiguous,
+it falls back to the first overload with that parameter. A value written before the
 parentheses, as in `player.Hurt(` or `actors[i].Move(`, fills the receiver or
 the first parameter, so that parameter is not listed; in `Move(actor, 3)` the
 first argument is the receiver of `Move`.

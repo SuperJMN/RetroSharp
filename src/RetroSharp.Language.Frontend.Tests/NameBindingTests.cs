@@ -103,6 +103,52 @@ public sealed class NameBindingTests
     }
 
     [Fact]
+    public void Only_target_variants_with_the_same_bound_signature_share_an_overload_symbol()
+    {
+        var file = new SourceFile("game.rcs", """
+                                              type Small = u8;
+                                              struct Hero { u8 x; }
+                                              [target("gb")] void Draw<T>(T value, Small x) { }
+                                              [target("nes")] void Draw<U>(U other, u8 y) { }
+                                              [target("gb")] void Draw<T>(T value, i16 x) { }
+                                              [target("nes")] void Draw<U>(U other, i16 y) { }
+                                              void Main() { Hero h; u8 a = 0; i16 b = 300; Draw(h, a); Draw(h, b); }
+                                              """);
+        var bound = Bound.Of(file);
+
+        var wide = bound.SymbolAt(file, "Draw<T>(T value, i16");
+        bound.DeclaredAt(wide).Should().Equal(Bound.Span(file, "Draw<T>(T value, i16"), Bound.Span(file, "Draw<U>(U other, i16"));
+        bound.ReferencesOf(wide).Should().Equal(Bound.Span(file, "Draw(h, b)"));
+        bound.ReferencesOf(bound.SymbolAt(file, "Draw<U>(U other, u8")).Should().Equal(Bound.Span(file, "Draw(h, a)"));
+    }
+
+    [Fact]
+    public void Two_templates_for_the_same_target_can_differ_in_constraints_or_named_arguments()
+    {
+        var file = new SourceFile("game.rcs", """
+                                              interface IEnemy { }
+                                              interface IPlayer { }
+                                              struct Hero : IPlayer { u8 x; }
+                                              [target("gb")] void Draw<T>(T enemy) where T : IEnemy { }
+                                              [target("gb")] void Draw<T>(T player) where T : IPlayer { }
+                                              [target("nes")] void Draw<T>(T hero) where T : IPlayer { }
+                                              [target("gb")] void Move<T>(T left) { }
+                                              [target("gb")] void Move<T>(T right) { }
+                                              [target("gb")] void Aim<T>(T high) { }
+                                              [target("gb")] void Aim<T>(T low) { }
+                                              [target("nes")] void Aim<U>(U angle) { }
+                                              void Main() { Hero h; Draw(h); Move(right: h); }
+                                              """);
+        var bound = Bound.Of(file);
+
+        bound.ReferencesOf(bound.SymbolAt(file, "Draw<T>(T player")).Should().Equal(Bound.Span(file, "Draw(h)"));
+        bound.ReferencesOf(bound.SymbolAt(file, "Draw<T>(T enemy")).Should().BeEmpty();
+        bound.ReferencesOf(bound.SymbolAt(file, "Move<T>(T right")).Should().Equal(Bound.Span(file, "Move(right:"));
+        bound.ReferencesOf(bound.SymbolAt(file, "Move<T>(T left")).Should().BeEmpty();
+        bound.DeclaredAt(bound.SymbolAt(file, "Aim<U>")).Should().Equal(Bound.Span(file, "Aim<U>"));
+    }
+
+    [Fact]
     public void A_class_type_parameter_is_one_symbol_in_its_field_lengths_and_in_every_method()
     {
         var file = new SourceFile("game.rcs", """
