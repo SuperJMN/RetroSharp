@@ -131,8 +131,8 @@ The manifest contract and default behaviors verified against `SdkLibraryRegistry
   specified, compilation halts before lowering when targeting an unlisted
   platform.
 - `namespaceMode`: For physical namespace composition, must be explicitly
-  declared as `"physical"`. When omitted or whitespace, sources are treated as
-  flat concatenation without physical namespace restructuring.
+  declared as `"physical"`. When omitted or whitespace, files share the global
+  namespace and each keeps its own `using` directives.
 - `sourceRoot`: Source root directory relative to `retrosharp-library.json` for
   physical namespaces (e.g., `"src"`). When `namespaceMode` is `"physical"`,
   defaults to `"src"` in `SdkLibraryRegistry` if omitted.

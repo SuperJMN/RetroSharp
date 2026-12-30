@@ -541,6 +541,10 @@ A project manifest lists source files in compilation order and may build one or 
 
 Use the SDK version generated for your installed tool or template. Projects can
 also declare `rootNamespace`, `sourceRoot`, and `namespaceMode: "physical"`.
+By default all files share top-level declarations in the global namespace.
+A library `import` makes the library available to the project. A `using`
+directive opens a namespace only in the file that contains it, in either mode.
+
 In physical namespace mode, folders below `sourceRoot` become namespace
 segments. Top-of-file `using Root.Player;` directives open those namespaces
 without creating runtime namespace objects. Top-level types, functions and

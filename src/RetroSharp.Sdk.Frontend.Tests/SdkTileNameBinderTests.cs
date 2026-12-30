@@ -39,16 +39,13 @@ public sealed class SdkTileNameBinderTests
     [Fact]
     public void Tile_names_are_numbered_in_the_order_the_project_composes_its_files()
     {
-        var main = new SourceFile("z_main.rcs", "// the offset of \"sky\" in its file is the greater\nvoid Main() { Scene.SetTile(0, 0, \"sky\"); }\n");
+        var main = new SourceFile("z_main.rcs", """
+            static class Scene { static bool SetTile(i16 x, i16 y, [tile_name] i16 tile) => true; }
+            void Main() { Scene.SetTile(0, 0, "sky"); }
+            """);
         var extra = new SourceFile("a_extra.rcs", "void Extra() { Scene.SetTile(0, 0, \"switch-on\"); }\n");
-        var composed = "static class Scene { static bool SetTile(i16 x, i16 y, [tile_name] i16 tile) => true; }\n" + main.Text + extra.Text;
-        var mainStart = composed.IndexOf(main.Text, StringComparison.Ordinal);
-        var extraStart = composed.IndexOf(extra.Text, StringComparison.Ordinal);
-        var program = new RetroSharpParser().Parse(
-            new SourceFile("", composed) { IsVirtual = true },
-            (start, length) => start >= extraStart ? new SourceSpan(extra, start - extraStart, length)
-                : start >= mainStart ? new SourceSpan(main, start - mainStart, length)
-                : default).Value;
+        var parser = new RetroSharpParser();
+        var program = parser.Parse([parser.Read(main), parser.Read(extra)]).Value;
         var binding = LanguageFrontend.Bind(program);
 
         var bound = SdkTileNameBinder.Bind(LanguageFrontend.LowerAggregates(binding), binding, [main, extra]);

@@ -10,8 +10,6 @@ public partial class RetroSharpParser
 {
     private SourceFile source = new("", "");
     private IReadOnlyList<IToken> tokens = [];
-    private Func<int, int, SourceSpan>? locate;
-    private HashSet<SourceFile> placedIn = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Parses text no file holds; its spans point into a source file with an empty path.</summary>
     public Result<ProgramSyntax, CompilerDiagnosticException> Parse(string input) => Parse(new SourceFile("", input) { IsVirtual = true });
@@ -20,15 +18,7 @@ public partial class RetroSharpParser
     /// Parses a source file: a syntax error is the failure, a diagnostic at the offending token; every node
     /// carries the span it is written in.
     /// </summary>
-    public Result<ProgramSyntax, CompilerDiagnosticException> Parse(SourceFile file) => Parse(file, null);
-
-    /// <summary>
-    /// Parses text that other stages composed or rewrote. <paramref name="locate"/> places a range of the text in the
-    /// file the author wrote: every span the parser builds is the one it returns, and a range it cannot place (a
-    /// span with no document) keeps its place in <paramref name="file"/>.
-    /// </summary>
-    public Result<ProgramSyntax, CompilerDiagnosticException> Parse(SourceFile file, Func<int, int, SourceSpan>? locate) =>
-        Parse([Read(file, locate)]);
+    public Result<ProgramSyntax, CompilerDiagnosticException> Parse(SourceFile file) => Parse([Read(file)]);
 
     /// <summary>
     /// Builds one program of files already read, each node with its span in its own file: the failure is the first
@@ -55,27 +45,25 @@ public partial class RetroSharpParser
     /// name for a name, <see cref="FunctionCall.IsUnclosed"/> for a call's <c>)</c> and an empty block for a block. The parser makes no semantic check: a form the grammar
     /// reads and the language forbids is a node, whose error the bind reports.
     /// </summary>
-    public RecoveredProgram ParseRecovering(SourceFile file, Func<int, int, SourceSpan>? locate = null) =>
-        ParseRecovering([Read(file, locate)]);
+    public RecoveredProgram ParseRecovering(SourceFile file) =>
+        ParseRecovering([Read(file)]);
 
     /// <summary>
     /// Builds one program of files already read, as <see cref="Parse(IReadOnlyList{SourceTree})"/> does, even when they
-    /// have syntax errors, as <see cref="ParseRecovering(SourceFile, Func{int, int, SourceSpan}?)"/> reads one file.
+    /// have syntax errors, as <see cref="ParseRecovering(SourceFile)"/> reads one file.
     /// </summary>
     public RecoveredProgram ParseRecovering(IReadOnlyList<SourceTree> trees) =>
         new(ParseProgram(trees), trees.SelectMany(tree => tree.SyntaxErrors).ToArray());
 
     /// <summary>
     /// Reads a source file as the grammar does, without building syntax nodes: its tokens, its parse tree and its
-    /// syntax errors, placed through <paramref name="locate"/> as <see cref="Parse(SourceFile, Func{int, int, SourceSpan}?)"/>
-    /// places spans. Every caller that reports syntax errors reads them here, so they all see the same ones. The errors
+    /// syntax errors. Every caller that reports syntax errors reads them here, so they all see the same ones. The errors
     /// are those of ANTLR's own recovery; the tree of a text with errors is read again under one that keeps a statement
     /// whole across the <c>[</c> of an index (<see cref="IndexRecovery"/>).
     /// </summary>
-    public SourceTree Read(SourceFile file, Func<int, int, SourceSpan>? locate = null)
+    public SourceTree Read(SourceFile file)
     {
         source = file;
-        this.locate = locate;
         var errors = new SyntaxErrorCollector(this);
         // A char stream counts UTF-16 code units, as SourceFile does; CharStreams.fromString counts code points.
         var lexer = new RetroSharpLexer(new AntlrInputStream(file.Text));
@@ -109,16 +97,14 @@ public partial class RetroSharpParser
         }
 
         tokens = tokenStream.GetTokens().Where(token => token.Type != TokenConstants.EOF).ToArray();
-        return new SourceTree(tokens, program, errors.Diagnostics, file, locate);
+        return new SourceTree(tokens, program, errors.Diagnostics, file);
     }
 
     // The nodes built next are the tree's: their spans are in its file.
     private RetroSharpParser Enter(SourceTree tree)
     {
         source = tree.File;
-        locate = tree.Locate;
         tokens = tree.Tokens;
-        placedIn = new HashSet<SourceFile>(ReferenceEqualityComparer.Instance);
         return this;
     }
 
@@ -129,18 +115,7 @@ public partial class RetroSharpParser
     {
         start = Math.Clamp(start, 0, source.Text.Length);
         end = Math.Clamp(end, start, source.Text.Length);
-        var span = new SourceSpan(source, start, end - start);
-        if (locate?.Invoke(span.Start, span.Length) is { Document: { } document } placed)
-        {
-            if (!ReferenceEquals(document, source))
-            {
-                placedIn.Add(document);
-            }
-
-            return placed;
-        }
-
-        return span;
+        return new SourceSpan(source, start, end - start);
     }
 
     private SourceSpan SpanOf(ParserRuleContext context) => SpanOf(context.Start, context.Stop);
@@ -207,14 +182,7 @@ public partial class RetroSharpParser
     private ProgramSyntax ParseProgram(IReadOnlyList<SourceTree> trees)
     {
         skipped = [];
-        // The documents each tree's nodes are placed in, besides its own, which a namespace lookup reads (NamespaceSyntax.Placed).
-        var placed = new List<IReadOnlyCollection<SourceFile>>();
-        var parts = trees.Select(tree =>
-        {
-            var part = Enter(tree).ParseParts(tree.Program);
-            placed.Add(placedIn);
-            return part;
-        }).ToArray();
+        var parts = trees.Select(tree => Enter(tree).ParseParts(tree.Program)).ToArray();
         var syntax = new ProgramSyntax(
             parts.SelectMany(part => part.Imports).ToList(),
             parts.SelectMany(part => part.Aliases).ToList(),
@@ -228,7 +196,7 @@ public partial class RetroSharpParser
         {
             Aggregates = parts.SelectMany(part => part.Aggregates).ToList(),
             Skipped = skipped,
-            Namespaces = trees.Select((tree, index) => new NamespaceSyntax(tree.File, tree.Namespace, parts[index].Usings) { Placed = placed[index] }).ToList(),
+            Namespaces = trees.Select((tree, index) => new NamespaceSyntax(tree.File, tree.Namespace, parts[index].Usings)).ToList(),
         };
         return trees.Count == 0 ? syntax : Enter(trees[0]).Mark(syntax, trees[0].Program);
     }

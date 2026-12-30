@@ -44,9 +44,9 @@ internal sealed class NamespaceScopes
         this.topLevel = topLevel;
         declarations = coinage.Declarations;
         authored = coinage.Authored;
-        files = Files(program).ToDictionary(
-            file => file.Key,
-            file => (file.Value.Name, file.Value.Path, (IReadOnlyList<string>)file.Value.Usings
+        files = program.Namespaces.ToDictionary(
+            file => file.Document,
+            file => (file.Name, file.Path, (IReadOnlyList<string>)file.Usings
                 .Select(directive => string.Join(".", directive.Path.Select(NamespaceCoinage.NormalizeSegment)))
                 .Distinct(StringComparer.Ordinal)
                 .ToList()));
@@ -209,43 +209,6 @@ internal sealed class NamespaceScopes
         yield return roots.Select(root => root + "." + written).ToList();
     }
 
-    /// <summary>
-    /// The namespace, path and using directives of the file of each document a node of <paramref name="program"/> is in:
-    /// the file's own document and those it places nodes in (<see cref="NamespaceSyntax.Placed"/>). A file with a
-    /// namespace is read in its own document, so no other file places a node there; files without one that place nodes
-    /// in one document open together the namespaces each opens.
-    /// </summary>
-    internal static IReadOnlyDictionary<SourceFile, (string Name, IReadOnlyList<string> Path, IReadOnlyList<UsingSyntax> Usings)> Files(ProgramSyntax program)
-    {
-        var files = new Dictionary<SourceFile, (string Name, IReadOnlyList<string> Path, IReadOnlyList<UsingSyntax> Usings)>(ReferenceEqualityComparer.Instance);
-        foreach (var file in program.Namespaces)
-        {
-            if (file.Name.Length > 0 && file.Placed.Count > 0)
-            {
-                throw new InternalCompilerError($"The file of namespace '{file.Name}' places nodes outside its own document.");
-            }
-
-            foreach (var document in file.Documents)
-            {
-                if (!files.TryGetValue(document, out var other))
-                {
-                    files[document] = (file.Name, file.Path, file.Usings);
-                }
-                else if (other.Name.Length > 0 || file.Name.Length > 0)
-                {
-                    throw new InternalCompilerError($"Two files place nodes in '{document.Path}', one of them in a namespace.");
-                }
-                else
-                {
-                    files[document] = ("", [], other.Usings.Concat(file.Usings).ToList());
-                }
-            }
-        }
-
-        return files;
-    }
-
-    // The file a node of a document is in; a document no file of the program places a node in is a file without a namespace.
     private (string Name, IReadOnlyList<string> Path, IReadOnlyList<string> Opens) FileOf(SourceFile? document) =>
         document is not null && files.TryGetValue(document, out var file) ? file : namespaceless;
 
