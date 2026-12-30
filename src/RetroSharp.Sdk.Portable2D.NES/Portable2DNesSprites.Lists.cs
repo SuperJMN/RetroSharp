@@ -8,7 +8,17 @@ using static RetroSharp.NES.Lowering.NesLoweringMemory.Runtime;
 internal sealed partial class Portable2DNesSprites
 {
     private sealed record FrameTable(
-        string Low, string High, string[] Pieces, string Counts, string Rows, int Left, int Top);
+        string Low, string High, string[] Pieces, string Counts, string Rows, Axis X, Axis Y);
+
+    private readonly record struct Axis(int Origin, int Mask)
+    {
+        public static Axis Covering(IEnumerable<int> offsets)
+        {
+            var values = offsets.DefaultIfEmpty().ToArray();
+            int min = values.Min(), span = values.Max() - min;
+            return new Axis(min, (2 << int.Log2(span)) - 1);
+        }
+    }
 
     private readonly Dictionary<NesCompiledSpriteAsset, FrameTable> frameTables = [];
 
@@ -23,18 +33,18 @@ internal sealed partial class Portable2DNesSprites
         }
 
         var frames = asset.Frames.Take(256).ToArray();
-        var left = frames.SelectMany(f => f.Pieces).Select(p => p.XOffset).DefaultIfEmpty().Min();
-        var top = frames.SelectMany(f => f.Pieces.Select(p => p.YOffset - f.StartRow)).DefaultIfEmpty().Min();
+        var x = Axis.Covering(frames.SelectMany(f => f.Pieces.Select(p => p.XOffset)));
+        var y = Axis.Covering(frames.SelectMany(f => f.Pieces.Select(p => p.YOffset - f.StartRow)));
         var pieces = frames.Select(frame => RegisterSpriteByteTable([.. frame.Pieces.SelectMany(piece => new byte[]
         {
-            (byte)(piece.YOffset - frame.StartRow - top),
+            (byte)(piece.YOffset - frame.StartRow - y.Origin),
             (byte)piece.TileOffset,
             (byte)(OamFlipBits(piece.TileFlip) | piece.PaletteSlotOffset),
-            (byte)(piece.XOffset - left),
+            (byte)(piece.XOffset - x.Origin),
         })])).ToArray();
         table = new FrameTable(builder.CreateLabel("frame_low"), builder.CreateLabel("frame_high"), pieces,
             RegisterSpriteByteTable([.. frames.Select(frame => (byte)frame.Pieces.Count)]),
-            RegisterSpriteByteTable([.. frames.Select(frame => (byte)frame.StartRow)]), left, top);
+            RegisterSpriteByteTable([.. frames.Select(frame => (byte)frame.StartRow)]), x, y);
         frameTables.Add(asset, table);
         return table;
     }
@@ -44,8 +54,8 @@ internal sealed partial class Portable2DNesSprites
         var table = RegisterFrames(asset);
         EmitHiddenSpriteSlots(first, slots);
         EmitStageRuntimeDrawFlipMask(draw.FlipX, draw.FlipY);
-        StageAxis(draw.X, Operands.X, SpriteXHigh, TransferLow, 0x40, table.Left, asset.LogicalWidth, 0);
-        StageAxis(draw.Y, Operands.Y, SpriteYHigh, TransferHigh, 0x80, table.Top, asset.LogicalHeight, BottomOverscanInset());
+        StageAxis(draw.X, Operands.X, SpriteXHigh, TransferLow, 0x40, table.X, asset.LogicalWidth, 0);
+        StageAxis(draw.Y, Operands.Y, SpriteYHigh, TransferHigh, 0x80, table.Y, asset.LogicalHeight, BottomOverscanInset());
         context.Expressions.EmitExpressionToA(draw.Frame);
         context.Expressions.ReleaseIndexInX();
         var done = EmitJumpIfFramePastLast(asset) ?? builder.CreateLabel("frame_done");
@@ -70,60 +80,43 @@ internal sealed partial class Portable2DNesSprites
         }
 
         EmitListedY(table);
+        // The list and the shadow have the same byte order. Y indexes both and X counts pieces.
+        // In a counted loop Y starts at the pass's band, so subtract it from the list pointer first.
         if (bandIndexedByY)
         {
-            builder.LoadXAbsolute(Operands.Frame);
+            builder.LoadAZeroPage(IndexScratch);
+            builder.SetCarry();
+            builder.SubtractAbsolute(Operands.Frame);
+            builder.StoreAZeroPage(IndexScratch);
+            builder.LoadAZeroPage(ExpressionScratch);
+            builder.SubtractImmediate(0);
+            builder.StoreAZeroPage(ExpressionScratch);
+            builder.LoadYAbsolute(Operands.Frame);
         }
         else
         {
-            builder.LoadXImmediate(0);
+            builder.LoadYImmediate(0);
         }
 
-        // Y walks the selected list, X the draw's band of the shadow. Both wrap only after piece 64.
+        builder.LoadXZeroPage(ByteScratch);
+        // Fully visible frames need no per-piece clipping (runner's player takes up to 17 pieces).
         var oam = (ushort)(NesLoweringMemory.Sprite.OamShadow + first * 4);
-        var next = builder.CreateLabel("piece_next");
-        var hidden = builder.CreateLabel("piece_hidden");
-        var advance = builder.CreateLabel("piece_advance");
-        builder.LoadYImmediate(0);
-        builder.Label(next);
-        AddOffset(TransferHigh, Operands.Y);
-        builder.StoreAAbsoluteX(oam);
-        builder.LoadAAbsolute(SpriteYHigh);
-        builder.AddImmediate(0);
-        builder.BranchRelative(0xD0, hidden);
-        builder.LoadAAbsoluteX(oam);
-        builder.CompareImmediate(PlayfieldOamYLimit);
-        builder.BranchRelative(0x90, advance);
-        builder.Label(hidden);
-        builder.LoadAImmediate(255);
-        builder.StoreAAbsoluteX(oam);
-        builder.Label(advance);
-        builder.IncrementY();
-        builder.LoadAIndirectY(IndexScratch);
-        builder.StoreAAbsoluteX((ushort)(oam + 1));
-        builder.IncrementY();
-        builder.LoadAIndirectY(IndexScratch);
-        builder.XorAbsolute(Operands.FlipX);
-        builder.ClearCarry();
-        builder.AddImmediate(palette);
-        builder.StoreAAbsoluteX((ushort)(oam + 2));
-        builder.IncrementY();
-        AddOffset(TransferLow, Operands.X);
-        builder.StoreAAbsoluteX((ushort)(oam + 3));
+        var clip = builder.CreateLabel("frame_clip");
+        var end = builder.CreateLabel("frame_end");
         builder.LoadAAbsolute(SpriteXHigh);
-        builder.AddImmediate(0);
-        var visible = builder.CreateLabel("piece_x_ok");
-        builder.BranchRelative(0xF0, visible);
-        builder.LoadAImmediate(255);
-        builder.StoreAAbsoluteX(oam);
-        builder.Label(visible);
-        builder.IncrementY();
-        builder.IncrementX();
-        builder.IncrementX();
-        builder.IncrementX();
-        builder.IncrementX();
-        builder.DecrementZeroPage(ByteScratch);
-        builder.BranchRelative(0xD0, next);
+        builder.OrAbsolute(SpriteYHigh);
+        builder.BranchRelative(0xD0, clip);
+        builder.LoadAAbsolute(Operands.X);
+        builder.CompareImmediate(256 - table.X.Mask);
+        builder.BranchRelative(0xB0, clip);
+        builder.LoadAAbsolute(Operands.Y);
+        builder.CompareImmediate(Math.Max(0, PlayfieldOamYLimit - table.Y.Mask));
+        builder.BranchRelative(0xB0, clip);
+        EmitPieceLoop(oam, palette, clip: false);
+        builder.JumpAbsolute(end);
+        builder.Label(clip);
+        EmitPieceLoop(oam, palette, clip: true);
+        builder.Label(end);
         if (bandIndexedByY)
         {
             builder.LoadYAbsolute(Operands.Frame);
@@ -132,8 +125,59 @@ internal sealed partial class Portable2DNesSprites
         builder.Label(done);
     }
 
-    // Mirror(origin + d) = Mirror(origin + 255) + (d XOR 255). Choose the base and mask once per axis.
-    private void StageAxis(SdkWordExpression value, ushort low, ushort high, byte mask, int bit, int origin, int size, int inset)
+    private void EmitPieceLoop(ushort oam, int palette, bool clip)
+    {
+        var next = builder.CreateLabel("piece_next");
+        builder.Label(next);
+        AddOffset(TransferHigh, Operands.Y);
+        builder.StoreAAbsoluteY(oam);
+        if (clip)
+        {
+            var hidden = builder.CreateLabel("piece_hidden");
+            var advance = builder.CreateLabel("piece_advance");
+            builder.LoadAAbsolute(SpriteYHigh);
+            builder.AddImmediate(0);
+            builder.BranchRelative(0xD0, hidden);
+            builder.LoadAAbsoluteY(oam);
+            builder.CompareImmediate(PlayfieldOamYLimit);
+            builder.BranchRelative(0x90, advance);
+            builder.Label(hidden);
+            builder.LoadAImmediate(255);
+            builder.StoreAAbsoluteY(oam);
+            builder.Label(advance);
+        }
+
+        builder.IncrementY();
+        builder.LoadAIndirectY(IndexScratch);
+        builder.StoreAAbsoluteY(oam);
+        builder.IncrementY();
+        builder.LoadAIndirectY(IndexScratch);
+        builder.XorAbsolute(Operands.FlipX);
+        builder.ClearCarry();
+        builder.AddImmediate(palette);
+        builder.StoreAAbsoluteY(oam);
+        builder.IncrementY();
+        AddOffset(TransferLow, Operands.X);
+        builder.StoreAAbsoluteY(oam);
+        if (clip)
+        {
+            builder.LoadAAbsolute(SpriteXHigh);
+            builder.AddImmediate(0);
+            var visible = builder.CreateLabel("piece_x_ok");
+            builder.BranchRelative(0xF0, visible);
+            builder.LoadAImmediate(255);
+            builder.StoreAAbsoluteY((ushort)(oam - 3)); // Y indexes X, three bytes past the piece's Y.
+            builder.Label(visible);
+        }
+
+        builder.IncrementY();
+        builder.DecrementX();
+        builder.BranchRelative(0xD0, next);
+    }
+
+    // Mirror(origin + d) = Mirror(origin + mask) + (d XOR mask) for a mask of low ones covering d.
+    // The mask bounds both orientations, so one check per axis can rule out clipping for the entire draw.
+    private void StageAxis(SdkWordExpression value, ushort low, ushort high, byte mask, int bit, Axis axis, int size, int inset)
     {
         context.Expressions.EmitWordExpressionToA(value, highByte: false);
         builder.StoreAAbsolute(low);
@@ -144,10 +188,10 @@ internal sealed partial class Portable2DNesSprites
         builder.LoadAAbsolute(Operands.FlipX);
         builder.AndImmediate(bit);
         builder.BranchRelative(0xF0, normal);
-        Adjust(SpriteDrawPlan.Mirror(size, 8, origin + 255) - inset, 255);
+        Adjust(SpriteDrawPlan.Mirror(size, 8, axis.Origin + axis.Mask) - inset, axis.Mask);
         builder.JumpAbsolute(ready);
         builder.Label(normal);
-        Adjust(origin - inset, 0);
+        Adjust(axis.Origin - inset, 0);
         builder.Label(ready);
 
         void Adjust(int delta, int xor)
@@ -179,8 +223,16 @@ internal sealed partial class Portable2DNesSprites
         var scan = builder.CreateLabel("row_scan");
         var next = builder.CreateLabel("row_next");
         var cut = builder.CreateLabel("row_cut");
-        builder.LoadYImmediate(0);
+        // Every normalized offset is nonnegative. Above zero in the first page no row can trigger the bump.
+        var subtract = builder.CreateLabel("row_subtract");
+        builder.LoadAAbsolute(SpriteYHigh);
+        builder.BranchRelative(0xD0, scan);
+        builder.LoadAAbsolute(Operands.Y);
+        builder.BranchRelative(0xD0, subtract);
         builder.Label(scan);
+        builder.LoadYImmediate(0);
+        var row = builder.CreateLabel("row");
+        builder.Label(row);
         AddOffset(TransferHigh, Operands.Y);
         builder.BranchRelative(0xD0, next);
         builder.LoadAAbsolute(SpriteYHigh);
@@ -192,8 +244,9 @@ internal sealed partial class Portable2DNesSprites
         builder.IncrementY();
         builder.IncrementY();
         builder.DecrementAbsolute(Operands.RowYHigh);
-        builder.BranchRelative(0xD0, scan);
+        builder.BranchRelative(0xD0, row);
         builder.LoadAAbsolute(Operands.Y);
+        builder.Label(subtract);
         builder.SetCarry();
         builder.SubtractImmediate(1);
         builder.StoreAAbsolute(Operands.Y);
