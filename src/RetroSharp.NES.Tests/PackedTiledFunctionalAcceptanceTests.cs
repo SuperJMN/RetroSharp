@@ -24,28 +24,38 @@ public sealed class PackedTiledFunctionalAcceptanceTests(ITestOutputHelper outpu
         { "deadzone-follow", "samples/deadzone-follow/deadzone.rcs", "samples/deadzone-follow/assets/maps/deadzone.tmj", "samples/deadzone-follow/deadzone.nes", "validation/scenarios/deadzone-follow.nes.json" },
         { "platformer-landing", "samples/platformer-landing/src/main.rcs", "samples/platformer-landing/assets/maps/platformer-landing.tmj", "samples/platformer-landing/bin/platformer-landing.nes", "validation/scenarios/platformer-landing.nes.json" },
     };
+
     [Fact]
     public void Audio_mixed_load_rom_passes_packed_functional_acceptance()
     {
-        var sourcePath = TestRepository.File("samples/audio-mixed-load/src/main.rcs");
-        var sourceDirectory = Path.GetDirectoryName(Path.GetDirectoryName(sourcePath))
-            ?? throw new InvalidOperationException("Could not locate the audio-mixed-load sample directory.");
-        var source = File.ReadAllText(sourcePath);
+        var (source, directory) = AudioMixedLoadSource();
+        var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(source, directory, null, [Portable2DTestLibrary.Import]);
+        CheckAudioMixedLoad(source, directory, build);
+    }
+
+    // Keep exercising bank restoration even when the production ROM fits mapper 0.
+    [Fact]
+    public void Audio_mixed_load_restores_banks_during_playback_on_mmc3()
+    {
+        var (source, directory) = AudioMixedLoadSource();
+        var build = ExplicitPortable2DTestHost.Nes.CompileSourceForMmc3TvromTestsWithReport(source, directory, null, [Portable2DTestLibrary.Import]);
+        Assert.Equal("nes-mmc3-tvrom-v1", build.Report.SelectedProfile);
+        CheckAudioMixedLoad(source, directory, build);
+    }
+
+    private static (string Source, string Directory) AudioMixedLoadSource() =>
+        (File.ReadAllText(TestRepository.File("samples/audio-mixed-load/src/main.rcs")), TestRepository.Directory("samples/audio-mixed-load"));
+
+    private void CheckAudioMixedLoad(string source, string sourceDirectory, NesRomBuildResult build)
+    {
         var program = ExplicitPortable2DTestHost.Nes.PrepareVideoProgram(
             source,
             sourceDirectory,
             null,
             [Portable2DTestLibrary.Import],
             null).VideoProgram;
-        var build = ExplicitPortable2DTestHost.Nes.CompileSourceWithReport(
-            source,
-            sourceDirectory,
-            null,
-            [Portable2DTestLibrary.Import],
-            null);
         var romRelativePath = "samples/audio-mixed-load/bin/audio-mixed-load.nes";
         var rom = build.Rom;
-        Assert.Equal("nes-mmc3-tvrom-v1", build.Report.SelectedProfile);
         var soundEffect = Assert.Single(program.LibraryAudio().SoundEffectAssetsInLoadOrder);
         var soundEffectFrames = 0;
         for (var offset = 0; soundEffect.Data[offset] != 0xFF; soundEffectFrames++)

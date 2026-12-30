@@ -243,12 +243,13 @@ void Main()
     while (true)
     {
         Video.WaitVBlank();
+        // Sample the pad before variable sprite work can carry the poll past the frame boundary.
+        Input.Poll();
         Camera.Apply();
         let displayX = view.ScreenX(player);
         let displayY = view.ScreenY(player);
         let displayFrame = player.grounded ? 0 : 4;
         Sprite.Draw(PlayerSprite, displayX, displayY, displayFrame, player.flipX, 0);
-        Input.Poll();
 
         i16 previousFootY = player.y + Player.FootOffset;
         player.ApplyGravity();
