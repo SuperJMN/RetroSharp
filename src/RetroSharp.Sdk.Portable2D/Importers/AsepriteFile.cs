@@ -50,6 +50,24 @@ public sealed record AsepriteFile(
     public IReadOnlyList<AsepritePoint> Points =>
         [.. Layers.Where(layer => layer is { IsPoint: true, Kind: not AsepriteLayerKind.Group }).GroupBy(layer => layer.Path).Select(named => Point([.. named]))];
 
+    /// <summary>
+    /// The file with the frames of each pair of its animations that plays one over the other (<see cref="AsepriteOver"/>)
+    /// after its own, where the program numbers them.
+    /// </summary>
+    public AsepriteFile With(IEnumerable<SpriteOver> pairs)
+    {
+        var (points, frames) = (Points, Frames.ToList());
+        foreach (var pair in pairs)
+        {
+            if (frames.Count != pair.First) throw new InternalCompilerError($"The frames of '{pair.Over}' over '{pair.Under}' start at {frames.Count}, and the program numbers them from {pair.First}.");
+            frames.AddRange(AsepriteOver.Of(this, points, Named(pair.Over), Named(pair.Under)).Frames);
+        }
+
+        return this with { Frames = frames };
+
+        SpriteTag Named(string name) => Tags.Single(tag => tag.Animation.Name == name).Animation;
+    }
+
     private AsepritePoint Point(AsepriteLayer[] layers)
     {
         var (file, name, path) = (Path.GetFileName(SourcePath), layers[0].PointName, layers[0].Path);
@@ -128,6 +146,12 @@ public sealed record AsepriteLayer(
     /// <summary>The name of the point a layer of that group is: its path inside the group.</summary>
     internal string PointName => Path[(PointsGroup.Length + 1)..];
 
+    /// <summary>
+    /// The part of the character it is of: the top-level layer or group that holds it, or for a point the one its name
+    /// starts with, such as head for <c>points/head</c> and <c>points/head/eye</c>.
+    /// </summary>
+    public string? Part => Parent is null ? (IsPoint ? null : Name) : Parent.Part ?? Name;
+
     /// <summary>Whether a build draws it: visible, inside visible groups, not a point and not a reference to draw over.</summary>
     public bool Shown => Visible && !IsReference && !IsPoint && Parent is not { Shown: false };
 
@@ -151,7 +175,11 @@ public sealed record AsepriteFrame(int Milliseconds, IReadOnlyList<AsepriteCel> 
 /// The drawing of a layer in a frame and its place in the canvas. <paramref name="Order"/> moves it past that many layers,
 /// hidden ones and groups included.
 /// </summary>
-public sealed record AsepriteCel(AsepriteLayer Layer, int X, int Y, int Order, int Width, int Height, IReadOnlyList<AsepriteColor> Pixels, SpriteArtProblem? Problem);
+public sealed record AsepriteCel(AsepriteLayer Layer, int X, int Y, int Order, int Width, int Height, IReadOnlyList<AsepriteColor> Pixels, SpriteArtProblem? Problem)
+{
+    /// <summary>Its place from back to front among the drawings of its frame.</summary>
+    internal (int, int) Depth => (Layer.Index + Order, Order);
+}
 
 public enum AsepriteDirection { Forward, Reverse, PingPong, PingPongReverse }
 

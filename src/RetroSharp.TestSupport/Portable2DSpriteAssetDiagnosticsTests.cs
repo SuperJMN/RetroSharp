@@ -136,7 +136,7 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     [Fact]
     public void A_run_time_pose_needs_a_frame_number_the_file_does_not_use()
     {
-        const string Rejected = "'Animation.Pose' argument 2 is computed at run time, and 'meter.aseprite' has 256 frames: with more than 255, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.";
+        const string Rejected = "'Animation.Pose' argument 2 is computed at run time, and 'meter.aseprite' has 256 frames, any of Animation.Over included: with more than 255, no number is left for a position the tag does not have. Move some frames to another sprite, or use a constant.";
         Compile(255, "at");
         Compile(256, "1");
         Assert.Equal(Rejected, DiagnosticAssert.ThrowsAt(() => Compile(256, "at"), DiagnosticCodes.SdkArgumentOutOfRange, "at").Message);
@@ -207,6 +207,72 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
             void Main() { Video.Init(); u8 frame = 0; while (true) { frame += 1; SpritePoint hand = Sprite.Point(Hero, "hand", frame); Sprite.Draw(Hero, hand.x, 40, 0); Video.WaitVBlank(); } }
             """,
             DirectoryWith("hero.aseprite", art.Encode())));
+    }
+
+    // Hero walks in 30 drawings and creeps in 90; blink and high draw only the head, and the head of high, as tall as the
+    // canvas, does not fit where the walk has it, a pixel lower.
+    [Theory]
+    [InlineData("Animation.Over(Blink, 0, Listed, 0)", "Listed", "Listed lists the durations of its frames, which says nothing of the parts it moves; name a tag of an Aseprite file, as in Animation.Clip(Hero, \"walk\").")]
+    [InlineData("Animation.Over(Blink, 0, Cat, 0)", "Cat", "Blink is an animation of Hero and Cat of Other; an animation plays over another of its own sprite.")]
+    [InlineData("Play(Cat)", "Cat", "Blink is an animation of Hero and Cat of Other; an animation plays over another of its own sprite.")]
+    [InlineData("Animation.Over(High, 0, Walk, 0)", "High", "'hero.aseprite': tag 'high' over 'walk' puts part 'head' past the canvas, frame 123 over frame 1; make the canvas larger.")]
+    [InlineData("Animation.Over(at == 0 ? High : Blink, 0, Walk, 0)", "at == 0 ? High : Blink",
+        "'hero.aseprite': tag 'high' over 'walk' puts part 'head' past the canvas, frame 123 over frame 1; make the canvas larger. A clip chosen while the game runs may be any of its sprite's; name both in each call to keep to those the game plays together.")]
+    [InlineData("Animation.Over(Blink, 0, Walk, 0) + Animation.Over(Blink, at, Creep, 0)", "Blink",
+        "Hero would have 363 frames, and a sprite has at most 256: 123 of 'hero.aseprite' and 60 of 'blink' over 'walk', 180 of 'blink' over 'creep'. Give the animations fewer drawings.")]
+    public void What_an_animation_cannot_play_over_is_reported_where_the_game_plays_it(string over, string at, string message) =>
+        Assert.Equal("Animation.Over: " + message, DiagnosticAssert.ThrowsAt(() => Target.Compile(Over(over), Bodies()), DiagnosticCodes.PluginSourceError, at).Message);
+
+    [Fact]
+    public void An_animation_chosen_at_run_time_among_none_that_names_a_tag_cannot_play_over_another() =>
+        Assert.Equal(
+            "Animation.Over: no animation declared at top level names a tag of an Aseprite file, which says the parts it moves, as in Animation.Clip(Hero, \"walk\").",
+            DiagnosticAssert.ThrowsAt(
+                () => Target.Compile(
+                    """
+                    import RetroSharp.Portable2D;
+                    AnimationClip Slow = Animation.Clip(0, 9, 9);
+                    AnimationClip Fast = Animation.Clip(0, 5, 5);
+                    void Main() { u8 at = 0; while (true) { at = Animation.Over(at == 0 ? Slow : Fast, at, Slow, 0); Video.WaitVBlank(); } }
+                    """,
+                    Bodies()),
+                DiagnosticCodes.PluginSourceError, "at == 0 ? Slow : Fast").Message);
+
+    [Fact]
+    public void An_animation_that_draws_every_part_of_the_one_below_warns_that_nothing_of_it_shows()
+    {
+        Assert.Equal(
+            ["Animation.Over: tag 'walk' draws every part that 'blink' does, so nothing of Blink shows; draw in it only the parts it moves, or use Animation.Frame(Walk, tick)."],
+            Target.Build(Over("Animation.Over(Walk, at, Blink, 0)"), Bodies()).Warnings.Select(warning => warning[warning.IndexOf("Animation.Over", StringComparison.Ordinal)..]));
+        Assert.Empty(Target.Build(Over("Animation.Over(Blink, at, Walk, at)"), Bodies()).Warnings);
+    }
+
+    private static string Over(string over) =>
+        $$"""
+          import RetroSharp.Portable2D;
+          SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+          SpriteAsset Other = Sprite.Asset("other.aseprite");
+          AnimationClip Walk = Animation.Clip(Hero, "walk");
+          AnimationClip Creep = Animation.Clip(Hero, "creep");
+          AnimationClip Blink = Animation.Clip(Hero, "blink");
+          AnimationClip High = Animation.Clip(Hero, "high");
+          AnimationClip Cat = Animation.Clip(Other, "walk");
+          AnimationClip Listed = Animation.Clip(0, 5, 5);
+          u8 Play(AnimationClip below) { return Animation.Over(Blink, 0, below, 0); }
+          void Main() { Video.Init(); u8 at = 0; while (true) { at = {{over}}; Sprite.Draw(Hero, 40, 40, at); Video.WaitVBlank(); } }
+          """;
+
+    private static string Bodies()
+    {
+        TestAseprite Body() => new TestAseprite(8, 8).Layer("body").Layer("head").Layer("points", type: 1).Layer("head", level: 1);
+        TestAseprite.Cel Point(int y) => TestAseprite.Cel.Of(3, 1, y, "1");
+        var walk = Enumerable.Range(0, 120).Aggregate(Body(), (art, frame) => art.Frame(40, TestAseprite.Cel.Of(0, frame % 8, 7, "1"), TestAseprite.Cel.Of(1, 1, 1, "1"), Point(1)));
+        var directory = DirectoryWith("hero.aseprite", walk
+            .Frame(100, TestAseprite.Cel.Of(1, 1, 1, "2"), Point(1)).Frame(100, TestAseprite.Cel.Of(1, 1, 1, "4"), Point(1))
+            .Frame(100, TestAseprite.Cel.Of(1, 1, 0, "1", "1", "1", "1", "1", "1", "1", "1"), Point(0))
+            .Tag("walk", 0, 29).Tag("creep", 30, 119).Tag("blink", 120, 121).Tag("high", 122, 122).Encode());
+        Body().Frame(100, TestAseprite.Cel.Of(0, 0, 0, "1"), Point(0)).Tag("walk", 0, 0).Write(directory, "other.aseprite");
+        return directory;
     }
 
     [Fact]

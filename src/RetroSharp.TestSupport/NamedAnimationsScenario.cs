@@ -206,3 +206,100 @@ internal static class SpritePointsScenario
         Assert.Equal([(18, 129), (46, 133), (64, 128), (91, 135), (107, 135), (126, 133)], Lit(8, 152, 126, 18));
     }
 }
+
+/// <summary>
+/// Two animations of a character played together, each at its own tick (#346), alike on every target. Beside each drawing of
+/// Hero stands the same one of Whole, whose file holds it already put together, moved by how far apart the two say the
+/// character's hand is: the two look alike when the parts, their order and their points are right.
+/// </summary>
+internal static class AnimationsOverScenario
+{
+    public const string Source =
+        """
+        import RetroSharp.Portable2D;
+        SpriteAsset Hero = Sprite.Asset("hero.aseprite");
+        SpriteAsset Whole = Sprite.Asset("whole.aseprite");
+        AnimationClip Rest = Animation.Clip(Hero, "rest");
+        AnimationClip Walk = Animation.Clip(Hero, "walk");
+        AnimationClip Stroll = Animation.Clip(Hero, "walk");
+        AnimationClip Blink = Animation.Clip(Hero, "blink");
+        void Show(u8 frame, u8 whole, u8 side) {
+            bool left = side != 0;
+            i16 x = 16 + side * 64;
+            i16 y = 12 + whole * 24;
+            SpritePoint hand = Sprite.Point(Hero, "hand", frame, left);
+            SpritePoint expected = Sprite.Point(Whole, "hand", whole, left);
+            Sprite.Draw(Hero, x, y, frame, left);
+            Sprite.Draw(Whole, x + 32 + hand.x - expected.x, y + hand.y - expected.y, whole, left);
+        }
+        void Main() {
+            Video.Init();
+            u8 blinks[2];
+            blinks[0] = 2; blinks[1] = 19;
+            u8 walks[2];
+            walks[0] = 19; walks[1] = 12;
+            while (true) {
+                for (u8 at in 0..8) {
+                    u8 whole = at >> 1;
+                    // Chosen at run time: no other call names the clip it plays, which is not the first of the sprite.
+                    AnimationClip below = whole == 3 ? Stroll : Rest;
+                    u8 frame = Animation.Over(Blink, blinks[whole >> 1], Walk, walks[whole & 1]);
+                    if (whole == 3) { frame = Animation.Over(Blink, blinks[1], below, walks[1]); }
+                    Show(frame, whole, at & 1);
+                }
+                Video.WaitVBlank();
+            }
+        }
+        """;
+
+    // Where the head is in each drawing of the walk, and in the one of the rest: the hand is as far below it as it is to its right.
+    private static readonly (int X, int Y)[] Shared = [(4, 2), (5, 4), (3, 3)];
+    private static readonly (int X, int Y)[] Own = [(3, 1), (3, 2), (4, 4), (6, 5), (4, 3)];
+
+    /// <summary>
+    /// Writes the art, with a file of its own for <paramref name="console"/> when there is one, whose walk has twice the drawings.
+    /// The walk lasts 18 ticks and the blink 12, whose second half has no head.
+    /// </summary>
+    public static void WriteArt(string directory, string? console)
+    {
+        Write(Shared, 150, "aseprite");
+        if (console is not null) Write(Own, 75, $"{console}.aseprite");
+
+        void Write((int X, int Y)[] heads, int milliseconds, string extension)
+        {
+            var walk = heads.Length - 1;
+            var hero = heads.Index().Aggregate(Character(), (art, head) => art.Frame(head.Index < walk ? milliseconds : 100, [.. Body(head.Index, head.Item), .. Head(head.Item, "2222", "2112", "2222"), Point(4, head.Item)]));
+            hero.Frame(100, [.. Head((9, 9), "2222", "2222", "1221"), Point(4, (9, 9)), Hand((0, 0))]).Frame(100, Point(4, (9, 9)), Hand((0, 0)))
+                .Tag("walk", 0, walk - 1).Tag("rest", walk, walk).Tag("blink", walk + 1, walk + 2)
+                .Write(directory, $"hero.{extension}");
+
+            // Ticks 19 and 12 of the walk, under the closed eyes and then without the head.
+            var (first, second) = (0, walk * 12 / 18);
+            new[] { (first, true), (second, true), (first, false), (second, false) }.Aggregate(Character(), (art, shown) =>
+                    art.Frame(100, [.. Body(shown.Item1, heads[shown.Item1]), .. shown.Item2 ? Head(heads[shown.Item1], "2222", "2222", "1221") : []]))
+                .Write(directory, $"whole.{extension}");
+        }
+
+        static TestAseprite Character() => new TestAseprite(16, 16).Layer("legs").Layer("head").Layer("shield")
+            .Layer("points", type: 1).Layer("head", level: 1).Layer("hand", level: 1).Slice("box", (0, 2, 0, 12, 16));
+
+        // The shield passes behind the head in every other drawing.
+        static TestAseprite.Cel[] Body(int step, (int X, int Y) head) =>
+            [TestAseprite.Cel.Of(0, 2 + step, 12, "4444", "4004"), TestAseprite.Cel.Of(2, 6, 5, "444", "444", "444", "444") with { Order = step % 2 == 0 ? 0 : -2 }, Hand(head)];
+        static TestAseprite.Cel[] Head((int X, int Y) at, params string[] rows) => [TestAseprite.Cel.Of(1, at.X, at.Y, rows)];
+        static TestAseprite.Cel Point(int layer, (int X, int Y) at) => TestAseprite.Cel.Of(layer, at.X, at.Y, "1");
+        static TestAseprite.Cel Hand((int X, int Y) head) => Point(5, (head.X + head.Y, head.Y + 1));
+    }
+
+    /// <summary><paramref name="ink"/> gives the color of the sprite at a pixel of the screen, or null where there is none.</summary>
+    public static void AssertShown(Func<int, int, int?> ink)
+    {
+        for (var at = 0; at < 8; at++)
+        {
+            var (left, top) = (12 + (at % 2 * 64), 12 + (at / 2 * 24));
+            int?[] Shown(int x) => [.. from row in Enumerable.Range(top, 16) from column in Enumerable.Range(x, 20) select ink(column, row)];
+            Assert.Equal(Shown(left + 32), Shown(left));
+            Assert.InRange(Shown(left).Count(color => color is not null), 15, 60);
+        }
+    }
+}

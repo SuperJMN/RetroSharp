@@ -87,6 +87,9 @@ public static partial class Portable2DPlugin
     public const string SpawnPoolFactId = "RetroSharp.Portable2D.SpawnPool";
     public const string SpawnPoolSceneActorFactId = "RetroSharp.Portable2D.SpawnPoolSceneActor";
 
+    // A clip the program plays over another, both the fact's symbols, by the number of the first frame the two make.
+    public const string AnimationOverFactId = "RetroSharp.Portable2D.AnimationOver";
+
     public const string SfxStopOperationId = "RetroSharp.Portable2D.SfxStop";
     public const string SfxPlayOperationId = "RetroSharp.Portable2D.SfxPlay";
     public const string SfxPlayCapabilityId = SfxPlayOperationId;
@@ -258,6 +261,9 @@ public static partial class Portable2DPlugin
                     i16 x;
                     i16 y;
                 }
+
+                // The frame of two animations played together, from the document that the game analyzer adds.
+                [extension] u8 __rs_animation_Over(AnimationClip over, i16 overTick, AnimationClip under, i16 tick) { return 0; }
 
                 // Reads the points the game asks for from the tables of the document that the game analyzer adds.
                 [extension] void __rs_sprite_Point(ref SpritePoint point, SpriteAsset sprite, string name, u8 frame, bool flipX, bool flipY) { }

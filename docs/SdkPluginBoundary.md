@@ -236,7 +236,8 @@ reads, on the merged program as written, for the build's target:
   for its receiver, as the language compiles the body for each type that takes it), its constant value and its `Body`,
   and whether a member is `IsStatic`, a field or variable `IsArray` (with `ArrayLength` when its length
   is a compile-time constant integer), a `union` type's authored `CaseTypes` in declaration order,
-  and a function `IsExtensionPoint`. A type
+  a function `IsExtensionPoint`, and a top-level variable the `Arguments` its declaration passes its
+  factory, as `Hero` and `"walk"` for `Animation.Clip(Hero, "walk")`. A type
   (`SdkPluginTypeReference`) has its type arguments, a constant one by its value with no symbol,
   such as the `4` of `ActorSlots<Enemy, 4>`, or of `ActorSlots<Enemy, MaxEnemies>` where the program
   declares `MaxEnemies` as `4`; a constant of the target keeps its symbol. A function declared
@@ -412,8 +413,9 @@ author's source, on an instance method, a receiver function or an extern, or on 
   reads a scene's Tiled map (by the importer that loads the world) and a font's path and character
   set (`{ Path, Characters, PrintableCharacters }` for `FontAsset`, where `PrintableCharacters` is
   the authored characters plus a space when the font lacks one, because a space prints as the blank
-  cell), and the points of a sprite's file for the console being built (`SpriteArt.ReadPoints`: its
-  box and each point's place in every frame, or what keeps it from being read; null for a file the
+  cell), and a sprite's file for the console being built (`SpriteArt.ReadForGame`: its box, the frames
+  of its tags, each point's place in every frame and the pairs of tags of which one plays over the
+  other, with the points of their frames, or what keeps each from being used; null for a file the
   build refuses), and the file of no other resource, a contract error; its plugin reads the map as `Portable2DTiledMap`:
   the path the resource names it by, its scene size in tiles, its stream row, its object layers by
   layer name, each with its objects in authored order (id, kind, rounded position and size, 0 by 0

@@ -145,7 +145,7 @@ internal sealed class Portable2DMasterSystemSpritePatterns : IMasterSystemObject
         var staticSetup = plans.Setup;
         var usesSpriteTilesAsBackground = staticSetup.UsesSpriteTilesAsBackground(window.FirstBackgroundTile);
         var sources = new List<SpriteSheet>();
-        var art = SpriteArt.Read(staticSetup.TypedResources, profile.DisplayName, profile.Id, setup.BaseDirectory);
+        var art = SpriteArt.Read(staticSetup, profile.DisplayName, profile.Id, setup.BaseDirectory);
         animationClips = art.Clips;
         foreach (var (_, sheet) in art.Sprites)
         {

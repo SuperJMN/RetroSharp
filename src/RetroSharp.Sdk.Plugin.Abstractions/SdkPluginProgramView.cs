@@ -156,6 +156,12 @@ public sealed class SdkPluginSymbol
     /// </summary>
     public object? Value => facts.Value.Value;
 
+    /// <summary>
+    /// The arguments a top-level variable's declaration passes its factory, in the order it writes them: <c>Hero</c> and
+    /// <c>"walk"</c> for <c>AnimationClip Walk = Animation.Clip(Hero, "walk")</c>; none for any other symbol.
+    /// </summary>
+    public IReadOnlyList<SdkPluginArgument> Arguments => facts.Value.Arguments;
+
     /// <summary>A function's body, for the build's target, in evaluation order; null for an extern or a method without one.</summary>
     public SdkPluginFlow? Body => facts.Value.Body;
 
@@ -213,6 +219,8 @@ public sealed record SdkPluginSymbolFacts(
     public IReadOnlyList<SdkPluginTypeReference> CaseTypes { get; init; } = [];
 
     public bool IsExtensionPoint { get; init; }
+
+    public IReadOnlyList<SdkPluginArgument> Arguments { get; init; } = [];
 }
 
 /// <summary>

@@ -110,4 +110,7 @@ public static class Portable2DIds
     public const string CoverHudFactId = "RetroSharp.Portable2D.CoverHud";
     public const string SpawnPoolFactId = "RetroSharp.Portable2D.SpawnPool";
     public const string SpawnPoolSceneActorFactId = "RetroSharp.Portable2D.SpawnPoolSceneActor";
+
+    // A clip the program plays over another, both the fact's symbols, by the number of the first frame the two make.
+    public const string AnimationOverFactId = "RetroSharp.Portable2D.AnimationOver";
 }

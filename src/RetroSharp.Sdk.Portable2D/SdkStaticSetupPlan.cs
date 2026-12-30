@@ -52,6 +52,10 @@ public sealed record SdkStaticSetupPlan(
     /// </summary>
     public bool CoversHud => Hud.Rows != 0 && CoverRows is { CoversHud: true };
 
+    // The clips the program plays over another (Animation.Over), by the symbols of their handles, and the number Portable2D's
+    // analyzer gave the first frame of each pair, in that order within a sprite.
+    public IReadOnlyList<SpriteOver> AnimationOvers { get; init; } = [];
+
     // The run-time Text.Print calls that Portable2D's cover analyzer proved only ever run while the scene is covered
     // (#4059), by their authored call span; empty when no cover is reached.
     public IReadOnlySet<SourceSpan> CoveredPrints { get; init; } = new HashSet<SourceSpan>();
