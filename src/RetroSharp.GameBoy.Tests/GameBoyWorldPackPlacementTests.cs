@@ -105,7 +105,7 @@ public sealed class GameBoyPayloadPlacementTests
             GameBoyBackgroundImage.FirstTile);
         var originalSerializedBytes = canonical.SerializedBytes.ToArray();
         const string source = """
-            SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.png", 18, 32);
+            SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.aseprite");
             MusicAsset Theme = Music.Asset("../../../samples/shared/platformer-assets/music/runner.vgz");
             void Main() {
                 Video.Init();

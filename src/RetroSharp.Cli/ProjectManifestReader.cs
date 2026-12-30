@@ -4,9 +4,7 @@ using RetroSharp.Core;
 namespace RetroSharp.Cli;
 
 /// <summary>
-/// Reads a `*.retrosharp.json` project manifest and composes its declared source files into the
-/// single source blob the compiler consumes, applying physical-namespace rewriting when the
-/// manifest opts into it.
+/// Reads a <c>*.retrosharp.json</c> project manifest and its source files, preserving each file's using directives.
 /// </summary>
 internal static class ProjectManifestReader
 {
@@ -130,8 +128,7 @@ internal static class ProjectManifestReader
         throw Error(manifest, DiagnosticCodes.ProjectFieldInvalid, $"{identity} declares an empty {field}.", "immutableData", index, field);
     }
 
-    // The project's source files, each read once, in their namespaces under namespaceMode "physical" or in one shared
-    // scope otherwise.
+    // The project's source files, each read once, in physical namespaces or the global namespace.
     internal static RetroSharp.Sdk.SdkProjectSources ReadSources(string projectDirectory, RetroSharpProjectManifest manifest)
     {
         var files = (manifest.Sources ?? []).Select((_, index) => ReadSourceFile(projectDirectory, manifest, index)).ToArray();
@@ -140,7 +137,7 @@ internal static class ProjectManifestReader
             : RetroSharp.Sdk.SdkProjectSources.Plain(files)).Read();
     }
 
-    // How the project's sources compose: null for one shared scope, or the root namespace and source root of
+    // How the project's sources compose: null for the global namespace, or the root namespace and source root of
     // namespaceMode "physical". Any other namespaceMode is an error.
     internal static (string RootNamespace, string SourceRoot)? ReadCompositionMode(string projectDirectory, RetroSharpProjectManifest manifest)
     {

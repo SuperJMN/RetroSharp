@@ -40,7 +40,7 @@ What the walk shows:
 - At camera X 80 the game defeats the Bat: it sets its health to 0, so the Bat
   draws frame 1, and calls `enemies.Defeat(slot)`. The Bat stays until
   the window leaves it (camera X 184), is gone at 185, and never comes back.
-  `actor.png` has a single frame, so frame 1 shows the next tile on NES and
+  `actor.aseprite` has a single frame, so frame 1 shows the next tile on NES and
   nothing on Game Boy and the Master System.
 - The game disables the Drake the frame it comes in: it makes it inactive and
   calls `pool.Defeat`, so its slot frees at once and it never shows or comes

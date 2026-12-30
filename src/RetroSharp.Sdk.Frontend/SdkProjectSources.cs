@@ -7,7 +7,7 @@ using RetroSharp.Parser;
 /// The author's project as the compilation reads it: its files in project order and, for a project whose folders are
 /// namespaces (<c>namespaceMode</c> <c>"physical"</c>), the project as a physical group, whose files the library merge
 /// composes in their namespaces with the libraries' (<see cref="SdkLibrarySource.Merge"/>). A plain project's files share
-/// one scope. A text is a project of one plain file, in a virtual document of its own.
+/// declarations, with separate using directives. A text is a project of one plain file, in a virtual document of its own.
 /// </summary>
 public sealed class SdkProjectSources
 {
@@ -31,7 +31,7 @@ public sealed class SdkProjectSources
     public SdkProjectSources WithDeclaredLibraries(IReadOnlyDictionary<string, SourceSpan> libraries) =>
         new(Files, Physical, libraries);
 
-    /// <summary>A project whose files share one scope.</summary>
+    /// <summary>A project whose files declare names in the global namespace.</summary>
     public static SdkProjectSources Plain(IReadOnlyList<PhysicalNamespaceSourceFile> files) => new(files, null);
 
     /// <summary>A project each of whose files is in the namespace its folder under <paramref name="sourceRoot"/> gives.</summary>

@@ -1244,7 +1244,7 @@ the script once and reports a late step.
 WRAM user regions — `locals` (`user-locals`, 224 bytes) and `userStorage`
 (`user-storage`, at most 7,113 bytes), each with allocator high-water mark, capacity,
 remaining, named and unnamed bytes, and a breakdown by `ActorSlots` pool, Tiled
-spawn state, variables and temporaries — and `fastLocals`, the at most 107
+spawn state, other SDK state, variables and temporaries — and `fastLocals`, the at most 107
 bytes of `UserFastLocals` in high RAM, reported the same way but no resource (a local
 that finds no room there takes `user-locals`), the linker's program placement (ROM-only or MBC1, bytes per
 program bank, last-bank headroom, and the fixed-resident helper bytes that must

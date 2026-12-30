@@ -16,9 +16,7 @@ public sealed class DiagnosticLocationTests : IDisposable
 
     public void Dispose() => workspace.Delete(recursive: true);
 
-    // The error is in a second file, composed either by concatenation or by the physical-namespace composer, which
-    // parses each file itself, so a syntax error would never reach the merged parse in the second case. The second file
-    // starts with an import, which composing hoists: its document is still the file as written.
+    // In both namespace modes the second file keeps its own location, including the repeated library import.
     [Theory]
     [InlineData("")]
     [InlineData(""", "namespaceMode": "physical", "rootNamespace": "Game", "sourceRoot": "." """)]

@@ -1,6 +1,6 @@
 import RetroSharp.Portable2D;
 
-SpriteAsset PlayerSprite = Sprite.Asset("../shared/platformer-assets/sprites/pilot-player.png", 18, 32);
+SpriteAsset PlayerSprite = Sprite.Asset("../shared/platformer-assets/sprites/pilot-player.aseprite");
 
 type Pixel = i16;
 

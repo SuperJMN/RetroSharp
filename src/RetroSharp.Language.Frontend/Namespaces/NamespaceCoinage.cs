@@ -109,7 +109,7 @@ public sealed class NamespaceCoinage
     /// </summary>
     public static NamespaceCoinage Coin(ProgramSyntax program, IReadOnlyList<string> roots, IReadOnlySet<SourceFile> authored)
     {
-        var namespaces = NamespaceScopes.Files(program);
+        var namespaces = program.Namespaces.ToDictionary(file => file.Document);
         string NamespaceOf(Syntax node) => node.Span.Document is { } document && namespaces.TryGetValue(document, out var file) ? file.Name : "";
 
         var declarations = new List<NamespacedDeclaration>();
@@ -234,8 +234,8 @@ public sealed class NamespaceCoinage
 
         // A type, constant or global outside every namespace would hide, after 'global::', an author's namespace of its
         // name, which is searched after the declarations there; C# rejects a type and a namespace of one name.
-        var roots = NamespaceScopes.Files(Program).Where(file => Authored.Contains(file.Key) && file.Value.Path.Count > 0)
-            .Select(file => file.Value.Path[0]).ToHashSet(StringComparer.Ordinal);
+        var roots = Program.Namespaces.Where(file => Authored.Contains(file.Document) && file.Path.Count > 0)
+            .Select(file => file.Path[0]).ToHashSet(StringComparer.Ordinal);
         return Declarations.FirstOrDefault(declaration => declaration.Namespace.Length == 0 && declaration.Kind != NamespacedKind.Function && roots.Contains(declaration.Name)) is { } hiding
             ? new CoinedNameCollision(hiding, DiagnosticCodes.DeclarationHidesNamespace,
                 $"Cannot declare {hiding.Described()}: the project's namespace '{hiding.Name}' has that name, which 'global::{hiding.Name}' would no longer reach; rename the {hiding.Keyword}.")

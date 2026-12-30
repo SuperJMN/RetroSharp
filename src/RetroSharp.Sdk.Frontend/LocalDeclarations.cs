@@ -231,12 +231,13 @@ public sealed class LocalDeclarations : ILocalLayout
 
     // What the storage a declaration takes is for, as the declaration says, for the storage report (#3474): a local of
     // a function a call expanded in place, named by its function as its author spells it unless the SDK wrote it; one
-    // the compiler declared for a construct while it runs; or one of the program's own, a static field included.
+    // the compiler declared for a construct while it runs; a library's static field; or one of the program's own.
     private StorageOrigin Origin(DeclarationSyntax declaration) => declaration switch
     {
         { ExpandedFrom: { } function } => new StorageOrigin.InlinedLocal(
             function.Span.IsAuthored ? port.StorageRecorder.Spell(function.Name) : null),
         { CompilerStorage.WholeProgram: false } => StorageOrigin.CompilerTemporary,
+        { CompilerStorage.WholeProgram: true, Span.Document.IsLibrary: true } => new StorageOrigin.State(declaration.Name),
         _ => StorageOrigin.Variable,
     };
 

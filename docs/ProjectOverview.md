@@ -58,7 +58,7 @@ The SDK currently covers:
 - Position-based camera movement through `Camera.SetPosition(x, y)` and
   `Camera.Apply()`.
 - Logical sprites, frame animation, flip, logical palette slots, and
-  target-specific PNG variants.
+  target-specific art variants.
 - Music declarations and per-frame audio update, with VGM/VGZ input on
   every target.
 - Game-owned actors: `ActorSlots` pools of a game's own types, filled from

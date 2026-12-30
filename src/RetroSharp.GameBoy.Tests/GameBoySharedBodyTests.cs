@@ -149,7 +149,7 @@ public sealed class GameBoySharedBodyTests
     public void A_function_the_sdk_cannot_share_stays_expanded_with_its_reason(string sdkCall, string reason)
     {
         var source = $$"""
-            SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.png", 18, 32);
+            SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.aseprite");
             void Work(u8 value)
             {
             {{Padding}}    {{sdkCall}}
@@ -177,7 +177,7 @@ public sealed class GameBoySharedBodyTests
     public void A_function_that_draws_through_functions_shared_only_once_their_caller_is_expanded_stays_expanded()
     {
         var source = $$"""
-            SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.png", 18, 32);
+            SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.aseprite");
             void Inner(u8 value)
             {
             {{Padding}}}
@@ -375,7 +375,7 @@ public sealed class GameBoySharedBodyTests
     public void A_method_that_draws_sprites_stays_expanded_on_the_variable_it_is_called_on()
     {
         var source = $$"""
-            SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.png", 18, 32);
+            SpriteAsset Player = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.aseprite");
             struct Hero
             {
                 u8 frame;

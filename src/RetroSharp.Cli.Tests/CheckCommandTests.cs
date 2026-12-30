@@ -847,9 +847,8 @@ public sealed class CheckCommandTests : IDisposable
             range.GetProperty("end").GetProperty("line").GetInt32(), range.GetProperty("end").GetProperty("column").GetInt32()));
     }
 
-    // A syntax error is a diagnostic at its file and range in the report, whether the project's sources are composed by
-    // concatenation or into physical namespaces, and whether the parser or the lexer (a stray '$') finds it; a build
-    // prints it at that place; so does a project with an SDK library, whose merge the compiler's own parse does not map back.
+    // The report and build locate parser and lexer errors in the same file and range in both namespace modes,
+    // including projects that import an SDK library.
     [Theory]
     [InlineData("", "    byte tile = ;", 16)]
     [InlineData("", "    byte tile = 1;$", 18)]

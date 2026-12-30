@@ -205,15 +205,15 @@
     "license": "MIT",
     "files": [
       "games/falling-blocks/assets/fonts/font.png",
-      "games/falling-blocks/assets/sprites/block.png",
+      "games/falling-blocks/assets/sprites/block.aseprite",
       "games/push-box/assets/fonts/font.nes.png",
       "games/push-box/assets/fonts/font.png",
-      "games/push-box/assets/sprites/hero.gb.png",
-      "games/push-box/assets/sprites/hero.nes.png",
-      "games/push-box/assets/sprites/hero.png",
-      "games/push-box/assets/sprites/stage.gb.png",
-      "games/push-box/assets/sprites/stage.nes.png",
-      "games/push-box/assets/sprites/stage.png"
+      "games/push-box/assets/sprites/hero.gb.aseprite",
+      "games/push-box/assets/sprites/hero.nes.aseprite",
+      "games/push-box/assets/sprites/hero.aseprite",
+      "games/push-box/assets/sprites/stage.gb.aseprite",
+      "games/push-box/assets/sprites/stage.nes.aseprite",
+      "games/push-box/assets/sprites/stage.aseprite"
     ]
   },
   {
@@ -235,13 +235,13 @@
     "origin": "RetroSharp original sample and validation art, fonts and tiles",
     "license": "MIT",
     "files": [
-      "samples/actor-framework/assets/sprites/actor.png",
+      "samples/actor-framework/assets/sprites/actor.aseprite",
       "samples/actor-framework/assets/tilesets/ground.png",
-      "samples/bobbing-sprite/assets/sprites/ghost.png",
+      "samples/bobbing-sprite/assets/sprites/ghost.aseprite",
       "samples/character-parts/assets/sprites/pim.aseprite",
       "samples/cross-target-camera/assets/sprites/marker.png",
       "samples/deadzone-follow/assets/sprites/marker.png",
-      "samples/effects/assets/sprites/hero.png",
+      "samples/effects/assets/sprites/hero.aseprite",
       "samples/held-item/assets/sprites/lamp.aseprite",
       "samples/held-item/assets/sprites/lumi.aseprite",
       "samples/hud/assets/fonts/font.png",
@@ -261,7 +261,7 @@
       "samples/shared/tile-switches/tiles.png",
       "samples/shots-bouncy/assets/sprites/player.png",
       "samples/shots-simple/assets/sprites/player.png",
-      "samples/sprite-draw/assets/sprites/hero.png",
+      "samples/sprite-draw/assets/sprites/hero.aseprite",
       "samples/static-drawing/assets/sprites/background-tiles.png",
       "samples/text-print/assets/fonts/font.png",
       "samples/world-strip/assets/backgrounds/corridor.png",
@@ -285,7 +285,7 @@
       "validation/fixtures/requirement-lifetimes-gb-physical-v1/assets/marker.png",
       "validation/fixtures/requirement-lifetimes-gb-physical-v1/assets/stage-a.png",
       "validation/fixtures/requirement-lifetimes-gb-physical-v1/assets/stage-b.png",
-      "validation/generated-code-performance/assets/actor.png"
+      "validation/generated-code-performance/assets/actor.aseprite"
     ]
   },
   {
@@ -327,8 +327,8 @@
       "templates/RetroSharp.Templates/content/basic/assets/music/adventure.nes.vgz",
       "templates/RetroSharp.Templates/content/basic/assets/sfx/jump.gb.vgm",
       "templates/RetroSharp.Templates/content/basic/assets/sfx/jump.vgm",
-      "templates/RetroSharp.Templates/content/basic/assets/sprites/player.gb.png",
-      "templates/RetroSharp.Templates/content/basic/assets/sprites/player.nes.png",
+      "templates/RetroSharp.Templates/content/basic/assets/sprites/player.gb.aseprite",
+      "templates/RetroSharp.Templates/content/basic/assets/sprites/player.nes.aseprite",
       "templates/RetroSharp.Templates/content/basic/assets/tilesets/stage1.png",
       "templates/RetroSharp.Templates/content/basic/assets/tilesets/stage1.tsx",
       "templates/RetroSharp.Templates/content/minimal/assets/maps/scene.tmx",
@@ -343,10 +343,10 @@
       "templates/RetroSharp.Templates/content/platformer/assets/sfx/jump.vgm",
       "templates/RetroSharp.Templates/content/platformer/assets/sfx/stomp.gb.vgm",
       "templates/RetroSharp.Templates/content/platformer/assets/sfx/stomp.vgm",
-      "templates/RetroSharp.Templates/content/platformer/assets/sprites/player.gb.png",
-      "templates/RetroSharp.Templates/content/platformer/assets/sprites/player.nes.png",
-      "templates/RetroSharp.Templates/content/platformer/assets/sprites/walker.gb.png",
-      "templates/RetroSharp.Templates/content/platformer/assets/sprites/walker.nes.png",
+      "templates/RetroSharp.Templates/content/platformer/assets/sprites/player.gb.aseprite",
+      "templates/RetroSharp.Templates/content/platformer/assets/sprites/player.nes.aseprite",
+      "templates/RetroSharp.Templates/content/platformer/assets/sprites/walker.gb.aseprite",
+      "templates/RetroSharp.Templates/content/platformer/assets/sprites/walker.nes.aseprite",
       "templates/RetroSharp.Templates/content/platformer/assets/tilesets/stage1.nes.png",
       "templates/RetroSharp.Templates/content/platformer/assets/tilesets/stage1.png",
       "templates/RetroSharp.Templates/content/platformer/assets/tilesets/stage1.tsx"

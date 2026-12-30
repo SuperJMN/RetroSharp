@@ -266,7 +266,7 @@ public sealed class FrameBudgetPartsTests
     private const string TwoNumberedWalkers = """
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
         struct G : IGame
         {
@@ -286,7 +286,7 @@ public sealed class FrameBudgetPartsTests
     [InlineData("nes")]
     public void Functions_named_alike_but_for_a_number_keep_their_own_code(string target)
     {
-        var build = FrameBudgetBuilds.Program("walkers", TwoNumberedWalkers, target, "samples/sprite-draw/assets/sprites/hero.png");
+        var build = FrameBudgetBuilds.Program("walkers", TwoNumberedWalkers, target, "samples/sprite-draw/assets/sprites/hero.aseprite");
         var labels = CodeOwners.FromBuildReport(build.BuildReport, build.Machine.WindowStart)!;
         using var report = System.Text.Json.JsonDocument.Parse(File.ReadAllText(build.BuildReport));
         var symbols = report.RootElement.GetProperty("symbols").EnumerateArray().ToList();

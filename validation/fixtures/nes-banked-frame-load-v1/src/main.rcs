@@ -7,9 +7,9 @@ static class Level
     const i16 StreamHeight = 4;
 }
 
-SpriteAsset PlayerSprite = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.png", 18, 32);
-SpriteAsset CrawlerSprite = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/crawler.png", 16, 16);
-AnimationClip CrawlerWalk = Animation.Clip(0, 16, 16);
+SpriteAsset PlayerSprite = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/pilot-player.aseprite");
+SpriteAsset CrawlerSprite = Sprite.Asset("../../../samples/shared/platformer-assets/sprites/crawler.aseprite");
+AnimationClip CrawlerWalk = Animation.Clip(CrawlerSprite, "walk");
 MusicAsset Theme = Music.Asset("../../../samples/shared/platformer-assets/music/runner.vgz");
 // The program's one scene, active before Main runs.
 SceneAsset World = Scene.Load("assets/world.tmx");

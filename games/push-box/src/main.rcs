@@ -26,8 +26,8 @@ inline [target("md")] void SetupNesBackdrop() { }
 // falling-blocks' font: only the glyphs of LEVEL and the digits load.
 FontAsset Ui = Font.Asset("assets/fonts/font.png", "0123456789AEGILMNORSV");
 
-SpriteAsset StageTiles = Sprite.Asset("assets/sprites/stage.png", 16, 16, 1);
-SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16, 1);
+SpriteAsset StageTiles = Sprite.Asset("assets/sprites/stage.aseprite", 1);
+SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite", 1);
 
 MusicAsset LevelTheme = Music.Asset("assets/music/level.vgz");
 SfxAsset MoveSfx = Sfx.Asset("assets/sfx/move.vgm");

@@ -7,8 +7,8 @@ SceneAsset Field = Scene.Load("assets/maps/field.tmj");
 SceneAsset Tower = Scene.Load("assets/maps/tower.tmj");
 // The hero's sheet: walk down (0, 1), walk up (2, 3), walk right (4, 5), strike down (6), up (7), right (8).
 // Facing left is the right-facing frame flipped. The sword's: pointing right (0), up (1), down (2).
-SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
-SpriteAsset Sword = Sprite.Asset("assets/sprites/sword.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
+SpriteAsset Sword = Sprite.Asset("assets/sprites/sword.aseprite");
 
 enum Facing { Down, Up, Right, Left }
 

@@ -6,7 +6,7 @@ import RetroSharp.Portable2D;
 // three steps and frees its slot; the other keeps walking, its state untouched. Each flag below is 1
 // once the step it names behaved, for the tests.
 
-SpriteAsset CrawlerArt = Sprite.Asset("../shared/platformer-assets/sprites/crawler.png", 16, 16);
+SpriteAsset CrawlerArt = Sprite.Asset("../shared/platformer-assets/sprites/crawler.aseprite");
 
 // The probe's box: 16 wide and 32 tall. Its feet are the 8 lines above its bottom.
 static class Probe

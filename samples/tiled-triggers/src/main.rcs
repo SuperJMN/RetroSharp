@@ -6,7 +6,7 @@ SceneAsset RoomA = Scene.Load("../shared/tiled-triggers/room-a.tmj");
 SceneAsset RoomB = Scene.Load("../shared/tiled-triggers/room-b.tmj");
 MusicAsset ThemeA = Music.Asset("../shared/platformer-assets/music/runner.vgz");
 MusicAsset ThemeB = Music.Asset("../shared/managed-audio/theme.vgz");
-SpriteAsset Hero = Sprite.Asset("../shared/managed-audio/hero.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("../shared/managed-audio/hero.png");
 
 struct Player : ICameraTarget, IHitBox
 {

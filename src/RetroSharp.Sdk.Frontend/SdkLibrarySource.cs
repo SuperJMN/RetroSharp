@@ -27,7 +27,7 @@ public sealed record SdkLibraryMergeResult(
     /// <summary>The author's project when its files are in namespaces, read, which a later composition takes as it is.</summary>
     internal PhysicalNamespaceSourceGroup? Project { get; init; }
 
-    /// <summary>The files that consume the libraries, as the merge read them (a plain project's text, the generated assets), which a later composition takes as they are.</summary>
+    /// <summary>The files that consume the libraries, as the merge read them (a plain project's files, the generated assets), which a later composition takes as they are.</summary>
     internal IReadOnlyList<PhysicalNamespaceSourceFile> Consumers { get; init; } = [];
 
     /// <summary>The imported libraries' source sets, their files read, each after those it imports.</summary>
@@ -42,8 +42,8 @@ public static class SdkLibrarySource
     /// program's order is the files' order: the files of the physical libraries, then those of the plain libraries in
     /// import order, then the author's, then the generated ones. A project whose files are in namespaces is composed in
     /// them with the physical libraries (<see cref="PhysicalNamespaceSourceComposer.ComposeProgram"/>), which writes the
-    /// internal name of each namespaced declaration into the trees read, wherever the bind finds that declaration; a
-    /// plain project's files share one scope, as one text (<see cref="ConcatenateSources"/>).
+    /// internal name of each namespaced declaration into the trees read, wherever the bind finds that declaration. Plain
+    /// files share top-level declarations and each keeps its own using directives.
     /// </summary>
     public static SdkLibraryMergeResult Merge(
         TargetIntrinsicCatalog catalog,
@@ -58,10 +58,9 @@ public static class SdkLibrarySource
         var assets = (generated ?? []).Select(file => file.Read()).ToArray();
         IReadOnlyList<PhysicalNamespaceSourceFile> consumers =
         [
-            .. read.Physical is null ? [ConcatenateSources(read.Files, imports).Read()] : Array.Empty<PhysicalNamespaceSourceFile>(),
+            .. read.Physical is null ? read.Files : [],
             .. assets,
         ];
-        // Resolve imports from the original files, never the plain project's synthetic header.
         var locations = read.ImportLocations(registry, libraryImportPaths ?? []);
         var requests = imports.Concat(assets.SelectMany(file => file.Tree!.Imports))
             .Select(import => (import.Path, import.Span))
@@ -178,44 +177,5 @@ public static class SdkLibrarySource
             resolved.Add(importPath);
             sourceSets.Add((importPath, sourceSet));
         }
-    }
-
-    /// <summary>
-    /// The text of a plain project's files, which share one scope: the header of every file, its imports and usings each
-    /// once in project order, as one line, then each file with a line break at its end, its directives blanked in place,
-    /// so no line of any file moves. Each part of the text is placed back in the file it comes from; the header, which no
-    /// file holds, has no origin.
-    /// </summary>
-    private static PhysicalNamespaceSourceFile ConcatenateSources(
-        IReadOnlyList<PhysicalNamespaceSourceFile> sourceFiles, IReadOnlyList<ImportSyntax> imports)
-    {
-        var usings = new List<string>();
-        var bodies = sourceFiles.Select(file =>
-        {
-            var program = file.Tree!.Program;
-            usings.AddRange(program.usingDeclaration().Select(directive => directive.qualifiedIdentifier().GetText()).Where(path => !usings.Contains(path)));
-            var blanked = file.Source.ToCharArray();
-            foreach (var directive in program.importDeclaration().Concat<Antlr4.Runtime.ParserRuleContext>(program.usingDeclaration()))
-            {
-                for (var index = directive.Start.StartIndex; index <= directive.Stop.StopIndex; index++)
-                {
-                    blanked[index] = blanked[index] is '\n' or '\r' ? blanked[index] : ' ';
-                }
-            }
-
-            return (Text: new string(blanked), file.Origin);
-        }).ToArray();
-
-        var header = string.Concat(imports.Select(import => $"import {import.Path};").Concat(usings.Select(path => $"using {path};")));
-        var origins = new SourceOriginMap().Append(header.Length, (_, _) => default);
-        var composed = new System.Text.StringBuilder(header);
-        foreach (var (body, origin) in bodies)
-        {
-            var text = body.EndsWith('\n') ? body : body + Environment.NewLine;
-            origins.Append(body.Length, origin!).Append(text.Length - body.Length, (_, _) => default);
-            composed.Append(text);
-        }
-
-        return new PhysicalNamespaceSourceFile("", composed.ToString()) { Origin = origins.ToOrigin };
     }
 }

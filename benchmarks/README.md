@@ -179,8 +179,9 @@ by name: their variables as the build report spells them (`game.player.x`,
 `game.player.vertical.y`, `game.player.vertical.grounded`,
 `game.frame.respawn.phase`, runner's
 `game.enemies.slots[i].health`, `.patrol.x`, `.patrol.y`, and runner-lift's
-`game.enemies.slots[i].mode`, `.x`, `.y`), the sizes of the `PilotPlayer` and
-`CrawlerSprite` `Sprite.Asset` declarations in `src/main.rcs`, and `script.json`.
+`game.enemies.slots[i].mode`, `.x`, `.y`), the files that the
+`PilotPlayer` and `CrawlerSprite` `Sprite.Asset` declarations in `src/main.rcs`
+name, whose `.nes.aseprite` gives their sizes, and `script.json`.
 `MasterSystemRunnerScenarioTests` also reads runner's
 `.animationTick` and `.defeatedTicks` and mirrors its crawler drawing, and
 `RunnerCrawlers` reads `.defeatedTicks` and writes `game.player.x`,
@@ -200,7 +201,7 @@ tests in the same change.
 The `emberwick-regions` paged-hero latency tests (`EmberwickRegionsLatencyTests`
 in `src/RetroSharp.FrameBudget.Tests/EmberwickRegionsLatencyTests.cs`, driven
 directly by `GameBoyFrameTarget`, `NesFrameTarget`, and `MasterSystemFrameTarget`)
-read `benchmarks/emberwick-regions/script.json`, `assets/sprites/hero.png`, the
+read `benchmarks/emberwick-regions/script.json`, `assets/sprites/hero.aseprite`, the
 `game.player.*` pose and position variables (`step`, `facing`, `strike`, `lift`,
 `body.stun`, `celebrate`, `spin`, `hop`, `charge`, `cast`, `carrying`, `throwTicks`,
 `pushing`, `idle`, `hurt`, `scene`, `body.x`, `body.y`), `game.mode`,

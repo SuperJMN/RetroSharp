@@ -144,7 +144,7 @@ public sealed class MasterSystemTilemapWriteTests
         var source = $$"""
                        import RetroSharp.Portable2D;
 
-                       SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+                       SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
                        void Main()
                        {

@@ -24,10 +24,8 @@ using Layout = RetroSharp.MasterSystem.MasterSystemRuntimeMemoryLayout;
 public sealed class MasterSystemPagedSpritesTests
 {
     private const string ArtDirectory = "samples/shared/sprite-streaming";
-    private const string HeroArt = "hero.png";
-    private const string EnemyArt = "enemy.png";
-    private const int ArtWidth = 24;
-    private const int ArtHeight = 32;
+    private const string HeroArt = "hero.aseprite";
+    private const string EnemyArt = "enemy.aseprite";
     private const int FrostArenaScriptFrames = 900;
 
     private static readonly (byte R, byte G, byte B) HeroLight = (255, 255, 255);
@@ -425,8 +423,8 @@ public sealed class MasterSystemPagedSpritesTests
         var source = $$"""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("{{HeroArt}}", {{ArtWidth}}, {{ArtHeight}}, 1);
-            SpriteAsset Enemy = Sprite.Asset("{{EnemyArt}}", {{ArtWidth}}, {{ArtHeight}}, 1);
+            SpriteAsset Hero = Sprite.Asset("{{HeroArt}}", 1);
+            SpriteAsset Enemy = Sprite.Asset("{{EnemyArt}}", 1);
 
             void Main()
             {
@@ -529,8 +527,8 @@ public sealed class MasterSystemPagedSpritesTests
         var source = $$"""
             import RetroSharp.Portable2D;
 
-            SpriteAsset Hero = Sprite.Asset("{{HeroArt}}", {{ArtWidth}}, {{ArtHeight}}, 1);
-            SpriteAsset Enemy = Sprite.Asset("{{EnemyArt}}", {{ArtWidth}}, {{ArtHeight}}, 1);
+            SpriteAsset Hero = Sprite.Asset("{{HeroArt}}", 1);
+            SpriteAsset Enemy = Sprite.Asset("{{EnemyArt}}", 1);
 
             void Main()
             {

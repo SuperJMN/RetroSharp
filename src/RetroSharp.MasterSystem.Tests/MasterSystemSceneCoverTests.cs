@@ -985,7 +985,7 @@ public sealed class MasterSystemSceneCoverTests
         const string source = """
             import RetroSharp.Portable2D;
 
-            SpriteAsset Icon = Sprite.Asset("../shared/emberwick/assets/sprites/hero.png", 16, 16);
+            SpriteAsset Icon = Sprite.Asset("../shared/emberwick/assets/sprites/hero.aseprite");
             FontAsset Ui = Font.Asset("../shared/emberwick/assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 
             struct Probe : IGame

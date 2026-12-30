@@ -414,7 +414,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     // caller does not see is said to be declared elsewhere, not missing.
     [Theory]
     [InlineData("void Paint() { }\nvoid Main() { Pant(); }\n", "3:15: error: Function 'Pant' called in function 'Main' is not declared; call 'Paint', or declare 'Pant'.")]
-    [InlineData("void Main() { Paint(); }\n", "2:15: error: Function 'Paint' called in function 'Main' is declared in Game.Frame and Game.Other; call 'Game.Frame.Paint' or 'Game.Other.Paint'.")]
+    [InlineData("void Main() { u8 Game = 0; Paint(); }\n", "2:28: error: Function 'Paint' called in function 'Main' is declared in Game.Frame and Game.Other. Open only one of them with 'using Game.Frame;' or 'using Game.Other;' at the top of this file.")]
     public void In_a_project_of_physical_namespaces_a_call_from_the_root_namespace_is_placed_in_it(string main, string error)
     {
         Directory.CreateDirectory(Path.Combine(workspace.FullName, "src", "frame"));
@@ -456,7 +456,7 @@ public sealed class BuildErrorOutputTests : IDisposable
 
     // A struct beside a function of its name does not hide the function: the function is still the namespace's own.
     [Theory]
-    [InlineData("Paint();", "2:15: error: Function 'Paint' called in function 'Main' is declared in Game.Art and Game.Frame; call 'Game.Art.Paint' or 'Game.Frame.Paint'.")]
+    [InlineData("Paint();", "2:15: error: Function 'Paint' called in function 'Main' is declared in Game.Art and Game.Frame. Open only one of them with 'using Game.Art;' or 'using Game.Frame;' at the top of this file.")]
     [InlineData("Pant();", "2:15: error: Function 'Pant' called in function 'Main' is not declared; call 'Game.Art.Paint', or declare 'Pant'.")]
     public void In_a_project_of_physical_namespaces_a_struct_does_not_hide_a_function_of_its_name(string call, string error)
     {
@@ -809,10 +809,10 @@ public sealed class BuildErrorOutputTests : IDisposable
         // An expression passed to a byte parameter that hands it to a draw is stored in a local of the type let gives
         // it, as the parameter gives a variable no type (#1523); one that mixes i16 and u16 has none, and the error
         // belongs to the expression the caller wrote (#1317).
-        File.Copy(Path.Combine(TestRepository.Root(), "samples/sprite-draw/assets/sprites/hero.png"), Path.Combine(workspace.FullName, "hero.png"));
+        File.Copy(Path.Combine(TestRepository.Root(), "samples/sprite-draw/assets/sprites/hero.aseprite"), Path.Combine(workspace.FullName, "hero.aseprite"));
         Write(
             "main.rcs",
-            "import RetroSharp.Portable2D;\n\nSpriteAsset Hero = Sprite.Asset(\"hero.png\", 16, 16);\n\n" +
+            "import RetroSharp.Portable2D;\n\nSpriteAsset Hero = Sprite.Asset(\"hero.aseprite\");\n\n" +
             "void DrawNarrow(u8 x, i16 y) { Sprite.Draw(Hero, x, y, 0); }\n\n" +
             "void Main()\n{\n    Video.Init();\n    i16 a = 4;\n    u16 b = 8;\n    while (true)\n    {\n        DrawNarrow(a + b, 80);\n        Video.WaitVBlank();\n    }\n}\n");
         var project = Write("game.retrosharp.json", """{ "targets": ["gb", "nes"], "sources": ["main.rcs"] }""");
@@ -1037,10 +1037,10 @@ public sealed class BuildErrorOutputTests : IDisposable
     public void A_sprite_effect_that_blinks_is_placed_at_each_draw_that_asks_for_it()
     {
         Directory.CreateDirectory(Path.Combine(workspace.FullName, "assets"));
-        File.Copy(Path.Combine(TestRepository.Root(), "benchmarks/runner/assets/pilot-player.gb.png"), Path.Combine(workspace.FullName, "assets", "pilot-player.gb.png"));
+        File.Copy(Path.Combine(TestRepository.Root(), "benchmarks/runner/assets/pilot-player.gb.aseprite"), Path.Combine(workspace.FullName, "assets", "pilot-player.gb.aseprite"));
         var source = Write(
             "main.rcs",
-            "import RetroSharp.Portable2D;\n\nvoid Main()\n{\n    SpriteAsset hero = Sprite.Asset(\"assets/pilot-player.png\", 18, 32);\n    while (true)\n    {\n"
+            "import RetroSharp.Portable2D;\n\nvoid Main()\n{\n    SpriteAsset hero = Sprite.Asset(\"assets/pilot-player.aseprite\");\n    while (true)\n    {\n"
             + "        Video.WaitVBlank();\n        Sprite.Draw(hero, 24, 64, 0, false, 0);\n        Sprite.Draw(hero, 56, 64, 0, false, 1);\n        Sprite.Draw(hero, 24, 96, 0, false, 0, Effect.Flash);\n        Sprite.Draw(hero, 90, 96, 0, false, 1, effect: Effect.Glow);\n    }\n}\n");
 
         var (exitCode, _, stderr) = Run("--target", "gb", source);
@@ -1058,7 +1058,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     {
         var source = Write(
             "main.rcs",
-            "import RetroSharp.Portable2D;\n\nvoid Main()\n{\n    SpriteAsset hero = Sprite.Asset(\"assets/pilot-player.png\", 18, 32);\n    while (true)\n    {\n"
+            "import RetroSharp.Portable2D;\n\nvoid Main()\n{\n    SpriteAsset hero = Sprite.Asset(\"assets/pilot-player.aseprite\");\n    while (true)\n    {\n"
             + "        Video.WaitVBlank();\n        Sprite.Draw(hero, 24, 96, 0, effect: Effect.FadeOut);\n    }\n}\n");
 
         var (exitCode, _, stderr) = Run("--target", "gb", source);
@@ -1098,12 +1098,12 @@ public sealed class BuildErrorOutputTests : IDisposable
         Directory.CreateDirectory(Path.Combine(workspace.FullName, "assets"));
         foreach (var target in new[] { "nes", "gb" })
         {
-            File.Copy(Path.Combine(TestRepository.Root(), $"benchmarks/runner/assets/pilot-player.{target}.png"), Path.Combine(workspace.FullName, "assets", $"pilot-player.{target}.png"));
+            File.Copy(Path.Combine(TestRepository.Root(), $"benchmarks/runner/assets/pilot-player.{target}.aseprite"), Path.Combine(workspace.FullName, "assets", $"pilot-player.{target}.aseprite"));
         }
 
         var source = Write(
             "game.rcs",
-            "import RetroSharp.Portable2D;\n\nvoid Main()\n{\n    SpriteAsset hero = Sprite.Asset(\"assets/pilot-player.png\", 18, 32);\n    Video.Init();\n    while (true) { Video.WaitVBlank(); Sprite.Draw(hero, 16, 16, 0); }\n}\n");
+            "import RetroSharp.Portable2D;\n\nvoid Main()\n{\n    SpriteAsset hero = Sprite.Asset(\"assets/pilot-player.aseprite\");\n    Video.Init();\n    while (true) { Video.WaitVBlank(); Sprite.Draw(hero, 16, 16, 0); }\n}\n");
 
         var (_, _, stderr) = Run("check", "--target", "nes", source);
 
@@ -1169,11 +1169,11 @@ public sealed class BuildErrorOutputTests : IDisposable
     public void A_value_of_a_game_enum_passed_where_the_SDK_takes_its_own_is_an_error_at_the_argument(string manifest, string gameEnum)
     {
         Directory.CreateDirectory(Path.Combine(workspace.FullName, "src"));
-        File.Copy(Path.Combine(TestRepository.Root(), "samples/sprite-draw/assets/sprites/hero.png"), Path.Combine(workspace.FullName, "hero.png"));
+        File.Copy(Path.Combine(TestRepository.Root(), "samples/sprite-draw/assets/sprites/hero.aseprite"), Path.Combine(workspace.FullName, "hero.aseprite"));
         var file = Write(Path.Combine("src", "main.rcs"),
             "import RetroSharp.Portable2D;\n" +
             "enum Effect { Blink, None }\n" +
-            "SpriteAsset Hero = Sprite.Asset(\"hero.png\", 16, 16);\n" +
+            "SpriteAsset Hero = Sprite.Asset(\"hero.aseprite\");\n" +
             "struct MyGame : IGame {\n" +
             "    Effect mine;\n" +
             "    void Start() { mine = Effect.Blink; }\n" +

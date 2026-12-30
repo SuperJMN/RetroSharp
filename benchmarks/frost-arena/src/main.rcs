@@ -1,12 +1,12 @@
 MusicAsset FrostArenaTheme = Music.Asset("assets/music/stage1.vgz");
 SceneAsset Stage1 = Scene.Load("assets/maps/stage1.tmx");
-AnimationClip SnowballAppearance = Animation.Clip(0, 2, 2, 2, 2, 2, 1, 1);
+AnimationClip SnowballAppearance = Animation.Clip(SnowballSprite, "appearance");
 
-SpriteAsset HeroSprite = Sprite.Asset("assets/hero.png", 24, 32, 1, 16, 16, 0, 16);
-SpriteAsset SnowShotSprite = Sprite.Asset("assets/shot.png", 8, 16, 1);
-SpriteAsset EnemySprite = Sprite.Asset("assets/demon.png", 24, 32, 1);
-SpriteAsset SnowballSprite = Sprite.Asset("assets/snowball.png", 24, 24, 1);
-SpriteAsset StatusSprite = Sprite.Asset("assets/status.png", 8, 8);
+SpriteAsset HeroSprite = Sprite.Asset("assets/hero.aseprite", 1);
+SpriteAsset SnowShotSprite = Sprite.Asset("assets/shot.png", 1);
+SpriteAsset EnemySprite = Sprite.Asset("assets/demon.aseprite", 1);
+SpriteAsset SnowballSprite = Sprite.Asset("assets/snowball.aseprite", 1);
+SpriteAsset StatusSprite = Sprite.Asset("assets/status.aseprite");
 
 inline pure bool CharactersOverlapHorizontally<TSubject, TTarget>(TSubject subject, TTarget target)
     where TSubject : IHorizontalPosition
