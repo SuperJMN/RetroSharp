@@ -74,20 +74,21 @@ public static class SdkPluginCallWalk
     {
         var resolved = new List<IReadOnlyList<SdkPluginArgument?>>();
         var followed = new List<(SdkPluginRun Run, object?[] Arguments)>();
-        Read(arguments, caller);
+        Read([.. arguments.Select(argument => (argument, false))], caller);
         return resolved;
 
-        void Read(IReadOnlyList<SdkPluginArgument?> current, SdkPluginRun inRun)
+        // An argument is settled in the run that writes it: a run further out knows nothing of that run's parameters.
+        void Read(IReadOnlyList<(SdkPluginArgument? Argument, bool Settled)> current, SdkPluginRun inRun)
         {
-            var parameters = current.Select(argument => Forwarded(argument, inRun)).ToArray();
+            var parameters = current.Select(each => each.Settled ? null : Forwarded(each.Argument, inRun)).ToArray();
             if (parameters.All(parameter => parameter is null))
             {
-                resolved.Add(current);
+                resolved.Add([.. current.Select(each => each.Argument)]);
                 return;
             }
 
             // A recursive helper passes itself what it was given: each combination is followed once.
-            var state = parameters.Select((parameter, index) => parameter ?? (object?)current[index]).ToArray();
+            var state = parameters.Select((parameter, index) => parameter ?? (object?)current[index].Argument).ToArray();
             if (followed.Any(each => each.Run == inRun && each.Arguments.SequenceEqual(state)))
             {
                 return;
@@ -97,10 +98,10 @@ public static class SdkPluginCallWalk
             foreach (var edge in edges.Where(edge => edge.Callee == inRun))
             {
                 Read([.. parameters.Select((parameter, index) => parameter is null
-                    ? current[index]
-                    : bind is not null
+                    ? (current[index].Argument, true)
+                    : (bind is not null
                         ? bind(edge.Call, inRun.Function, parameter)
-                        : edge.Call.Arguments.FirstOrDefault(argument => argument.Parameter == parameter))], edge.Caller);
+                        : edge.Call.Arguments.FirstOrDefault(argument => argument.Parameter == parameter), false))], edge.Caller);
             }
         }
 

@@ -118,6 +118,19 @@ internal static class SpritePointsScenario
             SpritePoint point = Sprite.Point(who, name, frame, flipX, flipY);
             Sprite.Draw(Dot, x + point.x, y + point.y, 0, flipX);
         }
+        // Each argument of a point comes from another place: its own caller, one further out, a default or a value the helper writes.
+        void MarkTail(SpriteAsset who, i16 x, u8 frame = 1, string name = "tail") { Mark(who, name, frame, x, 128, false, false); }
+        void MarkLast(SpriteAsset who, u8 frame, i16 x) {
+            if (frame > 1) { frame = 1; }
+            SpritePoint point = Sprite.Point(who, "tail", frame);
+            Sprite.Draw(Dot, x + point.x, 128 + point.y, 0);
+        }
+        void MarkOther(SpriteAsset who, i16 x) {
+            who = Cat;
+            SpritePoint point = Sprite.Point(who, "hat", 0);
+            Sprite.Draw(Dot, x + point.x, 128 + point.y, 0);
+        }
+        void Outer(SpriteAsset who, u8 frame, i16 x) { MarkLast(who, frame, x); }
         void Main() {
             Video.Init();
             u8 ticks[3];
@@ -138,7 +151,9 @@ internal static class SpritePointsScenario
                     SpritePoint hat = Sprite.Point(who, "hat", 0);
                     Sprite.Draw(Dot, 16 + which * 24 + hat.x, 128 + hat.y, 0);
                 }
-                Mark(Cat, "tail", 1, 88, 128, false, false);
+                MarkTail(Cat, 88);
+                Outer(Cat, ticks[2], 104);
+                MarkOther(Hero, 120);
                 Video.WaitVBlank();
             }
         }
@@ -187,7 +202,7 @@ internal static class SpritePointsScenario
         Assert.Equal(marked, Lit(8, 72, 8, 117));
         Assert.Equal(marked.Select(at => (at.X + 72, at.Y)), Lit(80, 80, 8, 117));
 
-        // The hats of Hero and Cat, chosen while the game runs, the corner of Dot, which has none, and Cat's tail.
-        Assert.Equal([(18, 129), (46, 133), (64, 128), (91, 135)], Lit(8, 152, 126, 18));
+        // The hats of Hero and Cat, chosen while the game runs, the corner of Dot, which has none, and what each helper marks of Cat.
+        Assert.Equal([(18, 129), (46, 133), (64, 128), (91, 135), (107, 135), (126, 133)], Lit(8, 152, 126, 18));
     }
 }

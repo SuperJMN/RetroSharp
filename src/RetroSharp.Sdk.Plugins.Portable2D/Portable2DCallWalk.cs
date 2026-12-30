@@ -188,12 +188,13 @@ internal sealed class Portable2DCallWalk(IReadOnlySet<SdkPluginSymbol> frames, p
 
     /// <summary>
     /// Resolves the arguments <paramref name="edge"/>'s call gives its callee's first <paramref name="count"/> parameters as
-    /// <see cref="ResolveArguments"/> does each, keeping together those one route of callers passes.
+    /// <see cref="ResolveArguments"/> does each with its defaults, keeping together those one route of callers passes.
     /// </summary>
-    public IReadOnlyList<IReadOnlyList<SdkPluginArgument?>> ResolveTogether(Portable2DEdge edge, int count, IReadOnlyList<Portable2DEdge> edges) =>
+    public IEnumerable<IReadOnlyList<SdkPluginArgument>> ResolveTogether(Portable2DEdge edge, int count, IReadOnlyList<Portable2DEdge> edges) =>
         SdkPluginCallWalk.ResolveTogether(
-            [.. edge.Callee.Function.Parameters.Take(count).Select(parameter => Bound(edge.Call, edge.Callee.Function, parameter))],
-            edge.Caller, CallEdges(edges), Bound);
+                [.. edge.Callee.Function.Parameters.Take(count).Select(parameter => BoundValue(edge.Call, edge.Callee.Function, parameter))],
+                edge.Caller, CallEdges(edges), BoundValue)
+            .Select(arguments => (IReadOnlyList<SdkPluginArgument>)[.. arguments.OfType<SdkPluginArgument>()]);
 
     private static SdkPluginCallEdge[] CallEdges(IReadOnlyList<Portable2DEdge> edges) =>
         [.. edges.Select(edge => new SdkPluginCallEdge(edge.Caller, edge.Node, edge.Callee))];

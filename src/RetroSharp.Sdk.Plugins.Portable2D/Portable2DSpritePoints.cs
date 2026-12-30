@@ -1,7 +1,6 @@
 namespace RetroSharp.Sdk.Plugins.Portable2D;
 
 using System.Text;
-using System.Text.Json;
 using RetroSharp.Sdk.Plugin;
 
 /// <summary>
@@ -31,12 +30,12 @@ internal static class Portable2DSpritePoints
         var reporter = new Portable2DReporter(analysis, "Sprite.Point");
         var arts = new Dictionary<SdkPluginSymbol, Art?>();
         // The file of a sprite, or null when the build refuses it at its declaration.
-        Art? Read(SdkPluginSymbol sprite) => arts.TryGetValue(sprite, out var art) ? art : arts[sprite] = analysis.ReadResource(sprite).Deserialize<Art>(Portable2DTiledMap.Strict);
+        Art? Read(SdkPluginSymbol sprite) => arts.TryGetValue(sprite, out var art) ? art : arts[sprite] = Portable2DReadings.Read<Art>(analysis, sprite);
         var read = new List<(SdkPluginSymbol Sprite, Art Art, Point Point)>();
         foreach (var arguments in calls.SelectMany(edge => walk.ResolveTogether(edge, 3, edges))
-            .DistinctBy(arguments => (arguments[0]?.Symbol, arguments[1]?.Constant, arguments[1]?.Span, arguments[2]?.Span)))
+            .DistinctBy(arguments => (arguments[0].Symbol, arguments[1].Constant, arguments[1].Span, arguments[2].Span)))
         {
-            reporter.Guard(() => Call(arguments[0]!, arguments[1]!, arguments[2]!));
+            reporter.Guard(() => Call(arguments[0], arguments[1], arguments[2]));
         }
 
         if (reporter.Reported || read.Count == 0) return;

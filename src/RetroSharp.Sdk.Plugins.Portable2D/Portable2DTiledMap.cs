@@ -33,18 +33,25 @@ internal sealed record Portable2DTiledMap(
     IReadOnlyList<Portable2DTilesetImage> Images,
     IReadOnlyList<IReadOnlyList<int>> Animations)
 {
+    /// <summary>The map a resource of the analysis's view loads.</summary>
+    public static Portable2DTiledMap Read(SdkPluginProgramAnalysis analysis, SdkPluginSymbol resource) =>
+        Portable2DReadings.Read<Portable2DTiledMap>(analysis, resource)!;
+}
+
+/// <summary>What the library's reader makes of a resource's file, as the record the plugin has for it, or null when it gives none.</summary>
+internal static class Portable2DReadings
+{
     // Every field the reader writes is one the record has, and every field of the record one the reader writes: a field they
     // disagree on fails the first file a build reads, never a default. A rotation may be NaN, as the reader writes it.
-    internal static readonly JsonSerializerOptions Strict = new()
+    private static readonly JsonSerializerOptions Strict = new()
     {
         RespectRequiredConstructorParameters = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
-    /// <summary>The map a resource of the analysis's view loads.</summary>
-    public static Portable2DTiledMap Read(SdkPluginProgramAnalysis analysis, SdkPluginSymbol resource) =>
-        analysis.ReadResource(resource).Deserialize<Portable2DTiledMap>(Strict)!;
+    public static T? Read<T>(SdkPluginProgramAnalysis analysis, SdkPluginSymbol resource) where T : class =>
+        analysis.ReadResource(resource).Deserialize<T>(Strict);
 }
 
 /// <summary>

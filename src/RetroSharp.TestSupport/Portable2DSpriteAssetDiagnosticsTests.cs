@@ -160,6 +160,8 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
     [Theory]
     [InlineData("Sprite.Point(Hero, \"hat\", frame)", "\"hat\"", "'hero.aseprite' has no point 'hat'; it has 'hand', 'foot', 'tail'.")]
     [InlineData("Read(Hero, \"hat\")", "\"hat\"", "'hero.aseprite' has no point 'hat'; it has 'hand', 'foot', 'tail'.")]
+    [InlineData("Last(Hero, \"hat\", 5)", "\"hat\"", "'hero.aseprite' has no point 'hat'; it has 'hand', 'foot', 'tail'.")]
+    [InlineData("Default(Hero)", "Default(Hero)", "'hero.aseprite' has no point 'hat'; it has 'hand', 'foot', 'tail'.")]
     [InlineData("Sprite.Point(Other, \"hat\", frame)", "\"hat\"", "'other.png' has no point 'hat', nor any other. A point is a layer of an Aseprite file inside its top-level group 'points', with one pixel in each frame: add 'points/hat'.")]
     [InlineData("Sprite.Point(frame == 0 ? Hero : Other, \"hat\", frame)", "\"hat\"", "no sprite declared at top level has a point 'hat'.")]
     [InlineData("Sprite.Point(Hero, \"foot\", 0)", "\"foot\"", "'hero.aseprite': point 'foot' is missing in frame 2; draw its pixel there in layer 'points/foot'.")]
@@ -181,6 +183,8 @@ public abstract class Portable2DSpriteAssetDiagnosticsTests
               SpriteAsset Hero = Sprite.Asset("hero.aseprite");
               SpriteAsset Other = Sprite.Asset("other.png");
               SpritePoint Read(SpriteAsset who, string name) { return Sprite.Point(who, name, 0); }
+              SpritePoint Last(SpriteAsset who, string name, u8 at) { if (at > 1) { at = 1; } return Sprite.Point(who, name, at); }
+              SpritePoint Default(SpriteAsset who, string name = "hat", u8 at = 0) { return Sprite.Point(who, name, at); }
               void Main() { Video.Init(); u8 frame = 0; while (true) { SpritePoint point = {{read}}; Sprite.Draw(Hero, point.x, point.y, frame); Video.WaitVBlank(); } }
               """;
 
