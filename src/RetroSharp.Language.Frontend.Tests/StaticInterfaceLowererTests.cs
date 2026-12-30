@@ -335,16 +335,19 @@ public class StaticInterfaceLowererTests
         lower.Should().NotThrow();
     }
 
-    // A named receiver argument whose type has no such method is reported as one written first is.
+    // A named receiver argument whose type has no such method is reported as one written first is,
+    // even beside an unrelated type's method of that name.
     [Theory]
     [InlineData("Read(o: first, p: m)")]
     [InlineData("Read(m, first)")]
-    public void A_receiver_method_called_as_a_function_on_a_type_without_it_is_reported(string call)
+    [InlineData("Read(m, first)", "struct Actor { u8 value; u8 Read() => value; }")]
+    public void A_receiver_method_called_as_a_function_on_a_type_without_it_is_reported(string call, string other = "")
     {
         var source = $$"""
                        struct Other { u8 a; }
                        struct Mark { u8 n; }
                        struct Playing { u8 n; }
+                       {{other}}
                        u8 Read(this Playing p, Other o) => p.n + o.a;
                        void Main() { Playing first; Mark m; u8 r = {{call}}; }
                        """;

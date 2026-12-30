@@ -103,6 +103,69 @@ public sealed class NameBindingTests
     }
 
     [Fact]
+    public void Only_target_variants_with_the_same_bound_signature_share_an_overload_symbol()
+    {
+        var file = new SourceFile("game.rcs", """
+                                              type Small = u8;
+                                              struct Hero { u8 x; }
+                                              [target("gb")] void Draw<T>(T value, Small x) { }
+                                              [target("nes")] void Draw<U>(U other, u8 y) { }
+                                              [target("gb")] void Draw<T>(T value, i16 x) { }
+                                              [target("nes")] void Draw<U>(U other, i16 y) { }
+                                              void Main() { Hero h; u8 a = 0; i16 b = 300; Draw(h, a); Draw(h, b); }
+                                              """);
+        var bound = Bound.Of(file);
+
+        var wide = bound.SymbolAt(file, "Draw<T>(T value, i16");
+        bound.DeclaredAt(wide).Should().Equal(Bound.Span(file, "Draw<T>(T value, i16"), Bound.Span(file, "Draw<U>(U other, i16"));
+        bound.ReferencesOf(wide).Should().Equal(Bound.Span(file, "Draw(h, b)"));
+        bound.ReferencesOf(bound.SymbolAt(file, "Draw<U>(U other, u8")).Should().Equal(Bound.Span(file, "Draw(h, a)"));
+    }
+
+    [Fact]
+    public void Array_lengths_in_overload_signatures_compare_bound_const_parameters_by_position()
+    {
+        var file = new SourceFile("game.rcs", """
+                                              [target("gb")] u8 Tail<const N>(u8 data[N + 1]) => data[N];
+                                              [target("nes")] u8 Tail<const M>(u8 data[M + 1]) => data[M];
+                                              [target("gb")] u8 Tail<const N>(u8 data[N + 2]) => data[N];
+                                              [target("nes")] u8 Tail<const M>(u8 data[M + 2]) => data[M];
+                                              void Main() { u8 a[3]; u8 x = Tail<2>(a); }
+                                              """);
+        var bound = Bound.Of(file);
+
+        var tail = bound.SymbolAt(file, "Tail<const M>(u8 data[M + 1]");
+        bound.DeclaredAt(tail).Should().Equal(Bound.Span(file, "Tail<const N>"), Bound.Span(file, "Tail<const M>"));
+        bound.ReferencesOf(tail).Should().Equal(Bound.Span(file, "Tail<2>"));
+    }
+
+    [Fact]
+    public void Two_templates_for_the_same_target_can_differ_in_constraints_or_named_arguments()
+    {
+        var file = new SourceFile("game.rcs", """
+                                              interface IEnemy { }
+                                              interface IPlayer { }
+                                              struct Hero : IPlayer { u8 x; }
+                                              [target("gb")] void Draw<T>(T enemy) where T : IEnemy { }
+                                              [target("gb")] void Draw<T>(T player) where T : IPlayer { }
+                                              [target("nes")] void Draw<T>(T hero) where T : IPlayer { }
+                                              [target("gb")] void Move<T>(T left) { }
+                                              [target("gb")] void Move<T>(T right) { }
+                                              [target("gb")] void Aim<T>(T high) { }
+                                              [target("gb")] void Aim<T>(T low) { }
+                                              [target("nes")] void Aim<U>(U angle) { }
+                                              void Main() { Hero h; Draw(h); Move(right: h); }
+                                              """);
+        var bound = Bound.Of(file);
+
+        bound.ReferencesOf(bound.SymbolAt(file, "Draw<T>(T player")).Should().Equal(Bound.Span(file, "Draw(h)"));
+        bound.ReferencesOf(bound.SymbolAt(file, "Draw<T>(T enemy")).Should().BeEmpty();
+        bound.ReferencesOf(bound.SymbolAt(file, "Move<T>(T right")).Should().Equal(Bound.Span(file, "Move(right:"));
+        bound.ReferencesOf(bound.SymbolAt(file, "Move<T>(T left")).Should().BeEmpty();
+        bound.DeclaredAt(bound.SymbolAt(file, "Aim<U>")).Should().Equal(Bound.Span(file, "Aim<U>"));
+    }
+
+    [Fact]
     public void A_class_type_parameter_is_one_symbol_in_its_field_lengths_and_in_every_method()
     {
         var file = new SourceFile("game.rcs", """
@@ -564,9 +627,8 @@ public sealed class NameBindingTests
         bound.DeclaredAt(bound.MemberAt(file, "Game_Rest(s)")).Should().Equal(Bound.Span(file, "Rest(); }"));
     }
 
-    // A type's members are the lookup's: a receiver function written for the type outside it, in every [target] variant
-    // and through an alias, is one, before a body an interface gives, so a bare call in a struct method names it (#3068); a
-    // generic one called so takes its type arguments from the type's own.
+    // A bare call in a struct reaches its receiver function on the targets that keep it and the interface body
+    // elsewhere. A generic one called so takes its type arguments from the type's own.
     [Fact]
     public void A_bare_call_in_a_class_method_names_the_receiver_function_written_for_the_class()
     {
@@ -585,8 +647,10 @@ public sealed class NameBindingTests
                                               """);
         var bound = Bound.Of(file);
 
-        bound.DeclaredAt(bound.SymbolAt(file, "Twice() + Twice() +"))
-            .Should().Equal(Bound.Span(file, "Twice(this Hero"), Bound.Span(file, "Twice(this Hero", occurrence: 1));
+        const string twice = "Twice() + Twice() +";
+        bound.SymbolAt(file, twice).Should().BeNull();
+        new[] { "gb", "nes", "sms" }.Select(target => bound.FunctionAt(file, twice, target)).Should()
+            .Equal(Bound.Span(file, "Twice(this Hero"), Bound.Span(file, "Twice(this Hero", occurrence: 1), Bound.Span(file, "Twice() => Read()"));
         bound.DeclaredAt(bound.SymbolAt(file, "Half(); }")).Should().Equal(Bound.Span(file, "Half(this Champion"));
         bound.TypeArgumentsAt(file, "Take(); }").Should().Equal(("T", Bound.Span(file, "T> { T item")));
     }
@@ -1014,6 +1078,7 @@ public sealed class NameBindingTests
         var bound = Bound.Of(file);
 
         new[] { "gb", "nes" }.Select(target => bound.FunctionAt(file, "Hold(); }", target)).Should().Equal(Bound.Span(file, "Hold() { Count"), Bound.Span(file, "Hold() { } }"));
+        bound.ReferencesOf(bound.SymbolAt(file, "Hold() { } }")).Should().BeEmpty();
     }
 
     // A function's body under a specialization's arguments is bound as specialization compiles it (#2961): a member of a
@@ -1073,33 +1138,36 @@ public sealed class NameBindingTests
     // A call whose first value is of an interface or a type parameter is looked up through that value, however written,
     // as the language specializes it: under the value's type it runs that type's member, not a lone receiver function of
     // another type the call's name finds (#2961).
-    [Fact]
-    public void A_call_through_an_interface_value_is_looked_up_through_it()
+    [Theory]
+    [InlineData("", "Fader", "Cue(this Fader")]
+    [InlineData("struct Quiet : ICue { u8 hp; void Cue() { } }", "Quiet", "Cue() { }")]
+    public void A_call_through_an_interface_value_is_looked_up_through_it(string other, string receiver, string implementation)
     {
-        var file = new SourceFile("game.rcs", """
+        var file = new SourceFile("game.rcs", $$"""
                                               interface ICue { void Cue(); }
                                               struct Fader : ICue { u8 v; }
                                               void Cue(this Fader f) { }
-                                              struct Quiet : ICue { u8 hp; void Cue() { } }
+                                              {{other}}
                                               inline void Bell(ICue cue) { Cue(cue); cue.Cue(); }
                                               void Ring<T>(ref T x) where T : ICue { Cue(x); }
                                               """);
         var bound = Bound.Of(file);
         var bell = bound.Program.Functions.Single(function => function.Name == "Bell");
-        var quiet = bound.Binding.TypeDeclaredBy(bound.Program.Aggregates.Single(declared => declared.Name == "Quiet"));
-        var underQuiet = bound with
+        var type = bound.Binding.TypeDeclaredBy(bound.Program.Aggregates.Single(declared => declared.Name == receiver));
+        var specialized = bound with
         {
-            Binding = bound.Binding.Under(new Dictionary<NameSymbol, ResolvedType> { [bound.Binding.SymbolOf(bell.Parameters[0])!] = quiet }),
+            Binding = bound.Binding.Under(new Dictionary<NameSymbol, ResolvedType> { [bound.Binding.SymbolOf(bell.Parameters[0])!] = type }),
         };
         var requirement = Bound.Span(file, "Cue(); }\nstruct");
 
         foreach (var marker in new[] { "Cue(cue)", "Cue(); }\nvoid Ring" })
         {
             bound.FunctionAt(file, marker).Should().Equal(requirement);
-            underQuiet.FunctionAt(file, marker).Should().Equal(Bound.Span(file, "Cue() { }"));
+            specialized.FunctionAt(file, marker).Should().Equal(Bound.Span(file, implementation));
         }
 
         bound.FunctionAt(file, "Cue(x)").Should().Equal(requirement);
+        bound.ReferencesOf(bound.SymbolAt(file, "Cue(this Fader")).Should().BeEmpty();
     }
 
     // A document being written is looked up too: a call the text leaves unclosed names its member.
@@ -1327,6 +1395,32 @@ public sealed class NameBindingTests
         bound.FunctionAt(file, "Bump(2)").Should().BeEmpty();
         bound.FunctionAt(file, "Poke(c)").Should().Equal(Bound.Span(file, "Poke(this"));
         bound.FunctionAt(file, "Hit()").Should().Equal(Bound.Span(file, "Hit<T>"));
+    }
+
+    // The value converts to the receiver's union. The result then chooses an overload in the next call,
+    // even when a different target takes the first call by a different signature.
+    [Theory]
+    [InlineData("u8", "")]
+    [InlineData("i16", "")]
+    [InlineData("i16", "u8 Zig(this Lamp l, u8 x) => 3;")]
+    public void A_receiver_conversion_chooses_among_the_builds_functions(string otherType, string other)
+    {
+        var file = new SourceFile("game.rcs", $$"""
+            struct Hero { u8 hp; }
+            struct Lamp { u8 x; }
+            union Either(Hero, Lamp);
+            [target("gb")] u8 Zig(this Either u, u8 x) => 1;
+            [target("nes")] u8 Zig(this Either u, {{otherType}} x) => 2;
+            {{other}}
+            void Inspect<T>(T hero, u8 x) { }
+            void Inspect<T>(T hero, i16 x) { }
+            void Main() { Hero h; let z = Zig(h, 1); Inspect(h, z); }
+            """);
+        var bound = Bound.Of(file);
+
+        bound.FunctionAt(file, "Zig(h, 1)", "gb").Should().Be(Bound.Span(file, "Zig(this Either"));
+        bound.FunctionAt(file, "Zig(h, 1)", "nes").Should().Be(Bound.Span(file, "Zig(this Either", occurrence: 1));
+        bound.ReferencesOf(bound.SymbolAt(file, "Inspect<T>(T hero, u8")).Should().Equal(Bound.Span(file, "Inspect(h, z)"));
     }
 
     // Members of one name that several interfaces a union conforms to declare are one member, which the first in

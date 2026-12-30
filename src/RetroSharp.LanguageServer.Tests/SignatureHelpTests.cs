@@ -22,6 +22,8 @@ public sealed class SignatureHelpTests
         void Hurt(this Player player, u8 amount) { }
         void Paint(this Player player, u8 color) { }
         void Paint(this Enemy enemy, u8 color, u8 shade) { }
+        void Show<T>(this T value, u8 x) { }
+        void Show<T>(this T value, i16 x) { }
 
         static class Video
         {
@@ -91,6 +93,40 @@ public sealed class SignatureHelpTests
         Assert.Equal(
             ["void Paint(this Player player, u8 color)", "void Paint(this Enemy enemy, u8 color, u8 shade)"],
             help!.Signatures.Select(signature => signature.Label));
+    }
+
+    [Theory]
+    [InlineData("p.Show($", 0)]
+    [InlineData("i16 x = 300; p.Show(x$);", 1)]
+    [InlineData("i16 x = 300; players[0].Show(x$);", 1)]
+    public async Task A_call_through_a_value_lists_the_receivers_overloads_even_while_typing(string typed, int active)
+    {
+        var help = await HelpAsync(typed);
+
+        Assert.NotNull(help);
+        Assert.Equal(["u8 x", "i16 x"], help.Signatures.Select(signature => Assert.Single(signature.Parameters)));
+        Assert.Equal(active, help.ActiveSignature);
+        Assert.Equal(0, help.Signatures[active].ActiveParameter);
+    }
+
+    [Theory]
+    [InlineData("Cue(cue, x$)", "")]
+    [InlineData("Cue(cue, x$)", "struct Quiet : ICue { u8 hp; void Cue(i16 step) { } }")]
+    [InlineData("cue.Cue(x$)", "")]
+    [InlineData("Cue(cue, $", "")]
+    public async Task A_call_through_an_interface_offers_its_member_in_either_form(string typed, string other)
+    {
+        var help = await AskAsync("textDocument/signatureHelp", $$"""
+            interface ICue { void Cue(i16 amount); }
+            struct Fader : ICue { u8 v; }
+            void Cue(this Fader f, i16 delta) { }
+            {{other}}
+            inline void Bell(ICue cue, i16 x) { {{typed}}; }
+            """);
+
+        var signature = Read(Assert.Single(help!["signatures"]!.AsArray())!.AsObject());
+        Assert.Equal(["i16 amount"], signature.Parameters);
+        Assert.Equal(0, signature.ActiveParameter);
     }
 
     [Theory]

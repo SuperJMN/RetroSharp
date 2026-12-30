@@ -705,6 +705,69 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(1, len(self.gates()))
         self.assertEqual(self.tree(tested), self.tree(self.merged_at()))
 
+    def test_feedback_after_the_latest_claim_is_previewed_at_gate_and_needs_acknowledgement_before_push(self) -> None:
+        sandbox = self.sandbox
+        # All comments have the same timestamp and account, including a note from another session.
+        sandbox.gh("issue", "comment", "1570", "--body", "Before reclaim.")
+        sandbox.gh("issue", "comment", "1570", "--body", "<!-- claim -->\nTaking up the work.")
+        sandbox.ran(sandbox.worktree, "design", "1570", "--body-file", str(sandbox.file("plan.md", "Our plan.")))
+        sandbox.gh("issue", "comment", "1570", "--body", "<!-- roadmap-state -->\r\nRoadmap progress.")
+        sandbox.gh("issue", "comment", "1570", "--body", "From #1572:\n\nCheck the alias.")
+
+        preview = sandbox.ran(sandbox.worktree, "gate")
+
+        self.assertIn("Check the alias.", preview)
+        for ignored in ("Before reclaim.", "Taking up the work.", "Our plan.", "Roadmap progress."):
+            self.assertNotIn(ignored, preview)
+        stopped = sandbox.ran(sandbox.worktree, *self.arguments(()), code=5)
+        self.assertIn("Check the alias.", stopped)
+        self.assertIn("--ack-feedback", stopped)
+        self.assertFalse(sandbox.pushed())
+        self.assertEqual([], sandbox.github["pulls"])
+        sandbox.ran(sandbox.worktree, *self.arguments(()), "--ack-feedback")
+        self.assertTrue(sandbox.pushed())
+        self.assertEqual(1, len(self.gates()))
+
+    def test_feedback_arriving_during_publish_or_edited_afterwards_cannot_be_acknowledged_unseen(self) -> None:
+        sandbox = self.sandbox
+        sandbox.steps(gate=[{"hold": True}])
+        publish = self.start_publish()
+        self.gate_started(publish)
+        sandbox.gh("issue", "comment", "1570", "--body", "Check A.")
+        sandbox.release()
+
+        code, output = sandbox.ended(publish)
+
+        self.assertEqual(5, code, output)
+        self.assertIn("Check A.", output)
+        sandbox.change(lambda github: github["comments"]["1570"][-1].update(body="Check B."))
+        sandbox.gh("issue", "comment", "1570", "--body", "Check C.")
+        stopped = sandbox.ran(sandbox.worktree, *self.arguments(()), "--ack-feedback", code=5)
+        self.assertIn("Check B.", stopped)
+        self.assertIn("Check C.", stopped)
+        self.assertFalse(sandbox.pushed())
+        sandbox.ran(sandbox.worktree, *self.arguments(()), code=5)
+        sandbox.ran(sandbox.worktree, *self.arguments(()), "--ack-feedback")
+        self.assertTrue(sandbox.pushed())
+
+    def test_feedback_after_a_passing_gate_survives_a_blind_ack_and_is_acknowledged_once(self) -> None:
+        sandbox = self.sandbox
+        sandbox.ran(sandbox.worktree, "gate")
+        sandbox.gh("issue", "comment", "1570", "--body", "Check the receiver.")
+        sandbox.change(lambda github: github["comments"]["1570"][-1]["user"].update(login="reviewer"))
+        args = self.arguments(())
+
+        stopped = sandbox.ran(sandbox.worktree, *args, "--ack-feedback", code=5)
+
+        self.assertIn("reviewer", stopped)
+        self.assertIn("Check the receiver.", stopped)
+        self.assertFalse(sandbox.pushed())
+        self.faults(merge=[self.BLOCKED], view=[{"mergeStateStatus": "BLOCKED"}])
+        blocked = sandbox.ran(sandbox.worktree, *args, "--ack-feedback", code=1)
+        self.assertIn("cannot merge", blocked)
+        self.assertNotIn("Check the receiver.", sandbox.ran(sandbox.worktree, *args))
+        self.assertEqual(1, len(self.gates()))
+
     def test_a_versions_gate_that_fails_exits_with_its_code_and_leaves_no_pass_for_publish(self) -> None:
         self.sandbox.steps(gate=[{"code": 1}])
 
@@ -2215,7 +2278,7 @@ class SubmitTests(unittest.TestCase):
 
     def publish_gated(self, *codes: int) -> int:
         gates = list(codes)
-        answers = {("pr", "list"): [], ("pr", "create"): "https://github.com/o/r/pull/7", ("pr", "merge"): "",
+        answers = {("api", "--paginate"): "", ("pr", "list"): [], ("pr", "create"): "https://github.com/o/r/pull/7", ("pr", "merge"): "",
                    ("pr", "view"): {"state": "OPEN", "mergeStateStatus": "BLOCKED", "headRefOid": ""}}
 
         def gh(directory: Path, *arguments: str) -> str:

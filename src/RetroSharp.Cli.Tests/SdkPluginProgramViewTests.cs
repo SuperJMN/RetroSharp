@@ -896,12 +896,12 @@ public sealed class SdkPluginProgramViewTests : IDisposable
     // type meets (#2956), and not a member written for another target only; it enters an interface body and a receiver
     // function over a type parameter with the type as their receiver's, so their calls through it enter the type's own
     // functions (#3057). A call names the function the bind chooses
-    // for the build's target, with the type arguments of the declaration the view shows: none for a call to a name's
-    // other overload, its own for a [target] variant; a call on a union runs each case's function for that target.
+    // for the build's target with that overload's parameters and type arguments; a call on a union runs each case's
+    // function for that target.
     [Theory]
-    [InlineData("gb", "IHit.Hit", "Mark", "Mark", "IStep.Step, Bat.Step")]
-    [InlineData("nes", "Elsewhere.Hit", "", null, "Ghost.Step, Bat.Step")]
-    public void A_method_by_name_is_the_one_a_call_through_a_value_of_the_type_runs(string target, string hit, string mixed, string? shown, string runs)
+    [InlineData("gb", "IHit.Hit", "Mark", "u8", "IStep.Step, Bat.Step")]
+    [InlineData("nes", "Elsewhere.Hit", "", "i16", "Ghost.Step, Bat.Step")]
+    public void A_method_by_name_is_the_one_a_call_through_a_value_of_the_type_runs(string target, string hit, string typeArguments, string offset, string runs)
     {
         var view = Capture(target, ("main.rcs", ManualMain("Use();") + """
 
@@ -927,15 +927,20 @@ public sealed class SdkPluginProgramViewTests : IDisposable
             void Step(this Bat b) { }
             union Either(Ghost, Bat) : IStep;
             void Walk(ref Either either) { either.Step(); }
-            void Use() { Mark m; Q(m, 1); Mix(m); Show(m); Elsewhere e; e.Hit(); Either either; Walk(ref either); }
+            static class Screen
+            {
+                static [target("gb")] void Scroll(u8 x) { }
+                static [target("nes")] void Scroll(i16 x) { }
+            }
+            void Use() { Mark m; Q(m, 1); Mix(m); Show(m); Screen.Scroll(1); Elsewhere e; e.Hit(); Either either; Walk(ref either); }
             """));
         string Named(IEnumerable<SdkPluginSymbol> methods) => string.Join(", ", methods.Select(method => (method.Container?.Name ?? method.Parameters[0].Type!.Name) + "." + method.Name));
         IReadOnlyList<SdkPluginRun> RunsOf(string type, string name) => view.RunsNamed(Assert.Single(view.Find("Game." + type)), name);
         string Found(string type, string name) => Named(RunsOf(type, name).Select(run => run.Function));
         string Entered(string type, string name) => Named(RunsOf(type, name).SelectMany(run => run.Calls).SelectMany(call => call.Runs).Select(run => run.Function));
         string Through(string type, string name) => string.Join(", ", RunsOf(type, name).SelectMany(run => run.TypeArguments).Select(argument => argument.Symbol!.Name));
-        SdkPluginCall CallOf(string name) => Assert.Single(Calls(view), call => call.Target == Assert.Single(view.Find("Game." + name)));
-        string? TypeArgumentsOf(string name) => CallOf(name).TypeArguments is { } arguments ? string.Join(", ", arguments.Select(argument => argument.Symbol!.Name)) : null;
+        SdkPluginCall CallOf(string name) => Assert.Single(Calls(view), call => call.Target?.QualifiedName == "Game." + name);
+        string TypeArgumentsOf(string name) => string.Join(", ", CallOf(name).TypeArguments!.Select(argument => argument.Symbol!.Name));
 
         Assert.Equal(
             ["Own.Hit", "IHit.Hit", hit, "Plain.Hit", "", "T.Poke", ""],
@@ -943,9 +948,15 @@ public sealed class SdkPluginProgramViewTests : IDisposable
         Assert.Equal(
             ["Taken", "Own", "", "Taken.Place"],
             [Through("Taken", "Hit"), Through("Own", "Poke"), Through("Own", "Hit"), Entered("Taken", "Hit")]);
-        Assert.Null(TypeArgumentsOf("Q"));
-        Assert.Equal(mixed, TypeArgumentsOf("Mix"));
-        Assert.Equal(shown, TypeArgumentsOf("Show"));
+        var concrete = Assert.Single(view.Find("Game.Q"), function => function.Parameters[0].Type!.Name == "Mark");
+        Assert.Same(concrete, CallOf("Q").Target);
+        Assert.Same(concrete, Assert.Single(CallOf("Q").Runs));
+        Assert.Equal(concrete.Parameters, CallOf("Q").Arguments.Select(argument => argument.Parameter));
+        Assert.Empty(TypeArgumentsOf("Q"));
+        Assert.Equal(typeArguments, TypeArgumentsOf("Mix"));
+        Assert.Equal(typeArguments, TypeArgumentsOf("Show"));
+        Assert.Equal(CallOf("Show").Target!.Parameters, CallOf("Show").Arguments.Select(argument => argument.Parameter));
+        Assert.Equal(offset, Assert.Single(CallOf("Screen.Scroll").Target!.Parameters).Type!.Name);
         Assert.Equal(runs, Named(CallOf("IStep.Step").Runs));
         CallOf(hit);
     }

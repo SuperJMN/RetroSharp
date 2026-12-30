@@ -328,8 +328,8 @@ internal static class AggregateLowerer
         protected override ExpressionSyntax RewriteQualifiedCallExpression(QualifiedCallSyntax node)
         {
             var call = RewriteQualifiedCall(node);
-            return binding.SymbolOf(node) is StaticMethodSymbol method
-                ? new FunctionCall(method.Entry.Lowered, call.Parameters).Rebuilt(call)
+            return binding.StaticMethodOf(node) is { } method
+                ? new FunctionCall(method.Lowered, call.Parameters).Rebuilt(call)
                 : call;
         }
 

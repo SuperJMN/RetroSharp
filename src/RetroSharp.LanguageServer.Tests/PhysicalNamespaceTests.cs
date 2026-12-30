@@ -38,6 +38,27 @@ public sealed class PhysicalNamespaceTests : IDisposable
     public void Dispose() => workspace.Delete(recursive: true);
 
     [Fact]
+    public async Task A_receiver_overload_is_the_same_function_through_its_namespace_or_its_value()
+    {
+        await using var session = await Session.StartAsync(host);
+        await session.OpenAsync(play);
+        await session.ChangeAsync(play, """
+            void Show<T>(this T value, u8 x) { }
+            void Show<T>(this T value, i16 x) { }
+            """);
+        await session.OpenAsync(title);
+        await session.ChangeAsync(title, """
+            void Title(Level.Board board, i16 x)
+            {
+                Level.Show(board, x);
+                board.Show(x);
+            }
+            """);
+
+        Assert.Equal([(play, 1, 5), (title, 2, 10), (title, 3, 10)], await LocationsAsync(session, "textDocument/references", play, 1, 5));
+    }
+
+    [Fact]
     public async Task Two_types_of_one_name_in_two_folders_are_two_symbols_each_reached_through_its_namespace()
     {
         await using var session = await Session.StartAsync(host);

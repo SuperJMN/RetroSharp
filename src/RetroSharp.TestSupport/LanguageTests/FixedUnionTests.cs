@@ -27,6 +27,33 @@ public abstract class FixedUnionTests
             "before=4 after=9 copied=9 arrayRead=7 genericRead=4 directRead=4 returnedRead=4 receiverRead=5 loopIndex=2 loopRead=7 "
             + "defaultRead=0 unionSize=4 mode.__rs_union_tag=1 mode.__rs_union_payload_1=0 mode.__rs_union_payload_2=0");
 
+    // Draw also names an unrelated SDK instance method. Both calls pass a case to a receiver function
+    // whose signature varies by target, then select an overload by the type of its result.
+    [Theory]
+    [InlineData("Draw")]
+    [InlineData("Zig")]
+    public void A_receiver_conversion_preserves_the_value_and_selects_the_following_overload(string name) =>
+        Target.RunToDone($$"""
+            import RetroSharp.Portable2D;
+            struct Hero { u8 hp; }
+            struct Lamp { u8 x; }
+            union Either(Hero, Lamp);
+            u8 Read(Either u) => u switch { Hero hero => hero.hp, Lamp lamp => lamp.x };
+            [target("gb")] u8 {{name}}(this Either u, u8 x) => Read(u);
+            [target("nes")] u8 {{name}}(this Either u, i16 x) => Read(u);
+            u8 Inspect<T>(T hero, u8 value) => value;
+            u8 Inspect<T>(T hero, i16 value) => 0;
+            void Main()
+            {
+                Video.Init();
+                Hero h = { hp: 7 };
+                let z = {{name}}(h, 1);
+                u8 result = Inspect(h, z);
+                u8 done = 1;
+                while (true) { Video.WaitVBlank(); }
+            }
+            """).AssertValues("result=7");
+
     [Fact]
     public void Fixed_union_has_the_same_storage_shape_and_proportional_cpu_cost_as_handwritten_tagged_storage()
     {

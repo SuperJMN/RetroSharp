@@ -1,48 +1,23 @@
 #!/usr/bin/env python3
-"""Read an issue; claim, check, publish and clean up the work on it, add issues to a roadmap, read and write a roadmap's state comment, write an issue's design comment, record what blocks an issue and leave a finding on another open issue, following docs/workflow/Claiming.md.
+"""Manage issue work from claim to merge. See docs/workflow/Claiming.md.
 
-Run the copy on origin/master, because the main checkout can be behind: only
-cleanup moves it, and only when it is clean on master.
-Copy it into the issue's directory /tmp/retrosharp-<issue>-<slug> ($TMP below),
-which claim makes afresh with master's copy and prints, and run it from the
-checkout or worktree you work in. From the issue's directory, or a directory made
-in it, that copy runs git in the issue's worktree, which claim records beside
-it; files given as arguments stay relative to where you run it.
-A run before you claim an issue uses a directory of your own instead.
+Run the copy on origin/master because the main checkout can be behind.
+Claim creates $TMP with a fresh copy. From $TMP or below, it runs git in the
+recorded worktree and resolves file arguments relative to where you run it.
 
   git fetch -q origin
   mkdir -p /tmp/retrosharp-1298-bank-crossing
   git show origin/master:tools/agent/issue.py > /tmp/retrosharp-1298-bank-crossing/issue.py
   python3 /tmp/retrosharp-1298-bank-crossing/issue.py claim 1298 bank-crossing
-  python3 $TMP/issue.py publish --title "Tests: ..." --body-file pr.md
-  python3 $TMP/issue.py publish --title "Tests: ..." --body-file pr.md --meets 1301 met-1301.md
-  python3 $TMP/issue.py lines
-  python3 $TMP/issue.py cleanup 1298
-  python3 $TMP/issue.py cleanup 1298 --release
-  python3 $TMP/issue.py cleanup 1298 --release --met $TMP/met.md
-  python3 $TMP/issue.py roadmap-add 1354 1570 --after 1562
-  python3 $TMP/issue.py roadmap-state 1354
-  python3 $TMP/issue.py roadmap-state 1354 --body-file state.md
-  python3 $TMP/issue.py block 1570 --by 1562
-  python3 $TMP/issue.py block 1570 --by 1562 --note-file needs.md
-  python3 $TMP/issue.py read 1570
-  python3 $TMP/issue.py read 1570 --comments 3 4
-  python3 $TMP/issue.py design 1570 --body-file $TMP/design.md
-  python3 $TMP/issue.py note 1629 --from 1570 --body-file finding.md
-  python3 tools/agent/issue.py pick --roadmap 1354 --exclude 1562 --running 1570
-  python3 tools/agent/issue.py carry
-  python3 $TMP/issue.py start camera -- python3 tools/test/suite.py focus --project GameBoy --filter Camera
-  python3 $TMP/issue.py wait camera
-  python3 $TMP/issue.py submit -m "Camera: ..."
-  python3 $TMP/issue.py submit
+  python3 $TMP/issue.py <command> --help
 
-Each command's --help says what it does, where it runs and what it refuses:
-
-  python3 $TMP/issue.py submit --help
-
-Exit codes: 0 done, 1 the gate, a check or a git or gh step failed or is owed, 2 bad usage or a
-precondition does not hold (the message says which), 3 the work is taken:
-another session holds the issue, or its roadmap already has two claims.
+Exit codes
+  0  Done
+  1  Gate, check, git or gh step failed or pending
+  2  Bad usage or unmet precondition
+  3  Issue taken or roadmap at its claim limit
+  4  Merge conflict
+  5  Unread issue feedback before push (see publish --help)
 """
 
 from __future__ import annotations
@@ -101,6 +76,7 @@ Treats exit 3 (nothing to check) as ok; exits 1 on build/probe failure, 2 on unc
 """,
     "gate": """\
 Run the merge gate on committed HEAD merged with origin/master in a detached checkout, as a version's gate-<v> job (stops any earlier gate run).
+Shows outstanding issue feedback since the claim when the gate ends.
 Records gate-passed.json, by which publish skips or narrows its gate, or gate-failed.json; exits 4 on merge conflicts, 2 on uncommitted changes.
 """,
     "mutate": """\
@@ -112,6 +88,7 @@ With --only NAME..., runs a trial on the current working tree into mutate-try.tx
 Merge origin/master if needed (exit 4 on conflict), run the merge gate (`suite.py focus --gate`), push, open/reuse PR, and squash-merge.
 Skips or narrows the gate using gate-passed.json, written by the version's gate-<v> or an earlier publish (`--since <tree>`); records failures in gate-failed.json without pushing.
 Refuses commits since the last submit, changed mutations.json, or unfinished/failed checks, gate or mutate jobs; retries GitHub merge for ~15 min.
+Exits 5 before pushing for unread issue feedback. After addressing it, repeat with --ack-feedback.
 With --meets ISSUE NOTE, closes blocked issues whose acceptance the tests satisfy and posts the note after merge.
 """,
     "lines": """\
@@ -173,20 +150,16 @@ PUBLISH_LOCK = Path("/tmp/retrosharp-publish.lock")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 ISSUE_BRANCH = re.compile(r"agent/(\d+)-")
 ISSUE_DIRECTORIES = Path("/tmp")
-# The directory of this copy of issue.py: for the copy claim makes, the issue's directory, which holds its records.
+# Claim records the repository and worktree beside its copy of issue.py.
 COPY_DIRECTORY = Path(__file__).resolve().parent
-# The files of the issue's directory, beside its issue.py, that hold the repository's owner/name and the path of the
-# issue's worktree.
 REPOSITORY_FILE = "repository"
 WORKTREE_FILE = "worktree"
 JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 WAIT_SECONDS = 540
 POLL_SECONDS = 1
 LOG_TAIL_LINES = 40
-# The systemd slice every job and session runs in, whose memory start and contain cap at this share of the machine's,
-# leaving the rest to the desktop.
+# start and contain cap the shared slice to leave room for the desktop.
 JOBS_SLICE = "retrosharp.slice"
-# Where the kernel shows the processes.
 PROC = Path("/proc")
 JOBS_MEMORY_SHARE = 3 / 4
 # How long adopt waits for systemd to move a process into its new scope.
@@ -204,35 +177,28 @@ PICK_SHOWN = 5
 ROOM_MEMORY_GB = 4
 STATE_MARKER = "<!-- roadmap-state -->"
 DESIGN_MARKER = "<!-- design -->"
-# The first lines of claim's comment and of the comment of a release that keeps work: the last of them says whether the
-# issue's work is a claim or work kept for the next claim (released_work).
+# The latest claim or release marker determines whether work can be reclaimed.
 CLAIM_MARKER = "<!-- claim -->"
 RELEASE_MARKER = "<!-- release -->"
 # The state comment's size limit in bytes, under 1k tokens, which every session and reviewer of the roadmap reads.
 STATE_CAP = 3000
-# What read prints at most, in bytes, when the thread is longer: never fewer than its characters, so a call of its
-# own stays under the 30,000 characters past which Claude Code saves a command's output to a file.
+# Keep read below the 30,000-character threshold for saving output to a file.
 READ_CAP = 25_000
 GITHUB_ATTEMPTS = 5
 GITHUB_PAUSE_SECONDS = 20
 GATE_ROUNDS = 3
-# In the issue's directory: submit's record of the versions and reviewer session id.
+# Records and logs in the issue directory.
 SUBMIT_RECORD = "submit.json"
-# In the issue's directory: the tree and master of the last gate that passed, the commit, tree and master of the last
-# gate that failed when none passed since, with what each of its failing tests did on that master, and the results of
-# the gate's runs.
 GATE_RECORD = "gate-passed.json"
 GATE_FAILED = "gate-failed.json"
 GATE_RESULTS = "gate-results"
-# The results of the last gate that failed, kept until another fails: every gate of the issue writes GATE_RESULTS anew.
+# Keep the last failure across runs that overwrite GATE_RESULTS.
 GATE_FAILED_RESULTS = "gate-failed-results"
 GATE_LOCK = "gate.lock"
-# In the issue's directory: the record of the issue's gate that runs (running_gate), whose modification time is its
-# start, what wait told of its failed tests (tell_gate_failures), and the lock of a version's gate (gate).
+# wait reports failed tests once per run, identified by the start file's mtime.
 GATE_STARTED = "gate-started.json"
 GATE_TOLD = "gate-told.json"
-# A failed test in a test project's test.log, as dotnet test's console logger writes it when the test ends, and how many
-# lines of the log, from it, tell its failure.
+# Match the console logger and show the next few lines of the failure.
 FAILED_TEST = re.compile(r"  Failed (?P<test>.+) \[[^\]]*\]")
 FAILURE_LINES = 12
 # In the issue's directory: the output and results of the run of a failed gate's tests on its master.
@@ -247,11 +213,9 @@ SUITE_SUMMARY = "summary.json"
 PYTHON_TESTS = "Python tests of tools/"
 # The exit code of a command refused since merging origin/master conflicts (merge_with_master): submit's, gate's and publish's.
 MERGE_CONFLICTS = 4
-# In the issue's directory: the reports of the last checks run, its lock, and the mutation spec of a version's mut run.
 CHECKS_RESULTS = "checks"
 CHECKS_LOCK = "checks.lock"
 MUTATIONS_SPEC = "mutations.json"
-# In a mutate run's directory (the issue's by default): its report, its lock, and the directory of its logs.
 MUTATE_REPORT = "mutate.txt"
 MUTATE_LOCK = "mutate.lock"
 MUTATE_LOGS = "mutate"
@@ -259,12 +223,9 @@ MUTATE_LOGS = "mutate"
 MUTATE_TRY_REPORT = "mutate-try.txt"
 MUTATE_TRY_LOCK = "mutate-try.lock"
 MUTATE_TRY_LOGS = "mutate-try"
-# In the directory of mutate.py's logs (its --out): what the run leaves to settle, how many of each label, once it
-# judged every mutation.
+# mutate.py records counts of unresolved mutations by label.
 MUTATE_OWED = "owed.json"
-# The exit code of a tool of checks that found nothing to check, which its report says why: probe.py's (its NO_PROGRAM)
-# when the paths it is given hold no program, tools/roms/diff_roms.py's when the change touches no file a ROM is built
-# from.
+# probe.py found no program or diff_roms.py found no changed ROM inputs.
 NOTHING_TO_CHECK = 3
 # publish tries a merge GitHub has not done yet this many times, this far apart (about 15 min), while the pull request's
 # state lets it merge; these merge states mean it cannot.
@@ -312,6 +273,7 @@ def main(argv: list[str]) -> int:
     publish_parser = command("publish", help="gate, push, open and squash-merge the current branch")
     publish_parser.add_argument("--title", required=True, help="pull request title, in English")
     publish_parser.add_argument("--body-file", required=True, type=Path, help="pull request body")
+    publish_parser.add_argument("--ack-feedback", action="store_true", help="acknowledge the feedback the previous publish showed")
     publish_parser.add_argument("--meets", nargs=2, action="append", default=[], metavar=("ISSUE", "NOTE"),
                                 help="also close this open issue the branch's issue blocks, whose acceptance the change's tests "
                                      "hold, and leave on it the file NOTE, which says which tests; repeatable")
@@ -380,7 +342,8 @@ def main(argv: list[str]) -> int:
         "checks": lambda: checks(working_directory()),
         "gate": lambda: gate(working_directory()),
         "mutate": lambda: mutate(working_directory(), args.spec, args.only),
-        "publish": lambda: publish(working_directory(), args.title, args.body_file, [(int(number), Path(note)) for number, note in args.meets]),
+        "publish": lambda: publish(working_directory(), args.title, args.body_file, [(int(number), Path(note)) for number, note in args.meets],
+                                   ack_feedback=args.ack_feedback),
         "lines": lambda: print(production_lines(worktree_root(working_directory()))) or 0,
         "roadmap-add": lambda: roadmap_add(working_directory(), args.roadmap, args.issue, args.after),
         "roadmap-state": lambda: roadmap_state(working_directory(), args.roadmap, args.body_file),
@@ -590,12 +553,12 @@ def session_processes() -> dict[int, Path]:
 # publish
 
 
-def publish(worktree: Path, title: str, body_file: Path, meets: Sequence[tuple[int, Path]] = ()) -> int:
+def publish(worktree: Path, title: str, body_file: Path, meets: Sequence[tuple[int, Path]] = (), *, ack_feedback: bool = False) -> int:
     with locked(PUBLISH_LOCK, "Another publish runs on this machine; waiting for it to end."):
-        return publish_locked(worktree, title, body_file, meets)
+        return publish_locked(worktree, title, body_file, meets, ack_feedback=ack_feedback)
 
 
-def publish_locked(worktree: Path, title: str, body_file: Path, meets: Sequence[tuple[int, Path]] = ()) -> int:
+def publish_locked(worktree: Path, title: str, body_file: Path, meets: Sequence[tuple[int, Path]] = (), *, ack_feedback: bool = False) -> int:
     root, branch = committed_branch(worktree, "Publish")
     if refusal := unsettled_version(root, branch):
         raise Refused(refusal)
@@ -611,6 +574,7 @@ def publish_locked(worktree: Path, title: str, body_file: Path, meets: Sequence[
     for closed in (*reversed(notes), issue):
         body = with_closing_reference(body, closed)
     tested = gate_until_current(root, branch)
+    check_feedback(root, branch, publishing=tested is not None, acknowledge=ack_feedback)
     if tested is None:
         return 1
     with_retries(lambda: git(root, "push", "--quiet", "-u", "origin", "HEAD"))
@@ -693,7 +657,9 @@ def gate(worktree: Path) -> int:
     directory.mkdir(parents=True, exist_ok=True)
     with interruptible(), sole(directory, GATE_LOCK, "merge gate"):
         tested, master = commit_to_test(root, git(root, "rev-parse", "HEAD"), "submit")
-        return run_gate(root, branch, tested, master)
+        result = run_gate(root, branch, tested, master)
+        check_feedback(root, branch)
+        return result
 
 
 def mutate(worktree: Path, spec: Path, only: list[str]) -> int:
@@ -1994,6 +1960,40 @@ def comment_text(comment: dict, label: str = "") -> str:
 
 def comment_header(comment: dict, label: str = "") -> str:
     return f"--- {label}{comment['user']['login']}, updated {comment['updated_at']}: {comment['html_url']}"
+
+
+def check_feedback(root: Path, branch: str, *, publishing: bool = False, acknowledge: bool = False) -> None:
+    """Preview feedback after the gate. Only publish, under its lock, can acknowledge what it previously showed."""
+    issue = issue_of(branch)
+    if issue is None:
+        return
+    comments = listed(root, f"repos/{{owner}}/{{repo}}/issues/{issue}/comments")
+    # GitHub orders the thread oldest first, even when a claim and a reply share a timestamp.
+    claim = next((i for i in reversed(range(len(comments))) if is_marked(comments[i]["body"], CLAIM_MARKER)), None)
+    if claim is None:
+        return
+    path = issue_directory(branch) / "feedback.json"
+    previous = recorded(path) or {}
+    accepted = previous.get("accepted", {})
+    if publishing and acknowledge:
+        accepted.update(previous.get("shown", {}))
+    shown = {}
+    for comment in comments[claim + 1:]:
+        # The owner and other sessions can post under the same account as the claimant.
+        if is_marked(comment["body"], STATE_MARKER) or (
+                is_marked(comment["body"], DESIGN_MARKER) and comment["user"]["login"] == comments[claim]["user"]["login"]):
+            continue
+        key = str(comment["id"])
+        version = [comment["updated_at"], comment["body"]]
+        if accepted.get(key) != version:
+            print(comment_text(comment), flush=True)
+            shown[key] = version
+    if publishing and (shown or acknowledge):
+        record(path, {"accepted": accepted, "shown": shown})
+    if shown:
+        print(f"#{issue}: {len(shown)} unacknowledged comment(s) since the claim. See the full thread with issue.py read {issue}.", flush=True)
+        if publishing:
+            raise Refused("Nothing was pushed. Address the feedback and repeat publish with --ack-feedback.", 5)
 
 
 # read

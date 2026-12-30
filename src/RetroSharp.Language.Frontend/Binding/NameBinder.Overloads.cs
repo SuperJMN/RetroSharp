@@ -7,6 +7,84 @@ namespace RetroSharp.Language.Frontend;
 // a type parameter, which they judge per instantiation (CallMessages).
 internal sealed partial class NameBinder
 {
+    // The walk looked up method groups by name. With parameter types bound, each overload can now be declared
+    // once, including all its [target] variants. BoundTypes chooses among the declarations each target keeps.
+    private void BindOverloads(ProgramSyntax program, NameBinding binding)
+    {
+        var signatures = EqualityComparer<FunctionSyntax>.Create(
+            (one, other) => ReferenceEquals(one, other) || one is not null && other is not null
+                && one.VariantTarget() is not null && other.VariantTarget() is not null && SameSignature(one, other),
+            function => function.Parameters.Count);
+
+        foreach (var group in program.Functions.GroupBy(function => function.Name))
+        {
+            Bind(group, declarations => new TopLevelSymbol(declarations, NameSymbolKind.Function));
+        }
+
+        foreach (var group in program.Aggregates.SelectMany(source => source.InstanceMethods.GroupBy(method => method.Name)))
+        {
+            Bind(group, declarations => new InstanceMemberSymbol(group.Key, declarations));
+        }
+
+        foreach (var group in binding.Entries.Members.Where(member => member.Entry.Kind == DeclarationKind.StaticMethod).GroupBy(member => member.Entry))
+        {
+            Bind(group.Select(member => (FunctionSyntax)member.Node), declarations => new StaticMethodSymbol(group.Key, declarations));
+        }
+
+        // A call through a value or the implicit receiver uses only its receiver's lookup. Other calls
+        // take a lexical group as well, even a group of one. Only pipeline names have no declaration to choose.
+        foreach (var call in calls.Where(call => !call.ReceiverApart))
+        {
+            if (call.Group?.Symbols is [{ Declarations.Count: 0 } generated])
+            {
+                symbols[call.Call] = generated;
+            }
+            else if (call.Group is { } group)
+            {
+                candidates[call.Call] = group.Symbols;
+            }
+        }
+
+        void Bind(IEnumerable<FunctionSyntax> methods, Func<IReadOnlyList<SymbolDeclaration>, NameSymbol> create)
+        {
+            foreach (var overload in methods.GroupBy(method => method, signatures))
+            {
+                // Two templates on the same target can even have identical parameter types and take
+                // different named arguments. Only a unique declaration per target identifies variants.
+                if (overload.DistinctBy(method => method.VariantTarget()).Count() == overload.Count())
+                {
+                    Declare(declared, overload, create(overload.Select(SymbolDeclaration.Of).ToList()));
+                }
+                else
+                {
+                    foreach (var method in overload)
+                    {
+                        declared[method] = create([SymbolDeclaration.Of(method)]);
+                    }
+                }
+            }
+        }
+
+        // Compare in one declaration's type parameters by position, as Roslyn's MemberSignatureComparer does.
+        // Parameter names, defaults and return types do not distinguish overloads.
+        bool SameSignature(FunctionSyntax one, FunctionSyntax other)
+        {
+            if (one.Parameters.Count != other.Parameters.Count || one.TypeParameters.Count != other.TypeParameters.Count)
+            {
+                return false;
+            }
+
+            var map = binding.TypeParametersOf(other).Zip(binding.TypeParametersOf(one))
+                .ToDictionary(pair => pair.First, pair => new ResolvedType(binding.TypeParameterOf(pair.Second)!.Name, pair.Second));
+            return one.TypeParameters.Zip(other.TypeParameters).All(pair =>
+                       pair.First.IsConst == pair.Second.IsConst
+                       && pair.First.WrittenConstraints.Select(binding.TypeOf).ToHashSet().SetEquals(pair.Second.WrittenConstraints.Select(binding.TypeOf)))
+                   && one.Parameters.Zip(other.Parameters).All(pair =>
+                       pair.First.IsRef == pair.Second.IsRef && pair.First.IsReceiver == pair.Second.IsReceiver
+                       && binding.ParameterTypeOf(pair.First).Equals(binding.ParameterTypeOf(pair.Second).Substitute(map)));
+        }
+    }
+
     // Why a build for the target chose none of a call's candidates (NameBinding.FailureOf), as an error, in the whole
     // program, which says what binds later (Reported).
     private Diagnostic? Failure(NameBinding binding, JudgedCall call) =>
@@ -36,7 +114,8 @@ internal sealed partial class NameBinder
             return null;
         }
 
-        var name = binding.SymbolOf(call.Call) is StaticMethodSymbol method ? MethodSpelling(method.Entry.Owner, method.Entry.Name) : BoundTypes.Called(call.Call)!.Value.Name;
+        var name = call.Call is QualifiedCallSyntax qualified && binding.StaticMethodOf(qualified) is { } method
+            ? MethodSpelling(method.Owner, method.Name) : BoundTypes.Called(call.Call)!.Value.Name;
         if (failure is { Candidates.Count: 0, First: { } receiver } && binding.NamesNoMember(call.Call))
         {
             return At(call.Call, DiagnosticCodes.UnresolvedStaticCall, CallMessages.UnknownMember(ExpressionSourceText.Write(receiver), name));

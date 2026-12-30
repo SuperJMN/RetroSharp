@@ -171,7 +171,7 @@ internal sealed class NamespaceScopes
         Member(document, owner, name, isType: false) is not null || Functions(document, owner, name) is not null;
 
     /// <summary>The functions of that name a namespace declares, when they have one internal name.</summary>
-    public IReadOnlyList<NameSymbol>? Functions(SourceFile? document, NamespaceSymbol owner, string name) =>
+    public MethodGroup? Functions(SourceFile? document, NamespaceSymbol owner, string name) =>
         One(Named(document, owner, name), NamespacedKind.Function) is { } function ? topLevel.FindMethods(function) : null;
 
     // What a path sees: after 'global::' every declaration, otherwise its file's side.

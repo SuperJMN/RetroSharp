@@ -347,6 +347,7 @@ public sealed class SdkPluginCall
         Runs = runs;
     }
 
+    /// <summary>The overload the bind selected for the build's target, or null when unresolved.</summary>
     public SdkPluginSymbol? Target { get; }
 
     public IReadOnlyList<SdkPluginArgument> Arguments { get; }
@@ -359,7 +360,7 @@ public sealed class SdkPluginCall
     /// a type parameter of the function the call is written in, an implicit one included, stands for itself, except in
     /// the body of a run (<see cref="SdkPluginRun.Body"/>), where it is the run's argument. Empty for a call to a function
     /// with no type parameters; null for a generic call whose type arguments the language knows only once the generic is
-    /// specialized, and for a call to another overload of its target's name than the declaration the view shows of it.
+    /// specialized.
     /// </summary>
     public IReadOnlyList<SdkPluginTypeReference>? TypeArguments { get; }
 
@@ -448,8 +449,7 @@ public sealed record SdkPluginArgument(object? Constant, SdkPluginSymbol? Symbol
     /// <summary>
     /// The parameter of the function the bind chooses for the call that takes it, positional or named, as the bind took
     /// it when it chose the function; a method's receiver, the method's <c>this</c>. One of the target's
-    /// <see cref="SdkPluginSymbol.Parameters"/>, but for a call to another overload of its target's name than the
-    /// declaration the view shows (#3094), whose own parameter it is. Null when the bind chooses no function for the
+    /// <see cref="SdkPluginSymbol.Parameters"/>. Null when the bind chooses no function for the
     /// call, or for an argument past its parameters, such as those of a resource declaration the SDK binds later.
     /// </summary>
     public SdkPluginSymbol? Parameter { get; init; }
