@@ -313,7 +313,7 @@ public sealed class TargetIntrinsicCatalog
     public string TargetId { get; }
     public string TargetName { get; }
 
-    /// <summary>The functions target selection removed from the program; null for a catalog that selected none.</summary>
+    /// <summary>The calls with no variant for the target, once the program is prepared.</summary>
     public TargetFunctionSelection? FunctionSelection { get; }
 
     public IReadOnlyCollection<TargetIntrinsicDescriptor> Intrinsics => intrinsics.Values;
@@ -359,7 +359,7 @@ public sealed class TargetIntrinsicCatalog
 
     /// <summary>The error for a call of <paramref name="callee"/>, in <paramref name="caller"/>, that the target cannot emit.</summary>
     public Exception UnsupportedCall(SourceSpan at, string callee, string caller) =>
-        FunctionSelection?.UnsupportedCall(at, callee, caller) ?? TargetFunctionSelection.InternalError(TargetId, callee);
+        FunctionSelection?.UnsupportedCall(at, callee, SpellFunction(caller)) ?? TargetFunctionSelection.InternalError(TargetId, callee);
 
     public TargetIntrinsicCatalog WithFunctionSelection(TargetFunctionSelection selection) =>
         new(TargetId, TargetName, intrinsics.Values, unsupportedPluginOperations, selection) { spellFunction = spellFunction, aggregateTypes = aggregateTypes };

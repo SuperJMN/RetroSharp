@@ -38,12 +38,14 @@ public sealed class AuthoredProgramPreparation
         ProgramSyntax program,
         IReadOnlyList<Diagnostic> warnings,
         ConstantNames? names,
-        IReadOnlyDictionary<string, TrackedStorageLayout>? trackedStorageLayouts = null)
+        IReadOnlyDictionary<string, TrackedStorageLayout> trackedStorageLayouts,
+        IReadOnlyDictionary<string, (string Name, bool IsAuthored)> missingVariants)
     {
         ArgumentNullException.ThrowIfNull(program);
         Program = program;
         Warnings = warnings;
-        TrackedStorageLayouts = trackedStorageLayouts ?? new Dictionary<string, TrackedStorageLayout>(StringComparer.Ordinal);
+        TrackedStorageLayouts = trackedStorageLayouts;
+        MissingVariants = missingVariants;
         LanguageFrontendPostconditions.AssertErasedLanguageAbstractions(Program, names);
     }
 
@@ -54,6 +56,9 @@ public sealed class AuthoredProgramPreparation
 
     /// <summary>Source storage layouts recorded before union erasure for tracked static storage roots.</summary>
     public IReadOnlyDictionary<string, TrackedStorageLayout> TrackedStorageLayouts { get; }
+
+    /// <summary>Calls that only other targets have candidates for, by lowered name, for a diagnostic if emitted.</summary>
+    public IReadOnlyDictionary<string, (string Name, bool IsAuthored)> MissingVariants { get; }
 }
 
 /// <summary>

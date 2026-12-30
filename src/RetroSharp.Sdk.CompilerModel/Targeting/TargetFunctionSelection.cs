@@ -3,32 +3,14 @@ using RetroSharp.Core;
 namespace RetroSharp.Sdk.CompilerModel;
 
 /// <summary>
-/// The functions target selection removed from the program: declared, but only with <c>[target]</c> variants for other
-/// targets, and the raw calls of other targets the program makes without a declaration. A target that meets a call of
-/// one while it emits code, so code that runs, reports it here by the names its author wrote; code the target does not
-/// emit never reaches it.
+/// Calls for which only other targets have candidates. A target reports one here when it emits the call,
+/// so an unreachable function or a branch folded away never gives an error.
 /// </summary>
-public sealed class TargetFunctionSelection
+public sealed class TargetFunctionSelection(
+    string targetId,
+    IReadOnlyDictionary<string, (string Name, bool IsAuthored)> missingVariants,
+    Func<string, string> spell)
 {
-    private readonly string targetId;
-    private readonly IReadOnlySet<string> removed;
-    private readonly Func<string, string> spell;
-    private readonly Lazy<IReadOnlySet<string>> projectFunctions;
-
-    /// <param name="spell">A function's name as its author calls it, from its lowered name.</param>
-    /// <param name="projectFunctions">The lowered names of the functions the project declares itself; read only for an error.</param>
-    public TargetFunctionSelection(
-        string targetId,
-        IReadOnlySet<string> removed,
-        Func<string, string> spell,
-        Func<IReadOnlySet<string>> projectFunctions)
-    {
-        this.targetId = targetId;
-        this.removed = removed;
-        this.spell = spell;
-        this.projectFunctions = new Lazy<IReadOnlySet<string>>(projectFunctions);
-    }
-
     /// <summary>
     /// The error for a call of <paramref name="callee"/>, in <paramref name="caller"/>, that the target cannot emit: a
     /// diagnostic at <paramref name="at"/> when target selection removed the function. The frontend rejects a call of a
@@ -36,14 +18,14 @@ public sealed class TargetFunctionSelection
     /// </summary>
     public Exception UnsupportedCall(SourceSpan at, string callee, string caller)
     {
-        if (!removed.Contains(callee))
+        if (!missingVariants.TryGetValue(callee, out var missing))
         {
             return InternalError(targetId, callee);
         }
 
         return Diagnostics.Error(at, DiagnosticCodes.TargetVariantMissing,
-            $"'{spell(callee)}' has no variant for target '{targetId}', called in function '{spell(caller)}'. " +
-            (projectFunctions.Value.Contains(callee)
+            $"'{spell(missing.Name)}' has no variant for target '{targetId}', called in function '{caller}'. " +
+            (missing.IsAuthored
                 ? $"Add a [target(\"{targetId}\")] variant of it or remove '{targetId}' from the project's targets."
                 : $"Call it only where the target has it or remove '{targetId}' from the project's targets."));
     }

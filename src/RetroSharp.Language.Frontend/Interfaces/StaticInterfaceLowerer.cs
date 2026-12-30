@@ -6,7 +6,8 @@ internal static class StaticInterfaceLowerer
 {
     // The lowered program, and the implementations of pure requirements, which the contract check judges once every
     // call names one function and recursion has been reported.
-    public static (ProgramSyntax Program, IReadOnlyList<PureImplementation> PureImplementations) LowerOrThrow(
+    public static (ProgramSyntax Program, IReadOnlyList<PureImplementation> PureImplementations,
+        IReadOnlyDictionary<string, (string Name, bool IsAuthored)> MissingVariants) LowerOrThrow(
         ProgramSyntax program,
         NameBinding binding,
         IReadOnlyDictionary<string, string> specializations)
@@ -18,9 +19,11 @@ internal static class StaticInterfaceLowerer
         var receivers = ReceiverMethodCatalog.Build(projected.Program, binding);
         Diagnostics.ThrowIfAny(receivers.Errors);
 
-        var engine = new LoweringEngine(projected.Program, interfaces, receivers, binding, types, new LoweredCallees(binding, types, projected));
+        var callees = new LoweredCallees(binding, types, projected);
+        var engine = new LoweringEngine(projected.Program, interfaces, receivers, binding, types, callees);
         var lowered = engine.Lower();
-        return (lowered.With(declarations: [.. lowered.Declarations, .. receivers.Declarations, .. engine.Specializations]), interfaces.PureImplementations);
+        return (lowered.With(declarations: [.. lowered.Declarations, .. receivers.Declarations, .. engine.Specializations]),
+            interfaces.PureImplementations, callees.MissingVariants);
     }
 
     private sealed class LoweringEngine
@@ -570,7 +573,12 @@ internal static class StaticInterfaceLowerer
         // declares later. The bind reports a call through a value that names no function (NameBinding.NamesNoMember).
         private ExpressionSyntax RewriteFunctionCall(FunctionCall call, BindingScope scope)
         {
-            var declaration = callees.DeclarationOf(call, under);
+            var (declaration, missing) = callees.Resolve(call, under);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
             if (declaration is not null && binding.TakesReceiver(declaration))
             {
                 var receiver = ReceiverArgument(declaration, call);
@@ -664,7 +672,7 @@ internal static class StaticInterfaceLowerer
             $"{spellings.TypeName(descriptor.Identity.ReceiverType)}.{descriptor.Identity.SourceName}";
 
         // Why the bind does not take a call's arguments to the declaration the lowering reads for it
-        // (LoweredCallees.DeclarationOf), as NameBinding.RefusalOf; null where it takes them, and for a call no bind holds,
+        // (LoweredCallees.Resolve), as NameBinding.RefusalOf; null where it takes them, and for a call no bind holds,
         // one a pass generated from a call the bind judged. A call the bind as written chose an interface's member for, its
         // value seen through that interface, takes that verdict, under the names its member declares; any other takes the
         // verdict of the bind the lowering reads its declaration from, a helper specialization's under its substitution.
@@ -758,6 +766,12 @@ internal static class StaticInterfaceLowerer
 
         private ExpressionSyntax RewriteQualifiedCall(QualifiedCallSyntax call, BindingScope scope)
         {
+            var (declaration, missing) = callees.Resolve(call, under);
+            if (missing is not null)
+            {
+                return missing;
+            }
+
             // The receiver is a value like any other: a field through an interface value is rejected as anywhere else.
             var receiverExpression = RewriteExpression(call.Receiver, scope);
             if (TypeOf(receiverExpression, scope) is not { } receiverType)
@@ -784,7 +798,6 @@ internal static class StaticInterfaceLowerer
                     new FunctionCall(call.Method, explicitArguments).From(call));
             }
 
-            var declaration = callees.DeclarationOf(call, under);
             if (declaration is null || !binding.TakesReceiver(declaration))
             {
                 RejectUnionRefRequirement(receiverType, call.Method);

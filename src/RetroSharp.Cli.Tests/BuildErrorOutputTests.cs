@@ -136,13 +136,33 @@ public sealed class BuildErrorOutputTests : IDisposable
         Assert.Equal(Lines($"{source}:5:5: error: 'Palette.Set' argument 2 must be a shade from 0 to 3 on Game Boy."), stderr);
     }
 
-    // A function with only a NES variant has none for the Game Boy: the error names it as written, the caller, the
+    private const string ReceiverVariant = "struct Hero { u8 x; }\ntype Player = Hero;\n[target(\"nes\")] void Draw(this Player h) { }\n";
+
+    // Another Draw survives selection, but on a different type, outside this call's candidates.
+    private const string GenericVariants = """
+        struct Board { u8 x; void Draw() { } }
+        interface IEnemy { }
+        interface IPlayer { }
+        struct Hero : IPlayer { u8 x; }
+        [target("sms")] void Draw<T>(T enemy) where T : IEnemy { }
+        [target("sms")] void Draw<T>(T player) where T : IPlayer { }
+        [target("nes")] void Draw<T>(T hero) where T : IPlayer { }
+        """;
+
+    // A function with only other targets' variants has none for the Game Boy: the error names it as written, the caller, the
     // target and what to write, and is placed at the call though the declaration comes first.
     [Theory]
     [InlineData("inline [target(\"nes\")] void ApplyColors() { }\nvoid Main()\n{\n    ApplyColors();\n}\n", "ApplyColors", 4, 5)]
     [InlineData("static class TargetColors\n{\n    static [target(\"nes\")] void Apply() { }\n}\nvoid Main()\n{\n    TargetColors.Apply();\n}\n", "TargetColors.Apply", 7, 5)]
     [InlineData("static class TargetColors\n{\n    static [target(\"nes\")] u8 Get() { return 1; }\n}\nvoid Main()\n{\n    u8 x = TargetColors.Get();\n}\n", "TargetColors.Get", 7, 12)]
-    public void A_call_of_a_function_without_a_variant_for_the_target_is_placed_at_the_call(string text, string name, int line, int column)
+    [InlineData(ReceiverVariant + "void Main() { Hero h; Draw(h); }", "Draw", 4, 23)]
+    [InlineData(ReceiverVariant + "void Main() { Hero h; h.Draw(); }", "Draw", 4, 23)]
+    [InlineData(ReceiverVariant + "void Draw() { }\nvoid Main() { Hero h[2]; h[1].Draw(); }", "Draw", 5, 26)]
+    [InlineData("struct Hero { u8 x; }\n[target(\"nes\")] u8 Level(this Hero h) { return h.x; }\nvoid Main() { Hero h; let x = h.Level(); }", "Level", 3, 31)]
+    [InlineData(GenericVariants + "\nvoid Main() { Hero h; Draw(h); }", "Draw", 8, 23)]
+    [InlineData(GenericVariants + "\nvoid Main() { Hero h; Draw<Hero>(h); }", "Draw", 8, 23)]
+    [InlineData(ReceiverVariant + "void Step<T>(T unused) { Hero h; h.Draw(); }\nvoid Main() { Hero h; Step(h); }", "Draw", 4, 34, "Step")]
+    public void A_call_of_a_function_without_a_variant_for_the_target_is_placed_at_the_call(string text, string name, int line, int column, string caller = "Main")
     {
         var source = Write("bad.rcs", text);
 
@@ -150,8 +170,20 @@ public sealed class BuildErrorOutputTests : IDisposable
 
         Assert.Equal(1, exitCode);
         Assert.Equal(
-            Lines($"{source}:{line}:{column}: error: '{name}' has no variant for target 'gb', called in function 'Main'. Add a [target(\"gb\")] variant of it or remove 'gb' from the project's targets."),
+            Lines($"{source}:{line}:{column}: error: '{name}' has no variant for target 'gb', called in function '{caller}'. Add a [target(\"gb\")] variant of it or remove 'gb' from the project's targets."),
             stderr);
+    }
+
+    [Theory]
+    [InlineData(ReceiverVariant + "void Main() { Hero h; Draw(h); h.Draw(); }")]
+    [InlineData(GenericVariants + "\nvoid Main() { Hero h; Draw(h); Draw<Hero>(h); }")]
+    public void A_call_with_a_variant_for_the_target_compiles(string text)
+    {
+        var source = Write("ok.rcs", text);
+
+        var (exitCode, _, stderr) = Run("--target", "nes", source);
+
+        Assert.True(exitCode == 0, stderr);
     }
 
     // The NES and Z80 backends (Game Boy is the theory above; Game Gear shares the Master System's) place it at the
@@ -225,6 +257,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     // compiler folds away, and what follows a return that always runs.
     [Theory]
     [InlineData("void Main() { }\nvoid Dead() { ApplyColors(); }\ninline [target(\"nes\")] void ApplyColors() { }\n")]
+    [InlineData(ReceiverVariant + "void Main() { Hero h; if (false) { h.Draw(); } }")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Main() { Video.Init(); if (Viewport.Width == 256) { ApplyColors(); } }\ninline [target(\"nes\")] void ApplyColors() { }\n")]
     [InlineData("import RetroSharp.Portable2D;\nvoid Setup() { if (Viewport.Width == 160) { return; } ApplyColors(); }\nvoid Main() { Video.Init(); Setup(); }\ninline [target(\"nes\")] void ApplyColors() { }\n")]
     public void Dead_code_that_calls_a_function_of_another_target_still_compiles(string text)
@@ -244,6 +277,7 @@ public sealed class BuildErrorOutputTests : IDisposable
     private static readonly (string Text, string Error)[] UndeclaredCalls =
     [
         ("void Main()\n{\n    Missing();\n}\n", "3:5: error: Function 'Missing' called in function 'Main' is not declared; declare it, or call a function the program declares."),
+        (ReceiverVariant + "struct Board { u8 x; }\nvoid Main() { Board b; b.Draw(); }", "5:24: error: Unknown static or receiver method 'b.Draw'."),
         ("void Main()\n{\n    u8 x = Missing();\n}\n", "3:12: error: Function 'Missing' called in function 'Main' is not declared; declare it, or call a function the program declares."),
         ("void Mising() { }\nvoid Main()\n{\n    Missng();\n}\n", "4:5: error: Function 'Missng' called in function 'Main' is not declared; call 'Mising', or declare 'Missng'."),
         ("static class G { static u8 Axis(u8 a) { return a; } }\nvoid Main()\n{\n    u8 x = Axis(1);\n}\n", "4:12: error: Function 'Axis' called in function 'Main' is not declared; call 'G.Axis', or declare 'Axis'."),

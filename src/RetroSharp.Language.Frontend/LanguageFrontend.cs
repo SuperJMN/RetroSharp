@@ -485,7 +485,7 @@ public static class LanguageFrontend
             // Before any pass judges a call's arguments by the lowered program's types: a text sink's parameter then
             // receives the sink's instance, a value of its type, after the calls that write the text.
             prepared = TextSinkLowerer.Lower(prepared, binding);
-            (prepared, var pureImplementations) = StaticInterfaceLowerer.LowerOrThrow(prepared, binding, specializations ?? new Dictionary<string, string>());
+            (prepared, var pureImplementations, var missingVariants) = StaticInterfaceLowerer.LowerOrThrow(prepared, binding, specializations ?? new Dictionary<string, string>());
 
             // Once every call names one function, and before any pass reads a call's value or a target: each call of a
             // ref method becomes the storage it names, and the ref methods go.
@@ -532,7 +532,7 @@ public static class LanguageFrontend
             prepared = InlineValueStatementLowerer.LowerOrThrow(prepared, binding);
             prepared = StructAssignmentLowerer.LowerOrThrow(prepared, binding, warnings, ref captures);
             prepared = StorageZeroLowerer.LowerOrThrow(prepared, binding);
-            return new AuthoredProgramPreparation(SpanInheritance.FillMissing(prepared), warnings.Distinct().ToArray(), binding.Names, trackedStorageLayouts);
+            return new AuthoredProgramPreparation(SpanInheritance.FillMissing(prepared), warnings.Distinct().ToArray(), binding.Names, trackedStorageLayouts, missingVariants);
         }
 
         public TargetProgramFinalization FinalizeGeneratedProgram(ProgramSyntax program, NameBinding binding)
