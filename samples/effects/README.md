@@ -24,7 +24,7 @@ and its colors come back by levels. Button `A` plays `Effect.Flash` (white for
 frames, ending black); when `Screen.IsPlaying()` stops being true, `Update`
 plays `Effect.FadeIn` again.
 
-Sprites: four faces of the same `hero.png` frame, all in one sprite palette,
+Sprites: four faces of the same `hero.aseprite` frame, all in one sprite palette,
 drawn with one effect each, from left to right:
 
 - `Effect.Blink`: shown 4 frames and hidden 4 on every target.

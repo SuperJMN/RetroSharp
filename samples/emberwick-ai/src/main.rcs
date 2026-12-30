@@ -23,25 +23,25 @@ SceneAsset House = Scene.Load("assets/maps/house.tmj");
 SceneAsset Cellar = Scene.Load("assets/maps/cellar.tmj");
 SceneAsset Beach = Scene.Load("assets/maps/beach.tmj");
 
-SpriteAsset Hero = Sprite.Asset("../shared/emberwick/assets/sprites/hero.png", 16, 16);
-SpriteAsset Sword = Sprite.Asset("../shared/emberwick/assets/sprites/sword.png", 16, 16);
-SpriteAsset PotArt = Sprite.Asset("../shared/emberwick/assets/sprites/pot.png", 16, 16);
-SpriteAsset SlimeArt = Sprite.Asset("../shared/emberwick/assets/sprites/slime.png", 16, 16);
-SpriteAsset BatArt = Sprite.Asset("../shared/emberwick/assets/sprites/bat.png", 16, 16);
-SpriteAsset TurretArt = Sprite.Asset("../shared/emberwick/assets/sprites/turret.png", 16, 16);
-SpriteAsset BossArt = Sprite.Asset("../shared/emberwick/assets/sprites/boss.png", 32, 32);
-SpriteAsset ShotArt = Sprite.Asset("../shared/emberwick/assets/sprites/shot.png", 8, 8);
-SpriteAsset BoltArt = Sprite.Asset("../shared/emberwick/assets/sprites/bolt.png", 8, 8);
-SpriteAsset HeartArt = Sprite.Asset("../shared/emberwick/assets/sprites/heart.png", 8, 8);
-SpriteAsset GemArt = Sprite.Asset("../shared/emberwick/assets/sprites/gem.png", 8, 16);
-SpriteAsset KeyArt = Sprite.Asset("../shared/emberwick/assets/sprites/key.png", 8, 16);
+SpriteAsset Hero = Sprite.Asset("../shared/emberwick/assets/sprites/hero.aseprite");
+SpriteAsset Sword = Sprite.Asset("../shared/emberwick/assets/sprites/sword.aseprite");
+SpriteAsset PotArt = Sprite.Asset("../shared/emberwick/assets/sprites/pot.aseprite");
+SpriteAsset SlimeArt = Sprite.Asset("../shared/emberwick/assets/sprites/slime.aseprite");
+SpriteAsset BatArt = Sprite.Asset("../shared/emberwick/assets/sprites/bat.aseprite");
+SpriteAsset TurretArt = Sprite.Asset("../shared/emberwick/assets/sprites/turret.png");
+SpriteAsset BossArt = Sprite.Asset("../shared/emberwick/assets/sprites/boss.aseprite");
+SpriteAsset ShotArt = Sprite.Asset("../shared/emberwick/assets/sprites/shot.png");
+SpriteAsset BoltArt = Sprite.Asset("../shared/emberwick/assets/sprites/bolt.png");
+SpriteAsset HeartArt = Sprite.Asset("../shared/emberwick/assets/sprites/heart.png");
+SpriteAsset GemArt = Sprite.Asset("../shared/emberwick/assets/sprites/gem.png");
+SpriteAsset KeyArt = Sprite.Asset("../shared/emberwick/assets/sprites/key.png");
 // Lyra's sheet: a front and a back walking frame and the right side's two; the Game Boy keeps no room for more beside
 // the scenes' tiles and the font's, so she has no standing frames and her front and back walk on one frame each.
-SpriteAsset VillagerArt = Sprite.Asset("assets/sprites/villager.png", 16, 16);
+SpriteAsset VillagerArt = Sprite.Asset("assets/sprites/villager.aseprite");
 // The beach's monkey, crouching (16x16) and throwing (16x16 body with an 8x8 raised hand above its right shoulder,
 // trimmed per frame via explicit layout), and its 16x16 coconut.
-SpriteAsset MonkeyArt = Sprite.Asset("assets/sprites/monkey.png", 16, 32, 1, 16, 16, 0, 16);
-SpriteAsset CoconutArt = Sprite.Asset("assets/sprites/coconut.png", 16, 16);
+SpriteAsset MonkeyArt = Sprite.Asset("assets/sprites/monkey.aseprite", 1);
+SpriteAsset CoconutArt = Sprite.Asset("assets/sprites/coconut.png");
 
 FontAsset Ui = Font.Asset("assets/fonts/font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>abcdefghijklmnopqrstuvwxyz");
 IconAsset HeartIcon = Icon.Asset("../shared/emberwick/assets/icons/heart-icon.png");

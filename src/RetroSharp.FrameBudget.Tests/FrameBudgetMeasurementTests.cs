@@ -16,14 +16,14 @@ public sealed class FrameBudgetMeasurementTests
     private const int HeavyFrom = 20;
     private const int HeavyTo = 29;
 
-    private const string Hero = "samples/sprite-draw/assets/sprites/hero.png";
+    private const string Hero = "samples/sprite-draw/assets/sprites/hero.aseprite";
 
     // A light step runs one round of 250 additions; a step with Right held runs 40, several frames
     // of work on every target, and moves the sprite the player sees.
     private const string BurnSource = """
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
         struct BurnGame : IGame
         {
@@ -54,7 +54,7 @@ public sealed class FrameBudgetMeasurementTests
     private const string DeafSource = """
         import RetroSharp.Portable2D;
 
-        SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+        SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
 
         struct DeafGame : IGame
         {

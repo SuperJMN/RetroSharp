@@ -182,9 +182,9 @@ shot. A hit of the sword on the palm or the monkey drives it off: it leaps up an
 and sits in its palm again the next time the hero comes onto the beach. It is no foe: the game exposes
 nothing of it (no `foes` entry, no declared name in `game.ai.json`), no Tiled object names it, and it
 is placed from code, so the host's bundle, `game://state` and the caption never mention it, and what
-Lyra knows of it she sees. Its sprite, [`assets/sprites/monkey.png`](assets/sprites/monkey.png), is
-cut from the owner's minor-enemies sheet using explicit frame-local layout (`16x32` source frames with
-logical `16x16` origin at `(0, 16)`): crouching as a `16x16` body on frame 0 and raising a single
+Lyra knows of it she sees. Its sprite, [`assets/sprites/monkey.aseprite`](assets/sprites/monkey.aseprite), is
+cut from the owner's minor-enemies sheet with a `box` slice (`16x32` frames whose
+`16x16` box starts at `(0, 16)`): crouching as a `16x16` body on frame 0 and raising a single
 `8x8` hand above its right shoulder on frame 1 so transparent cells trim out per frame (10 Game Boy
 VRAM tiles / 3 OAM sprites, 9 tiles / 5 OAM sprites elsewhere), sharing Emberwick's red sprite palette
 across all four targets. Its `16x16` coconut,
@@ -214,15 +214,15 @@ One portable source builds for **Game Boy (`gb`)**, **NES (`nes`)**, **Master Sy
 (`gg`)**, sharing the cave's maps and the sprite, icon, and audio assets under
 `../shared/emberwick/assets/`. Its font, `assets/fonts/font.png`, is classic Emberwick's 44 glyphs
 followed by 26 lowercase ones, so the companion's dialogue and barks keep the host's mixed case.
-Lyra has a sheet of her own, `assets/sprites/villager.png`: a front and a back walking frame,
+Lyra has art of her own, `assets/sprites/villager.aseprite`: a front and a back walking frame,
 which she mirrors on every other stride, and the right side's two walking frames, mirrored when
 she walks left; stopped, she shows her direction's first frame. Standing frames and second front and back frames would take more
-sprite tiles than the Game Boy keeps beside the scenes' tiles and the font's. `villager.gb.png`
+sprite tiles than the Game Boy keeps beside the scenes' tiles and the font's. `villager.gb.aseprite`
 draws her in three tones: her hair and outline in the darkest, which shows black, her dress in the
 middle one and her skin in the lightest, so the walk reads against her black hair.
-`villager.nes.png` draws her in four colors sharing two of the sample's NES object palette slots
+`villager.nes.aseprite` draws her in four colors sharing two of the sample's NES object palette slots
 (black, red hair, and peach skin on the base layer; blue dress on the overlay layer).
-`villager.gg.png` draws her in the Game Gear sprite palette's free colors.
+`villager.gg.aseprite` draws her in the Game Gear sprite palette's free colors.
 Each target:
 
 - **Game Boy (`gb`)**: emits `emberwick-ai.gb` and its catalog `emberwick-ai.gb.ai-catalog`, whose `game.ai.json` has both
@@ -236,7 +236,7 @@ Each target:
   `ui.dialogue`; under scrolling cameras (`Hud.UsesSprites == true`), `AIBark.Update<1>(Ui)`
   compiles out to a 0 B no-op with zero sprite flicker and omits `ui.bark`. Because those pads have
   no `Select` button (`RS2001`), talk to the companion by facing her and pressing `A`. All four targets
-  share the single `../shared/emberwick/assets/sprites/hero.png` sheet: per-scene sprite sets loaded at
+  share the single `../shared/emberwick/assets/sprites/hero.aseprite`: per-scene sprite sets loaded at
   `Scene.Activate` keep every scene's resident sprites, scene enemies, and 16 sprite-HUD glyphs inside
   the 192-tile static sprite pattern table without sprite tile streaming.
 

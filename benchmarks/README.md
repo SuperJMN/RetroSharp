@@ -200,7 +200,7 @@ tests in the same change.
 The `emberwick-regions` paged-hero latency tests (`EmberwickRegionsLatencyTests`
 in `src/RetroSharp.FrameBudget.Tests/EmberwickRegionsLatencyTests.cs`, driven
 directly by `GameBoyFrameTarget`, `NesFrameTarget`, and `MasterSystemFrameTarget`)
-read `benchmarks/emberwick-regions/script.json`, `assets/sprites/hero.png`, the
+read `benchmarks/emberwick-regions/script.json`, `assets/sprites/hero.aseprite`, the
 `game.player.*` pose and position variables (`step`, `facing`, `strike`, `lift`,
 `body.stun`, `celebrate`, `spin`, `hop`, `charge`, `cast`, `carrying`, `throwTicks`,
 `pushing`, `idle`, `hurt`, `scene`, `body.x`, `body.y`), `game.mode`,

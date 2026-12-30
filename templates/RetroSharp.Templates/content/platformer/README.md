@@ -29,8 +29,8 @@ one. If you move the floor the player starts on, update `Player.StartY` so that
   subtracts the camera.
 - Walkers live in `ActorSlots<Walker, 2>`: fixed storage, so their number in
   play is a number you choose, not something that grows.
-- Art and sound exist per target: the compiler picks `player.gb.png` or
-  `player.nes.png`, and `.gb` or `.nes` music and sounds, next to the portable
+- Art and sound exist per target: the compiler picks `player.gb.aseprite` or
+  `player.nes.aseprite`, and `.gb` or `.nes` music and sounds, next to the portable
   name used in the code. `stage1.nes.png` is the level's tileset redrawn within
   the NES's four colors per palette. The compiler reports an asset that does not
   fit a target before it writes a ROM.

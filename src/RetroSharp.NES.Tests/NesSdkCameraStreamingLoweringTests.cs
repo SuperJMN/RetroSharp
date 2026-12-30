@@ -151,7 +151,7 @@ public sealed class NesSdkCameraStreamingLoweringTests
         var draws = string.Join(Environment.NewLine, Enumerable.Range(0, sprites).Select(index => $"        Sprite.Draw(marker, {8 + index * 9}, {20 + index * 7}, 0, false, 0);"));
         return $$"""
             import RetroSharp.Portable2D;
-            SpriteAsset Marker = Sprite.Asset("assets/sprites/actor.png");
+            SpriteAsset Marker = Sprite.Asset("assets/sprites/actor.aseprite");
             void Main() {
                 Video.Init();
             {{columns}}

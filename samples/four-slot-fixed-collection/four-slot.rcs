@@ -1,6 +1,6 @@
 import RetroSharp.Portable2D;
 
-SpriteAsset MarkerSprite = Sprite.Asset("../shared/four-slot-fixed-collection/slot.png", 8, 8);
+SpriteAsset MarkerSprite = Sprite.Asset("../shared/four-slot-fixed-collection/slot.png");
 
 // One of four independent actors that the game places itself, with no Tiled spawn: each keeps its own
 // position, state, presentation tick and facing.

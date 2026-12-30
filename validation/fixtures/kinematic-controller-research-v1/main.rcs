@@ -1,7 +1,7 @@
 import RetroSharp.Portable2D;
 import Research.Kinematics;
 
-SpriteAsset Hero = Sprite.Asset("assets/hero.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("assets/hero.png");
 SceneAsset Room = Scene.Load("assets/room.tmx");
 
 struct ResearchGame : IGame

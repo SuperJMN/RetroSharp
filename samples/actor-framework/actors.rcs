@@ -8,8 +8,8 @@ import RetroSharp.Portable2D;
 
 SceneAsset ActorWorld = Scene.Load("assets/maps/actors.tmj");
 // One 8x8 frame. A defeated Bat draws frame 1, past the sheet's only frame, as the sample always has.
-SpriteAsset ActorMarker = Sprite.Asset("assets/sprites/actor.png");
-AnimationClip ActorWalk = Animation.Clip(0, 16);
+SpriteAsset ActorMarker = Sprite.Asset("assets/sprites/actor.aseprite");
+AnimationClip ActorWalk = Animation.Clip(ActorMarker, "walk");
 
 // What the walk asks of every enemy, beside what the pool asks (IActor) and the box its tile checks read.
 interface IEnemy : IActor, IHitBox

@@ -4,7 +4,7 @@ A frozen multi-region adventure, taken on 2026-12-10 (#4574,
 roadmap #4565): its manifest, `src/main.rcs`, 9 interconnected maps (`World`,
 `Grove`, `Entry`, `WestHall`, `Vault`, `Crypt`, `Hall`, `Chasm`, `Lair`),
 26 distinct per-scene 16×16 enemy sprite sheets, 32×32 boss, 76-frame single
-shared `hero.png` sheet across all four targets, tilesets and audio. It builds
+shared `hero.aseprite` across all four targets, tilesets and audio. It builds
 with the repository's `RetroSharp.Portable2D`, which is part of what it
 measures. It changes only by migration; see [../README.md](../README.md).
 

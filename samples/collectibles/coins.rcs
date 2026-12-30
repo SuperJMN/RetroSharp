@@ -5,7 +5,7 @@ import RetroSharp.Portable2D;
 // sky tile. Scene.Collect takes the coins the runner's box covers: each stays collected while the
 // camera scrolls away and back, and they all come back when the level is activated again.
 
-SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
 
 SceneAsset Level = Scene.Load("assets/maps/level.tmj");
 

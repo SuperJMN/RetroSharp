@@ -1,15 +1,15 @@
 using Runner.Level;
 
-SpriteAsset PilotPlayer = Sprite.Asset("assets/pilot-player.png", 18, 32);
-AnimationClip PlayerRun = Animation.Clip(1, 48, 48, 48);
-AnimationClip CrawlerWalk = Animation.Clip(0, 16, 16);
+SpriteAsset PilotPlayer = Sprite.Asset("assets/pilot-player.aseprite");
+AnimationClip PlayerRun = Animation.Clip(PilotPlayer, "run");
+AnimationClip CrawlerWalk = Animation.Clip(CrawlerSprite, "walk");
 MusicAsset RunnerTheme = Music.Asset("assets/music/runner.vgz");
 SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
 SfxAsset SquishSfx = Sfx.Asset("assets/sfx/squish.vgm");
 SfxAsset CoinSfx = Sfx.Asset("assets/sfx/coin.vgm");
 SceneAsset Stage1 = Scene.Load("assets/maps/stage1.tmx");
 
-SpriteAsset CrawlerSprite = Sprite.Asset("assets/crawler.png", 16, 16);
+SpriteAsset CrawlerSprite = Sprite.Asset("assets/crawler.aseprite");
 
 // The HUD's font: white with a black shadow, and black with a gray one on the Game Boy (font.gb.png).
 FontAsset Ui = Font.Asset("assets/font.png", "0123456789COINS");

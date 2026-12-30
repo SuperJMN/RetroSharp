@@ -886,9 +886,9 @@ two-palette frame start at the same row. A piece that starts above the screen is
 hidden whole, so such a frame can lose up to 7 more of the 8 lines the overscan
 crops at the top. A program that places sprite tiles as background (ADR 0012)
 keeps every frame cut from its first row, and so does a sheet without a layout,
-whose draw places the pieces of all its frames alike: declare the layout
-(`Sprite.Asset("ghost.png", 16, 16, 1, 16, 16, 0, 0)` for a whole 16x16 frame) to
-share such a drawing, at the cost of drawing code for each frame.
+whose draw places the pieces of all its frames alike: mark the box of the
+Aseprite file with a `box` slice, as `samples/bobbing-sprite` does over the whole
+16x16 frame, to share such a drawing, at the cost of drawing code for each frame.
 
 Each metasprite piece carries its placed CHR tile index and piece-level flip
 bits, which sprite draws XOR with any draw-level `flipX`/`flipY` into OAM

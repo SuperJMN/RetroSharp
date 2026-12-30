@@ -347,9 +347,9 @@ public sealed class CrossTargetTypedSpriteResourceDeclarationTests
     }
 
     [Theory]
-    [InlineData("SpriteAsset PlayerRun = Sprite.Asset(\"samples/shared/platformer-assets/sprites/pilot-player.png\", 18, 32);")]
-    [InlineData("SpriteAsset PlayerRun = Sprite.Asset(\"samples/shared/platformer-assets/sprites/pilot-player.png\", 18, 32, 2);")]
-    public void Typed_sprite_resource_declaration_png_forms_materialize_on_both_targets(string declaration)
+    [InlineData("SpriteAsset PlayerRun = Sprite.Asset(\"samples/shared/platformer-assets/sprites/pilot-player.aseprite\");")]
+    [InlineData("SpriteAsset PlayerRun = Sprite.Asset(\"samples/shared/platformer-assets/sprites/pilot-player.aseprite\", 2);")]
+    public void Typed_sprite_resource_declaration_forms_materialize_on_both_targets(string declaration)
     {
         var baseDirectory = Path.GetDirectoryName(TestRepository.File("RetroSharp.sln"));
         var source = $$"""

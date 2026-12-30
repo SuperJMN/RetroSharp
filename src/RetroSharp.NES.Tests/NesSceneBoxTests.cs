@@ -452,7 +452,7 @@ public sealed class NesSceneBoxTests
     {
         string Source(string rows) =>
             Zone($"if (frame == 20) {{ Scene.Cover(rows: {rows}); Text.Print(Ui, 2, Screen.Rows - 2, \"ABCDEFGH\"); }}\nif (frame == 60) {{ Scene.Uncover(); Scene.Cover(rows: 40); }}")
-                .Replace("FontAsset Ui", "SpriteAsset Big = Sprite.Asset(\"../shared/emberwick/assets/sprites/boss.png\", 32, 32);\nFontAsset Ui", StringComparison.Ordinal)
+                .Replace("FontAsset Ui", "SpriteAsset Big = Sprite.Asset(\"../shared/emberwick/assets/sprites/boss.aseprite\");\nFontAsset Ui", StringComparison.Ordinal)
                 .Replace("void Draw() { }", "void Draw() { for (u8 i = 0; i < 4; i += 1) { Sprite.Draw(Big, (i16)(i * 40), (i16)(i * 40), 0); } }", StringComparison.Ordinal);
         var directory = TestRepository.Directory("samples/pause-screen");
 
@@ -1407,7 +1407,7 @@ public sealed class NesSceneBoxTests
             .Replace("LATER", "rows: 2", StringComparison.Ordinal)
             .Replace("CAMX", "0", StringComparison.Ordinal)
             .Replace("CAMY", "0", StringComparison.Ordinal)
-            .Replace("FontAsset Ui", "SpriteAsset Big = Sprite.Asset(\"assets/sprites/boss.png\", 32, 32);\nFontAsset Ui", StringComparison.Ordinal)
+            .Replace("FontAsset Ui", "SpriteAsset Big = Sprite.Asset(\"assets/sprites/boss.aseprite\");\nFontAsset Ui", StringComparison.Ordinal)
             .Replace("Video.WaitVBlank();", "for (u8 i = 0; i < 4; i += 1) { Sprite.Draw(Big, (i16)(i * 40), (i16)(i * 40), 0); }\n        Video.WaitVBlank();", StringComparison.Ordinal);
         var directory = TestRepository.Directory("samples/shared/emberwick");
 
@@ -1431,13 +1431,13 @@ public sealed class NesSceneBoxTests
         {
             TopDownRoomsReference.CopyTo(directory);
             File.Copy(TestRepository.File("samples/shared/emberwick/assets/fonts/font.png"), Path.Combine(directory, "font.png"));
-            File.Copy(TestRepository.File("samples/shared/emberwick/assets/sprites/boss.png"), Path.Combine(directory, "boss.png"));
+            File.Copy(TestRepository.File("samples/shared/emberwick/assets/sprites/boss.aseprite"), Path.Combine(directory, "boss.aseprite"));
             NesSceneRowsTests.CropMap(Path.Combine(directory, "field.tmj"), columns: null, rows: 27);
             const string source = """
                 import RetroSharp.Portable2D;
 
                 SceneAsset World = Scene.Load("field.tmj");
-                SpriteAsset Big = Sprite.Asset("boss.png", 32, 32);
+                SpriteAsset Big = Sprite.Asset("boss.aseprite");
                 FontAsset Ui = Font.Asset("font.png", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'-:>");
 
                 enum TileKind { None, Chest, Bush, Heart, Gem }

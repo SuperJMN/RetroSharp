@@ -501,6 +501,7 @@ internal sealed class FrozenSdkConsumerFixture : IDisposable
     {
         Directory.CreateDirectory(ConsumerPath);
         var fixture = System.IO.Path.Combine(CheckoutPath, "validation", "fixtures", "portable2d-animation-clip-v1");
+        CopyDirectory(System.IO.Path.Combine(fixture, "assets"), System.IO.Path.Combine(ConsumerPath, "assets"));
         var source = System.IO.Path.Combine(ConsumerPath, name + ".rcs");
         var output = OutputPath(name, extension);
         File.WriteAllText(source, File.ReadAllText(System.IO.Path.Combine(fixture, "src", "main.rcs")));
@@ -519,6 +520,7 @@ internal sealed class FrozenSdkConsumerFixture : IDisposable
     {
         Directory.CreateDirectory(ConsumerPath);
         var fixture = System.IO.Path.Combine(CheckoutPath, "validation", "fixtures", "portable2d-animation-frame-v1");
+        CopyDirectory(System.IO.Path.Combine(fixture, "assets"), System.IO.Path.Combine(ConsumerPath, "assets"));
         var source = System.IO.Path.Combine(ConsumerPath, name + ".rcs");
         var output = OutputPath(name, extension);
         File.WriteAllText(source, File.ReadAllText(System.IO.Path.Combine(fixture, "src", "main.rcs")));

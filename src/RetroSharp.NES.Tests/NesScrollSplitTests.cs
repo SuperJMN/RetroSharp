@@ -509,8 +509,8 @@ public sealed class NesScrollSplitTests
         CropTilemapRows(Path.Combine(directory.FullName, "assets", "maps", "tower.tmj"), zoneTiles);
         return File.ReadAllText(Path.Combine(sample, "src", "main.rcs"))
             .Replace(
-                "SpriteAsset Sword = Sprite.Asset(\"assets/sprites/sword.png\", 16, 16);",
-                "SpriteAsset Sword = Sprite.Asset(\"assets/sprites/sword.png\", 16, 16);\nFontAsset Ui = Font.Asset(\"font.png\", \"0123456789LINES\");",
+                "SpriteAsset Sword = Sprite.Asset(\"assets/sprites/sword.aseprite\");",
+                "SpriteAsset Sword = Sprite.Asset(\"assets/sprites/sword.aseprite\");\nFontAsset Ui = Font.Asset(\"font.png\", \"0123456789LINES\");",
                 StringComparison.Ordinal)
             .Replace(
                 "Player player;",
@@ -555,7 +555,7 @@ public sealed class NesScrollSplitTests
 
                 SceneAsset Lair = Scene.Load("assets/maps/hall.tmj");
                 SceneAsset Field = Scene.Load("assets/maps/field.tmj");
-                SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.png", 16, 16);
+                SpriteAsset Hero = Sprite.Asset("assets/sprites/hero.aseprite");
                 FontAsset Ui = Font.Asset("font.png", "0123456789LINES");
                 enum TileKind { None, Chest, Bush, Heart, Gem }
 

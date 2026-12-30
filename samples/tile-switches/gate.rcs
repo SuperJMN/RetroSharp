@@ -6,7 +6,7 @@ import RetroSharp.Portable2D;
 // Scene.SetTile, and the switch into a pressed one: the runner then walks through where the gate stood.
 // Both changes stay while the camera scrolls away and back, until the level is activated again.
 
-SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png", 16, 16);
+SpriteAsset Hero = Sprite.Asset("../shared/managed-world/hero.png");
 
 SceneAsset Level = Scene.Load("assets/maps/level.tmj");
 

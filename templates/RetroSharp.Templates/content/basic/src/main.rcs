@@ -1,6 +1,6 @@
 // Assets are top-level, compile-time resources, not objects loaded at run time.
 // The compiler picks the `.gb` or `.nes` variant of a file for each target.
-SpriteAsset PlayerSprite = Sprite.Asset("assets/sprites/player.png", 18, 32);
+SpriteAsset PlayerSprite = Sprite.Asset("assets/sprites/player.aseprite");
 MusicAsset AdventureTheme = Music.Asset("assets/music/adventure.vgz");
 SfxAsset JumpSfx = Sfx.Asset("assets/sfx/jump.vgm");
 SceneAsset Level1 = Scene.Load("assets/maps/level.tmx");
