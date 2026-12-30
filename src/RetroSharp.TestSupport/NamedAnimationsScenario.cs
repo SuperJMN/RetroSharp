@@ -221,6 +221,7 @@ internal static class AnimationsOverScenario
         SpriteAsset Whole = Sprite.Asset("whole.aseprite");
         AnimationClip Rest = Animation.Clip(Hero, "rest");
         AnimationClip Walk = Animation.Clip(Hero, "walk");
+        AnimationClip Stroll = Animation.Clip(Hero, "walk");
         AnimationClip Blink = Animation.Clip(Hero, "blink");
         void Show(u8 frame, u8 whole, u8 side) {
             bool left = side != 0;
@@ -240,8 +241,8 @@ internal static class AnimationsOverScenario
             while (true) {
                 for (u8 at in 0..8) {
                     u8 whole = at >> 1;
-                    // Chosen at run time, and not the first of the sprite.
-                    AnimationClip below = whole == 3 ? Walk : Rest;
+                    // Chosen at run time: no other call names the clip it plays, which is not the first of the sprite.
+                    AnimationClip below = whole == 3 ? Stroll : Rest;
                     u8 frame = Animation.Over(Blink, blinks[whole >> 1], Walk, walks[whole & 1]);
                     if (whole == 3) { frame = Animation.Over(Blink, blinks[1], below, walks[1]); }
                     Show(frame, whole, at & 1);
