@@ -358,6 +358,25 @@ internal static class AabbQueryConformanceCases
                 i16 shy = Scene.AabbTiles(7, 0, 249, 8, 1);
                 """),
             ConformanceOutcome.Leaves("wide=1 short=0 across=1 shy=0")),
+        // A helper that writes its parameters before it asks: the compiler works the box out after the query's plan read
+        // it as a run-time one (#412).
+        new(
+            "a scene box a helper works out from its parameters answers as one it computes",
+            $$"""
+            bool At(i16 x, i16 y) { x = x + 8; y = y - 8; return Scene.AabbTiles(x, y, 8, 8, 1); }
+
+            void Main()
+            {
+                {{World}}
+                Scene.Map(4, 0, 4);
+                bool solid = At(-8, 24);
+                bool empty = At(0, 8);
+                bool leftOut = At(-16, 32);
+                u8 done = 1;
+                while (true) { }
+            }
+            """,
+            ConformanceOutcome.Leaves("solid=1 empty=0 leftOut=0")),
         // A query is pure, so a helper's body evaluates it where it reads the parameter, and a body that never reads it
         // never does (#1381).
         new(

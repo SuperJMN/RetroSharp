@@ -10,6 +10,8 @@ internal sealed record ArgumentStorage(int Address, string Type) : SdkStorageLoc
 /// The value of a run-time argument the compiler worked out after its call's plan read it. It has no address: a loader
 /// reads it as the immediate <see cref="Read(SdkByteExpression)"/> gives, and nothing else asks for it.
 /// </summary>
+// Value is the number in the argument's own type (ScalarValue.ConstantNumber), so as a word it is itself, and only a
+// reader that asks for the byte zero-extended gets something else.
 internal sealed record KnownArgument(int Value, string Type) : SdkStorageLocation
 {
     /// <summary><paramref name="operand"/>, or the constant to load in its place when it names a known value.</summary>
@@ -19,13 +21,8 @@ internal sealed record KnownArgument(int Value, string Type) : SdkStorageLocatio
     /// <summary><paramref name="operand"/>, or the constant its storage would widen to when it names a known value.</summary>
     public static SdkWordExpression Read(SdkWordExpression operand) =>
         operand is SdkWordExpression.Variable { Location: KnownArgument known } variable
-            ? new SdkWordExpression.Constant(known.Word(variable.ByteExtension))
+            ? new SdkWordExpression.Constant(variable.ByteExtension == SdkWordByteExtension.Zero ? (byte)known.Value : (ushort)known.Value)
             : operand;
-
-    private int Word(SdkWordByteExtension extension) =>
-        extension == SdkWordByteExtension.Sign ? (sbyte)Value
-        : extension == SdkWordByteExtension.None && LocalStorageTypes.IsWordBackedType(Type) ? (ushort)Value
-        : Value & 255;
 }
 
 /// <summary>

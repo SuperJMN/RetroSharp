@@ -72,14 +72,7 @@ internal sealed partial class NesRuntimeCompiler
     {
         if (value is EvaluatedArgument argument)
         {
-            if (KnownArgument.Read(new SdkByteExpression.Variable(argument.Location)) is SdkByteExpression.Constant known)
-            {
-                builder.LoadAImmediate(known.Value);
-            }
-            else
-            {
-                builder.LoadA(VariableAddress(argument.Location));
-            }
+            sdkOperationLowerer.EmitSdkByteExpressionToA(new SdkByteExpression.Variable(argument.Location));
         }
         else if (operands.TryConstant(value, out var bits))
         {
