@@ -123,6 +123,23 @@ public sealed class NameBindingTests
     }
 
     [Fact]
+    public void Array_lengths_in_overload_signatures_compare_bound_const_parameters_by_position()
+    {
+        var file = new SourceFile("game.rcs", """
+                                              [target("gb")] u8 Tail<const N>(u8 data[N + 1]) => data[N];
+                                              [target("nes")] u8 Tail<const M>(u8 data[M + 1]) => data[M];
+                                              [target("gb")] u8 Tail<const N>(u8 data[N + 2]) => data[N];
+                                              [target("nes")] u8 Tail<const M>(u8 data[M + 2]) => data[M];
+                                              void Main() { u8 a[3]; u8 x = Tail<2>(a); }
+                                              """);
+        var bound = Bound.Of(file);
+
+        var tail = bound.SymbolAt(file, "Tail<const M>(u8 data[M + 1]");
+        bound.DeclaredAt(tail).Should().Equal(Bound.Span(file, "Tail<const N>"), Bound.Span(file, "Tail<const M>"));
+        bound.ReferencesOf(tail).Should().Equal(Bound.Span(file, "Tail<2>"));
+    }
+
+    [Fact]
     public void Two_templates_for_the_same_target_can_differ_in_constraints_or_named_arguments()
     {
         var file = new SourceFile("game.rcs", """
@@ -610,9 +627,8 @@ public sealed class NameBindingTests
         bound.DeclaredAt(bound.MemberAt(file, "Game_Rest(s)")).Should().Equal(Bound.Span(file, "Rest(); }"));
     }
 
-    // A type's members are the lookup's: a receiver function written for the type outside it, in every [target] variant
-    // and through an alias, is one, before a body an interface gives, so a bare call in a struct method names it (#3068); a
-    // generic one called so takes its type arguments from the type's own.
+    // A bare call in a struct reaches its receiver function on the targets that keep it and the interface body
+    // elsewhere. A generic one called so takes its type arguments from the type's own.
     [Fact]
     public void A_bare_call_in_a_class_method_names_the_receiver_function_written_for_the_class()
     {
@@ -631,8 +647,10 @@ public sealed class NameBindingTests
                                               """);
         var bound = Bound.Of(file);
 
-        bound.DeclaredAt(bound.SymbolAt(file, "Twice() + Twice() +"))
-            .Should().Equal(Bound.Span(file, "Twice(this Hero"), Bound.Span(file, "Twice(this Hero", occurrence: 1));
+        const string twice = "Twice() + Twice() +";
+        bound.SymbolAt(file, twice).Should().BeNull();
+        new[] { "gb", "nes", "sms" }.Select(target => bound.FunctionAt(file, twice, target)).Should()
+            .Equal(Bound.Span(file, "Twice(this Hero"), Bound.Span(file, "Twice(this Hero", occurrence: 1), Bound.Span(file, "Twice() => Read()"));
         bound.DeclaredAt(bound.SymbolAt(file, "Half(); }")).Should().Equal(Bound.Span(file, "Half(this Champion"));
         bound.TypeArgumentsAt(file, "Take(); }").Should().Equal(("T", Bound.Span(file, "T> { T item")));
     }
@@ -1060,6 +1078,7 @@ public sealed class NameBindingTests
         var bound = Bound.Of(file);
 
         new[] { "gb", "nes" }.Select(target => bound.FunctionAt(file, "Hold(); }", target)).Should().Equal(Bound.Span(file, "Hold() { Count"), Bound.Span(file, "Hold() { } }"));
+        bound.ReferencesOf(bound.SymbolAt(file, "Hold() { } }")).Should().BeEmpty();
     }
 
     // A function's body under a specialization's arguments is bound as specialization compiles it (#2961): a member of a

@@ -179,8 +179,9 @@ reaches each of them. Matching uses the bound parameter types, receiver and
 `ref` modes, and generic parameters by position, kind and constraints. If a
 target declares that signature more than once, each declaration keeps its
 own symbol because the other targets' variants have no unique counterpart.
-When targets choose different overloads, or the bind
-cannot choose one, navigation has no single symbol to show. Names introduced
+When targets choose different overloads, or the bind cannot choose one,
+navigation has no single symbol to show. The same applies to a call on an
+implicit receiver when only some targets take an interface body. Names introduced
 by SDK lowering have no declaration.
 
 Document symbols and workspace symbol search list the declarations of the
@@ -246,7 +247,8 @@ line comments above it. Nothing is offered inside comments and string literals.
 
 Signature help describes the innermost call whose parentheses hold the cursor,
 with every declaration of the function the bind names, or of each function a
-call may name when several share its name. It marks the parameter the current
+call may name when several share its name. For `player.Show(` it lists the
+overloads of `Show` available on the player's type. It marks the parameter the current
 argument fills, or the one a named argument such as `y:` names, and activates
 the overload chosen by the bind. When the call is incomplete or ambiguous,
 it falls back to the first overload with that parameter. A value written before the

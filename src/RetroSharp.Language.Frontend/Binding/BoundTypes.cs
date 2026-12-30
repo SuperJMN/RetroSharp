@@ -86,7 +86,7 @@ internal sealed partial class BoundTypes : NameTypes
         if (!members.TryGetValue(node, out var member))
         {
             members[node] = null;
-            members[node] = member = binding.SymbolOf(node) is null ? LookUp(node) : null;
+            members[node] = member = binding.DirectSymbolOf(node) is null ? LookUp(node) : null;
         }
 
         return member;

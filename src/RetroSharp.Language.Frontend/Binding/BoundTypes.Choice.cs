@@ -29,6 +29,11 @@ internal sealed partial class BoundTypes
     /// <summary>The declarations the targets chose for a call, each once; empty for none.</summary>
     public IReadOnlyList<Syntax> FunctionOf(Syntax call) => ChoiceOf(call)?.Named ?? [];
 
+    // Keep every candidate of a successful pass as well as a failed one. Signature help needs the other
+    // overloads of an invocation even when the arguments select one of them.
+    public IReadOnlyList<NameSymbol> CandidatesOf(Syntax call) =>
+        ChoiceOf(call)?.Passes.SelectMany(pass => pass.Candidates).Select(binding.SymbolOf).OfType<NameSymbol>().Distinct().ToList() ?? [];
+
     /// <summary>
     /// The declaration a build for the target chooses for a call: the choice of its own pass where a variant for it is
     /// a candidate, else that of the pass for every other target; null for none.
@@ -263,7 +268,7 @@ internal sealed partial class BoundTypes
             return Callable(named).Where(keeps);
         }
 
-        var group = binding.CandidatesOf(site.Node).SelectMany(Callable).Where(keeps).ToList();
+        var group = binding.LookupGroupOf(site.Node).SelectMany(Callable).Where(keeps).ToList();
         // A namespace-qualified call also passes a receiver function's 'this' in its ordinary argument list.
         var inArguments = site.Node is QualifiedCallSyntax || site.Node is FunctionCall bare && bare.Parameters.FirstOrDefault() is NamedArgumentSyntax;
         return group.Where(declaration => !TakesReceiver(declaration) || inArguments && declaration is FunctionSyntax function && function.Parameters.FirstOrDefault() is { IsReceiver: true })
@@ -292,11 +297,11 @@ internal sealed partial class BoundTypes
     // exact matches apply.
     private Pass Pick(CallSite site, string? target, IReadOnlyList<Syntax> candidates, bool exactOnly = false)
     {
-        Pass Failed(IReadOnlyList<Syntax> tied, IReadOnlyList<Refusal> refused) => new(target, null, Failure(site, candidates, tied, refused));
+        Pass Failed(IReadOnlyList<Syntax> tied, IReadOnlyList<Refusal> refused) => new(target, candidates, null, Failure(site, candidates, tied, refused));
 
         if (!exactOnly && candidates is [var one])
         {
-            return new Pass(target, one, null);
+            return new Pass(target, candidates, one, null);
         }
 
         if (site.Through is { } value && candidates.Where(candidate => IsReceiverFunctionOf(candidate, value)).ToList() is { Count: > 1 } same)
@@ -321,7 +326,7 @@ internal sealed partial class BoundTypes
         }
 
         var tied = ArgumentApplicability.Best(applicable, IsTemplate, takesReceiver ??= TakesReceiver);
-        return tied is [var only] ? new Pass(target, only, null) : Failed(tied, []);
+        return tied is [var only] ? new Pass(target, candidates, only, null) : Failed(tied, []);
     }
 
     // A receiver function that is not generic, whose receiver is the type, arguments included.
@@ -424,8 +429,7 @@ internal sealed partial class BoundTypes
         }
 
         var scope = subst is { Count: > 0 } ? Root.Under(binding.Under(subst), subst) : this;
-        var length = ArrayLengthType(parameter.ArrayLength.Value, scope)
-                     ?? new ResolvedType(ExpressionSourceText.Write(parameter.ArrayLength.Value), null);
+        var length = ArrayLengthType(parameter.ArrayLength.Value, scope);
         return ResolvedType.Array(element, length);
     }
 
@@ -542,9 +546,10 @@ internal sealed partial class BoundTypes
 
     /// <summary>A choice among the candidates a build keeps.</summary>
     /// <param name="Target">The target whose variants the build keeps; null for a build for every target none is written for.</param>
+    /// <param name="Candidates">The declarations lookup offered on this target, before testing the arguments.</param>
     /// <param name="Chosen">The declaration chosen; null for none.</param>
     /// <param name="Failure">Why it chose none; null when it chose one.</param>
-    private sealed record Pass(string? Target, Syntax? Chosen, OverloadFailure? Failure);
+    private sealed record Pass(string? Target, IReadOnlyList<Syntax> Candidates, Syntax? Chosen, OverloadFailure? Failure);
 
     /// <summary>
     /// The rule's questions (<see cref="ArgumentTypes{T}"/>) answered by the bind's types: one type is another by the

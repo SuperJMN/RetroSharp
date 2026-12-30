@@ -31,7 +31,9 @@ internal sealed partial class NameBinder
             Bind(group.Select(member => (FunctionSyntax)member.Node), declarations => new StaticMethodSymbol(group.Key, declarations));
         }
 
-        foreach (var call in calls)
+        // Even a lone method on the implicit receiver can leave another target an interface body.
+        // Calls through a value always take the symbols of the receiver lookup.
+        foreach (var call in calls.Where(call => !call.ReceiverApart))
         {
             if (call.Group?.Symbols is [var one])
             {

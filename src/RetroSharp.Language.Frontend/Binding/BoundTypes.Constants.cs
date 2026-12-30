@@ -153,9 +153,9 @@ internal sealed partial class BoundTypes
         };
     }
 
-    // An array length expression as a ResolvedType: its constant value when known, a const type parameter symbol when bare,
-    // or a fallback spelling for expressions over unsubstituted const type parameters.
-    private ResolvedType? ArrayLengthType(ExpressionSyntax length, BoundTypes names)
+    // Keep an open length as its operation over bound operands. Substitution can then compare N + 1 and
+    // M + 1 in the same type parameters. The spelling of the operation is only for diagnostics.
+    private ResolvedType ArrayLengthType(ExpressionSyntax length, BoundTypes names)
     {
         if (Measured<int?>(length, null, () => ConstantEvaluator.ValueOf(length, names)?.Number) is { } count)
         {
@@ -169,7 +169,22 @@ internal sealed partial class BoundTypes
                 : new ResolvedType(id.Identifier, parameter);
         }
 
-        return new ResolvedType(ExpressionSourceText.Write(length), null);
+        return length switch
+        {
+            BinaryExpressionSyntax binary => Operation(binary.Operator.Symbol, Operand(binary.Left), Operand(binary.Right)),
+            UnaryExpressionSyntax unary => Operation(unary.OperatorSymbol, Operand(unary.Operand)),
+            ConditionalExpressionSyntax conditional => Operation("?:", Operand(conditional.Condition), Operand(conditional.WhenTrue), Operand(conditional.WhenFalse)),
+            CastSyntax cast => Operation("()", new ResolvedType(cast.Type, null), Operand(cast.Expression)),
+            CountOfSyntax countOf => Operation("countof", Operand(countOf.Base)),
+            IndexExpressionSyntax index => Operation("index", Operand(index.Base), Operand(index.Index)),
+            SizeOfSyntax { WrittenType: { } size } => Operation("sizeof", names.TypeOf(size)),
+            OffsetOfSyntax { WrittenType: { } type } offset => Operation("offsetof", names.TypeOf(type), new ResolvedType(offset.Field, null)),
+            _ => new ResolvedType(ExpressionSourceText.Write(length), binding.SymbolOf(length)),
+        };
+
+        ResolvedType Operand(ExpressionSyntax expression) => ArrayLengthType(expression, names);
+        ResolvedType Operation(string operation, params ResolvedType[] operands) =>
+            new(ExpressionSourceText.Write(length), null) { LengthExpression = (operation, operands) };
     }
 
     // A const array's element, once, when first read, stored into its element type as the fold stores it: the one its

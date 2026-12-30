@@ -1871,10 +1871,13 @@ public sealed class NameBinding
         TypeParametersOf(generic).All(substitution.ContainsKey) ? TypeParametersOf(generic).Select(parameter => substitution[parameter]).ToList() : null;
 
     /// <summary>
-    /// What the node names, or the symbol it declares; null for a node that does neither, or whose name the bind leaves
-    /// to a later stage, such as a member reached through a value, which takes the value's type.
+    /// What the node names, or the symbol it declares. A bare call through the implicit receiver names the
+    /// member all targets choose. Explicit value members and calls to overload groups use <see cref="MemberOf"/>.
     /// </summary>
-    public NameSymbol? SymbolOf(Syntax node) => references.GetValueOrDefault(node) ?? declared.GetValueOrDefault(node);
+    public NameSymbol? SymbolOf(Syntax node) =>
+        DirectSymbolOf(node) ?? (IsOnReceiver(node) ? MemberOf(node) : null);
+
+    internal NameSymbol? DirectSymbolOf(Syntax node) => references.GetValueOrDefault(node) ?? declared.GetValueOrDefault(node);
 
     /// <summary>
     /// The locals, parameters and designations the lowered program names apart from the names their authors gave them,
@@ -2052,16 +2055,18 @@ public sealed class NameBinding
     public ExpressionSyntax? ImplicitReceiverOf(Syntax call) => Types(bound => bound.ImplicitReceiverOf(call));
 
     /// <summary>
-    /// The functions a call may name when it names none of several that share its name, as Roslyn's
-    /// <c>CandidateSymbols</c>: the group its name finds, such as two receiver functions of one name for two types, or a
-    /// function and a struct's instance method. Empty for any other node.
+    /// The overloads a call may name: the group its name finds or, through a value, the members its receiver's
+    /// type offers on any target, including while its arguments are incomplete.
     /// </summary>
-    public IReadOnlyList<NameSymbol> CandidatesOf(Syntax call) => candidates.GetValueOrDefault(call) ?? [];
+    public IReadOnlyList<NameSymbol> CandidatesOf(Syntax call) =>
+        candidates.GetValueOrDefault(call) ?? Types(bound => bound.CandidatesOf(call));
+
+    internal IReadOnlyList<NameSymbol> LookupGroupOf(Syntax call) => candidates.GetValueOrDefault(call) ?? [];
 
     // A static method has one lowered entry across overloads, even for an incomplete call with no choice.
     internal DeclarationSymbol? StaticMethodOf(QualifiedCallSyntax call) =>
         SymbolOf(call) is StaticMethodSymbol method ? method.Entry
-        : CandidatesOf(call).OfType<StaticMethodSymbol>().Select(candidate => candidate.Entry).Distinct().SingleOrDefault();
+        : LookupGroupOf(call).OfType<StaticMethodSymbol>().Select(candidate => candidate.Entry).Distinct().SingleOrDefault();
 
     /// <summary>
     /// The names a name written at <paramref name="position"/> of the document may name, as Roslyn's
@@ -2469,6 +2474,12 @@ public sealed record ResolvedType(string Name, NameSymbol? Symbol)
     /// <summary>Whether it is a fixed-size array type (<c>T[N]</c>), whose <see cref="Arguments"/> are <c>[element, length]</c>.</summary>
     internal bool IsArray { get; init; }
 
+    // Operands of an open length take part in identity and substitution but are not generic type arguments.
+    // Inference can bind N from [N], never by solving [N + 1].
+    internal (string Operator, IReadOnlyList<ResolvedType> Operands)? LengthExpression { get; init; }
+
+    private IReadOnlyList<ResolvedType> Parts => LengthExpression?.Operands ?? Arguments;
+
     /// <summary>
     /// The type with each symbol of the substitution standing for its type, as clang substitutes a template's arguments:
     /// <c>Box&lt;T&gt;</c> under <c>{T: Bat}</c> is <c>Box&lt;Bat&gt;</c>.
@@ -2480,9 +2491,10 @@ public sealed record ResolvedType(string Name, NameSymbol? Symbol)
             return argument;
         }
 
-        var arguments = Arguments.Select(each => each.Substitute(substitution)).ToList();
-        return arguments.SequenceEqual(Arguments, ReferenceEqualityComparer.Instance) ? this
+        var arguments = Parts.Select(each => each.Substitute(substitution)).ToList();
+        return arguments.SequenceEqual(Parts, ReferenceEqualityComparer.Instance) ? this
             : IsArray ? Array(arguments[0], arguments[1])
+            : LengthExpression is { } expression ? this with { LengthExpression = (expression.Operator, arguments) }
             : Generic(Head, Symbol, arguments);
     }
 
@@ -2495,9 +2507,9 @@ public sealed record ResolvedType(string Name, NameSymbol? Symbol)
         new($"{element.Name}[{length.Name}]", null) { Arguments = [element, length], Head = "[]", IsArray = true };
 
     public bool Equals(ResolvedType? other) =>
-        other is not null && TypeIdentity.Of(this) == TypeIdentity.Of(other) && Arguments.SequenceEqual(other.Arguments);
+        other is not null && TypeIdentity.Of(this) == TypeIdentity.Of(other) && Parts.SequenceEqual(other.Parts);
 
-    public override int GetHashCode() => Arguments.Aggregate(TypeIdentity.Of(this).GetHashCode(), HashCode.Combine);
+    public override int GetHashCode() => Parts.Aggregate(TypeIdentity.Of(this).GetHashCode(), HashCode.Combine);
 }
 
 /// <summary>
@@ -2512,5 +2524,6 @@ internal readonly record struct TypeIdentity(NameSymbol? Symbol, string? Name)
     public static TypeIdentity Of(ResolvedType type) =>
         type.Symbol is { } symbol ? Of(symbol)
         : type.IsArray ? new(null, "[]")
+        : type.LengthExpression is { } expression ? new(null, expression.Operator)
         : new(null, type.Name);
 }
